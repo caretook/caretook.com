@@ -266,6 +266,11 @@ export default {
         wrongRole: "Ese papel no corresponde a este tipo de registro",
         notMember: "Esa persona no está en este grupo de cuidado",
       },
+      entryNeedService: {
+        invalid: "Lo que se necesita en el evento no es válido",
+        entryNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
+        wrongRole: "Ese papel no se puede pedir en este tipo de registro",
+      },
     },
     validation: {
       bloodPressureOrder: "El número de abajo debe ser menor que el de arriba.",

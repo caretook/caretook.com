@@ -210,3 +210,6 @@ export * as staffDeletionService from "./staffDeletionService";
 
 import * as entryMemberService from "./entryMemberService";
 export { entryMemberService };
+
+import * as entryNeedService from "./entryNeedService";
+export { entryNeedService };

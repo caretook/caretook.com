@@ -98,3 +98,25 @@ export const peopleOf = (
     return people.size ? [{ role, people: [...people.values()] }] : [];
   });
 };
+
+/** A role an event needs someone in, as these rules read it. */
+export type EntryNeed = { role: string };
+
+/**
+ * The needed roles nobody holds yet, in display order. A current member or a
+ * typed name fills one; a former member and a name blanked by a delete don't.
+ * Until the members are known (`memberIds`), any member's row fills one.
+ */
+export const openRoles = (
+  entry: PeopledEntry,
+  needs: readonly EntryNeed[],
+  links: readonly EntryMemberLink[],
+  memberIds?: ReadonlySet<string>,
+): EntryMemberRole[] => {
+  const filled = new Set(
+    peopleOf(entry, links, memberIds)
+      .filter(({ people }) => people.some(({ type }) => type === "member" || type === "name"))
+      .map(({ role }) => role),
+  );
+  return rolesForEntry(entry).filter((role) => needs.some((need) => need.role === role) && !filled.has(role));
+};
