@@ -916,31 +916,37 @@ describe("sheetDosePlan", () => {
     return { w, marks };
   };
 
-  it("never moves an answered round nor adds a mark's dose twice, over random days", () => {
-    const tally = { add: 0, cantPlace: 0 };
-    const wrong: string[] = [];
-    for (let seed = 1; seed <= 100; seed += 1) {
-      const { w, marks } = randomWorld(seed);
-      const plan = planned(w, marks);
-      const onInterval = (medication: DueMedication) =>
-        scheduleHistory({ ...w, medication }).intervalsBetween(-Infinity, Infinity).length > 0;
-      // Ids that sort either side of the recorded doses'.
-      const after = written(w, marks, plan, (i) => `${(seed + i) % 2 ? "0" : "zz"}-${i}`);
-      for (const m of moved(readAll(w), readAll(after))) wrong.push(`${seed}: ${m} moved in the record`);
-      for (const m of moved(readDue(w), readDue(after))) wrong.push(`${seed}: ${m} moved in dueDoses`);
-      const again = planned(after, marks);
-      for (const [i, o] of plan.entries()) {
-        // Never on an interval: placed unchecked.
-        if (!("slot" in o) || !onInterval(w.medications.find((m) => m.id === o.slot.medication.id)!))
-          continue;
-        if (o.outcome !== "add" && o.outcome !== "cantPlace") continue;
-        tally[o.outcome] += 1;
-        if (o.outcome === "add" && again[i]!.outcome !== "alreadyLogged")
-          wrong.push(`${seed}: mark ${i} again is ${again[i]!.outcome}`);
+  // In ranges, so each is quick on a slow machine; the counts are over them all.
+  const tally = { add: 0, cantPlace: 0 };
+  it.each([1, 26, 51, 76])(
+    "never moves an answered round nor adds a mark's dose twice, over 25 random days from %i",
+    (first) => {
+      const wrong: string[] = [];
+      for (let seed = first; seed < first + 25; seed += 1) {
+        const { w, marks } = randomWorld(seed);
+        const plan = planned(w, marks);
+        const onInterval = (medication: DueMedication) =>
+          scheduleHistory({ ...w, medication }).intervalsBetween(-Infinity, Infinity).length > 0;
+        // Ids that sort either side of the recorded doses'.
+        const after = written(w, marks, plan, (i) => `${(seed + i) % 2 ? "0" : "zz"}-${i}`);
+        for (const m of moved(readAll(w), readAll(after))) wrong.push(`${seed}: ${m} moved in the record`);
+        for (const m of moved(readDue(w), readDue(after))) wrong.push(`${seed}: ${m} moved in dueDoses`);
+        const again = planned(after, marks);
+        for (const [i, o] of plan.entries()) {
+          // Never on an interval: placed unchecked.
+          if (!("slot" in o) || !onInterval(w.medications.find((m) => m.id === o.slot.medication.id)!))
+            continue;
+          if (o.outcome !== "add" && o.outcome !== "cantPlace") continue;
+          tally[o.outcome] += 1;
+          if (o.outcome === "add" && again[i]!.outcome !== "alreadyLogged")
+            wrong.push(`${seed}: mark ${i} again is ${again[i]!.outcome}`);
+        }
       }
-    }
-    expect(wrong).toEqual([]);
-    // The days hold both: a few hundred placed, and some refused.
+      expect(wrong).toEqual([]);
+    },
+  );
+
+  it("had a few hundred doses placed over those days, and some refused", () => {
     expect(tally.add).toBeGreaterThan(250);
     expect(tally.cantPlace).toBeGreaterThan(3);
   });
