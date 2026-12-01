@@ -88,7 +88,7 @@ export default {
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",
     nudge: {
       help: "¿Quieres ayuda para empezar?",
-      entry: "¿Quieres agregar un primer registro a la cronología?",
+      entry: "¿Quieres anotar tu primer registro con Jot?",
       invite: "¿Quieres invitar a alguien a ayudar?",
       connect: "¿Quieres conectar tu asistente de IA?",
       contact:

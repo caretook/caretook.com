@@ -2,6 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import {
   SETUP_NUDGE_FOLLOW_UP_MS,
@@ -9,6 +10,7 @@ import {
   SETUP_NUDGE_TIMEOUT,
   type OfferedNudge,
 } from "~/lib/app-shell/setupNudges";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { renderWithDevice } from "../../../../../test/device";
 import { forgetShownNudges } from "./useSetupNudges";
 import { fixClock } from "../../../../../test/found";
@@ -20,7 +22,7 @@ import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixture
 // `useSetupNudges`), on the offline test device with a fake clock: the help
 // nudge once the setup pages were opened, Don't ask again retiring it
 // (pending, offline) and the entry nudge following 30 s later, whose Open
-// lands on a new note; then the invite nudge, for a creator alone in the group,
+// opens Jot over the page; then the invite nudge, for a creator alone in the group,
 // whose Open lands on Members asking for its invite form. The default test
 // device (every nudge retired) shows none. The pages under the group are stand-ins; the scheduler's rules are
 // its unit test's. A shown nudge goes with its group (switching groups) and
@@ -91,7 +93,10 @@ beforeEach(() => {
   sessionStorage.clear();
   forgetShownNudges();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  closeQuickEntry();
+  vi.restoreAllMocks();
+});
 
 describe("the setup nudges", () => {
   test("help shows once opened; Don't ask again retires it, and the entry nudge follows 30 s later", async () => {
@@ -116,8 +121,9 @@ describe("the setup nudges", () => {
     const entry = nudge("entry");
     await expect.element(entry).toBeVisible();
     await userEvent.click(entry.getByRole("button", { name: "Open" }));
-    await expect.poll(device.location).toBe(appUrls.newEntry(TEST_GROUP.id, "note"));
-    await expect.element(page.getByText("Entry page")).toBeVisible();
+    const sheet = page.getByRole("dialog", { name: JOT, exact: true });
+    await expect.element(sheet.getByRole("textbox")).toHaveFocus();
+    expect(device.location()).toBe(TIMELINE);
   });
 
   test("help's Open goes to the first unfinished setup page", async () => {
@@ -150,12 +156,52 @@ describe("the setup nudges", () => {
     await expect.element(invite).not.toBeInTheDocument();
   });
 
+  const dismiss = async (which: OfferedNudge) => {
+    await userEvent.click(nudge(which).getByRole("button", { name: "Dismiss" }));
+    await expect.element(nudge(which)).not.toBeInTheDocument();
+  };
+  /** The nudge last shown for the group, as this device keeps it. */
+  const lastKey = `caretook:settings:${TEST_USER.id}:nudge-last:${TEST_GROUP.id}`;
+
+  test("an hour on, the next one shows rather than the last, with entry waiting for the steps", async () => {
+    fixClock();
+    knownSettings("connect");
+    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    for (const which of ["help", "invite", "contact", "help"] as const) {
+      await expect.element(nudge(which)).toBeVisible();
+      expect(localStorage.getItem(lastKey)).toBe(which);
+      await dismiss(which);
+      vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
+    }
+  });
+
+  test("a new session goes on after the last one this device showed", async () => {
+    knownSettings("connect");
+    localStorage.setItem(lastKey, "invite");
+    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    await expect.element(nudge("contact")).toBeVisible();
+  });
+
+  test("with storage refusing writes, the next still follows the last", async () => {
+    fixClock();
+    knownSettings("connect");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    });
+    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    await expect.element(nudge("help")).toBeVisible();
+    await dismiss("help");
+    await device.settle();
+    vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
+    await expect.element(nudge("invite")).toBeVisible();
+  });
+
   // The invite nudge would come again an hour on: the joined member's date keeps the creator the setter.
   test.each([true, false])(
     "an hour on, invite comes again only to a creator still alone (%s)",
     async (alone) => {
       fixClock();
-      knownSettings("help", "entry");
+      knownSettings("help", "entry", "connect", "contact");
       const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
       const invite = nudge("invite");
       await expect.element(invite).toBeVisible();
@@ -297,9 +343,8 @@ describe("the setup nudges", () => {
     window.dispatchEvent(new Event("focus"));
     await expect.poll(() => localStorage.getItem(shownKey)).not.toBe(first);
     await device.settle();
-    await expect.element(help).toBeVisible();
-    await userEvent.click(help.getByRole("button", { name: "Dismiss" }));
     await expect.element(help).not.toBeInTheDocument();
+    await dismiss("invite");
     await device.settle();
     expect(anyNudge()).toBeNull();
   });
