@@ -1,12 +1,24 @@
 import type { ApiOutputs } from "~/lib/core/rpc";
 
 import { describe, expect, test } from "vitest";
+import { redirect } from "react-router";
 import { formString } from "~/lib/core/form";
 import { page, userEvent } from "vitest/browser";
 import { ADMIN_STAFF, adminFx } from "../../../../test/adminFixtures";
 import { found } from "../../../../test/found";
+import { getByCss } from "../../../../test/locators";
 import { openAdmin, postedForms } from "../adminWorld";
-import { accountActionDoneMessage, RESET_TWO_FACTOR_COPY } from "./accountActions";
+import { accountDeletedMessage, deletedSearch } from "../accountDeletion";
+import { adminUrls } from "../adminUrls";
+import * as users from "../users/route";
+import {
+  accountActionDoneMessage,
+  accountDeletionTerms,
+  DELETE_COPY,
+  DELETE_RECORDS_LABEL,
+  LAST_OWNER_MESSAGE,
+  RESET_TWO_FACTOR_COPY,
+} from "./accountActions";
 import { helpDoneMessage } from "./helpActions";
 import * as user from "./route";
 
@@ -38,6 +50,7 @@ type Options = {
   canHelp?: boolean;
   canDisable?: boolean;
   canSetRole?: boolean;
+  canDelete?: boolean;
   /** `users.limits`: both roles hold it, so false is a faked capability set. */
   canSetLimit?: boolean;
   isSelf?: boolean;
@@ -47,13 +60,14 @@ type Options = {
 
 /** The account page, as admin by default; posts are recorded and answered by `answer` (ok by default). */
 const openUser = async ({
+  staff = "admin",
   page: change = (p) => p,
   canHelp = true,
   canDisable = true,
   canSetRole = true,
+  canDelete = staff === "admin",
   canSetLimit = true,
   isSelf = false,
-  staff = "admin",
   answer = () => ({ ok: true, message: "Done." }),
 }: Options = {}) => {
   let current = adminFx.userPage({
@@ -78,26 +92,34 @@ const openUser = async ({
   });
   const device = await openAdmin({
     staff,
-    routes: {
-      path: "/admin/users/:userId",
-      module: user,
-      loaderData: () => ({
-        page: current,
-        groupLimit,
-        canHelp,
-        canDisable,
-        canSetRole,
-        canSetLimit,
-        isSelf,
-        history: {
-          count: 1,
-          entries: [
-            adminFx.auditEntry({ action: "user.view", targetUser: { id: ID, name: null, email: null } }),
-          ],
-        },
-      }),
-      actionResult: posted.actionResult,
-    },
+    routes: [
+      {
+        path: "/admin/users/:userId",
+        module: user,
+        loaderData: () => ({
+          page: current,
+          groupLimit,
+          canHelp,
+          canDisable,
+          canSetRole,
+          canDelete,
+          canSetLimit,
+          isSelf,
+          history: {
+            count: 1,
+            entries: [
+              adminFx.auditEntry({ action: "user.view", targetUser: { id: ID, name: null, email: null } }),
+            ],
+          },
+        }),
+        actionResult: posted.actionResult,
+      },
+      {
+        path: "/admin/users",
+        module: users,
+        loaderData: { count: 0, page: 1, pageSize: 50, users: [], q: "", pages: 1 },
+      },
+    ],
     url: USER_URL,
   });
   return { device, posts: posted.posts };
@@ -361,5 +383,119 @@ describe("an account's page", () => {
     await expect.element(device.screen.getByRole("button", { name: "Send password reset" })).toBeVisible();
     await expect.element(device.screen.getByRole("button", { name: "Sign out everywhere" })).toBeVisible();
     expect(section("admin")).toBeNull();
+  });
+});
+
+describe("Delete account", () => {
+  const EMAIL = "pat.lindqvist@example.com";
+  const dialog = () => page.getByRole("dialog");
+  const reason = () => dialog().getByRole("textbox", { name: /Reason/ });
+  const email = () => dialog().getByRole("textbox", { name: new RegExp(EMAIL) });
+  const box = () => dialog().getByRole("checkbox", { name: DELETE_RECORDS_LABEL });
+  const confirm = () => dialogButton(DELETE_COPY.confirm);
+  const lines = (part: "goes" | "stays" | "notes") =>
+    [...document.querySelectorAll(`dialog[open] [data-${part}] li`)].map((li) => li.textContent);
+  const expectTerms = async (records: boolean) => {
+    const { goes, stays, notes } = accountDeletionTerms(records);
+    await expect.poll(() => lines("goes")).toEqual(goes);
+    expect(lines("stays")).toEqual(stays);
+    expect(lines("notes")).toEqual(notes);
+  };
+  // By its place: a closing dialog still has its own button of that name.
+  const open = async () => {
+    await userEvent.click(getByCss(`[data-help-action="delete"] > button`));
+    await expect.poll(openDialog).not.toBeNull();
+  };
+
+  test("the account alone: says what goes and stays, waits for the reason and the email, then the users list says it's done", async () => {
+    const { device, posts } = await openUser({
+      answer: () => redirect(adminUrls.users(deletedSearch(null))),
+    });
+    await open();
+    await expect.element(box()).not.toBeChecked();
+    await expectTerms(false);
+
+    await userEvent.fill(email(), EMAIL);
+    await expect.element(confirm()).toBeDisabled();
+    await userEvent.fill(reason(), "Wrote in");
+    await expect.element(confirm()).toBeEnabled();
+    await userEvent.fill(email(), "someone.else@example.com");
+    await expect.element(confirm()).toBeDisabled();
+    await userEvent.fill(email(), EMAIL.toUpperCase());
+    await userEvent.click(confirm());
+
+    await expect.element(device.screen.getByText(accountDeletedMessage(null))).toBeVisible();
+    expect(device.location()).toBe(`/admin/users${deletedSearch(null)}`);
+    expect(posts).toEqual([
+      { records: "false", intent: "delete", reason: "Wrote in", confirmEmail: EMAIL.toUpperCase() },
+    ]);
+  });
+
+  test("with their records: says what else goes, what stays and what to know, and posts it", async () => {
+    const records = { entries: 12, todos: 3, emptied: 1 };
+    const { device, posts } = await openUser({
+      answer: () => redirect(adminUrls.users(deletedSearch(records))),
+    });
+    await open();
+    await userEvent.click(box());
+    await expectTerms(true);
+    await userEvent.fill(reason(), "Asked for everything to go");
+    await userEvent.fill(email(), EMAIL);
+    await userEvent.click(confirm());
+
+    await expect.element(device.screen.getByText(accountDeletedMessage(records))).toBeVisible();
+    expect(posts).toEqual([
+      { records: "true", intent: "delete", reason: "Asked for everything to go", confirmEmail: EMAIL },
+    ]);
+  });
+
+  test("unticking takes it back, and each opening starts over", async () => {
+    await openUser();
+    await open();
+    await userEvent.click(box());
+    await expectTerms(true);
+    await userEvent.click(box());
+    await expectTerms(false);
+    await userEvent.click(box());
+    await userEvent.fill(email(), EMAIL);
+    await userEvent.click(dialogButton("Cancel"));
+    await expect.poll(openDialog).toBeNull();
+
+    await open();
+    await expect.element(box()).not.toBeChecked();
+    await expect.element(email()).toHaveValue("");
+    await expectTerms(false);
+  });
+
+  test("a shared group's last owner: the refusal stays in the dialog, each group linking to its page", async () => {
+    const groups = [
+      { id: group.groupId, name: "Grandma June" },
+      { id: "5a7d0c00-cccc-4000-8000-000000000002", name: "Uncle Theo" },
+    ];
+    await openUser({
+      answer: () => ({ ok: false, error: LAST_OWNER_MESSAGE, issues: [], groups }),
+    });
+    await open();
+    await userEvent.fill(reason(), "Wrote in");
+    await userEvent.fill(email(), EMAIL);
+    await userEvent.click(confirm());
+
+    await expect.element(dialog().getByRole("alert")).toHaveTextContent(LAST_OWNER_MESSAGE);
+    for (const { id, name } of groups)
+      await expect.element(dialog().getByRole("link", { name })).toHaveAttribute("href", adminUrls.group(id));
+    await expect.element(confirm()).toBeEnabled();
+  });
+
+  test.for<[string, Options]>([
+    ["support", { staff: "support", canDisable: false, canSetRole: false }],
+    ["your own page", { isSelf: true }],
+    ["an admin's account", { page: (p) => ({ ...p, account: { ...p.account, role: "admin" } }) }],
+    ["a support account", { page: (p) => ({ ...p, account: { ...p.account, role: "support" } }) }],
+  ])("%s: no control", async ([, options]) => {
+    const { device } = await openUser(options);
+    await expect
+      .element(device.screen.getByRole("heading", { name: "Pat Lindqvist", level: 1 }))
+      .toBeVisible();
+    expect(document.querySelector('[data-help-action="delete"]')).toBeNull();
   });
 });
