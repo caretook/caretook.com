@@ -78,4 +78,27 @@ describe("/admin/new-group", () => {
       .element(page.getByLabelText(labelled("Owner's email")))
       .toHaveValue("pat.lindqvist@example.com");
   });
+
+  test("a staff account's address is refused at the owner's email field, which keeps it", async () => {
+    const message = "Staff accounts can't be invited as owners";
+    await openAdmin({
+      routes: {
+        path: "/admin/new-group",
+        module: newGroup,
+        loaderData: null,
+        actionResult: {
+          ok: false,
+          error: "Check the form and try again.",
+          issues: [{ path: "ownerEmail", message }],
+        },
+      },
+      url: "/admin/new-group",
+    });
+    await fill();
+    await userEvent.click(page.getByRole("button", { name: "Create group and invite owner" }));
+    const email = page.getByLabelText(labelled("Owner's email"));
+    await expect.element(email).toHaveAccessibleDescription(new RegExp(message));
+    await expect.element(email).toBeInvalid();
+    await expect.element(email).toHaveValue("pat.lindqvist@example.com");
+  });
 });

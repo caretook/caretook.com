@@ -189,6 +189,24 @@ describe("a group's staff page", () => {
     ]);
   });
 
+  test("admin: a staff account's address is refused at the email field, which keeps it", async () => {
+    const message = "Staff accounts can't be invited as owners";
+    const { device } = await openGroup({
+      answer: () => ({
+        ok: false,
+        error: "Check the form and try again.",
+        issues: [{ path: "email", message }],
+      }),
+    });
+    const email = device.screen.getByRole("textbox", { name: "Email" });
+    await userEvent.fill(email, "support@example.com");
+    await userEvent.fill(device.screen.getByRole("textbox", { name: /^Reason/ }), "Asked by phone");
+    await userEvent.click(device.screen.getByRole("button", { name: "Send owner invite" }));
+    await expect.element(email).toHaveAccessibleDescription(new RegExp(message));
+    await expect.element(email).toBeInvalid();
+    await expect.element(email).toHaveValue("support@example.com");
+  });
+
   test("support: the page without member actions or the invite form", async () => {
     const { device } = await openGroup({ staff: "support" });
     await expect.element(device.screen.getByRole("heading", { name: "Park Family", level: 1 })).toBeVisible();
