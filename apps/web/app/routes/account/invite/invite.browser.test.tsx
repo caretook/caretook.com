@@ -1,6 +1,8 @@
 import type { DeviceRoute } from "../../../../test/device";
 
 import { ATTESTATION_TEXT, CONSENT_TEXT, SHARED_WITH_MEMBERS } from "@caretook/data/schema";
+import { useEffect } from "react";
+import { useNavigate, useRevalidator } from "react-router";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
@@ -792,5 +794,402 @@ describe("Create account on a stale tab, someone signed in since the page was sh
     await expect.element(field("Your name")).toHaveValue("Avery Invited");
     expect(passwords()).toEqual([TYPED, TYPED]);
     nothingMade(world);
+  });
+});
+
+describe("a reload with the sign-up form mounted, on screen or kept behind someone's view", () => {
+  const TYPED = "a long fictional passphrase";
+  const serverError = () =>
+    Response.json(
+      {
+        json: { defined: false, code: "INTERNAL_SERVER_ERROR", status: 500, message: "Down", data: {} },
+        meta: [],
+      },
+      { status: 500 },
+    );
+  const offline = () => {
+    throw new TypeError("Failed to fetch");
+  };
+  const unanswered = () => Response.json({}, { status: 503 });
+  const other = () => sessionOf(OTHER_USER);
+  const nobody = () => null;
+
+  /** Loads the page's data again, as anything in the app may. */
+  let reload: () => Promise<void>;
+  /** Goes to another page, as a followed link does. */
+  let go: (to: string) => unknown;
+  function ReloadProbe() {
+    const { revalidate } = useRevalidator();
+    const navigate = useNavigate();
+    useEffect(() => {
+      reload = revalidate;
+      go = navigate;
+    }, [revalidate, navigate]);
+    return null;
+  }
+  const withReload: DeviceRoute = {
+    path: "/invite/:token",
+    module: {
+      ...invite,
+      default: (props: Parameters<typeof invite.default>[0]) => (
+        <>
+          <invite.default {...props} />
+          <ReloadProbe />
+        </>
+      ),
+      ErrorBoundary: () => <p data-error-page="">Something went wrong</p>,
+    },
+  };
+  const OTHER_TOKEN = "tok-second_one";
+
+  /** The signed-out page, filled in; `world` is what the server answers from then on. */
+  const filled = async (preview: typeof emailInvite | typeof linkInvite = emailInvite) => {
+    const calls = apiCalls();
+    const world = {
+      preview: (() => preview) as (input: unknown) => unknown,
+      session: nobody as () => unknown,
+    };
+    const usable = () => (world.preview = () => preview);
+    const device = await renderWithDevice({
+      route: [withReload, ...ROUTES.slice(1)],
+      url: PATH,
+      role: null,
+      api: calls.record({
+        "invite.preview": (input) => world.preview(input),
+        "invite.legalNeeded": () => ({ needed: false }),
+        "invite.signUp": () => ({ verified: true }),
+        "invite.decline": () => ({ ok: true }),
+        "/api/auth/sign-in/email": () => {
+          world.session = () => sessionOf({ ...TEST_USER, email: emailInvite.email });
+          return { user: { email: emailInvite.email } };
+        },
+        "/api/auth/get-session": () => world.session(),
+      }),
+    });
+    await found(() => form("signUp"));
+    if (preview.kind === "link") await userEvent.fill(field("Email"), "joiner@example.com");
+    await fillSignUp();
+    const asked = () => calls.of("invite.preview").length;
+    return { calls, device, world, usable, asked };
+  };
+  type Opened = Awaited<ReturnType<typeof filled>>;
+  /** The link's view names them in a sentence; the email invite's, for another address, on its own. */
+  const named = ({ email }: { email: string }, preview: typeof emailInvite | typeof linkInvite) =>
+    page.getByText(preview.kind === "link" ? `You're signed in as ${email}.` : email);
+  const create = () => userEvent.click(page.getByRole("button", { name: "Create account" }));
+  /** Create account refused: someone is signed in, and the form waits behind their view. */
+  const refused = async (preview: typeof emailInvite | typeof linkInvite = emailInvite) => {
+    const opened = await filled(preview);
+    opened.world.session = other;
+    await create();
+    await expect.element(named(OTHER_USER, preview)).toBeVisible();
+    return opened;
+  };
+  const reachFor = async (opened: Opened, act: () => void) => {
+    const before = opened.asked();
+    await expect
+      .poll(() => {
+        act();
+        return opened.asked();
+      })
+      .toBeGreaterThan(before);
+  };
+  /** The person comes back to this tab from another, until the page asks. */
+  const comeBack = (opened: Opened) =>
+    reachFor(opened, () => document.dispatchEvent(new Event("visibilitychange")));
+  const tryAgain = () => userEvent.click(page.getByRole("link", { name: "Try again" }));
+
+  const input = (name: string) => form("signUp")?.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+  const passwords = () => ["password", "confirm"].map((name) => input(name)?.value);
+  const unreached = () => expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+  const noErrorPage = () => expect(document.querySelector("[data-error-page]")).toBeNull();
+  /** On screen and never hidden: everything as it was typed. */
+  const asTyped = async () => {
+    noErrorPage();
+    await expect.element(field("Your name")).toHaveValue("Avery Invited");
+    expect(passwords()).toEqual([TYPED, TYPED]);
+    await expect.element(legalBox()).toBeChecked();
+    expect(form("signUp")?.hidden).toBe(false);
+  };
+  /** Mounted, hidden, with no password. */
+  const keptHidden = () => {
+    noErrorPage();
+    expect(form("signUp")?.hidden).toBe(true);
+    expect(input("name")?.value).toBe("Avery Invited");
+    expect(passwords()).toEqual(["", ""]);
+  };
+  /** Back on screen: everything but the passwords. */
+  const askedAgain = async () => {
+    await expect.element(field("Your name")).toHaveValue("Avery Invited");
+    await expect.element(legalBox()).toBeChecked();
+    expect(passwords()).toEqual(["", ""]);
+    await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  };
+  const nothingMade = ({ calls, device }: Opened) => {
+    for (const path of ["invite.signUp", "/api/auth/sign-in/email", "/api/auth/sign-out"])
+      expect(calls.of(path)).toEqual([]);
+    expect(device.location()).toBe(PATH);
+  };
+
+  test("a server error on the first load is the error page's, and no word of who it is has no form", async () => {
+    for (const session of [nobody, other]) {
+      const device = await renderWithDevice({
+        route: [withReload],
+        url: PATH,
+        role: null,
+        api: { "invite.preview": serverError, "/api/auth/get-session": session },
+      });
+      await expect.poll(() => document.querySelector("[data-error-page]")).not.toBeNull();
+      expect(document.querySelector("[data-invite-form]")).toBeNull();
+      await device.screen.unmount();
+    }
+  });
+
+  describe("a server error", () => {
+    test.each([
+      ["the next return to the tab", comeBack],
+      ["Try again", tryAgain],
+    ] as const)("with the form on screen keeps it and says so; %s asks again", async (_, again) => {
+      const opened = await filled();
+      opened.world.preview = serverError;
+      await reload();
+      await unreached();
+      await asTyped();
+
+      opened.usable();
+      await again(opened);
+      await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+      await asTyped();
+      nothingMade(opened);
+    });
+
+    test("after a Decline refused as the session changed, the form on screen is kept", async () => {
+      const opened = await filled();
+      let asked = 0;
+      // Decline's own question finds someone; the page's finds nobody again.
+      opened.world.session = () => (asked++ === 0 ? other() : null);
+      opened.world.preview = serverError;
+      await userEvent.click(page.getByRole("button", { name: "Decline invitation" }));
+      await unreached();
+      await asTyped();
+      expect(opened.calls.of("invite.decline")).toEqual([]);
+      nothingMade(opened);
+    });
+
+    test("as a refused Create account finds out who is signed in: it says who, and the form waits behind", async () => {
+      const opened = await filled();
+      opened.world.session = other;
+      opened.world.preview = serverError;
+      await create();
+      await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+      await unreached();
+      keptHidden();
+
+      opened.usable();
+      opened.world.session = nobody;
+      await comeBack(opened);
+      await askedAgain();
+      nothingMade(opened);
+    });
+
+    test("with the form kept: their view and the form stay, and the form is back once nobody is signed in", async () => {
+      const opened = await refused(linkInvite);
+      opened.world.preview = serverError;
+      await reload();
+      await unreached();
+      await expect.element(page.getByText(`You're signed in as ${OTHER_USER.email}.`)).toBeVisible();
+      keptHidden();
+      expect(input("email")?.value).toBe("joiner@example.com");
+
+      opened.usable();
+      opened.world.session = nobody;
+      await tryAgain();
+      await askedAgain();
+      nothingMade(opened);
+    });
+
+    test("with no word of who is signed in either: nobody's view and no form on screen", async () => {
+      for (const start of [refused, filled]) {
+        const opened = await start();
+        opened.world.preview = serverError;
+        opened.world.session = unanswered;
+        await reload();
+        await unreached();
+        await expect.element(page.getByText(OTHER_USER.email)).not.toBeInTheDocument();
+        keptHidden();
+        expect(form("decline")).toBeNull();
+
+        opened.usable();
+        opened.world.session = nobody;
+        await comeBack(opened);
+        await askedAgain();
+        nothingMade(opened);
+        await opened.device.screen.unmount();
+      }
+    });
+
+    test("someone else signed in by then: their view, never the first person's", async () => {
+      const opened = await refused(linkInvite);
+      opened.world.preview = serverError;
+      opened.world.session = () => sessionOf(TEST_USER);
+      await reload();
+      await expect.element(named(TEST_USER, linkInvite)).toBeVisible();
+      await expect.element(named(OTHER_USER, linkInvite)).not.toBeInTheDocument();
+      keptHidden();
+      nothingMade(opened);
+    });
+  });
+
+  describe("no answer", () => {
+    const NO_ANSWERS = [
+      ["the invite", { preview: offline }],
+      ["who is signed in", { session: unanswered }],
+      ["either", { preview: offline, session: offline }],
+    ] as const;
+
+    test.each(NO_ANSWERS)(
+      "about %s, the form kept: the offline message, the form behind it",
+      async (_, down) => {
+        const opened = await refused();
+        Object.assign(opened.world, down);
+        await reload();
+        await unreached();
+        keptHidden();
+        await expect.element(page.getByText(OTHER_USER.email)).not.toBeInTheDocument();
+
+        opened.usable();
+        opened.world.session = nobody;
+        await tryAgain();
+        await askedAgain();
+        nothingMade(opened);
+      },
+    );
+
+    test.each(NO_ANSWERS)(
+      "about %s, the form on screen: hidden behind it until there is one",
+      async (_, down) => {
+        const opened = await filled();
+        Object.assign(opened.world, down);
+        await reload();
+        await unreached();
+        keptHidden();
+        // A server error is no answer either.
+        opened.world.preview = serverError;
+        await comeBack(opened);
+        await unreached();
+        keptHidden();
+
+        opened.usable();
+        opened.world.session = nobody;
+        await comeBack(opened);
+        await askedAgain();
+        nothingMade(opened);
+      },
+    );
+
+    test("then someone signed in: their view, and the form still behind it", async () => {
+      const opened = await filled();
+      opened.world.preview = offline;
+      await reload();
+      await unreached();
+      opened.usable();
+      opened.world.session = other;
+      await tryAgain();
+      await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+      keptHidden();
+      nothingMade(opened);
+    });
+  });
+
+  describe("an invite that closed", () => {
+    const closed = inviteView({ state: "unavailable" }, null);
+    const closedTitle = closed.view === "closed" ? closed.title : "";
+    const shut = () => ({ state: "unavailable" });
+
+    test("the form kept: its own words and button, the form behind until it's usable with nobody signed in", async () => {
+      const opened = await refused();
+      opened.world.preview = shut;
+      await reload();
+      await expect.element(heading()).toHaveTextContent(closedTitle);
+      await expect
+        .element(page.getByRole("link", { name: "Go to Caretook" }))
+        .toHaveAttribute("href", "/app");
+      keptHidden();
+
+      // Nobody signed in, still closed; then usable, but no word of who; then usable with someone.
+      opened.world.session = nobody;
+      await comeBack(opened);
+      await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+      keptHidden();
+      opened.usable();
+      opened.world.session = unanswered;
+      await comeBack(opened);
+      await unreached();
+      keptHidden();
+      opened.world.session = other;
+      await comeBack(opened);
+      await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+      keptHidden();
+
+      opened.world.session = nobody;
+      await reload();
+      await askedAgain();
+      nothingMade(opened);
+    });
+
+    test("the form on screen: behind its words, and back once it's usable", async () => {
+      const opened = await filled(linkInvite);
+      opened.world.preview = shut;
+      await reload();
+      await expect.element(heading()).toHaveTextContent(closedTitle);
+      keptHidden();
+      // A server error leaves it closed, and says so.
+      opened.world.preview = serverError;
+      await comeBack(opened);
+      await unreached();
+      await expect.element(heading()).toHaveTextContent(closedTitle);
+      keptHidden();
+
+      opened.usable();
+      await comeBack(opened);
+      await askedAgain();
+      expect(input("email")?.value).toBe("joiner@example.com");
+      nothingMade(opened);
+    });
+  });
+
+  test("a form kept for one invite is never another's, nor there on the way back", async () => {
+    const opened = await refused();
+    const { world } = opened;
+    world.preview = (asked) => ((asked as { token: string }).token === TOKEN ? emailInvite : linkInvite);
+    await go(`/invite/${OTHER_TOKEN}`);
+    await expect.element(page.getByRole("button", { name: "Ask to join" })).toBeVisible();
+    expect(form("signUp")).toBeNull();
+    world.session = nobody;
+    await reload();
+    await expect.element(field("Your name")).toHaveValue("");
+    await go(PATH);
+    await expect.element(field("Email")).toHaveValue(emailInvite.email);
+    await expect.element(field("Your name")).toHaveValue("");
+  });
+
+  test("a server error on another invite's first load is the error page's", async () => {
+    const { world } = await filled();
+    world.preview = serverError;
+    await go(`/invite/${OTHER_TOKEN}`);
+    await expect.poll(() => document.querySelector("[data-error-page]")).not.toBeNull();
+  });
+
+  test("a sign-up that goes through takes the form away, a form the server had failed included", async () => {
+    const opened = await filled();
+    opened.world.preview = serverError;
+    await reload();
+    await unreached();
+    opened.usable();
+    await create();
+    await expect.poll(opened.device.location).toBe(`${PATH}?signedUp=1`);
+    await found(() => form("accept"));
+    expect(form("signUp")).toBeNull();
+    await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
   });
 });

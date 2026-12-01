@@ -4,8 +4,8 @@ import type { Route } from "./+types/route";
 
 import { ATTESTATION_TEXT, CONSENT_TEXT, SHARED_WITH_MEMBERS } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
-import { useLayoutEffect, useRef, useState } from "react";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { useLayoutEffect, useRef } from "react";
+import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -52,30 +52,53 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 // in now. The sign-up form refused that way is kept, hidden, as it was filled
 // in but for the passwords, until they're signed out again: they never wait
 // under another's session, and the form asks for them again.
+//
+// A reload that gets no answer, or finds the invite closed, keeps a mounted
+// form the same way; one that gets a server error leaves the page as it was,
+// the form on screen included, and says so. The next return to the tab asks again.
 
 // Never leaves the person's own device: the token is in the URL.
 export const meta = () => [{ title: "Invitation · Caretook" }, { name: "robots", content: "noindex" }];
 
 const isNetworkError = (e: unknown) => e instanceof TypeError;
 
+/** The page while its sign-up form is mounted, on screen or hidden. */
+let formPage:
+  | {
+      token: string;
+      preview: InvitePreview | null;
+      /** The invite the form is for. */
+      invite: UsablePreview;
+      /** The form stays mounted whoever is signed in. */
+      kept: boolean;
+    }
+  | undefined;
+
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   const { token } = params;
-  const [preview, session] = await Promise.all([
+  // A reload mustn't take the form with it.
+  const before = formPage?.token === token ? formPage : undefined;
+  const [found, session] = await Promise.all([
     rpc.invite.preview({ token }).then(
       (found) => found as InvitePreview,
       (e: unknown) => {
         if (isNetworkError(e)) return null;
         // A token that isn't even token-shaped.
         if (e instanceof ORPCError && e.code === "BAD_REQUEST") return { state: "notFound" } as const;
+        if (before) return "failed" as const;
         throw e;
       },
     ),
     authClient.getSession().then(sessionOutcome, () => ({ kind: "unknown" }) as const),
     enterApp(),
   ]);
+  const failed = found === "failed";
+  let preview = failed ? (before?.preview ?? null) : found;
   // No answer about who is signed in: the signed-out form could be shown to someone who is. Try again instead.
   if (preview?.state === "usable" && (session.kind === "unknown" || session.kind === "rateLimited"))
-    return { token, preview: null, user: null, legalNeeded: false };
+    preview = null;
+  /** The invite of the form to keep mounted, if there is one. */
+  const keep = before && (before.kept || failed || preview?.state !== "usable") ? before.invite : null;
   const account = session.kind === "ok" ? session.data.user : null;
   const user = account && { id: account.id, email: account.email, name: account.name };
   // If this read fails the box stays hidden: the server still refuses the
@@ -87,7 +110,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
           () => false,
         )
       : false;
-  return { token, preview, user, legalNeeded };
+  return { token, preview, user, legalNeeded, failed, keep };
 }
 
 type ActionData = {
@@ -95,8 +118,6 @@ type ActionData = {
   error?: string;
   legalIssue?: string;
   declined?: boolean;
-  /** Create account, refused because someone is signed in. */
-  keepForm?: true;
 };
 
 const isSignedOut = (e: unknown) => e instanceof ORPCError && e.code === "UNAUTHORIZED";
@@ -164,7 +185,11 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
     // The new account's session would replace whoever has signed in since.
     const session = await sessionNow("");
     if (session === "unknown") return { intent, error: authMessages.offline };
-    if (session === "another") return { intent, keepForm: true };
+    if (session === "another") {
+      // Before the page loads again to say who: the form stays behind their view.
+      if (formPage?.token === token) formPage.kept = true;
+      return { intent };
+    }
     let created: { verified: boolean };
     try {
       created = await rpc.invite.signUp({
@@ -189,6 +214,8 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
     const { error } = await authClient.signIn.email({ email, password });
     if (error) return { intent, error: requestFailure(error) ?? authMessages.failed };
     sessionChanged();
+    // It went through: no form to keep from here on.
+    formPage = undefined;
     // A new URL, not the same one: password managers read that as a sign-up
     // that worked, and offer to save the password (B-666).
     throw redirect(accountUrls.inviteSignedUp(token));
@@ -232,10 +259,7 @@ export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: Shou
 }
 
 export default function Invite({ loaderData, actionData }: Route.ComponentProps) {
-  const { token, preview, user, legalNeeded } = loaderData;
-  /** The sign-up form, refused under someone's session, stays mounted behind their view (once per result). */
-  const [kept, setKept] = useState<{ result?: ActionData; form: boolean }>({ form: false });
-  if (actionData?.keepForm && kept.result !== actionData) setKept({ result: actionData, form: true });
+  const { token, preview, user, legalNeeded, failed, keep } = loaderData;
 
   if (actionData?.declined) {
     return (
@@ -245,63 +269,70 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
     );
   }
 
-  if (!preview) {
-    return (
-      <AuthCard title="Invitation">
-        <ErrorMessage>{authMessages.offline}</ErrorMessage>
-        <Button to={accountUrls.invite(token)} variant="primary" block>
-          Try again
-        </Button>
-      </AuthCard>
-    );
-  }
-
-  const view = inviteView(preview, user);
-  if (view.view === "closed") {
-    return (
-      <AuthCard title={view.title}>
-        <p data-invite-state={preview.state} className="text-sm">
-          {view.message}
-        </p>
-        <Button to={user ? appUrls.home() : accountUrls.signIn()} block>
-          {user ? "Go to Caretook" : "Sign in"}
-        </Button>
-      </AuthCard>
-    );
-  }
-
-  const { invite } = view;
-  const wrongAccount = view.view === "wrongAccount";
+  const view = preview && inviteView(preview, user);
+  const open = view && view.view !== "closed" ? view : null;
+  const formInvite = view?.view === "signUp" ? view.invite : keep;
+  const wrongAccount = view?.view === "wrongAccount";
+  // One card whatever it shows, so a kept form is never mounted afresh.
   return (
-    <AuthCard title={wrongAccount ? "This invitation is for another email address" : inviteTitle(invite)}>
+    <AuthCard
+      title={
+        !view
+          ? "Invitation"
+          : !open
+            ? view.title
+            : wrongAccount
+              ? "This invitation is for another email address"
+              : inviteTitle(open.invite)
+      }
+    >
+      {view?.view === "closed" && (
+        <>
+          <p data-invite-state={preview?.state} className="text-sm">
+            {view.message}
+          </p>
+          <Button to={user ? appUrls.home() : accountUrls.signIn()} block>
+            {user ? "Go to Caretook" : "Sign in"}
+          </Button>
+        </>
+      )}
       {wrongAccount ? (
         <p className="text-sm">
           You're signed in as <strong>{view.signedInAs}</strong>, but the invitation was sent to a different
           address. Sign out, then sign in or create an account with the address it was sent to.
         </p>
       ) : (
-        <div className="space-y-1 text-sm">
-          <p>{invitedLine(invite)}</p>
-          <p className="text-muted">{roleMeaning(invite.role)}</p>
-        </div>
+        open && (
+          <div className="space-y-1 text-sm">
+            <p>{invitedLine(open.invite)}</p>
+            <p className="text-muted">{roleMeaning(open.invite.role)}</p>
+          </div>
+        )
+      )}
+      {(!view || (failed && !actionData?.error)) && (
+        <>
+          <ErrorMessage>{authMessages.offline}</ErrorMessage>
+          <Button to={accountUrls.invite(token)} variant={view ? undefined : "primary"} block>
+            Try again
+          </Button>
+        </>
       )}
       {wrongAccount && <SignOutButton token={token} userId={user?.id} />}
-      {(view.view === "signUp" || kept.form) && (
+      {formInvite && (
         <SignUpForm
-          token={token}
-          invite={invite}
-          hidden={view.view !== "signUp"}
-          // Sent again, it's kept only if refused again: one that goes through takes it away.
-          onSend={() => setKept((was) => ({ ...was, form: false }))}
+          key={token}
+          page={loaderData}
+          invite={formInvite}
+          hidden={view?.view !== "signUp"}
           error={pick(actionData, "signUp")}
           legalIssue={pickLegal(actionData, "signUp")}
         />
       )}
-      {view.view === "consent" && (
+      {view?.view === "consent" && (
         <ConsentForm
           // A tick is one person's consent: the next one's form starts empty.
           key={user?.id}
-          invite={invite}
+          invite={view.invite}
           userId={user?.id}
           signedInAs={user?.email}
           error={pick(actionData, "accept")}
@@ -310,7 +341,7 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
         />
       )}
       {/* A link can't be declined: whoever has it just doesn't ask. */}
-      {!wrongAccount && !isLink(invite) && (
+      {open && !wrongAccount && !isLink(open.invite) && (
         <DeclineForm userId={user?.id} error={pick(actionData, "decline")} />
       )}
     </AuthCard>
@@ -337,38 +368,51 @@ function LegalBox({ error }: { error?: string }) {
 }
 
 function SignUpForm({
-  token,
+  page,
   invite,
   hidden,
-  onSend,
   error,
   legalIssue,
 }: {
-  token: string;
+  page: Route.ComponentProps["loaderData"];
   invite: UsablePreview;
   hidden: boolean;
-  onSend: () => void;
   error?: string;
   legalIssue?: string;
 }) {
   const submitOnce = useSubmitOnce();
   const busy = useNavigation().state !== "idle";
+  const { token, preview, failed } = page;
   const ref = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    formPage = { token, preview, invite, kept: page.keep !== null };
+    return () => {
+      formPage = undefined;
+    };
+  }, [page, token, preview, invite]);
   useLayoutEffect(() => {
     if (!hidden) return;
     for (const input of ref.current?.querySelectorAll<HTMLInputElement>('[type="password"]') ?? [])
       input.value = "";
   }, [hidden]);
+  const { revalidate } = useRevalidator();
+  // Not behind a view the server answered with: coming back reloads nothing there.
+  const waiting = failed || preview?.state !== "usable";
+  useLayoutEffect(() => {
+    if (!waiting) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void revalidate();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [waiting, revalidate]);
   return (
     <>
       <Form
         ref={ref}
         method="post"
         hidden={hidden}
-        onSubmit={(event) => {
-          onSend();
-          submitOnce(event);
-        }}
+        onSubmit={submitOnce}
         className="space-y-1"
         data-invite-form="signUp"
       >
