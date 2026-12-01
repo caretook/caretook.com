@@ -71,13 +71,6 @@ export const frame = defineNamespace("frame", {
     warning: "Important announcement",
     dismiss: "Dismiss announcement",
   },
-  twoFactor: {
-    grace:
-      "From {{date}}, managing people and group settings, or starting a care group, will wait until you turn on two-factor sign-in. Logging care never waits.",
-    required:
-      "Managing people and group settings, or starting a care group, waits until you turn on two-factor sign-in. Logging care never waits.",
-    open: "Set it up",
-  },
   error: {
     notFoundTitle: "Not found",
     notFound: "This page doesn't exist, or you don't have access to it.",
