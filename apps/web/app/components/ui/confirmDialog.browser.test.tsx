@@ -5,8 +5,9 @@ import { page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../../test/device";
 import { getByCss } from "../../../test/locators";
 import { ConfirmDialog } from "./index";
+import { TypedConfirmDialog } from "./typed";
 
-// ConfirmDialog's typed confirm; the rest of the dialog is in primitives.browser.test.tsx.
+// TypedConfirmDialog; the rest of the dialog is in primitives.browser.test.tsx.
 
 const WORD = "Okafor Family";
 
@@ -22,6 +23,18 @@ function Harness({
   plain?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const dialog = {
+    open,
+    title: "Delete it?",
+    confirmLabel: "Delete",
+    confirmDisabled: blocked,
+    onClose: () => setOpen(false),
+    children: <p data-child="">What goes</p>,
+  };
+  const confirmed = (text: string) => {
+    onConfirm(text);
+    setOpen(false);
+  };
   return (
     <form
       onSubmit={(e) => {
@@ -32,24 +45,15 @@ function Harness({
       <button type="button" onClick={() => setOpen(true)}>
         Open
       </button>
-      <ConfirmDialog
-        open={open}
-        title="Delete it?"
-        confirmLabel="Delete"
-        confirmDisabled={blocked}
-        typed={
-          plain
-            ? undefined
-            : { label: "Type it", matches: (text) => text === WORD, inputMode: "email", name: "word" }
-        }
-        onConfirm={(text) => {
-          onConfirm(text);
-          setOpen(false);
-        }}
-        onClose={() => setOpen(false)}
-      >
-        <p data-child="">What goes</p>
-      </ConfirmDialog>
+      {plain ? (
+        <ConfirmDialog {...dialog} onConfirm={() => confirmed("")} />
+      ) : (
+        <TypedConfirmDialog
+          {...dialog}
+          typed={{ label: "Type it", matches: (text) => text === WORD, inputMode: "email", name: "word" }}
+          onConfirm={confirmed}
+        />
+      )}
       {/* A form's own submit, so Enter in the field would reach it. */}
       <button type="submit">Save</button>
     </form>

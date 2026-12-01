@@ -5,7 +5,8 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
-import { Button, ConfirmDialog, Message } from "~/components/ui";
+import { Button, Message } from "~/components/ui";
+import { TypedConfirmDialog } from "~/components/ui/typed";
 import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 
 export const DELETE_GROUP_EXPLAINED =
@@ -58,7 +59,7 @@ export function DeleteGroupCard({
       )}
       {failed && <Message tone="error">{failed}</Message>}
       {editable && (
-        <ConfirmDialog
+        <TypedConfirmDialog
           open={open}
           title={`Delete ${name}?`}
           message={DELETE_GROUP_EXPLAINED}
