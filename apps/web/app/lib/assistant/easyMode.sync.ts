@@ -1,4 +1,5 @@
 import type { EasyTiles } from "@caretook/data/schema";
+import type { DeviceRow, careGroups, careRecipients } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { useMemo } from "react";
@@ -11,7 +12,8 @@ import { useRememberedQuery } from "../sync/useRememberedQuery";
 // timeline and its sheets, and by group settings Details' tiles card.
 
 /** The group's tile choice (JSON text, null: learned) and the recipient's pronouns. */
-export type EasySetupRow = { easy_tiles: string | null; pronouns: string | null };
+export type EasySetupRow = DeviceRow<typeof careGroups, "easy_tiles"> &
+  DeviceRow<typeof careRecipients, "pronouns">;
 
 export const easySetupQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT g.easy_tiles, r.pronouns
