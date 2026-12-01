@@ -1,4 +1,4 @@
-import type { EntryPerson } from "@caretook/data/domain";
+import type { EntryPerson, EntryRole } from "@caretook/data/domain";
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { ListChip } from "~/components/ui";
 import type { EntryOfPeople } from "./useEntryPeople";
@@ -13,6 +13,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { linkMember, replaceMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { roleText } from "~/lib/timeline/entryMembersText";
 import { isLost } from "./isLost";
 import { personChip } from "./personChip";
 import { PeopleSummary } from "./PeopleSummary";
@@ -25,7 +26,7 @@ import { useEntryPeople } from "./useEntryPeople";
 type Adding = null | "roles" | EntryMemberRole;
 
 /** A question before someone is taken off for good: who, from which role, and what a yes does. */
-type Confirming = { role: EntryMemberRole; people: readonly EntryPerson[]; onConfirm: () => void };
+type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: () => void };
 
 /**
  * The people on an entry: chips grouped by role (a person in two roles is
@@ -71,6 +72,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
   const words = useWords();
+  const roleWord = (role: EntryRole) => roleText(role, undefined, words);
   const { rows, roles, members, meId, nameOf, nameOfMember } = useEntryPeople(entry);
   const [adding, setAdding] = useState<Adding>(null);
   const [error, setError] = useState<string | null>(null);
@@ -121,7 +123,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
     setConfirming(question);
     setConfirmOpen(true);
   };
-  const askRemove = (role: EntryMemberRole, people: readonly EntryPerson[]) => {
+  const askRemove = (role: EntryRole, people: readonly EntryPerson[]) => {
     if (!people.some(isLost)) return void remove(people, true);
     ask({ role, people, onConfirm: () => void remove(people, false) });
   };
@@ -135,13 +137,13 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
     ask({ role, people: lost, onConfirm: () => void add(role, person) });
   };
 
-  const chipOf = (role: EntryMemberRole, person: EntryPerson): ListChip => {
+  const chipOf = (role: EntryRole, person: EntryPerson): ListChip => {
     const label = nameOf(person);
     const removable = canWrite && person.linkIds.length > 0;
     return {
       ...personChip(person, label, members),
       ...(removable && {
-        removeLabel: t("remove.label", { name: label, role: t(`roles.${role}`) }),
+        removeLabel: t("remove.label", { name: label, role: roleWord(role) }),
         onRemove: () => askRemove(role, [person]),
       }),
     };
@@ -167,8 +169,8 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
           />
         ) : (
           <div key={role} className="flex flex-wrap items-center gap-1.5" data-people-role={role}>
-            <span className="text-muted text-sm">{t(`roles.${role}`)}</span>
-            <ChipList label={t(`roles.${role}`)} chips={people.map((person) => chipOf(role, person))} />
+            <span className="text-muted text-sm">{roleWord(role)}</span>
+            <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
           </div>
         ),
       )}
@@ -190,7 +192,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
       {canWrite && pickingRole && (
         <div className="w-80 max-w-full" data-person-picker={pickingRole}>
           <PersonPicker
-            roleName={t(`roles.${pickingRole}`)}
+            roleName={roleWord(pickingRole)}
             members={members}
             meId={meId}
             there={roles.find(({ role }) => role === pickingRole)?.people ?? []}
@@ -209,7 +211,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
           open={confirmOpen}
           title={t("remove.confirmTitle", {
             name: namesOf(confirming.people),
-            role: t(`roles.${confirming.role}`),
+            role: roleWord(confirming.role),
           })}
           message={t("remove.confirmMessage")}
           confirmLabel={t("remove.confirm")}

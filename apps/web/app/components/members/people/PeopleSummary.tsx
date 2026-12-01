@@ -1,13 +1,16 @@
 import type { EntryPeopleRead, EntryPerson, EntryRole } from "@caretook/data/domain";
 import type { ListChip } from "~/components/ui";
+import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Badge, ChipList, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { fromEntryMemberLink, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { roleText } from "~/lib/timeline/entryMembersText";
 import { personChip } from "./personChip";
 import { useClaims } from "./useClaims";
 import { usePeopleNames } from "./usePeopleNames";
@@ -33,12 +36,15 @@ export function PeopleSummary({
   entryId,
   read,
   members,
+  roleNames,
   compact = false,
   onGone,
 }: {
   entryId: string;
   read: EntryPeopleRead;
   members: readonly MemberRow[];
+  /** The names of the group's own roles, for those on the entry. */
+  roleNames?: RoleNames;
   /** A list row's size. */
   compact?: boolean;
   /** It goes with the focus in it, after a claim or giving one back: a list whose filter drops the row moves focus on. */
@@ -47,8 +53,15 @@ export function PeopleSummary({
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
   const { meId, nameOf } = usePeopleNames(members);
-  const { region, acted, error, act, write, claim, release } = useClaims({ entryId, read, meId, onGone });
-  const roleWord = (role: EntryRole) => t(`roles.${role}`, role);
+  const words = useWords();
+  const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
+  const { region, acted, error, act, write, claim, release } = useClaims({
+    entryId,
+    read,
+    meId,
+    roleWord,
+    onGone,
+  });
   const { roles, open, links, needed } = read;
   // Once used, it stays though empty, to hold focus and an error.
   if (!roles.length && !open.length && !acted && !error) return null;

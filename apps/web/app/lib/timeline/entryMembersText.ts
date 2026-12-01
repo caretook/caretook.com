@@ -1,17 +1,32 @@
-import type { EntryMemberLink, EntryPeople, EntryPerson, PeopledEntry } from "@caretook/data/domain";
+import type { EntryMemberLink, EntryPerson, EntryRole, PeopledEntry } from "@caretook/data/domain";
 
-import { ENTRY_DEFAULT_ROLES, peopleOf, rolesFor } from "@caretook/data/domain";
+import { customRoleId, isDefaultRole, peopleOf, rolesFor } from "@caretook/data/domain";
 import { ENGLISH, entryMembers as entryMembersText, type Words } from "@caretook/data/i18n";
+import { ENTRY_MEMBER_ROLES } from "@caretook/data/schema";
 
-// What the people on an entry read as: a person's name on their chip, and the
-// timeline's line. Only screens that show people import it, so its words load
+// What the people on an entry read as: a person's name on their chip, a role's
+// words, and the timeline's line. Only screens that show people import it, so its words load
 // with them and not with the app.
+
+/** The names of the group's own roles, by their row's id. */
+export type RoleNames = ReadonlyMap<string, string>;
 
 /** The group's members, as a person's name needs them, and who is reading. */
 export type PeopleReader = {
   /** Every current member's name, by id. */
   members: ReadonlyMap<string, string | null>;
   meId: string;
+  /** Without them, a group's own role reads "Role". */
+  roleNames?: RoleNames;
+};
+
+/** A role's words: a built-in's, a group's own name for one, or "Role" while its name isn't known. */
+export const roleText = (role: EntryRole, names: RoleNames | undefined, words: Words = ENGLISH): string => {
+  const t = words.of(entryMembersText);
+  const builtIn = ENTRY_MEMBER_ROLES.find((one) => one === role);
+  if (builtIn) return t(`roles.${builtIn}`);
+  const id = customRoleId(role);
+  return (id && names?.get(id)) || t("roles.unknown");
 };
 
 /** A member's name on screen: "Rosa Delgado", "Rosa Delgado (you)". */
@@ -40,20 +55,27 @@ export const personText = (person: EntryPerson, reader: PeopleReader, words: Wor
   }
 };
 
+/** The people in a role, whether a built-in or a group's own. */
+type HeldRole = { role: EntryRole; people: readonly EntryPerson[] };
+
 /** People by role as one line. Gave and Measured are left out when they name only `loggerId`. */
-const lineOf = (people: readonly EntryPeople[], loggerId: string, reader: PeopleReader, words: Words) => {
+export const lineOf = (
+  people: readonly HeldRole[],
+  loggerId: string,
+  reader: PeopleReader,
+  words: Words = ENGLISH,
+): string => {
   const t = words.of(entryMembersText);
   return people
     .filter(
       (held) =>
-        !ENTRY_DEFAULT_ROLES.includes(held.role) ||
-        held.people.some((p) => !("userId" in p) || p.userId !== loggerId),
+        !isDefaultRole(held.role) || held.people.some((p) => !("userId" in p) || p.userId !== loggerId),
     )
     .map((held) => {
       const { role } = held;
       const names = held.people.map((p) => personText(p, reader, words)).join(", ");
       if (role === "gave" || role === "measured") return t(`line.${role}`, { names });
-      return t("line.role", { role: t(`roles.${role}`), names });
+      return t("line.role", { role: roleText(role, reader.roleNames, words), names });
     })
     .join(" · ");
 };
