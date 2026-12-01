@@ -39,6 +39,8 @@ export type RepeatingTodoFields = {
   title: string;
   assigneeId: string | null;
   assigneeName: string | null;
+  /** The assignee took it themselves, for this occurrence only. */
+  claimed: boolean;
   dueOn: string | null;
   dueTime: string | null;
   providerId: string | null;
@@ -71,7 +73,8 @@ export type TodoOccurrence = {
 /**
  * The occurrence of `todo`'s chain on `day`: its title, assignee, due time,
  * provider and medication links and repeat, never its appointment link,
- * notes or done state. Null when `todo` doesn't repeat.
+ * notes or done state. A claim is for one occurrence, so a claimed todo's
+ * has no assignee. Null when `todo` doesn't repeat.
  */
 export const occurrenceOn = (todo: RepeatingTodoFields, day: string): TodoOccurrence | null => {
   if (!todo.repeatRule || !todo.repeatStartsOn || !todo.repeatId) return null;
@@ -80,8 +83,8 @@ export const occurrenceOn = (todo: RepeatingTodoFields, day: string): TodoOccurr
     groupId: todo.groupId,
     recipientId: todo.recipientId,
     title: todo.title,
-    assigneeId: todo.assigneeId,
-    assigneeName: todo.assigneeName,
+    assigneeId: todo.claimed ? null : todo.assigneeId,
+    assigneeName: todo.claimed ? null : todo.assigneeName,
     dueOn: day,
     dueTime: todo.dueTime,
     providerId: todo.providerId,
@@ -133,12 +136,13 @@ export type ChainRow = Omit<RepeatingTodoFields, "groupId" | "recipientId"> & {
 /**
  * Whether `next` is still exactly what ticking `todo` made: open, live, and
  * every column as `todo`'s occurrence on its day would have it (so nobody
- * edited it). Reopening `todo` takes such a one away; one with notes or a
+ * edited or claimed it). Reopening `todo` takes such a one away; one with notes or a
  * link to a timeline entry (`timeline_entry_todo`) is touched too, which
  * the caller checks (it needs those tables).
  */
 export const isUntouchedNext = (todo: RepeatingTodoFields, next: ChainRow) => {
   if (next.doneAt || next.deletedAt || !next.dueOn) return false;
+  if (next.claimed && next.assigneeId) return false;
   const made = occurrenceOn(todo, next.dueOn);
   if (!made) return false;
   return (

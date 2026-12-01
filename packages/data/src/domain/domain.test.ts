@@ -125,6 +125,7 @@ const DOMAIN_EXPORTS = [
   "isEmptySearch",
   "isFutureKind",
   "isStartOfDay",
+  "isOwnTodoClaim",
   "isTodoCompleter",
   "isTodoWriter",
   "isTooFarAhead",
