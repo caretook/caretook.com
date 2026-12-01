@@ -60,7 +60,9 @@ type Outcome = { outcome: "accepted" | "dismissed" };
 
 /** A `beforeinstallprompt` whose answer the test gives. */
 function promptEvent() {
-  const choice = Promise.withResolvers<Outcome>();
+  let resolve: (answer: Outcome) => void = () => {};
+  const promise = new Promise<Outcome>((r) => (resolve = r));
+  const choice = { promise, resolve };
   const prompt = vi.fn(() => Promise.resolve());
   const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
     prompt,
