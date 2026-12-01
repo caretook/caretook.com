@@ -3,25 +3,27 @@ import type { FakeGoogleCalendar } from "../google";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createUser, createWorld, ok, system } from "../../test/fixtures";
+import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
 import { SYSTEM_USER } from "../constants";
-import { getDb } from "../db";
+import { getDb, withTransaction } from "../db";
 import {
   adminAuditLogSchema,
   careGroupConsentSchema,
   careGroupJoinRequestSchema,
   connectorGrantSchema,
   googleCalendarConnectionSchema,
+  googleEndedAccessSchema,
   notificationOutboxSchema,
   oauthClientSchema,
   oauthConsentSchema,
 } from "../db/schema";
-import { isError } from "../errors";
+import { isError, newError } from "../errors";
 import { fakeGoogleCalendar, setCalendarBackgroundRunner, setGoogleCalendarClient } from "../google";
 import {
   careGroupInviteService,
   careGroupService,
   connectorGrantService,
+  googleCleanupService,
   googleConnectionService,
   providerService,
   timelineEntryService,
@@ -32,11 +34,11 @@ import {
 // Deleting a care group: `careGroupService.remove`,
 // an owner typing the group's name. Everything in the group goes; the
 // evidence (consent, the audit log) stays by bare id; assistants and Google
-// are cut off; waiting mail is skipped. Names and addresses are made up.
+// are cut off, its Google calendars deleted; waiting mail is skipped. Names and addresses are made up.
 
 let google: FakeGoogleCalendar;
 let pending: Promise<unknown>[] = [];
-/** Wait for the work started after a commit (Google's revoke). */
+/** Wait for the work started after a commit (Google's cleanup). */
 const settled = async () => {
   while (pending.length) {
     const batch = pending;
@@ -50,7 +52,9 @@ afterAll(() => {
   setCalendarBackgroundRunner(null);
   setGoogleCalendarClient(undefined);
 });
-beforeEach(() => {
+beforeEach(async () => {
+  // Another test's cleanups hold tokens of its own fake.
+  await getDb().delete(googleEndedAccessSchema);
   google = fakeGoogleCalendar();
   setGoogleCalendarClient(google);
   pending = [];
@@ -130,15 +134,43 @@ const connectAssistant = async (who: { user: { id: string }; ctx: never }, group
   return clientId;
 };
 
-/** Connect `who`'s Google Calendar for the group through the fake. */
-const connectGoogle = async (who: { ctx: never }, groupId: string, refreshToken: string) => {
+/** `who`'s connection in the group. */
+const connectionOf = async (who: { user: { id: string } }, groupId: string) => {
+  const [row] = await getDb()
+    .select()
+    .from(googleCalendarConnectionSchema)
+    .where(
+      and(
+        eq(googleCalendarConnectionSchema.groupId, groupId),
+        eq(googleCalendarConnectionSchema.userId, who.user.id),
+      ),
+    );
+  return row!;
+};
+
+/** Connect `who`'s Google Calendar for the group through the fake; the new calendar's id. */
+const connectGoogle = async (
+  who: { user: { id: string }; ctx: never },
+  groupId: string,
+  refreshToken: string,
+  account?: string,
+) => {
   const started = ok(await googleConnectionService.start(who.ctx, groupId));
   const state = new URL(started.url).searchParams.get("state")!;
-  const code = google.grant({ refreshToken });
+  const code = google.grant({ refreshToken, account });
   ok(await googleConnectionService.complete(who.ctx, { code, state }));
   await settled();
   pending = [];
+  return (await connectionOf(who, groupId)).calendarId;
 };
+
+const calendarIds = () =>
+  google
+    .calendars()
+    .map(({ id }) => id)
+    .sort();
+const works = async (refreshToken: string) => !isError(await google.refresh(refreshToken));
+const cleanups = () => getDb().select().from(googleEndedAccessSchema);
 
 /** A waiting email. */
 const queueMail = async (idempotencyKey: string, text = "Hello") => {
@@ -268,14 +300,80 @@ describe("deleting a care group", () => {
     ).toEqual([]);
   });
 
-  it("still deletes the group when Google fails", async () => {
+  it("deletes every connected member's Google calendar once it commits", async () => {
     const { u, groupId, name } = await setup();
-    await connectGoogle(u.admin as never, groupId, "1//fake-refresh-admin");
+    const calendars = [
+      await connectGoogle(u.owner as never, groupId, "1//fake-refresh-owner"),
+      await connectGoogle(u.admin as never, groupId, "1//fake-refresh-admin"),
+      await connectGoogle(u.caretaker as never, groupId, "1//fake-refresh-caretaker"),
+    ].sort();
+    expect(calendarIds()).toEqual(calendars);
+
+    ok(await careGroupService.remove(u.owner.ctx, { groupId, confirmName: name }));
+    await settled();
+    expect(calendarIds()).toEqual([]);
+    expect(await cleanups()).toEqual([]);
+  });
+
+  it("keeps a member's calendar for another group, and its access, though both share a grant", async () => {
+    const { u, groupId, name } = await setup();
+    const { group: other } = await createGroup(u.outsider, [{ user: u.caretaker.user, role: "caretaker" }]);
+    const account = "caretaker-account";
+    await connectGoogle(u.caretaker as never, groupId, "1//fake-refresh-here", account);
+    const kept = await connectGoogle(u.caretaker as never, other.id, "1//fake-refresh-other", account);
+    const before = await connectionOf(u.caretaker, other.id);
+
+    ok(await careGroupService.remove(u.owner.ctx, { groupId, confirmName: name }));
+    await settled();
+    expect(calendarIds()).toEqual([kept]);
+    expect(google.revoked()).toEqual([]);
+    expect(await works("1//fake-refresh-other")).toBe(true);
+    expect(await connectionOf(u.caretaker, other.id)).toEqual(before);
+    expect(before).toMatchObject({ disconnectedAt: null, lastError: null });
+    expect(await cleanups()).toEqual([]);
+  });
+
+  it("removes nothing at Google when it's rolled back", async () => {
+    const { u, groupId } = await setup();
+    const calendar = await connectGoogle(u.caretaker as never, groupId, "1//fake-refresh-caretaker");
+    const before = await connectionOf(u.caretaker, groupId);
+
+    const rolledBack = await withTransaction(async (tx) => {
+      ok(await careGroupService.deleteGroup(tx, { groupId, actorId: u.owner.user.id }));
+      expect(await tx.select().from(googleEndedAccessSchema)).toHaveLength(1);
+      return newError({ code: "careGroupService:db" });
+    });
+    expect(codeOf(rolledBack)).toBe("careGroupService:db");
+    await settled();
+    expect(calendarIds()).toEqual([calendar]);
+    expect(google.revoked()).toEqual([]);
+    expect(google.calls.deleteCalendar).toBe(0);
+    expect(await connectionOf(u.caretaker, groupId)).toEqual(before);
+    expect(await cleanups()).toEqual([]);
+    // Nor does a later sweep.
+    ok(await googleCleanupService.sweep({ now: new Date(Date.now() + 3_600_000) }));
+    expect(calendarIds()).toEqual([calendar]);
+    expect(await works("1//fake-refresh-caretaker")).toBe(true);
+  });
+
+  it("still deletes the group when Google fails, and the sweep removes its calendars later", async () => {
+    const { u, groupId, name } = await setup();
+    const calendars = [
+      await connectGoogle(u.admin as never, groupId, "1//fake-refresh-admin"),
+      await connectGoogle(u.caretaker as never, groupId, "1//fake-refresh-caretaker"),
+    ].sort();
     google.failCalls(true);
     expect(codeOf(await careGroupService.remove(u.owner.ctx, { groupId, confirmName: name }))).toBe("ok");
     await settled();
     expect(google.revoked()).toEqual([]);
     expect(await careGroupService.getById(system, groupId)).toBeNull();
+    expect(calendarIds()).toEqual(calendars);
+
+    google.failCalls(false);
+    ok(await googleCleanupService.sweep({ now: new Date(Date.now() + 3_600_000) }));
+    expect(calendarIds()).toEqual([]);
+    expect(google.revoked().sort()).toEqual(["1//fake-refresh-admin", "1//fake-refresh-caretaker"]);
+    expect(await cleanups()).toEqual([]);
   });
 
   it("skips the group's waiting mail with groupDeleted, and leaves other mail and sent mail alone", async () => {
