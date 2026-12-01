@@ -50,7 +50,7 @@ type Result = {
 };
 type Structured = { results: Result[]; added: number; via: string; url: string };
 
-const world = async () => {
+const world = async (clock = CLOCK) => {
   const owner = await createUser("owner");
   const caretaker = await createUser("caretaker");
   const viewer = await createUser("viewer");
@@ -68,7 +68,7 @@ const world = async () => {
   const passes = ok(await medicationPassService.list(owner.ctx, { groupId: group.id })).data;
   const morning = passes.find((p) => p.name === "Morning")!;
   const evening = passes.find((p) => p.name === "Evening")!;
-  const added = new Date(CLOCK.getTime() - 20 * 24 * 60 * 60_000).toISOString();
+  const added = new Date(clock.getTime() - 20 * 24 * 60 * 60_000).toISOString();
   const addMedication = async (fields: Record<string, unknown>) => {
     const medication = ok(
       await medicationService.create(owner.ctx, { groupId: group.id, ...fields } as never, {
@@ -592,6 +592,144 @@ describe("log_past_doses", { timeout: 60_000 }, () => {
         expect(await w.givenAt(a.id)).toEqual([]);
       }
       expect(await w.times()).toEqual(["10:00", "17:00"]);
+    });
+  });
+
+  describe("read on from the last answer before the range", () => {
+    type Slot = { medicationId: string; time: string; at: string; state: string };
+    // A week with no clock change, whenever this runs: 24 hours on is the same time the next day.
+    const day = (n: number) => addDays("2026-09-15", n);
+    const clock = zonedInstant(day(0), "12:00", LA);
+    const handler = mcpHandler({ now: () => clock });
+    /** A medication's doses, each logged in the app, and what both tools make of its days. */
+    const readWorld = async () => {
+      const w = await world(clock);
+      const token = await w.connect(w.caretaker);
+      const add = (schedule: object) => w.addMedication({ name: "Methadone", dose: "5 mg", schedule });
+      const addToPass = async (timing: { everyMinutes: number; from: string; startsAt: string }) => {
+        const pass = ok(
+          await medicationPassService.create(w.owner.ctx, {
+            groupId: w.group.id,
+            name: "Comfort",
+            time: "10:00",
+            timing: { type: "interval", ...timing } as never,
+          }),
+        )!;
+        return { ...(await add({ type: "scheduled", slots: [{ passId: pass.id }] })), passId: pass.id };
+      };
+      const given = (medication: { id: string; passId?: string }, d: string, time: string) =>
+        w.logged(w.owner, at(d, time), {
+          medicationId: medication.id,
+          status: "given",
+          ...(medication.passId && { passId: medication.passId }),
+        });
+      /** Each of its slots `past_doses` lists from that day through today. */
+      const listed = async (medicationId: string, from: string) => {
+        const read = await callTool(handler, token, "past_doses", { from, days: 14 });
+        const { days } = read.structuredContent as {
+          days: { day: string; rounds: { slots: Slot[] }[] }[];
+        };
+        return days.flatMap((d) =>
+          d.rounds
+            .flatMap((r) => r.slots)
+            .filter((s) => s.medicationId === medicationId)
+            .map((s) => ({ ...s, day: d.day })),
+        );
+      };
+      const outcomes = async (marks: Mark[]) => {
+        const result = await callTool(handler, token, "log_past_doses", { marks });
+        return (result.structuredContent as unknown as Structured).results.map((r) => r.outcome);
+      };
+      const mark = (medicationId: string, d: string, time: string): Mark => ({
+        medicationId,
+        day: d,
+        time,
+        status: "given",
+      });
+      /** Each slot listed, as "day time state", then what a sheet naming it comes to. */
+      const both = async (medicationId: string, from: string) => {
+        const slots = await listed(medicationId, from);
+        const marks = slots.map((s) => mark(medicationId, s.day, s.time));
+        return {
+          slots: slots.map((s) => `${s.day} ${s.time} ${s.state}`),
+          outcomes: marks.length ? await outcomes(marks) : [],
+        };
+      };
+      return { ...w, add, addToPass, given, outcomes, mark, both };
+    };
+
+    const DAILY = { everyMinutes: 24 * 60, from: "given" };
+
+    describe.each(["its own interval", "an interval med time"] as const)("%s", (kind) => {
+      const medicationOf = (w: Awaited<ReturnType<typeof readWorld>>, startsAt: string) =>
+        kind === "its own interval"
+          ? w.add({ type: "interval", ...DAILY, startsAt })
+          : w.addToPass({ ...DAILY, startsAt });
+
+      it("an extra dose the day before the range answers nothing, in both tools", async () => {
+        const w = await readWorld();
+        const med = await medicationOf(w, at(day(-5), "23:59"));
+        await w.given(med, day(-5), "23:59");
+        // Given again: the next is due at 23:59.
+        await w.given(med, day(-4), "00:30");
+        expect((await w.both(med.id, day(-3))).slots).toEqual([]);
+        expect(await w.outcomes([w.mark(med.id, day(-3), "00:30")])).toEqual(["noSlot"]);
+
+        // That one answered, the day's own is listed, and a sheet naming it finds it.
+        await w.given(med, day(-4), "23:59");
+        const read = await w.both(med.id, day(-3));
+        expect(read.slots).toEqual([`${day(-3)} 23:59 overdue`]);
+        expect(read.outcomes).toEqual(["add"]);
+        const then = await w.both(med.id, day(-3));
+        expect(then.slots).toEqual([`${day(-3)} 23:59 given`, `${day(-2)} 23:59 overdue`]);
+        expect(then.outcomes).toEqual(["alreadyLogged", "add"]);
+        expect((await w.both(med.id, day(-1))).slots).toEqual([`${day(-1)} 23:59 overdue`]);
+      });
+
+      it("adds today's dose after an extra one yesterday, as Today reads it too", async () => {
+        const w = await readWorld();
+        const med = await medicationOf(w, at(day(-2), "10:00"));
+        await w.given(med, day(-2), "10:00");
+        // Too early for 10:00's, so an extra; 09:00's answers it.
+        await w.given(med, day(-1), "07:30");
+        await w.given(med, day(-1), "09:00");
+        const read = await w.both(med.id, day(0));
+        expect(read.slots).toEqual([`${day(0)} 09:00 overdue`]);
+        expect(read.outcomes).toEqual(["add"]);
+        expect((await w.both(med.id, day(0))).outcomes).toEqual(["alreadyLogged"]);
+      });
+    });
+
+    it("leaves a from-due medication's record, and a clock one's, as they were", async () => {
+      const w = await readWorld();
+      const due = await w.add({
+        type: "interval",
+        ...DAILY,
+        from: "due",
+        startsAt: at(day(-10), "23:59"),
+      });
+      for (const med of [due, w.lisinopril]) {
+        await w.given(med, day(-5), "23:59");
+        await w.given(med, day(-4), "00:30");
+      }
+      expect(await w.both(due.id, day(-3))).toEqual({
+        slots: [
+          `${day(-3)} 23:59 missed`,
+          `${day(-2)} 23:59 missed`,
+          `${day(-1)} 23:59 overdue`,
+          `${day(0)} 23:59 upcoming`,
+        ],
+        outcomes: ["add", "add", "add", "notYet"],
+      });
+      expect(await w.both(w.lisinopril.id, day(-3))).toEqual({
+        slots: [
+          `${day(-3)} 08:00 missed`,
+          `${day(-2)} 08:00 missed`,
+          `${day(-1)} 08:00 missed`,
+          `${day(0)} 08:00 overdue`,
+        ],
+        outcomes: ["add", "add", "add", "add"],
+      });
     });
   });
 

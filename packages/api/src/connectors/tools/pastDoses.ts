@@ -9,6 +9,7 @@ import {
   medicationTitle,
   newError,
   normalizeSchedule,
+  scheduleWithPasses,
   slotStateText,
   timelineEntryService,
 } from "@caretook/data";
@@ -124,11 +125,12 @@ export const pastDoses = defineTool({
     if (isError(passes)) return passes;
     // Doses from the day before `from` to the day after `to`, so one near
     // either midnight keeps its own slot, and only the window is read.
+    const readFrom = startOfDay(addDays(from, -1), timeZone).toISOString();
     const entries = await entriesBetween(
       ctx,
       {
         kinds: ["dose"],
-        from: startOfDay(addDays(from, -1), timeZone).toISOString(),
+        from: readFrom,
         to: startOfDay(addDays(to, 2), timeZone).toISOString(),
       },
       PAST_DOSES_MAX_PAGES,
@@ -168,13 +170,24 @@ export const pastDoses = defineTool({
     const doses = entries.flatMap((e): DueDose[] => {
       const details = e.details as DueDose["details"] | null;
       if (!details?.medicationId) return [];
-      return [{ id: e.id, occurredAt: e.occurredAt, details, createdBy: e.createdBy }];
+      // ISO, as the last answers are: the core orders doses by the text.
+      const occurredAt = new Date(e.occurredAt).toISOString();
+      return [{ id: e.id, occurredAt, details, createdBy: e.createdBy }];
     });
+
+    // Each interval medication's answers before then, as log_past_doses reads them: one chain in both.
+    const lastAnswers = await timelineEntryService.lastAnswers(asMember(ctx), {
+      groupId: ctx.groupId,
+      medications: medications.map((m) => ({ ...m, schedule: scheduleWithPasses(m.schedule, passes.data) })),
+      before: readFrom,
+    });
+    if (isError(lastAnswers)) return lastAnswers;
 
     const record = doseRecord({
       medications,
       passes: passes.data,
       doses,
+      lastAnswers,
       changes,
       from,
       days: dayCount,
