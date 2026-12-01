@@ -135,6 +135,14 @@ export const ADMIN_ERRORS = {
     message: "Database access lasts 1 to 24 hours",
     statusCode: 400,
   },
+  "dbAccess:invalidReason": {
+    message: "Database access needs a reason, 1 to 500 characters",
+    statusCode: 400,
+  },
+  "dbAccess:invalidCaseId": {
+    message: "Database access needs a case id, 1 to 100 characters on one line",
+    statusCode: 400,
+  },
   "dbAccess:failed": {
     message: "Failed to change database access",
   },
