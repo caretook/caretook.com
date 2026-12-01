@@ -23,6 +23,7 @@ import {
 } from "~/lib/timeline/entryMembers.sync";
 import { distinctPeople } from "~/lib/timeline/entryMembersText";
 
+const GAVE = "gave";
 const NO_ROWS: EntryMemberRow[] = [];
 
 /** A dose of the round: `createdBy` is who logged it. */
@@ -55,7 +56,7 @@ export function RoundGave({ passLogId, doses }: { passLogId: string; doses: read
   const given = (membersKnown && fresh ? doses : []).flatMap(({ id, details, createdBy }) => {
     const links = rows.filter((row) => row.entry_id === id).map(toEntryMemberLink);
     const entry = { kind: "dose", details, createdBy: createdBy ?? meId };
-    const gave = peopleOf(entry, links, memberIds).find(({ role }) => role === "gave");
+    const gave = peopleOf(entry, links, memberIds).find(({ role }) => role === GAVE);
     return gave ? [{ id, people: gave.people }] : [];
   });
   const hidden = !given.length;
@@ -76,7 +77,7 @@ export function RoundGave({ passLogId, doses }: { passLogId: string; doses: read
   };
   const change = (person: { userId: string } | { name: string }) => {
     const ids = given.map((dose) => dose.id);
-    const write = () => void replaceMembers(getSync(), ids, "gave", person).then(report);
+    const write = () => void replaceMembers(getSync(), ids, GAVE, person).then(report);
     const lost = people.filter(isLost);
     if (lost.length) ask({ people: lost, onConfirm: write });
     else write();
@@ -110,7 +111,7 @@ export function RoundGave({ passLogId, doses }: { passLogId: string; doses: read
   return (
     <div className="mt-4 space-y-2" data-round-gave="" data-sheet-aside="">
       <SoleRole
-        role="gave"
+        role={GAVE}
         people={people}
         there={alone ? people : []}
         members={members}
@@ -125,7 +126,7 @@ export function RoundGave({ passLogId, doses }: { passLogId: string; doses: read
       {confirming && (
         <ConfirmDialog
           open={confirmOpen}
-          title={t("remove.confirmTitle", { name: namesOf(confirming.people), role: t("roles.gave") })}
+          title={t("remove.confirmTitle", { name: namesOf(confirming.people), role: t(`roles.${GAVE}`) })}
           message={t("remove.confirmMessage")}
           confirmLabel={t("remove.confirm")}
           onConfirm={() => {
