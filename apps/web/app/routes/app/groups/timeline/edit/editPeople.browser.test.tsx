@@ -1,0 +1,249 @@
+import type { EntryMemberRole } from "@caretook/data/schema";
+import type { Fixture, GroupRole } from "../../../../../../test/fixtures";
+
+import { entryMembers as words } from "@caretook/data/i18n";
+import { entryMemberId } from "@caretook/data/schema";
+import { describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { entryMember, fx, hoursAgo, TEST_USER } from "../../../../../../test/fixtures";
+import { found, waitUntil } from "../../../../../../test/found";
+import { openTimeline, SAM, TIMELINE_URL } from "../timelineWorld";
+
+// The people on a dose's or vital's edit sheet (`EntryPeople` under the form):
+// who gave or measured it, changed at once and never part of Save, from the
+// live row. The control itself is entryPeople.browser.test.tsx's. The device
+// is offline throughout. Every name is made up.
+
+const MED = fx.medication();
+const DOSE = fx.dose({ medicationId: MED.id, occurredAt: hoursAgo(1) });
+const VITAL = fx.vital({ occurredAt: hoursAgo(2) });
+const SYMPTOM = fx.symptom({ occurredAt: hoursAgo(3) });
+const doseAs = (status: "given" | "refused") =>
+  fx.dose({ id: DOSE.id, medicationId: MED.id, occurredAt: hoursAgo(1), status });
+
+const { roles, person, add, remove } = words.text;
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
+const you = fill(person.you, { name: TEST_USER.name });
+
+const open = (
+  entry: { id: string },
+  { role = "caretaker", fixtures = [] }: { role?: GroupRole; fixtures?: Fixture[] } = {},
+) =>
+  openTimeline({
+    role,
+    url: `${TIMELINE_URL}/${entry.id}/edit`,
+    fixtures: [
+      SAM,
+      MED,
+      VITAL,
+      SYMPTOM,
+      ...(fixtures.some((f) => f.id === DOSE.id) ? [] : [DOSE]),
+      ...fixtures,
+    ],
+  });
+
+const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
+const inSheet = (selector: string) => SHEET()?.querySelector<HTMLElement>(selector) ?? null;
+const BLOCK = () => inSheet("[data-entry-edit-people]");
+const ADD = () => inSheet("[data-add-person]");
+const CHANGE = () => inSheet("[data-change-person]");
+const RESET = () => inSheet("[data-reset-person]");
+const PICKER = () => inSheet("[data-person-picker]");
+const STATUS = (value: string) =>
+  SHEET()?.querySelector<HTMLInputElement>(`input[name="status"][value="${value}"]`);
+const NOTE = () => SHEET()?.querySelector<HTMLTextAreaElement>('textarea[name="note"]') ?? null;
+const DISCARD = () => document.querySelector("dialog[open]");
+/** The chips, by role. Avatars' initials are left out. */
+const chips = () =>
+  Object.fromEntries(
+    [...(BLOCK()?.querySelectorAll<HTMLElement>("[data-people-role]") ?? [])].map((group) => [
+      group.dataset.peopleRole ?? "",
+      [...group.querySelectorAll("li")].map((li) => {
+        const copy = li.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll("[aria-hidden]").forEach((el) => el.remove());
+        return copy.textContent.trim();
+      }),
+    ]),
+  );
+const shows = (want: Record<string, string[]>) => expect.poll(chips).toEqual(want);
+
+const focused = () =>
+  waitUntil(() => document.activeElement?.matches("[data-person-picker] input") ?? false, "the picker");
+const pick = async (typed: string, name: string) => {
+  await focused();
+  await userEvent.keyboard(typed);
+  await userEvent.click(page.getByRole("option", { name, exact: true }));
+};
+const change = async (typed: string, name: string) => {
+  await userEvent.click(await found(CHANGE));
+  await pick(typed, name);
+};
+const addPerson = async (role: EntryMemberRole, typed: string, name: string) => {
+  await userEvent.click(await found(ADD));
+  await userEvent.click(
+    page
+      .getByRole("list", { name: add.roles, exact: true })
+      .getByRole("button", { name: roles[role], exact: true }),
+  );
+  await pick(typed, name);
+};
+const typed = (name: string) => fill(add.typed, { name });
+const closeSheet = () =>
+  userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }));
+const closedUnasked = async () => {
+  await expect.poll(() => SHEET() !== null && DISCARD() === null).toBe(false);
+  expect(DISCARD()).toBeNull();
+};
+
+describe("a dose", () => {
+  test("Gave reads its logger; Change sets it and Reset gives it back, at once", async () => {
+    const device = await open(DOSE);
+    await shows({ gave: [you] });
+    expect(RESET()).toBeNull();
+    await change("sam", "Sam Okafor");
+    await shows({ gave: ["Sam Okafor"] });
+    const rows = await device.query("SELECT id FROM timeline_entry_member WHERE entry_id = ?", [DOSE.id]);
+    expect(rows).toEqual([{ id: entryMemberId(DOSE.id, "gave", SAM.id) }]);
+    expect((await device.queued()).map((w) => w.type)).toEqual(["timeline_entry_member"]);
+    await userEvent.click(await found(RESET));
+    await shows({ gave: [you] });
+  });
+
+  test("Assisted and With add and remove", async () => {
+    await open(DOSE);
+    await shows({ gave: [you] });
+    await addPerson("assisted", "sam", "Sam Okafor");
+    await shows({ gave: [you], assisted: ["Sam Okafor"] });
+    await addPerson("with", "Aunt May", typed("Aunt May"));
+    await shows({ gave: [you], assisted: ["Sam Okafor"], with: ["Aunt May"] });
+    for (const [name, role] of [
+      ["Sam Okafor", "assisted"],
+      ["Aunt May", "with"],
+    ] as const)
+      await userEvent.click(
+        page.getByRole("button", { name: fill(remove.label, { name, role: roles[role] }), exact: true }),
+      );
+    await shows({ gave: [you] });
+  });
+
+  test("refused: no Gave, until another device marks it given, and what is typed stays", async () => {
+    const device = await open(DOSE, { fixtures: [doseAs("refused")] });
+    await found(ADD);
+    await device.settle();
+    expect(chips()).toEqual({});
+    await userEvent.fill(await found(NOTE), "Half of it");
+    await device.sync([doseAs("given")]);
+    await shows({ gave: [you] });
+    expect(NOTE()?.value).toBe("Half of it");
+    // Only the stored status counts: the form's own choice changes nothing until it's saved.
+    await userEvent.click(await found(() => STATUS("refused")), { force: true });
+    await device.settle();
+    expect(chips()).toEqual({ gave: [you] });
+  });
+});
+
+test("a vital does the same with Measured", async () => {
+  const device = await open(VITAL);
+  await shows({ measured: [you] });
+  await change("Aunt May", typed("Aunt May"));
+  await shows({ measured: ["Aunt May"] });
+  await addPerson("assisted", "sam", "Sam Okafor");
+  await shows({ measured: ["Aunt May"], assisted: ["Sam Okafor"] });
+  await userEvent.click(await found(RESET));
+  await shows({ measured: [you], assisted: ["Sam Okafor"] });
+  expect((await device.queued()).some((w) => w.type === "timeline_entry")).toBe(false);
+});
+
+describe("the sheet's own changes", () => {
+  test("people changes alone close without asking", async () => {
+    await open(DOSE);
+    await change("sam", "Sam Okafor");
+    await shows({ gave: ["Sam Okafor"] });
+    await addPerson("with", "Aunt May", typed("Aunt May"));
+    await shows({ gave: ["Sam Okafor"], with: ["Aunt May"] });
+    // A name typed and not picked is no change either.
+    await userEvent.click(await found(CHANGE));
+    await focused();
+    await userEvent.keyboard("Uncle");
+    await userEvent.keyboard("{Escape}");
+    if (PICKER()) await userEvent.keyboard("{Escape}");
+    await expect.poll(PICKER).toBeNull();
+    expect(SHEET()).not.toBeNull();
+    await closeSheet();
+    await closedUnasked();
+  });
+
+  test("Escape closes the picker, not the sheet, with the list open or closed", async () => {
+    const device = await open(DOSE);
+    await userEvent.click(await found(CHANGE));
+    await focused();
+    await expect.element(page.getByRole("option", { name: "Sam Okafor", exact: true })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector("[role=listbox]")).toBeNull();
+    expect(SHEET()).not.toBeNull();
+    if (PICKER()) await userEvent.keyboard("{Escape}");
+    await expect.poll(PICKER).toBeNull();
+    await expect.poll(() => document.activeElement === CHANGE()).toBe(true);
+    expect(DISCARD()).toBeNull();
+    await device.settle();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    // The sheet is still here, and the next Escape is its own.
+    expect(SHEET()).not.toBeNull();
+    expect(SHEET()?.dataset.closing).toBeUndefined();
+    await userEvent.keyboard("{Escape}");
+    await closedUnasked();
+  });
+
+  test("what is typed survives a person change, waits for Save and still asks", async () => {
+    const device = await open(DOSE);
+    await shows({ gave: [you] });
+    await userEvent.fill(await found(NOTE), "With applesauce");
+    await change("sam", "Sam Okafor");
+    await shows({ gave: ["Sam Okafor"] });
+    expect(NOTE()?.value).toBe("With applesauce");
+    expect((await device.queued()).some((w) => w.type === "timeline_entry")).toBe(false);
+    await closeSheet();
+    await found(DISCARD);
+  });
+
+  test("taking off a blank name asks in its own dialog, and the sheet stays", async () => {
+    await open(DOSE, { fixtures: [entryMember(DOSE.id, "gave", { name: "" })] });
+    await shows({ gave: [person.someone] });
+    await userEvent.fill(await found(NOTE), "With applesauce");
+    await userEvent.click(await found(RESET));
+    await found(DISCARD);
+    await userEvent.click(page.getByRole("button", { name: remove.confirm, exact: true }));
+    await shows({ gave: [you] });
+    expect(NOTE()?.value).toBe("With applesauce");
+    // Its confirm isn't the form's Cancel: leaving still asks.
+    await closeSheet();
+    await found(DISCARD);
+  });
+});
+
+describe("who may", () => {
+  test("an Easy helper on their own dose: the names, no controls", async () => {
+    await open(DOSE, {
+      role: "easy_helper",
+      fixtures: [entryMember(DOSE.id, "with", { userId: SAM.id })],
+    });
+    await shows({ gave: [you], with: ["Sam Okafor"] });
+    expect(BLOCK()?.querySelector("button, input")).toBeNull();
+  });
+
+  test("an Easy helper's refused dose with no one on it shows no empty block", async () => {
+    const device = await open(DOSE, { role: "easy_helper", fixtures: [doseAs("refused")] });
+    const block = await found(BLOCK);
+    await device.settle();
+    expect(block.offsetHeight).toBe(0);
+  });
+
+  test("a symptom's sheet has no people block", async () => {
+    const device = await open(SYMPTOM);
+    await found(() => inSheet("[data-entry-edit-tags]"));
+    await device.settle();
+    expect(BLOCK()).toBeNull();
+    expect(inSheet("[data-entry-people]")).toBeNull();
+  });
+});
