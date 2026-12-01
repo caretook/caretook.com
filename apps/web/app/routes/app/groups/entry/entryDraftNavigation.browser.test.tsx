@@ -44,14 +44,16 @@ let state: unknown;
 let dataRouter: ContextType<typeof UNSAFE_DataRouterContext> = null;
 let framework: ContextType<typeof UNSAFE_FrameworkContext>;
 function Nav() {
-  dataRouter = useContext(UNSAFE_DataRouterContext);
-  framework = useContext(UNSAFE_FrameworkContext);
+  const ofRouter = useContext(UNSAFE_DataRouterContext);
+  const ofFramework = useContext(UNSAFE_FrameworkContext);
   const navigate = useNavigate();
   const location = useLocation();
   useLayoutEffect(() => {
     go = navigate;
     state = location.state;
-  }, [navigate, location]);
+    dataRouter = ofRouter;
+    framework = ofFramework;
+  }, [navigate, location, ofRouter, ofFramework]);
   return null;
 }
 
@@ -408,8 +410,11 @@ describe("Back to Jot's draft while its first save runs", () => {
     await userEvent.keyboard("{Enter}");
   };
   const repeatWeekly = async () => {
-    await userEvent.click(await found(() => document.querySelector("main [data-repeat-button]")));
-    const preset = () => document.querySelector('[data-repeat-field] select[name="repeat"]');
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>("main [data-repeat-button]")),
+    );
+    const preset = () =>
+      document.querySelector<HTMLSelectElement>('[data-repeat-field] select[name="repeat"]');
     await userEvent.selectOptions(await found(preset), "weekly");
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
     await waitUntil(() => !document.querySelector("[data-repeat-field]"), "the repeat sheet to close");
@@ -555,7 +560,7 @@ describe("a save ending between a step back and its popstate, in the browser's o
   const start = { state: null as unknown, url: "" };
   let router: ReturnType<typeof createBrowserRouter> | null = null;
   beforeEach(() => {
-    start.state = window.history.state;
+    start.state = window.history.state as unknown;
     start.url = window.location.href;
   });
   afterEach(() => {
@@ -580,7 +585,8 @@ describe("a save ending between a step back and its popstate, in the browser's o
     );
     await found(() => document.querySelector("[data-home]"));
     const { idx } = window.history.state as { idx: number };
-    await go(NEW_EVENT, { state: plannerReturnState({ from: HOME, added: false, idx }) });
+    const opened = plannerReturnState({ from: HOME, added: false, idx });
+    await go(NEW_EVENT, { state: opened });
     await found(EDITOR);
     await device.settle();
     const { drizzle } = device.db;
