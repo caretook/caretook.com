@@ -20,8 +20,8 @@ describe("showsGoogleCard", () => {
 });
 
 describe("googleConnectHref", () => {
-  it("goes to the web-only Connect route for the group", () => {
-    expect(googleConnectHref("g1")).toBe("/api/google/connect?groupId=g1");
+  it("goes to the web-only Connect route for the group, naming the user it was shown to", () => {
+    expect(googleConnectHref("g1", "u1")).toBe("/api/google/connect?groupId=g1&forUser=u1");
   });
 });
 

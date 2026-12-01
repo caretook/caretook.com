@@ -1,4 +1,5 @@
 import type { AppError, NewCareGroupInput, Tx } from "@caretook/data";
+import type { BreachCheck } from "./breachedPassword";
 import type { AuthLimits } from "./limits";
 
 import {
@@ -20,6 +21,7 @@ import {
   withTransaction,
 } from "@caretook/data";
 import { getAuth } from "./auth";
+import { defaultBreachCheck, isBreached } from "./breachedPassword";
 import { sendAccessCodeExistingAccount } from "./emails";
 import { clientIpKey } from "./host";
 import { createAuthLimits, PUBLIC_MAIL_DOMAINS } from "./limits";
@@ -46,6 +48,8 @@ export type SignUpWithTicketOptions = {
   clientIp?: string | null;
   /** The limits to count against; production's by default (tests pass their own, on). */
   limits?: AuthLimits;
+  /** Whether a password is known from a breach; the environment's check by default. */
+  breachCheck?: BreachCheck;
 };
 
 /**
@@ -148,6 +152,16 @@ const signUpRefusal = async (ticket: SignUpKind, address: string, opts: SignUpWi
 };
 
 /**
+ * A password known from a breach. Checked after every refusal that needs no
+ * lookup by address (so a limited sign-up never asks the service) and before
+ * the hash and that lookup: the answer is the same for every address.
+ */
+const breachRefusal = async (
+  password: string,
+  { breachCheck = defaultBreachCheck() }: SignUpWithTicketOptions,
+) => ((await isBreached(breachCheck, password)) ? newError({ code: "ticket:breachedPassword" }) : null);
+
+/**
  * Create an account from a ticket. For an email invite the address must be
  * the invite's, and the account is created verified (the invite's link
  * proved the address). An invite link takes any address, and the account
@@ -187,6 +201,8 @@ export const signUpWithTicket = async (
       opts,
     ));
   if (refused) return refused;
+  const breached = await breachRefusal(password, opts);
+  if (breached) return breached;
 
   // Hashed before the lookup, for an address with an account too, so both
   // answers take as long (B-333).
@@ -270,6 +286,8 @@ const signUpWithAccessCode = async (
   const refused =
     inputRefusal(name, address, ticket.group) ?? (await signUpRefusal({ kind: "accessCode" }, address, opts));
   if (refused) return refused;
+  const breached = await breachRefusal(password, opts);
+  if (breached) return breached;
   const hash = await ctx.password.hash(password);
   // The email goes to the account's own address, which may be another
   // alias of the inbox than the one typed; the answer names the typed one.

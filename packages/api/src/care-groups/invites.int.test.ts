@@ -14,7 +14,8 @@ import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
-import { clientFor, codesOf } from "../testing";
+import { createRpcHandler } from "../handler";
+import { clientFor, codeOf, codesOf } from "../testing";
 
 // invite.* through the router, with the memory sender.
 
@@ -218,6 +219,63 @@ describe("the invitee", () => {
     expect(await anonymous.invite.preview({ token })).toEqual({ state: "declined" });
     const listed = await s.owner.api.invite.listForGroup({ groupId: s.groupId });
     expect(listed.find((i) => i.email === email)?.status).toBe("declined");
+  });
+
+  describe("a decline that names who it was shown to", () => {
+    const invited = async () => {
+      const s = await setup();
+      const email = newAddress("named");
+      await s.owner.api.invite.createEmail({ groupId: s.groupId, email, role: "viewer", attested: true });
+      const { token } = await tokenFrom(email);
+      const state = async () => (await anonymous.invite.preview({ token })).state;
+      return { ...s, token, state };
+    };
+
+    it("is refused under someone else's session, or none, and declines nothing", async () => {
+      const { token, state, outsider, viewer } = await invited();
+      const named = { token, forUser: outsider.user.id };
+      expect(await codeOf(viewer.api.invite.decline(named))).toBe("UNAUTHORIZED");
+      expect(await codeOf(anonymous.invite.decline(named))).toBe("UNAUTHORIZED");
+      expect(await state()).toBe("usable");
+      expect(await outsider.api.invite.decline(named)).toEqual({ ok: true });
+      expect(await state()).toBe("declined");
+    });
+
+    it("through /rpc, asks the session only for a decline that names someone", async () => {
+      const { token, state, outsider, viewer } = await invited();
+      const rpc = createRpcHandler({ prefix: "/rpc" });
+      const decline = async (forUser: string | null, caller: typeof viewer | null) => {
+        const lookup = vi.fn(() => Promise.resolve(caller?.ctx.authUser ?? null));
+        const { status } = await rpc(
+          new Request("http://localhost/rpc/invite/decline", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-csrf-token": "orpc",
+              ...(forUser === null ? {} : { "x-caretook-user": forUser }),
+            },
+            body: JSON.stringify({ json: { token, ...(forUser === null ? {} : { forUser }) } }),
+          }),
+          lookup,
+        );
+        return { status, lookups: lookup.mock.calls.length };
+      };
+      const { id } = outsider.user;
+      expect(await decline(id, viewer)).toEqual({ status: 401, lookups: 1 });
+      expect(await decline(id, null)).toEqual({ status: 401, lookups: 1 });
+      expect(await state()).toBe("usable");
+      expect(await decline(null, viewer)).toEqual({ status: 200, lookups: 0 });
+      expect(await state()).toBe("declined");
+    });
+
+    it("naming nobody, anyone with the link still declines, signed in or not", async () => {
+      for (const as of ["anonymous", "outsider"] as const) {
+        const world = await invited();
+        const api = as === "anonymous" ? anonymous : world.outsider.api;
+        expect(await api.invite.decline({ token: world.token })).toEqual({ ok: true });
+        expect(await world.state()).toBe("declined");
+      }
+    });
   });
 
   it("revoke stops the link at once, and is for managers", async () => {

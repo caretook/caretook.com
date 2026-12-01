@@ -48,6 +48,7 @@ export default {
         "Tu contraseña cambió y se cerró tu sesión en todos los demás lugares. Inicia sesión con la nueva.",
       passwordsDiffer: "Las dos contraseñas no coinciden.",
       passwordTooShort: "Usa al menos 12 caracteres.",
+      passwordBreached: "Esta contraseña apareció en una filtración de datos. Elige otra.",
       verifySent:
         "Si todavía hace falta confirmar {{email}}, le enviamos un enlace nuevo. Sirve durante una hora.",
       verifyExpired: "Este enlace venció o ya se usó. Envíate uno nuevo.",

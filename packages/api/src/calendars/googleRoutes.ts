@@ -52,18 +52,28 @@ const actor = async (request: Request, deps: Deps) => {
   return authUser;
 };
 
-/** `GET /api/google/connect?groupId=…`: on to Google's consent page, for a member of the group. */
+/**
+ * `GET /api/google/connect?groupId=…&forUser=…`: on to Google's consent page,
+ * for a member of the group. `forUser` is whom the page with the link was
+ * loaded for: under anyone else's session it's refused, so a tab still
+ * showing one person never connects the next one's calendar. It only
+ * refuses, never grants, and goes nowhere else; a link without one is its
+ * session's.
+ */
 export const handleGoogleConnect = async (request: Request, deps: Deps) => {
   const limits = { ipLimits: deps.ipLimits, userLimits: deps.userLimits };
   const ipRefused = await limitSignedInRoute(request, CONNECT_ROUTE, limits);
   if (ipRefused) return ipRefused;
-  const parsed = groupIdZ.safeParse(new URL(request.url).searchParams.get("groupId"));
+  const params = new URL(request.url).searchParams;
+  const forUser = params.get("forUser");
+  const parsed = groupIdZ.safeParse(params.get("groupId"));
   if (!parsed.success) return new Response(null, { status: 404 });
   const groupId = parsed.data;
   const authUser = await actor(request, deps);
   if (!authUser) return signIn(settingsPath(groupId));
   const userRefused = await limitSignedInRoute(request, CONNECT_ROUTE, { ...limits, authUser });
   if (userRefused) return userRefused;
+  if (forUser !== null && forUser !== authUser.id) return back(groupId, "expired");
   const started = await googleConnectionService.start({ authUser }, groupId, {
     ...(deps.client !== undefined && { client: deps.client }),
     now: deps.now,

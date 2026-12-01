@@ -219,7 +219,18 @@ const lineKeyOf = (batch: Batch, entry: CrudEntry) => {
   return write !== null && size > 1 ? `write:${write}` : lineKey(entry.table, entry.id, entry.opData);
 };
 
-/** Record refused and set-aside ops in `unsaved_change`, one row each, in one transaction, in queue order (`write_seq`). */
+const queueChanged = () => new Error("Sync: the upload queue changed while uploading");
+
+/** Whether an upload's entries still head the queue: not once the file was wiped, or is someone else's. */
+const stillQueued = async (tx: Pick<AbstractPowerSyncDatabase, "getAll">, entries: CrudEntry[]) => {
+  const head = await tx.getAll<{ id: number; row_id: string }>(
+    "SELECT id, json_extract(data, '$.id') AS row_id FROM ps_crud ORDER BY id LIMIT ?",
+    [entries.length],
+  );
+  return entries.every(({ clientId, id }, i) => head[i]?.id === clientId && head[i].row_id === id);
+};
+
+/** Record refused and set-aside ops in `unsaved_change`, one row each, in one transaction, in queue order (`write_seq`); nothing once the file's queue is another. */
 const recordUnsaved = async (db: AbstractPowerSyncDatabase, batch: Batch, unsaved: Unsaved[]) => {
   if (!unsaved.length) return;
   const now = new Date().toISOString();
@@ -241,6 +252,7 @@ const recordUnsaved = async (db: AbstractPowerSyncDatabase, batch: Batch, unsave
     ]),
   );
   await db.writeTransaction(async (tx) => {
+    if (!(await stillQueued(tx, batch.entries))) throw queueChanged();
     for (const row of rows)
       await tx.execute(
         `INSERT INTO unsaved_change
@@ -285,7 +297,8 @@ const setAsideAll = (write: CrudEntry[], failure: Failure): Unsaved[] =>
 /**
  * Acknowledge the first `count` ops of the queue: a batch of exactly that
  * many, read again and completed on its own (completing a batch removes
- * everything up to its last op). Nothing when `count` is 0.
+ * everything up to its last op; a wipe never reuses an op's number, so one in
+ * between leaves the next person's ops alone). Nothing when `count` is 0.
  */
 const acknowledgeFirst = async (
   db: AbstractPowerSyncDatabase,
@@ -294,8 +307,7 @@ const acknowledgeFirst = async (
 ) => {
   if (count === 0) return;
   const head = await db.getCrudBatch(count);
-  if (head?.crud.at(-1)?.clientId !== last?.clientId)
-    throw new Error("Sync: the upload queue changed while uploading");
+  if (head?.crud.at(-1)?.clientId !== last?.clientId) throw queueChanged();
   await head?.complete();
 };
 

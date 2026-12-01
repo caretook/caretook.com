@@ -621,4 +621,100 @@ describe("Join and Decline on a stale tab, the session not the shown person's an
     await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
     expect(calls.of("invite.decline")).toEqual([]);
   });
+
+  test("a switch between the page's check and the server's: a refused Decline says who is signed in", async () => {
+    const world = await opened(ours, {
+      "invite.decline": () => {
+        world.world.session = sessionOf(OTHER_USER);
+        return refusal("permissions:unauthenticated");
+      },
+    });
+    await press(DECLINE);
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    expect(world.calls.of("invite.decline")).toEqual([{ token: TOKEN, forUser: TEST_USER.id }]);
+    expect(document.querySelector("[data-invite-form]")).toBeNull();
+    await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+  });
+});
+
+describe("Create account on a stale tab, someone signed in since the page was shown signed out", () => {
+  const create = () => userEvent.click(page.getByRole("button", { name: "Create account" }));
+
+  /** The signed-out page, filled in; `world.session` is the cookie's from then on. */
+  const filled = async (preview: typeof emailInvite | typeof linkInvite) => {
+    const calls = apiCalls();
+    const world = { session: null as unknown };
+    const device = await open(
+      calls.record({
+        "invite.preview": () => preview,
+        "invite.legalNeeded": () => ({ needed: false }),
+        "invite.signUp": () => ({ verified: true }),
+        "/api/auth/sign-in/email": () => {
+          world.session = sessionOf({ ...TEST_USER, email: emailInvite.email });
+          return { user: { email: emailInvite.email } };
+        },
+        "/api/auth/get-session": () => world.session,
+      }),
+    );
+    await found(() => form("signUp"));
+    if (preview.kind === "link") await userEvent.fill(field("Email"), "joiner@example.com");
+    await fillSignUp();
+    return { calls, device, world };
+  };
+  const nothingMade = ({ calls, device }: Awaited<ReturnType<typeof filled>>) => {
+    expect(calls.of("invite.signUp")).toEqual([]);
+    expect(calls.of("/api/auth/sign-in/email")).toEqual([]);
+    expect(calls.of("/api/auth/send-verification-email")).toEqual([]);
+    expect(device.location()).toBe(PATH);
+  };
+
+  test("an email invite: no account, the page says who is signed in, and what was typed is there once they're out", async () => {
+    const world = await filled(emailInvite);
+    world.world.session = sessionOf(OTHER_USER);
+    await create();
+    await expect.element(page.getByText(OTHER_USER.email)).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Create account" })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Decline invitation" })).not.toBeInTheDocument();
+    nothingMade(world);
+
+    // Signed out from the other tab too: the page finds nobody signed in, over the next person's device.
+    const owner = localStorage.getItem("caretook:sync-owner");
+    onTestFinished(() => {
+      if (owner === null) localStorage.removeItem("caretook:sync-owner");
+      else localStorage.setItem("caretook:sync-owner", owner);
+    });
+    localStorage.setItem("caretook:sync-owner", TEST_USER.id);
+    world.world.session = null;
+    await userEvent.click(page.getByRole("button", { name: "Sign out" }));
+    await expect.element(field("Your name")).toHaveValue("Avery Invited");
+    await expect.element(field("Password")).toHaveValue("a long fictional passphrase");
+    await expect.element(legalBox()).toBeChecked();
+    nothingMade(world);
+
+    // A sign-up that goes through takes the form away for good.
+    await create();
+    await expect.poll(world.device.location).toBe(`${PATH}?signedUp=1`);
+    await found(() => form("accept"));
+    expect(form("signUp")).toBeNull();
+  });
+
+  test("a link: no account, and joining says whose it would be", async () => {
+    const world = await filled(linkInvite);
+    world.world.session = sessionOf(OTHER_USER);
+    await create();
+    await expect.element(page.getByText(`You're signed in as ${OTHER_USER.email}.`)).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Ask to join" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Create account" })).not.toBeInTheDocument();
+    nothingMade(world);
+  });
+
+  test("no word of who is signed in: no account, and the form says so as it stands", async () => {
+    const world = await filled(emailInvite);
+    switchSession({ answered: 0 });
+    await create();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+    await expect.element(field("Your name")).toHaveValue("Avery Invited");
+    await expect.element(field("Password")).toHaveValue("a long fictional passphrase");
+    nothingMade(world);
+  });
 });
