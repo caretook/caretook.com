@@ -10,6 +10,7 @@ import { page, userEvent } from "vitest/browser";
 import { entryMember, entryNeed, fx, recordTag, tag, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { recordReads } from "../../../../../test/reads";
 import {
   BLOOD_DRAW,
   CARDIOLOGY,
@@ -259,21 +260,15 @@ test.each([
   const visits = Array.from({ length: count }, (_, i) =>
     fx.event({ title: `Visit ${i}`, occurredAt: laTime(4 + i, 9) }),
   );
-  const watched = vi.spyOn(PowerSyncDatabase.prototype, "watch");
-  const read = vi.spyOn(PowerSyncDatabase.prototype, "getAll");
-  onTestFinished(() => {
-    watched.mockRestore();
-    read.mockRestore();
-  });
+  const reads = [PEOPLE, NEEDS].map((table) => recordReads(table.trim()));
   await openPlanner({
     role: "viewer",
     extra: visits.flatMap((visit) => [visit, entryNeed(visit.id, "driver"), sams(visit.id, "going")]),
   });
   await waitUntil(() => document.querySelectorAll("[data-claim]").length === count, "every row's claim");
-  for (const table of [PEOPLE, NEEDS]) {
-    const on = (calls: unknown[][]) => calls.filter(([sql]) => String(sql).includes(table));
-    // One watch, and one statement read (the loader's, and the watch's own reruns of it).
-    expect(on(watched.mock.calls)).toHaveLength(1);
-    expect(new Set(on(read.mock.calls).map(([sql, params]) => JSON.stringify([sql, params]))).size).toBe(1);
+  // The loader's read and the live answers are all of one statement, which has every row.
+  for (const ofTable of reads) {
+    expect(new Set(ofTable.map(({ sql, params }) => JSON.stringify([sql, params]))).size).toBe(1);
+    expect(ofTable.every(({ ids }) => ids.length === count)).toBe(true);
   }
 });
