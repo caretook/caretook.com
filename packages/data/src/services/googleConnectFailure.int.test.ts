@@ -27,7 +27,7 @@ const OTHER = "1//fake-refresh-other";
 
 let google: FakeGoogleCalendar;
 let logged: string[];
-let pending: Promise<unknown>[] = [];
+const pending: Promise<unknown>[] = [];
 const settled = async () => {
   while (pending.length) await Promise.all(pending.splice(0));
 };
