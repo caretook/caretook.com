@@ -49,14 +49,10 @@ const ROUND = doses(A, B, C);
 const gave = (of: typeof A, person: { userId: string } | { name: string }) =>
   entryMember(of.dose.id, "gave", person);
 
-const open = (
-  fixtures: Fixtures = [],
-  options: { role?: GroupRole; round?: Fixtures; height?: number } = {},
-) =>
+const open = (fixtures: Fixtures = [], options: { role?: GroupRole; round?: Fixtures } = {}) =>
   renderWithDevice({
     route: ROUTES,
     url: `${TIMELINE_URL}/pass/${LOG}/edit`,
-    ...(options.height && { height: options.height }),
     ...(options.role && { role: options.role }),
     fixtures: [MEMBERS, options.round ?? ROUND, fixtures],
   });
@@ -107,12 +103,7 @@ const answer = async (button: string, ...names: string[]) => {
 };
 const TOAST = (...names: string[]) =>
   page.getByRole("alertdialog", { name: fill(remove.removed, { name: listWords(names) }) });
-/** The toast's Undo, pressed directly: the open sheet lies over the toast, as with the sheet's other toasts. */
-const undo = async (...names: string[]) => {
-  const button = TOAST(...names).getByRole("button", { name: "Undo" });
-  await expect.element(button).toBeInTheDocument();
-  (button.element() as HTMLButtonElement).click();
-};
+const undo = (...names: string[]) => userEvent.click(TOAST(...names).getByRole("button", { name: "Undo" }));
 /** Every stored Gave: its dose, and who. */
 const stored = async (device: Device) =>
   (
@@ -147,8 +138,7 @@ describe("Change", () => {
   });
 
   test("the one who gave every dose isn't offered again", async () => {
-    // Tall enough that Change needs no scrolling to, which would close the list.
-    await open([gave(A, { userId: IVO.id }), gave(B, { userId: IVO.id })], { height: 2400 });
+    await open([gave(A, { userId: IVO.id }), gave(B, { userId: IVO.id })]);
     await shows("Ivo Marsh");
     await openPicker();
     await expect.element(option("Rosa Delgado")).toBeVisible();
