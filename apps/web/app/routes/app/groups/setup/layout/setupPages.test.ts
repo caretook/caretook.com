@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GROUP_SETUP_STEPS } from "../../../../../lib/app-shell/groupSetup";
-import { nextSetupPage, SETUP_PAGES, setupPageAt } from "./setupPages";
+import { nextSetupPage, onTryJot, SETUP_PAGES, setupPageAt } from "./setupPages";
 
 const groupId = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b01";
 
@@ -15,6 +15,19 @@ describe("setupPageAt", () => {
     expect(setupPageAt(`/app/groups/${groupId}/setup`)).toBeNull();
     expect(setupPageAt(`/app/groups/${groupId}/setup/bogus`)).toBeNull();
   });
+
+  it("is null on Try Jot, which is no step", () => {
+    expect(setupPageAt(`/app/groups/${groupId}/setup/jot`)).toBeNull();
+  });
+});
+
+describe("onTryJot", () => {
+  it("is the page after the steps, and no other", () => {
+    expect(onTryJot(`/app/groups/${groupId}/setup/jot`, groupId)).toBe(true);
+    expect(onTryJot(`/app/groups/${groupId}/setup/jot/`, groupId)).toBe(true);
+    expect(onTryJot(`/app/groups/${groupId}/setup/period`, groupId)).toBe(false);
+    expect(onTryJot(`/app/groups/${groupId}/jot`, groupId)).toBe(false);
+  });
 });
 
 describe("nextSetupPage", () => {
@@ -25,7 +38,7 @@ describe("nextSetupPage", () => {
     expect(nextSetupPage("medications")).toBe("period");
   });
 
-  it("is null on the last page, so Next finishes", () => {
+  it("is null on the last page, so Next goes to Try Jot", () => {
     expect(nextSetupPage(SETUP_PAGES[SETUP_PAGES.length - 1] ?? "providers")).toBeNull();
   });
 });
