@@ -60,14 +60,18 @@ import { lockLive, lockMember } from "./googleRun";
 //   doubt the cleanup tries again, and revokes on its last try;
 // - the token of a connect whose member has gone meanwhile ends as any
 //   connect's that can't be kept, but is revoked in doubt.
-// A connect's state is marked taken until it ends, and a cleanup waits for it.
+// A connect's state is marked taken until it ends, or in doubt (below) until it
+// lapses, and a cleanup waits for it.
 //
 // A connect whose COMMIT gave an error may be live all the same, so its
 // connection is reread first (`landed`): seen live it succeeded, else it
 // failed. When the reread fails it stays in doubt: the connect reports its
 // error, and neither its calendar nor its token is ended, as the commit may
-// still land after any check. What that can leave, when it never does, is a
-// calendar and a grant at Google with no row here.
+// still land after any check. Its state is left taken, so for the rest of
+// CONNECT_IN_PROGRESS_MINUTES it still counts as in progress and no cleanup
+// revokes the grant it may share; once expired the state is purged. A commit
+// that lands later than that isn't waited for. What one that never lands can
+// leave is a calendar and a grant at Google with no row here.
 
 type Opts = { client?: GoogleCalendarClient | null; now?: Date };
 
@@ -338,13 +342,13 @@ const take = async (state: string, by: string, now: Date) => {
   return isError(rows) ? rows : (rows[0] ?? null);
 };
 
-/** A taken Connect has ended, however it did. A failure is only logged: it counts as ended after 5 minutes. */
+/** A taken Connect has ended, and not in doubt. A failure is only logged: it counts as ended after 5 minutes. */
 const endState = async (id: string) => {
   const gone = await dbFails(() => getDb().delete(oauthState).where(eq(oauthState.id, id)));
   if (isError(gone)) logError("calendars: couldn't end a Google sign-in state", gone, { recordId: id });
 };
 
-/** A connect whose state is taken, to its end. */
+/** A connect whose state is taken, to its end: what `connectWith` gives, or the error that came before it. */
 const finish = async (
   ctx: ServiceContext,
   client: GoogleCalendarClient,
@@ -369,7 +373,7 @@ const finish = async (
   const done: Awaited<ReturnType<typeof connectWith>> = isError(session)
     ? session
     : await connectWith(ctx, pending, existing, session, refreshToken, now);
-  if (!isError(done)) return "unsure" in done ? done.unsure : done;
+  if (!isError(done)) return done;
   // Calendars waiting to be deleted go first: a revoke could end the access that needs.
   await cleanUp(client, userId, now);
   // A member who's gone holds nothing here, so theirs is revoked in doubt too.
@@ -381,7 +385,8 @@ const finish = async (
 
 /**
  * Finish connecting, from Google's callback: the state must be the actor's
- * and under 10 minutes old (it's used once either way). Seals the refresh
+ * and under 10 minutes old (it's used once either way, and deleted as the
+ * connect ends, unless that's in doubt). Seals the refresh
  * token, makes the calendar (or keeps the one a live connection has, when
  * reconnecting after an error) and queues a full push. A connect that can't
  * finish deletes the calendar it made and revokes the token Google just gave it
@@ -403,10 +408,15 @@ export const complete = async (
   const taken = await take(state, ctx.authUser.id, now);
   if (isError(taken)) return taken;
   if (!taken) return badState();
+  let unsure = false;
   try {
-    return await finish(ctx, client, code, taken, now);
+    const done = await finish(ctx, client, code, taken, now);
+    if (isError(done) || !("unsure" in done)) return done;
+    unsure = true;
+    return done.unsure;
   } finally {
-    await endState(taken.id);
+    // Left taken, a connect in doubt counts as in progress until it lapses.
+    if (!unsure) await endState(taken.id);
   }
 };
 
