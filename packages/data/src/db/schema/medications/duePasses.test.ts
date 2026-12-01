@@ -1,7 +1,11 @@
 import type { DueDose, DueMedication } from "./dueDoses";
 import type { PassTiming } from "./medication";
+import type { PassLike } from "./medicationPass";
+import type { ScheduleChange } from "./scheduleHistory";
 
 import { describe, expect, it } from "vitest";
+import { addDays } from "../../../domain/core/entryTiming";
+import { dayInZone, startOfDay, timeInZone } from "../../../domain/core/zonedDay";
 import { dueDoses } from "./dueDoses";
 import {
   canGiveRound,
@@ -11,6 +15,7 @@ import {
   doseSlotIdFor,
   duePasses,
   givenAllWrites,
+  givenByName,
   isNamedPass,
   isPassDueNow,
   passKeyOf,
@@ -19,7 +24,9 @@ import {
   slotDose,
   slotIdReach,
 } from "./duePasses";
+import { intervalAnswerGapMinutes } from "./intervalRule";
 import { REMOVED_PASS } from "./medicationPass";
+import { scheduleHistory } from "./scheduleHistory";
 
 const LA = "America/Los_Angeles";
 const MORNING = "11111111-1111-4111-8111-111111111111";
@@ -603,4 +610,407 @@ describe("the current round", () => {
       expect(canGiveRound({ ...round, open }, at("00:05"))).toBe(true);
     });
   });
+});
+
+describe("givenByName", () => {
+  const COMFORT = "66666666-6666-4666-8666-666666666666";
+  const MIN = 60_000;
+  type Pass = PassLike & { timing: PassTiming };
+  type World = { pass: Pass; medications: DueMedication[]; doses: DueDose[]; changes: ScheduleChange[] };
+  const every = (hours: number, startsAt: Date, from: "due" | "given" = "due"): PassTiming => ({
+    type: "interval",
+    everyMinutes: hours * 60,
+    from,
+    startsAt: startsAt.toISOString(),
+  });
+  const passOf = (timing: PassTiming, time = "10:00"): Pass => ({
+    id: COMFORT,
+    name: "Comfort",
+    time,
+    timing,
+    sortOrder: 0,
+  });
+  const IN = inPasses({ passId: COMFORT });
+  const world = (timing: PassTiming, doses: DueDose[] = [], over: Partial<World> = {}): World => ({
+    pass: passOf(timing),
+    medications: [med("a", IN), med("b", IN)],
+    doses,
+    changes: [],
+    ...over,
+  });
+  /** A dose of `id` given at `time` for the round at `round`. */
+  const gave = (id: string, time: string, round: string, day?: string) =>
+    dose(id, at(time, day).toISOString(), { passId: COMFORT, scheduledFor: round });
+  const both = (time: string, round = time, day?: string) =>
+    ["a", "b"].map((id) => gave(id, time, round, day));
+  const retime = (w: World, when: Date, timing: PassTiming, time = w.pass.time) => {
+    const { time: beforeTime, timing: beforeTiming } = w.pass;
+    w.changes.push({
+      id: `c${w.changes.length}`,
+      occurredAt: when.toISOString(),
+      details: {
+        change: "passMoved",
+        passId: COMFORT,
+        passName: "Comfort",
+        beforeTime,
+        afterTime: time,
+        beforeTiming,
+        afterTiming: timing,
+        medicationIds: [],
+      },
+    });
+    w.pass = { ...w.pass, time, timing };
+    return w;
+  };
+  const inputAt = (w: World, now: Date, timeZone = LA) => {
+    const before = startOfDay(addDays(dayInZone(now, timeZone), -1), timeZone);
+    const isBefore = (d: DueDose) => Date.parse(d.occurredAt) < before.getTime();
+    return {
+      medications: w.medications,
+      passes: [w.pass],
+      doses: w.doses.filter((d) => !isBefore(d)),
+      lastAnswers: w.doses.filter(isBefore),
+      changes: w.changes,
+      now,
+      timeZone,
+    };
+  };
+  const writesAt = (w: World, now: Date, timeZone = LA) =>
+    givenByName(inputAt(w, now, timeZone), [w.pass], COMFORT).writes;
+  /** Gives and records the writes, as "a@10:00". */
+  const giveOnce = (w: World, now: Date) => {
+    const writes = writesAt(w, now);
+    w.doses.push(...writes.map((x) => dose(x.medicationId, x.occurredAt, x)));
+    const { matched } = dueDoses(inputAt(w, now));
+    // Each is its own slot's answer.
+    for (const x of writes) {
+      const own = matched.filter(
+        (s) => s.medication.id === x.medicationId && s.dose?.occurredAt === x.occurredAt,
+      );
+      expect(own.map((s) => [s.time, s.passId])).toEqual([[x.scheduledFor, COMFORT]]);
+      if (x.slotAt) expect(own[0]!.at).toBe(x.slotAt);
+    }
+    return writes.map((x) => `${x.medicationId}@${x.scheduledFor}`).join(" ");
+  };
+  /** Gives, and again at the same moment: that writes nothing. */
+  const give = (w: World, time: string, day?: string) => {
+    const first = giveOnce(w, at(time, day));
+    expect(giveOnce(w, at(time, day))).toBe("");
+    return first;
+  };
+  const NEXT = "2026-11-20";
+  const four = every(4, at("10:00"));
+  const fourGiven = every(4, at("10:00"), "given");
+
+  describe("from due", () => {
+    it.each([
+      ["13:30, the nearest round ahead though one is overdue", "13:30", "a@14:00 b@14:00"],
+      ["11:30, the overdue round", "11:30", "a@10:00 b@10:00"],
+      ["12:00, a tie: the earlier", "12:00", "a@10:00 b@10:00"],
+    ])("every 4 hours, 10:00 open: %s", (_name, time, expected) => {
+      expect(give(world(four), time)).toBe(expected);
+    });
+
+    it("past 23:30 gives tomorrow's midnight round", () => {
+      const w = world(every(4, at("20:00")));
+      expect(writesAt(w, at("23:30")).map((x) => x.slotAt)).toEqual([
+        at("00:00", NEXT).toISOString(),
+        at("00:00", NEXT).toISOString(),
+      ]);
+      expect(give(w, "23:30")).toBe("a@00:00 b@00:00");
+    });
+
+    it("a tie past midnight with last night's round answered gives nothing, never the next", () => {
+      expect(give(world(four, both("22:00")), "00:00", NEXT)).toBe("");
+      expect(give(world(every(1, at("10:30")), both("23:30")), "00:00", NEXT)).toBe("");
+    });
+
+    it.each([
+      ["every 8 hours", every(8, at("10:00")), "12:30", undefined],
+      ["every 5 hours", every(5, at("10:00")), "12:30", undefined],
+      ["every 24 hours", every(24, at("10:00")), "13:00", undefined],
+      ["yesterday's 22:00, every 8 hours", every(8, at("22:00")), "00:30", NEXT],
+    ])("%s, with no round in reach, gives nothing though one is overdue", (_name, timing, time, day) => {
+      const w = world(timing);
+      expect(givenByName(inputAt(w, at(time, day)), [w.pass], COMFORT).round).not.toBeNull();
+      expect(give(w, time, day)).toBe("");
+    });
+
+    it("gives only the rest of a round partly given", () => {
+      expect(give(world(four, [gave("a", "10:05", "10:00")]), "11:30")).toBe("b@10:00");
+    });
+
+    it("leaves out a medication that starts after the moment, by the round's", () => {
+      const medications = [med("a", IN), med("b", IN), med("c", IN, { startedOn: NEXT })];
+      expect(give(world(every(4, at("20:00")), [], { medications }), "23:45")).toBe("a@00:00 b@00:00");
+    });
+
+    it("a moment before a retime never writes one of the new rule's rounds", () => {
+      for (const time of ["12:15", "11:45"]) {
+        const w = retime(world(four), at("12:30"), every(4, at("13:00")));
+        expect(give(w, time)).toBe("");
+      }
+    });
+
+    it.each([
+      ["4 hours", four, "11:59", "12:01"],
+      ["1 hour", every(1, at("10:00")), "10:29", "10:31"],
+    ])("every %s, a retry across the middle writes nothing", (_name, timing, first, second) => {
+      const w = world(timing);
+      expect(give(w, first)).toBe("a@10:00 b@10:00");
+      expect(give(w, second)).toBe("");
+    });
+
+    it("out of order too", () => {
+      const w = world(four);
+      expect(give(w, "12:01")).toBe("a@14:00 b@14:00");
+      expect(give(w, "11:59")).toBe("");
+    });
+  });
+
+  describe("from given", () => {
+    it("gives the rest of a round, and a repeat never starts the next early", () => {
+      const w = world(fourGiven, [gave("a", "10:20", "10:00")]);
+      expect(give(w, "12:30")).toBe("b@10:00");
+      expect(give(w, "12:31")).toBe("");
+    });
+
+    it("gives the next round inside its window, and one wholly open however late", () => {
+      const done = [gave("a", "10:20", "10:00"), gave("b", "10:25", "10:00")];
+      expect(give(world(fourGiven, done), "14:00")).toBe("a@14:20 b@14:20");
+      expect(give(world(fourGiven), "13:30")).toBe("a@10:00 b@10:00");
+    });
+
+    it.each([
+      ["every 4 hours, A late", fourGiven, [gave("a", "14:10", "10:00")], "10:00"],
+      ["every 1 hour, A late", every(1, at("10:00"), "given"), [gave("a", "11:00", "10:00")], "10:00"],
+      ["a later round", fourGiven, [...both("10:20", "10:00"), gave("a", "18:30", "14:20")], "14:20"],
+    ])("backdated before an answer it would move, writes nothing: %s", (_name, timing, doses, time) => {
+      expect(give(world(timing, doses), time)).toBe("");
+    });
+
+    it("backdated where the answer stays, gives the other", () => {
+      expect(give(world(fourGiven, [gave("a", "10:20", "10:00")]), "10:05")).toBe("b@10:00");
+    });
+
+    it("a retry across the next round's time never doubles a medication, in either order", () => {
+      const after = world(fourGiven, [gave("a", "10:20", "10:00")]);
+      expect(give(after, "14:19")).toBe("b@10:00");
+      expect(give(after, "14:21")).toBe("a@14:20");
+      const before = world(fourGiven, [gave("a", "10:20", "10:00")]);
+      expect(give(before, "14:21")).toBe("a@14:20 b@14:20");
+      expect(give(before, "14:19")).toBe("");
+    });
+  });
+
+  describe("retimed", () => {
+    it.each(["due", "given"] as const)("to a longer interval from %s: the on-time first dose", (from) => {
+      const eight = retime(world(every(4, at("10:00"), from)), at("11:00"), every(8, at("14:00"), from));
+      eight.doses.push(...both("10:00"));
+      expect(give(eight, "14:00")).toBe("a@14:00 b@14:00");
+      const day = retime(world(every(4, at("18:00"), from)), at("19:00"), every(24, at("22:00"), from));
+      day.doses.push(...both("18:00"));
+      expect(give(day, "22:00")).toBe("a@22:00 b@22:00");
+    });
+
+    it("to a clock time: a moment before the change gives only what's open then", () => {
+      const answered = retime(world(four, both("10:00")), at("13:00"), null, "21:00");
+      expect([give(answered, "12:00"), give(answered, "12:01")]).toEqual(["", ""]);
+      const open = retime(world(four), at("13:00"), null, "21:00");
+      expect(give(open, "11:30")).toBe("a@10:00 b@10:00");
+      expect([give(open, "11:30"), give(open, "11:31")]).toEqual(["", ""]);
+    });
+
+    it("and back before any round was due: only its own slot's", () => {
+      for (const time of ["09:40", "09:55", "10:05", "10:15", "11:30"]) {
+        const w = world(four);
+        retime(w, at("09:50"), null, "21:00");
+        retime(w, at("10:10"), four);
+        give(w, time);
+        give(w, "11:40");
+      }
+    });
+
+    it.each([
+      ["a shorter interval", every(2, at("12:30"))],
+      ["from given", every(4, at("12:30"), "given")],
+      ["a clock time", null],
+    ])("to %s before the round given early was due: that dose still counts", (_name, timing) => {
+      const w = world(four, both("10:00"));
+      expect(give(w, "12:10")).toBe("a@14:00 b@14:00");
+      // Its round went with the change: the dose answers nothing any more.
+      retime(w, at("12:20"), timing, "12:30");
+      expect(give(w, "12:30")).toBe("");
+    });
+
+    it("to a clock time: its earlier interval round given, the next isn't started", () => {
+      const w = world(every(1, at("10:00"), "given"), [gave("a", "10:05", "10:00")]);
+      retime(w, at("12:00"), null, "21:00");
+      expect(give(w, "10:50")).toBe("b@10:00");
+    });
+  });
+
+  it("a clock pass never on an interval is as its current round gives", () => {
+    const w = world(null);
+    for (const time of ["06:00", "09:50", "10:30", "12:00", "15:00"]) {
+      const input = inputAt(w, at(time));
+      const round = currentRound(dueDoses(input), [w.pass], COMFORT)!;
+      const writes = givenAllWrites(round, input.now);
+      expect(givenByName(input, [w.pass], COMFORT)).toEqual({ round, writes });
+      expect(writes).toHaveLength(2);
+    }
+    // Moved between clock times: still never on an interval.
+    retime(w, at("08:00"), null, "11:00");
+    expect(give(w, "11:05")).toBe("a@11:00 b@11:00");
+  });
+
+  it("has no round without medications", () => {
+    const pass = passOf(four);
+    expect(givenByName(inputAt(world(four, [], { medications: [] }), at("10:00")), [pass], COMFORT)).toEqual({
+      round: null,
+      writes: [],
+    });
+  });
+
+  // A seeded generator (mulberry32).
+  const random = (seed: number) => {
+    let state = seed;
+    const next = () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let v = Math.imul(state ^ (state >>> 15), 1 | state);
+      v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v;
+      return ((v ^ (v >>> 14)) >>> 0) / 4294967296;
+    };
+    return {
+      next,
+      pick: <T>(all: readonly T[]) => all[Math.floor(next() * all.length)]!,
+      minutes: (max: number) => Math.floor(next() * max) * MIN,
+    };
+  };
+
+  it("never repeats, moves an answer or gives within the gap, over random days and retimes", () => {
+    const wrong: string[] = [];
+    const tally = { wrote: 0, none: 0 };
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const { next, pick, minutes } = random(seed);
+      const iso = (ms: number) => new Date(ms).toISOString();
+      const start = Date.parse(
+        pick(["2026-10-31T16:00:00Z", "2026-11-18T15:00:00Z", "2026-03-07T20:00:00Z"]),
+      );
+      const near = (ms: number) =>
+        new Date(Math.round((ms + (next() * 10 - 4) * 60 * MIN) / (15 * MIN)) * 15 * MIN);
+      const timing = (ms: number, clock: number) =>
+        next() < clock
+          ? null
+          : every(pick([1, 2, 3, 4, 4, 5, 6, 8, 12, 24]), near(ms), pick(["due", "given"]));
+      const timeOf = (t: PassTiming, ms: number) => timeInZone(t ? new Date(t.startsAt) : near(ms), LA);
+      const first = timing(start, 0);
+      const w = world(first, [], {
+        pass: passOf(first, timeOf(first, start)),
+        medications: ["a", "b", "c"].slice(0, pick([1, 2, 3])).map((id) => med(id, IN)),
+      });
+      // Spans: one may start, be added or join after the rest.
+      for (const m of w.medications) {
+        const kind = next();
+        const when = start + minutes(30 * 60);
+        if (kind < 0.12) m.startedOn = dayInZone(new Date(when), LA);
+        else if (kind < 0.24) {
+          m.createdAt = iso(when);
+          const details = { medicationId: m.id, change: "started" };
+          w.changes.push({ id: `s${m.id}`, occurredAt: iso(when), details });
+        } else if (kind < 0.34) {
+          const before = { schedule: inPasses({ time: timeOf(null, start) }) };
+          const details = { medicationId: m.id, change: "edited", before };
+          w.changes.push({ id: `e${m.id}`, occurredAt: iso(when), details });
+        }
+      }
+      const given: DueDose[] = [];
+      const leftOut: number[] = [];
+      let n = 0;
+
+      const giveAt = (ms: number) => {
+        // The exact minute of an interval-to-clock change.
+        if (leftOut.includes(Math.floor(ms / MIN))) return;
+        const now = new Date(ms);
+        const before = dueDoses(inputAt(w, now)).matched;
+        const writes = writesAt(w, now);
+        tally[writes.length ? "wrote" : "none"] += 1;
+        // The interval a dose was given under, as read now (null at a clock time).
+        const ruleOf = (d: DueDose) => {
+          const slot = before.find((s) => s.dose?.id === d.id);
+          const medication = w.medications.find((m) => m.id === d.details.medicationId)!;
+          if (slot)
+            return slot.medication.schedule.type === "interval"
+              ? slot.medication.schedule.everyMinutes
+              : null;
+          const doseMs = Date.parse(d.occurredAt);
+          const spans = scheduleHistory({ ...inputAt(w, now), medication }).intervalsBetween(
+            doseMs,
+            doseMs + 1,
+          );
+          return spans[0]?.rule.everyMinutes ?? null;
+        };
+        for (const x of writes) {
+          const slot = before.find((s) => s.medication.id === x.medicationId && !s.dose && s.at === x.slotAt);
+          const schedule = slot?.medication.schedule;
+          const rule = schedule?.type === "interval" ? schedule.everyMinutes : null;
+          for (const d of given.filter((g) => g.details.medicationId === x.medicationId)) {
+            const gaps = [rule, ruleOf(d)].flatMap((r) => (r ? [intervalAnswerGapMinutes(r) * MIN] : []));
+            if (gaps.length && Math.abs(Date.parse(d.occurredAt) - ms) < Math.min(...gaps))
+              wrong.push(`${seed}: ${x.medicationId} at ${d.occurredAt} and ${x.occurredAt}`);
+          }
+        }
+        for (const x of writes) {
+          const d = { ...dose(x.medicationId, x.occurredAt, x), id: `${pick(["0", "z"])}${n++}` };
+          given.push(d);
+          w.doses.push(d);
+        }
+        const after = dueDoses(inputAt(w, now)).matched;
+        for (const s of before) {
+          const still = after.some(
+            (x) => x.medication.id === s.medication.id && x.at === s.at && x.dose?.id === s.dose?.id,
+          );
+          if (s.dose && !still) wrong.push(`${seed}: ${s.medication.id} ${s.at} lost its dose at ${iso(ms)}`);
+        }
+        if (writesAt(w, now).length) wrong.push(`${seed}: again at ${iso(ms)}`);
+      };
+
+      let now = start;
+      for (let step = 0; step < 9; step += 1) {
+        now += Math.floor(next() * next() * 9 * 60) * MIN;
+        const kind = next();
+        if (step < 3 && kind < 0.5) {
+          const open = dueDoses(inputAt(w, new Date(now))).matched.filter(
+            (s) => !s.dose && s.state !== "missed" && Date.parse(s.at) < now + 180 * MIN,
+          );
+          const slot = open.length ? pick(open) : null;
+          const status = pick(["given", "given", "skipped"] as const);
+          const name = { status, scheduledFor: slot?.time ?? null, passId: slot?.passId ?? null };
+          const id = slot?.medication.id ?? "a";
+          w.doses.push({
+            ...dose(id, iso(now - (next() < 0.3 ? minutes(240) : 0)), name),
+            id: `${pick(["0", "z"])}${n++}`,
+          });
+        } else if (kind < 0.3) {
+          const was = w.pass.timing;
+          // Never from a clock time to another: those rounds are never checked against one before.
+          const to = timing(now, was ? 0.2 : 0);
+          retime(w, new Date(now), to, timeOf(to, now));
+          if (was && !to) leftOut.push(Math.floor(now / MIN));
+        } else if (kind < 0.4) {
+          giveAt(now - minutes(12 * 60));
+        } else {
+          const base = now;
+          now += 14 * MIN;
+          const offsets = [1, 7, 14, -1, -7, -14].filter(() => next() < 0.35);
+          if (next() < 0.5) offsets.reverse();
+          for (const off of [0, ...offsets]) giveAt(base + off * MIN);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    // The days hold both.
+    expect(tally.wrote).toBeGreaterThan(60);
+    expect(tally.none).toBeGreaterThan(300);
+  }, 60_000);
 });
