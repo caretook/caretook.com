@@ -13,6 +13,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { linkMember, replaceMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { isLost } from "./isLost";
 import { personChip } from "./personChip";
 import { PersonPicker } from "./PersonPicker";
 import { SoleRole } from "./SoleRole";
@@ -26,9 +27,6 @@ type Confirming = { role: EntryMemberRole; people: readonly EntryPerson[]; onCon
 
 /** A role that holds one person, whom the logger stands in for until someone is chosen. */
 const isSole = (role: EntryMemberRole): role is "gave" | "measured" => ENTRY_DEFAULT_ROLES.includes(role);
-/** Stored, but the server wouldn't take them again. */
-const isLost = ({ type, linkIds }: EntryPerson) =>
-  linkIds.length > 0 && (type === "former" || type === "someone");
 
 const STORED = () => Promise.resolve(true);
 

@@ -77,6 +77,17 @@ const samePersonKey = (person: EntryPerson) => {
   return person.type === "name" ? `name:${person.name.toLowerCase()}` : "someone";
 };
 
+/** People held over several doses, each person once, with every one of their rows. */
+export const distinctPeople = (held: readonly EntryPerson[]): EntryPerson[] => {
+  const people = new Map<string, EntryPerson>();
+  for (const person of held) {
+    const key = samePersonKey(person);
+    const seen = people.get(key);
+    people.set(key, seen ? { ...seen, linkIds: [...seen.linkIds, ...person.linkIds] } : person);
+  }
+  return [...people.values()];
+};
+
 /**
  * A round's people as one line: each dose's, merged by role, each person once.
  * Gave is left out only when the round's logger (the first dose's, whose
@@ -94,12 +105,8 @@ export const passPeopleLine = (
   const memberIds = new Set(reader.members.keys());
   const held = doses.flatMap((dose) => peopleOf(dose, linksOf(dose.id), memberIds));
   const merged = rolesFor(first.kind).flatMap((role) => {
-    const people = new Map<string, EntryPerson>();
-    for (const person of held.flatMap((h) => (h.role === role ? h.people : []))) {
-      const key = samePersonKey(person);
-      if (!people.has(key)) people.set(key, person);
-    }
-    return people.size ? [{ role, people: [...people.values()] }] : [];
+    const people = distinctPeople(held.flatMap((h) => (h.role === role ? h.people : [])));
+    return people.length ? [{ role, people }] : [];
   });
   return lineOf(merged, first.createdBy, reader, words);
 };
