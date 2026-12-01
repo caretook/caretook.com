@@ -1,10 +1,11 @@
+import type { DeviceRow, todos } from "~/lib/sync/schema";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import { useCallback, useMemo } from "react";
 import { useLiveQuery } from "~/lib/sync";
 import { todoParentLinksQuery } from "~/lib/todos/todos.sync";
 
-type ParentLinkRow = { id: string; parent_id: string | null };
+type ParentLinkRow = DeviceRow<typeof todos, "id" | "parent_id">;
 const NO_ROWS: ParentLinkRow[] = [];
 
 /**
