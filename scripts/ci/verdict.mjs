@@ -257,7 +257,10 @@ export function buildVerdict({
     ...(release ? BROWSER_RUNS.slice(1) : []),
     ...(release && zoneMode !== "block" ? ZONE_JOBS : []),
   ]);
-  const jobs = (narrowed ? narrowedJobs(narrowed.files) : tierJobs).filter((j) => !skipped.includes(j));
+  // Two tiers can name the same job (tiers.mjs): it is read once.
+  const jobs = [...new Set(narrowed ? narrowedJobs(narrowed.files) : tierJobs)].filter(
+    (j) => !skipped.includes(j),
+  );
   const read = release ? { ...needs, browser: combineRepeats(needs) } : needs;
 
   /** @type {Set<string>} */ const failedJobs = new Set();

@@ -60,10 +60,11 @@ describe("the verdict's kinds", () => {
       build: ok,
       [job]: { result: "failure", outputs: { started: "true" } },
     };
-    expect(buildVerdict({ ...base, tier: "full", needs })).toMatchObject({
-      kind: "brake",
-      brake: { jobs: [job] },
-    });
+    for (const tier of ["components", "full"])
+      expect(buildVerdict({ ...base, tier, needs }), tier).toMatchObject({
+        kind: "brake",
+        brake: { jobs: [job] },
+      });
   });
 
   it("a static job that died in its setup is infra", () => {
@@ -456,7 +457,15 @@ describe("the verdict", () => {
       failed: { jobs: ["components-2"] },
     });
     const skipped = { ...needs, build: { result: "skipped" } };
-    expect(buildVerdict({ ...base, tier: "components", needs: skipped }).kind).toBe("green");
+    expect(buildVerdict({ ...base, tier: "components", needs: skipped })).toMatchObject({
+      kind: "infra",
+      infra: { jobs: ["build"] },
+    });
+    expect(buildVerdict({ ...base, tier: "integration", needs: skipped }).kind).toBe("green");
+    // A narrowed components run starts no build and waits for none.
+    const narrowed = { target: base.commit, files: ["apps/web/app/x.browser.test.tsx"] };
+    const one = { plan: ok, "components-1": ok, build: { result: "skipped" } };
+    expect(buildVerdict({ ...base, tier: "components", needs: one, narrowed }).kind).toBe("green");
   });
 
   it("read a browser suite that failed as file, and one that never started as infra", () => {

@@ -17,10 +17,12 @@ import {
 } from "./shards.mjs";
 
 /** The unit and components tiers' shard jobs, as CI plans them. */
-const { unit: UNIT_JOBS, components: COMPONENT_JOBS } =
+const { unit: UNIT_JOBS, components: COMPONENTS_TIER } =
   /** @type {{ jobs: { unit: string[], components: string[] } }} */ (
     JSON.parse(readFileSync(new URL("./tiers.json", import.meta.url), "utf8"))
   ).jobs;
+/** The components tier's shards: the build job is the tier's too, and no shard. */
+const COMPONENT_JOBS = COMPONENTS_TIER.filter((job) => job !== "build");
 
 /** The committed table's items: one per file, keyed by project and file. */
 const tableItems = (/** @type {(project: string) => boolean} */ which) =>

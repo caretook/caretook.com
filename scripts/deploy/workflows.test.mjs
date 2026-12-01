@@ -135,7 +135,7 @@ describe("the deploy workflows", () => {
       "components-6": "components",
       "components-7": "components",
       "components-8": "components",
-      build: "full",
+      build: "components",
       browser: "candidate",
       "browser-2": "release",
       "browser-3": "release",
@@ -145,7 +145,7 @@ describe("the deploy workflows", () => {
     };
     const tierJobs = Object.keys(tierOf);
     expect([...Object.keys(jobs)].sort()).toEqual(["plan", ...tierJobs, "verdict"].sort());
-    // A narrowed run has one components job and one unit job, so the other shards have their own switch.
+    // A narrowed run has one components job, one unit job and no build: the rest have their own switch.
     const switchOf = {
       ...tierOf,
       "unit-2": "unit2",
@@ -156,6 +156,7 @@ describe("the deploy workflows", () => {
       "components-6": "components2",
       "components-7": "components2",
       "components-8": "components2",
+      build: "components2",
     };
     for (const name of tierJobs)
       expect(jobs[name].if).toBe(`\${{ needs.plan.outputs.${switchOf[name]} == 'true' }}`);
@@ -266,7 +267,7 @@ describe("the deploy workflows", () => {
       expect(jobs[name].outputs.started).toContain("steps.started");
   });
 
-  it("builds both targets in CI's full tier, with no debug handle in either client", () => {
+  it("builds both targets in CI's build job, with no debug handle in either client", () => {
     const { build } = parseYaml(read(".github/workflows/ci.yml")).jobs;
     const run = (id) => build.steps.find((s) => s.id === id).run;
     expect(run("env")).toBe('node scripts/ci/env.mjs build >> "$GITHUB_ENV"');

@@ -20,8 +20,10 @@
 // job ran past the 10-minute limit (13 minutes), two ran 12–15 with the second
 // zone, three of four past the 300-second aim and the slowest of four past 330 s,
 // and the slowest of five, then of six, past the 360 s cutoff on a slow runner
-// (B-1230); `full` adds the build job and `candidate` the browser suite on the Docker
-// stack. `release` adds two more suite runs and the second zone. Each suite run is
+// (B-1230). The build job (bundle budget, native build) runs from `components` up, so
+// a screen's bytes are measured when they land (B-1370). `full` names it again and adds
+// no job of its own: the core's reader refuses a tier with none, so a tier's jobs can
+// repeat. `candidate` adds the browser suite on the Docker stack. `release` adds two more suite runs and the second zone. Each suite run is
 // its own job: one job's 35-minute limit holds one suite (its caps total about 26
 // minutes). The forced-flake marker (`ci run candidate --force-flake <check>`) is
 // only ever in a proof run's throwaway commit: its check fails once, and its
@@ -138,8 +140,8 @@ export function parseCiRef(ref) {
 
 /**
  * The plan job's outputs for a ref name, and a narrowed run's files if any.
- * `components2` is the second to eighth component shards, `unit2` the second unit
- * shard: a narrowed run has one components job and one unit job.
+ * `components2` is the second to eighth component shards and the build job, `unit2` the
+ * second unit shard: a narrowed run has one components job, one unit job and no build.
  * @param {string} ref
  * @param {string[] | null} [narrowed]
  */
