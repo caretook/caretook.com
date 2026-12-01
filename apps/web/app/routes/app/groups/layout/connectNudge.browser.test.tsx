@@ -11,12 +11,14 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { CONNECTED_TIMEOUT_MS } from "./useConnected";
 import { forgetShownNudges } from "./useSetupNudges";
 
-// The connect-assistant nudge, the last of the setup nudges, against a
+// The connect-assistant nudge, next in the setup nudges' rotation, against a
 // stand-in for `connector.listMine` (`useConnected`): shown only to someone
 // known to have no assistant connected to this group, asked for only when
-// it's next, and asked again on focus. The order and timing are
+// it's next, and asked again on focus. While it's asked the slot waits; unknown
+// passes it to contact (retired but in those tests). The order and timing are
 // `setupNudges.test.ts`'s and `setupNudges.browser.test.tsx`'s.
 
 /** Another group the user set up. */
@@ -37,6 +39,8 @@ const ROUTES: DeviceRoute[] = [
 ];
 
 const LIST = "connector.listMine";
+/** The nudge last shown for the group. */
+const LAST = `caretook:settings:${TEST_USER.id}:nudge-last:${TEST_GROUP.id}`;
 /** A live grant, as far as the nudge reads one. */
 const grant = (groupId: string) => ({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1d01", groupId });
 
@@ -73,6 +77,7 @@ const heldAnswers = () => {
 };
 
 const connect = getByCss('[role=alertdialog][data-setup-nudge="connect"]');
+const contact = getByCss('[role=alertdialog][data-setup-nudge="contact"]');
 const anyNudge = () => document.querySelector("[data-setup-nudge]");
 const focus = () => window.dispatchEvent(new Event("focus"));
 const setVisible = (state: DocumentVisibilityState) => {
@@ -84,7 +89,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   forgetShownNudges();
-  knownSettings("help", "entry", "invite");
+  knownSettings("help", "entry", "invite", "contact");
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -114,13 +119,118 @@ describe("the connect nudge", () => {
     expect(anyNudge()).toBeNull();
   });
 
-  test("with an earlier nudge waiting, connections aren't read, on focus either", async () => {
-    knownSettings("help", "entry");
+  test("with another nudge next (invite, after help), connections aren't read, on focus either", async () => {
+    knownSettings("entry", "contact");
     const { device, reads } = await open(() => []);
-    await expect.element(getByCss('[data-setup-nudge="invite"]')).toBeVisible();
+    await expect.element(getByCss('[data-setup-nudge="help"]')).toBeVisible();
     focus();
     await device.settle();
     expect(reads()).toBe(0);
+  });
+
+  test.each([
+    ["shows connect, and not contact, once there's none", [], connect],
+    ["passes to contact once there's one", [grant(TEST_GROUP.id)], contact],
+  ])("at login, a slow answer holds the slot and %s", async (_, grants, shown) => {
+    knownSettings("help", "entry", "invite");
+    const server = heldAnswers();
+    const { device, reads } = await open(server.answer);
+    await expect.poll(reads).toBe(1);
+    await device.settle();
+    expect(anyNudge()).toBeNull();
+    expect(localStorage.getItem(LAST)).toBeNull();
+    server.release(0, grants);
+    await expect.element(shown).toBeVisible();
+  });
+
+  test("offline, the slot passes to contact", async () => {
+    knownSettings("help", "entry", "invite");
+    await open(() => {
+      throw new TypeError("Failed to fetch (offline)");
+    });
+    await expect.element(contact).toBeVisible();
+  });
+
+  test("with no answer in time, contact shows; the late answer is kept for the next slot", async () => {
+    fixClock();
+    knownSettings("help", "entry", "invite");
+    const server = heldAnswers();
+    const { device, reads } = await open(server.answer);
+    await expect.poll(reads).toBe(1);
+    vi.advanceTimersByTime(CONNECTED_TIMEOUT_MS);
+    await expect.element(contact).toBeVisible();
+    server.release(0, []);
+    await device.settle();
+    await expect.element(contact).toBeVisible();
+    await userEvent.click(contact.getByRole("button", { name: "Dismiss" }));
+    await expect.element(contact).not.toBeInTheDocument();
+    vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
+    await expect.element(connect).toBeVisible();
+    expect(reads()).toBe(1);
+  });
+
+  test.each([
+    ["a focus", false],
+    ["coming back to the tab", true],
+  ])("%s at a due slot doesn't skip connect while it's read again", async (_, away) => {
+    fixClock();
+    knownSettings("help", "entry", "invite");
+    localStorage.setItem(LAST, "contact");
+    sessionStorage.setItem(`caretook:setup-nudge-session:${TEST_USER.id}`, "1");
+    localStorage.setItem(`caretook:settings:${TEST_USER.id}:nudge-shown`, String(Date.now()));
+    const server = heldAnswers();
+    const { device, reads } = await open(server.answer);
+    await expect.poll(reads).toBe(1);
+    server.release(0, []);
+    await device.settle();
+    expect(anyNudge()).toBeNull();
+    if (away) setVisible("hidden");
+    // The date moves on and no timer runs, as asleep.
+    vi.setSystemTime(Date.now() + SETUP_NUDGE_INTERVAL_MS);
+    if (away) setVisible("visible");
+    focus();
+    await expect.poll(reads).toBe(2);
+    await device.settle();
+    expect(anyNudge()).toBeNull();
+    server.release(1, []);
+    await expect.element(connect).toBeVisible();
+  });
+
+  test("visible again and never focused, the slot isn't held for good", async () => {
+    fixClock();
+    knownSettings("help", "entry", "invite");
+    const server = heldAnswers();
+    const { device, reads } = await open(server.answer);
+    await expect.poll(reads).toBe(1);
+    setVisible("hidden");
+    await device.settle();
+    setVisible("visible");
+    await device.settle();
+    expect(anyNudge()).toBeNull();
+    vi.advanceTimersByTime(CONNECTED_TIMEOUT_MS);
+    await expect.element(contact).toBeVisible();
+  });
+
+  test("connected in another tab while it shows, with contact next, it goes", async () => {
+    knownSettings("help", "entry", "invite");
+    let grants: unknown[] = [];
+    const { reads } = await open(() => grants);
+    await expect.element(connect).toBeVisible();
+    grants = [grant(TEST_GROUP.id)];
+    focus();
+    await expect.poll(reads).toBe(2);
+    await expect.element(connect).not.toBeInTheDocument();
+  });
+
+  test("dismissed, with contact next, it isn't read on focus", async () => {
+    knownSettings("help", "entry", "invite");
+    const { device, reads } = await open(() => []);
+    await userEvent.click(connect.getByRole("button", { name: "Dismiss" }));
+    await expect.element(connect).not.toBeInTheDocument();
+    await device.settle();
+    focus();
+    await device.settle();
+    expect(reads()).toBe(1);
   });
 
   test("focus reads again: once disconnected, it shows", async () => {
