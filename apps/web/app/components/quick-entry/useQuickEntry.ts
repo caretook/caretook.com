@@ -1,5 +1,6 @@
 import type { QuickEntryReading, UnitChoices, DuePass } from "@caretook/data/schema";
 import type { QuickEntryCard, SymptomChoice } from "./quickEntryCards";
+import type { RefObject } from "react";
 import type { QuickEntryReads } from "./useQuickEntryReads";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -10,6 +11,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
 import { offerUndo } from "~/lib/medications/passUndo";
+import { beginLanding, releaseLanding } from "~/lib/assistant/quickEntryLanding";
 import { draftState, eventDraftFor } from "~/lib/assistant/quickEntryDraft";
 import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
@@ -29,6 +31,7 @@ import {
   newItemPreview,
   newItemTarget,
   openAfterSave,
+  opensEntryPage,
   partsForRole,
   pruneCardState,
   savedText,
@@ -61,12 +64,15 @@ export function useQuickEntry({
   groupId,
   units,
   reads,
+  field,
   onSaved,
 }: {
   groupId: string;
   units: UnitChoices;
   /** What the line is read against, from the device (`useQuickEntryReads`). */
   reads: QuickEntryReads;
+  /** The box's field: what a save that opens nothing gives focus back to. */
+  field: RefObject<HTMLTextAreaElement | null>;
   /** Called once Save has written the line (not on a refusal or a lone draft); Undo is then a toast. */
   onSaved?: () => void;
 }) {
@@ -231,19 +237,27 @@ export function useQuickEntry({
   };
 
   /**
+   * Open an entry's page, the sheet (if the box is in it) closed first: open
+   * over the page, it would pull focus back from the page's field.
+   */
+  const openPage = (to: string, state?: Record<string, unknown>) => {
+    closeQuickEntry();
+    return navigate(to, { state });
+  };
+
+  /**
    * Open a provider event on the new-event page, or a new medication or
    * provider on its Add sheet, filled in: nothing is written until it saves there.
    */
-  const openDraft = (card: QuickEntryCard) => {
+  const openDraft = async (card: QuickEntryCard) => {
     if (card.reading.newItem) {
       const target = newItemTarget(card.reading.newItem, groupId);
-      return navigate(target.to, { state: target.state });
+      await navigate(target.to, { state: target.state });
+      return;
     }
     const action = card.reading.actions[0];
     if (action?.type !== "addEvent") return;
-    return navigate(appUrls.newEntry(groupId, "event"), {
-      state: draftState(eventDraftFor(action)),
-    });
+    await openPage(appUrls.newEntry(groupId, "event"), draftState(eventDraftFor(action)));
   };
 
   /**
@@ -263,6 +277,10 @@ export function useQuickEntry({
   const save = async () => {
     if (isCommand) return go();
     if (busy || !canSaveCards(cards)) return;
+    // In the tap, before the first await: a phone's keyboard stays up only then.
+    const landing = opensEntryPage(cards);
+    if (landing) beginLanding(field.current);
+    let opens = false;
     setBusy(true);
     try {
       // The first provider event opens as a draft; everything else is written first, as one batch.
@@ -278,6 +296,7 @@ export function useQuickEntry({
           ),
         );
         const open = draft ? null : openAfterSave(saved.typed);
+        opens = !!draft || !!open;
         reset();
         // "Saved 3 entries · Undo": Undo removes the whole line (its todos too). A lone draft wrote nothing.
         if (saved.ids.length) {
@@ -289,9 +308,10 @@ export function useQuickEntry({
         }
         // The draft opens on the new-event page; else a lone note or event opens on its page (a push: Back returns here).
         if (draft) await openDraft(draft);
-        else if (open) await navigate(appUrls.entry(groupId, open));
+        else if (open) await openPage(appUrls.entry(groupId, open));
       }
     } finally {
+      if (landing && !opens) releaseLanding(field.current);
       setBusy(false);
     }
   };
@@ -300,6 +320,7 @@ export function useQuickEntry({
     // A provider event is finished on the new-event page, a new medication or provider on its Add sheet: Edit opens it there, writing nothing.
     if (isDraftReading(card.reading) || card.reading.newItem) {
       if (card.blocking.length) return;
+      if (opensEntryPage([{ ...card, opensDraft: true }])) beginLanding(field.current);
       remove(card);
       await openDraft(card);
       return;
@@ -308,10 +329,16 @@ export function useQuickEntry({
     if (target === "saveAndOpen") {
       // A note or event is written on its page: save this card and open it there.
       if (card.blocking.length) return;
-      const saved = await write([card]);
-      if (!saved?.ids[0]) return;
+      beginLanding(field.current);
+      let id: string | undefined;
+      try {
+        id = (await write([card]))?.ids[0];
+      } finally {
+        if (!id) releaseLanding(field.current);
+      }
+      if (!id) return;
       remove(card);
-      await navigate(appUrls.entry(groupId, saved.ids[0]));
+      await openPage(appUrls.entry(groupId, id));
       return;
     }
     remove(card);
