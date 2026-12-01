@@ -13,7 +13,7 @@ const MORNING = medicationPass({ name: "Morning", time: "08:00" });
 const PILLS = fx.medication({ name: "Lisinopril" });
 const CREAM = fx.medication({ name: "Hydrocortisone" });
 const OCCURRED = at(new Date(Date.now() - 5 * 60_000));
-const roundDose = (medicationId: string, status = "given", createdBy = TEST_USER.id) =>
+const roundDose = (medicationId: string, status = "given", createdBy: string = TEST_USER.id) =>
   fx.dose({
     medicationId,
     occurredAt: OCCURRED,
