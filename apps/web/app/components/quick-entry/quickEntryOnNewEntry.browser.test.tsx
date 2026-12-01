@@ -1,4 +1,5 @@
 import type { DeviceRoute } from "../../../test/device";
+import type { GroupRole } from "../../../test/fixtures";
 import type { NavigateFunction } from "react-router";
 import type { ComponentProps } from "react";
 
@@ -9,14 +10,14 @@ import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { draftState, eventDraftFor } from "~/lib/assistant/quickEntryDraft";
 import { landingWaits, releaseLanding } from "~/lib/assistant/quickEntryLanding";
-import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as entryRoute from "~/routes/app/groups/entry/route";
 import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
-import { fx, TEST_GROUP } from "../../../test/fixtures";
+import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
-import { JOT } from "./quickEntryCopy";
+import { JOT, READER_REFUSAL } from "./quickEntryCopy";
 
 // Jot opened on a new entry's own page: what it opens is often that same
 // URL, with another draft in its history state. The page shows the draft Jot
@@ -74,10 +75,13 @@ const chips = () =>
 
 type Device = Awaited<ReturnType<typeof renderWithDevice>>;
 
-/** The home page, then a new entry's page, as its + opens it. */
-const onNew = async (url: string, { state }: { state?: object } = {}) => {
+const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
+const me = (role: GroupRole) => ({ ...ME, row: { ...ME.row, role } });
+
+/** The home page, as `role`. */
+const atHome = async (role: GroupRole) => {
   const Home = PROBE.module.default!;
-  const device = await renderWithDevice({
+  return renderWithDevice({
     route: ROUTES.map((r) =>
       r === PROBE
         ? {
@@ -97,9 +101,17 @@ const onNew = async (url: string, { state }: { state?: object } = {}) => {
     frame: true,
     // Wide: a phone's entry page has no tab bar, so only the keys open Jot there.
     width: 900,
-    role: "caretaker",
-    fixtures: [ALVAREZ, LEE],
+    role: null,
+    fixtures: [me(role), ALVAREZ, LEE],
   });
+};
+
+/** The home page, then a new entry's page, as its + opens it. */
+const onNew = async (
+  url: string,
+  { state, role = "caretaker" }: { state?: object; role?: GroupRole } = {},
+) => {
+  const device = await atHome(role);
   await go(url, { state });
   await found(EDITOR);
   expect(device.location()).toBe(url);
@@ -145,6 +157,19 @@ const entries = (device: Device) =>
 const saved = async (device: Device) => {
   await expect.poll(() => device.location()).toMatch(ON_ENTRY);
   await device.settle();
+};
+
+/** The next write to the device waits for `release`. */
+const heldSave = (device: Device) => {
+  const { drizzle } = device.db;
+  const real = drizzle.transaction.bind(drizzle);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const write = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+    await held;
+    return real(run, config);
+  });
+  return { write, release: () => release() };
 };
 
 afterEach(() => {
@@ -218,26 +243,38 @@ describe("a provider event, from the new-event page", () => {
 
   test("a first draft still being saved is kept, and its save leaves Jot's draft open", async () => {
     const device = await onNew(NEW_EVENT);
-    const { drizzle } = device.db;
-    const real = drizzle.transaction.bind(drizzle);
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    const write = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
-      await held;
-      return real(run, config);
-    });
+    const { write, release } = heldSave(device);
     await userEvent.click(await found(TITLE));
     await userEvent.keyboard("Haircut");
     await jot("saw Dr. Alvarez", "event", "keys");
     await waitUntil(() => write.mock.calls.length === 1, "the first draft's save");
     await save();
     await titled("Dr. Elena Alvarez");
+    expect(await entries(device)).toEqual([]);
     release();
     await expect.poll(() => entries(device)).toMatchObject([{ title: "Haircut" }]);
     await device.settle();
     expect(device.location()).toBe(NEW_EVENT);
     expect(TITLE()?.value).toBe("Dr. Elena Alvarez");
     await landed(device);
+  });
+
+  test.each([
+    ["Back", () => go(-1)],
+    ["its link", () => userEvent.click(page.getByRole("main").getByRole("link", { name: "Timeline" }))],
+  ])("a draft left by %s while it's being saved is stored, and the page gone to stays", async (_, leave) => {
+    const device = await onNew(NEW_EVENT);
+    const { write, release } = heldSave(device);
+    await userEvent.click(await found(TITLE));
+    await userEvent.keyboard("Haircut{Tab}");
+    await waitUntil(() => write.mock.calls.length === 1, "the draft's save");
+    await leave();
+    await waitUntil(() => !TITLE(), "the draft's page to go");
+    expect(await entries(device)).toEqual([]);
+    release();
+    await expect.poll(() => entries(device)).toMatchObject([{ title: "Haircut" }]);
+    await device.settle();
+    expect(device.location()).toBe(HOME);
   });
 
   test("a second from Jot's own draft opens too, and Back opens the first as Jot filled it", async () => {
@@ -331,5 +368,69 @@ describe("what Jot writes and opens, from a new entry's page", () => {
     const both = await entries(device);
     expect(both.map((e) => e.title).sort()).toEqual([line.slice(3), "Typed first"].sort());
     await back(device, appUrls.entry(TEST_GROUP.id, both.find((e) => e.title === "Typed first")!.id));
+  });
+});
+
+// Who may add: writers and an Easy helper (`canLog`), but the easy frame has no Jot over a page;
+// a viewer and an Easy viewer add nothing, and a new entry's page is closed to them (`loadEntry`).
+describe("who gets no new way in", () => {
+  const jotButton = () => page.getByRole("button", { name: JOT, exact: true }).query();
+  const keysOpenNothing = async (device: Device) => {
+    await openers.keys();
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    await device.settle();
+    expect(BOX()).toBeNull();
+  };
+  const draft = draftState(
+    eventDraftFor({
+      type: "addEvent",
+      title: "Dr. Elena Alvarez",
+      occurredAt: "2027-06-09T17:00:00.000Z",
+      providerIds: [ALVAREZ.id],
+      timeZone: "America/Los_Angeles",
+    }),
+  );
+
+  test("an Easy helper's new event is theirs to write, with no Jot over it", async () => {
+    const device = await onNew(NEW_EVENT, { role: "easy_helper" });
+    expect(TITLE()).not.toBeNull();
+    expect(jotButton()).toBeNull();
+    await keysOpenNothing(device);
+    expect(device.location()).toBe(NEW_EVENT);
+    expect(state).toBeNull();
+    expect(await entries(device)).toEqual([]);
+  });
+
+  test.each(["viewer", "easy_viewer"] as const)(
+    "a new event's page is closed to a %s, a draft in its state or not",
+    async (role) => {
+      for (const kept of [undefined, { ...draft }]) {
+        const device = await atHome(role);
+        expect(jotButton()).toBeNull();
+        await go(NEW_EVENT, { state: kept });
+        await waitUntil(() => !document.querySelector("[data-probe-path]"), "the home page to go");
+        await device.settle();
+        expect([TITLE(), EDITOR(), BOX()]).toEqual([null, null, null]);
+        expect(document.body.textContent).not.toContain("Dr. Elena Alvarez");
+        expect(await entries(device)).toEqual([]);
+        await device.screen.unmount();
+      }
+    },
+  );
+
+  test("made a viewer with Jot's card up: it has no Save, and nothing opens or is written", async () => {
+    const device = await onNew(NEW_EVENT);
+    await jot("saw Dr. Alvarez", "event");
+    await device.sync([me("viewer")]);
+    await waitUntil(() => !CARD(), "the card to go");
+    openQuickEntry();
+    expect(document.querySelector("[role=dialog]")?.textContent).toContain(READER_REFUSAL);
+    expect([SUBMIT(), EDIT()]).toEqual([null, null]);
+    await userEvent.keyboard("{Enter}");
+    await device.settle();
+    expect(device.location()).toBe(NEW_EVENT);
+    expect(state).toBeNull();
+    expect(HIDDEN()).toBeNull();
+    expect(await entries(device)).toEqual([]);
   });
 });
