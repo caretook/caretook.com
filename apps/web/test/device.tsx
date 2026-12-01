@@ -1,4 +1,5 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { createMemoryRouter } from "react-router";
 import type { RenderResult } from "vitest-browser-react";
 import type { SessionUser } from "~/lib/auth/session";
 import type { SyncDb } from "~/lib/sync";
@@ -197,6 +198,34 @@ const GROUP_PREFIX = "/app/groups/:groupId";
 
 /** Devices still open, closed after each test by `closeDevices()` (test/setup.ts). */
 const open = new Set<SyncDb>();
+
+type Router = ReturnType<typeof createMemoryRouter>;
+
+/** The routers of every screen rendered, disposed of after each test by `closeDevices()`. */
+const routers = new Set<Router>();
+
+/**
+ * `createRoutesStub`, with its router kept for `closeDevices()`. A router
+ * listens for the window's `pagehide` from its first render until `dispose()`,
+ * which the stub never calls (unmounting doesn't either). Left listening, each
+ * test's router, with its context and so its whole database and Wasm memory,
+ * stays for as long as the file's page does: Chromium refuses the next Wasm
+ * memory at about 125.
+ */
+const routesStub = (...args: Parameters<typeof createRoutesStub>) => {
+  // Called as a hook (it's a component that renders its provider around
+  // `<RouterProvider router>`): the one place the stub shows its router.
+  const useStub = createRoutesStub(...args) as (
+    props: Parameters<ReturnType<typeof createRoutesStub>>[0],
+  ) => ReactElement<{ children?: ReactElement<{ router?: Router }> }>;
+  return function Stub(props: Parameters<typeof useStub>[0]) {
+    const stub = useStub(props);
+    const router = stub.props.children?.props.router;
+    if (!router) throw new Error("The test device can't find createRoutesStub's router (test/device.tsx).");
+    useLayoutEffect(() => void routers.add(router), [router]);
+    return stub;
+  };
+};
 
 const realFetch = window.fetch.bind(window);
 
@@ -435,7 +464,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
   ];
 
   const context = new RouterContextProvider();
-  const Stub = createRoutesStub(
+  const Stub = routesStub(
     [
       {
         id: "app",
@@ -510,7 +539,7 @@ export const renderInRouter = async (
   await page.viewport(options.width ?? 420, options.height ?? 900);
   if (options.theme) document.documentElement.dataset.theme = options.theme;
   const url = options.url ?? "/";
-  const Stub = createRoutesStub([
+  const Stub = routesStub([
     {
       id: "root",
       path: "*",
@@ -527,8 +556,10 @@ export const renderInRouter = async (
   return { screen, location: () => currentLocation };
 };
 
-/** After each test: unmount first (test/setup.ts), then close every device and reset the page. */
+/** After each test: unmount first (test/setup.ts), then dispose of the routers, close every device and reset the page. */
 export const closeDevices = async () => {
+  for (const router of routers) router.dispose();
+  routers.clear();
   await installTestDatabase(null);
   for (const db of open) await db.powersync.close().catch(() => undefined);
   open.clear();
