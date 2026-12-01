@@ -18,7 +18,9 @@ import {
   completeTodo,
   createTodo,
   doneCountQuery,
+  removeTodo,
   reopenTodo,
+  restoreTodo,
   skipTodo,
   todoQuery,
   todosQuery,
@@ -396,6 +398,74 @@ describe("Undo of a tick made before B-383 (B-1002)", () => {
     ok(await reopenTodo(db, B_ID));
     expect(await read(db, B_ID)).toMatchObject({ doneAt: null, repeatRule: DAILY, repeatId: BINS_ID });
     expect(await read(db, BINS_ID)).toMatchObject({ deletedAt: null, doneBy: TEST_USER.id });
+  });
+});
+
+describe("a todo that comes back open after its member left", () => {
+  // The device keeps naming them (it may not know they left) until the server's
+  // row, let go as the removal does, replaces it. It queues no assignee of its own.
+  const TEA_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb601";
+  const STEP_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb602";
+  const done = { doneAt: hoursAgo(1), doneBy: TEST_USER.id };
+  const tea = (v: Parameters<typeof todo>[0] = {}) =>
+    todo({ id: TEA_ID, title: "Make the tea", assigneeId: SAM_ID, ...v });
+  const step = (v: Parameters<typeof todo>[0] = {}) =>
+    todo({ id: STEP_ID, title: "Boil the water", parentId: TEA_ID, ...v });
+  type Shown = Awaited<ReturnType<typeof device>>;
+
+  const ways: Record<string, (claimed: 0 | 1) => Promise<Shown>> = {
+    "a reopen": async (claimed) => {
+      const shown = await device([tea({ ...done, claimed })]);
+      ok(await reopenTodo(shown.db, TEA_ID));
+      return shown;
+    },
+    "the Undo of a delete": async (claimed) => {
+      const shown = await device([tea({ claimed })]);
+      const removal = await removeTodo(shown.db, TEA_ID);
+      if (!removal.ok || !removal.removed) throw new Error("not removed");
+      ok(await restoreTodo(shown.db, removal.removed));
+      return shown;
+    },
+    "a parent's rollup": async (claimed) => {
+      const shown = await device([tea({ ...done, claimed }), step(done)]);
+      ok(await reopenTodo(shown.db, STEP_ID));
+      return shown;
+    },
+  };
+
+  test.each(
+    Object.entries(ways).flatMap(([name, way]) =>
+      [false, true].map((claimed) => [name, claimed ? "claimed" : "assigned", way] as const),
+    ),
+  )("%s (%s): theirs until the sync, then as the server let it go", async (_name, how, way) => {
+    const claimed = how === "claimed" ? 1 : 0;
+    const shown = await way(claimed);
+    expect(await read(shown.db, TEA_ID)).toMatchObject({
+      doneAt: null,
+      deletedAt: null,
+      assigneeId: SAM_ID,
+      assigneeName: null,
+    });
+    for (const op of await queued(shown.db)) {
+      expect(op.data).not.toHaveProperty("assignee_id");
+      expect(op.data.assignee_name ?? null).toBeNull();
+    }
+
+    const letGo = { assigneeId: null, assigneeName: claimed ? null : "Sam Okafor", claimed: 0 };
+    await shown.sync([tea(letGo)]);
+    await shown.settle();
+    expect(await read(shown.db, TEA_ID)).toMatchObject({
+      title: "Make the tea",
+      doneAt: null,
+      deletedAt: null,
+      assigneeId: null,
+      assigneeName: claimed ? null : "Sam Okafor",
+    });
+    const open = await readRows<TodoRow>(
+      shown.db,
+      todosQuery(TEST_GROUP.id, { done: false, who: "mine", userId: SAM_ID }),
+    );
+    expect(open).toEqual([]);
   });
 });
 
