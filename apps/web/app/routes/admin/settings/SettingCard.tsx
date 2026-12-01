@@ -135,6 +135,24 @@ function SettingForm({
           )}
         </Field>
       )}
+      {form === "time" && (
+        <Field
+          kind="input"
+          label="Change to (UTC)"
+          help={`Empty clears it: ${APP_SETTINGS[key].defaultText.toLowerCase()}.`}
+          error={issue("value")}
+        >
+          {(control) => (
+            <input
+              {...control}
+              name="value"
+              type="datetime-local"
+              defaultValue={localInputFromUtc(value as string | null)}
+              className={`${control.className} max-w-64`}
+            />
+          )}
+        </Field>
+      )}
       {form === "announcement" && <AnnouncementFields value={value as Announcement | null} issue={issue} />}
       <Field
         kind="input"
