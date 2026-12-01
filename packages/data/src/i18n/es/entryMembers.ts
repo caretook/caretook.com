@@ -37,7 +37,6 @@ export default {
     },
     need: {
       open: "{{role}}: se necesita a alguien",
-      label: "Se necesita",
       notSaved: "No se pudo guardar este evento, así que no se marcó nada como necesario.",
     },
     claim: {
