@@ -80,13 +80,6 @@ export default {
       warning: "Aviso importante",
       dismiss: "Cerrar el aviso",
     },
-    twoFactor: {
-      grace:
-        "A partir del {{date}}, administrar personas y la configuración del grupo, o crear un grupo de cuidado, tendrá que esperar hasta que actives la verificación en dos pasos. Registrar los cuidados nunca espera.",
-      required:
-        "Administrar personas y la configuración del grupo, o crear un grupo de cuidado, tiene que esperar hasta que actives la verificación en dos pasos. Registrar los cuidados nunca espera.",
-      open: "Configurarla",
-    },
     error: {
       notFoundTitle: "No encontramos la página",
       notFound: "Esta página no existe o no tienes acceso a ella.",

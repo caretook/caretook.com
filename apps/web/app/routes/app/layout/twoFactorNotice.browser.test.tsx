@@ -1,6 +1,6 @@
 import type { ApiOutputs } from "~/lib/core/rpc";
 
-import { frame } from "@caretook/data/i18n";
+import { accountSettings } from "@caretook/data/i18n";
 import { Link } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -52,7 +52,7 @@ const open = async (
 
 const notice = () => document.querySelector('[data-region="announcement"] [data-two-factor-notice]');
 const shown = () => notice()?.getAttribute("data-two-factor-notice") ?? null;
-const t = () => textOf(frame);
+const t = () => textOf(accountSettings);
 
 /** The browser saying it is back online. */
 const online = () => window.dispatchEvent(new Event("online"));
