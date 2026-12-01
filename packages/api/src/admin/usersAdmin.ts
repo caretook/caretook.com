@@ -178,10 +178,18 @@ export const usersAdmin = {
     .input(setRoleZSchema)
     .handler(async ({ context, input }) => unwrap(await accountAdminService.setRole(context, input))),
 
-  /** Turn off the account's two-factor sign-in (it must be on; never your own): every session signed out. */
+  /** Turn off the account's two-factor sign-in (on, never your own): every session signed out, and emailed. */
   resetTwoFactor: staffProcedure("users.disable")
     .input(accountHelpZSchema)
-    .handler(async ({ context, input }) => unwrap(await accountAdminService.resetTwoFactor(context, input))),
+    .handler(async ({ context, input }) => {
+      const { revoked, queued } = unwrap(
+        await accountAdminService.resetTwoFactor(context, input, {
+          mail: staffAccountMailer(context.authUser.id),
+        }),
+      );
+      if (queued) deliverSoon(queued);
+      return { revoked };
+    }),
 
   /** How many groups the account started and still owns, its limit, and its own override (null: the default). */
   groupLimit: staffProcedure("users.read")
