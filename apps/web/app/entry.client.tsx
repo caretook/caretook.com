@@ -10,7 +10,7 @@ import { hydrateRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { HydratedRouter } from "react-router/dom";
 
-import { watchInstall } from "./lib/app-shell/install";
+import { watchInstall } from "./lib/app-shell/installWatch";
 import { registerServiceWorker, tellWorkerLanguage } from "./lib/app-shell/serviceWorkerRegister";
 import { watchStaleChunks } from "./lib/app-shell/staleChunk";
 import { startLanguage } from "./lib/i18n/language";
