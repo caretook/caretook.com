@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/layout/headerSticky.browser.test.tsx	the Timeline's day headers a row's kind link tapped from the top, across the compact switch, filters	B-1357
