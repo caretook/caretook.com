@@ -21,6 +21,8 @@ const TOP_LEVEL: string[] = [];
 const SYNC_PLUMBING = [
   "client.test.ts",
   "client.ts",
+  "copyHold.browser.test.tsx",
+  "copyHold.ts",
   "deviceRow.test.ts",
   "deviceRow.ts",
   "firstSync.ts",
