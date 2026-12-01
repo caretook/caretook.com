@@ -7,7 +7,7 @@ import { getByCss } from "../../../test/locators";
 import { ConfirmDialog } from "./index";
 import { TypedConfirmDialog } from "./typed";
 
-// TypedConfirmDialog; the rest of the dialog is in primitives.browser.test.tsx.
+// TypedConfirmDialog, and `busy`; the rest of the dialog is in primitives.browser.test.tsx.
 
 const WORD = "Okafor Family";
 
@@ -149,5 +149,126 @@ describe("ConfirmDialog's typed confirm", () => {
     await userEvent.click(confirm());
     expect(onConfirm).toHaveBeenCalledOnce();
     await closed();
+  });
+});
+
+describe("ConfirmDialog's busy", () => {
+  function Busy({
+    onClose,
+    onKeyDown,
+    typed,
+  }: {
+    onClose: () => void;
+    onKeyDown?: () => void;
+    typed: boolean;
+  }) {
+    const [open, setOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const dialog = {
+      open,
+      title: "Delete it?",
+      confirmLabel: "Delete",
+      busy,
+      onClose: () => {
+        onClose();
+        setOpen(false);
+      },
+      onConfirm: () => undefined,
+    };
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Open
+        </button>
+        <button type="button" hidden data-busy onClick={() => setBusy((was) => !was)} />
+        <button type="button" hidden data-close onClick={() => setOpen(false)} />
+        {/* What's around the dialog, as a sheet is. */}
+        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- listens in on what bubbles */}
+        <div onKeyDown={(e) => e.key === "Escape" && onKeyDown?.()}>
+          {typed ? (
+            <TypedConfirmDialog {...dialog} typed={{ label: "Type it", matches: (text) => text === WORD }} />
+          ) : (
+            <ConfirmDialog {...dialog}>
+              <label>
+                Type it <input />
+              </label>
+            </ConfirmDialog>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  const cancel = () => dialog().getByRole("button", { name: "Cancel" });
+  /** Presses one of the harness's hidden buttons, outside the (modal) dialog. */
+  const press = (what: "busy" | "close") => document.querySelector<HTMLElement>(`[data-${what}]`)?.click();
+  const KINDS = [
+    { kind: "plain", typed: false },
+    { kind: "typed", typed: true },
+  ];
+
+  describe.each(KINDS)("$kind", ({ typed }) => {
+    test.each(["Escape", "Cancel"])(
+      "Escape twice and Cancel leave it open; once not busy, %s closes it",
+      async (how) => {
+        const onClose = vi.fn();
+        const onKeyDown = vi.fn();
+        await renderInRouter(<Busy typed={typed} onClose={onClose} onKeyDown={onKeyDown} />);
+        await openIt();
+        await userEvent.fill(field(), WORD);
+        press("busy");
+        await expect.element(cancel()).toBeDisabled();
+
+        // From the field: the key itself is held back, so it never even closes.
+        const closes = vi.fn();
+        native()?.addEventListener("close", closes);
+        await userEvent.keyboard("{Escape}");
+        await userEvent.keyboard("{Escape}");
+        expect(closes).not.toHaveBeenCalled();
+
+        // With focus on the page (as once the pressed button is disabled): the browser may close it.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        await userEvent.keyboard("{Escape}");
+        await userEvent.keyboard("{Escape}");
+        await expect.poll(() => native()?.matches(":modal")).toBe(true);
+        native()?.close();
+        await expect.poll(() => closes.mock.calls.length).toBeGreaterThan(0);
+        await expect.poll(() => native()?.matches(":modal")).toBe(true);
+
+        await expect.element(field()).toHaveValue(WORD);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onKeyDown).not.toHaveBeenCalled();
+
+        press("busy");
+        await expect.element(cancel()).toBeEnabled();
+        if (how === "Escape") await userEvent.keyboard("{Escape}");
+        else await userEvent.click(cancel());
+        await closed();
+        expect(onClose).toHaveBeenCalled();
+      },
+    );
+
+    test("a browser's cancel (the back gesture) is refused", async () => {
+      const onClose = vi.fn();
+      await renderInRouter(<Busy typed={typed} onClose={onClose} />);
+      await openIt();
+      const asks = () => native()?.dispatchEvent(new Event("cancel", { cancelable: true }));
+      expect(asks()).toBe(true);
+      press("busy");
+      await expect.element(cancel()).toBeDisabled();
+      expect(asks()).toBe(false);
+    });
+
+    test("its owner closes it while busy, and it stays closed", async () => {
+      await renderInRouter(<Busy typed={typed} onClose={() => undefined} />);
+      await openIt();
+      press("busy");
+      await expect.element(cancel()).toBeDisabled();
+      const closes = vi.fn();
+      native()?.addEventListener("close", closes);
+      press("close");
+      await expect.poll(() => closes.mock.calls.length).toBe(1);
+      await closed();
+    });
   });
 });
