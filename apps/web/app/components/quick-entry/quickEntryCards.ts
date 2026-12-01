@@ -165,9 +165,10 @@ export const withSymptomGates = (
   });
 
 /** What's due at a moment, from the device's rows (`toDueDosesInput`). */
-export type DueAt = (
-  at: Date,
-) => DueDosesInput & { passes: readonly Pick<MedicationPass, "id" | "name" | "timing" | "deletedAt">[] };
+export type DueAt = (at: Date) => Omit<DueDosesInput, "passes"> & {
+  passes: readonly (NonNullable<DueDosesInput["passes"]>[number] &
+    Pick<MedicationPass, "id" | "name" | "timing" | "deletedAt">)[];
+};
 
 /** A dose card's notice: an earlier med time on the line gives its medication too. */
 export const passGivesText = (passName: string) =>
