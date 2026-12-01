@@ -10,7 +10,7 @@ import { textOf } from "~/lib/i18n/text";
 import * as settingsLayout from "../layout/route";
 import * as account from "./route";
 import { switchSession } from "./sessionWorld";
-import { BACKUP_CODES_HELP } from "./TwoFactorCard";
+import { BACKUP_CODES_HELP, SCAN_QR } from "./TwoFactorCard";
 import { CODE_REQUIRED, TURNED_OFF, WRONG_CODE, WRONG_PASSWORD } from "./useTwoFactor";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_USER } from "../../../../../test/fixtures";
@@ -101,6 +101,8 @@ const press = (name: string) => userEvent.click(card().getByRole("button", { nam
 const typePassword = (password: string) => userEvent.fill(card().getByLabelText(/Your password/), password);
 const typeCode = (code: string) => userEvent.fill(card().getByLabelText(/6-digit code/), code);
 const qrCode = () => document.querySelector("[data-two-factor-qr]");
+/** The setup step's sentence, as shown. */
+const sentence = () => document.querySelector("[data-otpauth]")?.closest("p")?.textContent;
 const shownCodes = () =>
   Array.from(document.querySelectorAll("[data-backup-codes] li"), (li) => li.textContent);
 
@@ -219,6 +221,36 @@ describe("the two-factor card", () => {
     await press("Turn on");
     await expect.element(card().getByText(BACKUP_CODES_HELP)).toBeVisible();
     expect(shownCodes()).toEqual(SETUP_CODES);
+  });
+
+  test("setup says to scan the QR code while it loads and once it shows", async () => {
+    let load = () => {};
+    vi.mocked(qrSvg).mockImplementationOnce(
+      (text) => new Promise((resolve, reject) => (load = () => void qrSvg(text).then(resolve, reject))),
+    );
+    await open(authServer());
+    await press("Turn on");
+    await typePassword(PASSWORD);
+    await press("Continue");
+    await expect.element(card().getByCss("[data-setup-key]")).toHaveTextContent(SECRET);
+    expect(qrCode()).toBeNull();
+    expect(sentence()).toContain(SCAN_QR);
+
+    await expect.poll(() => (load(), qrCode())).not.toBeNull();
+    expect(sentence()).toContain(SCAN_QR);
+  });
+
+  test("setup doesn't say to scan a QR code that can't load", async () => {
+    vi.mocked(qrSvg).mockRejectedValueOnce(new Error("didn't load"));
+    await open(authServer());
+    await press("Turn on");
+    await typePassword(PASSWORD);
+    await press("Continue");
+    await expect.element(card().getByCss("[data-setup-key]")).toHaveTextContent(SECRET);
+    await expect.poll(sentence).not.toContain(SCAN_QR);
+    expect(qrCode()).toBeNull();
+    await expect.element(card().getByCss("[data-otpauth]")).toHaveAttribute("href", TOTP_URI);
+    await expect.element(card().getByLabelText(/6-digit code/)).toBeVisible();
   });
 
   test("on: new backup codes and turning off each need the password; off returns to off", async () => {
