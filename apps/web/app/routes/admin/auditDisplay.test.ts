@@ -34,4 +34,11 @@ describe("auditDisplay", () => {
       }),
     ).toEqual(["role: member → support", "maxUses: none → 5", "code: ABCD-EFGH-JKMN"]);
   });
+
+  it("leaves out the ids of emptied todos", () => {
+    const changes = { entries: [4, 0], emptied: [null, ["5a7d0c00-dddd-4000-8000-000000000001"]] } as const;
+    expect(changeLines({ entries: [...changes.entries], emptied: [null, [...changes.emptied[1]]] })).toEqual([
+      "entries: 4 → 0",
+    ]);
+  });
 });
