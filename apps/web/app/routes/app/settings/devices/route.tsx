@@ -1,5 +1,6 @@
 import type { Route } from "./+types/route";
 import type { ApiOutputs } from "~/lib/core/rpc";
+import type { Answered } from "../account/refusedFor";
 import type { DeviceRow } from "./devices";
 
 import { settings } from "@caretook/data/i18n";
@@ -8,6 +9,7 @@ import { ConnectGuide } from "~/components/connectors";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { sessionContext } from "~/lib/auth/session";
 import { loadMyAssistantsGroups, useMyAssistantsGroups } from "~/lib/care-groups/assistantsSwitch.sync";
+import { formString } from "~/lib/core/form";
 import { load } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
@@ -16,6 +18,7 @@ import { currentSession, listSessions, OFFLINE, revokeOtherSessions, revokeSessi
 import { ConnectedAssistants } from "./ConnectedAssistants";
 import { DeviceList } from "./DeviceList";
 import { connectionIntent, deviceRows, devicesIntent } from "./devices";
+import { FOR_USER_FIELD, refusedFor } from "../account/refusedFor";
 import { settingsMeta } from "../settingsTitle";
 
 // `/app/settings/devices` (security review S-3): every
@@ -37,9 +40,9 @@ export type DevicesActionResult = { ok: true } | { ok: false; error: string };
 
 export type MyConnection = ApiOutputs["connector"]["listMine"][number];
 
-/** The member's connected assistants; OFFLINE when the request never reached the server. */
-const listConnections = (request: Request): Promise<MyConnection[] | typeof OFFLINE> =>
-  load(request, rpc.connector.listMine()).catch((e: unknown) => {
+/** `userId`'s connected assistants; OFFLINE when the request never reached the server. */
+const listConnections = (request: Request, userId: string): Promise<MyConnection[] | typeof OFFLINE> =>
+  load(request, rpc.connector.listMine(undefined, { context: { forUser: userId } })).catch((e: unknown) => {
     // fetch fails with a TypeError when there's no connection.
     if (e instanceof TypeError) return OFFLINE;
     throw e;
@@ -50,7 +53,7 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
   const [sessions, current, connections, groupRows] = await Promise.all([
     listSessions(request, user.id),
     currentSession(request),
-    listConnections(request),
+    listConnections(request, user.id),
     loadMyAssistantsGroups(db, user.id),
   ]);
   if (sessions === OFFLINE || current === OFFLINE || connections === OFFLINE)
@@ -70,10 +73,12 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
   };
 }
 
-export async function clientAction({ request }: Route.ClientActionArgs): Promise<DevicesActionResult> {
+export async function clientAction({
+  request,
+}: Route.ClientActionArgs): Promise<DevicesActionResult | Answered> {
   const form = await request.formData();
   const disconnect = connectionIntent(form);
-  if (disconnect) return disconnectAssistant(disconnect.id);
+  if (disconnect) return disconnectAssistant(disconnect.id, formString(form, FOR_USER_FIELD));
   const intent = devicesIntent(form);
   if (!intent) return { ok: false, error: textOf(settings)("devices.signOutFailed") };
   if (intent.intent === "signOutOthers") {
@@ -95,15 +100,22 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   return done === OFFLINE ? { ok: false, error: textOf(settings)("devices.offline") } : { ok: true };
 }
 
-/** Disconnect one of the member's assistants; one already gone is done. */
-const disconnectAssistant = async (grantId: string): Promise<DevicesActionResult> => {
+/** Disconnect one of `userId`'s assistants; one already gone is done. */
+const disconnectAssistant = async (
+  grantId: string,
+  userId: string,
+): Promise<DevicesActionResult | Answered> => {
   try {
-    await rpc.connector.revoke({ grantId });
+    await rpc.connector.revoke({ grantId }, { context: { forUser: userId } });
     return { ok: true };
   } catch (e) {
     if (e instanceof TypeError) return { ok: false, error: textOf(settings)("devices.offline") };
     if (e instanceof ORPCError && e.code === "NOT_FOUND") return { ok: true };
-    return { ok: false, error: textOf(settings)("assistants.disconnectFailed") };
+    return refusedFor(e, userId, {
+      ok: false,
+      error: textOf(settings)("assistants.disconnectFailed"),
+      issues: [],
+    });
   }
 };
 
@@ -123,7 +135,9 @@ export default function DevicesSettings({ loaderData }: Route.ComponentProps) {
           <DeviceList key={userId} userId={userId} devices={devices} />
         </SettingsCard>
       )}
-      {online && <ConnectedAssistants connections={connections} />}
+      {online && (
+        <ConnectedAssistants key={`assistants-${userId}`} userId={userId} connections={connections} />
+      )}
       {online && <ConnectGuide place="account" groups={groups} />}
     </SettingsPage>
   );

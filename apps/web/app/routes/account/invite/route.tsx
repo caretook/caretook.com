@@ -9,7 +9,9 @@ import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { authClient } from "~/lib/auth/auth-client";
+import { cookieSession } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
+import { sessionOutcome } from "~/lib/auth/sessionRules";
 import { authMessages, newPasswordProblem, requestFailure } from "~/lib/auth/authMessages";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
@@ -41,6 +43,11 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 // to the current versions (sign-up always has it); signed in as someone else than an email invite's
 // address, it says so and offers to sign out. An invite that can't be used
 // says why without naming the group.
+//
+// The page may be stale: someone else signed in, or the person out, from
+// another tab. Join and Decline carry the user it was shown to and act only
+// while the session is theirs; otherwise nothing is sent on, and the page
+// loads again to say who is signed in now.
 
 // Never leaves the person's own device: the token is in the URL.
 export const meta = () => [{ title: "Invitation · Caretook" }, { name: "robots", content: "noindex" }];
@@ -49,7 +56,7 @@ const isNetworkError = (e: unknown) => e instanceof TypeError;
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   const { token } = params;
-  const [preview, user] = await Promise.all([
+  const [preview, session] = await Promise.all([
     rpc.invite.preview({ token }).then(
       (found) => found as InvitePreview,
       (e: unknown) => {
@@ -59,12 +66,14 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
         throw e;
       },
     ),
-    authClient.getSession().then(
-      ({ data }) => (data ? { id: data.user.id, email: data.user.email, name: data.user.name } : null),
-      () => null,
-    ),
+    authClient.getSession().then(sessionOutcome, () => ({ kind: "unknown" }) as const),
     enterApp(),
   ]);
+  // No answer about who is signed in: the signed-out form could be shown to someone who is. Try again instead.
+  if (preview?.state === "usable" && (session.kind === "unknown" || session.kind === "rateLimited"))
+    return { token, preview: null, user: null, legalNeeded: false };
+  const account = session.kind === "ok" ? session.data.user : null;
+  const user = account && { id: account.id, email: account.email, name: account.name };
   // If this read fails the box stays hidden: the server still refuses the
   // accept with `legalRequired`, and the form then shows it.
   const legalNeeded =
@@ -83,6 +92,16 @@ const isLegalRequired = (e: unknown) =>
   e instanceof ORPCError &&
   (e.data as { code?: string } | undefined)?.code === "careGroupInviteService:legalRequired";
 
+/** `userId` ("" for nobody): whose the session still is, as the page shows it; "unknown" with no answer. */
+const sessionNow = async (userId: string): Promise<"theirs" | "nobody" | "another" | "unknown"> => {
+  const now = await cookieSession();
+  if (now === "unknown") return "unknown";
+  if ((now.userId ?? "") === userId) return "theirs";
+  // The app's next session check asks the server.
+  sessionChanged();
+  return now.userId === null ? "nobody" : "another";
+};
+
 /** What a refused API call says: our messages are written for people. */
 const apiFailure = (e: unknown): string => {
   if (isNetworkError(e)) return authMessages.offline;
@@ -99,10 +118,17 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   const { token } = params;
   const form = await request.formData();
   const intent = formString(form, "intent");
+  /** Whom the page was shown to; "" for nobody signed in. */
+  const userId = formString(form, "userId");
 
   if (intent === "decline") {
+    // Asked first: the server takes a decline from anyone with the link, so
+    // the name on the call doesn't refuse one.
+    const session = await sessionNow(userId);
+    if (session === "unknown") return { intent, error: authMessages.offline };
+    if (session !== "theirs") return { intent };
     try {
-      await rpc.invite.decline({ token });
+      await rpc.invite.decline({ token }, { context: userId ? { forUser: userId } : {} });
       return { intent, declined: true };
     } catch (e) {
       return { intent, error: apiFailure(e) };
@@ -148,14 +174,17 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
     if (formString(form, "consent") !== "on") return { intent, error: "Tick the box to agree first." };
     let joined: { groupId: string; status: "joined" | "requested" };
     try {
-      joined = await rpc.invite.accept({
-        token,
-        consent: true,
-        ...(form.get("legal") === "on" ? { legal: true as const } : {}),
-      });
+      joined = await rpc.invite.accept(
+        { token, consent: true, ...(form.get("legal") === "on" ? { legal: true as const } : {}) },
+        { context: { forUser: userId } },
+      );
     } catch (e) {
-      if (e instanceof ORPCError && e.code === "UNAUTHORIZED")
+      if (e instanceof ORPCError && e.code === "UNAUTHORIZED") {
+        const session = await sessionNow(userId);
+        if (session === "another") return { intent };
+        if (session === "unknown") return { intent, error: authMessages.offline };
         throw redirect(accountUrls.signIn("password", accountUrls.invite(token)));
+      }
       if (isLegalRequired(e)) return { intent, legalIssue: LEGAL_REQUIRED_MESSAGE };
       return { intent, error: apiFailure(e) };
     }
@@ -181,6 +210,14 @@ export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: Shou
 export default function Invite({ loaderData, actionData }: Route.ComponentProps) {
   const { token, preview, user, legalNeeded } = loaderData;
 
+  if (actionData?.declined) {
+    return (
+      <AuthCard title="Invitation declined">
+        <StatusMessage>You declined the invitation. The person who sent it will see that.</StatusMessage>
+      </AuthCard>
+    );
+  }
+
   if (!preview) {
     return (
       <AuthCard title="Invitation">
@@ -188,14 +225,6 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
         <Button to={accountUrls.invite(token)} variant="primary" block>
           Try again
         </Button>
-      </AuthCard>
-    );
-  }
-
-  if (actionData?.declined) {
-    return (
-      <AuthCard title="Invitation declined">
-        <StatusMessage>You declined the invitation. The person who sent it will see that.</StatusMessage>
       </AuthCard>
     );
   }
@@ -241,7 +270,10 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
         />
       ) : (
         <ConsentForm
+          // A tick is one person's consent: the next one's form starts empty.
+          key={user?.id}
           invite={view.invite}
+          userId={user?.id}
           signedInAs={user?.email}
           error={pick(actionData, "accept")}
           legalNeeded={legalNeeded}
@@ -249,7 +281,7 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
         />
       )}
       {/* A link can't be declined: whoever has it just doesn't ask. */}
-      {!isLink(view.invite) && <DeclineForm error={pick(actionData, "decline")} />}
+      {!isLink(view.invite) && <DeclineForm userId={user?.id} error={pick(actionData, "decline")} />}
     </AuthCard>
   );
 }
@@ -361,14 +393,21 @@ function SignUpForm({
   );
 }
 
+/** Whom the form was shown to ("": nobody), so on a stale tab it never acts as whoever has signed in since. */
+const ShownTo = ({ userId = "" }: { userId?: string }) => (
+  <input type="hidden" name="userId" value={userId} />
+);
+
 function ConsentForm({
   invite,
+  userId,
   signedInAs,
   error,
   legalNeeded,
   legalIssue,
 }: {
   invite: UsablePreview;
+  userId?: string;
   signedInAs?: string;
   error?: string;
   legalNeeded: boolean;
@@ -380,6 +419,7 @@ function ConsentForm({
   return (
     <Form method="post" onSubmit={submitOnce} className="space-y-3" data-invite-form="accept">
       <input type="hidden" name="intent" value="accept" />
+      <ShownTo userId={userId} />
       {signedInAs && <p className="text-muted text-sm">You're signed in as {signedInAs}.</p>}
       <div className="text-sm">
         <p className="font-medium">{group} shares:</p>
@@ -404,12 +444,13 @@ function ConsentForm({
   );
 }
 
-function DeclineForm({ error }: { error?: string }) {
+function DeclineForm({ userId, error }: { userId?: string; error?: string }) {
   const submitOnce = useSubmitOnce();
   const busy = useNavigation().state !== "idle";
   return (
     <Form method="post" onSubmit={submitOnce} className="text-center" data-invite-form="decline">
       <input type="hidden" name="intent" value="decline" />
+      <ShownTo userId={userId} />
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" variant="ghost" size="sm" busy={busy}>
         Decline invitation
@@ -423,8 +464,7 @@ function SignOutButton({ token, userId }: { token: string; userId?: string }) {
   const busy = useNavigation().state !== "idle";
   return (
     <Form method="post" action="/sign-out" onSubmit={submitOnce}>
-      {/* Named, so on a stale tab it never signs out whoever has signed in since. */}
-      <input type="hidden" name="userId" value={userId} />
+      <ShownTo userId={userId} />
       <input type="hidden" name="redirectTo" value={accountUrls.invite(token)} />
       <Button type="submit" variant="primary" block busy={busy} busyLabel="Signing out…">
         Sign out

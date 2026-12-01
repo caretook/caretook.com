@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
+import { FOR_USER_FIELD } from "../account/refusedFor";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 
@@ -14,7 +15,13 @@ import { useText } from "~/lib/i18n/useText";
  * connected (Claude, ChatGPT…), each to one care group, with Disconnect
  * behind a confirm. Online only, like the sessions above it.
  */
-export function ConnectedAssistants({ connections }: { connections: MyConnection[] }) {
+export function ConnectedAssistants({
+  userId,
+  connections,
+}: {
+  userId: string;
+  connections: MyConnection[];
+}) {
   const t = useText(settings);
   const format = useFormat();
   const groupOf = (c: MyConnection) => c.groupName ?? t("assistants.unnamedGroup");
@@ -34,7 +41,10 @@ export function ConnectedAssistants({ connections }: { connections: MyConnection
   const confirm = () => {
     if (!pending) return;
     setAsked(t("assistants.disconnected", { name: pending.clientName, group: groupOf(pending) }));
-    void fetcher.submit({ intent: "disconnect", id: pending.id }, { method: "post" });
+    void fetcher.submit(
+      { intent: "disconnect", id: pending.id, [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
     setPending(null);
   };
 

@@ -89,6 +89,7 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
   const deletedNotice = useLostFocus(deleted && !live.removing);
   const fieldsLostNotice = useLostFocus(live.fieldsLost);
   const repeatLostNotice = useLostFocus(live.repeatLost);
+  const providersLostNotice = useLostFocus(live.providersLost);
   const t = useText(entryPage);
   const { easyRole, userId } = useGroup();
   // Recently viewed (B-947): a saved, live note or event; the todo link box suggests it.
@@ -174,6 +175,16 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
             data-repeat-lost=""
           >
             {t("repeatLost.text")}
+          </Notice>
+        )}
+        {live.providersLost && (
+          <Notice
+            ref={providersLostNotice}
+            tone="warning"
+            action={{ label: t("providersLost.ok"), onAction: live.dismissProvidersLost }}
+            data-providers-lost=""
+          >
+            {t("providersLost.text")}
           </Notice>
         )}
         {(saveError || mentions.error) && <Message tone="error">{saveError || mentions.error}</Message>}
