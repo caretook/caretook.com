@@ -247,6 +247,8 @@ export const errors = defineNamespace("errors", {
       entryNotFound: "That entry is gone. It may have been deleted.",
       wrongRole: "That role doesn't fit this kind of entry",
       notMember: "That person isn't in this care group",
+      taken: "Someone else already has this",
+      notNeeded: "Nobody is needed for this anymore",
     },
     entryNeedService: {
       invalid: "The need on the event is invalid",
