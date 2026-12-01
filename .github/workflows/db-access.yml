@@ -41,6 +41,9 @@ on:
         description: Why (recorded in the audit log)
         type: string
         required: true
+      case:
+        description: The case or incident id (grant; recorded in the audit log)
+        type: string
       public_key:
         description: Your RSA public key, base64 DER on one line (grant)
         type: string
@@ -77,7 +80,8 @@ jobs:
           # A line under 4 characters isn't masked: it would blank unrelated text.
           email=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")
           reason=$(jq -r '.inputs.reason // ""' "$GITHUB_EVENT_PATH")
-          printf '%s\n' "$email" "$reason" | tr '\r' '\n' \
+          case=$(jq -r '.inputs.case // ""' "$GITHUB_EVENT_PATH")
+          printf '%s\n' "$email" "$reason" "$case" | tr '\r' '\n' \
             | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^.\{4,\}/!d' -e 's/%/%25/g' -e 's/^/::add-mask::/'
 
           # Silent throughout, or pnpm prints the command with its arguments.
@@ -87,7 +91,12 @@ jobs:
             exit 0
           fi
 
-          # Check the key before granting anything.
+          # Check the case id and the key before granting anything. A revoke has
+          # no use for the case id, so the form can't require it.
+          if [[ "$case" != *[![:space:]]* ]]; then
+            echo "::error::A grant needs case: the id of the case or incident."
+            exit 1
+          fi
           key="$RUNNER_TEMP/access.pub.der"
           if [ -z "$PUBLIC_KEY" ] || ! printf '%s' "$PUBLIC_KEY" | base64 -d > "$key" 2>/dev/null \
             || ! openssl pkey -pubin -inform DER -in "$key" -noout 2>/dev/null; then
@@ -97,7 +106,7 @@ jobs:
 
           # Captured, never echoed: the connection string is masked at once,
           # and only its encrypted form leaves the runner.
-          out=$(pnpm --silent db:access grant "$email" --hours "$HOURS" --reason "$reason")
+          out=$(pnpm --silent db:access grant "$email" --hours "$HOURS" --reason "$reason" --case "$case")
           conn=$(printf '%s\n' "$out" | grep -E '^postgres(ql)?://' || true)
           if [ -z "$conn" ]; then
             echo "::error::The grant printed no connection string."

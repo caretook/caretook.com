@@ -60,6 +60,9 @@ const grantsOf = async (role: string) => {
   return { tables: tables.rows, columns: columns.rows };
 };
 
+/** Why a grant is made: required on every one. */
+const WHY = { reason: "Looking into a fictional report", caseId: "CASE-12" };
+
 class Rollback extends Error {}
 
 const refusal = (client: pg.Client, query: string) =>
@@ -73,7 +76,7 @@ describe("dbAccessService", () => {
     const { user } = await createUser("db-access", "support");
     const password = randomPassword();
     const now = new Date();
-    const res = ok(await dbAccessService.grant({ email: user.email, hours: 2, password, now }));
+    const res = ok(await dbAccessService.grant({ ...WHY, email: user.email, hours: 2, password, now }));
     made.add(res.role);
     expect(res.role).toMatch(/^staff_db_access_[a-z0-9]+_example_com$/);
 
@@ -102,18 +105,65 @@ describe("dbAccessService", () => {
     expect(entry).toMatchObject({
       actorId: null,
       action: "db.accessGranted",
-      changes: { role: [null, res.role], hours: [null, 2], validUntil: [null, res.validUntil] },
+      reason: WHY.reason,
+      changes: {
+        role: [null, res.role],
+        hours: [null, 2],
+        validUntil: [null, res.validUntil],
+        caseId: [null, WHY.caseId],
+      },
     });
-    expect(entry?.reason).toBeTruthy();
     // The password is never in the log.
     expect(JSON.stringify(entry)).not.toContain(password);
+  });
+
+  it("records the reason and the case id trimmed", async () => {
+    const { user } = await createUser("db-trim", "support");
+    const res = ok(
+      await dbAccessService.grant({
+        email: user.email,
+        hours: 1,
+        password: randomPassword(),
+        reason: `  ${"r".repeat(500)}\n`,
+        caseId: ` ${"c".repeat(100)} `,
+      }),
+    );
+    made.add(res.role);
+    const [entry] = await entriesFor(user.id);
+    expect(entry).toMatchObject({
+      reason: "r".repeat(500),
+      changes: { caseId: [null, "c".repeat(100)] },
+    });
+  });
+
+  it("refuses a grant without a reason or a case id, writing nothing", async () => {
+    const { user } = await createUser("db-no-reason", "admin");
+    const role = dbAccessService.personalRoleName(user.email);
+    made.add(role);
+    const codeFor = async (why: { reason?: string; caseId?: string }) => {
+      const res = await dbAccessService.grant({
+        email: user.email,
+        hours: 1,
+        password: randomPassword(),
+        ...(why as typeof WHY),
+      });
+      return isError(res) ? res.code : "granted";
+    };
+
+    for (const reason of [undefined, "", " \n\t ", "r".repeat(501)])
+      expect([reason, await codeFor({ ...WHY, reason })]).toEqual([reason, "dbAccess:invalidReason"]);
+    for (const caseId of [undefined, "", " \n\t ", "c".repeat(101), "CASE\n12", "CASE\u001b12"])
+      expect([caseId, await codeFor({ ...WHY, caseId })]).toEqual([caseId, "dbAccess:invalidCaseId"]);
+
+    expect(await roleRow(role)).toBeUndefined();
+    expect(await entriesFor(user.id)).toHaveLength(0);
   });
 
   it("refuses a role that has passed its expiry at sign-in", async () => {
     const { user } = await createUser("db-expired", "admin");
     const password = randomPassword();
     const past = new Date(Date.now() - 3 * 3_600_000);
-    const res = ok(await dbAccessService.grant({ email: user.email, hours: 1, password, now: past }));
+    const res = ok(await dbAccessService.grant({ ...WHY, email: user.email, hours: 1, password, now: past }));
     made.add(res.role);
     await expect(connectAs(res.role, password)).rejects.toThrow(/password authentication failed/);
   });
@@ -121,7 +171,7 @@ describe("dbAccessService", () => {
   it("revokes by dropping the role, records it, and is safe to run twice", async () => {
     const { user } = await createUser("db-revoke", "support");
     const password = randomPassword();
-    const res = ok(await dbAccessService.grant({ email: user.email, hours: 1, password }));
+    const res = ok(await dbAccessService.grant({ ...WHY, email: user.email, hours: 1, password }));
     made.add(res.role);
     const open = await connectAs(res.role, password);
 
@@ -140,7 +190,7 @@ describe("dbAccessService", () => {
   it("reads care tables but never the secrets, and revoke leaves no grants", async () => {
     const { user } = await createUser("db-narrow", "support");
     const password = randomPassword();
-    const res = ok(await dbAccessService.grant({ email: user.email, hours: 1, password }));
+    const res = ok(await dbAccessService.grant({ ...WHY, email: user.email, hours: 1, password }));
     made.add(res.role);
     const staff = await connectAs(res.role, password);
 
@@ -196,11 +246,11 @@ describe("dbAccessService", () => {
   it("narrows a role granted everything before the list", async () => {
     const { user } = await createUser("db-legacy", "admin");
     const password = randomPassword();
-    const first = ok(await dbAccessService.grant({ email: user.email, hours: 1, password }));
+    const first = ok(await dbAccessService.grant({ ...WHY, email: user.email, hours: 1, password }));
     made.add(first.role);
     // What a grant gave before the excluded list: every table.
     await getDb().execute(sql.raw(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${ident(first.role)}`));
-    ok(await dbAccessService.grant({ email: user.email, hours: 1, password }));
+    ok(await dbAccessService.grant({ ...WHY, email: user.email, hours: 1, password }));
     const staff = await connectAs(first.role, password);
     expect(await refusal(staff, "SELECT password FROM account")).toBe("42501");
     ok(await dbAccessService.revoke({ email: user.email }));
@@ -210,15 +260,16 @@ describe("dbAccessService", () => {
   it("refuses non-staff, disabled and unknown accounts, and hours past 24", async () => {
     const { user } = await createUser("db-member");
     const password = randomPassword();
-    const member = await dbAccessService.grant({ email: user.email, hours: 1, password });
+    const member = await dbAccessService.grant({ ...WHY, email: user.email, hours: 1, password });
     expect(isError(member) && member.code).toBe("dbAccess:notStaff");
 
     const { user: disabled } = await createUser("db-disabled", "support");
     await getDb().execute(sql`UPDATE "user" SET disabled_at = now() WHERE id = ${disabled.id}`);
-    const off = await dbAccessService.grant({ email: disabled.email, hours: 1, password });
+    const off = await dbAccessService.grant({ ...WHY, email: disabled.email, hours: 1, password });
     expect(isError(off) && off.code).toBe("dbAccess:notStaff");
 
     const unknown = await dbAccessService.grant({
+      ...WHY,
       email: `nobody-${randomUUID()}@example.com`,
       hours: 1,
       password,
@@ -226,7 +277,7 @@ describe("dbAccessService", () => {
     expect(isError(unknown) && unknown.code).toBe("dbAccess:unknownAddress");
 
     const { user: staff } = await createUser("db-hours", "admin");
-    const long = await dbAccessService.grant({ email: staff.email, hours: 25, password });
+    const long = await dbAccessService.grant({ ...WHY, email: staff.email, hours: 25, password });
     expect(isError(long) && long.code).toBe("dbAccess:invalidHours");
 
     for (const u of [user, disabled, staff]) expect(await entriesFor(u.id)).toHaveLength(0);
