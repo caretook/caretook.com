@@ -2,6 +2,7 @@ import type { EntryPeopleRead, EntryRole, OpenNeed } from "@caretook/data/domain
 import type { ActionResult } from "~/lib/core/api";
 import type { SyncDb } from "~/lib/sync";
 
+import { customRoleId, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_ROLES } from "@caretook/data/schema";
 import { useState } from "react";
@@ -30,11 +31,14 @@ export function useClaims({
   entryId,
   read: { roles, links, openWithout },
   meId,
+  roleWord,
   onGone,
 }: {
   entryId: string;
   read: Pick<EntryPeopleRead, "roles" | "links" | "openWithout">;
   meId: string;
+  /** A role's words, for what is said of it. */
+  roleWord: (role: EntryRole) => string;
   /** The region goes with the focus in it (`useClaimMoves`). */
   onGone?: (region: HTMLElement) => void;
 }) {
@@ -42,7 +46,6 @@ export function useClaims({
   const [acted, setActed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const roleWord = (role: EntryRole) => t(`roles.${role}`, role);
   /** This user in the role read, as rendered. */
   const mine = (role: EntryRole) =>
     roles
@@ -103,7 +106,12 @@ export function useClaims({
     const db = getSync();
     setActed(true);
     const theirs = claimedRows(role);
-    const released: EntryRole[] = ENTRY_MEMBER_ROLES.filter((one) => theirs.some((row) => row.role === one));
+    const claimed = new Set(theirs.flatMap((row) => toEntryRole(row.role) ?? []));
+    // The built-ins first, in their order, then the group's own.
+    const released: EntryRole[] = [
+      ...ENTRY_MEMBER_ROLES.filter((one) => claimed.has(one)),
+      ...[...claimed].filter((one) => customRoleId(one) !== null),
+    ];
     // Worked out from these rows: the rendered ones lag the write.
     const again = openWithout(theirs.map(({ id }) => id)).find((one) => released.includes(one));
     if (!(await writeStored(db, role, released, false))) return;

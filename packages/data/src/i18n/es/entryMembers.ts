@@ -13,6 +13,7 @@ export default {
       gave: "Dio",
       assisted: "Ayudó",
       measured: "Midió",
+      unknown: "Rol",
     },
     person: {
       you: "{{name}} (tú)",
