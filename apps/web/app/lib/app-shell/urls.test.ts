@@ -18,4 +18,8 @@ describe("appUrls.setup", () => {
     // @ts-expect-error: only the setup steps exist.
     expect(appUrls.setup(groupId, "bogus")).toBe(`/app/groups/${groupId}/setup/providers`);
   });
+
+  it("has a page after the steps, to try Jot", () => {
+    expect(appUrls.setupJot(groupId)).toBe(`/app/groups/${groupId}/setup/jot`);
+  });
 });

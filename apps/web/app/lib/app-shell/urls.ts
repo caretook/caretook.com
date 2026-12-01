@@ -34,4 +34,6 @@ export const appShellUrls = {
   /** A group's setup pages: one step, by default (or for an unknown one) the first. */
   setup: (groupId: string, step?: GroupSetupStep) =>
     `${groupHome(groupId)}/setup/${isGroupSetupStep(step) ? step : GROUP_SETUP_STEPS[0]}`,
+  /** The setup pages' last page, after the steps: Jot to try. Not a step. */
+  setupJot: (groupId: string) => `${groupHome(groupId)}/setup/jot`,
 } as const;

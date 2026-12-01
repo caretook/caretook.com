@@ -1,8 +1,10 @@
 import type { GroupSetupStep } from "../../../../../lib/app-shell/groupSetup";
 
+import { appUrls } from "../../../../../lib/app-shell/appUrls";
+
 // The setup steps that have a page, in flow order, and what each page is
 // called. Pure, so web:unit tests it. A step without a page yet goes to the
-// first (`step/route.tsx`), and the last page's Next finishes on the Timeline.
+// first (`step/route.tsx`), and the last step's Next goes to Try Jot (`onTryJot`).
 
 /** The steps with a page. Each is a static child in `../routes.ts`. */
 export const SETUP_PAGES = [
@@ -47,7 +49,11 @@ export const setupPageAt = (pathname: string): SetupPage | null => {
   return isSetupPage(last) ? last : null;
 };
 
-/** The page after this one, or null when it's the last (Next then finishes on the Timeline). */
+/** Whether a setup path is Try Jot's, the page after the steps. */
+export const onTryJot = (pathname: string, groupId: string) =>
+  pathname.replace(/\/+$/, "") === appUrls.setupJot(groupId);
+
+/** The page after this one, or null when it's the last (Next then goes to Try Jot). */
 export const nextSetupPage = (page: SetupPage): SetupPage | null => {
   const i = SETUP_PAGES.indexOf(page);
   return SETUP_PAGES[i + 1] ?? null;
