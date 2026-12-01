@@ -150,7 +150,7 @@ describe("quick entry adds todos", () => {
     await userEvent.click(page.getByRole("button", { name: 'Edit "pick up the walker tomorrow 3pm @sam"' }));
     const dialog = page.getByRole("dialog", { name: "Add a todo" });
     await expect.element(dialog).toBeVisible();
-    expect(device.location()).toContain(`/app/groups/${TEST_GROUP.id}/todos/new?`);
+    expect(device.location()).toBe(`/app/groups/${TEST_GROUP.id}/todos/new`);
     await expect.element(dialog.getByRole("textbox", { name: "Todo" })).toHaveValue("Pick up the walker");
     await expect.element(dialog.getByText("Sam Okafor")).toBeVisible();
     expect(dialog.getByLabelText("Due", { exact: true }).element()).toHaveProperty("value", tomorrow);
