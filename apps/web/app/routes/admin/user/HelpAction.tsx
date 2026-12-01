@@ -78,6 +78,7 @@ export function HelpAction({
     message: copy.message,
     confirmLabel: busy ? "Working…" : copy.confirm,
     confirmDisabled: busy || !reason.trim(),
+    busy,
     onClose: () => setOpened(null),
   };
   const fields = (

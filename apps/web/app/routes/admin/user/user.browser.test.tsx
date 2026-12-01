@@ -143,6 +143,15 @@ const confirmWithReason = async (
   await userEvent.click(dialogButton(confirm));
 };
 
+/** With the action running: Escape, twice, and Cancel can't close its confirm. */
+const escapeWhileRunning = async () => {
+  await expect.element(dialogButton("Working…")).toBeDisabled();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(openDialog).not.toBeNull();
+  await expect.element(dialogButton("Cancel")).toBeDisabled();
+};
+
 describe("an account's page", () => {
   test("its account, how it signs in, sessions by device, groups (to the group's staff page), mail and audit entries", async () => {
     const { device } = await openUser();
@@ -203,6 +212,39 @@ describe("an account's page", () => {
       .element(page.getByRole("dialog").getByRole("alert"))
       .toHaveTextContent("That account is disabled.");
     expect(openDialog()).not.toBeNull();
+  });
+
+  test("Escape and Cancel while it runs leave the confirm open, and the refusal that arrives shows in it", async () => {
+    let refuse: (value: unknown) => void = () => undefined;
+    const answer = new Promise((resolve) => (refuse = resolve));
+    const { device } = await openUser({ answer: () => answer });
+    await confirmWithReason(
+      device.screen.getByRole("button", { name: "Send password reset" }),
+      "Send it",
+      "Locked out",
+    );
+    await escapeWhileRunning();
+    refuse({ ok: false, error: "That account is disabled.", issues: [] });
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByRole("alert")).toHaveTextContent("That account is disabled.");
+    await expect.element(dialog.getByRole("textbox", { name: /Reason/ })).toHaveValue("Locked out");
+
+    await expect.element(dialogButton("Cancel")).toBeEnabled();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(openDialog).toBeNull();
+  });
+
+  test("a request that fails gives way to the error page, with no confirm left open", async () => {
+    const { device } = await openUser({
+      answer: () => Promise.reject(new TypeError("Failed to fetch")),
+    });
+    await confirmWithReason(
+      device.screen.getByRole("button", { name: "Send password reset" }),
+      "Send it",
+      "Locked out",
+    );
+    await expect.poll(() => document.querySelector("dialog")).toBeNull();
+    expect(section("account")).toBeNull();
   });
 
   test("an unconfirmed account also gets Resend confirmation email", async () => {
@@ -483,6 +525,25 @@ describe("Delete account", () => {
     await expect.element(dialog().getByRole("alert")).toHaveTextContent(LAST_OWNER_MESSAGE);
     for (const { id, name } of groups)
       await expect.element(dialog().getByRole("link", { name })).toHaveAttribute("href", adminUrls.group(id));
+    await expect.element(confirm()).toBeEnabled();
+  });
+
+  test("Escape and Cancel while it runs leave it open, and the refusal that arrives keeps what was typed", async () => {
+    let refuse: (value: unknown) => void = () => undefined;
+    const answer = new Promise((resolve) => (refuse = resolve));
+    await openUser({ answer: () => answer });
+    await open();
+    await userEvent.click(box());
+    await userEvent.fill(reason(), "Wrote in");
+    await userEvent.fill(email(), EMAIL);
+    await userEvent.click(confirm());
+    await escapeWhileRunning();
+
+    refuse({ ok: false, error: LAST_OWNER_MESSAGE, issues: [] });
+    await expect.element(dialog().getByRole("alert")).toHaveTextContent(LAST_OWNER_MESSAGE);
+    await expect.element(reason()).toHaveValue("Wrote in");
+    await expect.element(email()).toHaveValue(EMAIL);
+    await expect.element(box()).toBeChecked();
     await expect.element(confirm()).toBeEnabled();
   });
 
