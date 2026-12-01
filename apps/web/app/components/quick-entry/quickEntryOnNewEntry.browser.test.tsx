@@ -141,6 +141,12 @@ const entries = (device: Device) =>
     "SELECT id, kind, title, place FROM timeline_entry ORDER BY created_at",
   );
 
+/** The first draft has its own address: text saves as it is typed, a title or place as the field is left. */
+const saved = async (device: Device) => {
+  await expect.poll(() => device.location()).toMatch(ON_ENTRY);
+  await device.settle();
+};
+
 afterEach(() => {
   releaseLanding();
   closeQuickEntry();
@@ -220,7 +226,7 @@ describe("a provider event, from the new-event page", () => {
     await userEvent.click(await found(TITLE));
     await userEvent.keyboard("Haircut");
     await jot("saw Dr. Alvarez", "event", "keys");
-    expect(write).toHaveBeenCalledTimes(1);
+    await waitUntil(() => write.mock.calls.length === 1, "the first draft's save");
     await save();
     await titled("Dr. Elena Alvarez");
     release();
@@ -313,13 +319,14 @@ describe("what Jot writes and opens, from a new entry's page", () => {
   ])("%s after typed text: both are saved, and Back goes to the first", async (_, url, line, kind) => {
     const device = await onNew(url);
     await userEvent.click(await found(TITLE));
-    await userEvent.keyboard("Typed first");
+    await userEvent.keyboard("Typed first{Tab}");
+    await saved(device);
     await jot(line, kind);
     await save();
     await titled(line.slice(3));
     await landed(device);
-    const saved = await entries(device);
-    expect(saved.map((e) => e.title).sort()).toEqual([line.slice(3), "Typed first"].sort());
-    await back(device, appUrls.entry(TEST_GROUP.id, saved.find((e) => e.title === "Typed first")!.id));
+    const both = await entries(device);
+    expect(both.map((e) => e.title).sort()).toEqual([line.slice(3), "Typed first"].sort());
+    await back(device, appUrls.entry(TEST_GROUP.id, both.find((e) => e.title === "Typed first")!.id));
   });
 });

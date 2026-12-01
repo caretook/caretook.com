@@ -69,6 +69,8 @@ export const doseDraftFrom = (state: unknown) => {
  */
 export type EventDraft = {
   kind: "event";
+  /** The event's id once saved, made here: another draft at the same URL is another page. None: the page's own. */
+  id?: string;
   title: string;
   occurredAt: string;
   allDay: boolean;
@@ -81,6 +83,7 @@ export type EventDraft = {
 /** The draft for a quick entry event (an `addEvent` action). */
 export const eventDraftFor = (action: ActionOf<"addEvent">): EventDraft => ({
   kind: "event",
+  id: crypto.randomUUID(),
   title: action.title,
   occurredAt: action.occurredAt,
   allDay: !!action.allDay,
@@ -89,6 +92,7 @@ export const eventDraftFor = (action: ActionOf<"addEvent">): EventDraft => ({
   timeZone: action.timeZone,
 });
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const isStrings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((v) => typeof v === "string");
 
@@ -96,12 +100,13 @@ const isStrings = (value: unknown): value is string[] =>
 export const eventDraftFrom = (state: unknown): EventDraft | null => {
   const draft = draftOf<Partial<Record<keyof EventDraft, unknown>>>(state);
   if (!draft || typeof draft !== "object" || draft.kind !== "event") return null;
-  const { title, occurredAt, allDay, place, providerIds, timeZone } = draft;
+  const { id, title, occurredAt, allDay, place, providerIds, timeZone } = draft;
   if (typeof title !== "string" || typeof occurredAt !== "string" || Number.isNaN(Date.parse(occurredAt)))
     return null;
   if (typeof timeZone !== "string" || !isStrings(providerIds)) return null;
   return {
     kind: "event",
+    ...(typeof id === "string" && UUID.test(id) && { id }),
     title,
     occurredAt,
     allDay: allDay === true,

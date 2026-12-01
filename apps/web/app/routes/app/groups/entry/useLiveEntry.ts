@@ -9,7 +9,7 @@ import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { EntryPageData } from "./loadEntry";
 
 import { canHaveNoteDocument } from "@caretook/data/schema";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -249,6 +249,13 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     [draft, groupId, recipient],
   );
 
+  // Whether this page is still the one shown.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+
   /**
    * A draft's first save (B-693): its URL becomes the entry's own (replaced, so
    * Back goes to the timeline), and a toast says it's saved. A local write, so
@@ -257,7 +264,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
    */
   const savedDraft = useCallback(() => {
     toast({ message: draft.kind === "event" ? "Event saved" : "Note saved" });
-    void navigate(appUrls.entry(groupId, draft.id), { replace: true, state: savedState });
+    // Left while it was being saved: the URL is another page's now.
+    if (here.current) void navigate(appUrls.entry(groupId, draft.id), { replace: true, state: savedState });
   }, [draft, groupId, navigate, savedState]);
 
   const save = useCallback((): Promise<boolean> => {
