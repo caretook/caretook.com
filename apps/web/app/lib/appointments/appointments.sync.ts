@@ -1,6 +1,8 @@
 import type { ActionResult } from "../core/api";
 import type { Schedule } from "./entrySchedule";
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { EntryMemberRow } from "../timeline/entryMembers.sync";
 import type { EntryRow } from "../timeline/timeline.sync";
 
@@ -149,11 +151,11 @@ export const rescheduleEvent = async (
   if (!cancelled.success) return invalid(cancelled.error) as RescheduleResult;
 
   // The old notes: its snapshot and every update not yet folded into it.
-  const [document] = await readRows<{ snapshot: string | null }>(db, {
+  const [document] = await readRows<DeviceRow<typeof noteDocuments, "snapshot">>(db, {
     sql: "SELECT snapshot FROM note_document WHERE id = ?",
     params: [id],
   });
-  const updates = await readRows<{ data: string | null }>(db, {
+  const updates = await readRows<DeviceRow<typeof noteUpdates, "data">>(db, {
     sql: "SELECT data FROM note_update WHERE document_id = ? ORDER BY created_at, id",
     params: [id],
   });
@@ -164,25 +166,30 @@ export const rescheduleEvent = async (
     notes = encodeNoteDoc(doc);
     doc.destroy();
   }
-  const links = await readRows<{ provider_id: string }>(db, {
+  const links = await readRows<
+    Filled<DeviceRow<typeof timelineEntryProviders, "provider_id">, "provider_id">
+  >(db, {
     sql: `SELECT l.provider_id FROM timeline_entry_provider l
           JOIN provider p ON p.id = l.provider_id AND p.deleted_at IS NULL
           WHERE l.entry_id = ? ORDER BY l.created_at, l.id`,
     params: [id],
   });
-  const todoLinks = await readRows<{ id: string; todo_id: string }>(db, {
-    sql: `SELECT l.id, l.todo_id FROM timeline_entry_todo l
+  const todoLinks = await readRows<Filled<DeviceRow<typeof timelineEntryTodos, "id" | "todo_id">, "todo_id">>(
+    db,
+    {
+      sql: `SELECT l.id, l.todo_id FROM timeline_entry_todo l
           JOIN todo t ON t.id = l.todo_id AND t.deleted_at IS NULL
           WHERE l.entry_id = ? ORDER BY l.created_at, l.id`,
-    params: [id],
-  });
-  const tagLinks = await readRows<{ tag_id: string }>(db, {
+      params: [id],
+    },
+  );
+  const tagLinks = await readRows<Filled<DeviceRow<typeof recordTags, "tag_id">, "tag_id">>(db, {
     sql: "SELECT tag_id FROM record_tag WHERE entry_id = ? ORDER BY created_at, id",
     params: [id],
   });
   // As with people below, a need whose role doesn't fit would refuse the move.
   const needs = (
-    await readRows<{ role: string | null }>(db, {
+    await readRows<DeviceRow<typeof timelineEntryNeeds, "role">>(db, {
       sql: "SELECT role FROM timeline_entry_need WHERE entry_id = ? ORDER BY created_at, id",
       params: [id],
     })
