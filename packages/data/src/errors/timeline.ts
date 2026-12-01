@@ -95,4 +95,8 @@ export const TIMELINE_ERRORS = {
     message: "Couldn't put the name back",
     statusCode: 500,
   },
+  "timelineEntryMemberModel:removeBlankNames": {
+    message: "Couldn't remove the blank names",
+    statusCode: 500,
+  },
 } as const;

@@ -1,6 +1,6 @@
-import type { EntryMemberLink, EntryPerson, PeopledEntry } from "@caretook/data/domain";
+import type { EntryMemberLink, EntryPeople, EntryPerson, PeopledEntry } from "@caretook/data/domain";
 
-import { ENTRY_DEFAULT_ROLES, peopleOf } from "@caretook/data/domain";
+import { ENTRY_DEFAULT_ROLES, peopleOf, rolesFor } from "@caretook/data/domain";
 import { ENGLISH, entryMembers as entryMembersText, type Words } from "@caretook/data/i18n";
 
 // What the people on an entry read as: a person's name on their chip, and the
@@ -40,6 +40,24 @@ export const personText = (person: EntryPerson, reader: PeopleReader, words: Wor
   }
 };
 
+/** People by role as one line. Gave and Measured are left out when they name only `loggerId`. */
+const lineOf = (people: readonly EntryPeople[], loggerId: string, reader: PeopleReader, words: Words) => {
+  const t = words.of(entryMembersText);
+  return people
+    .filter(
+      (held) =>
+        !ENTRY_DEFAULT_ROLES.includes(held.role) ||
+        held.people.some((p) => !("userId" in p) || p.userId !== loggerId),
+    )
+    .map((held) => {
+      const { role } = held;
+      const names = held.people.map((p) => personText(p, reader, words)).join(", ");
+      if (role === "gave" || role === "measured") return t(`line.${role}`, { names });
+      return t("line.role", { role: t(`roles.${role}`), names });
+    })
+    .join(" · ");
+};
+
 /**
  * An entry's people as the timeline's one line: "Going Mark · Driver Judy",
  * "Given by Mark". Gave and Measured show only when they name someone other
@@ -51,18 +69,37 @@ export const peopleLine = (
   links: readonly EntryMemberLink[],
   reader: PeopleReader,
   words: Words = ENGLISH,
+): string => lineOf(peopleOf(entry, links, new Set(reader.members.keys())), entry.createdBy, reader, words);
+
+/** The same person on two doses: a member by id, a typed name in any case, and one "Someone". */
+const samePersonKey = (person: EntryPerson) => {
+  if ("userId" in person) return `user:${person.userId.toLowerCase()}`;
+  return person.type === "name" ? `name:${person.name.toLowerCase()}` : "someone";
+};
+
+/**
+ * A round's people as one line: each dose's, merged by role, each person once.
+ * Gave is left out only when the round's logger (the first dose's, whose
+ * avatar its row shows) gave every given dose; otherwise everyone who gave one
+ * is named, the logger too. Empty when there's no one to name.
+ */
+export const passPeopleLine = (
+  doses: readonly (PeopledEntry & { id: string })[],
+  linksOf: (doseId: string) => readonly EntryMemberLink[],
+  reader: PeopleReader,
+  words: Words = ENGLISH,
 ): string => {
-  const t = words.of(entryMembersText);
-  return peopleOf(entry, links, new Set(reader.members.keys()))
-    .filter(
-      ({ role, people }) =>
-        !ENTRY_DEFAULT_ROLES.includes(role) ||
-        people.some((p) => !("userId" in p) || p.userId !== entry.createdBy),
-    )
-    .map(({ role, people }) => {
-      const names = people.map((p) => personText(p, reader, words)).join(", ");
-      if (role === "gave" || role === "measured") return t(`line.${role}`, { names });
-      return t("line.role", { role: t(`roles.${role}`), names });
-    })
-    .join(" · ");
+  const [first] = doses;
+  if (!first) return "";
+  const memberIds = new Set(reader.members.keys());
+  const held = doses.flatMap((dose) => peopleOf(dose, linksOf(dose.id), memberIds));
+  const merged = rolesFor(first.kind).flatMap((role) => {
+    const people = new Map<string, EntryPerson>();
+    for (const person of held.flatMap((h) => (h.role === role ? h.people : []))) {
+      const key = samePersonKey(person);
+      if (!people.has(key)) people.set(key, person);
+    }
+    return people.size ? [{ role, people: [...people.values()] }] : [];
+  });
+  return lineOf(merged, first.createdBy, reader, words);
 };
