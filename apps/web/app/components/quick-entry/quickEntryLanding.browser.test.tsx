@@ -47,13 +47,10 @@ const reduceMotion = (on: boolean) =>
   });
 
 type Place = { place: string; sheet: boolean; reduced: boolean };
-const PLACES: Place[] = [
-  { place: "the sheet", sheet: true, reduced: false },
-  { place: "the sheet, with reduced motion", sheet: true, reduced: true },
-  { place: "the timeline's box", sheet: false, reduced: false },
-];
+const SHEET: Place = { place: "the sheet", sheet: true, reduced: false };
+const REDUCED: Place = { place: "the sheet, with reduced motion", sheet: true, reduced: true };
+const TIMELINE: Place = { place: "the timeline's box", sheet: false, reduced: false };
 type Way = "Enter" | "the button" | "the card";
-const WAYS: Way[] = ["Enter", "the button"];
 type Device = Awaited<ReturnType<typeof renderWithDevice>>;
 
 /** The box open in this place with `line` typed, its cards reading as `kinds`. */
@@ -157,13 +154,13 @@ const landsIn = async (
   expect(device.location()).toContain("/entries/");
 };
 
-const LINES = [
-  { what: "a short note", line: "n: Went for a walk", kind: "note", field: "editor" },
-  { what: "a long note", line: `n: ${LONG}`, kind: "note", field: "title" },
-  { what: "a short event", line: "e: Haircut", kind: "event", field: "editor" },
-  { what: "a long event", line: `e: ${LONG}`, kind: "event", field: "title" },
-  { what: "a provider draft", line: "saw Dr. Alvarez", kind: "event", field: "editor" },
-] as const;
+const NOTE = { what: "a short note", line: "n: Went for a walk", kinds: ["note"], field: "editor" } as const;
+const DRAFT = {
+  what: "a provider draft",
+  line: "saw Dr. Alvarez",
+  kinds: ["event"],
+  field: "editor",
+} as const;
 
 afterEach(async () => {
   for (const stop of stops.splice(0)) stop();
@@ -173,47 +170,120 @@ afterEach(async () => {
   await reduceMotion(false);
 });
 
-describe.each(PLACES)("from $place", (place) => {
-  describe.each(WAYS)("by %s", (way) => {
-    test.each(LINES)("$what: the empty field, a text field focused throughout", async (it) => {
-      const device = await typed(place, it.line, [it.kind]);
+// Each test opens a database (over a second in CI), so only the short note has
+// every place and way; each other case has one of each, spread over them.
+describe("a save that opens a page", () => {
+  test.each([
+    { ...NOTE, place: SHEET, way: "Enter" },
+    { ...NOTE, place: SHEET, way: "the button" },
+    { ...NOTE, place: TIMELINE, way: "Enter" },
+    { ...NOTE, place: TIMELINE, way: "the button" },
+    { ...NOTE, place: REDUCED, way: "Enter" },
+    { ...NOTE, place: SHEET, way: "the card" },
+    { what: "a long note", line: `n: ${LONG}`, kinds: ["note"], field: "title", place: SHEET, way: "Enter" },
+    {
+      what: "a short event",
+      line: "e: Haircut",
+      kinds: ["event"],
+      field: "editor",
+      place: TIMELINE,
+      way: "the button",
+    },
+    { ...DRAFT, place: SHEET, way: "the button" },
+    {
+      what: "a draft with another card",
+      line: "bp 120/80, saw Dr. Alvarez",
+      kinds: ["vital", "event"],
+      field: "editor",
+      place: TIMELINE,
+      way: "Enter",
+    },
+  ] as const)(
+    "$what from $place.place by $way: the empty field, a text field focused throughout",
+    async ({ line, kinds, field, place, way }) => {
+      const device = await typed(place, line, [...kinds]);
       const recording = record(eventOf(way));
       await press(way);
-      await landsIn(device, recording, it.field);
-    });
+      await landsIn(device, recording, field);
+    },
+  );
 
-    test("a draft with another card: the draft's text, a text field focused throughout", async () => {
-      const device = await typed(place, "bp 120/80, saw Dr. Alvarez", ["vital", "event"]);
-      const recording = record(eventOf(way));
-      await press(way);
-      await landsIn(device, recording, "editor");
-    });
+  // A long note in the sheet: its title is the field that a sheet still open over the page takes focus from.
+  test("Edit on a long note from the sheet: the empty field, a text field focused throughout", async () => {
+    const device = await typed(SHEET, `n: ${LONG}`, ["note"]);
+    const recording = record("click");
+    await userEvent.click(await found(EDIT));
+    await landsIn(device, recording, "title");
+  });
 
-    test("a refused save leaves focus in the box, its text kept, and no hidden field", async () => {
-      const device = await typed(place, "n: Went for a walk", ["note"]);
-      // The clock goes back: the card's time is now ahead, which the write refuses.
-      vi.setSystemTime(Date.now() - 2 * 3_600_000);
-      const recording = record(eventOf(way));
-      await press(way);
-      await waitUntil(() => CARDS()[0]?.querySelector("[data-quick-blocking]"), "why it was refused");
-      await waitUntil(() => !HIDDEN(), "the hidden field to go");
-      await device.settle();
-      recording.stop();
-      expect(recording.seen.filter((at, i) => at !== recording.seen[i - 1])).toEqual([
-        "text: hidden",
-        "text: box",
-      ]);
-      expect(document.activeElement).toBe(BOX());
-      expect(BOX()?.value).toBe("n: Went for a walk");
-      expect(landingWaits()).toBe(false);
-    });
+  // Dispatched, so not even a microtask runs before the look: iOS counts only a focus in the handler itself.
+  const TAPS = {
+    Enter: () =>
+      BOX()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })),
+    "the button": () => SUBMIT()?.click(),
+    Edit: () => EDIT()?.click(),
+  };
+  // Save begins it before it looks at the line; Edit has a path of its own for a draft.
+  test.each([
+    { ...NOTE, place: SHEET, tap: "Enter" },
+    { ...NOTE, place: TIMELINE, tap: "the button" },
+    { ...NOTE, place: TIMELINE, tap: "Edit" },
+    { ...DRAFT, place: SHEET, tap: "Edit" },
+  ] as const)(
+    "$what from $place.place by $tap: the hidden field has focus as the handler returns",
+    async ({ line, kinds, field, place, tap }) => {
+      await typed(place, line, [...kinds]);
+      TAPS[tap]();
+      expect(nameOf(document.activeElement)).toBe("text: hidden");
+      await expect.poll(() => nameOf(document.activeElement)).toBe(`text: ${field}`);
+    },
+  );
+});
 
-    test.skipIf(place.reduced).each([
-      { what: "a vital alone", line: "bp 120/80", kinds: ["vital"] },
-      { what: "a todo alone", line: "t: call the pharmacy", kinds: ["todo"] },
-      { what: "two cards, no draft", line: "bp 120/80, n: Went for a walk", kinds: ["vital", "note"] },
-    ])("$what begins no landing, and focus goes where it did", async ({ line, kinds }) => {
-      const device = await typed(place, line, kinds);
+describe("a save that opens no page", () => {
+  test("a refused save leaves focus in the box, its text kept, and no hidden field", async () => {
+    const device = await typed(TIMELINE, NOTE.line, ["note"]);
+    // The clock goes back: the card's time is now ahead, which the write refuses.
+    vi.setSystemTime(Date.now() - 2 * 3_600_000);
+    const recording = record("submit");
+    await press("the button");
+    await waitUntil(() => CARDS()[0]?.querySelector("[data-quick-blocking]"), "why it was refused");
+    await waitUntil(() => !HIDDEN(), "the hidden field to go");
+    await device.settle();
+    recording.stop();
+    expect(recording.seen.filter((at, i) => at !== recording.seen[i - 1])).toEqual([
+      "text: hidden",
+      "text: box",
+    ]);
+    expect(document.activeElement).toBe(BOX());
+    expect(BOX()?.value).toBe(NOTE.line);
+    expect(landingWaits()).toBe(false);
+  });
+
+  test("a refused Edit leaves focus in the box and no hidden field", async () => {
+    const device = await typed(SHEET, NOTE.line, ["note"]);
+    vi.setSystemTime(Date.now() - 2 * 3_600_000);
+    await userEvent.click(await found(EDIT));
+    await waitUntil(() => CARDS()[0]?.querySelector("[data-quick-blocking]"), "why it was refused");
+    await device.settle();
+    expect(document.activeElement).toBe(BOX());
+    expect(HIDDEN()).toBeNull();
+  });
+
+  test.each([
+    { what: "a vital alone", line: "bp 120/80", kinds: ["vital"], place: SHEET, way: "Enter" },
+    { what: "a todo alone", line: "t: call the pharmacy", kinds: ["todo"], place: TIMELINE, way: "Enter" },
+    {
+      what: "two cards, no draft",
+      line: "bp 120/80, n: Went for a walk",
+      kinds: ["vital", "note"],
+      place: TIMELINE,
+      way: "the button",
+    },
+  ] as const)(
+    "$what from $place.place by $way begins no landing, and focus goes where it did",
+    async ({ line, kinds, place, way }) => {
+      const device = await typed(place, line, [...kinds]);
       const from = device.location();
       const recording = record(eventOf(way));
       await press(way);
@@ -231,54 +301,6 @@ describe.each(PLACES)("from $place", (place) => {
       expect(recording.seen).not.toContain("text: hidden");
       expect(HIDDEN()).toBeNull();
       expect(device.location()).toBe(from);
-    });
-  });
-
-  // Dispatched, so not even a microtask runs before the look: iOS counts only a focus in the handler itself.
-  const TAPS = {
-    Enter: () =>
-      BOX()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })),
-    "the button": () => SUBMIT()?.click(),
-    Edit: () => EDIT()?.click(),
-  };
-  // Save begins it before it looks at the line; Edit has a path of its own for a draft. Not every line:
-  // each test opens a database, and at about 125 in a file Chromium is out of Wasm memory.
-  test.skipIf(place.reduced).each([
-    { ...LINES[0], tap: "Enter" },
-    { ...LINES[0], tap: "the button" },
-    { ...LINES[0], tap: "Edit" },
-    { ...LINES[4], tap: "Edit" },
-  ] as const)(
-    "$what by $tap: the hidden field has focus as the handler returns",
-    async ({ line, kind, tap, field }) => {
-      await typed(place, line, [kind]);
-      TAPS[tap]();
-      expect(nameOf(document.activeElement)).toBe("text: hidden");
-      await expect.poll(() => nameOf(document.activeElement)).toBe(`text: ${field}`);
     },
   );
-
-  test("the card itself saves the same way", async () => {
-    const device = await typed(place, "n: Went for a walk", ["note"]);
-    const recording = record("click");
-    await press("the card");
-    await landsIn(device, recording, "editor");
-  });
-
-  test.each(LINES)("Edit on $what: the empty field", async (it) => {
-    const device = await typed(place, it.line, [it.kind]);
-    const recording = record("click");
-    await userEvent.click(await found(EDIT));
-    await landsIn(device, recording, it.field);
-  });
-
-  test("a refused Edit leaves focus in the box and no hidden field", async () => {
-    const device = await typed(place, "n: Went for a walk", ["note"]);
-    vi.setSystemTime(Date.now() - 2 * 3_600_000);
-    await userEvent.click(await found(EDIT));
-    await waitUntil(() => CARDS()[0]?.querySelector("[data-quick-blocking]"), "why it was refused");
-    await device.settle();
-    expect(document.activeElement).toBe(BOX());
-    expect(HIDDEN()).toBeNull();
-  });
 });
