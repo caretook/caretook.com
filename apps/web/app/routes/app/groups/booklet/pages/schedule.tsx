@@ -7,7 +7,14 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { SyncDb } from "~/lib/sync";
 
-import { clockTime, medicationTitle, passLabel, scheduleText, slotTimes } from "@caretook/data/schema";
+import {
+  clockTime,
+  medicationTitle,
+  passLabel,
+  scheduleText,
+  scheduleWithPasses,
+  slotTimes,
+} from "@caretook/data/schema";
 import { useId, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { isUpcoming, listedDay, upcomingOrderIn } from "~/lib/appointments/upcoming";
@@ -87,8 +94,8 @@ const knownZone = (zone: string | null | undefined) => {
 /**
  * The sheet: current, live medications on the live Med times (in the day's
  * order; a Med time with none is left out), at their own times (a deleted
- * Med time's slots too, at its last time), every few hours and as needed,
- * each by name; and the non-cancelled Events from `now` (in progress too)
+ * Med time's slots too, at its last time), every few hours (an interval Med
+ * time's, deleted or not) and as needed, each by name; and the non-cancelled Events from `now` (in progress too)
  * to `SCHEDULE_DAYS` ahead, by day in `timeZone`, all-day first in a day.
  */
 export const scheduleSheet = ({
@@ -119,8 +126,9 @@ export const scheduleSheet = ({
   for (const m of current) {
     const title = medicationTitle(m);
     const dose = m.dose?.trim() || null;
-    if (m.schedule.type === "scheduled") {
-      for (const slot of slotTimes(m.schedule, passes)) {
+    const schedule = scheduleWithPasses(m.schedule, passes);
+    if (schedule.type === "scheduled") {
+      for (const slot of slotTimes(schedule, passes)) {
         const row = { id: m.id, title, amount: slot.amount?.trim() || dose };
         const into = slot.passId && livePasses.has(slot.passId) ? byPass : byTime;
         const key = slot.passId && livePasses.has(slot.passId) ? slot.passId : slot.time;
@@ -128,7 +136,7 @@ export const scheduleSheet = ({
       }
     } else {
       const worded = { id: m.id, title, amount: dose, schedule: scheduleText(m.schedule, passes, m.dose) };
-      (m.schedule.type === "interval" ? intervals : asNeeded).push(worded);
+      (schedule.type === "interval" ? intervals : asNeeded).push(worded);
     }
   }
 
