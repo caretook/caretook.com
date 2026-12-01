@@ -4,19 +4,16 @@ import { useLocation, useParams } from "react-router";
 import { dismissToast, toast } from "~/components/ui";
 import { exitingKey } from "~/components/ui/toastQueue";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { promptInstall, useInstallWay } from "~/lib/app-shell/install";
-import { saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
+import { promptInstall, useInstallWay, usePromptAsked } from "~/lib/app-shell/install";
+import { installTipDismissed, saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
 import { onSetupPage } from "~/lib/app-shell/setupNudges";
 import { useText } from "~/lib/i18n/useText";
 
 /** Under the settings cache's prefix, so signing out (`forgetSettings`) clears it. */
 const dismissedKey = (userId: string) => `caretook:settings:${userId}:install-tip`;
 
-/** Who dismissed it on this page while storage refused to keep that. */
-const dismissedHere = new Set<string>();
-
 const isDismissed = (userId: string) => {
-  if (dismissedHere.has(userId)) return true;
+  if (installTipDismissed.has(userId)) return true;
   try {
     return localStorage.getItem(dismissedKey(userId)) !== null;
   } catch {
@@ -28,12 +25,9 @@ const keepDismissed = (userId: string) => {
   try {
     localStorage.setItem(dismissedKey(userId), "1");
   } catch {
-    dismissedHere.add(userId);
+    installTipDismissed.add(userId);
   }
 };
-
-/** Forget this page's copies (tests, which start each one afresh). */
-export const forgetInstallTip = () => dismissedHere.clear();
 
 /**
  * The install tip: a toast, with no time limit, that says how to put the app
@@ -41,11 +35,12 @@ export const forgetInstallTip = () => dismissedHere.clear();
  * steps), until it's dismissed for this sign-in or never wanted again. Only
  * its x dismisses it, and opening the setup or welcome install page, which
  * says the same; closing because it no longer applies, or over a setup page,
- * doesn't. Never is the account's (`installTip`).
+ * doesn't. It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
  */
 export function useInstallTip(userId: string) {
   const t = useText(frame);
   const way = useInstallWay();
+  const asked = usePromptAsked();
   const known = useSettingsKnown(userId);
   const never = useCachedSettings(userId).installTip === "never";
   const { groupId } = useParams();
@@ -62,7 +57,7 @@ export function useInstallTip(userId: string) {
   // Read each render: another tab may have dismissed it since.
   const applies =
     known && !never && !(groupId && onSetupPage(pathname, groupId)) && !isDismissed(userId) ? way : null;
-  const shown = applies === "menu" ? null : applies;
+  const shown = applies === "menu" || (applies === "prompt" && asked) ? null : applies;
 
   useEffect(() => {
     if (!shown) return;
@@ -95,11 +90,17 @@ export function useInstallTip(userId: string) {
         bump();
       },
     });
-    return () => {
-      // Still fading out after its x: that was a dismissal, whatever closes it now.
+    // Still fading out after its x: that was a dismissal, whatever closes it now.
+    const keepIfFading = () => {
       if (!ours && exitingKey() === id) keepDismissed(userId);
+    };
+    window.addEventListener("pagehide", keepIfFading);
+    return () => {
+      window.removeEventListener("pagehide", keepIfFading);
+      keepIfFading();
       ours = true;
-      dismissToast(id);
+      // One fading out closes itself: closing it again would cut its fade.
+      if (exitingKey() !== id) dismissToast(id);
     };
   }, [shown, userId, t]);
 }
