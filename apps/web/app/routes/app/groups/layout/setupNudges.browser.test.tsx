@@ -2,6 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import {
   SETUP_NUDGE_FOLLOW_UP_MS,
@@ -9,6 +10,7 @@ import {
   SETUP_NUDGE_TIMEOUT,
   type OfferedNudge,
 } from "~/lib/app-shell/setupNudges";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { renderWithDevice } from "../../../../../test/device";
 import { forgetShownNudges } from "./useSetupNudges";
 import { fixClock } from "../../../../../test/found";
@@ -20,7 +22,7 @@ import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixture
 // `useSetupNudges`), on the offline test device with a fake clock: the help
 // nudge once the setup pages were opened, Don't ask again retiring it
 // (pending, offline) and the entry nudge following 30 s later, whose Open
-// lands on a new note; then the invite nudge, for a creator alone in the group,
+// opens Jot over the page; then the invite nudge, for a creator alone in the group,
 // whose Open lands on Members asking for its invite form. The default test
 // device (every nudge retired) shows none. The pages under the group are stand-ins; the scheduler's rules are
 // its unit test's. A shown nudge goes with its group (switching groups) and
@@ -91,7 +93,10 @@ beforeEach(() => {
   sessionStorage.clear();
   forgetShownNudges();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  closeQuickEntry();
+  vi.restoreAllMocks();
+});
 
 describe("the setup nudges", () => {
   test("help shows once opened; Don't ask again retires it, and the entry nudge follows 30 s later", async () => {
@@ -116,8 +121,9 @@ describe("the setup nudges", () => {
     const entry = nudge("entry");
     await expect.element(entry).toBeVisible();
     await userEvent.click(entry.getByRole("button", { name: "Open" }));
-    await expect.poll(device.location).toBe(appUrls.newEntry(TEST_GROUP.id, "note"));
-    await expect.element(page.getByText("Entry page")).toBeVisible();
+    const sheet = page.getByRole("dialog", { name: JOT, exact: true });
+    await expect.element(sheet.getByRole("textbox")).toHaveFocus();
+    expect(device.location()).toBe(TIMELINE);
   });
 
   test("help's Open goes to the first unfinished setup page", async () => {
