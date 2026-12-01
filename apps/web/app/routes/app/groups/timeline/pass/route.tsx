@@ -5,6 +5,7 @@ import type { DoseChoiceRow } from "~/lib/medications/medicationTimeline.sync";
 import type { PassLogDoseRow } from "~/lib/medications/passLogs.sync";
 import type { SyncDb } from "~/lib/sync";
 import type { PassLogDose } from "./PassLogForm";
+import type { RoundDose } from "./RoundGave";
 
 import { useEffect, useMemo } from "react";
 import { redirect } from "react-router";
@@ -22,13 +23,14 @@ import { fromLocalTimestamp, readRows } from "~/lib/timeline/timeline.sync";
 import { useCloseSheet } from "../sheet";
 import { deletePassLog } from "../usePassLogRemoval";
 import { PassLogForm } from "./PassLogForm";
+import { RoundGave } from "./RoundGave";
 import { passLogJoin, passLogPatchesFromForm, passSheetGuard } from "./passSheet";
 import { canChangeEntry } from "@caretook/data/domain";
 
 // Shared by web + native. `timeline/pass/:passLogId/edit`: the pass sheet,
 // over the timeline. One pass log's doses (the doses logged in one round),
 // each with its status, amount, time and note; "Add a medication" and
-// "Delete this log". A viewer, or a missing or fully deleted log, lands on
+// "Delete this log"; under them, who gave the round. A viewer, or a missing or fully deleted log, lands on
 // the timeline.
 
 const parseDetails = (value: string | null) => {
@@ -41,7 +43,7 @@ const parseDetails = (value: string | null) => {
 };
 
 /** The rows as the form shows them: each dose with its medication's name ("Removed medication" once deleted). */
-const toPassLogDoses = (rows: PassLogDoseRow[]): PassLogDose[] =>
+const toPassLogDoses = (rows: PassLogDoseRow[]): (PassLogDose & RoundDose)[] =>
   rows.flatMap((row) => {
     const details = parseDetails(row.details);
     if (!details || !row.occurred_at) return [];
@@ -57,6 +59,7 @@ const toPassLogDoses = (rows: PassLogDoseRow[]): PassLogDose[] =>
     return [
       {
         id: row.id,
+        createdBy: row.created_by,
         occurredAt: fromLocalTimestamp(row.occurred_at),
         medicationName: name,
         details,
@@ -141,6 +144,7 @@ export default function PassSheet({ loaderData, params }: Route.ComponentProps) 
       title={passName ? `Edit ${passName} log` : "Edit medication log"}
     >
       <PassLogForm doses={doses} choices={choices} onDone={close} onCancel={close} />
+      <RoundGave passLogId={params.passLogId} doses={doses} />
     </Sheet>
   );
 }
