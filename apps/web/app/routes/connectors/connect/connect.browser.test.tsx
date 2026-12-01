@@ -1,5 +1,6 @@
 import type { ConnectGroup, ConnectPage } from "~/.server/connectors";
 
+import { common } from "@caretook/data/i18n";
 import { CONNECTOR_CONSENT_TEXT, CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -11,10 +12,13 @@ import {
   returningNote,
 } from "~/lib/connectors/connectSuccess";
 import { ASK_OWNERS, ASKED_NOTE, askedOn } from "~/lib/connectors/connectGuide";
+import { textOf } from "~/lib/i18n/text";
 import { apiCalls } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
+import { TEST_USER } from "../../../../test/fixtures";
 import { getByCss } from "../../../../test/locators";
+import { OTHER_USER, switchSession } from "../../app/settings/account/sessionWorld";
 import { connectReturn, ConnectSuccess } from "./ConnectConsent";
 import * as connect from "./route";
 
@@ -41,6 +45,7 @@ const DEV_FAMILY: ConnectGroup = {
 
 const consent: ConnectPage = {
   state: "consent",
+  userId: TEST_USER.id,
   client: { name: "Claude", redirectHost: "claude.ai" },
   groups: [
     DEV_FAMILY,
@@ -57,7 +62,7 @@ const consent: ConnectPage = {
 };
 
 const open = async (
-  loaderData: ConnectPage,
+  loaderData: ConnectPage | (() => ConnectPage),
   answer: (form: FormData) => unknown = () => ({ error: "" }),
   api?: Record<string, (input: unknown) => unknown>,
 ) => {
@@ -178,6 +183,7 @@ describe("/connect", () => {
           groupId: [DEV_FAMILY.id, LEE_HOUSEHOLD.id],
           [`scope:${DEV_FAMILY.id}`]: "readWrite",
           [`scope:${LEE_HOUSEHOLD.id}`]: "read",
+          forUser: TEST_USER.id,
           consent: "on",
           intent: "connect",
         },
@@ -198,6 +204,7 @@ describe("/connect", () => {
         {
           groupId: [DEV_FAMILY.id],
           [`scope:${DEV_FAMILY.id}`]: "readWrite",
+          forUser: TEST_USER.id,
           consent: "on",
           intent: "connect",
         },
@@ -211,6 +218,50 @@ describe("/connect", () => {
     await expect
       .element(page.getByRole("alert"))
       .toHaveTextContent("This care group doesn't allow assistants.");
+  });
+
+  test("refused as another person's page, it shows the next person's groups, nothing ticked or agreed", async () => {
+    const refused = "You’re signed in as Kemi Okafor now, so nothing was connected.";
+    let shown: ConnectPage = oneGroup;
+    const { posts } = await open(
+      () => shown,
+      (form) => {
+        if (form.get("forUser") === OTHER_USER.id) return { connected: CONNECTED };
+        shown = { ...oneGroup, userId: OTHER_USER.id };
+        return { error: refused };
+      },
+    );
+    await userEvent.click(radio("Read and add entries"));
+    await userEvent.click(consentBox());
+    await userEvent.click(connectButton());
+    await expect.element(page.getByRole("alert")).toHaveTextContent(refused);
+    // The same group, as the next person's: their own choice and consent.
+    await expect.element(consentBox()).not.toBeChecked();
+    await expect.element(radio("Read only")).toBeChecked();
+    await expect.element(connectButton()).toBeDisabled();
+    expect(go).not.toHaveBeenCalled();
+
+    await userEvent.click(consentBox());
+    await userEvent.click(connectButton());
+    await found(() => document.querySelector("[data-connect-success]"));
+    expect(posts.map((p) => p.forUser)).toEqual([TEST_USER.id, OTHER_USER.id]);
+    expect(posts.map((p) => p[`scope:${DEV_FAMILY.id}`])).toEqual(["readWrite", "read"]);
+  });
+
+  test("refused as another person's page, it says so when the next person has no group to connect", async () => {
+    const refused = "You’re signed in as Kemi Okafor now, so nothing was connected.";
+    let shown: ConnectPage = oneGroup;
+    await open(
+      () => shown,
+      () => {
+        shown = { ...consent, userId: OTHER_USER.id, groups: [] };
+        return { error: refused };
+      },
+    );
+    await userEvent.click(consentBox());
+    await userEvent.click(connectButton());
+    await found(() => document.querySelector("[data-no-groups]"));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(refused);
   });
 
   test("a read-only group says the owner set it; another ticked group keeps its choices", async () => {
@@ -358,6 +409,27 @@ describe("/connect with no group that allows assistants", () => {
     // Cancel is still there, and nothing was posted.
     await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
     expect(posts).toEqual([]);
+  });
+});
+
+describe("/connect's ask, once someone else is signed in", () => {
+  test("asks no owner as the next person, and doesn't say it did", async () => {
+    const calls = apiCalls();
+    await open(
+      offPage,
+      undefined,
+      calls.record({
+        "connector.requestEnable": () => ({ id: "req-1", requestedAt: REQUESTED_AT, created: true }),
+      }),
+    );
+    const { refused } = switchSession();
+    await userEvent.click(page.getByRole("button", { name: ASK_OWNERS }));
+    await expect
+      .element(getByCss(`[data-off-group="g-1"] [role="alert"]`))
+      .toHaveTextContent(textOf(common)("errors.signedOut"));
+    expect(refused).toEqual(["connector.requestEnable"]);
+    expect(calls.of("connector.requestEnable")).toEqual([]);
+    expect(offRow("g-1")?.querySelector("[data-asked-on]")).toBeNull();
   });
 });
 

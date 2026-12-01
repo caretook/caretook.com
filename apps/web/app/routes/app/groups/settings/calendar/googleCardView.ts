@@ -8,9 +8,13 @@ import type { GoogleCalendarStatus } from "@caretook/data/schema";
 /** Google connects through web-only routes: no card on the native target. */
 export const showsGoogleCard = (target: string | undefined) => target !== "native";
 
-/** Where Connect (and Reconnect) goes: a plain link, a full page load (it ends at Google). */
-export const googleConnectHref = (groupId: string) =>
-  `/api/google/connect?groupId=${encodeURIComponent(groupId)}`;
+/**
+ * Where Connect (and Reconnect) goes: a plain link, a full page load (it ends
+ * at Google). It names the user the card was shown to: the route refuses it
+ * once someone else is signed in.
+ */
+export const googleConnectHref = (groupId: string, userId: string) =>
+  `/api/google/connect?groupId=${encodeURIComponent(groupId)}&forUser=${encodeURIComponent(userId)}`;
 
 export const GOOGLE_EXPLAINED =
   "Caretook makes a calendar of its own in your Google account and keeps it current. Your other calendars are never read or changed.";
