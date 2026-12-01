@@ -5,6 +5,7 @@ import { entryMembers as entryMembersText, todos as todoText } from "@caretook/d
 import { useState } from "react";
 import { useClaimMoves } from "~/components/members/claim";
 import { toast } from "~/components/ui";
+import { focusNearTodo } from "./focusNearTodo";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { claimTodo, releaseTodo } from "~/lib/todos/todoClaims.sync";
@@ -29,17 +30,23 @@ export function useTodoClaim(
     // Giving back a done one changes nothing: a done todo shows it already.
     shows: (_id, claimed) => (claimed ? isMine : !isMine || !!todo.doneAt),
     targets: () => ["[data-chip] button", "[data-claim]"],
+    onGone: (row) => focusNearTodo(row, id),
   });
 
+  /** A refusal shows by the control. An Undo may outlive it (a filter dropped the row): then in a toast. */
+  const report = (refusal: string | null) => {
+    setError(refusal);
+    if (refusal && !region.current) toast({ message: refusal });
+  };
   const write = (db: SyncDb, claimed: boolean) =>
     move(id, claimed, async () => {
       try {
         const res = await (claimed ? claimTodo : releaseTodo)(db, id);
-        setError(res.ok ? null : res.error);
+        report(res.ok ? null : res.error);
         return res;
       } catch (e) {
         console.error("Couldn't save the todo's claim", e);
-        setError(tTodo("writeFailed"));
+        report(tTodo("writeFailed"));
         return { ok: false };
       }
     });
