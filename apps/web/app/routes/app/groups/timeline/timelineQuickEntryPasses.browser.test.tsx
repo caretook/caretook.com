@@ -4,16 +4,16 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { surfaceOf } from "../../../../../test/contrast";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, medicationPass, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
-import { DEFAULT_UNITS } from "@caretook/data/schema";
+import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { DEFAULT_UNITS, doseSlotId, passRoundId } from "@caretook/data/schema";
 import { QuickEntryBox } from "~/components/quick-entry";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import * as newDose from "./new-dose/route";
 import * as timeline from "./timelineWithBox";
 import { TIMELINE_URL } from "./timelineWorld";
-import { found, waitUntil } from "../../../../../test/found";
-import { dayInZone, timeInZone } from "@caretook/data/domain";
+import { fixClock, found, waitUntil } from "../../../../../test/found";
+import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
 
 // Passes in quick entry, on the test device (offline throughout): "gave
 // evening meds" and "gave meds" carried out as Given all (one round, the
@@ -227,6 +227,104 @@ describe("the runner", () => {
     ]);
     expect(empty).toMatchObject({ ok: false, index: 0, error: "Noon has no medications." });
     expect((await live(device)).map((r) => r.kind)).toEqual(["dose", "dose"]);
+  });
+});
+
+describe("a pass every few hours", () => {
+  const DAY = dayInZone(new Date(), TEST_TIME_ZONE);
+  const at = (time: string) => zonedInstant(DAY, time, TEST_TIME_ZONE);
+  const TWO = at("14:00").toISOString();
+  /** Every 4 hours; its stored time isn't its round's. */
+  const comfort = (from: "due" | "given", starts: string) =>
+    medicationPass({
+      name: "Comfort",
+      time: "07:30",
+      timing: pgJson({
+        type: "interval",
+        everyMinutes: 240,
+        from,
+        startsAt: at(starts).toISOString(),
+      }),
+      sortOrder: 2,
+    });
+  const member = (name: string, passId: string, startedOn?: string) =>
+    fx.medication({
+      name,
+      schedule: { type: "scheduled", slots: [{ passId }] },
+      ...(startedOn && { startedOn }),
+    });
+  const NOTHING_LEFT = "Nothing is left to give in Comfort.";
+
+  // 10:00's round, given on time, is today's too.
+  test.each(["due", "given"] as const)(
+    "from %s, 'gave comfort meds' logs the round due, then refuses",
+    async (from) => {
+      fixClock(at("14:05"));
+      const pass = comfort(from, "10:00");
+      const medications = [member("Morphine", pass.id), member("Senna", pass.id)];
+      const earlier = medications.map((m) =>
+        fx.dose({ medicationId: m.id, scheduledFor: "10:00", occurredAt: at("10:00").toISOString() }),
+      );
+      const device = await renderWithDevice({
+        route: ROUTES,
+        url: TIMELINE_URL,
+        fixtures: [pass, ...medications, ...earlier],
+      });
+      const logged = async () => (await live(device)).filter((d) => !earlier.some((e) => e.id === d.id));
+      await typeUntil("gave comfort meds", "Given all · 2 medications");
+      await userEvent.click(saveButton());
+      await expect.poll(undoLabel).toBe("Saved 2 entries");
+
+      const doses = await logged();
+      expect(doses.map((d) => d.id).sort()).toEqual(
+        medications.map((m) => doseSlotId(m.id, DAY, `@${TWO}`, "given")).sort(),
+      );
+      const details = doses.map((d) => JSON.parse(d.details) as Record<string, unknown>);
+      expect(details.map((d) => [d.passId, d.scheduledFor, d.passLogId])).toEqual(
+        medications.map(() => [pass.id, "14:00", passRoundId(`pass:${pass.id}@${TWO}`, DAY)]),
+      );
+
+      await typeUntil("gave comfort meds", "Nothing is left to give in Comfort today.");
+      expect(saveButton().disabled).toBe(true);
+      const again = await runActions(device.db, TEST_GROUP.id, [
+        { type: "givePass", passId: pass.id, occurredAt: new Date().toISOString() },
+      ]);
+      expect(again).toMatchObject({ ok: false, index: 0, error: NOTHING_LEFT });
+      expect(await logged()).toHaveLength(2);
+    },
+  );
+
+  test("'gave meds at 2pm' picks the one whose round is due at 14:00, whatever its stored time", async () => {
+    fixClock(at("14:05"));
+    const pass = comfort("due", "10:00");
+    const lunch = medicationPass({ name: "Lunch", time: "13:00", sortOrder: 0 });
+    const morphine = member("Morphine", pass.id);
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: TIMELINE_URL,
+      fixtures: [lunch, pass, member("Lisinopril", lunch.id), morphine],
+    });
+    await typeUntil("gave meds at 2pm", "Comfort medications");
+    expect(cards()).toHaveLength(1);
+    await userEvent.click(saveButton());
+    await expect
+      .poll(async () => (await live(device)).map((d) => d.id))
+      .toEqual([doseSlotId(morphine.id, DAY, `@${TWO}`, "given")]);
+  });
+
+  test("with medications but no round today or tomorrow, nothing is left", async () => {
+    fixClock(at("14:05"));
+    const pass = comfort("due", "10:00");
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: TIMELINE_URL,
+      fixtures: [pass, member("Morphine", pass.id, addDays(DAY, 5))],
+    });
+    const result = await runActions(device.db, TEST_GROUP.id, [
+      { type: "givePass", passId: pass.id, occurredAt: new Date().toISOString() },
+    ]);
+    expect(result).toMatchObject({ ok: false, index: 0, error: NOTHING_LEFT });
+    expect(await live(device)).toHaveLength(0);
   });
 });
 
