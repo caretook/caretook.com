@@ -2,6 +2,7 @@ import type { ActionResult } from "~/lib/core/api";
 import type { CardAction } from "./calendarPage";
 
 import { rpc } from "~/lib/core/rpc";
+import { asShownTo } from "../members/forUser";
 
 // The Calendar feed card's posts: make,
 // replace and stop the member's feed through `calendars.feed.*`. Making or
@@ -11,18 +12,18 @@ import { rpc } from "~/lib/core/rpc";
 /** What the feed's posts answer: `feedUrl` after a create or regenerate. */
 export type FeedActionResult = ActionResult & { feedUrl?: string };
 
-const create: CardAction = async ({ groupId }): Promise<FeedActionResult> => {
-  const { url } = await rpc.calendars.feed.create({ groupId });
+const create: CardAction = async ({ groupId, form }): Promise<FeedActionResult> => {
+  const { url } = await rpc.calendars.feed.create({ groupId }, asShownTo(form));
   return { ok: true, feedUrl: url };
 };
 
-const rotate: CardAction = async ({ groupId }): Promise<FeedActionResult> => {
-  const { url } = await rpc.calendars.feed.rotate({ groupId });
+const rotate: CardAction = async ({ groupId, form }): Promise<FeedActionResult> => {
+  const { url } = await rpc.calendars.feed.rotate({ groupId }, asShownTo(form));
   return { ok: true, feedUrl: url };
 };
 
-const revoke: CardAction = async ({ groupId }): Promise<FeedActionResult> => {
-  await rpc.calendars.feed.revoke({ groupId });
+const revoke: CardAction = async ({ groupId, form }): Promise<FeedActionResult> => {
+  await rpc.calendars.feed.revoke({ groupId }, asShownTo(form));
   return { ok: true };
 };
 
