@@ -1,4 +1,4 @@
-import type { IntervalAnchor, MedicationSchedule } from "@caretook/data/schema";
+import type { IntervalAnchor, IntervalRule } from "@caretook/data/schema";
 import type { FieldIssue } from "~/lib/core/api";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
@@ -40,17 +40,21 @@ const minutesOf = (hours: string) => {
  * change of hours or anchor, starts at the last due time (from due) or the
  * last answer (from given) plus the new interval, else now
  * (`nextDoseDefault`). The moment posts as `startsAt`; the shared schema's
- * messages show on each field.
+ * messages show on each field, by their path under `issuePath`.
  */
 export function IntervalFields({
   initial,
+  issuePath,
   anchors,
   zone,
   zoneNote,
   issues,
 }: {
-  initial: MedicationSchedule | null;
-  /** The medication's last due time, last answer and next dose (editing one), else null. */
+  /** The stored rule, or null for a first one. */
+  initial: IntervalRule | null;
+  /** Where the rule is in what's saved: a medication's `schedule`, or a Med time's `timing`. */
+  issuePath: "schedule" | "timing";
+  /** The medication's or Med time's last due time, last answer and next dose (editing one), else null. */
   anchors: IntervalAnchors | null;
   /** The recipient's zone: Next dose at is read in it. */
   zone: string;
@@ -58,26 +62,25 @@ export function IntervalFields({
   issues: FieldIssue[];
 }) {
   const t = useText(medications);
-  const stored = initial?.type === "interval" ? initial : null;
-  const [hours, setHours] = useState(stored ? String(stored.everyMinutes / HOUR) : "");
-  const [from, setFrom] = useState<IntervalAnchor>(stored?.from ?? "due");
+  const [hours, setHours] = useState(initial ? String(initial.everyMinutes / HOUR) : "");
+  const [from, setFrom] = useState<IntervalAnchor>(initial?.from ?? "due");
   // Null until typed: it follows the rule.
   const [typed, setTyped] = useState<string | null>(null);
   const [now] = useState(() => new Date());
 
   const everyMinutes = minutesOf(hours);
-  const sameRule = !!stored && everyMinutes === stored.everyMinutes && from === stored.from;
+  const sameRule = !!initial && everyMinutes === initial.everyMinutes && from === initial.from;
   const fallback = sameRule
-    ? (anchors?.nextAt ?? stored.startsAt)
+    ? (anchors?.nextAt ?? initial.startsAt)
     : nextDoseDefault({ from, everyMinutes, anchors, now });
   const shown = typed ?? zonedInputValue(fallback, zone);
-  const startsAt = typed !== null ? instantFromInput(typed, zone) : sameRule ? stored.startsAt : fallback;
+  const startsAt = typed !== null ? instantFromInput(typed, zone) : sameRule ? initial.startsAt : fallback;
 
   return (
     <div className="space-y-1" data-interval>
       <Field
         label={t("schedule.hours")}
-        error={issueFor(issues, "schedule.everyMinutes")}
+        error={issueFor(issues, `${issuePath}.everyMinutes`)}
         kind="input"
         required
       >
@@ -102,13 +105,13 @@ export function IntervalFields({
         options={ANCHORS.map((value) => ({ value, label: t(`schedule.from.${value}`) }))}
         value={from}
         onChange={setFrom}
-        error={issueFor(issues, "schedule.from")}
+        error={issueFor(issues, `${issuePath}.from`)}
         required
       />
       <Field
         label={t("schedule.nextAt")}
         help={zoneNote ? t("schedule.zone", { note: zoneNote }) : undefined}
-        error={issueFor(issues, "schedule.startsAt")}
+        error={issueFor(issues, `${issuePath}.startsAt`)}
         kind="input"
         required
       >
