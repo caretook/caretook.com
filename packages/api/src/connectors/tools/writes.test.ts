@@ -70,7 +70,7 @@ describe("the write tools", () => {
       required: ["text"],
     });
     expect(propertiesOf(addEvent)).toEqual({
-      names: ["title", "occurredAt", "endsAt", "allDay", "place", "providerIds", "timeZone"],
+      names: ["title", "text", "occurredAt", "endsAt", "allDay", "place", "providerIds", "timeZone"],
       required: ["title", "occurredAt"],
     });
     // A todo's assignee is a member's name (the overview lists names, not ids).
