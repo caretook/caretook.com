@@ -29,11 +29,14 @@ export function ConnectGuide({
   groups,
   canToggle = false,
   askGroupId,
+  userId,
 }: {
   place: GuidePlace;
   groups: readonly GuideGroup[];
   canToggle?: boolean;
   askGroupId?: string;
+  /** The user the page was loaded for, whom asking names. */
+  userId?: string;
 }) {
   const view = guideView(place, groups, canToggle);
   // Native apps give the web address, not `capacitor://localhost`.
@@ -64,7 +67,7 @@ export function ConnectGuide({
           <p className="text-sm" data-guide-note="off">
             {view.note}
           </p>
-          {askGroupId && <AskOwners groupId={askGroupId} />}
+          {askGroupId && <AskOwners groupId={askGroupId} userId={userId} />}
         </div>
       ) : (
         <div className="space-y-4">

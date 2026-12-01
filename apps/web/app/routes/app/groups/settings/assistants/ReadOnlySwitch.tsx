@@ -3,6 +3,7 @@ import type { ActionResult } from "~/lib/core/api";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Message, ToggleField } from "~/components/ui";
+import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 import { READ_ONLY_HELP } from "./assistants";
 
 /**
@@ -10,7 +11,14 @@ import { READ_ONLY_HELP } from "./assistants";
  * saves at once: it disconnects no one. The choice shows until the group's
  * row syncs back; a refused change shows what's saved, with the reason.
  */
-export function ReadOnlySwitch({ readOnly }: { readOnly: boolean }) {
+export function ReadOnlySwitch({
+  userId,
+  readOnly,
+}: {
+  /** The user the page was loaded for, whom a change names. */
+  userId: string;
+  readOnly: boolean;
+}) {
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const failed = !busy && fetcher.data?.ok === false ? fetcher.data.error : null;
@@ -21,7 +29,10 @@ export function ReadOnlySwitch({ readOnly }: { readOnly: boolean }) {
 
   const send = (on: boolean) => {
     setWanted(on);
-    void fetcher.submit({ intent: "setReadOnly", readOnly: on ? "on" : "off" }, { method: "post" });
+    void fetcher.submit(
+      { intent: "setReadOnly", readOnly: on ? "on" : "off", [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
   };
 
   return (

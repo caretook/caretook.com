@@ -3,6 +3,7 @@ import type { ActionResult } from "~/lib/core/api";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { ConfirmDialog, Message, ToggleField } from "~/components/ui";
+import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 import { turnOffMessage } from "./assistants";
 
 /**
@@ -11,7 +12,16 @@ import { turnOffMessage } from "./assistants";
  * while it saves and until the group's row syncs back; a refused change
  * shows what's saved, with the reason.
  */
-export function AssistantsSwitch({ enabled, connected }: { enabled: boolean; connected: number }) {
+export function AssistantsSwitch({
+  userId,
+  enabled,
+  connected,
+}: {
+  /** The user the page was loaded for, whom a change names. */
+  userId: string;
+  enabled: boolean;
+  connected: number;
+}) {
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const failed = !busy && fetcher.data?.ok === false ? fetcher.data.error : null;
@@ -23,7 +33,10 @@ export function AssistantsSwitch({ enabled, connected }: { enabled: boolean; con
 
   const send = (on: boolean) => {
     setWanted(on);
-    void fetcher.submit({ intent: "setEnabled", enabled: on ? "on" : "off" }, { method: "post" });
+    void fetcher.submit(
+      { intent: "setEnabled", enabled: on ? "on" : "off", [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
   };
 
   return (
