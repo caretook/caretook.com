@@ -205,6 +205,7 @@ export type { AccountExport } from "./exportService";
 // Not in `services`: it works across several tables and has no model of its own.
 import * as accountDeletionService from "./accountDeletionService";
 export { accountDeletionService };
+export * as recordsDeletionService from "./recordsDeletionService";
 
 import * as entryMemberService from "./entryMemberService";
 export { entryMemberService };
