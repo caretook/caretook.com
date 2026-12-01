@@ -9,7 +9,6 @@ import { getAuthUser } from "@caretook/auth";
 import { isError, isStaff, logError, staffCan, staffCapabilities } from "@caretook/data";
 import { getMailConfig, linkBuilder } from "@caretook/notifications";
 import { createRouterClient } from "@orpc/server";
-import QRCode from "qrcode";
 import { redirect } from "react-router";
 import { signInUrl } from "~/lib/core/redirect";
 
@@ -40,11 +39,4 @@ export const requireStaff = async (request: Request, capability?: StaffCapabilit
 export const joinUrl = (code: string) =>
   linkBuilder(getMailConfig().appUrl)(`/join/${encodeURIComponent(code)}`);
 
-/** A QR code for `text`, as an SVG document (scales to any print size). */
-export const qrSvg = (text: string) =>
-  QRCode.toString(text, {
-    type: "svg",
-    errorCorrectionLevel: "M",
-    margin: 2,
-    color: { dark: "#000000", light: "#ffffff" },
-  });
+export { qrSvg } from "~/lib/core/qrSvg";

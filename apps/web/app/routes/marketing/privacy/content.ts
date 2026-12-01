@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-11-29",
+  lastUpdated: "2026-11-30",
   draft: true,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -102,6 +102,7 @@ export const content = {
         "If you choose to connect your own AI assistant, the information you can see in the groups you connect it to is sent to the AI vendor you chose. See [Connecting your own AI assistant](#own-assistant).",
         { subheading: "Service providers" },
         "We use service providers to host the Service, store and sync data, and send email. They process information only on our instructions, under written contracts that require them to protect it and not use it for their own purposes. Our current service providers are: [list of service providers and what each does].",
+        "When you choose a password, we check it against Have I Been Pwned, a public service that is not one of these service providers and is not covered by a contract with us. We send it only the first five characters of a scrambled (hashed) version of the password: never the password itself, your name or your email address, and nothing that identifies you.",
         { subheading: "Legal reasons" },
         "We may disclose information if required by law, subpoena or court order, or when we believe in good faith that disclosure is necessary to protect someone's safety. Where the law allows, we will tell you first.",
         { subheading: "Business transfers" },
