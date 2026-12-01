@@ -310,15 +310,23 @@ export const invite = {
 
   /**
    * Say no. Anyone with the link may, signed in or not. `forUser`: whom the
-   * page was shown to. It only refuses, under anyone else's session or none
-   * (an input: the procedure can't see the call's header, and a decline that
-   * names nobody looks up no session).
+   * page was shown to; `forNobody`: it was shown to nobody signed in. Each
+   * only refuses: the first under anyone else's session or none, the second
+   * under any (inputs: the procedure can't see the call's header). A decline
+   * with neither looks up no session.
    */
   decline: publicProcedure
-    .input(z.object({ token, forUser: id.optional() }))
+    .input(
+      z
+        .object({ token, forUser: id.optional(), forNobody: z.literal(true).optional() })
+        .refine((input) => input.forUser === undefined || !input.forNobody),
+    )
     .handler(async ({ context, input }) => {
-      if (input.forUser !== undefined && (await optionalAuthUser(context))?.id !== input.forUser)
-        throw new ORPCError("UNAUTHORIZED");
+      if (input.forUser !== undefined || input.forNobody) {
+        const caller = await optionalAuthUser(context);
+        // `forNobody` has no `forUser`: anyone signed in is refused.
+        if (caller?.id !== input.forUser) throw new ORPCError("UNAUTHORIZED");
+      }
       const declined = await careGroupInviteService.decline(input.token);
       if (isError(declined)) unwrap(declined);
       return { ok: true as const };
