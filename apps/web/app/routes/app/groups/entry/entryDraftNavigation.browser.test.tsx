@@ -1,5 +1,6 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { NavigateFunction } from "react-router";
+import type { Route } from "./+types/route";
 
 import { useLayoutEffect, useState } from "react";
 import { redirect, useLocation, useNavigate } from "react-router";
@@ -77,7 +78,7 @@ const ROUTES: DeviceRoute[] = [
     module: {
       ...entryRoute,
       default: EntryWithSheet,
-      clientLoader: async (args: Parameters<typeof entryRoute.clientLoader>[0]) => {
+      clientLoader: async (args: Route.ClientLoaderArgs) => {
         if (args.params.entryId !== "new") await entryLoad?.wait();
         return entryRoute.clientLoader(args);
       },
@@ -124,10 +125,12 @@ const chips = () =>
 
 type Device = Awaited<ReturnType<typeof renderWithDevice>>;
 
+/** What the page is opened with: a draft is made for the person whose copy is open, so after the device. */
+type Opened = (() => object) | null;
 /** A new event's page opened from home, its title typed, the next write held. */
-const typed = async (opened: object | null = null, title = "Haircut") => {
+const typed = async (opened: Opened = null, title = "Haircut") => {
   const device = await renderWithDevice({ route: ROUTES, url: HOME, role: null, fixtures: [ME, ALVAREZ] });
-  await go(NEW_EVENT, { state: opened });
+  await go(NEW_EVENT, { state: opened?.() });
   await found(EDITOR);
   await device.settle();
   const { drizzle } = device.db;
@@ -141,7 +144,7 @@ const typed = async (opened: object | null = null, title = "Haircut") => {
   return { device, write };
 };
 /** The same, its save begun and held. */
-const saving = async (opened: object | null = null, title = "Haircut") => {
+const saving = async (opened: Opened = null, title = "Haircut") => {
   const made = await typed(opened, title);
   await userEvent.keyboard("{Tab}");
   await made.write.begun();
@@ -273,7 +276,7 @@ describe("a save ending while another page loads", () => {
   test("called off (sent back here): the URL is the entry's, the page as it was", async () => {
     slowTo = NEW_EVENT;
     const opened = plannerReturnState({ from: HOME, added: true, idx: null });
-    const made = await saving(opened);
+    const made = await saving(() => opened);
     const { device } = made;
     const editor = EDITOR();
     void go(SLOW);
@@ -321,7 +324,7 @@ describe("a save ending while another page loads", () => {
 });
 
 describe("Back to the draft's URL after such a navigation", () => {
-  const leftAndBack = async (opened: object | null, title?: string) => {
+  const leftAndBack = async (opened: Opened, title?: string) => {
     const made = await saving(opened, title);
     const { device } = made;
     void go(SLOW);
@@ -343,15 +346,16 @@ describe("Back to the draft's URL after such a navigation", () => {
   });
 
   test("Jot's draft: the saved event under its own URL, and a change to it is saved there", async () => {
-    const draft = draftState(
-      eventDraftFor({
-        type: "addEvent",
-        title: "Dr. Elena Alvarez",
-        occurredAt: "2027-06-09T17:00:00.000Z",
-        providerIds: [ALVAREZ.id],
-        timeZone: "America/Los_Angeles",
-      }),
-    );
+    const draft = () =>
+      draftState(
+        eventDraftFor({
+          type: "addEvent",
+          title: "Dr. Elena Alvarez",
+          occurredAt: "2027-06-09T17:00:00.000Z",
+          providerIds: [ALVAREZ.id],
+          timeZone: "America/Los_Angeles",
+        }),
+      );
     const device = await leftAndBack(draft, "Checkup");
     const [event, ...more] = await entries(device);
     expect(more).toEqual([]);
