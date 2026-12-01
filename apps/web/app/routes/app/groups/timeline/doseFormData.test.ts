@@ -3,12 +3,14 @@ import {
   doseFromForm,
   dosePatchFromForm,
   doseSheetOptions,
+  doseSheetRounds,
   DOSE_STATUS_OPTIONS,
   NEW_MEDICATION_OPTION,
   parseDoseOption,
   quickAddFromForm,
 } from "./doseFormData";
-import type { DoseSlot } from "@caretook/data/schema";
+import type { DoseSlot, MedicationSchedule } from "@caretook/data/schema";
+import { passKeyOf } from "@caretook/data/schema";
 
 const M = "11111111-2222-4333-8444-555555555555";
 const form = (fields: Record<string, string>) => {
@@ -122,11 +124,11 @@ describe("doseSheetOptions", () => {
     expect(doseSheetOptions(choices, { slots: [] }, { medicationId: B, slot: null }).initial).toBe(B);
   });
 
-  it("leaves out due slots of the passes shown above it, unless asked for", () => {
+  it("leaves out due slots of the rounds shown above it, unless asked for", () => {
     const P = "cccccccc-2222-4333-8444-555555555555";
     const inPass = (id: string, time: string) => ({ ...slot(id, time, "due"), passId: P }) as DoseSlot;
     const due = { slots: [inPass(A, "08:00"), inPass(B, "08:00"), slot(A, "09:00", "due")] };
-    const shown = new Set([P]);
+    const shown = new Set([passKeyOf(due.slots[0]!)]);
     expect(doseSheetOptions(choices, due, { medicationId: null, slot: null }, shown).options[0]?.value).toBe(
       `${A}@09:00`,
     );
@@ -230,5 +232,120 @@ describe("doseFromForm with a slot choice", () => {
     data.set("status", "given");
     data.set("occurredAt", "2026-11-17T20:05:00-08:00[America/Los_Angeles]");
     expect(doseFromForm(data)).toMatchObject({ medicationId: M, scheduledFor: "20:00" });
+  });
+});
+
+describe("the rounds of a Med time", () => {
+  const A = "aaaaaaaa-2222-4333-8444-555555555555";
+  const B = "bbbbbbbb-2222-4333-8444-555555555555";
+  const COMFORT = "cccccccc-2222-4333-8444-555555555555";
+  const MORNING = "dddddddd-2222-4333-8444-555555555555";
+  const PASSES = [
+    { id: COMFORT, name: "Comfort" },
+    { id: MORNING, name: "Morning" },
+  ];
+  const interval: MedicationSchedule = {
+    type: "interval",
+    everyMinutes: 240,
+    from: "due",
+    startsAt: "2026-11-18T14:00:00.000Z",
+    passId: COMFORT,
+  };
+  const clock: MedicationSchedule = { type: "scheduled", slots: [{ passId: MORNING }] };
+  /** A fictional slot at a UTC hour of the day (the recipient's zone is UTC here). */
+  const slot = (id: string, passId: string, hour: number, state: DoseSlot["state"], schedule = interval) => {
+    const time = `${String(hour).padStart(2, "0")}:00`;
+    const name = id === A ? "Fictional A" : "Fictional B";
+    const at = `2026-11-18T${time}:00.000Z`;
+    const dose = state === "given" ? { details: {}, occurredAt: at, createdBy: null } : null;
+    const medication = { id, name, strength: null, dose: null, schedule };
+    return {
+      medication,
+      passId,
+      day: "2026-11-18",
+      time,
+      at,
+      state,
+      amount: null,
+      dose,
+    } as unknown as DoseSlot;
+  };
+  const key = (hour: number) => `pass:${COMFORT}@2026-11-18T${String(hour).padStart(2, "0")}:00:00.000Z`;
+  const comfort = (hour: number, state: DoseSlot["state"]) =>
+    [A, B].map((id) => slot(id, COMFORT, hour, state));
+  const shownKeys = (slots: DoseSlot[], passId: string | null) =>
+    doseSheetRounds({ slots }, PASSES, passId).map((p) => p.key);
+
+  describe("doseSheetRounds", () => {
+    it("shows the asked Med time's due round first, over its done and upcoming ones", () => {
+      const morning = slot(A, MORNING, 8, "due", clock);
+      const slots = [morning, ...comfort(6, "given"), ...comfort(10, "due"), ...comfort(14, "upcoming")];
+      expect(shownKeys(slots, COMFORT)).toEqual([key(10), `pass:${MORNING}`]);
+    });
+
+    it("shows the asked Med time's other rounds only when they're due", () => {
+      const slots = [...comfort(6, "overdue"), ...comfort(10, "due"), ...comfort(14, "upcoming")];
+      expect(shownKeys(slots, COMFORT)).toEqual([key(6), key(10)]);
+    });
+
+    it("shows the asked Med time's next round when none is due, else its last", () => {
+      expect(shownKeys([...comfort(6, "given"), ...comfort(10, "upcoming")], COMFORT)).toEqual([key(10)]);
+      expect(shownKeys([...comfort(6, "given"), ...comfort(10, "given")], COMFORT)).toEqual([key(10)]);
+    });
+
+    it("never shows tomorrow's round", () => {
+      const tomorrow = comfort(2, "upcoming");
+      const due = { slots: comfort(22, "given"), tomorrow };
+      expect(doseSheetRounds(due, PASSES, COMFORT).map((p) => p.key)).toEqual([key(22)]);
+      expect(doseSheetRounds({ ...due, slots: [] }, PASSES, COMFORT)).toEqual([]);
+    });
+
+    it("shows a clock Med time asked for whatever its state, and one not asked for only when due", () => {
+      const upcoming = [slot(A, MORNING, 8, "upcoming", clock)];
+      expect(shownKeys(upcoming, MORNING)).toEqual([`pass:${MORNING}`]);
+      expect(shownKeys(upcoming, null)).toEqual([]);
+      expect(shownKeys([slot(A, MORNING, 8, "due", clock)], null)).toEqual([`pass:${MORNING}`]);
+    });
+
+    it("keeps a clock Med time's one round when its medication's own schedule is now an interval", () => {
+      const own = { ...interval, passId: undefined };
+      const slots = [slot(A, MORNING, 8, "due", own), slot(B, MORNING, 8, "due", clock)];
+      expect(shownKeys(slots, MORNING)).toEqual([`pass:${MORNING}`]);
+    });
+
+    it("shows no doses at a time of their own", () => {
+      const own = { ...slot(A, MORNING, 9, "due", clock), passId: null };
+      expect(shownKeys([own], null)).toEqual([]);
+    });
+  });
+
+  describe("doseSheetOptions", () => {
+    const choices = [A, B].map((id) => ({
+      id,
+      name: id === A ? "Fictional A" : "Fictional B",
+      strength: null,
+      dose: "1 tablet",
+    }));
+    const none = { medicationId: null, slot: null };
+    const dueOptions = (slots: DoseSlot[], shown: string[]) =>
+      doseSheetOptions(choices, { slots }, none, new Set(shown)).options.filter((o) => o.slot);
+
+    it("leaves out a shown round's due slots and keeps another round's of the same Med time", () => {
+      const slots = [...comfort(6, "overdue"), ...comfort(10, "due")];
+      expect(dueOptions(slots, [key(6)])).toMatchObject([
+        { value: `${A}@10:00`, passId: COMFORT, slotAt: "2026-11-18T10:00:00.000Z" },
+        { value: `${B}@10:00`, passId: COMFORT, slotAt: "2026-11-18T10:00:00.000Z" },
+      ]);
+      expect(dueOptions(slots, [key(6), key(10)])).toEqual([]);
+    });
+
+    it("leaves out a clock Med time's due slots by its one round", () => {
+      const slots = [slot(A, MORNING, 8, "due", clock), slot(B, MORNING, 8, "due", clock)];
+      expect(dueOptions(slots, [`pass:${MORNING}`])).toEqual([]);
+      expect(dueOptions(slots, []).map((o) => [o.value, o.slotAt])).toEqual([
+        [`${A}@08:00`, null],
+        [`${B}@08:00`, null],
+      ]);
+    });
   });
 });
