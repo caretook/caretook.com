@@ -35,7 +35,7 @@ const keepDismissed = (userId: string) => {
  * on this device's home screen (the browser's prompt behind Install, or the
  * browser's steps), until it's dismissed for this sign-in or never wanted again. Only
  * its x dismisses it, and opening the setup or welcome install page, which
- * says the same; closing because it no longer applies, or over a setup page,
+ * says the same, or refusing the prompt its Install opened; closing because it no longer applies, or over a setup page,
  * doesn't. It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
  */
 export function useInstallTip(userId: string) {
@@ -76,7 +76,7 @@ export function useInstallTip(userId: string) {
               label: t("install.install"),
               onAction: () => {
                 ours = true;
-                promptInstall();
+                promptInstall(() => keepDismissed(userId));
               },
             }
           : undefined,

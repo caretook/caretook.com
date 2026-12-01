@@ -58,9 +58,10 @@ export function installWay({ nav, coarsePointer, standalone, target, hasPrompt }
  * Shows the kept prompt. Call it in the press itself: the browser wants a user
  * gesture. Each prompt shows once, and is dropped when it is answered. Once
  * accepted the app counts as installed, so the menu steps never show while the
- * browser is still installing it.
+ * browser is still installing it. `onRefused` runs when the person refuses it,
+ * before the way changes; not when the browser fails to show it.
  */
-export function promptInstall(): void {
+export function promptInstall(onRefused?: () => void): void {
   const asking = installState.kept;
   if (!asking || asking.asked) return;
   asking.asked = true;
@@ -71,8 +72,10 @@ export function promptInstall(): void {
   try {
     asking.event.prompt().catch(drop);
     asking.event.userChoice.then(({ outcome }) => {
-      if (outcome !== "accepted") drop();
-      else if (installState.kept === asking) markInstalled();
+      if (outcome !== "accepted") {
+        onRefused?.();
+        drop();
+      } else if (installState.kept === asking) markInstalled();
     }, drop);
   } catch {
     drop();

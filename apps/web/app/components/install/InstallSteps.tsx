@@ -22,7 +22,7 @@ export function InstallSteps() {
           variant="primary"
           icon={Download}
           className="self-start"
-          onClick={promptInstall}
+          onClick={() => promptInstall()}
           data-install-button=""
         >
           {t("install.button")}

@@ -7,7 +7,7 @@ import { frame, setup } from "@caretook/data/i18n";
 import { installSteps } from "~/components/install/installCopy";
 import { queue } from "~/components/ui/toastQueue";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { resetInstall, watchInstall } from "~/lib/app-shell/install";
+import { currentInstallWay, promptInstall, resetInstall, watchInstall } from "~/lib/app-shell/install";
 import { installListeners } from "~/lib/app-shell/installWatch";
 import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
 import { textOf } from "~/lib/i18n/text";
@@ -61,12 +61,15 @@ const device = (userAgent: string) =>
     userAgentData: { configurable: true, get: () => undefined },
   });
 
-/** The browser's install prompt, offered. */
+/** The browser's install prompt, offered: what it was asked, and how to answer it. */
 const offerPrompt = () => {
   const prompt = vi.fn(() => Promise.resolve());
-  const userChoice = new Promise<never>(() => undefined);
+  let answer: (outcome: "accepted" | "dismissed") => void = () => undefined;
+  const userChoice = new Promise<{ outcome: "accepted" | "dismissed" }>((resolve) => {
+    answer = (outcome) => resolve({ outcome });
+  });
   window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), { prompt, userChoice }));
-  return prompt;
+  return { prompt, answer };
 };
 
 const open = async (url: string = TIMELINE) => {
@@ -229,7 +232,7 @@ describe("goes", () => {
 describe("its buttons", () => {
   test("Install calls the prompt, and isn't a dismissal", async () => {
     device(ANDROID);
-    const prompt = offerPrompt();
+    const { prompt } = offerPrompt();
     await open();
     await userEvent.click(button("install"));
     expect(prompt).toHaveBeenCalledOnce();
@@ -252,6 +255,34 @@ describe("its buttons", () => {
     // A new prompt, not asked yet, shows it: only the unanswered one kept it away.
     offerPrompt();
     await expect.element(tip("prompt")).toBeVisible();
+  });
+
+  test("refusing the prompt Install opened counts as the x: no steps come after it", async () => {
+    device(ANDROID_CHROME);
+    const { answer } = offerPrompt();
+    const opened = await open();
+    await userEvent.click(button("install"));
+    await expect.element(tip()).not.toBeInTheDocument();
+    answer("dismissed");
+    // The prompt is dropped, so the way is the browser's steps now.
+    await expect.poll(currentInstallWay).toBe("chrome");
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+    await opened.screen.unmount();
+    localStorage.removeItem(DISMISSED);
+    await open();
+    await expect.element(tip("chrome")).toBeVisible();
+  });
+
+  test("accepting it isn't a dismissal", async () => {
+    device(ANDROID_CHROME);
+    const { answer } = offerPrompt();
+    await open();
+    await userEvent.click(button("install"));
+    answer("accepted");
+    await expect.poll(currentInstallWay).toBeNull();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
   test("Never is pending in the settings", async () => {
@@ -343,3 +374,17 @@ test.each([appUrls.setupInstall(TEST_GROUP.id), appUrls.welcomeInstall(TEST_GROU
     await expect.element(page.getByRole("link", { name: "To setup" })).toBeVisible();
   },
 );
+
+test("a prompt refused on an install page brings no tip after it", async () => {
+  device(ANDROID_CHROME);
+  const { answer } = offerPrompt();
+  const opened = await open(appUrls.setupInstall(TEST_GROUP.id));
+  // What the page's Install button calls (the page here is a stand-in).
+  promptInstall();
+  answer("dismissed");
+  await expect.poll(currentInstallWay).toBe("chrome");
+  await go("timeline");
+  await expect.poll(opened.location).toBe(TIMELINE);
+  await opened.settle();
+  expect(tips()).toEqual([]);
+});
