@@ -47,7 +47,7 @@ const louGroup = [
 ];
 
 const open = ({
-  remembered = TEST_GROUP.id as string | null,
+  remembered = TEST_GROUP.id,
   ...options
 }: { remembered?: string | null } & Parameters<typeof renderWithDevice>[0] = {}) => {
   if (remembered) rememberGroup(TEST_USER.id, remembered);
