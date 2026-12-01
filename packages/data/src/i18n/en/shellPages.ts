@@ -152,6 +152,8 @@ export const shellPages = defineNamespace("shellPages", {
       badParent: "the to-do it goes under is gone, repeats, or is already three levels deep",
       openSubtasks: "its subtasks aren't all done; tick those first",
       repeatWithSubtasks: "a subtask, or a to-do with subtasks, can't repeat",
+      claimDone: "it's already done",
+      notClaimed: "you can only take yourself off a to-do you took yourself",
       readOnlyTable: "it can't be changed from this device",
       notFound: "it isn't there any more",
       immutable: "it can't move to another group or person",
