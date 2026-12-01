@@ -18,7 +18,7 @@ const MINUTE = 60_000;
 
 /** The stand-ins' state. */
 type State = {
-  getSession: ReturnType<typeof vi.fn>;
+  getSession: ReturnType<typeof vi.fn<() => Promise<unknown>>>;
   tokenStatus: number | "offline";
   connector: unknown;
   waiting: number;
