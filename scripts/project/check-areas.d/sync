@@ -18,6 +18,8 @@ packages/api/src/syncRegistry.ts         roundtrip live-notes
 apps/web/app/lib/sync/uploader.ts        roundtrip live-notes
 # The failing op's try counter (B-286): pure, unit-tested; the uploader's device test drives it.
 apps/web/app/lib/sync/uploadTries.ts     -
+# A taken refusal, told to the group layout: lib/app-shell/unsavedTaken.browser.test.tsx drives it.
+apps/web/app/lib/sync/takenNotice.ts     -
 # The tile cache and its hook: unit tests and the timeline's component tests
 # (timeline/timelineRemembered.browser.test.tsx).
 apps/web/app/lib/sync/remembered.ts      -

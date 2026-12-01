@@ -4,7 +4,12 @@ import type { SyncDb } from "../sync/index";
 import type { EntryMemberRow } from "../timeline/entryMembers.sync";
 import type { EntryRow } from "../timeline/timeline.sync";
 
-import { entryProviderId, entryTodoId, timelineEntryContentZSchema } from "@caretook/data/schema";
+import {
+  entryNeedId,
+  entryProviderId,
+  entryTodoId,
+  timelineEntryContentZSchema,
+} from "@caretook/data/schema";
 import { eq, sql } from "drizzle-orm";
 import { refuse } from "../core/api";
 import { cancelPatch, UNCANCEL_PATCH } from "./eventCancel";
@@ -12,6 +17,7 @@ import {
   noteDocuments,
   noteUpdates,
   timelineEntries,
+  timelineEntryNeeds,
   timelineEntryProviders,
   timelineEntryTodos,
   recordTags,
@@ -73,7 +79,8 @@ export type RescheduleResult = { ok: true; id: string } | Extract<ActionResult, 
  * its live todos' links moved over, open and done (the old
  * event's link rows deleted, `entryTodoId(newId, todoId)` ones made);
  * copies of its tags (`recordTagRow`, derived ids; the old event keeps its own);
- * copies of its people (`entryMemberRow`; not a blanked name), flagged so one
+ * copies of the roles it needs (`entryNeedId`) and of its people
+ * (`entryMemberRow`; not a blanked name; a claim stays one), flagged so one
  * who left since doesn't refuse the move (`ENTRY_MEMBER_COPY_METADATA`);
  * then the old event cancelled (now, unless it already was, keeping its
  * reason) with `rescheduled_to` the new one. The old document is left as it
@@ -173,6 +180,13 @@ export const rescheduleEvent = async (
     sql: "SELECT tag_id FROM record_tag WHERE entry_id = ? ORDER BY created_at, id",
     params: [id],
   });
+  // As with people below, a need whose role doesn't fit would refuse the move.
+  const needs = (
+    await readRows<{ role: string | null }>(db, {
+      sql: "SELECT role FROM timeline_entry_need WHERE entry_id = ? ORDER BY created_at, id",
+      params: [id],
+    })
+  ).flatMap((need) => rolesForEntry(old).find((r) => r === need.role) ?? []);
   // Reads no blank names. A row whose role doesn't fit would refuse the move.
   const people = (await readRows<EntryMemberRow>(db, entryMembersQuery(id))).flatMap((link) => {
     const role = rolesForEntry(old).find((r) => r === link.role);
@@ -184,6 +198,8 @@ export const rescheduleEvent = async (
             role,
             userId: link.user_id,
             name: link.name,
+            // The server refuses it on a typed name.
+            claimed: !!link.user_id && link.claimed === 1,
           }),
         ]
       : [];
@@ -244,13 +260,23 @@ export const rescheduleEvent = async (
     for (const { tag_id: tagId } of tagLinks) {
       await tx.insert(recordTags).values(recordTagRow(db, old.groupId, tagId, "entry", newId));
     }
+    for (const role of needs) {
+      await tx.insert(timelineEntryNeeds).values({
+        id: entryNeedId(newId, role),
+        groupId: old.groupId,
+        entryId: newId,
+        role,
+        ...audit,
+      });
+    }
     for (const p of people) {
       // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
       await tx.run(
         sql`INSERT INTO timeline_entry_member
-              (id, group_id, entry_id, role, user_id, name, created_at, updated_at, created_by, updated_by, _metadata)
-            VALUES (${p.id}, ${p.groupId}, ${p.entryId}, ${p.role}, ${p.userId}, ${p.name}, ${p.createdAt},
-              ${p.updatedAt}, ${p.createdBy}, ${p.updatedBy}, ${ENTRY_MEMBER_COPY_METADATA})`,
+              (id, group_id, entry_id, role, user_id, name, claimed, created_at, updated_at, created_by, updated_by,
+               _metadata)
+            VALUES (${p.id}, ${p.groupId}, ${p.entryId}, ${p.role}, ${p.userId}, ${p.name}, ${p.claimed},
+              ${p.createdAt}, ${p.updatedAt}, ${p.createdBy}, ${p.updatedBy}, ${ENTRY_MEMBER_COPY_METADATA})`,
       );
     }
     await tx

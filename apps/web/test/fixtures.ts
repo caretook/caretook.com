@@ -13,6 +13,7 @@ import type {
 import {
   conditionManagerId,
   entryMemberId,
+  entryNeedId,
   entryProviderId,
   entryTodoId,
   recordTagId,
@@ -758,6 +759,27 @@ export const entryMember = (
     userId: null,
     name: null,
     ...person,
+    claimed: 0,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+/** A role an event needs someone in (its derived id). */
+export const entryNeed = (
+  entryId: string,
+  role: EntryMemberRole,
+  v: Partial<Values<"timelineEntryNeeds">> = {},
+) => {
+  const created = hoursAgo(1);
+  return row("timelineEntryNeeds", {
+    id: entryNeedId(entryId, role),
+    groupId,
+    entryId,
+    role,
     createdAt: created,
     updatedAt: created,
     createdBy: TEST_USER.id,

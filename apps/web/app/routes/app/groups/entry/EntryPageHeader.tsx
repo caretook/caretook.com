@@ -16,9 +16,11 @@ import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
 import { Message, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { isUpcoming } from "~/lib/appointments/upcoming";
 import { canRemind } from "~/lib/calendars/remindMe";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
+import { useNow } from "~/lib/live-notes/editors.sync";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPlaceRow } from "./EntryPlaceRow";
@@ -29,13 +31,17 @@ import { EntryWithRow } from "./EntryWithRow";
 import { PeriodSuggestionChip } from "./PeriodSuggestionChip";
 import { ShareButton } from "./ShareButton";
 
+/** Re-check every minute whether the event has ended. */
+const TICK_MS = 60_000;
+
 /**
  * The entry page's header, filled from its live entry: the title, when it
  * happened (a chip for who may change it), who's writing, and, once there's an entry to
  * link to, Share and the ⋯ menu (for writers, an event's Reschedule, its
  * Cancel or Undo cancel, then Print and Delete (at once, back to where it
  * was opened from, with the toast's Undo: `useEntryRemoval`); for viewers, Print);
- * its tags (`QuickTags`); who it was with (providers) and the people on it; for writers on an event that says the
+ * its tags (`QuickTags`); who it was with (providers) and the people on it (with the
+ * roles an event still to come needs); for writers on an event that says the
  * recipient moved, a care period to start; and, for events, where it is.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
@@ -64,6 +70,7 @@ export function EntryPageHeader({
   editors: ReactNode;
 }) {
   const { entry, canWrite, canEditFields, canSetUp, deleted, stored } = live;
+  const now = useNow(TICK_MS);
   const noun = KIND_META[entry.kind].label.toLowerCase();
   const removal = useEntryRemoval();
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -195,6 +202,7 @@ export function EntryPageHeader({
                 <EntryPeople
                   entry={{ id: entry.id, kind: entry.kind, createdBy: entry.createdBy }}
                   ensureStored={live.ensureStored}
+                  needs={entry.kind === "event" && !entry.cancelledAt && isUpcoming(entry, new Date(now))}
                 />
               }
             />

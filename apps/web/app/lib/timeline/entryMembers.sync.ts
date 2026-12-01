@@ -37,10 +37,10 @@ import { ENTRY_DEFAULT_ROLES, rolesForEntry } from "@caretook/data/domain";
 
 export type EntryMemberRow = DeviceRow<
   typeof timelineEntryMembers,
-  "id" | "entry_id" | "role" | "user_id" | "name"
+  "id" | "entry_id" | "role" | "user_id" | "name" | "claimed"
 >;
 
-const COLUMNS = "l.id, l.entry_id, l.role, l.user_id, l.name";
+const COLUMNS = "l.id, l.entry_id, l.role, l.user_id, l.name, l.claimed";
 /** A member, a name that isn't blank, or a row that keeps a role from reading as the logger's. */
 const NAMED = `(l.user_id IS NOT NULL OR trim(COALESCE(l.name, '')) != '' OR l.role IN (${ENTRY_DEFAULT_ROLES.map((r) => `'${r}'`).join(", ")}))`;
 
@@ -83,12 +83,13 @@ export const roundMembersQuery = (groupId: string, passLogId: string): LocalQuer
   params: [groupId, passLogId],
 });
 
-/** A row as `peopleOf` reads it. */
-export const toEntryMemberLink = (row: EntryMemberRow): EntryMemberLink => ({
+/** A row as `peopleOf` reads it, and whether the member took the role themselves. */
+export const toEntryMemberLink = (row: EntryMemberRow): EntryMemberLink & { claimed: boolean } => ({
   id: row.id,
   role: row.role ?? "",
   userId: row.user_id,
   name: row.name,
+  claimed: row.claimed === 1,
 });
 
 // ---------------------------------------------------------------------------
@@ -117,12 +118,15 @@ export const entryMemberRow = (
     role: EntryMemberRole;
     userId: string | null;
     name: string | null;
+    /** A member's only: they took the role themselves. */
+    claimed?: boolean;
   },
 ) => {
   const now = nowTimestamp();
   return {
     id: link.userId ? entryMemberId(link.entryId, link.role, link.userId) : crypto.randomUUID(),
     ...link,
+    claimed: link.claimed ? 1 : 0,
     createdAt: now,
     updatedAt: now,
     createdBy: db.userId,

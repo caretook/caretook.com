@@ -7,15 +7,17 @@ import { ENTRY_DEFAULT_ROLES, rolesForEntry } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, listWords } from "@caretook/data/i18n";
 import { UserPlus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, ChipGroup, ChipList, ConfirmDialog, Message, toast } from "~/components/ui";
+import { Badge, Button, ChipList, ConfirmDialog, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { linkMember, replaceMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { addNeed, removeNeed } from "~/lib/timeline/entryNeeds.sync";
 import { isLost } from "./isLost";
 import { personChip } from "./personChip";
 import { PersonPicker } from "./PersonPicker";
+import { RoleChoice } from "./RoleChoice";
 import { SoleRole } from "./SoleRole";
 import { useEntryPeople } from "./useEntryPeople";
 
@@ -42,6 +44,9 @@ const STORED = () => Promise.resolve(true);
  * write. Viewers and the easy roles see the chips alone, and nothing when
  * there are none.
  *
+ * With `needs`, every role also sees "<Role> needed" for each needed role that
+ * nobody fills (`openRoles`), and writers mark and unmark them in the role choice.
+ *
  * Taking off a former member or a blank name (by ×, Change or Reset) asks
  * first, the exception to "undone, not confirmed": the server only takes
  * current members and real names, so it couldn't be undone.
@@ -49,15 +54,18 @@ const STORED = () => Promise.resolve(true);
 export function EntryPeople({
   entry,
   ensureStored = STORED,
+  needs = false,
 }: {
   entry: EntryOfPeople;
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored?: () => Promise<boolean>;
+  /** Shows the roles it needs someone in (the page of an event still to come). */
+  needs?: boolean;
 }) {
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
   const words = useWords();
-  const { rows, roles, members, meId, nameOf, nameOfMember } = useEntryPeople(entry);
+  const { rows, roles, needed, open, members, meId, nameOf, nameOfMember } = useEntryPeople(entry, needs);
   const [adding, setAdding] = useState<Adding>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
@@ -78,7 +86,7 @@ export function EntryPeople({
   const fitting = rolesForEntry(entry);
   const addable = fitting.filter((role) => !isSole(role));
   const [first] = addable;
-  if (!fitting.length || (!canWrite && !roles.length)) return null;
+  if (!fitting.length || (!canWrite && !roles.length && !open.length)) return null;
 
   const report = (res: { ok: boolean; error?: string }) => setError(res.ok ? null : (res.error ?? null));
   const close = (focusAdd: boolean) => {
@@ -89,6 +97,10 @@ export function EntryPeople({
     if (!(await ensureStored())) return setError(t("add.notSaved"));
     const write = isSole(role) ? replaceMember : linkMember;
     report(await write(getSync(), entry.id, role, person));
+  };
+  const mark = async (role: EntryMemberRole, on: boolean) => {
+    if (!(await ensureStored())) return setError(t("need.notSaved"));
+    report(await (on ? addNeed : removeNeed)(getSync(), entry.id, role));
   };
   const namesOf = (people: readonly EntryPerson[]) => listWords(people.map(nameOf), words);
   const remove = async (people: readonly EntryPerson[], undoable: boolean) => {
@@ -159,6 +171,11 @@ export function EntryPeople({
           </div>
         ),
       )}
+      {open.map((role) => (
+        <div key={role} className="flex flex-wrap items-center gap-1.5" data-open-need={role}>
+          <Badge tone="info">{t("need.open", { role: t(`roles.${role}`) })}</Badge>
+        </div>
+      ))}
       {canWrite && first && !pickingRole && (
         <Button
           ref={addButton}
@@ -174,16 +191,13 @@ export function EntryPeople({
         />
       )}
       {canWrite && adding === "roles" && (
-        <div id={choiceId}>
-          <ChipGroup
-            label={t("add.roles")}
-            actions={addable.map((role) => ({
-              id: role,
-              label: t(`roles.${role}`),
-              onPress: () => setAdding(role),
-            }))}
-          />
-        </div>
+        <RoleChoice
+          id={choiceId}
+          roles={addable}
+          onPick={setAdding}
+          needed={needed}
+          onNeeded={needs ? (role, on) => void mark(role, on) : undefined}
+        />
       )}
       {canWrite && pickingRole && (
         <div className="w-80 max-w-full" data-person-picker={pickingRole}>

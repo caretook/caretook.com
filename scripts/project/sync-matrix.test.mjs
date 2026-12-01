@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONDITION_MANAGER_NAMESPACE,
   ENTRY_MEMBER_NAMESPACE,
+  ENTRY_NEED_NAMESPACE,
   ENTRY_PROVIDER_NAMESPACE,
   ENTRY_TODO_NAMESPACE,
   RECORD_TAG_NAMESPACE,
@@ -16,6 +17,7 @@ import {
   columnMismatches,
   conditionManagerId,
   entryMemberId,
+  entryNeedId,
   entryProviderId,
   entryTodoId,
   recordTagId,
@@ -113,6 +115,13 @@ describe("the sync matrix", () => {
     expect(ENTRY_MEMBER_NAMESPACE).toBe(data.ENTRY_MEMBER_NAMESPACE);
     const [entry, user] = ["0B6F3C1E-5D1A-4C2E-9A77-3F1D2B8C0003", "2f4e1d7a-0c3b-4a5e-9d8f-1a2b3c4d5e73"];
     expect(entryMemberId(entry, "with", user)).toBe(data.entryMemberId(entry, "with", user));
+  });
+
+  it("derives a need's id as packages/data does", async () => {
+    const data = await import("../../packages/data/src/db/schema/timeline/entryNeed.ts");
+    expect(ENTRY_NEED_NAMESPACE).toBe(data.ENTRY_NEED_NAMESPACE);
+    const entry = "0B6F3C1E-5D1A-4C2E-9A77-3F1D2B8C0003";
+    expect(entryNeedId(entry, "driver")).toBe(data.entryNeedId(entry, "driver"));
   });
 
   it("derives a medication's condition link id as packages/data does", async () => {

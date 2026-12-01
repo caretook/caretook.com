@@ -6,6 +6,7 @@ import {
   careGroupMemberService,
   conditionManagerId,
   entryMemberId,
+  entryNeedId,
   entryProviderId,
   entryTodoId,
   recordTagId,
@@ -44,6 +45,7 @@ type Ids = {
   entry: string;
   /** An entry with no document yet. */
   bareEntry: string;
+  event: string;
   provider: string;
   otherProvider: string;
   medication: string;
@@ -306,6 +308,15 @@ const UPLOAD_CASES: Record<string, (ids: Ids) => CrudOp[]> = {
     }),
     deleteOp("timeline_entry_member", entryMemberId(ids.entry, "with", ids.ownerId)),
   ],
+  // The roles an event needs someone in: marked and unmarked.
+  timeline_entry_need: (ids) => [
+    putOp("timeline_entry_need", entryNeedId(ids.event, "driver"), {
+      group_id: ids.groupId,
+      entry_id: ids.event,
+      role: "driver",
+    }),
+    deleteOp("timeline_entry_need", entryNeedId(ids.event, "going")),
+  ],
 };
 
 const BARE_GROUP = new Set(["care_recipient"]);
@@ -321,6 +332,7 @@ const groupWithRows = async ({ bare = false } = {}) => {
     recipientId: recipient.id,
     entry: randomUUID(),
     bareEntry: randomUUID(),
+    event: randomUUID(),
     provider: randomUUID(),
     otherProvider: randomUUID(),
     medication: randomUUID(),
@@ -391,6 +403,17 @@ const groupWithRows = async ({ bare = false } = {}) => {
       entry_id: ids.entry,
       role: "with",
       user_id: ids.ownerId,
+    }),
+    putOp("timeline_entry", ids.event, {
+      ...SOFT_DELETE.timeline_entry!.row(ids),
+      kind: "event",
+      title: "Clinic visit",
+      details: null,
+    }),
+    putOp("timeline_entry_need", entryNeedId(ids.event, "going"), {
+      group_id: ids.groupId,
+      entry_id: ids.event,
+      role: "going",
     }),
   ];
   const seeded = bare ? [] : await upload(owner, seed);
