@@ -7,11 +7,19 @@ import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
 import { formatAgo } from "~/lib/core/format";
+import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 import { memberName } from "../groupSettings";
 import { connectionScopeLabel } from "./assistants";
 
 /** Every member's connected assistants (owners and admins, online), each with Disconnect behind a confirm. */
-export function GroupConnections({ connections }: { connections: GroupConnection[] }) {
+export function GroupConnections({
+  userId,
+  connections,
+}: {
+  /** The user the page was loaded for, whom a change names. */
+  userId: string;
+  connections: GroupConnection[];
+}) {
   const fetcher = useFetcher<ActionResult>();
   const [pending, setPending] = useState<GroupConnection | null>(null);
   // What the last disconnect was, said once it has gone through.
@@ -22,7 +30,10 @@ export function GroupConnections({ connections }: { connections: GroupConnection
   const confirm = () => {
     if (!pending) return;
     setAsked(`Disconnected ${who(pending)}'s ${pending.clientName}.`);
-    void fetcher.submit({ intent: "disconnect", id: pending.id }, { method: "post" });
+    void fetcher.submit(
+      { intent: "disconnect", id: pending.id, [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
     setPending(null);
   };
 

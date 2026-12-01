@@ -9,6 +9,7 @@ import {
   clearUndo,
   doseUndoLabel,
   isOffered,
+  isStanding,
   offerUndo,
   removeOffered,
   subscribeUndo,
@@ -33,13 +34,11 @@ const UndoToastContext = createContext(false);
 export const UndoToastProvider = UndoToastContext.Provider;
 export const useUndoToast = () => useContext(UndoToastContext);
 
-/** The toast showing the last offer; the next offer replaces it. */
-let undoToastId: string | null = null;
-
 /**
  * Offer Undo for doses just logged, as a toast (the Schedule tab), or for a
- * line's entries (`entryIds`, the quick entry sheet). The toast goes when its
- * offer leaves the store (undone elsewhere, sign-out).
+ * line's entries (`entryIds`, the quick entry sheet). The toast goes when a
+ * newer offer is made, wherever that one shows, or when its own leaves the
+ * store (undone elsewhere, sign-out).
  */
 export function offerUndoToast(
   groupId: string,
@@ -48,7 +47,6 @@ export function offerUndoToast(
   entryIds: readonly string[] = [],
 ) {
   const offer = offerUndo({ groupId, label, doseIds, entryIds, place: UNDO_TOAST_PLACE });
-  if (undoToastId) dismissToast(undoToastId);
   let stop = () => {};
   const toastId = toast({
     message: label,
@@ -60,9 +58,8 @@ export function offerUndoToast(
       }),
     onClose: () => stop(),
   });
-  undoToastId = toastId;
   stop = subscribeUndo(() => {
-    if (isOffered(offer.key)) return;
+    if (isStanding(offer)) return;
     stop();
     // One already fading out (its Undo used) closes itself.
     if (exitingKey() !== toastId) dismissToast(toastId);

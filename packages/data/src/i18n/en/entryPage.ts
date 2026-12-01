@@ -7,4 +7,9 @@ export const entryPage = defineNamespace("entryPage", {
     text: "You can’t make events repeat any more, so this one won’t.",
     ok: "OK",
   },
+  // An event being added with providers, whose writer can't link them.
+  providersLost: {
+    text: "You can’t link providers to events, so this one won’t have any.",
+    ok: "OK",
+  },
 });
