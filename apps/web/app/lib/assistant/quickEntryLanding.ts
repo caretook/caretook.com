@@ -9,13 +9,21 @@ const LANDING_MS = 3000;
 
 let landing: { field: HTMLInputElement; taken: boolean; timer: ReturnType<typeof setTimeout> } | null = null;
 
-/** A text field nobody sees: on screen (iOS raises no keyboard for one that isn't), 16 px so iOS doesn't zoom. */
+/**
+ * A text field nobody sees: on screen (iOS raises no keyboard for one that isn't), 16 px so iOS doesn't zoom.
+ * It's outside the quick entry sheet, whose containment pulls focus back into
+ * the box and makes what's added to the page inert. React Aria's top-layer
+ * mark (its toasts') exempts it from both, so it can hold focus from the tap
+ * on, with the sheet open, closing or gone. A close then has no focus to send
+ * to the opener.
+ */
 const hiddenField = () => {
   const field = document.createElement("input");
   field.type = "text";
   field.tabIndex = -1;
   field.autocomplete = "off";
   field.dataset.landingField = "";
+  field.dataset.reactAriaTopLayer = "true";
   Object.assign(field.style, {
     position: "fixed",
     top: "0",
@@ -38,13 +46,15 @@ const hiddenField = () => {
  * only for a `focus()` inside that handler, so a hidden stand-in takes focus
  * until the page's field can. `openQuickEntry` chose against a stand-in
  * because its sheet mounts inside the tap; the entry page can't, as it opens
- * after the write, a navigation and its loader's reads.
+ * after the write, a navigation and its loader's reads. Focus goes back to
+ * `box` if no page takes the landing in time.
  */
-export const beginLanding = () => {
+export const beginLanding = (box?: HTMLElement | null) => {
   releaseLanding();
   const field = hiddenField();
+  const expire = () => releaseLanding(landing?.taken ? null : box);
   document.body.append(field);
-  landing = { field, taken: false, timer: setTimeout(releaseLanding, LANDING_MS) };
+  landing = { field, taken: false, timer: setTimeout(expire, LANDING_MS) };
   field.focus({ preventScroll: true });
 };
 
@@ -69,9 +79,14 @@ export const handOver = (el: HTMLElement) => {
   if (document.activeElement === el) releaseLanding();
 };
 
-/** Drop the landing and its hidden field (nothing opens, or nothing there to write in). */
-export const releaseLanding = () => {
+/**
+ * Drop the landing and its hidden field (nothing opens, or nothing there to
+ * write in). Its focus goes to `box` first, when there's one; focus that has
+ * since gone elsewhere stays there.
+ */
+export const releaseLanding = (box?: HTMLElement | null) => {
   if (!landing) return;
+  if (box && document.activeElement === landing.field) box.focus();
   const { field, timer } = landing;
   landing = null;
   clearTimeout(timer);

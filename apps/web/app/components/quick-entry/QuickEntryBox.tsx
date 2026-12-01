@@ -78,10 +78,10 @@ function QuickEntryForm({
   onSaved,
   reads,
 }: QuickEntryBoxProps & { reads: QuickEntryReads }) {
-  const q = useQuickEntry({ groupId, units, reads, onSaved });
-  const count = q.cards.length;
   const ownField = useRef<HTMLTextAreaElement>(null);
   const field = fieldRef ?? ownField;
+  const q = useQuickEntry({ groupId, units, reads, field, onSaved });
+  const count = q.cards.length;
   const rulesId = useId();
   const { usual, recent, completions } = useQuickEntrySuggestions({ groupId, text: q.text, reads });
   const names = useCompletionsOverlay(q.text, field);
