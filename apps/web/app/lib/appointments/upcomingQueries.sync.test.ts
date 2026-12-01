@@ -31,6 +31,10 @@ describe("upcomingQueries", () => {
     expect(queries.entries).toEqual({ sql: `SELECT * ${window.sql}`, params: window.params });
     expect(queries.contacts.sql).toContain(`IN (SELECT id ${window.sql})`);
     expect(queries.contacts.params).toEqual(window.params);
+    for (const { sql, params } of [queries.people, queries.needs]) {
+      expect(sql).toContain(`IN (SELECT id ${window.sql})`);
+      expect(params).toEqual(window.params);
+    }
   });
 
   it("stays the same query as the clock ticks, so a tick reruns nothing (B-910)", () => {

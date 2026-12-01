@@ -2,6 +2,8 @@ import type { EntryCondition, EntryFilters, LocalQuery } from "../timeline/timel
 import type { DeviceRow, providers, timelineEntries, timelineEntryProviders } from "../sync/schema";
 
 import { matchesText, textTokens } from "../core/textFilter";
+import { windowMembersQuery } from "../timeline/entryMembers.sync";
+import { windowNeedsQuery } from "../timeline/entryNeeds.sync";
 import { windowDocumentsQuery } from "../live-notes/notes.sync";
 import {
   pastEventsFrom,
@@ -45,17 +47,22 @@ export const contactsQuery = (window: LocalQuery): LocalQuery => ({
   params: window.params,
 });
 
-/** The Planner tab's entries, their linked providers and their documents (the previews), for one window. */
+/**
+ * The Planner tab's entries, their linked providers, their documents (the
+ * previews), the people on them and the roles they need, for one window.
+ */
 export const upcomingQueries = (
   groupId: string,
   filters: EntryFilters,
   now: Date | number,
-): { entries: LocalQuery; contacts: LocalQuery; documents: LocalQuery } => {
+): Record<"entries" | "contacts" | "documents" | "people" | "needs", LocalQuery> => {
   const window = upcomingWindow(groupId, filters, windowStart(now), UPCOMING_HORIZON_DAYS + 1);
   return {
     entries: { sql: `SELECT * ${window.sql}`, params: window.params },
     contacts: contactsQuery(window),
     documents: windowDocumentsQuery(groupId, window),
+    people: windowMembersQuery(window),
+    needs: windowNeedsQuery(window),
   };
 };
 
