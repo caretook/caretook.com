@@ -1,5 +1,5 @@
 import type { TodoCreateInput, Tx } from "../db";
-import type { World, WorldUser } from "../../test/fixtures";
+import type { WorldUser } from "../../test/fixtures";
 
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
@@ -36,7 +36,7 @@ const run = (tx: Tx, who: WorldUser) => recordsDeletionService.deleteRecordsOf(t
 const deleteRecordsOf = async (who: WorldUser) => ok(await withTransaction((tx) => run(tx, who)));
 
 const add = async (who: WorldUser, groupId: string, input: Partial<TodoCreateInput> = {}) =>
-  ok(await todoService.create(who.ctx, { groupId, title: "Water the ferns", ...input } as TodoCreateInput))!;
+  ok(await todoService.create(who.ctx, { groupId, title: "Water the ferns", ...input }))!;
 
 const rowOf = async (id: string) =>
   (await getDb().select().from(todoSchema).where(eq(todoSchema.id, id)))[0]!;
@@ -56,7 +56,7 @@ const tick = async (who: WorldUser, id: string) => {
 };
 
 /** Skip a todo as a device does: its delete, then the upload of the next it made. */
-const skipUpload = async (who: WorldUser, w: World, id: string) => {
+const skipUpload = async (who: WorldUser, id: string) => {
   const row = await rowOf(id);
   ok(await todoService.remove(who.ctx, id));
   const dueOn = "2026-11-23";
@@ -65,7 +65,7 @@ const skipUpload = async (who: WorldUser, w: World, id: string) => {
     await todoService.upsertOccurrence(who.ctx, {
       id: nextId,
       groupId: row.groupId,
-      recipientId: w.recipientId,
+      recipientId: row.recipientId,
       title: row.title,
       dueOn,
       repeatRule: row.repeatRule!,
@@ -108,7 +108,7 @@ const connectCalendar = (who: WorldUser, groupId: string) =>
 
 const setup = async () => {
   const w = await createWorld({ members: ["caretaker"] });
-  return { w, g: w.groupId, me: w.u.caretaker, other: w.u.owner };
+  return { g: w.groupId, me: w.u.caretaker, other: w.u.owner };
 };
 
 const EMPTIED = {
@@ -144,15 +144,15 @@ describe("deleteRecordsOf: todos", () => {
   });
 
   it("deletes the first of a repeating todo, and leaves every later occurrence and others' chains", async () => {
-    const { w, g, me, other } = await setup();
+    const { g, me, other } = await setup();
     const mine = await add(me, g, REPEATING);
     const second = await tick(me, mine.id);
     const third = await tick(other, second.id);
     const skipped = await add(me, g, REPEATING);
-    const afterSkip = await skipUpload(me, w, skipped.id);
+    const afterSkip = await skipUpload(me, skipped.id);
     const theirs = await add(other, g, REPEATING);
     const theirNext = await tick(me, theirs.id);
-    const theirSkip = await skipUpload(me, w, (await add(other, g, REPEATING)).id);
+    const theirSkip = await skipUpload(me, (await add(other, g, REPEATING)).id);
     expect((await rowOf(afterSkip)).createdBy).toBe(me.user.id);
     expect((await rowOf(theirSkip)).createdBy).toBe(me.user.id);
     const before = await rowsIn(g);
@@ -184,10 +184,10 @@ describe("deleteRecordsOf: todos", () => {
   });
 
   it("leaves their skip's occurrence with its rule cleared or a new one; their own first one goes", async () => {
-    const { w, g, me } = await setup();
-    const cleared = await skipUpload(me, w, (await add(me, g, REPEATING)).id);
+    const { g, me } = await setup();
+    const cleared = await skipUpload(me, (await add(me, g, REPEATING)).id);
     ok(await todoService.update(me.ctx, cleared, { repeatRule: null }));
-    const renewed = await skipUpload(me, w, (await add(me, g, REPEATING)).id);
+    const renewed = await skipUpload(me, (await add(me, g, REPEATING)).id);
     ok(await todoService.update(me.ctx, renewed, { repeatRule: null }));
     ok(await todoService.update(me.ctx, renewed, { repeatRule: "FREQ=DAILY;INTERVAL=1" }));
     const own = await add(me, g, REPEATING);
@@ -203,9 +203,9 @@ describe("deleteRecordsOf: todos", () => {
   });
 
   it("empties a todo with an occurrence under it that left its chain", async () => {
-    const { w, g, me } = await setup();
+    const { g, me } = await setup();
     const parent = await add(me, g);
-    const occurrence = await skipUpload(me, w, (await add(me, g, REPEATING)).id);
+    const occurrence = await skipUpload(me, (await add(me, g, REPEATING)).id);
     ok(await todoService.update(me.ctx, occurrence, { repeatRule: null }));
     // The app gives an occurrence no parent.
     await getDb().execute(sql`UPDATE todo SET parent_id = ${parent.id} WHERE id = ${occurrence}`);
