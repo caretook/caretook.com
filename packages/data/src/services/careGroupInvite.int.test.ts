@@ -6,10 +6,12 @@ import { describe, expect, it } from "vitest";
 import { createUser, createWorld, ok, system } from "../../test/fixtures";
 import { getDb } from "../db";
 import {
+  adminAuditLogSchema,
   appSettingSchema,
   careGroupInviteSchema,
   careGroupJoinRequestSchema,
   careGroupMemberSchema,
+  careGroupSchema,
   CONSENT_VERSION,
   legalAcceptanceSchema,
   userSchema,
@@ -708,5 +710,234 @@ describe("when the inviter's role ends", () => {
     const { res, joiner } = await acceptAs(sent[0]?.token ?? "", email);
     expect(ok(res)).toMatchObject({ status: "joined", groupId: made.groupId, role: "owner" });
     expect(await roleOf(made.groupId, joiner.user.id)).toBe("owner");
+  });
+});
+
+// Staff never see care data, so a staff owner invite is never a staff account's: refused when it's sent, and again
+// when it's accepted, for someone made staff (or whose account was made) since.
+describe("a staff owner invite and staff accounts", () => {
+  const STAFF_OWNER = "careGroupInviteService:staffOwner";
+
+  const ownerless = async () => {
+    const s = await setup();
+    ok(
+      await careGroupMemberModel.remove({
+        ...system,
+        filter: { groupId: { type: "eq", value: s.groupId }, userId: { type: "eq", value: s.owner.user.id } },
+      }),
+    );
+    return s;
+  };
+
+  const invitesOf = (groupId: string) =>
+    getDb().select().from(careGroupInviteSchema).where(eq(careGroupInviteSchema.groupId, groupId));
+
+  const auditOf = (groupId: string) =>
+    getDb().select().from(adminAuditLogSchema).where(eq(adminAuditLogSchema.targetGroupId, groupId));
+
+  const makeStaff = (userId: string, role: "admin" | "support") =>
+    getDb().update(userSchema).set({ role }).where(eq(userSchema.id, userId));
+
+  const inviteOwnerOf = async (groupId: string, email: string) => {
+    const admin = await createUser("so-admin", "admin");
+    const { sent, mail } = recordingMailer();
+    const res = await groupAdminService.inviteOwner(
+      admin.ctx,
+      { groupId, email, reason: "Owner left" },
+      { mail },
+    );
+    return { res, sent, token: sent[0]?.token ?? "" };
+  };
+
+  const accept = (ctx: Parameters<typeof careGroupInviteService.accept>[0], token: string) =>
+    careGroupInviteService.accept(ctx, { token, consent: true, legal: true });
+
+  /** A staff owner invite to a member account, in an ownerless group. */
+  const invitedMember = async () => {
+    const s = await ownerless();
+    const invitee = await createUser("so-invitee");
+    const { res, token } = await inviteOwnerOf(s.groupId, invitee.user.email);
+    return { ...s, invitee, token, inviteId: ok(res).inviteId };
+  };
+
+  it.each(["admin", "support"] as const)(
+    "never makes an owner of the acting admin, nor of another %s account",
+    async (role) => {
+      const s = await ownerless();
+      const admin = await createUser("so-acting", "admin");
+      const other = await createUser("so-other", role);
+      for (const who of [admin, other]) {
+        const { sent, mail } = recordingMailer();
+        const res = await groupAdminService.inviteOwner(
+          admin.ctx,
+          { groupId: s.groupId, email: who.user.email, reason: "Owner left" },
+          { mail },
+        );
+        if (sent[0]) await accept(who.ctx, sent[0].token);
+        expect(await roleOf(s.groupId, who.user.id)).toBeNull();
+        expect(res).toMatchObject({
+          code: STAFF_OWNER,
+          meta: { issues: [{ path: "email", message: "Staff accounts can't be invited as owners" }] },
+        });
+        expect(sent).toEqual([]);
+      }
+      expect(await invitesOf(s.groupId)).toEqual([]);
+      expect(await auditOf(s.groupId)).toEqual([]);
+    },
+  );
+
+  it("refuses a disabled staff account, and an address typed another way for the same inbox", async () => {
+    const s = await ownerless();
+    const disabled = await createUser("so-disabled", "support");
+    await getDb()
+      .update(userSchema)
+      .set({ disabledAt: new Date().toISOString() })
+      .where(eq(userSchema.id, disabled.user.id));
+    const { email } = disabled.user;
+    for (const typed of [email, `  ${email.toUpperCase()} `, email.replace("@", "+family@")]) {
+      const { res, sent } = await inviteOwnerOf(s.groupId, typed);
+      expect(codeOf(res)).toBe(STAFF_OWNER);
+      expect(sent).toEqual([]);
+    }
+    expect(await invitesOf(s.groupId)).toEqual([]);
+  });
+
+  it("leaves an expired invite to the address as it was when a new one is refused", async () => {
+    const s = await invitedMember();
+    const expiresAt = new Date(Date.now() - 60_000).toISOString();
+    await getDb()
+      .update(careGroupInviteSchema)
+      .set({ expiresAt })
+      .where(eq(careGroupInviteSchema.id, s.inviteId));
+    await makeStaff(s.invitee.user.id, "support");
+    const before = await invitesOf(s.groupId);
+    expect(codeOf((await inviteOwnerOf(s.groupId, s.invitee.user.email)).res)).toBe(STAFF_OWNER);
+    expect(await invitesOf(s.groupId)).toEqual(before);
+  });
+
+  it("refuses a staff-made group whose owner would be a staff account, making no group", async () => {
+    const support = await createUser("so-support", "support");
+    const admin = await createUser("so-admin", "admin");
+    for (const who of [support, admin]) {
+      const { sent, mail } = recordingMailer();
+      const res = await staffGroupService.createWithOwnerInvite(
+        support.ctx,
+        { groupName: "Own group", recipientName: "Lou Example", ownerEmail: who.user.email, attested: true },
+        { mail },
+      );
+      expect(codeOf(res)).toBe(STAFF_OWNER);
+      expect(sent).toEqual([]);
+    }
+    const groups = await getDb()
+      .select()
+      .from(careGroupSchema)
+      .where(eq(careGroupSchema.createdBy, support.user.id));
+    expect(groups).toEqual([]);
+    const recorded = await getDb()
+      .select()
+      .from(adminAuditLogSchema)
+      .where(eq(adminAuditLogSchema.actorId, support.user.id));
+    expect(recorded).toEqual([]);
+  });
+
+  it("still invites an ordinary account, which joins as the owner", async () => {
+    const s = await invitedMember();
+    expect(await accept(s.invitee.ctx, s.token)).toMatchObject({ status: "joined", role: "owner" });
+    expect(await roleOf(s.groupId, s.invitee.user.id)).toBe("owner");
+  });
+
+  it.each(["admin", "support"] as const)(
+    "refuses someone made %s since it was sent, leaving the invite as it was",
+    async (role) => {
+      const s = await invitedMember();
+      await makeStaff(s.invitee.user.id, role);
+      const before = await invitesOf(s.groupId);
+      // The session may still say member: the account's row decides.
+      expect(codeOf(await accept(s.invitee.ctx, s.token))).toBe(STAFF_OWNER);
+      expect(await roleOf(s.groupId, s.invitee.user.id)).toBeNull();
+      expect(await invitesOf(s.groupId)).toEqual(before);
+      const agreed = await getDb()
+        .select()
+        .from(legalAcceptanceSchema)
+        .where(eq(legalAcceptanceSchema.userId, s.invitee.user.id));
+      expect(agreed).toEqual([]);
+
+      // Their staff role taken away, it works again.
+      await getDb().update(userSchema).set({ role: "member" }).where(eq(userSchema.id, s.invitee.user.id));
+      expect(await accept(s.invitee.ctx, s.token)).toMatchObject({ status: "joined", role: "owner" });
+    },
+  );
+
+  it("refuses the owner invite of a staff-made group to someone made staff since", async () => {
+    const support = await createUser("so-support", "support");
+    const invitee = await createUser("so-new-owner");
+    const { sent, mail } = recordingMailer();
+    const made = ok(
+      await staffGroupService.createWithOwnerInvite(
+        support.ctx,
+        {
+          groupName: "Staff-made group",
+          recipientName: "Lou Example",
+          ownerEmail: invitee.user.email,
+          attested: true,
+        },
+        { mail },
+      ),
+    );
+    await makeStaff(invitee.user.id, "support");
+    expect(codeOf(await accept(invitee.ctx, sent[0]?.token ?? ""))).toBe(STAFF_OWNER);
+    expect(await roleOf(made.groupId, invitee.user.id)).toBeNull();
+  });
+
+  it("refuses an account made from its ticket and made staff before it accepted", async () => {
+    const s = await ownerless();
+    const email = newAddress("so-ticket");
+    const { token } = await inviteOwnerOf(s.groupId, email);
+    expect(codeOf(await careGroupInviteService.ticketFor(token))).toBe("ok");
+    const { user, ctx } = await userWith(email);
+    await makeStaff(user.id, "support");
+    expect(codeOf(await accept(ctx, token))).toBe(STAFF_OWNER);
+    expect(await roleOf(s.groupId, user.id)).toBeNull();
+  });
+
+  it("refuses it sent again by the group's next owner too", async () => {
+    const s = await invitedMember();
+    ok(
+      await careGroupMemberService.updateRole(system, {
+        id: await membershipId(s, s.admin),
+        role: "owner",
+      }),
+    );
+    await makeStaff(s.invitee.user.id, "support");
+    const again = ok(await careGroupInviteService.resend(s.admin.ctx, s.inviteId));
+    expect(codeOf(await accept(s.invitee.ctx, again.token))).toBe(STAFF_OWNER);
+    expect(await roleOf(s.groupId, s.invitee.user.id)).toBeNull();
+  });
+
+  it("answers someone already in the group as before, though they're staff now", async () => {
+    const accepted = await invitedMember();
+    const first = ok(await accept(accepted.invitee.ctx, accepted.token));
+    await makeStaff(accepted.invitee.user.id, "support");
+    expect(await accept(accepted.invitee.ctx, accepted.token)).toEqual(first);
+
+    // Joined as a viewer some other way: accepting gives no new role.
+    const s = await invitedMember();
+    ok(
+      await careGroupMemberService.create(system, {
+        groupId: s.groupId,
+        userId: s.invitee.user.id,
+        role: "viewer",
+      }),
+    );
+    await makeStaff(s.invitee.user.id, "support");
+    expect(await accept(s.invitee.ctx, s.token)).toMatchObject({ status: "joined", role: "viewer" });
+    expect(await roleOf(s.groupId, s.invitee.user.id)).toBe("viewer");
+  });
+
+  it("leaves a member's own owner invite to a staff account alone", async () => {
+    const s = await setup();
+    const friend = await createUser("so-friend", "support");
+    const made = await invite(s.owner, s.groupId, friend.user.email, "owner");
+    expect(await accept(friend.ctx, made.token)).toMatchObject({ status: "joined", role: "owner" });
   });
 });

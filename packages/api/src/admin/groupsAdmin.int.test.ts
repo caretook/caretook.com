@@ -24,7 +24,7 @@ import { getSupportEmail, setBackgroundRunner } from "@caretook/notifications";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser, ok } from "../../../data/test/fixtures";
-import { clientFor, codesOf } from "../testing";
+import { clientFor, codesOf, rejection } from "../testing";
 
 // Care groups in /admin: admin.groups.* for admin, support
 // and members. Reads carry no care data; every admin write records one audit
@@ -376,6 +376,25 @@ describe("admin.groups writes", () => {
       where: (t, { and, eq, like }) => and(eq(t.name, "staffGroupChange"), like(t.html, `%${group.id}%`)),
     });
     expect(told).toEqual([]);
+  });
+
+  it("refuses an owner invite to a staff account, the admin's own too, naming the email field and queuing nothing", async () => {
+    const { api, user } = await staff("admin");
+    const support = await staff("support");
+    const { group } = await ownerless(tagOf());
+    for (const { email } of [user, support.user]) {
+      expect(
+        await rejection(api.admin.groups.inviteOwner({ groupId: group.id, email, reason: "Asked by phone" })),
+      ).toMatchObject({
+        code: "CONFLICT",
+        data: {
+          code: "careGroupInviteService:staffOwner",
+          issues: [{ path: "email", message: "Staff accounts can't be invited as owners" }],
+        },
+      });
+      expect(await outboxTo("ownerInvite", [email])).toEqual([]);
+    }
+    expect(await allAuditFor(group.id)).toEqual([]);
   });
 
   it("refuses an owner invite into a group with an owner, writing no invite, email or audit row", async () => {

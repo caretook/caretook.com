@@ -75,6 +75,7 @@ export const errors = defineNamespace("errors", {
       notAttested: "Confirm the care recipient agreed to share with this person first",
       alreadyMember: "That person is already in this care group",
       alreadyInvited: "That address already has an invitation waiting. Send it again instead.",
+      staffOwner: "Staff accounts can't be invited as owners",
       unusable: "This invitation can't be used any more",
       wrongEmail: "This invitation is for a different email address",
       noConsent: "Agree to what the care group shares before joining",
