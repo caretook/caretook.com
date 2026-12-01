@@ -1,17 +1,28 @@
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { userSchema } from "../auth/user";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
 // Google Calendar: a member's connection for one
 // care group, the events Caretook keeps in its own "Caretook: <recipient>"
-// calendar there, the push jobs, and the short-lived OAuth state. Server
+// calendar there, the push jobs, the short-lived OAuth state, and what is
+// still to end at Google once a connection has ended. Server
 // only and system only (see PERMISSIONS): written by googleConnectionService
 // and calendarSyncService, never through a model, and nothing here syncs.
-// The refresh token is sealed (AES-256-GCM, GOOGLE_TOKEN_KEY, the connection
+// A refresh token is sealed (AES-256-GCM, GOOGLE_TOKEN_KEY, its own row's
 // id as associated data) and never logged or returned.
 
 const timestampColumn = (name: string) =>
@@ -138,10 +149,38 @@ export const googleOauthStateSchema = pgTable(
     stateHash: text("state_hash").notNull().unique(),
     codeVerifierSealed: text("code_verifier_sealed").notNull(),
     expiresAt: timestampColumn("expires_at").notNull(),
+    // Set when the member comes back from Google: a connect is in progress.
+    takenAt: timestampColumn("taken_at"),
     ...timestamps,
     ...audits,
   },
   (t) => [index("google_oauth_state_expires_idx").on(t.expiresAt)],
+);
+
+/**
+ * What an ended connection still has at Google: a calendar to delete and a
+ * token to revoke. No foreign keys: the row outlives the member's account and
+ * the group it came from, until the work is done or `expiresAt` passes.
+ */
+export const googleEndedAccessSchema = pgTable(
+  "google_ended_access",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull(),
+    // base64url(iv | tag | ciphertext), sealed with this row's id.
+    refreshTokenSealed: text("refresh_token_sealed").notNull(),
+    // The calendar to delete there; null: nothing to delete.
+    calendarId: text("calendar_id"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestampColumn("next_attempt_at").notNull().defaultNow(),
+    claimedAt: timestampColumn("claimed_at"),
+    // Whether the last try revokes even when a live connection may share the token's grant.
+    revokeInDoubt: boolean("revoke_in_doubt").notNull(),
+    expiresAt: timestampColumn("expires_at").notNull(),
+    ...timestamps,
+    ...audits,
+  },
+  (t) => [index("google_ended_access_due_idx").on(t.nextAttemptAt)],
 );
 
 export type GoogleCalendarConnection = InferSelectModel<typeof googleCalendarConnectionSchema>;
@@ -149,6 +188,7 @@ export type GoogleCalendarConnectionInsert = InferInsertModel<typeof googleCalen
 export type GoogleEventLink = InferSelectModel<typeof googleEventLinkSchema>;
 export type CalendarSyncJob = InferSelectModel<typeof calendarSyncJobSchema>;
 export type GoogleOauthState = InferSelectModel<typeof googleOauthStateSchema>;
+export type GoogleEndedAccess = InferSelectModel<typeof googleEndedAccessSchema>;
 
 /** What the Google card shows of a member's connection (never a token). Client-safe. */
 export type GoogleCalendarStatus =

@@ -152,6 +152,7 @@ export const EXPORT_SPEC = {
     assistantRequestSchema: "bookkeeping for a request email",
     googleCalendarConnectionSchema: "sealed Google tokens",
     googleOauthStateSchema: "sealed sign-in secrets",
+    googleEndedAccessSchema: "sealed Google tokens",
     calendarSyncJobSchema: "a job queue",
   },
 } as const satisfies {
