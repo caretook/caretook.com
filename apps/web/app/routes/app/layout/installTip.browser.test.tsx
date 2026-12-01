@@ -243,10 +243,10 @@ describe("its buttons", () => {
 
   test("the x holds on this page when storage refuses it", async () => {
     device(IPHONE);
-    const set = Storage.prototype.setItem;
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    const set = localStorage.setItem.bind(localStorage);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation((key, value) => {
       if (key === DISMISSED) throw new DOMException("full", "QuotaExceededError");
-      set.call(this, key, value);
+      set(key, value);
     });
     const first = await open();
     await pressX();
