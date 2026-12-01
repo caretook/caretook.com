@@ -3,14 +3,17 @@ import type { GoogleCalendarConnection } from "../db/schema";
 import type { AppError } from "../errors";
 import type { FakeGoogleCalendar, GoogleCalendarClient } from "../google";
 
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createUser, createWorld, ok, system } from "../../test/fixtures";
+import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
+import { withRerunPlan } from "../../test/rerunPlan";
 import { getDb, withTransaction } from "../db";
 import {
   calendarSyncJobSchema,
   DETAILS_CONSENT_VERSION,
   googleCalendarConnectionSchema,
+  googleEndedAccessSchema,
   googleEventLinkSchema,
   googleOauthStateSchema,
   memberCalendarSettingSchema,
@@ -30,6 +33,7 @@ import * as calendarSettingService from "./calendarSettingService";
 import * as calendarSyncService from "./calendarSyncService";
 import * as careGroupMemberService from "./careGroupMemberService";
 import * as entryProviderService from "./entryProviderService";
+import * as googleCleanupService from "./googleCleanupService";
 import * as googleConnectionService from "./googleConnectionService";
 import * as providerService from "./providerService";
 import * as todoService from "./todoService";
@@ -506,6 +510,43 @@ describe("pushing", () => {
     google.failCalls(false);
   });
 
+  it("claims no more jobs than its limit, the first due first, whatever the plan", async () => {
+    const groupIds: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      groupIds.push((await createGroup(await createUser(`claim-owner-${i}`))).group.id);
+    }
+    const jobIds = groupIds.map(() => randomUUID()).sort();
+    // Due before any other test's job, by id the second first and the first last.
+    await getDb()
+      .insert(calendarSyncJobSchema)
+      .values(
+        groupIds.map((groupId, i) => ({
+          id: jobIds[i],
+          groupId,
+          reason: "daily" as const,
+          nextAttemptAt: new Date((i || groupIds.length) * 1_000).toISOString(),
+          createdBy: system.authUser.id,
+          updatedBy: system.authUser.id,
+        })),
+      );
+
+    const summary = ok(
+      await withRerunPlan(calendarSyncJobSchema, () => calendarSyncService.runDue({ limit: 2 })),
+    );
+    const mine = inArray(calendarSyncJobSchema.groupId, groupIds);
+    const left = await getDb()
+      .select()
+      .from(calendarSyncJobSchema)
+      .where(mine)
+      .orderBy(asc(calendarSyncJobSchema.nextAttemptAt));
+    await getDb().delete(calendarSyncJobSchema).where(mine);
+    expect(summary.claimed).toBe(2);
+    expect(left.map((j) => [j.groupId, j.attempts, j.claimedAt])).toEqual([
+      [groupIds[3], 0, null],
+      [groupIds[0], 0, null],
+    ]);
+  });
+
   it("queues nothing for a group without a connection", async () => {
     const { owner, group, appointment } = await setup();
     ok(await timelineEntryService.update(owner.ctx, appointment.id, { title: "Dialysis, chair 2" }));
@@ -552,7 +593,13 @@ describe("disconnecting", () => {
       .select()
       .from(googleCalendarConnectionSchema)
       .where(eq(googleCalendarConnectionSchema.id, conn.id));
-    expect(row).toMatchObject({ refreshTokenSealed: null, syncToken: null });
+    expect(row).toMatchObject({
+      refreshTokenSealed: null,
+      syncToken: null,
+      calendarId: "",
+      calendarName: "",
+    });
+    expect(await queuedOf(owner)).toEqual([]);
     expect(row!.disconnectedAt).not.toBeNull();
     expect(ok(await googleConnectionService.status(owner.ctx, group.id))).toEqual({
       connected: false,
@@ -597,6 +644,141 @@ describe("disconnecting", () => {
     expect(google.revoked()).toEqual([]);
     expect(ok(await googleConnectionService.status(owner.ctx, group.id))).toMatchObject({ connected: true });
   });
+
+  /** What the sweep does a day from now, when every row is due. */
+  const sweepLater = async () =>
+    ok(await googleCleanupService.sweep({ client: google, now: new Date(Date.now() + DAY) }));
+  const membershipOf = async (who: { user: { id: string } }, groupId: string) =>
+    ok(
+      await careGroupMemberService.list(system, {
+        filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: who.user.id } },
+      }),
+    ).data[0]!.id;
+
+  it("queues the cleanup when Google is down, keeping no name, id or token, and the sweep revokes", async () => {
+    const { owner, group } = await setup();
+    const token = "1//fake-refresh-down";
+    const conn = await connect(owner, group.id, token);
+    google.failCalls(true);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      ok(await googleConnectionService.disconnect(owner.ctx, group.id));
+      const lines = JSON.stringify(logged.mock.calls);
+      expect(lines).toContain("Google cleanup failed");
+      for (const secret of ["fake-refresh", conn.calendarId, conn.calendarName])
+        expect(lines).not.toContain(secret);
+    } finally {
+      logged.mockRestore();
+    }
+    const row = await connectionRow(conn.id);
+    expect(row).toMatchObject({
+      refreshTokenSealed: null,
+      syncToken: null,
+      calendarId: "",
+      calendarName: "",
+    });
+    expect(row.disconnectedAt).not.toBeNull();
+    expect(google.revoked()).toEqual([]);
+    const [queued, ...more] = await queuedOf(owner);
+    expect(more).toEqual([]);
+    expect(queued).toMatchObject({ calendarId: null, attempts: 1, claimedAt: null });
+    expect(openGoogleToken(queued!.refreshTokenSealed, queued!.id)).toBe(token);
+
+    google.failCalls(false);
+    await sweepLater();
+    expect(google.revoked()).toEqual([token]);
+    expect(await queuedOf(owner)).toEqual([]);
+    expect(google.calendars().map(({ id }) => id)).toContain(conn.calendarId);
+  });
+
+  it.each(["leaves", "is removed"] as const)(
+    "queues the cleanup in the removal's transaction when its member %s; a rollback leaves nothing",
+    async (how) => {
+      const { owner, caretaker, group } = await setup();
+      const token = "1//fake-refresh-removal";
+      const conn = await connect(caretaker, group.id, token);
+      const membershipId = await membershipOf(caretaker, group.id);
+      const end = (tx: Tx): Promise<unknown> =>
+        how === "leaves"
+          ? careGroupMemberService.leave({ ...caretaker.ctx, tx }, group.id)
+          : careGroupMemberService.remove({ ...owner.ctx, tx }, membershipId);
+      const before = { ...google.calls };
+
+      const undone = await withTransaction(async (tx) => {
+        ok(await end(tx));
+        expect(await queuedOf(caretaker, tx)).toHaveLength(1);
+        return newError({ code: "googleCalendar:failed" });
+      });
+      expect(isError(undone) && undone.code).toBe("googleCalendar:failed");
+      await settled();
+      expect(await queuedOf(caretaker)).toEqual([]);
+      expect(await connectionRow(conn.id)).toEqual(conn);
+      expect(google.calls).toEqual(before);
+      expect(google.revoked()).toEqual([]);
+
+      const ended = await withTransaction(async (tx) => {
+        ok(await end(tx));
+        const queued = await queuedOf(caretaker, tx);
+        expect(queued).toEqual([expect.objectContaining({ calendarId: null, revokeInDoubt: true })]);
+        expect(pending).toEqual([]);
+        return true;
+      });
+      expect(ended).toBe(true);
+      await settled();
+      expect(google.revoked()).toEqual([token]);
+      expect(await queuedOf(caretaker)).toEqual([]);
+      expect(await connectionRow(conn.id)).toMatchObject({ calendarId: "", calendarName: "" });
+      expect(google.calendars().map(({ id }) => id)).toContain(conn.calendarId);
+    },
+  );
+
+  it.each([true, false, undefined])(
+    "with removeCalendar %s, deletes the calendar only if true",
+    async (on) => {
+      const { caretaker, owner, group } = await setup();
+      const token = "1//fake-refresh-calendar";
+      const conn = await connect(caretaker, group.id, token);
+      const other = await connect(owner, group.id);
+      google.failCalls(true);
+      const ended = await withTransaction(async (tx) => {
+        const done = await googleConnectionService.disconnectForMember(
+          tx,
+          group.id,
+          caretaker.user.id,
+          on === undefined ? {} : { removeCalendar: on },
+        );
+        return done ?? true;
+      });
+      expect(ended).toBe(true);
+      await settled();
+      const calendarId = on ? conn.calendarId : null;
+      expect(await queuedOf(caretaker)).toEqual([expect.objectContaining({ calendarId })]);
+      google.failCalls(false);
+      await sweepLater();
+      expect(await queuedOf(caretaker)).toEqual([]);
+      expect(google.revoked()).toEqual([token]);
+      const left = google.calendars().map(({ id }) => id);
+      expect(left).toContain(other.calendarId);
+      expect(left.includes(conn.calendarId)).toBe(!on);
+    },
+  );
+
+  it.each(["disconnect", "removal"] as const)(
+    "with no client configured, a %s queues nothing and still disconnects",
+    async (how) => {
+      const { caretaker, group } = await setup();
+      const conn = await connect(caretaker, group.id, "1//fake-refresh-unconfigured");
+      setGoogleCalendarClient(null);
+      if (how === "disconnect") ok(await googleConnectionService.disconnect(caretaker.ctx, group.id));
+      else ok(await careGroupMemberService.leave(caretaker.ctx, group.id));
+      await settled();
+      expect(await queuedOf(caretaker)).toEqual([]);
+      const row = await connectionRow(conn.id);
+      expect(row).toMatchObject({ refreshTokenSealed: null, calendarId: "", calendarName: "" });
+      expect(row.disconnectedAt).not.toBeNull();
+      expect(google.revoked()).toEqual([]);
+    },
+  );
 
   it("leaves a disabled member's connection out of the daily push, so it can't starve the others", async () => {
     const { owner, caretaker, group } = await setup();
@@ -680,6 +862,12 @@ const linksOf = (conn: GoogleCalendarConnection) =>
   getDb().select().from(googleEventLinkSchema).where(eq(googleEventLinkSchema.connectionId, conn.id));
 const jobsOf = (conn: GoogleCalendarConnection) =>
   getDb().select().from(calendarSyncJobSchema).where(eq(calendarSyncJobSchema.connectionId, conn.id));
+/** What is queued to end at Google for `who`. */
+const queuedOf = (who: { user: { id: string } }, tx?: Tx) =>
+  (tx ?? getDb())
+    .select()
+    .from(googleEndedAccessSchema)
+    .where(eq(googleEndedAccessSchema.userId, who.user.id));
 const setDisabled = (userId: string, disabledAt: string | null) =>
   getDb().update(userSchema).set({ disabledAt }).where(eq(userSchema.id, userId));
 const connectionRow = async (id: string) => {
@@ -1348,13 +1536,6 @@ describe("ending one of a member's connections", () => {
         refresh: () => Promise.resolve(newError({ code: "googleCalendar:failed" })),
       }),
     ],
-    [
-      "the token is refused",
-      (client) => ({
-        ...client,
-        refresh: () => Promise.resolve(newError({ code: "googleCalendar:revoked" })),
-      }),
-    ],
     ["the check throws", (client) => ({ ...client, refresh: () => Promise.reject(new Error(`no ${ONE}`)) })],
     [
       "the calendar can't be read",
@@ -1372,9 +1553,9 @@ describe("ending one of a member's connections", () => {
     ],
   ];
   it.each(unsure.flatMap(([why, broken]) => ways.map(([how, end]) => [why, how, broken, end] as const)))(
-    "revokes, and nothing fails, when %s as its member %s",
+    "waits, and nothing fails, when %s as its member %s; the sweep asks again",
     async (_why, _how, broken, end) => {
-      const { who, one, client, first } = await connectedInTwo();
+      const { who, one, client, first, works } = await connectedInTwo({ [TWO]: "pat-work" });
       setGoogleCalendarClient(broken(client));
       const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
       try {
@@ -1384,10 +1565,26 @@ describe("ending one of a member's connections", () => {
       } finally {
         logged.mockRestore();
       }
-      expect(google.revoked()).toEqual([ONE]);
       expect((await connectionRow(first.id)).disconnectedAt).not.toBeNull();
+      expect(google.revoked()).toEqual([]);
+      expect(await queuedOf(who)).toHaveLength(1);
+
+      ok(await googleCleanupService.sweep({ client, now: new Date(Date.now() + DAY) }));
+      expect(google.revoked()).toEqual([ONE]);
+      expect(await works(TWO)).toBe(true);
+      expect(await queuedOf(who)).toEqual([]);
     },
   );
+
+  it.each(ways)("has nothing to revoke when Google refuses the token as its member %s", async (_how, end) => {
+    const { who, one, works } = await connectedInTwo({ [TWO]: "pat-work" });
+    google.revokeAccess(ONE);
+    await end(who, one.groupId);
+    await settled();
+    expect(google.revoked()).toEqual([]);
+    expect(await queuedOf(who)).toEqual([]);
+    expect(await works(TWO)).toBe(true);
+  });
 
   it("revokes when the last two are disconnected at once, whichever commits last", async () => {
     const { who, one, two, client, works } = await connectedInTwo();
