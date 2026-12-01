@@ -1,3 +1,6 @@
+import { readEntryPeople } from "@caretook/data/domain";
+import { ENGLISH, planner, wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import {
   emptyPastText,
@@ -7,6 +10,7 @@ import {
   parseUpcomingFilters,
   pastTagChip,
   setShow,
+  showsEntry,
   tabSearch,
   upcomingFilterSections,
 } from "./upcomingFilters";
@@ -24,6 +28,7 @@ describe("parseUpcomingFilters", () => {
       todosOnly: false,
       tag: null,
       view: "tree",
+      who: "everyone",
     });
     expect(parseUpcomingFilters(`?show=todos&author=${A}`)).toEqual({
       kind: null,
@@ -32,6 +37,7 @@ describe("parseUpcomingFilters", () => {
       todosOnly: true,
       tag: null,
       view: "tree",
+      who: "everyone",
     });
     expect(parseUpcomingFilters("")).toEqual({
       kind: null,
@@ -40,6 +46,7 @@ describe("parseUpcomingFilters", () => {
       todosOnly: false,
       tag: null,
       view: "tree",
+      who: "everyone",
     });
     expect(parseUpcomingFilters(`?tag=${T}`).tag).toBe(T);
     // The todo view.
@@ -50,6 +57,13 @@ describe("parseUpcomingFilters", () => {
     for (const search of ["?kind=vital", "?kind=note", "?kind=nonsense", "?show=nonsense"])
       expect(parseUpcomingFilters(search)).toMatchObject({ kind: null, show: "all", todosOnly: false });
     expect(parseUpcomingFilters(`?kind=vital&author=${A}`).author).toBe(A);
+  });
+
+  it("reads who it's assigned to (?who=), an unknown one as everyone", () => {
+    expect(parseUpcomingFilters("?who=mine").who).toBe("mine");
+    expect(parseUpcomingFilters("?who=unassigned").who).toBe("unassigned");
+    for (const search of ["", "?who=", "?who=everyone", "?who=nobody"])
+      expect(parseUpcomingFilters(search).who).toBe("everyone");
   });
 
   it("lets todos only win over events when both are written", () => {
@@ -195,5 +209,123 @@ describe("the Planner's filter options (tags)", () => {
   it("empty states name the tag", () => {
     expect(emptyUpcomingText("all", null, "", "Urgent")).toBe("No upcoming events or todos tagged “Urgent”.");
     expect(emptyPastText(null, "", "Urgent")).toBe("No past events tagged “Urgent”.");
+  });
+});
+
+describe("the Assigned to filter", () => {
+  it("has its section after Show only when given who, its options keeping the filters", () => {
+    const search = `?kind=event&tag=${T}&who=mine`;
+    expect(upcomingFilterSections(search, "event", [URGENT]).map((s) => s.id)).toEqual([
+      "show",
+      "tag",
+      "subtasks",
+    ]);
+    const sections = upcomingFilterSections(search, "event", [URGENT], "tree", "mine");
+    expect(sections.map((s) => [s.id, s.current])).toEqual([
+      ["show", "event"],
+      ["who", "mine"],
+      ["tag", T],
+      ["subtasks", "tree"],
+    ]);
+    expect(sections[1]!.options.map((o) => [o.id, o.search])).toEqual([
+      ["everyone", `?kind=event&tag=${T}`],
+      ["mine", search],
+      ["unassigned", `?kind=event&tag=${T}&who=unassigned`],
+    ]);
+    // Show's choices keep who.
+    expect(sections[0]!.options.find((o) => o.id === "all")?.search).toBe(`?tag=${T}&who=mine`);
+  });
+
+  describe("showsEntry", () => {
+    const SAM = "u-sam";
+    const ANA = "u-ana";
+    const driver = (userId: string) => ({
+      id: "l1",
+      role: "driver",
+      userId,
+      name: null,
+      claimed: true,
+    });
+    const shows = (links: ReturnType<typeof driver>[], needed: string[], canNeed = true) => {
+      const read = readEntryPeople({
+        entry: { kind: "event", createdBy: ANA, details: null },
+        links,
+        needs: needed.map((role) => ({ role })),
+        memberIds: new Set([SAM, ANA]),
+        canNeed,
+      });
+      return (["everyone", "mine", "unassigned"] as const).filter((who) => showsEntry(who, read, SAM));
+    };
+
+    it("a need I fill: everyone and mine", () => {
+      expect(shows([driver(SAM)], ["driver"])).toEqual(["everyone", "mine"]);
+    });
+    it("a need someone else fills: everyone only", () => {
+      expect(shows([driver(ANA)], ["driver"])).toEqual(["everyone"]);
+    });
+    it("an open need: everyone and unassigned", () => {
+      expect(shows([], ["driver"])).toEqual(["everyone", "unassigned"]);
+    });
+    it("no need and nobody on it: everyone only", () => {
+      expect(shows([], [])).toEqual(["everyone"]);
+    });
+    it("a cancelled event I'm on is mine, and its open role needs nobody", () => {
+      expect(shows([driver(SAM)], ["going"], false)).toEqual(["everyone", "mine"]);
+      expect(shows([], ["driver"], false)).toEqual(["everyone"]);
+    });
+  });
+
+  describe("the empty text", () => {
+    const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+
+    it("says everyone's as before", () => {
+      for (const show of ["all", "event", "todos"] as const)
+        expect(emptyUpcomingText(show, "Alex Rivera", "eye", "Urgent", "everyone")).toBe(
+          emptyUpcomingText(show, "Alex Rivera", "eye", "Urgent"),
+        );
+    });
+
+    it("says whose, with all that is on", () => {
+      expect(emptyUpcomingText("event", null, " ", null, "mine")).toBe(
+        "No upcoming events are assigned to you.",
+      );
+      expect(emptyUpcomingText("all", "Alex Rivera", " eye ", "Urgent", "unassigned")).toBe(
+        "No upcoming events or todos by Alex Rivera tagged “Urgent” matching “eye” need someone.",
+      );
+      expect(emptyUpcomingText("todos", null, "", "Urgent", "mine", SPANISH)).toBe(
+        "No tienes tareas próximas asignadas con la etiqueta “Urgent”.",
+      );
+      expect(emptyUpcomingText("event", null, "eye", null, "unassigned", SPANISH)).toBe(
+        "No hay eventos próximos que coincidan con “eye” y que necesiten a alguien.",
+      );
+    });
+
+    const ON = [
+      "plain",
+      "author",
+      "tag",
+      "text",
+      "authorTag",
+      "authorText",
+      "tagText",
+      "authorTagText",
+    ] as const;
+    const cases = (["mine", "unassigned"] as const).flatMap((who) =>
+      (["all", "event", "todos"] as const).flatMap((show) => ON.map((on) => ({ who, show, on }))),
+    );
+    it.each(cases)("picks $who.$show.$on, in both languages", ({ who, show, on }) => {
+      const author = on.startsWith("author") ? "Alex Rivera" : null;
+      const tag = /tag/i.test(on) ? "Urgent" : null;
+      const text = /text/i.test(on) ? "eye" : "";
+      const say = (words = ENGLISH) => emptyUpcomingText(show, author, text, tag, who, words);
+      expect(say()).toBe(
+        planner.text.emptyUpcoming[who][show][on]
+          .replace("{{author}}", author ?? "")
+          .replace("{{tag}}", tag ?? "")
+          .replace("{{text}}", text),
+      );
+      for (const value of [author, tag, text]) if (value) expect(say(SPANISH)).toContain(value);
+      expect(say(SPANISH)).not.toMatch(/{{|^No upcoming/);
+    });
   });
 });
