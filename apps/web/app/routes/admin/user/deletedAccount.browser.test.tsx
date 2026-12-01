@@ -111,7 +111,7 @@ describe("what the page loads", () => {
   const load = async (
     capabilities: readonly StaffCapability[],
     deletedAt: string | null,
-    failure: unknown = new ORPCError("NOT_FOUND"),
+    failure: Error = new ORPCError("NOT_FOUND"),
   ) => {
     const asked: string[] = [];
     const users = {
