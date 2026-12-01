@@ -135,14 +135,22 @@ export const latestReadings = async (args: Omit<QuerySelectArgs<K>, "orderBy" | 
 };
 
 /**
- * Each medication's live doses before `before`, from the latest one with no
- * other dose of it less than `gapMinutes` before (a sure answer of its
- * from-given chain, `intervalAnswerGapMinutes`) on, oldest first, scoped like
- * `listPage`: what a from-given interval goes on from.
+ * Each medication's live doses before `before`, oldest first, scoped like
+ * `listPage`: what a from-given interval goes on from. They start at a sure
+ * answer, the latest dose with no other less than `gapMinutes` before
+ * (`intervalAnswerGapMinutes`): the earlier of its own (no other dose of it)
+ * and its chain's (no other dose of any medication in `chainId`). Both, as a
+ * dose from before a medication joined the chain can look like the chain's
+ * sure answer and isn't; the older doses do no harm.
  */
 export const answerRuns = async (
   args: Omit<QuerySelectArgs<K>, "orderBy" | "paginate" | "with"> & {
-    medications: readonly { medicationId: string; gapMinutes: number }[];
+    medications: readonly {
+      medicationId: string;
+      /** The medications that share a chain share this (and the gap); one on its own has its own id. */
+      chainId: string;
+      gapMinutes: number;
+    }[];
     /** ISO 8601, exclusive. */
     before: string;
   },
@@ -157,21 +165,31 @@ export const answerRuns = async (
   const t = timelineEntrySchema;
   const medicationId = sql<string>`${t.details}->>'medicationId'`;
   const gaps = sql.join(
-    args.medications.map((m) => sql`(${m.medicationId}::text, ${m.gapMinutes}::int)`),
+    args.medications.map((m) => sql`(${m.medicationId}::text, ${m.chainId}::text, ${m.gapMinutes}::int)`),
     sql`, `,
   );
   const starts = await dbMayFail(
     () =>
       txOrDb(args.tx).execute<{ medicationId: string; runFrom: string }>(sql`
-        SELECT d.medication_id AS "medicationId", max(d.occurred_at)::text AS "runFrom"
-        FROM (
-          SELECT ${medicationId} AS medication_id, ${t.occurredAt} AS occurred_at, g.gap,
-            lag(${t.occurredAt}) OVER (PARTITION BY ${medicationId} ORDER BY ${t.occurredAt}, ${t.id}) AS prev_at
-          FROM ${t} JOIN (VALUES ${gaps}) AS g(medication_id, gap) ON g.medication_id = ${medicationId}
+        WITH d AS (
+          SELECT g.medication_id, g.chain_id, ${t.occurredAt} AS occurred_at, make_interval(mins => g.gap) AS gap,
+            lag(${t.occurredAt}) OVER (PARTITION BY g.medication_id ORDER BY ${t.occurredAt}, ${t.id}) AS own_prev_at,
+            lag(${t.occurredAt}) OVER (PARTITION BY g.chain_id ORDER BY ${t.occurredAt}, ${t.id}) AS chain_prev_at
+          FROM ${t} JOIN (VALUES ${gaps}) AS g(medication_id, chain_id, gap) ON g.medication_id = ${medicationId}
           WHERE ${where ?? sql`true`} AND ${t.occurredAt} < ${args.before}::timestamptz
-        ) d
-        WHERE d.prev_at IS NULL OR d.prev_at <= d.occurred_at - make_interval(mins => d.gap)
-        GROUP BY d.medication_id`),
+        ),
+        own_runs AS (
+          SELECT medication_id, chain_id, max(occurred_at) AS run_from FROM d
+          WHERE own_prev_at IS NULL OR own_prev_at <= occurred_at - gap
+          GROUP BY medication_id, chain_id
+        ),
+        chain_runs AS (
+          SELECT chain_id, max(occurred_at) AS run_from FROM d
+          WHERE chain_prev_at IS NULL OR chain_prev_at <= occurred_at - gap
+          GROUP BY chain_id
+        )
+        SELECT o.medication_id AS "medicationId", least(o.run_from, c.run_from)::text AS "runFrom"
+        FROM own_runs o JOIN chain_runs c ON c.chain_id = o.chain_id`),
     "timelineEntryModel:list",
   );
   if (isError(starts)) return starts;

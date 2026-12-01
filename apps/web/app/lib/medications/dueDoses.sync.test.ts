@@ -32,7 +32,11 @@ const inPass = (...passIds: string[]) => ({
 type Med = { id: string; schedule: unknown; status?: string; updatedAt?: string };
 
 /** A device with these medications, two Med times (`PASS` every 4 hours, `CLOCK` at 08:00) and doses (`[id, medication, time]`). */
-const device = (meds: Med[], doses: [string, string, string][], pass: { deletedAt?: string } = {}) => {
+const device = (
+  meds: Med[],
+  doses: [string, string, string][],
+  pass: { deletedAt?: string; timing?: PassTiming } = {},
+) => {
   const db = new DatabaseSync(":memory:");
   db.exec(`
     CREATE TABLE medication (id TEXT, group_id TEXT, name TEXT, schedule TEXT, status TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT);
@@ -50,7 +54,7 @@ const device = (meds: Med[], doses: [string, string, string][], pass: { deletedA
       m.updatedAt ?? OLD,
     );
   const addPass = db.prepare("INSERT INTO medication_pass VALUES (?, ?, ?, '08:00', ?, ?)");
-  addPass.run(PASS, GROUP, "Pain relief", JSON.stringify(TIMING), pass.deletedAt ?? null);
+  addPass.run(PASS, GROUP, "Pain relief", JSON.stringify(pass.timing ?? TIMING), pass.deletedAt ?? null);
   addPass.run(CLOCK, GROUP, "Morning", null, null);
   for (const [id, medicationId, at] of doses)
     db.prepare("INSERT INTO timeline_entry VALUES (?, ?, 'dose', ?, 'UTC', ?, ?, NULL)").run(
@@ -94,6 +98,52 @@ describe("lastAnswersQuery", () => {
       { type: "asNeeded" },
     ])
       expect(answers(device([{ id: A, schedule }], DOSES))).toEqual([]);
+  });
+
+  describe("two medications in one interval Med time", () => {
+    const meds = [A, B].map((id) => ({ id, schedule: inPass(PASS) }));
+    // Each read alone would go on from A's 20:00 and B's 23:00, dropping the 19:00 that answered.
+    const both: [string, string, string][] = [
+      ["old", B, "2026-11-17T10:00"],
+      ["b1", B, "2026-11-17T19:00"],
+      ["a1", A, "2026-11-17T20:00"],
+      ["a2", A, "2026-11-17T21:30"],
+      ["b2", B, "2026-11-17T23:00"],
+    ];
+    // B, which joined later, was last given on its own after A's last answer.
+    const joined: [string, string, string][] = [
+      ["a1", A, "2026-11-17T10:00"],
+      ["a2", A, "2026-11-17T18:00"],
+      ["b1", B, "2026-11-17T22:00"],
+    ];
+
+    it("are read from their shared sure answer", () => {
+      expect(answers(device(meds, both))).toEqual(["b1", "a1", "a2", "b2"]);
+      const deleted = device(meds, both, { deletedAt: OLD });
+      expect(answers(deleted)).toEqual(["b1", "a1", "a2", "b2"]);
+    });
+
+    it("keep the last answer before one's lone dose of its own", () => {
+      expect(answers(device(meds, joined))).toEqual(["a2", "b1"]);
+    });
+
+    it("are each read alone from due, as is one with an interval of its own", () => {
+      const due: PassTiming = { ...TIMING!, from: "due" };
+      expect(answers(device(meds, both, { timing: due }))).toEqual(["a1", "a2", "b2"]);
+      const own = [meds[0]!, { id: B, schedule: TIMING }];
+      expect(answers(device(own, both))).toEqual(["a1", "a2", "b2"]);
+    });
+
+    it("takes a dose exactly the gap after another as a sure answer, at any minute", () => {
+      for (let minute = 0; minute < 60; minute++) {
+        const mm = String(minute).padStart(2, "0");
+        const doses: [string, string, string][] = [
+          ["a", A, `2026-11-17T10:${mm}`],
+          ["b", A, `2026-11-17T12:${mm}`],
+        ];
+        expect(answers(device([meds[0]!], doses))).toEqual(["b"]);
+      }
+    });
   });
 
   it("includes one stopped since the history starts, never one stopped long ago", () => {
