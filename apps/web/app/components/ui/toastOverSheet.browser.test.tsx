@@ -66,7 +66,9 @@ function Harness({
             label="More"
             menuLabel="More"
             items={[{ id: "one", label: "A choice", onAction: () => undefined }]}
-          />
+          >
+            More
+          </Menu>
           <button type="button" onClick={() => setConfirming(true)}>
             Delete
           </button>
