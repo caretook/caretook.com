@@ -7,6 +7,7 @@ import {
   medicationDraftFrom,
   providerDraftFrom,
   QUICK_ENTRY_DRAFT,
+  todoDraftFrom,
   draftState,
 } from "../../lib/assistant/quickEntryDraft";
 import {
@@ -369,24 +370,36 @@ describe("editTarget", () => {
       GROUP,
       "?kind=vital",
     );
-    expect(target).toEqual({
-      to: `/app/groups/${GROUP}/todos/new?dueOn=2026-11-20&title=Call+pharmacy&assigneeId=${SAM}`,
-      state: { todoSheet: true },
+    expect(target).toMatchObject({ to: `/app/groups/${GROUP}/todos/new`, state: { todoSheet: true } });
+    expect(todoDraftFrom(target !== "saveAndOpen" && target.state)).toEqual({
+      kind: "todo",
+      title: "Call pharmacy",
+      assigneeId: SAM,
+      dueOn: "2026-11-20",
+      dueTime: null,
+      providerId: null,
+      medicationId: null,
+      eventId: null,
+      repeatRule: null,
     });
   });
 
-  test("a repeating todo's Edit carries its repeatRule, and only a repeating one's (planner-3)", () => {
-    const todo = { type: "addTodo", title: "Bins out", dueOn: "2026-11-23" } as const;
-    const urlOf = (action: Parameters<typeof editTarget>[0]) => {
-      const target = editTarget(action, GROUP);
-      if (typeof target === "string") throw new Error("expected a link");
-      return new URL(target.to, "https://example.test").searchParams;
-    };
-    expect(urlOf({ ...todo, repeatRule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO" }).get("repeatRule")).toBe(
-      "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO",
-    );
-    expect(urlOf({ ...todo, repeatRule: null }).has("repeatRule")).toBe(false);
-    expect(urlOf(todo).has("repeatRule")).toBe(false);
+  test("a todo's Edit puts nothing of it in the URL, its repeat and links included", () => {
+    const todo = {
+      type: "addTodo",
+      title: "Bins out",
+      dueOn: "2026-11-23",
+      dueTime: "17:00",
+      providerId: "99999999-9999-4999-8999-999999999991",
+      medicationId: "99999999-9999-4999-8999-999999999992",
+      eventId: "99999999-9999-4999-8999-999999999993",
+      repeatRule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO",
+    } as const;
+    const target = editTarget(todo, GROUP, "?kind=vital");
+    if (typeof target === "string") throw new Error("expected a link");
+    const { type: _, ...fields } = todo;
+    expect(target.to).toBe(`/app/groups/${GROUP}/todos/new`);
+    expect(todoDraftFrom(target.state)).toEqual({ kind: "todo", assigneeId: null, ...fields });
   });
 
   test("notes and events are saved and opened on their page", () => {
