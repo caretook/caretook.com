@@ -4,8 +4,8 @@ import type { Route } from "./+types/route";
 
 import { newCareGroupZSchema } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
-import { useRef, useState } from "react";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 import { NewGroupFields, newGroupFromForm } from "~/components/groups";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
 import { toActionResult } from "~/lib/core/api";
@@ -13,6 +13,7 @@ import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { authMessages, newPasswordProblem } from "~/lib/auth/authMessages";
+import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
@@ -31,16 +32,42 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 // timeline. An address that already has an account sees the same "check your
 // email" and gets an email saying to sign in instead. Signed in, it points at
 // New care group instead. A code that can't be used says why, plainly.
+//
+// The page may be stale: someone signed in from another tab since it was shown
+// signed out. Create care group then makes nothing, and the page loads again
+// to say who is signed in. The form refused that way is kept, hidden, as it
+// was filled in, until they're signed out again: coming back to the tab asks.
 
 export const meta = () => [
   { title: "Start a care group · Caretook" },
   { name: "robots", content: "noindex" },
 ];
 
+/** How long the question of who is signed in may hold up Create care group. */
+const ANSWER_MS = 3000;
+
+/**
+ * Who is signed in: their email, `null` for nobody, `unknown` with no answer (offline, a 429, a server
+ * error). `fresh` asks past the cookie's cached copy, and waits only so long. `cookieSession`'s question
+ * and `sessionOutcome`'s rule, kept here: importing either module adds a chunk to the app shell's list.
+ */
+const signedIn = async ({ fresh }: { fresh: boolean }): Promise<{ email: string } | null | "unknown"> => {
+  const answer = await authClient
+    .getSession(
+      fresh
+        ? { query: { disableCookieCache: true }, fetchOptions: { signal: AbortSignal.timeout(ANSWER_MS) } }
+        : undefined,
+    )
+    .catch(() => null);
+  if (answer?.data) return { email: answer.data.user.email };
+  const status = answer?.error?.status;
+  return answer && (!answer.error || status === 401 || status === 403) ? null : "unknown";
+};
+
 const isNetworkError = (e: unknown) => e instanceof TypeError;
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
-  const [preview, user] = await Promise.all([
+  const [preview, session] = await Promise.all([
     rpc.accessCode.preview({ code: params.code }).then(
       (found) => found as CodePreview,
       (e: unknown) => {
@@ -49,16 +76,24 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
         throw e;
       },
     ),
-    authClient.getSession().then(
-      ({ data }) => (data ? { email: data.user.email } : null),
-      () => null,
-    ),
+    signedIn({ fresh: false }),
     enterApp(),
   ]);
-  return { code: params.code, preview, user };
+  return {
+    code: params.code,
+    preview,
+    user: session === "unknown" ? null : session,
+    /** Whether the server said who is signed in, if anyone. */
+    asked: session !== "unknown",
+  };
 }
 
-type ActionData = { error: string; issues: { path: string; message: string }[] };
+type ActionData = {
+  error: string;
+  issues: { path: string; message: string }[];
+  /** Refused because someone is signed in: the form stays as it is. */
+  keepForm?: true;
+};
 
 export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<ActionData> {
   const form = await request.formData();
@@ -75,6 +110,14 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   }
   if (form.get("legal") !== "on") {
     return { error: "", issues: [{ path: "legal", message: LEGAL_REQUIRED_MESSAGE }] };
+  }
+  // Asked first: the account and group are for whoever the page was shown to, never made under another's session.
+  const now = await signedIn({ fresh: true });
+  if (now === "unknown") return { error: authMessages.offline, issues: [] };
+  if (now) {
+    // The app's next session check asks the server.
+    sessionChanged();
+    return { error: "", issues: [], keepForm: true };
   }
   try {
     await rpc.accessCode.signUp({
@@ -105,60 +148,90 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   throw redirect(accountUrls.verifyEmail(email, next));
 }
 
-// A refused sign-up changed nothing: keep the form as it is.
+// A refused sign-up changed nothing: keep the form as it is, unless the page must say who is signed in.
 export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  return actionResult ? false : defaultShouldRevalidate;
+  const result = actionResult as ActionData | undefined;
+  return result && !result.keepForm ? false : defaultShouldRevalidate;
 }
 
-export default function Join({ loaderData, actionData }: Route.ComponentProps) {
-  const { code, preview, user } = loaderData;
+/** What the page shows instead of the form: none when the form is the page. */
+type Cover = { title: string; body: ReactNode };
 
+const coverFor = ({ code, preview, user }: Route.ComponentProps["loaderData"]): Cover | null => {
   if (!preview) {
-    return (
-      <AuthCard title="Start a care group">
-        <ErrorMessage>{authMessages.offline}</ErrorMessage>
-        <Button to={accountUrls.join(code)} variant="primary" block>
-          Try again
-        </Button>
-      </AuthCard>
-    );
+    return {
+      title: "Start a care group",
+      body: (
+        <>
+          <ErrorMessage>{authMessages.offline}</ErrorMessage>
+          <Button to={accountUrls.join(code)} variant="primary" block>
+            Try again
+          </Button>
+        </>
+      ),
+    };
   }
 
   if (preview.state !== "usable") {
     const closed = CLOSED_CODE[preview.state];
-    return (
-      <AuthCard title={closed.title}>
-        <p data-code-state={preview.state} className="text-sm">
-          {closed.message}
-        </p>
-        <Button to={user ? appUrls.home() : accountUrls.signIn()} block>
-          {user ? "Go to Caretook" : "Sign in"}
-        </Button>
-      </AuthCard>
-    );
+    return {
+      title: closed.title,
+      body: (
+        <>
+          <p data-code-state={preview.state} className="text-sm">
+            {closed.message}
+          </p>
+          <Button to={user ? appUrls.home() : accountUrls.signIn()} block>
+            {user ? "Go to Caretook" : "Sign in"}
+          </Button>
+        </>
+      ),
+    };
   }
 
   if (user) {
-    return (
-      <AuthCard title="You already have an account">
-        <p className="text-sm">
-          You're signed in as <strong>{user.email}</strong>. You don't need a code to start another care
-          group.
-        </p>
-        <Button to={appUrls.newGroup()} state={NEW_GROUP_LINK_STATE} variant="primary" block>
-          New care group
-        </Button>
-        <Button to={appUrls.home()} variant="ghost" block>
-          Go to Caretook
-        </Button>
-      </AuthCard>
-    );
+    return {
+      title: "You already have an account",
+      body: (
+        <>
+          <p className="text-sm">
+            You're signed in as <strong>{user.email}</strong>. You don't need a code to start another care
+            group.
+          </p>
+          <Button to={appUrls.newGroup()} state={NEW_GROUP_LINK_STATE} variant="primary" block>
+            New care group
+          </Button>
+          <Button to={appUrls.home()} variant="ghost" block>
+            Go to Caretook
+          </Button>
+        </>
+      ),
+    };
   }
 
-  return <JoinForm key={code} actionData={actionData} />;
+  return null;
+};
+
+export default function Join({ loaderData, actionData }: Route.ComponentProps) {
+  const { code, asked } = loaderData;
+  /** The code whose form was refused under someone's session: it stays mounted behind the cover. */
+  const [kept, setKept] = useState<string>();
+  if (actionData?.keepForm && kept !== code) setKept(code);
+
+  const cover = coverFor(loaderData);
+  if (cover && kept !== code) return <AuthCard title={cover.title}>{cover.body}</AuthCard>;
+  return <JoinForm key={code} actionData={actionData} cover={cover} asked={asked} />;
 }
 
-function JoinForm({ actionData }: { actionData: ActionData | undefined }) {
+function JoinForm({
+  actionData,
+  cover,
+  asked,
+}: {
+  actionData: ActionData | undefined;
+  cover: Cover | null;
+  asked: boolean;
+}) {
   const submitOnce = useSubmitOnce();
   const busy = useNavigation().state !== "idle";
   const [step, setStep] = useState<JoinStep>("account");
@@ -167,8 +240,20 @@ function JoinForm({ actionData }: { actionData: ActionData | undefined }) {
   const [shown, setShown] = useState<ActionData | undefined>(undefined);
   if (actionData && actionData !== shown) {
     setShown(actionData);
-    setStep(stepForIssues(actionData.issues.map((i) => i.path)));
+    if (!actionData.keepForm) setStep(stepForIssues(actionData.issues.map((i) => i.path)));
   }
+  // Refused because someone is signed in, then no word of who: nothing was made, and it can be tried again.
+  const error = actionData?.keepForm && !asked ? authMessages.offline : actionData?.error;
+  const covered = cover !== null;
+  const { revalidate } = useRevalidator();
+  useEffect(() => {
+    if (!covered) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void revalidate();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [covered, revalidate]);
   const issue = (path: string) => actionData?.issues.find((i) => i.path === path)?.message;
   const groupIssues = (actionData?.issues ?? [])
     .filter((i) => i.path.startsWith("group."))
@@ -181,8 +266,9 @@ function JoinForm({ actionData }: { actionData: ActionData | undefined }) {
   };
 
   return (
-    <AuthCard title={step === "account" ? "Start a care group" : "Who do you care for?"}>
-      <Form method="post" onSubmit={submitOnce} className="space-y-1" data-join-form={step}>
+    <AuthCard title={cover?.title ?? (step === "account" ? "Start a care group" : "Who do you care for?")}>
+      {cover?.body}
+      <Form method="post" hidden={covered} onSubmit={submitOnce} className="space-y-1" data-join-form={step}>
         <div ref={accountRef} hidden={step !== "account"} data-join-step="account">
           <p className="text-sm">First, your Caretook account. You'll be the care group's owner.</p>
           <Field kind="input" label="Your name" required>
@@ -227,7 +313,7 @@ function JoinForm({ actionData }: { actionData: ActionData | undefined }) {
             label={<LegalAgreement />}
           />
         </div>
-        {actionData?.error && <ErrorMessage>{actionData.error}</ErrorMessage>}
+        {error && <ErrorMessage>{error}</ErrorMessage>}
         {step === "account" ? (
           <Button variant="primary" block className="mt-2" onClick={next}>
             Continue
@@ -243,7 +329,7 @@ function JoinForm({ actionData }: { actionData: ActionData | undefined }) {
           </div>
         )}
       </Form>
-      <p className="text-center text-sm">
+      <p className="text-center text-sm" hidden={covered}>
         Already have a Caretook account?{" "}
         <Link to={accountUrls.signIn()} className={LINK}>
           Sign in
