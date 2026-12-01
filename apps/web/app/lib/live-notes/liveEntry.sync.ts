@@ -125,3 +125,28 @@ export const materializeLiveEntry = async (db: SyncDb, input: MaterializeInput):
   });
   return { ok: true };
 };
+
+/** The saves under way, per person's copy: another's is never waited for. */
+const saves = new WeakMap<SyncDb, Map<string, Promise<unknown>>>();
+
+/**
+ * Run an entry's first save once any other of the same entry has ended, however
+ * it ended: its page may have been left while it saved, and opened again.
+ */
+export const oneSaveAtATime = async <T>(
+  db: SyncDb,
+  { groupId, id }: Pick<MaterializeInput, "groupId" | "id">,
+  save: () => Promise<T>,
+): Promise<T> => {
+  const running = saves.get(db) ?? new Map<string, Promise<unknown>>();
+  saves.set(db, running);
+  const key = `${groupId}/${id}`;
+  const before = running.get(key);
+  const run = before ? before.then(save, save) : save();
+  running.set(key, run);
+  try {
+    return await run;
+  } finally {
+    if (running.get(key) === run) running.delete(key);
+  }
+};

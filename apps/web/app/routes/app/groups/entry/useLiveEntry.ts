@@ -28,9 +28,9 @@ import {
   plannerReturnUrl,
 } from "~/lib/appointments/plannerReturn";
 import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
-import { entrySql } from "~/lib/timeline/entryPage.sync";
-import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
-import { linkProvider } from "~/lib/providers/providers.sync";
+import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
+import { materializeLiveEntry, oneSaveAtATime } from "~/lib/live-notes/liveEntry.sync";
+import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, canLogEntry, noteText } from "@caretook/data/domain";
 
@@ -202,6 +202,9 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   // The providers a draft is linked to once it's saved (`?provider=`, quick entry's); a writer can drop one first.
   const [withProviders, setWithProviders] = useState(data.withProviders);
   const providersRef = useRef(data.withProviders);
+  const droppedRef = useRef<string[]>([]);
+  // What was changed on this page while it's a draft: the entry's too, if it turns out to be stored already.
+  const typedRef = useRef<Parameters<typeof updateEntry>[2]>({});
   const saving = useRef<Promise<boolean> | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   // A repeat picked on a draft: the draft is saved as a series, and becomes its first visit.
@@ -300,87 +303,125 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     rename();
   }, [draft, rename]);
 
-  // Back to a draft that keeps its id (quick entry's), left while it was being saved: it's the stored
-  // entry, so it takes that URL, and its changes are the entry's.
-  const storedBefore = isNew && !!live;
-  useEffect(() => {
-    if (!storedBefore || saved.current || saving.current) return;
+  /** The draft's entry is stored already: what was changed on this page goes to it, and it takes its URL. */
+  const adopt = useCallback(async () => {
+    const db = getSync();
+    let error: string | null = null;
+    // Until nothing is left: more can be typed while this writes.
+    for (;;) {
+      if (Object.keys(typedRef.current).length) {
+        const patch = typedRef.current;
+        typedRef.current = {};
+        const res = await updateEntry(db, draft.id, patch, { detach: true });
+        if (!res.ok) error = res.error;
+        continue;
+      }
+      const dropped = droppedRef.current.pop();
+      if (dropped) {
+        await unlinkProvider(db, draft.id, dropped);
+        continue;
+      }
+      const rule = repeatRef.current;
+      if (!rule) break;
+      repeatRef.current = null;
+      setRepeat(null);
+      const [row] = await readEntryRows(db, draft.id, groupId);
+      const now = row && toTimelineEntry(row);
+      // One series at most: the one it was saved with stays.
+      if (!now || now.seriesId) continue;
+      const schedule = { occurredAt: now.occurredAt, endsAt: now.endsAt ?? null, allDay: !!now.allDay };
+      const made = await startSeries(rule, { schedule, title: now.title, place: now.place ?? null });
+      if (made === forbidden) setRepeatLost((lost) => (lost === "no" ? "said" : lost));
+      else if (!made.ok) error = made.error;
+    }
+    setSaveError(error);
     saved.current = true;
     renaming.current = true;
     rename();
-  }, [storedBefore, rename]);
+    return true;
+  }, [draft, groupId, startSeries, rename]);
 
-  const save = useCallback((): Promise<boolean> => {
-    if (saved.current) return Promise.resolve(true);
-    saving.current ??= (async () => {
-      if (!canHaveNoteDocument(draft.kind)) return false;
-      if (repeatRef.current) {
-        const made = await startSeries(repeatRef.current, {
-          schedule: scheduleRef.current,
-          title: titleRef.current,
-          place: placeRef.current,
-        });
-        // Refused for the role: saved below as the single event an Easy helper may add (a viewer may not).
-        const notTheirs = made === forbidden;
-        if (!notTheirs) {
-          saving.current = null;
-          if (!made.ok) {
-            setSaveError(made.error);
-            return false;
-          }
-          setSaveError(null);
-          saved.current = true;
-          repeatRef.current = null;
-          setRepeat(null);
-          setRepeatLost("no");
-          if (isNew) savedDraft();
-          return true;
+  const firstSave = useCallback(async (): Promise<boolean> => {
+    // Saved by an earlier showing of this page (quick entry's draft keeps its id).
+    if (isNew && (await readEntryRows(getSync(), draft.id, groupId)).length) return adopt();
+    if (!canHaveNoteDocument(draft.kind)) return false;
+    if (repeatRef.current) {
+      const made = await startSeries(repeatRef.current, {
+        schedule: scheduleRef.current,
+        title: titleRef.current,
+        place: placeRef.current,
+      });
+      // Refused for the role: saved below as the single event an Easy helper may add (a viewer may not).
+      const notTheirs = made === forbidden;
+      if (!notTheirs) {
+        if (!made.ok) {
+          setSaveError(made.error);
+          return false;
         }
-      }
-      const input: MaterializeInput = {
-        id: draft.id,
-        groupId,
-        kind: draft.kind,
-        title: isLiveEntryKind(draft.kind) ? savedTitle(draft.kind, titleRef.current) : draft.title,
-        occurredAt: scheduleRef.current.occurredAt,
-        timeZone: draft.timeZone,
-        allDay: scheduleRef.current.allDay,
-        endsAt: draft.kind === "event" ? scheduleRef.current.endsAt : null,
-        place: draft.kind === "event" ? placeRef.current : null,
-      };
-      const res = await materializeLiveEntry(getSync(), input);
-      saving.current = null;
-      if (!res.ok) {
-        setSaveError(res.error);
-        return false;
-      }
-      setSaveError(null);
-      saved.current = true;
-      if (repeatRef.current) {
-        // The event is single now, whatever the role is next; said even if the role's change isn't on screen yet.
+        setSaveError(null);
+        saved.current = true;
         repeatRef.current = null;
         setRepeat(null);
-        setRepeatLost((lost) => (lost === "no" ? "said" : lost));
+        setRepeatLost("no");
+        if (isNew) savedDraft();
+        return true;
       }
-      // A new appointment from a provider's page (or quick entry) is with them.
-      for (const providerId of providersRef.current) {
-        // The role first: a provider deleted meanwhile is nothing to tell someone who can't link one.
-        const mayLink = await writesIn(getSync(), groupId);
-        const linked = mayLink ? await linkProvider(getSync(), draft.id, providerId) : forbidden;
-        if (linked === forbidden) {
-          // The event has no providers now, whatever the role is next; said even if its change isn't on screen yet.
-          providersRef.current = [];
-          setWithProviders([]);
-          setProvidersLost((lost) => (lost === "no" ? "said" : lost));
-          break;
-        }
-        if (!linked.ok) setSaveError(linked.error);
+    }
+    const input: MaterializeInput = {
+      id: draft.id,
+      groupId,
+      kind: draft.kind,
+      title: isLiveEntryKind(draft.kind) ? savedTitle(draft.kind, titleRef.current) : draft.title,
+      occurredAt: scheduleRef.current.occurredAt,
+      timeZone: draft.timeZone,
+      allDay: scheduleRef.current.allDay,
+      endsAt: draft.kind === "event" ? scheduleRef.current.endsAt : null,
+      place: draft.kind === "event" ? placeRef.current : null,
+    };
+    const res = await materializeLiveEntry(getSync(), input);
+    if (!res.ok) {
+      setSaveError(res.error);
+      return false;
+    }
+    setSaveError(null);
+    saved.current = true;
+    if (repeatRef.current) {
+      // The event is single now, whatever the role is next; said even if the role's change isn't on screen yet.
+      repeatRef.current = null;
+      setRepeat(null);
+      setRepeatLost((lost) => (lost === "no" ? "said" : lost));
+    }
+    // A new appointment from a provider's page (or quick entry) is with them.
+    for (const providerId of providersRef.current) {
+      // The role first: a provider deleted meanwhile is nothing to tell someone who can't link one.
+      const mayLink = await writesIn(getSync(), groupId);
+      const linked = mayLink ? await linkProvider(getSync(), draft.id, providerId) : forbidden;
+      if (linked === forbidden) {
+        // The event has no providers now, whatever the role is next; said even if its change isn't on screen yet.
+        providersRef.current = [];
+        setWithProviders([]);
+        setProvidersLost((lost) => (lost === "no" ? "said" : lost));
+        break;
       }
-      if (isNew) savedDraft();
-      return true;
-    })();
+      if (!linked.ok) setSaveError(linked.error);
+    }
+    if (isNew) savedDraft();
+    return true;
+  }, [draft, groupId, isNew, adopt, startSeries, savedDraft]);
+
+  const save = useCallback(async (): Promise<boolean> => {
+    if (saved.current) return true;
+    saving.current ??= oneSaveAtATime(getSync(), { groupId, id: draft.id }, firstSave).finally(() => {
+      saving.current = null;
+    });
     return saving.current;
-  }, [draft, groupId, isNew, startSeries, savedDraft]);
+  }, [draft, groupId, firstSave]);
+
+  // Back to a draft that keeps its id, left while it was being saved: it's the stored entry.
+  const storedBefore = isNew && !!live;
+  useEffect(() => {
+    if (storedBefore && !saved.current && !saving.current) void save();
+  }, [storedBefore, save]);
 
   // The editor asks on each local change until this says it's saved.
   const ensureSaved = useCallback(
@@ -443,6 +484,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
 
   const commitTitle = (next: string) => {
     titleRef.current = next;
+    typedRef.current.title = isLiveEntryKind(kind) ? savedTitle(kind, next) : next;
     // A draft's title is saved with it. (An existing entry is renamed, even one still without its document.)
     if (isNew && !saved.current) {
       if (shouldMaterialize({ saved: false, text: "", title: next })) void save();
@@ -456,20 +498,22 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   const changeSchedule = (next: Schedule) => {
     scheduleRef.current = next;
     setDraftSchedule(next);
+    const { occurredAt, allDay, endsAt } = next;
+    const timing = { occurredAt, allDay, ...(kind === "event" && { endsAt }) };
+    Object.assign(typedRef.current, timing);
     // Picking a time alone never saves a draft, unless it's an appointment
     // with a provider (from their page or quick entry): then it's ready to prepare.
     if (isNew && !saved.current) {
       if (providersRef.current.length) void save();
       return;
     }
-    const { occurredAt, allDay, endsAt } = next;
-    const timing = { occurredAt, allDay, ...(kind === "event" && { endsAt }) };
     scoped({ action: "edit", ...timing }, timing);
   };
 
   const commitPlace = (next: string | null) => {
     placeRef.current = next;
     setDraftPlace(next);
+    typedRef.current.place = next;
     // A typed place is a real change: a draft is saved with it.
     if (isNew && !saved.current) {
       if (next) void save();
@@ -497,6 +541,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   const dropProvider = (providerId: string) => {
     providersRef.current = providersRef.current.filter((id) => id !== providerId);
     setWithProviders(providersRef.current);
+    droppedRef.current.push(providerId);
   };
 
   const entry: LiveEntry["entry"] = {

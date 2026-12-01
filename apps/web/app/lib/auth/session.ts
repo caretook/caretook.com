@@ -20,7 +20,7 @@ import {
   withoutAnswer,
   withTimeout,
 } from "./sessionRules";
-import { readTime, writeItem } from "./storedItem";
+import { readItem, readTime, writeItem } from "./storedItem";
 import { closeSync, countWaiting, openSync } from "../sync";
 
 // The signed-in user and their local database, for /app clientLoaders.
@@ -76,16 +76,16 @@ const lastConfirmed = (userId: string) => readTime(CONFIRMED_PREFIX + userId);
 
 const confirmNow = (userId: string) => writeItem(CONFIRMED_PREFIX + userId, String(Date.now()));
 
-/** Forget the cached user and when their session was last confirmed. */
-const forgetSessionUser = () => {
+/** Forget the cached user and when their session was last confirmed, all but what's `next`'s by now. */
+const forgetSessionUser = (next?: string | null) => {
   try {
-    localStorage.removeItem(USER_KEY);
+    if (!next) localStorage.removeItem(USER_KEY);
     for (const key of Object.keys(localStorage))
-      if (key.startsWith(CONFIRMED_PREFIX)) localStorage.removeItem(key);
+      if (key.startsWith(CONFIRMED_PREFIX) && key !== CONFIRMED_PREFIX + next) localStorage.removeItem(key);
   } catch {
     // Nothing cached.
   }
-  rememberSessionId(null);
+  if (!next) rememberSessionId(null);
 };
 
 /** The user's global role: an additional field the client's types don't know about. */
@@ -101,14 +101,18 @@ const twoFactorOf = (user: object) => (user as { twoFactorEnabled?: unknown }).t
 const closeLocal = (...how: Parameters<typeof closeSync>) =>
   closeSync(...how).catch((e: unknown) => console.error("Couldn't close local data", e));
 
-/** Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for. */
-const wipe = async (spare: string | null) => {
+/**
+ * Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for.
+ * `signedInSince`, asked once the copy is closed, says who else signed in meanwhile: what's theirs stays.
+ */
+const wipe = async (spare: string | null, signedInSince?: () => string | null) => {
   known = null;
   await closeLocal();
+  const next = signedInSince?.();
   // Marked before the user goes, so another tab never finds the changes with neither.
-  const marked = spare !== null && markChangesKept(spare);
-  forgetSessionUser();
-  forgetUserData(marked ? { keepPending: { of: spare } } : {});
+  const of = next ?? (spare !== null && markChangesKept(spare) && spare);
+  forgetSessionUser(next);
+  forgetUserData(of ? { keepPending: { of } } : {});
 };
 
 /**
@@ -118,7 +122,7 @@ const wipe = async (spare: string | null) => {
  * deletion and a kept copy's limit go through here. Changes not uploaded yet,
  * and unsent settings changes, are lost.
  */
-export const wipeDevice = () => wipe(null);
+export const wipeDevice = (signedInSince?: () => string | null) => wipe(null, signedInSince);
 
 /**
  * Keep the local copy for its owner (B-290): close the database without
@@ -280,10 +284,23 @@ export const leaveFor = (userId: string) => {
   return leaves;
 };
 
-let inflight: Promise<Session | Exclude<Resolved, SessionUser> | "left"> | null = null;
+type Checked = Session | Exclude<Resolved, SessionUser> | "left";
+
+let inflight: Promise<Checked> | null = null;
+
+/** The Web Lock a sign-out holds from its check of whose the device is to its end (routes/sign-out.tsx). */
+export const DEVICE_TURN = "caretook:device";
+
+/** Until no other tab's sign-out is under way: with no Web Locks, or none free within a few seconds, at once. */
+const signOutOver = () =>
+  withTimeout(
+    Promise.resolve(navigator.locks?.request(DEVICE_TURN, () => undefined)),
+    NETWORK_ANSWER_MS,
+    () => undefined,
+  ).catch(() => undefined);
 
 const check = () =>
-  (inflight ??= (async () => {
+  (inflight ??= (async function ask(): Promise<Checked> {
     // Taken before asking, so a sign-in during the request isn't credited to it.
     const epoch = sessionEpoch();
     // A copy kept past its limit goes before anything else (B-290).
@@ -298,6 +315,12 @@ const check = () =>
     if (readChangesKept() !== null) dropKeptChanges(user.id);
     cacheUser(user);
     if (leaveFor(user.id)) return "left";
+    // Cached first, then the wait, which needn't keep the turn: a sign-out that
+    // begins later sees whose the device is, and one under way is over before
+    // the file opens. It may have signed this very person out: ask again.
+    const cached = readItem(USER_KEY);
+    await signOutOver();
+    if (readItem(USER_KEY) !== cached) return ask();
     const session = { user, db: await openSync(user.id) };
     known = { ...session, epoch };
     return session;
