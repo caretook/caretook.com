@@ -6,4 +6,4 @@ import { expireKept } from "./keptMark";
  * has it, calls `expireKept` itself.
  */
 export const expireKeptCopy = (now?: number): Promise<boolean> =>
-  expireKept(async () => (await import("./session")).wipeDevice(), now);
+  expireKept(async (expired) => (await import("./session")).wipeKept(expired), now);
