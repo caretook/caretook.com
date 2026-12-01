@@ -362,6 +362,7 @@ const SCHEMA_EXPORTS = [
   "givenAllLabel",
   "givenAllWrites",
   "givenByName",
+  "givenInBatch",
   "googleCalendarConnectionSchema",
   "googleEndedAccessSchema",
   "googleEventLinkSchema",

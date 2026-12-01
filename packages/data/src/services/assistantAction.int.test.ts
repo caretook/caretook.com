@@ -563,20 +563,18 @@ describe("assistantActionService.run: dose ids", () => {
     expect(rows.filter((row) => !row.deletedAt).map((row) => row.id)).toEqual(second.ids);
   });
 
-  it("gives two passes of one batch separate rows", async () => {
+  it("refuses a pass given twice in one batch, naming the second and writing nothing", async () => {
     const { evening, addMedication, run, entriesOf } = await setup();
     await addMedication("Metformin");
     const occurredAt = minutesAgo(0);
 
-    const res = ok(
-      await run("caretaker", [
-        { type: "givePass", passId: evening.id, occurredAt },
-        { type: "givePass", passId: evening.id, occurredAt },
-      ]),
-    );
+    const res = await run("caretaker", [
+      { type: "givePass", passId: evening.id, occurredAt },
+      { type: "givePass", passId: evening.id, occurredAt },
+    ]);
 
-    expect(new Set(res.ids).size).toBe(2);
-    expect(await doseRows(entriesOf)).toHaveLength(2);
+    expect(refusal(res)).toMatchObject({ code: "assistantActionService:nothingLeft", index: 1 });
+    expect(await doseRows(entriesOf)).toHaveLength(0);
   });
 
   it("answers an interval medication's due instance with its slot id, a second dose on a random one", async () => {

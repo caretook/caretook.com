@@ -1,4 +1,4 @@
-import type { AssistantAction, TimelineEntryContent } from "@caretook/data/schema";
+import type { AssistantAction, DueDose, TimelineEntryContent } from "@caretook/data/schema";
 import type { ActionResult, FieldIssue } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
@@ -48,7 +48,7 @@ import {
 } from "../timeline/timeline.sync";
 import type { NoteMention } from "@caretook/data/domain";
 import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
-import { givenByName, scheduleHasPass } from "@caretook/data/schema";
+import { givenInBatch, scheduleHasPass } from "@caretook/data/schema";
 
 // Carrying out assistant actions (quick entry's cards) on this device: every
 // action in ONE local transaction, so a line is saved whole or not at all,
@@ -57,7 +57,7 @@ import { givenByName, scheduleHasPass } from "@caretook/data/schema";
 // `logDose`, `materializeLiveEntry`, `linkProvider`): the shared content
 // schemas, the writer role, no future time on a past-only kind, a live
 // medication or provider in the group. A pass (`givePass`) is the medication
-// strip's Given all by name: the doses `givenByName` plans for the open slots
+// strip's Given all by name: the doses `givenInBatch` plans for the open slots
 // of the round its moment is for, as one round. A todo (`addTodo`) is checked as
 // `createTodo` checks it (`plannedTodo`) and written in the same transaction;
 // it isn't an entry. Its `eventId` is written as a link row
@@ -179,6 +179,8 @@ export const runActions = async (
   const now = nowTimestamp();
   const audit = { createdAt: now, updatedAt: now, createdBy: db.userId, updatedBy: db.userId };
   const planned: Rows[] = [];
+  // What the batch's passes have planned: a later one is planned with it.
+  const plannedDoses: DueDose[] = [];
   for (const [index, input] of actions.entries()) {
     const parsed = assistantActionZSchema.safeParse(input);
     if (!parsed.success) {
@@ -187,7 +189,7 @@ export const runActions = async (
     }
     const action = parsed.data;
     if (action.type === "givePass") {
-      const doses = await passDoses(db, groupId, action, timeZone);
+      const doses = await passDoses(db, groupId, action, timeZone, plannedDoses);
       if (!doses.ok) return refuseAt(doses.error, index, doses.issues);
       const [first, ...more] = doses.rows;
       planned.push({ entry: first!, more });
@@ -322,10 +324,10 @@ export const runActions = async (
 };
 
 /**
- * A pass given by name at `occurredAt` (`givenByName`): one dose per open slot
+ * A pass given by name at `occurredAt` (`givenInBatch`): one dose per open slot
  * of the round that moment is for, given then, in one round (joining one
  * already started). Refused when the pass is gone or has no medications, or
- * there's nothing to give: the round is done, there's none today or tomorrow,
+ * there's nothing to give: the round is done (or this batch has given it already), there's none today or tomorrow,
  * or on an interval none is near or a dose wouldn't answer it.
  */
 const passDoses = async (
@@ -333,6 +335,7 @@ const passDoses = async (
   groupId: string,
   action: Extract<AssistantAction, { type: "givePass" }>,
   timeZone: string,
+  plannedDoses: DueDose[],
 ): Promise<{ ok: true; rows: EntryInsert[] } | { ok: false; error: string; issues: FieldIssue[] }> => {
   const at = new Date(action.occurredAt);
   const future = futureRefusal("dose", action.occurredAt);
@@ -343,7 +346,7 @@ const passDoses = async (
   if (!passRow || passRow.deleted_at || passRow.group_id !== groupId)
     return { ok: false, error: "That med time is gone. It may have been deleted.", issues: [] };
   const input = toDueDosesInput(rows, at);
-  const { round, writes: given } = givenByName(input, input.passes, action.passId);
+  const { round, writes: given } = givenInBatch(input, input.passes, action.passId, plannedDoses);
   const pass = input.passes.find((p) => p.id === action.passId);
   const name = passRow.name ?? "This med time";
   const hasMedications = () =>
