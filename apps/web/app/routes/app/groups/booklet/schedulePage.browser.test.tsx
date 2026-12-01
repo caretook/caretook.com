@@ -6,7 +6,7 @@ import { describe, expect, test } from "vitest";
 import * as booklet from "./route";
 import { page as schedulePage } from "./pages/schedule";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, medicationPass, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, medicationPass, pgJson, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
 // The booklet's schedule sheet: the Med times in time order with their
 // current medications and amounts, times of their own, then every few hours
@@ -157,7 +157,12 @@ describe("the booklet's schedule sheet", () => {
   });
 
   test("an interval Med time's medications are in the every-few-hours list with its words, deleted or not, and in no clock group", async () => {
-    const timing = JSON.stringify({ everyMinutes: 240, from: "given", startsAt: "2027-06-01T15:00:00.000Z" });
+    const timing = pgJson({
+      type: "interval",
+      everyMinutes: 240,
+      from: "given",
+      startsAt: "2027-06-01T15:00:00.000Z",
+    });
     const comfort = medicationPass({ name: "Comfort", time: "09:00", timing });
     const gone = medicationPass({ name: "", time: "10:00", timing, deletedAt: june(8, 9) });
     const inPass = (name: string, slots: ScheduleSlot[]) =>
