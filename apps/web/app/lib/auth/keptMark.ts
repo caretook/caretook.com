@@ -25,7 +25,7 @@ export const writeKept = (at: number | null) => writeItem(KEPT_KEY, at === null 
 /** The session's cached user, for session.ts too. */
 export const USER_KEY = "caretook:session-user";
 /** The database's owner, from sync/ownCopy.ts (too heavy to import here). */
-const OWNER_KEY = "caretook:sync-owner";
+export const OWNER_KEY = "caretook:sync-owner";
 
 /**
  * Delete settings changes kept without a copy (keptChanges.ts) past the same
@@ -53,17 +53,19 @@ const expireKeptChanges = (now: number) => {
 
 /**
  * Wipe a kept copy that has waited past its limit (the whole device, through
- * session.ts's `wipeDevice`), and first the settings changes kept without one. Resolves
+ * session.ts's `wipeKept`, which asks again once it may), and first the settings changes kept without one. Resolves
  * whether it wiped the copy. Nothing kept: nothing to do.
  */
 export const expireKept = async (
-  wipeDevice: () => Promise<void>,
+  wipeKept: (expired: () => boolean) => Promise<boolean>,
   now: number = Date.now(),
 ): Promise<boolean> => {
   expireKeptChanges(now);
-  const keptAt = readKept();
-  if (keptAt === null || !keptCopyExpired(keptAt, now)) return false;
-  await wipeDevice();
+  const expired = () => {
+    const keptAt = readKept();
+    return keptAt !== null && keptCopyExpired(keptAt, now);
+  };
+  if (!expired() || !(await wipeKept(expired))) return false;
   writeKept(null);
   return true;
 };
