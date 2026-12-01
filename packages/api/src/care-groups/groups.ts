@@ -19,7 +19,13 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
-import { authedProcedure, optionalAuthUser, publicProcedure, staffProcedure } from "../procedures";
+import {
+  authedProcedure,
+  ensureTwoFactor,
+  optionalAuthUser,
+  publicProcedure,
+  staffProcedure,
+} from "../procedures";
 
 // Starting care groups (invites slice 5): `careGroup.create` for anyone
 // signed in, `accessCode.*` for people starting one from a staff code, and
@@ -36,10 +42,13 @@ const hashed = (value: string) => createHash("sha256").update(value).digest("bas
 /**
  * Start a care group: the group, its care recipient and the creator as its
  * owner, in one transaction. The group name defaults to "<name>'s care".
+ * Waits for two-factor sign-in as a manager's actions do; signing up with an
+ * access code or an owner's invite makes its group elsewhere, and doesn't.
  */
 export const createCareGroup = authedProcedure
   .input(newCareGroupZSchema)
   .handler(async ({ context, input }) => {
+    await ensureTwoFactor(context.authUser, { asManager: true });
     const { name, recipient } = resolveNewCareGroup(input);
     const created = unwrap(await careGroupService.create(context, { name, recipient }));
     if (!created.group) throw new ORPCError("INTERNAL_SERVER_ERROR");
