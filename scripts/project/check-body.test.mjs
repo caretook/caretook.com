@@ -18,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { failedFiles, slowestFiles, stepOf, unhandledError } from "./check-failed.mjs";
+import { failedFiles, slowestFiles, stepOf, unhandledError, wholeFailures } from "./check-failed.mjs";
 
 const HERE = new URL(".", import.meta.url).pathname;
 let root, bin, calls, state;
@@ -28,6 +28,9 @@ let root, bin, calls, state;
 // goes in the JSON report and fails the run. $STUB_TIMES, "<file>:<seconds>"
 // pairs, are the passing files a first run reports with their times, each in its
 // project's run (integration for .int.test.ts, components for .browser.test.tsx).
+// $STUB_RESULTS, a JSON object of files to their tests' results, adds those to a
+// failed file's report; a failing .browser.test.tsx fails only in a components run.
+// $STUB_CODE is a failed first run's exit code (default 1).
 // $STUB_NY, comma-separated files, stands in for web:components:ny's include list.
 const STUB = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -51,11 +54,13 @@ const failed = [];
 for (const pair of (process.env.STUB_TESTS || "").split(",").filter(Boolean)) {
   const [file, times] = pair.split(":");
   if (rerun && !args.includes(file)) continue;
+  if (file.endsWith(".browser.test.tsx") && !args.includes("web:components")) continue;
   counts[file] = (counts[file] || 0) + 1;
   if (counts[file] <= Number(times)) failed.push(file);
 }
 fs.writeFileSync(seen, JSON.stringify(counts));
-const results = failed.map((name) => ({ name: process.cwd() + "/" + name, status: "failed" }));
+const tests = JSON.parse(process.env.STUB_RESULTS || "{}");
+const results = failed.map((name) => ({ name: process.cwd() + "/" + name, status: "failed", assertionResults: tests[name] }));
 const project = args.includes("integration") ? "int" : args.includes("web:components") ? "browser" : "unit";
 for (const pair of rerun ? [] : (process.env.STUB_TIMES || "").split(",").filter(Boolean)) {
   const [file, secs] = pair.split(":");
@@ -64,7 +69,7 @@ for (const pair of rerun ? [] : (process.env.STUB_TIMES || "").split(",").filter
     results.push({ name: process.cwd() + "/" + file, status: "passed", startTime: 5000, endTime: 5000 + Number(secs) * 1000 });
 }
 fs.writeFileSync(out, JSON.stringify({ testResults: results }));
-process.exit(failed.length || process.env.STUB_UNHANDLED ? 1 : 0);
+process.exit(failed.length || process.env.STUB_UNHANDLED ? (rerun ? 1 : Number(process.env.STUB_CODE || 1)) : 0);
 `;
 
 beforeAll(() => {
@@ -101,6 +106,8 @@ const body = (args, fail = "", extra = {}) => {
       STUB_UNHANDLED: "",
       STUB_TITLE: "",
       STUB_NY: "",
+      STUB_RESULTS: "",
+      STUB_CODE: "",
       RISA_CHECK_STATE: state,
       RISA_CHECK_COUNTS: "",
       ...extra,
@@ -128,6 +135,8 @@ const PRETTIER = "exec prettier --check --cache .";
 const UNIT =
   "exec vitest run --project data:unit --project web:unit --project notifications:unit --project server:unit --project project:unit";
 const ALL = "exec vitest run --project !tooling:browser --project !project:tooling";
+// A failed test's result, as Vitest's JSON report has it.
+const failedTest = (message) => ({ status: "failed", failureMessages: [message] });
 const runs = (r) => r.ran.filter((c) => !c.startsWith("exec vitest list"));
 // The three static tools run side by side, so their order is free.
 const afterStatic = (r) => {
@@ -353,6 +362,65 @@ describe("check-body.sh reruns a failed test file", () => {
     expect(r.failed).toEqual(["a.test.ts", "b.test.ts"]);
     expect(r.ran.some((c) => c.includes("--no-file-parallelism"))).toBe(false);
   });
+
+  describe("but not a component file whose tests all failed the same way (B-1336)", () => {
+    const whole = [failedTest("no element"), failedTest("no element"), failedTest("no element")];
+    const onePassed = [...whole, { status: "passed", failureMessages: [] }];
+    const check = (files, results, extra = {}) => {
+      const names = files.map((f) => f.split(":")[0]);
+      for (const f of names) writeFileSync(join(root, f), "");
+      return body(["slice", "base", ...names], "", {
+        STUB_TESTS: files.join(","),
+        STUB_RESULTS: JSON.stringify(results),
+        STUB_CODE: "3",
+        ...extra,
+      });
+    };
+    const vitest = (r) =>
+      r.ran.filter((c) => c.startsWith("exec vitest run") && c.includes("web:components"));
+    const alone = (...files) =>
+      `exec vitest run --no-file-parallelism --project web:components ${files.join(" ")}`;
+
+    it("runs it once and fails with the first run's code", () => {
+      const r = check(["w.browser.test.tsx:1"], { "w.browser.test.tsx": whole });
+      expect(r.status).toBe(3);
+      expect(r.step).toBe("components");
+      expect(r.failed).toEqual(["w.browser.test.tsx"]);
+      expect(r.flaky).toEqual([]);
+      expect(vitest(r)).toEqual(["exec vitest run --project web:components w.browser.test.tsx"]);
+      expect(r.out).toContain("all its tests failed the same way, so no rerun: w.browser.test.tsx");
+    });
+
+    it("reruns only the other failed files, and fails even when they pass alone", () => {
+      const r = check(["w.browser.test.tsx:1", "o.browser.test.tsx:1"], { "w.browser.test.tsx": whole });
+      expect(r.status).toBe(3);
+      expect(r.failed).toEqual(["w.browser.test.tsx"]);
+      expect(r.flaky).toEqual(["o.browser.test.tsx"]);
+      expect(vitest(r).slice(1)).toEqual([alone("o.browser.test.tsx")]);
+    });
+
+    it("records both when the other file fails again", () => {
+      const r = check(["w.browser.test.tsx:1", "o.browser.test.tsx:2"], { "w.browser.test.tsx": whole });
+      expect(r.status).toBe(3);
+      expect(r.failed).toEqual(["w.browser.test.tsx", "o.browser.test.tsx"]);
+      expect(r.flaky).toEqual([]);
+    });
+
+    it("reruns a file where one test passed", () => {
+      const r = check(["w.browser.test.tsx:1"], { "w.browser.test.tsx": onePassed });
+      expect(r.status).toBe(0);
+      expect(r.flaky).toEqual(["w.browser.test.tsx"]);
+      expect(vitest(r).slice(1)).toEqual([alone("w.browser.test.tsx")]);
+    });
+
+    it("leaves the rerun limit first", () => {
+      const files = ["w.browser.test.tsx:1", "o.browser.test.tsx:1"];
+      const r = check(files, { "w.browser.test.tsx": whole }, { CARETOOK_CHECK_RERUN_MAX: "1" });
+      expect(r.out).toContain("2 files failed, so no rerun");
+      expect(r.out).not.toContain("all its tests failed the same way");
+      expect(r.failed).toEqual(["o.browser.test.tsx", "w.browser.test.tsx"]);
+    });
+  });
 });
 
 describe("check-failed.mjs", () => {
@@ -385,6 +453,58 @@ describe("check-failed.mjs", () => {
     expect(failedFiles(report, "/r")).toEqual(["a.test.ts", "b.test.ts"]);
     expect(failedFiles("not json", "/r")).toEqual([]);
     expect(failedFiles("{}", "/r")).toEqual([]);
+  });
+
+  describe("wholeFailures", () => {
+    const FILE = "w.browser.test.tsx";
+    const bad = (line = "Error: no element", rest = "at a") => failedTest(`${line}\n${rest}`);
+    const ok = { status: "passed", failureMessages: [] };
+    const result = (assertionResults, extra = {}) => ({
+      name: `/r/${FILE}`,
+      status: "failed",
+      assertionResults,
+      ...extra,
+    });
+    const of = (...testResults) => wholeFailures(JSON.stringify({ testResults }), "/r");
+
+    it("names a component file whose tests all failed with the same first line", () => {
+      expect(of(result([bad(), bad(undefined, "at b"), bad()]))).toEqual([FILE]);
+      expect(of(result([bad("\x1b[31mError: no element\x1b[39m"), bad(), bad()]))).toEqual([FILE]);
+    });
+
+    it("counts no skipped, pending or todo test", () => {
+      const idle = ["skipped", "pending", "todo"].map((status) => ({ status, failureMessages: [] }));
+      expect(of(result([bad(), bad(), bad(), ...idle]))).toEqual([FILE]);
+      expect(of(result([bad(), bad(), ...idle]))).toEqual([]);
+    });
+
+    it("counts a file's results in both zones together", () => {
+      const three = [bad(), bad(), bad()];
+      expect(of(result(three), result(three))).toEqual([FILE]);
+      expect(of(result([bad(), bad()]), result([bad()]))).toEqual([FILE]);
+      expect(of(result(three), result([ok, ok, ok], { status: "passed" }))).toEqual([]);
+      expect(of(result(three), result([bad("Error: other")]))).toEqual([]);
+      expect(of(result(three), result([]))).toEqual([]);
+    });
+
+    it("leaves a file to its rerun when a test passed, messages differ, few ran or none is named", () => {
+      expect(of(result([bad(), bad(), bad(), ok]))).toEqual([]);
+      expect(of(result([bad(), bad(), bad("Error: other")]))).toEqual([]);
+      expect(of(result([bad()]))).toEqual([]);
+      expect(of(result([bad(), bad()]))).toEqual([]);
+      expect(of(result([]))).toEqual([]);
+      expect(of(result(undefined))).toEqual([]);
+      const silent = { status: "failed", failureMessages: [] };
+      expect(of(result([silent, silent, silent]))).toEqual([]);
+    });
+
+    it("leaves unit and integration files, and a broken report", () => {
+      const three = [bad(), bad(), bad()];
+      expect(of(result(three, { name: "/r/a.test.ts" }))).toEqual([]);
+      expect(of(result(three, { name: "/r/a.int.test.ts" }))).toEqual([]);
+      expect(wholeFailures("not json", "/r")).toEqual([]);
+      expect(wholeFailures("{}", "/r")).toEqual([]);
+    });
   });
 
   it("names a report's ten slowest files, slowest first, and none from a broken report", () => {
