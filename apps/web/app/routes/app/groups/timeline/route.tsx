@@ -4,7 +4,6 @@ import type { TimelineOutlet } from "./sheet";
 import type { TagRow } from "~/lib/tags/tags.sync";
 
 import { activeTag } from "@caretook/data/schema";
-import { useRef } from "react";
 import { Outlet, PrefetchPageLinks } from "react-router";
 import { Page } from "~/components/ui";
 import { useGroupTags } from "~/components/tags";
@@ -19,7 +18,6 @@ import { parseFilters, readDay } from "~/lib/timeline/timelineFilters";
 import { jumpBound } from "~/lib/timeline/timelineJump";
 import { localTimeZone } from "~/lib/core/format";
 import { AddedMedicationToast } from "./AddedMedicationToast";
-import { focusAfterWelcome, TimelineWelcome } from "./TimelineWelcome";
 import { LiveNowBanner } from "./LiveNowBanner";
 import { onlySheetChanged } from "./sheetGuard";
 import { COLUMN_CAP, TimelineEntryList } from "./TimelineEntryList";
@@ -161,9 +159,6 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   const data = useTimelineData({ groupId, userId, filters, day, initial: loaderData });
   const [view, setView] = useTimelineView(userId, settings.timelineView);
   const [summaryMode, setSummaryMode] = useDaySummaryMode(userId, settings.daySummary);
-  // A dismissed welcome's focus: the "Timeline" heading (quick entry is the Jot window, not a box here).
-  const header = useRef<HTMLDivElement>(null);
-  const afterWelcome = () => focusAfterWelcome(null, header.current?.querySelector("h1"));
 
   const sheets = (
     <>
@@ -219,10 +214,9 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
 
   return (
     <Page className="lg:max-w-none">
-      <div className={COLUMN_CAP} ref={header}>
+      <div className={COLUMN_CAP}>
         <TimelineHeader easyMode={mode} />
       </div>
-      <TimelineWelcome className={COLUMN_CAP} onDismissed={afterWelcome} />
       <TodayCard
         groupId={groupId}
         canWrite={canWrite}

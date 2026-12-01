@@ -1,25 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { at, fx, TEST_GROUP } from "../../../../../test/fixtures";
+import { at, fx, TEST_GROUP, todo } from "../../../../../test/fixtures";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
 import { historyQuery, newerEdgeQuery } from "~/lib/timeline/timeline.sync";
 import { jumpBound } from "~/lib/timeline/timelineJump";
 import { jumpNotice } from "~/lib/timeline/timelineJumpText";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
-import {
-  button,
-  dismissWelcomeInSettings,
-  EARLIER_OWNER,
-  frames,
-  invitedHere,
-  openTimeline,
-  rows,
-  rowWith,
-  tapAt,
-  TIMELINE_URL,
-  welcomeCard,
-  world,
-} from "./timelineWorld";
+import { button, frames, openTimeline, rows, rowWith, tapAt, TIMELINE_URL, world } from "./timelineWorld";
 
 // Paging newer from a jumped-to day: the newer-edge query on a real local
 // database, the scroll held by measurement, reaching today, the oldest day
@@ -132,20 +119,18 @@ describe("scrolling newer from a day", () => {
   });
 
   test("the landing's hold moving the page up as a card above goes loads nothing newer", async () => {
-    await openTimeline({
-      fixtures: [EARLIER_OWNER, invitedHere(), ...history(40)],
-      role: null,
-      query: `?day=${key(20)}`,
-    });
+    const walker = todo({ title: "Pick up the walker", dueOn: key(0) });
+    const device = await openTimeline({ fixtures: [walker, ...history(40)], query: `?day=${key(20)}` });
     const landed = await found(() => document.getElementById(`day-${key(20)}`));
-    const welcome = await found(welcomeCard);
+    const todayCard = () => document.querySelector<HTMLElement>("[data-today-card]");
+    const card = await found(todayCard);
     await stopsMoving(() => landed);
     expect(Math.round(landed.getBoundingClientRect().top)).toBeLessThan(40);
     const y = scrollY;
-    // The page above the day shrinks (the welcome, dismissed in settings): the hold scrolls up after it.
-    const height = welcome.offsetHeight;
-    dismissWelcomeInSettings();
-    await waitUntil(() => !welcomeCard(), "the welcome to go");
+    // The page above the day shrinks (the todo goes, and the Today card with it): the hold scrolls up after it.
+    const height = card.offsetHeight;
+    await device.unsync([walker]);
+    await waitUntil(() => !todayCard(), "the Today card to go");
     await expect.poll(() => scrollY).toBeLessThanOrEqual(y - height);
     await frames(3);
     expect(headingIds()[0]).toBe(`day-${key(20)}`);

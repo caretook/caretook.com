@@ -25,7 +25,7 @@ export const landingHeld = () => heldAt !== null && Math.abs(window.scrollY - he
 
 /**
  * Keep the landed target at `landingTop()` while the page around it
- * changes size (the welcome or Today card coming in once their queries
+ * changes size (the Today card coming in once its queries
  * answer), until the reader scrolls, taps or types. A scroll that isn't the
  * hold's own (the reader's, or a script's) ends it too, so nothing pulls the
  * page back. By measurement, as scroll anchoring isn't reliable on iOS Safari
