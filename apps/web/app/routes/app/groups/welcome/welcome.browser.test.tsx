@@ -48,6 +48,7 @@ const pending = () =>
     groupSetup?: Record<string, unknown>;
   } | null;
 const onWelcome = () => document.querySelector("[data-welcome-page]");
+const heading = () => document.querySelector("h1")?.textContent;
 const tryJot = () => document.querySelector("[data-try-jot]");
 const anyNudge = () => document.querySelector("[data-setup-nudge]");
 const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
@@ -64,9 +65,7 @@ beforeEach(() => {
 describe("the welcome", () => {
   test.each(GROUP_ROLE_NAMES)("%s: whose group it is, their text and `opened` pending", async (role) => {
     await open(WELCOME, role);
-    await expect
-      .element(page.getByRole("heading", { level: 1 }))
-      .toHaveTextContent(new RegExp(TEST_RECIPIENT.preferredName));
+    await expect.poll(heading).toContain(TEST_RECIPIENT.preferredName);
     expect(document.querySelector("[data-welcome-text]")?.textContent).toBe(
       timelineWelcome({ role, setsUp: false }),
     );
@@ -97,7 +96,7 @@ describe("the welcome", () => {
       noSetupRecord: true,
       fixtures: [fx.group({ name: "Harbor Lane" }), EARLIER_OWNER, invitedHere()],
     });
-    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent(/Harbor Lane/);
+    await expect.poll(heading).toContain("Harbor Lane");
   });
 });
 
