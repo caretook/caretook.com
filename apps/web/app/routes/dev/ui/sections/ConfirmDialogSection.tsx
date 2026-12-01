@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, ConfirmDialog } from "~/components/ui";
+import { TypedConfirmDialog } from "~/components/ui/typed";
 import { Example } from "../Example";
 
 export function ConfirmDialogSection() {
@@ -29,7 +30,7 @@ export function ConfirmDialogSection() {
         onConfirm={() => setOpen(null)}
         onClose={() => setOpen(null)}
       />
-      <ConfirmDialog
+      <TypedConfirmDialog
         open={open === "typed"}
         title="Delete Okafor Family?"
         message="Everything in this care group is removed for every member. This can't be undone."

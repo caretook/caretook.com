@@ -25,6 +25,8 @@ export const STAFF_CAPABILITIES = {
   "users.help": BOTH,
   /** Disable and re-enable accounts. */
   "users.disable": ADMIN,
+  /** Delete an account, and the records someone added. */
+  "users.delete": ADMIN,
   /** Make someone support or admin, or remove their staff role. */
   "users.setRole": ADMIN,
   /** Raise, lower or reset one account's care group limit. */
