@@ -137,6 +137,6 @@ describe("a todo row", () => {
     // The title sits straight in the row's text column, over the due line.
     const title = must(row.element().querySelector("[data-todo-title]"), "title");
     expect(title.parentElement?.parentElement).toBe(row.element());
-    expect(title.nextElementSibling?.tagName).toBe("P");
+    expect(title.nextElementSibling?.querySelector("[data-todo-assignee]")).not.toBeNull();
   });
 });

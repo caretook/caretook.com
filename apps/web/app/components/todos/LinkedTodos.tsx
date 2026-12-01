@@ -9,6 +9,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { linkOf } from "~/lib/todos/todos.sync";
+import { TodoClaim } from "./TodoClaim";
 import { mayAddTodo, TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoTick } from "./TodoTick";
 import { useLinkedTodos } from "./useLinkedTodos";
@@ -19,7 +20,8 @@ import { canCompleteTodo, todoState, assigneeLabel, dueText } from "@caretook/da
 /**
  * The open todos linked to this provider, medication or appointment (todos
  * PRD): each with its tick (for whoever may complete it; Undo in the
- * toast for about 10 s), its title opening the todo, its due line and assignee. Writers
+ * toast for about 10 s), its title opening the todo, its due line and assignee (or,
+ * for any role, the control to take it: `TodoClaim`). Writers
  * get the full quick add (a todo linked here) under the list, even while
  * it's empty (one steady section, so the field keeps focus as the first
  * one lists), and each open row's compact one (a subtask, linked here too,
@@ -84,18 +86,20 @@ export function LinkedTodos({
                   >
                     {todo.title}
                   </Link>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
                       {dueText(todo, now, timeZone, words)}
                     </span>
-                    <Badge
-                      icon={assignee.type === "name" ? UserRound : undefined}
-                      className="whitespace-nowrap"
-                      data-todo-assignee={assignee.type}
-                    >
-                      {assignee.label}
-                    </Badge>
-                  </p>
+                    <TodoClaim todo={todo} nameOf={nameOf} compact>
+                      <Badge
+                        icon={assignee.type === "name" ? UserRound : undefined}
+                        className="whitespace-nowrap"
+                        data-todo-assignee={assignee.type}
+                      >
+                        {assignee.label}
+                      </Badge>
+                    </TodoClaim>
+                  </div>
                   <TodoQuickAdd
                     parent={todo}
                     ancestors={chainOf(todo)}
