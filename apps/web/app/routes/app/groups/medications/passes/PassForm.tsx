@@ -1,46 +1,41 @@
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
-import type { PassTimingChoice } from "./passActions";
+import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 
 import { MEDICATION_PASS_LIMITS } from "@caretook/data/schema";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
-import { IntervalFields } from "~/components/medications";
-import { ChoiceGroup, Field, FormFooter, Message, TimeSelect } from "~/components/ui";
-import { useGroup } from "~/lib/app-shell/group";
-import { localTimeZone } from "~/lib/core/format";
-import { PASS_FIELD, PASS_TIMINGS } from "./passActions";
+import { Field, FormFooter, Message } from "~/components/ui";
+import { PASS_FIELD } from "./passActions";
+import { PassWhen, WHEN_PATHS } from "./PassWhen";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
-const TIMING_LABEL: Record<PassTimingChoice, string> = { clock: "At a time", interval: "Every few hours" };
-
-const INTERVAL_PATHS = ["timing.everyMinutes", "timing.from", "timing.startsAt"];
+const SHOWN = ["name", ...WHEN_PATHS];
 
 /**
- * Add a pass: a name, and when it's given, at a time or every few hours (both
- * stay mounted, so switching keeps what was typed in each). Or edit one: its
- * name and time, or an interval one's name alone. A save closes the sheet; a
- * refusal (a taken name, a bad time) shows on its field, else as the form's
- * message, and takes focus there. The write is local, so it works offline.
+ * Add a pass, or edit one: a name, and when it's given (`PassWhen`). A save
+ * closes the sheet; a refusal (a taken name, a bad time, a medication with
+ * other times) shows on its field, else as the form's message, and takes focus
+ * there. The write is local, so it works offline.
  */
 export function PassForm({
   pass,
+  anchors = null,
   zoneNote,
   onDone,
   onCancel,
 }: {
   /** Editing this pass; omit to add one. */
   pass?: LocalPass;
+  /** What its Next dose at starts from (editing), as of when the sheet opened. */
+  anchors?: IntervalAnchors | null;
   /** "Times are Los Angeles time", when the device is in another zone. */
   zoneNote: string | null;
   onDone: () => void;
   onCancel: () => void;
 }) {
   const fetcher = useFetcher<ActionResult>();
-  // A pass's time is the recipient's, so a new one starts at their current hour.
-  const timeZone = useGroup().recipient?.timeZone ?? undefined;
-  const [timing, setTiming] = useState<PassTimingChoice>("clock");
   const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -56,9 +51,7 @@ export function PassForm({
       (formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? messageRef.current)?.focus();
   }, [fetcher.state, fetcher.data, onDone]);
 
-  const hasTime = !pass?.timing;
-  const shown = ["name", ...(hasTime ? ["time"] : []), ...(pass ? [] : INTERVAL_PATHS)];
-  const unshown = issues.filter((i) => !shown.includes(i.path));
+  const unshown = issues.filter((i) => !SHOWN.includes(i.path));
   const general =
     result && !result.ok && (issues.length === 0 || unshown.length > 0)
       ? (unshown[0]?.message ?? result.error)
@@ -80,46 +73,7 @@ export function PassForm({
           />
         )}
       </Field>
-      {!pass && (
-        <ChoiceGroup
-          name={PASS_FIELD.timing}
-          label="When"
-          options={PASS_TIMINGS.map((value) => ({ value, label: TIMING_LABEL[value] }))}
-          value={timing}
-          onChange={setTiming}
-          required
-        />
-      )}
-      {hasTime && (
-        <div hidden={timing !== "clock"}>
-          <TimeSelect
-            label="Time"
-            name={PASS_FIELD.time}
-            className="max-w-44"
-            timeZone={timeZone}
-            defaultValue={pass?.time}
-            help={
-              pass
-                ? `Every medication in ${pass.name} moves with it.${zoneNote ? ` ${zoneNote}.` : ""}`
-                : (zoneNote ?? undefined)
-            }
-            error={issueFor(issues, "time")}
-            required
-          />
-        </div>
-      )}
-      {!pass && (
-        <div hidden={timing !== "interval"}>
-          <IntervalFields
-            initial={null}
-            issuePath="timing"
-            anchors={null}
-            zone={timeZone ?? localTimeZone()}
-            zoneNote={zoneNote}
-            issues={issues}
-          />
-        </div>
-      )}
+      <PassWhen pass={pass} anchors={anchors} zoneNote={zoneNote} issues={issues} />
       {general && (
         <div ref={messageRef} tabIndex={-1} className="outline-none">
           <Message tone="error">{general}</Message>
