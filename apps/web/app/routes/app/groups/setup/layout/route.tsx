@@ -12,7 +12,7 @@ import { cachedSettings, saveSettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
 import { nextSetupPage, onInstall, onTryJot, SETUP_STEP_META, setupPageAt } from "./setupPages";
 import { SetupProgress } from "./SetupProgress";
-import { INSTALL_TITLE } from "../install/installCopy";
+import { INSTALL_TITLE } from "~/components/install/installCopy";
 
 // Shared by web + native; client-only. `/app/groups/:groupId/setup/<step>`:
 // the setup pages of a group, for the person who sets it up (its earliest

@@ -2,28 +2,32 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import { GROUP_ROLE_NAMES, isLoggerRole } from "@caretook/data/permissions";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { INSTALL_STEPS, INSTALL_TITLE } from "~/components/install/installCopy";
 import { DICTATION_HINT } from "~/components/quick-entry/QuickEntryBox";
 import { TRY_JOT_TITLE } from "~/components/quick-entry/quickEntryCopy";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { timelineWelcome } from "~/lib/app-shell/gettingStarted";
+import { resetInstall, STANDALONE_QUERY, watchInstall } from "~/lib/app-shell/install";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 import { forgetShownNudges } from "../layout/useSetupNudges";
 import { EARLIER_OWNER, invitedHere } from "../timeline/timelineWorld";
+import * as install from "./install/route";
 import * as jot from "./jot/route";
 import * as welcome from "./route";
 
 // An invited member's pages on the test device (offline): the welcome as each
 // role shows its text and stores `opened` pending; Next reaches Try Jot for a
-// role that logs, else the Timeline; whoever sets the group up is sent to the
-// Timeline; and no nudge shows over either page. The Timeline is a stand-in.
+// role that logs, then on a phone the install page, then the Timeline; whoever sets the group up is sent to the
+// Timeline; and no nudge shows over these pages. The Timeline is a stand-in.
 
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/welcome", module: welcome },
   { path: "/app/groups/:groupId/welcome/jot", module: jot },
+  { path: "/app/groups/:groupId/welcome/install", module: install },
   {
     path: "/app/groups/:groupId/timeline",
     module: { default: () => <p data-timeline-probe="">Timeline</p> },
@@ -31,6 +35,7 @@ const ROUTES: DeviceRoute[] = [
 ];
 const WELCOME = appUrls.welcome(TEST_GROUP.id);
 const JOT_PAGE = appUrls.welcomeJot(TEST_GROUP.id);
+const INSTALL_PAGE = appUrls.welcomeInstall(TEST_GROUP.id);
 const TIMELINE = appUrls.timeline(TEST_GROUP.id);
 
 /** As a member with `role`, invited by the earlier owner (`earlier` false: nobody was there before). */
@@ -137,8 +142,80 @@ describe("Try Jot", () => {
   });
 });
 
-describe("who gets neither", () => {
-  test.each([WELCOME, JOT_PAGE])(
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
+const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8)";
+
+describe("the install page", () => {
+  let stopWatching = () => {};
+
+  /** A phone: a coarse pointer and its browser's user agent; `standalone`, opened from the home screen. */
+  const phone = (userAgent: string, { standalone = false } = {}) => {
+    const media = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+      q.includes("pointer: coarse") || (standalone && q === STANDALONE_QUERY)
+        ? { ...media(q), matches: true, addEventListener: () => {}, removeEventListener: () => {} }
+        : media(q),
+    );
+    Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => userAgent });
+  };
+  const way = () => document.querySelector<HTMLElement>("[data-setup-install]")?.dataset.setupInstall;
+  const installSteps = () =>
+    [...document.querySelectorAll("[data-install-steps] li")].map((li) => li.textContent);
+
+  beforeEach(() => {
+    stopWatching = watchInstall(window);
+  });
+  afterEach(() => {
+    stopWatching();
+    resetInstall();
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, "userAgent");
+  });
+
+  /** Next, past Try Jot for a role that logs. */
+  const toLast = async (device: Awaited<ReturnType<typeof open>>, role: GroupRole) => {
+    await expect.poll(onWelcome).not.toBeNull();
+    await next();
+    if (!isLoggerRole(role)) return;
+    await expect.poll(device.location).toBe(JOT_PAGE);
+    await expect.poll(tryJot).not.toBeNull();
+    await next();
+  };
+
+  test.each(GROUP_ROLE_NAMES)("on an iPhone, %s reaches it last, then the Timeline", async (role) => {
+    phone(IPHONE);
+    const device = await open(WELCOME, role);
+    await toLast(device, role);
+    await expect.poll(device.location).toBe(INSTALL_PAGE);
+    await expect.element(page.getByRole("heading", { name: INSTALL_TITLE, level: 1 })).toBeVisible();
+    await expect.poll(installSteps).toEqual([...INSTALL_STEPS.ios]);
+    await next();
+    await expect.poll(device.location).toBe(TIMELINE);
+  });
+
+  test("on Android with no prompt offered, the browser's menu steps", async () => {
+    phone(ANDROID);
+    await open(INSTALL_PAGE, "viewer");
+    await expect.poll(way).toBe("menu");
+  });
+
+  test.each(["caretaker", "viewer"] as const)("in the installed app, %s never reaches it", async (role) => {
+    phone(IPHONE, { standalone: true });
+    const device = await open(WELCOME, role);
+    await toLast(device, role);
+    await expect.poll(device.location).toBe(TIMELINE);
+  });
+
+  test("on a computer, opened by its URL, there's nothing to do, and Next still goes on", async () => {
+    const device = await open(INSTALL_PAGE, "viewer");
+    await expect.poll(way).toBe("none");
+    await next();
+    await expect.poll(device.location).toBe(TIMELINE);
+  });
+});
+
+describe("who gets none", () => {
+  test.each([WELCOME, JOT_PAGE, INSTALL_PAGE])(
     "the person who sets the group up lands on the Timeline (%s)",
     async (url) => {
       // Setup was opened, so the first-open redirect leaves the Timeline alone.
@@ -153,12 +230,15 @@ describe("who gets neither", () => {
     },
   );
 
-  test.each([WELCOME, JOT_PAGE])("a role this build doesn't know lands on the Timeline (%s)", async (url) => {
-    const device = await open(url, "later_role" as GroupRole);
-    await expect.poll(device.location).toBe(TIMELINE);
-    expect(onWelcome()).toBeNull();
-    expect(pending()).toBeNull();
-  });
+  test.each([WELCOME, JOT_PAGE, INSTALL_PAGE])(
+    "a role this build doesn't know lands on the Timeline (%s)",
+    async (url) => {
+      const device = await open(url, "later_role" as GroupRole);
+      await expect.poll(device.location).toBe(TIMELINE);
+      expect(onWelcome()).toBeNull();
+      expect(pending()).toBeNull();
+    },
+  );
 });
 
 describe("the nudges", () => {
