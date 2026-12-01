@@ -26,6 +26,13 @@ export const ENTRY_DEFAULT_ROLES: readonly EntryMemberRole[] = ["gave", "measure
  */
 export const ENTRY_MEMBER_COPY_METADATA = "entryMember:copy";
 
+/**
+ * The upload's flag on a link by which a member takes an open role themselves
+ * (the device's `_metadata` on that insert): any role of member may, and the
+ * server refuses it once someone else holds the role.
+ */
+export const ENTRY_MEMBER_CLAIM_METADATA = "entryMember:claim";
+
 /** The roles that fit a kind, in display order; a dose that wasn't given has no Gave. */
 export const rolesFor = (
   kind: string,

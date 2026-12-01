@@ -1,14 +1,15 @@
-import type { EntryMemberLinkInput, Tx } from "../db";
+import type { EntryMemberLinkInput, TimelineEntryMember, Tx } from "../db";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
 import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema } from "../db/schema";
-import { rolesForEntry } from "../domain";
+import { openRoles, peopleOf, rolesForEntry } from "../domain";
 import { isError, newError } from "../errors";
-import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel } from "../models";
+import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel, userModel } from "../models";
 import { rejectError } from "../permissions";
+import * as entryNeedService from "./entryNeedService";
 import { invalid } from "./invalid";
 
 // The people on an entry: a member or a typed name, in a role. Write through
@@ -56,7 +57,7 @@ export const listForEntry = (ctx: ServiceContext, entryId: string) =>
  *
  * `copied` (the upload's `ENTRY_MEMBER_COPY_METADATA`) is a reschedule's copy:
  * one naming a member who left since passes every other check, then writes
- * nothing (null).
+ * nothing (null). The input's `claimed` keeps a claim a claim on the copy.
  */
 export const link = (
   ctx: ServiceContext,
@@ -110,14 +111,91 @@ export const link = (
     return timelineEntryMemberModel.create({
       ...ctx,
       tx,
-      data: { id, groupId, entryId, role, userId, name },
+      data: { id, groupId, entryId, role, userId, name, claimed: parsed.data.claimed ?? false },
     });
   }, ctx);
 
+/** The role already has someone: their name, in the issues' shape, for the one refused. */
+const taken = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  entry: Parameters<typeof peopleOf>[0],
+  role: EntryMemberLinkInput["role"],
+  links: readonly TimelineEntryMember[],
+  memberIds: ReadonlySet<string>,
+) => {
+  const people = peopleOf(entry, links, memberIds).find((one) => one.role === role)?.people ?? [];
+  const holder = people.find(({ type }) => type === "member" || type === "name");
+  let name = holder?.type === "name" ? holder.name : null;
+  if (holder?.type === "member") {
+    const user = await userModel.getById(holder.userId, { ...ctx, tx });
+    if (isError(user)) return user;
+    name = user?.name ?? null;
+  }
+  const issues = name ? [{ path: "holder", message: name }] : [];
+  return newError({ code: "entryMemberService:taken", meta: { issues } });
+};
+
 /**
- * Take someone off an entry (a hard delete). Writers only. Removing a row
- * that's already gone is fine (a replay); one the actor can see but not
- * remove is refused.
+ * Put the actor on an event in a role it needs and nobody holds. Any member,
+ * whatever their role; writers too. The event is locked first, against other
+ * claims, links and deletes, then everything that decides is read. A row
+ * already naming the actor there (a replay, or a writer's) is returned as it is.
+ */
+export const claim = (
+  ctx: ServiceContext,
+  input: Pick<EntryMemberLinkInput, "groupId" | "entryId" | "role"> & { id: string },
+) =>
+  withTransaction(async (tx) => {
+    const actor = ctx.authUser?.id.toLowerCase();
+    if (!actor) return rejectError(ctx.authUser);
+    const { id: given, groupId: inGroup, entryId: onEntry, role: as } = input;
+    const parsed = entryMemberLinkZSchema.safeParse({
+      id: given,
+      groupId: inGroup,
+      entryId: onEntry,
+      role: as,
+      userId: actor,
+    });
+    if (!parsed.success) return invalid("entryMemberService:invalid", parsed.error);
+    const { groupId, entryId, role } = parsed.data;
+    const id = entryMemberId(entryId, role, actor);
+
+    const entry = await visibleEntry(ctx, tx, entryId);
+    if (isError(entry)) return entry;
+    const live = await timelineEntryMemberModel.lockEntryForClaim(entryId, tx);
+    if (isError(live)) return live;
+    if (!live) return entryNotFound();
+    if (entry.groupId !== groupId.toLowerCase()) return immutable();
+
+    const members = await careGroupMemberModel.list({
+      ...system(tx),
+      filter: { groupId: { type: "eq", value: groupId } },
+    });
+    if (isError(members)) return members;
+    const memberIds = new Set(members.data.map((member) => member.userId));
+    if (!memberIds.has(actor)) return rejectError(ctx.authUser);
+
+    const existing = await timelineEntryMemberModel.getById(id, system(tx));
+    if (isError(existing)) return existing;
+    // A typed name's id is its device's own, so another row may have this one.
+    if (existing) return existing.userId === actor ? existing : immutable();
+
+    const needs = await entryNeedService.listForEntry({ ...ctx, tx }, entryId);
+    if (isError(needs)) return needs;
+    if (!needs.data.some((need) => need.role === role))
+      return newError({ code: "entryMemberService:notNeeded" });
+    const links = await listForEntry({ ...ctx, tx }, entryId);
+    if (isError(links)) return links;
+    if (!openRoles(entry, needs.data, links.data, memberIds).includes(role))
+      return taken(ctx, tx, entry, role, links.data, memberIds);
+    return timelineEntryMemberModel.claimRow({ id, groupId, entryId, role }, actor, tx);
+  }, ctx);
+
+/**
+ * Take someone off an entry (a hard delete). Writers anyone; any other member
+ * only themselves, off a role they claimed. Removing a row that's already gone
+ * is fine (a replay); one the actor can see but not remove is refused.
  */
 export const unlink = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
@@ -128,6 +206,10 @@ export const unlink = (ctx: ServiceContext, id: string) =>
     });
     if (!isError(res)) return res;
     if (res.code !== "baseModel:remove:nothingRemoved") return res;
+    if (ctx.authUser) {
+      const released = await timelineEntryMemberModel.removeOwnClaim(id, ctx.authUser.id, tx);
+      if (isError(released) || released.ids.length) return released;
+    }
     const any = await timelineEntryMemberModel.getById(id, system(tx));
     if (isError(any)) return any;
     return any ? rejectError(ctx.authUser) : { ids: [] as string[] };
