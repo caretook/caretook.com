@@ -156,12 +156,52 @@ describe("the setup nudges", () => {
     await expect.element(invite).not.toBeInTheDocument();
   });
 
+  const dismiss = async (which: OfferedNudge) => {
+    await userEvent.click(nudge(which).getByRole("button", { name: "Dismiss" }));
+    await expect.element(nudge(which)).not.toBeInTheDocument();
+  };
+  /** The nudge last shown for the group, as this device keeps it. */
+  const lastKey = `caretook:settings:${TEST_USER.id}:nudge-last:${TEST_GROUP.id}`;
+
+  test("an hour on, the next one shows rather than the last, with entry waiting for the steps", async () => {
+    fixClock();
+    knownSettings("connect");
+    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    for (const which of ["help", "invite", "contact", "help"] as const) {
+      await expect.element(nudge(which)).toBeVisible();
+      expect(localStorage.getItem(lastKey)).toBe(which);
+      await dismiss(which);
+      vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
+    }
+  });
+
+  test("a new session goes on after the last one this device showed", async () => {
+    knownSettings("connect");
+    localStorage.setItem(lastKey, "invite");
+    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    await expect.element(nudge("contact")).toBeVisible();
+  });
+
+  test("with storage refusing writes, the next still follows the last", async () => {
+    fixClock();
+    knownSettings("connect");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    });
+    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    await expect.element(nudge("help")).toBeVisible();
+    await dismiss("help");
+    await device.settle();
+    vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
+    await expect.element(nudge("invite")).toBeVisible();
+  });
+
   // The invite nudge would come again an hour on: the joined member's date keeps the creator the setter.
   test.each([true, false])(
     "an hour on, invite comes again only to a creator still alone (%s)",
     async (alone) => {
       fixClock();
-      knownSettings("help", "entry");
+      knownSettings("help", "entry", "connect", "contact");
       const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
       const invite = nudge("invite");
       await expect.element(invite).toBeVisible();
@@ -303,9 +343,8 @@ describe("the setup nudges", () => {
     window.dispatchEvent(new Event("focus"));
     await expect.poll(() => localStorage.getItem(shownKey)).not.toBe(first);
     await device.settle();
-    await expect.element(help).toBeVisible();
-    await userEvent.click(help.getByRole("button", { name: "Dismiss" }));
     await expect.element(help).not.toBeInTheDocument();
+    await dismiss("invite");
     await device.settle();
     expect(anyNudge()).toBeNull();
   });

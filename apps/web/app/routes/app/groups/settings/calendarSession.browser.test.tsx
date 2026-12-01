@@ -281,7 +281,7 @@ describe("the connect nudge, the session someone else's", () => {
     localStorage.clear();
     sessionStorage.clear();
     forgetShownNudges();
-    const setup = { opened: true, retired: ["help", "entry", "invite"] };
+    const setup = { opened: true, retired: ["help", "entry", "invite", "contact"] };
     localStorage.setItem(key, JSON.stringify({ groupSetup: { [TEST_GROUP.id]: setup } }));
     localStorage.setItem(`${key}:known`, "true");
     const calls = apiCalls();
