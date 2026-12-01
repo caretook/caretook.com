@@ -826,6 +826,7 @@ describe("a staff owner invite and staff accounts", () => {
         { mail },
       );
       expect(codeOf(res)).toBe(STAFF_OWNER);
+      expect(res).toMatchObject({ meta: { issues: [{ path: "ownerEmail" }] } });
       expect(sent).toEqual([]);
     }
     const groups = await getDb()
