@@ -4,7 +4,7 @@ import type { GroupContext } from "~/lib/app-shell/groupContext";
 
 import { common, frame } from "@caretook/data/i18n";
 import { useLayoutEffect } from "react";
-import { isRouteErrorResponse, Link, Outlet, useLocation, useParams, useRouteLoaderData } from "react-router";
+import { isRouteErrorResponse, Link, Outlet, useLocation, useRouteLoaderData } from "react-router";
 import { Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
 import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
@@ -25,7 +25,8 @@ import { OfflineBanner } from "./OfflineBanner";
 import { PullToRefresh } from "./PullToRefresh";
 import { SectionNav, TabBar } from "./SectionNav";
 import { SyncIndicator } from "./SyncIndicator";
-import { useSeveralGroups, useEasyFrame } from "./useEasyFrame";
+import { useEasyFrame } from "./useEasyFrame";
+import { useFrameGroup } from "./useFrameGroup";
 import { useUpdateNotice } from "./useUpdateNotice";
 import { TwoFactorNotice } from "./TwoFactorNotice";
 import { UserMenu } from "./UserMenu";
@@ -99,10 +100,15 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * their `top`. Its controls keep their size, each with a 44px hit area
  * (`hitArea`) that fits the compact height, so they stay as easy to tap.
  *
- * Screens outside a group (`/app`, `/app/settings`) get the header without a
- * group menu, sections or tab bar. So does a timeline in easy mode
- * (`useEasyFrame`), which keeps the search magnifier and has a reduced user
- * menu.
+ * The account's settings pages (`/app/settings` and under it) keep the header
+ * and tab bar of the group last opened on this device, while it's still theirs
+ * (`useFrameGroup`), with no section current and no Jot (circle, corner button
+ * or keys: its sheet lives in the group layout). With no such group, and on
+ * the other screens outside a group (`/app`, New care group), the header has
+ * no group menu, sections, search or tab bar. A timeline in easy mode, and
+ * every group and settings page for an easy role (`useEasyFrame`), has no
+ * group menu, sections or tab bar either, but keeps the search magnifier and
+ * has a reduced user menu.
  */
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const t = useText(frame);
@@ -111,12 +117,12 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   useLayoutEffect(() => holdPage(user.id), [user.id]);
   useSavedLanguage(user.id);
   useUpdateNotice();
-  const { groupId } = useParams();
   const { pathname } = useLocation();
+  // The route's group or, on the settings pages, the remembered one.
+  const { groupId, rows } = useFrameGroup(user.id, pathname);
   // Easy mode's timeline: only the mark, the sync status and a reduced user menu.
-  const easy = useEasyFrame(user.id, groupId, pathname);
+  const easy = useEasyFrame(user.id, groupId, pathname, rows);
   const groupFrame = groupId && !easy ? groupId : undefined;
-  const severalGroups = useSeveralGroups(user.id);
   // Quick entry's sheet lives in the group layout: only a group that loaded has one.
   // Offered only to a member who can log: a Viewer gets no Jot button, tab or keys.
   const quickEntry = !!useRouteLoaderData<GroupContext>("group")?.canLog && !!groupFrame;
@@ -141,7 +147,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
           >
             <FullLogo wordHiddenBelow={groupId ? "sm" : undefined} />
           </Link>
-          {groupFrame && <GroupMenu groupId={groupFrame} />}
+          {groupFrame && <GroupMenu groupId={groupFrame} rows={rows} />}
         </div>
         <div data-region="sections" className="hidden items-center sm:flex">
           {groupFrame && <SectionNav groupId={groupFrame} pathname={pathname} />}
@@ -155,7 +161,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
           <SyncIndicator />
         </div>
         <div data-region="user" className="flex items-center">
-          <UserMenu user={user} easy={easy} severalGroups={severalGroups} />
+          <UserMenu user={user} easy={easy} severalGroups={rows.length > 1} />
         </div>
       </header>
       <div data-region="announcement" className="print:hidden">

@@ -5,26 +5,23 @@ import type { SetupMenu } from "./SetupMenuStep";
 import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
 import { ChevronDown, MapPin, Plus, Settings, UserRound } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useNavigation, useRouteLoaderData } from "react-router";
 import { frame } from "@caretook/data/i18n";
 import { isOwnerRole } from "@caretook/data/permissions";
 import { Menu, SEPARATOR } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { rememberGroup } from "~/lib/app-shell/lastGroup";
 import { useText } from "~/lib/i18n/useText";
-import { useLiveQuery } from "~/lib/sync";
-import { myGroupsQuery, toMyGroup } from "~/lib/timeline/timeline.sync";
+import { toMyGroup } from "~/lib/timeline/timeline.sync";
 import { NEW_GROUP_LINK_STATE } from "~/lib/care-groups/newGroupLink";
 import { periodName, periodTypeMeta } from "~/lib/care-periods/periodDisplay";
 import { useCurrentCarePeriod } from "~/lib/care-periods/currentPeriod.sync";
 import { LayoutChunk, layoutChunk, startChunk } from "./layoutChunk";
+import { NO_GROUPS } from "./useFrameGroup";
 
 /** What a group is called in the header: its recipient (preferred name first), then the group's name. */
 const displayName = (group: MyGroup) => group.recipient?.displayName || group.name;
 
-// One array for every render: `useLiveQuery` treats a new `initial` as new loader data.
-const NO_ROWS: GroupRow[] = [];
 const NO_SETUP: SetupMenu = { items: [], destinations: () => [] };
 
 /** "Finish setting up"'s live facts, off the shell: loading with it, so they're there by the menu's first open. */
@@ -32,15 +29,15 @@ const loadSetupStep = layoutChunk((chunks) => chunks.setupMenuStep());
 startChunk(loadSetupStep);
 
 /**
- * The header's `group` region on `/app/groups/:groupId/*`: the current
- * group's display name as a menu listing every group on this device (live,
+ * The header's `group` region on `/app/groups/:groupId/*` and, for the
+ * remembered group, the settings pages (`useFrameGroup`, whose live `rows` it
+ * takes): the current group's display name as a menu listing every group on this device (live,
  * so it works offline), the current one checked. Choosing one opens its
  * timeline; "New care group" opens the New care group sheet (closing it
  * comes back); then, after a separator, "Finish setting up" (for the person
  * who sets the group up, while a setup step is left: it opens the first
  * unfinished one, whatever nudge they turned off), "<Name>'s profile", "Care
- * periods" and "Group settings" (last). Loading a group route also remembers it for
- * `/app`.
+ * periods" and "Group settings" (last).
  *
  * With a care period, the button shows the current period's type icon after
  * the name (the period's name as its text and hover hint).
@@ -53,7 +50,7 @@ startChunk(loadSetupStep);
  * group route's own copy of the current group stands in, so the header never
  * shows without its group menu.
  */
-export function GroupMenu({ groupId }: { groupId: string }) {
+export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[] }) {
   const t = useText(frame);
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -61,11 +58,9 @@ export function GroupMenu({ groupId }: { groupId: string }) {
   // The signed-in user from the /app layout's loader (not `getSync()`, which
   // throws while signing out, when the database closes under this header).
   const userId = useRouteLoaderData<typeof layoutLoader>("app")?.user.id ?? "";
-  const query = useMemo(() => myGroupsQuery(userId), [userId]);
-  const rows = useLiveQuery<GroupRow>(query.sql, query.params, NO_ROWS);
   const loaded = useRouteLoaderData<GroupContext>("group");
   const groups = useMemo(() => {
-    if (rows !== NO_ROWS || loaded?.id !== groupId) return rows.map(toMyGroup);
+    if (rows !== NO_GROUPS || loaded?.id !== groupId) return rows.map(toMyGroup);
     const { recipient } = loaded;
     return [
       {
@@ -81,12 +76,6 @@ export function GroupMenu({ groupId }: { groupId: string }) {
   const period = useCurrentCarePeriod(groupId, timeZone);
 
   const [setup, setSetup] = useState<SetupMenu>(NO_SETUP);
-
-  // Only a group you're in is remembered (a stale link to another one isn't).
-  const isMember = !!current;
-  useEffect(() => {
-    if (isMember && userId) rememberGroup(userId, groupId);
-  }, [isMember, userId, groupId]);
 
   if (!current) return null;
   const name = displayName(current);

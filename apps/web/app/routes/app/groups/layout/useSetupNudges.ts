@@ -44,7 +44,7 @@ const OPEN_URLS: Record<Exclude<OfferedNudge, "entry">, (groupId: string, step: 
   help: (groupId, step) => appUrls.setup(groupId, step),
   invite: (groupId) => appUrls.inviteMember(groupId),
   connect: (groupId) => appUrls.groupSettings(groupId, "assistants"),
-  contact: (groupId) => appUrls.groupSettings(groupId, "members"),
+  contact: () => appUrls.settings("contact"),
 };
 
 /** What a nudge says; `step` is help's, `name` whose care it is. */
