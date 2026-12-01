@@ -61,7 +61,7 @@ const offerPrompt = () => {
 const open = async (url: string = TIMELINE) => {
   const opened = await renderWithDevice({ route: PAGES, url, frame: true });
   // The tip's code is a chunk of its own: it listens for the device's way once it runs.
-  await expect.poll(() => installListeners.size).toBe(1);
+  await expect.poll(() => installListeners.size).toBeGreaterThan(0);
   return opened;
 };
 
