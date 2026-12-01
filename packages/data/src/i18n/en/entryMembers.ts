@@ -35,10 +35,9 @@ export const entryMembers = defineNamespace("entryMembers", {
     typed: "Add “{{name}}” (not in the group)",
     notSaved: "Couldn't save this entry, so no one was added.",
   },
-  // A role an event needs someone in: its badge, and the toggles that mark one.
+  // A role an event needs someone in: its badge, and what marking one says when it fails.
   need: {
     open: "{{role}} needed",
-    label: "Needed",
     notSaved: "Couldn't save this event, so nothing was marked as needed.",
   },
   // Taking a role an event needs someone in, and giving it back (each with Undo).

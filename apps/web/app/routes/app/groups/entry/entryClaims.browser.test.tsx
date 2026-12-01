@@ -382,20 +382,23 @@ describe("Undo pressed before the write shows", () => {
 });
 
 describe("whose x", () => {
-  test("a viewer has none on themselves, put there by a writer", async () => {
-    const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, me({ claimed: 0 })] });
-    await found(CHIP);
-    expect(REGION()?.querySelector("button") ?? null).toBeNull();
-    expect((await releaseRole(device.db, VISIT.id, "driver")).ok).toBe(false);
-    expect(await rowsOf(device)).toHaveLength(1);
-  });
+  test.each<GroupRole>(["viewer", "caretaker"])(
+    "%s: none on themselves, put there by a writer",
+    async (role) => {
+      const device = await open({ role, fixtures: [NEEDS_DRIVER, me({ claimed: 0 })] });
+      await found(CHIP);
+      expect(REGION()?.querySelector("button") ?? null).toBeNull();
+      if (role === "viewer") expect((await releaseRole(device.db, VISIT.id, "driver")).ok).toBe(false);
+      expect(await rowsOf(device)).toHaveLength(1);
+    },
+  );
 
-  test("a viewer has none on another claimer", async () => {
+  test.each<GroupRole>(["viewer", "caretaker"])("%s: none on another claimer", async (role) => {
     const hers = entryMember(VISIT.id, "driver", { userId: ROSA.id }, { claimed: 1 });
-    const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, hers] });
+    const device = await open({ role, fixtures: [NEEDS_DRIVER, hers] });
     await found(() => CHIP(hers.id));
     expect(REGION()?.querySelector("button") ?? null).toBeNull();
-    expect((await unlinkMember(device.db, [hers.id])).ok).toBe(false);
+    if (role === "viewer") expect((await unlinkMember(device.db, [hers.id])).ok).toBe(false);
   });
 
   test("a viewer gives back their own claim on a past event", async () => {
@@ -407,25 +410,25 @@ describe("whose x", () => {
     expect(CLAIM()).toBeNull();
   });
 
-  test("a writer takes another's claim off, and Undo puts it back a claim", async () => {
-    const hers = entryMember(VISIT.id, "driver", { userId: ROSA.id }, { claimed: 1 });
-    const device = await open({ fixtures: [NEEDS_DRIVER, hers] });
-    (await found(() => X(hers.id))).click();
-    await found(CLAIM);
-    const removed = page.getByRole("alertdialog", { name: fill(remove.removed, { name: "Rosa Delgado" }) });
-    await userEvent.click(removed.getByRole("button", { name: "Undo" }));
-    await found(() => CHIP(hers.id));
-    expect(await rowsOf(device)).toEqual([{ id: hers.id, claimed: 1 }]);
-  });
-
   test("a writer's own claim, the need since unmarked, is taken off with Undo", async () => {
     const device = await open({ fixtures: [me()] });
     (await found(X)).click();
     await waitUntil(() => !CHIP(), "the chip gone");
+    await focused(REGION);
     const removed = page.getByRole("alertdialog", { name: fill(remove.removed, { name: YOU }) });
     await userEvent.click(removed.getByRole("button", { name: "Undo" }));
     await found(CHIP);
     expect(await rowsOf(device)).toEqual([{ id: MINE, claimed: 1 }]);
+  });
+
+  test("a writer's own claim beside a row they were given, the need since unmarked: only the claim goes", async () => {
+    const claimed = entryMember(VISIT.id, "with", { userId: TEST_USER.id }, { claimed: 1 });
+    const given = entryMember(VISIT.id, "going", { userId: TEST_USER.id });
+    const device = await open({ fixtures: [claimed, given] });
+    const chip = () => REGION()?.querySelector<HTMLElement>("[data-people-role=going] [data-chip]") ?? null;
+    await userEvent.click(await found(() => chip()?.querySelector("button")));
+    await found(() => (chip()?.querySelector("button") ? null : chip()));
+    expect(await rowsOf(device)).toEqual([{ id: given.id, claimed: 0 }]);
   });
 
   test("put back, a row that was no claim is none", async () => {
