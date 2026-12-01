@@ -7,7 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import * as newGroup from "../new/route";
 import * as details from "./details/route";
 import * as settingsLayout from "./layout/route";
-import { DEFAULT_INVITE_OPTIONS } from "./members/linkRules";
+import { DEFAULT_INVITE_OPTIONS, LINK_NOT_LOADED } from "./members/linkRules";
 import * as members from "./members/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
@@ -80,7 +80,7 @@ const SCREENS: {
   send?: () => Promise<void>;
   says: () => ReturnType<typeof getByCss>;
   /** The line another 403 gets, where it isn't the forms' shared one. */
-  generic?: RegExp;
+  generic?: string;
 }[] = [
   {
     what: "New care group",
@@ -115,7 +115,7 @@ const SCREENS: {
     url: `${SETTINGS}/members`,
     call: "invite.copyLink",
     says: linkRow,
-    generic: /Reload the page/,
+    generic: LINK_NOT_LOADED,
   },
 ];
 

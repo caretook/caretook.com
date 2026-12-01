@@ -29,6 +29,7 @@ import {
   DEFAULT_INVITE_OPTIONS,
   inviteLinkUrl,
   INVITES_UNAVAILABLE,
+  LINK_NOT_LOADED,
   LINK_TTL_MIN_DAYS,
   linkActive,
   linkRoles,
@@ -229,9 +230,6 @@ export function InviteLinks({
     </Card>
   );
 }
-
-/** What a link whose URL couldn't be fetched says, unless the refusal has words of its own. */
-const LINK_NOT_LOADED = "Couldn't load this link. Reload the page to try again.";
 
 /**
  * An active link's URL, fetched once it's on screen (`invite.copyLink`), so

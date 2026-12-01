@@ -191,3 +191,6 @@ export const requestRefusal = (e: unknown): string | null => {
   if (code === "joinRequestService:notFound") return "That request is no longer waiting.";
   return (e as { message?: string }).message ? errorText(e) : null;
 };
+
+/** What a link whose URL couldn't be fetched says, unless the refusal has words of its own. */
+export const LINK_NOT_LOADED = "Couldn't load this link. Reload the page to try again.";
