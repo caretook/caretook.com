@@ -24,7 +24,7 @@ Never for curiosity, testing, product research or anything the app's own `/admin
 
 ## How
 
-1. **Write the reason** in one line: the group, and what you need to see. **Have the case id** ready: the id of the support case or incident (1 to 100 characters, one line; on staging, the backlog item or ticket you are working on). It is an input of its own. Both go in the audit log as they are, so they name ids, not care details, and a grant without either is refused, on staging and production alike.
+1. **Write the reason** in one line: the group, and what you need to see. **Have the case id** ready: the id of the support case or incident (1 to 100 characters, one line, no control characters). It is an input of its own. Both go in the audit log as they are, so they name ids, not care details, and a grant without either is refused, on staging and production alike.
 2. **Make a key pair** on your own machine (the commands are at the top of `.github/workflows/db-access.yml`):
 
    ```sh
