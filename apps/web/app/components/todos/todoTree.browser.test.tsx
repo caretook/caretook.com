@@ -44,6 +44,7 @@ const todo = (todoId: string, title: string, v: Partial<LocalTodo> = {}): LocalT
   repeatStartsOn: null,
   repeatId: null,
   parentId: null,
+  claimed: false,
   ...v,
 });
 

@@ -46,6 +46,23 @@ describe("unsavedSentence", () => {
     );
   });
 
+  it("says why a claim or a release was refused, naming the holder of one taken", () => {
+    const claim = { table: "todo", label: "Put the bins out" };
+    expect(
+      sentence({
+        ...claim,
+        code: "todoService:taken",
+        issues: [{ path: "holder", message: "Judy Marsh" }],
+      }),
+    ).toBe("Your change to the to-do “Put the bins out” wasn't saved: Judy Marsh already has this");
+    expect(sentence({ ...claim, code: "todoService:claimDone" })).toBe(
+      "Your change to the to-do “Put the bins out” wasn't saved: it's already done",
+    );
+    expect(sentence({ ...claim, code: "todoService:notClaimed" })).toBe(
+      "Your change to the to-do “Put the bins out” wasn't saved: you can only take yourself off a to-do you took yourself",
+    );
+  });
+
   it("says the server couldn't save a set-aside change (B-286)", () => {
     expect(sentence({ code: "sync:failed", label: "Lisinopril" })).toBe(
       "Your change to the medication “Lisinopril” wasn't saved: the server couldn't save this",

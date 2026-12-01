@@ -35,7 +35,7 @@ import {
   SIBLING_ORDER_SQL,
   TICK_NEXT_METADATA,
   toBase64,
-  UNDO_NEXT_METADATA,
+  undoNextMetadata,
 } from "@caretook/data/domain";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
@@ -91,6 +91,8 @@ export type LocalTodo = {
   repeatId: string | null;
   /** The todo it's a subtask of, or null for a top-level one. */
   parentId: string | null;
+  /** The assignee took it themselves (server-decided; a device's claim shows at once). */
+  claimed: boolean;
 };
 
 /** A local row as a todo, or null for a half-synced one. */
@@ -119,6 +121,7 @@ export const toTodo = (row: TodoRow): LocalTodo | null => {
     repeatStartsOn: row.repeat_starts_on ?? null,
     repeatId: row.repeat_id ?? null,
     parentId: row.parent_id ?? null,
+    claimed: row.claimed === 1,
   };
 };
 
@@ -232,12 +235,19 @@ export const todoTreesQuery = (groupId: string): LocalQuery => ({
 export type TodoWriteResult = { ok: true; id: string } | Refusal;
 
 const TODO_INVALID = "The todo is invalid";
-const todoMissing = refuse("That todo is gone. It may have been deleted.");
+export const todoMissing = refuse("That todo is gone. It may have been deleted.");
 /** A completer's refusal (a viewer or an easy role), the server's `todoService:completionOnly` twin. */
 const completionOnly = refuse("You can only complete or reopen todos assigned to you");
 
 const liveTodo = async (db: SyncDb, id: string) => {
   const [row] = await readRows<TodoRow>(db, todoQuery(id));
+  const todo = row ? toTodo(row) : null;
+  return todo && !todo.deletedAt ? todo : null;
+};
+
+/** The live todo as it is inside a local write: what decides there can't change before the write lands. */
+export const liveTodoIn = async (tx: Tx, id: string) => {
+  const [row] = await tx.all<TodoRow>(sql`SELECT * FROM todo WHERE id = ${id}`);
   const todo = row ? toTodo(row) : null;
   return todo && !todo.deletedAt ? todo : null;
 };
@@ -554,6 +564,21 @@ export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput):
 };
 
 /**
+ * What a writer's edit (`changes`, the fields it gives) makes of `existing`:
+ * the merged content, valid and kept on or before the live parent's day, or
+ * the refusal.
+ */
+const editedContent = (existing: LocalTodo, changes: Partial<TodoContent>, parent: LocalTodo | null) => {
+  const merged = todoContentZSchema.safeParse({ ...todoContentOf(existing), ...changes });
+  if (!merged.success) return invalid(TODO_INVALID, merged.error);
+  const { doneAt: _doneAt, doneBy: _doneBy, ...edited } = merged.data;
+  // A subtask's due never passes its parent's day: moving it there is refused; any
+  // other edit of one that's already late is clamped, as todoService clamps it.
+  if (parent && edited.dueOn !== existing.dueOn && isDueAfterParent(edited, parent)) return dueAfterParent;
+  return { ok: true as const, content: parent ? { ...edited, ...clampDue(edited, parent) } : edited };
+};
+
+/**
  * Edit a todo's title, assignee, due, repeat or provider and medication
  * links (writers). The merged todo must be valid; a changed assignee must be
  * a member and a changed link live. Its notes and events are link rows,
@@ -561,7 +586,9 @@ export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput):
  * transaction: each live note or event in `addEntryIds` it doesn't link yet
  * is linked, each it links in `removeEntryIds` unlinked; the rest stay, so
  * a link another member made or removed meanwhile is kept as they made it.
- * A patch's `eventId`, `entryId` and `entryIds` are ignored.
+ * A patch's `eventId`, `entryId` and `entryIds` are ignored. What it writes
+ * is decided inside the write, so a change synced meanwhile (a claim) stays
+ * unless the edit names that field; a changed assignee is no longer a claim.
  */
 export const updateTodo = async (
   db: SyncDb,
@@ -584,14 +611,10 @@ export const updateTodo = async (
   const shape = todoUpdateZSchema.safeParse(patch);
   if (!shape.success) return invalid(TODO_INVALID, shape.error);
   const defined = Object.fromEntries(Object.entries(shape.data).filter(([, v]) => v !== undefined));
-  const merged = todoContentZSchema.safeParse({ ...todoContentOf(existing), ...defined });
-  if (!merged.success) return invalid(TODO_INVALID, merged.error);
-  const { doneAt: _doneAt, doneBy: _doneBy, ...edited } = merged.data;
-  // A subtask's due never passes its parent's day: moving it there is refused; any
-  // other edit of one that's already late is clamped, as todoService clamps it.
   const parent = existing.parentId ? await liveTodo(db, existing.parentId) : null;
-  if (parent && edited.dueOn !== existing.dueOn && isDueAfterParent(edited, parent)) return dueAfterParent;
-  const content = parent ? { ...edited, ...clampDue(edited, parent) } : edited;
+  const planned = editedContent(existing, defined, parent);
+  if (!planned.ok) return planned;
+  const { content } = planned;
 
   if (content.assigneeId !== existing.assigneeId) {
     const assignee = await assigneeRefusal(db, existing.groupId, content.assigneeId);
@@ -617,17 +640,26 @@ export const updateTodo = async (
       ? await linkChanges(db, existing.groupId, id, addEntryIds, removeEntryIds)
       : null;
   const now = nowTimestamp();
-  // A new rule or due day moves the anchor; no rule clears all three (as todoService).
-  await db.drizzle.transaction(async (tx) => {
-    await tx
-      .update(todos)
-      .set({
-        ...contentColumns(content),
-        ...repeatColumnsFor(id, existing, content),
+  return db.drizzle.transaction(async (tx): Promise<TodoWriteResult> => {
+    const current = await liveTodoIn(tx, id);
+    if (!current) return todoMissing;
+    const edit = editedContent(current, defined, parent);
+    if (!edit.ok) return edit;
+    const reassigned =
+      edit.content.assigneeId !== current.assigneeId || edit.content.assigneeName !== current.assigneeName;
+    // A new rule or due day moves the anchor; no rule clears all three (as todoService).
+    await updateTodoRow(
+      tx,
+      id,
+      {
+        ...contentColumns(edit.content),
+        ...repeatColumnsFor(id, current, edit.content),
+        ...(current.claimed && reassigned ? { claimed: 0 } : {}),
         updatedAt: now,
         updatedBy: db.userId,
-      })
-      .where(eq(todos.id, id));
+      },
+      null,
+    );
     for (const clamp of clamps) {
       await tx
         .update(todos)
@@ -640,8 +672,8 @@ export const updateTodo = async (
     for (const entryId of entryLinks?.unlink ?? []) {
       await tx.delete(timelineEntryTodos).where(eq(timelineEntryTodos.id, entryTodoId(entryId, id)));
     }
+    return { ok: true, id };
   });
-  return { ok: true, id };
 };
 
 /**
@@ -763,8 +795,8 @@ const insertTodo = async (tx: Tx, row: typeof todos.$inferInsert, metadata: stri
   );
 };
 
-/** Update todo `id` with `row`, its upload flagged with `metadata` when given (as `insertTodo`). */
-const updateTodoRow = async (
+/** Update todo `id` with `row` in one local write, its upload flagged with `metadata` when given (as `insertTodo`). */
+export const updateTodoRow = async (
   tx: Tx,
   id: string,
   row: Partial<typeof todos.$inferInsert>,
@@ -799,11 +831,11 @@ const planNext = async (
   const { nextOccurrence } = await import("@caretook/data/series");
   const today = await recipientToday(db, todo.recipientId);
   const passOver = new Set<string>();
-  let next = nextOccurrence({ ...todo, claimed: false }, today, passOver);
+  let next = nextOccurrence(todo, today, passOver);
   let [row] = next ? await readRows<TodoRow>(db, todoQuery(next.id)) : [];
   while (next && row && !row.deleted_at && row.done_at) {
     passOver.add(next.id);
-    next = nextOccurrence({ ...todo, claimed: false }, today, passOver);
+    next = nextOccurrence(todo, today, passOver);
     [row] = next ? await readRows<TodoRow>(db, todoQuery(next.id)) : [];
   }
   if (!next) return null;
@@ -824,11 +856,11 @@ const planNext = async (
       // Made again: `created_at` is now, so `reopenTodo` finds it as the
       // occurrence made after this tick (`laterInChain`), as the server's
       // restore. A tick's is flagged too, so a stale one never brings a
-      // stopped chain back on the server (B-1003).
+      // stopped chain back on the server (B-1003). Nobody has claimed it.
       await updateTodoRow(
         tx,
         id,
-        { ...content, createdAt: now, updatedAt: now, updatedBy: db.userId },
+        { ...content, claimed: 0, createdAt: now, updatedAt: now, updatedBy: db.userId },
         metadata,
       );
     } else {
@@ -962,8 +994,7 @@ export const reopenTodo = async (db: SyncDb, id: string): Promise<TodoWriteResul
             UNION ALL SELECT id FROM timeline_entry_todo WHERE todo_id = ? LIMIT 1`,
       params: [next.id, next.id],
     });
-    untouched =
-      isUntouchedNext({ ...existing, claimed: false }, { ...next, claimed: false }) && !touches.length;
+    untouched = isUntouchedNext(existing, next) && !touches.length;
   }
   const now = nowTimestamp();
   const rollup = await planRollup(db, { id, parentId: existing.parentId, doneAt: null, deletedAt: null });
@@ -977,11 +1008,11 @@ export const reopenTodo = async (db: SyncDb, id: string): Promise<TodoWriteResul
       .where(eq(todos.id, id));
     if (next && untouched) {
       // Flagged for the upload: the server takes it away only while it's
-      // still untouched there, as its reopen does (B-382). `_metadata` is
-      // PowerSync's, outside the Drizzle table.
+      // still untouched there, as its reopen does (B-382), and for whoever
+      // claimed this one, since it names it. `_metadata` is PowerSync's, outside the Drizzle table.
       await tx.run(
         sql`UPDATE todo SET ${scrubbedTodoSql()}, deleted_at = ${now}, updated_at = ${now},
-              updated_by = ${db.userId}, _metadata = ${UNDO_NEXT_METADATA} WHERE id = ${next.id}`,
+              updated_by = ${db.userId}, _metadata = ${undoNextMetadata(id)} WHERE id = ${next.id}`,
       );
     }
     await rollup(tx);
