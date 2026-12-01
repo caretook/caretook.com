@@ -34,6 +34,7 @@ const REGION = () => document.querySelector<HTMLElement>("[data-entry-people]");
 const ADD = () => REGION()?.querySelector<HTMLButtonElement>("[data-add-person]") ?? null;
 const CHOICE = () => REGION()?.querySelector<HTMLElement>(`ul[aria-label="${add.roles}"]`) ?? null;
 const PICKER = () => REGION()?.querySelector<HTMLInputElement>("[data-person-picker] input") ?? null;
+const CHANGE = () => REGION()?.querySelector<HTMLButtonElement>("[data-change-person]") ?? null;
 const DIALOG = () => REGION()?.querySelector<HTMLDialogElement>("dialog[open]") ?? null;
 const REMOVE = () =>
   REGION()?.querySelector<HTMLButtonElement>(
@@ -72,6 +73,11 @@ const openPicker = async (role: EntryMemberRole = "driver") => {
       .getByRole("button", { name: roles[role], exact: true }),
   );
   await waitUntil(() => focused(PICKER), "the picker, focused");
+};
+const openMeasured = async () => {
+  await userEvent.click(await found(CHANGE));
+  await waitUntil(() => focused(PICKER), "the picker, focused");
+  await userEvent.keyboard("ros");
 };
 const askRemove = async () => {
   await userEvent.click(await found(REMOVE));
@@ -165,10 +171,13 @@ test("off the entry page (Gave and Measured): the role back, the picker is close
     role: null,
     fixtures: [me("caretaker"), VITAL],
   });
-  await openPicker("measured");
+  await openMeasured();
   await become(device, "viewer");
   await expect.poll(PICKER).toBeNull();
   await become(device, "caretaker");
-  await found(ADD);
+  await found(CHANGE);
   isClosed();
+  expect(focused(CHANGE)).toBe(false);
+  await userEvent.click(await found(CHANGE));
+  expect(PICKER()?.value).toBe("");
 });
