@@ -141,6 +141,7 @@ const DOMAIN_EXPORTS = [
   "noteDocFromText",
   "noteText",
   "notesSnippet",
+  "openRoles",
   "ordinal",
   "pageContextFor",
   "parseEditTime",

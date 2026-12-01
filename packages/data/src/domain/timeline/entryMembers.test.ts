@@ -2,7 +2,7 @@ import type { EntryMemberLink, EntryPeople } from "./entryMembers";
 
 import { describe, expect, it } from "vitest";
 import { ENTRY_MEMBER_ROLES, TIMELINE_ENTRY_KINDS } from "../../db/schema";
-import { peopleOf, rolesFor, rolesForEntry } from "./entryMembers";
+import { openRoles, peopleOf, rolesFor, rolesForEntry } from "./entryMembers";
 
 const LOGGER = "u-logger";
 const SAM = "u-sam";
@@ -99,5 +99,43 @@ describe("peopleOf", () => {
     expect(peopleOf(vital, [], new Set([SAM]))).toEqual([
       { role: "measured", people: [{ type: "former", userId: LOGGER, linkIds: [] }] },
     ]);
+  });
+});
+
+describe("openRoles", () => {
+  const needs = (...roles: string[]) => roles.map((role) => ({ role }));
+  const members = new Set([LOGGER, SAM]);
+
+  it("is open with nobody in the role, or only in another", () => {
+    expect(openRoles(event, needs("driver"), [], members)).toEqual(["driver"]);
+    expect(openRoles(event, needs("driver"), [member("going", SAM)], members)).toEqual(["driver"]);
+  });
+
+  it("is filled by a member or a typed name", () => {
+    expect(openRoles(event, needs("driver"), [member("driver", SAM)], members)).toEqual([]);
+    expect(openRoles(event, needs("driver"), [typed("driver", "Aunt May")], members)).toEqual([]);
+  });
+
+  it("isn't filled by a former member or a blank name, unless someone else holds it too", () => {
+    const left = member("driver", "u-left");
+    const blanks = [typed("driver", ""), typed("driver", "  ")];
+    expect(openRoles(event, needs("driver"), [left], members)).toEqual(["driver"]);
+    expect(openRoles(event, needs("driver"), blanks, members)).toEqual(["driver"]);
+    expect(openRoles(event, needs("driver"), [left, ...blanks, member("driver", SAM)], members)).toEqual([]);
+  });
+
+  it("takes a member's row as filling it until the members are known", () => {
+    expect(openRoles(event, needs("driver"), [member("driver", "u-left")])).toEqual([]);
+  });
+
+  it("gives two needs in display order, and only the one nobody holds", () => {
+    const two = needs("phoneSupport", "driver");
+    expect(openRoles(event, two, [], members)).toEqual(["driver", "phoneSupport"]);
+    expect(openRoles(event, two, [member("driver", SAM)], members)).toEqual(["phoneSupport"]);
+  });
+
+  it("is never open without a need, nor for a role that doesn't fit", () => {
+    expect(openRoles(event, [], [], members)).toEqual([]);
+    expect(openRoles(event, needs("gave", "unknown"), [], members)).toEqual([]);
   });
 });

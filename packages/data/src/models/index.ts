@@ -167,3 +167,7 @@ export type * from "./recordTag/types";
 import * as timelineEntryMemberModel from "./timelineEntryMember";
 export { timelineEntryMemberModel };
 export type * from "./timelineEntryMember/types";
+
+import * as timelineEntryNeedModel from "./timelineEntryNeed";
+export { timelineEntryNeedModel };
+export type * from "./timelineEntryNeed/types";
