@@ -6,6 +6,7 @@ import { zonedIso } from "../time";
 import { SEARCH_LIMIT_MAX } from "./readSupport";
 import { asMember, loadGroup } from "./shared";
 import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
+import { idSuffix, moreLines } from "./textIds";
 
 const instant = z.iso.datetime({ offset: true });
 const SEARCH_DEFAULT_LIMIT = 10;
@@ -81,21 +82,23 @@ export const search = defineTool({
 
     const lines = [
       ...medications.map(
-        (h) => `- Medication: ${h.title}${h.status ? ` (${h.status})` : ""}${tagsSuffix(h.tags)}`,
+        (h) =>
+          `- Medication: ${h.title}${h.status ? ` (${h.status})` : ""}${idSuffix(h.id)}${tagsSuffix(h.tags)}`,
       ),
       ...providers.map(
-        (h) => `- Provider: ${h.title}${h.status ? ` (${h.status})` : ""}${tagsSuffix(h.tags)}`,
+        (h) =>
+          `- Provider: ${h.title}${h.status ? ` (${h.status})` : ""}${idSuffix(h.id)}${tagsSuffix(h.tags)}`,
       ),
       ...entries.map(
         (h) =>
-          `- ${h.occurredAt} ${h.kind}: ${h.title}${h.snippet ? ` — ${h.snippet}` : ""}${tagsSuffix(h.tags)}`,
+          `- ${h.occurredAt} ${h.kind}: ${h.title}${h.snippet ? ` — ${h.snippet}` : ""}${idSuffix(h.id)}${tagsSuffix(h.tags)}`,
       ),
     ];
     const text = lines.length
       ? [
           `${lines.length} match${lines.length === 1 ? "" : "es"} (${zone}):`,
           ...lines,
-          ...(result.nextCursor ? ["More entries: call again with nextCursor."] : []),
+          ...moreLines(result.nextCursor, "More entries"),
         ].join("\n")
       : "Nothing matches.";
     return {

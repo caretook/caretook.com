@@ -5,7 +5,7 @@ import type { NewItemDraft } from "./quickEntryNewItem";
 import type { ResolvedTime, TimeDirection, TimeSpec } from "../../../domain/assistant/quickEntryTime";
 import type { VocabularyMatch, VocabularyRole } from "../../../domain/assistant/quickEntryVocabulary";
 import type { QuickEntryPageContext } from "../../../domain/assistant/quickEntryPage";
-import type { UnitChoices, UnitFor, VitalFieldSpec, VitalReading, VitalType } from "../timeline/vitals";
+import type { UnitChoices, VitalFieldSpec, VitalReading, VitalType } from "../timeline/vitals";
 
 import { DEVICE_FUTURE_SKEW_MS, FUTURE_DATE_MESSAGE, localDate } from "../../../domain/core/entryTiming";
 import {
@@ -16,8 +16,10 @@ import {
   wallTime,
 } from "../../../domain/assistant/quickEntryTime";
 import { findVocabulary, vocabularyWord } from "../../../domain/assistant/quickEntryVocabulary";
+import { fieldsFor, isOverCut, truncate } from "../../../domain/assistant/quickEntryFields";
 import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
 import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
+import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import { foldSearchText } from "../../../domain/search/search";
 import { TODO_LIMITS } from "../todos/todo";
 import { localTime } from "../../../domain/todos/todoRules";
@@ -31,6 +33,7 @@ import {
   isUnusual,
   VITALS,
 } from "../timeline/vitals";
+import { quickEntryKind } from "../../../i18n/en/labels/assistant";
 
 // Quick entry: one line ("bp 130/85 hr 72, gave metformin, pain 4 left
 // knee") read as assistant actions, one part per comma, semicolon or "and",
@@ -133,19 +136,10 @@ export type QuickEntryReading = {
 export type QuickEntryPart = { text: string; readings: QuickEntryReading[] };
 export type QuickEntryResult = { parts: QuickEntryPart[] };
 
-export const KIND_LABELS: Record<QuickEntryKind, string> = {
-  vital: "Vital",
-  symptom: "Symptom",
-  dose: "Dose",
-  note: "Note",
-  event: "Event",
-  todo: "Todo",
-  medication: "New medication",
-  provider: "New provider",
-};
+export const KIND_LABELS: Record<QuickEntryKind, string> = quickEntryKind;
 
 /** Kind prefixes: `v: …` is always a vital, `t: …` a todo. */
-const PREFIXES: Record<string, ActionKind> = {
+export const PREFIXES: Record<string, ActionKind> = {
   n: "note",
   e: "event",
   s: "symptom",
@@ -246,69 +240,12 @@ const FILLER = new Set([
   "=",
 ]);
 
-/** Vital keywords (longest first within a type), lowercase words. */
-const VITAL_WORDS: [string[], VitalType][] = [
-  [["blood", "pressure"], "bloodPressure"],
-  [["bp"], "bloodPressure"],
-  [["b/p"], "bloodPressure"],
-  [["heart", "rate"], "heartRate"],
-  [["heartrate"], "heartRate"],
-  [["hr"], "heartRate"],
-  [["pulse", "ox"], "spo2"],
-  [["pulse"], "heartRate"],
-  [["temperature"], "temperature"],
-  [["temp"], "temperature"],
-  [["fever"], "temperature"],
-  [["oxygen", "saturation"], "spo2"],
-  [["oxygen", "sat"], "spo2"],
-  [["oxygen", "sats"], "spo2"],
-  [["o2", "sat"], "spo2"],
-  [["o2", "sats"], "spo2"],
-  [["oxygen"], "spo2"],
-  [["spo2"], "spo2"],
-  [["sp02"], "spo2"],
-  [["sats"], "spo2"],
-  [["sat"], "spo2"],
-  [["o2"], "spo2"],
-  [["respiratory", "rate"], "respiratoryRate"],
-  [["breathing", "rate"], "respiratoryRate"],
-  [["resp", "rate"], "respiratoryRate"],
-  [["respirations"], "respiratoryRate"],
-  [["breaths"], "respiratoryRate"],
-  [["resp"], "respiratoryRate"],
-  [["rr"], "respiratoryRate"],
-  [["weight"], "weight"],
-  [["weighs"], "weight"],
-  [["weighed"], "weight"],
-  [["wt"], "weight"],
-  [["blood", "sugar"], "bloodGlucose"],
-  [["blood", "glucose"], "bloodGlucose"],
-  [["sugar"], "bloodGlucose"],
-  [["glucose"], "bloodGlucose"],
-  [["bg"], "bloodGlucose"],
-  [["bs"], "bloodGlucose"],
-  [["bgl"], "bloodGlucose"],
-  [["cbg"], "bloodGlucose"],
-  [["bowel", "movement"], "bowelMovement"],
-  [["bowels"], "bowelMovement"],
-  [["bowel"], "bowelMovement"],
-  [["bm"], "bowelMovement"],
-  [["stool"], "bowelMovement"],
-  [["poop"], "bowelMovement"],
-  [["pooped"], "bowelMovement"],
-  [["urine", "output"], "urineOutput"],
-  [["urine"], "urineOutput"],
-  [["urinated"], "urineOutput"],
-  [["pee"], "urineOutput"],
-  [["peed"], "urineOutput"],
-  [["voided"], "urineOutput"],
-  [["uo"], "urineOutput"],
-  [["slept"], "sleep"],
-  [["sleep"], "sleep"],
-];
-const VITAL_SINGLE_WORDS = new Set(VITAL_WORDS.filter(([w]) => w.length === 1).map(([w]) => w[0]!));
+/** Every word of every vital keyword, longest first: what a number joined to a word splits from. */
+const VITAL_KEYWORD_WORDS = [...new Set(VITAL_WORDS.flatMap(([words]) => words))].sort(
+  (a, b) => b.length - a.length,
+);
 
-const DOSE_VERBS: Record<string, DoseStatus> = {
+export const DOSE_VERBS: Record<string, DoseStatus> = {
   give: "given",
   gave: "given",
   given: "given",
@@ -457,7 +394,7 @@ const DOSE_FILLER = new Set([
 ]);
 
 /** The start of words for things felt or reported (symptoms). */
-const SYMPTOM_STEMS = [
+export const SYMPTOM_STEMS = [
   "pain",
   "ache",
   "achy",
@@ -520,7 +457,7 @@ const SYMPTOM_STEMS = [
   "burning",
   "bleed",
   "bruis",
-];
+] as const;
 
 const LEADING_SYMPTOM_FILLER = new Set([
   ...FILLER,
@@ -551,16 +488,17 @@ const tokenize = (text: string): Token[] => {
       .replace(/^[("'“‘[]+/, "")
       .replace(/[)"'”’\].,!?:;]+$/, "");
     if (!w) continue;
-    // "bp130/85", "hr72": a keyword joined to its number.
-    const joined = /^([a-z/]+)(\d.*)$/.exec(w);
-    if (joined && VITAL_SINGLE_WORDS.has(joined[1]!)) {
-      tokens.push({ raw: raw.slice(0, joined[1]!.length), w: joined[1]! });
-      tokens.push({ raw: raw.slice(joined[1]!.length), w: joined[2]! });
+    // "bp130/85", "hr72", "o297": a keyword joined to its number, read as if spaced.
+    const keyword = VITAL_KEYWORD_WORDS.find((k) => w.startsWith(k) && /^\d/.test(w.slice(k.length)));
+    if (keyword) {
+      tokens.push({ raw: raw.slice(0, keyword.length), w: keyword });
+      tokens.push({ raw: raw.slice(keyword.length), w: w.slice(keyword.length) });
       continue;
     }
-    // "97o2", "97spo2": a number joined to its keyword after it (not a unit: "7hr" stays hours).
-    const trailing = /^(\d+(?:\.\d+)?)([a-z][a-z0-9]*)$/.exec(w);
-    if (trailing && VITAL_SINGLE_WORDS.has(trailing[2]!) && !(trailing[2]! in UNIT_WORDS)) {
+    // "97o2", "97hr", "140/78bp": a number joined to its keyword after it, read as if spaced
+    // ("7hr sleep" is hours, as "7 hr sleep" is). Units stay joined: `numberToken` reads them.
+    const trailing = /^(\d+(?:\.\d+)?(?:\/\d+)?)([a-z][a-z0-9/]*)$/.exec(w);
+    if (trailing && VITAL_KEYWORD_WORDS.includes(trailing[2]!)) {
       tokens.push({ raw: raw.slice(0, trailing[1]!.length), w: trailing[1]! });
       tokens.push({ raw: raw.slice(trailing[1]!.length), w: trailing[2]! });
       continue;
@@ -609,64 +547,6 @@ type FoundVital = {
   used: number[];
 };
 
-const UNIT_WORDS: Record<
-  string,
-  { measure: keyof UnitChoices; unit: UnitFor<keyof UnitChoices> } | { fixed: VitalType[] }
-> = {
-  f: { measure: "temperature", unit: "f" },
-  "°f": { measure: "temperature", unit: "f" },
-  fahrenheit: { measure: "temperature", unit: "f" },
-  c: { measure: "temperature", unit: "c" },
-  "°c": { measure: "temperature", unit: "c" },
-  celsius: { measure: "temperature", unit: "c" },
-  "°": { fixed: ["temperature"] },
-  degrees: { fixed: ["temperature"] },
-  kg: { measure: "weight", unit: "kg" },
-  kgs: { measure: "weight", unit: "kg" },
-  kilo: { measure: "weight", unit: "kg" },
-  kilos: { measure: "weight", unit: "kg" },
-  lb: { measure: "weight", unit: "lb" },
-  lbs: { measure: "weight", unit: "lb" },
-  pound: { measure: "weight", unit: "lb" },
-  pounds: { measure: "weight", unit: "lb" },
-  "mg/dl": { measure: "glucose", unit: "mg/dL" },
-  mgdl: { measure: "glucose", unit: "mg/dL" },
-  mmol: { measure: "glucose", unit: "mmol/L" },
-  "mmol/l": { measure: "glucose", unit: "mmol/L" },
-  ml: { measure: "volume", unit: "mL" },
-  mls: { measure: "volume", unit: "mL" },
-  cc: { measure: "volume", unit: "mL" },
-  oz: { measure: "volume", unit: "fl oz" },
-  floz: { measure: "volume", unit: "fl oz" },
-  bpm: { fixed: ["heartRate", "respiratoryRate"] },
-  "%": { fixed: ["spo2"] },
-  mmhg: { fixed: ["bloodPressure"] },
-  h: { fixed: ["sleep"] },
-  hr: { fixed: ["sleep"] },
-  hrs: { fixed: ["sleep"] },
-  hour: { fixed: ["sleep"] },
-  hours: { fixed: ["sleep"] },
-  "/min": { fixed: ["respiratoryRate"] },
-};
-
-/** Units that say which vital a number is, without a keyword ("65 kg", "72 bpm", "99.1°F"). */
-const IMPLYING_UNITS: Record<string, VitalType> = {
-  kg: "weight",
-  kgs: "weight",
-  lb: "weight",
-  lbs: "weight",
-  pounds: "weight",
-  bpm: "heartRate",
-  "°f": "temperature",
-  "°c": "temperature",
-  fahrenheit: "temperature",
-  celsius: "temperature",
-  "mg/dl": "bloodGlucose",
-  mgdl: "bloodGlucose",
-  mmol: "bloodGlucose",
-  "mmol/l": "bloodGlucose",
-};
-
 const MEASURE_OF: Partial<Record<VitalType, keyof UnitChoices>> = {
   temperature: "temperature",
   weight: "weight",
@@ -683,10 +563,21 @@ const unitFor = (type: VitalType, word: string | undefined, units: UnitChoices):
   return MEASURE_OF[type] === spec.measure ? { ...units, [spec.measure]: spec.unit } : null;
 };
 
-/** A number, optionally with a unit stuck to it: "99.1", "99.1f", "65kg", "98%", "7h". */
+/**
+ * A number, optionally with a unit stuck to it after ("99.1", "99.1f", "65kg",
+ * "98%", "7h", "99°") or before ("kg65", "bpm97", "°f99"). `bare` when it has none.
+ */
 const numberToken = (w: string | undefined) => {
-  const m = w ? /^(\d+(?:\.\d+)?)(°?[a-z%/]+)?$/.exec(w) : null;
-  return m ? { value: Number(m[1]), unit: m[2] } : null;
+  const m = w ? /^([a-z°%/]+)?(\d+(?:\.\d+)?)(°?[a-z%/]+|°)?$/.exec(w) : null;
+  if (!m || (m[1] && (m[3] || !(m[1] in UNIT_WORDS)))) return null;
+  const unit = m[1] ?? m[3];
+  return { value: Number(m[2]), unit, bare: !unit };
+};
+
+/** A unit word then a plain number ("kg 65", "bpm 97"): the number, or null. */
+const numberAfterUnit = (unit: string | undefined, next: string | undefined) => {
+  const n = unit && unit in UNIT_WORDS ? numberToken(next) : null;
+  return n?.bare ? n : null;
 };
 
 const CONNECTORS = new Set([":", "=", "-", "is", "was", "of", "at", "about", "around", "~"]);
@@ -703,17 +594,19 @@ const readVitalValue = (
   const w = (k: number) => (free(k) ? tokens[k]?.w : undefined);
 
   if (type === "bloodPressure") {
-    const m = /^(\d{2,4})\/(\d{2,4})(mmhg)?$/.exec(w(i) ?? "");
-    if (m) {
-      const used = [i];
-      if (w(i + 1) === "mmhg") used.push(i + 1);
-      return { reading: { systolic: Number(m[1]), diastolic: Number(m[2]) }, units, used };
+    // "mmhg 130/85", "mmhg130/85": the unit before its number.
+    const before = w(i) === "mmhg" ? [i++] : [];
+    const m = /^(mmhg)?(\d{2,4})\/(\d{2,4})(mmhg)?$/.exec(w(i) ?? "");
+    if (m && [before.length, m[1], m[4]].filter(Boolean).length <= 1) {
+      const used = [...before, i];
+      if (!before.length && !m[1] && w(i + 1) === "mmhg") used.push(i + 1);
+      return { reading: { systolic: Number(m[2]), diastolic: Number(m[3]) }, units, used };
     }
     if (/^\d{2,4}$/.test(w(i) ?? "") && w(i + 1) === "over" && /^\d{2,4}$/.test(w(i + 2) ?? ""))
       return {
         reading: { systolic: Number(w(i)), diastolic: Number(w(i + 2)) },
         units,
-        used: [i, i + 1, i + 2],
+        used: [...before, i, i + 1, i + 2],
       };
     return null;
   }
@@ -725,9 +618,14 @@ const readVitalValue = (
       return { reading: { bristol: Number(t[1]) }, units, used: [i] };
     return { reading: { bristol: null }, units, used: [] };
   }
+  // "c 37.2", "kg 65": a unit word before its number.
+  const afterUnit = numberAfterUnit(w(i), w(i + 1));
+  const unitBefore = afterUnit && unitFor(type, w(i), units);
+  if (afterUnit && unitBefore)
+    return { reading: { value: afterUnit.value }, units: unitBefore, used: [i, i + 1] };
   const n = numberToken(w(i));
   if (!n) return type === "urineOutput" ? { reading: { value: null }, units, used: [] } : null;
-  // "37.2c", or "37.2 c", or "65 kg"; "7 hours", "fl oz" (two words).
+  // "37.2c", "c37.2", "37.2 c", or "65 kg"; "7 hours", "fl oz" (two words).
   let readUnits = units;
   const used = [i];
   if (n.unit) {
@@ -799,18 +697,21 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
     used: [...label, ...value.used],
   });
 
-  // Keywords with no number after them, to read the number before them.
-  const orphans: { type: VitalType; label: number[] }[] = [];
+  // Keywords with no number after them, to read the number before them. One
+  // that reads without a number ("bm", "urine") keeps that `blank` reading
+  // when there's none before it either ("4 bm" is type 4, as "bm 4" is).
+  type Orphan = { type: VitalType; label: number[]; blank?: Omit<FoundVital, "type"> };
+  const orphans: Orphan[] = [];
   for (let i = 0; i < tokens.length; i++) {
     if (!free(i)) continue;
-    let orphan: { type: VitalType; label: number[] } | undefined;
+    let orphan: Orphan | undefined;
     for (const [words, type] of VITAL_WORDS) {
       if (seen.has(type)) continue;
       if (!words.every((word, k) => free(i + k) && tokens[i + k]?.w === word)) continue;
       const label = words.map((_, k) => i + k);
       const value = readVitalValue(type, tokens, i + words.length, free, units);
-      if (!value) {
-        orphan ??= { type, label };
+      if (!value || !value.used.length) {
+        orphan ??= { type, label, ...(value && { blank: value }) };
         continue;
       }
       add(labelled(type, label, value));
@@ -826,6 +727,10 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
     const before = readValueBefore(o.type, tokens, start, free, units);
     if (before) {
       add(labelled(o.type, o.label, before));
+      continue;
+    }
+    if (o.blank) {
+      add(labelled(o.type, o.label, o.blank));
       continue;
     }
     // "74 hr 97 o2": the keyword before took this number, but has its own before it.
@@ -869,6 +774,20 @@ const findImplied = (tokens: readonly Token[], taken: ReadonlySet<number>, units
         found.push({ type: "bloodPressure", reading: { systolic, diastolic }, units, used: u });
         u.forEach((k) => used.add(k));
       }
+      continue;
+    }
+    // "kg 65", "bpm 97": the unit before its number.
+    const afterUnit = IMPLYING_UNITS[w] && !taken.has(i + 1) ? numberAfterUnit(w, tokens[i + 1]?.w) : null;
+    if (afterUnit) {
+      const type = IMPLYING_UNITS[w]!;
+      if (found.some((f) => f.type === type)) continue;
+      found.push({
+        type,
+        reading: { value: afterUnit.value },
+        units: unitFor(type, w, units) ?? units,
+        used: [i, i + 1],
+      });
+      used.add(i).add(i + 1);
       continue;
     }
     const n = numberToken(w);
@@ -1071,9 +990,6 @@ const reading = (
   confidence: number,
   warnings: QuickEntryWarning[] = [],
 ): QuickEntryReading => ({ kind, label: KIND_LABELS[kind], actions: [action], confidence, warnings });
-
-const truncate = (text: string, max: number) =>
-  text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
 
 type PartState = {
   text: string;
@@ -1843,6 +1759,10 @@ const allDayToday = (s: PartState): ResolvedTime => ({
  * the provider's name; its place is "at <place>" (a provider's address when
  * that names one), else the first provider's address. With a contact verb or
  * a note incident it's only an alternative to the note.
+ *
+ * Words left for the title (or a typed place) too long for a title, or a line
+ * break, make it an unnamed event with the whole part as its text
+ * (`fieldsFor`); a place that long is prose, so it isn't the place.
  */
 /**
  * Visit verbs too loose to mean a visit on their own ("had a rough night",
@@ -1889,9 +1809,17 @@ const eventReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const placeProvider = providers.find((p) => p.used.some((i) => placeIdx.includes(i)));
   const placeText = placeIdx.length ? rawOf(s.tokens, placeIdx) : null;
   const address = (p: NameMatch<QuickEntryProvider> | undefined) => p?.item.address?.trim() || null;
+  // A provider's own name in the place ("at Riverside Dialysis") isn't measured.
+  const placeOver = isOverCut(
+    rawOf(
+      s.tokens,
+      placeIdx.filter((i) => !providerUsed.has(i)),
+    ),
+  );
+  const typedPlace = placeOver ? null : placeText;
   const place = placeProvider
-    ? address(placeProvider) || placeText
-    : (placeText ?? address(providers.find((p) => address(p))));
+    ? address(placeProvider) || typedPlace
+    : (typedPlace ?? address(providers.find((p) => address(p))));
 
   const titleIdx = stripLeading(
     s.tokens,
@@ -1907,6 +1835,12 @@ const eventReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
         ? `Event with ${named}`
         : "Event"
     : capitalize(titleWords || named || s.text);
+
+  // A title made for it, or a provider's own name, isn't measured: only what was typed.
+  const fields =
+    named && !titleWords && !placeOver && !hasLineBreak(s)
+      ? { title: truncate(title, TIMELINE_LIMITS.title), text: null }
+      : eventFields(s, title, placeOver ? s.text : titleWords || s.text);
 
   const warnings: QuickEntryWarning[] = [];
   let when = eventTime(s, visit ? "past" : "future");
@@ -1940,7 +1874,7 @@ const eventReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       "event",
       {
         type: "addEvent",
-        title: truncate(title, TIMELINE_LIMITS.title),
+        ...fields,
         occurredAt: when.at.toISOString(),
         allDay: when.allDay,
         place: place ? truncate(place, TIMELINE_LIMITS.place) : null,
@@ -1977,6 +1911,14 @@ const mentionedText = (s: PartState) => {
     text = text.replace(pattern, (_, before: string) => `${before}@${m.item.name}`);
   }
   return text;
+};
+
+const hasLineBreak = (s: PartState) => /[\r\n]/.test(s.text);
+
+/** An event's title and text: `title` when `words` are short enough, else unnamed, with all that was typed. */
+const eventFields = (s: PartState, title: string, words: string) => {
+  const { text } = fieldsFor(words, { lineBreak: hasLineBreak(s), body: mentionedText(s) });
+  return { title: text === null ? title : "Event", text };
 };
 
 /**
@@ -2018,21 +1960,27 @@ const requestsAhead = (s: PartState, ahead: boolean) => ahead && asksForAction(s
 /** Below a todo and its note: a vital or symptom on a line that only asks for one. */
 const ASKED_FOR_CONFIDENCE = 0.3;
 
+/** A note's title and text (empty when its title says it all). */
+const noteFields = (words: string, options?: Parameters<typeof fieldsFor>[1]) => {
+  const { title, text } = fieldsFor(words, options);
+  return { title, text: text ?? "" };
+};
+
 /**
  * A note: what happened, at the part's time read back (a bare weekday or
  * day of the month is the last one). A time still ahead blocks it. With
  * `now`, it's dated now whatever the line says (the note a todo line offers).
+ * Short words are its title, as typed; longer ones its text (`fieldsFor`).
  */
 const noteReading = (s: PartState, confidence: number, { now = false } = {}): QuickEntryReading => {
   const at = now ? s.context.now : s.time.past.at;
-  // The providers it names clearly are mentioned in it, and linked.
+  // The providers it names clearly are linked, and mentioned in its text (a title can't hold a mention).
   const providerIds = [...new Set(linkedProviders(s).map((m) => m.item.id))];
   return reading(
     "note",
     {
       type: "addNote",
-      title: null,
-      text: truncate(providerIds.length ? mentionedText(s) : s.text, TIMELINE_LIMITS.body),
+      ...noteFields(s.text, { lineBreak: hasLineBreak(s), body: mentionedText(s) }),
       occurredAt: at.toISOString(),
       providerIds,
     },
@@ -2042,8 +1990,8 @@ const noteReading = (s: PartState, confidence: number, { now = false } = {}): Qu
 };
 
 /**
- * An event from any text ("Save as event instead"): the text is its title, its
- * time read ahead, linked to the providers a note of it would link.
+ * An event from any text ("Save as event instead"): the text is its title
+ * (a long one, its body), its time read ahead, linked to the providers a note of it would link.
  */
 const eventFromText = (s: PartState, confidence: number): QuickEntryReading => {
   const when = eventTime(s, "future") ?? s.time.past;
@@ -2051,7 +1999,7 @@ const eventFromText = (s: PartState, confidence: number): QuickEntryReading => {
     "event",
     {
       type: "addEvent",
-      title: truncate(capitalize(s.text), TIMELINE_LIMITS.title),
+      ...eventFields(s, capitalize(s.text), s.text),
       occurredAt: when.at.toISOString(),
       allDay: when.allDay,
       place: null,
@@ -2358,6 +2306,16 @@ const isSatAfterMember = (tokens: readonly Token[], context: QuickEntryContext, 
   });
 };
 
+/**
+ * Whether "sat" follows a number an oxygen saturation can be ("97 sat",
+ * "97sat", "95% sat"): the reading's label, not Saturday.
+ */
+const isSatAfterValue = (tokens: readonly Token[], i: number) => {
+  if (i === 0 || tokens[i]!.w !== "sat") return false;
+  const n = numberToken(tokens[i - 1]!.w);
+  return !!n && (n.bare || n.unit === "%") && n.value >= 50 && n.value <= 100;
+};
+
 /** A log reading this sure, the repeat's words aside, keeps the line a log ("gave tylenol every day"). */
 const LOG_FIRST = 0.5;
 
@@ -2413,7 +2371,8 @@ const parsePart = (
     (readsAmounts &&
       (isFractionAmount(tokens, context.medications, i, forced === "dose") ||
         isFractionAfterName(tokens, context.medications, i, forced === "dose", previousDose))) ||
-    (readsValues && (isMeasurementValue(tokens, i) || isSatAfterMember(tokens, context, i)))
+    (readsValues &&
+      (isMeasurementValue(tokens, i) || isSatAfterMember(tokens, context, i) || isSatAfterValue(tokens, i)))
       ? ""
       : t.w,
   );
@@ -2628,7 +2587,7 @@ const mergeVitals = (parts: QuickEntryPart[]): QuickEntryPart[] => {
       };
       const note: QuickEntryReading = {
         ...prev.readings.find((r) => r.kind === "note")!,
-        actions: [{ type: "addNote", title: null, text, occurredAt: av.occurredAt, providerIds: [] }],
+        actions: [{ type: "addNote", ...noteFields(text), occurredAt: av.occurredAt, providerIds: [] }],
       };
       merged[merged.length - 1] = { text, readings: [vital, note] };
       continue;

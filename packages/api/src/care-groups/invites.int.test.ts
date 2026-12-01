@@ -1,4 +1,4 @@
-import { getAuth } from "@caretook/auth";
+import { getAuth, getAuthUser } from "@caretook/auth";
 import {
   careGroupInviteService,
   careGroupMemberModel,
@@ -14,7 +14,8 @@ import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
-import { clientFor, codesOf } from "../testing";
+import { createRpcHandler } from "../handler";
+import { clientFor, codeOf, codesOf } from "../testing";
 
 // invite.* through the router, with the memory sender.
 
@@ -30,6 +31,9 @@ const mailTo = async (to: string) => {
   while (pending.length) await Promise.allSettled(pending.splice(0));
   return sharedMemorySender().sent.filter((m) => m.to === to);
 };
+
+/** Plain SQL on the test database (this package doesn't depend on drizzle-orm). */
+const sql = (text: string, values: unknown[]) => getDb().$client.query(text, values);
 
 const newAddress = (label: string) => `${label}-${randomUUID().slice(0, 8)}@example.com`;
 
@@ -218,6 +222,223 @@ describe("the invitee", () => {
     expect(await anonymous.invite.preview({ token })).toEqual({ state: "declined" });
     const listed = await s.owner.api.invite.listForGroup({ groupId: s.groupId });
     expect(listed.find((i) => i.email === email)?.status).toBe("declined");
+  });
+
+  describe("a decline that names who it was shown to", () => {
+    const invited = async () => {
+      const s = await setup();
+      const email = newAddress("named");
+      await s.owner.api.invite.createEmail({ groupId: s.groupId, email, role: "viewer", attested: true });
+      const { token } = await tokenFrom(email);
+      const state = async () => (await anonymous.invite.preview({ token })).state;
+      return { ...s, token, state };
+    };
+
+    it("is refused under someone else's session, or none, and declines nothing", async () => {
+      const { token, state, outsider, viewer } = await invited();
+      const named = { token, forUser: outsider.user.id };
+      expect(await codeOf(viewer.api.invite.decline(named))).toBe("UNAUTHORIZED");
+      expect(await codeOf(anonymous.invite.decline(named))).toBe("UNAUTHORIZED");
+      expect(await state()).toBe("usable");
+      expect(await outsider.api.invite.decline(named)).toEqual({ ok: true });
+      expect(await state()).toBe("declined");
+    });
+
+    it("through /rpc, asks the session only for a decline that names someone", async () => {
+      const { token, state, outsider, viewer } = await invited();
+      const rpc = createRpcHandler({ prefix: "/rpc" });
+      const decline = async (forUser: string | null, caller: typeof viewer | null) => {
+        const lookup = vi.fn(() => Promise.resolve(caller?.ctx.authUser ?? null));
+        const { status } = await rpc(
+          new Request("http://localhost/rpc/invite/decline", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-csrf-token": "orpc",
+              ...(forUser === null ? {} : { "x-caretook-user": forUser }),
+            },
+            body: JSON.stringify({ json: { token, ...(forUser === null ? {} : { forUser }) } }),
+          }),
+          lookup,
+        );
+        return { status, lookups: lookup.mock.calls.length };
+      };
+      const { id } = outsider.user;
+      expect(await decline(id, viewer)).toEqual({ status: 401, lookups: 1 });
+      expect(await decline(id, null)).toEqual({ status: 401, lookups: 1 });
+      expect(await state()).toBe("usable");
+      expect(await decline(null, viewer)).toEqual({ status: 200, lookups: 0 });
+      expect(await state()).toBe("declined");
+    });
+
+    it("naming nobody, anyone with the link still declines, signed in or not", async () => {
+      for (const as of ["anonymous", "outsider"] as const) {
+        const world = await invited();
+        const api = as === "anonymous" ? anonymous : world.outsider.api;
+        expect(await api.invite.decline({ token: world.token })).toEqual({ ok: true });
+        expect(await world.state()).toBe("declined");
+      }
+    });
+  });
+
+  describe("a decline from a page shown to nobody", () => {
+    const invited = async () => {
+      const s = await setup();
+      const email = newAddress("nobody");
+      await s.owner.api.invite.createEmail({ groupId: s.groupId, email, role: "viewer", attested: true });
+      const { token } = await tokenFrom(email);
+      const state = async () => (await anonymous.invite.preview({ token })).state;
+      return { ...s, token, state };
+    };
+
+    it("is refused under any session and declines nothing; with none it declines", async () => {
+      const { token, state, outsider, owner } = await invited();
+      const input = { token, forNobody: true as const };
+      expect(await codeOf(outsider.api.invite.decline(input))).toBe("UNAUTHORIZED");
+      expect(await codeOf(owner.api.invite.decline(input))).toBe("UNAUTHORIZED");
+      expect(await state()).toBe("usable");
+      expect(await anonymous.invite.decline(input)).toEqual({ ok: true });
+      expect(await state()).toBe("declined");
+    });
+
+    it("that also names someone is invalid, whoever calls", async () => {
+      const { token, state, outsider } = await invited();
+      const both = { token, forUser: outsider.user.id, forNobody: true as const };
+      expect(await codeOf(outsider.api.invite.decline(both))).toBe("BAD_REQUEST");
+      expect(await codeOf(anonymous.invite.decline(both))).toBe("BAD_REQUEST");
+      const not = { token, forNobody: false as unknown as true };
+      expect(await codeOf(anonymous.invite.decline(not))).toBe("BAD_REQUEST");
+      expect(await state()).toBe("usable");
+    });
+
+    it("through /rpc, asks the session once, and a lookup that fails declines nothing", async () => {
+      const { token, state, viewer } = await invited();
+      const rpc = createRpcHandler({ prefix: "/rpc" });
+      const decline = async (caller: typeof viewer.ctx.authUser | null | "fails") => {
+        const lookup = vi.fn(() =>
+          Promise.resolve(
+            caller === "fails" ? newError({ code: "baseModel:create:nothingCreated" }) : caller,
+          ),
+        );
+        const { status } = await rpc(
+          new Request("http://localhost/rpc/invite/decline", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-csrf-token": "orpc" },
+            body: JSON.stringify({ json: { token, forNobody: true } }),
+          }),
+          lookup,
+        );
+        return { status, lookups: lookup.mock.calls.length };
+      };
+      expect(await decline(viewer.ctx.authUser)).toEqual({ status: 401, lookups: 1 });
+      expect(await decline("fails")).toEqual({ status: 500, lookups: 1 });
+      expect(await state()).toBe("usable");
+      expect(await decline(null)).toEqual({ status: 200, lookups: 1 });
+      expect(await state()).toBe("declined");
+    });
+  });
+
+  describe("a sign-up from a page shown to nobody", () => {
+    const invited = async (kind: "email" | "link") => {
+      const s = await setup();
+      const email = newAddress("shown-nobody");
+      const { groupId } = s;
+      const link =
+        kind === "link"
+          ? await s.owner.api.invite.createLink({ groupId, role: "viewer", maxUses: 1 })
+          : await s.owner.api.invite.createEmail({ groupId, email, role: "viewer", attested: true });
+      const token = "token" in link ? link.token : (await tokenFrom(email)).token;
+      const input = { token, name: "New Person", email, password: PASSWORD, legal: true as const };
+      const made = async () => !isError(await userModel.getByEmail(email, { authUser: SYSTEM_USER }));
+      return { ...s, token, email, input, made };
+    };
+
+    const rpc = createRpcHandler({ prefix: "/rpc" });
+    const signUp = async (input: object, find: () => ReturnType<typeof getAuthUser>) => {
+      const lookup = vi.fn(find);
+      const { status } = await rpc(
+        new Request("http://localhost/rpc/invite/signUp", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-csrf-token": "orpc" },
+          body: JSON.stringify({ json: input }),
+        }),
+        lookup,
+        { clientIp: "203.0.113.98" },
+      );
+      return { status, lookups: lookup.mock.calls.length };
+    };
+
+    it.each(["email", "link"] as const)(
+      "%s: is refused under any session, makes nothing and uses nothing; with none it makes the account",
+      async (kind) => {
+        const { input, made, outsider, owner } = await invited(kind);
+        const shown = { ...input, forNobody: true as const };
+        expect(await codeOf(outsider.api.invite.signUp(shown))).toBe("UNAUTHORIZED");
+        expect(await codeOf(owner.api.invite.signUp(shown))).toBe("UNAUTHORIZED");
+        expect(await made()).toBe(false);
+        // A link's only use is still there.
+        expect(await anonymous.invite.signUp(shown)).toEqual({
+          email: input.email,
+          verified: kind === "email",
+        });
+        expect(await made()).toBe(true);
+      },
+    );
+
+    it("a refusal comes before anything about the invite is looked at", async () => {
+      const { input, outsider } = await invited("email");
+      const bad = { ...input, token: "no-such-token-at-all", forNobody: true as const };
+      expect(await codesOf(outsider.api.invite.signUp(bad))).toBe("UNAUTHORIZED:");
+      const not = { ...input, forNobody: false as unknown as true };
+      expect(await codeOf(anonymous.invite.signUp(not))).toBe("BAD_REQUEST");
+    });
+
+    it("through /rpc, asks the session once, and a lookup that fails makes nothing", async () => {
+      const { input, made, viewer } = await invited("email");
+      const shown = { ...input, forNobody: true };
+      const { authUser } = viewer.ctx;
+      const failed = () => newError({ code: "baseModel:create:nothingCreated" });
+      expect(await signUp(shown, () => Promise.resolve(authUser))).toEqual({ status: 401, lookups: 1 });
+      expect(await signUp(shown, () => Promise.resolve(failed()))).toEqual({ status: 500, lookups: 1 });
+      expect(await made()).toBe(false);
+      expect(await signUp(shown, () => Promise.resolve(null))).toEqual({ status: 200, lookups: 1 });
+      expect(await made()).toBe(true);
+    });
+
+    it("without it (a page loaded before it was sent), looks up no session and makes the account", async () => {
+      const { input, made, viewer } = await invited("email");
+      const { authUser } = viewer.ctx;
+      expect(await signUp(input, () => Promise.resolve(authUser))).toEqual({ status: 200, lookups: 0 });
+      expect(await made()).toBe(true);
+    });
+
+    it.each(["live", "revoked", "expired"] as const)(
+      "a %s session's cookie, its cached copy included: only a live one is somebody",
+      async (how) => {
+        const before = await invited("email");
+        await anonymous.invite.signUp(before.input);
+        const signedIn = await getAuth().api.signInEmail({
+          body: { email: before.email, password: PASSWORD },
+          asResponse: true,
+        });
+        const cookie = signedIn.headers
+          .getSetCookie()
+          .map((c) => c.split(";")[0])
+          .join("; ");
+        expect(cookie).toContain("session_data=");
+        const { token } = (await signedIn.json()) as { token: string };
+        if (how === "revoked") await sql("delete from session where token = $1", [token]);
+        if (how === "expired")
+          await sql("update session set expires_at = now() - interval '1 minute' where token = $1", [token]);
+
+        const { input, made } = await invited("email");
+        const { status } = await signUp({ ...input, forNobody: true }, () =>
+          getAuthUser(new Headers({ cookie })),
+        );
+        expect(status).toBe(how === "live" ? 401 : 200);
+        expect(await made()).toBe(how !== "live");
+      },
+    );
   });
 
   it("revoke stops the link at once, and is for managers", async () => {

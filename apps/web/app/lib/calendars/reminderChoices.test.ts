@@ -1,3 +1,5 @@
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import { leadChoices, withLead } from "./reminderChoices";
 
@@ -13,6 +15,17 @@ describe("the Reminders card's leads", () => {
     ]);
     const three = leadChoices(["eveningBefore", 120, 60]);
     expect(three.filter((c) => c.disabled).map((c) => c.lead)).toEqual(["morningOf", 30]);
+  });
+
+  it("labels them in the words it's given", () => {
+    const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+    expect(leadChoices([], spanish).map((c) => c.label)).toEqual([
+      "La noche anterior, a las 18:00",
+      "La mañana del mismo día, a las 7:00",
+      "2 h antes",
+      "1 h antes",
+      "30 min antes",
+    ]);
   });
 
   it("adds and removes a lead in order, and never past three", () => {

@@ -4,7 +4,7 @@ import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft"
 
 import { similarSymptoms, symptomKey, symptomName } from "@caretook/data/schema";
 import { appUrls } from "../../lib/app-shell/appUrls";
-import { QUICK_ENTRY_DRAFT } from "../../lib/assistant/quickEntryDraft";
+import { draftState, todoDraftFor } from "../../lib/assistant/quickEntryDraft";
 import { MEDICATION_SHEET_STATE } from "../../lib/medications/medicationSheets";
 import { PROVIDER_SHEET_STATE } from "../../lib/providers/providerSheetLink";
 import { TODO_SHEET_STATE } from "../../lib/todos/todoSheetLink";
@@ -220,7 +220,7 @@ export const cardsAnnouncement = (
  * the Dose sheet on that medication (a pass's Given all to the Dose sheet on
  * the pass), each filled in through history state
  * (and coming back to the timeline on close). A todo opens the add-todo
- * sheet filled in through its URL (closing comes back). Notes and events
+ * sheet, filled in the same way (closing comes back). Notes and events
  * have no sheet: their page is where they're written, so Edit saves the
  * card and opens it.
  */
@@ -231,7 +231,7 @@ export const editTarget = (
   /** The line couldn't tell the amount: the Dose sheet starts empty, not on the usual dose. */
   asksAmount = false,
 ): { to: string; state: Record<string, unknown> } | "saveAndOpen" => {
-  const state = (draft: EntryDraft | DoseDraft) => ({ ...SHEET_LINK_STATE, [QUICK_ENTRY_DRAFT]: draft });
+  const state = (draft: EntryDraft | DoseDraft) => ({ ...SHEET_LINK_STATE, ...draftState(draft) });
   switch (action.type) {
     case "logVital":
       return {
@@ -271,17 +271,8 @@ export const editTarget = (
       };
     case "addTodo":
       return {
-        to: appUrls.newTodo(groupId, {
-          title: action.title,
-          assigneeId: action.assigneeId ?? undefined,
-          dueOn: action.dueOn ?? undefined,
-          dueTime: action.dueTime ?? undefined,
-          providerId: action.providerId ?? undefined,
-          medicationId: action.medicationId ?? undefined,
-          eventId: action.eventId ?? undefined,
-          repeatRule: action.repeatRule ?? undefined,
-        }),
-        state: { ...TODO_SHEET_STATE },
+        to: appUrls.newTodo(groupId),
+        state: { ...TODO_SHEET_STATE, ...draftState(todoDraftFor(action)) },
       };
     case "addNote":
     case "addEvent":
@@ -304,14 +295,29 @@ export const openAfterSave = (
   return only.type === "addNote" || only.type === "addEvent" ? only.ids[0]! : null;
 };
 
+/**
+ * Whether Save will open an entry's page: the line has a provider event that
+ * opens as the draft, or writes one note or event and nothing else. Known
+ * before the write, so the landing can begin in the tap. Not a new
+ * medication or provider (its Add sheet isn't an entry's page). Pure.
+ */
+export const opensEntryPage = (cards: readonly QuickEntryCard[]) => {
+  const { draft, rest } = draftCardOf(cards);
+  if (draft) return !draft.reading.newItem;
+  return openAfterSave(cardActions(rest).map(({ action }) => ({ type: action.type, ids: [""] }))) !== null;
+};
+
 // ---------------------------------------------------------------------------
 // The event draft: a provider event opens on the new-event page to finish
 // ---------------------------------------------------------------------------
 
-/** Whether a reading is an event with a provider (it can open as the draft). */
+/**
+ * Whether a reading is an event with a provider and no text (it can open as
+ * the draft). One with a text is written, and opens as any lone event.
+ */
 export const isDraftReading = (reading: QuickEntryReading) => {
   const [action, ...more] = reading.actions;
-  return !more.length && action?.type === "addEvent" && action.providerIds.length > 0;
+  return !more.length && action?.type === "addEvent" && action.providerIds.length > 0 && !action.text;
 };
 
 /** What a second new medication or provider in one line says: only one Add sheet can open. */
@@ -320,12 +326,14 @@ export const ONE_NEW_ITEM =
 
 /**
  * Marks the card that opens to finish (`buildCards` leaves it to this): the
- * first new medication or provider (its Add sheet), else the first event with
- * a provider (the new-event page). Any later new item is blocked (`ONE_NEW_ITEM`).
+ * first new medication or provider (its Add sheet), else the first event
+ * with a provider and no text (the new-event page). Any later new item is blocked (`ONE_NEW_ITEM`).
+ * With `stay`, Save leaves the page only for a new item: a provider event is written with the rest.
  */
-export const markDraft = (cards: QuickEntryCard[]): QuickEntryCard[] => {
+export const markDraft = (cards: QuickEntryCard[], { stay = false } = {}): QuickEntryCard[] => {
   const newItem = cards.findIndex((c) => !!c.reading.newItem);
-  const first = newItem >= 0 ? newItem : cards.findIndex((c) => isDraftReading(c.reading));
+  const event = stay ? -1 : cards.findIndex((c) => isDraftReading(c.reading));
+  const first = newItem >= 0 ? newItem : event;
   if (first < 0) return cards;
   return cards.map((c, i) =>
     i === first
@@ -338,8 +346,8 @@ export const markDraft = (cards: QuickEntryCard[]): QuickEntryCard[] => {
 
 /**
  * What Save does with a line: the card that opens as the draft (or null),
- * and the rest, written as one batch. Only the first provider event opens;
- * any later one is written directly. Pure.
+ * and the rest, written as one batch. Only the first provider event without
+ * a text opens; any other is written directly. Pure.
  */
 export const draftCardOf = (cards: readonly QuickEntryCard[]) => {
   const draft = cards.find((c) => c.opensDraft) ?? null;
@@ -363,11 +371,11 @@ export const newItemTarget = (
   draft.kind === "medication"
     ? {
         to: appUrls.newMedication(groupId, "list"),
-        state: { ...MEDICATION_SHEET_STATE, [QUICK_ENTRY_DRAFT]: draft },
+        state: { ...MEDICATION_SHEET_STATE, ...draftState(draft) },
       }
     : {
         to: appUrls.newProvider(groupId, draft.type === "clinician" ? {} : { type: draft.type }),
-        state: { ...PROVIDER_SHEET_STATE, [QUICK_ENTRY_DRAFT]: draft },
+        state: { ...PROVIDER_SHEET_STATE, ...draftState(draft) },
       };
 
 /** A new item card's line: "Opens Add a medication to finish". */

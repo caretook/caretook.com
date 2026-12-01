@@ -1,15 +1,17 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { CarePeriodRow } from "~/lib/care-periods/carePeriods.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
-import { useCallback, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useMemo, useState } from "react";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
-import { BackLink, Message, Notice, Page, Section } from "~/components/ui";
+import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { textOf } from "~/lib/i18n/text";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { carePeriods } from "@caretook/data/i18n";
 import { periodTitle } from "~/lib/care-periods/periodDisplay";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync, useLiveQuery } from "~/lib/sync";
@@ -18,13 +20,14 @@ import { useNow } from "~/lib/live-notes/editors.sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { loadPeriod } from "./loadPeriod";
-import { DELETE_INTENT, PeriodActions } from "./PeriodActions";
+import { PeriodActions } from "./PeriodActions";
 import { PeriodDates } from "./PeriodDates";
 import { PeriodHeader } from "./PeriodHeader";
 import { PeriodNeighbours } from "./PeriodNeighbours";
 import { deleteConfirmText } from "./periodPage";
 import { PeriodPlace } from "./PeriodPlace";
 import { useCarePeriodNotes } from "./useCarePeriodNotes";
+import { DELETE_INTENT, useDeletePeriod } from "./useDeletePeriod";
 import { neighbours } from "@caretook/data/domain";
 
 // Shared by web + native. A care period's page: where care was, from when to
@@ -35,7 +38,7 @@ import { neighbours } from "@caretook/data/domain";
 // created on the first real change.
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: loaderData ? `${periodTitle(loaderData.period)} · Caretook` : "Caretook" }];
+  return [{ title: pageTitle(loaderData && periodTitle(loaderData.period)) }];
 }
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -53,15 +56,12 @@ export async function clientAction({
   getGroup(context);
   const { db } = context.get(sessionContext);
   const form = await request.formData();
-  if (form.get("intent") !== DELETE_INTENT) return { ok: false, error: "Nothing to do", issues: [] };
+  if (form.get("intent") !== DELETE_INTENT)
+    return { ok: false, error: textOf(carePeriods)("page.nothingToDo"), issues: [] };
   return removeCarePeriod(db, params.periodId);
 }
 
-/** Live queries keep the page current, so submissions need no reload. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Period(props: Route.ComponentProps) {
   // Another period is another page (and another document): start fresh.
@@ -70,6 +70,8 @@ export default function Period(props: Route.ComponentProps) {
 
 function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   const { groupId, periodId } = params;
+  const t = useText(carePeriods);
+  const language = useLanguage();
   // Live: a role changed on another device shows without a reload.
   const group = useGroup();
   const { canWrite } = group;
@@ -90,6 +92,8 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   }, [trackRows, periodId]);
   // Gone from the track: deleted, here or on another device.
   const deleted = !span;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  const deletedNotice = useLostFocus(deleted);
   const period = span?.period ?? loaderData.period;
 
   const placeQuery = providerQuery(period.placeProviderId ?? "");
@@ -100,15 +104,13 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   const { ensureSaved, saveError } = useCarePeriodNotes(periodId, loaderData.hasDocument);
   // The group's providers, for mentions in the notes (chips only: nothing links here).
   const mentionProviders = useMentionProviders(groupId);
-  const title = periodTitle(period);
-  const navigate = useNavigate();
-  // Deleted from here: back to the list (the page would only say it's gone).
-  const onDeleted = useCallback(() => void navigate(listUrl, { replace: true }), [navigate, listUrl]);
+  const title = periodTitle(period, language);
+  const { remove, removeError } = useDeletePeriod(listUrl);
 
   return (
     <Page bands data-period-page={period.id}>
       <Section>
-        <BackLink to={listUrl} label="Care periods" />
+        <BackLink to={listUrl} label={t("title")} />
 
         <PeriodHeader
           period={period}
@@ -121,8 +123,9 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
                 groupId={groupId}
                 periodId={periodId}
                 title={title}
-                deleteMessage={deleteConfirmText({ previous, next }, timeZone, now)}
-                onDeleted={onDeleted}
+                deleteMessage={deleteConfirmText({ previous, next }, timeZone, now, language)}
+                onDelete={remove}
+                error={removeError}
               />
             )
           }
@@ -131,8 +134,13 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
 
       {deleted ? (
         <Section>
-          <Notice tone="error" action={{ label: "Back to care periods", to: listUrl }} data-period-deleted="">
-            This care period was deleted.
+          <Notice
+            ref={deletedNotice}
+            tone="error"
+            action={{ label: t("page.back"), to: listUrl }}
+            data-period-deleted=""
+          >
+            {t("page.deleted")}
           </Notice>
         </Section>
       ) : (
@@ -142,18 +150,14 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
           <PeriodPlace groupId={groupId} place={place} detail={period.placeDetail} />
 
           <Section
-            title="Notes"
+            title={t("page.notes")}
             id="notes"
-            description={
-              canWrite
-                ? "Shared with the care group: discharge instructions, visiting hours, the unit's phone."
-                : "Shared with the care group. You can view these notes."
-            }
+            description={canWrite ? t("page.notesHint") : t("page.notesHintViewer")}
           >
             {saveError && <Message tone="error">{saveError}</Message>}
             <LiveNotesEditor
               key={periodId}
-              label={`Notes on ${title}`}
+              label={t("page.notesLabel", { period: title })}
               db={db}
               documentId={periodId}
               groupId={groupId}

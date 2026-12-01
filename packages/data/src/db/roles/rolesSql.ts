@@ -49,25 +49,11 @@ export const DEFAULT_ROLE_NAMES: RoleNames = {
  * - "note_document" and "timeline_entry": `search_vector` (migration 0016,
  *   hand-written, not in the Drizzle schema) is derived from text these
  *   tables already sync, and devices build their own index.
- * - "care_group": `simple_tiles`, retired by `easy_tiles` (migration 0034) and no
- *   longer synced, stays until a contract migration drops it.
- * - "care_group_member": `simple_mode` and `simple_mode_locked`, retired by the
- *   easy roles (migration 0036) and no longer synced, stay until a contract
- *   migration drops them.
- * - "todo": `event_id`, retired by `timeline_entry_todo` links and no longer
- *   synced, stays until a contract migration drops it.
  *
  * Keep this list short; the parser still refuses `*` in streams. A test
  * fails when a synced table can't be read with `SELECT *`.
  */
-export const REPLICATION_WHOLE_TABLES: readonly string[] = [
-  "user",
-  "note_document",
-  "timeline_entry",
-  "care_group",
-  "care_group_member",
-  "todo",
-];
+export const REPLICATION_WHOLE_TABLES: readonly string[] = ["user", "note_document", "timeline_entry"];
 
 /**
  * Tables the app role may INSERT into and SELECT from but never UPDATE or
@@ -75,6 +61,18 @@ export const REPLICATION_WHOLE_TABLES: readonly string[] = [
  * grant on every table, so each `pnpm db:roles` run restores it.
  */
 export const APP_APPEND_ONLY_TABLES: readonly string[] = ["admin_audit_log"];
+
+/**
+ * The app role's session limits: a request gives up on a lock or a statement,
+ * and a transaction left open ends, instead of holding up everyone else. The
+ * migrations and replication roles have none (`migrate()` sets its own). Work
+ * that may run longer sets its own with `SET LOCAL`. New connections only.
+ */
+export const APP_ROLE_SETTINGS: Readonly<Record<string, string>> = {
+  lock_timeout: "10s",
+  statement_timeout: "30s",
+  idle_in_transaction_session_timeout: "60s",
+};
 
 const NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -111,6 +109,27 @@ BEGIN
   END IF;
 END
 $$;`;
+
+/**
+ * ALTER ROLE … SET for each of `settings` that differs. A connected role that
+ * may not alter `role` gets a warning naming the statement its owner must
+ * run, never a failure.
+ */
+export const roleSettings = (role: string, settings: Readonly<Record<string, string>>) =>
+  Object.entries(settings).map(([name, value]) => {
+    const alter = `ALTER ROLE ${ident(role)} SET ${name} = ${literal(value)}`;
+    return `DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles WHERE rolname = ${literal(role)} AND ${literal(`${name}=${value}`)} = ANY (rolconfig)
+  ) THEN
+    ${alter};
+  END IF;
+EXCEPTION WHEN insufficient_privilege THEN
+  RAISE WARNING '%', ${literal(`The connected role may not alter ${role}. Run as the owner: ${alter};`)};
+END
+$$;`;
+  });
 
 /** A statement on the current database, whose name isn't known up front. */
 const onDatabase = (statement: string) => `DO $$
@@ -172,6 +191,8 @@ export const rolesSql = ({
       "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE REPLICATION",
       "rolsuper OR NOT rolcanlogin OR rolcreatedb OR rolcreaterole OR NOT rolreplication",
     ),
+
+    ...roleSettings(app, APP_ROLE_SETTINGS),
 
     // Nobody but the migrations role creates anything.
     `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`,

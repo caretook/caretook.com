@@ -19,6 +19,14 @@ export const AUTH_ERRORS = {
     message: "Use at least 12 characters",
     statusCode: 400,
   },
+  "ticket:breachedPassword": {
+    message: "This password has appeared in a data breach. Choose a different one.",
+    statusCode: 400,
+  },
+  "twoFactor:required": {
+    message: "Turn on two-factor sign-in in your account settings to do this",
+    statusCode: 403,
+  },
   "authKeys:failed": {
     message: "Failed to rotate the JWT signing keys",
   },

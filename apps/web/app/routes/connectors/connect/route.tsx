@@ -14,9 +14,9 @@ import {
 // /connect (web only): the consent step of connecting a
 // member's own AI assistant. Better Auth's OAuth plugin sends the member
 // here with a signed query; signed out, they sign in first and come back.
-// They pick one care group (only groups whose owners turned Assistants on),
-// what the assistant may do (by their role), and tick the consent; Connect
-// records the grant and shows the success step, which returns them to the
+// They tick one or more care groups (only groups whose owners turned
+// Assistants on), what the assistant may do in each (by their role), and
+// tick the consent; Connect records a grant per group and shows the success step, which returns them to the
 // assistant with a code; Cancel returns them with nothing connected. With no
 // group allowing assistants, it lists the member's groups with the switch
 // off, each with "Ask owners to turn this on" for non-owners.
@@ -46,17 +46,18 @@ export default function Connect({ loaderData, actionData }: Route.ComponentProps
     );
   }
   if (loaderData.state === "invalid") return <ConnectInvalid />;
-  const { client, groups, offGroups } = loaderData;
+  const { userId, client, groups, offGroups } = loaderData;
   return (
     <ConnectCard title={`Connect ${client.name}`}>
       <p className="text-sm">
         <strong>{client.name}</strong> wants to use your Caretook account. When you’re done, it sends you back
         to <strong data-redirect-host="">{client.redirectHost}</strong>.
       </p>
+      {/* Keyed by user: what one ticked and agreed to is never another's. */}
       {groups.length ? (
-        <ConnectConsent groups={groups} error={actionData?.error} />
+        <ConnectConsent key={userId} userId={userId} groups={groups} error={actionData?.error} />
       ) : (
-        <NoEligibleGroups offGroups={offGroups} />
+        <NoEligibleGroups key={userId} userId={userId} offGroups={offGroups} error={actionData?.error} />
       )}
     </ConnectCard>
   );

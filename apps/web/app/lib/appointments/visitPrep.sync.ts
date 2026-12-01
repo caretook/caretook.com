@@ -1,7 +1,10 @@
 import type { UnitChoices } from "@caretook/data/schema";
 import type { ActionResult } from "../core/api";
-import type { VisitEvent, VisitPrepData, VisitWindow } from "./visitPrep";
+import type { VisitPrepData } from "./visitPrep";
+import type { VisitEvent, VisitWindow } from "./visitWindow";
+import type { Computed, Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { careRecipients, DeviceRow, timelineEntries, timelineEntryProviders } from "../sync/schema";
 import type { CarePeriodRow } from "../care-periods/carePeriods.sync";
 import type { PassRow } from "../medications/medicationPasses.sync";
 import type { MedicationRow } from "../medications/medications.sync";
@@ -10,7 +13,7 @@ import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { localTimeZone } from "../core/format";
-import { visitWindow } from "./visitPrep";
+import { visitWindow } from "./visitWindow";
 import { carePeriodsQuery, toPeriodSpans } from "../care-periods/carePeriods.sync";
 import { passesQuery, toPasses } from "../medications/medicationPasses.sync";
 import {
@@ -54,6 +57,11 @@ export const entryProviderIdsQuery = (entryId: string): LocalQuery => ({
   params: [entryId],
 });
 
+/** A row of `providerEventsQuery`: an event, with the provider its link names. */
+export type ProviderEventRow = EntryRow & {
+  link_provider_id: NonNullable<DeviceRow<typeof timelineEntryProviders>["provider_id"]>;
+};
+
 /** Live events linked to any of `providerIds`, each row once per link (`provider_id`). */
 export const providerEventsQuery = (providerIds: readonly string[]): LocalQuery => ({
   sql: `SELECT e.*, l.provider_id AS link_provider_id
@@ -62,6 +70,9 @@ export const providerEventsQuery = (providerIds: readonly string[]): LocalQuery 
           AND e.kind = 'event' AND e.deleted_at IS NULL`,
   params: [...providerIds],
 });
+
+/** A document's snapshot, and its updates' data as a JSON array. */
+type DocumentRow = DeviceRow<typeof noteDocuments, "snapshot"> & Computed<{ updates: string | null }>;
 
 /** One document's stored parts, for its current text. */
 const documentQuery = (id: string): LocalQuery => ({
@@ -93,7 +104,7 @@ export const scheduleChangesQuery = (groupId: string, from: string | Date): Loca
 });
 
 /** Rows of `providerEventsQuery` as events with their linked providers. */
-export const toVisitEvents = (rows: (EntryRow & { link_provider_id: string })[]): VisitEvent[] => {
+export const toVisitEvents = (rows: ProviderEventRow[]): VisitEvent[] => {
   const byId = new Map<string, VisitEvent & { providerIds: string[] }>();
   for (const row of rows) {
     const entry = toTimelineEntry(row);
@@ -107,17 +118,19 @@ export const toVisitEvents = (rows: (EntryRow & { link_provider_id: string })[])
 
 /** The window for preparing an appointment: since the last past visit with its providers, else 30 days. */
 export const loadVisitWindow = async (db: SyncDb, appointmentId: string, now: Date): Promise<VisitWindow> => {
-  const links = await readRows<{ provider_id: string }>(db, entryProviderIdsQuery(appointmentId));
+  const links = await readRows<
+    Filled<DeviceRow<typeof timelineEntryProviders, "provider_id">, "provider_id">
+  >(db, entryProviderIdsQuery(appointmentId));
   const providerIds = links.map((l) => l.provider_id);
   const events = providerIds.length
-    ? toVisitEvents(await readRows(db, providerEventsQuery(providerIds)))
+    ? toVisitEvents(await readRows<ProviderEventRow>(db, providerEventsQuery(providerIds)))
     : [];
   return visitWindow({ providerIds, events: events.filter((e) => e.id !== appointmentId), now });
 };
 
 /** A document's text now, pending edits included ("" when it has none yet). */
 export const loadDocumentText = async (db: SyncDb, id: string) => {
-  const [row] = await readRows<{ snapshot: string | null; updates: string | null }>(db, documentQuery(id));
+  const [row] = await readRows<DocumentRow>(db, documentQuery(id));
   if (!row) return "";
   const doc = buildNoteDoc(row.snapshot, parseUpdates(row.updates));
   const text = noteText(doc);
@@ -158,7 +171,7 @@ export const loadVisitPrepData = async (
       readRows<PassRow>(db, passesQuery(groupId, { includeDeleted: true })),
       readRows<CarePeriodRow>(db, carePeriodsQuery(groupId)),
       readRows<ProviderRow>(db, providersQuery(groupId, { includeDeleted: true })),
-      readRows<{ time_zone: string | null }>(db, recipientQuery(groupId)),
+      readRows<DeviceRow<typeof careRecipients, "time_zone">>(db, recipientQuery(groupId)),
       readRows<EntryRow>(
         db,
         groupDosesQuery(groupId, new Date(from - doseMargin), new Date(to + doseMargin)),
@@ -207,16 +220,13 @@ export const insertNoteSection = async (
 ): Promise<ActionResult> => {
   const group = await groupFor(db, groupId);
   if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden;
-  const [entry] = await readRows<{ kind: string | null; group_id: string | null }>(db, {
+  const [entry] = await readRows<DeviceRow<typeof timelineEntries, "kind" | "group_id">>(db, {
     sql: "SELECT kind, group_id FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
     params: [entryId],
   });
   if (!entry || entry.group_id !== groupId || !canHaveNoteDocument(entry.kind ?? "")) return missing;
 
-  const [row] = await readRows<{ snapshot: string | null; updates: string | null }>(
-    db,
-    documentQuery(entryId),
-  );
+  const [row] = await readRows<DocumentRow>(db, documentQuery(entryId));
   const doc = buildNoteDoc(row?.snapshot, parseUpdates(row?.updates ?? null));
   const update = prependNoteSection(doc, lines);
   doc.destroy();

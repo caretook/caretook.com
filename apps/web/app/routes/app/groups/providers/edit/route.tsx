@@ -1,13 +1,15 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
+import { common, providers as providersText } from "@caretook/data/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { redirect, useFetcher } from "react-router";
 import { isPracticeType } from "@caretook/data/schema";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
 import { sessionContext } from "~/lib/auth/session";
 import {
   deleteBlockedNote,
@@ -60,16 +62,12 @@ export async function clientAction({
   return { ok: true };
 }
 
-/**
- * The sheet closes on a save or a delete, so its loader doesn't run again
- * (after a delete it would find the provider gone and redirect as well).
- */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditProviderSheet({ loaderData }: Route.ComponentProps) {
+  const t = useText(providersText);
+  const shared = useText(common);
+  const said = useMessageText();
   const { provider } = loaderData;
   const { providers } = useProvidersOutlet();
   const close = useCloseProviderSheet();
@@ -89,7 +87,12 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
   const refusal = remover.state === "idle" && remover.data && !remover.data.ok ? remover.data.error : null;
 
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={`Edit ${provider.name}`}>
+    <Sheet
+      guardChanges
+      isOpen
+      onOpenChange={(open) => !open && close()}
+      title={t("sheets.edit", { name: provider.name })}
+    >
       <ProviderForm
         key={provider.id}
         provider={provider}
@@ -110,9 +113,9 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
       </div>
       <ConfirmDialog
         open={confirming}
-        title={`Delete ${provider.name}?`}
-        confirmLabel="Delete"
-        message={blocked}
+        title={t("sheets.delete", { name: provider.name })}
+        confirmLabel={shared("actions.delete")}
+        message={said(blocked)}
         confirmDisabled={!!blocked}
         onConfirm={() => {
           setConfirming(false);

@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 
 import { redirect } from "react-router";
@@ -39,11 +38,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   return addCondition(db, group.id, content, providers);
 }
 
-/** Live queries keep the sheet current. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function NewConditionSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseProfileSheet(params.groupId);

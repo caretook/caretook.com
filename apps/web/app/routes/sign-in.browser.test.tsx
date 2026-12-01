@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, useLocation } from "react-router";
+import { accountUrls } from "~/lib/auth/accountUrls";
 import { authMessages } from "~/lib/auth/authMessages";
+import { BACKUP_CODE_ASK, TWO_FACTOR_ASK } from "./account/TwoFactorStep";
 import * as appLayout from "./app/layout/route";
 import * as signIn from "./sign-in";
+import { getByCss } from "../../test/locators";
 import { labelled } from "../../test/required";
 
 // B-130: a session check the server rate-limits twice, on a device with
@@ -35,6 +38,11 @@ const tooMany = () =>
     headers: { "Content-Type": "application/json", "X-Retry-After": "0" },
   });
 
+/** Where a finished sign-in lands, showing its path. */
+function Landed() {
+  return <p data-landed="">{useLocation().pathname}</p>;
+}
+
 const open = async (url: string) => {
   const Stub = createRoutesStub([
     {
@@ -43,6 +51,7 @@ const open = async (url: string) => {
       middleware: appLayout.clientMiddleware as never,
       Component: () => <p>The app</p>,
     },
+    { path: "/landed/*", Component: Landed },
     {
       path: "/sign-in",
       loader: signIn.clientLoader as never,
@@ -193,5 +202,187 @@ describe("offline", () => {
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await saysOffline();
     await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
+  });
+});
+
+// The second step, for an account with two-factor on: the server answers a
+// password or email-code sign-in with `twoFactorRedirect` and no session, and
+// finishes it on `/two-factor/verify-totp` or `/verify-backup-code`. Stubbed
+// here; the server's own behaviour is Better Auth's and the auth package's.
+describe("two-factor sign-in", () => {
+  const TO = "/landed/groups/g-1/planner";
+  const RIGHT_CODE = "135790";
+  const BACKUP = "fictl-backp";
+  const challenge = () => Response.json({ twoFactorRedirect: true, twoFactorMethods: ["totp"] });
+  const signedIn = () =>
+    Response.json({ token: "token-fictional", user: { id: "u-1", email: "pat@example.com" } });
+  const refused = (code: string, status = 401) => Response.json({ code, message: code }, { status });
+
+  /** The auth server: `twoFactor` decides whether sign-in asks for the second step. */
+  const server = ({ twoFactor = true, verify }: { twoFactor?: boolean; verify?: () => Response } = {}) => {
+    const sent: { path: string; body: unknown }[] = [];
+    const answers: Record<string, (body: { code?: string }) => Response> = {
+      "/api/auth/get-session": () => Response.json(null),
+      "/api/auth/sign-in/email": () => (twoFactor ? challenge() : signedIn()),
+      "/api/auth/sign-in/magic-link": () => Response.json({ status: true }),
+      "/api/auth/sign-in/email-otp": () => (twoFactor ? challenge() : signedIn()),
+      "/api/auth/two-factor/verify-totp": (body) =>
+        verify?.() ?? (body.code === RIGHT_CODE ? signedIn() : refused("INVALID_CODE")),
+      "/api/auth/two-factor/verify-backup-code": (body) =>
+        verify?.() ?? (body.code === BACKUP ? signedIn() : refused("INVALID_BACKUP_CODE")),
+    };
+    window.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const { pathname } = new URL(request.url);
+      const answer = answers[pathname];
+      if (!answer) return realFetch(input, init);
+      const body = (request.method === "POST" ? await request.json() : {}) as { code?: string };
+      // The session checks after each action aren't what the page sent.
+      if (pathname !== "/api/auth/get-session") sent.push({ path: pathname, body });
+      return answer(body);
+    };
+    return { paths: () => sent.map((s) => s.path), sent };
+  };
+
+  const signInWithPassword = async () => {
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.com");
+    await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+  };
+  const codeBox = () => page.getByRole("textbox", { name: "Authenticator code" });
+  const landed = () => getByCss("[data-landed]");
+
+  test("a password sign-in that asks for it shows the code step; the right code lands on redirectTo", async () => {
+    const auth = server();
+    await open(accountUrls.signIn("password", TO));
+    await signInWithPassword();
+    await expect.element(page.getByText(TWO_FACTOR_ASK)).toBeVisible();
+    await expect.element(codeBox()).toHaveFocus();
+    expect(document.body.textContent).not.toContain("Ways to sign in");
+    await userEvent.fill(codeBox(), "135 790");
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(landed()).toHaveTextContent(TO);
+    expect(auth.sent.at(-1)).toEqual({
+      path: "/api/auth/two-factor/verify-totp",
+      body: { code: RIGHT_CODE },
+    });
+  });
+
+  test("the email code's answer does the same", async () => {
+    const auth = server();
+    await open(accountUrls.signIn("email", TO));
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.com");
+    await userEvent.click(page.getByRole("button", { name: "Send email" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "246802");
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(codeBox()).toBeVisible();
+    await userEvent.fill(codeBox(), RIGHT_CODE);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(landed()).toHaveTextContent(TO);
+    expect(auth.paths()).toContain("/api/auth/sign-in/email-otp");
+  });
+
+  test("an emailed link's ?step=two-factor&redirectTo=… opens on the step and lands there", async () => {
+    server();
+    await open(accountUrls.twoFactor(TO));
+    await expect.element(codeBox()).toBeVisible();
+    await userEvent.fill(codeBox(), RIGHT_CODE);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(landed()).toHaveTextContent(TO);
+  });
+
+  test("a wrong code says so and stays on the step", async () => {
+    server();
+    await open(accountUrls.twoFactor(TO));
+    await userEvent.fill(codeBox(), "000000");
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorWrongCode);
+    await expect.element(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    expect(landed().elements()).toHaveLength(0);
+  });
+
+  test("Use a backup code sends verifyBackupCode; a wrong one says so, the right one lands", async () => {
+    const auth = server();
+    await open(accountUrls.twoFactor(TO));
+    await userEvent.click(page.getByRole("button", { name: "Use a backup code" }));
+    await expect.element(page.getByText(BACKUP_CODE_ASK)).toBeVisible();
+    const box = page.getByRole("textbox", { name: "Backup code" });
+    await userEvent.fill(box, "wrong-codes");
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.backupCodeWrong);
+    expect(auth.sent.at(-1)).toEqual({
+      path: "/api/auth/two-factor/verify-backup-code",
+      body: { code: "wrong-codes" },
+    });
+    await userEvent.fill(box, ` ${BACKUP} `);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(landed()).toHaveTextContent(TO);
+    expect(auth.sent.at(-1)?.body).toEqual({ code: BACKUP });
+    expect(auth.paths()).not.toContain("/api/auth/two-factor/verify-totp");
+  });
+
+  test("an expired step goes back to sign in, saying so, and keeps redirectTo", async () => {
+    server({ verify: () => refused("INVALID_TWO_FACTOR_COOKIE") });
+    await open(accountUrls.twoFactor(TO));
+    await userEvent.fill(codeBox(), RIGHT_CODE);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorExpired);
+    await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
+    const kept = () => document.querySelector<HTMLInputElement>('input[name="redirectTo"]')?.value;
+    expect(kept()).toBe(TO);
+  });
+
+  test("a step whose tries ran out goes back to sign in, saying so", async () => {
+    server({ verify: () => refused("TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE", 400) });
+    await open(accountUrls.twoFactor(TO));
+    await userEvent.click(page.getByRole("button", { name: "Use a backup code" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Backup code" }), BACKUP);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorTooManyTries);
+    await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
+  });
+
+  // Better Auth locks the second step after 10 wrong codes in a row, and
+  // answers even the right code with this 429 until the lock ends.
+  test("a locked second step says to wait 15 minutes, by either way, and stays on the step", async () => {
+    server({ verify: () => refused("ACCOUNT_TEMPORARILY_LOCKED", 429) });
+    await open(accountUrls.twoFactor(TO));
+    await userEvent.fill(codeBox(), RIGHT_CODE);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorLocked);
+    await expect.element(codeBox()).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Use a backup code" }));
+    await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+    await userEvent.fill(page.getByRole("textbox", { name: "Backup code" }), BACKUP);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorLocked);
+    expect(landed().elements()).toHaveLength(0);
+  });
+
+  test("a plain rate limit on the second step keeps its own message", async () => {
+    server({ verify: () => refused("TOO_MANY_REQUESTS", 429) });
+    await open(accountUrls.twoFactor(TO));
+    await userEvent.fill(codeBox(), RIGHT_CODE);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.tooManyTries);
+  });
+
+  test("without two-factor, a password sign-in lands as before", async () => {
+    const auth = server({ twoFactor: false });
+    await open(accountUrls.signIn("password", TO));
+    await signInWithPassword();
+    await expect.element(landed()).toHaveTextContent(TO);
+    expect(auth.paths().some((path) => path.startsWith("/api/auth/two-factor/"))).toBe(false);
+  });
+
+  test("without two-factor, a code sign-in lands as before", async () => {
+    const auth = server({ twoFactor: false });
+    await open(accountUrls.signIn("email", TO));
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.com");
+    await userEvent.click(page.getByRole("button", { name: "Send email" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "246802");
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(landed()).toHaveTextContent(TO);
+    expect(auth.paths().some((path) => path.startsWith("/api/auth/two-factor/"))).toBe(false);
   });
 });

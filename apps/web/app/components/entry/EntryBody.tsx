@@ -4,12 +4,18 @@ import type { LinkedProviderName } from "~/lib/providers/entryProviders";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 
+import { entries, labelWords } from "@caretook/data/i18n";
+import { entryKind } from "@caretook/data/labels/timeline";
 import { isConditionChangeDetails } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { Highlight } from "~/components/ui";
-import { conditionChangeRow, entrySummary, KIND_META } from "~/lib/timeline/entryDisplay";
+import { conditionChangeRow, entrySummary } from "~/lib/timeline/entryDisplay";
+import { RichText } from "~/lib/i18n/RichText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
-import { chipLabel, withSummary, withText } from "~/lib/providers/entryProviders";
+import { withSummary } from "~/lib/providers/entryProviders";
+import { chipLabel, withText } from "~/lib/providers/entryProvidersText";
 import { medicationEntryText } from "~/lib/medications/medicationEntries";
 import { MedicationHeading } from "./MedicationEntryText";
 import { NoteRichText } from "./NoteRichText";
@@ -19,13 +25,22 @@ import { highlightRanges, snippetIfHidden } from "@caretook/data/domain";
 /** Readable lines on wide screens: the heading, the "with …" line and the text stop at about 75 characters. */
 const TEXT_CAP = "max-w-[75ch]";
 
+/** The people line (`peopleLine`, `passPeopleLine`), the same on an entry and on a round. */
+export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly HighlightRange[] }) {
+  return (
+    <p className={`text-muted text-sm break-words ${TEXT_CAP}`} data-people>
+      <Highlight text={text} ranges={ranges} />
+    </p>
+  );
+}
+
 /**
  * What an entry says, the same in rows and cards: the kind (for screen
  * readers), then its heading (title or symptom name, with severity; a dose's
  * or change's medication and what happened; a condition change's "Added
  * Type 2 diabetes" and its before → after lines; a deleted one's "Removed
  * medication changed" or "Removed condition changed"), its vital readings, who it was
- * with (linked providers), a dose's or stop's note, and its text, in that order. The first of those can share a line
+ * with (linked providers), its people (the timeline's line), a dose's or stop's note, and its text, in that order. The first of those can share a line
  * with `aside` (the card's live dot and time); `footer` comes last. Rows clamp
  * the text to two lines (`clamp`, with "More"); cards show all of it, a
  * note's or event's with its formatting when given its `richText`.
@@ -39,6 +54,7 @@ export function EntryBody({
   units,
   clamp = false,
   providers,
+  people,
   richText,
   aside,
   footer,
@@ -49,6 +65,8 @@ export function EntryBody({
   units: UnitChoices;
   clamp?: boolean;
   providers?: readonly LinkedProviderName[];
+  /** The people on it, as one line (`peopleLine`): a string, so their words load only where they show. */
+  people?: string;
   /** A note's or event's document blocks (`noteRichText`): shown formatted unless clamped. */
   richText?: readonly NoteBlock[] | null;
   aside?: ReactNode;
@@ -57,6 +75,8 @@ export function EntryBody({
   search?: ParsedSearch;
   className?: string;
 }) {
+  const t = useText(entries);
+  const words = useWords();
   const { heading, severity, readings, body } = entrySummary(entry, units);
   const medication = medicationEntryText(entry);
   const condition =
@@ -103,6 +123,7 @@ export function EntryBody({
     ),
     readings.length > 0 && <Readings key="readings" readings={readings} marks={marks} />,
     providers && providers.length > 0 && <WithLine key="with" providers={providers} marks={marks} />,
+    people && <PeopleLine key="people" text={people} ranges={marks(people)} />,
     medication?.note && (
       <p key="note" className={`text-muted break-words ${TEXT_CAP}`} data-medication-note>
         <Highlight text={medication.note} ranges={marks(medication.note)} />
@@ -125,7 +146,9 @@ export function EntryBody({
 
   return (
     <div className={`min-w-0 flex-1 ${className}`}>
-      <span className="sr-only">{KIND_META[entry.kind].label}: </span>
+      <span className="sr-only">
+        {t("row.kind", { kind: labelWords({ entryKind }, entry.kind, words) })}{" "}
+      </span>
       {aside ? (
         <div className="flex items-baseline justify-between gap-2">
           <div className="min-w-0 break-words">{lead}</div>
@@ -161,20 +184,24 @@ function Readings({ readings, marks }: { readings: string[]; marks: Marks }) {
  * target; screen readers get the sentence ("… and 1 more").
  */
 function WithLine({ providers, marks }: { providers: readonly LinkedProviderName[]; marks: Marks }) {
+  const words = useWords();
   const { names, more } = withSummary(providers);
+  const shown = names.map((p, i) => {
+    const label = chipLabel(p, words);
+    return (
+      <span key={p.id}>
+        {i > 0 && ", "}
+        <span data-with-name={p.id} className={p.deletedAt ? "text-faint" : undefined}>
+          <Highlight text={label} ranges={marks(label)} />
+        </span>
+      </span>
+    );
+  });
   return (
     <p className={`text-muted text-sm break-words ${TEXT_CAP}`} data-with>
-      <span className="sr-only">{withText(providers)}</span>
+      <span className="sr-only">{withText(providers, undefined, words)}</span>
       <span aria-hidden="true">
-        with{" "}
-        {names.map((p, i) => (
-          <span key={p.id}>
-            {i > 0 && ", "}
-            <span data-with-name={p.id} className={p.deletedAt ? "text-faint" : undefined}>
-              <Highlight text={chipLabel(p)} ranges={marks(chipLabel(p))} />
-            </span>
-          </span>
-        ))}
+        <RichText of={entries} k="row.with" parts={{ names: <span>{shown}</span> }} />
         {more > 0 && <span data-with-more> +{more}</span>}
       </span>
     </p>
@@ -191,6 +218,7 @@ function FullText({ text, ranges }: { text: string; ranges?: HighlightRange[] })
 
 /** Text clamped to two lines, with a "More" toggle only when it overflows. */
 function ClampedText({ text, ranges }: { text: string; ranges?: HighlightRange[] }) {
+  const t = useText(entries);
   const ref = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
@@ -220,7 +248,7 @@ function ClampedText({ text, ranges }: { text: string; ranges?: HighlightRange[]
           aria-expanded={expanded}
           onClick={() => setExpanded((e) => !e)}
         >
-          {expanded ? "Less" : "More"}
+          {t(expanded ? "row.less" : "row.more")}
         </button>
       )}
     </>

@@ -1,17 +1,23 @@
+import type { AppError } from "@caretook/data";
+
 import { staffAccountMailer } from "@caretook/auth";
 import {
   accountAdminService,
   accountHelpZSchema,
   accountSearchZSchema,
   groupLimitService,
+  isError,
   revokeSessionZSchema,
   setGroupLimitZSchema,
   setRoleZSchema,
+  staffDeleteAccountZSchema,
+  staffDeletionService,
 } from "@caretook/data";
 import { deliverSoon } from "@caretook/notifications";
+import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { iso } from "../dto";
-import { unwrap } from "../errors";
+import { toORPCError, unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
 
 // `admin.users.*`: accounts for Caretook staff. Reads
@@ -20,12 +26,26 @@ import { staffProcedure } from "../procedures";
 // are named fields only: an account, how it signs in, its sessions, its
 // groups by name and role, and the mail sent to it by template and status.
 // Never care data, an email's data or body, or a session's token.
-// Disabling, re-enabling and staff roles need `users.disable` and
-// `users.setRole` (admins only) and a reason. An account's care group limit:
+// Disabling, re-enabling, resetting two-factor and staff roles need
+// `users.disable` and `users.setRole` (admins only) and a reason. An account's care group limit:
 // read with `users.read`, set or reset with `users.limits`
 // (admin and support) and a reason; both answer `{ started, limit, override }`.
+// Deleting an account, or a deleted account's records, needs `users.delete`
+// (admins only) and a reason; what went is answered as counts.
 
 const optionalIso = (value: string | null) => (value ? iso(value) : null);
+
+type Deleted = { entries: number; todos: number; emptied: readonly string[] };
+/** How many records went, and how many todos stayed, emptied (never which). */
+const recordCounts = ({ entries, todos, emptied }: Deleted) => ({ entries, todos, emptied: emptied.length });
+
+type BlockingGroup = { id: string; name: string };
+/** A last owner's refusal with the groups that need another owner, which `toORPCError` leaves out. */
+const lastOwnerError = (error: AppError) => {
+  const { groups } = error.meta as { groups: BlockingGroup[] };
+  const { code, status, message, data } = toORPCError(error);
+  return new ORPCError(code, { status, message, data: { ...(data as object), groups } });
+};
 
 export const usersAdmin = {
   /** One page of the accounts whose name or email contains `q`, newest first, and how many match. */
@@ -71,6 +91,7 @@ export const usersAdmin = {
           password: res.hasPassword,
           /** The emailed link and code work for every account. */
           emailed: true,
+          twoFactor: account.twoFactorEnabled,
           lastSignInAt: res.sessions.reduce<string | null>((latest, s) => {
             const at = s.createdAt.toISOString();
             return !latest || at > latest ? at : latest;
@@ -157,6 +178,19 @@ export const usersAdmin = {
     .input(setRoleZSchema)
     .handler(async ({ context, input }) => unwrap(await accountAdminService.setRole(context, input))),
 
+  /** Turn off the account's two-factor sign-in (on, never your own): every session signed out, and emailed. */
+  resetTwoFactor: staffProcedure("users.disable")
+    .input(accountHelpZSchema)
+    .handler(async ({ context, input }) => {
+      const { revoked, queued } = unwrap(
+        await accountAdminService.resetTwoFactor(context, input, {
+          mail: staffAccountMailer(context.authUser.id),
+        }),
+      );
+      if (queued) deliverSoon(queued);
+      return { revoked };
+    }),
+
   /** How many groups the account started and still owns, its limit, and its own override (null: the default). */
   groupLimit: staffProcedure("users.read")
     .input(z.object({ userId: z.uuid() }))
@@ -166,4 +200,32 @@ export const usersAdmin = {
   setGroupLimit: staffProcedure("users.limits")
     .input(setGroupLimitZSchema)
     .handler(async ({ context, input }) => unwrap(await groupLimitService.setForUser(context, input))),
+
+  /**
+   * Delete an account, its email typed to confirm, and with `records` the
+   * entries and todos its person added. A shared group's last owner is refused
+   * (`accountDeletionService:lastOwner`), with the groups in the error's `data.groups`.
+   */
+  delete: staffProcedure("users.delete")
+    .input(staffDeleteAccountZSchema)
+    .handler(async ({ context, input }) => {
+      const res = await staffDeletionService.deleteAccount(context, input);
+      if (isError(res) && res.code === "accountDeletionService:lastOwner") throw lastOwnerError(res);
+      const { userId, records } = unwrap(res);
+      return { userId, records: records && recordCounts(records) };
+    }),
+
+  /** Delete the entries and todos of someone whose account is already deleted. Can be run again. */
+  deleteRecords: staffProcedure("users.delete")
+    .input(accountHelpZSchema)
+    .handler(async ({ context, input }) =>
+      recordCounts(unwrap(await staffDeletionService.deleteRecords(context, input))),
+    ),
+
+  /** When the account was deleted, or null when it wasn't (or never was one). */
+  deletedAt: staffProcedure("users.delete")
+    .input(z.object({ userId: z.uuid() }))
+    .handler(async ({ context, input }) =>
+      optionalIso(unwrap(await staffDeletionService.deletedAt(context, input))),
+    ),
 };

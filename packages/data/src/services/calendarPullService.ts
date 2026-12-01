@@ -8,19 +8,21 @@ import type { ServiceContext } from "./types";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
-import { dbMayFail, getDb, txOrDb, withTransaction } from "../db";
+import { dbMayFail, getDb, withTransaction } from "../db";
 import {
   careRecipientSchema,
   googleCalendarConnectionSchema as connection,
   googleEventLinkSchema as link,
+  timelineEntrySchema,
 } from "../db/schema";
 import { ERRORS } from "../errors/constants";
-import { isError } from "../errors";
+import { isError, newError } from "../errors";
 import { eventUid, getGoogleCalendarClient, interpretGoogleChange } from "../google";
 import { logError } from "../logging";
-import { careGroupMemberModel, userModel } from "../models";
 import { openGoogleToken } from "../utils/googleToken";
 import * as calendarSyncService from "./calendarSyncService";
+import type { Ended } from "./googleRun";
+import { ENDED, lockLive, lockMember, recordStop, runState, whileLive } from "./googleRun";
 import * as noteDocumentService from "./noteDocumentService";
 import * as todoService from "./todoService";
 import * as timelineEntryService from "./timelineEntryService";
@@ -73,40 +75,39 @@ export type PullResult =
       fullSync: boolean;
     }
   | { status: "stopped"; error: GoogleConnectionError }
-  /** The member has left the group or their account is disabled: nothing is applied. */
+  /**
+   * The member has disconnected or left the group, or their account is
+   * disabled: nothing is applied, or nothing more when it happens mid-run.
+   * (Also a run whose old token failed on a connection reconnected since.)
+   */
   | { status: "skipped" };
 
-/** Record why a connection stopped syncing (the card says "Reconnect Google"). */
-const recordStop = async (conn: GoogleCalendarConnection, error: GoogleConnectionError, now: Date) => {
-  const done = await dbFails(() =>
-    getDb()
-      .update(connection)
-      .set({ lastError: error, lastErrorAt: now.toISOString(), updatedBy: SYSTEM })
-      .where(eq(connection.id, conn.id)),
-  );
-  return isError(done) ? done : ({ status: "stopped", error } as const);
+const skipped: PullResult = { status: "skipped" };
+
+/** Whether the pull may go on: the connection live, its account enabled and the member in the group. */
+const mayGoOn = async (conn: GoogleCalendarConnection) => {
+  const state = await runState(conn);
+  return isError(state) ? state : !!state?.role;
 };
 
-/** The connecting member as the services see them: their role in this group only. */
-const memberContext = async (conn: GoogleCalendarConnection) => {
-  const role = await careGroupMemberModel.getRole(conn.groupId, conn.userId);
-  if (isError(role) || !role) return role;
-  const user = await userModel.getWholeById(conn.userId, { authUser: SYSTEM_USER });
-  if (isError(user)) return user;
-  if (!user || user.disabledAt) return null;
-  const ctx: ServiceContext = {
-    authUser: { id: conn.userId, roleNames: ["member"], groupRoles: { [conn.groupId]: role } },
-  };
-  return { ctx, role };
-};
+/** The connecting member as the services see them, in `tx`: their role in this group only. */
+const contextOf = (conn: GoogleCalendarConnection, role: GroupRoleName, tx: Tx) => ({
+  authUser: { id: conn.userId, roleNames: ["member" as const], groupRoles: { [conn.groupId]: role } },
+  tx,
+});
 
-/** Make the next push write this event again (or, with no item behind it, delete it). */
-const overwrite = (conn: GoogleCalendarConnection, existing: GoogleEventLink | null, change: GoogleEvent) =>
+/** Make the next push write this event again (or, with no item behind it, delete it). The connection is locked. */
+const overwrite = (
+  tx: Tx,
+  conn: GoogleCalendarConnection,
+  existing: GoogleEventLink | null,
+  change: GoogleEvent,
+) =>
   dbFails(() =>
     existing
-      ? getDb().update(link).set({ pushedHash: "", updatedBy: SYSTEM }).where(eq(link.id, existing.id))
-      : // A viewer's new event: a link to no item, which the push deletes.
-        getDb()
+      ? tx.update(link).set({ pushedHash: "", updatedBy: SYSTEM }).where(eq(link.id, existing.id))
+      : // A refused new event (a viewer's): a link to no item, which the push deletes.
+        tx
           .insert(link)
           .values({
             connectionId: conn.id,
@@ -120,12 +121,11 @@ const overwrite = (conn: GoogleCalendarConnection, existing: GoogleEventLink | n
           .onConflictDoNothing(),
   );
 
-/** A Google-made event as a new appointment with an empty document, linked to the event in one transaction. */
+/** A Google-made event as a new appointment with an empty document, in one savepoint. `takeChange` links it. */
 const createAppointment = (
   ctx: ServiceContext,
   conn: GoogleCalendarConnection,
   action: Extract<GoogleChangeAction, { type: "createAppointment" }>,
-  change: GoogleEvent,
 ) =>
   withTransaction(async (tx: Tx) => {
     const id = randomUUID();
@@ -143,32 +143,16 @@ const createAppointment = (
     });
     if (isError(entry) || !entry) return entry;
     const document = await noteDocumentService.create(inTx, { id, groupId: conn.groupId });
-    if (isError(document)) return document;
-    // Google's id stays the event's: the next push tags it with our uid and text.
-    const linked = await dbFails(() =>
-      txOrDb(tx)
-        .insert(link)
-        .values({
-          connectionId: conn.id,
-          itemUid: `entry:${id}`,
-          googleEventId: action.googleEventId,
-          etag: change.etag,
-          pushedHash: "",
-          createdBy: SYSTEM,
-          updatedBy: SYSTEM,
-        }),
-    );
-    return isError(linked) ? linked : entry;
+    return isError(document) ? document : entry;
   }, ctx);
 
-/** Apply one action as the member. Null (nothing written) counts as refused. */
+/** Apply one action as the member, in their context's transaction. Null (nothing written) counts as refused. */
 const apply = (
   ctx: ServiceContext,
   conn: GoogleCalendarConnection,
   action: Exclude<GoogleChangeAction, { type: "ignore" | "overwrite" }>,
-  change: GoogleEvent,
   now: Date,
-): Promise<unknown> => {
+): Promise<{ id: string } | null | undefined | AppError> => {
   switch (action.type) {
     case "updateEntry":
       return timelineEntryService.update(ctx, action.entryId, action.patch, { now });
@@ -186,27 +170,74 @@ const apply = (
     case "updateTodo":
       return todoService.update(ctx, action.todoId, { dueOn: action.dueOn, dueTime: action.dueTime });
     case "createAppointment":
-      return createAppointment(ctx, conn, action, change);
+      return createAppointment(ctx, conn, action);
   }
 };
 
-/** Apply a planned change, or mark it to be overwritten when the role or a service refuses it. */
+/**
+ * Take one change, in a transaction that holds the member's account and
+ * membership from its start and the connection before it commits: planned
+ * from their role as it is now, then applied, or marked to be overwritten
+ * when the role or a service refuses it. `ENDED` when the member is gone or
+ * disabled, or the connection disconnected: nothing of it stays written.
+ */
 const takeChange = async (
-  ctx: ServiceContext,
   conn: GoogleCalendarConnection,
-  action: Exclude<GoogleChangeAction, { type: "ignore" }>,
+  plan: (role: GroupRoleName) => GoogleChangeAction,
   found: GoogleEventLink | null,
   change: GoogleEvent,
   now: Date,
-): Promise<"applied" | "overwritten" | AppError> => {
-  if (action.type !== "overwrite") {
-    const done = await apply(ctx, conn, action, change, now);
-    if (done && !isError(done)) return "applied";
-    if (isError(done) && !isRefusal(done)) return done;
-  }
-  const marked = await overwrite(conn, found, change);
-  return isError(marked) ? marked : "overwritten";
+): Promise<"applied" | "overwritten" | "ignored" | Ended | AppError> => {
+  let disconnected = false;
+  const taken = await withTransaction(async (tx) => {
+    const role = await lockMember(tx, conn);
+    if (isError(role)) return role;
+    if (!role) return ENDED;
+    const action = plan(role);
+    if (action.type === "ignore") return "ignored";
+
+    let written: { id: string } | null = null;
+    if (action.type !== "overwrite") {
+      // A refusal undoes only its own savepoint.
+      const done = await apply(contextOf(conn, role, tx), conn, action, now);
+      if (isError(done) && !isRefusal(done)) return done;
+      written = done && !isError(done) ? done : null;
+    }
+    const live = await lockLive(tx, conn.id);
+    if (isError(live)) return live;
+    if (!live) {
+      disconnected = true;
+      // An error, to roll back what was just applied.
+      return newError({ code: "googleConnectionService:notConnected" });
+    }
+    if (!written) {
+      const marked = await overwrite(tx, conn, found, change);
+      return isError(marked) ? marked : "overwritten";
+    }
+    if (action.type === "createAppointment") {
+      const { id } = written;
+      // Google's id stays the event's: the next push tags it with our uid and text.
+      const linked = await dbFails(() =>
+        tx.insert(link).values({
+          connectionId: conn.id,
+          itemUid: `entry:${id}`,
+          googleEventId: action.googleEventId,
+          etag: change.etag,
+          pushedHash: "",
+          createdBy: SYSTEM,
+          updatedBy: SYSTEM,
+        }),
+      );
+      if (isError(linked)) return linked;
+    }
+    return "applied";
+  });
+  return disconnected ? ENDED : taken;
 };
+
+/** Queue the connection's push, which puts Caretook's version back ("daily": a refresh of this one connection). */
+const queuePush = (conn: GoogleCalendarConnection) =>
+  whileLive(conn, (tx) => calendarSyncService.enqueue(tx, { connectionId: conn.id }, "daily"));
 
 const catchUpDue = (conn: GoogleCalendarConnection, now: Date) =>
   !conn.lastCatchUpAt ||
@@ -217,15 +248,19 @@ const catchUpDue = (conn: GoogleCalendarConnection, now: Date) =>
  * adding what it did to `counts`. The time is recorded only when it finishes;
  * a failure is returned, and the next pull runs it again (what it took is
  * linked by then, so nothing is taken twice).
+ * `ENDED` when the run must stop, as `takeChange` says.
  */
 const catchUp = async (
   session: GoogleCalendarSession,
   conn: GoogleCalendarConnection,
-  { ctx, role, timeZone }: { ctx: ServiceContext; role: GroupRoleName; timeZone: string },
+  timeZone: string,
   counts: { applied: number; overwritten: number },
   now: Date,
-): Promise<AppError | null> => {
+): Promise<AppError | Ended | null> => {
   const { from, to } = googleWindow(now);
+  const goOn = await mayGoOn(conn);
+  if (isError(goOn)) return goOn;
+  if (!goOn) return ENDED;
   const listed = await session.listWindow(conn.calendarId, from, to);
   if (isError(listed)) return listed;
   // Read after the change list ran, so what it just took counts as linked.
@@ -240,29 +275,34 @@ const catchUp = async (
   for (const change of listed) {
     if (known.has(change.id) || eventUid(change)) continue;
     known.add(change.id);
-    const action = interpretGoogleChange({ change, link: null, item: null, role, now, timeZone });
-    if (action.type === "ignore") continue;
-    const outcome = await takeChange(ctx, conn, action, null, change, now);
+    const plan = (role: GroupRoleName) =>
+      interpretGoogleChange({ change, link: null, item: null, role, now, timeZone });
+    // Ignored for every role: no transaction for it.
+    if (plan("owner").type === "ignore" && plan("viewer").type === "ignore") continue;
+    const outcome = await takeChange(conn, plan, null, change, now);
+    if (outcome === ENDED) return ENDED;
     if (isError(outcome)) {
       failure = outcome;
       break;
     }
     if (outcome === "applied") counts.applied++;
-    else overwritten++;
+    else if (outcome === "overwritten") overwritten++;
   }
   counts.overwritten += overwritten;
   if (overwritten) {
-    const queued = await calendarSyncService.enqueue(undefined, { connectionId: conn.id }, "daily");
+    const queued = await queuePush(conn);
     if (queued) return queued;
   }
   if (failure) return failure;
-  const saved = await dbFails(() =>
-    getDb()
-      .update(connection)
-      .set({ lastCatchUpAt: now.toISOString(), updatedBy: SYSTEM })
-      .where(eq(connection.id, conn.id)),
+  const saved = await whileLive(conn, (tx) =>
+    dbFails(() =>
+      tx
+        .update(connection)
+        .set({ lastCatchUpAt: now.toISOString(), updatedBy: SYSTEM })
+        .where(eq(connection.id, conn.id)),
+    ),
   );
-  return isError(saved) ? saved : null;
+  return isError(saved) || saved === ENDED ? saved : null;
 };
 
 /** The group's items now, by uid, and the recipient's zone. */
@@ -283,6 +323,22 @@ const groupState = async (groupId: string, now: Date) => {
 };
 
 /**
+ * Who created the entries behind `items`, by entry id. Read here rather than
+ * carried on a `CalendarItem`, which the feed, the push and devices share.
+ */
+const creators = async (items: readonly CalendarItem[]): Promise<Map<string, string | null> | AppError> => {
+  const ids = items.filter((item) => item.source.type === "entry").map((item) => item.source.id);
+  if (!ids.length) return new Map();
+  const rows = await dbFails(() =>
+    getDb()
+      .select({ id: timelineEntrySchema.id, createdBy: timelineEntrySchema.createdBy })
+      .from(timelineEntrySchema)
+      .where(inArray(timelineEntrySchema.id, ids)),
+  );
+  return isError(rows) ? rows : new Map(rows.map((row) => [row.id, row.createdBy]));
+};
+
+/**
  * Pull one connection now: list Google's changes since its sync token,
  * apply them as the member, and keep Google's new token. A refused token or
  * a missing calendar stops the connection (recorded); a passing failure is
@@ -292,10 +348,20 @@ export const pullConnection = async (
   conn: GoogleCalendarConnection,
   { client, now = new Date() }: { client: GoogleCalendarClient; now?: Date },
 ): Promise<PullResult | AppError> => {
-  const member = await memberContext(conn);
-  if (isError(member)) return member;
-  if (!member) return { status: "skipped" };
-  const { ctx, role } = member;
+  const result = await runPull(conn, client, now);
+  if (!isError(result)) return result === ENDED ? skipped : result;
+  // A failure on a connection that went away meanwhile isn't one.
+  return (await mayGoOn(conn)) === false ? skipped : result;
+};
+
+const runPull = async (
+  conn: GoogleCalendarConnection,
+  client: GoogleCalendarClient,
+  now: Date,
+): Promise<PullResult | Ended | AppError> => {
+  const start = await mayGoOn(conn);
+  if (isError(start)) return start;
+  if (!start) return ENDED;
 
   const token = conn.refreshTokenSealed ? openGoogleToken(conn.refreshTokenSealed, conn.id) : null;
   if (!token) return recordStop(conn, "revoked", now);
@@ -311,8 +377,14 @@ export const pullConnection = async (
         : error;
 
   let fullSync = !conn.syncToken;
+  const refreshed = await mayGoOn(conn);
+  if (isError(refreshed)) return refreshed;
+  if (!refreshed) return ENDED;
   let listed = await session.listChanges(conn.calendarId, conn.syncToken);
   if (!isError(listed) && listed.fullSyncRequired) {
+    const again = await mayGoOn(conn);
+    if (isError(again)) return again;
+    if (!again) return ENDED;
     fullSync = true;
     listed = await session.listChanges(conn.calendarId, null);
   }
@@ -328,6 +400,15 @@ export const pullConnection = async (
   const byEvent = new Map(links.map((l) => [l.googleEventId, l]));
   const byUid = new Map(links.map((l) => [l.itemUid, l]));
 
+  const found = (change: GoogleEvent) => {
+    const uid = eventUid(change);
+    return byEvent.get(change.id) ?? (uid ? byUid.get(uid) : undefined) ?? null;
+  };
+  const createdBy = await creators(
+    listed.events.flatMap((change) => state.items.get(found(change)?.itemUid ?? "") ?? []),
+  );
+  if (isError(createdBy)) return createdBy;
+
   const result = {
     status: "pulled" as const,
     changes: listed.events.length,
@@ -338,21 +419,26 @@ export const pullConnection = async (
   };
   let failure: AppError | null = null;
   for (const change of listed.events) {
-    const uid = eventUid(change);
-    const found = byEvent.get(change.id) ?? (uid ? byUid.get(uid) : undefined) ?? null;
-    const action = interpretGoogleChange({
-      change,
-      link: found,
-      item: found ? (state.items.get(found.itemUid) ?? null) : null,
-      role,
-      now,
-      timeZone: state.timeZone,
-    });
-    if (action.type === "ignore") {
+    const existing = found(change);
+    const item = existing ? (state.items.get(existing.itemUid) ?? null) : null;
+    const plan = (role: GroupRoleName) =>
+      interpretGoogleChange({
+        change,
+        link: existing,
+        item,
+        role,
+        userId: conn.userId,
+        createdBy: item && createdBy.get(item.source.id),
+        now,
+        timeZone: state.timeZone,
+      });
+    // Nothing to apply or put back whoever they are now: no transaction for it.
+    if (plan("owner").type === "ignore" && plan("viewer").type === "ignore") {
       result.ignored++;
       continue;
     }
-    const outcome = await takeChange(ctx, conn, action, found, change, now);
+    const outcome = await takeChange(conn, plan, existing, change, now);
+    if (outcome === ENDED) return ENDED;
     if (isError(outcome)) {
       failure = outcome;
       break;
@@ -361,24 +447,31 @@ export const pullConnection = async (
   }
 
   if (result.overwritten) {
-    // The next push puts Caretook's version back ("daily": a refresh of this one connection).
-    const queued = await calendarSyncService.enqueue(undefined, { connectionId: conn.id }, "daily");
+    const queued = await queuePush(conn);
     if (queued) return queued;
   }
   // The token stays as it was: the next pull sees these changes again (what was applied is then unchanged).
   if (failure) return failure;
-  const saved = await dbFails(() =>
-    getDb()
-      .update(connection)
-      .set({ syncToken: listed.syncToken || null, lastPulledAt: now.toISOString(), updatedBy: SYSTEM })
-      .where(eq(connection.id, conn.id)),
+  const done = await mayGoOn(conn);
+  if (isError(done)) return done;
+  if (!done) return ENDED;
+  const saved = await whileLive(conn, (tx) =>
+    dbFails(() =>
+      tx
+        .update(connection)
+        .set({ syncToken: listed.syncToken || null, lastPulledAt: now.toISOString(), updatedBy: SYSTEM })
+        .where(eq(connection.id, conn.id)),
+    ),
   );
-  if (isError(saved)) return saved;
+  if (isError(saved) || saved === ENDED) return saved;
   // Its failure is logged and never fails the pull: the changes and the token are already kept.
   if (catchUpDue(conn, now)) {
-    const failed = await catchUp(session, conn, { ctx, role, timeZone: state.timeZone }, result, now);
-    if (failed)
+    const failed = await catchUp(session, conn, state.timeZone, result, now);
+    if (failed === ENDED) return ENDED;
+    if (failed) {
+      if ((await mayGoOn(conn)) === false) return ENDED;
       logError("calendars: Google catch-up failed", failed, { groupId: conn.groupId, recordId: conn.id });
+    }
   }
   return result;
 };
@@ -417,11 +510,14 @@ const claimDue = (now: Date, limit: number) => {
     .orderBy(sql`${connection.lastPulledAt} NULLS FIRST`)
     .limit(limit)
     .for("update", { skipLocked: true });
-  return db
-    .update(connection)
-    .set({ lastPulledAt: now.toISOString(), updatedBy: SYSTEM })
-    .where(inArray(connection.id, candidates))
-    .returning();
+  return (
+    db
+      .update(connection)
+      .set({ lastPulledAt: now.toISOString(), updatedBy: SYSTEM })
+      // An array, not IN: a plan that reruns an IN subquery locks past the limit.
+      .where(sql`${connection.id} = ANY(ARRAY(${candidates}))`)
+      .returning()
+  );
 };
 
 /**

@@ -29,7 +29,8 @@ import { medicationChangeId, REMOVED_PASS } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, newYDoc, ok, typeParagraph } from "../../../data/test/fixtures";
-import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler } from "./testing";
+import { inputJsonSchema } from "./registry";
+import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
 import { CONNECTOR_TOOLS } from "./tools";
 
 // The read tools beyond group_overview and list_timeline, through /mcp with
@@ -1122,7 +1123,7 @@ describe("read tools", { timeout: 60_000 }, () => {
     ]);
     expect(items[0]?.partOf?.id).toBe(move.id);
     const text = res.content.map((c) => c.text).join("\n");
-    expect(text).toMatch(/ todo: Book the van \(part of Get ready for the move\) \(/);
+    expect(text).toMatch(/ todo: Book the van \(part of Get ready for the move, id [0-9a-f-]{36}\) \(/);
     expect(JSON.stringify(res)).not.toContain("Label the boxes");
   });
 
@@ -1384,18 +1385,18 @@ describe("read tools", { timeout: 60_000 }, () => {
       [note.id, visit.id],
       [plainNote.id],
     );
-    expect(lines(timeline)).toMatch(/ note Zeta note \(caretaker\) · tags: Zephyr$/m);
-    expect(lines(timeline)).toMatch(/ note Zeta plain \(caretaker\)$/m);
+    expect(lines(timeline)).toMatch(/ note Zeta note \(caretaker\) \(id [0-9a-f-]{36}\) · tags: Zephyr$/m);
+    expect(lines(timeline)).toMatch(/ note Zeta plain \(caretaker\) \(id [0-9a-f-]{36}\)$/m);
 
     const todos = await callTool(handler, token, "list_todos");
     expectTags("list_todos", todos.structuredContent.todos as Tagged[], [todo.id], [plainTodo.id]);
-    expect(lines(todos)).toMatch(/- Zeta call \[upcoming\] due \S+ · tags: Zephyr$/m);
+    expect(lines(todos)).toMatch(/- Zeta call \[upcoming\] due \S+ \(id [0-9a-f-]{36}\) · tags: Zephyr$/m);
 
     const soon = await callTool(handler, token, "upcoming");
     expectTags("upcoming", soon.structuredContent.items as Tagged[], [visit.id, todo.id], [plainTodo.id]);
-    expect(lines(soon)).toMatch(/ event: Zeta visit · tags: Zephyr$/m);
-    expect(lines(soon)).toMatch(/ todo: Zeta call · tags: Zephyr$/m);
-    expect(lines(soon)).toMatch(/ todo: Zeta chores$/m);
+    expect(lines(soon)).toMatch(/ event: Zeta visit \(id [0-9a-f-]{36}\) · tags: Zephyr$/m);
+    expect(lines(soon)).toMatch(/ todo: Zeta call \(id [0-9a-f-]{36}\) · tags: Zephyr$/m);
+    expect(lines(soon)).toMatch(/ todo: Zeta chores \(id [0-9a-f-]{36}\)$/m);
 
     const providers = await callTool(handler, token, "list_providers");
     expectTags(
@@ -1404,7 +1405,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       [provider.id],
       [plainProvider.id],
     );
-    expect(lines(providers)).toMatch(/- Dr\. Zeta \(clinician\) · tags: Zephyr$/m);
+    expect(lines(providers)).toMatch(/- Dr\. Zeta \(clinician\) \(id [0-9a-f-]{36}\) · tags: Zephyr$/m);
 
     const meds = await callTool(handler, token, "list_medications");
     expectTags("list_medications", meds.structuredContent.medications as Tagged[], [med.id], [plainMed.id]);
@@ -1510,7 +1511,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       )!;
     const old = await add({ name: "Hip fracture", sinceYear: 2019, sinceMonth: 3 });
     ok(await recipientConditionService.resolve(w.caretaker.ctx, old.id));
-    await add({ name: "Asthma", sinceYear: 2001 });
+    const asthma = await add({ name: "Asthma", sinceYear: 2001 });
     const diabetes = await add({
       name: "Type 2 diabetes",
       sinceYear: 2015,
@@ -1560,7 +1561,7 @@ describe("read tools", { timeout: 60_000 }, () => {
     ]);
     const text = result.text;
     expect(text).toContain(
-      "Conditions: Type 2 diabetes (since 2015; Diet-controlled; managed by Dr. Lee); Asthma (since 2001); Hip fracture (resolved; since March 2019).",
+      `Conditions: Type 2 diabetes (since 2015; Diet-controlled; managed by Dr. Lee) (id ${diabetes.id}); Asthma (since 2001) (id ${asthma.id}); Hip fracture (resolved; since March 2019) (id ${old.id}).`,
     );
     expect(text).not.toContain("Removed entry");
     expect(text).not.toContain("Dr. Gone");
@@ -1816,5 +1817,305 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
         expect(leaks(result, secretValues), tool.name).toEqual([]);
       }
     }
+  });
+});
+
+// Ids the text leaves out, by where they are in the structured output (an
+// array item is named by its `kind`), each with why.
+const LEFT_OUT: Record<string, Record<string, string>> = {
+  list_timeline: {
+    "entries[dose].details.passId": "a dose's line doesn't name its med time",
+    "entries[dose].details.passLogId": "the round a dose was logged in: no tool takes it, no line names it",
+    "entries[medicationChange].details.medicationIds[]": "a med time's move doesn't name its medications",
+    "entries[medicationChange].details.before.schedule.slots[].passId":
+      "only the med times a change names are in its line (asserted below)",
+    "entries[medicationChange].details.after.schedule.slots[].passId":
+      "only the med times a change names are in its line (asserted below)",
+  },
+};
+
+/** Every id (a whole string that is a UUID) in a structured answer, with where it is. */
+const idsIn = (node: unknown, where = ""): { where: string; id: string }[] => {
+  if (typeof node === "string") return IS_UUID.test(node) ? [{ where, id: node }] : [];
+  if (Array.isArray(node))
+    return node.flatMap((item) => {
+      const kind = (item as { kind?: unknown } | null)?.kind;
+      return idsIn(item, `${where}[${typeof kind === "string" ? kind : ""}]`);
+    });
+  if (!node || typeof node !== "object") return [];
+  return Object.entries(node).flatMap(([key, value]) => idsIn(value, where ? `${where}.${key}` : key));
+};
+
+describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
+  // Two of every record, so a page of one has a next page; each with what it links to.
+  const seeded = async () => {
+    const w = await world();
+    const { ctx } = w.caretaker;
+    const groupId = w.group.id;
+    const passes = ok(await medicationPassService.list(w.owner.ctx, { groupId })).data;
+    const morning = passes.find((p) => p.name === "Morning")!;
+    const evening = passes.find((p) => p.name === "Evening")!;
+    const tag = ok(await tagService.create(ctx, { groupId, name: "Zorb" }))!;
+    const provider = async (type: string, name: string) =>
+      ok(await providerService.create(ctx, { groupId, type, name } as never))!;
+    const doctor = await provider("clinician", "Dr. Zorbin");
+    const pharmacy = await provider("pharmacy", "Zorb Pharmacy");
+    // Started days ago, so the dose tools have slots at any hour the test runs.
+    const daysAgo = { changedAt: hoursAgo(72) };
+    const medication = (name: string) =>
+      addMedication(
+        ctx,
+        groupId,
+        {
+          name,
+          schedule: { type: "scheduled", slots: [{ passId: morning.id }] },
+          prescriberId: doctor.id,
+          pharmacyId: pharmacy.id,
+        },
+        daysAgo,
+      );
+    const med = await medication("Zorbitol");
+    await medication("Zorbinol");
+    const withSchedule = (name: string, schedule: Record<string, unknown>) =>
+      addMedication(ctx, groupId, { name, schedule }, daysAgo);
+    // Never changed: its slots are there whatever the hour (a change drops the day's earlier ones).
+    const steady = await withSchedule("Zorbsteady", {
+      type: "scheduled",
+      slots: [{ passId: evening.id }],
+    });
+    const prn = await withSchedule("Zorbaid", { type: "asNeeded", maxPerDay: 3 });
+    const interval = await withSchedule("Zorbahour", {
+      type: "interval",
+      everyMinutes: 240,
+      from: "due",
+      startsAt: hoursAgo(72),
+    });
+    ok(
+      await medicationService.update(ctx, med.id, {
+        schedule: { type: "scheduled", slots: [{ passId: morning.id }, { passId: evening.id }] },
+      } as never),
+    );
+    ok(await medicationPassService.update(ctx, morning.id, { time: "08:30" }));
+    const entry = async (who: { authUser: AuthUser }, fields: Record<string, unknown> & { kind: string }) =>
+      ok(await addEntry(who, groupId, fields))!;
+    const note = await entry(ctx, { kind: "note", title: "Zorb call" });
+    const event = await entry(ctx, { kind: "event", title: "Zorb visit", occurredAt: hoursAhead(40) });
+    await entry(ctx, { kind: "event", title: "Zorb follow-up", occurredAt: hoursAhead(60) });
+    const vital = await entry(ctx, {
+      kind: "vital",
+      details: { readings: [{ type: "heartRate", value: 70 }] },
+    });
+    await entry(w.owner.ctx, { kind: "symptom", details: { name: "Cough", severity: 1 } });
+    await entry(ctx, {
+      kind: "dose",
+      details: {
+        medicationId: med.id,
+        status: "given",
+        amount: "1 tablet",
+        passId: morning.id,
+        passLogId: randomUUID(),
+      },
+    });
+    const todo = async (fields: Record<string, unknown> & { title: string }) =>
+      ok(await todoService.create(ctx, { groupId, ...fields }))!;
+    const day = (hours: number) => hoursAhead(hours).slice(0, 10);
+    const parent = await todo({
+      title: "Zorb packing",
+      dueOn: day(120),
+      assigneeId: w.caretaker.user.id,
+      providerId: doctor.id,
+      medicationId: med.id,
+    });
+    const step = await todo({ title: "Zorb bag", dueOn: day(72), parentId: parent.id });
+    await todo({ title: "Zorb forms", dueOn: day(96), assigneeId: w.caretaker.user.id });
+    for (const entryId of [note.id, event.id])
+      ok(await entryTodoService.link(ctx, { groupId, entryId, todoId: parent.id }));
+    const condition = ok(
+      await recipientConditionService.create(ctx, { groupId, name: "Zorbitis", diagnosedById: doctor.id }),
+    )!;
+    for (const target of [
+      { entryId: event.id },
+      { todoId: parent.id },
+      { providerId: doctor.id },
+      { medicationId: med.id },
+    ])
+      ok(await recordTagService.link(ctx, { groupId, tagId: tag.id, ...target }));
+    return {
+      ...w,
+      passes: { morning, evening },
+      tag,
+      doctor,
+      pharmacy,
+      med,
+      steady,
+      prn,
+      interval,
+      vital,
+      note,
+      event,
+      parent,
+      step,
+      condition,
+    };
+  };
+
+  // What any read tool's arguments may be, by name: a tool is given those its schema has.
+  const ARGS: Record<string, unknown> = { q: "zorb", tag: "zorb", status: "all", includePast: true };
+  const argsFor = (tool: (typeof CONNECTOR_TOOLS)[number]) => {
+    const has = Object.keys((inputJsonSchema(tool.input) as { properties?: object }).properties ?? {});
+    return {
+      pages: has.includes("cursor"),
+      args: Object.fromEntries(Object.entries(ARGS).filter(([name]) => has.includes(name))),
+    };
+  };
+
+  it("every id in a read tool's data, and the next page's cursor, are in its text", async () => {
+    const handler = handlerAt();
+    const w = await seeded();
+    const token = await w.connect(w.viewer);
+    const reads = CONNECTOR_TOOLS.filter((t) => t.scope === "read");
+
+    const missing: string[] = [];
+    const shown = new Map<string, Set<string>>();
+    const unused = new Set(
+      Object.entries(LEFT_OUT).flatMap(([tool, paths]) => Object.keys(paths).map((p) => `${tool} ${p}`)),
+    );
+    for (const tool of reads) {
+      const { pages, args } = argsFor(tool);
+      // Whole, then a page of one where the tool pages, so there is a next page.
+      for (const call of pages ? [args, { ...args, limit: 1 }] : [args]) {
+        const result = await callTool(handler, token, tool.name, call);
+        expect(result.isError, `${tool.name}: ${textOf(result)}`).toBeFalsy();
+        const text = textOf(result);
+        const said = new Set([...text.matchAll(/\bid ([0-9a-f-]{36})\b/g)].map((m) => m[1]!));
+        if (!("limit" in call)) shown.set(tool.name, said);
+        for (const { where, id } of idsIn(result.structuredContent)) {
+          if (LEFT_OUT[tool.name]?.[where]) unused.delete(`${tool.name} ${where}`);
+          else if (!said.has(id)) missing.push(`${tool.name} ${where}`);
+        }
+        const { nextCursor } = result.structuredContent as { nextCursor?: string | null };
+        if ("limit" in call) expect(nextCursor, `${tool.name}: a page of one has a next page`).toBeTruthy();
+        const more = text.split("\n").filter((l) => l.startsWith("More"));
+        if (nextCursor && !more.some((l) => l.endsWith(`: ${nextCursor}`)))
+          missing.push(`${tool.name} nextCursor`);
+        if (!nextCursor && more.length) missing.push(`${tool.name} says More on the last page`);
+      }
+    }
+    expect([...new Set(missing)]).toEqual([]);
+    // Nothing is left out that isn't there any more.
+    expect([...unused]).toEqual([]);
+
+    // Not an empty answer: each tool said the records it reads.
+    const said = (tool: string, ...records: { id: string }[]) =>
+      expect([...(shown.get(tool) ?? [])], tool).toEqual(expect.arrayContaining(records.map((r) => r.id)));
+    said("list_groups", w.group);
+    said("list_timeline", w.note, w.event, w.med, w.condition, w.passes.morning, w.passes.evening);
+    said("list_timeline", w.owner.user, w.caretaker.user);
+    said("search", w.note, w.event, w.doctor, w.med);
+    said("upcoming", w.event, w.parent, w.step, w.caretaker.user);
+    said("list_todos", w.parent, w.step, w.note, w.event, w.doctor, w.med, w.caretaker.user);
+    said("list_medications", w.med, w.doctor, w.pharmacy);
+    said("list_providers", w.doctor, w.pharmacy);
+    said("list_tags", w.tag);
+    said("tagged_items", w.tag, w.event, w.parent, w.doctor, w.med);
+    said("recipient_profile", w.condition);
+    said("latest_vitals", w.vital);
+    said("todays_doses", w.steady, w.prn, w.interval, w.passes.evening);
+    said("dose_schedule", w.med, w.steady, w.prn, w.interval);
+    said("past_doses", w.med, w.steady, w.interval, w.passes.morning, w.passes.evening);
+    // Its data has names and roles, no ids: list_groups has the group's.
+    expect([...shown.get("group_overview")!]).toEqual([]);
+  });
+
+  it("list_timeline: a schedule change says the med times it names, and each author's id is said once", async () => {
+    const handler = handlerAt();
+    const w = await seeded();
+    const text = textOf(await callTool(handler, await w.connect(w.viewer), "list_timeline"));
+    const change = text.split("\n").find((l) => l.includes("Added to Evening"))!;
+    expect(change).toContain(`(med time Evening, id ${w.passes.evening.id})`);
+    expect(change).not.toContain(w.passes.morning.id);
+    for (const who of [w.owner, w.caretaker]) expect(text.split(who.user.id)).toHaveLength(2);
+  });
+
+  it("the dose tools' lines end with their ids, after the dose, unit and time", async () => {
+    // 12:00 in Los Angeles (PDT).
+    const handler = handlerAt(new Date("2030-06-12T19:00:00.000Z"));
+    const w = await world();
+    const passes = ok(await medicationPassService.list(w.owner.ctx, { groupId: w.group.id })).data;
+    const morning = passes.find((p) => p.name === "Morning")!;
+    const evening = passes.find((p) => p.name === "Evening")!;
+    const medication = (name: string, fields: Record<string, unknown>) =>
+      addMedication(
+        w.caretaker.ctx,
+        w.group.id,
+        { name, strength: null, ...fields },
+        { changedAt: "2030-06-01T19:00:00.000Z" },
+      );
+    const at = (...slots: unknown[]) => ({ schedule: { type: "scheduled", slots } });
+    const aspirin = await medication("Aspirin", at({ passId: morning.id }, { passId: evening.id }));
+    const zinc = await medication("Zinc", { ...at({ passId: morning.id }), dose: "2 capsules" });
+    const pain = await medication("Ibuprofen", { schedule: { type: "asNeeded", maxPerDay: 3 } });
+    const every = await medication("Zorbahour", {
+      schedule: { type: "interval", everyMinutes: 1440, from: "due", startsAt: "2030-06-02T17:00:00.000Z" },
+    });
+    const dose = ok(
+      await timelineEntryModel.create({
+        ...w.caretaker.ctx,
+        data: {
+          groupId: w.group.id,
+          recipientId: w.recipient.id,
+          kind: "dose",
+          occurredAt: "2030-06-12T15:05:00.000Z",
+          timeZone: "America/Los_Angeles",
+          details: {
+            medicationId: aspirin.id,
+            status: "given",
+            amount: "1 tablet",
+            scheduledFor: "08:00",
+            passId: morning.id,
+          } as never,
+        },
+      }),
+    )!;
+    const token = await w.connect(w.viewer);
+    const lines = async (tool: string, args = {}) =>
+      textOf(await callTool(handler, token, tool, args)).split("\n");
+
+    const today = await lines("todays_doses");
+    expect(today).toContain(
+      `  - Aspirin, 1 tablet: Given 1 tablet at 2030-06-12T08:05:00-07:00 (medication id ${aspirin.id}) (dose entry id ${dose.id})`,
+    );
+    expect(today).toContain(`  - Zinc, 2 capsules: Overdue (medication id ${zinc.id})`);
+    expect(today).toContain(`As needed: Ibuprofen 0 of 3 today. (medication id ${pain.id})`);
+    // Yesterday's: one medication a time, each named as the line's words are.
+    const missed = today.find((l) => l.startsWith("Missed yesterday: "))!;
+    const [words] = missed.split(" (");
+    expect(words).toMatch(/^Missed yesterday: [^()]*Aspirin at 08:00[^()]*\.$/);
+    expect(missed).toContain(` (medication Aspirin at 08:00, id ${aspirin.id})`);
+    expect(missed).toContain(` (medication Aspirin at 20:00, id ${aspirin.id})`);
+    expect(missed).toContain(` (medication Zinc at 08:00, id ${zinc.id})`);
+
+    const past = await lines("past_doses", { from: "2030-06-12" });
+    const both = past.find((l) => l.startsWith("  Morning (08:00): "))!;
+    const [doses, ids] = [both.slice(0, both.indexOf(" (med time")), both.slice(both.indexOf(" (med time"))];
+    expect(doses).toBe(
+      "  Morning (08:00): Aspirin, 1 tablet: Given by caretaker at 8:05; Zinc, 2 capsules: Overdue",
+    );
+    expect(ids).toBe(
+      ` (med time id ${morning.id}) (medication Aspirin, id ${aspirin.id}) (dose entry id ${dose.id}) (medication Zinc, id ${zinc.id})`,
+    );
+    expect(past).toContain(
+      `  Evening (20:00): Aspirin, 1 tablet: Later (med time id ${evening.id}) (medication id ${aspirin.id})`,
+    );
+
+    const plan = await lines("dose_schedule", { days: 1 });
+    expect(plan).toContain(
+      `  Morning (08:00): Aspirin, 1 tablet; Zinc, 2 capsules (medication Aspirin, id ${aspirin.id}) (medication Zinc, id ${zinc.id})`,
+    );
+    expect(plan).toContain(`  Evening (20:00): Aspirin, 1 tablet (medication id ${aspirin.id})`);
+    expect(plan).toContain(
+      `Every few hours: Zorbahour, every 24 hours, from the due time. (medication id ${every.id})`,
+    );
+    expect(plan).toContain(`As needed: Ibuprofen (at most 3 a day). (medication id ${pain.id})`);
   });
 });

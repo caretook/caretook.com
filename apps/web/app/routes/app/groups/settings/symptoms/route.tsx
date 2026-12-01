@@ -1,12 +1,16 @@
 import type { Route } from "./+types/route";
-import type { ActionResult } from "~/lib/core/api";
+import type { Answered } from "../../../settings/account/refusedFor";
 import type { SymptomCatalogRow as Row } from "~/lib/timeline/symptomCatalogPage.sync";
 
+import { entryWords } from "@caretook/data/i18n";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { EmptyState, List } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
 import { formString } from "~/lib/core/form";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { rpc } from "~/lib/core/rpc";
 import {
   splitByArchived,
@@ -14,7 +18,8 @@ import {
   useSymptomCatalogPage,
 } from "~/lib/timeline/symptomCatalogPage.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { failedSave } from "../api";
+import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { failedSaveFor } from "../api";
 import { symptomCatalogAccess } from "../groupSettings";
 import { SymptomCatalogRow } from "./SymptomCatalogRow";
 
@@ -28,51 +33,61 @@ import { SymptomCatalogRow } from "./SymptomCatalogRow";
 // for owners, online: the symptom's entries move to another active one and
 // it becomes a tombstone, which leaves the list once it syncs back.
 
-export const meta = () => [{ title: "Symptoms · Group settings · Caretook" }];
+export const meta = () => {
+  const t = textOf(entryWords);
+  return [{ title: pageTitle(t("symptoms.title"), t("symptoms.section")) }];
+};
 
 export { shouldRevalidate } from "../api";
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
-  const { db } = context.get(sessionContext);
+  const { db, user } = context.get(sessionContext);
   const rows = await readRows<Row>(db, symptomCatalogPageQuery(params.groupId));
-  return { rows };
+  return { userId: user.id, rows };
 }
 
-export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<ActionResult> {
+/**
+ * Every change is made as the user the page was shown to, not the session's:
+ * its check may have found someone else since.
+ */
+export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<Answered> {
   const { groupId } = params;
   const form = await request.formData();
   const intent = formString(form, "intent");
   const id = formString(form, "id");
+  const forUser = formString(form, FOR_USER_FIELD);
+  const asShownTo = { context: { forUser } };
   try {
-    if (intent === "archive") await rpc.timeline.symptomTypes.archive({ groupId, id });
-    else if (intent === "unarchive") await rpc.timeline.symptomTypes.unarchive({ groupId, id });
+    if (intent === "archive") await rpc.timeline.symptomTypes.archive({ groupId, id }, asShownTo);
+    else if (intent === "unarchive") await rpc.timeline.symptomTypes.unarchive({ groupId, id }, asShownTo);
     else return { ok: false, error: "Unknown action.", issues: [] };
     return { ok: true };
   } catch (e) {
-    return failedSave(e);
+    return failedSaveFor(e, forUser);
   }
 }
 
 export default function GroupSymptoms({ loaderData }: Route.ComponentProps) {
+  const t = useText(entryWords);
   const group = useGroup();
+  const { userId } = loaderData;
   const rows = useSymptomCatalogPage(group.id, loaderData.rows);
   const { active, archived } = splitByArchived(rows);
   const { archive, replace } = symptomCatalogAccess(group.id, group.role);
   const othersThan = (row: Row) => active.filter((r) => r.id !== row.id);
 
   return (
-    <SettingsPage title="Symptoms">
+    // Another user is another page: no dialog the last one opened is left in it.
+    <SettingsPage key={userId} title={t("symptoms.title")}>
       <SettingsCard id="symptoms">
-        <p className="text-muted text-sm">
-          The symptoms the care group logs, shared by everyone in it. An archived symptom is no longer
-          suggested; its entries stay on the timeline.
-        </p>
+        <p className="text-muted text-sm">{t("symptoms.about")}</p>
         {active.length ? (
-          <List label="The group's symptoms" data-symptom-list="active">
+          <List label={t("symptoms.list")} data-symptom-list="active">
             {active.map((row) => (
               <SymptomCatalogRow
                 key={row.id}
+                userId={userId}
                 groupId={group.id}
                 row={row}
                 canArchive={archive}
@@ -83,16 +98,17 @@ export default function GroupSymptoms({ loaderData }: Route.ComponentProps) {
           </List>
         ) : (
           <EmptyState data-symptoms-empty="">
-            {archived.length ? "Every symptom is archived." : "No symptoms yet. Log one from the timeline."}
+            {archived.length ? t("symptoms.allArchived") : t("symptoms.none")}
           </EmptyState>
         )}
       </SettingsCard>
       {archived.length > 0 && (
-        <SettingsCard id="symptoms-archived" title="Archived">
-          <List label="Archived symptoms" data-symptom-list="archived">
+        <SettingsCard id="symptoms-archived" title={t("symptoms.archived")}>
+          <List label={t("symptoms.archivedList")} data-symptom-list="archived">
             {archived.map((row) => (
               <SymptomCatalogRow
                 key={row.id}
+                userId={userId}
                 groupId={group.id}
                 row={row}
                 canArchive={archive}

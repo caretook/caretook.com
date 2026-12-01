@@ -1,0 +1,137 @@
+import type { i18n } from "i18next";
+import type { Language } from "../db/schema/app-shell/language";
+import type { AnyTranslation, Namespace } from "./namespace";
+import type {} from "./types";
+
+import { createText } from "./create";
+import { auth } from "./en/auth";
+import { common } from "./en/common";
+import { errors } from "./en/errors";
+import { labels } from "./en/labels";
+import { planText } from "./en/planText";
+import { passText } from "./en/passText";
+import { medicationText } from "./en/medicationText";
+import { conditionText } from "./en/conditionText";
+import { vitalText } from "./en/vitalText";
+import { visitText } from "./en/visitText";
+import { careText } from "./en/careText";
+import { shellText } from "./en/shellText";
+import { importText } from "./en/importText";
+import { tallyText } from "./en/tallyText";
+import { findText } from "./en/findText";
+import { entries } from "./en/entries";
+import { events } from "./en/events";
+import { todos } from "./en/todos";
+import { tags } from "./en/tags";
+import { medications } from "./en/medications";
+import { frame } from "./en/frame";
+import { shellPages } from "./en/shellPages";
+import { providers } from "./en/providers";
+import { profile } from "./en/profile";
+import { settings } from "./en/settings";
+import { medicationPages } from "./en/medicationPages";
+import { jot } from "./en/jot";
+import { timeline } from "./en/timeline";
+import { entryPage } from "./en/entryPage";
+import { entryMembers } from "./en/entryMembers";
+import { timelineForms } from "./en/timelineForms";
+import { planner } from "./en/planner";
+import { members } from "./en/members";
+import { search } from "./en/search";
+import { booklet } from "./en/booklet";
+import { entryWords } from "./en/entryWords";
+import { entryShell } from "./en/entryShell";
+import { carePeriods } from "./en/carePeriods";
+import { periodShell } from "./en/periodShell";
+import { providerParts } from "./en/providerParts";
+import { providerShell } from "./en/providerShell";
+import { profilePages } from "./en/profilePages";
+import { medicationPrint } from "./en/medicationPrint";
+import { timelineToday } from "./en/timelineToday";
+import { todoPages } from "./en/todoPages";
+import { groupSettings } from "./en/groupSettings";
+import { setup } from "./en/setup";
+import { connections } from "./en/connections";
+import { groupPages } from "./en/groupPages";
+import { accountSettings } from "./en/accountSettings";
+import { joining } from "./en/joining";
+import { consents } from "./en/consents";
+import { marketing } from "./en/marketing";
+import { emails } from "./en/emails";
+import { calendar } from "./en/calendar";
+import esApp from "./es/text-es-app";
+import esPublic from "./es/text-es-public";
+import esServer from "./es/serverOnly";
+
+export { translatedMessage } from "./messageText";
+
+// Every language, in memory: for servers and tests, never the client bundle.
+
+export const ENGLISH: readonly Namespace[] = [
+  common,
+  auth,
+  errors,
+  labels,
+  planText,
+  passText,
+  medicationText,
+  conditionText,
+  vitalText,
+  visitText,
+  careText,
+  shellText,
+  importText,
+  tallyText,
+  findText,
+  entries,
+  events,
+  todos,
+  tags,
+  medications,
+  frame,
+  shellPages,
+  providers,
+  profile,
+  settings,
+  medicationPages,
+  jot,
+  timeline,
+  entryPage,
+  entryMembers,
+  timelineForms,
+  planner,
+  members,
+  search,
+  booklet,
+  entryWords,
+  entryShell,
+  carePeriods,
+  periodShell,
+  providerParts,
+  providerShell,
+  profilePages,
+  medicationPrint,
+  timelineToday,
+  todoPages,
+  groupSettings,
+  setup,
+  connections,
+  groupPages,
+  accountSettings,
+  joining,
+  consents,
+  marketing,
+  emails,
+  calendar,
+];
+export const TRANSLATIONS: Record<Exclude<Language, "en">, readonly AnyTranslation[]> = {
+  es: [...esPublic, ...esApp, ...esServer],
+};
+
+/** A new instance in `language`, one per request or message: never share one that changes language. */
+export const serverText = (language: Language, options: { throwOnMissing?: boolean } = {}): i18n => {
+  const text = createText({ language, english: ENGLISH, ...options });
+  for (const [lang, namespaces] of Object.entries(TRANSLATIONS))
+    for (const { ns, text: entries } of namespaces) text.addResourceBundle(lang, ns, entries);
+  return text;
+};

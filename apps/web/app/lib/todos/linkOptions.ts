@@ -1,11 +1,14 @@
+import type { Words } from "@caretook/data/i18n";
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 import type { PickableEvent } from "../../routes/app/groups/todos/todoLinks";
 
-import { PROVIDER_TYPE_META } from "../providers/providerDirectory";
 import { upcomingTitle } from "../appointments/upcomingLabels";
 import { eventWhen } from "../../routes/app/groups/todos/todoLinks";
-import { linkedEntryName } from "./entryTodoDisplay";
+import { dayNames, linkedEntryName } from "./entryTodoDisplay";
 import { dayLabel, foldSearchText } from "@caretook/data/domain";
+import { labelWords, todos as todoText } from "@caretook/data/i18n";
+import { providerType } from "@caretook/data/labels/providers";
+import { activeWords } from "~/lib/i18n/useWords";
 
 // The "Link to…" box's options, pure so web:unit tests them
 // (relative imports): what each candidate the link search found says, its
@@ -16,13 +19,18 @@ import { dayLabel, foldSearchText } from "@caretook/data/domain";
 export type LinkType = "provider" | "medication" | "note" | "event";
 
 /** The box's type chips, in order: All (`null`), then one per type. */
-export const LINK_TYPE_CHIPS: readonly { type: LinkType | null; label: string }[] = [
-  { type: null, label: "All" },
-  { type: "provider", label: "Providers" },
-  { type: "event", label: "Events" },
-  { type: "medication", label: "Meds" },
-  { type: "note", label: "Notes" },
-];
+export const linkTypeChips = (
+  words: Words = activeWords(),
+): readonly { type: LinkType | null; label: string }[] => {
+  const t = words.of(todoText);
+  return [
+    { type: null, label: t("link.chip.all") },
+    { type: "provider", label: t("link.chip.provider") },
+    { type: "event", label: t("link.chip.event") },
+    { type: "medication", label: t("link.chip.medication") },
+    { type: "note", label: t("link.chip.note") },
+  ];
+};
 
 /** The words that name a type when typed first or last (folded: case and accents ignored). */
 const TYPE_WORDS: Record<string, LinkType> = {
@@ -102,7 +110,8 @@ type Where = { locale?: string; timeZone?: string };
 
 const joined = (parts: readonly (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 
-const optionOf = (candidate: LinkCandidate, now: Date, where: Where): LinkOption => {
+const optionOf = (candidate: LinkCandidate, now: Date, where: Where, words: Words): LinkOption => {
+  const t = words.of(todoText);
   switch (candidate.type) {
     case "provider": {
       const p = candidate.provider;
@@ -111,9 +120,9 @@ const optionOf = (candidate: LinkCandidate, now: Date, where: Where): LinkOption
         type: "provider",
         label: p.name,
         description: joined([
-          p.specialty?.trim() || PROVIDER_TYPE_META[p.type].label,
+          p.specialty?.trim() || labelWords({ providerType }, p.type, words),
           p.practiceName,
-          p.status === "past" && "Past",
+          p.status === "past" && t("link.past"),
         ]),
         providerType: p.type,
       };
@@ -124,7 +133,8 @@ const optionOf = (candidate: LinkCandidate, now: Date, where: Where): LinkOption
         id: candidate.id,
         type: "medication",
         label: m.name,
-        description: joined([m.strength?.trim(), m.status !== "current" && "Stopped"]) || "Medication",
+        description:
+          joined([m.strength?.trim(), m.status !== "current" && t("link.stopped")]) || t("link.medication"),
       };
     }
     case "event":
@@ -140,8 +150,8 @@ const optionOf = (candidate: LinkCandidate, now: Date, where: Where): LinkOption
       return {
         id: candidate.id,
         type: "note",
-        label: linkedEntryName(n, n.text),
-        description: dayLabel(n.occurredAt, zone, now, where.locale),
+        label: linkedEntryName(n, n.text, words),
+        description: dayLabel(n.occurredAt, zone, now, where.locale ?? words.locale, dayNames(words)),
       };
     }
   }
@@ -158,9 +168,10 @@ export const linkOptions = (
   candidates: readonly LinkCandidate[],
   now: Date,
   { linked = [], ...where }: Where & { linked?: readonly string[] } = {},
+  words: Words = activeWords(),
 ): LinkOption[] => {
   const skip = new Set(linked);
-  return candidates.filter((c) => !skip.has(c.id)).map((c) => optionOf(c, now, where));
+  return candidates.filter((c) => !skip.has(c.id)).map((c) => optionOf(c, now, where, words));
 };
 
 // --- Suggestions (B-947) -----------------------------------------------------

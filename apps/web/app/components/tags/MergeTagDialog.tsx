@@ -1,8 +1,18 @@
+import type { Words } from "@caretook/data/i18n";
+
+import { ENGLISH, tags as tagText } from "@caretook/data/i18n";
 import { useState } from "react";
 import { ConfirmDialog, Field } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { mergeTags } from "~/lib/tags/tags.sync";
-import { recordCount } from "./DeleteTagDialog";
+
+/** What merging `from` into `into` does, for the records that carry `from`. */
+export const mergeTagMessage = (from: string, into: string, uses: number, words: Words = ENGLISH) => {
+  const t = words.of(tagText);
+  return uses === 0 ? t("merge.unused", { from }) : t("merge.message", { from, into, count: uses });
+};
 
 /**
  * Merging a tag into another (owners, `canDeleteTag`; the write checks it
@@ -26,8 +36,10 @@ export function MergeTagDialog({
   onClose: () => void;
   onError: (message: string) => void;
 }) {
+  const t = useText(tagText);
+  const words = useWords();
   const [intoId, setIntoId] = useState("");
-  const into = others.find((t) => t.id === intoId);
+  const into = others.find((other) => other.id === intoId);
   const close = () => {
     setIntoId("");
     onClose();
@@ -41,20 +53,18 @@ export function MergeTagDialog({
   return (
     <ConfirmDialog
       open={open}
-      title={into ? `Merge “${tag.name}” into “${into.name}”?` : `Merge “${tag.name}” into another tag?`}
-      message={
-        !into
-          ? "Choose the tag that takes its place."
-          : uses
-            ? `“${into.name}” goes on the ${recordCount(uses)} tagged “${tag.name}”, for everyone in the group, and “${tag.name}” is deleted.`
-            : `No record is tagged “${tag.name}”, so it is just deleted.`
+      title={
+        into
+          ? t("merge.title", { from: tag.name, into: into.name })
+          : t("merge.titleUnchosen", { from: tag.name })
       }
-      confirmLabel="Merge tags"
+      message={into ? mergeTagMessage(tag.name, into.name, uses, words) : t("merge.choose")}
+      confirmLabel={t("merge.confirm")}
       confirmDisabled={!into}
       onConfirm={() => void merge()}
       onClose={close}
     >
-      <Field label="Merge into" kind="select">
+      <Field label={t("merge.into")} kind="select">
         {(control) => (
           <select
             {...control}
@@ -62,10 +72,10 @@ export function MergeTagDialog({
             onChange={(e) => setIntoId(e.target.value)}
             data-tag-merge-into=""
           >
-            <option value="">Choose a tag</option>
-            {others.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
+            <option value="">{t("merge.intoUnchosen")}</option>
+            {others.map((other) => (
+              <option key={other.id} value={other.id}>
+                {other.name}
               </option>
             ))}
           </select>

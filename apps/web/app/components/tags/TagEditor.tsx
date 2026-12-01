@@ -1,13 +1,19 @@
+import type { Computed } from "~/lib/sync/deviceRow";
 import type { TagRow } from "~/lib/tags/tags.sync";
 
+import { common, tags as tagText } from "@caretook/data/i18n";
 import { canDeleteTag } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { Button, Field } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { renameTag, tagUsesQuery } from "~/lib/tags/tags.sync";
 import { DeleteTagDialog } from "./DeleteTagDialog";
 
-const NO_USES: { uses: number }[] = [];
+/** `tagUsesQuery`'s row. */
+type UsesRow = Computed<{ uses: number }>;
+
+const NO_USES: UsesRow[] = [];
 
 /**
  * One tag's rename in the picker: the name in a box, saved as a
@@ -25,6 +31,8 @@ export function TagEditor({
   role: string | null | undefined;
   onDone: () => void;
 }) {
+  const t = useText(tagText);
+  const shared = useText(common);
   const [name, setName] = useState(tag.name);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -33,7 +41,7 @@ export function TagEditor({
   useEffect(() => input.current?.focus(), []);
   const q = tagUsesQuery(tag.id);
   // The count is a row once the query answers; until then it's unknown, not 0.
-  const usesRow = useLiveQuery<{ uses: number }>(q.sql, q.params, NO_USES)[0];
+  const usesRow = useLiveQuery<UsesRow>(q.sql, q.params, NO_USES)[0];
   const uses = usesRow ? Number(usesRow.uses) : null;
 
   const save = async () => {
@@ -45,7 +53,7 @@ export function TagEditor({
 
   return (
     <div className="space-y-2" data-tag-editor={tag.id}>
-      <Field label={`Rename “${tag.name}”`} kind="input" error={error ?? undefined}>
+      <Field label={t("editor.name", { name: tag.name })} kind="input" error={error ?? undefined}>
         {(control) => (
           <input
             {...control}
@@ -71,14 +79,14 @@ export function TagEditor({
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" size="sm" onClick={() => void save()} data-tag-save="">
-          Save
+          {t("editor.save")}
         </Button>
         <Button size="sm" onClick={onDone}>
-          Cancel
+          {shared("kit.cancel")}
         </Button>
         {canDelete && (
           <Button variant="dangerQuiet" size="sm" onClick={() => setConfirming(true)} data-tag-delete="">
-            Delete
+            {t("editor.delete")}
           </Button>
         )}
       </div>

@@ -52,12 +52,3 @@ export const intervalWindowMinutes = (everyMinutes: number) =>
  */
 export const intervalAnswerGapMinutes = (everyMinutes: number) =>
   everyMinutes - intervalWindowMinutes(everyMinutes);
-
-const hoursText = (everyMinutes: number) => {
-  const hours = everyMinutes / 60;
-  return hours === 1 ? "every hour" : `every ${hours} hours`;
-};
-
-/** "every 4 hours, from when given", "every hour, from the due time". */
-export const intervalText = ({ everyMinutes, from }: Pick<IntervalRule, "everyMinutes" | "from">) =>
-  `${hoursText(everyMinutes)}, ${from === "given" ? "from when given" : "from the due time"}`;

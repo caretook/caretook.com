@@ -7,7 +7,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { AuthLimits } from "./limits";
 
-import { isDisabledEmail } from "./disabled";
+import { isDisabledEmail, isDisabledUser } from "./disabled";
+import { CHANGE_CONFIRMATION, changeTokenOf, isInboxOfAnother } from "./emailChange";
 import { addressKey } from "./limits";
 
 // Better Auth's email callbacks, sent through @caretook/notifications' outbox.
@@ -23,7 +24,7 @@ import { addressKey } from "./limits";
 // checks in the background, after the answer, and sends nothing, so the
 // response is the one an unknown address gets.
 //
-// Reset and verification emails count toward a per-address limit (limits.ts,
+// Reset, verification and address-change emails count toward a per-address limit (limits.ts,
 // B-1011), also in the background: past it nothing is queued, and the answer
 // is the one every request gets.
 
@@ -31,7 +32,8 @@ import { addressKey } from "./limits";
 export const keyFor = (name: string, secret: string) =>
   `${name}:${createHash("sha256").update(secret).digest("base64url")}`;
 
-const logFailure = (name: string) => (queued: Queued | AppError) => {
+/** Logs a `notify` that returned an error. */
+export const logFailure = (name: string) => (queued: Queued | AppError) => {
   if (isError(queued)) logError("auth: couldn't queue an email", queued, { notification: name });
 };
 
@@ -50,21 +52,42 @@ const callbackPathOf = (url: string) => {
 
 type AuthEmailUser = { email: string; name?: string | null };
 
+/**
+ * Better Auth's one callback for `/verify-email` links: a new account's, and
+ * an address change's second one (`user.email` is then the new address).
+ */
 export const sendVerificationEmail = (
   {
     user,
     url,
     token,
   }: {
-    user: AuthEmailUser;
+    user: AuthEmailUser & { emailVerified: boolean };
     url: string;
     token: string;
   },
   limits: AuthLimits,
 ) => {
   const next = callbackPathOf(url);
+  const change = changeTokenOf(token);
   inBackground(async () => {
     if (!(await limits.hit("verificationEmail", addressKey(user.email)))) return;
+    if (change?.requestType === CHANGE_CONFIRMATION) {
+      // For an unverified account Better Auth skips the current inbox's
+      // approval and comes straight here. `user` is the account it decided
+      // on, with only the address swapped for the new one.
+      if (!user.emailVerified) return;
+      // By id: the new address isn't the account's yet.
+      if (await isDisabledUser(change.userId)) return;
+      logFailure("confirmNewEmail")(
+        await notify("confirmNewEmail", {
+          to: user.email,
+          data: { name: user.name ?? undefined, token },
+          idempotencyKey: keyFor("confirmNewEmail", `${token}:${randomUUID()}`),
+        }),
+      );
+      return;
+    }
     if (await isDisabledEmail(user.email)) return;
     logFailure("verifyEmail")(
       await notify("verifyEmail", {
@@ -74,6 +97,32 @@ export const sendVerificationEmail = (
         // one second ("Send a new link" right after signing in) share it: key
         // each send on its own, or the outbox drops the second as a repeat.
         idempotencyKey: keyFor("verifyEmail", `${token}:${randomUUID()}`),
+      }),
+    );
+  });
+  return Promise.resolve();
+};
+
+/**
+ * A signed-in member asked to change their address: the current inbox gets
+ * the approval link, unless another account has the new inbox (an alias
+ * Better Auth's exact lookup missed). Everything here, refusals included,
+ * runs after the answer, which is the same for every address.
+ */
+export const sendChangeEmailConfirmation = (
+  { user, newEmail, token }: { user: AuthEmailUser & { id: string }; newEmail: string; token: string },
+  limits: AuthLimits,
+) => {
+  inBackground(async () => {
+    if (!(await limits.hit("verificationEmail", addressKey(user.email)))) return;
+    if (await isDisabledUser(user.id)) return;
+    if (await isInboxOfAnother(newEmail, user.id)) return;
+    logFailure("approveEmailChange")(
+      await notify("approveEmailChange", {
+        to: user.email,
+        data: { name: user.name ?? undefined, newEmail, token },
+        // Keyed on its own, as verifyEmail is: two requests in one second share a token.
+        idempotencyKey: keyFor("approveEmailChange", `${token}:${randomUUID()}`),
       }),
     );
   });

@@ -1,18 +1,23 @@
 import type { DeviceRoute } from "../../../../test/device";
 
+import { settings as settingsText } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { legalLinks } from "~/lib/auth/legalLinks";
 import * as home from "~/routes/app/home/route";
 import * as account from "./account/route";
 import * as settingsIndex from "./index/route";
+import * as language from "./language/route";
 import * as settingsLayout from "./layout/route";
 import * as timelineLayout from "./timeline/route";
 import * as units from "./units/route";
+import { refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
 import { TEST_USER } from "../../../../test/fixtures";
 import { getByCss } from "../../../../test/locators";
+import { deviceText } from "~/lib/i18n/text";
+import { LANGUAGE_KEY } from "~/lib/i18n/language";
 import { setView, TIMELINE_ROUTES, TIMELINE_URL, view, world } from "../groups/timeline/timelineWorld";
 
 // Account settings (ui.mjs's settings steps): Units and Timeline layout as
@@ -31,6 +36,7 @@ const ROUTES: DeviceRoute[] = [
     children: [
       { path: "/app/settings", id: "settings-index", module: settingsIndex },
       { path: "/app/settings/units", module: units },
+      { path: "/app/settings/language", module: language },
       { path: "/app/settings/timeline", module: timelineLayout },
       { path: "/app/settings/account", module: account },
     ],
@@ -80,13 +86,19 @@ describe.each([420, 1280])("at %i", (width) => {
     ).toEqual(["Always", "Never"]);
   });
 
-  test("Account: the name and email, read-only, and Sign out (a POST to /sign-out)", async () => {
+  test("Account: the name to edit, the current email, and Sign out (a POST to /sign-out)", async () => {
     await open("/app/settings/account", width);
     await expect.element(page.getByText(TEST_USER.email)).toBeVisible();
-    expect(document.querySelector('main [data-field="name"]')?.textContent?.trim()).toBe(TEST_USER.name);
+    await expect.element(page.getByRole("textbox", { name: /Your name/ })).toHaveValue(TEST_USER.name);
     expect(document.querySelector('main [data-field="email"]')?.textContent?.trim()).toBe(TEST_USER.email);
-    // The Avatar card's radios are the page's only inputs.
-    expect(document.querySelectorAll('main input:not([type="radio"])')).toHaveLength(0);
+    // Beside the Avatar card's radios, the Password card's two fields and the Email card's one, the name is the page's only input.
+    const inputs = [...document.querySelectorAll('main input:not([type="radio"], [type="hidden"])')];
+    expect(
+      inputs.filter((i) => !i.closest('[data-section="password"], [data-section="email"]')),
+    ).toHaveLength(1);
+    expect(document.querySelectorAll('main [data-section="password"] input[type="password"]')).toHaveLength(
+      2,
+    );
     const signOut = page.getByRole("button", { name: "Sign out" }).element();
     const form = signOut.closest("form")!;
     expect(form.getAttribute("action")).toBe("/sign-out");
@@ -229,6 +241,39 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
   });
 });
 
+test("Language: the picker alone, named by the heading; a choice saves and the page switches with no reload", async () => {
+  const saves: unknown[] = [];
+  const device = await renderWithDevice({
+    route: ROUTES,
+    url: "/app/settings/language",
+    frame: true,
+    api: {
+      "me.updatePreferences": (input: unknown) => {
+        saves.push(input);
+        return { preferences: input };
+      },
+    },
+  });
+  const group = page.getByRole("radiogroup", { name: "Language" });
+  await expect.element(group.getByRole("radio", { name: "English" })).toBeChecked();
+  expect(page.getByRole("radiogroup").elements()).toHaveLength(1);
+  const shownHeading = page.getByRole("heading", { level: 1, name: "Language" }).element();
+
+  await userEvent.click(group.getByRole("radio", { name: "Español" }));
+  await expect.element(page.getByRole("heading", { level: 1, name: "Idioma" })).toBeVisible();
+  await expect
+    .element(page.getByRole("radiogroup", { name: "Idioma" }).getByRole("radio", { name: "Español" }))
+    .toBeChecked();
+  await expect.element(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  expect(saves).toEqual([{ language: "es" }]);
+  // The same element, its words changed: the page never loaded again.
+  expect(page.getByRole("heading", { level: 1, name: "Idioma" }).element()).toBe(shownHeading);
+  expect(device.location()).toBe("/app/settings/language");
+  expect(deviceText.language).toBe("es");
+  expect(localStorage.getItem(LANGUAGE_KEY)).toBe("es");
+  expect(document.cookie).toContain(`${LANGUAGE_KEY}=es`);
+});
+
 // Offline (the test device has no server: every call fails as a lost
 // connection does), a settings change is kept pending on the device and
 // applies at once (layout-offline.mjs's one-device steps). The pending
@@ -279,5 +324,31 @@ describe("offline: a change is pending on the device and applies at once", () =>
     await renderWithDevice({ route: TIMELINE_ROUTES, url: TIMELINE_URL, fixtures: world() });
     await expect.poll(view).toBe("cards");
     expect(pending()?.timelineView).toBe("cards");
+  });
+});
+
+// The session gone: the server answers 401, and the change is kept as offline.
+describe("with the session gone: a change is pending on the device, with no error", () => {
+  const signedOut = () => refusal("permissions:unauthenticated");
+  const api = { "me.updatePreferences": signedOut };
+  const pending = () =>
+    JSON.parse(localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`) ?? "null") as unknown;
+  const pendingLine = () => page.getByRole("status").filter({ hasText: settingsText.text.saved.pending });
+
+  test("Units", async () => {
+    await renderWithDevice({ route: ROUTES, url: "/app/settings/units", api });
+    await userEvent.click(getByCss('input[name="temperature"][value="c"]'));
+    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+    await expect.element(pendingLine()).toBeVisible();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+    expect(pending()).toMatchObject({ units: { temperature: "c" } });
+  });
+
+  test("Timeline layout", async () => {
+    await renderWithDevice({ route: ROUTES, url: "/app/settings/timeline", api });
+    await userEvent.click(getByCss('input[name="timelineView"][value="cards"]'));
+    await expect.element(pendingLine()).toBeVisible();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+    expect(pending()).toEqual({ timelineView: "cards" });
   });
 });

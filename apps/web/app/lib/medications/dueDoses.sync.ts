@@ -25,12 +25,16 @@ import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
 /** How often states are re-evaluated. */
 export const DUE_TICK_MS = 30_000;
 
-/** The group's current medications (not deleted), scheduled or as needed. */
-export const dueMedicationsQuery = (groupId: string): LocalQuery => ({
+/**
+ * The group's current medications (not deleted), scheduled or as needed, and
+ * any changed since `changesFrom` (`dueChangesFrom`): one stopped since then
+ * has doses that answered the rounds of an interval pass it was in.
+ */
+export const dueMedicationsQuery = (groupId: string, changesFrom: Date): LocalQuery => ({
   sql: `SELECT * FROM medication
-        WHERE group_id = ? AND deleted_at IS NULL AND status = 'current'
+        WHERE group_id = ? AND deleted_at IS NULL AND (status = 'current' OR updated_at >= ?)
         ORDER BY name COLLATE NOCASE, id`,
-  params: [groupId],
+  params: [groupId, toLocalTimestamp(changesFrom)],
 });
 
 /** The group's doses (not deleted) from `from` on, oldest first. */
@@ -42,37 +46,76 @@ export const dosesSinceQuery = (groupId: string, from: Date): LocalQuery => ({
 });
 
 /**
- * Each current interval medication's doses (given, skipped or refused; not
- * deleted) before `before`, from its latest sure answer on: the latest dose
- * with no other of it less than the interval's answer gap before
+ * Each interval medication's doses (given, skipped or refused; not
+ * deleted) before `before`, from a sure answer on: the latest dose with no
+ * other less than the interval's answer gap before
  * (`intervalAnswerGapMinutes`: the interval less its window,
- * `intervalWindowMinutes`, here in SQL). What a from-given chain goes on from
- * when nothing since yesterday answered it (`dueDoses`' `lastAnswers`): the
- * dose that really answered it, never an extra after it. Usually a dose or
- * two per medication, never every dose.
+ * `intervalWindowMinutes`, here in SQL). The earlier of two: its own (no other
+ * dose of it) and its chain's (no other dose of any medication in the same
+ * from-given interval pass; any other medication is its own chain). Both, as
+ * a dose from before a medication joined the pass can look like the chain's
+ * sure answer and isn't; the older doses do no harm. What a from-given chain
+ * goes on from when nothing since yesterday answered it (`dueDoses`'
+ * `lastAnswers`): the dose that really answered it, never an extra after it.
+ * Usually a dose or two per medication, never every dose. The server's
+ * `timelineEntryService.lastAnswers` reads the same ones.
+ *
+ * One in an interval pass (deleted ones too) counts, with the pass's interval,
+ * the first such slot as `scheduleWithPasses` reads it; so does one changed
+ * since `changesFrom`, whatever its status (`dueMedicationsQuery`). Gaps are
+ * rounded to the millisecond: a difference of `julianday`s is inexact, and one
+ * of exactly the gap would often read as under it.
  */
-export const lastAnswersQuery = (groupId: string, before: Date): LocalQuery => ({
-  sql: `WITH d AS (
-          SELECT e.*, m.id AS interval_medication_id,
-                 json_extract(m.schedule, '$.everyMinutes') AS every_minutes,
-                 LAG(e.occurred_at) OVER (PARTITION BY m.id ORDER BY e.occurred_at, e.id) AS previous_at
-          FROM timeline_entry e
-          JOIN medication m ON m.id = json_extract(e.details, '$.medicationId')
-          WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL AND e.occurred_at < ?
-            AND m.group_id = e.group_id AND m.deleted_at IS NULL AND m.status = 'current'
-            AND json_extract(m.schedule, '$.type') = 'interval'
+export const lastAnswersQuery = (groupId: string, before: Date, changesFrom: Date): LocalQuery => ({
+  sql: `WITH medication_timing AS (
+          SELECT m.id, m.schedule, (
+              SELECT p.id
+              FROM json_each(m.schedule, '$.slots') s
+              JOIN medication_pass p ON p.id = json_extract(s.value, '$.passId')
+              WHERE p.group_id = m.group_id AND json_extract(p.timing, '$.type') = 'interval'
+              ORDER BY s.key LIMIT 1
+            ) AS pass_id
+          FROM medication m
+          WHERE m.group_id = ? AND m.deleted_at IS NULL AND (m.status = 'current' OR m.updated_at >= ?)
         ),
-        runs AS (
+        interval_medication AS (
+          SELECT m.id,
+                 CASE WHEN json_extract(m.schedule, '$.type') = 'interval'
+                      THEN json_extract(m.schedule, '$.everyMinutes')
+                      ELSE json_extract(p.timing, '$.everyMinutes') END AS every_minutes,
+                 CASE WHEN json_extract(m.schedule, '$.type') <> 'interval'
+                       AND json_extract(p.timing, '$.from') = 'given'
+                      THEN p.id ELSE m.id END AS chain_id
+          FROM medication_timing m LEFT JOIN medication_pass p ON p.id = m.pass_id
+        ),
+        d AS (
+          SELECT e.*, m.id AS interval_medication_id, m.chain_id,
+                 (m.every_minutes - MIN(120, m.every_minutes / 2)) * 60000 AS gap_ms,
+                 LAG(e.occurred_at) OVER (PARTITION BY m.id ORDER BY e.occurred_at, e.id) AS own_previous_at,
+                 LAG(e.occurred_at) OVER (PARTITION BY m.chain_id ORDER BY e.occurred_at, e.id) AS chain_previous_at
+          FROM timeline_entry e
+          JOIN interval_medication m ON m.id = json_extract(e.details, '$.medicationId')
+          WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL AND e.occurred_at < ?
+            AND m.every_minutes IS NOT NULL
+        ),
+        own_runs AS (
           SELECT interval_medication_id, MAX(occurred_at) AS run_from FROM d
-          WHERE previous_at IS NULL
-             OR (julianday(occurred_at) - julianday(previous_at)) * 1440
-                >= every_minutes - MIN(120, every_minutes / 2)
+          WHERE own_previous_at IS NULL
+             OR ROUND((julianday(occurred_at) - julianday(own_previous_at)) * 86400000) >= gap_ms
           GROUP BY interval_medication_id
+        ),
+        chain_runs AS (
+          SELECT chain_id, MAX(occurred_at) AS run_from FROM d
+          WHERE chain_previous_at IS NULL
+             OR ROUND((julianday(occurred_at) - julianday(chain_previous_at)) * 86400000) >= gap_ms
+          GROUP BY chain_id
         )
-        SELECT d.* FROM d JOIN runs r
-          ON r.interval_medication_id = d.interval_medication_id AND d.occurred_at >= r.run_from
+        SELECT d.* FROM d
+          JOIN own_runs o ON o.interval_medication_id = d.interval_medication_id
+          JOIN chain_runs c ON c.chain_id = d.chain_id
+        WHERE d.occurred_at >= MIN(o.run_from, c.run_from)
         ORDER BY d.occurred_at, d.id`,
-  params: [groupId, toLocalTimestamp(before)],
+  params: [groupId, toLocalTimestamp(changesFrom), groupId, toLocalTimestamp(before)],
 });
 
 /** The moment yesterday began in the recipient's zone: the doses `dueDoses` needs start there. */
@@ -89,6 +132,7 @@ export const dueChangesFrom = (now: Date, timeZone: string) =>
 const FALLBACK_ZONE = "UTC";
 
 export type DueDosesRows = {
+  /** Current ones, and any changed since `dueChangesFrom` (`dueMedicationsQuery`). */
   medications: MedicationRow[];
   /** The group's passes, deleted ones too (a schedule naming one keeps its time). */
   passes: PassRow[];
@@ -111,17 +155,18 @@ const NO_ROWS: never[] = [];
  * time of its own).
  */
 export async function loadDueDoses(db: SyncDb, groupId: string, now = new Date()): Promise<DueDosesRows> {
-  const [recipient, medications, passes] = await Promise.all([
+  const [recipient, passes] = await Promise.all([
     readRows<RecipientRow>(db, recipientQuery(groupId)),
-    readRows<MedicationRow>(db, dueMedicationsQuery(groupId)),
     readRows<PassRow>(db, duePassesQuery(groupId)),
   ]);
   const zone = recipient[0]?.time_zone || FALLBACK_ZONE;
   const from = yesterdayStart(now, zone);
-  const [doses, lastAnswers, changes] = await Promise.all([
+  const changesFrom = dueChangesFrom(now, zone);
+  const [medications, doses, lastAnswers, changes] = await Promise.all([
+    readRows<MedicationRow>(db, dueMedicationsQuery(groupId, changesFrom)),
     readRows<EntryRow>(db, dosesSinceQuery(groupId, from)),
-    readRows<EntryRow>(db, lastAnswersQuery(groupId, from)),
-    readRows<EntryRow>(db, scheduleChangesQuery(groupId, dueChangesFrom(now, zone))),
+    readRows<EntryRow>(db, lastAnswersQuery(groupId, from, changesFrom)),
+    readRows<EntryRow>(db, scheduleChangesQuery(groupId, changesFrom)),
   ]);
   return { medications, passes, doses, lastAnswers, changes, recipient };
 }
@@ -176,11 +221,6 @@ export function useDueDoses(groupId: string, initial?: DueDosesRows) {
     initial?.recipient,
   );
   const zone = recipient.value?.[0]?.time_zone || FALLBACK_ZONE;
-  const medications = useRememberedQuery<MedicationRow>(
-    { groupId, name: "dueDoses:medications" },
-    dueMedicationsQuery(groupId),
-    initial?.medications,
-  );
   const passRows = useRememberedQuery<PassRow>(
     { groupId, name: "dueDoses:passes" },
     duePassesQuery(groupId),
@@ -191,6 +231,12 @@ export function useDueDoses(groupId: string, initial?: DueDosesRows) {
   // Keyed on the day, so the query only changes at midnight.
   const day = dayInZone(new Date(now), zone);
   const from = useMemo(() => startOfDay(addDays(day, -1), zone), [day, zone]);
+  const changesFrom = useMemo(() => startOfDay(addDays(day, -2), zone), [day, zone]);
+  const medications = useRememberedQuery<MedicationRow>(
+    { groupId, name: "dueDoses:medications" },
+    dueMedicationsQuery(groupId, changesFrom),
+    initial?.medications,
+  );
   const doses = useRememberedQuery<EntryRow>(
     { groupId, name: "dueDoses:doses" },
     dosesSinceQuery(groupId, from),
@@ -198,10 +244,9 @@ export function useDueDoses(groupId: string, initial?: DueDosesRows) {
   );
   const lastAnswers = useRememberedQuery<EntryRow>(
     { groupId, name: "dueDoses:lastAnswers" },
-    lastAnswersQuery(groupId, from),
+    lastAnswersQuery(groupId, from, changesFrom),
     initial?.lastAnswers,
   );
-  const changesFrom = useMemo(() => startOfDay(addDays(day, -2), zone), [day, zone]);
   const changes = useRememberedQuery<EntryRow>(
     { groupId, name: "dueDoses:changes" },
     scheduleChangesQuery(groupId, changesFrom),

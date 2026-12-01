@@ -9,7 +9,7 @@ import { Button, Message, Section } from "~/components/ui";
  * The complete or reopen button, for whoever may complete the todo
  * (`canCompleteTodo`: writers, or a viewer it's assigned to), with the
  * write's error (its Undo is the shared toast's). With open subtasks, Mark done is
- * disabled and reads "n of m": the last subtask's tick completes it.
+ * disabled and reads "n of m" until they're all done.
  */
 export function TodoCompletion({
   title,

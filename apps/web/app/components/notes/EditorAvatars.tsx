@@ -1,6 +1,8 @@
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
-import { listNames } from "~/lib/live-notes/liveNow";
+import { shellText } from "@caretook/data/i18n";
+import { useWords } from "~/lib/i18n/useWords";
+import { editingLabel } from "~/lib/live-notes/liveText";
 import { useRecentEditors } from "~/lib/live-notes/editors.sync";
 import { useMemberLookOf } from "~/lib/care-groups/useMemberLooks";
 import { useLiveQuery } from "~/lib/sync";
@@ -28,16 +30,20 @@ export function EditorAvatars({
   const query = membersQuery(groupId);
   const members = useLiveQuery<MemberRow>(query.sql, query.params, NO_MEMBERS);
   const lookOf = useMemberLookOf();
+  const words = useWords();
   if (!editors.length) return null;
 
   const memberOf = (id: string) => members.find((m) => m.user_id === id);
   const people = editors.map((e) => ({
     id: e.userId,
-    name: memberOf(e.userId)?.name || "Someone",
+    name: memberOf(e.userId)?.name || words.of(shellText)("someone"),
     image: memberOf(e.userId)?.image,
     look: lookOf(e.userId),
   }));
-  const label = `${listNames(people.map((p) => p.name))} ${people.length === 1 ? "is" : "are"} editing`;
+  const label = editingLabel(
+    people.map((p) => p.name),
+    words,
+  );
 
   // Up to 3, then "+N".
   return <AvatarStack label={label} people={people} max={3} />;

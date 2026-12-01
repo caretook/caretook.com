@@ -18,6 +18,7 @@ import {
   LEAD,
   OPENING,
   SECTION,
+  TITLE_ROW,
 } from "./look";
 import type {
   Cta,
@@ -118,10 +119,12 @@ export function FeatureGrid({ content }: { content: FeatureGridContent }) {
           {content.items.map((item) => (
             <li key={item.title} className={CARD}>
               <div className="card-body gap-3 p-6 text-lg sm:p-8">
-                <span className={ICON_TILE}>
-                  <MarketingIcon name={item.icon} className="size-6" />
-                </span>
-                <h3 className={`mt-1 ${H3}`}>{item.title}</h3>
+                <div className={TITLE_ROW}>
+                  <span className={`shrink-0 ${ICON_TILE}`}>
+                    <MarketingIcon name={item.icon} className="size-6" />
+                  </span>
+                  <h3 className={H3}>{item.title}</h3>
+                </div>
                 <p className="leading-relaxed text-base-content/80">{item.body}</p>
               </div>
             </li>
@@ -137,19 +140,20 @@ export function Steps({ content }: { content: StepsContent }) {
     <section id={content.id} aria-labelledby={`${content.id}-heading`} className={BAND_ALT}>
       <div className={`${CONTAINER} ${SECTION}`}>
         <SectionHeading id={content.id} heading={content.heading} intro={content.intro} />
-        <ol className="mt-10 grid gap-8 sm:grid-cols-3">
+        <ol className="mt-10 grid gap-8 lg:grid-cols-3">
           {content.items.map((step, i) => (
-            <li key={step.title} className="flex gap-4 sm:flex-col">
-              <span
-                aria-hidden="true"
-                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-semibold text-primary-content"
-              >
-                {i + 1}
-              </span>
-              <div>
+            <li key={step.title}>
+              {/* Two title lines high where the last title wraps, so the three columns line up. */}
+              <div className={`${TITLE_ROW} lg:max-xl:min-h-14`}>
+                <span
+                  aria-hidden="true"
+                  className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-semibold text-primary-content"
+                >
+                  {i + 1}
+                </span>
                 <h3 className={H3}>{step.title}</h3>
-                <p className="mt-2 leading-relaxed text-base-content/80">{step.body}</p>
               </div>
+              <p className="mt-3 leading-relaxed text-base-content/80">{step.body}</p>
             </li>
           ))}
         </ol>
@@ -197,7 +201,7 @@ export function CtaBand({ content, tone = "plain" }: { content: CtaBandContent; 
           {content.body}
         </p>
         {content.note && (
-          <p className={`mt-5 font-semibold ${accent ? "" : "text-primary"}`} data-note>
+          <p className={`mt-5 font-semibold ${accent ? "" : "text-primary-ink"}`} data-note>
             {content.note}
           </p>
         )}

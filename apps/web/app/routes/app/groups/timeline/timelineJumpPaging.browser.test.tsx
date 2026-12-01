@@ -1,9 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { at, fx, TEST_GROUP } from "../../../../../test/fixtures";
+import { at, fx, TEST_GROUP, todo } from "../../../../../test/fixtures";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
 import { historyQuery, newerEdgeQuery } from "~/lib/timeline/timeline.sync";
-import { jumpBound, jumpNotice } from "~/lib/timeline/timelineJump";
+import { jumpBound } from "~/lib/timeline/timelineJump";
+import { jumpNotice } from "~/lib/timeline/timelineJumpText";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { button, frames, openTimeline, rows, rowWith, tapAt, TIMELINE_URL, world } from "./timelineWorld";
 
@@ -118,15 +119,19 @@ describe("scrolling newer from a day", () => {
   });
 
   test("the landing's hold moving the page up as a card above goes loads nothing newer", async () => {
-    await openTimeline({ fixtures: history(40), query: `?day=${key(20)}` });
+    const walker = todo({ title: "Pick up the walker", dueOn: key(0) });
+    const device = await openTimeline({ fixtures: [walker, ...history(40)], query: `?day=${key(20)}` });
     const landed = await found(() => document.getElementById(`day-${key(20)}`));
-    const invite = await found(() => document.querySelector<HTMLElement>("[data-invite-card]"));
+    const todayCard = () => document.querySelector<HTMLElement>("[data-today-card]");
+    const card = await found(todayCard);
     await stopsMoving(() => landed);
     expect(Math.round(landed.getBoundingClientRect().top)).toBeLessThan(40);
     const y = scrollY;
-    // The page above the day shrinks (a card going as its query answers): the hold scrolls up after it.
-    invite.style.display = "none";
-    await expect.poll(() => scrollY).toBeLessThan(y - 100);
+    // The page above the day shrinks (the todo goes, and the Today card with it): the hold scrolls up after it.
+    const height = card.offsetHeight;
+    await device.unsync([walker]);
+    await waitUntil(() => !todayCard(), "the Today card to go");
+    await expect.poll(() => scrollY).toBeLessThanOrEqual(y - height);
     await frames(3);
     expect(headingIds()[0]).toBe(`day-${key(20)}`);
     expect(document.querySelector("[data-newer-entries] [role=status]")?.textContent).toBe("");

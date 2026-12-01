@@ -5,6 +5,8 @@ import type { Api } from "./testing";
 import {
   careGroupMemberService,
   conditionManagerId,
+  entryMemberId,
+  entryNeedId,
   entryProviderId,
   entryTodoId,
   recordTagId,
@@ -38,10 +40,12 @@ const audits = { deleted_at: null, created_at: AT, updated_at: AT };
 /** The group's own rows, made by its owner, that the cases aim at. */
 type Ids = {
   groupId: string;
+  ownerId: string;
   recipientId: string;
   entry: string;
   /** An entry with no document yet. */
   bareEntry: string;
+  event: string;
   provider: string;
   otherProvider: string;
   medication: string;
@@ -286,6 +290,33 @@ const UPLOAD_CASES: Record<string, (ids: Ids) => CrudOp[]> = {
     }),
     deleteOp("record_tag", recordTagId(tagId(ids.groupId, "Urgent"), ids.entry)),
   ],
+  // Who an entry was with: a member, a typed name, and one taken off.
+  timeline_entry_member: (ids) => [
+    putOp("timeline_entry_member", entryMemberId(ids.bareEntry, "with", ids.ownerId), {
+      group_id: ids.groupId,
+      entry_id: ids.bareEntry,
+      role: "with",
+      user_id: ids.ownerId,
+      name: null,
+    }),
+    putOp("timeline_entry_member", randomUUID(), {
+      group_id: ids.groupId,
+      entry_id: ids.bareEntry,
+      role: "with",
+      user_id: null,
+      name: "Judy Lark",
+    }),
+    deleteOp("timeline_entry_member", entryMemberId(ids.entry, "with", ids.ownerId)),
+  ],
+  // The roles an event needs someone in: marked and unmarked.
+  timeline_entry_need: (ids) => [
+    putOp("timeline_entry_need", entryNeedId(ids.event, "driver"), {
+      group_id: ids.groupId,
+      entry_id: ids.event,
+      role: "driver",
+    }),
+    deleteOp("timeline_entry_need", entryNeedId(ids.event, "going")),
+  ],
 };
 
 const BARE_GROUP = new Set(["care_recipient"]);
@@ -297,9 +328,11 @@ const groupWithRows = async ({ bare = false } = {}) => {
   const owner = clientFor(u.owner.ctx.authUser);
   const ids: Ids = {
     groupId: group.id,
+    ownerId: u.owner.user.id,
     recipientId: recipient.id,
     entry: randomUUID(),
     bareEntry: randomUUID(),
+    event: randomUUID(),
     provider: randomUUID(),
     otherProvider: randomUUID(),
     medication: randomUUID(),
@@ -364,6 +397,23 @@ const groupWithRows = async ({ bare = false } = {}) => {
       group_id: ids.groupId,
       tag_id: tagId(ids.groupId, "Urgent"),
       entry_id: ids.entry,
+    }),
+    putOp("timeline_entry_member", entryMemberId(ids.entry, "with", ids.ownerId), {
+      group_id: ids.groupId,
+      entry_id: ids.entry,
+      role: "with",
+      user_id: ids.ownerId,
+    }),
+    putOp("timeline_entry", ids.event, {
+      ...SOFT_DELETE.timeline_entry!.row(ids),
+      kind: "event",
+      title: "Clinic visit",
+      details: null,
+    }),
+    putOp("timeline_entry_need", entryNeedId(ids.event, "going"), {
+      group_id: ids.groupId,
+      entry_id: ids.event,
+      role: "going",
     }),
   ];
   const seeded = bare ? [] : await upload(owner, seed);

@@ -8,10 +8,12 @@ import type {
   VitalReading,
   VitalType,
 } from "@caretook/data/schema";
-import type { TimedEntry } from "./upcoming";
+import type { Words } from "@caretook/data/i18n";
+import type { VisitWindow } from "./visitWindow";
 
 import {
   fieldUnitLabel,
+  isCarePeriodType,
   isKnownReading,
   isMedicationChangeDetails,
   isPassMovedDetails,
@@ -21,6 +23,7 @@ import {
   toDisplay,
   VITAL_TYPES,
   VITALS,
+  withUnit,
   doseSlotsBetween,
   missedDoseCounts,
   changeText,
@@ -28,10 +31,9 @@ import {
   passMovedText,
   scheduleText,
 } from "@caretook/data/schema";
-import { dateText, periodTitle } from "../care-periods/periodDisplay";
-import { entryTiming } from "./upcoming";
-import { REMOVED_MEDICATION } from "../medications/medicationEntries";
-import { removedChangeText } from "../timeline/entryDisplay";
+import { ENGLISH, labelWords, localeOf, visitText } from "@caretook/data/i18n";
+import { periodTypeShort } from "@caretook/data/labels/carePeriods";
+import { vital } from "@caretook/data/labels/vitals";
 import type { NoteSectionLine, PeriodSpan, TrackPeriod } from "@caretook/data/domain";
 import type { DueDose, SchedulePass } from "@caretook/data/schema";
 
@@ -40,52 +42,17 @@ import type { DueDose, SchedulePass } from "@caretook/data/schema";
 // ("Since your last visit · Oct 12 – Nov 19"). Pure, from local data, so it
 // works offline. Unit-tested in web:unit.
 
-const DAY_MS = 86_400_000;
-/** With no past visit to start from, the window is the last 30 days. */
-export const DEFAULT_WINDOW_DAYS = 30;
+export type { VisitEvent, VisitWindow } from "./visitWindow";
+export { DEFAULT_WINDOW_DAYS, visitWindow } from "./visitWindow";
 
-/** The heading every prepared section starts with; a document holding one has been prepared before. */
-export const VISIT_PREP_HEADING = "Since your last visit";
-
-/** An event, with the providers linked to it. */
-export type VisitEvent = TimedEntry & { title: string | null; providerIds: readonly string[] };
-
-export type VisitWindow = {
-  /** ISO 8601: where the window starts (the last visit's start, or 30 days back). */
-  from: string;
-  /** ISO 8601: now. */
-  to: string;
-  /** The past visit it starts from, or null for the 30-day default. */
-  lastVisit: { id: string; title: string | null; occurredAt: string } | null;
-};
+/** The heading every prepared section starts with in English; a document holding one has been prepared before. */
+export const VISIT_PREP_HEADING = visitText.text.heading;
 
 /**
- * The window to prepare a visit from: since the last past, not cancelled
- * event linked to any of `providerIds`, else the last 30 days. `events` may
- * hold anything (the appointment itself, other providers' events): only past
- * ones linked to these providers count.
+ * Every language's heading, to recognize a section whichever language it was written in: the other
+ * languages' text isn't loaded, and notes keep the heading they were given.
  */
-export const visitWindow = ({
-  providerIds,
-  events,
-  now,
-}: {
-  providerIds: readonly string[];
-  events: readonly VisitEvent[];
-  now: Date;
-}): VisitWindow => {
-  const wanted = new Set(providerIds);
-  const last = events
-    .filter(
-      (e) => !e.cancelledAt && entryTiming(e, now) === "past" && e.providerIds.some((id) => wanted.has(id)),
-    )
-    .sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime())[0];
-  return {
-    from: last ? last.occurredAt : new Date(now.getTime() - DEFAULT_WINDOW_DAYS * DAY_MS).toISOString(),
-    to: now.toISOString(),
-    lastVisit: last ? { id: last.id, title: last.title, occurredAt: last.occurredAt } : null,
-  };
-};
+const HEADINGS = [VISIT_PREP_HEADING, "Desde tu última visita"];
 
 // ---------------------------------------------------------------------------
 // The section
@@ -143,16 +110,32 @@ export type VisitPrepData = {
 const ms = (iso: string) => new Date(iso).getTime();
 const byTime = (a: { occurredAt: string }, b: { occurredAt: string }) => ms(a.occurredAt) - ms(b.occurredAt);
 
-/** "5 readings", "1 reading". */
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const times = (n: number) => (n === 1 ? "once" : `${n} times`);
+const say = (words: Words) => words.of(visitText);
+const localeIn = (words: Words) => words.locale ?? localeOf(words.language);
 
-const withUnit = (text: string, unit: string) =>
-  // "97%", "18/min" attach; "98.6 °F", "74 bpm" take a space.
-  unit === "" ? text : unit === "%" || unit.startsWith("/") ? `${text}${unit}` : `${text} ${unit}`;
+const formats = new Map<string, Intl.DateTimeFormat>();
+const format = (locale: string, name: string, options: Intl.DateTimeFormatOptions) => {
+  const key = `${locale}|${name}|${options.timeZone}`;
+  let made = formats.get(key);
+  if (!made) formats.set(key, (made = new Intl.DateTimeFormat(locale, options)));
+  return made;
+};
 
-const shown = (field: VitalFieldSpec, value: number, units: UnitChoices) =>
-  toDisplay(field, value, units).toLocaleString("en-US", { maximumFractionDigits: field.integer ? 0 : 1 });
+/** "Nov 12" in the recipient's zone, with the year when it isn't `now`'s ("Nov 12, 2025"). */
+const dayText = (iso: string, { timeZone, now }: Pick<VisitPrepData, "timeZone" | "now">, words: Words) => {
+  const locale = localeIn(words);
+  const year = format(locale, "year", { timeZone, year: "numeric" });
+  const day = { timeZone, month: "short", day: "numeric" } as const;
+  const date = new Date(iso);
+  return year.format(date) === year.format(now)
+    ? format(locale, "day", day).format(date)
+    : format(locale, "dayOfYear", { ...day, year: "numeric" }).format(date);
+};
+
+const shown = (field: VitalFieldSpec, value: number, units: UnitChoices, words: Words) =>
+  toDisplay(field, value, units).toLocaleString(localeIn(words), {
+    maximumFractionDigits: field.integer ? 0 : 1,
+  });
 
 const average = (values: readonly number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
 
@@ -173,68 +156,76 @@ const STEADY_WITHIN: Record<VitalType, number> = {
   sleep: 0.5,
 };
 
-const direction = (type: VitalType, now: number, before: number, wasText: string) => {
+/** How the average moved: the key of the sentence that says so. */
+const direction = (type: VitalType, now: number, before: number) => {
   const delta = now - before;
-  if (Math.abs(delta) < STEADY_WITHIN[type]) return `about the same as before (${wasText})`;
-  return `${delta > 0 ? "up" : "down"} from ${wasText}`;
+  if (Math.abs(delta) < STEADY_WITHIN[type]) return "steady";
+  return delta > 0 ? "up" : "down";
 };
 
 type Readings<T extends VitalType> = Extract<VitalReading, { type: T }>[];
 
-const bloodPressureLine = (now: Readings<"bloodPressure">, before: Readings<"bloodPressure">) => {
-  const sys = now.map((r) => r.systolic);
-  const dia = now.map((r) => r.diastolic);
+const bloodPressureLine = (
+  now: Readings<"bloodPressure">,
+  before: Readings<"bloodPressure">,
+  words: Words,
+) => {
+  const t = say(words);
+  const systolic = (readings: Readings<"bloodPressure">) => average(readings.map((r) => r.systolic));
   const range = (values: number[]) =>
     Math.min(...values) === Math.max(...values)
       ? `${Math.min(...values)}`
       : `${Math.min(...values)}–${Math.max(...values)}`;
-  const pair = (s: number, d: number) => `${Math.round(s)}/${Math.round(d)}`;
-  const parts = [
-    count(now.length, "reading"),
-    `${range(sys)} / ${range(dia)} mmHg`,
-    `average ${pair(average(sys), average(dia))}`,
-  ];
-  if (before.length) {
-    const was = pair(average(before.map((r) => r.systolic)), average(before.map((r) => r.diastolic)));
-    parts.push(direction("bloodPressure", average(sys), average(before.map((r) => r.systolic)), was));
-  }
-  return parts.join(", ");
+  const pair = (readings: Readings<"bloodPressure">) =>
+    `${Math.round(systolic(readings))}/${Math.round(average(readings.map((r) => r.diastolic)))}`;
+  const line = {
+    vital: labelWords({ vital }, "bloodPressure", words),
+    count: now.length,
+    range: `${range(now.map((r) => r.systolic))} / ${range(now.map((r) => r.diastolic))} mmHg`,
+    average: pair(now),
+  };
+  if (!before.length) return t("vital.measured", line);
+  const moved = direction("bloodPressure", systolic(now), systolic(before));
+  return t(`vital.${moved}`, { ...line, was: pair(before) });
 };
 
-const bowelLine = (now: Readings<"bowelMovement">) => {
-  const types = now.map((r) => r.bristol).filter((t): t is number => t != null);
-  const parts = [times(now.length)];
-  if (types.length) {
-    const lo = Math.min(...types);
-    const hi = Math.max(...types);
-    parts.push(lo === hi ? `type ${lo}` : `types ${lo}–${hi}`);
-  }
-  return parts.join(", ");
+const bowelLine = (now: Readings<"bowelMovement">, words: Words) => {
+  const t = say(words);
+  const types = now.map((r) => r.bristol).filter((type): type is number => type != null);
+  const line = { vital: labelWords({ vital }, "bowelMovement", words), count: now.length };
+  if (!types.length) return t("bowel.untyped", line);
+  const low = Math.min(...types);
+  const high = Math.max(...types);
+  return low === high ? t("bowel.type", { ...line, low }) : t("bowel.types", { ...line, low, high });
 };
 
 const valueOf = (r: VitalReading) => ("value" in r ? r.value : null);
 
-const measuredLine = (type: VitalType, now: VitalReading[], before: VitalReading[], units: UnitChoices) => {
+const measuredLine = (
+  type: VitalType,
+  now: VitalReading[],
+  before: VitalReading[],
+  units: UnitChoices,
+  words: Words,
+) => {
+  const t = say(words);
   const field = VITALS[type].fields[0]!;
   const unit = fieldUnitLabel(field, units);
+  const number = (value: number) => shown(field, value, units, words);
   const values = now.map(valueOf).filter((v): v is number => v != null);
-  const parts = [count(now.length, "reading")];
-  if (!values.length) return parts[0]!;
+  const reading = { vital: labelWords({ vital }, type, words), count: now.length };
+  if (!values.length) return t("vital.unmeasured", reading);
   const lo = Math.min(...values);
   const hi = Math.max(...values);
-  parts.push(
-    withUnit(
-      lo === hi ? shown(field, lo, units) : `${shown(field, lo, units)}–${shown(field, hi, units)}`,
-      unit,
-    ),
-    `average ${withUnit(shown(field, average(values), units), unit)}`,
-  );
+  const line = {
+    ...reading,
+    range: withUnit(lo === hi ? number(lo) : `${number(lo)}–${number(hi)}`, unit),
+    average: withUnit(number(average(values)), unit),
+  };
   const was = before.map(valueOf).filter((v): v is number => v != null);
-  if (was.length) {
-    const wasText = withUnit(shown(field, average(was), units), unit);
-    parts.push(direction(type, average(values), average(was), wasText));
-  }
-  return parts.join(", ");
+  if (!was.length) return t("vital.measured", line);
+  const moved = direction(type, average(values), average(was));
+  return t(`vital.${moved}`, { ...line, was: withUnit(number(average(was)), unit) });
 };
 
 const readingsOf = (entries: readonly PrepEntry[]) =>
@@ -242,7 +233,12 @@ const readingsOf = (entries: readonly PrepEntry[]) =>
     e.kind === "vital" && isVitalDetails(e.details) ? e.details.readings.filter(isKnownReading) : [],
   );
 
-const vitalLines = (now: readonly PrepEntry[], before: readonly PrepEntry[], units: UnitChoices) => {
+const vitalLines = (
+  now: readonly PrepEntry[],
+  before: readonly PrepEntry[],
+  units: UnitChoices,
+  words: Words,
+) => {
   const current = readingsOf(now);
   const earlier = readingsOf(before);
   return VITAL_TYPES.flatMap((type) => {
@@ -251,15 +247,16 @@ const vitalLines = (now: readonly PrepEntry[], before: readonly PrepEntry[], uni
     const was = earlier.filter((r) => r.type === type);
     const text =
       type === "bloodPressure"
-        ? bloodPressureLine(these as Readings<"bloodPressure">, was as Readings<"bloodPressure">)
+        ? bloodPressureLine(these as Readings<"bloodPressure">, was as Readings<"bloodPressure">, words)
         : type === "bowelMovement"
-          ? bowelLine(these as Readings<"bowelMovement">)
-          : measuredLine(type, these, was, units);
-    return [`${VITALS[type].label}: ${text}`];
+          ? bowelLine(these as Readings<"bowelMovement">, words)
+          : measuredLine(type, these, was, units, words);
+    return [text];
   });
 };
 
-const symptomLines = (now: readonly PrepEntry[], before: readonly PrepEntry[]) => {
+const symptomLines = (now: readonly PrepEntry[], before: readonly PrepEntry[], words: Words) => {
+  const t = say(words);
   const seenBefore = new Set(
     before.flatMap((e) =>
       e.kind === "symptom" && isSymptomDetails(e.details) ? [symptomKey(e.details.name)] : [],
@@ -278,40 +275,47 @@ const symptomLines = (now: readonly PrepEntry[], before: readonly PrepEntry[]) =
     if (severity != null && (group.worst == null || severity > group.worst)) group.worst = severity;
     groups.set(key, group);
   }
-  return [...groups.entries()]
-    .sort(([, a], [, b]) => b.count - a.count || a.name.localeCompare(b.name, "en-US"))
-    .map(([key, g]) =>
-      [
-        `${g.name}: ${times(g.count)}`,
-        g.worst != null && `worst ${g.worst}/10`,
-        !seenBefore.has(key) && "new",
-      ]
-        .filter(Boolean)
-        .join(", "),
-    );
+  return (
+    [...groups.entries()]
+      // A machine order: the same section whichever language it's written in.
+      .sort(([, a], [, b]) => b.count - a.count || a.name.localeCompare(b.name, "en-US"))
+      .map(([key, { name, count, worst }]) => {
+        const isNew = !seenBefore.has(key);
+        if (worst != null) return t(isNew ? "symptom.newWorst" : "symptom.worst", { name, count, worst });
+        return t(isNew ? "symptom.new" : "symptom.seen", { name, count });
+      })
+  );
 };
 
-const medicationChangeLines = (now: readonly PrepEntry[], data: VisitPrepData) => {
+const medicationChangeLines = (now: readonly PrepEntry[], data: VisitPrepData, words: Words) => {
+  const t = say(words);
   const byId = new Map(data.medications.map((m) => [m.id, m]));
   return [...now].sort(byTime).flatMap((e) => {
     if (e.kind !== "medicationChange") return [];
-    const day = dateText(e.occurredAt, data.timeZone, data.now);
-    if (isPassMovedDetails(e.details)) return [`${passMovedText(e.details)} (${day})`];
+    const date = dayText(e.occurredAt, data, words);
+    if (isPassMovedDetails(e.details))
+      return [t("change.passMoved", { move: passMovedText(e.details, words), date })];
     if (!isMedicationChangeDetails(e.details)) return [];
     const medication = byId.get(e.details.medicationId);
     // A deleted medication took its name and this change's summary with it.
-    if (medication?.deletedAt) return [`${removedChangeText(REMOVED_MEDICATION)} (${day})`];
-    const name = medication ? medicationTitle(medication) : "A medication";
-    return [`${name}: ${changeText(e.details, data.passes)} (${day})`];
+    if (medication?.deletedAt) return [t("change.removed", { date })];
+    const change = changeText(e.details, data.passes, words);
+    return [
+      medication
+        ? t("change.of", { medication: medicationTitle(medication), change, date })
+        : t("change.ofUnknown", { change, date }),
+    ];
   });
 };
 
-const currentMedicationLines = (data: VisitPrepData) =>
+const currentMedicationLines = (data: VisitPrepData, words: Words) =>
   data.medications
     .filter((m) => m.status === "current" && !m.deletedAt)
+    // A machine order: the same section whichever language it's written in.
     .sort((a, b) => a.name.localeCompare(b.name, "en-US", { sensitivity: "base" }))
     .map((m) =>
-      [medicationTitle(m), m.dose?.trim() || null, scheduleText(m.schedule, data.passes, m.dose)]
+      // A row of fields, not a sentence.
+      [medicationTitle(m), m.dose?.trim() || null, scheduleText(m.schedule, data.passes, m.dose, words)]
         .filter(Boolean)
         .join(" · "),
     );
@@ -322,7 +326,8 @@ const currentMedicationLines = (data: VisitPrepData) =>
  * by the end of its day, against the schedule of that day (`doseSlotsBetween`);
  * skipped and refused are as logged. Today's slots still open don't count.
  */
-const missedDoseLines = (window: VisitWindow, data: VisitPrepData) => {
+const missedDoseLines = (window: VisitWindow, data: VisitPrepData, words: Words) => {
+  const t = say(words);
   if (!data.doses) return [];
   const slots = doseSlotsBetween({
     medications: data.medications,
@@ -334,23 +339,43 @@ const missedDoseLines = (window: VisitWindow, data: VisitPrepData) => {
     timeZone: data.timeZone,
   });
   return missedDoseCounts(slots).map((row) => {
+    // Each count has a plural of its own and any may be left out, so they're a list of whole parts.
     const counts = [
-      row.missed && `${row.missed} missed`,
-      row.skipped && `${row.skipped} skipped`,
-      row.refused && `${row.refused} refused`,
+      row.missed && t("missed.missed", { count: row.missed }),
+      row.skipped && t("missed.skipped", { count: row.skipped }),
+      row.refused && t("missed.refused", { count: row.refused }),
     ].filter(Boolean);
-    return `${medicationTitle(row.medication)}: ${counts.join(", ")} (of ${row.slots})`;
+    return t("missed.line", {
+      medication: medicationTitle(row.medication),
+      counts: counts.join(", "),
+      slots: row.slots,
+    });
   });
 };
 
-const eventLines = (now: readonly PrepEntry[], data: VisitPrepData, skip: string | null) =>
-  [...now]
+const eventLines = (now: readonly PrepEntry[], data: VisitPrepData, skip: string | null, words: Words) => {
+  const t = say(words);
+  return [...now]
     .sort(byTime)
     .filter((e) => e.kind === "event" && !e.cancelledAt && e.id !== data.appointmentId && e.id !== skip)
-    .map((e) => `${dateText(e.occurredAt, data.timeZone, data.now)}: ${e.title?.trim() || "Event"}`);
+    .map((e) => {
+      const date = dayText(e.occurredAt, data, words);
+      const title = e.title?.trim();
+      return title ? t("event.titled", { date, title }) : t("event.untitled", { date });
+    });
+};
 
-const periodLines = (window: VisitWindow, data: VisitPrepData) =>
-  data.periods
+/** A stay's heading, as `periodTitle` reads: "Hospital · Cardiac unit", or Other's label alone. */
+const stayTitle = ({ type, label }: PrepPeriod, words: Words) => {
+  const known = isCarePeriodType(type) ? type : "other";
+  if (known === "other" && label) return label;
+  const name = labelWords({ periodTypeShort }, known, words);
+  return label && label !== name ? `${name} · ${label}` : name;
+};
+
+const periodLines = (window: VisitWindow, data: VisitPrepData, words: Words) => {
+  const t = say(words);
+  return data.periods
     .filter(
       (span) =>
         span.period.type !== "home" &&
@@ -359,26 +384,31 @@ const periodLines = (window: VisitWindow, data: VisitPrepData) =>
     )
     .map((span) => {
       const place = span.period.placeProviderId ? data.placeNames.get(span.period.placeProviderId) : null;
-      const name = [periodTitle(span.period), place].filter(Boolean).join(" · ");
-      const start = dateText(span.startsAt, data.timeZone, data.now);
-      const end = span.endsAt ? dateText(span.endsAt, data.timeZone, data.now) : "now";
-      return `${name}: ${start} – ${end}`;
+      const stay = [stayTitle(span.period, words), place].filter(Boolean).join(" · ");
+      const from = dayText(span.startsAt, data, words);
+      return span.endsAt
+        ? t("stay.ended", { stay, from, to: dayText(span.endsAt, data, words) })
+        : t("stay.open", { stay, from });
     });
+};
 
 /** The heading: "Since your last visit · Oct 12 – Nov 19", and "(updated Nov 19)" on a rerun. */
 export const visitPrepHeading = (
   window: VisitWindow,
   data: Pick<VisitPrepData, "timeZone" | "now">,
   rerun: boolean,
+  words: Words = ENGLISH,
 ) => {
-  const range = `${dateText(window.from, data.timeZone, data.now)} – ${dateText(window.to, data.timeZone, data.now)}`;
-  const updated = rerun ? ` (updated ${dateText(data.now.toISOString(), data.timeZone, data.now)})` : "";
-  return `${VISIT_PREP_HEADING} · ${range}${updated}`;
+  const t = say(words);
+  const range = { from: dayText(window.from, data, words), to: dayText(window.to, data, words) };
+  return rerun
+    ? t("titleUpdated", { ...range, updated: dayText(data.now.toISOString(), data, words) })
+    : t("title", range);
 };
 
-/** Whether a document's text already holds a prepared section (so another is a rerun). */
+/** Whether a document's text already holds a prepared section, in any language (so another is a rerun). */
 export const hasVisitPrep = (text: string) =>
-  text.split("\n").some((line) => line.startsWith(`${VISIT_PREP_HEADING} · `));
+  text.split("\n").some((line) => HEADINGS.some((heading) => line.startsWith(`${heading} · `)));
 
 /**
  * The section for `window`, as lines for `prependNoteSection`: the heading,
@@ -394,6 +424,7 @@ export const visitPrepSection = (
   data: VisitPrepData,
   window: VisitWindow,
   { rerun = false }: { rerun?: boolean } = {},
+  words: Words = ENGLISH,
 ): NoteSectionLine[] => {
   const from = ms(window.from);
   const to = ms(window.to);
@@ -401,23 +432,24 @@ export const visitPrepSection = (
   const inWindow = data.entries.filter((e) => ms(e.occurredAt) >= from && ms(e.occurredAt) <= to);
   const before = data.entries.filter((e) => ms(e.occurredAt) >= beforeFrom && ms(e.occurredAt) < from);
 
+  const t = say(words);
   const sections: [string, string[]][] = [
-    ["Medication changes", medicationChangeLines(inWindow, data)],
-    ["Current medications", currentMedicationLines(data)],
-    ["Missed doses", missedDoseLines(window, data)],
-    ["Vitals", vitalLines(inWindow, before, data.units)],
-    ["Symptoms", symptomLines(inWindow, before)],
-    ["Events", eventLines(inWindow, data, window.lastVisit?.id ?? null)],
-    ["Hospital and other stays", periodLines(window, data)],
+    [t("section.changes"), medicationChangeLines(inWindow, data, words)],
+    [t("section.medications"), currentMedicationLines(data, words)],
+    [t("section.missed"), missedDoseLines(window, data, words)],
+    [t("section.vitals"), vitalLines(inWindow, before, data.units, words)],
+    [t("section.symptoms"), symptomLines(inWindow, before, words)],
+    [t("section.events"), eventLines(inWindow, data, window.lastVisit?.id ?? null, words)],
+    [t("section.stays"), periodLines(window, data, words)],
   ];
   const filled = sections.filter(([, lines]) => lines.length);
   return [
-    { text: visitPrepHeading(window, data, rerun), style: "heading" },
+    { text: visitPrepHeading(window, data, rerun, words), style: "heading" },
     ...(filled.length
       ? filled.flatMap(([title, lines]): NoteSectionLine[] => [
           { text: title, style: "subheading" },
           ...lines.map((text): NoteSectionLine => ({ text, style: "bullet" })),
         ])
-      : [{ text: "Nothing was logged in this time." }]),
+      : [{ text: t("nothing") }]),
   ];
 };

@@ -7,7 +7,9 @@ import type {
   ProviderUpdateInput,
 } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
+import type { Computed, Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 import type { ImportResult, ImportSource } from "./providerImport";
 
@@ -48,25 +50,7 @@ import { planImport } from "./providerImport";
 // Rows
 // ---------------------------------------------------------------------------
 
-export type ProviderRow = {
-  id: string;
-  group_id: string | null;
-  type: string | null;
-  name: string | null;
-  specialty: string | null;
-  practice_id: string | null;
-  phones: string | null;
-  email: string | null;
-  address: string | null;
-  website: string | null;
-  status: string | null;
-  is_primary: number | null;
-  deleted_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  created_by: string | null;
-  updated_by: string | null;
-};
+export type ProviderRow = DeviceRow<typeof providers>;
 
 export type LocalProvider = {
   id: string;
@@ -175,13 +159,13 @@ export const providerEntryDocumentsQuery = (providerId: string): LocalQuery => (
   params: [providerId],
 });
 
-export type LinkHistoryRow = {
-  provider_id: string;
-  entry_id: string;
-  title: string | null;
-  occurred_at: string | null;
-  linked_at: string | null;
-};
+export type LinkHistoryRow = Filled<
+  DeviceRow<typeof timelineEntryProviders, "provider_id" | "entry_id">,
+  "provider_id" | "entry_id"
+> &
+  DeviceRow<typeof timelineEntries, "title" | "occurred_at"> & {
+    linked_at: DeviceRow<typeof timelineEntryProviders>["created_at"];
+  };
 
 /** Enough recent links to rank suggestions from; older ones would weigh almost nothing. */
 const RECENT_LINKS = 500;
@@ -342,7 +326,10 @@ export const updateProvider = async (
   const merged = providerContentZSchema.safeParse({ ...stored, ...defined });
   if (!merged.success) return invalid(PROVIDER_INVALID, merged.error);
   if (leavesPracticeTypes(existing.type, merged.data.type)) {
-    const [count] = await readRows<{ n: number }>(db, practiceDependentsQuery(existing.groupId, id));
+    const [count] = await readRows<Computed<{ n: number }>>(
+      db,
+      practiceDependentsQuery(existing.groupId, id),
+    );
     const inUse = practiceInUseRefusal(existing.type, merged.data.type, count?.n ?? 0);
     if (inUse) return inUse;
   }
@@ -373,7 +360,7 @@ export const removeProvider = async (db: SyncDb, id: string): Promise<ActionResu
   const existing = await liveProvider(db, id);
   if (!existing) return { ok: true };
   if (!(await canWrite(db, existing.groupId))) return forbidden;
-  const [count] = await readRows<{ n: number }>(db, practiceDependentsQuery(existing.groupId, id));
+  const [count] = await readRows<Computed<{ n: number }>>(db, practiceDependentsQuery(existing.groupId, id));
   const inUse = practiceHasProvidersRefusal(count?.n ?? 0);
   if (inUse) return inUse;
   const now = nowTimestamp();
@@ -384,7 +371,7 @@ export const removeProvider = async (db: SyncDb, id: string): Promise<ActionResu
   return { ok: true };
 };
 
-type EntryRow = { id: string; group_id: string | null; kind: string | null };
+type EntryRow = DeviceRow<typeof timelineEntries, "id" | "group_id" | "kind">;
 
 /** A live note or event, or the refusal. */
 const linkableEntry = async (db: SyncDb, entryId: string) => {
@@ -413,7 +400,7 @@ const linkRow = (groupId: string, entryId: string, providerId: string, db: SyncD
 
 const isLinked = async (db: SyncDb, id: string) =>
   (
-    await readRows<{ id: string }>(db, {
+    await readRows<DeviceRow<typeof timelineEntryProviders, "id">>(db, {
       sql: "SELECT id FROM timeline_entry_provider WHERE id = ?",
       params: [id],
     })
@@ -447,7 +434,7 @@ export const unlinkProvider = async (
   providerId: string,
 ): Promise<ActionResult> => {
   const id = entryProviderId(entryId, providerId);
-  const [link] = await readRows<{ group_id: string | null }>(db, {
+  const [link] = await readRows<DeviceRow<typeof timelineEntryProviders, "group_id">>(db, {
     sql: "SELECT group_id FROM timeline_entry_provider WHERE id = ?",
     params: [id],
   });
@@ -490,7 +477,7 @@ export const createProviderDocument = async (db: SyncDb, providerId: string): Pr
   const provider = await liveProvider(db, providerId);
   if (!provider) return providerMissing;
   if (!(await canWrite(db, provider.groupId))) return forbidden;
-  const existing = await readRows<{ id: string }>(db, {
+  const existing = await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
     sql: "SELECT id FROM note_document WHERE id = ?",
     params: [providerId],
   });

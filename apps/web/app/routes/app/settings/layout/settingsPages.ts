@@ -1,56 +1,31 @@
 import type { SettingsItem } from "~/lib/app-shell/settingsNav";
+import type { LucideIcon } from "lucide-react";
 import type { AccountSettingsPage } from "~/lib/app-shell/urls";
 
-import { CloudAlert, LayoutList, MonitorSmartphone, Phone, Ruler, UserRound } from "lucide-react";
+import { settings } from "@caretook/data/i18n";
+import { CloudAlert, Languages, LayoutList, MonitorSmartphone, Phone, Ruler, UserRound } from "lucide-react";
 import { appUrls } from "~/lib/app-shell/appUrls";
+
+const page = (id: AccountSettingsPage, icon: LucideIcon): SettingsItem & { id: AccountSettingsPage } => ({
+  id,
+  ...settings.text.pages[id],
+  icon,
+  path: appUrls.settings(id),
+});
 
 /**
  * The account's settings subpages, in list order: the first is what a wide
  * screen opens on `/app/settings`. A new subpage is one entry here (at the
- * end), its name in `ACCOUNT_SETTINGS_PAGES` (`appUrls`) and its route in
- * `routes.ts`.
+ * end), its words in `settings`' `pages`, its name in `ACCOUNT_SETTINGS_PAGES`
+ * (`appUrls`) and its route in `routes.ts`. The words here are the English:
+ * the layout shows the language's own.
  */
 export const ACCOUNT_SETTINGS: readonly (SettingsItem & { id: AccountSettingsPage })[] = [
-  {
-    id: "units",
-    label: "Units",
-    description: "How temperature, weight, blood sugar and fluids show",
-    icon: Ruler,
-    path: appUrls.settings("units"),
-  },
-  {
-    id: "timeline",
-    label: "Timeline layout",
-    description: "Condensed or full",
-    icon: LayoutList,
-    path: appUrls.settings("timeline"),
-  },
-  {
-    id: "account",
-    label: "Account",
-    description: "Your name and email, and signing out",
-    icon: UserRound,
-    path: appUrls.settings("account"),
-  },
-  {
-    id: "contact",
-    label: "Contact details",
-    description: "Your phones, email and address, for your care groups",
-    icon: Phone,
-    path: appUrls.settings("contact"),
-  },
-  {
-    id: "devices",
-    label: "Devices",
-    description: "Where you're signed in, and signing a device out",
-    icon: MonitorSmartphone,
-    path: appUrls.settings("devices"),
-  },
-  {
-    id: "not-saved",
-    label: "Changes not saved",
-    description: "Changes from this device the server didn't save",
-    icon: CloudAlert,
-    path: appUrls.settings("not-saved"),
-  },
+  page("units", Ruler),
+  page("language", Languages),
+  page("timeline", LayoutList),
+  page("account", UserRound),
+  page("contact", Phone),
+  page("devices", MonitorSmartphone),
+  page("not-saved", CloudAlert),
 ];

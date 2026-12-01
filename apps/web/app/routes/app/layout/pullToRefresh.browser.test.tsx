@@ -3,7 +3,9 @@ import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
-import { pullRefresh, STANDALONE_QUERY } from "./usePullToRefresh";
+import { STANDALONE_QUERY } from "./PullToRefresh";
+import { PULL_SURFACE } from "./PullToRefreshView";
+import { pullRefresh } from "./usePullToRefresh";
 
 // B-1047: the installed app (display-mode standalone) has no reload control,
 // so the frame reloads on a pull down from the top of the page. The display
@@ -47,13 +49,20 @@ function tallPage() {
   });
 }
 
-const show = () =>
-  renderWithDevice({
+/** The screen; in the installed app, once the pull's code has loaded and listens. */
+async function show() {
+  const added = vi.spyOn(window, "addEventListener");
+  restores.push(() => added.mockRestore());
+  const screen = await renderWithDevice({
     route: PROBE,
     url: `/app/groups/${TEST_GROUP.id}/timeline`,
     frame: true,
     fixtures: [fx.note({ text: "Slept well" })],
   });
+  if (window.matchMedia(STANDALONE_QUERY).matches)
+    await vi.waitFor(() => expect(added.mock.calls.map(([type]) => type)).toContain("touchstart"));
+  return screen;
+}
 
 const touch = (target: Element, y: number) => new Touch({ identifier: 1, target, clientX: 200, clientY: y });
 
@@ -77,6 +86,19 @@ const pullTarget = () => page.getByText("Slept well").element();
 const indicator = () => document.querySelector("[data-pull-refresh]");
 /** The indicator's state: pulling, armed (letting go reloads) or refreshing. */
 const pullState = () => indicator()?.getAttribute("data-pull-refresh") ?? null;
+
+/** The theme's colour for a `bg-*` or `text-*` class, read off a probe. */
+const tokenColor = (className: string) => {
+  const probe = document.createElement("div");
+  probe.className = className;
+  document.body.append(probe);
+  const style = getComputedStyle(probe);
+  const color = className.startsWith("text-") ? style.color : style.backgroundColor;
+  probe.remove();
+  return color;
+};
+/** What a pull uncovers above the page: the root's own background. */
+const rootColor = () => getComputedStyle(document.documentElement).backgroundColor;
 
 describe("pull to refresh in the installed app", () => {
   test("a pull from the top past the threshold shows the indicator and reloads on release", async () => {
@@ -197,4 +219,122 @@ describe("pull to refresh in the installed app", () => {
     await expect.element(page.getByText("Slept well")).toBeVisible();
     expect(added.mock.calls.filter(([type]) => type === "touchstart")).toHaveLength(1);
   });
+
+  // B-1154: the whole frame follows the pull, the header and the tab bar with
+  // the screen, and the indicator sits in the strip uncovered above them.
+  const frameTops = () =>
+    ["header", "main", "[data-tab-bar]"].map(
+      (s) => document.querySelector(s)?.getBoundingClientRect().top ?? NaN,
+    );
+  /** The header's own transform: `none` between pulls. */
+  const headerTransform = () => getComputedStyle(document.querySelector("header") as Element).transform;
+
+  test("mid-pull the header, the screen and the tab bar move down together, then come back", async () => {
+    displayMode(true);
+    stubReload();
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    await expect.element(page.getByRole("navigation", { name: "Group sections" })).toBeVisible();
+    const rest = frameTops();
+    expect(headerTransform()).toBe("none");
+
+    drag(pullTarget(), 300, { release: false });
+    await expect.poll(pullState).toBe("armed");
+    const [first = NaN, ...others] = frameTops().map((top, i) => top - (rest[i] ?? NaN));
+    expect(first).toBeGreaterThan(50);
+    for (const by of others) expect(Math.abs(by - first)).toBeLessThanOrEqual(1);
+
+    // The indicator is in the uncovered strip, above the moved header.
+    const chip = indicator()!.firstElementChild!.getBoundingClientRect();
+    expect(chip.top).toBeGreaterThanOrEqual(0);
+    expect(chip.bottom).toBeLessThanOrEqual(document.querySelector("header")!.getBoundingClientRect().top);
+
+    // A cancelled pull eases everything back to rest, untransformed.
+    const cancel = touch(pullTarget(), 500);
+    pullTarget().dispatchEvent(
+      new TouchEvent("touchcancel", { touches: [], changedTouches: [cancel], bubbles: true }),
+    );
+    await expect.poll(() => document.documentElement.dataset.pull ?? null).toBeNull();
+    expect(frameTops()).toEqual(rest);
+    expect(headerTransform()).toBe("none");
+  });
+
+  test("on refresh the frame stays down at the threshold with the indicator above the header", async () => {
+    displayMode(true);
+    stubReload();
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    const rest = frameTops();
+    drag(pullTarget(), 300);
+    await expect.poll(pullState).toBe("refreshing");
+    for (const [i, top] of frameTops().entries()) {
+      const by = top - (rest[i] ?? NaN);
+      expect(Math.abs(by - pullRefresh.threshold)).toBeLessThanOrEqual(1);
+    }
+    const chip = indicator()!.firstElementChild!.getBoundingClientRect();
+    expect(chip.bottom).toBeLessThanOrEqual(document.querySelector("header")!.getBoundingClientRect().top);
+  });
+
+  test("outside the installed app a pull moves nothing", async () => {
+    displayMode(false);
+    stubReload();
+    await show();
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    const rest = frameTops();
+    drag(pullTarget(), 300, { release: false });
+    expect(document.documentElement.dataset.pull).toBeUndefined();
+    expect(frameTops()).toEqual(rest);
+  });
+
+  // B-1136: the indicator is pinned to the viewport's top, over the header,
+  // and the root turns primary for the pull, in both themes.
+  for (const theme of ["light", "dark"] as const) {
+    test(`a pull pins the indicator to the top and turns the root primary (${theme})`, async () => {
+      displayMode(true);
+      stubReload();
+      await show();
+      document.documentElement.dataset.theme = theme;
+      restores.push(() => delete document.documentElement.dataset.theme);
+      await expect.element(page.getByText("Slept well")).toBeVisible();
+      const normal = rootColor();
+      expect(normal).not.toBe(tokenColor("bg-primary"));
+      const header = document.querySelector("header")!;
+
+      drag(pullTarget(), 10, { release: false });
+      await expect.poll(pullState).toBe("pulling");
+      const el = indicator() as HTMLElement;
+      expect(getComputedStyle(el).position).toBe("fixed");
+      const top = el.getBoundingClientRect().top;
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(top).toBeLessThan(header.getBoundingClientRect().bottom);
+      expect(Number(getComputedStyle(el).zIndex)).toBeGreaterThan(
+        Number(getComputedStyle(header).zIndex) || 0,
+      );
+      expect(document.documentElement.classList.contains(PULL_SURFACE)).toBe(true);
+      expect(rootColor()).toBe(tokenColor("bg-primary"));
+      const chip = el.firstElementChild!;
+      expect(getComputedStyle(chip).backgroundColor).toBe(tokenColor("bg-primary"));
+      expect(getComputedStyle(chip).color).toBe(tokenColor("text-primary-content"));
+
+      // Let go short of the threshold: the root is back to normal.
+      const end = touch(pullTarget(), 220);
+      pullTarget().dispatchEvent(
+        new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }),
+      );
+      await expect.poll(indicator).toBeNull();
+      expect(rootColor()).toBe(normal);
+
+      // A cancelled pull puts it back too.
+      drag(pullTarget(), 300, { release: false });
+      await expect.poll(pullState).toBe("armed");
+      expect(rootColor()).toBe(tokenColor("bg-primary"));
+      const cancel = touch(pullTarget(), 500);
+      pullTarget().dispatchEvent(
+        new TouchEvent("touchcancel", { touches: [], changedTouches: [cancel], bubbles: true }),
+      );
+      await expect.poll(indicator).toBeNull();
+      expect(rootColor()).toBe(normal);
+      expect(document.documentElement.classList.contains(PULL_SURFACE)).toBe(false);
+    });
+  }
 });

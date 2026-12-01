@@ -5,6 +5,7 @@ import { fieldControl } from "./fieldIds";
 import { buttonClass } from "./buttonClass";
 import { RequiredLabel } from "./Required";
 import { CHOICE_BUTTON, FIELD_ERROR, FIELD_LABEL } from "./styles";
+import { useMessageText } from "~/lib/i18n/errorText";
 
 /**
  * One option in the grid: the label is the box, the radio covers it unseen (so
@@ -71,6 +72,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
     onChange,
     defaultValue,
   } = props;
+  const said = useMessageText();
   const id = useId();
   const labelId = `${id}-label`;
   const control = fieldControl(id, { error: !!error, required });
@@ -121,7 +123,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
       </div>
       {error && (
         <p id={`${id}-error`} className={FIELD_ERROR}>
-          {error}
+          {said(error)}
         </p>
       )}
     </div>

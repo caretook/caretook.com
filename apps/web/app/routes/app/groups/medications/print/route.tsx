@@ -1,17 +1,14 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
-import { Printer } from "lucide-react";
 import { PrintAllergies, PrintConditions } from "~/components/medications";
-import { BackLink, Button } from "~/components/ui";
+import { PrintControls } from "~/components/print/controls";
+import { loadPrintData, MedicationSheet, usePrintSheet } from "~/components/print/medications";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
 import { loadConditions, useConditions } from "~/lib/profiles/conditions.sync";
-import { loadPrintData } from "./loadPrintData";
-import { MedicationSheet } from "./MedicationSheet";
-import { usePrintSheet } from "./usePrintSheet";
 
 // Shared by web + native. The printable medication sheet: the recipient,
 // their current medications, those stopped in the last 90 days, and who to
@@ -50,12 +47,10 @@ export default function MedicationsPrint({ loaderData, params }: Route.Component
 
   return (
     <main className="mx-auto max-w-4xl space-y-4 px-4 py-5 print:max-w-none print:p-0" data-print-page>
-      <div className="flex items-center justify-between gap-3 print:hidden">
-        <BackLink to={appUrls.medicationList(params.groupId)} label="Medications" />
-        <Button variant="primary" size="sm" icon={Printer} onClick={() => window.print()}>
-          Print
-        </Button>
-      </div>
+      <PrintControls
+        groupId={params.groupId}
+        back={{ to: appUrls.medicationList(params.groupId), label: "Medications" }}
+      />
       <MedicationSheet
         sheet={sheet}
         allergies={

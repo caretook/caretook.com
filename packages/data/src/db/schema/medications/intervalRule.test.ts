@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { intervalRuleZSchema, intervalText, intervalWindowMinutes } from "./intervalRule";
+import { intervalRuleZSchema, intervalWindowMinutes } from "./intervalRule";
+import { intervalText } from "./intervalText";
 
 const rule = { everyMinutes: 240, from: "due", startsAt: "2026-11-19T16:00:00.000Z" };
 

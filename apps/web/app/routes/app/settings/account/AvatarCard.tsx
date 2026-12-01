@@ -3,25 +3,17 @@ import type { LucideIcon } from "lucide-react";
 import type { FormEvent } from "react";
 import type { ActionResult } from "~/lib/core/api";
 
+import { settings } from "@caretook/data/i18n";
 import { AVATAR_COLORS, AVATAR_ICONS } from "@caretook/data/schema";
 import { CircleOff } from "lucide-react";
 import { useState } from "react";
 import { SaveRow, SettingsCard } from "~/components/settings";
 import { avatarColorClass, avatarIconGlyph, Swatch, SwatchGroup, UserAvatar } from "~/components/ui";
 import { saveMyAvatar, useMyAvatar } from "~/lib/app-shell/myAvatar";
-import { toActionResult } from "~/lib/core/api";
+import { useText } from "~/lib/i18n/useText";
+import { saveFailure } from "./saveFailure";
 
 const labelOf = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
-
-const failure = (e: unknown): ActionResult => {
-  try {
-    return toActionResult(e);
-  } catch {
-    return { ok: false, error: "Couldn't save that. Check your connection and try again.", issues: [] };
-  }
-};
-
-const PENDING_TEXT = "Saved on this device. It'll sync when you're back online.";
 
 const DEFAULT_LOOK = "bg-base-200 text-base-content border border-base-300";
 
@@ -37,9 +29,10 @@ function DefaultSwatch(props: { name: string; checked: boolean; onChange: () => 
 /**
  * Choose your avatar: a color and an icon from the fixed set, each with a
  * Default, and a live preview. One choice across all your care groups; made
- * offline, it's kept on this device and sent on reconnect.
+ * offline or with the session gone, it's kept on this device and sent later.
  */
 export function AvatarCard({ userId, name, email }: { userId: string; name: string | null; email: string }) {
+  const t = useText(settings);
   const saved = useMyAvatar(userId);
   const [draft, setDraft] = useState<AvatarChoice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +53,7 @@ export function AvatarCard({ userId, name, email }: { userId: string; name: stri
       setDraft(null);
       setResult({ ok: true });
     } catch (e) {
-      setResult(failure(e));
+      setResult(saveFailure(e));
     } finally {
       setBusy(false);
     }
@@ -114,7 +107,7 @@ export function AvatarCard({ userId, name, email }: { userId: string; name: stri
             );
           })}
         </SwatchGroup>
-        <SaveRow busy={busy} result={result} savedText={queued ? PENDING_TEXT : undefined} />
+        <SaveRow busy={busy} result={result} savedText={queued ? t("saved.pending") : undefined} />
       </form>
     </SettingsCard>
   );

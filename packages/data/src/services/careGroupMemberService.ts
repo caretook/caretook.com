@@ -26,7 +26,7 @@ export const schemaName = careGroupMemberModel.schemaName;
 // Writes add rules the permissions map can't express:
 //   - only owners add, promote to, demote from, or remove owners
 //   - a group always keeps at least one owner
-//   - a member who goes keeps their open todos as a typed-in name
+//   - a member who goes keeps their open todos as a typed-in name (never when their account is deleted)
 //   - a member who goes loses their assistants' connections to the group
 //   - a member who goes loses their calendar settings, feed and reminder overrides there
 //   - a member who goes, or drops below manager, loses their waiting invites and
@@ -141,6 +141,40 @@ export const updateRole = (ctx: ServiceContext, { id, role }: { id: string; role
     return changed;
   }, ctx);
 
+/**
+ * Everything of `userId`'s that ends with their membership of `groupId`, as
+ * the system in `tx`; the membership row is the caller's to remove. With
+ * `keepName` their open todos keep their name as a typed-in assignee; without
+ * it (their account is being deleted) todos are left alone, and
+ * `assignee_id` empties when the account row goes. With `removeCalendar` their
+ * Google calendar for the group is deleted too, after commit.
+ */
+export const leaveSteps = async (
+  tx: Tx,
+  {
+    groupId,
+    userId,
+    keepName,
+    removeCalendar = false,
+  }: { groupId: string; userId: string; keepName: boolean; removeCalendar?: boolean },
+) => {
+  if (keepName) {
+    const released = await releaseAssignee(tx, groupId, userId);
+    if (isError(released)) return released;
+  }
+  // Their AI assistants' access to the group ends with the membership.
+  const disconnected = await revokeForMember(tx, groupId, userId);
+  if (disconnected) return disconnected;
+  // Their reminders, feed and details consent end with it too.
+  const forgotten = await removeCalendarSettings(tx, groupId, userId);
+  if (forgotten) return forgotten;
+  // And their Google calendar stops updating (revoked after commit; the calendar stays unless it's to go).
+  const unsynced = await disconnectGoogle(tx, groupId, userId, { removeCalendar });
+  if (unsynced) return unsynced;
+  // The invites and links they made stop working.
+  return revokeInvitesOf(groupId, userId, tx);
+};
+
 /** Remove a member. Owners can only be removed by an owner (or themselves). */
 export const remove = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
@@ -164,21 +198,8 @@ export const remove = (ctx: ServiceContext, id: string) =>
       filter: { id: { type: "eq", value: id } },
     });
     if (isError(removed)) return removed;
-    // Their open todos keep their name as a typed-in assignee.
-    const released = await releaseAssignee(tx, target.groupId, target.userId);
-    if (isError(released)) return released;
-    // Their AI assistants' access to the group ends with the membership.
-    const disconnected = await revokeForMember(tx, target.groupId, target.userId);
-    if (disconnected) return disconnected;
-    // Their reminders, feed and details consent end with it too.
-    const forgotten = await removeCalendarSettings(tx, target.groupId, target.userId);
-    if (forgotten) return forgotten;
-    // And their Google calendar stops updating (revoked after commit; the calendar stays in Google).
-    const unsynced = await disconnectGoogle(tx, target.groupId, target.userId);
-    if (unsynced) return unsynced;
-    // The invites and links they made stop working.
-    const withdrawn = await revokeInvitesOf(target.groupId, target.userId, tx);
-    if (withdrawn) return withdrawn;
+    const left = await leaveSteps(tx, { groupId: target.groupId, userId: target.userId, keepName: true });
+    if (left) return left;
     return removed;
   }, ctx);
 

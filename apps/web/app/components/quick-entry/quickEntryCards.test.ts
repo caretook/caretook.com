@@ -7,6 +7,8 @@ import {
   medicationDraftFrom,
   providerDraftFrom,
   QUICK_ENTRY_DRAFT,
+  todoDraftFrom,
+  draftState,
 } from "../../lib/assistant/quickEntryDraft";
 import {
   buildCards,
@@ -325,12 +327,12 @@ describe("editTarget", () => {
       to: `/app/groups/${GROUP}/timeline/new/vital?kind=vital&type=heartRate`,
       state: {
         sheetOverTimeline: true,
-        [QUICK_ENTRY_DRAFT]: {
+        ...draftState({
           kind: "vital",
           details: { readings: [{ type: "heartRate", value: 72 }] },
           body: "after lunch",
           occurredAt: at,
-        },
+        }),
       },
     });
     expect(entryDraftFrom(target !== "saveAndOpen" && target.state)).toMatchObject({ kind: "vital" });
@@ -368,24 +370,36 @@ describe("editTarget", () => {
       GROUP,
       "?kind=vital",
     );
-    expect(target).toEqual({
-      to: `/app/groups/${GROUP}/todos/new?dueOn=2026-11-20&title=Call+pharmacy&assigneeId=${SAM}`,
-      state: { todoSheet: true },
+    expect(target).toMatchObject({ to: `/app/groups/${GROUP}/todos/new`, state: { todoSheet: true } });
+    expect(todoDraftFrom(target !== "saveAndOpen" && target.state)).toEqual({
+      kind: "todo",
+      title: "Call pharmacy",
+      assigneeId: SAM,
+      dueOn: "2026-11-20",
+      dueTime: null,
+      providerId: null,
+      medicationId: null,
+      eventId: null,
+      repeatRule: null,
     });
   });
 
-  test("a repeating todo's Edit carries its repeatRule, and only a repeating one's (planner-3)", () => {
-    const todo = { type: "addTodo", title: "Bins out", dueOn: "2026-11-23" } as const;
-    const urlOf = (action: Parameters<typeof editTarget>[0]) => {
-      const target = editTarget(action, GROUP);
-      if (typeof target === "string") throw new Error("expected a link");
-      return new URL(target.to, "https://example.test").searchParams;
-    };
-    expect(urlOf({ ...todo, repeatRule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO" }).get("repeatRule")).toBe(
-      "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO",
-    );
-    expect(urlOf({ ...todo, repeatRule: null }).has("repeatRule")).toBe(false);
-    expect(urlOf(todo).has("repeatRule")).toBe(false);
+  test("a todo's Edit puts nothing of it in the URL, its repeat and links included", () => {
+    const todo = {
+      type: "addTodo",
+      title: "Bins out",
+      dueOn: "2026-11-23",
+      dueTime: "17:00",
+      providerId: "99999999-9999-4999-8999-999999999991",
+      medicationId: "99999999-9999-4999-8999-999999999992",
+      eventId: "99999999-9999-4999-8999-999999999993",
+      repeatRule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO",
+    } as const;
+    const target = editTarget(todo, GROUP, "?kind=vital");
+    if (typeof target === "string") throw new Error("expected a link");
+    const { type: _, ...fields } = todo;
+    expect(target.to).toBe(`/app/groups/${GROUP}/todos/new`);
+    expect(todoDraftFrom(target.state)).toEqual({ kind: "todo", assigneeId: null, ...fields });
   });
 
   test("notes and events are saved and opened on their page", () => {
@@ -431,11 +445,19 @@ describe("openAfterSave", () => {
 describe("the event draft (quick-entry slice 3)", () => {
   const ALV = "33333333-3333-4333-8333-333333333333";
   const LEE = "44444444-4444-4444-8444-444444444444";
-  const event = (title: string, providerIds: string[]): QuickEntryReading => ({
+  const event = (title: string, providerIds: string[], text?: string | null): QuickEntryReading => ({
     kind: "event",
     label: "Event",
     actions: [
-      { type: "addEvent", title, occurredAt: at, allDay: true, providerIds, timeZone: "America/Los_Angeles" },
+      {
+        type: "addEvent",
+        title,
+        ...(text !== undefined && { text }),
+        occurredAt: at,
+        allDay: true,
+        providerIds,
+        timeZone: "America/Los_Angeles",
+      },
     ],
     confidence: 0.8,
     warnings: [],
@@ -468,6 +490,25 @@ describe("the event draft (quick-entry slice 3)", () => {
     expect(rest.map((c) => c.text)).toEqual(["bp 130/85"]);
   });
 
+  test("with stay, a provider event is written too, and a new item still opens", () => {
+    const parts: QuickEntryPart[] = [
+      { text: "Dr. Lee friday 2pm", readings: [event("Dr. Lee", [LEE]), note("Dr. Lee friday 2pm")] },
+    ];
+    const stay = (line: QuickEntryPart[]) =>
+      markDraft(buildCards(line, { chosen: new Map(), removed: new Set() }, titleOf), { stay: true });
+    expect(draftCardOf(stay(parts))).toMatchObject({ draft: null, rest: [{ opensDraft: false }] });
+    const newItem: QuickEntryReading = {
+      kind: "medication",
+      label: "New medication",
+      actions: [],
+      newItem: { kind: "medication", name: "Metoprolol" } as NonNullable<QuickEntryReading["newItem"]>,
+      confidence: 0.95,
+      warnings: [],
+    };
+    const cards = stay([...parts, { text: "new med metoprolol", readings: [newItem] }]);
+    expect(cards.map((c) => c.opensDraft)).toEqual([false, true]);
+  });
+
   test("a second provider event in the line is written directly", () => {
     const parts: QuickEntryPart[] = [
       { text: "Alvarez on the 25th", readings: [event("Dr. Elena Alvarez", [ALV])] },
@@ -488,6 +529,29 @@ describe("the event draft (quick-entry slice 3)", () => {
     expect(draftCardOf(switched)).toEqual({ draft: null, rest: switched });
     expect(draftCardOf(cardsOf([parts[0]!])).draft).toBeNull();
     expect(draftCardOf([]).draft).toBeNull();
+  });
+
+  test("a provider event with a text isn't a draft: it's written, and opens as a lone event", () => {
+    const written = event("Dr. Lee", [LEE], "Saw @Dr. Lee, who changed the dose.");
+    const parts: QuickEntryPart[] = [{ text: "e: Dr. Lee. Saw Dr. Lee", readings: [written] }];
+    expect(isDraftReading(written)).toBe(false);
+    const cards = cardsOf(parts);
+    expect(cards[0]!.opensDraft).toBe(false);
+    expect(draftCardOf(cards)).toEqual({ draft: null, rest: cards });
+    expect(openAfterSave([{ type: cards[0]!.reading.actions[0]!.type, ids: ["e1"] }])).toBe("e1");
+
+    // The draft is the first provider event without one.
+    const both = cardsOf([...parts, { text: "Alvarez friday", readings: [event("Dr. Alvarez", [ALV])] }]);
+    expect(both.map((c) => c.opensDraft)).toEqual([false, true]);
+  });
+
+  test("an empty or null text is none: the provider event still opens as the draft", () => {
+    for (const text of [undefined, null, ""]) {
+      const reading = event("Dr. Lee", [LEE], text);
+      expect(isDraftReading(reading)).toBe(true);
+      const cards = cardsOf([{ text: "Dr. Lee friday", readings: [reading] }]);
+      expect(draftCardOf(cards).draft).toBe(cards[0]);
+    }
   });
 
   test("buildCards alone marks nothing; the draft card's line", () => {

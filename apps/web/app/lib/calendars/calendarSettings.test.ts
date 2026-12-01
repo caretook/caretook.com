@@ -21,12 +21,14 @@ const {
   withCurrentConsent,
   withoutOutdatedConsent,
 } = await import("./calendarSettings");
+const { forgetUserData } = await import("../auth/forgetUserData");
 
 const USER = "u1";
 const GROUP = "g1";
 const request = new Request("http://localhost/app/groups/g1/settings/calendar");
 const offline = () => new TypeError("Failed to fetch");
 const AGREE = { detailsConsent: true, detailsConsentVersion: DETAILS_CONSENT_VERSION };
+const CACHE_KEY = `caretook:calendar:${USER}:${GROUP}`;
 const PENDING_KEY = `caretook:calendar-pending:${USER}:${GROUP}`;
 
 const store = new Map<string, string>();
@@ -47,6 +49,9 @@ vi.stubGlobal(
     },
   ),
 );
+
+/** The changes sent, in order. */
+const sent = () => api.update.mock.calls.map(([change]) => change as unknown);
 
 const settings = (v: Partial<CalendarSettings> = {}): CalendarSettings => ({
   groupId: GROUP,
@@ -188,7 +193,7 @@ describe("the consent's version (B-659)", () => {
       online: true,
       settings: { detailsConsent: false, remindersOn: true },
     });
-    expect(api.update.mock.calls).toEqual([[{ groupId: GROUP, remindersOn: true }]]);
+    expect(sent()).toEqual([{ groupId: GROUP, remindersOn: true }]);
     expect(store.has(PENDING_KEY)).toBe(false);
   });
 
@@ -213,7 +218,7 @@ describe("the consent's version (B-659)", () => {
     expect(await loadCalendarSettings(request, USER, GROUP)).toMatchObject({
       settings: { detailsConsent: false, remindersOn: true },
     });
-    expect(api.update).toHaveBeenLastCalledWith({ groupId: GROUP, remindersOn: true });
+    expect(sent().at(-1)).toEqual({ groupId: GROUP, remindersOn: true });
     expect(store.has(PENDING_KEY)).toBe(false);
   });
 
@@ -229,7 +234,7 @@ describe("saving and loading", () => {
   it("saves at once online, and caches the server's copy", async () => {
     api.update.mockResolvedValue(settings({ detailsConsent: true, shareLevel: "details" }));
     expect(await saveCalendarSettings(USER, GROUP, AGREE)).toBe("saved");
-    expect(api.update).toHaveBeenCalledWith({ groupId: GROUP, ...AGREE });
+    expect(sent().at(-1)).toEqual({ groupId: GROUP, ...AGREE });
     expect(knownCalendarSettings(USER, GROUP)?.detailsConsent).toBe(true);
   });
 
@@ -256,7 +261,7 @@ describe("saving and loading", () => {
       online: true,
       settings: { detailsConsent: true, detailsConsentAt: "2026-11-18T18:00:00.000Z" },
     });
-    expect(api.update).toHaveBeenLastCalledWith({ groupId: GROUP, ...AGREE });
+    expect(sent().at(-1)).toEqual({ groupId: GROUP, ...AGREE });
 
     // Nothing left to send.
     api.get.mockResolvedValueOnce(settings({ detailsConsent: true }));
@@ -302,5 +307,154 @@ describe("saving and loading", () => {
     forgetCalendarSettings();
     expect([...store.keys()]).toEqual(["caretook:theme"]);
     expect(knownCalendarSettings(USER, GROUP)).toBeNull();
+  });
+});
+
+const refused = () => new ORPCError("FORBIDDEN", { message: "No" });
+const signedOut = () => new ORPCError("UNAUTHORIZED");
+const outdated = () =>
+  new ORPCError("CONFLICT", { data: { code: "calendarSettingService:consentOutdated" } });
+const stored = () => JSON.parse(store.get(PENDING_KEY) ?? "null") as unknown;
+
+describe("a lost session", () => {
+  it("keeps a saved change pending and shown, and says so as offline does", async () => {
+    store.set(CACHE_KEY, JSON.stringify(settings()));
+    api.update.mockRejectedValueOnce(signedOut());
+    expect(await saveCalendarSettings(USER, GROUP, { remindersOn: true })).toBe("pending");
+    expect(stored()).toEqual({ remindersOn: true });
+    expect(knownCalendarSettings(USER, GROUP)?.remindersOn).toBe(true);
+  });
+
+  it.each(["the send", "the read"])("goes to sign-in from a load, told by %s", async (told) => {
+    if (told === "the send") store.set(PENDING_KEY, JSON.stringify(AGREE));
+    api.update.mockRejectedValue(signedOut());
+    api.get.mockRejectedValue(signedOut());
+    const thrown: unknown = await loadCalendarSettings(request, USER, GROUP).catch((e: unknown) => e);
+    expect(thrown).toBeInstanceOf(Response);
+    expect((thrown as Response).headers.get("location")).toMatch(/^\/sign-in/);
+    expect(stored()).toEqual(told === "the send" ? AGREE : null);
+  });
+
+  /** Agree under a session that's gone; the device is then wiped, the change kept for its owner. */
+  const agreeThenLoseSession = async () => {
+    api.update.mockRejectedValueOnce(signedOut());
+    await saveCalendarSettings(USER, GROUP, { ...AGREE, remindersOn: true });
+    forgetUserData({ keepPending: { of: USER } });
+    api.update.mockReset();
+  };
+
+  it("an agreement is sent after the next sign-in, with the wording agreed to", async () => {
+    await agreeThenLoseSession();
+    api.update.mockResolvedValue(settings());
+    api.get.mockResolvedValue(settings({ detailsConsent: true, remindersOn: true }));
+    await loadCalendarSettings(request, USER, GROUP);
+    expect(sent()).toEqual([{ groupId: GROUP, ...AGREE, remindersOn: true }]);
+    expect(stored()).toBeNull();
+  });
+
+  it("an agreement isn't sent after the next sign-in once this app's wording has changed", async () => {
+    await agreeThenLoseSession();
+    // The app the person signs in to shows another wording than the one kept.
+    store.set(PENDING_KEY, JSON.stringify({ ...(stored() as object), detailsConsentVersion: "2020-01-01" }));
+    api.update.mockResolvedValue(settings({ remindersOn: true }));
+    api.get.mockResolvedValue(settings({ remindersOn: true }));
+    const { settings: loaded } = await loadCalendarSettings(request, USER, GROUP);
+    expect(sent()).toEqual([{ groupId: GROUP, remindersOn: true }]);
+    expect(loaded).toMatchObject({ detailsConsent: false, remindersOn: true });
+    expect(stored()).toBeNull();
+  });
+
+  it("an agreement the server's newer wording refuses after the next sign-in is dropped, the rest sent", async () => {
+    await agreeThenLoseSession();
+    api.update.mockRejectedValueOnce(outdated()).mockResolvedValue(settings({ remindersOn: true }));
+    api.get.mockResolvedValue(settings({ remindersOn: true }));
+    await loadCalendarSettings(request, USER, GROUP);
+    expect(sent().at(-1)).toEqual({ groupId: GROUP, remindersOn: true });
+    expect(stored()).toBeNull();
+  });
+});
+
+describe("an answer after the device was wiped", () => {
+  const CHANGE = { ...AGREE, remindersOn: true };
+  const copy = settings({ detailsConsent: true, remindersOn: true });
+  type Answer = { resolve: (value: unknown) => void; reject: (e: unknown) => void };
+  const held = (call: typeof api.update) => {
+    const answer = {} as Answer;
+    call.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        answer.resolve = resolve;
+        answer.reject = reject;
+      }),
+    );
+    return answer;
+  };
+  const wipe = () => forgetUserData({ keepPending: { of: USER } });
+  const nothingChanged = () => {
+    expect(stored()).toEqual(CHANGE);
+    expect(store.has(CACHE_KEY)).toBe(false);
+  };
+
+  it.each([
+    ["taken", (a: Answer) => a.resolve(copy)],
+    ["refused", (a: Answer) => a.reject(refused())],
+    ["refused for its wording", (a: Answer) => a.reject(outdated())],
+    ["refused for the session", (a: Answer) => a.reject(signedOut())],
+  ])("a save's (%s) clears nothing kept and caches nothing", async (_outcome, answer) => {
+    const update = held(api.update);
+    const saving = saveCalendarSettings(USER, GROUP, CHANGE).catch(() => undefined);
+    wipe();
+    answer(update);
+    await saving;
+    nothingChanged();
+  });
+
+  it.each([
+    ["taken", (a: Answer) => a.resolve(copy)],
+    ["refused", (a: Answer) => a.reject(refused())],
+    ["refused for its wording", (a: Answer) => a.reject(outdated())],
+  ])("a load's send (%s) clears nothing kept, and asks for nothing more", async (_outcome, answer) => {
+    store.set(PENDING_KEY, JSON.stringify(CHANGE));
+    const update = held(api.update);
+    api.update.mockResolvedValue(copy);
+    api.get.mockResolvedValue(copy);
+    const loading = loadCalendarSettings(request, USER, GROUP);
+    wipe();
+    answer(update);
+    expect(await loading).toEqual({ online: false, settings: null });
+    nothingChanged();
+    expect(api.update).toHaveBeenCalledTimes(1);
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it("a load's send told the session is gone still goes to sign-in", async () => {
+    store.set(PENDING_KEY, JSON.stringify(CHANGE));
+    const update = held(api.update);
+    const loading = loadCalendarSettings(request, USER, GROUP);
+    wipe();
+    update.reject(signedOut());
+    await expect(loading).rejects.toBeInstanceOf(Response);
+    nothingChanged();
+  });
+
+  it("a load's read caches nothing", async () => {
+    const get = held(api.get);
+    const loading = loadCalendarSettings(request, USER, GROUP);
+    wipe();
+    get.resolve(copy);
+    expect(await loading).toEqual({ online: false, settings: null });
+    expect([...store.keys()]).toEqual([]);
+  });
+
+  it("a kept change whose late answer was a success is sent again at the next load", async () => {
+    const update = held(api.update);
+    const saving = saveCalendarSettings(USER, GROUP, CHANGE);
+    wipe();
+    update.resolve(copy);
+    expect(await saving).toBe("saved");
+    api.update.mockResolvedValue(copy);
+    api.get.mockResolvedValue(copy);
+    expect(await loadCalendarSettings(request, USER, GROUP)).toEqual({ online: true, settings: copy });
+    expect(api.update).toHaveBeenCalledTimes(2);
+    expect(stored()).toBeNull();
   });
 });

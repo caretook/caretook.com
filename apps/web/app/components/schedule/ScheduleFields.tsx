@@ -1,8 +1,10 @@
 import type { Schedule } from "~/lib/appointments/entrySchedule";
 
+import { events } from "@caretook/data/i18n";
 import { useState } from "react";
 import { Button, ToggleField } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
+import { useText } from "~/lib/i18n/useText";
 import { localTimeZone } from "~/lib/core/format";
 import { currentHourIn } from "~/lib/core/timeOfDay";
 import {
@@ -51,6 +53,7 @@ export function ScheduleFields({
   /** How a new start applies (the reschedule sheet keeps the event's length). */
   moveStart?: (schedule: Schedule, occurredAt: string, timeZone: string) => Schedule;
 }) {
+  const t = useText(events);
   // Each field is uncontrolled: a remount (a new key) starts it from the schedule.
   const [version, setVersion] = useState(0);
   const [endVersion, setEndVersion] = useState(0);
@@ -71,7 +74,11 @@ export function ScheduleFields({
     <>
       <DateTimeField
         key={`start-${version}`}
-        label={schedule.allDay ? "Day" : (startLabel ?? (kind === "event" ? "Starts" : "When"))}
+        label={
+          schedule.allDay
+            ? t("schedule.day")
+            : (startLabel ?? t(kind === "event" ? "schedule.starts" : "schedule.when"))
+        }
         granularity={schedule.allDay ? "day" : "minute"}
         defaultValue={schedule.occurredAt}
         // The field shows the device's zone, so its current hour is the device's.
@@ -94,7 +101,7 @@ export function ScheduleFields({
         }}
       />
       <ToggleField
-        label="All day"
+        label={t("allDay")}
         checked={schedule.allDay}
         onChange={(e) =>
           edit(
@@ -115,14 +122,14 @@ export function ScheduleFields({
           <div>
             <DateTimeField
               key={`end-${version}-${endVersion}`}
-              label="Ends"
+              label={t("schedule.ends")}
               minuteStep={minuteStep}
               defaultValue={schedule.endsAt}
               error={error ?? undefined}
               onChange={(iso) => edit(withEnd(schedule, iso))}
             />
             <Button variant="ghost" size="xs" onClick={() => edit(withEnd(schedule, null), true)}>
-              No end time
+              {t("schedule.noEnd")}
             </Button>
           </div>
         ) : (
@@ -131,7 +138,7 @@ export function ScheduleFields({
             size="sm"
             onClick={() => edit(withEnd(schedule, defaultEnd(schedule)), true)}
           >
-            Add an end time
+            {t("schedule.addEnd")}
           </Button>
         ))}
     </>

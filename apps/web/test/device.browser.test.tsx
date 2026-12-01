@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { Form, useActionData, useLoaderData, useLocation } from "react-router";
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { cdp, userEvent } from "vitest/browser";
+import { cleanup } from "vitest-browser-react";
 import { searchEntryIds, searchIndexStatus } from "~/lib/search/search.sync";
 import { createEntry, removeEntry } from "~/lib/timeline/timeline.sync";
-import { renderWithDevice } from "./device";
+import { closeDevices, renderWithDevice } from "./device";
 import { found, WAIT_TIMEOUT } from "./found";
 import { getByCss } from "./locators";
 import { fx, TEST_GROUP } from "./fixtures";
@@ -24,14 +26,27 @@ const SORE_KNEE = {
   details: { name: "Sore knee", severity: 2 },
 };
 
-/** A screen that never settles: it changes on every frame. */
+/**
+ * A screen that's still until Start, then never settles: it changes on every frame, committed in the
+ * frame itself (a render left to React's scheduler can miss frames on a slow machine).
+ */
 function Ticker() {
   const [n, setN] = useState(0);
+  const [ticking, setTicking] = useState(false);
   useEffect(() => {
-    const id = requestAnimationFrame(() => setN(n + 1));
+    if (!ticking) return;
+    let id = requestAnimationFrame(function tick() {
+      flushSync(() => setN((before) => before + 1));
+      id = requestAnimationFrame(tick);
+    });
     return () => cancelAnimationFrame(id);
-  }, [n]);
-  return <p>Frame {n}</p>;
+  }, [ticking]);
+  return (
+    <>
+      <button onClick={() => setTicking(true)}>Start</button>
+      <p>Frame {n}</p>
+    </>
+  );
 }
 
 describe("the test device", () => {
@@ -202,8 +217,11 @@ describe("settle", () => {
   });
 
   test("a screen that never stops changing: settle times out, saying why", async () => {
-    const device = await renderWithDevice({ element: <Ticker />, settle: false });
-    await expect.element(device.screen.getByText(/Frame \d+/)).toBeVisible();
+    // Settled first, so every live query of the group layout has reported: one still owed a result at
+    // the limit (a slow machine) is the reason settle would rightly give instead.
+    const device = await renderWithDevice({ element: <Ticker /> });
+    await userEvent.click(device.screen.getByRole("button", { name: "Start" }));
+    await expect.element(device.screen.getByText(/Frame [1-9]/)).toBeVisible();
     await expect(device.settle({ timeout: 300 })).rejects.toThrow(
       "settle: the screen didn't settle within 300 ms: the screen kept changing (the DOM changed in every frame).",
     );
@@ -277,5 +295,47 @@ describe("found", () => {
       // eslint-disable-next-line caretook/no-call-timeout -- the timeout itself is what's tested
       found(() => document.querySelector("#never"), { timeout: 100, message: "the never button" }),
     ).rejects.toThrow(/found: no element within 100 ms: the never button \(.*#never.*\)\./);
+  });
+});
+
+describe("a closed device is let go, so a file can open any number of them", () => {
+  const collectGarbage = () =>
+    (cdp() as unknown as { send: (method: string) => Promise<void> }).send("HeapProfiler.collectGarbage");
+  /** The device's database, held only weakly: nothing here keeps it. */
+  const openedDatabase = async (options: Parameters<typeof renderWithDevice>[0]) =>
+    new WeakRef((await renderWithDevice(options)).db.powersync);
+  /** As after each test (test/setup.ts). */
+  const close = async () => {
+    await cleanup();
+    await closeDevices();
+  };
+
+  test.each([
+    ["a screen", { route: PROBE, url }],
+    ["a screen in the frame, searchable", { route: PROBE, url, frame: true, search: true }],
+    ["a screen that failed", { route: { path: "/admin/notes", module: serverRoute }, url: "/admin/notes" }],
+    [
+      "a screen still loading",
+      {
+        route: {
+          path: "/app/groups/:groupId/late",
+          module: { default: () => null, clientLoader: () => new Promise(() => undefined) },
+        },
+        url: `/app/groups/${TEST_GROUP.id}/late`,
+        settle: false,
+      },
+    ],
+  ])("%s: its database and Wasm memory are freed", async (_, options) => {
+    const opened = await openedDatabase(options);
+    await close();
+    // The app may keep its latest device (the frame does), never an earlier one.
+    await openedDatabase(options);
+    await close();
+    await expect
+      .poll(async () => {
+        await collectGarbage();
+        return opened.deref() === undefined;
+      })
+      .toBe(true);
   });
 });

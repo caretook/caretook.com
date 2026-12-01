@@ -19,11 +19,11 @@ export const parseAdminGrantArgs = (argv: readonly string[]): AdminGrantArgs => 
     } else if (arg.startsWith("--role=")) {
       role = arg.slice("--role=".length);
     } else if (arg.startsWith("-")) {
-      return { error: `Unknown option ${arg}` };
+      return { error: "Unknown option" };
     } else if (email === undefined) {
       email = arg.trim();
     } else {
-      return { error: `Unexpected argument ${arg}` };
+      return { error: "Unexpected argument" };
     }
   }
   if (!email) return { error: "Give the account's email address" };

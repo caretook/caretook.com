@@ -11,7 +11,7 @@
 // reaching the others; and a shared link opened signed out.
 //
 // Everything a single device decides (drafts that write nothing, the URL
-// replace, title chips, the time chip and its calendar, Delete's confirm,
+// replace, title chips, the time chip and its calendar, Delete and its Undo,
 // Share, 404s, the viewer's read-only page, avatars' order, the banner's
 // wording, the dot, announcements, expiry, appointment details) is component
 // tests on the test device: apps/web/app/routes/app/groups/entry/entry.browser.test.tsx
@@ -32,6 +32,7 @@
 //
 // One test, in the old script's order: the devices and the entries each step
 // makes are the state the next one builds on.
+import { addDays, datePresses } from "./date-steps.mjs";
 import {
   BASE,
   DEV_FAMILY as GROUP,
@@ -86,8 +87,6 @@ const button = (text) =>
   `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;
 const menuItem = (text) =>
   `[...document.querySelectorAll("[role=menuitem]")].find((m) => m.textContent.trim() === ${JSON.stringify(text)})`;
-const dialogButton = (text) =>
-  `[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;
 const bodyHas = (text) => `document.body.textContent.includes(${JSON.stringify(text)})`;
 
 const HEADER = `document.querySelector("main header")`;
@@ -200,17 +199,33 @@ async function start(page, kind) {
   await tap(page, menuItem(kind));
   await wf(page, `${ON_DRAFT} && ${EDITOR_FOCUSED}`, 15_000);
 }
-/** Open the time chip, move the day by `steps` (negative = earlier), then Done. */
-async function shiftDay(page, steps) {
+/** The date the open time chip's field shows, read off its segments: the page's zone, whatever the runner's. */
+const fieldDate = (page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      ["year", "month", "day"].map((type) => {
+        const segment = document.querySelector(`[role=dialog] [data-type="${type}"]`);
+        return [type, Number(segment?.textContent)];
+      }),
+    ),
+  );
+/** Open the time chip, move the date by `days` whole days (negative = earlier), then Done. */
+async function shiftDay(page, days) {
   await press(page, TIME_CHIP);
   await wf(page, DAY_SEGMENT, 5000);
-  await page.evaluate(`${DAY_SEGMENT}.focus()`);
-  for (let i = 0; i < Math.abs(steps); i++) await page.keyboard.press(steps < 0 ? "ArrowDown" : "ArrowUp");
+  const from = await fieldDate(page);
+  const to = addDays(from, days);
+  // A segment wraps inside its own unit: on the 1st, a day back is a month back too.
+  for (const { segment, presses } of datePresses(from, to)) {
+    await page.locator(`[role=dialog] [data-type="${segment}"]`).focus();
+    for (let i = 0; i < Math.abs(presses); i++)
+      await page.keyboard.press(presses < 0 ? "ArrowDown" : "ArrowUp");
+  }
+  await expect.poll(() => fieldDate(page)).toEqual(to);
   await press(page, button("Done"));
   await wf(page, `!${DAY_SEGMENT}`, 5000);
 }
 const headerTimeMs = (page) => page.evaluate(`new Date(${HEADER_TIME}.dateTime).getTime()`);
-const DAY_MS = 86_400_000;
 
 /**
  * Wait for `ready`, then make sure the page doesn't reload under us: on a
@@ -673,7 +688,11 @@ test(
         await wf(C, editorHas(`${tag} written later`), 15_000);
         const before = await headerTimeMs(A);
         await shiftDay(A, -1);
-        const movedMs = before - DAY_MS;
+        // The same time the day before, by the page's clock (23 or 25 hours where the clocks change).
+        const movedMs = await A.evaluate((ms) => {
+          const moved = new Date(ms);
+          return moved.setDate(moved.getDate() - 1);
+        }, before);
         await waitForSql(
           `SELECT (extract(epoch FROM occurred_at) * 1000)::bigint FROM timeline_entry WHERE id = '${N4}'`,
           (r) => Math.abs(Number(r) - movedMs) < 1000,
@@ -688,8 +707,6 @@ test(
         await press(A, MENU);
         await wf(A, menuItem("Delete"), 5000);
         await press(A, menuItem("Delete"));
-        await wf(A, `document.querySelector("dialog[open]")`, 5000);
-        await press(A, dialogButton("Delete"));
         await wf(A, `location.pathname === ${JSON.stringify(TIMELINE)}`, 10_000);
         await check(
           "delete: soft-deleted in Postgres",

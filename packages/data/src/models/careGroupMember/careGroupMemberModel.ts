@@ -4,7 +4,7 @@ import { and, eq, exists, inArray, max, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { GROUP_MANAGER_ROLES } from "../../constants";
 import { dbMayFail, txOrDb } from "../../db";
-import { careGroupMemberSchema, sessionSchema, userSchema } from "../../db/schema";
+import { careGroupMemberSchema, careGroupSchema, sessionSchema, userSchema } from "../../db/schema";
 import { isError } from "../../errors";
 import * as baseModel from "../base";
 
@@ -73,6 +73,13 @@ export const lockQueries = {
       .for("update"),
   groupMembers: (groupId: string, tx: Tx) =>
     tx.select().from(m).where(eq(m.groupId, groupId)).orderBy(m.id).for("update"),
+  forAccount: (userId: string, groupIds: readonly string[], tx: Tx) =>
+    tx
+      .select({ id: m.id })
+      .from(m)
+      .where(or(inArray(m.groupId, [...groupIds]), eq(m.userId, userId), eq(m.invitedBy, userId)))
+      .orderBy(m.id)
+      .for("update"),
 };
 
 /**
@@ -87,7 +94,8 @@ export const lockOwners = async (groupId: string, tx: Tx) => {
 };
 
 // The lock order: every helper here that locks membership rows locks them in
-// id order (`lockOwners`, `lockForChange`, `lockGroupMembers`), so a role
+// id order (`lockOwners`, `lockForChange`, `lockGroupMembers`,
+// `lockForAccount`), so a role
 // change and an emergency-list save on the same group wait on each other
 // instead of deadlocking. A new lock on these rows orders by id too; callers
 // that need another order sort the returned rows themselves.
@@ -128,6 +136,46 @@ export const insertFirstOwner = async (args: { groupId: string; userId: string; 
  */
 export const lockGroupMembers = async (groupId: string, tx: Tx) =>
   dbMayFail(() => lockQueries.groupMembers(groupId, tx), "careGroupMemberModel:lockGroupMembers");
+
+/**
+ * Lock the memberships deleting `userId`'s account reads or changes: every
+ * one in `groupIds` (their groups), and those they let in anywhere, whose
+ * `invited_by` empties with the account.
+ */
+export const lockForAccount = async (userId: string, groupIds: readonly string[], tx: Tx) =>
+  dbMayFail(() => lockQueries.forAccount(userId, groupIds, tx), "careGroupMemberModel:lockForAccount");
+
+/**
+ * Hold the accounts a join writes (nulls skipped), then its group, `FOR KEY
+ * SHARE`: what the rows' foreign keys take, taken before the invite's or
+ * request's own lock and in the order an account's deletion locks (accounts,
+ * groups, memberships, then invites and requests), so the two wait on each
+ * other instead of deadlocking. The accounts are locked as given: the joiner
+ * first, then who let them in. Returns the ids of those that still exist.
+ */
+export const lockForJoin = async (
+  { userIds, groupId }: { userIds: readonly (string | null)[]; groupId?: string },
+  tx: Tx,
+) =>
+  dbMayFail(async () => {
+    const held: string[] = [];
+    for (const id of new Set(userIds)) {
+      if (!id) continue;
+      const rows = await tx
+        .select({ id: userSchema.id })
+        .from(userSchema)
+        .where(eq(userSchema.id, id))
+        .for("key share");
+      if (rows.length) held.push(id);
+    }
+    if (groupId)
+      await tx
+        .select({ id: careGroupSchema.id })
+        .from(careGroupSchema)
+        .where(eq(careGroupSchema.id, groupId))
+        .for("key share");
+    return held;
+  }, "db:transaction");
 
 /** Every membership of `userId`. Unscoped: for keeping their own shares in step. */
 export const listForUser = async (userId: string, tx: Tx) =>

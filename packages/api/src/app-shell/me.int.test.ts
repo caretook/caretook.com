@@ -103,6 +103,43 @@ describe("me.setAvatar", () => {
   });
 });
 
+describe("me.setName", () => {
+  it("saves the name trimmed", async () => {
+    const { ctx } = await createUser("name-trim");
+    const api = clientFor(ctx.authUser);
+    expect(await api.me.setName({ name: "  Robin Example  " })).toEqual({ name: "Robin Example" });
+    expect((await api.me.get()).name).toBe("Robin Example");
+  });
+
+  it.each([
+    ["an empty name", ""],
+    ["a blank name", "   "],
+    ["101 characters", "a".repeat(101)],
+  ])("refuses %s", async (label, name) => {
+    const { ctx, user } = await createUser(`name-bad-${label.replace(/\W/g, "")}`);
+    const api = clientFor(ctx.authUser);
+    await expect(api.me.setName({ name })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect((await api.me.get()).name).toBe(user.name);
+  });
+
+  it("changes only the caller's row", async () => {
+    const mine = await createUser("name-mine");
+    const other = await createUser("name-other");
+    await clientFor(mine.ctx.authUser).me.setName({ name: "Casey Example", userId: other.user.id } as never);
+    expect((await clientFor(mine.ctx.authUser).me.get()).name).toBe("Casey Example");
+    expect((await clientFor(other.ctx.authUser).me.get()).name).toBe(other.user.name);
+  });
+
+  it("shows the new name to a co-member", async () => {
+    const owner = await createUser("name-owner");
+    const viewer = await createUser("name-viewer");
+    await createGroup(owner, [{ user: viewer.user, role: "viewer" }]);
+    await clientFor(owner.ctx.authUser).me.setName({ name: "Avery Example" });
+    const seen = ok(await userService.getById(viewer.ctx, owner.user.id));
+    expect(seen).toMatchObject({ id: owner.user.id, name: "Avery Example", publicOnly: true });
+  });
+});
+
 describe("me.updatePreferences, the setup record", () => {
   it("returns a saved record from me.get, and a save for another group keeps the first", async () => {
     const { ctx } = await createUser("group-setup");
@@ -121,6 +158,13 @@ describe("me.updatePreferences, the setup record", () => {
     });
   });
 
+  it.each(["invite", "connect", "contact"] as const)("returns a saved retirement of %s", async (nudge) => {
+    const { ctx } = await createUser(`group-setup-${nudge}`);
+    const api = clientFor(ctx.authUser);
+    await api.me.updatePreferences({ groupSetup: { [GROUP_A]: { retired: [nudge] } } });
+    expect((await api.me.get()).groupSetup).toEqual({ [GROUP_A]: { retired: [nudge] } });
+  });
+
   it.each([
     ["an unknown nudge", { [GROUP_A]: { retired: ["tour"] } }],
     ["a key that isn't a group id", { "not-a-group": { opened: true } }],
@@ -134,6 +178,22 @@ describe("me.updatePreferences, the setup record", () => {
       code: "BAD_REQUEST",
     });
     expect((await api.me.get()).groupSetup).toEqual({ [GROUP_B]: { opened: true } });
+  });
+});
+
+describe("me.updatePreferences, the install tip", () => {
+  it("returns a saved never from me.get, through later saves, and only to its own account", async () => {
+    const mine = await createUser("install-tip");
+    const other = await createUser("install-tip-other");
+    const api = clientFor(mine.ctx.authUser);
+    expect((await api.me.get()).installTip).toBeUndefined();
+
+    expect((await api.me.updatePreferences({ installTip: "never" })).installTip).toBe("never");
+    expect((await api.me.get()).installTip).toBe("never");
+
+    expect((await api.me.updatePreferences({ timelineView: "cards" })).installTip).toBe("never");
+    expect((await api.me.get()).installTip).toBe("never");
+    expect((await clientFor(other.ctx.authUser).me.get()).installTip).toBeUndefined();
   });
 });
 

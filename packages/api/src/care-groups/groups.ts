@@ -19,7 +19,13 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
-import { authedProcedure, publicProcedure, staffProcedure } from "../procedures";
+import {
+  authedProcedure,
+  ensureTwoFactor,
+  optionalAuthUser,
+  publicProcedure,
+  staffProcedure,
+} from "../procedures";
 
 // Starting care groups (invites slice 5): `careGroup.create` for anyone
 // signed in, `accessCode.*` for people starting one from a staff code, and
@@ -36,10 +42,13 @@ const hashed = (value: string) => createHash("sha256").update(value).digest("bas
 /**
  * Start a care group: the group, its care recipient and the creator as its
  * owner, in one transaction. The group name defaults to "<name>'s care".
+ * Waits for two-factor sign-in as a manager's actions do; signing up with an
+ * access code or an owner's invite makes its group elsewhere, and doesn't.
  */
 export const createCareGroup = authedProcedure
   .input(newCareGroupZSchema)
   .handler(async ({ context, input }) => {
+    await ensureTwoFactor(context.authUser, { asManager: true });
     const { name, recipient } = resolveNewCareGroup(input);
     const created = unwrap(await careGroupService.create(context, { name, recipient }));
     if (!created.group) throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -58,7 +67,10 @@ export const accessCode = {
    * The account isn't verified yet: the client asks for the confirmation
    * email and sends the person to /verify-email. An address that already
    * has an account gets the same answer (and an email instead), so the
-   * answer is only the address, never the new group's id.
+   * answer is only the address, never the new group's id. `forNobody`: the
+   * page was shown to nobody signed in, so it's refused under any session (an
+   * input: the procedure can't see the call's header). Without it, no session
+   * is looked up.
    */
   signUp: publicProcedure
     .input(
@@ -69,16 +81,22 @@ export const accessCode = {
         password: z.string().min(1).max(256),
         group: newCareGroupZSchema,
         legal: z.literal(true),
+        forNobody: z.literal(true).optional(),
       }),
     )
-    .handler(async ({ input }) => {
+    .handler(async ({ context, input }) => {
+      if (input.forNobody && (await optionalAuthUser(context))) throw new ORPCError("UNAUTHORIZED");
       unwrap(
-        await signUpWithTicket({
-          ticket: { kind: "accessCode", code: input.code, group: input.group, legal: input.legal },
-          name: input.name,
-          email: input.email,
-          password: input.password,
-        }),
+        await signUpWithTicket(
+          {
+            ticket: { kind: "accessCode", code: input.code, group: input.group, legal: input.legal },
+            name: input.name,
+            email: input.email,
+            password: input.password,
+          },
+          // Sign-up is limited per client IP and per email domain.
+          { clientIp: context.clientIp },
+        ),
       );
       return { email: normalizeInviteEmail(input.email) };
     }),

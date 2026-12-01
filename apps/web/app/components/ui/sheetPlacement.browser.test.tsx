@@ -167,3 +167,88 @@ test("the default placement is still the full screen below sm", async () => {
   expect(rect.height).toBe(FULL);
   expect(rect.top).toBe(0);
 });
+
+// A card's title and Close sit in its top padding, so content that is one box
+// is as far from the top edge as from the sides and bottom.
+describe("a sheet holding just one box", () => {
+  function OneBox({ placement }: { placement?: "full" | "center" }) {
+    return (
+      <Sheet isOpen onOpenChange={() => undefined} title="Jot" placement={placement}>
+        <div data-testid="box" className="h-24" />
+      </Sheet>
+    );
+  }
+
+  async function gaps(placement: "full" | "center" | undefined, width: number) {
+    await renderInRouter(<OneBox placement={placement} />, { width, height: FULL });
+    await expect.element(page.getByRole("dialog", { name: "Jot" })).toBeVisible();
+    const edge = await box();
+    const inner = (
+      await found(() => document.querySelector<HTMLElement>('[data-testid="box"]'))
+    ).getBoundingClientRect();
+    const heading = page.getByRole("heading", { name: "Jot" }).element().getBoundingClientRect();
+    const close = page.getByRole("button", { name: "Close" }).element();
+    const button = close.getBoundingClientRect();
+    const icon = (await found(() => close.querySelector("svg"))).getBoundingClientRect();
+    const hit = getComputedStyle(close, "::before");
+    const hitW = parseFloat(hit.width);
+    const hitH = parseFloat(hit.height);
+    const centreX = button.left + button.width / 2;
+    const centreY = button.top + button.height / 2;
+    return {
+      top: inner.top - edge.top,
+      left: inner.left - edge.left,
+      right: edge.right - inner.right,
+      bottom: edge.bottom - inner.bottom,
+      heading,
+      icon,
+      hit: {
+        width: hitW,
+        height: hitH,
+        top: centreY - hitH / 2,
+        bottom: centreY + hitH / 2,
+        left: centreX - hitW / 2,
+        right: centreX + hitW / 2,
+      },
+      edge,
+      inner,
+    };
+  }
+
+  const expectEven = (g: Awaited<ReturnType<typeof gaps>>) => {
+    expect(Math.abs(g.top - g.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(g.right - g.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(g.bottom - g.left)).toBeLessThanOrEqual(1);
+    // The title and Close are above the box, in the top padding, never over it.
+    expect(g.heading.height).toBeGreaterThan(0);
+    expect(g.heading.top).toBeGreaterThanOrEqual(g.edge.top);
+    expect(g.heading.bottom).toBeLessThanOrEqual(g.inner.top);
+    // The title mirrors Close: outside the box, as far from its edge as the X.
+    expect(Math.abs(g.heading.left - g.edge.left - (g.edge.right - g.icon.right))).toBeLessThanOrEqual(1);
+    expect(g.heading.left).toBeLessThan(g.inner.left);
+    // Close's tap area is 44px, inside the card and clear of the box.
+    expect(g.hit.width).toBeGreaterThanOrEqual(44);
+    expect(g.hit.height).toBeGreaterThanOrEqual(44);
+    expect(g.hit.top).toBeGreaterThanOrEqual(g.edge.top - 0.5);
+    expect(g.hit.right).toBeLessThanOrEqual(g.edge.right + 0.5);
+    expect(g.hit.bottom).toBeLessThanOrEqual(g.inner.top + 0.5);
+  };
+
+  test('placement="center": the box is evenly spaced, the title row in the top padding', async () => {
+    expectEven(await gaps("center", WIDTH));
+  });
+
+  test("the default placement does the same from sm, where it is a card", async () => {
+    expectEven(await gaps(undefined, 800));
+  });
+
+  test("below sm the full screen keeps its narrow insets, the title row above the box", async () => {
+    const g = await gaps(undefined, WIDTH);
+    expect(g.left).toBeLessThan(20);
+    expect(g.heading.bottom).toBeLessThanOrEqual(g.inner.top);
+    expect(g.hit.width).toBeGreaterThanOrEqual(44);
+    expect(g.hit.height).toBeGreaterThanOrEqual(44);
+    expect(g.hit.top).toBeGreaterThanOrEqual(g.edge.top);
+    expect(g.hit.bottom).toBeLessThanOrEqual(g.inner.top + 0.5);
+  });
+});

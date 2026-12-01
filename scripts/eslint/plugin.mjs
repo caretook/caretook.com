@@ -6,8 +6,10 @@
 // The kit's guard (`no-kit-classes`, `kitGuard`) runs on the web app's source; its lists: kit-guard.mjs.
 // The role guard (`no-role-names`, `roleGuard`) runs on every source file; its lists: role-guard.mjs.
 
+import i18next from "eslint-plugin-i18next";
 import { isKitClassExempt } from "./kit-guard.mjs";
 import { GROUP_ROLE_NAMES, isRoleNameExempt } from "./role-guard.mjs";
+import { TRANSLATED_FILES, WORD_ATTRIBUTES } from "./text-guard.mjs";
 
 /** @typedef {import("eslint").Rule.RuleModule} RuleModule */
 /** @typedef {import("estree").Node} Node */
@@ -469,6 +471,26 @@ export const roleGuard = [
     files: ["**/*.{ts,tsx,js,mjs,cjs}"],
     plugins: { caretook: plugin },
     rules: { "caretook/no-role-names": "error" },
+  },
+];
+
+/** A translated file's words come from the catalogs. For eslint.config.js. */
+export const textGuard = [
+  {
+    files: TRANSLATED_FILES,
+    ignores: ["**/*.test.{ts,tsx}", "**/*World.tsx"],
+    plugins: { i18next },
+    rules: {
+      "i18next/no-literal-string": [
+        "error",
+        {
+          // JSX text, strings in `{…}`, and the attributes that hold words (no others: `include` alone).
+          mode: "jsx-only",
+          "jsx-attributes": { include: WORD_ATTRIBUTES, exclude: [] },
+          message: "Words come from the catalogs (useText)",
+        },
+      ],
+    },
   },
 ];
 

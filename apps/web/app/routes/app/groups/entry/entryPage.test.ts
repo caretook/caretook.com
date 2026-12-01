@@ -2,7 +2,7 @@ import type { EventDraft } from "../../../../lib/assistant/quickEntryDraft";
 import type { EntryPageData } from "./loadEntry";
 
 import { describe, expect, it } from "vitest";
-import { entryHeading, showTitleChips, titleState, withEventDraft } from "./entryPage";
+import { entryHeading, landingField, showTitleChips, titleState, withEventDraft } from "./entryPage";
 
 describe("entryHeading", () => {
   it("says when a saved, unnamed event is, and keeps a name, a draft and an event in progress", () => {
@@ -93,6 +93,20 @@ describe("showTitleChips", () => {
   });
 });
 
+describe("landingField", () => {
+  it("is the empty field, the title first, and neither when both are filled", () => {
+    expect(landingField({ kind: "note", title: "Walk", hasText: false })).toBe("text");
+    expect(landingField({ kind: "note", title: null, hasText: true })).toBe("title");
+    expect(landingField({ kind: "note", title: " ", hasText: false })).toBe("title");
+    expect(landingField({ kind: "note", title: "Walk", hasText: true })).toBeNull();
+  });
+
+  it("takes an unnamed event's title as empty, but not a note called Event", () => {
+    expect(landingField({ kind: "event", title: "Event", hasText: true })).toBe("title");
+    expect(landingField({ kind: "note", title: "Event", hasText: true })).toBeNull();
+  });
+});
+
 describe("withEventDraft", () => {
   const PROVIDER = "33333333-3333-4333-8333-333333333333";
   const OTHER = "44444444-4444-4444-8444-444444444444";
@@ -137,6 +151,7 @@ describe("withEventDraft", () => {
       allDay: true,
       place: "400 Example Ave",
     });
+    expect(withEventDraft(data, { ...draft, id: OTHER }).entry.id).toBe(OTHER);
     expect(next.withProviders).toEqual([OTHER, PROVIDER]);
     expect(next.heading).toBe("Dr. Elena Alvarez");
     expect(next.entryRows).toBe(data.entryRows);

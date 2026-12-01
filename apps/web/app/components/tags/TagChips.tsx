@@ -1,8 +1,16 @@
+import type { Words } from "@caretook/data/i18n";
 import type { ReactNode } from "react";
 
+import { ENGLISH, tags as tagText, tallyText } from "@caretook/data/i18n";
 import { X } from "lucide-react";
 import { Badge, tagColorClass } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { chipSplit } from "~/lib/tags/tagPicker";
+
+/** What "+N" says: "1 more tag", "3 more tags". */
+export const moreTagsText = (more: number, words: Words = ENGLISH) =>
+  words.of(tallyText)("tag.more", { count: more });
 
 type ChipTag = { id: string; name: string; color?: string | null };
 
@@ -39,37 +47,43 @@ export function TagChips({
   onMore?: () => void;
   add?: ReactNode;
 }) {
+  const t = useText(tagText);
+  const words = useWords();
   if (!tags?.length) return add ? <div className="flex">{add}</div> : null;
   const { shown, more } = max === null ? { shown: tags, more: 0 } : chipSplit(tags, max);
-  const moreLabel = more === 1 ? "1 more tag" : `${more} more tags`;
+  const moreLabel = moreTagsText(more, words);
   // Add tag's wider gap (10px, not the chips' 4px, so a tap meant for one doesn't hit the other) is
   // the last item's own right padding, not Add tag's left margin: a margin went with it when it
   // wrapped, so it started 6px in from the chips' left edge (B-1023); the padding stays behind at
   // the end of the line above. Padding, not a margin, so the item stays inside `max-w-full`.
   const beforeAdd = add ? "pr-1.5" : "";
   return (
-    <ul className={`flex flex-wrap items-center gap-1 ${className}`} aria-label="Tags" data-tag-chips="">
-      {shown.map((t, i) => {
-        const fill = tagColorClass(t.color);
+    <ul
+      className={`flex flex-wrap items-center gap-1 ${className}`}
+      aria-label={t("chips.label")}
+      data-tag-chips=""
+    >
+      {shown.map((tag, i) => {
+        const fill = tagColorClass(tag.color);
         const last = i === shown.length - 1 && more === 0;
         return (
-          <li key={t.id} className={`flex max-w-full ${last ? beforeAdd : ""}`}>
+          <li key={tag.id} className={`flex max-w-full ${last ? beforeAdd : ""}`}>
             <Badge
               className={`max-w-full ${onRemove ? "gap-0.5 pr-0.5" : ""}`}
               fill={fill}
-              data-tag-chip={t.id}
-              data-tag-color={fill ? (t.color ?? undefined) : undefined}
+              data-tag-chip={tag.id}
+              data-tag-color={fill ? (tag.color ?? undefined) : undefined}
             >
-              <span className="truncate">{t.name}</span>
+              <span className="truncate">{tag.name}</span>
               {onRemove && (
                 <button
                   type="button"
-                  aria-label={`Remove tag ${t.name}`}
-                  title={`Remove tag ${t.name}`}
-                  onClick={() => onRemove(t)}
+                  aria-label={t("chips.remove", { name: tag.name })}
+                  title={t("chips.remove", { name: tag.name })}
+                  onClick={() => onRemove(tag)}
                   // A small mark close to the name, with a 32px hit area around it, for one tap.
                   className="hover:bg-base-content/15 focus-visible:outline-base-content relative grid size-3.5 shrink-0 cursor-pointer place-items-center rounded-full focus-visible:outline-2 after:absolute after:-inset-[9px] after:content-['']"
-                  data-tag-remove={t.id}
+                  data-tag-remove={tag.id}
                 >
                   <X aria-hidden="true" className="size-3" />
                 </button>

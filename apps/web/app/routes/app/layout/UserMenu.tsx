@@ -3,6 +3,7 @@ import type { EasyModeState } from "~/lib/assistant/useEasyMode";
 
 import type { Theme } from "~/lib/app-shell/theme";
 
+import { frame } from "@caretook/data/i18n";
 import { LayoutGrid, LogOut, Monitor, Moon, Settings, ShieldCheck, Sun, Users } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog, Menu, SEPARATOR, UserAvatar } from "~/components/ui";
@@ -10,13 +11,14 @@ import { adminLink } from "~/lib/admin/adminLink";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useMyAvatar } from "~/lib/app-shell/myAvatar";
 import { readTheme, setTheme } from "~/lib/app-shell/theme";
+import { useText } from "~/lib/i18n/useText";
 import { signOutWarning, useSignOut } from "./useSignOut";
 
 const THEME_ITEMS = [
-  { id: "system", label: "System", icon: Monitor },
-  { id: "light", label: "Light", icon: Sun },
-  { id: "dark", label: "Dark", icon: Moon },
-] as const satisfies readonly { id: Theme; label: string; icon: typeof Sun }[];
+  { id: "system", icon: Monitor },
+  { id: "light", icon: Sun },
+  { id: "dark", icon: Moon },
+] as const satisfies readonly { id: Theme; icon: typeof Sun }[];
 
 const isTheme = (id: string): id is Theme => THEME_ITEMS.some((t) => t.id === id);
 
@@ -37,6 +39,7 @@ export function UserMenu({
   easy?: EasyModeState | null;
   severalGroups?: boolean;
 }) {
+  const t = useText(frame);
   const signOutFlow = useSignOut();
   const look = useMyAvatar(user.id);
   const who = user.name || user.email;
@@ -46,29 +49,30 @@ export function UserMenu({
     typeof window === "undefined" ? "system" : readTheme(),
   );
 
-  const signOut = { id: "sign-out", label: "Sign out", icon: LogOut, onAction: signOutFlow.start };
+  const signOut = { id: "sign-out", label: t("account.signOut"), icon: LogOut, onAction: signOutFlow.start };
   const warning = signOutWarning(signOutFlow.waiting);
   const dialog = (
     <ConfirmDialog
       open={signOutFlow.asking}
       title={warning.title}
       message={warning.message}
-      cancelLabel="Stay signed in"
-      confirmLabel="Sign out anyway"
+      cancelLabel={t("signOut.stay")}
+      confirmLabel={t("signOut.anyway")}
       onConfirm={signOutFlow.confirm}
       onClose={signOutFlow.cancel}
     />
   );
-  const settings = { id: "settings", label: "Settings", icon: Settings, href: appUrls.settings() };
+  const settings = { id: "settings", label: t("account.settings"), icon: Settings, href: appUrls.settings() };
 
   if (easy)
     return (
       <>
         <Menu
-          label={`Account menu for ${who}`}
-          menuLabel="Account"
+          label={t("account.menuFor", { name: who })}
+          menuLabel={t("account.menu")}
           variant="ghost"
           shape="round"
+          hitArea
           width="lg"
           items={[
             {
@@ -78,10 +82,10 @@ export function UserMenu({
               items: [
                 settings,
                 ...(severalGroups
-                  ? [{ id: "groups", label: "Your care groups", icon: Users, href: appUrls.groupList() }]
+                  ? [{ id: "groups", label: t("account.groups"), icon: Users, href: appUrls.groupList() }]
                   : []),
                 ...(easy.canToggle
-                  ? [{ id: "full-app", label: "Full app", icon: LayoutGrid, onAction: easy.toggle }]
+                  ? [{ id: "full-app", label: t("account.fullApp"), icon: LayoutGrid, onAction: easy.toggle }]
                   : []),
               ],
             },
@@ -98,11 +102,12 @@ export function UserMenu({
   return (
     <>
       <Menu
-        label={`Account menu for ${who}`}
-        menuLabel="Account"
+        label={t("account.menuFor", { name: who })}
+        menuLabel={t("account.menu")}
         variant="ghost"
         size="sm"
         shape="round"
+        hitArea
         width="lg"
         items={[
           {
@@ -117,7 +122,7 @@ export function UserMenu({
                 ? [
                     {
                       id: "admin",
-                      label: "Admin",
+                      label: t("account.admin"),
                       icon: ShieldCheck,
                       onAction: () =>
                         admin.kind === "external"
@@ -133,8 +138,8 @@ export function UserMenu({
           {
             type: "section",
             id: "theme",
-            title: "Theme",
-            items: THEME_ITEMS,
+            title: t("account.theme"),
+            items: THEME_ITEMS.map((item) => ({ ...item, label: t(`account.${item.id}`) })),
             selection: {
               selected: theme,
               onChange: (next) => {

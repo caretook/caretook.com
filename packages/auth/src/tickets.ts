@@ -1,12 +1,15 @@
 import type { AppError, NewCareGroupInput, Tx } from "@caretook/data";
+import type { BreachCheck } from "./breachedPassword";
 import type { AuthLimits } from "./limits";
 
 import {
   accessCodeService,
   accountSchema,
   careGroupInviteService,
+  emailDomain,
   emailKey,
   emailMatches,
+  inviteEmailZ,
   isError,
   legalAcceptanceService,
   logError,
@@ -18,9 +21,10 @@ import {
   withTransaction,
 } from "@caretook/data";
 import { getAuth } from "./auth";
+import { defaultBreachCheck, isBreached } from "./breachedPassword";
 import { sendAccessCodeExistingAccount } from "./emails";
 import { clientIpKey } from "./host";
-import { createAuthLimits } from "./limits";
+import { createAuthLimits, PUBLIC_MAIL_DOMAINS } from "./limits";
 
 // Caretook is invitation-only: public sign-up stays off (`disableSignUp`),
 // and an account is created only here, with a ticket: an email invite's
@@ -40,10 +44,12 @@ export type SignUpWithTicketInput = {
 };
 
 export type SignUpWithTicketOptions = {
-  /** The caller's address (for the link sign-up limit only; never stored). */
+  /** The caller's address (for the sign-up limits only; never stored). */
   clientIp?: string | null;
   /** The limits to count against; production's by default (tests pass their own, on). */
   limits?: AuthLimits;
+  /** Whether a password is known from a breach; the environment's check by default. */
+  breachCheck?: BreachCheck;
 };
 
 /**
@@ -57,21 +63,103 @@ const accountForInbox = (address: string, tx?: Tx) =>
     filter: { emailKey: { type: "eq", value: emailKey(address) } },
   });
 
+/**
+ * The account and its password, in `tx`: both rows, or neither. Written as
+ * the system; a failed password write throws.
+ */
+const createAccount = async (
+  tx: Tx,
+  { email, name, emailVerified, hash }: { email: string; name: string; emailVerified: boolean; hash: string },
+) => {
+  const user = await userModel.create({
+    authUser: SYSTEM_USER,
+    tx,
+    data: { email, name: name.trim(), emailVerified },
+  });
+  if (isError(user)) return user;
+  if (!user) return newError({ code: "baseModel:create:nothingCreated" });
+  await tx
+    .insert(accountSchema)
+    .values({ userId: user.id, providerId: "credential", accountId: user.id, password: hash });
+  return { id: user.id, email: user.email, emailVerified };
+};
+
+/** The unique keys a second account for one inbox breaks: Postgres names whichever it checks first. */
+const INBOX_KEYS = new Set(["user_email_unique", "user_email_key_unique"]);
+
+/** Whether `error`, or a cause of it, is Postgres refusing a second account for one inbox. */
+const isInboxTaken = (error: unknown): boolean => {
+  if (!(error instanceof Error)) return false;
+  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
+  if (code === "23505" && typeof constraint === "string" && INBOX_KEYS.has(constraint)) return true;
+  return isInboxTaken(error.cause);
+};
+
+const NUL = "\u0000";
+
+/**
+ * Input no sign-up can store, or null: a NUL in any text it writes (the
+ * group's fields too), or an address that isn't one or is too long to index.
+ * Postgres would refuse it only where a row is written, so only for an
+ * address with no account. Every sign-up checks it, after a ticket that's bad
+ * by itself, the wrong address and a weak password, and before anything is
+ * counted, hashed or looked up by address: the answer is then the same for
+ * every address. The error is the form's, whatever the ticket.
+ */
+const inputRefusal = (name: string, address: string, group?: NewCareGroupInput) => {
+  const texts: [string, unknown][] = [
+    ["name", name],
+    ["email", address],
+    ...Object.entries(group ?? {}).map(([key, value]): [string, unknown] => [`group.${key}`, value]),
+  ];
+  const issues = texts
+    .filter(([, value]) => typeof value === "string" && value.includes(NUL))
+    .map(([path]) => ({ path, message: "Contains a character that can't be saved" }));
+  if (!issues.length && !inviteEmailZ.safeParse(address).success) {
+    issues.push({ path: "email", message: "Enter an email address" });
+  }
+  return issues.length ? newError({ code: "accessCodeService:invalid", meta: { issues } }) : null;
+};
+
 let defaultLimits: AuthLimits | undefined;
 const limitsOf = (opts: SignUpWithTicketOptions) => opts.limits ?? (defaultLimits ??= createAuthLimits());
 
+/** Which ticket a sign-up uses: a link's limits also count per link. */
+type SignUpKind = { kind: "invite" } | { kind: "link"; inviteId: string } | { kind: "accessCode" };
+
 /**
- * A link's sign-up limits (B-333): per client IP (`clientIpKey`) and per
- * link. Past either, or in production without a client IP (logged), the
- * answer is a used-up link's (`ticket:invalid`).
+ * The sign-up limits, one set for every ticket: per client IP
+ * (`clientIpKey`), then per email domain (`emailDomain`) unless it's a big
+ * public provider's (PUBLIC_MAIL_DOMAINS), then a link's per link (B-333).
+ * Past any, or in production without a client IP (logged), the answer is a
+ * used-up ticket's: `ticket:invalid` for an invite or a link,
+ * `accessCodeService:unusable` (`usedUp`) for a code. Checked before the
+ * password is hashed and the address looked up, so an address with an
+ * account counts as a new one does.
  */
-const linkSignUpRefusal = async (inviteId: string, opts: SignUpWithTicketOptions) => {
+const signUpRefusal = async (ticket: SignUpKind, address: string, opts: SignUpWithTicketOptions) => {
+  const refused = () =>
+    ticket.kind === "accessCode"
+      ? newError({ code: "accessCodeService:unusable", meta: { state: "usedUp" } })
+      : newError({ code: "ticket:invalid" });
   const limits = limitsOf(opts);
-  const ip = clientIpKey(opts.clientIp, "auth.linkSignUp");
-  if (ip === null || !(await limits.hit("linkSignUpIp", ip))) return newError({ code: "ticket:invalid" });
-  if (!(await limits.hit("linkSignUpLink", inviteId))) return newError({ code: "ticket:invalid" });
+  const ip = clientIpKey(opts.clientIp, "auth.signUp");
+  if (ip === null || !(await limits.hit("signUpIp", ip))) return refused();
+  const domain = emailDomain(address);
+  if (!PUBLIC_MAIL_DOMAINS.has(domain) && !(await limits.hit("signUpDomain", domain))) return refused();
+  if (ticket.kind === "link" && !(await limits.hit("linkSignUpLink", ticket.inviteId))) return refused();
   return null;
 };
+
+/**
+ * A password known from a breach. Checked after every refusal that needs no
+ * lookup by address (so a limited sign-up never asks the service) and before
+ * the hash and that lookup: the answer is the same for every address.
+ */
+const breachRefusal = async (
+  password: string,
+  { breachCheck = defaultBreachCheck() }: SignUpWithTicketOptions,
+) => ((await isBreached(breachCheck, password)) ? newError({ code: "ticket:breachedPassword" }) : null);
 
 /**
  * Create an account from a ticket. For an email invite the address must be
@@ -82,16 +170,17 @@ const linkSignUpRefusal = async (inviteId: string, opts: SignUpWithTicketOptions
  * an account doesn't join the group: the person agrees to what the group
  * shares first, then accepts (careGroupInviteService.accept).
  * Returns the new user's id, email and whether it's verified, or an AppError
- * (`ticket:*`). Through a link, an address that already has an account
- * creates nothing and returns `id: null`, looking like a new account; a
- * link's sign-up is limited per client IP and per link (`opts`), and counts
- * a use of the link.
+ * (`ticket:*`; a failed write leaves no account and is returned as the
+ * write's own error). Through a link, an address that already has an account
+ * creates nothing and returns `id: null`, looking like a new account; every
+ * sign-up is limited per client IP and per email domain (`opts`), a link's
+ * also per link, and a link's counts a use of the link.
  */
 export const signUpWithTicket = async (
   { ticket, name, email, password }: SignUpWithTicketInput,
   opts: SignUpWithTicketOptions = {},
 ): Promise<{ id: string | null; email: string; emailVerified: boolean; groupId?: string } | AppError> => {
-  if (ticket.kind === "accessCode") return signUpWithAccessCode({ ticket, name, email, password });
+  if (ticket.kind === "accessCode") return signUpWithAccessCode({ ticket, name, email, password }, opts);
   const invite = await careGroupInviteService.ticketFor(ticket.token);
   if (isError(invite)) return invite;
   const byEmail = invite.kind === "email";
@@ -103,15 +192,21 @@ export const signUpWithTicket = async (
     return newError({ code: "ticket:weakPassword" });
   }
 
-  if (!byEmail) {
-    const refused = await linkSignUpRefusal(invite.id, opts);
-    if (refused) return refused;
-  }
+  const address = normalizeInviteEmail(byEmail && invite.email ? invite.email : email);
+  const refused =
+    inputRefusal(name, address) ??
+    (await signUpRefusal(
+      byEmail ? { kind: "invite" } : { kind: "link", inviteId: invite.id },
+      address,
+      opts,
+    ));
+  if (refused) return refused;
+  const breached = await breachRefusal(password, opts);
+  if (breached) return breached;
 
   // Hashed before the lookup, for an address with an account too, so both
   // answers take as long (B-333).
   const hash = await ctx.password.hash(password);
-  const address = normalizeInviteEmail(byEmail && invite.email ? invite.email : email);
   // A link's sign-up counts a use toward its `max_uses`, for an address with
   // an account as for a new one (the answers stay alike); the person's join
   // request then counts none.
@@ -129,34 +224,18 @@ export const signUpWithTicket = async (
       : { id: null, email: address, emailVerified: false };
   }
 
-  let created: { id: string; email: string; emailVerified: boolean };
-  try {
-    const user = await ctx.internalAdapter.createUser(
-      {
-        email: address,
-        name: name.trim(),
-        emailVerified: byEmail,
-        createdBy: SYSTEM_USER.id,
-        updatedBy: SYSTEM_USER.id,
-      },
-      { method: "email-password" },
-    );
-    await ctx.internalAdapter.linkAccount({
-      userId: user.id,
-      providerId: "credential",
-      accountId: user.id,
-      password: hash,
-    });
-    created = { id: user.id, email: user.email, emailVerified: byEmail };
-  } catch (e) {
+  const created = await withTransaction((tx) =>
+    createAccount(tx, { email: address, name, emailVerified: byEmail, hash }),
+  );
+  if (isError(created)) {
+    if (!isInboxTaken(created)) return created;
     // Two sign-ups with one inbox at once (one address, or two aliases):
     // the unique email key decides.
     const taken = await accountForInbox(address);
-    if (!isError(taken) && taken)
-      return byEmail
-        ? newError({ code: "ticket:accountExists" })
-        : { id: null, email: address, emailVerified: false };
-    throw e;
+    if (isError(taken) || !taken) return created;
+    return byEmail
+      ? newError({ code: "ticket:accountExists" })
+      : { id: null, email: address, emailVerified: false };
   }
   await recordInviteSignUp(created.id);
   return created;
@@ -188,41 +267,44 @@ const recordInviteSignUp = async (userId: string) => {
  * owner gets an email saying to sign in and choose New care group. A refused
  * code or group is refused the same way for both.
  */
-const signUpWithAccessCode = async ({
-  ticket,
-  name,
-  email,
-  password,
-}: SignUpWithTicketInput & { ticket: Extract<Ticket, { kind: "accessCode" }> }) => {
+const signUpWithAccessCode = async (
+  {
+    ticket,
+    name,
+    email,
+    password,
+  }: SignUpWithTicketInput & { ticket: Extract<Ticket, { kind: "accessCode" }> },
+  opts: SignUpWithTicketOptions,
+) => {
   const ctx = await getAuth().$context;
   const { minPasswordLength, maxPasswordLength } = ctx.password.config;
   if (password.length < minPasswordLength || password.length > maxPasswordLength) {
     return newError({ code: "ticket:weakPassword" });
   }
   const address = normalizeInviteEmail(email);
+  // Past a sign-up limit, a used-up code's answer: nothing created or used.
+  const refused =
+    inputRefusal(name, address, ticket.group) ?? (await signUpRefusal({ kind: "accessCode" }, address, opts));
+  if (refused) return refused;
+  const breached = await breachRefusal(password, opts);
+  if (breached) return breached;
   const hash = await ctx.password.hash(password);
   // The email goes to the account's own address, which may be another
   // alias of the inbox than the one typed; the answer names the typed one.
-  const existingAccount = (account: { email: string }) => {
+  const existingAccount = async (account: { email: string }) => {
+    const refusal = await accessCodeService.refusal(ticket.code, ticket.group);
+    if (refusal) return refusal;
     sendAccessCodeExistingAccount(account.email, normalizeAccessCode(ticket.code) ?? ticket.code);
     return { id: null, email: address, emailVerified: false };
   };
 
   const result = await withTransaction(async (tx) => {
-    const system = { authUser: SYSTEM_USER, tx };
     const existing = await accountForInbox(address, tx);
     if (isError(existing)) return existing;
-    if (existing) return (await accessCodeService.refusal(ticket.code, ticket.group)) ?? { existing };
+    if (existing) return { existing };
 
-    const user = await userModel.create({
-      ...system,
-      data: { email: address, name: name.trim(), emailVerified: false },
-    });
+    const user = await createAccount(tx, { email: address, name, emailVerified: false, hash });
     if (isError(user)) return user;
-    if (!user) return newError({ code: "baseModel:create:nothingCreated" });
-    await tx
-      .insert(accountSchema)
-      .values({ userId: user.id, providerId: "credential", accountId: user.id, password: hash });
 
     const redeemed = await accessCodeService.redeem(tx, {
       code: ticket.code,
@@ -234,12 +316,14 @@ const signUpWithAccessCode = async ({
     if (isError(accepted)) return accepted;
     return { id: user.id, email: user.email, emailVerified: false, groupId: redeemed.groupId };
   });
-  if ("existing" in result && result.existing) return existingAccount(result.existing);
-  // Two sign-ups with one inbox at once (one address, or two aliases): the
-  // unique email key decides.
-  if (isError(result) && result.code === "db:transaction") {
+  if (isError(result)) {
+    if (!isInboxTaken(result)) return result;
+    // Two sign-ups with one inbox at once (one address, or two aliases):
+    // the unique email key decides. The other one has committed, so its use
+    // of the code counts here, as it would for a sign-up that came later.
     const taken = await accountForInbox(address);
-    if (!isError(taken) && taken) return existingAccount(taken);
+    return isError(taken) || !taken ? result : existingAccount(taken);
   }
+  if ("existing" in result && result.existing) return existingAccount(result.existing);
   return result;
 };

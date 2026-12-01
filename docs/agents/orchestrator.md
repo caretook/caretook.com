@@ -1,5 +1,5 @@
 - **Waiting on another PRD:** ask its orchestrator (ListAgents, SendMessage) to message you when the work lands in `dev`; set a background check on `pnpm log dev` or `risa backlog list`; then `risa sync --force`. **Unsure, or a choice past your topic:** ask the backlog session (SendMessage).
-- **Run-through sessions never ask in the terminal:** `risa ask` (a question, or a report at each landing). A fresh Opus [skeptic](machinery.md#the-skeptic) reads each question first. A recommended one takes `--defaults` (the tool takes it after 30 minutes) or `--waits` ([never list](preferences.md#planning-and-slices)). Then a PushNotification with its line and `risa ask --wait <id>` in the background; carry on. **Only a question's line is pushed.**
+- **Run-through sessions never ask in the terminal:** `risa ask` (a question, or a report at each landing). A fresh Opus [skeptic](machinery.md#the-skeptic) reads each question first. A recommended one takes `--defaults` (the tool takes it after 30 minutes) or `--waits` (never list (`risa backlog prefs show`, _Planning and slices_)). Then a PushNotification with its line and `risa ask --wait <id>` in the background; carry on. **Only a question's line is pushed.**
 
 ## Branches and protection
 
@@ -9,13 +9,13 @@
 
 ## Running a wave
 
-At every wave boundary: `risa backlog ingest`, `doctor` and `list`; propose new items for your topic ([backlog](backlog.md)). A new item becomes a later wave's slice; a running slice's scope never changes.
+At every wave boundary: `risa backlog ingest`, `doctor` and `list`; propose new items for your topic ([backlog](backlog.md)), each a later wave's slice; a running slice's scope never changes.
 
 1. A slice is **ready** when every slice it's blocked by is merged into `prd/<topic>`. Start only what the user (or landing mode) allows; `claim` its items.
 2. `risa slice <topic> <n>` for each.
-3. Spawn one background agent per slice (not `isolation: worktree`: it is one) with `risa prompt slice <topic> <n>`, plus what the plan doesn't say.
+3. Spawn one background agent per slice (not `isolation: worktree`: it is one) with `risa prompt slice <topic> <n>`, plus what the plan doesn't say. Ask for no extra run of a test file it edits: the slice check runs every unit test and its added or edited integration and component files, whatever `Check:` names (no `commands.testFile` here).
 4. On each hand-off, mark it, then review `git diff prd/<topic>...slice/<topic>/<n>`, the hand-off, the acceptance criteria.
-5. Merge **in plan order** in your worktree: `git merge --no-ff -m "feat(<topic>): <what it adds> (slice <n>, B-<n>)" slice/<topic>/<n>`. Resolve shared-file conflicts. No local quick check: the wave's run is the gate.
+5. Merge **in plan order** in your worktree: `git merge --no-ff -m "feat(<topic>): <what it adds> (slice <n>, B-<n>)" slice/<topic>/<n>`. Resolve shared-file conflicts. No local quick check.
 6. Record the merge SHA, `risa backlog done B-<n>`; start what it unblocked. **The slice keeps its worktree and branch** until the wave is green; then `risa rm <topic>-<n>`.
 7. **The wave's run:** `risa ci run <tier> --wait` in the background, at the [proposed tier](#the-check-gate) unless you have reason. On `file` or `brake`, `risa ci blame` (0 all dev's, 2 some the branch's, 5 unknown), then SendMessage each of the branch's failures to its slice's agent, with the tests and run link. A failure no slice explains gets a fresh fix agent in a slice's worktree. After its fix (`prd doc loop`), merge it again.
 8. **No rotation while a run is out or a fix is in flight** (`rotate` refuses only the run). **Land the wave** when it's green; don't wait for the whole PRD.

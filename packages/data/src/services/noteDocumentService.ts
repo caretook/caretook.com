@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type {
   NoteDocument,
   NoteDocumentCreateInput,
@@ -24,8 +23,9 @@ import {
 } from "../models";
 import { isWriterRole } from "../constants";
 import { isSystemUser, rejectError } from "../permissions";
-import { buildNoteDoc, encodeNoteDoc, noteText } from "../domain/live-notes/noteYjs";
+import { buildNoteDoc, emptyNoteDoc, encodeNoteDoc, noteText } from "../domain/live-notes/noteYjs";
 import { mergeEditors, parseNoteEditors } from "../domain/live-notes/noteEditors";
+import { invalid } from "./invalid";
 
 // Live documents (collaborative notes) on note and event entries, on
 // providers, medications, care periods and todos. Write documents and updates through here, not the models: this
@@ -36,12 +36,6 @@ import { mergeEditors, parseNoteEditors } from "../domain/live-notes/noteEditors
 // the plain text.
 
 export const schemaName = noteDocumentModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "noteDocumentService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "noteDocumentService:notFound" });
 const immutable = () => newError({ code: "noteDocumentService:immutable" });
@@ -206,7 +200,7 @@ export const currentDoc = (ctx: ServiceContext, id: string) =>
 export const create = (ctx: ServiceContext, input: NoteDocumentCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = noteDocumentCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("noteDocumentService:invalid", parsed.error);
     const { id, groupId, subject } = parsed.data;
 
     const owner = await liveOwner(ctx, tx, subject, id);
@@ -247,7 +241,7 @@ export const createForEntries = (ctx: ServiceContext, input: { groupId: string; 
   withTransaction(async (tx) => {
     for (const id of input.ids) {
       const parsed = noteDocumentCreateZSchema.safeParse({ id, groupId: input.groupId });
-      if (!parsed.success) return invalid(parsed.error);
+      if (!parsed.success) return invalid("noteDocumentService:invalid", parsed.error);
     }
     const { groupId } = input;
     const ids = [...input.ids];
@@ -318,7 +312,7 @@ export const createForEntries = (ctx: ServiceContext, input: { groupId: string; 
 export const appendUpdate = (ctx: ServiceContext, input: NoteUpdateCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = noteUpdateCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("noteDocumentService:invalid", parsed.error);
     const { id, groupId, documentId, data } = parsed.data;
 
     const doc = await visibleDocument(ctx, tx, documentId);
@@ -395,6 +389,47 @@ export const compact = (documentId: string, opts: { tx?: Tx } = {}) =>
     if (isError(removed)) return removed;
     return { compacted: removed.ids.length };
   }, opts);
+
+/**
+ * Empty a document inside `tx`, as the system: every word is deleted and
+ * collected, pending updates included, so neither the text nor the stored
+ * bytes hold one. A snapshot of the deletion stays, so a device that merges
+ * it loses its copy. The caller has locked the owner's row, so an append
+ * waits. Null, also when there's no document; or an error.
+ */
+export const empty = async (tx: Tx, id: string) => {
+  const system = { authUser: SYSTEM_USER, tx };
+  const doc = await noteDocumentModel.lockForCompaction(id, tx);
+  if (isError(doc)) return doc;
+  if (!doc) return null;
+
+  const updates = await noteUpdateModel.list({
+    ...system,
+    filter: { documentId: { type: "eq", value: id } },
+  });
+  if (isError(updates)) return updates;
+
+  const ydoc = buildNoteDoc(
+    doc.snapshot,
+    updates.data.map((u) => u.data),
+  );
+  emptyNoteDoc(ydoc);
+  const snapshot = encodeNoteDoc(ydoc);
+  ydoc.destroy();
+  const updated = await noteDocumentModel.update({
+    ...system,
+    filter: { id: { type: "eq", value: id } },
+    data: { snapshot, text: "", editors: {} },
+  });
+  if (isError(updated)) return updated;
+
+  if (!updates.data.length) return null;
+  const removed = await noteUpdateModel.remove({
+    ...system,
+    filter: { id: { type: "inArray", value: updates.data.map((u) => u.id) } },
+  });
+  return isError(removed) ? removed : null;
+};
 
 /** Compact when enough updates have piled up, or the oldest has waited long enough. */
 export const compactIfDue = async (documentId: string) => {

@@ -8,6 +8,7 @@ import { OWN_DOSE_COPY_METADATA } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { getTableName } from "drizzle-orm";
 import { drizzleSchema } from "./schema";
+import { notifyTaken } from "./takenNotice";
 import { localTryStore, tryCounter, tryKey } from "./uploadTries";
 
 // The device's upload (PowerSync's `uploadData`), apart from the client so a
@@ -219,8 +220,24 @@ const lineKeyOf = (batch: Batch, entry: CrudEntry) => {
   return write !== null && size > 1 ? `write:${write}` : lineKey(entry.table, entry.id, entry.opData);
 };
 
-/** Record refused and set-aside ops in `unsaved_change`, one row each, in one transaction, in queue order (`write_seq`). */
-const recordUnsaved = async (db: AbstractPowerSyncDatabase, batch: Batch, unsaved: Unsaved[]) => {
+const queueChanged = () => new Error("Sync: the upload queue changed while uploading");
+
+/** Whether an upload's entries still head the queue: not once the file was wiped, or is someone else's. */
+const stillQueued = async (tx: Pick<AbstractPowerSyncDatabase, "getAll">, entries: CrudEntry[]) => {
+  const head = await tx.getAll<{ id: number; row_id: string }>(
+    "SELECT id, json_extract(data, '$.id') AS row_id FROM ps_crud ORDER BY id LIMIT ?",
+    [entries.length],
+  );
+  return entries.every(({ clientId, id }, i) => head[i]?.id === clientId && head[i].row_id === id);
+};
+
+/** Record refused and set-aside ops in `unsaved_change`, one row each, in one transaction, in queue order (`write_seq`), each with the flag its op was sent with (`metadata`, so Try again sends it too); nothing once the file's queue is another. Once they're kept, each `:taken` refusal is told to ./takenNotice. */
+const recordUnsaved = async (
+  db: AbstractPowerSyncDatabase,
+  batch: Batch,
+  ops: UploadOp[],
+  unsaved: Unsaved[],
+) => {
   if (!unsaved.length) return;
   const now = new Date().toISOString();
   const rows = await Promise.all(
@@ -238,17 +255,21 @@ const recordUnsaved = async (db: AbstractPowerSyncDatabase, batch: Batch, unsave
       lineKeyOf(batch, entry),
       writeIdOf(batch, entry),
       seq,
+      ops[batch.entries.indexOf(entry)]?.metadata ?? null,
     ]),
   );
   await db.writeTransaction(async (tx) => {
+    if (!(await stillQueued(tx, batch.entries))) throw queueChanged();
     for (const row of rows)
       await tx.execute(
         `INSERT INTO unsaved_change
-           (id, recorded_at, table_name, row_id, op, data, code, issues, outcome, label, line_key, write_id, write_seq)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, recorded_at, table_name, row_id, op, data, code, issues, outcome, label, line_key, write_id, write_seq, metadata)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         row,
       );
   });
+  for (const [, result] of unsaved)
+    if (result.status === "rejected" && result.code.endsWith(":taken")) notifyTaken(result.issues ?? []);
 };
 
 /** The result for each entry: the server answers in order, one per op. */
@@ -285,7 +306,8 @@ const setAsideAll = (write: CrudEntry[], failure: Failure): Unsaved[] =>
 /**
  * Acknowledge the first `count` ops of the queue: a batch of exactly that
  * many, read again and completed on its own (completing a batch removes
- * everything up to its last op). Nothing when `count` is 0.
+ * everything up to its last op; a wipe never reuses an op's number, so one in
+ * between leaves the next person's ops alone). Nothing when `count` is 0.
  */
 const acknowledgeFirst = async (
   db: AbstractPowerSyncDatabase,
@@ -294,8 +316,7 @@ const acknowledgeFirst = async (
 ) => {
   if (count === 0) return;
   const head = await db.getCrudBatch(count);
-  if (head?.crud.at(-1)?.clientId !== last?.clientId)
-    throw new Error("Sync: the upload queue changed while uploading");
+  if (head?.crud.at(-1)?.clientId !== last?.clientId) throw queueChanged();
   await head?.complete();
 };
 
@@ -369,7 +390,7 @@ const uploadWriteByWrite = async (
   const unsaved: Unsaved[] = [];
   /** Stop after the first `done` ops: record, acknowledge them, and let PowerSync retry the rest. */
   const stopAt = async (done: number) => {
-    await recordUnsaved(db, batch, unsaved);
+    await recordUnsaved(db, batch, ops, unsaved);
     await acknowledgeFirst(db, done, entries[done - 1]);
     tries.acknowledged(entries.slice(0, done).map(tryKey));
   };
@@ -442,7 +463,7 @@ export const uploadQueued = async (
   warnRefusals(unsaved);
 
   if (!failure) {
-    await recordUnsaved(db, batch, unsaved);
+    await recordUnsaved(db, batch, ops, unsaved);
     await acknowledgeFirst(db, entries.length, entries.at(-1));
     tries.acknowledged(entries.map(tryKey));
     return;
@@ -453,7 +474,7 @@ export const uploadQueued = async (
     console.warn("Sync: setting aside a change the server couldn't save", { table: write[0]!.table });
     unsaved.push(...setAsideAll(write, failure.result));
   }
-  await recordUnsaved(db, batch, unsaved);
+  await recordUnsaved(db, batch, ops, unsaved);
   const done = setAside ? failedAt + write.length : failedAt;
   await acknowledgeFirst(db, done, entries[done - 1]);
   tries.acknowledged(entries.slice(0, done).map(tryKey));

@@ -1,8 +1,10 @@
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 
 import { useId, useMemo, useState } from "react";
+import { common, medications } from "@caretook/data/i18n";
 import { ChipList, ComboBox, Message } from "~/components/ui";
 import { conditionChoices, hasConditionChoices } from "~/lib/profiles/medicationConditionChoices";
+import { useText } from "~/lib/i18n/useText";
 import { FIELD } from "~/lib/medications/medicationFormData";
 
 /**
@@ -24,6 +26,8 @@ export function ConditionsField({
   initialIds: readonly string[];
   error?: string;
 }) {
+  const t = useText(medications);
+  const tCommon = useText(common);
   const legendId = useId();
   const [chosen, setChosen] = useState<string[]>(() => [...initialIds]);
   const [text, setText] = useState("");
@@ -40,11 +44,11 @@ export function ConditionsField({
   return (
     <div className="fieldset" data-conditions-picker>
       <span id={legendId} className="fieldset-legend">
-        For
+        {t("conditions.for")}
       </span>
       {shown.length > 0 && (
         <ChipList
-          label="Conditions it's for"
+          label={t("conditions.chosen")}
           className="mb-1.5"
           chips={shown.map((id) => {
             const condition = byId.get(id)!;
@@ -54,7 +58,7 @@ export function ConditionsField({
               // Plain text: a link would leave the form unsaved.
               to: null,
               muted: condition.status === "resolved",
-              removeLabel: `Remove ${condition.name}`,
+              removeLabel: tCommon("kit.remove", { label: condition.name }),
               onRemove: () => setChosen((ids) => ids.filter((c) => c !== id)),
             };
           })}
@@ -62,8 +66,8 @@ export function ConditionsField({
       )}
       <div role="group" aria-labelledby={legendId}>
         <ComboBox
-          label="Add a condition it's for"
-          placeholder="Choose a condition"
+          label={t("conditions.add")}
+          placeholder={t("conditions.choose")}
           options={options}
           inputValue={text}
           onInputChange={setText}
@@ -71,7 +75,7 @@ export function ConditionsField({
             setChosen((ids) => (ids.includes(id) ? ids : [...ids, id]));
             setText("");
           }}
-          emptyText="No other conditions on the profile"
+          emptyText={t("conditions.noOthers")}
         />
       </div>
       {shown.map((id) => (

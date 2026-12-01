@@ -1,4 +1,5 @@
 import type { ApiOutputs } from "../core/rpc";
+import type { Language } from "@caretook/data/schema";
 
 import { ORPCError } from "@orpc/client";
 import {
@@ -28,6 +29,12 @@ import { settingsPlan } from "./settingsPlan";
 // this device overwrites one made on another device in the meantime, which is
 // fine for display preferences.
 //
+// Sends go one at a time per user, in the order chosen, a refresh's among
+// them (`inOrder`), so the server never keeps an older choice over a newer one.
+// Each change is sent by itself, not merged with what waited beside it: its
+// save then has the server's answer to it, and a refused change takes no good
+// one down with it.
+//
 // Loaders don't wait for the server when there's a cache (B-156):
 // `loadSettings` answers from it at once and refreshes in the background.
 // Every change to what this device knows (a refresh, a save, a load) is
@@ -51,7 +58,12 @@ export type MySettings = Pick<
   | "daySummary"
   | "setupDismissed"
   | "groupSetup"
->;
+> & {
+  /** Unset until the person chooses one: the device's own choice stands. */
+  language?: Language;
+  /** Set once the person says never to show the install tip again. */
+  installTip?: "never";
+};
 /**
  * A change to some settings. `units` may name only some measures;
  * `setupDismissed` adds to the list, and `groupSetup` names only the groups
@@ -131,16 +143,16 @@ const readPending = (userId: string): SettingsChange | null => {
   return left;
 };
 
-/** Forget the pending fields that were sent, unless they've changed again since. */
-const clearPending = (userId: string, sent: SettingsChange) => {
-  const pending = readPending(userId);
-  if (!pending) return;
+/** `pending` without the fields that were sent, unless they've changed again since. */
+const without = (pending: SettingsChange, sent: SettingsChange): SettingsChange => {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const left: SettingsChange = { ...pending };
   if ("timelineView" in sent && same(left.timelineView, sent.timelineView)) delete left.timelineView;
   if ("providersView" in sent && same(left.providersView, sent.providersView)) delete left.providersView;
   if ("tagsView" in sent && same(left.tagsView, sent.tagsView)) delete left.tagsView;
   if ("easyMode" in sent && same(left.easyMode, sent.easyMode)) delete left.easyMode;
+  if ("language" in sent && same(left.language, sent.language)) delete left.language;
+  if ("installTip" in sent && same(left.installTip, sent.installTip)) delete left.installTip;
   if ("daySummary" in sent && same(left.daySummary, sent.daySummary)) delete left.daySummary;
   if (left.setupDismissed && sent.setupDismissed) {
     const sentIds = new Set(sent.setupDismissed);
@@ -168,7 +180,7 @@ const clearPending = (userId: string, sent: SettingsChange) => {
     left.units = units;
     if (Object.keys(units).length === 0) delete left.units;
   }
-  writeJson(pendingKey(userId), Object.keys(left).length ? left : null);
+  return left;
 };
 
 /** fetch fails with a TypeError when there's no connection. */
@@ -246,52 +258,187 @@ export const cacheSettings = (userId: string, settings: SettingsChange) => {
   publish(userId);
 };
 
+/** How many times `forgetSettings` has run: what outlives one neither sends, stores nor reads anything more. */
+let forgotten = 0;
+
 /**
- * Change some settings: cached and marked pending at once, then sent.
- * Resolves `"saved"` when the server has them, or `"pending"` when offline
- * (the next online `loadSettings` sends them). Any other failure rejects
- * with the API's error (use `toActionResult` for a form); a refused change
- * is no longer pending, though the cache keeps it until the next load.
+ * A change in the queue, and what was pending before it: what its own refusal
+ * leaves pending, and what a refresh sends when its turn comes.
  */
-export const saveSettings = async (userId: string, change: SettingsChange): Promise<"saved" | "pending"> => {
-  writeJson(pendingKey(userId), merge(readPending(userId) ?? {}, change));
-  cacheSettings(userId, change);
-  try {
-    await rpc.me.updatePreferences(change);
-  } catch (e) {
-    if (isNetworkError(e)) return "pending";
-    if (!isSignedOut(e)) clearPending(userId, change);
-    throw e;
-  }
-  clearPending(userId, change);
-  return "saved";
+type Queued = { change: SettingsChange; under: SettingsChange };
+
+/** Each user's queue, oldest (the one being sent) first. */
+const queues = new Map<string, Queued[]>();
+
+/** Each user's last turn. `forgetSettings` leaves it, so a later sign-in's sends follow one still on its way. */
+const turns = new Map<string, Promise<unknown>>();
+
+/** The saves the server has taken while a refresh reads its copy, which may not have them. */
+const reading = new Map<string, { landed: SettingsChange }>();
+
+/** Run a queued change's sends once those before it are done: at once with none, and `null` if forgotten meanwhile. */
+const inOrder = <T>(userId: string, queued: Queued, send: () => Promise<T>): Promise<T | null> => {
+  const since = forgotten;
+  const queue = queues.get(userId) ?? [];
+  queue.push(queued);
+  queues.set(userId, queue);
+  const run = async () => {
+    if (since !== forgotten) return null;
+    try {
+      return await send();
+    } finally {
+      const at = queue.indexOf(queued);
+      if (at >= 0) queue.splice(at, 1);
+    }
+  };
+  const before = turns.get(userId);
+  const turn = before ? before.then(run, run) : run();
+  const done: Promise<unknown> = turn
+    .catch(() => undefined)
+    .then(() => {
+      if (turns.get(userId) === done) turns.delete(userId);
+    });
+  turns.set(userId, done);
+  return turn;
 };
 
 /**
- * Bring the cache up to date: send `send` (the pending change), then read the
- * server's copy and cache it. Resolves `"offline"` on a lost connection. A
- * refused change is dropped; a lost session (a sign-in redirect) and other
- * API errors reject.
+ * The server answered a queued change: it's no longer pending, but what's
+ * queued after it is, even with the same value. One `taken` is in the cache,
+ * whatever a refresh put there since; one refused leaves what it replaced.
  */
-const refresh = async (request: Request, userId: string, send: SettingsChange | null) => {
-  const since = forgotten;
-  if (send) {
-    try {
-      await load(request, rpc.me.updatePreferences(send));
-      clearPending(userId, send);
-    } catch (e) {
-      if (isNetworkError(e)) return "offline";
-      // The server refused the change (say, a value this version no longer
-      // accepts): drop it and use the server's copy.
-      if (!(e instanceof ORPCError) || isSignedOut(e)) throw e;
-      clearPending(userId, send);
-    }
+const settle = (userId: string, queued: Queued, taken: boolean) => {
+  const queue = queues.get(userId) ?? [];
+  let after: SettingsChange = {};
+  const settled = (pending: SettingsChange) => {
+    const left = without(pending, queued.change);
+    return merge(taken ? left : merge(queued.under, left), after);
+  };
+  for (const later of queue.slice(queue.indexOf(queued) + 1)) {
+    later.under = settled(later.under);
+    after = merge(after, later.change);
   }
+  const pending = settled(readPending(userId) ?? {});
+  writeJson(pendingKey(userId), Object.keys(pending).length ? pending : null);
+  if (taken) {
+    writeJson(cacheKey(userId), merge(readCache(userId) ?? DEFAULTS, queued.change));
+    const read = reading.get(userId);
+    if (read) read.landed = merge(read.landed, queued.change);
+  }
+  publish(userId);
+};
+
+/**
+ * How long a send may go unanswered before the next one's turn. It's aborted
+ * then, so it can't reach the server later, and its change stays pending: a
+ * late answer is ignored. A request the server already has can't be recalled.
+ */
+const SEND_ANSWER_MS = 10_000;
+
+/**
+ * Send one change and settle it by its answer, unless forgotten meanwhile.
+ * `"unsent"`, without a connection or an answer, a lost session and an error
+ * that `keeps` it leave it pending. Rejects with the API's error.
+ */
+const send = async (
+  userId: string,
+  queued: Queued,
+  keeps: (e: unknown) => boolean = () => false,
+): Promise<"sent" | "unsent"> => {
+  const since = forgotten;
+  const abort = new AbortController();
+  const answer = async () => {
+    const context = { forUser: userId };
+    await rpc.me.updatePreferences(queued.change, { signal: abort.signal, context });
+    return "sent" as const;
+  };
   try {
-    const me = await load(request, rpc.me.get());
+    const outcome = await withTimeout(answer(), SEND_ANSWER_MS, () => "unsent" as const);
+    if (outcome === "unsent") abort.abort();
+    else if (since === forgotten) settle(userId, queued, true);
+    return outcome;
+  } catch (e) {
+    if (isNetworkError(e)) return "unsent";
+    if (!isSignedOut(e) && !keeps(e) && since === forgotten) settle(userId, queued, false);
+    throw e;
+  }
+};
+
+/**
+ * Change some settings: cached and marked pending at once, then sent, after
+ * any change made before it. Resolves `"saved"` when the server has them, or
+ * `"pending"` when offline or unanswered, or when the session is lost (the next
+ * online, signed-in `loadSettings` sends them), and at a sign-out that comes
+ * before its turn (it's never sent from here). Any other failure rejects with
+ * the API's error (use `toActionResult` for a form); a refused change is no
+ * longer pending, though the cache keeps it until the next load.
+ */
+export const saveSettings = async (userId: string, change: SettingsChange): Promise<"saved" | "pending"> => {
+  const queued: Queued = { change, under: readPending(userId) ?? {} };
+  writeJson(pendingKey(userId), merge(queued.under, change));
+  cacheSettings(userId, change);
+  try {
+    const outcome = await inOrder(userId, queued, () => send(userId, queued));
+    return outcome === "sent" ? "saved" : "pending";
+  } catch (e) {
+    if (isSignedOut(e)) return "pending";
+    throw e;
+  }
+};
+
+/**
+ * Send what was pending when its turn was asked for and still is. Together,
+ * unless the server refuses that: then each setting by itself, so only those
+ * it refuses are dropped.
+ */
+const sendPending = async (request: Request, userId: string, queued: Queued) => {
+  queued.change = queued.under;
+  queued.under = {};
+  const settings = Object.entries(queued.change);
+  if (settings.length === 0) return "sent";
+  const since = forgotten;
+  const splits = (e: unknown) => e instanceof ORPCError && e.code === "BAD_REQUEST" && settings.length > 1;
+  try {
+    return await load(request, send(userId, queued, splits));
+  } catch (e) {
+    if (since !== forgotten) return "unsent";
+    // The server refused the change (say, a value this version no longer
+    // accepts): drop it and use the server's copy.
+    if (!(e instanceof ORPCError)) throw e;
+    if (!splits(e)) return "sent";
+  }
+  for (const [setting, value] of settings) {
+    queued.change = { [setting]: value };
+    try {
+      if ((await load(request, send(userId, queued))) === "unsent") return "unsent";
+    } catch (e) {
+      if (!(e instanceof ORPCError)) throw e;
+    }
+    if (since !== forgotten) return "unsent";
+  }
+  return "sent";
+};
+
+/**
+ * Bring the cache up to date: send what's pending (`sends`), then read the
+ * server's copy and cache it. Resolves `"offline"` on a lost connection or an
+ * unanswered send. A refused change is dropped; a lost session (a sign-in
+ * redirect) and other API errors reject.
+ */
+const refresh = async (request: Request, userId: string, sends: boolean) => {
+  const since = forgotten;
+  if (sends) {
+    const queued: Queued = { change: {}, under: readPending(userId) ?? {} };
+    const outcome = await inOrder(userId, queued, () => sendPending(request, userId, queued));
+    if (outcome !== "sent" || since !== forgotten) return "offline";
+  }
+  const read: { landed: SettingsChange } = { landed: {} };
+  reading.set(userId, read);
+  try {
+    const me = await load(request, rpc.me.get(undefined, { context: { forUser: userId } }));
     // Signed out meanwhile: the device has forgotten this user's settings.
     if (since !== forgotten) return "offline";
-    cacheSettings(userId, {
+    const copy: SettingsChange = {
       units: me.units,
       timelineView: me.timelineView,
       providersView: me.providersView,
@@ -300,27 +447,32 @@ const refresh = async (request: Request, userId: string, send: SettingsChange | 
       daySummary: me.daySummary,
       setupDismissed: me.setupDismissed,
       groupSetup: me.groupSetup,
-    });
+      language: me.language,
+      installTip: me.installTip,
+    };
+    cacheSettings(userId, merge(copy, read.landed));
     markKnown(userId);
     return "refreshed";
   } catch (e) {
     // Anything but a lost connection (a sign-in redirect, an API error) is real.
     if (!isNetworkError(e)) throw e;
     return "offline";
+  } finally {
+    if (reading.get(userId) === read) reading.delete(userId);
   }
 };
-
-/** How many times `forgetSettings` has run: a refresh that outlives one doesn't cache. */
-let forgotten = 0;
 
 /** Each user's refresh in flight: loaders on one navigation share it. */
 const refreshing = new Map<string, ReturnType<typeof refresh>>();
 
-const sharedRefresh = (request: Request, userId: string, send: SettingsChange | null) => {
+const sharedRefresh = (request: Request, userId: string, sends: boolean) => {
   let inflight = refreshing.get(userId);
   if (!inflight) {
-    inflight = refresh(request, userId, send).finally(() => refreshing.delete(userId));
-    refreshing.set(userId, inflight);
+    const mine = refresh(request, userId, sends).finally(() => {
+      if (refreshing.get(userId) === mine) refreshing.delete(userId);
+    });
+    inflight = mine;
+    refreshing.set(userId, mine);
   }
   return inflight;
 };
@@ -344,7 +496,7 @@ export const startSettings = (request: Request, userId: string) => {
   if (readCache(userId) !== null) return;
   const plan = settingsPlan({ cached: false, pending: readPending(userId) });
   const since = forgotten;
-  sharedRefresh(request, userId, plan.send).then(
+  sharedRefresh(request, userId, plan.send !== null).then(
     (outcome) => {
       if (outcome === "refreshed" && since === forgotten) earlyAt.set(userId, Date.now());
     },
@@ -365,7 +517,7 @@ export const loadSettings = async (request: Request, userId: string): Promise<My
   const early = earlyAt.get(userId);
   if (plan.answer === "cache" && !plan.send && early !== undefined && Date.now() - early < NETWORK_ANSWER_MS)
     return publish(userId);
-  const refreshed = sharedRefresh(request, userId, plan.send);
+  const refreshed = sharedRefresh(request, userId, plan.send !== null);
   if (plan.answer === "cache") {
     refreshed.catch(() => undefined);
     return publish(userId);
@@ -408,14 +560,20 @@ export const useCachedSettings = (userId: string): MySettings =>
     () => cachedSnapshot(userId),
   );
 
+/** Who dismissed the install tip on this page while storage refused to keep that (`useInstallTip`). */
+export const installTipDismissed = new Set<string>();
+
 /** Forget every cached copy of settings, and every pending change, on this device (sign-out). */
 export const forgetSettings = () => {
   forgotten++;
   refreshing.clear();
+  queues.clear();
+  reading.clear();
   earlyAt.clear();
   answered.clear();
   published.clear();
   snapshots.clear();
+  installTipDismissed.clear();
   try {
     for (const key of Object.keys(localStorage))
       if (key.startsWith(PREFIX) || key.startsWith(PENDING_PREFIX)) localStorage.removeItem(key);

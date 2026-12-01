@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-packages/data/src/db/resetStaging.int.test.ts	resetStaging wipes everything but real sign-ins, reseeds, and makes them owners of the seeded groups	B-1122

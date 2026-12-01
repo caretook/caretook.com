@@ -12,6 +12,7 @@ import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { todoTrees } from "~/lib/todos/todoTreeView";
 import { todosQuery, toTodos } from "~/lib/todos/todos.sync";
 import { BookletPageHeader } from "../BookletPageHeader";
+import { MarksLine, TickBox } from "../WriteIn";
 
 // The booklet's todo sheet: the group's open todos to tick off by hand, in
 // the Todos tab's order (overdue and today first, then by due day, undated
@@ -66,9 +67,12 @@ export const todoSheet = (
 
 const TITLE = "Todos";
 const MARKS = "Tick the box when it's done and add your initials. Write new todos on the blank lines.";
-const BOX = "border-base-content inline-block size-6 border-2 align-middle";
 const CELL = "border-base-300 border-b px-2 py-2 align-middle";
-const INDENT = ["", "pl-8", "pl-14"];
+
+/** A row's left padding in rem, at any depth: the cell's own, then a step a level, so a box sits under its parent's text. */
+const CELL_PAD = 0.5;
+const STEP = 2.5; // the size-6 box and gap-4, as the box column's w-10 in the head
+const indent = (depth: number) => ({ paddingLeft: `${CELL_PAD + depth * STEP}rem` });
 
 function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
   const headingId = useId();
@@ -93,58 +97,60 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
       data-booklet-todos=""
     >
       <BookletPageHeader title={TITLE} headingId={headingId} now={now} />
-      <p className="text-sm" data-booklet-marks="">
-        {MARKS}
-      </p>
-      <table className="w-full border-collapse text-left">
-        <thead className="text-base-content/70 text-sm">
-          <tr>
-            <th className={`${CELL} w-10`}>
-              <span className="sr-only">Done</span>
-            </th>
-            <th className={CELL}>Todo</th>
-            <th className={CELL}>Due</th>
-            <th className={CELL}>Who</th>
-            <th className={`${CELL} w-20`}>Initials</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} data-booklet-todo={row.id} data-todo-depth={row.depth}>
-              <td className={CELL}>
-                <span className={BOX} data-todo-box="" aria-hidden="true" />
-              </td>
-              <td className={`${CELL} ${INDENT[row.depth] ?? INDENT.at(-1)}`} data-todo-field="title">
-                {row.title}
-              </td>
-              <td className={`${CELL} text-sm`} data-todo-field="due">
-                {row.due}
-              </td>
-              <td className={`${CELL} text-sm`} data-todo-field="assignee">
-                {row.assignee}
-              </td>
-              <td className={CELL}>
-                <span
-                  className="border-base-content inline-block h-7 w-16 border-2 align-middle"
-                  data-todo-initials=""
-                  aria-hidden="true"
-                />
-              </td>
+      <MarksLine marks={MARKS} />
+      {/* A deep row can be wider than a phone: the table scrolls in its card, not the page. */}
+      <div className="overflow-x-auto print:overflow-visible">
+        <table className="w-full border-collapse text-left">
+          <thead className="text-base-content/70 text-sm">
+            <tr>
+              <th className={`${CELL} w-10`}>
+                <span className="sr-only">Done</span>
+              </th>
+              <th className={CELL}>Todo</th>
+              <th className={CELL}>Due</th>
+              <th className={CELL}>Who</th>
+              <th className={`${CELL} w-20`}>Initials</th>
             </tr>
-          ))}
-          {Array.from({ length: TODO_WRITE_IN_ROWS }, (_, n) => (
-            <tr key={`write-in-${n}`} className="h-12" data-booklet-write-in="">
-              <td className={CELL}>
-                <span className={BOX} data-todo-box="" aria-hidden="true" />
-              </td>
-              <td className={CELL} />
-              <td className={CELL} />
-              <td className={CELL} />
-              <td className={CELL} />
-            </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} data-booklet-todo={row.id} data-todo-depth={row.depth}>
+                {/* Across the Done and Todo columns, so the box moves in with the title. */}
+                <td className={CELL} style={indent(row.depth)} colSpan={2} data-todo-field="title">
+                  <div className="flex items-center gap-4">
+                    <TickBox data-todo-box="" />
+                    <span className="min-w-0">{row.title}</span>
+                  </div>
+                </td>
+                <td className={`${CELL} text-sm`} data-todo-field="due">
+                  {row.due}
+                </td>
+                <td className={`${CELL} text-sm`} data-todo-field="assignee">
+                  {row.assignee}
+                </td>
+                <td className={CELL}>
+                  <span
+                    className="border-base-content inline-block h-7 w-16 border-2 align-middle"
+                    data-todo-initials=""
+                    aria-hidden="true"
+                  />
+                </td>
+              </tr>
+            ))}
+            {Array.from({ length: TODO_WRITE_IN_ROWS }, (_, n) => (
+              <tr key={`write-in-${n}`} className="h-12" data-booklet-write-in="">
+                <td className={CELL}>
+                  <TickBox data-todo-box="" />
+                </td>
+                <td className={CELL} />
+                <td className={CELL} />
+                <td className={CELL} />
+                <td className={CELL} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </article>
   );
 }

@@ -15,7 +15,7 @@
 //   Email invites, from Dev Family's Members page (member@, owner):
 //   5. A new address: the mail names the group and inviter (no health
 //      details); sign up with the email locked, consent, join as the role, and
-//      the timeline syncs; Members shows who invited them; the used link says so.
+//      pass the welcome and Try Jot to the timeline, which syncs; Members shows who invited them; the used link says so.
 //   6-7. An existing account signs in from the link and joins; signed in as
 //      someone else, the link offers Sign out; decline (signed out): declined
 //      for the inviter too.
@@ -48,7 +48,9 @@
 // Order-independent and self-cleaning: it makes its own fictional accounts
 // (inv<run>-…@example.com, with the seed password) and deletes them, their
 // mail and their outbox rows at the end (their invites, consent rows,
-// memberships, and test 13's group and code too).
+// memberships, and test 13's group and code too), and example.com's
+// per-domain sign-up hits, so a check build's limits don't refuse its
+// sign-ups after a few runs in an hour.
 import { BASE, DEV_FAMILY, PASSWORD, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
 
 const SYSTEM = "00000000-0000-0000-0000-000000000000";
@@ -102,7 +104,8 @@ const cleanUp = () => {
     DELETE FROM "user" WHERE email LIKE ${like};
     DELETE FROM verification WHERE identifier LIKE '%${RUN}-%' OR value LIKE '%${RUN}-%';
     DELETE FROM dev_mail WHERE recipient LIKE ${like};
-    DELETE FROM notification_outbox WHERE recipient LIKE ${like};`);
+    DELETE FROM notification_outbox WHERE recipient LIKE ${like};
+    DELETE FROM rate_limit_hit WHERE key = 'auth.signUpDomain:example.com';`);
 };
 
 test.afterAll(() => {
@@ -599,8 +602,12 @@ test("5. a new person is invited, signs up, consents and joins", { tag: "@smoke"
   });
   await p.locator('[data-invite-form="accept"] input[name="consent"]').click();
   await button(p, "Join the care group").click();
-  await test.step("joining opens the group, and its timeline syncs", async () => {
-    await p.waitForURL((u) => u.pathname.startsWith(`/app/groups/${DEV_FAMILY}`), { timeout: 60_000 });
+  await test.step("joining opens the group on its welcome, then Try Jot, and its timeline syncs", async () => {
+    await p.waitForURL((u) => u.pathname === `/app/groups/${DEV_FAMILY}/welcome`, { timeout: 60_000 });
+    await p.locator("[data-welcome-page] [data-welcome-next]").click();
+    await p.waitForURL((u) => u.pathname === `/app/groups/${DEV_FAMILY}/welcome/jot`);
+    await p.locator("[data-welcome-next]").click();
+    await p.waitForURL((u) => u.pathname === `/app/groups/${DEV_FAMILY}/timeline`);
     await expect(p.locator('main ol > li a[href*="/entries/"]').first()).toBeVisible({ timeout: 60_000 });
   });
   const newbieId = psql(`SELECT id FROM "user" WHERE email = '${newbie}'`);

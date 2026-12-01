@@ -11,7 +11,7 @@ import type { GoogleCalendarClient } from "../google";
 
 import { and, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
-import { afterCommit, dbMayFail, getDb, txOrDb } from "../db";
+import { afterCommit, dbMayFail, getDb, txOrDb, withTransaction } from "../db";
 import {
   calendarSyncJobSchema as job,
   careGroupSchema,
@@ -31,6 +31,7 @@ import { isError, newError } from "../errors";
 import { appOrigin, getGoogleCalendarClient, inCalendarBackground, planPush } from "../google";
 import { logError } from "../logging";
 import { openGoogleToken } from "../utils/googleToken";
+import { ENDED, lockLive, recordStop, runState, whileLive } from "./googleRun";
 import type { CalendarEntryInput, CalendarItem } from "../domain/calendars/calendarItems";
 import { calendarItems, googleWindow } from "../domain/calendars/calendarItems";
 
@@ -130,18 +131,11 @@ export const runSoon = () => {
 
 export type PushResult =
   | { status: "pushed"; upserted: number; deleted: number; unchanged: number }
-  | { status: "stopped"; error: GoogleConnectionError };
+  | { status: "stopped"; error: GoogleConnectionError }
+  /** The member disconnected, left or was disabled while it ran (or reconnected, and its old token failed): its job is done. */
+  | { status: "ended" };
 
-/** Record why a connection stopped syncing (the card says "Reconnect Google"). */
-const recordStop = async (conn: GoogleCalendarConnection, error: GoogleConnectionError, now: Date) => {
-  const done = await dbFails(() =>
-    getDb()
-      .update(connection)
-      .set({ lastError: error, lastErrorAt: now.toISOString(), updatedBy: SYSTEM })
-      .where(eq(connection.id, conn.id)),
-  );
-  return isError(done) ? done : ({ status: "stopped", error } as const);
-};
+const ended: PushResult = { status: "ended" };
 
 /** The member's share level in the connection's group: details only with their consent and the owners'. */
 const levelOf = async (conn: GoogleCalendarConnection): Promise<ShareLevel | AppError> => {
@@ -257,6 +251,21 @@ export const pushConnection = async (
   conn: GoogleCalendarConnection,
   { client, now = new Date() }: { client: GoogleCalendarClient; now?: Date },
 ): Promise<PushResult | AppError> => {
+  const result = await runPush(conn, client, now);
+  if (!isError(result)) return result === ENDED ? ended : result;
+  // A failure on a connection that went away meanwhile has nothing to retry.
+  const state = await runState(conn);
+  return state === null ? ended : result;
+};
+
+const runPush = async (
+  conn: GoogleCalendarConnection,
+  client: GoogleCalendarClient,
+  now: Date,
+): Promise<PushResult | typeof ENDED | AppError> => {
+  const start = await runState(conn);
+  if (isError(start)) return start;
+  if (!start) return ENDED;
   const token = conn.refreshTokenSealed ? openGoogleToken(conn.refreshTokenSealed, conn.id) : null;
   if (!token) return recordStop(conn, "revoked", now);
   const session = await client.refresh(token);
@@ -279,44 +288,54 @@ export const pushConnection = async (
         : error;
 
   for (const { uid, event, hash } of plan.upserts) {
+    const state = await runState(conn);
+    if (isError(state)) return state;
+    if (!state) return ENDED;
     const written = await session.upsertEvent(conn.calendarId, event);
     if (isError(written)) return stopFor(written);
-    const saved = await dbFails(() =>
-      getDb()
-        .insert(link)
-        .values({
-          connectionId: conn.id,
-          itemUid: uid,
-          googleEventId: written.id,
-          etag: written.etag,
-          pushedHash: hash,
-          createdBy: SYSTEM,
-          updatedBy: SYSTEM,
-        })
-        .onConflictDoUpdate({
-          target: [link.connectionId, link.itemUid],
-          set: { googleEventId: written.id, etag: written.etag, pushedHash: hash, updatedBy: SYSTEM },
-        }),
+    const saved = await whileLive(conn, (tx) =>
+      dbFails(() =>
+        tx
+          .insert(link)
+          .values({
+            connectionId: conn.id,
+            itemUid: uid,
+            googleEventId: written.id,
+            etag: written.etag,
+            pushedHash: hash,
+            createdBy: SYSTEM,
+            updatedBy: SYSTEM,
+          })
+          .onConflictDoUpdate({
+            target: [link.connectionId, link.itemUid],
+            set: { googleEventId: written.id, etag: written.etag, pushedHash: hash, updatedBy: SYSTEM },
+          }),
+      ),
     );
-    if (isError(saved)) return saved;
+    if (isError(saved) || saved === ENDED) return saved;
   }
   for (const gone of plan.deletes) {
+    const state = await runState(conn);
+    if (isError(state)) return state;
+    if (!state) return ENDED;
     const deleted = await session.deleteEvent(conn.calendarId, gone.googleEventId);
     if (isError(deleted)) return stopFor(deleted);
-    const removed = await dbFails(() =>
-      getDb()
-        .delete(link)
-        .where(and(eq(link.connectionId, conn.id), eq(link.itemUid, gone.itemUid))),
+    const removed = await whileLive(conn, (tx) =>
+      dbFails(() =>
+        tx.delete(link).where(and(eq(link.connectionId, conn.id), eq(link.itemUid, gone.itemUid))),
+      ),
     );
-    if (isError(removed)) return removed;
+    if (isError(removed) || removed === ENDED) return removed;
   }
-  const marked = await dbFails(() =>
-    getDb()
-      .update(connection)
-      .set({ lastPushedAt: now.toISOString(), lastError: null, lastErrorAt: null, updatedBy: SYSTEM })
-      .where(eq(connection.id, conn.id)),
+  const marked = await whileLive(conn, (tx) =>
+    dbFails(() =>
+      tx
+        .update(connection)
+        .set({ lastPushedAt: now.toISOString(), lastError: null, lastErrorAt: null, updatedBy: SYSTEM })
+        .where(eq(connection.id, conn.id)),
+    ),
   );
-  if (isError(marked)) return marked;
+  if (isError(marked) || marked === ENDED) return marked;
   return {
     status: "pushed",
     upserted: plan.upserts.length,
@@ -353,11 +372,14 @@ const claim = (limit: number) => {
     .orderBy(job.nextAttemptAt)
     .limit(limit)
     .for("update", { skipLocked: true });
-  return db
-    .update(job)
-    .set({ claimedAt: sql`now()`, attempts: sql`${job.attempts} + 1`, updatedBy: SYSTEM })
-    .where(inArray(job.id, candidates))
-    .returning();
+  return (
+    db
+      .update(job)
+      .set({ claimedAt: sql`now()`, attempts: sql`${job.attempts} + 1`, updatedBy: SYSTEM })
+      // An array, not IN: a plan that reruns an IN subquery locks past the limit.
+      .where(sql`${job.id} = ANY(ARRAY(${candidates}))`)
+      .returning()
+  );
 };
 
 /** The live, syncing connections a job covers, for members whose account is enabled (a disabled member's connection is kept, and resumes on re-enable). */
@@ -380,26 +402,37 @@ const connectionsFor = (claimed: CalendarSyncJob) =>
       .then((rows) => rows.map((r) => r.connection)),
   );
 
-/** A failed job goes back in line with backoff, unless a newer one for the same target is already waiting. */
+/**
+ * A failed job goes back in line with backoff, unless a newer one for the
+ * same target is already waiting, or its connection was disconnected.
+ */
 const retryLater = (claimed: CalendarSyncJob, error: string) =>
-  dbFails(async () => {
-    const db = getDb();
-    await db.delete(job).where(eq(job.id, claimed.id));
-    if (claimed.attempts >= MAX_SYNC_ATTEMPTS) return "failed" as const;
-    await db
-      .insert(job)
-      .values({
-        groupId: claimed.groupId,
-        connectionId: claimed.connectionId,
-        reason: claimed.reason,
-        attempts: claimed.attempts,
-        nextAttemptAt: sql`now() + make_interval(secs => ${syncRetryDelayMs(claimed.attempts) / 1000})`,
-        lastError: error.slice(0, 200),
-        createdBy: SYSTEM,
-        updatedBy: SYSTEM,
-      })
-      .onConflictDoNothing();
-    return "retried" as const;
+  withTransaction(async (tx) => {
+    const { connectionId } = claimed;
+    if (connectionId) {
+      const live = await lockLive(tx, connectionId);
+      if (isError(live)) return live;
+      // Disconnecting dropped the job.
+      if (!live) return ENDED;
+    }
+    return dbFails(async () => {
+      await tx.delete(job).where(eq(job.id, claimed.id));
+      if (claimed.attempts >= MAX_SYNC_ATTEMPTS) return "failed" as const;
+      await tx
+        .insert(job)
+        .values({
+          groupId: claimed.groupId,
+          connectionId,
+          reason: claimed.reason,
+          attempts: claimed.attempts,
+          nextAttemptAt: sql`now() + make_interval(secs => ${syncRetryDelayMs(claimed.attempts) / 1000})`,
+          lastError: error.slice(0, 200),
+          createdBy: SYSTEM,
+          updatedBy: SYSTEM,
+        })
+        .onConflictDoNothing();
+      return "retried" as const;
+    });
   });
 
 /**
@@ -430,7 +463,7 @@ export const runDue = async ({
           logError("calendars: Google push failed", result, { groupId: conn.groupId, recordId: conn.id });
           failure = String(result.code);
         } else if (result.status === "stopped") summary.stopped++;
-        else summary.pushed++;
+        else if (result.status === "pushed") summary.pushed++;
       }
     }
     if (!failure) {
@@ -448,7 +481,7 @@ export const runDue = async ({
         recordId: claimedJob.id,
         attempts: claimedJob.attempts,
       });
-    } else summary.retried++;
+    } else if (outcome === "retried") summary.retried++;
   }
   return summary;
 };

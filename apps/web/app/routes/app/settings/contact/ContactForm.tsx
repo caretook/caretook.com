@@ -1,19 +1,32 @@
 import type { ContactValues } from "@caretook/data/schema";
 import type { ActionResult } from "~/lib/core/api";
 
+import { settings } from "@caretook/data/i18n";
 import { CONTACT_LIMITS } from "@caretook/data/schema";
 import { useFetcher } from "react-router";
 import { PhoneFields } from "~/components/contact";
 import { SaveRow } from "~/components/settings";
 import { Field } from "~/components/ui";
 import { CONTACT_FIELD } from "~/lib/core/contactForm";
+import { useText } from "~/lib/i18n/useText";
+import { FOR_USER_FIELD } from "../account/refusedFor";
 
 /**
  * Your contact details: phone numbers, a contact email (your sign-in email
  * stays private unless you type it here) and an address. Keyed on the saved
- * values, so a save (or a change on another device) refills the form.
+ * values, so a save (or a change on another device) refills the form, and on
+ * the user, whom a save names: never someone who has signed in since.
  */
-export function ContactForm({ contact, signInEmail }: { contact: ContactValues; signInEmail: string }) {
+export function ContactForm({
+  userId,
+  contact,
+  signInEmail,
+}: {
+  userId: string;
+  contact: ContactValues;
+  signInEmail: string;
+}) {
+  const t = useText(settings);
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
@@ -24,21 +37,22 @@ export function ContactForm({ contact, signInEmail }: { contact: ContactValues; 
 
   return (
     <fetcher.Form
-      key={JSON.stringify(contact)}
+      key={JSON.stringify([userId, contact])}
       method="post"
       noValidate
       className="space-y-3"
       data-contact-form=""
     >
+      <input type="hidden" name={FOR_USER_FIELD} value={userId} />
       <PhoneFields
         initial={contact.phones.length ? contact.phones : undefined}
         issues={issues}
-        labelPlaceholder="Mobile"
+        labelPlaceholder={t("contact.phoneLabelExample")}
       />
       <Field
         kind="input"
-        label="Contact email"
-        help={`Your sign-in email (${signInEmail}) stays private unless you enter it here.`}
+        label={t("contact.email")}
+        help={t("contact.emailHelp", { email: signInEmail })}
         error={emailError}
       >
         {(control) => (
@@ -52,7 +66,7 @@ export function ContactForm({ contact, signInEmail }: { contact: ContactValues; 
           />
         )}
       </Field>
-      <Field kind="textarea" label="Address" error={addressError}>
+      <Field kind="textarea" label={t("contact.address")} error={addressError}>
         {(control) => (
           <textarea
             {...control}

@@ -21,9 +21,15 @@ const TOP_LEVEL: string[] = [];
 const SYNC_PLUMBING = [
   "client.test.ts",
   "client.ts",
+  "copyHold.browser.test.tsx",
+  "copyHold.ts",
+  "deviceRow.test.ts",
+  "deviceRow.ts",
   "firstSync.ts",
   "index.test.ts",
   "index.ts",
+  "ownCopy.test.ts",
+  "ownCopy.ts",
   "pageCache.test.ts",
   "pageCache.ts",
   "remembered.test.ts",
@@ -32,6 +38,7 @@ const SYNC_PLUMBING = [
   "schema.ts",
   "startup.test.ts",
   "startup.ts",
+  "takenNotice.ts",
   "useLiveRows.ts",
   "useRememberedQuery.ts",
   "uploader.ts",
@@ -84,19 +91,14 @@ describe("app/lib layout", () => {
 
 // SQL lives in device-query modules (*.sync.ts) and the sync plumbing
 // (lib/sync/); a test's world (a module importing vitest) is test code and
-// may read rows to assert on them. The files below still hold some and are listed with a reason;
-// the list only shrinks: a listed file with no SQL left fails until it is
-// taken off.
+// may read rows to assert on them. Any other file that must hold some would be
+// listed below with a reason; the list only shrinks: a listed file with no SQL
+// left fails until it is taken off.
 
 const app = new URL("./", import.meta.url);
 
 /** Files under app/ that may hold SQL, with why. */
-const SQL_EXCEPTIONS: Record<string, string> = {
-  "lib/care-groups/useMemberLooks.tsx": "moves in code-health-9",
-  "routes/app/groups/medication/loadMedication.ts": "moves in code-health-9",
-  "routes/app/groups/timeline/InviteSomeoneCard.tsx": "moves in code-health-9",
-  "routes/app/groups/timeline/pass/route.tsx": "moves in code-health-9",
-};
+const SQL_EXCEPTIONS: Record<string, string> = {};
 
 /**
  * The text of every string and template literal in a TypeScript source, with

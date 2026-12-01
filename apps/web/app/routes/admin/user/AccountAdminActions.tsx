@@ -1,35 +1,49 @@
 import type { ApiOutputs } from "~/lib/core/rpc";
 
+import { isStaff } from "@caretook/data/schema";
 import { useState } from "react";
 import { Field } from "~/components/ui";
 import { AdminCard } from "../AdminCard";
-import { DISABLE_COPY, ENABLE_COPY, ROLE_OPTIONS, setRoleCopy } from "./accountActions";
+import {
+  DISABLE_COPY,
+  ENABLE_COPY,
+  RESET_TWO_FACTOR_COPY,
+  ROLE_OPTIONS,
+  setRoleCopy,
+} from "./accountActions";
+import { DeleteAccountAction } from "./DeleteAccountAction";
 import { HelpAction } from "./HelpAction";
 
 // An account's admin-only controls: disable or
-// re-enable it, and its staff role, each behind a confirm with a reason.
-// Only for staff with `users.disable` or `users.setRole` (admins); never on
-// your own account, which the API refuses too.
+// re-enable it, reset its two-factor (only while it's on), its staff role, and
+// delete it (never a staff account), each behind a confirm with a reason.
+// Only for staff with `users.disable`, `users.setRole` or `users.delete`
+// (admins); never on your own account, which the API refuses too.
 
 type Account = ApiOutputs["admin"]["users"]["get"]["account"];
 
 export function AccountAdminActions({
   account,
+  twoFactor,
   canDisable,
   canSetRole,
+  canDelete,
   isSelf,
 }: {
   account: Account;
+  /** Whether the account has two-factor on. */
+  twoFactor: boolean;
   canDisable: boolean;
   canSetRole: boolean;
+  canDelete: boolean;
   isSelf: boolean;
 }) {
-  if (!canDisable && !canSetRole) return null;
+  if (!canDisable && !canSetRole && !canDelete) return null;
   return (
     <AdminCard id="admin-actions" titleSize="base" title="Access" data-user-section="admin">
       {isSelf ? (
         <p className="text-sm" data-self-note="">
-          You can&apos;t disable your own account or change your own role.
+          You can&apos;t disable or delete your own account or change your own role.
         </p>
       ) : (
         <>
@@ -43,7 +57,17 @@ export function AccountAdminActions({
               />
             </div>
           )}
+          {canDisable && twoFactor && (
+            <div data-two-factor-controls="">
+              <HelpAction intent="resetTwoFactor" copy={RESET_TWO_FACTOR_COPY} variant="dangerQuiet" />
+            </div>
+          )}
           {canSetRole && <RoleControl current={account.role} />}
+          {canDelete && !isStaff([account.role]) && (
+            <div data-delete-controls="">
+              <DeleteAccountAction email={account.email} />
+            </div>
+          )}
         </>
       )}
     </AdminCard>

@@ -22,13 +22,10 @@ apps/web/app/routes/app/groups/timeline/new/  roundtrip
 apps/web/app/routes/app/groups/timeline/edit/  roundtrip
 apps/web/app/routes/app/groups/timeline/EntryForm.tsx roundtrip
 apps/web/app/routes/app/groups/timeline/EntryKindPicker.tsx roundtrip
-# The welcome and the invite card (its hook first-sync and invites look for).
-apps/web/app/routes/app/groups/timeline/TimelineWelcome.tsx first-sync invites
-apps/web/app/routes/app/groups/timeline/InviteSomeoneCard.tsx first-sync invites
 apps/web/app/routes/app/groups/timeline/SymptomFields.tsx roundtrip
 apps/web/app/routes/app/groups/timeline/Vital* roundtrip
 apps/web/app/routes/app/groups/timeline/useEntryFormSave.ts roundtrip
-apps/web/app/routes/app/groups/timeline/useEntryRemoval.ts roundtrip
+apps/web/app/components/entry/useEntryRemoval.ts roundtrip live-notes
 apps/web/app/routes/app/groups/timeline/sheet.ts roundtrip
 apps/web/app/routes/app/groups/timeline/sheetGuard.ts roundtrip
 apps/web/app/routes/app/groups/timeline/route.tsx roundtrip
@@ -53,3 +50,9 @@ packages/data/src/services/timelineEntryService.ts roundtrip
 packages/data/src/services/symptomTypeService.ts roundtrip
 packages/data/src/models/timelineEntry/  roundtrip
 packages/data/src/models/symptomType/    roundtrip
+packages/data/src/services/entryMemberService.ts roundtrip
+packages/data/src/models/timelineEntryMember/ roundtrip
+packages/data/src/services/entryNeedService.ts roundtrip
+packages/data/src/models/timelineEntryNeed/ roundtrip
+# Who the seeded entries were with: seeds/entryMembers.test.ts checks them.
+packages/data/src/db/seeds/entryMembers.ts -

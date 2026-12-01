@@ -6,23 +6,21 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { ReactNode } from "react";
 
-import { canHaveNoteDocument } from "@caretook/data/schema";
-import { AuthorCircle, AuthorFilterLink, KindFilterLink, KindIcon } from "./KindIcon";
-import { EntryActions } from "./EntryActions";
+import { entries } from "@caretook/data/i18n";
+import { KindFilterLink, KindIcon } from "./KindIcon";
+import { EntryAside } from "./EntryAside";
 import { EntryBody } from "./EntryBody";
 import { RepeatMark } from "./RepeatMark";
 import { QuickTags } from "~/components/tags";
 import { Badge, ViaTag } from "~/components/ui";
-import { appUrls } from "~/lib/app-shell/appUrls";
 import { formatTime, formatTimeInZone, localTimeZone } from "~/lib/core/format";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { cancelledLabel } from "~/lib/appointments/upcomingLabels";
-import { useCopyLink } from "./CopyLinkButton";
-import { actionsLabel, entryLabel, rowDayLabel } from "~/lib/timeline/entryLabels";
+import { entryLabel, rowDayLabel } from "~/lib/timeline/entryLabels";
 import { EntryOpenTarget } from "./EntryOpenTarget";
 import { LiveDot } from "./LiveDot";
 import { OpenTodosMark } from "./OpenTodosMark";
-import { ASIDE_CLASS, CONDENSED_LINE } from "./layout";
-import { entryLinkPath } from "~/lib/timeline/timelineLinks";
+import { CONDENSED_LINE } from "./layout";
 import type { ParsedSearch } from "@caretook/data/domain";
 
 /** What an entry's display shows and does, in either look (`TimelineEntryRow`). */
@@ -48,6 +46,8 @@ export type EntryViewProps = {
   liveLabel?: string;
   /** A note's or event's linked providers: the "with …" line. */
   providers?: LinkedProviderName[];
+  /** The people on it, as one line ("Driver Judy"); the timeline's rows only. */
+  people?: string;
   /** A note's or event's formatted text (the Full look only: Condensed keeps the plain two-line clamp). */
   richText?: NoteBlock[] | null;
   /** The timeline's search (`?q=`, parsed): its matches are marked. */
@@ -87,11 +87,12 @@ export function RowTags({
   readOnly,
   className,
 }: Pick<EntryViewProps, "entry" | "tags"> & { readOnly?: boolean; className?: string }) {
+  const language = useLanguage();
   return (
     <QuickTags
       target="entry"
       recordId={entry.id}
-      label={entryLabel(entry)}
+      label={entryLabel(entry, language)}
       createdBy={entry.createdBy}
       max={2}
       tags={tags ?? NO_TAGS}
@@ -117,13 +118,13 @@ const LOOK_CLASS: Record<EntryLook, string> = {
 /**
  * One timeline entry, the same display everywhere (B-1015):
  * the kind icon, the entry's body with its first line beside the time (so
- * the text gets the width; the day over it `elsewhere`), then the ⋯ menu
- * (Copy link for every role) and the author's avatar (a filter). `look` is
- * the timeline's view: Full spaces entries apart, shows all the text (a
- * note's or event's formatted, from `richText`) and puts the avatar under
- * the ⋯; Condensed (the default, off the timeline too) sits closer, clamps
- * the text to two lines, with "More", and centres the kind icon, the ⋯, the
- * avatar and `trailing` on the text's first line. `tagsReadOnly` shows its tags
+ * the text gets the width; the day over it `elsewhere`), then `EntryAside`:
+ * the ⋯ menu (Copy link for every role) above the author's avatar (a
+ * filter), the same column in both looks. `look` is the timeline's view:
+ * Full spaces entries apart and shows all the text (a note's or event's
+ * formatted, from `richText`); Condensed (the default, off the timeline too)
+ * sits closer, clamps the text to two lines, with "More", and centres the
+ * kind icon, the ⋯ and `trailing` on the text's first line. `tagsReadOnly` shows its tags
  * as chips only (search's easy roles, as on the Planner); `trailing` (a todo
  * link's Remove) sits at the row's end, above the open target; `data-*`
  * props go on the row's `<li>`.
@@ -141,6 +142,7 @@ export function TimelineEntryRow({
   onRemind,
   liveLabel,
   providers,
+  people,
   richText,
   search,
   easy,
@@ -156,7 +158,8 @@ export function TimelineEntryRow({
   tagsReadOnly?: boolean;
   trailing?: ReactNode;
 } & DataHooks) {
-  const otherZone = formatTimeInZone(entry.occurredAt, entry.timeZone);
+  const language = useLanguage();
+  const otherZone = formatTimeInZone(entry.occurredAt, entry.timeZone, language);
   // Plain icon and author: easy mode, and away from the timeline.
   const plain = easy || elsewhere;
   const full = look === "full";
@@ -177,6 +180,7 @@ export function TimelineEntryRow({
         units={units}
         clamp={!full}
         providers={providers}
+        people={people}
         richText={full ? richText : undefined}
         search={search}
         className={`${full ? "space-y-0.5" : ""} ${cancelled ? CANCELLED_TEXT : ""}`}
@@ -200,20 +204,16 @@ export function TimelineEntryRow({
           </>
         }
       />
-      {/* The ⋯ menu and the author at the end (Full: the author under it), so the text gets the width. */}
-      <div className={ASIDE_CLASS[look]} data-entry-aside>
-        <EntryMenu entry={entry} onEdit={onEdit} cancel={cancel} onRemind={onRemind} onDelete={onDelete} />
-        {plain ? (
-          <AuthorCircle
-            userId={entry.createdBy}
-            name={authorName}
-            image={authorImage}
-            label={`By ${authorName}`}
-          />
-        ) : (
-          <AuthorFilterLink userId={entry.createdBy} name={authorName} image={authorImage} circle />
-        )}
-      </div>
+      {/* The ⋯ menu above the author at the end, so the text gets the width. */}
+      <EntryAside
+        entry={entry}
+        onEdit={onEdit}
+        cancel={cancel}
+        onRemind={onRemind}
+        onDelete={onDelete}
+        author={{ userId: entry.createdBy, name: authorName, image: authorImage }}
+        plain={plain}
+      />
       {trailing && (
         <div
           className={`relative z-10 flex shrink-0 items-center gap-1 ${full ? "self-center" : CONDENSED_LINE}`}
@@ -232,6 +232,8 @@ export function TimelineEntryRow({
  * the day over it.
  */
 function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boolean }) {
+  const t = useText(entries);
+  const language = useLanguage();
   return (
     <>
       <time
@@ -241,52 +243,18 @@ function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boo
         {elsewhere && (
           <span className="block" data-row-day="">
             {/* An all-day entry's day is its own zone's date, not the device's. */}
-            {rowDayLabel(entry.occurredAt, entry.allDay ? entry.timeZone : localTimeZone(), new Date())}
+            {rowDayLabel(
+              entry.occurredAt,
+              entry.allDay ? entry.timeZone : localTimeZone(),
+              new Date(),
+              language,
+            )}
           </span>
         )}
-        {entry.allDay ? "All day" : formatTime(entry.occurredAt)}
+        {entry.allDay ? t("row.allDay") : formatTime(entry.occurredAt, language)}
       </time>
       <RepeatMark seriesId={entry.seriesId} className="text-muted" />
     </>
-  );
-}
-
-/**
- * An entry's ⋯ menu on its rows and the Planner's cards, with Copy link for every role (its
- * page, or its day for a kind without one: `entryLinkPath`) and "Link copied"
- * under it. It sits above the row's stretched open target (`relative z-10`).
- * `label` names it for screen readers (default "Actions for <kind> at <time>";
- * the Planner's cards say "Actions for <title>"); `onPrepare` is the
- * Planner's Prepare.
- */
-export function EntryMenu({
-  entry,
-  label,
-  onEdit,
-  cancel,
-  onPrepare,
-  onRemind,
-  onDelete,
-}: Pick<EntryViewProps, "entry" | "onEdit" | "cancel" | "onRemind" | "onDelete"> & {
-  label?: string;
-  onPrepare?: () => void;
-}) {
-  const link = useCopyLink(entryLinkPath(entry, localTimeZone()));
-  return (
-    <div className="relative z-10 flex shrink-0" data-copy-link="">
-      <EntryActions
-        kind={entry.kind}
-        label={label ?? actionsLabel(entry)}
-        onEdit={onEdit}
-        cancel={cancel}
-        onPrepare={onPrepare}
-        onRemind={onRemind}
-        printHref={canHaveNoteDocument(entry.kind) ? appUrls.printEntry(entry.groupId, entry.id) : undefined}
-        onCopyLink={link.copy}
-        onDelete={onDelete}
-      />
-      {link.feedback}
-    </div>
   );
 }
 

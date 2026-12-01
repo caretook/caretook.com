@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 
+import { labelWords, providerParts, providerShell, shellText } from "@caretook/data/i18n";
+import { providerType } from "@caretook/data/labels/providers";
 import { Link } from "react-router";
 import { PROVIDER_TYPE_ICONS } from "~/components/providers";
 import { Badge, DetailHeader, LINK, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { REMOVED_PROVIDER } from "~/lib/providers/entryProviders";
-import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 
@@ -31,6 +33,9 @@ export function ProviderHeader({
   actions?: ReactNode;
   tags?: ReactNode;
 }) {
+  const parts = useText(providerParts);
+  const shell = useText(providerShell);
+  const words = useWords();
   const past = provider.status === "past";
   return (
     <DetailHeader
@@ -40,14 +45,16 @@ export function ProviderHeader({
       titleProps={{ "data-provider-name": "" }}
       badges={
         provider.isPrimary && !past ? (
-          <Badge tone={STATUS_TONE.current}>Primary</Badge>
+          <Badge tone={STATUS_TONE.current}>{parts("primary")}</Badge>
         ) : (
-          past && <Badge tone={STATUS_TONE.past}>Past</Badge>
+          past && <Badge tone={STATUS_TONE.past}>{shell("past")}</Badge>
         )
       }
       details={
         <>
-          {[PROVIDER_TYPE_META[provider.type].label, provider.specialty].filter(Boolean).join(" · ")}
+          {[labelWords({ providerType }, provider.type, words), provider.specialty]
+            .filter(Boolean)
+            .join(" · ")}
           {provider.practiceId && (
             <>
               {" · "}
@@ -65,6 +72,7 @@ export function ProviderHeader({
 
 /** The clinician's practice, linking to its page; greyed "Removed provider", unlinked, once it's deleted. */
 function PracticeLink({ groupId, practiceId }: { groupId: string; practiceId: string }) {
+  const t = useText(shellText);
   const query = providerQuery(practiceId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NO_ROWS);
   const practice = rows[0] ? toProvider(rows[0]) : null;
@@ -72,7 +80,7 @@ function PracticeLink({ groupId, practiceId }: { groupId: string; practiceId: st
   if (practice.deletedAt) {
     return (
       <span className="text-faint whitespace-nowrap" data-practice>
-        {REMOVED_PROVIDER}
+        {t("removedProvider")}
       </span>
     );
   }

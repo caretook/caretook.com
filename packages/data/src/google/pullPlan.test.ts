@@ -1,3 +1,4 @@
+import type { GroupRoleName } from "../constants/roles";
 import type { GoogleEvent } from "./client";
 import type { PullLink } from "./pullPlan";
 
@@ -479,5 +480,109 @@ describe("a new event made in Google", () => {
       type: "updateEntry",
       entryId: "e9",
     });
+  });
+});
+
+describe("an Easy helper and an Easy viewer", () => {
+  const HELPER = "helper-1";
+  const theirs = { userId: HELPER, createdBy: HELPER };
+  const others = { userId: HELPER, createdBy: "caretaker-1" };
+  const READERS = ["viewer", "easy_viewer"] as const;
+  const PUT_BACK = { type: "overwrite", reason: "role" };
+  const interpret = (
+    role: GroupRoleName,
+    by: { userId?: string; createdBy?: string | null },
+    it_: CalendarItem | null,
+    change: GoogleEvent,
+  ) =>
+    interpretGoogleChange({
+      change,
+      link: it_ && linkFor(it_),
+      item: it_,
+      role,
+      ...by,
+      now: NOW,
+      timeZone: LA,
+    });
+  const made = eventFor(item(), { id: "gevt1", summary: "Eye exam", privateProperties: {} });
+  const visit = (detached: boolean) => item({ series: { id: "s1", day: "2026-11-19", detached } });
+  const allDay = { start: { date: "2026-11-20" }, end: { date: "2026-11-21" } };
+
+  it("a helper's new event in Google becomes an event", () => {
+    expect(interpret("easy_helper", { userId: HELPER }, null, made)).toEqual({
+      type: "createAppointment",
+      googleEventId: "gevt1",
+      title: "Eye exam",
+      occurredAt: "2026-11-19T17:00:00.000Z",
+      endsAt: "2026-11-19T18:00:00.000Z",
+      allDay: false,
+      timeZone: LA,
+    });
+  });
+
+  it("a helper's time change to an event they created is applied, all-day too", () => {
+    expect(interpret("easy_helper", theirs, item(), eventFor(item(), { ...moved, ...movedEnd }))).toEqual({
+      type: "updateEntry",
+      entryId: "e1",
+      patch: { occurredAt: "2026-11-19T19:00:00.000Z", allDay: false, endsAt: "2026-11-19T20:30:00.000Z" },
+    });
+    expect(interpret("easy_helper", theirs, item(), eventFor(item(), allDay))).toEqual({
+      type: "updateEntry",
+      entryId: "e1",
+      patch: { occurredAt: "2026-11-20T08:00:00.000Z", allDay: true, endsAt: null },
+    });
+  });
+
+  it.each([
+    ["someone else's", others],
+    ["nobody's (its creator's account is gone)", { userId: HELPER, createdBy: null }],
+    ["one whose creator isn't given", {}],
+  ])("a helper's time change to %s event is put back", (_label, by) => {
+    expect(interpret("easy_helper", by, item(), eventFor(item(), moved))).toEqual(PUT_BACK);
+  });
+
+  it.each([
+    ["their own", theirs],
+    ["someone else's", others],
+  ])("a helper's delete of %s event is put back, a cancelled one too", (_label, by) => {
+    for (const it_ of [item(), item({ status: "cancelled" }), visit(false), visit(true)])
+      expect(interpret("easy_helper", by, it_, eventFor(it_, { status: "cancelled" }))).toEqual(PUT_BACK);
+  });
+
+  it("a helper's move of a visit that would detach it is put back, even one they created", () => {
+    const it_ = visit(false);
+    for (const by of [theirs, others])
+      expect(interpret("easy_helper", by, it_, eventFor(it_, moved))).toEqual(PUT_BACK);
+  });
+
+  it("a helper's move of a visit they created that is already detached is applied", () => {
+    const it_ = visit(true);
+    expect(interpret("easy_helper", theirs, it_, eventFor(it_, moved))).toMatchObject({
+      type: "updateEntry",
+      patch: { occurredAt: "2026-11-19T19:00:00.000Z" },
+    });
+    expect(interpret("easy_helper", others, it_, eventFor(it_, moved))).toEqual(PUT_BACK);
+  });
+
+  it("a helper's todo change is put back, even a todo they created", () => {
+    const it_ = todo();
+    for (const change of [eventFor(it_, moved), eventFor(it_, allDay)])
+      expect(interpret("easy_helper", theirs, it_, change)).toEqual(PUT_BACK);
+    expect(interpret("easy_helper", theirs, it_, eventFor(it_, { status: "cancelled" }))).toEqual({
+      type: "overwrite",
+      reason: "todoDelete",
+    });
+  });
+
+  it.each(READERS)("everything by a %s is put back, even on an event they created", (role) => {
+    const change = (it_: CalendarItem, over: Partial<GoogleEvent>) =>
+      interpret(role, theirs, it_, eventFor(it_, over));
+    expect(interpret(role, theirs, null, made)).toEqual(PUT_BACK);
+    for (const it_ of [item(), visit(false), visit(true)]) {
+      expect(change(it_, moved)).toEqual(PUT_BACK);
+      expect(change(it_, { status: "cancelled" })).toEqual(PUT_BACK);
+    }
+    expect(change(todo(), moved)).toEqual(PUT_BACK);
+    expect(change(todo(), { status: "cancelled" })).toEqual({ type: "overwrite", reason: "todoDelete" });
   });
 });

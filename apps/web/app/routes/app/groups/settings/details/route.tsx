@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { ActionResult } from "~/lib/core/api";
+import type { Answered } from "../../../settings/account/refusedFor";
 
 import { isOwnerRole } from "@caretook/data/permissions";
 import { EASY_TILE_COUNT } from "@caretook/data/schema";
@@ -7,7 +7,7 @@ import { ORPCError } from "@orpc/client";
 import { UserRound } from "lucide-react";
 import { Link, redirect } from "react-router";
 import { Detail, Details, SettingsCard, SettingsPage } from "~/components/settings";
-import { EmptyState } from "~/components/ui";
+import { EmptyState, LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formString } from "~/lib/core/form";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -15,7 +15,8 @@ import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
 import { loadDetailsAllowed, useDetailsAllowed } from "~/lib/calendars/detailsAllowed.sync";
 import { waitForMembershipGone } from "~/lib/care-groups/members.sync";
-import { failedSave, loadRecipientProfile } from "../api";
+import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { failedSaveFor, loadRecipientProfile } from "../api";
 import { GroupNameForm, RecipientTimeZoneForm } from "./DetailsForms";
 import { DeleteGroupCard } from "./DeleteGroupCard";
 import { DetailsOutsideCard } from "./DetailsOutsideCard";
@@ -29,6 +30,7 @@ import {
   tileFieldName,
   timeZoneLabel,
 } from "../groupSettings";
+import { errorText } from "~/lib/i18n/errorText";
 
 // `…/settings/details`. Shared by web + native. The group's name and the
 // recipient's time zone come from the device's local copy (live, so they work
@@ -45,32 +47,34 @@ export { shouldRevalidate } from "../api";
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
-  const { db } = context.get(sessionContext);
+  const { db, user } = context.get(sessionContext);
   const allowedRows = await loadDetailsAllowed(db, params.groupId);
   // Only whether the API answers: the page is read-only without a connection.
-  const { online } = await loadRecipientProfile(request, params.groupId);
-  return { online, allowedRows };
+  const { online } = await loadRecipientProfile(request, params.groupId, user.id);
+  return { userId: user.id, online, allowedRows };
 }
 
-export async function clientAction({
-  request,
-  params,
-  context,
-}: Route.ClientActionArgs): Promise<ActionResult> {
+/**
+ * Every change is made as the user the page was shown to, not the session's:
+ * its check may have found someone else since.
+ */
+export async function clientAction({ request, params, context }: Route.ClientActionArgs): Promise<Answered> {
   const { groupId } = params;
   const form = await request.formData();
   const intent = formString(form, "intent");
+  const forUser = formString(form, FOR_USER_FIELD);
+  const asShownTo = { context: { forUser } };
   try {
     if (intent === "renameGroup") {
       const parsed = parseGroupName({ name: formString(form, "name") });
       if (!parsed.ok) return parsed;
-      await rpc.careGroup.update({ groupId, ...parsed.data });
+      await rpc.careGroup.update({ groupId, ...parsed.data }, asShownTo);
       return { ok: true };
     }
     if (intent === "updateRecipient") {
       const parsed = parseRecipientTimeZone({ timeZone: formString(form, "timeZone") });
       if (!parsed.ok) return parsed;
-      await rpc.careGroup.updateRecipient({ groupId, ...parsed.data });
+      await rpc.careGroup.updateRecipient({ groupId, ...parsed.data }, asShownTo);
       return { ok: true };
     }
     if (intent === "easyTiles") {
@@ -79,25 +83,25 @@ export async function clientAction({
         tiles: Array.from({ length: EASY_TILE_COUNT }, (_, i) => formString(form, tileFieldName(i))),
       });
       if (!parsed.ok) return parsed;
-      await rpc.careGroup.update({ groupId, ...parsed.data });
+      await rpc.careGroup.update({ groupId, ...parsed.data }, asShownTo);
       return { ok: true };
     }
     if (intent === "detailsOutside") {
       const allowed = formString(form, "allowed");
       if (allowed !== "on" && allowed !== "off") return { ok: false, error: "Unknown action.", issues: [] };
-      await rpc.calendars.group.setDetailsAllowed({ groupId, allowed: allowed === "on" });
+      await rpc.calendars.group.setDetailsAllowed({ groupId, allowed: allowed === "on" }, asShownTo);
       return { ok: true };
     }
     if (intent === "deleteGroup") {
       const { db } = context.get(sessionContext);
-      await rpc.careGroup.delete({ groupId, confirmName: formString(form, "confirmName") });
+      await rpc.careGroup.delete({ groupId, confirmName: formString(form, "confirmName") }, asShownTo);
       // `/app` reads the local copy: wait for the group to leave it first, as leaving does.
-      await waitForMembershipGone(db, { groupId, userId: db.userId });
+      await waitForMembershipGone(db, { groupId, userId: forUser });
       throw redirect(appUrls.home());
     }
     return { ok: false, error: "Unknown action.", issues: [] };
   } catch (e) {
-    return failedSave(e, groupRefusal);
+    return failedSaveFor(e, forUser, groupRefusal);
   }
 }
 
@@ -105,11 +109,11 @@ export async function clientAction({
 const groupRefusal = (e: unknown): string | null => {
   if (!(e instanceof ORPCError)) return null;
   const code = (e.data as { code?: unknown } | undefined)?.code;
-  return typeof code === "string" && code.startsWith("careGroupService:") ? e.message : null;
+  return typeof code === "string" && code.startsWith("careGroupService:") ? errorText(e) : null;
 };
 
 export default function GroupDetails({ loaderData }: Route.ComponentProps) {
-  const { online, allowedRows } = loaderData;
+  const { userId, online, allowedRows } = loaderData;
 
   // Live from the device: a rename or a changed role shows without a reload.
   const group = useGroup();
@@ -117,11 +121,12 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
   const detailsAllowed = useDetailsAllowed(group.id, allowedRows);
 
   return (
-    <SettingsPage title="Details" offlineNotice={online ? undefined : NEEDS_CONNECTION}>
+    // Another user is another page: nothing typed or loaded for the last one is left in it.
+    <SettingsPage key={userId} title="Details" offlineNotice={online ? undefined : NEEDS_CONNECTION}>
       {/* Each part of the page is one <section> card; later parts are appended after the last one. */}
       <SettingsCard id="group-details" title="Care group">
         {online && access.renameGroup ? (
-          <GroupNameForm name={group.name} />
+          <GroupNameForm userId={userId} name={group.name} />
         ) : (
           <Details>
             <Detail label="Name" value={group.name} />
@@ -135,7 +140,7 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
         ) : (
           <>
             {online && access.editRecipient ? (
-              <RecipientTimeZoneForm timeZone={group.recipient.timeZone ?? null} />
+              <RecipientTimeZoneForm userId={userId} timeZone={group.recipient.timeZone ?? null} />
             ) : (
               <Details>
                 <Detail
@@ -146,10 +151,7 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
             )}
             <p className="text-sm" data-profile-note="">
               {group.recipient.displayName}'s name, birthday and details are on{" "}
-              <Link
-                to={appUrls.profile(group.id)}
-                className="link link-primary inline-flex items-center gap-1"
-              >
+              <Link to={appUrls.profile(group.id)} className={`${LINK} inline-flex items-center gap-1`}>
                 <UserRound className="size-4" aria-hidden="true" />
                 {group.recipient.displayName}'s profile
               </Link>
@@ -160,14 +162,17 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
       </SettingsCard>
 
       <EasyTilesCard
+        userId={userId}
         groupId={group.id}
         displayName={group.recipient?.displayName ?? group.displayName}
         editable={online && access.renameGroup}
       />
 
-      {isOwnerRole(group.role) && <DetailsOutsideCard allowed={detailsAllowed ?? true} editable={online} />}
+      {isOwnerRole(group.role) && (
+        <DetailsOutsideCard userId={userId} allowed={detailsAllowed ?? true} editable={online} />
+      )}
 
-      {isOwnerRole(group.role) && <DeleteGroupCard name={group.name} editable={online} />}
+      {isOwnerRole(group.role) && <DeleteGroupCard userId={userId} name={group.name} editable={online} />}
     </SettingsPage>
   );
 }

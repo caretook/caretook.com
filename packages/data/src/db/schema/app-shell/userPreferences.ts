@@ -1,8 +1,10 @@
 import type { EasyModeSetting } from "./easyMode";
+import type { Language } from "./language";
 import type { UnitChoices } from "../timeline/vitals";
 
 import { z } from "zod";
 import { DEFAULT_EASY_MODE_SETTING, EASY_MODE_SETTINGS } from "./easyMode";
+import { LANGUAGES, parseLanguage } from "./language";
 import { UNIT_OPTIONS } from "../timeline/vitals";
 
 // Per-user settings, stored as jsonb on `user.preferences`. Every field is
@@ -44,8 +46,12 @@ export const DEFAULT_DAY_SUMMARY_MODE: DaySummaryMode = "highlights";
 /** The most care groups whose setup card one account remembers dismissing. */
 export const MAX_SETUP_DISMISSED = 500;
 
-/** The setup nudges a group's creator can retire (Don't ask again); later topics add to the end. */
-export const SETUP_NUDGES = ["help", "entry"] as const;
+/**
+ * The setup nudges someone can retire (Don't ask again); new ones go at the
+ * end. `contact` is an invited member's, `entry` anyone's, the rest the
+ * group's creator's.
+ */
+export const SETUP_NUDGES = ["help", "entry", "invite", "connect", "contact"] as const;
 export type SetupNudge = (typeof SETUP_NUDGES)[number];
 
 /** The most care groups whose setup one account remembers. */
@@ -66,6 +72,8 @@ const groupSetupZSchema = z
     message: `At most ${MAX_GROUP_SETUP} groups`,
   });
 
+export const languageZSchema = z.enum(LANGUAGES);
+
 export const userPreferencesZSchema = z.strictObject({
   units: unitChoicesZSchema.partial().optional(),
   timelineView: z.enum(TIMELINE_VIEWS).optional(),
@@ -74,6 +82,10 @@ export const userPreferencesZSchema = z.strictObject({
   /** Easy mode: your own choice, easy or full (easyMode.ts). */
   easyMode: z.enum(EASY_MODE_SETTINGS).optional(),
   daySummary: z.enum(DAY_SUMMARY_MODES).optional(),
+  /** The language they chose (language.ts); unset follows the browser. */
+  language: languageZSchema.optional(),
+  /** "Never show me again" on the install tip; unset shows it. Nothing unsets it. */
+  installTip: z.literal("never").optional(),
   /** The care groups whose setup card you dismissed. Only ever grows (`mergeSetupDismissed`). */
   setupDismissed: z.array(z.uuid()).max(MAX_SETUP_DISMISSED).optional(),
   /** Each care group's setup record (opened, retired nudges). Only ever grows (`mergeGroupSetup`). */
@@ -104,6 +116,16 @@ export const resolveEasyModeSetting = (prefs: UserPreferences | null | undefined
 
 export const resolveDaySummaryMode = (prefs: UserPreferences | null | undefined): DaySummaryMode =>
   prefs?.daySummary ?? DEFAULT_DAY_SUMMARY_MODE;
+
+/** The language they chose, or undefined: the browser decides then (`resolveLanguage`). */
+export const resolveLanguagePreference = (prefs: UserPreferences | null | undefined): Language | undefined =>
+  parseLanguage(prefs?.language) ?? undefined;
+
+/** Whether they said never to show the install tip; anything else reads as unset. */
+export const resolveInstallTip = (prefs: UserPreferences | null | undefined): "never" | undefined => {
+  const stored: unknown = prefs?.installTip;
+  return stored === "never" ? stored : undefined;
+};
 
 export const resolveSetupDismissed = (prefs: UserPreferences | null | undefined): string[] =>
   prefs?.setupDismissed ?? [];

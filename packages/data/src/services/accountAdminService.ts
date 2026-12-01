@@ -32,12 +32,14 @@ import {
   sessionSchema,
   setRoleZSchema,
   STAFF_REFUSAL_MESSAGES,
+  twoFactorSchema,
   userSchema,
   verificationSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import * as adminAuditService from "./adminAuditService";
 import { revokeAllForUser } from "./connectorGrantService";
+import { invalid } from "./invalid";
 import { auditActorId, staffRefusal } from "./staffAccess";
 
 // Staff account help: find an account, see how it signs
@@ -56,6 +58,8 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 // Admins also disable and re-enable accounts and change staff
 // roles, through the staff rules' guards: never yourself, never the last
 // admin. packages/auth refuses a disabled account everywhere it signs in.
+// They also reset an account's two-factor sign-in, for someone who lost both
+// the authenticator app and the backup codes.
 
 /** Who an account email goes to, for the injected mailer. */
 export type AccountMailUser = { id: string; email: string; name: string | null };
@@ -67,15 +71,11 @@ export type AccountMailUser = { id: string; email: string; name: string | null }
 export type AccountMailer = {
   verification: (user: AccountMailUser, tx: Tx) => Promise<{ id: string } | AppError>;
   reset: (user: AccountMailUser, tx: Tx) => Promise<{ id: string } | AppError>;
+  /** Tells the account's owner that staff turned their two-factor off. */
+  twoFactorReset: (user: AccountMailUser, tx: Tx) => Promise<{ id: string } | AppError>;
 };
 
 const containsPattern = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-
-const issuesOf = (error: { issues: { path: PropertyKey[]; message: string }[] }) =>
-  error.issues.map((i) => ({ path: i.path.map(String).join("."), message: i.message }));
-
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }) =>
-  newError({ code: "accountAdmin:invalid", meta: { issues: issuesOf(error) } });
 
 const accountColumns = {
   id: userSchema.id,
@@ -87,6 +87,7 @@ const accountColumns = {
   disabledAt: userSchema.disabledAt,
   disabledBy: userSchema.disabledBy,
   disabledReason: userSchema.disabledReason,
+  twoFactorEnabled: userSchema.twoFactorEnabled,
 };
 
 const accountRow = async (userId: string, tx?: Tx) => {
@@ -107,7 +108,7 @@ export const search = async (ctx: ServiceContext, input: AccountSearchInput) => 
   const refused = staffRefusal(ctx, "users.read");
   if (refused) return refused;
   const parsed = accountSearchZSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("accountAdmin:invalid", parsed.error);
   const { q, page } = parsed.data;
   const where = q
     ? or(ilike(userSchema.email, containsPattern(q)), ilike(userSchema.name, containsPattern(q)))
@@ -257,7 +258,7 @@ const helpTarget = async <T extends { userId: string; reason: string }>(
   const refused = staffRefusal(ctx, "users.help");
   if (refused) return refused;
   const parsed = schema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("accountAdmin:invalid", parsed.error);
   const account = await accountRow(parsed.data.userId, tx);
   if (isError(account)) return account;
   return { input: parsed.data, account };
@@ -400,58 +401,63 @@ const refused = (refusal: StaffRefusal) =>
       })
     : newError({ code: REFUSAL_CODES[refusal] });
 
-/** The checks an admin action makes first: the capability, the input, the account (locked). */
+const enabledAdmin = and(eq(userSchema.role, "admin"), isNull(userSchema.disabledAt));
+
+/**
+ * The checks an admin action makes first: the capability, the input, the
+ * account (locked). With `admins`, every enabled admin's row is locked first,
+ * the account's among them, in id order: two admins can't each demote or
+ * disable the other at once and leave none, and two changes wait on each
+ * other instead of deadlocking. `FOR NO KEY UPDATE`, which a join's key share
+ * on two admins' accounts (`lockForJoin`, in its own order) doesn't wait for.
+ * `adminCount` is how many enabled admins that held (0 without `admins`).
+ */
 const adminTarget = async <T extends { userId: string; reason: string }>(
   ctx: ServiceContext,
   capability: "users.disable" | "users.setRole",
   schema: z.ZodType<T>,
   input: unknown,
   tx: Tx,
+  { admins = false }: { admins?: boolean } = {},
 ) => {
   const refusal = staffRefusal(ctx, capability);
   if (refusal) return refusal;
   const parsed = schema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("accountAdmin:invalid", parsed.error);
+  const isTarget = eq(userSchema.id, parsed.data.userId);
+  const held = admins
+    ? await dbMayFail(
+        () =>
+          tx
+            .select({ role: userSchema.role, disabledAt: userSchema.disabledAt })
+            .from(userSchema)
+            .where(or(isTarget, enabledAdmin))
+            .orderBy(userSchema.id)
+            .for("no key update"),
+        "accountAdmin:query",
+      )
+    : [];
+  if (isError(held)) return held;
+  // The account's own row fully: a session being added to it is waited for, so its delete sees it.
   const rows = await dbMayFail(
-    () =>
-      tx
-        .select(accountColumns)
-        .from(userSchema)
-        .where(eq(userSchema.id, parsed.data.userId))
-        .for("update")
-        .limit(1),
+    () => tx.select(accountColumns).from(userSchema).where(isTarget).for("update").limit(1),
     "accountAdmin:query",
   );
   if (isError(rows)) return rows;
   const account = rows[0];
   if (!account) return newError({ code: "accountAdmin:notFound" });
-  return { input: parsed.data, account };
-};
-
-/**
- * How many enabled admins there are, the rows locked so two admins can't
- * each demote or disable the other at once and leave none.
- */
-const enabledAdminCount = async (tx: Tx) => {
-  const rows = await dbMayFail(
-    () =>
-      tx
-        .select({ id: userSchema.id })
-        .from(userSchema)
-        .where(and(eq(userSchema.role, "admin"), isNull(userSchema.disabledAt)))
-        .for("update"),
-    "accountAdmin:query",
-  );
-  return isError(rows) ? rows : rows.length;
+  const adminCount = held.filter((row) => row.role === "admin" && !row.disabledAt).length;
+  return { input: parsed.data, account, adminCount };
 };
 
 /**
  * A disabled account's pending sign-in links, codes and reset links, so
  * none of them works after it's re-enabled either (Better Auth's
  * `verification` rows: `sign-in-otp-<email>`, `magic-link:<token>` with the
- * address in its value, `reset-password:<token>` with the user id).
+ * address in its value, `reset-password:<token>` with the user id). Deleting
+ * an account voids them the same way (accountDeletionService).
  */
-const voidPendingLinks = (tx: Tx, account: { id: string; email: string }) => {
+export const voidPendingLinks = (tx: Tx, account: { id: string; email: string }) => {
   const email = account.email.toLowerCase();
   return dbMayFail(
     () =>
@@ -483,12 +489,10 @@ const voidPendingLinks = (tx: Tx, account: { id: string; email: string }) => {
  */
 export const disable = (ctx: ServiceContext, input: AccountHelpInput) =>
   withTransaction(async (tx) => {
-    const target = await adminTarget(ctx, "users.disable", accountHelpZSchema, input, tx);
+    const target = await adminTarget(ctx, "users.disable", accountHelpZSchema, input, tx, { admins: true });
     if (isError(target)) return target;
-    const { account } = target;
+    const { account, adminCount } = target;
     if (account.disabledAt) return newError({ code: "accountAdmin:alreadyDisabled" });
-    const adminCount = await enabledAdminCount(tx);
-    if (isError(adminCount)) return adminCount;
     const refusal = disableRefusal({
       actorId: auditActorId(ctx),
       targetId: account.id,
@@ -578,11 +582,9 @@ export const enable = (ctx: ServiceContext, input: AccountHelpInput) =>
  */
 export const setRole = (ctx: ServiceContext, input: SetRoleInput) =>
   withTransaction(async (tx) => {
-    const target = await adminTarget(ctx, "users.setRole", setRoleZSchema, input, tx);
+    const target = await adminTarget(ctx, "users.setRole", setRoleZSchema, input, tx, { admins: true });
     if (isError(target)) return target;
-    const { account } = target;
-    const enabled = await enabledAdminCount(tx);
-    if (isError(enabled)) return enabled;
+    const { account, adminCount: enabled } = target;
     // A disabled admin isn't one of the enabled admins, so demoting them
     // leaves every enabled admin in place.
     const adminCount = enabled + (account.role === "admin" && account.disabledAt ? 1 : 0);
@@ -614,4 +616,63 @@ export const setRole = (ctx: ServiceContext, input: SetRoleInput) =>
     });
     if (isError(recorded)) return recorded;
     return { role };
+  }, ctx);
+
+/**
+ * Admins (`users.disable`): turn off an account's two-factor sign-in, with a
+ * reason, for someone who lost both the app and the backup codes. One
+ * transaction removes the enrolment, clears the flag, signs every session
+ * out, disconnects every assistant, queues the notice to the account (none
+ * when it's disabled) and records the audit entry. Never your own account
+ * (`accountAdmin:self`; turn it off in settings), and only when it's on
+ * (`accountAdmin:unchanged`). Returns how many sessions there were and the
+ * queued email's id (deliver it after commit), null when there's none.
+ */
+export const resetTwoFactor = (ctx: ServiceContext, input: AccountHelpInput, opts: { mail: AccountMailer }) =>
+  withTransaction(async (tx) => {
+    const target = await adminTarget(ctx, "users.disable", accountHelpZSchema, input, tx);
+    if (isError(target)) return target;
+    const { account } = target;
+    const actorId = auditActorId(ctx);
+    if (actorId === account.id) return refused("self");
+    if (!account.twoFactorEnabled) return refused("unchanged");
+
+    const removedTwoFactor = await dbMayFail(
+      () => tx.delete(twoFactorSchema).where(eq(twoFactorSchema.userId, account.id)),
+      "accountAdmin:query",
+    );
+    if (isError(removedTwoFactor)) return removedTwoFactor;
+    const updated = await dbMayFail(
+      () =>
+        tx
+          .update(userSchema)
+          .set({ twoFactorEnabled: false, updatedBy: ctx.authUser?.id ?? SYSTEM_USER.id })
+          .where(eq(userSchema.id, account.id)),
+      "accountAdmin:query",
+    );
+    if (isError(updated)) return updated;
+    const removed = await dbMayFail(
+      () =>
+        tx
+          .delete(sessionSchema)
+          .where(eq(sessionSchema.userId, account.id))
+          .returning({ id: sessionSchema.id }),
+      "accountAdmin:query",
+    );
+    if (isError(removed)) return removed;
+    // A raw delete skips Better Auth's hooks, so the assistants go here.
+    const disconnected = await revokeAllForUser(account.id, tx);
+    if (isError(disconnected)) return disconnected;
+
+    const queued = account.disabledAt ? null : await opts.mail.twoFactorReset(mailUser(account), tx);
+    if (isError(queued)) return queued;
+    const recorded = await adminAuditService.record(tx, {
+      actorId,
+      action: "user.twoFactorReset",
+      targetUserId: account.id,
+      reason: target.input.reason,
+      changes: { twoFactor: [true, false], sessions: [removed.length, 0] },
+    });
+    if (isError(recorded)) return recorded;
+    return { revoked: removed.length, queued: queued?.id ?? null };
   }, ctx);

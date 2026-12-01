@@ -1,53 +1,78 @@
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { useCallback, useRef } from "react";
-import { useSubmit } from "react-router";
+import { auth } from "@caretook/data/i18n";
+import { LanguagePicker } from "~/components/i18n/LanguagePicker";
 import { Card, Field, Message, Notice } from "~/components/ui/plain";
+import { chooseLanguage } from "~/lib/i18n/chooseLanguage";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+// The site's one header and skip link, used here as they are. They stay in the marketing folder, with the
+// page list, words and look they read; the layout route (which holds the analytics hook) is never imported.
+import { MarketingHeader } from "../marketing/layout/MarketingHeader";
+import { SkipLink } from "../marketing/layout/SkipLink";
+import { useState } from "react";
+import type { Language } from "@caretook/data/language";
+import { common } from "@caretook/data/i18n";
 
 // The card every signed-out account page sits in (sign-in, reset password,
 // verify email). Shared by those routes only, so it lives beside them.
 
 /**
- * One press, one request (B-1): an onSubmit for every account form. It
- * submits through the router itself and drops any further submit until that
- * one has finished. The buttons' `disabled` only lands on the next render,
- * which two quick taps can beat.
+ * The site's header above the card, so a visitor can get back to the site. Web builds only (native has no
+ * marketing pages to link to, and drops this code), and not in the installed app: hidden in CSS, so the
+ * server-rendered page never flashes it. The wrapper has no box, so the header sticks to the page's top; its
+ * text size is the marketing layout's.
  */
-export function useSubmitOnce() {
-  const submit = useSubmit();
-  const pending = useRef(false);
-  return useCallback(
-    (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (pending.current) return;
-      pending.current = true;
-      const form = event.currentTarget;
-      const submitter = (event.nativeEvent as SubmitEvent).submitter;
-      void submit(submitter instanceof HTMLButtonElement ? submitter : form, { method: "post" }).finally(
-        () => {
-          pending.current = false;
-        },
-      );
-    },
-    [submit],
+function SiteHeader() {
+  if (import.meta.env.BUILD_TARGET === "native") return null;
+  return (
+    <div className="contents text-lg [@media(display-mode:standalone)]:hidden" data-site-header>
+      <SkipLink />
+      <MarketingHeader />
+    </div>
   );
 }
 
-export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
+export function AuthCard({
+  title,
+  children,
+  pickLanguage = chooseLanguage,
+}: {
+  title: string;
+  children: ReactNode;
+  /** Applies a chosen language (tests pass their own). */
+  pickLanguage?: typeof chooseLanguage;
+}) {
+  const language = useLanguage();
+  const t = useText(common);
+  const [failed, setFailed] = useState(false);
+  const choose = async (next: Language) => {
+    setFailed(false);
+    if ((await pickLanguage(next)) === "failed") setFailed(true);
+  };
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-8">
-      <Card className="w-full max-w-sm">
-        <h1 className="text-2xl font-semibold">{title}</h1>
-        {children}
-      </Card>
-    </main>
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader />
+      <main
+        id="main"
+        tabIndex={-1}
+        className="flex flex-1 items-center justify-center px-4 py-8 focus:outline-none"
+      >
+        <Card className="w-full max-w-sm">
+          <h1 className="text-2xl font-semibold">{title}</h1>
+          {children}
+          <LanguagePicker className="mt-2" value={language} onChange={(next) => void choose(next)} />
+          {failed && <ErrorMessage>{t("language.failed")}</ErrorMessage>}
+        </Card>
+      </main>
+    </div>
   );
 }
 
 /** An email field (the same on every account form). */
 export function EmailField({ defaultValue }: { defaultValue?: string }) {
+  const t = useText(auth);
   return (
-    <Field kind="input" label="Email" required>
+    <Field kind="input" label={t("signIn.email")} required>
       {(control) => (
         <input
           {...control}

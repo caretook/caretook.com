@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type {
   MedicationPass,
   MedicationPassCreateInput,
@@ -27,29 +26,28 @@ import {
   scheduleHasPass,
   passMovedId,
   passNameTaken,
+  passOtherSlotsIssue,
+  sameSchedule,
   timelineEntryContentZSchema,
   withoutPass,
   changeTimes,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import { careRecipientModel, medicationModel, medicationPassModel, timelineEntryModel } from "../models";
+import { timeInZone } from "../domain/core/zonedDay";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
 
 // A care group's medication passes (Morning, Evening…). Write through here,
 // not the model: this is where names are kept unique (live ones, case
-// ignored) and the count capped, where a retime writes its `passMoved`
-// change entry, and where deleting a pass turns it into a time of its own in
-// every medication's schedule, each in one transaction.
+// ignored) and the count capped, where a retime or a timing change writes its
+// `passMoved` change entry, and where deleting a pass turns it into a time (or
+// an interval) of its own in every medication's schedule, each in one
+// transaction.
 
 export const schemaName = medicationPassModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "medicationPassService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "medicationPassService:notFound" });
 const nameTaken = () =>
@@ -88,7 +86,7 @@ const medicationsWithPass = async (tx: Tx, groupId: string, passId: string) => {
 };
 
 /**
- * Record a retime on the timeline: one `medicationChange` entry (`passMoved`)
+ * Record a retime or a timing change on the timeline: one `medicationChange` entry (`passMoved`)
  * naming the medications in the pass, in the recipient's zone. Its id comes
  * from the pass and `changedAt`, so a replay (or the device's own copy,
  * uploaded next) lands on the same row.
@@ -121,7 +119,7 @@ const writeMoved = async (
     timeZone,
     details,
   });
-  if (!content.success) return invalid(content.error);
+  if (!content.success) return invalid("medicationPassService:invalid", content.error);
 
   return timelineEntryModel.create({
     ...ctx,
@@ -138,6 +136,20 @@ const writeMoved = async (
       details: content.data.details ?? null,
     },
   });
+};
+
+/**
+ * Refuse an interval timing while a live medication in the pass has another
+ * slot. Only a change to one is refused: a save that leaves the timing alone
+ * never is, whatever schedules were saved since.
+ */
+const refuseOtherSlots = async (tx: Tx, before: MedicationPass, after: MedicationPass) => {
+  if (!after.timing) return null;
+  if (before.timing && sameSchedule(before.timing, after.timing)) return null;
+  const medications = await medicationsWithPass(tx, after.groupId, after.id);
+  if (isError(medications)) return medications;
+  const issue = passOtherSlotsIssue(medications, after.id);
+  return issue && newError({ code: "medicationPassService:otherSlots", meta: { issues: [issue] } });
 };
 
 // ---------------------------------------------------------------------------
@@ -159,11 +171,12 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 /**
  * Add a pass. `id` may come from an offline device; without a sort order it
  * goes last. Writers only; the name must be free and the group under its cap.
+ * An interval pass's `time` is its first dose's, in the recipient's zone.
  */
 export const create = (ctx: ServiceContext, input: MedicationPassCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = medicationPassCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationPassService:invalid", parsed.error);
     const { recipientId, ...data } = parsed.data;
 
     const recipient = await resolveRecipient(ctx, tx, data.groupId, recipientId);
@@ -177,17 +190,19 @@ export const create = (ctx: ServiceContext, input: MedicationPassCreateInput) =>
     if (!canAddPass(passes)) return tooMany();
 
     const sortOrder = input.sortOrder === undefined ? nextSortOrder(passes) : data.sortOrder;
+    const time = data.timing ? timeInZone(new Date(data.timing.startsAt), recipient.timeZone) : data.time;
     return medicationPassModel.create({
       ...ctx,
       tx,
-      data: { ...data, sortOrder, recipientId: recipient.id },
+      data: { ...data, time, sortOrder, recipientId: recipient.id },
     });
   }, ctx);
 
 /**
- * Rename, retime or reorder a pass. A new time moves every medication in it
- * (they name the pass, not its time) and writes one `passMoved` entry on the
- * timeline; a rename or reorder writes none.
+ * Rename, retime or reorder a pass. A new time or timing moves every
+ * medication in it (they name the pass, not its time) and writes one
+ * `passMoved` entry on the timeline; a rename or reorder writes none. A change
+ * to an interval is refused while a medication in the pass has another slot.
  */
 export const update = (
   ctx: ServiceContext,
@@ -197,7 +212,7 @@ export const update = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = medicationPassUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationPassService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const visible = await medicationPassModel.getById(id, { ...ctx, tx });
@@ -208,7 +223,7 @@ export const update = (
     if (!before) return notFound();
 
     const merged = medicationPassContentZSchema.safeParse({ ...before, ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("medicationPassService:invalid", merged.error);
 
     if (merged.data.name !== before.name) {
       const locked = await medicationPassModel.lockGroup(before.groupId, tx);
@@ -231,6 +246,10 @@ export const update = (
     const after = updated[0];
     if (!after) return null;
 
+    // After the update, so a viewer is refused as one; an error rolls it back.
+    const mixed = await refuseOtherSlots(tx, before, after);
+    if (isError(mixed)) return mixed;
+
     const moved = await writeMoved(ctx, tx, { before, after, changedAt: changeTimeOf(opts) });
     if (isError(moved)) return moved;
     return after;
@@ -246,7 +265,7 @@ export const update = (
 export const upsert = (ctx: ServiceContext, input: MedicationPassUpsertInput, _opts: PassWriteOptions = {}) =>
   withTransaction(async (tx) => {
     const parsed = medicationPassUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationPassService:invalid", parsed.error);
     const { id, groupId, recipientId } = parsed.data;
 
     return createIfAbsent({
@@ -264,8 +283,9 @@ export const upsert = (ctx: ServiceContext, input: MedicationPassUpsertInput, _o
 
 /**
  * Soft delete a pass. Every live medication with a slot in it keeps the
- * pass's time as a time of its own (its amount kept), in the same
- * transaction, with no change entries: the pass's deletion is the change.
+ * pass's time as a time of its own (an interval pass's rule as its own
+ * interval; its amount kept), in the same transaction, with no change
+ * entries: the pass's deletion is the change.
  */
 export const remove = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {

@@ -8,9 +8,18 @@ import { useAskOwners } from "./useAskOwners";
  * an owner while the group's switch is off: emails every owner. After
  * asking, "Asked on <date>" until a week has passed. `askedAt` is the last
  * request when the page already has it (/connect); without it, it loads.
+ * The calls name `userId`, the user the page was loaded for, when it's given.
  */
-export function AskOwners({ groupId, askedAt: initial }: { groupId: string; askedAt?: string | null }) {
-  const { askedAt, busy, error, ask } = useAskOwners(groupId, initial);
+export function AskOwners({
+  groupId,
+  askedAt: initial,
+  userId,
+}: {
+  groupId: string;
+  askedAt?: string | null;
+  userId?: string;
+}) {
+  const { askedAt, busy, error, ask } = useAskOwners(groupId, initial, userId);
   if (askedAt === undefined) return <div data-ask-owners="loading" />;
   const asked = !canAskAgain(askedAt, new Date(), ASSISTANT_REQUEST_WINDOW_DAYS);
 

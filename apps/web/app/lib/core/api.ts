@@ -1,5 +1,8 @@
 import { ORPCError } from "@orpc/client";
+import { common } from "@caretook/data/i18n";
 import { data, redirect } from "react-router";
+import { errorText } from "../i18n/errorText";
+import { textOf } from "../i18n/text";
 import { signInUrl } from "./redirect";
 
 export type FieldIssue = { path: string; message: string };
@@ -53,6 +56,15 @@ const issuePath = (path: unknown): string => {
     .join(".");
 };
 
+/**
+ * What a call refused for want of two-factor sign-in says: the server's words,
+ * which tell the person how to go on. Null for every other error.
+ */
+export const twoFactorRefusal = (e: unknown): string | null =>
+  e instanceof ORPCError && (e.data as { code?: unknown } | undefined)?.code === "twoFactor:required"
+    ? errorText(e)
+    : null;
+
 /** An API error as something a form can show. Anything unexpected still throws. */
 export const toActionResult = (e: unknown): ActionResult => {
   if (!(e instanceof ORPCError)) throw e;
@@ -63,9 +75,9 @@ export const toActionResult = (e: unknown): ActionResult => {
   }));
   const message =
     e.code === "FORBIDDEN"
-      ? "You don't have permission to do that."
+      ? (twoFactorRefusal(e) ?? textOf(common)("errors.forbidden"))
       : e.code === "UNAUTHORIZED"
-        ? "Your session ended. Sign in again."
-        : e.message;
+        ? textOf(common)("errors.signedOut")
+        : errorText(e);
   return { ok: false, error: message, issues };
 };

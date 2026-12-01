@@ -2,13 +2,19 @@ import type { UnitChoices } from "../timeline/vitals";
 import type { AssistantAction } from "./assistantActions";
 
 import { dayLabel } from "../../../domain/core/dayLabel";
-import { doseText, listText, medicationCountText, medicationTitle } from "../medications/medicationDisplay";
+import { common } from "../../../i18n/en/common";
+import { planText } from "../../../i18n/en/planText";
+import { vitalText } from "../../../i18n/en/vitalText";
+import { ENGLISH, listWords, type Words } from "../../../i18n/words";
+import { doseText, medicationTitle } from "../medications/medicationDisplay";
 import { dueText, todoRepeatLine } from "../../../domain/todos/todoDisplay";
-import { formatReading, isKnownReading } from "../timeline/vitals";
+import { isKnownReading } from "../timeline/vitals";
+import { formatReading } from "../timeline/vitalText";
 
 // The wording of a quick-entry card: what an assistant action will save, in
 // the app's own words (vitals' `formatReading`, `medicationTitle` and
-// `doseText`, `dayLabel`). Pure; web:unit tests it.
+// `doseText`, `dayLabel`), written in `words` (English unless given). Pure;
+// web:unit tests it.
 
 export type PreviewContext = {
   units: UnitChoices;
@@ -18,6 +24,7 @@ export type PreviewContext = {
   providers: ReadonlyMap<string, { name: string }>;
   /** The group's passes by id, with how many medications are still open in each today. */
   passes?: ReadonlyMap<string, { name: string; open?: number }>;
+  /** For the date and time, when it isn't the words' own. */
   locale?: string;
   /** The zone times read in (the device's, by default). */
   timeZone?: string;
@@ -52,48 +59,69 @@ export const whenText = (
   }: Pick<PreviewContext, "now" | "locale" | "timeZone"> & {
     allDay?: boolean;
   },
-) => {
+  words: Words = ENGLISH,
+): string => {
+  const t = words.of(vitalText);
+  const say = words.of(common);
+  const written = locale ?? words.locale;
   const at = new Date(iso).getTime();
-  if (!allDay && Math.abs(at - now.getTime()) <= NOW_WINDOW_MS) return "Now";
-  const day = dayLabel(iso, timeZone, now, locale);
-  if (allDay) return `${day} · All day`;
-  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone }).format(at);
-  return day === "Today" ? time : `${day} ${time}`;
+  if (!allDay && Math.abs(at - now.getTime()) <= NOW_WINDOW_MS) return t("when.now");
+  const today = say("time.today");
+  const day = dayLabel(iso, timeZone, now, written, {
+    today,
+    yesterday: say("time.yesterday"),
+    tomorrow: say("time.tomorrow"),
+  });
+  if (allDay) return t("when.allDay", { day });
+  const time = new Intl.DateTimeFormat(written, { hour: "numeric", minute: "2-digit", timeZone }).format(at);
+  return day === today ? time : t("when.at", { day, time });
 };
 
 const joined = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ") || null;
 
 /** "with Dr. Lee and Riverside Dialysis": the providers a note or event names, by their names. */
-const withText = (ids: readonly string[], context: PreviewContext) => {
+const withText = (ids: readonly string[], context: PreviewContext, words: Words) => {
   const names = ids.map((id) => context.providers.get(id)?.name).filter((n): n is string => !!n);
-  return names.length ? `with ${listText(names)}` : null;
+  return names.length ? words.of(vitalText)("preview.with", { names: listWords(names, words) }) : null;
 };
 
 /** A card's words for one action. */
-export const actionPreview = (action: AssistantAction, context: PreviewContext): ActionPreview => {
+export const actionPreview = (
+  action: AssistantAction,
+  context: PreviewContext,
+  words: Words = ENGLISH,
+): ActionPreview => {
+  const t = words.of(vitalText);
   if (action.type === "addTodo") {
     // "Todo · Due Fri", "Call pharmacy", "Sam Rivera"; a repeat says so after
     // the due: "Todo · Due Mon · Repeats weekly on Monday".
     const zone = context.recipientTimeZone ?? context.timeZone ?? deviceZone();
     const due = { dueOn: action.dueOn ?? null, dueTime: action.dueTime ?? null, doneAt: null };
-    const dueLine = dueText(due, context.now, zone) ?? "No due date";
-    const repeats = todoRepeatLine({ repeatRule: action.repeatRule ?? null, repeatStartsOn: action.dueOn });
+    const dueLine = dueText(due, context.now, zone, words) ?? words.of(planText)("todo.noDue");
+    const repeats = todoRepeatLine(
+      { repeatRule: action.repeatRule ?? null, repeatStartsOn: action.dueOn },
+      words,
+    );
     return {
       title: action.title,
       detail: (action.assigneeId && context.members?.get(action.assigneeId)?.name) || null,
-      when: repeats ? `${dueLine} · ${repeats}` : dueLine,
+      when: repeats ? t("when.dueRepeats", { due: dueLine, repeats }) : dueLine,
     };
   }
-  const when = whenText(action.occurredAt, {
-    ...context,
-    allDay: action.type === "addEvent" && !!action.allDay,
-  });
+  const when = whenText(
+    action.occurredAt,
+    {
+      ...context,
+      allDay: action.type === "addEvent" && !!action.allDay,
+    },
+    words,
+  );
   switch (action.type) {
     case "logVital":
       return {
         title: action.readings
           .filter(isKnownReading)
-          .map((r) => formatReading(r, context.units))
+          .map((r) => formatReading(r, context.units, words))
           .join(", "),
         detail: action.note ?? null,
         when,
@@ -107,29 +135,29 @@ export const actionPreview = (action: AssistantAction, context: PreviewContext):
     case "logDose": {
       const medication = context.medications.get(action.medicationId);
       return {
-        title: medication ? medicationTitle(medication) : "Medication",
-        detail: joined(doseText(action), action.note),
+        title: medication ? medicationTitle(medication) : t("preview.medication"),
+        detail: joined(doseText(action, words), action.note),
         when,
       };
     }
     case "givePass": {
       const pass = context.passes?.get(action.passId);
       return {
-        title: pass ? `${pass.name} medications` : "Medications",
-        detail: joined("Given all", pass?.open ? medicationCountText(pass.open) : null),
+        title: pass ? t("preview.pass", { pass: pass.name }) : t("preview.medications"),
+        detail: pass?.open ? t("preview.givenAllOf", { count: pass.open }) : t("preview.givenAll"),
         when,
       };
     }
     case "addNote":
       return {
         title: action.title?.trim() || action.text,
-        detail: joined(action.title ? action.text : null, withText(action.providerIds, context)),
+        detail: joined(action.title ? action.text : null, withText(action.providerIds, context, words)),
         when,
       };
     case "addEvent":
       return {
         title: action.title,
-        detail: joined(action.place, withText(action.providerIds, context)),
+        detail: joined(action.text, action.place, withText(action.providerIds, context, words)),
         when,
       };
   }

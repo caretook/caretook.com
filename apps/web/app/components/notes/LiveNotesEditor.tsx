@@ -6,12 +6,15 @@ import type { ImportSource } from "~/lib/providers/providerImport";
 import type { NoteFullScreenOptions } from "./NoteFullScreen";
 import type { MentionAddResult } from "./useMentionPopup";
 
+import { entryWords } from "@caretook/data/i18n";
 import Collaboration from "@tiptap/extension-collaboration";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Bold, Heading2, Italic, List, ListOrdered, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Button, IconButton, Message, TITLE_SECTION } from "~/components/ui";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { bindNoteDoc, createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { useOtherGroupProviders } from "~/lib/providers/otherGroupProviders.sync";
 import { createProvider, importProviders } from "~/lib/providers/providers.sync";
@@ -22,10 +25,10 @@ import { ProviderMention, useMentionPopup } from "./useMentionPopup";
 import { NOTE_FRAGMENT } from "@caretook/data/domain";
 
 /** The bar above the text: the toolbar, and the full-screen button. */
-const BAR = "border-base-300 bg-(--color-field)/95 sticky top-0 z-10 border-b p-1 backdrop-blur";
+const BAR = "border-base-300 bg-(--color-field)/95 sticky z-10 border-b p-1 backdrop-blur";
 
-/** The bar's corners on the page (full screen fills the screen, square). */
-const ROUNDED = "rounded-t-box";
+/** On the page: the bar's corners, and it sticks under the /app header (full screen fills the screen, square, at its top). */
+const ROUNDED = "rounded-t-box top-(--app-header-h)";
 
 /** Full screen: the bar clear of a notch (top and sides), the text clear of the sides and home bar. */
 const SAFE_BAR =
@@ -98,6 +101,7 @@ export function LiveNotesEditor({
   /** Offer a full-screen view, headed by its `title`. */
   fullScreen?: NoteFullScreenOptions;
 }) {
+  const t = useText(entryWords);
   const { db, documentId, groupId, canWrite, ensureSaved } = options;
   // One Y.Doc for the component's lifetime, holding what the loader read,
   // so the editor opens with the text instead of filling in afterwards.
@@ -199,13 +203,13 @@ export function LiveNotesEditor({
     >
       {fullScreen && full ? (
         // Wide: one row (title, avatars, toolbar, Exit). Phone: the toolbar on its own row below.
-        <div className={`${BAR} ${SAFE_BAR} flex flex-wrap items-center gap-1`} data-note-bar="">
+        <div className={`${BAR} ${SAFE_BAR} top-0 flex flex-wrap items-center gap-1`} data-note-bar="">
           <h2 className={`${TITLE_SECTION} order-1 min-w-0 flex-1 truncate px-2`}>{fullScreen.title}</h2>
           {fullScreen.aside && <div className="order-2 flex shrink-0 items-center">{fullScreen.aside}</div>}
           {toolbar && <div className="order-4 basis-full sm:order-3 sm:basis-auto">{toolbar}</div>}
           <IconButton
             ref={toggle}
-            label="Exit full screen"
+            label={t("editor.exitFullScreen")}
             icon={Minimize2}
             onPress={() => setFull(false)}
             className="order-3 sm:order-4"
@@ -217,7 +221,7 @@ export function LiveNotesEditor({
           <div className="min-w-0 flex-1">{toolbar}</div>
           <IconButton
             ref={toggle}
-            label="Open full screen"
+            label={t("editor.openFullScreen")}
             icon={Maximize2}
             haspopup="dialog"
             onPress={() => setFull(true)}
@@ -263,9 +267,7 @@ const importInto = async (
   const res = await importProviders(db, groupId, source, [choice.id]);
   if (!res.ok) return res;
   const [result] = res.results;
-  return result
-    ? { ok: true, id: result.id }
-    : { ok: false, error: "That provider is gone from the other group." };
+  return result ? { ok: true, id: result.id } : { ok: false, error: textOf(entryWords)("mentions.gone") };
 };
 
 /** Formatting buttons. Kept small: these are working notes, not documents. */
@@ -276,6 +278,7 @@ function Toolbar({
   editor: Editor;
   /** Inside the full-screen bar, which owns the edge. */ bare: boolean;
 }) {
+  const t = useText(entryWords);
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -288,23 +291,33 @@ function Toolbar({
   });
 
   const buttons = [
-    { key: "bold", label: "Bold", Icon: Bold, run: () => editor.chain().focus().toggleBold().run() },
-    { key: "italic", label: "Italic", Icon: Italic, run: () => editor.chain().focus().toggleItalic().run() },
+    {
+      key: "bold",
+      label: t("editor.bold"),
+      Icon: Bold,
+      run: () => editor.chain().focus().toggleBold().run(),
+    },
+    {
+      key: "italic",
+      label: t("editor.italic"),
+      Icon: Italic,
+      run: () => editor.chain().focus().toggleItalic().run(),
+    },
     {
       key: "heading",
-      label: "Heading",
+      label: t("editor.heading"),
       Icon: Heading2,
       run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
     },
     {
       key: "bulletList",
-      label: "Bulleted list",
+      label: t("editor.bulletList"),
       Icon: List,
       run: () => editor.chain().focus().toggleBulletList().run(),
     },
     {
       key: "orderedList",
-      label: "Numbered list",
+      label: t("editor.orderedList"),
       Icon: ListOrdered,
       run: () => editor.chain().focus().toggleOrderedList().run(),
     },
@@ -313,7 +326,7 @@ function Toolbar({
   return (
     <div
       role="toolbar"
-      aria-label="Formatting"
+      aria-label={t("editor.toolbar")}
       className={bare ? "flex gap-1" : `${BAR} ${ROUNDED} flex gap-1`}
     >
       {buttons.map(({ key, label, Icon, run }) => (

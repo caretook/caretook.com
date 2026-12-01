@@ -12,6 +12,8 @@ apps/web/app/routes/app/layout/useSignOut.ts session-end
 apps/web/app/routes/app/layout/          -
 apps/web/app/routes/app/home/            first-sync
 apps/web/app/components/shell/           first-sync
+# How to install the app: component tests (setup's and welcome's browser tests).
+apps/web/app/components/install/         -
 # Native / redirects to /app (native build only; no rule had it).
 apps/web/app/routes/native-index.tsx     sign-in phase2 roundtrip
 
@@ -38,7 +40,7 @@ apps/web/app/routes/app/settings/routes.ts first-sync layout-offline
 apps/web/app/routes/dev/routes.ts        first-sync layout-offline
 apps/web/app/routes/marketing/routes.ts  first-sync layout-offline
 apps/web/app/routes/app/groups/layout/   app-shell first-sync
-# The creator's first-open redirect to the setup pages (onboarding-2): new groups and /join.
+# A member's first-open redirect to the setup pages or the welcome: new groups, invites and /join.
 apps/web/app/routes/app/groups/layout/setupRedirect.ts first-sync invites
 apps/web/app/routes/app/groups/index/    -
 apps/web/app/lib/app-shell/group.tsx     first-sync
@@ -53,6 +55,8 @@ apps/web/app/components/settings/        -
 packages/data/src/db/schema/app-shell/userPreferences.ts layout-offline
 apps/web/app/routes/app/groups/settings/members/  app-shell invites
 apps/web/app/routes/app/groups/settings/  app-shell
+# The Recent actions page is component tests (recent.browser.test.tsx).
+apps/web/app/routes/app/groups/settings/recent/  -
 # The service worker (lib/app-shell/serviceWorker*.ts; B-144) serves every /app
 # page load and the assets: the lean set.
 apps/web/app/lib/app-shell/serviceWorker* @suite
@@ -63,6 +67,9 @@ apps/web/app/lib/app-shell/              -
 # The setup pages (onboarding-2): component tests (setup/setup.browser.test.tsx).
 apps/web/app/routes/app/groups/setup/routes.ts first-sync layout-offline
 apps/web/app/routes/app/groups/setup/    -
+# An invited member's pages: component tests (welcome/welcome.browser.test.tsx); invites joins through the welcome.
+apps/web/app/routes/app/groups/welcome/routes.ts first-sync invites
+apps/web/app/routes/app/groups/welcome/  invites
 # The device's settings through the server (me.updatePreferences): layout-offline's
 # layout change reaching the server.
 packages/api/src/app-shell/me.ts         layout-offline

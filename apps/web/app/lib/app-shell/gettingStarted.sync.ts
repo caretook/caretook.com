@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { useLiveQuery } from "../sync";
 import { fromLocalTimestamp } from "../timeline/timeline.sync";
 
-// The setup facts (the setup pages', the nudges' and the Timeline welcome's),
+// The setup facts (the setup pages', the nudges' and the welcome's),
 // from the device's synced copy, so steps tick themselves off offline and
 // when another member does the work: live for screens (`useSetupFacts`),
 // once for loaders (`readSetupFacts`).
@@ -19,6 +19,9 @@ type FactsRow = {
   provider: number;
   care_period: number;
   earliest_member_id: string | null;
+  others: number;
+  has_contact: number;
+  own_entry: number;
 };
 
 /** The system-written kinds' parameters, after the group and user (?1, ?2). */
@@ -45,14 +48,32 @@ const FACTS_SQL = `
     (
       SELECT user_id FROM care_group_member WHERE group_id = ?1
       ORDER BY created_at, id LIMIT 1
-    ) AS earliest_member_id`;
+    ) AS earliest_member_id,
+    EXISTS (SELECT 1 FROM care_group_member WHERE group_id = ?1 AND user_id <> ?2) AS others,
+    EXISTS (
+      SELECT 1 FROM care_group_member WHERE group_id = ?1 AND user_id = ?2
+      AND (
+        TRIM(COALESCE(relationship, '')) <> ''
+        OR CASE WHEN json_valid(shared_fields) THEN json_array_length(shared_fields) > 0 ELSE 0 END
+      )
+    ) AS has_contact,
+    EXISTS (
+      SELECT 1 FROM timeline_entry
+      WHERE group_id = ?1 AND created_by = ?2 AND deleted_at IS NULL AND kind NOT IN (${KIND_MARKS})
+    ) AS own_entry`;
 
 export type SetupFactsResult = {
-  /** When you joined (the Timeline welcome's window). */
+  /** When you joined (the welcome's window). */
   joinedAt: string | null;
   facts: Readonly<{
     /** An entry someone logged (not one written automatically with a medication or condition). */
     hasEntry: boolean;
+    /** Someone else is in the group, whatever their role (a pending invite isn't). */
+    hasOtherMember: boolean;
+    /** You've given your relationship in this group, or share a contact detail with it. */
+    hasContact: boolean;
+    /** An entry you logged (the same kinds as `hasEntry`). */
+    hasOwnEntry: boolean;
   }>;
   /** The setup pages' (`groupSetup.ts`). */
   setup: GroupSetupFacts;
@@ -60,7 +81,12 @@ export type SetupFactsResult = {
 
 const toResult = (row: FactsRow): SetupFactsResult => ({
   joinedAt: row.joined_at ? fromLocalTimestamp(row.joined_at) : null,
-  facts: { hasEntry: !!row.entry },
+  facts: {
+    hasEntry: !!row.entry,
+    hasOtherMember: !!row.others,
+    hasContact: !!row.has_contact,
+    hasOwnEntry: !!row.own_entry,
+  },
   setup: {
     hasProvider: !!row.provider,
     hasProfileBasics: !!row.allergy_or_condition,
@@ -72,13 +98,14 @@ const toResult = (row: FactsRow): SetupFactsResult => ({
 
 const factsParams = (groupId: string, userId: string) => [groupId, userId, ...SYSTEM_WRITTEN_KINDS];
 
-/** Until the query reports. Stable (useLiveQuery compares it). */
-const UNKNOWN: FactsRow[] = [];
-
 /** When you joined and what the group has set up; null until the device has answered. */
 export const useSetupFacts = (groupId: string, userId: string): SetupFactsResult | null => {
-  const params = useMemo(() => factsParams(groupId, userId), [groupId, userId]);
-  const [row] = useLiveQuery<FactsRow>(FACTS_SQL, params, UNKNOWN);
+  // `unknown` stands until the query reports: one array per group and person, so another group's facts never stay up.
+  const { params, unknown } = useMemo(
+    () => ({ params: factsParams(groupId, userId), unknown: [] as FactsRow[] }),
+    [groupId, userId],
+  );
+  const [row] = useLiveQuery<FactsRow>(FACTS_SQL, params, unknown);
   return useMemo(() => (row ? toResult(row) : null), [row]);
 };
 

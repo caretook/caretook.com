@@ -4,11 +4,13 @@
 // pinned-versions file, and inputs never reach a shell unquoted. Parsed with
 // the sync config's YAML reader (no YAML dependency), which refuses what it
 // doesn't know, so the workflows stay plain.
-import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DEPLOY_ENV_VARIABLES } from "../../apps/web/app/.server/deployEnv.ts";
 import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
@@ -20,6 +22,9 @@ const WORKFLOWS = readdirSync(`${root}.github/workflows`)
   .filter((f) => f.endsWith(".yml"))
   .map((f) => `.github/workflows/${f}`);
 const ACTIONS = [".github/actions/setup/action.yml"];
+
+/** Every Chromium install's command: the script bounds apt's stalls, then installs (again, unbounded, if that fails). */
+const INSTALL_CHROMIUM = "bash scripts/ci/install-chromium.sh";
 
 /** Secrets only the Actions hold: never a Vercel or server variable. */
 const CI_ONLY_SECRETS = ["VERCEL_TOKEN", "POWERSYNC_ADMIN_TOKEN", "MIGRATIONS_DATABASE_URL"];
@@ -129,7 +134,10 @@ describe("the deploy workflows", () => {
       "components-3": "components",
       "components-4": "components",
       "components-5": "components",
-      build: "full",
+      "components-6": "components",
+      "components-7": "components",
+      "components-8": "components",
+      build: "static",
       browser: "candidate",
       "browser-2": "release",
       "browser-3": "release",
@@ -147,6 +155,9 @@ describe("the deploy workflows", () => {
       "components-3": "components2",
       "components-4": "components2",
       "components-5": "components2",
+      "components-6": "components2",
+      "components-7": "components2",
+      "components-8": "components2",
     };
     for (const name of tierJobs)
       expect(jobs[name].if).toBe(`\${{ needs.plan.outputs.${switchOf[name]} == 'true' }}`);
@@ -167,14 +178,140 @@ describe("the deploy workflows", () => {
     expect(run("report")).toContain(`ci-results/unit-${n}.json`);
   });
 
-  it.each([1, 2, 3, 4, 5])("runs CI's component shard %i in Chromium and reports it", (n) => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])("runs CI's component shard %i in Chromium and reports it", (n) => {
     const job = parseYaml(read(".github/workflows/ci.yml")).jobs[`components-${n}`];
     const run = (id) => job.steps.find((s) => s.id === id).run;
-    expect(run("chromium")).toBe("pnpm exec playwright install --with-deps chromium");
+    expect(run("chromium")).toBe(INSTALL_CHROMIUM);
     // Both zones' component projects: the second zone every day for its screens (B-372).
-    expect(run("test")).toContain(`--project web:components --project web:components:ny --shard=${n}/5`);
+    expect(run("test")).toContain(`--project web:components --project web:components:ny --shard=${n}/8`);
     expect(run("test")).toContain(`--outputFile.json=ci-results/components-${n}.json`);
     expect(run("report")).toContain(`ci-results/components-${n}.json`);
+  });
+
+  it.each([...WORKFLOWS, ...ACTIONS])("%s installs Chromium only through the one script", (path) => {
+    const text = read(path);
+    expect(text).not.toMatch(/playwright\s+install|--with-deps/);
+    const doc = parseYaml(text);
+    const steps = path.includes("/workflows/") ? stepsOf(doc) : doc.runs.steps;
+    const installs = steps.filter((s) => s.id === "chromium" || s.run?.includes("install-chromium"));
+    // Exactly these keys: no `if` or `continue-on-error` that would hide a failed install.
+    for (const step of installs)
+      expect(step).toEqual({ id: "chromium", name: "Install Chromium", run: INSTALL_CHROMIUM });
+    if (!path.endsWith("/ci.yml")) return;
+    const { jobs } = doc;
+    const withBrowser = Object.keys(jobs).filter((name) => /^(components|browser|zone)-?/.test(name));
+    expect(withBrowser.length).toBeGreaterThan(8);
+    for (const name of withBrowser)
+      expect(jobs[name].steps.filter((s) => s.id === "chromium")).toHaveLength(1);
+  });
+
+  describe("the Chromium install script", () => {
+    const SCRIPT = "scripts/ci/install-chromium.sh";
+    const INSTALL = "exec playwright install --with-deps chromium";
+    const BOUND = 'Acquire::Retries "1";\nAcquire::http::Timeout "5";\nAcquire::https::Timeout "5";\n';
+
+    let dir;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "install-chromium-"));
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    const stub = (name, body) =>
+      writeFileSync(join(dir, "bin", name), "#!/bin/bash\nset -euo pipefail\n" + body, { mode: 0o755 });
+
+    /**
+     * Runs the real script with each install exiting by the next of "codes". Its apt folder is
+     * a temp one: the stub sudo only writes or removes one file of apt.conf.d, there. Each
+     * pnpm and apt-config call records the drop-ins it ran under.
+     */
+    const run = (...codes) => {
+      for (const folder of ["bin", "etc", "calls"]) mkdirSync(join(dir, folder));
+      stub(
+        "sudo",
+        [
+          'if [ $# -ne 2 ]; then echo "unexpected: sudo $*" >&2; exit 97; fi',
+          'case "$2" in /etc/apt/apt.conf.d/*) ;; *) echo "unexpected: sudo $*" >&2; exit 97 ;; esac',
+          'file="$STUB_DIR/etc/$(basename "$2")"',
+          'case "$1" in',
+          '  tee) tee "$file" ;;',
+          '  rm) rm "$file" ;;',
+          '  *) echo "unexpected: sudo $*" >&2; exit 97 ;;',
+          "esac",
+        ].join("\n"),
+      );
+      const record = [
+        'n=$(ls "$STUB_DIR/calls" | wc -l | tr -d " ")',
+        'call="$STUB_DIR/calls/$n"',
+        'echo "$(basename "$0") $*" > "$call"',
+        'for f in "$STUB_DIR"/etc/*; do if [ -f "$f" ]; then cat "$f" >> "$call"; fi; done',
+      ];
+      stub("apt-config", record.join("\n"));
+      stub(
+        "pnpm",
+        [
+          ...record,
+          'i=$(grep -l "^pnpm " "$STUB_DIR"/calls/* | wc -l | tr -d " ")',
+          "codes=($STUB_CODES)",
+          "exit $" + "{codes[$((i - 1))]:-98}",
+        ].join("\n"),
+      );
+      const { status, stdout, stderr } = spawnSync("/bin/bash", [SCRIPT], {
+        cwd: root,
+        encoding: "utf8",
+        env: { PATH: join(dir, "bin") + ":/usr/bin:/bin", STUB_DIR: dir, STUB_CODES: codes.join(" ") },
+        timeout: 15_000,
+      });
+      const calls = readdirSync(join(dir, "calls"))
+        .sort((a, b) => Number(a) - Number(b))
+        .map((n) => {
+          const [command, ...conf] = readFileSync(join(dir, "calls", n), "utf8").split("\n");
+          return { command, conf: conf.join("\n") };
+        });
+      expect(stderr).toBe("");
+      const warnings = stdout.split("\n").filter((line) => line.startsWith("::warning::"));
+      return { status, warnings, calls };
+    };
+
+    const DUMP = "apt-config dump Acquire::Retries Acquire::http::Timeout Acquire::https::Timeout";
+    const attempt = (conf) => [
+      { command: DUMP, conf },
+      { command: "pnpm " + INSTALL, conf },
+    ];
+
+    it("stops at a failed setup command", () => {
+      expect(
+        read(SCRIPT)
+          .split("\n")
+          .find((line) => line && !line.startsWith("#")),
+      ).toBe("set -euo pipefail");
+    });
+
+    it("names its drop-in so that it wins over the image's", () => {
+      // apt reads the folder in C order and the last setting wins, so ours sorts after the image's.
+      const [, name] = read(SCRIPT).match(/^bound=\/etc\/apt\/apt\.conf\.d\/([\w-]+)$/m);
+      expect(name > "zz-retries").toBe(true);
+    });
+
+    it("installs once under the bound when that passes", () => {
+      const { status, warnings, calls } = run(0);
+      expect(calls).toEqual(attempt(BOUND));
+      expect(warnings).toEqual([]);
+      expect(status).toBe(0);
+    });
+
+    it("installs once more without the bound, with one warning, when the first install fails", () => {
+      const { status, warnings, calls } = run(100, 0);
+      expect(calls).toEqual([...attempt(BOUND), ...attempt("")]);
+      expect(warnings).toHaveLength(1);
+      expect(status).toBe(0);
+    });
+
+    it("fails with the second install's exit code, and tries no third", () => {
+      const { status, warnings, calls } = run(100, 7);
+      expect(calls).toEqual([...attempt(BOUND), ...attempt("")]);
+      expect(warnings).toHaveLength(1);
+      expect(status).toBe(7);
+    });
   });
 
   it("reruns through the test job, with quarantine steps that can't fail the run", () => {
@@ -188,6 +325,9 @@ describe("the deploy workflows", () => {
       "components-3",
       "components-4",
       "components-5",
+      "components-6",
+      "components-7",
+      "components-8",
     ])
       expect(jobs[name].steps.find((s) => s.id === "test").run).toMatch(/^node scripts\/ci\/test-job\.mjs /);
     for (const [name, id] of [
@@ -201,13 +341,22 @@ describe("the deploy workflows", () => {
       expect(step["continue-on-error"]).toBe("true");
     }
     // One shard runs the quarantined tests, not every shard.
-    for (const name of ["unit-2", "components-2", "components-3", "components-4", "components-5"])
+    for (const name of [
+      "unit-2",
+      "components-2",
+      "components-3",
+      "components-4",
+      "components-5",
+      "components-6",
+      "components-7",
+      "components-8",
+    ])
       expect(jobs[name].steps.some((s) => s.id === "quarantine")).toBe(false);
     for (const name of ["static", "build", "browser"])
       expect(jobs[name].outputs.started).toContain("steps.started");
   });
 
-  it("builds both targets in CI's full tier, with no debug handle in either client", () => {
+  it("builds both targets in CI's build job, with no debug handle in either client", () => {
     const { build } = parseYaml(read(".github/workflows/ci.yml")).jobs;
     const run = (id) => build.steps.find((s) => s.id === id).run;
     expect(run("env")).toBe('node scripts/ci/env.mjs build >> "$GITHUB_ENV"');
@@ -357,6 +506,43 @@ describe("the deploy workflows", () => {
       if (!uses || uses.startsWith("./")) continue;
       expect(uses).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
     }
+  });
+
+  it.each([
+    [".github/workflows/admin-grant.yml", ["email"]],
+    [".github/workflows/db-access.yml", ["email", "reason"]],
+  ])("%s keeps what the operator typed out of the log and the summary", (path, typed) => {
+    const doc = parseYaml(read(path));
+    const steps = stepsOf(doc);
+    // Actions prints names and `with` as well as env and run.
+    const printed = JSON.stringify([
+      doc["run-name"],
+      ...[doc, ...Object.values(doc.jobs), ...steps].map((s) => [s.name, s.env, s.with, s.run]),
+    ]);
+    expect(printed).not.toMatch(/inputs\.(email|reason)(?! \/\/)|inputs\s*\[|toJSON\(|github\.event\b/i);
+
+    const runs = steps.map((s) => s.run ?? "").filter((run) => run.includes("pnpm"));
+    expect(runs).toHaveLength(1);
+    const code = runs[0]
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#"));
+    // The reads, then the mask over all of them, then everything else.
+    const prelude = [
+      ...typed.map((name) => `${name}=$(jq -r '.inputs.${name} // ""' "$GITHUB_EVENT_PATH")`),
+      String.raw`printf '%s\n' ${typed.map((name) => `"$${name}"`).join(" ")} | tr '\r' '\n' \ `.trim(),
+      // A line under 4 characters isn't masked: it could blank part of the encrypted blob.
+      String.raw`| sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^.\{4,\}/!d' -e 's/%/%25/g' -e 's/^/::add-mask::/'`,
+    ];
+    expect(code.slice(0, prelude.length)).toEqual(prelude);
+
+    // pnpm prints a command with its arguments unless it's silent; nothing else uses the values.
+    const rest = code.slice(prelude.length);
+    const commands = rest.filter((line) => line.includes("pnpm"));
+    expect(commands.length).toBeGreaterThan(0);
+    for (const line of commands) expect(line).toMatch(/\bpnpm --silent (admin:grant|db:access) /);
+    for (const line of rest.filter((l) => !commands.includes(l)))
+      expect(line).not.toMatch(/\$\{?(email|reason)\b/i);
   });
 
   it("seeds staging only, and grants run in the chosen environment", () => {

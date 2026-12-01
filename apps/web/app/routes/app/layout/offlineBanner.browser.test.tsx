@@ -15,8 +15,8 @@ import {
 // The offline banner (B-804) in the real /app frame around the probe: shown
 // under the header once PowerSync has been not connected for the grace
 // period, gone at once when it connects, a kit Notice overlaid under the
-// header (B-905): it never moves the page, never covers the header, and stays
-// under the phone tab bar. The grace is timed with fake timers, from a
+// header (B-905): it never moves the page, never covers the header (scrolled,
+// it goes under the fixed header, B-1138), and stays under the phone tab bar. The grace is timed with fake timers, from a
 // drop and from a cold load. A drop as long as PowerSync's retry cycle (it
 // drops `connected` for its 5 s retry delay while the network is up, B-840)
 // never shows it. With the browser still online (B-904: the sync service
@@ -226,20 +226,24 @@ describe("the offline banner", () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
   });
 
-  test("scrolled: it moves with the page, never over the header", async () => {
+  test("scrolled: it moves with the page, under the header, never over it", async () => {
     const device = await openThenDrop();
     const banner = await passGrace(device);
     const header = document.querySelector("body header");
     expect(banner).not.toBeNull();
     expect(header).not.toBeNull();
     if (!banner || !header) return;
-    // Enough page to scroll: the header and the banner go up together.
+    const top = banner.getBoundingClientRect().top;
+    // Enough page to scroll: the banner goes up with the page, and the header stays over it.
     document.body.style.minHeight = "3000px";
-    window.scrollTo(0, 20);
-    await expect.poll(() => window.scrollY).toBe(20);
-    expect(banner.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      header.getBoundingClientRect().bottom - 0.5,
-    );
+    window.scrollTo(0, 60);
+    await expect.poll(() => window.scrollY).toBe(60);
+    expect(banner.getBoundingClientRect().top).toBeCloseTo(top - 60, 0);
+    const h = header.getBoundingClientRect();
+    const b = banner.getBoundingClientRect();
+    expect(b.top, "the banner has gone up under the header").toBeLessThan(h.bottom);
+    const hit = document.elementFromPoint(b.left + b.width / 2, Math.max(b.top, 0) + 1);
+    expect(!!hit && header.contains(hit), "the header paints over the banner").toBe(true);
     document.body.style.minHeight = "";
     window.scrollTo(0, 0);
   });

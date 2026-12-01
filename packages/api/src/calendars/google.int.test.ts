@@ -1,8 +1,14 @@
 import type { AuthUser, FakeGoogleCalendar } from "@caretook/data";
 
 import { ORPCError } from "@orpc/server";
-import { fakeGoogleCalendar, setCalendarBackgroundRunner, setGoogleCalendarClient } from "@caretook/data";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  fakeGoogleCalendar,
+  getDb,
+  googleOauthStateSchema,
+  setCalendarBackgroundRunner,
+  setGoogleCalendarClient,
+} from "@caretook/data";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
 import { clientFor } from "../testing";
 import { handleGoogleCallback, handleGoogleConnect } from "./googleRoutes";
@@ -88,6 +94,43 @@ describe("/api/google/connect", () => {
     expect(bad.status).toBe(404);
   });
 
+  it("goes on for the user the link names, whose id never reaches Google", async () => {
+    const { viewer, group } = await setup();
+    const { id } = viewer.user;
+    const res = await handleGoogleConnect(
+      new Request(`${APP}/api/google/connect?groupId=${group.id}&forUser=${id}`),
+      signedIn(viewer.ctx.authUser),
+    );
+    expect(location(res)).toMatch(/^https:\/\/accounts\.google\.example\//);
+    expect(location(res)).not.toContain(id);
+  });
+
+  it("refuses a link naming another user, or no one, before anything is stored or Google is asked", async () => {
+    const { owner, viewer, outsider, group } = await setup();
+    const asked = vi.spyOn(google, "authUrl");
+    const open = (forUser: string, who: AuthUser | null) =>
+      handleGoogleConnect(
+        new Request(`${APP}/api/google/connect?groupId=${group.id}&forUser=${forUser}`),
+        signedIn(who),
+      );
+    for (const forUser of [owner.user.id, ""]) {
+      const refused = await open(forUser, viewer.ctx.authUser);
+      expect(location(refused)).toBe(`/app/groups/${group.id}/settings/calendar?google=expired`);
+    }
+    // Someone outside the group gets the same answer: the link wasn't theirs.
+    const outside = await open(owner.user.id, outsider.ctx.authUser);
+    expect(location(outside)).toBe(`/app/groups/${group.id}/settings/calendar?google=expired`);
+    // Signed out: sign in, then back to a fresh page, the id left behind.
+    expect(location(await open(owner.user.id, null))).toBe(
+      `/sign-in?redirectTo=${encodeURIComponent(`/app/groups/${group.id}/settings/calendar`)}`,
+    );
+    expect(asked).not.toHaveBeenCalled();
+    const states = (await getDb().select().from(googleOauthStateSchema)).filter(
+      (s) => s.groupId === group.id,
+    );
+    expect(states).toEqual([]);
+  });
+
   it("goes back to the page when Google isn't set up here", async () => {
     const { owner, group } = await setup();
     const res = await handleGoogleConnect(new Request(`${APP}/api/google/connect?groupId=${group.id}`), {
@@ -104,6 +147,14 @@ describe("/api/google/callback", () => {
     const res = await connectThroughRoutes(owner.ctx.authUser, group.id);
     expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=connected`);
     expect(google.calendars().map((c) => c.summary)).toEqual(["Caretook: Pat Example"]);
+  });
+
+  it("says so when it's another Google account than the one connected", async () => {
+    const { owner, group } = await setup();
+    await connectThroughRoutes(owner.ctx.authUser, group.id);
+    const res = await connectThroughRoutes(owner.ctx.authUser, group.id, "1//fake-other-account");
+    expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=otherAccount`);
+    expect(google.calendars()).toHaveLength(1);
   });
 
   it("refuses an unknown, someone else's or an expired state", async () => {

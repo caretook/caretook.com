@@ -3,8 +3,16 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { getDb } from "../client";
-import { applyRoles, ident, literal, REPLICATION_WHOLE_TABLES, type RoleNames } from ".";
+import { getDb, withOwnClient } from "../client";
+import {
+  APP_ROLE_SETTINGS,
+  applyRoles,
+  ident,
+  literal,
+  REPLICATION_WHOLE_TABLES,
+  type RoleNames,
+  roleSettings,
+} from ".";
 
 // The generated roles on the test database: applied twice,
 // then used by connecting as each role. Roles are cluster-wide and the shared
@@ -73,6 +81,47 @@ describe("applyRoles", () => {
     // The test connects as each role with a password the runbook would set.
     for (const role of [names.migrations, names.app, names.replication])
       await getDb().execute(sql.raw(`ALTER ROLE ${ident(role)} PASSWORD ${literal(password)}`));
+  });
+
+  const settingsRow = async (role: string) =>
+    (
+      await getDb().execute<{ xmin: string; setconfig: string[] }>(sql`
+        SELECT s.xmin::text AS xmin, s.setconfig FROM pg_db_role_setting s
+        JOIN pg_roles r ON r.oid = s.setrole WHERE r.rolname = ${role}`)
+    ).rows[0];
+
+  it("gives the app role its timeouts, once, and the others none", async () => {
+    const before = await settingsRow(names.app);
+    expect(before?.setconfig.sort()).toEqual(
+      Object.entries(APP_ROLE_SETTINGS)
+        .map(([name, value]) => `${name}=${value}`)
+        .sort(),
+    );
+    await getDb().execute(sql.raw(roleSettings(names.app, APP_ROLE_SETTINGS).join("\n")));
+    expect((await settingsRow(names.app))?.xmin).toBe(before?.xmin);
+    expect(await settingsRow(names.migrations)).toBeUndefined();
+    expect(await settingsRow(names.replication)).toBeUndefined();
+
+    const app = await connectAs(names.app);
+    expect((await app.query("SHOW statement_timeout")).rows).toEqual([{ statement_timeout: "30s" }]);
+  });
+
+  it("warns, and doesn't fail, when the connected role may not alter the app role", async () => {
+    await getDb().execute(sql.raw(`ALTER ROLE ${ident(names.app)} RESET lock_timeout`));
+    const warnings: string[] = [];
+    try {
+      await withOwnClient(async (db, client) => {
+        client.on("notice", (notice) => warnings.push(`${notice.severity}: ${notice.message}`));
+        await db.execute(sql.raw(`SET ROLE ${ident(names.migrations)}`));
+        for (const statement of roleSettings(names.app, APP_ROLE_SETTINGS))
+          await db.execute(sql.raw(statement));
+      });
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatch(/^WARNING: /);
+      expect(warnings[0]).toContain(`ALTER ROLE ${ident(names.app)} SET lock_timeout = '10s';`);
+    } finally {
+      await getDb().execute(sql.raw(roleSettings(names.app, APP_ROLE_SETTINGS).join("\n")));
+    }
   });
 
   it("lets the app role read and write every table, and nothing more", async () => {
@@ -179,6 +228,13 @@ describe("applyRoles", () => {
         `SELECT id, group_id, tag_id, entry_id, todo_id, provider_id, medication_id, created_by FROM record_tag`,
       ),
     ).toBeNull();
+    // Who an entry was with.
+    expect(
+      await failsWith(
+        replication,
+        `SELECT id, group_id, entry_id, role, user_id, name, created_by FROM timeline_entry_member`,
+      ),
+    ).toBeNull();
     // The symptom catalog.
     expect(
       await failsWith(replication, `SELECT id, group_id, name, name_key, created_by FROM symptom_type`),
@@ -219,6 +275,24 @@ describe("applyRoles", () => {
       if (code) refused.push(`${table} (${code})`);
     }
     expect(refused).toEqual([]);
+  });
+
+  it("leaves none of the retired simple-mode columns in the database", async () => {
+    const left = await getDb().$client.query<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name IN ('care_group', 'care_group_member')
+         AND column_name LIKE 'simple\\_%'`,
+    );
+    expect(left.rows).toEqual([]);
+  });
+
+  it("leaves no retired event link column on the todo table", async () => {
+    const left = await getDb().$client.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'todo' AND column_name IN ('id', 'event_id')`,
+    );
+    expect(left.rows).toEqual([{ column_name: "id" }]);
   });
 
   it("publishes the same tables with the same column lists", () => {

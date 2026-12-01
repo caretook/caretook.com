@@ -65,12 +65,19 @@ export const FIXTURE_SCHEMAS: Readonly<Record<string, Shape>> = {
   timeline_entry_todo: { schema: server.entryTodoLinkZSchema, reads: "input" },
   tag: { schema: server.tagCreateZSchema, reads: "input" },
   record_tag: { schema: server.recordTagLinkZSchema, reads: "input" },
+  timeline_entry_member: { schema: server.entryMemberLinkZSchema, reads: "input" },
+  timeline_entry_need: { schema: server.entryNeedZSchema, reads: "input" },
 };
 
 /** Synced tables with no server schema for their rows, each with why. */
 export const NO_FIXTURE_SCHEMA: Readonly<Record<string, string>> = {
   member_contact_share: "written only by the member's own contact form, with no schema for the row",
 };
+
+/**
+ * Device columns with no server column, by table, each with why: skipped. None now.
+ */
+export const DEVICE_ONLY_COLUMNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {};
 
 /** The device tables that sync (local-only ones never come from the server). */
 export const SYNCED_TABLES = [...DEVICE_COLUMNS.keys()].filter((t) => !LOCAL_ONLY_TABLES.includes(t));
@@ -129,6 +136,7 @@ export const fixtureProblems = (fixture: Fixture): string[] => {
   const problems: string[] = [];
   const converted: Record<string, unknown> = {};
   for (const name of deviceColumns) {
+    if (DEVICE_ONLY_COLUMNS[fixture.table]?.[name]) continue;
     const server = serverColumns.get(name);
     if (!server) {
       problems.push(`${name}: no such server column`);

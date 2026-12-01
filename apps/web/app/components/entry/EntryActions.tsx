@@ -3,7 +3,9 @@ import type { MenuEntry } from "~/components/ui";
 import type { EntryAction } from "./entryActionItems";
 
 import { Ellipsis } from "lucide-react";
+import { entries } from "@caretook/data/i18n";
 import { Menu } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { entryActionItems } from "./entryActionItems";
 
 /**
@@ -35,6 +37,7 @@ export function EntryActions({
   printHref,
   onCopyLink,
   onDelete,
+  hitArea,
 }: {
   kind: TimelineEntryKind;
   /** Names the entry for screen readers, e.g. "Actions for note at 2:27 PM". */
@@ -58,31 +61,34 @@ export function EntryActions({
   onCopyLink?: () => void;
   /** Left out (viewers), there's no Delete. */
   onDelete?: () => void;
+  /** A 44px tap target around the 32px button (a row's aside, `EntryAside`). */
+  hitArea?: boolean;
 }) {
+  const t = useText(entries);
   const item = (action: EntryAction): MenuEntry => {
     switch (action) {
       case "edit":
-        return { id: "edit", label: "Edit", onAction: onEdit };
+        return { id: "edit", label: t("menu.edit"), onAction: onEdit };
       case "editSeries":
-        return { id: "edit", label: "Edit", onAction: onEdit };
+        return { id: "edit", label: t("menu.edit"), onAction: onEdit };
       case "reschedule":
-        return { id: "reschedule", label: "Reschedule", onAction: cancel?.onReschedule };
+        return { id: "reschedule", label: t("menu.reschedule"), onAction: cancel?.onReschedule };
       case "cancel":
-        return { id: "cancel", label: "Cancel event", onAction: cancel?.onCancel };
+        return { id: "cancel", label: t("menu.cancel"), onAction: cancel?.onCancel };
       case "uncancel":
-        return { id: "uncancel", label: "Undo cancel", onAction: cancel?.onUncancel };
+        return { id: "uncancel", label: t("menu.uncancel"), onAction: cancel?.onUncancel };
       case "prepare":
-        return { id: "prepare", label: "Prepare for this visit", onAction: onPrepare };
+        return { id: "prepare", label: t("menu.prepare"), onAction: onPrepare };
       case "remind":
-        return { id: "remind", label: "Remind me", onAction: onRemind };
+        return { id: "remind", label: t("menu.remind"), onAction: onRemind };
       case "print":
         return printHref
-          ? { id: "print", label: "Print", href: printHref }
-          : { id: "print", label: "Print", onAction: onPrint };
+          ? { id: "print", label: t("menu.print"), href: printHref }
+          : { id: "print", label: t("menu.print"), onAction: onPrint };
       case "copyLink":
-        return { id: "copyLink", label: "Copy link", onAction: onCopyLink };
+        return { id: "copyLink", label: t("menu.copyLink"), onAction: onCopyLink };
       case "delete":
-        return { id: "delete", label: "Delete", tone: "danger", onAction: onDelete };
+        return { id: "delete", label: t("menu.delete"), tone: "danger", onAction: onDelete };
     }
   };
   const items = entryActionItems(kind, {
@@ -104,6 +110,7 @@ export function EntryActions({
       variant="ghost"
       size="sm"
       shape="square"
+      hitArea={hitArea}
       className="relative z-10 -my-1 shrink-0"
     >
       <Ellipsis className="size-4" aria-hidden="true" />

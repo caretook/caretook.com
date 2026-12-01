@@ -2,16 +2,17 @@ import type { ProvidersView, ProviderType } from "@caretook/data/schema";
 import type { DirectoryList, TagsByRecord } from "~/lib/providers/providerDirectory";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
+import { labelWords, providers } from "@caretook/data/i18n";
+import { providerTypes } from "@caretook/data/labels/providers";
 import { EmptyState, List, TITLE_SUB } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
-import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { ProviderListItem } from "~/components/providers";
 
-const countLabel = (n: number) => `${n} ${n === 1 ? "provider" : "providers"}`;
-
 function ProviderList({
-  providers,
+  providers: listed,
   practiceNames,
   label,
   recordTags,
@@ -25,7 +26,7 @@ function ProviderList({
 }) {
   return (
     <List label={label} data-view={view}>
-      {providers.map((p) => (
+      {listed.map((p) => (
         <ProviderListItem
           key={p.id}
           provider={p}
@@ -67,28 +68,32 @@ export function DirectoryResults({
   /** Condensed rows (the default) or the fuller items (`useProvidersView`). */
   view?: ProvidersView;
 }) {
+  const t = useText(providers);
+  const words = useWords();
   const shown = list.current.length + list.past.length;
-  const kind = type ? PROVIDER_TYPE_META[type].plural.toLowerCase() : "providers";
+  const kind = type ?? "all";
   const filtered = !!text.trim() || !!type || tagged;
   const { easyRole } = useGroup();
   const emptyMark = filtered ? undefined : sectionAccent("providers", { easy: easyRole });
   return (
     <>
       <p role="status" className="sr-only">
-        {total === 0 ? "" : countLabel(shown)}
+        {total === 0 ? "" : t("directory.count", { count: shown })}
       </p>
 
       <section aria-labelledby="providers-heading" className="space-y-4">
         <h2 id="providers-heading" className="sr-only">
-          {type ? PROVIDER_TYPE_META[type].plural : "All providers"}
+          {type ? labelWords({ providerTypes }, type, words) : t("directory.all")}
         </h2>
 
         {total === 0 ? (
-          <EmptyState {...emptyMark}>No providers yet.</EmptyState>
+          <EmptyState {...emptyMark}>{t("directory.empty")}</EmptyState>
         ) : (
           shown === 0 && (
             <EmptyState data-empty="">
-              {text.trim() ? `No ${kind} match “${text.trim()}”.` : `No ${kind}.`}
+              {text.trim()
+                ? t(`directory.noMatch.${kind}`, { text: text.trim() })
+                : t(`directory.none.${kind}`)}
             </EmptyState>
           )
         )}
@@ -97,7 +102,7 @@ export function DirectoryResults({
           <ProviderList
             providers={list.current}
             practiceNames={practiceNames}
-            label="Current providers"
+            label={t("directory.current")}
             recordTags={recordTags}
             view={view}
           />
@@ -106,12 +111,12 @@ export function DirectoryResults({
         {list.past.length > 0 && (
           <section aria-labelledby="past-heading" className="space-y-2">
             <h3 id="past-heading" className={`${TITLE_SUB} text-muted`}>
-              Past providers
+              {t("directory.past")}
             </h3>
             <ProviderList
               providers={list.past}
               practiceNames={practiceNames}
-              label="Past providers"
+              label={t("directory.past")}
               recordTags={recordTags}
               view={view}
             />

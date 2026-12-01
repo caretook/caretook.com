@@ -1,7 +1,8 @@
 import type { TagTarget } from "@caretook/data/schema";
-import type { ActionResult, CreateResult } from "../core/api";
+import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow } from "../sync/schema";
+import type { Filled } from "../sync/deviceRow";
+import type { DeviceRow, medications, providers, timelineEntries, todos } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -19,6 +20,7 @@ import {
   tagNameZSchema,
 } from "@caretook/data/schema";
 import { and, eq } from "drizzle-orm";
+import { refuse } from "../core/api";
 import { recordTags, tags } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
 
@@ -40,14 +42,17 @@ const TARGET_TABLES = {
 } as const satisfies Record<TagTarget, string>;
 
 /** `color` is a palette id (`TAG_COLORS`), or null or unknown for the neutral chip. */
-export type TagRow = {
-  id: string;
-  group_id: string;
-  name: string;
-  name_key: string;
-  created_by: string;
-  color: string | null;
-};
+export type TagRow = Filled<
+  DeviceRow<typeof tags, "id" | "group_id" | "name" | "name_key" | "created_by" | "color">,
+  "group_id" | "name" | "name_key" | "created_by"
+>;
+
+/** A taggable record of any target: the two columns the tagging rules read. */
+type TargetRow =
+  | DeviceRow<typeof timelineEntries, "group_id" | "created_by">
+  | DeviceRow<typeof todos, "group_id" | "created_by">
+  | DeviceRow<typeof providers, "group_id" | "created_by">
+  | DeviceRow<typeof medications, "group_id" | "created_by">;
 
 // ---------------------------------------------------------------------------
 // Queries
@@ -85,13 +90,11 @@ export const recordTagsQuery = (target: TagTarget, recordId: string): LocalQuery
   };
 };
 
-export type GroupTagRow = {
-  record_id: string;
-  id: string;
-  name: string;
-  name_key: string;
-  color: string | null;
-};
+/** A tag on one record; `record_id` is the link's target column. */
+export type GroupTagRow = Filled<
+  DeviceRow<typeof tags, "id" | "name" | "name_key" | "color">,
+  "name" | "name_key"
+> & { record_id: string };
 
 /** Every live record's tags of one type in the group, for a list (sort or group by `record_id`). */
 export const groupRecordTagsQuery = (groupId: string, target: TagTarget): LocalQuery => {
@@ -110,15 +113,13 @@ export const groupRecordTagsQuery = (groupId: string, target: TagTarget): LocalQ
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
-const refuse = (error: string): Refusal => ({ ok: false, error, issues: [] });
 const recordMissing = refuse("That record is gone. It may have been deleted.");
 const tagMissing = refuse("That tag is gone. It may have been deleted.");
 const notAllowed = forbidden as Refusal;
 
 /** A live record's group and creator, or null. */
 const liveRecord = async (db: SyncDb, target: TagTarget, id: string) => {
-  const [row] = await readRows<{ group_id: string | null; created_by: string | null }>(db, {
+  const [row] = await readRows<TargetRow>(db, {
     sql: `SELECT group_id, created_by FROM ${TARGET_TABLES[target]} WHERE id = ? AND deleted_at IS NULL`,
     params: [id],
   });
@@ -145,7 +146,7 @@ export const createTag = async (db: SyncDb, groupId: string, name: string): Prom
     };
   if (!canCreateTag((await groupFor(db, groupId))?.role)) return notAllowed;
 
-  const known = await readRows<{ id: string; name_key: string | null; color: string | null }>(db, {
+  const known = await readRows<DeviceRow<typeof tags, "id" | "name_key" | "color">>(db, {
     sql: "SELECT id, name_key, color FROM tag WHERE group_id = ?",
     params: [groupId],
   });
@@ -208,7 +209,7 @@ export const tagRecord = async (
 ): Promise<ActionResult> => {
   const record = await liveRecord(db, target, recordId);
   if (!record) return recordMissing;
-  const [tag] = await readRows<{ group_id: string | null }>(db, {
+  const [tag] = await readRows<DeviceRow<typeof tags, "group_id">>(db, {
     sql: "SELECT group_id FROM tag WHERE id = ?",
     params: [tagId],
   });
@@ -216,7 +217,7 @@ export const tagRecord = async (
   if (!(await mayTag(db, record.groupId, target, record.createdBy))) return forbidden;
 
   const row = recordTagRow(db, record.groupId, tagId, target, recordId);
-  const [linked] = await readRows<{ id: string }>(db, {
+  const [linked] = await readRows<DeviceRow<typeof recordTags, "id">>(db, {
     sql: "SELECT id FROM record_tag WHERE id = ?",
     params: [row.id],
   });
@@ -232,12 +233,12 @@ export const untagRecord = async (
   recordId: string,
 ): Promise<ActionResult> => {
   const id = recordTagId(tagId, recordId);
-  const [link] = await readRows<{ group_id: string | null }>(db, {
+  const [link] = await readRows<DeviceRow<typeof recordTags, "group_id">>(db, {
     sql: "SELECT group_id FROM record_tag WHERE id = ?",
     params: [id],
   });
   if (!link) return { ok: true };
-  const [record] = await readRows<{ created_by: string | null }>(db, {
+  const [record] = await readRows<Pick<TargetRow, "created_by">>(db, {
     sql: `SELECT created_by FROM ${TARGET_TABLES[target]} WHERE id = ?`,
     params: [recordId],
   });
@@ -260,7 +261,8 @@ export const tagUsesQuery = (tagId: string): LocalQuery => ({
   params: [tagId],
 });
 
-export type TagUseRow = { tag_id: string; uses: number };
+/** A tag's id and its live-record count. */
+export type TagUseRow = Filled<DeviceRow<typeof recordTags, "tag_id">, "tag_id"> & { uses: number };
 
 /**
  * How many live records carry each of the group's tags, in one query for the
@@ -280,7 +282,7 @@ export const groupTagUsesQuery = (groupId: string): LocalQuery => ({
 });
 
 const tagRow = async (db: SyncDb, tagId: string) => {
-  const [row] = await readRows<{ group_id: string | null; created_by: string | null }>(db, {
+  const [row] = await readRows<DeviceRow<typeof tags, "group_id" | "created_by">>(db, {
     sql: "SELECT group_id, created_by FROM tag WHERE id = ?",
     params: [tagId],
   });
@@ -306,7 +308,7 @@ export const renameTag = async (db: SyncDb, tagId: string, name: string): Promis
   if (!canRenameTag((await groupFor(db, tag.groupId))?.role, tag, db.userId)) return notAllowed;
 
   const key = tagKey(parsed.data);
-  const [holder] = await readRows<{ id: string }>(db, {
+  const [holder] = await readRows<DeviceRow<typeof tags, "id">>(db, {
     sql: "SELECT id FROM tag WHERE group_id = ? AND name_key = ? AND id != ?",
     params: [tag.groupId, key, tagId],
   });
@@ -350,12 +352,7 @@ export const deleteTag = async (db: SyncDb, tagId: string): Promise<ActionResult
   return { ok: true };
 };
 
-type FromLink = {
-  entry_id: string | null;
-  todo_id: string | null;
-  provider_id: string | null;
-  medication_id: string | null;
-};
+type FromLink = DeviceRow<typeof recordTags, "entry_id" | "todo_id" | "provider_id" | "medication_id">;
 
 /**
  * Merge one tag into another (owners only, `canDeleteTag`; both in one
@@ -383,7 +380,7 @@ export const mergeTags = async (db: SyncDb, fromId: string, intoId: string): Pro
   });
   const existing = new Set(
     (
-      await readRows<{ id: string }>(db, {
+      await readRows<DeviceRow<typeof recordTags, "id">>(db, {
         sql: "SELECT id FROM record_tag WHERE tag_id = ?",
         params: [intoId],
       })

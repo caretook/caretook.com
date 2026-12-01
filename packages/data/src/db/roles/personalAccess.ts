@@ -14,11 +14,14 @@ import { ident } from "./rolesSql";
  */
 export const PERSONAL_ACCESS_EXCLUDED = [
   // Better Auth: password hashes and OAuth tokens, session tokens, sign-in
-  // links' and codes' values, and the JWT signing keys.
+  // links' and codes' values, the JWT signing keys, and the two-factor
+  // secrets and backup codes (and whether an account has them on).
   "account",
   "session",
   "verification",
   "jwks",
+  "two_factor",
+  "user.two_factor_enabled",
   // Rate limits: keyed by client IP and email address.
   "rate_limit",
   "rate_limit_hit",
@@ -39,10 +42,12 @@ export const PERSONAL_ACCESS_EXCLUDED = [
   "oauth_client.client_secret",
   // A member's calendar feed URL holds its token; only the hash is stored.
   "member_calendar_setting.feed_token_hash",
-  // Google Calendar: the sealed refresh token, the sync token, and a Connect's state and PKCE verifier.
+  // Google Calendar: the sealed refresh token, the sync token, a Connect's state and PKCE
+  // verifier, and an ended connection's sealed token with whose it was.
   "google_calendar_connection.refresh_token_sealed",
   "google_calendar_connection.sync_token",
   "google_oauth_state",
+  "google_ended_access",
 ] as const;
 
 /** A table or column name that looks like it holds a secret. */

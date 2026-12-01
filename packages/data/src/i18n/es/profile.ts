@@ -1,0 +1,29 @@
+import type { profile } from "../en/profile";
+import type { Translation } from "../namespace";
+
+export default {
+  ns: "profile",
+  reviewed: false,
+  text: {
+    age_one: "{{count}} año",
+    age_many: "{{count}} de años",
+    age_other: "{{count}} años",
+    basics: {
+      codeStatus: "Indicación de reanimación",
+      bloodType: "Tipo de sangre",
+      primaryLanguage: "Idioma principal",
+      pronouns: "Pronombres",
+    },
+    bloodType: { positive: "{{type}} positivo", negative: "{{type}} negativo" },
+    conditions: {
+      none: "Sin afecciones conocidas",
+      notRecorded: "Afecciones sin registrar",
+      since: "desde {{date}}",
+      resolved: "resuelta",
+      summary: "{{name}} ({{details}})",
+    },
+    viewerDetails: "Los cuidadores pueden ver más datos.",
+    needsConnection: "Necesitas conexión para editar.",
+    print: { title: "Hoja de emergencia", back: "Perfil" },
+  },
+} satisfies Translation<typeof profile>;

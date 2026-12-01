@@ -2,7 +2,7 @@ import type { OutsideContact, ProviderPhone, ProviderStatus, ProviderType } from
 import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
 
 import { emergencyEntries } from "~/lib/profiles/emergencyList";
-import { parsePhones } from "~/lib/profiles/memberContact";
+import { parsePhones } from "~/lib/profiles/phones";
 
 // The care team contacts page's view model: who to call, in the order the
 // page prints it. Call first (the group's emergency order, its primary

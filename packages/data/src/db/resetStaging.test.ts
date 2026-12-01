@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { deleteOrder, KEPT_TABLES, resetRefusal } from "./resetStaging";
+import { deleteOrder, KEPT_TABLES, resetRefusal, wipedTables } from "./resetStaging";
+import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
 
 const HOSTED = "postgresql://caretook_app:pw@ep-fictional-123.us-east-2.aws.neon.tech/caretook";
 const LOCAL = "postgresql://caretook:password@localhost:5434/caretook";
@@ -57,7 +58,24 @@ describe("deleteOrder", () => {
 describe("KEPT_TABLES", () => {
   it("keeps sign-ins and configuration, never care data", () => {
     expect([...KEPT_TABLES].sort()).toEqual(
-      ["account", "app_setting", "email_suppression", "jwks", "oauth_resource", "session", "user"].sort(),
+      [
+        "account",
+        "app_setting",
+        "email_suppression",
+        "jwks",
+        "oauth_resource",
+        "session",
+        "two_factor",
+        "user",
+      ].sort(),
     );
+  });
+});
+
+describe("wipedTables", () => {
+  it("empties care data but never a kept or append-only table", () => {
+    const tables = ["care_group", "timeline_entry", ...KEPT_TABLES, ...APP_APPEND_ONLY_TABLES];
+    expect(wipedTables(tables)).toEqual(["care_group", "timeline_entry"]);
+    expect(APP_APPEND_ONLY_TABLES).toContain("admin_audit_log");
   });
 });

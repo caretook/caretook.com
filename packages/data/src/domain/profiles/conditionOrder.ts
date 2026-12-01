@@ -12,6 +12,8 @@ export type ConditionOrderable = {
   sinceMonth: number | null;
 };
 
+// A machine format: English's order whatever the language, so every device and the connector list alike
+// (an accented letter sorts with its plain one, ñ with n).
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
 /** A since as one number for ordering: later is bigger; no since is smallest; a year alone sorts as its start. */

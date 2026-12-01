@@ -116,7 +116,6 @@ const pressBack = () => document.querySelector<HTMLElement>("[data-back]")?.clic
 const add = () => userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
 const deleteLog = async () => {
   await userEvent.click(page.getByRole("button", { name: "Delete this log" }));
-  await userEvent.click(page.getByRole("button", { name: "Delete", exact: true }));
 };
 const refusalShown = () => expect.element(page.getByRole("alert").getByText(REFUSAL)).toBeVisible();
 

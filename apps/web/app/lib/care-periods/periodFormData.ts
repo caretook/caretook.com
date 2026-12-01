@@ -3,6 +3,7 @@ import type { NewPlace } from "./carePeriods.sync";
 
 import { parseZonedDateTime } from "@internationalized/date";
 import { dayStart, localDate } from "@caretook/data/domain";
+import { formString } from "../core/form";
 
 // The care period sheet's form as a period: the fields `PeriodForm` posts,
 // read into the shape the device writes (`createCarePeriod`) validate. Pure,
@@ -18,11 +19,6 @@ export const FIELD = {
   startedAt: "startedAt",
   dateOnly: "dateOnly",
 } as const;
-
-const text = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value.trim() : "";
-};
 
 /**
  * The start the date field posted ("2026-11-12T14:20:00-08:00[America/Los_Angeles]")
@@ -45,14 +41,14 @@ export const periodFromForm = (
   timeZone: string,
 ): { input: CarePeriodContentInput; newPlace: NewPlace } => {
   const dateOnly = form.get(FIELD.dateOnly) === "on";
-  const newPlace = text(form, FIELD.newPlace);
+  const newPlace = formString(form, FIELD.newPlace).trim();
   return {
     input: {
-      type: text(form, FIELD.type) as CarePeriodContentInput["type"],
-      label: text(form, FIELD.label) || null,
-      placeProviderId: newPlace ? null : text(form, FIELD.placeProviderId) || null,
-      placeDetail: text(form, FIELD.placeDetail) || null,
-      startedAt: parseStart(text(form, FIELD.startedAt), dateOnly, timeZone),
+      type: formString(form, FIELD.type).trim() as CarePeriodContentInput["type"],
+      label: formString(form, FIELD.label).trim() || null,
+      placeProviderId: newPlace ? null : formString(form, FIELD.placeProviderId).trim() || null,
+      placeDetail: formString(form, FIELD.placeDetail).trim() || null,
+      startedAt: parseStart(formString(form, FIELD.startedAt).trim(), dateOnly, timeZone),
       dateOnly,
     },
     newPlace: newPlace ? { name: newPlace } : null,

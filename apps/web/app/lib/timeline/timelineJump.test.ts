@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isJumpState, JUMP_LINK_STATE, jumpBound, jumpDayText, jumpNotice } from "./timelineJump";
+import { isJumpState, JUMP_LINK_STATE, jumpBound, jumpDayText } from "./timelineJump";
+import { jumpNotice } from "./timelineJumpText";
 
 const LA = "America/Los_Angeles";
 const NOW = new Date("2026-11-23T20:00:00.000Z");
@@ -31,7 +32,7 @@ describe("the window's bound for a day (jumpBound)", () => {
 });
 
 describe("the jump notice (jumpNotice)", () => {
-  const base = { day: "2026-11-03", filtered: false, locale: "en-US" };
+  const base = { day: "2026-11-03", filtered: false, language: "en" as const };
 
   it("says nothing when the chosen day is the one shown", () => {
     expect(jumpNotice({ ...base, shownDay: "2026-11-03" })).toBeNull();

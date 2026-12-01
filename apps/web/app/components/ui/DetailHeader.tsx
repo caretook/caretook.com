@@ -7,7 +7,7 @@ import { ICON_LG, TITLE_PAGE } from "./styles";
 export type DetailTone = "primary" | "neutral" | "muted";
 
 const TONE: Record<DetailTone, string> = {
-  primary: "bg-primary/15 text-primary",
+  primary: "bg-primary/15 text-primary-ink",
   neutral: "bg-base-300 text-base-content",
   muted: "bg-base-300 text-muted",
 };

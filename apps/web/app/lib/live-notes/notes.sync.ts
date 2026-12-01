@@ -1,4 +1,5 @@
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, noteDocuments } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 import type { NoteBlock } from "./noteRichText";
 import type { NoteDocParts } from "./noteStart.sync";
@@ -7,7 +8,7 @@ import * as Y from "yjs";
 import { noteUpdates } from "../sync/schema";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
 import { noteRichText } from "./noteRichText";
-import { buildNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/domain";
+import { buildNoteDoc, encodeNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/domain";
 
 export { readNoteStart, type NoteDocParts } from "./noteStart.sync";
 
@@ -23,7 +24,7 @@ export { readNoteStart, type NoteDocParts } from "./noteStart.sync";
 // Queries
 // ---------------------------------------------------------------------------
 
-export type NoteDocRow = { id: string; snapshot: string | null; text: string | null; updates: string };
+export type NoteDocRow = DeviceRow<typeof noteDocuments, "id" | "snapshot" | "text"> & { updates: string };
 
 /**
  * The live documents of the entries a list shows, with their pending updates
@@ -84,6 +85,24 @@ export const previewRichText = (row: NoteDocRow): NoteBlock[] | null => {
     const blocks = noteRichText(doc);
     doc.destroy();
     return blocks;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A document's whole state (its snapshot and pending updates) as one Yjs
+ * update (base64), or null when it has none or can't be read: what a
+ * delete keeps so its Undo can put the text back (`restoreEntry`).
+ */
+export const documentState = async (db: SyncDb, id: string) => {
+  const [row] = await db.powersync.getAll<NoteDocRow>(documentPreviewQuery(id).sql, [id]);
+  if (!row) return null;
+  try {
+    const doc = buildNoteDoc(row.snapshot, pendingUpdates(row));
+    const state = encodeNoteDoc(doc);
+    doc.destroy();
+    return state;
   } catch {
     return null;
   }
@@ -271,13 +290,16 @@ export const bindNoteDoc = (
       },
       { signal: controller.signal, throttleMs: 0 },
     );
-  void watch<{ snapshot: string | null }>("SELECT snapshot FROM note_document WHERE id = ?", (rows) => {
-    const snapshot = rows[0]?.snapshot ?? null;
-    if (!snapshot || snapshot === lastSnapshot) return;
-    lastSnapshot = snapshot;
-    applyPart(doc, snapshot);
-  });
-  void watch<{ id: string; data: string | null }>(
+  void watch<DeviceRow<typeof noteDocuments, "snapshot">>(
+    "SELECT snapshot FROM note_document WHERE id = ?",
+    (rows) => {
+      const snapshot = rows[0]?.snapshot ?? null;
+      if (!snapshot || snapshot === lastSnapshot) return;
+      lastSnapshot = snapshot;
+      applyPart(doc, snapshot);
+    },
+  );
+  void watch<DeviceRow<typeof noteUpdates, "id" | "data">>(
     "SELECT id, data FROM note_update WHERE document_id = ?",
     (rows) => {
       for (const row of rows) {

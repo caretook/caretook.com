@@ -1,0 +1,71 @@
+import { defineNamespace } from "../namespace";
+
+// Words several areas share. One region per area: an area appends at the end
+// of its own region only. Add a word here once a second area needs it; until
+// then it belongs to its area's own namespace.
+export const common = defineNamespace("common", {
+  // Shared by every area (the kit, buttons, states).
+  language: {
+    label: "Language",
+    failed: "That language couldn't be loaded. Check your connection and try again.",
+  },
+  kit: {
+    cancel: "Cancel",
+    chooseDate: "Pick a date",
+    clearFilter: "{{label}}: clear this filter",
+    clearFilters: "Clear filters",
+    close: "Close",
+    discard: "Discard",
+    discardMessage: "What you changed here won't be saved.",
+    discardTitle: "Discard changes?",
+    dismiss: "Dismiss",
+    filter: "Filter",
+    filtersOn: "Filters on",
+    filterOn: "Filter, {{count}} on",
+    goBack: "Go back",
+    hourOf: "{{label}} hour",
+    keepEditing: "Keep editing",
+    minuteOf: "{{label}} minute",
+    nextMonth: "Next month",
+    noMatches: "No matches",
+    noTime: "No time",
+    previousMonth: "Previous month",
+    remove: "Remove {{label}}",
+    slow: "This is taking a while.",
+    typeToSearch: "Type to search",
+    undo: "Undo",
+    via: "via {{name}}",
+  },
+  actions: {
+    delete: "Delete",
+    done: "Done",
+    edit: "Edit",
+    loading: "Loading…",
+    save: "Save",
+    saving: "Saving…",
+  },
+  time: {
+    today: "Today",
+    yesterday: "Yesterday",
+    tomorrow: "Tomorrow",
+    justNow: "just now",
+    inPlace: "{{time}} in {{place}}",
+    and: "{{first}} and {{last}}",
+  },
+  errors: {
+    generic: "Something went wrong",
+    forbidden: "You don't have permission to do that.",
+    signedOut: "Your session ended. Sign in again.",
+  },
+  // App frame and care groups: the frame, settings, account security, setup and getting started.
+  errorPage: {
+    title: "Error",
+    notFoundTitle: "404",
+    notFound: "Page not found.",
+    unexpected: "An unexpected error occurred.",
+  },
+  // Timeline: entries, live notes, Jot (quick entry).
+  // Medications.
+  // Planner side: providers, events, todos, care periods, tags.
+  // The rest of the app: profiles, search, calendars, booklet, connectors and their consent.
+});

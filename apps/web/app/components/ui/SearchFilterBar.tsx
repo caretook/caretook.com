@@ -1,16 +1,19 @@
 import type { FilterMenuProps } from "./FilterMenu";
 
 import { Search } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useContext, useEffect, useRef } from "react";
+import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
 import { FilterMenu, FilterMenuChips } from "./FilterMenu";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /** Navigation state that marks a URL change as the search box's own. */
 const FROM_SEARCH_BOX = { listSearchBox: true } as const;
 const isFromSearchBox = (state: unknown) =>
   typeof state === "object" && state !== null && "listSearchBox" in state;
 
-export const SEARCH_PLACEHOLDER = "Type to search";
+/** The placeholder in English, for what isn't translated yet; the box itself follows the language. */
+export const SEARCH_PLACEHOLDER = common.text.kit.typeToSearch;
 
 export type SearchFilterBarProps = {
   /** The search box's accessible name ("Search medications"). */
@@ -45,8 +48,15 @@ export function SearchFilterBar({
   filters,
   className = "",
 }: SearchFilterBarProps) {
+  const t = useText(common);
   const location = useLocation();
   const navigate = useNavigate();
+  // The router renders a navigation in a transition, so a keystroke can land
+  // before a filter choice shows: the router's own location (a pending one
+  // first) is the search to add the text to, not this render's.
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
+  const latestSearch = () =>
+    router ? (router.state.navigation.location ?? router.state.location).search : location.search;
 
   const sync = useRef(onChange);
   useEffect(() => {
@@ -73,14 +83,14 @@ export function SearchFilterBar({
               type="search"
               name="q"
               aria-label={searchLabel}
-              placeholder={SEARCH_PLACEHOLDER}
+              placeholder={t("kit.typeToSearch")}
               autoComplete="off"
               value={value}
               onChange={(e) => {
                 const next = e.currentTarget.value;
                 onChange(next);
                 void navigate(
-                  { search: withQuery(location.search, next) },
+                  { search: withQuery(latestSearch(), next) },
                   { replace: true, preventScrollReset: true, state: FROM_SEARCH_BOX },
                 );
               }}

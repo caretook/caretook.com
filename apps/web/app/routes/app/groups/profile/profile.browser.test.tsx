@@ -311,7 +311,7 @@ describe("the Basics sheet", () => {
     expect(help.replaceAll("|", "")).not.toBe("");
     const unlabelled = [
       ...document.querySelectorAll<HTMLElement>(
-        "[role=dialog] input:not([type=radio]), [role=dialog] select, [role=dialog] textarea",
+        "[role=dialog] input:not([type=radio], [type=hidden]), [role=dialog] select, [role=dialog] textarea",
       ),
     ].filter((el) => !document.querySelector(`label[for="${el.id}"]`));
     expect(unlabelled).toEqual([]);

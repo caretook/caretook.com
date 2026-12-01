@@ -4,13 +4,13 @@
 // else away first, and tells pages what the viewer may do.
 import type { AuthUser, StaffCapability } from "@caretook/data";
 
-import { router } from "@caretook/api";
+import { needsTwoFactor, router } from "@caretook/api";
 import { getAuthUser } from "@caretook/auth";
 import { isError, isStaff, logError, staffCan, staffCapabilities } from "@caretook/data";
 import { getMailConfig, linkBuilder } from "@caretook/notifications";
 import { createRouterClient } from "@orpc/server";
-import QRCode from "qrcode";
 import { redirect } from "react-router";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { signInUrl } from "~/lib/core/redirect";
 
 const apiFor = (authUser: AuthUser) => createRouterClient(router, { context: { authUser } });
@@ -21,7 +21,8 @@ export type AdminApi = ReturnType<typeof apiFor>;
  * them, and their capabilities (so pages render only what they may use).
  * Signed out → sign-in; anyone else, a group's owner included, gets a plain
  * 404, so the pages don't announce themselves. With `capability`, staff
- * without it get the same 404. The session is read live, never from the
+ * without it get the same 404. Staff whose two-factor sign-in is required
+ * and off go to Account settings to turn it on. The session is read live, never from the
  * cookie cache (B-140), as staff procedures read it.
  */
 export const requireStaff = async (request: Request, capability?: StaffCapability) => {
@@ -33,6 +34,7 @@ export const requireStaff = async (request: Request, capability?: StaffCapabilit
   if (!authUser) throw redirect(signInUrl(request));
   if (!isStaff(authUser.roleNames) || (capability && !staffCan(authUser.roleNames, capability)))
     throw new Response("Not found", { status: 404 });
+  if (await needsTwoFactor(authUser)) throw redirect(appUrls.settings("account"));
   return { authUser, api: apiFor(authUser), capabilities: staffCapabilities(authUser.roleNames) };
 };
 
@@ -40,11 +42,4 @@ export const requireStaff = async (request: Request, capability?: StaffCapabilit
 export const joinUrl = (code: string) =>
   linkBuilder(getMailConfig().appUrl)(`/join/${encodeURIComponent(code)}`);
 
-/** A QR code for `text`, as an SVG document (scales to any print size). */
-export const qrSvg = (text: string) =>
-  QRCode.toString(text, {
-    type: "svg",
-    errorCorrectionLevel: "M",
-    margin: 2,
-    color: { dark: "#000000", light: "#ffffff" },
-  });
+export { qrSvg } from "~/lib/core/qrSvg";

@@ -1,5 +1,7 @@
+import { entryWords } from "@caretook/data/i18n";
 import { useLocation } from "react-router";
 import { groupHome } from "../core/urls";
+import { textOf } from "../i18n/text";
 
 // Where an entry's page was opened from, for its Back link (B-936), beside
 // the Planner's own return (lib/appointments/plannerReturn.ts, B-690): a
@@ -27,8 +29,9 @@ export const entryOriginState = <T extends object>(opener: EntryOpener, extra?: 
 const labelFor = (path: string): string | null => {
   const [first, second, ...rest] = path.split("/").filter(Boolean);
   if (!second || rest.length) return null;
-  if (first === "providers" && second !== "new" && second !== "import") return "Provider";
-  if (first === "todos" && second !== "new") return "Todo";
+  if (first === "providers" && second !== "new" && second !== "import")
+    return textOf(entryWords)("origin.provider");
+  if (first === "todos" && second !== "new") return textOf(entryWords)("origin.todo");
   return null;
 };
 

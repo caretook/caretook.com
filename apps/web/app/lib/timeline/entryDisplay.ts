@@ -4,6 +4,7 @@ import type { AccentOrNeutral } from "~/components/ui/accents";
 import type { IconChipLook } from "~/components/ui/IconChip";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
+import { ENGLISH, entryShell, labelWords, type Words } from "@caretook/data/i18n";
 import {
   conditionChangeText,
   formatReading,
@@ -21,7 +22,9 @@ import {
   Pill,
   PillBottle,
 } from "lucide-react";
+import { isUnnamedEvent } from "../live-notes/liveEntry";
 import { isTimelineKind } from "./timelineFilters";
+import { entryKind, entryKinds } from "@caretook/data/labels/timeline";
 
 // How each kind of entry looks: label, icon, and an accent in a look. Accents
 // are never status colours, so a kind doesn't read as urgent, and the icon and
@@ -32,24 +35,48 @@ export const KIND_META: Record<
   TimelineEntryKind,
   { label: string; plural: string; Icon: LucideIcon } & KindChip
 > = {
-  note: { label: "Note", plural: "Notes", Icon: NotebookPen, accent: "neutral", look: "solid" },
-  symptom: { label: "Symptom", plural: "Symptoms", Icon: Bandage, accent: "pink", look: "solid" },
+  note: {
+    label: entryKind.note,
+    plural: entryKinds.note,
+    Icon: NotebookPen,
+    accent: "neutral",
+    look: "solid",
+  },
+  symptom: {
+    label: entryKind.symptom,
+    plural: entryKinds.symptom,
+    Icon: Bandage,
+    accent: "pink",
+    look: "solid",
+  },
   // The Planner's colour.
-  event: { label: "Event", plural: "Events", Icon: CalendarCheck, accent: "orange", look: "solid" },
-  vital: { label: "Vitals", plural: "Vitals", Icon: HeartPulse, accent: "plum", look: "solid" },
+  event: {
+    label: entryKind.event,
+    plural: entryKinds.event,
+    Icon: CalendarCheck,
+    accent: "orange",
+    look: "solid",
+  },
+  vital: {
+    label: entryKind.vital,
+    plural: entryKinds.vital,
+    Icon: HeartPulse,
+    accent: "plum",
+    look: "solid",
+  },
   // Medications' colour: solid for a dose, soft for a change to the list.
-  dose: { label: "Dose", plural: "Doses", Icon: Pill, accent: "teal", look: "solid" },
+  dose: { label: entryKind.dose, plural: entryKinds.dose, Icon: Pill, accent: "teal", look: "solid" },
   medicationChange: {
-    label: "Medication change",
-    plural: "Medication changes",
+    label: entryKind.medicationChange,
+    plural: entryKinds.medicationChange,
     Icon: PillBottle,
     accent: "teal",
     look: "soft",
   },
   // A condition added, changed, resolved or reactivated.
   conditionChange: {
-    label: "Condition change",
-    plural: "Condition changes",
+    label: entryKind.conditionChange,
+    plural: entryKinds.conditionChange,
     Icon: ClipboardPlus,
     accent: "indigo",
     look: "soft",
@@ -63,13 +90,18 @@ export const TODO_CHIP: KindChip = { accent: "orange", look: "soft" };
 export const isEntryKind = (value: string | null): value is TimelineEntryKind => isTimelineKind(value);
 
 /** What an entry says, ready to render: the same for rows and cards. */
-export const entrySummary = (entry: TimelineEntry, units: UnitChoices) => {
+export const entrySummary = (entry: TimelineEntry, units: UnitChoices, words: Words = ENGLISH) => {
   const symptom = isSymptomDetails(entry.details) ? entry.details : undefined;
   const readings = isVitalDetails(entry.details)
-    ? entry.details.readings.filter(isKnownReading).map((r) => formatReading(r, units))
+    ? entry.details.readings.filter(isKnownReading).map((r) => formatReading(r, units, words))
     : [];
+  // The default title is stored in English.
+  const title =
+    entry.title && isUnnamedEvent(entry.kind, entry.title)
+      ? labelWords({ entryKind }, "event", words)
+      : entry.title;
   return {
-    heading: (entry.kind === "symptom" ? symptom?.name : entry.title) || null,
+    heading: (entry.kind === "symptom" ? symptom?.name : title) || null,
     severity: symptom?.severity != null ? `${symptom.severity}/${TIMELINE_LIMITS.severityMax}` : null,
     readings,
     body: entry.body || null,
@@ -82,10 +114,11 @@ export const entrySummary = (entry: TimelineEntry, units: UnitChoices) => {
 // ---------------------------------------------------------------------------
 
 /** What a deleted condition reads as: its name went with it. */
-export const REMOVED_CONDITION = "Removed condition";
+export const REMOVED_CONDITION = entryShell.text.removedCondition;
 
 /** A change row whose summary is gone: "Removed medication changed". */
-export const removedChangeText = (removedName: string) => `${removedName} changed`;
+export const removedChangeText = (removedName: string, words: Words = ENGLISH) =>
+  words.of(entryShell)("removedChange", { name: removedName });
 
 /**
  * What a condition change row says: its heading and lines
@@ -94,8 +127,13 @@ export const removedChangeText = (removedName: string) => `${removedName} change
  */
 export const conditionChangeRow = (
   details: ConditionChangeDetails,
+  words: Words = ENGLISH,
 ): { heading: string; lines: string[]; removed?: true } =>
   // A scrub may leave the name empty or drop it.
   details.conditionName?.trim()
-    ? conditionChangeText(details)
-    : { heading: removedChangeText(REMOVED_CONDITION), lines: [], removed: true };
+    ? conditionChangeText(details, words)
+    : {
+        heading: removedChangeText(words.of(entryShell)("removedCondition"), words),
+        lines: [],
+        removed: true,
+      };

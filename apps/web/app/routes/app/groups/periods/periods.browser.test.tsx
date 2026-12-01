@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
-import { placeChipLabel, REMOVED_PLACE } from "~/lib/care-periods/periodPlaces";
+import { placeChipLabel } from "~/lib/care-periods/periodPlaces";
 import { createCarePeriod, removeCarePeriod, updateCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, TEST_TIME_ZONE } from "../../../../../test/fixtures";
@@ -38,6 +38,7 @@ import {
 } from "./periodWorld";
 import { dayInZone, FUTURE_DATE_MESSAGE, startOfDay, timeInZone } from "@caretook/data/domain";
 import { OTHER_NEEDS_LABEL_ISSUE } from "@caretook/data/schema";
+import { textContrast } from "../../../../../test/contrast";
 
 // The periods page and its add sheet (care-periods.mjs's list, add, earlier,
 // offline, tie and viewer steps): the track newest first with Now, adding
@@ -118,7 +119,7 @@ describe("the periods page", () => {
       startedAt: at(daysAgo(4)),
     });
     await open({ fixtures: [place, stay] });
-    await expect.poll(() => listRows().find((r) => r.id === stay.id)?.place).toBe(`${REMOVED_PLACE}, Room 3`);
+    await expect.poll(() => listRows().find((r) => r.id === stay.id)?.place).toBe("Removed place, Room 3");
     const shown = document.querySelector(`[data-period="${stay.id}"] [data-period-place] > span`);
     expect(shown?.classList.contains("text-faint")).toBe(true);
   });
@@ -505,3 +506,13 @@ describe("the page title", () => {
     expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 });
+
+test.each(["light", "dark"] as const)(
+  "a period's icon reads at 3:1 on what it sits on (%s)",
+  async (theme) => {
+    await open({ theme });
+    const icon = await found(() => document.querySelector("[data-period-list] a > svg"));
+    const contrast = textContrast(icon);
+    expect(contrast).toBeGreaterThanOrEqual(3);
+  },
+);

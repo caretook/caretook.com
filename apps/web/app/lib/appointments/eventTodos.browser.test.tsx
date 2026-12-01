@@ -22,11 +22,10 @@ const VISIT = fx.event({
   occurredAt: laTime(2, 9),
   endsAt: laTime(2, 10),
 });
-// Backfilled (its `event_id` and the migration's link row), linked by a row alone, done, and deleted.
+// Linked by a row alone, done, and deleted.
 const OPEN = todo({
   id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fc401",
   title: "Bring the BP log",
-  eventId: VISIT.id,
 });
 const NEW = todo({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fc402", title: "Ask about the stress test" });
 const DONE = todo({
@@ -101,7 +100,7 @@ describe("rescheduling keeps the old event cancelled", () => {
 
     const ops = await queued(db);
     expect(new Set(ops.map((o) => o.tx)).size).toBe(1);
-    // The new event before its links; no todo is written (an old client's `event_id` is the server's to clear).
+    // The new event before its links; no todo is written.
     const at = (op: string) => ops.findIndex((o) => o.op === op);
     expect(at("PUT timeline_entry")).toBeLessThan(at("PUT timeline_entry_todo"));
     expect(ops.filter((o) => o.op === "DELETE timeline_entry_todo")).toHaveLength(3);

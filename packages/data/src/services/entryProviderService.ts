@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type { EntryProviderLinkInput, TimelineEntryProvider, Tx } from "../db";
 import type { ServiceContext } from "./types";
 
@@ -8,6 +7,7 @@ import { canLinkProviders, entryProviderId, entryProviderLinkZSchema } from "../
 import { isError, newError } from "../errors";
 import { providerModel, timelineEntryModel, timelineEntryProviderModel } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 
 // Links between an event or note and the providers it was with. Write
 // through here: this is where both ends are checked (a live note or event,
@@ -17,12 +17,6 @@ import { rejectError } from "../permissions";
 // idempotent everywhere: a replay, or two devices linking the same provider.
 
 export const schemaName = timelineEntryProviderModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "entryProviderService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const entryNotFound = () => newError({ code: "entryProviderService:entryNotFound" });
 const providerNotFound = () => newError({ code: "entryProviderService:providerNotFound" });
@@ -81,7 +75,7 @@ export const listForProvider = (ctx: ServiceContext, providerId: string) =>
 export const link = (ctx: ServiceContext, input: EntryProviderLinkInput) =>
   withTransaction(async (tx) => {
     const parsed = entryProviderLinkZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("entryProviderService:invalid", parsed.error);
     const { groupId, entryId, providerId } = parsed.data;
     const id = entryProviderId(entryId, providerId);
 
@@ -118,7 +112,7 @@ export const linkMany = (
     for (const entryId of input.entryIds)
       for (const providerId of input.providerIds) {
         const parsed = entryProviderLinkZSchema.safeParse({ groupId: input.groupId, entryId, providerId });
-        if (!parsed.success) return invalid(parsed.error);
+        if (!parsed.success) return invalid("entryProviderService:invalid", parsed.error);
         pairs.push({ ...parsed.data, id: entryProviderId(entryId, providerId) });
       }
     if (!pairs.length) return [] as TimelineEntryProvider[];

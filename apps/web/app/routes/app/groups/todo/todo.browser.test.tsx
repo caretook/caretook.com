@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { getByCss } from "../../../../../test/locators";
 import * as todoRoute from "./route";
@@ -187,8 +187,98 @@ describe("the todo page", () => {
   });
 });
 
+/** The deleted notice's way out, where focus goes once what had it is gone. */
+const NOTICE_LINK = () => document.querySelector<HTMLElement>('main [role="alert"] a');
+const focusIsOnNotice = () =>
+  expect.poll(() => !!NOTICE_LINK() && document.activeElement === NOTICE_LINK()).toBe(true);
+/** Once the page is still and a restore of focus has had its frames (React Aria's one, the sheet's two). */
+const focusSettles = async (device: { settle: () => Promise<unknown> }) => {
+  await device.settle();
+  for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+};
+/** Whether focus was ever on the deleted notice, from here on. */
+const watchNotice = () => {
+  let was = false;
+  const look = (e: FocusEvent) => (was ||= !!(e.target as Element).closest('main [role="alert"]'));
+  document.addEventListener("focusin", look);
+  onTestFinished(() => document.removeEventListener("focusin", look));
+  return () => was;
+};
+
+describe("focus, when someone else deletes it", () => {
+  const REPEATING_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7c15";
+  const REPEATING = todo({
+    id: REPEATING_ID,
+    title: "Put the bins out",
+    dueOn: today,
+    assigneeId: TEST_USER.id,
+    repeatRule: "FREQ=DAILY;INTERVAL=1",
+    repeatStartsOn: today,
+    repeatId: REPEATING_ID,
+  });
+  const menu = () => page.getByRole("button", { name: "Actions for Put the bins out" });
+  const openIt = async () => {
+    const device = await open(pageOf(REPEATING_ID), "owner", [...world(), REPEATING]);
+    await expect.element(heading("Put the bins out")).toBeInTheDocument();
+    await expect.element(EDITOR()).toBeVisible();
+    return device;
+  };
+  const deleteIt = (device: Awaited<ReturnType<typeof open>>) =>
+    device.sync({ ...REPEATING, row: { ...REPEATING.row, deleted_at: at() } });
+
+  const TAKEN: [string, () => Promise<unknown>][] = [
+    [
+      "its ⋯ menu open",
+      async () => {
+        await userEvent.click(menu());
+        await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
+      },
+    ],
+    [
+      "its Delete dialog open",
+      async () => {
+        await userEvent.click(menu());
+        await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+        await waitUntil(() => document.activeElement?.closest("dialog[open]"), "focus in the dialog");
+      },
+    ],
+    ["its ⋯ focused", async () => (await found(() => menu().query() as HTMLElement | null)).focus()],
+    ["its notes focused", async () => (await found(() => EDITOR().query() as HTMLElement | null)).focus()],
+  ];
+  test.each(TAKEN)("%s: focus goes to the notice's link", async (_, take) => {
+    const device = await openIt();
+    await take();
+    expect(document.activeElement).not.toBe(document.body);
+    await deleteIt(device);
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  test("a control that stays keeps focus", async () => {
+    const device = await openIt();
+    const stays = await found(() => document.querySelector<HTMLElement>("main a"));
+    stays.focus();
+    await deleteIt(device);
+    await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(stays);
+  });
+
+  test("deleted from here: focus never goes to the notice", async () => {
+    const device = await openIt();
+    const noticed = watchNotice();
+    await userEvent.click(menu());
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+    await userEvent.click(getByCss("dialog[open] [data-repeat-stop]"));
+    await expect.poll(() => device.location()).toBe(LIST);
+    await focusSettles(device);
+    expect(noticed()).toBe(false);
+  });
+});
+
 describe("Delete and the 404s", () => {
-  test("Delete confirms, soft-deletes and returns to the list with its chip", async () => {
+  test("Delete soft-deletes at once and returns to the list with its chip; its toast offers Undo", async () => {
     const device = await renderWithDevice({ route: ROUTES, url: `${LIST}?who=everyone`, fixtures: world() });
     await userEvent.click(page.getByRole("link", { name: "Fax the form" }));
     await expect.element(heading("Fax the form")).toBeInTheDocument();
@@ -196,8 +286,8 @@ describe("Delete and the 404s", () => {
 
     await userEvent.click(page.getByRole("button", { name: "Actions for Fax the form" }));
     await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    await expect.element(page.getByRole("heading", { name: "Delete this todo?" })).toBeInTheDocument();
-    await userEvent.click(page.getByRole("button", { name: "Delete", exact: true }));
+    await expect.element(page.getByRole("alertdialog", { name: "Deleted: Fax the form" })).toBeVisible();
+    expect(document.querySelector("dialog[open]")).toBeNull();
 
     await expect.poll(() => device.location()).toBe(`${LIST}?who=everyone`);
     const [row] = await device.query<{ deleted_at: string | null }>(

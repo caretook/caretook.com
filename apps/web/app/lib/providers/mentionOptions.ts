@@ -2,8 +2,10 @@ import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 
 import type { OtherGroupProviders } from "./fromGroups";
 
+import { ENGLISH, providerParts, type Words } from "@caretook/data/i18n";
 import { fromGroupSections } from "./fromGroups";
-import { compareProviders, matchesQuery, PROVIDER_TYPE_META, queryTokens } from "./providerDirectory";
+import { compareProviders, matchesQuery, queryTokens } from "./providerDirectory";
+import { providerDescription } from "./providerText";
 
 // The `@` popup's choices in a live document, pure: what's offered for the
 // text typed after the `@`. The same matching and order as the With
@@ -37,6 +39,7 @@ export const mentionOptions = (
   providers: readonly MentionProvider[],
   query: string,
   limit = MENTION_LIMIT,
+  words: Words = ENGLISH,
 ): MentionOption[] => {
   const names = new Map(providers.map((p) => [p.id, p.name]));
   const tokens = queryTokens(query);
@@ -45,12 +48,11 @@ export const mentionOptions = (
     .filter((p) => matchesQuery(p, tokens, p.practiceId ? names.get(p.practiceId) : null))
     .sort(compareProviders)
     .slice(0, limit)
-    .map((p) => {
-      const practice = p.practiceId ? names.get(p.practiceId) : null;
-      const what = p.specialty || PROVIDER_TYPE_META[p.type].label;
-      const parts = [what, practice, p.status === "past" ? "Past" : null].filter(Boolean);
-      return { id: p.id, label: p.name, description: parts.join(" · ") };
-    });
+    .map((p) => ({
+      id: p.id,
+      label: p.name,
+      description: providerDescription(p, p.practiceId ? names.get(p.practiceId) : null, words),
+    }));
 };
 
 /** The popup's last row for writers: add the typed name as a new provider (a clinician). */
@@ -74,7 +76,8 @@ export type MentionFromGroup = {
 export type MentionChoice = ({ kind: "provider" } & MentionOption) | MentionFromGroup | MentionAdd;
 
 /** What the add row says. */
-export const addProviderLabel = (name: string) => `Add "${name}" as a provider`;
+export const addProviderLabel = (name: string, words: Words = ENGLISH) =>
+  words.of(providerParts)("mention.add", { name });
 
 /** A name, compared: case, accents and spacing ignored. */
 const sameName = (name: string) => queryTokens(name).join(" ");
@@ -84,12 +87,16 @@ const sameName = (name: string) => queryTokens(name).join(" ");
  * the group has exactly that name (case, accents and spacing ignored), so
  * "Dr. Chen" is offered beside "Dr. Chen-Li" but not beside "dr. chen".
  */
-export const mentionAddRow = (providers: readonly MentionProvider[], query: string): MentionAdd | null => {
+export const mentionAddRow = (
+  providers: readonly MentionProvider[],
+  query: string,
+  words: Words = ENGLISH,
+): MentionAdd | null => {
   const name = query.trim().replace(/\s+/g, " ");
   const folded = sameName(name);
   if (!folded) return null;
   if (providers.some((p) => !p.deletedAt && sameName(p.name) === folded)) return null;
-  return { kind: "add", name, label: addProviderLabel(name) };
+  return { kind: "add", name, label: addProviderLabel(name, words) };
 };
 
 /**
@@ -107,22 +114,24 @@ export const mentionChoices = (
     limit = MENTION_LIMIT,
     others = [],
   }: { canAdd: boolean; limit?: number; others?: readonly OtherGroupProviders[] },
+  words: Words = ENGLISH,
 ): MentionChoice[] => {
-  const matches: MentionChoice[] = mentionOptions(providers, query, limit).map((o) => ({
+  const matches: MentionChoice[] = mentionOptions(providers, query, limit, words).map((o) => ({
     kind: "provider",
     ...o,
   }));
-  const fromGroups: MentionChoice[] = fromGroupSections(others, providers, query).flatMap((s) =>
-    s.options.map((o) => ({
-      kind: "fromGroup" as const,
-      id: o.sourceId,
-      groupId: o.groupId,
-      heading: s.heading,
-      label: o.label,
-      description: o.description,
-    })),
+  const fromGroups: MentionChoice[] = fromGroupSections(others, providers, query, undefined, words).flatMap(
+    (s) =>
+      s.options.map((o) => ({
+        kind: "fromGroup" as const,
+        id: o.sourceId,
+        groupId: o.groupId,
+        heading: s.heading,
+        label: o.label,
+        description: o.description,
+      })),
   );
-  const add = canAdd ? mentionAddRow(providers, query) : null;
+  const add = canAdd ? mentionAddRow(providers, query, words) : null;
   return [...matches, ...fromGroups, ...(add ? [add] : [])];
 };
 

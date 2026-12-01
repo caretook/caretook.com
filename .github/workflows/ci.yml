@@ -3,9 +3,9 @@
 # pull request, no push to dev, staging or main, no schedule.
 #
 # The tier picks the jobs, each tier including the ones before it
-# (scripts/ci/tiers.mjs): static, unit, integration, components, and full
-# (the build job), candidate (the browser suite on the Docker stack), release (two more
-# suite runs, each its own job since one job's limit holds one suite, and the component
+# (scripts/ci/tiers.mjs): static (with the build job: bundle budget, native build), unit,
+# integration, components, full (no job of its own), candidate (the browser suite on the
+# Docker stack), release (two more suite runs, each its own job since one job's limit holds one suite, and the component
 # tests and suite in the second zone, scripts/ci/zones.mjs). The last job writes the verdict and uploads it as the
 # `verdict` artifact, kept 7 days. A test step that fails reruns its failed files
 # once (scripts/ci/test-job.mjs), and a failed browser check likewise
@@ -286,10 +286,11 @@ jobs:
           node scripts/ci/verdict.mjs summarize ci-results/integration.json
           ci-results/browser-tooling.json >> "$GITHUB_OUTPUT"
 
-  # Five shards: one job took 13 minutes, past the 10-minute limit, and two ran 12–15
+  # Eight shards: one job took 13 minutes, past the 10-minute limit, and two ran 12–15
   # once the second zone joined them (B-372); with four, three ran past the 300-second
-  # aim (test-time-gates-2) and the slowest past 330 s at runner pace (B-1037). Plain jobs, not a matrix, because a matrix's jobs share one
-  # set of outputs.
+  # aim (test-time-gates-2) and the slowest past 330 s at runner pace (B-1037); with
+  # five, then six, the slowest ran past the 360-second cutoff on a slow runner (B-1230).
+  # Plain jobs, not a matrix, because a matrix's jobs share one set of outputs.
   components-1:
     needs:
       - plan
@@ -311,11 +312,11 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
-        name: Component tests (shard 1 of 5)
+        name: Component tests (shard 1 of 8)
         run: >-
-          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=1/5
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=1/8
           --reporter=default --reporter=json --outputFile.json=ci-results/components-1.json
       - id: quarantine
         name: Quarantined tests (can't fail the run)
@@ -350,11 +351,11 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
-        name: Component tests (shard 2 of 5)
+        name: Component tests (shard 2 of 8)
         run: >-
-          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=2/5
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=2/8
           --reporter=default --reporter=json --outputFile.json=ci-results/components-2.json
       - id: report
         name: Report the failures
@@ -382,11 +383,11 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
-        name: Component tests (shard 3 of 5)
+        name: Component tests (shard 3 of 8)
         run: >-
-          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=3/5
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=3/8
           --reporter=default --reporter=json --outputFile.json=ci-results/components-3.json
       - id: report
         name: Report the failures
@@ -414,11 +415,11 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
-        name: Component tests (shard 4 of 5)
+        name: Component tests (shard 4 of 8)
         run: >-
-          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=4/5
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=4/8
           --reporter=default --reporter=json --outputFile.json=ci-results/components-4.json
       - id: report
         name: Report the failures
@@ -446,21 +447,118 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
-        name: Component tests (shard 5 of 5)
+        name: Component tests (shard 5 of 8)
         run: >-
-          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=5/5
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=5/8
           --reporter=default --reporter=json --outputFile.json=ci-results/components-5.json
       - id: report
         name: Report the failures
         if: ${{ !cancelled() }}
         run: node scripts/ci/verdict.mjs summarize ci-results/components-5.json >> "$GITHUB_OUTPUT"
 
+  components-6:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 6 of 8)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=6/8
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-6.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-6.json >> "$GITHUB_OUTPUT"
+
+  components-7:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 7 of 8)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=7/8
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-7.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-7.json >> "$GITHUB_OUTPUT"
+
+  components-8:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 8 of 8)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=8/8
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-8.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-8.json >> "$GITHUB_OUTPUT"
+
   build:
     needs:
       - plan
-    if: ${{ needs.plan.outputs.full == 'true' }}
+    # Every whole run; a narrowed run has no static tier.
+    if: ${{ needs.plan.outputs.static == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -527,7 +625,7 @@ jobs:
           mkdir -p .loops
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: stack
         name: Start the Docker stack
         run: pnpm datastore:up
@@ -599,7 +697,7 @@ jobs:
           mkdir -p .loops
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: stack
         name: Start the Docker stack
         run: pnpm datastore:up
@@ -671,7 +769,7 @@ jobs:
           mkdir -p .loops
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: stack
         name: Start the Docker stack
         run: pnpm datastore:up
@@ -744,7 +842,7 @@ jobs:
           mkdir -p .loops
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: stack
         name: Start the Docker stack
         run: pnpm datastore:up
@@ -814,7 +912,7 @@ jobs:
           node scripts/ci/env.mjs zone >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests in the second zone (shard 1 of 2)
         run: >-
@@ -848,7 +946,7 @@ jobs:
           node scripts/ci/env.mjs zone >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests in the second zone (shard 2 of 2)
         run: >-
@@ -871,6 +969,9 @@ jobs:
       - components-3
       - components-4
       - components-5
+      - components-6
+      - components-7
+      - components-8
       - build
       - browser
       - browser-2

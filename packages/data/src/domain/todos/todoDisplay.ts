@@ -1,7 +1,9 @@
-import type { RepeatRule } from "../appointments/repeatRule";
 import type { TodoRuleFields } from "./todoRules";
 
-import { ordinal, parseRule, weekdayName } from "../appointments/repeatRule";
+import { planText } from "../../i18n/en/planText";
+import { ENGLISH, listWords, type Words } from "../../i18n/words";
+import { parseRule } from "../appointments/repeatRule";
+import { repeatEnd, repeatPart } from "../appointments/repeatText";
 import { localDate } from "../core/entryTiming";
 import { assigneeOf, todoState } from "./todoRules";
 
@@ -21,43 +23,43 @@ const daysBetween = (a: string, b: string) => {
   return Math.round((day(b) - day(a)) / DAY_MS);
 };
 
-const weekdayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
-const monthDayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const monthDayYearFormat = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
-const longDayFormat = new Intl.DateTimeFormat("en-US", {
-  weekday: "long",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-
 const asUtc = (date: string) => {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y!, m! - 1, d));
 };
 
+const DAY_FORMATS = {
+  weekday: { weekday: "short" },
+  monthDay: { month: "short", day: "numeric" },
+  monthDayYear: { month: "short", day: "numeric", year: "numeric" },
+  long: { weekday: "long", month: "short", day: "numeric" },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+/** A day in the words' locale (American English where none is given). */
+const formatUtc = (name: keyof typeof DAY_FORMATS, date: string, words: Words) => {
+  const locale = words.locale ?? "en-US";
+  const key = `${locale}|${name}`;
+  let format = formats.get(key);
+  if (!format)
+    formats.set(key, (format = new Intl.DateTimeFormat(locale, { ...DAY_FORMATS[name], timeZone: "UTC" })));
+  return format.format(asUtc(date));
+};
+
 /** A day near `today`: "today", "tomorrow", "yesterday", a weekday within the week ahead or behind, else "Nov 28" (with the year when it isn't this year's). */
-export const shortDay = (date: string, today: string) => {
+export const shortDay = (date: string, today: string, words: Words = ENGLISH): string => {
+  const t = words.of(planText);
   const diff = daysBetween(today, date);
-  if (diff === 0) return "today";
-  if (diff === 1) return "tomorrow";
-  if (diff === -1) return "yesterday";
-  if (Math.abs(diff) < 7) return weekdayFormat.format(asUtc(date));
-  return date.slice(0, 4) === today.slice(0, 4)
-    ? monthDayFormat.format(asUtc(date))
-    : monthDayYearFormat.format(asUtc(date));
+  if (diff === 0) return t("day.today");
+  if (diff === 1) return t("day.tomorrow");
+  if (diff === -1) return t("day.yesterday");
+  if (Math.abs(diff) < 7) return formatUtc("weekday", date, words);
+  return formatUtc(date.slice(0, 4) === today.slice(0, 4) ? "monthDay" : "monthDayYear", date, words);
 };
 
 /** A section heading for a later day: "Tomorrow", then "Friday, Nov 21". */
-export const dayHeading = (date: string, today: string) =>
-  daysBetween(today, date) === 1 ? "Tomorrow" : longDayFormat.format(asUtc(date));
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const dayHeading = (date: string, today: string, words: Words = ENGLISH): string =>
+  daysBetween(today, date) === 1 ? words.of(planText)("day.heading") : formatUtc("long", date, words);
 
 /**
  * The due line: "Due today", "Due today 17:00", "Due tomorrow", "Due Fri
@@ -68,17 +70,19 @@ export const dueText = (
   todo: Pick<TodoRuleFields, "dueOn" | "dueTime" | "doneAt">,
   now: Date | number,
   timeZone: string,
+  words: Words = ENGLISH,
 ): string | null => {
+  const t = words.of(planText);
   const state = todoState(todo, now, timeZone);
   if (state === "done") return null;
-  if (state === "undated" || !todo.dueOn) return "No due date";
+  if (state === "undated" || !todo.dueOn) return t("todo.noDue");
   const today = localDate(now, timeZone);
   if (state === "overdue") {
     const late = daysBetween(todo.dueOn, today);
-    return late > 0 ? `Overdue · ${plural(late, "day")}` : `Overdue · since ${todo.dueTime}`;
+    return late > 0 ? t("todo.late", { count: late }) : t("todo.lateSince", { time: todo.dueTime ?? "" });
   }
-  const day = shortDay(todo.dueOn, today);
-  return `Due ${day}${todo.dueTime ? ` ${todo.dueTime}` : ""}`;
+  const day = shortDay(todo.dueOn, today, words);
+  return todo.dueTime ? t("todo.dueAt", { day, time: todo.dueTime }) : t("todo.due", { day });
 };
 
 /** "Done by Sam · Tue", "Done by you · today". `nameOf` gives a member's name ("you" for me). */
@@ -87,10 +91,12 @@ export const doneText = (
   nameOf: (userId: string) => string,
   now: Date | number,
   timeZone: string,
+  words: Words = ENGLISH,
 ): string | null => {
+  const t = words.of(planText);
   if (!todo.doneAt) return null;
-  const who = todo.doneBy ? nameOf(todo.doneBy) : "someone";
-  return `Done by ${who} · ${shortDay(localDate(todo.doneAt, timeZone), localDate(now, timeZone))}`;
+  const day = shortDay(localDate(todo.doneAt, timeZone), localDate(now, timeZone), words);
+  return t("todo.done", { name: todo.doneBy ? nameOf(todo.doneBy) : t("todo.someone"), day });
 };
 
 export type AssigneeLabel =
@@ -105,50 +111,25 @@ export type AssigneeLabel =
 export const assigneeLabel = (
   todo: Pick<TodoRuleFields, "assigneeId" | "assigneeName">,
   nameOf: (userId: string) => string,
+  words: Words = ENGLISH,
 ): AssigneeLabel => {
   const who = assigneeOf(todo);
   if (who.type === "member") return { type: "member", userId: who.userId, label: nameOf(who.userId) };
   if (who.type === "name") return { type: "name", label: who.name };
-  return { type: "none", label: "Unassigned" };
+  return { type: "none", label: words.of(planText)("todo.unassigned") };
 };
 
 /** A linked provider's or medication's label, greyed "(removed)" when it was deleted. */
-export const linkLabel = (name: string, deleted: boolean) => (deleted ? `${name} (removed)` : name);
+export const linkLabel = (name: string, deleted: boolean, words: Words = ENGLISH): string =>
+  deleted ? words.of(planText)("todo.removed", { name }) : name;
 
 /** The polite status after a tick: "Done: Call the pharmacy". */
-export const completedText = (title: string) => `Done: ${title}`;
+export const completedText = (title: string, words: Words = ENGLISH): string =>
+  words.of(planText)("todo.completed", { title });
 
 // How a repeating todo words its repeat, on its page and on
 // quick entry's card: "Repeats weekly on Monday". The due day
 // and time have their own row, so neither is here. The connector's `repeats` is `todoRepeatText` (the series wording).
-
-const endDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const endDayYear = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-/** "Monday", "Monday and Thursday", "Monday, Wednesday and Friday". */
-const listed = (names: string[]) =>
-  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-
-const pattern = (rule: RepeatRule) => {
-  const every = (unit: string, alone: string) =>
-    rule.interval === 1 ? alone : `every ${rule.interval} ${unit}s`;
-  if (rule.freq === "daily") return every("day", "daily");
-  if (rule.freq === "weekly")
-    return `${every("week", "weekly")} on ${listed(rule.weekdays.map((d) => weekdayName(d)))}`;
-  const on = !rule.monthly
-    ? ""
-    : rule.monthly.by === "lastDay"
-      ? " on the last day"
-      : rule.monthly.by === "date"
-        ? ` on the ${ordinal(rule.monthly.day)}`
-        : ` on the ${rule.monthly.nth === -1 ? "last" : ordinal(rule.monthly.nth)} ${weekdayName(rule.monthly.weekday)}`;
-  return `${every("month", "monthly")}${on}`;
-};
 
 /**
  * A repeating todo's repeat in words: "Repeats weekly on Monday", "Repeats
@@ -156,20 +137,25 @@ const pattern = (rule: RepeatRule) => {
  * Friday · until Jan 31", "Repeats daily · 10 times". Null when it doesn't
  * repeat; "Repeats" for a rule it can't read.
  */
-export const todoRepeatLine = (todo: { repeatRule: string | null; repeatStartsOn?: string | null }) => {
+export const todoRepeatLine = (
+  todo: { repeatRule: string | null; repeatStartsOn?: string | null },
+  words: Words = ENGLISH,
+): string | null => {
   if (!todo.repeatRule) return null;
+  const t = words.of(planText);
   const parsed = parseRule(todo.repeatRule);
-  if (!parsed.ok) return "Repeats";
+  if (!parsed.ok) return t("repeat.unreadable");
   const { rule } = parsed;
+  const { key, names, ...values } = repeatPart(rule, "long", words);
+  const line = t(`line.${key}`, {
+    day: "",
+    week: "",
+    weekday: "",
+    ...values,
+    days: listWords(names, words),
+    count: rule.interval,
+  });
   const until = (day: string) =>
-    (todo.repeatStartsOn?.slice(0, 4) === day.slice(0, 4) ? endDay : endDayYear).format(
-      new Date(`${day}T12:00:00Z`),
-    );
-  const end =
-    rule.end.type === "on"
-      ? ` · until ${until(rule.end.until)}`
-      : rule.end.type === "after"
-        ? ` · ${rule.end.count} time${rule.end.count === 1 ? "" : "s"}`
-        : "";
-  return `Repeats ${pattern(rule)}${end}`;
+    formatUtc(todo.repeatStartsOn?.slice(0, 4) === day.slice(0, 4) ? "monthDay" : "monthDayYear", day, words);
+  return repeatEnd(rule, line, until, "note", words);
 };

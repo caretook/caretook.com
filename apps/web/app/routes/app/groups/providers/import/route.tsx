@@ -1,14 +1,15 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
+import { common, importText, providers as providersText } from "@caretook/data/i18n";
 import { useState } from "react";
 import { redirect } from "react-router";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
-import { IMPORT_TITLE } from "~/lib/providers/importWording";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { importProviders, providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { groupFor, myGroupsQuery, readRows, toMyGroup } from "~/lib/timeline/timeline.sync";
 import { Button, ChoiceGroup, Sheet } from "~/components/ui";
@@ -51,18 +52,17 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const form = await request.formData();
   const from = formString(form, "from");
   if (!from || from === group.id || !(await groupFor(db, from)))
-    return { ok: false as const, error: "That group isn't on this device.", issues: [] };
+    return { ok: false as const, error: textOf(providersText)("import.notOnDevice"), issues: [] };
   const source = toProviders(await readRows<ProviderRow>(db, providersQuery(from, { includeDeleted: true })));
   return importProviders(db, group.id, source, form.getAll("id").map(String));
 }
 
-/** The source lists are live, so an import doesn't rerun the loader. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function ImportProvidersSheet({ loaderData }: Route.ComponentProps) {
+  const t = useText(providersText);
+  const shared = useText(common);
+  const importing = useText(importText);
   const { groups } = loaderData;
   const { providers } = useProvidersOutlet();
   const close = useCloseProviderSheet();
@@ -75,12 +75,12 @@ export default function ImportProvidersSheet({ loaderData }: Route.ComponentProp
       guardChanges="[data-import-picks]"
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={IMPORT_TITLE}
+      title={importing("title")}
     >
       <div className="space-y-4" data-import-sheet>
         <ChoiceGroup
           name="from"
-          label="Import from"
+          label={t("import.from")}
           options={groups.map((g) => ({ value: g.id, label: g.name }))}
           value={from}
           onChange={setFrom}
@@ -89,7 +89,7 @@ export default function ImportProvidersSheet({ loaderData }: Route.ComponentProp
           <ImportList key={source.id} group={source} target={providers} onDone={close} />
         ) : (
           <div className="flex justify-end">
-            <Button onClick={close}>Cancel</Button>
+            <Button onClick={close}>{shared("kit.cancel")}</Button>
           </div>
         )}
       </div>

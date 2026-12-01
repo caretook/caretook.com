@@ -4,6 +4,7 @@ import { like, sql } from "drizzle-orm";
 import { getDbConfig } from "../config";
 import { isError, newError } from "../errors";
 import { dbMayFail, getDb } from "./client";
+import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
 import { userSchema } from "./schema";
 import { seed } from "./seeds";
 import { SEEDED_DOMAIN } from "./seeds/accounts";
@@ -22,17 +23,20 @@ import { seedRefusal } from "./seeds/guard";
 // (`seeds/realOwners.ts`).
 
 /**
- * Tables the wipe leaves alone: sign-ins (seeded users are deleted from them
- * afterwards), the signing keys, and configuration that isn't care data
- * (staff settings such as the email allowlist, bounced addresses, the OAuth
- * resource). Every other table in the public schema is emptied, so a table a
- * later migration adds is wiped without an edit here.
+ * Tables the wipe leaves alone: sign-ins and their second factors (seeded
+ * users are deleted from them afterwards), the signing keys, and
+ * configuration that isn't care data (staff settings such as the email
+ * allowlist, bounced addresses, the OAuth resource). The append-only tables (`APP_APPEND_ONLY_TABLES`, the audit
+ * log) stay too: the app role can't delete from them. Every other table in
+ * the public schema is emptied, so a table a later migration adds is wiped
+ * without an edit here.
  */
 export const KEPT_TABLES: readonly string[] = [
   "user",
   "account",
   "session",
   "jwks",
+  "two_factor",
   "app_setting",
   "email_suppression",
   "oauth_resource",
@@ -47,6 +51,13 @@ export type ResetRefusal = SeedRefusal | "db:reset:notStaging";
  */
 export const resetRefusal = (env: SeedEnv): ResetRefusal | null =>
   env.APP_ENV?.trim() === "staging" ? seedRefusal(env) : "db:reset:notStaging";
+
+/**
+ * The tables the wipe empties, of the public schema's `tables`: all but
+ * `KEPT_TABLES` and `APP_APPEND_ONLY_TABLES`.
+ */
+export const wipedTables = (tables: readonly string[]): string[] =>
+  tables.filter((name) => !KEPT_TABLES.includes(name) && !APP_APPEND_ONLY_TABLES.includes(name));
 
 type Reference = { child: string; parent: string };
 
@@ -87,6 +98,10 @@ export const wipeStaging = async () => {
   return dbMayFail(
     () =>
       getDb().transaction(async (tx) => {
+        // A whole table's delete may outlast the app role's own timeouts.
+        await tx.execute(
+          sql`SELECT set_config('statement_timeout', '10min', true), set_config('lock_timeout', '1min', true)`,
+        );
         const { rows: tableRows } = await tx.execute<{ name: string }>(
           sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'`,
         );
@@ -98,10 +113,7 @@ export const wipeStaging = async () => {
           JOIN pg_namespace n ON n.oid = child.relnamespace
           WHERE c.contype = 'f' AND n.nspname = 'public'`);
 
-        const tables = deleteOrder(
-          tableRows.map((t) => t.name).filter((name) => !KEPT_TABLES.includes(name)),
-          references,
-        );
+        const tables = deleteOrder(wipedTables(tableRows.map((t) => t.name)), references);
         if (!tables) throw newError({ code: "db:reset:cycle" });
         for (const table of tables) await tx.execute(sql`DELETE FROM ${sql.identifier(table)}`);
 

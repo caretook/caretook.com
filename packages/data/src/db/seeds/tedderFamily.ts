@@ -787,7 +787,6 @@ export const seedRows = (now = Date.now()) => {
     doneBy: t.doneBy ?? null,
     providerId: t.provider ? providerIdOf(t.provider) : null,
     medicationId: t.medication ? medicationIdOf(t.medication) : null,
-    eventId: null,
     repeatRule: null,
     repeatStartsOn: null,
     repeatId: null,

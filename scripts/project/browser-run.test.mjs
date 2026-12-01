@@ -1,12 +1,14 @@
 // Caretook's plain browser runner (browser-run.sh) with the real Playwright
 // config, reporter and fixtures, on fake specs that never open a browser, in a
 // throwaway tree with no .loops/ (as CI runs it): the lines a check prints, smoke
-// mode, the results file, its timeout and a proof run's forced failure. Then the
+// mode, the results file, its timeout, a proof run's forced failure and the warning
+// of a PowerSync older than its config (a stub docker). Then the
 // real check map (check-areas.d/) through the check-areas resolver, as
 // `risa browser --changed` asks it. The gate around the runner (lease, caps,
 // retry, watchdog) has its tests in the core's browser.test.mjs.
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -15,11 +17,12 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { FORCED_LINE } from "../ci/browser-job.mjs";
 
@@ -144,6 +147,131 @@ describe("the plain runner", SLOW, () => {
     } finally {
       rmSync(spec);
     }
+  });
+});
+
+// A stub docker answers for the container and logs its calls, and a stub node
+// stands in for Playwright (passing, or failing as STUB_CHECK says) but runs the
+// runner's own `node -e`: only the warning is under test.
+describe("the warning of a PowerSync older than its config", SLOW, () => {
+  const STARTED = "2026-01-31T10:00:00.123456789Z";
+  const at = (iso) => new Date(iso).getTime() / 1000;
+  const BEFORE = at("2026-01-31T09:00:00Z");
+  const AFTER = at("2026-01-31T11:30:00Z");
+  const WARNING = /^warning: this worktree's PowerSync may be older/gm;
+  let stale, bin, log;
+
+  const stub = (name, body) => {
+    writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  };
+  const config = (name, mtime) => {
+    const file = join(stale, "powersync", name);
+    writeFileSync(file, "x: 1\n");
+    utimesSync(file, mtime, mtime);
+  };
+  const answer = (line) => stub("docker", `echo "$*" >> '${log}'\ncat <<'OUT'\n${line}\nOUT`);
+  const run = (names = ["specpass"], extra = {}) => {
+    const r = spawnSync("bash", [join(stale, "scripts/project/browser-run.sh"), "run", ...names], {
+      cwd: stale,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        CI: "",
+        PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}`,
+        ...extra,
+      },
+    });
+    return { ...r, warnings: r.stderr.match(WARNING)?.length ?? 0 };
+  };
+
+  beforeEach(() => {
+    stale = realpathSync(mkdtempSync(join(root, "stale-")));
+    bin = join(stale, "bin");
+    log = join(stale, "docker.log");
+    for (const d of ["bin", "powersync", "scripts/project", "scripts/browser-checks"])
+      mkdirSync(join(stale, d), { recursive: true });
+    for (const f of ["browser-run.sh", "stack-facts.sh"])
+      cpSync(join(HERE, f), join(stale, "scripts/project", f));
+    for (const name of ["specpass", "specfail"])
+      writeFileSync(join(stale, "scripts/browser-checks", `${name}.spec.mjs`), "");
+    mkdirSync(join(stale, "node_modules/@playwright/test"), { recursive: true });
+    writeFileSync(join(stale, "node_modules/@playwright/test/cli.js"), "");
+    writeFileSync(join(stale, ".env"), "CARETOOK_STACK=caretook-loop7\n");
+    stub("node", `[[ $1 == -e ]] && exec '${process.execPath}' "$@"\nexit "\${STUB_CHECK:-0}"`);
+    answer(`true|${STARTED}|${stale}`);
+    config("sync-config.yaml", AFTER);
+    config("service.yaml", BEFORE);
+  });
+
+  it("warns on stderr with both times and the command, reading only its own container", () => {
+    const r = run();
+    expect(r.status).toBe(0);
+    expect(r.warnings).toBe(1);
+    expect(r.stdout).not.toMatch(WARNING);
+    for (const part of [
+      "caretook-loop7-powersync-1 started 2026-01-31T10:00:00Z",
+      "powersync/sync-config.yaml changed 2026-01-31T11:30:00Z",
+      `docker compose restart powersync (in ${stale})`,
+    ])
+      expect(r.stderr).toContain(part);
+    // Every Docker call the runner makes: one read of the worktree's container.
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/^inspect -f .* caretook-loop7-powersync-1$/);
+  });
+
+  it("warns for service.yaml too", () => {
+    config("sync-config.yaml", BEFORE);
+    config("service.yaml", AFTER);
+    const r = run();
+    expect(r.warnings).toBe(1);
+    expect(r.stderr).toContain("powersync/service.yaml changed 2026-01-31T11:30:00Z");
+  });
+
+  it("warns once for several checks", () => {
+    expect(run(["specpass", "specfail", "specpass"]).warnings).toBe(1);
+  });
+
+  it("leaves the exit code alone, warning or not", () => {
+    expect(run(["specpass"]).status).toBe(0);
+    expect(run(["specfail"], { STUB_CHECK: "1" })).toMatchObject({ status: 1, warnings: 1 });
+    answer(`true|2026-01-31T12:00:00Z|${stale}`);
+    expect(run(["specpass"])).toMatchObject({ status: 0, warnings: 0 });
+    expect(run(["specfail"], { STUB_CHECK: "1" })).toMatchObject({ status: 1, warnings: 0 });
+  });
+
+  it("gives up on a Docker that doesn't answer", () => {
+    stub("docker", "exec sleep 60");
+    const start = Date.now();
+    expect(run()).toMatchObject({ status: 0, stderr: "" });
+    expect(Date.now() - start).toBeLessThan(45_000);
+  });
+
+  it.each([
+    ["the container started after both files", () => answer(`true|2026-01-31T12:00:00Z|${stale}`)],
+    [
+      "it started in the second the file changed",
+      () => config("sync-config.yaml", at("2026-01-31T10:00:00Z")),
+    ],
+    ["there is no container", () => stub("docker", "echo 'No such object' >&2; exit 1")],
+    ["the container is stopped", () => answer(`false|${STARTED}|${stale}`)],
+    ["the container is another worktree's", () => answer(`true|${STARTED}|${root}`)],
+    ["the container has no folder", () => answer(`true|${STARTED}|`)],
+    ["its start can't be read", () => answer(`true|soon|${stale}`)],
+    ["there is no Docker", () => stub("docker", "exit 127")],
+    ["the worktree has no stack", () => rmSync(join(stale, ".env"))],
+    ["there is no config file", () => rmSync(join(stale, "powersync"), { recursive: true })],
+    ["the file times can't be read", () => stub("stat", "exit 1")],
+    ["there is no stack-facts.sh", () => rmSync(join(stale, "scripts/project/stack-facts.sh"))],
+  ])("says nothing when %s", (_, arrange) => {
+    arrange();
+    expect(run()).toMatchObject({ status: 0, stderr: "" });
+  });
+
+  it("says nothing in CI, without asking Docker", () => {
+    expect(run(["specpass"], { CI: "true" })).toMatchObject({ status: 0, stderr: "" });
+    expect(existsSync(log)).toBe(false);
   });
 });
 

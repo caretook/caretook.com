@@ -9,6 +9,7 @@ import {
   LINK_TTL_MAX_DAYS,
   LINK_TTL_MIN_DAYS,
 } from "@caretook/data/schema";
+import { errorText } from "~/lib/i18n/errorText";
 
 // The pure parts of invite links and join requests on the Members page: who
 // may make links, what a link's line says, checking the link form, and
@@ -188,5 +189,8 @@ export const requestRefusal = (e: unknown): string | null => {
   const code = (e as { data?: { code?: unknown } } | null)?.data?.code;
   if (typeof code !== "string" || !code.startsWith("joinRequestService:")) return null;
   if (code === "joinRequestService:notFound") return "That request is no longer waiting.";
-  return (e as { message?: string }).message || null;
+  return (e as { message?: string }).message ? errorText(e) : null;
 };
+
+/** What a link whose URL couldn't be fetched says, unless the refusal has words of its own. */
+export const LINK_NOT_LOADED = "Couldn't load this link. Reload the page to try again.";

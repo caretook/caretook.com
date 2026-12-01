@@ -1,0 +1,156 @@
+import type { Locator } from "vitest/browser";
+
+import { common } from "@caretook/data/i18n";
+import { describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { openProfile, sheetUrl } from "./profileWorld";
+import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../settings/account/sessionWorld";
+import { refusal } from "../../../../../test/api";
+import { TEST_USER } from "../../../../../test/fixtures";
+import { getByCss } from "../../../../../test/locators";
+
+// The profile's sheets when the cookie is someone else's and this tab still
+// shows the first person: every save is refused, nothing says it was saved,
+// and what was typed stays. The calls and the stand-in server are profileWorld's.
+
+const field = (selector: string) => getByCss(`[role=dialog] ${selector}`);
+
+/** Each sheet: the call its save starts with, and a field with what's typed in it. */
+const SHEETS: {
+  sheet: "basics" | "contact" | "insurance" | "emergency";
+  call: string;
+  typedIn: () => Locator;
+}[] = [
+  { sheet: "basics", call: "careGroup.updateRecipient", typedIn: () => field('[name="preferredName"]') },
+  { sheet: "contact", call: "careGroup.updateRecipientDetails", typedIn: () => field('[name="address"]') },
+  {
+    sheet: "insurance",
+    call: "careGroup.updateRecipientDetails",
+    typedIn: () => field('[name$=".planName"]').first(),
+  },
+  {
+    sheet: "emergency",
+    call: "careGroup.updateOutsideContacts",
+    typedIn: () => field('[data-outside-field="name"]').first(),
+  },
+];
+const EMERGENCY = SHEETS[3]!;
+const TYPED = "Typed by the first person";
+
+const alert = () => page.getByRole("dialog").getByRole("alert");
+const save = () => page.getByRole("dialog").getByRole("button", { name: "Save" });
+
+const editLink = (sheet: string) =>
+  getByCss(`main a${sheet === "basics" ? "[data-edit-basics]" : `[data-edit-sheet="${sheet}"]`}`);
+
+/** Open the sheet from the page and type in it. */
+const openTyped = async (
+  { sheet, typedIn }: (typeof SHEETS)[number],
+  options: Parameters<typeof openProfile>[0] = {},
+) => {
+  const { user, learn } = switchableUser();
+  // The device has its settings already, so no load waits for them (a refused one goes to sign-in).
+  const api = { "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }), ...options.api };
+  const device = await openProfile({ user, frame: true, ...options, api });
+  await userEvent.click(editLink(sheet));
+  await userEvent.fill(typedIn(), TYPED);
+  expect(device.location()).toBe(sheetUrl(sheet));
+  return { device, learn };
+};
+
+const expectRefused = async (
+  { sheet, typedIn }: (typeof SHEETS)[number],
+  device: Awaited<ReturnType<typeof openProfile>>,
+) => {
+  await expect.element(alert()).toHaveTextContent(common.text.errors.signedOut);
+  await device.settle();
+  await expect.element(typedIn()).toHaveValue(TYPED);
+  expect(device.location()).toBe(sheetUrl(sheet));
+};
+
+/** The person the frame shows: its loader's, so a reload after a save shows who it found. */
+const userMenu = () => document.querySelector('[data-region="user"]')?.innerHTML ?? "";
+
+describe.each(SHEETS)("the $sheet sheet, the session someone else's", (which) => {
+  // This tab may have learned of them (a background check) or not.
+  test.each([false, true])(
+    "a save is never made as them, and what was typed stays (this tab has learned of them: %s)",
+    async (learned) => {
+      const { device, learn } = await openTyped(which);
+      const shown = userMenu();
+      const { refused } = switchSession();
+      if (learned) learn();
+      await userEvent.click(save());
+      await expectRefused(which, device);
+      expect(refused).toContain(which.call);
+      expect(device.calls.of(which.call)).toEqual([]);
+      // Nothing loaded again, so nothing of theirs is shown.
+      expect(userMenu()).toBe(shown);
+    },
+  );
+
+  test("with no answer about whose it is, what was typed stays too", async () => {
+    const { device, learn } = await openTyped(which);
+    const shown = userMenu();
+    switchSession({ answered: 0 });
+    learn();
+    await userEvent.click(save());
+    await expectRefused(which, device);
+    expect(userMenu()).toBe(shown);
+    expect(device.calls.of(which.call)).toEqual([]);
+  });
+
+  test("once a load learns of them, what was typed before isn't in their form", async () => {
+    const { device, learn } = await openTyped(which);
+    learn();
+    const link = (await editLink(which.sheet).findElement()) as HTMLElement;
+    link.click();
+    await expect.element(which.typedIn()).not.toHaveValue(TYPED);
+    expect(device.location()).toBe(sheetUrl(which.sheet));
+    await expect.element(field('input[name="forUser"]')).toHaveValue(OTHER_USER.id);
+  });
+
+  test.each([
+    ["nobody's", () => null],
+    ["theirs still", () => sessionOf(TEST_USER)],
+  ])(
+    "a save refused with the session %s loads the page again, as any refused save does",
+    async (_, session) => {
+      const { device, learn } = await openTyped(which, {
+        api: {
+          [which.call]: () => refusal("permissions:unauthenticated"),
+          "/api/auth/get-session": session,
+        },
+      });
+      const shown = userMenu();
+      learn();
+      await userEvent.click(save());
+      await expectRefused(which, device);
+      // Whoever the load finds: on a real device, sign-in.
+      await expect.poll(userMenu).not.toBe(shown);
+    },
+  );
+});
+
+describe("the emergency sheet's three calls", () => {
+  const CALLS = [
+    "careGroup.updateOutsideContacts",
+    "careGroup.setEmergencyContacts",
+    "careGroup.setPrimaryContact",
+  ];
+
+  test.each([0, 1, 2])("the session someone else's from call %i on: the rest aren't made", async (from) => {
+    let refused: string[] = [];
+    const turn = () => ({ refused } = switchSession());
+    const { device } = await openTyped(EMERGENCY, {
+      // The session changes as the call before answers.
+      api: from === 0 ? {} : { [CALLS[from - 1]!]: () => (turn(), null) },
+    });
+    if (from === 0) turn();
+    await userEvent.click(save());
+    await expectRefused(EMERGENCY, device);
+    const made = (paths: string[]) => paths.filter((path) => CALLS.includes(path));
+    expect(made(refused)).toEqual([CALLS[from]]);
+    expect(made(device.calls.calls.map((c) => c.path))).toEqual(CALLS.slice(0, from));
+  });
+});

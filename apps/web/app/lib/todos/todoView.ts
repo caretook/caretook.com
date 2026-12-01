@@ -1,5 +1,11 @@
 import type { FilterSection } from "../../components/ui/filterModel";
 
+import type { Words } from "@caretook/data/i18n";
+
+import { labelWords } from "@caretook/data/i18n";
+import { filterName, todoView, todoViewChip } from "@caretook/data/labels/filters";
+import { activeWords } from "~/lib/i18n/useWords";
+
 // The todo lists' view option (pure, web:unit tests it):
 // subtasks in their tree (the default, no parameter) or on their own
 // (`?subtasks=own`: each open todo its own row, placed by its own due). The
@@ -14,11 +20,6 @@ export const SUBTASKS_PARAM = "subtasks";
 export type TodoView = "tree" | "own";
 
 export const DEFAULT_TODO_VIEW: TodoView = "tree";
-
-const VIEW_LABELS: Record<TodoView, string> = {
-  tree: "In their tree",
-  own: "On their own",
-};
 
 /** The view a search string asks for: `own` for `?subtasks=own`, anything else `tree`. */
 export const todoViewOf = (search: string): TodoView =>
@@ -38,15 +39,19 @@ export const setTodoView = (search: string, view: TodoView) => {
  * In their tree (the default: no count, no chip) and On their own (chip
  * "Subtasks on their own").
  */
-export const todoViewSection = (search: string, view: TodoView = todoViewOf(search)): FilterSection => ({
+export const todoViewSection = (
+  search: string,
+  view: TodoView = todoViewOf(search),
+  words: Words = activeWords(),
+): FilterSection => ({
   id: SUBTASKS_PARAM,
-  title: "Subtasks",
+  title: labelWords({ filterName }, "subtasks", words),
   current: view,
   defaultId: DEFAULT_TODO_VIEW,
-  chipLabel: view === "own" ? "Subtasks on their own" : undefined,
+  chipLabel: view === "own" ? labelWords({ todoViewChip }, "own", words) : undefined,
   options: (["tree", "own"] as const).map((id) => ({
     id,
-    label: VIEW_LABELS[id],
+    label: labelWords({ todoView }, id, words),
     search: setTodoView(search, id),
   })),
 });

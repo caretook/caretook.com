@@ -1,8 +1,11 @@
 import type { LocalProvider } from "~/lib/providers/providers.sync";
-import type { ProviderFit } from "~/lib/providers/providerPicker";
+import type { ProviderFit, ProviderNoun } from "~/lib/providers/providerPicker";
 
 import { useId, useMemo, useState } from "react";
+import { providerParts } from "@caretook/data/i18n";
 import { ChipList, ComboBox, Message } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { canAddPicked, chosenLabel, pickerOptions } from "~/lib/providers/providerPicker";
 
 type Choice = { kind: "none" } | { kind: "existing"; id: string } | { kind: "new"; name: string };
@@ -38,8 +41,8 @@ export function ProviderPickerField({
   legend: string;
   /** The chosen chip's list name: "Prescriber". */
   chipsLabel: string;
-  /** "prescriber": "Find a prescriber", "Clear the prescriber". */
-  noun: string;
+  /** Who it picks: "Find a prescriber", "Clear the prescriber". */
+  noun: ProviderNoun;
   placeholder: string;
   emptyText: string;
   fits: ProviderFit;
@@ -47,20 +50,25 @@ export function ProviderPickerField({
   initialId: string | null;
   error?: string;
 }) {
+  const t = useText(providerParts);
+  const words = useWords();
   const labelId = useId();
   const [choice, setChoice] = useState<Choice>(
     initialId ? { kind: "existing", id: initialId } : { kind: "none" },
   );
   const [text, setText] = useState("");
-  const options = useMemo(() => pickerOptions(providers, fits, text), [providers, fits, text]);
+  const options = useMemo(
+    () => pickerOptions(providers, fits, text, {}, words),
+    [providers, fits, text, words],
+  );
 
   const chosen = choice.kind === "existing" ? providers.find((p) => p.id === choice.id) : null;
   const chipText =
     choice.kind === "new"
-      ? chosenLabel(choice.name, { isNew: true })
+      ? chosenLabel(choice.name, { isNew: true }, words)
       : chosen
-        ? chosenLabel(chosen.name, { deleted: !!chosen.deletedAt })
-        : `Chosen ${noun}`;
+        ? chosenLabel(chosen.name, { deleted: !!chosen.deletedAt }, words)
+        : t(`picker.${noun}.chosen`);
 
   return (
     <div className="fieldset" data-provider-picker={pickerId}>
@@ -70,7 +78,7 @@ export function ProviderPickerField({
       {choice.kind === "none" ? (
         <div role="group" aria-labelledby={labelId}>
           <ComboBox
-            label={`Find a ${noun}`}
+            label={t(`picker.${noun}.find`)}
             placeholder={placeholder}
             options={options}
             inputValue={text}
@@ -85,7 +93,7 @@ export function ProviderPickerField({
                 setChoice({ kind: "new", name: typed });
                 setText("");
               },
-              createLabel: (typed: string) => `Add "${typed}" as a new ${noun}`,
+              createLabel: (typed: string) => t(`picker.${noun}.add`, { name: typed }),
             })}
           />
         </div>
@@ -99,7 +107,7 @@ export function ProviderPickerField({
               // Plain text: a link would leave the form unsaved.
               to: null,
               muted: !!chosen?.deletedAt,
-              removeLabel: `Clear the ${noun}`,
+              removeLabel: t(`picker.${noun}.clear`),
               onRemove: () => setChoice({ kind: "none" }),
             },
           ]}

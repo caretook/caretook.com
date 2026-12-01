@@ -1,5 +1,31 @@
+import type { Language } from "@caretook/data/language";
+
+import { useSyncExternalStore } from "react";
+import { useMatches } from "react-router";
+import { parseLanguage } from "@caretook/data/language";
+import { documentLanguage } from "~/lib/i18n/documentLanguage";
+import { useLanguage } from "~/lib/i18n/useText";
 import { startupDisplay, useStartup } from "~/lib/sync/startup";
 import { LoadingMark } from "./LoadingMark";
+
+/** Nothing to hear: the language on screen is `useLanguage`'s, which renders again by itself. */
+const subscribe = () => () => {};
+
+/**
+ * The language to show the start in. Hydration has to render what the page
+ * holds, which the service worker (or the native file) may have kept in
+ * another language: so it takes the page's own `<html lang>`, and the language
+ * on screen right after. The server renders both in the same one.
+ */
+const useStartLanguage = (): Language => {
+  const ids = useMatches().map(({ id }) => id);
+  const language = documentLanguage(useLanguage(), ids);
+  return useSyncExternalStore(
+    subscribe,
+    () => language,
+    () => (typeof document === "undefined" ? null : parseLanguage(document.documentElement.lang)) ?? language,
+  );
+};
 
 /**
  * The app starting (B-806): the mark, the startup's step ("Opening
@@ -15,7 +41,7 @@ import { LoadingMark } from "./LoadingMark";
  * `LoadingMark`, shared with the in-app `ui/PageLoading`.
  */
 export function AppLoading() {
-  const display = startupDisplay(useStartup());
+  const display = startupDisplay(useStartup(), useStartLanguage());
   return (
     <main data-app-loading="" className="grid min-h-dvh place-items-center bg-base-200 p-6 text-base-content">
       <LoadingMark {...display} />

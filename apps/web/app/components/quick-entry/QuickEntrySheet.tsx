@@ -1,10 +1,13 @@
+import type { RefObject } from "react";
+
 import { useEffect, useRef } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useNavigationType } from "react-router";
 import { Sheet } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useCachedSettings } from "~/lib/app-shell/me";
 import {
   closeQuickEntry,
+  holdQuickEntryField,
   openQuickEntry,
   useQuickEntryOffered,
   useQuickEntryOpen,
@@ -12,6 +15,9 @@ import {
 import { QuickEntryBox } from "./QuickEntryBox";
 import { JOT } from "./quickEntryCopy";
 import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
+import { isSamePage } from "~/lib/core/samePage";
+import { useQuickEntryReads } from "./useQuickEntryReads";
+import { useQuickEntryWarm } from "./useQuickEntryWarm";
 
 // Quick entry from any group page: the shared box in a kit `Sheet`, mounted
 // once in the group layout (it needs the group) and opened from anywhere by
@@ -21,36 +27,65 @@ import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
 // (`useOfferQuickEntry`): the shortcut works only where the button shows.
 
 /**
- * The quick entry sheet: the same `QuickEntryBox` as the timeline's, with
- * its own Undo, so it stays open after Save; Escape, Close or a tap outside
- * close it, and so does going to another page (the box's Edit, a draft).
+ * The quick entry sheet: the same `QuickEntryBox` as the timeline's. Save
+ * closes it, with Undo for the line as a toast (a due pass's one tap doesn't:
+ * its Undo is the box's); Escape, Close or a tap outside close it too, and so
+ * does going to another page (the box's Edit, a draft), but not the page under
+ * it being renamed (`isSamePage`: a new entry's first save).
  * Readers get it too: their lines show no Save (the box's role rule).
  * `/` and Cmd/Ctrl+K open it (`useQuickEntryShortcut`); from any opener it
- * opens with the box focused. A centred card sized to the box
+ * opens with the box focused, in the opener's own handler (`openQuickEntry`),
+ * so a phone's keyboard comes up with it. A centred card sized to the box
  * (`placement="center"`), above the on-screen keyboard.
+ *
+ * It opens on the tap: the window and its field are in the tap's own render,
+ * with the box's device reads already in hand. The sheet holds them
+ * (`useQuickEntryReads`) from the page's first idle moment or an opener's
+ * press (`useQuickEntryWarm`), so the tap neither waits for them nor
+ * renders the box twice. Opening them on the tap had PowerSync look up each
+ * query's tables, then run them, one at a time: the names, passes and
+ * suggestions came in most of a second after the window.
  */
 export function QuickEntrySheet() {
   const shown = useQuickEntryOpen();
   const keys = useQuickEntryOffered();
   const field = useRef<HTMLTextAreaElement>(null);
-  useQuickEntryShortcut({ on: keys, open: openQuickEntry, field });
-  const group = useGroup();
-  const { units } = useCachedSettings(group.userId);
-  const { pathname } = useLocation();
-  const opened = useRef(pathname);
+  const warm = useQuickEntryWarm(shown);
+  const location = useLocation();
+  const action = useNavigationType();
+  const opened = useRef(location.pathname);
   useEffect(() => {
-    if (pathname !== opened.current) closeQuickEntry();
-    opened.current = pathname;
-  }, [pathname]);
-  // Whichever opener opened it, the box takes focus.
+    if (location.pathname !== opened.current && !isSamePage(opened.current, location, action))
+      closeQuickEntry();
+    opened.current = location.pathname;
+  }, [location, action]);
+  // Every opener focuses the box in its own handler (`openQuickEntry`); this
+  // catches focus a layer moved after it (React Aria's dialog, on a
+  // screen reader's press).
+  useEffect(() => holdQuickEntryField(() => field.current), []);
   useEffect(() => {
     if (shown) focusWhenThere(field);
   }, [shown]);
+  useQuickEntryShortcut({ on: keys, open: openQuickEntry, field });
   // Leaving the group (another group remounts the layout) closes it.
   useEffect(() => closeQuickEntry, []);
+  return warm ? <ReadySheet shown={shown} field={field} /> : null;
+}
+
+/** The sheet with its box's reads held, open or not. */
+function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTextAreaElement | null> }) {
+  const group = useGroup();
+  const { units } = useCachedSettings(group.userId);
+  const reads = useQuickEntryReads(group.id);
   return (
     <Sheet isOpen={shown} onOpenChange={(next) => !next && closeQuickEntry()} title={JOT} placement="center">
-      <QuickEntryBox groupId={group.id} units={units} fieldRef={field} />
+      <QuickEntryBox
+        groupId={group.id}
+        units={units}
+        fieldRef={field}
+        reads={reads}
+        onSaved={closeQuickEntry}
+      />
     </Sheet>
   );
 }

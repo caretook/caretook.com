@@ -7,6 +7,8 @@ import { userService } from ".";
 import { isError } from "../errors";
 import { careGroupMemberModel, timelineEntryModel } from "../models";
 import {
+  appointmentSeriesService,
+  assistantActionService,
   careGroupInviteService,
   careGroupMemberService,
   carePeriodService,
@@ -405,6 +407,116 @@ describe("an Easy helper's own entries", () => {
       place: "Main St clinic",
       cancelReason: "Office closed",
       rescheduledTo: later.id,
+    });
+  });
+
+  describe("on a series visit they created", () => {
+    /** A weekly series, its first visit the event given (what picking a repeat writes). */
+    const repeatOf = async (w: World, eventId: string) => {
+      const series = made(
+        ok(
+          await appointmentSeriesService.create(w.u.caretaker.ctx, {
+            groupId: w.group.id,
+            kind: "event",
+            rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=TU",
+            startsOn: "2026-11-17",
+            startTime: "04:00",
+            timeZone: ZONE,
+            title: "Physio",
+            durationMinutes: 60,
+            toppedUpThrough: "2027-02-16",
+          }),
+        ),
+      );
+      const visit = { seriesId: series.id, seriesDay: "2026-11-17", seriesDetached: false };
+      return made(ok(await timelineEntryService.update(w.u.caretaker.ctx, eventId, visit)));
+    };
+    const physio = { kind: "event", title: "Physio" } as const;
+    const rowOf = async (w: World, id: string) =>
+      made(ok(await timelineEntryService.getById(w.u.owner.ctx, id)));
+
+    /** The two ways a helper holds one: a writer repeats their event, or a caretaker who made it turns helper. */
+    const ROUTES: Record<string, (w: World) => Promise<{ id: string; ctx: World["u"]["owner"]["ctx"] }>> = {
+      "a writer made their event repeat": async (w) => {
+        const event = await w.addNote("easy_helper", physio);
+        await repeatOf(w, event.id);
+        return { id: event.id, ctx: w.u.easy_helper.ctx };
+      },
+      "they made it as a caretaker": async (w) => {
+        const event = await w.addNote("caretaker", physio);
+        await repeatOf(w, event.id);
+        const membership = made(
+          ok(
+            await careGroupMemberModel.get({
+              ...system,
+              filter: {
+                groupId: { type: "eq", value: w.group.id },
+                userId: { type: "eq", value: w.u.caretaker.user.id },
+              },
+            }),
+          ),
+        );
+        ok(
+          await careGroupMemberService.updateRole(w.u.admin.ctx, { id: membership.id, role: "easy_helper" }),
+        );
+        return { id: event.id, ctx: w.u.caretaker.ctx };
+      },
+    };
+    for (const [route, reach] of Object.entries(ROUTES))
+      it(`can't detach it or put it back, but still edits it (${route})`, async () => {
+        const w = await setup();
+        const { id, ctx } = await reach(w);
+
+        for (const patch of [{ seriesDetached: true }, { title: "Physio, moved", seriesDetached: true }])
+          expect(codeOf(await timelineEntryService.update(ctx, id, patch))).toBe(
+            "timelineEntryService:loggerOnly",
+          );
+        expect(await rowOf(w, id)).toMatchObject({ title: "Physio", seriesDetached: false });
+        ok(await timelineEntryService.update(ctx, id, { place: "Room 2", seriesDetached: false }));
+
+        ok(await timelineEntryService.update(w.u.owner.ctx, id, { seriesDetached: true }));
+        expect(codeOf(await timelineEntryService.update(ctx, id, { seriesDetached: false }))).toBe(
+          "timelineEntryService:loggerOnly",
+        );
+        ok(await timelineEntryService.update(ctx, id, { title: "Physio visit", seriesDetached: true }));
+        expect(await rowOf(w, id)).toMatchObject({
+          title: "Physio visit",
+          place: "Room 2",
+          seriesDetached: true,
+        });
+      });
+
+    it("is refused by the assistant's edit, which detaches a visit it renames", async () => {
+      const w = await setup();
+      const { id, ctx } = await ROUTES["a writer made their event repeat"]!(w);
+      const rename = { type: "updateEntry", entryId: id, title: "Physio, renamed" };
+      const run = (by: World["u"]["owner"]["ctx"]) =>
+        assistantActionService.run(by, w.group.id, [rename], { via: "Test" });
+      expect(codeOf(await run(ctx))).not.toBe("ok");
+      expect(await rowOf(w, id)).toMatchObject({ title: "Physio", seriesDetached: false });
+      ok(await run(w.u.caretaker.ctx));
+      expect(await rowOf(w, id)).toMatchObject({ title: "Physio, renamed", seriesDetached: true });
+    });
+
+    it("an upload can't create one detached; one that says it isn't still saves", async () => {
+      const w = await setup();
+      const { ctx } = w.u.easy_helper;
+      const put = (id: string, seriesDetached: boolean) =>
+        timelineEntryService.upsert(ctx, {
+          groupId: w.group.id,
+          occurredAt: AT,
+          timeZone: ZONE,
+          ...physio,
+          id,
+          seriesDetached,
+        });
+      const [refused, saved] = [randomUUID(), randomUUID()];
+      expect(codeOf(await put(refused, true))).toBe("timelineEntryService:loggerOnly");
+      expect(await timelineEntryService.getById(ctx, refused)).toBeNull();
+      ok(await put(saved, false));
+      // Sent again onto a row that's there, a create changes nothing, so it can't detach it either.
+      ok(await put(saved, true));
+      expect(await rowOf(w, saved)).toMatchObject({ seriesDetached: false });
     });
   });
 

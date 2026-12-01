@@ -1,5 +1,8 @@
-// An entry's linked providers as text, the same on the entry page's With row
-// and the timeline's "with …" line. Pure; unit-tested in web:unit.
+// An entry's linked providers, the same on the entry page's With row and the
+// timeline's "with …" line (their words are `entryProvidersText`). Pure; unit-tested in web:unit.
+
+import type { Filled } from "../sync/deviceRow";
+import type { DeviceRow, providers, timelineEntryProviders } from "../sync/schema";
 
 /** A linked provider as an entry shows it. */
 export type LinkedProviderName = { id: string; name: string; deletedAt: string | null };
@@ -10,10 +13,6 @@ export type LinkedProviderName = { id: string; name: string; deletedAt: string |
  * reached this device still has).
  */
 export const REMOVED_PROVIDER = "Removed provider";
-
-/** A linked provider's label: the name, or "Removed provider" once they're deleted. */
-export const chipLabel = (provider: { name: string; deletedAt: string | null }) =>
-  provider.deletedAt ? REMOVED_PROVIDER : provider.name;
 
 /** How many names the timeline's "with …" line shows before "+N". */
 export const WITH_NAMES_SHOWN = 2;
@@ -30,20 +29,11 @@ export const withSummary = <P extends LinkedProviderName>(
   more: Math.max(0, providers.length - shown),
 });
 
-/** The whole line as one string, for screen readers and titles: "with Dr. A, Dr. B and 1 more". */
-export const withText = (providers: readonly LinkedProviderName[], shown = WITH_NAMES_SHOWN) => {
-  const { names, more } = withSummary(providers, shown);
-  if (names.length === 0) return "";
-  const list = names.map(chipLabel).join(", ");
-  return more ? `with ${list} and ${more} more` : `with ${list}`;
-};
-
-export type EntryProviderLinkRow = {
-  entry_id: string;
-  provider_id: string;
-  name: string | null;
-  deleted_at: string | null;
-};
+export type EntryProviderLinkRow = Filled<
+  DeviceRow<typeof timelineEntryProviders, "entry_id" | "provider_id">,
+  "entry_id" | "provider_id"
+> &
+  DeviceRow<typeof providers, "name" | "deleted_at">;
 
 /**
  * Link rows (already in link order) grouped by entry. A live row without a

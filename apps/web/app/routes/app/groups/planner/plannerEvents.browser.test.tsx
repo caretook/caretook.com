@@ -7,8 +7,10 @@ import type { Locator } from "vitest/browser";
 import { page, userEvent } from "vitest/browser";
 import { fixClock, found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
-import { fx } from "../../../../../test/fixtures";
+import { fx, series } from "../../../../../test/fixtures";
 import { deviceTime } from "../../../../../test/zone";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { entryDeletedLabel } from "~/components/entry/useEntryRemoval";
 import { cancelEvent, rescheduleEvent, uncancelEvent } from "~/lib/appointments/appointments.sync";
 import {
   BLOOD_DRAW,
@@ -122,6 +124,7 @@ const ms = (local: string | null) => (local ? Date.parse(local.replace(" ", "T")
 
 beforeEach(() => fixClock(NOW));
 afterEach(() => {
+  clearRecentActions();
   vi.useRealTimers();
 });
 
@@ -313,8 +316,6 @@ describe("reschedule", () => {
     const device = await openPlanner();
     await openMenu(rowActions(EYES_NEW.id));
     await userEvent.click(menuItem("Delete"));
-    await expect.element(dialogButton("Delete")).toBeInTheDocument();
-    await userEvent.click(dialogButton("Delete"));
     await device.settle();
     await expect.poll(() => itemEl(EYES_NEW.id)).toBeNull();
     expect(rowOf(EYES_OLD.id)).toMatchObject({ cancelled: true, struck: true });
@@ -411,37 +412,60 @@ describe("reschedule", () => {
   });
 });
 
+describe("delete", () => {
+  const TOAST = (id: string) => document.querySelector<HTMLElement>(`[data-entry-removed="${id}"]`);
+
+  test("from Upcoming's ⋯: no dialog, the event leaves at once, and the toast's Undo brings it back with its title", async () => {
+    const device = await openPlanner({ role: "caretaker" });
+    await openMenu(rowActions(CARDIOLOGY.id));
+    await userEvent.click(menuItem("Delete"));
+    await expect.poll(() => itemEl(CARDIOLOGY.id)).toBeNull();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    const toast = await found(() => TOAST(CARDIOLOGY.id));
+    expect(toast.textContent).toContain(entryDeletedLabel("event"));
+    expect((await stored(device.db, CARDIOLOGY.id)).deleted_at).not.toBeNull();
+
+    await userEvent.click(
+      await found(() =>
+        [...(TOAST(CARDIOLOGY.id)?.querySelectorAll("button") ?? [])].find(
+          (b) => b.textContent?.trim() === "Undo",
+        ),
+      ),
+    );
+    await expect.poll(() => rowOf(CARDIOLOGY.id)?.text).toContain("Cardiology follow-up");
+    expect(await stored(device.db, CARDIOLOGY.id)).toMatchObject({
+      title: "Cardiology follow-up",
+      deleted_at: null,
+    });
+  });
+});
+
 describe("a refused delete", () => {
+  const DIALYSIS = series({ startsOn: "2026-11-20", title: "Dialysis" });
+  const VISIT = fx.event({
+    title: "Dialysis",
+    occurredAt: laTime(2, 6),
+    endsAt: laTime(2, 10),
+    seriesId: DIALYSIS.id,
+    seriesDay: "2026-11-20",
+    text: "",
+  });
   const FORBIDDEN = forbidden.ok ? "" : forbidden.error;
   const ALERT = () => document.querySelector("main [role=alert]")?.textContent ?? null;
-  /** Between the confirm opening and Delete: this device's member loses write access (a role change synced in). */
+  /** Between the scope question opening and Only this visit (a one-off asks nothing): this device's member loses write access (a role change synced in). */
   const demote = (db: SyncDb) =>
     db.powersync.execute("UPDATE care_group_member SET role = 'viewer' WHERE user_id = ?", [ME]);
 
   test("from Upcoming's ⋯: the refusal is shown and the entry stays listed", async () => {
-    const device = await openPlanner();
-    await openMenu(rowActions(CARDIOLOGY.id));
+    const device = await openPlanner({ extra: [DIALYSIS, VISIT] });
+    await openMenu(rowActions(VISIT.id));
     await userEvent.click(menuItem("Delete"));
-    await expect.element(dialogButton("Delete")).toBeInTheDocument();
+    await expect.element(dialogButton("Only this visit")).toBeInTheDocument();
     await demote(device.db);
-    await userEvent.click(dialogButton("Delete"));
+    await userEvent.click(dialogButton("Only this visit"));
     await expect.poll(ALERT).toBe(FORBIDDEN);
     await device.settle();
-    expect(itemEl(CARDIOLOGY.id)).not.toBeNull();
-    expect((await stored(device.db, CARDIOLOGY.id)).deleted_at).toBeNull();
-  });
-
-  test("from a timeline row's ⋯ (useEntryRemoval): the refusal is shown and the entry stays listed", async () => {
-    const device = await openPlanner({ url: TIMELINE_URL });
-    await expect.poll(() => !!timelineRow(BLOOD_DRAW.id)).toBe(true);
-    await openMenu(timelineActions(BLOOD_DRAW.id));
-    await userEvent.click(menuItem("Delete"));
-    await expect.element(dialogButton("Delete")).toBeInTheDocument();
-    await demote(device.db);
-    await userEvent.click(dialogButton("Delete"));
-    await expect.poll(ALERT).toBe(FORBIDDEN);
-    await device.settle();
-    expect(timelineRow(BLOOD_DRAW.id)).toBeTruthy();
-    expect((await stored(device.db, BLOOD_DRAW.id)).deleted_at).toBeNull();
+    expect(itemEl(VISIT.id)).not.toBeNull();
+    expect((await stored(device.db, VISIT.id)).deleted_at).toBeNull();
   });
 });

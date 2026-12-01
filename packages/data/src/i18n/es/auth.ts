@@ -1,0 +1,68 @@
+import type { auth } from "../en/auth";
+import type { Translation } from "../namespace";
+
+export default {
+  ns: "auth",
+  reviewed: false,
+  text: {
+    signIn: {
+      title: "Iniciar sesión · Caretook",
+      heading: "Inicia sesión en Caretook",
+      ways: "Formas de iniciar sesión",
+      password: "Contraseña",
+      email: "Correo electrónico",
+      submit: "Iniciar sesión",
+      submitting: "Iniciando sesión…",
+      forgot: "¿Olvidaste tu contraseña?",
+      sendEmail: "Enviar correo",
+      sending: "Enviando…",
+      code: "Código",
+      resend: "Enviar un enlace y un código nuevos",
+    },
+    twoFactor: {
+      ask: "Tu cuenta pide un segundo paso. Escribe el código de 6 dígitos de tu aplicación de autenticación.",
+      askBackup:
+        "Escribe uno de los códigos de respaldo que guardaste cuando activaste la verificación en dos pasos.",
+      code: "Código de autenticación",
+      backupCode: "Código de respaldo",
+      useApp: "Usar la aplicación de autenticación",
+      useBackup: "Usar un código de respaldo",
+      startOver: "Empezar de nuevo",
+    },
+    messages: {
+      wrongPassword: "Ese correo y esa contraseña no coinciden con ninguna cuenta.",
+      signInSent:
+        "Revisa tu correo. Si {{email}} tiene una cuenta de Caretook, le enviamos un enlace para iniciar sesión y un código de 6 dígitos. Toca el enlace o escribe el código aquí. Los dos sirven durante 5 minutos.",
+      wrongCode: "Ese código no funcionó. Revísalo o envía uno nuevo.",
+      twoFactorWrongCode:
+        "Ese código no funcionó. Escribe el código que tu aplicación de autenticación muestra ahora.",
+      backupCodeWrong: "Ese código de respaldo no funcionó. Revísalo o usa uno que no hayas usado antes.",
+      twoFactorExpired: "Ese inicio de sesión tardó más de 10 minutos. Inicia sesión de nuevo.",
+      twoFactorTooManyTries:
+        "Demasiados códigos incorrectos. Inicia sesión de nuevo para volver a intentarlo.",
+      linkExpired: "Ese enlace para iniciar sesión venció o ya se usó. Envíate uno nuevo.",
+      resetSent:
+        "Revisa tu correo. Si {{email}} tiene una cuenta de Caretook, le enviamos un enlace para elegir una contraseña nueva. Sirve una sola vez, durante una hora.",
+      resetExpired: "Este enlace venció o ya se usó. Pide uno nuevo.",
+      passwordChanged:
+        "Tu contraseña cambió y se cerró tu sesión en todos los demás lugares. Inicia sesión con la nueva.",
+      passwordsDiffer: "Las dos contraseñas no coinciden.",
+      passwordTooShort: "Usa al menos 12 caracteres.",
+      passwordBreached: "Esta contraseña apareció en una filtración de datos. Elige otra.",
+      verifySent:
+        "Si todavía hace falta confirmar {{email}}, le enviamos un enlace nuevo. Sirve durante una hora.",
+      verifyExpired: "Este enlace venció o ya se usó. Envíate uno nuevo.",
+      emailChangeApproved:
+        "Aprobaste el cambio. Enviamos un enlace a tu nueva dirección: ábrelo para terminar. Sirve durante una hora.",
+      emailChanged: "Tu correo cambió. Ahora es {{email}}.",
+      emailChangeExpired:
+        "Este enlace venció o ya se usó. Puedes empezar el cambio de nuevo en la configuración de tu cuenta.",
+      twoFactorLocked: "Demasiados códigos incorrectos. Espera 15 minutos y vuelve a intentarlo.",
+      tooManyTries: "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+      sessionRateLimited: "Demasiados intentos. Vuelve a intentarlo en un momento.",
+      offlineTooLong: "Llevas 3 días sin conexión. Inicia sesión para continuar.",
+      offline: "No pudimos conectar con Caretook. Revisa tu conexión y vuelve a intentarlo.",
+      failed: "Algo salió mal. Vuelve a intentarlo.",
+    },
+  },
+} satisfies Translation<typeof auth>;

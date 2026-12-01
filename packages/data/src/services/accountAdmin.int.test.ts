@@ -8,15 +8,19 @@ import { getDb } from "../db";
 import {
   adminAuditLogSchema,
   careGroupMemberSchema,
+  CONNECTOR_CONSENT_VERSION,
+  connectorGrantSchema,
+  oauthClientSchema,
   sessionSchema,
   STAFF_REFUSAL_MESSAGES,
+  twoFactorSchema,
   userSchema,
   verificationSchema,
 } from "../db/schema";
 import { ERRORS, isError } from "../errors";
 import { accountAdminService } from ".";
 
-// Disabling, re-enabling and staff roles, at the service:
+// Disabling, re-enabling, two-factor resets and staff roles, at the service:
 // the guards (not yourself, never the last admin), sessions and pending
 // links going with a disable in one transaction, and the audit entries.
 // Sign-in itself is refused in packages/auth (see the api package's
@@ -180,6 +184,7 @@ describe("accountAdminService.disable and enable", () => {
     const mail = {
       verification: () => (sent.push("verification"), Promise.resolve({ id: randomUUID() })),
       reset: () => (sent.push("reset"), Promise.resolve({ id: randomUUID() })),
+      twoFactorReset: () => (sent.push("twoFactorReset"), Promise.resolve({ id: randomUUID() })),
     };
     const input = { userId: target.user.id, reason: "Asked by phone" };
     expect(codeOf(await accountAdminService.resendVerification(admin.ctx, input, { mail }))).toBe(
@@ -263,6 +268,132 @@ describe("accountAdminService.setRole", () => {
       );
       expect(res).toEqual({ role: "member" });
     });
+  });
+});
+
+/** Two-factor turned on for `userId`, as the plugin leaves it once a code verified. */
+const enrolTwoFactor = async (userId: string) => {
+  await getDb()
+    .insert(twoFactorSchema)
+    .values({ userId, secret: "encrypted-secret", backupCodes: "encrypted-codes" });
+  await getDb().update(userSchema).set({ twoFactorEnabled: true }).where(eq(userSchema.id, userId));
+};
+
+const twoFactorRows = (userId: string) =>
+  getDb().select({ id: twoFactorSchema.id }).from(twoFactorSchema).where(eq(twoFactorSchema.userId, userId));
+
+/** A live assistant connection of `userId` to their own group. */
+const connectAssistant = async (account: Awaited<ReturnType<typeof createUser>>) => {
+  const { group } = await createGroup(account);
+  const clientId = `client-${randomUUID()}`;
+  await getDb()
+    .insert(oauthClientSchema)
+    .values({
+      clientId,
+      name: "Test Claude",
+      redirectUris: ["https://assistant.example.com/oauth/callback"],
+      tokenEndpointAuthMethod: "none",
+      scopes: ["group:read"],
+    });
+  await getDb().insert(connectorGrantSchema).values({
+    userId: account.user.id,
+    groupId: group.id,
+    oauthClientId: clientId,
+    clientName: "Test Claude",
+    redirectHost: "assistant.example.com",
+    scope: "read",
+    consentVersion: CONNECTOR_CONSENT_VERSION,
+    consentedAt: new Date().toISOString(),
+    createdBy: account.user.id,
+    updatedBy: account.user.id,
+  });
+};
+
+const liveGrants = (userId: string) =>
+  getDb()
+    .select({ id: connectorGrantSchema.id })
+    .from(connectorGrantSchema)
+    .where(and(eq(connectorGrantSchema.userId, userId), isNull(connectorGrantSchema.revokedAt)));
+
+describe("resetTwoFactor", () => {
+  const queued = randomUUID();
+  const answer = () => Promise.resolve({ id: queued });
+  const mail = { verification: answer, reset: answer, twoFactorReset: answer };
+
+  it("removes the enrolment, turns it off, signs every session out, ends the assistants, and audits", async () => {
+    const admin = await createUser("2fa-admin", "admin");
+    const target = await createUser("2fa-target");
+    await enrolTwoFactor(target.user.id);
+    await addSession(target.user.id);
+    await addSession(target.user.id);
+    await connectAssistant(target);
+    expect(await liveGrants(target.user.id)).toHaveLength(1);
+
+    expect(
+      ok(
+        await accountAdminService.resetTwoFactor(
+          admin.ctx,
+          { userId: target.user.id, reason: " Lost the phone and the codes " },
+          { mail },
+        ),
+      ),
+    ).toEqual({ revoked: 2, queued });
+    expect(await twoFactorRows(target.user.id)).toEqual([]);
+    expect((await userRow(target.user.id)).twoFactorEnabled).toBe(false);
+    expect(await sessionsOf(target.user.id)).toEqual([]);
+    expect(await liveGrants(target.user.id)).toEqual([]);
+    const entries = await entriesFor(target.user.id);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      actorId: admin.user.id,
+      action: "user.twoFactorReset",
+      reason: "Lost the phone and the codes",
+      changes: { twoFactor: [true, false], sessions: [2, 0] },
+    });
+  });
+
+  it("refuses support, yourself, an account with it off and a missing reason, and changes nothing", async () => {
+    const admin = await createUser("2fa-guard-admin", "admin");
+    const support = await createUser("2fa-guard-support", "support");
+    const target = await createUser("2fa-guard-target");
+    const off = await createUser("2fa-guard-off");
+    await enrolTwoFactor(admin.user.id);
+    await enrolTwoFactor(target.user.id);
+    for (const account of [admin, target, off]) await addSession(account.user.id);
+    const reset = (
+      ctx: Parameters<typeof accountAdminService.resetTwoFactor>[0],
+      userId: string,
+      reason = "Asked",
+    ) => accountAdminService.resetTwoFactor(ctx, { userId, reason }, { mail });
+
+    expect(codeOf(await reset(support.ctx, target.user.id))).toBe("staff:notAllowed");
+    expect(codeOf(await reset(admin.ctx, admin.user.id))).toBe("accountAdmin:self");
+    expect(codeOf(await reset(admin.ctx, off.user.id))).toBe("accountAdmin:unchanged");
+    for (const reason of ["", "   "]) {
+      expect(codeOf(await reset(admin.ctx, target.user.id, reason))).toBe("accountAdmin:invalid");
+    }
+
+    for (const account of [admin, target]) {
+      expect(await twoFactorRows(account.user.id)).toHaveLength(1);
+      expect((await userRow(account.user.id)).twoFactorEnabled).toBe(true);
+    }
+    expect((await userRow(off.user.id)).twoFactorEnabled).toBe(false);
+    for (const account of [admin, target, off]) {
+      expect(await sessionsOf(account.user.id)).toHaveLength(1);
+      expect(await entriesFor(account.user.id)).toEqual([]);
+    }
+  });
+
+  it("get shows whether two-factor is on", async () => {
+    const support = await createUser("2fa-get-support", "support");
+    const target = await createUser("2fa-get-target");
+    expect(ok(await accountAdminService.get(support.ctx, target.user.id)).account.twoFactorEnabled).toBe(
+      false,
+    );
+    await enrolTwoFactor(target.user.id);
+    expect(ok(await accountAdminService.get(support.ctx, target.user.id)).account.twoFactorEnabled).toBe(
+      true,
+    );
   });
 });
 

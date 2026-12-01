@@ -23,7 +23,8 @@ import { IP_LIMITS, USER_LIMITS } from "./rateLimit";
 const MINUTE_MS = 60_000;
 
 /** Who a limit counts per: `secret` is a shared secret or signature, not a count. */
-export type LimitPer = "user" | "ip" | "address" | "session" | "link" | "grant" | "token" | "secret";
+export type LimitPer =
+  "user" | "ip" | "address" | "session" | "link" | "grant" | "token" | "secret" | "domain";
 
 /** One limit: what it counts per, and (but a secret) how many in what window; `source` is where it's set. */
 export type LimitDef = { per: LimitPer; limit?: number; windowMs?: number; source: string };
@@ -46,12 +47,13 @@ const ipLimits = Object.fromEntries(
 const AUTH_LIMIT_PER: Record<AuthLimitName, LimitPer> = {
   signInEmail: "address",
   signInCode: "address",
-  linkSignUpIp: "ip",
+  signUpIp: "ip",
   linkSignUpLink: "link",
   connectorRegisterIp: "ip",
   resetEmail: "address",
   verificationEmail: "address",
   session: "session",
+  signUpDomain: "domain",
 };
 
 const authLimits = Object.fromEntries(
@@ -86,6 +88,7 @@ export const LIMITS = {
   "betterAuth.email": betterAuth(3, 60, "/request-password-reset, /send-verification-email"),
   "betterAuth.magicLink": betterAuth(5, 60, "magic-link plugin"),
   "betterAuth.emailOtp": betterAuth(3, 60, "email-OTP plugin"),
+  "betterAuth.twoFactor": betterAuth(3, 10, "two-factor plugin, /two-factor/*"),
   "betterAuth.oauthAuthorize": betterAuth(30, 60, "OAuth provider, /oauth2/authorize"),
   "betterAuth.oauthToken": betterAuth(20, 60, "OAuth provider, /oauth2/token"),
   "betterAuth.oauthIntrospect": betterAuth(100, 60, "OAuth provider, /oauth2/introspect"),
@@ -164,8 +167,13 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "me.get": signedIn,
   "me.updatePreferences": signedIn,
   "me.setAvatar": signedIn,
+  "me.setName": signedIn,
+  "me.twoFactor": signedIn,
   "me.contact": signedIn,
   "me.updateContact": signedIn,
+  "account.export": { kind: "signed-in", limits: ["ip.signedInCeiling", "user.export"] },
+  "account.deleteBlockers": signedIn,
+  "account.delete": { kind: "signed-in", limits: ["ip.signedInCeiling", "user.deleteAccount"] },
   "careGroup.listMine": signedIn,
   "careGroup.members": signedIn,
   "careGroup.memberStatuses": signedIn,
@@ -199,8 +207,8 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "invite.createLink": signedIn,
   "invite.copyLink": signedIn,
   "invite.preview": publicRpc(),
-  // A link's sign-up (an email invite's has its token as the limit).
-  "invite.signUp": publicRpc("auth.linkSignUpIp", "auth.linkSignUpLink"),
+  // An invite's sign-up: per IP and email domain, a link's also per link.
+  "invite.signUp": publicRpc("auth.signUpIp", "auth.signUpDomain", "auth.linkSignUpLink"),
   "invite.accept": emailing("joinAsk"),
   "invite.legalNeeded": signedIn,
   "invite.options": signedIn,
@@ -211,7 +219,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "joinRequest.decline": signedIn,
   "joinRequest.withdraw": signedIn,
   "accessCode.preview": publicRpc(),
-  "accessCode.signUp": publicRpc(),
+  "accessCode.signUp": publicRpc("auth.signUpIp", "auth.signUpDomain"),
   "admin.accessCode.list": staff,
   "admin.accessCode.get": staff,
   "admin.accessCode.create": staff,
@@ -229,8 +237,12 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "admin.users.disable": staff,
   "admin.users.enable": staff,
   "admin.users.setRole": staff,
+  "admin.users.resetTwoFactor": { ...staff, kind: "email-sending" },
   "admin.users.groupLimit": staff,
   "admin.users.setGroupLimit": staff,
+  "admin.users.delete": staff,
+  "admin.users.deleteRecords": staff,
+  "admin.users.deletedAt": staff,
   "admin.groups.search": staff,
   "admin.groups.get": staff,
   "admin.groups.promoteOwner": staff,
@@ -287,11 +299,29 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     kind: "email-sending",
     limits: ["auth.verificationEmail", "betterAuth.email"],
   },
-  "/api/auth/verify-email": authPublic(),
+  // Approving an address change emails the new address its link.
+  "/api/auth/verify-email": {
+    kind: "email-sending",
+    limits: ["auth.verificationEmail", "betterAuth.default"],
+  },
+  // Two-factor: setup, new codes and turning off need a session; the
+  // sign-in step's verify calls carry the challenge cookie instead (or a
+  // session, when setup confirms its first code). /two-factor/send-otp and
+  // /two-factor/verify-otp are off (disabledPaths). Turning it on (that
+  // first code) or off emails the account.
+  "/api/auth/two-factor/enable": authSession("betterAuth.twoFactor"),
+  "/api/auth/two-factor/disable": { ...authSession("betterAuth.twoFactor"), kind: "email-sending" },
+  "/api/auth/two-factor/get-totp-uri": authSession("betterAuth.twoFactor"),
+  "/api/auth/two-factor/generate-backup-codes": authSession("betterAuth.twoFactor"),
+  "/api/auth/two-factor/verify-totp": { ...authPublic("betterAuth.twoFactor"), kind: "email-sending" },
+  "/api/auth/two-factor/verify-backup-code": authPublic("betterAuth.twoFactor"),
   "/api/auth/get-session": authSession(),
   "/api/auth/sign-out": authSession(),
   "/api/auth/verify-password": authSession(),
-  "/api/auth/change-email": authSession("betterAuth.signIn"),
+  "/api/auth/change-email": {
+    kind: "email-sending",
+    limits: ["auth.session", "auth.verificationEmail", "betterAuth.signIn"],
+  },
   "/api/auth/change-password": authSession("betterAuth.signIn"),
   "/api/auth/update-session": authSession(),
   "/api/auth/delete-user": authSession(),
@@ -323,11 +353,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
 
   // ---- Other HTTP routes (web only; by hand: the sweep can't see them) ----
   "/mcp": { kind: "connector", limits: ["connector.ip", "connector.grant"] },
-  "/connect": {
-    kind: "connector",
-    limits: [],
-    unlimited: "a signed-in page reached from /oauth2/authorize; its session read is in process",
-  },
+  "/connect": { kind: "connector", limits: ["ip.signedInCeiling", "user.default"] },
   "/.well-known/oauth-protected-resource/mcp": {
     kind: "connector",
     limits: [],
@@ -349,16 +375,8 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     unlimited: "static metadata, no database work",
   },
   "/api/calendar/:file": { kind: "public", limits: ["feed.ip", "feed.token"] },
-  "/api/google/connect": {
-    kind: "signed-in",
-    limits: [],
-    unlimited: "a redirect to Google for a member; its session read is in process",
-  },
-  "/api/google/callback": {
-    kind: "signed-in",
-    limits: [],
-    unlimited: "Google's redirect back with a one-use state; its session read is in process",
-  },
+  "/api/google/connect": signedIn,
+  "/api/google/callback": signedIn,
   "/api/reminders/unsubscribe/:token": {
     kind: "public",
     limits: [],

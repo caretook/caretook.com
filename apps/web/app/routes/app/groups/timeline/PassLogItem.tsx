@@ -3,13 +3,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 
 import { useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import {
-  ASIDE_CLASS,
-  AuthorFilterLink,
-  EntryMenu,
-  KindFilterLink,
-  MedicationHeading,
-} from "~/components/entry";
+import { EntryAside, KindFilterLink, MedicationHeading, PeopleLine } from "~/components/entry";
 import { Chevron, Collapse } from "~/components/ui";
 import { formatTime } from "~/lib/core/format";
 import { medicationEntryText } from "~/lib/medications/medicationEntries";
@@ -20,11 +14,11 @@ import { passLogText } from "@caretook/data/schema";
 /**
  * A pass log on the timeline: the doses logged in one round as one row or
  * card ("Morning: 3 given, 1 refused") at its earliest dose's time (beside
- * the text, the author's avatar at the end, as on the entries), with a
- * toggle that lists each medication and what happened. Writers' taps open
+ * the text, the author's avatar at the end, as on the entries), its people's
+ * line under it, with a toggle that lists each medication and what happened. Writers' taps open
  * the pass sheet (`sheetTo`); viewers get the toggle only. The right column
- * is the entries' (`TimelineEntryRow`): the shared ⋯ menu and the author
- * (beside it on the first line in a row, under it on a card), with Edit (the pass sheet, writers), Copy link (its day, every role) and
+ * is the entries' (`EntryAside`): the shared ⋯ menu above the author, in
+ * both views, with Edit (the pass sheet, writers), Copy link (its day, every role) and
  * Delete (the whole round, `onDelete`, for whoever may change every dose).
  */
 export function PassLogItem({
@@ -32,6 +26,7 @@ export function PassLogItem({
   passLogId,
   passName,
   doses,
+  people,
   occurredAt,
   authorName,
   authorImage,
@@ -43,6 +38,8 @@ export function PassLogItem({
   passName: string | null;
   /** Its doses, earliest first (`groupPassLogs`), each with its medication. */
   doses: TimelineEntry[];
+  /** The people on its doses, as one line (`passPeopleLine`). */
+  people?: string;
   occurredAt: string;
   authorName: string;
   authorImage?: string | null;
@@ -119,23 +116,22 @@ export function PassLogItem({
             {time}
           </time>
         </div>
+        {people && <PeopleLine text={people} />}
         {toggle}
         {list}
       </div>
-      <div className={ASIDE_CLASS[cards ? "full" : "condensed"]} data-entry-aside>
-        {/* Its day's link: the earliest dose's, the round's time. */}
-        <EntryMenu
-          entry={doses[0]!}
-          label={`Actions for ${name} log at ${time}`}
-          onEdit={
-            sheetTo
-              ? () => void navigate(sheetTo, { state: SHEET_LINK_STATE, preventScrollReset: true })
-              : undefined
-          }
-          onDelete={onDelete}
-        />
-        <AuthorFilterLink userId={author} name={authorName} image={authorImage} circle />
-      </div>
+      {/* Its day's link: the earliest dose's, the round's time. */}
+      <EntryAside
+        entry={doses[0]!}
+        label={`Actions for ${name} log at ${time}`}
+        onEdit={
+          sheetTo
+            ? () => void navigate(sheetTo, { state: SHEET_LINK_STATE, preventScrollReset: true })
+            : undefined
+        }
+        onDelete={onDelete}
+        author={{ userId: author, name: authorName, image: authorImage }}
+      />
     </li>
   );
 }

@@ -8,6 +8,7 @@ import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, Message } from "~/components/ui";
 import { feedLinks } from "~/lib/calendars/feedLinks";
+import { FOR_USER_FIELD } from "../members/forUser";
 import { copyLinkText } from "../members/linkRules";
 
 export const FEED_EXPLAINED =
@@ -35,7 +36,7 @@ const madeOn = (iso: string) =>
  * made; later the card says the feed is on and offers Regenerate. Online
  * only (the posts are oRPC).
  */
-export function FeedCard({ settings, online }: CalendarCardProps) {
+export function FeedCard({ userId, settings, online }: CalendarCardProps) {
   const fetcher = useFetcher<FeedActionResult>();
   const busy = fetcher.state !== "idle";
   const result = fetcher.data;
@@ -51,7 +52,7 @@ export function FeedCard({ settings, online }: CalendarCardProps) {
 
   const send = (intent: "feedCreate" | "feedRotate" | "feedRevoke") => {
     setCopied(null);
-    void fetcher.submit({ intent }, { method: "post" });
+    void fetcher.submit({ intent, [FOR_USER_FIELD]: userId }, { method: "post" });
   };
 
   const active = settings?.feed.active ?? false;

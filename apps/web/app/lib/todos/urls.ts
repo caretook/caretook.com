@@ -2,17 +2,13 @@ import type { Search } from "../core/urls";
 
 import { groupHome, searchString, segment } from "../core/urls";
 
-/** What `todos/new` can start with (`appUrls.newTodo`): a link, a due day, and (quick entry's Edit) the rest. */
+/** What `todos/new` can start with (`appUrls.newTodo`): a link or a due day. */
 export const TODO_PREFILL_PARAMS = {
   providerId: "providerId",
   medicationId: "medicationId",
   eventId: "eventId",
   entryId: "entryId",
   dueOn: "dueOn",
-  title: "title",
-  assigneeId: "assigneeId",
-  dueTime: "dueTime",
-  repeatRule: "repeatRule",
 } as const;
 export type TodoPrefill = {
   providerId?: string;
@@ -21,11 +17,6 @@ export type TodoPrefill = {
   /** A live note or event to link; an event's shows in the picker. */
   entryId?: string;
   dueOn?: string;
-  title?: string;
-  assigneeId?: string;
-  dueTime?: string;
-  /** Quick entry's repeat (RRULE text); the sheet ignores one that doesn't parse. */
-  repeatRule?: string;
 };
 
 export const todoUrls = {
@@ -45,10 +36,6 @@ export const todoUrls = {
       [TODO_PREFILL_PARAMS.eventId]: prefill.eventId,
       [TODO_PREFILL_PARAMS.entryId]: prefill.entryId,
       [TODO_PREFILL_PARAMS.dueOn]: prefill.dueOn,
-      [TODO_PREFILL_PARAMS.title]: prefill.title,
-      [TODO_PREFILL_PARAMS.assigneeId]: prefill.assigneeId,
-      [TODO_PREFILL_PARAMS.dueTime]: prefill.dueTime,
-      [TODO_PREFILL_PARAMS.repeatRule]: prefill.repeatRule,
     })}`,
   /** The edit sheet for one todo, over the todo list, carrying the list's chip. */
   editTodo: (groupId: string, todoId: string, search?: Search) =>

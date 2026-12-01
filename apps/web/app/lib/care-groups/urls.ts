@@ -1,4 +1,4 @@
-import { groupHome, HOME } from "../core/urls";
+import { groupHome, HOME, searchString } from "../core/urls";
 
 /** A group's settings subpages, in list order (`…/settings/<page>`). */
 export const GROUP_SETTINGS_PAGES = [
@@ -8,18 +8,27 @@ export const GROUP_SETTINGS_PAGES = [
   "calendar",
   "tags",
   "symptoms",
+  "recent",
 ] as const;
 export type GroupSettingsPage = (typeof GROUP_SETTINGS_PAGES)[number];
 const isGroupSettingsPage = (page: unknown): page is GroupSettingsPage =>
   (GROUP_SETTINGS_PAGES as readonly unknown[]).includes(page);
+
+/** Members: `1` opens the Invite by email sheet. */
+export const INVITE_PARAM = "invite";
+
+const groupSettings = (groupId: string, page?: GroupSettingsPage) =>
+  `${groupHome(groupId)}/settings${isGroupSettingsPage(page) ? `/${page}` : ""}`;
 
 export const careGroupUrls = {
   /**
    * A group's settings: the list, or one of its subpages. An unknown subpage
    * is dropped (the list).
    */
-  groupSettings: (groupId: string, page?: GroupSettingsPage) =>
-    `${groupHome(groupId)}/settings${isGroupSettingsPage(page) ? `/${page}` : ""}`,
+  groupSettings,
+  /** The Members page with its Invite by email sheet open (for someone who may invite). */
+  inviteMember: (groupId: string) =>
+    `${groupSettings(groupId, "members")}${searchString({ [INVITE_PARAM]: "1" })}`,
   /** Start another care group: who you care for, then its timeline. */
   newGroup: () => `${HOME}/groups/new`,
 } as const;

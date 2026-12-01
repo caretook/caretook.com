@@ -35,4 +35,9 @@ describe("/rpc CORS for the native app", () => {
       ),
     ).toBeNull();
   });
+
+  it("lets a call name its user", async () => {
+    const response = await preflight({ NATIVE_APP_ORIGINS: "1" }, "capacitor://localhost");
+    expect(response.headers.get("access-control-allow-headers")).toContain("x-caretook-user");
+  });
 });

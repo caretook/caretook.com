@@ -38,7 +38,11 @@ export const FORM_SURFACE =
   "rounded-box border border-base-300 bg-base-100 p-5 text-base-content shadow-md sm:p-8";
 
 /** An icon in a soft primary tile, heading a card or a feature. */
-export const ICON_TILE = "flex size-12 items-center justify-center rounded-box bg-primary/10 text-primary";
+export const ICON_TILE =
+  "flex size-12 items-center justify-center rounded-box bg-primary/10 text-primary-ink";
+
+/** A title beside its icon tile or step number, centered on it. */
+export const TITLE_ROW = "flex items-center gap-4";
 
 /** The page's opening: a soft primary glow from the top, fading into the page. */
 export const OPENING =

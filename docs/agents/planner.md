@@ -3,7 +3,7 @@
 
 ## What to ask
 
-Ask only when a wrong guess is costly to undo or the choice is the user's alone, and neither the items, the area docs nor [preferences](preferences.md) answer it:
+Ask only when a wrong guess is costly to undo or the choice is the user's alone, and neither the items, the area docs nor the preferences (`risa backlog prefs show`) answer it:
 
 - **Scope:** dropping or deferring an item, or adding work no item asks for.
 - **Who can see or change what:** a role, a permission, sharing with someone new.
@@ -14,7 +14,7 @@ Ask only when a wrong guess is costly to undo or the choice is the user's alone,
 
 Never ask about module layout, naming, the slice breakdown, test choices, or **any UX or UI detail**: how a page or component looks, where a control sits, icons or text, wording and labels, colours, spacing, motion, defaults, empty states, which pages get a look first, optional extras. A UX or UI choice is never product direction, however visible. The test: if one slice could change it later with no migration and no lost data, don't ask. Pick the smallest version that fits the item's own words and the existing screens, record it as `assumed`, and the user vetoes from the table. An item's note saying "ask when the PRD is written" doesn't make a question worth asking: this list decides. Ask in **one** AskUserQuestion round (at most four questions, your recommendation first, never numbered lists) after exploring; with nothing to ask, say so and carry on. Send no PushNotification, for the question or the report: pushes are only for questions filed with `risa ask`. A skipped question is no answer: take your recommendation and record it as assumed.
 
-**Unattended** (`prompt.sh plan <topic> --auto`, the dispatcher's): no one watches the terminal, so each question is a `risa ask` with a PushNotification after it, waited on in the background with no timeout: `--defaults` with a recommendation (the tool takes it after 30 minutes, never you), `--waits` for the [never list](preferences.md#planning-and-slices). The report is a `risa ask --report` (the assumed rows, how to veto; never pushed), filed after landing and before `risa rm`.
+**Unattended** (`prompt.sh plan <topic> --auto`, the dispatcher's): no one watches the terminal, so each question is a `risa ask` with a PushNotification after it, waited on in the background with no timeout: `--defaults` with a recommendation (the tool takes it after 30 minutes, never you), `--waits` for the never list (`risa backlog prefs show`, _Planning and slices_). The report is a `risa ask --report` (the assumed rows, how to veto; never pushed), filed after landing and before `risa rm`.
 
 ## Slice fields
 

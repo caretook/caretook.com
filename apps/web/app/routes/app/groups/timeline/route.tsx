@@ -1,27 +1,23 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
-import type { ActionResult } from "~/lib/core/api";
 import type { TimelineOutlet } from "./sheet";
 import type { TagRow } from "~/lib/tags/tags.sync";
 
 import { activeTag } from "@caretook/data/schema";
-import { useRef } from "react";
 import { Outlet, PrefetchPageLinks } from "react-router";
 import { Page } from "~/components/ui";
 import { useGroupTags } from "~/components/tags";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { formString } from "~/lib/core/form";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { loadSettings, useMySettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
 import { loadSearchPeriods, searchPeriodRange } from "~/lib/care-periods/periodSearch.sync";
-import { readRows, removeEntry } from "~/lib/timeline/timeline.sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
 import { tagsQuery } from "~/lib/tags/tags.sync";
 import { parseFilters, readDay } from "~/lib/timeline/timelineFilters";
 import { jumpBound } from "~/lib/timeline/timelineJump";
 import { localTimeZone } from "~/lib/core/format";
 import { AddedMedicationToast } from "./AddedMedicationToast";
-import { focusAfterWelcome, TimelineWelcome } from "./TimelineWelcome";
 import { LiveNowBanner } from "./LiveNowBanner";
 import { onlySheetChanged } from "./sheetGuard";
 import { COLUMN_CAP, TimelineEntryList } from "./TimelineEntryList";
@@ -44,7 +40,9 @@ import { dayInZone } from "@caretook/data/domain";
 
 // Shared by web + native. Reads and writes go to the device's local copy
 // (PowerSync), so the timeline works offline and other members' changes
-// appear as they sync (`useTimelineData`). Only settings come from the API:
+// appear as they sync (`useTimelineData`). It has no action: deletes are local
+// writes (`useEntryRemoval`), and adding and editing are the sheets'
+// (`new/route.tsx`, `edit/route.tsx`). Only settings come from the API:
 // the loader answers from their cache, and `useMySettings` follows the
 // background refresh.
 
@@ -127,21 +125,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
 }
 
 /**
- * Deletes go to the local database; live queries show them at once and
- * PowerSync uploads them. (Adding and editing are the sheets':
- * `new/route.tsx` and `edit/route.tsx`.)
- */
-export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<ActionResult> {
-  getGroup(context);
-  const { db } = context.get(sessionContext);
-  const form = await request.formData();
-  const intent = formString(form, "intent");
-  if (intent === "remove") return removeEntry(db, formString(form, "id"));
-  throw new Error(`Unknown intent: ${intent}`);
-}
-
-/**
- * Live queries already reflect every write, so a submission doesn't rerun
+ * Live queries already reflect every write, so a sheet's submission doesn't rerun
  * the loader (that would reset the loaded pages), and neither does opening or
  * closing a sheet over the timeline. Other navigation (a new filter) does.
  */
@@ -175,9 +159,6 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   const data = useTimelineData({ groupId, userId, filters, day, initial: loaderData });
   const [view, setView] = useTimelineView(userId, settings.timelineView);
   const [summaryMode, setSummaryMode] = useDaySummaryMode(userId, settings.daySummary);
-  // A dismissed welcome's focus: the "Timeline" heading (quick entry is the Jot window, not a box here).
-  const header = useRef<HTMLDivElement>(null);
-  const afterWelcome = () => focusAfterWelcome(null, header.current?.querySelector("h1"));
 
   const sheets = (
     <>
@@ -233,10 +214,9 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
 
   return (
     <Page className="lg:max-w-none">
-      <div className={COLUMN_CAP} ref={header}>
+      <div className={COLUMN_CAP}>
         <TimelineHeader easyMode={mode} />
       </div>
-      <TimelineWelcome className={COLUMN_CAP} onDismissed={afterWelcome} />
       <TodayCard
         groupId={groupId}
         canWrite={canWrite}
@@ -260,7 +240,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
         symptoms={symptoms}
         tag={tag}
         search={{ q, state: search.state }}
-        onAddEntry={openQuickEntry}
+        onAddEntry={canLog ? openQuickEntry : undefined}
       />
       {sheets}
     </Page>

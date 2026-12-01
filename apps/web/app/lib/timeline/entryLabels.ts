@@ -1,87 +1,100 @@
+import type { Language } from "@caretook/data/language";
 import type { TimelineEntryKind, VitalType } from "@caretook/data/schema";
 
-import { VITALS } from "@caretook/data/schema";
+import { entryWords, labelWords } from "@caretook/data/i18n";
+import { entryKind, entryKinds } from "@caretook/data/labels/timeline";
+import { vital as vitalLabel } from "@caretook/data/labels/vitals";
 
-import { KIND_META } from "./entryDisplay";
-import { formatTime } from "../core/format";
-import { dayLabel } from "@caretook/data/domain";
+import { formatDate, formatDayLabel, formatOrList, formatTime } from "../core/format";
+import { activeLanguage } from "../i18n/text";
+import { activeWords } from "../i18n/useWords";
+import { isUnnamedEvent } from "../live-notes/liveEntry";
+import { dayKeyIn, shiftDayKey } from "./timelineDays";
 
 // The timeline's words for entries: link and menu names, and the empty list.
 // Pure, so web:unit tests it.
 
 type Labelled = { kind: TimelineEntryKind; title: string | null; occurredAt: string };
 
+/** A sentence that names the entry by its title, else by its kind. The default title is stored in English. */
+const named = (sentence: "label" | "open" | "edit", entry: Labelled, language: Language) => {
+  const words = activeWords(language);
+  const t = words.of(entryWords);
+  const time = formatTime(entry.occurredAt, language);
+  if (!entry.title) return t(`${sentence}.${entry.kind}`, { time });
+  const title = isUnnamedEvent(entry.kind, entry.title)
+    ? labelWords({ entryKind }, "event", words)
+    : entry.title;
+  return t(`${sentence}.titled`, { title, time });
+};
+
 /** A short name for the entry: its title, else its kind, and its time ("PT visit at 9:30 AM"). */
-export const entryLabel = (entry: Labelled) =>
-  `${entry.title || KIND_META[entry.kind].label.toLowerCase()} at ${formatTime(entry.occurredAt)}`;
+export const entryLabel = (entry: Labelled, language = activeLanguage()) => named("label", entry, language);
 
 /**
  * A row's day where rows aren't grouped by day (a provider's linked entries):
  * "Today", "Yesterday" or "Tomorrow", else "Jun 9", with the year when it's
  * not this year ("Jun 9, 2025"), in `timeZone`.
  */
-export const rowDayLabel = (iso: string, timeZone: string, now: Date) => {
-  const near = dayLabel(iso, timeZone, now);
-  if (near === "Today" || near === "Yesterday" || near === "Tomorrow") return near;
-  const date = new Date(iso);
-  const yearOf = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric" }).format(d);
-  return new Intl.DateTimeFormat(undefined, {
-    timeZone,
-    month: "short",
-    day: "numeric",
-    year: yearOf(date) === yearOf(now) ? undefined : "numeric",
-  }).format(date);
+export const rowDayLabel = (iso: string, timeZone: string, now: Date, language = activeLanguage()) => {
+  // Days and years are compared by day key, a machine format.
+  const key = dayKeyIn(iso, timeZone);
+  const today = dayKeyIn(now.toISOString(), timeZone);
+  if ([-1, 0, 1].some((days) => shiftDayKey(today, days) === key))
+    return formatDayLabel(iso, timeZone, now, language);
+  const style = key.slice(0, 4) === today.slice(0, 4) ? "monthDay" : "monthDayYear";
+  return formatDate(iso, style, timeZone, language);
 };
 
 /** The name of a row's open link: "Open note at 9:30 AM", or "Edit …" for an edit sheet. */
-export const openLabel = (entry: Labelled, sheet: boolean) =>
-  `${sheet ? "Edit" : "Open"} ${entryLabel(entry)}`;
+export const openLabel = (entry: Labelled, sheet: boolean, language = activeLanguage()) =>
+  named(sheet ? "edit" : "open", entry, language);
 
 /** The name of an entry's ⋯ menu: "Actions for symptom at 9:30 AM". */
-export const actionsLabel = (entry: Labelled) =>
-  `Actions for ${KIND_META[entry.kind].label.toLowerCase()} at ${formatTime(entry.occurredAt)}`;
+export const actionsLabel = (entry: Labelled, language = activeLanguage()) =>
+  activeWords(language).of(entryWords)(`actions.${entry.kind}`, {
+    time: formatTime(entry.occurredAt, language),
+  });
 
 /**
  * What an empty timeline says, naming the filters that are on: "No symptoms
- * by Alex Rivera yet." (`authorName` is the author filter's name.) With a
+ * by Alex Rivera yet." (`author` is the author filter's name.) With a
  * search (`q`): "No symptoms by Alex Rivera match “fall”." With a vital
  * type (`vital`, under the vital kind): "No blood pressure readings yet."
  * With symptom types (`symptomNames`, the chosen catalog names, under the
  * symptom kind): "No pain or nausea on the timeline yet." With a tag
- * (`tagName`): "No notes tagged “Knee” on the timeline yet."
+ * (`tag`): "No notes tagged “Knee” on the timeline yet."
  */
 export const emptyTimelineText = (
   kind: TimelineEntryKind | null,
-  authorName?: string | null,
+  author?: string | null,
   q?: string | null,
   vital?: VitalType | null,
   symptomNames?: readonly string[] | null,
-  tagName?: string | null,
+  tag?: string | null,
+  language = activeLanguage(),
 ) => {
+  const words = activeWords(language);
+  const t = words.of(entryWords);
   const what =
     vital && kind === "vital"
-      ? vitalReadings(vital)
+      ? t("empty.readings", { vital: lowerFirst(labelWords({ vital: vitalLabel }, vital, words)) })
       : symptomNames?.length && kind === "symptom"
-        ? orList(symptomNames.map(lowerFirst))
+        ? formatOrList(symptomNames.map(lowerFirst), language)
         : kind
-          ? KIND_META[kind].plural.toLowerCase()
-          : "entries";
-  const tagged = tagName ? ` tagged “${tagName}”` : "";
+          ? labelWords({ entryKinds }, kind, words).toLowerCase()
+          : t("empty.entries");
   if (q) {
-    return `No ${what}${tagged}${authorName ? ` by ${authorName}` : ""} match “${q}”.`;
+    if (tag)
+      return author
+        ? t("empty.matchTaggedBy", { what, tag, author, q })
+        : t("empty.matchTagged", { what, tag, q });
+    return author ? t("empty.matchBy", { what, author, q }) : t("empty.match", { what, q });
   }
-  if (!kind && !authorName && !tagName) return "Nothing on the timeline yet.";
-  return authorName
-    ? `No ${what}${tagged} by ${authorName} yet.`
-    : `No ${what}${tagged} on the timeline yet.`;
+  if (tag) return author ? t("empty.taggedBy", { what, tag, author }) : t("empty.tagged", { what, tag });
+  if (author) return t("empty.by", { what, author });
+  return kind ? t("empty.all", { what }) : t("empty.nothing");
 };
-
-/** A vital type's readings, as a sentence names them: "blood pressure readings", "oxygen (SpO₂) readings". */
-const vitalReadings = (vital: VitalType) => `${lowerFirst(VITALS[vital].label)} readings`;
 
 /** A label as a sentence's middle has it: "Knee pain" is "knee pain". */
 const lowerFirst = (label: string) => `${label.charAt(0).toLowerCase()}${label.slice(1)}`;
-
-/** "a", "a or b", "a, b or c". */
-const orList = (names: readonly string[]) =>
-  names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;

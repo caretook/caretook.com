@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type {
   DoseDetails,
   DueDose,
@@ -43,10 +42,12 @@ import {
   medicationModel,
   noteDocumentModel,
   noteUpdateModel,
+  timelineEntryMemberModel,
   timelineEntryModel,
 } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
 import { asCreated, unchanged } from "./upserted";
+import { invalid } from "./invalid";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 import {
   ensure as ensureSymptomType,
@@ -59,12 +60,6 @@ import { FUTURE_DATE_MESSAGE, isTooFarAhead, SERVER_FUTURE_SKEW_MS } from "../do
 export const schemaName = timelineEntryModel.schemaName;
 
 type K = typeof schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "timelineEntryService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "timelineEntryService:notFound" });
 
@@ -80,7 +75,8 @@ const refuseSystemWritten = (ctx: ServiceContext, kind: string) =>
 /**
  * An Easy helper logs care and nothing else (`canLogEntry`): the logged
  * kinds, never an appointment's series, reschedule or cancellation, and on
- * an update never clearing one a writer set (`existing`). (Which
+ * an update never clearing one a writer set (`existing`) or detaching a
+ * visit from its series. (Which
  * rows they may edit or delete is the permission map's `groupOwn`, in SQL.)
  * Writers and the system pass; other roles are refused by the model.
  */
@@ -189,10 +185,7 @@ const toIsoOrNull = (value: string | null | undefined) => (value ? toIso(value) 
  */
 const refuseFuture = (kind: string, occurredAt: string) =>
   isTooFarAhead(kind, occurredAt, new Date(), SERVER_FUTURE_SKEW_MS)
-    ? newError({
-        code: "timelineEntryService:invalid",
-        meta: { issues: [{ path: "occurredAt", message: FUTURE_DATE_MESSAGE }] },
-      })
+    ? invalid("timelineEntryService:invalid", [{ path: ["occurredAt"], message: FUTURE_DATE_MESSAGE }])
     : null;
 
 /**
@@ -466,8 +459,10 @@ export const scheduleChanges = async (
 
 /**
  * The interval ones of `medications`' live doses (given, skipped or refused)
- * before `before`, from each one's latest sure answer on, as the due-doses
- * core reads them (`dueDoses`' `lastAnswers`). No read when none is an interval.
+ * before `before`, from each one's latest sure answer on (its own or its
+ * chain's, the earlier), as the due-doses core reads them (`dueDoses`'
+ * `lastAnswers`). Those of one from-given interval pass share its chain; any
+ * other is its own. No read when none is an interval.
  */
 export const lastAnswers = async (
   ctx: ServiceContext,
@@ -477,11 +472,11 @@ export const lastAnswers = async (
     before,
   }: { groupId: string; medications: readonly Pick<DueMedication, "id" | "schedule">[]; before: string },
 ): Promise<(DueDose & { details: DoseDetails })[] | AppError> => {
-  const intervals = medications.flatMap((m) =>
-    m.schedule.type === "interval"
-      ? [{ medicationId: m.id, gapMinutes: intervalAnswerGapMinutes(m.schedule.everyMinutes) }]
-      : [],
-  );
+  const intervals = medications.flatMap(({ id, schedule }) => {
+    if (schedule.type !== "interval") return [];
+    const chainId = (schedule.from === "given" && schedule.passId) || id;
+    return [{ medicationId: id, chainId, gapMinutes: intervalAnswerGapMinutes(schedule.everyMinutes) }];
+  });
   if (!intervals.length) return [];
   const rows = await timelineEntryModel.answerRuns({
     ...ctx,
@@ -523,7 +518,7 @@ export type EntryWriteOptions = { via?: string | null };
 export const create = (ctx: ServiceContext, input: TimelineEntryCreateInput, opts: EntryWriteOptions = {}) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
     const { recipientId, details, ...data } = parsed.data;
 
     const refused = refuseSystemWritten(ctx, data.kind);
@@ -625,7 +620,7 @@ export const createMany = (
 
     const entries = [];
     for (const parsed of parsedAll) {
-      if (!parsed.success) return invalid(parsed.error);
+      if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
       const { recipientId, details, ...data } = parsed.data;
 
       const refused = refuseSystemWritten(ctx, data.kind);
@@ -716,7 +711,7 @@ export const update = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const existing = await timelineEntryModel.getById(id, { ...ctx, tx });
@@ -752,7 +747,7 @@ export const update = (
       seriesDetached: existing.seriesDetached,
       ...patch,
     });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("timelineEntryService:invalid", merged.error);
     const { kind: _kind, ...content } = merged.data;
 
     // Checked only when the time moves, so an entry stored before the rule
@@ -941,8 +936,9 @@ export const anotherMembersDose = (ctx: ServiceContext, id: string) =>
  * - A dose shares its id with the same answer for the same slot, so for
  *   anyone who may log one: onto a live row another member created, the first
  *   upload stands, nothing changes and the duplicate is recorded; onto a row
- *   another member deleted, it comes back as the uploader's, unless this is
- *   their own dose replayed or a retry of a recorded upload (B-627). Every
+ *   another member deleted, it comes back as the uploader's, without the
+ *   names its delete blanked (B-1277), unless this is their own dose replayed
+ *   or a retry of a recorded upload (B-627). Every
  *   accepted dose upload is recorded (B-726), and a restore also records the
  *   upload it displaced (B-719).
  *   Two first uploads of one id take turns, so the second is that duplicate.
@@ -956,7 +952,7 @@ export const anotherMembersDose = (ctx: ServiceContext, id: string) =>
 export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
     const { id, groupId, recipientId, kind, title, body, occurredAt, timeZone, details } = parsed.data;
     // Appointment fields a device sent; ones it left out keep their value.
     const scheduling = Object.fromEntries(
@@ -1049,6 +1045,8 @@ export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
           if (restored) {
             const noted = await recordRestoredDose(tx, visible, uploader, occurredAt);
             if (isError(noted)) return noted;
+            const removed = await timelineEntryMemberModel.removeBlankNames(id, tx);
+            if (isError(removed)) return removed;
           }
           const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
           // Made live again by this upload: as good as a create.
@@ -1087,48 +1085,68 @@ const recordOwnDoseUpload = async (
 };
 
 /**
- * Undo of one's own dose delete (a device's PATCH clearing `deleted_at`):
- * the same row comes back, its id, author, creation time and tags (a
- * soft-deleted record keeps its links), with `input`'s words, which the
- * device kept because the delete scrubbed them here. Only the member who
- * deleted it, while they may still delete it (`restoreOwnDelete`, in SQL);
- * the merged dose must be valid and its medication in the group. A dose
- * that's live again, or deleted since by someone else, is left as it is and
- * returned. Null for an entry that isn't a dose: it has no Undo here. A
- * PUT's replay never comes here, so `mayRestoreDose`'s rules stand.
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`), for
+ * every kind: the same row comes back, its id, author, creation time and
+ * tags (a soft-deleted record keeps its links), with `input`'s words, which
+ * the device kept because the delete scrubbed them here (title, body,
+ * details, place, cancel reason; the kept columns stay as stored). Only the
+ * member who deleted it, while they may still delete it
+ * (`restoreOwnDelete`, in SQL); the merged entry must be valid, and a
+ * dose's medication in the group. Null, with nothing written, when it isn't
+ * theirs to bring back: live again, deleted by someone else, outside their
+ * delete permission, or a change entry (the system writes those). An event
+ * (or any entry) back on the timeline queues its calendar push. The note's
+ * document comes back after it, as an ordinary `note_update`. A PUT's
+ * replay never comes here, so `mayRestoreDose`'s rules stand.
  */
-export const restoreOwnDose = (ctx: ServiceContext, id: string, input: TimelineEntryUpdateInput) =>
+export const restoreOwn = (ctx: ServiceContext, id: string, input: TimelineEntryUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
     const locked = await timelineEntryModel.lockId(id, tx);
     if (isError(locked)) return locked;
     const visible = await timelineEntryModel.getById(id, { ...ctx, tx, includeDeleted: true });
     if (isError(visible)) return visible;
     if (!visible) return notFound();
-    if (visible.kind !== "dose") return null;
-    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return visible;
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id || isSystemWrittenKind(visible.kind))
+      return null;
 
+    const restoredField = <F extends "title" | "body" | "details" | "place" | "cancelReason">(field: F) =>
+      parsed.data[field] === undefined ? visible[field] : parsed.data[field];
     const merged = timelineEntryContentZSchema.safeParse({
       kind: visible.kind,
-      title: parsed.data.title ?? visible.title,
-      body: parsed.data.body ?? visible.body,
+      title: restoredField("title"),
+      body: restoredField("body"),
       occurredAt: toIso(visible.occurredAt),
       timeZone: visible.timeZone,
-      details: parsed.data.details ?? visible.details,
+      details: restoredField("details"),
+      allDay: visible.allDay,
+      endsAt: toIsoOrNull(visible.endsAt),
+      place: restoredField("place"),
+      cancelledAt: toIsoOrNull(visible.cancelledAt),
+      cancelReason: restoredField("cancelReason"),
+      rescheduledTo: visible.rescheduledTo,
+      seriesId: visible.seriesId,
+      seriesDay: visible.seriesDay,
+      seriesDetached: visible.seriesDetached,
     });
-    if (!merged.success) return invalid(merged.error);
-    const { title, body, details } = merged.data;
+    if (!merged.success) return invalid("timelineEntryService:invalid", merged.error);
+    const { title, body, details, place, cancelReason } = merged.data;
     const medication = await checkDoseMedication(ctx, tx, visible.groupId, details);
     if (medication) return medication;
 
     const restored = await timelineEntryModel.restoreOwnDelete(
       id,
-      { title: title ?? null, body: body ?? null, details: details ?? null },
+      {
+        title: title ?? null,
+        body: body ?? null,
+        details: details ?? null,
+        place: place ?? null,
+        cancelReason: cancelReason ?? null,
+      },
       { ...ctx, tx },
     );
-    if (isError(restored)) return restored;
-    if (!restored) return rejectError(ctx.authUser);
+    if (isError(restored) || !restored) return restored;
     const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
     return queued ?? restored;
   }, ctx);

@@ -14,9 +14,20 @@
 //   `vite:preloadError`, which reloads to the target here.
 //
 // One reload per GUARD_MS (a session-storage marker), so a build that is
-// really broken can't reload in a loop, and never on native, whose chunks ship
-// inside the app.
+// really broken can't reload in a loop; never on native, whose chunks ship
+// inside the app; and never while a language's text is loading, which can fail
+// (offline, say) and leave the page as it was, with what's typed on it, nor while
+// a chunk the page does without is (`optionalChunks`: two-factor setup's QR code).
 import type { ClientInstrumentation } from "react-router";
+
+import { isTextLoading } from "../i18n/textLoading";
+
+declare global {
+  interface Window {
+    /** How many chunks the page does without are loading. */
+    optionalChunks?: number;
+  }
+}
 
 /** The marker: when this tab last reloaded for a failed chunk. */
 export const RELOAD_KEY = "caretook:chunk-reload";
@@ -89,7 +100,7 @@ export function takeHandOff(here: string, navigationType: string | undefined, en
 }
 
 /** The parts of `window` `watchStaleChunks` uses (a parameter, so tests pass a fake). */
-export type StaleChunkWindow = Pick<Window, "addEventListener"> & {
+export type StaleChunkWindow = Pick<Window, "addEventListener" | "optionalChunks"> & {
   location: Pick<Location, "pathname" | "search" | "hash" | "href" | "assign" | "replace">;
   history: Pick<History, "replaceState">;
   sessionStorage: Store;
@@ -159,6 +170,7 @@ export function watchStaleChunks(build: Build, win: StaleChunkWindow, now = () =
     if (pending) handOff(pending, pathOf(win.location), env());
   });
   win.addEventListener("vite:preloadError", (event) => {
+    if (isTextLoading() || win.optionalChunks) return;
     const target = pending ?? pathOf(win.location);
     // preventDefault keeps Vite from rethrowing while the page reloads.
     if (reloadToTarget(target, env(), (url) => win.location.assign(url))) event.preventDefault();

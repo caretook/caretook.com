@@ -1,13 +1,16 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { common } from "@caretook/data/i18n";
 import { Button } from "~/components/ui";
-import { clearUndo, subscribeUndo, undoFor, undoSnapshot } from "~/lib/medications/passUndo";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
+import { endUndo, subscribeUndo, undoFor, undoSnapshot } from "~/lib/medications/passUndo";
 import { undoPassLog } from "./usePassLog";
 
 const noOffer = () => null;
 
 /**
  * The Undo after Given all: "Morning logged · Undo" in one polite status
- * line for about 10 s (`lib/medications/passUndo.ts`), for this group's last round.
+ * line for about 20 s (`lib/medications/passUndo.ts`), for this group's last round.
  * Undo soft-deletes exactly the doses it wrote; the pass is open again
  * (quick entry's: every entry its line wrote).
  * The live region is always rendered (empty when there's nothing to undo),
@@ -24,15 +27,17 @@ export function PassUndoStatus({
   place?: string | null;
   className?: string;
 }) {
+  const t = useText(common);
+  const said = useMessageText();
   const offer = useSyncExternalStore(subscribeUndo, undoSnapshot, noOffer);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const shown = offer ? undoFor(groupId, { place }) : null;
 
-  // Clears itself when its time is up.
+  // Ends itself when its time is up.
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => clearUndo(shown.key), Math.max(0, shown.expiresAt - Date.now()));
+    const timer = setTimeout(() => endUndo(shown.key), Math.max(0, shown.expiresAt - Date.now()));
     return () => clearTimeout(timer);
   }, [shown]);
 
@@ -54,11 +59,11 @@ export function PassUndoStatus({
                 .finally(() => setBusy(false));
             }}
           >
-            Undo
+            {t("kit.undo")}
           </Button>
         </p>
       )}
-      {error && <p className="text-error-ink text-sm">{error}</p>}
+      {error && <p className="text-error-ink text-sm">{said(error)}</p>}
     </div>
   );
 }

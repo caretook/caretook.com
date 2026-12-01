@@ -32,6 +32,7 @@ export const AUDIT_ACTIONS = [
   "user.disable",
   "user.enable",
   "user.setRole",
+  "user.twoFactorReset",
   "group.view",
   "group.promoteOwner",
   "group.inviteOwner",
@@ -44,6 +45,8 @@ export const AUDIT_ACTIONS = [
   "auth.jwksRotated",
   "user.setGroupLimit",
   "group.deleted",
+  "user.deleted",
+  "user.recordsDeleted",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -63,6 +66,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "user.disable": "Disabled an account",
   "user.enable": "Re-enabled an account",
   "user.setRole": "Changed a staff role",
+  "user.twoFactorReset": "Reset two-factor sign-in",
   "group.view": "Opened a care group",
   "group.promoteOwner": "Made a member an owner",
   "group.inviteOwner": "Invited an owner",
@@ -75,6 +79,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "auth.jwksRotated": "Rotated the JWT signing keys",
   "user.setGroupLimit": "Changed the care group limit",
   "group.deleted": "Deleted a care group",
+  "user.deleted": "Deleted an account",
+  "user.recordsDeleted": "Deleted someone's records",
 };
 
 /** A JSON value as `changes` stores it. */

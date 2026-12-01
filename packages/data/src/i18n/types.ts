@@ -1,0 +1,125 @@
+import type { auth } from "./en/auth";
+import type { common } from "./en/common";
+import type { errors } from "./en/errors";
+import type { labels } from "./en/labels";
+import type { planText } from "./en/planText";
+import type { passText } from "./en/passText";
+import type { medicationText } from "./en/medicationText";
+import type { conditionText } from "./en/conditionText";
+import type { vitalText } from "./en/vitalText";
+import type { visitText } from "./en/visitText";
+import type { careText } from "./en/careText";
+import type { shellText } from "./en/shellText";
+import type { importText } from "./en/importText";
+import type { tallyText } from "./en/tallyText";
+import type { findText } from "./en/findText";
+import type { entries } from "./en/entries";
+import type { events } from "./en/events";
+import type { todos } from "./en/todos";
+import type { tags } from "./en/tags";
+import type { medications } from "./en/medications";
+import type { frame } from "./en/frame";
+import type { shellPages } from "./en/shellPages";
+import type { providers } from "./en/providers";
+import type { profile } from "./en/profile";
+import type { settings } from "./en/settings";
+import type { medicationPages } from "./en/medicationPages";
+import type { jot } from "./en/jot";
+import type { timeline } from "./en/timeline";
+import type { entryPage } from "./en/entryPage";
+import type { entryMembers } from "./en/entryMembers";
+import type { timelineForms } from "./en/timelineForms";
+import type { planner } from "./en/planner";
+import type { members } from "./en/members";
+import type { search } from "./en/search";
+import type { booklet } from "./en/booklet";
+import type { entryWords } from "./en/entryWords";
+import type { entryShell } from "./en/entryShell";
+import type { carePeriods } from "./en/carePeriods";
+import type { periodShell } from "./en/periodShell";
+import type { providerParts } from "./en/providerParts";
+import type { providerShell } from "./en/providerShell";
+import type { profilePages } from "./en/profilePages";
+import type { medicationPrint } from "./en/medicationPrint";
+import type { timelineToday } from "./en/timelineToday";
+import type { todoPages } from "./en/todoPages";
+import type { groupSettings } from "./en/groupSettings";
+import type { setup } from "./en/setup";
+import type { connections } from "./en/connections";
+import type { groupPages } from "./en/groupPages";
+import type { accountSettings } from "./en/accountSettings";
+import type { joining } from "./en/joining";
+import type { consents } from "./en/consents";
+import type { marketing } from "./en/marketing";
+import type { emails } from "./en/emails";
+import type { calendar } from "./en/calendar";
+
+/** Every English namespace's text, by name. A new namespace adds its line. */
+export type Catalogs = {
+  common: (typeof common)["text"];
+  auth: (typeof auth)["text"];
+  errors: (typeof errors)["text"];
+  labels: (typeof labels)["text"];
+  planText: (typeof planText)["text"];
+  passText: (typeof passText)["text"];
+  medicationText: (typeof medicationText)["text"];
+  conditionText: (typeof conditionText)["text"];
+  vitalText: (typeof vitalText)["text"];
+  visitText: (typeof visitText)["text"];
+  careText: (typeof careText)["text"];
+  shellText: (typeof shellText)["text"];
+  importText: (typeof importText)["text"];
+  tallyText: (typeof tallyText)["text"];
+  findText: (typeof findText)["text"];
+  entries: (typeof entries)["text"];
+  events: (typeof events)["text"];
+  todos: (typeof todos)["text"];
+  tags: (typeof tags)["text"];
+  medications: (typeof medications)["text"];
+  frame: (typeof frame)["text"];
+  shellPages: (typeof shellPages)["text"];
+  providers: (typeof providers)["text"];
+  profile: (typeof profile)["text"];
+  settings: (typeof settings)["text"];
+  medicationPages: (typeof medicationPages)["text"];
+  jot: (typeof jot)["text"];
+  timeline: (typeof timeline)["text"];
+  entryPage: (typeof entryPage)["text"];
+  entryMembers: (typeof entryMembers)["text"];
+  timelineForms: (typeof timelineForms)["text"];
+  planner: (typeof planner)["text"];
+  members: (typeof members)["text"];
+  search: (typeof search)["text"];
+  booklet: (typeof booklet)["text"];
+  entryWords: (typeof entryWords)["text"];
+  entryShell: (typeof entryShell)["text"];
+  carePeriods: (typeof carePeriods)["text"];
+  periodShell: (typeof periodShell)["text"];
+  providerParts: (typeof providerParts)["text"];
+  providerShell: (typeof providerShell)["text"];
+  profilePages: (typeof profilePages)["text"];
+  medicationPrint: (typeof medicationPrint)["text"];
+  timelineToday: (typeof timelineToday)["text"];
+  todoPages: (typeof todoPages)["text"];
+  groupSettings: (typeof groupSettings)["text"];
+  setup: (typeof setup)["text"];
+  connections: (typeof connections)["text"];
+  groupPages: (typeof groupPages)["text"];
+  accountSettings: (typeof accountSettings)["text"];
+  joining: (typeof joining)["text"];
+  consents: (typeof consents)["text"];
+  marketing: (typeof marketing)["text"];
+  emails: (typeof emails)["text"];
+  calendar: (typeof calendar)["text"];
+};
+
+/** A namespace's name. */
+export type CatalogName = keyof Catalogs;
+
+// i18next's own hook for types: it checks every `t` key and its placeholders against the English text.
+declare module "i18next" {
+  interface CustomTypeOptions {
+    defaultNS: "common";
+    resources: Catalogs;
+  }
+}

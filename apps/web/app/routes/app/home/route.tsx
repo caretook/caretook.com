@@ -4,20 +4,26 @@ import type { Route } from "./+types/route";
 
 import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
+import { groupPages } from "@caretook/data/i18n";
 import { redirect, useLocation, useNavigation } from "react-router";
 import { FirstSyncPending } from "~/components/shell";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { cameFromLostGroup } from "~/lib/app-shell/group";
 import { GROUP_LIST_PARAM } from "~/lib/app-shell/urls";
 import { rememberedGroup, resolveHomeGroup } from "~/lib/app-shell/lastGroup";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { formString } from "~/lib/core/form";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery, waitForFirstSync } from "~/lib/sync";
 import { myGroupsQuery, readRows, toMyGroup } from "~/lib/timeline/timeline.sync";
 import { loadMyRequests, PendingRequests, WITHDRAW_INTENT, withdrawRequest } from "./PendingRequests";
+import { FOR_USER_FIELD } from "../settings/account/refusedFor";
 import { NewGroupLink } from "./NewGroupLink";
 
 export function meta({}: Route.MetaArgs) {
-  return [{ title: "Caretook" }];
+  return [{ title: pageTitle() }];
 }
 
 // Groups come from the device's synced copy. Go straight to the group last
@@ -28,23 +34,23 @@ export function meta({}: Route.MetaArgs) {
 // `?groups=1` (`appUrls.groupList`) always shows the list: easy mode has no
 // group menu, so it's how a member there reaches their other groups.
 export async function clientLoader({ request, context }: Route.ClientLoaderArgs) {
-  const { db } = context.get(sessionContext);
+  const { db, user } = context.get(sessionContext);
   const synced = await waitForFirstSync(db);
   const rows = await readRows<GroupRow>(db, myGroupsQuery(db.userId));
   const listed = new URL(request.url).searchParams.has(GROUP_LIST_PARAM);
   const home = listed ? null : resolveHomeGroup({ groups: rows, remembered: rememberedGroup(db.userId) });
   if (home) throw redirect(appUrls.timeline(home));
-  return { userId: db.userId, rows, synced, requests: await loadMyRequests() };
+  return { userId: db.userId, rows, synced, forUser: user.id, requests: await loadMyRequests(user.id) };
 }
 
 // The only write here: withdrawing a waiting request (online, through the
 // API). The loader then runs again, so the row goes.
 export async function clientAction({ request }: Route.ClientActionArgs) {
   const form = await request.formData();
-  const requestId = form.get("requestId");
-  if (form.get("intent") !== WITHDRAW_INTENT || typeof requestId !== "string")
-    return { ok: false as const, error: "Something went wrong.", issues: [] };
-  return withdrawRequest(requestId);
+  const requestId = formString(form, "requestId");
+  if (form.get("intent") !== WITHDRAW_INTENT || !requestId)
+    return { ok: false as const, error: textOf(groupPages)("home.failed"), issues: [] };
+  return withdrawRequest(requestId, formString(form, FOR_USER_FIELD));
 }
 
 /**
@@ -59,6 +65,7 @@ function useLeavingTo(pathname: string): string | null {
 }
 
 export default function AppHome({ loaderData }: Route.ComponentProps) {
+  const t = useText(groupPages);
   const query = myGroupsQuery(loaderData.userId);
   const groups = useLiveQuery<GroupRow>(query.sql, query.params, loaderData.rows).map(toMyGroup);
   const location = useLocation();
@@ -72,15 +79,21 @@ export default function AppHome({ loaderData }: Route.ComponentProps) {
   if (!loaderData.synced) return <FirstSyncPending />;
   return (
     <Page>
-      <PageHeader title="Your care groups" />
+      <PageHeader title={t("home.title")} />
       {lostGroup && (
         <Notice tone="warning" data-lost-group="">
-          You no longer have access to that care group.
+          {t("home.lostGroup")}
         </Notice>
       )}
-      <PendingRequests requests={loaderData.requests} groupIds={groups.map((g) => g.id)} />
+      {/* Another user's requests are another list: no confirm for the last one's is left open. */}
+      <PendingRequests
+        key={loaderData.forUser}
+        userId={loaderData.forUser}
+        requests={loaderData.requests}
+        groupIds={groups.map((g) => g.id)}
+      />
       {groups.length === 0 ? (
-        <EmptyState>You're not in a care group yet. Ask someone in the group to invite you.</EmptyState>
+        <EmptyState>{t("home.empty")}</EmptyState>
       ) : (
         <div aria-busy={leavingTo ? true : undefined} onClickCapture={stopWhileLeaving}>
           <List>
@@ -95,7 +108,7 @@ export default function AppHome({ loaderData }: Route.ComponentProps) {
                   data-group-choice={group.id}
                   data-opening={opening ? "" : undefined}
                   className={leavingTo && !opening ? "opacity-60" : ""}
-                  trailing={opening && <Loading label="Opening…" />}
+                  trailing={opening && <Loading label={t("home.opening")} />}
                 >
                   <span className="block font-semibold">{group.recipient?.displayName ?? group.name}</span>
                   <span className="text-muted block text-sm">{group.name}</span>

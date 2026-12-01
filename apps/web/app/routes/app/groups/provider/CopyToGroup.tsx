@@ -1,9 +1,12 @@
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
+import { importText, providers } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
 import { ChoiceGroup, ConfirmDialog, Message } from "~/components/ui";
-import { COPY_BUTTON, alreadyIn, copiedTo, copyTitle, notesStayIn } from "~/lib/providers/importWording";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { alreadyIn, copiedTo, copyTitle, notesStayIn } from "~/lib/providers/importWording";
 import { importProviders, providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { myGroupsQuery, readRows, toMyGroup, WRITER_ROLES } from "~/lib/timeline/timeline.sync";
@@ -54,6 +57,9 @@ export function CopyToGroup({
   onClose: () => void;
   onResult: (message: string) => void;
 }) {
+  const t = useText(providers);
+  const copyText = useText(importText);
+  const words = useWords();
   const [db] = useState(getSync);
   const [chosen, setChosen] = useState("");
   const [error, setError] = useState("");
@@ -74,10 +80,12 @@ export function CopyToGroup({
       );
       const result = await importProviders(db, target.id, source, [provider.id]);
       if (!result.ok) {
-        setError("Couldn't copy it. Try again.");
+        setError(t("copy.failed"));
         return;
       }
-      onResult(result.results[0]?.status === "added" ? copiedTo(target.name) : alreadyIn(target.name));
+      onResult(
+        result.results[0]?.status === "added" ? copiedTo(target.name, words) : alreadyIn(target.name, words),
+      );
       setChosen("");
       close();
     } finally {
@@ -88,9 +96,9 @@ export function CopyToGroup({
   return (
     <ConfirmDialog
       open={open}
-      title={copyTitle(provider.name)}
-      message={target ? notesStayIn(groupName) : undefined}
-      confirmLabel={COPY_BUTTON}
+      title={copyTitle(provider.name, words)}
+      message={target ? notesStayIn(groupName, words) : undefined}
+      confirmLabel={copyText("copy.button")}
       confirmDisabled={!target || busy}
       confirmVariant="primary"
       onConfirm={() => void copy()}
@@ -99,7 +107,7 @@ export function CopyToGroup({
       <div className="space-y-2">
         <ChoiceGroup
           name="target"
-          label="Copy to"
+          label={t("copy.to")}
           options={targets.map((t) => ({ value: t.id, label: t.name }))}
           value={target?.id ?? ""}
           onChange={setChosen}

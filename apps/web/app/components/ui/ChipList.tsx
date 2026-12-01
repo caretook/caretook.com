@@ -1,19 +1,24 @@
+import type { ReactNode } from "react";
 import type { To } from "react-router";
 
 import { X } from "lucide-react";
 import { Link } from "react-router";
 import { buttonClass } from "./buttonClass";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * A chip that stands for something (a linked provider): a link to it, or
- * plain text when `to` is null; `muted` greys it. With `onRemove`, an ×
- * button named `removeLabel` sits at its end.
+ * plain text when `to` is null; `muted` greys it. `leading` is a decorative
+ * node before the label (an avatar). With `onRemove`, an × button named
+ * `removeLabel` sits at its end.
  */
 export type ListChip = {
   id: string;
   label: string;
   to: To | null;
   muted?: boolean;
+  leading?: ReactNode;
   removeLabel?: string;
   onRemove?: () => void;
 };
@@ -34,10 +39,12 @@ export function ChipList({
   chips: readonly ListChip[];
   className?: string;
 }) {
+  const t = useText(common);
   return (
     <ul aria-label={label} className={`flex flex-wrap items-center gap-1.5 ${className}`}>
       {chips.map((chip) => (
         <li key={chip.id} className={`${CHIP} ${chip.muted ? "text-faint" : ""}`} data-chip={chip.id}>
+          {chip.leading && <span className="-mr-1.5 ml-1.5 inline-flex">{chip.leading}</span>}
           {chip.to === null ? (
             <span className={`px-3 ${chip.onRemove ? "pr-1" : ""}`}>{chip.label}</span>
           ) : (
@@ -51,8 +58,8 @@ export function ChipList({
           {chip.onRemove && (
             <button
               type="button"
-              aria-label={chip.removeLabel ?? `Remove ${chip.label}`}
-              title={chip.removeLabel ?? `Remove ${chip.label}`}
+              aria-label={chip.removeLabel ?? t("kit.remove", { label: chip.label })}
+              title={chip.removeLabel ?? t("kit.remove", { label: chip.label })}
               onClick={chip.onRemove}
               className={`${buttonClass({ variant: "ghost", size: "xs", shape: "round" })} mr-1`}
             >

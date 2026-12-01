@@ -1,0 +1,244 @@
+import type { EntryMemberLinkInput, TimelineEntryMember, Tx } from "../db";
+import type { ServiceContext } from "./types";
+
+import { randomUUID } from "node:crypto";
+import { SYSTEM_USER, isWriterRole } from "../constants";
+import { withTransaction } from "../db";
+import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema } from "../db/schema";
+import { openRoles, peopleOf, rolesForEntry } from "../domain";
+import { isError, newError } from "../errors";
+import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel, userModel } from "../models";
+import { rejectError } from "../permissions";
+import * as entryNeedService from "./entryNeedService";
+import { invalid } from "./invalid";
+
+// The people on an entry: a member or a typed name, in a role. Write through
+// here: this is where the entry (live, in the link's group), the role (it fits
+// the entry) and the person (a current member) are checked.
+//
+// A member's row id is derived (`entryMemberId`), so naming them is idempotent
+// everywhere. A row stays as it is when its member leaves.
+
+export const schemaName = timelineEntryMemberModel.schemaName;
+
+const entryNotFound = () => newError({ code: "entryMemberService:entryNotFound" });
+const immutable = () => newError({ code: "entryMemberService:immutable" });
+const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
+
+/**
+ * A live entry the actor can see, or the right refusal: `unauthorized` when
+ * it's in a group they can't see, `entryNotFound` when it doesn't exist or is
+ * deleted.
+ */
+const visibleEntry = async (ctx: ServiceContext, tx: Tx, id: string) => {
+  const entry = await timelineEntryModel.getById(id, { ...ctx, tx });
+  if (isError(entry) || entry) return entry;
+  const any = await timelineEntryModel.getById(id, system(tx));
+  if (isError(any)) return any;
+  return any ? rejectError(ctx.authUser) : entryNotFound();
+};
+
+/** An entry's people as rows, oldest first (`peopleOf` reads them). */
+export const listForEntry = (ctx: ServiceContext, entryId: string) =>
+  timelineEntryMemberModel.list({
+    ...ctx,
+    filter: { entryId: { type: "eq", value: entryId } },
+    orderBy: [
+      { field: "createdAt", direction: "asc" },
+      { field: "id", direction: "asc" },
+    ],
+  });
+
+/**
+ * Put someone on an entry. Writers only. The entry must be live and in
+ * `groupId`, the role one that fits it, and a member currently in the group.
+ * A row already there (a replay) is returned as it is, before the role and
+ * the membership are checked: either may have changed since it was written.
+ *
+ * `copied` (the upload's `ENTRY_MEMBER_COPY_METADATA`) is a reschedule's copy:
+ * one naming a member who left since passes every other check, then writes
+ * nothing (null). The input's `claimed` keeps a claim a claim on the copy.
+ */
+export const link = (
+  ctx: ServiceContext,
+  input: EntryMemberLinkInput,
+  { copied = false }: { copied?: boolean } = {},
+) =>
+  withTransaction(async (tx) => {
+    const parsed = entryMemberLinkZSchema.safeParse(input);
+    if (!parsed.success) return invalid("entryMemberService:invalid", parsed.error);
+    const { groupId, entryId, role } = parsed.data;
+    const userId = parsed.data.userId?.toLowerCase() ?? null;
+    const name = parsed.data.name ?? null;
+    const id = userId ? entryMemberId(entryId, role, userId) : (parsed.data.id ?? randomUUID());
+
+    const seen = await visibleEntry(ctx, tx, entryId);
+    if (isError(seen)) return seen;
+    const live = await timelineEntryMemberModel.lockEntry(entryId, tx);
+    if (isError(live)) return live;
+    if (!live) return entryNotFound();
+    // Read again under the lock: its kind never changes, a dose's status may.
+    const entry = await visibleEntry(ctx, tx, entryId);
+    if (isError(entry)) return entry;
+    if (entry.groupId !== groupId) return immutable();
+
+    // A typed name's id is the device's own: never hand back a row it can't see, or another's.
+    const existing = await timelineEntryMemberModel.getById(id, system(tx));
+    if (isError(existing)) return existing;
+    if (existing) {
+      const visible = await timelineEntryMemberModel.getById(id, { ...ctx, tx });
+      if (isError(visible)) return visible;
+      if (!visible) return rejectError(ctx.authUser);
+      const same =
+        visible.entryId === entry.id && visible.role === role && (visible.userId ?? null) === userId;
+      return same ? visible : immutable();
+    }
+
+    if (!rolesForEntry(entry).includes(role)) return newError({ code: "entryMemberService:wrongRole" });
+    if (userId) {
+      const membership = await careGroupMemberModel.getRole(groupId, userId, { tx });
+      if (isError(membership)) return membership;
+      if (!membership) {
+        if (!copied) return newError({ code: "entryMemberService:notMember" });
+        // Nothing is created below to check the actor's role, so it's checked here.
+        const actor = ctx.authUser
+          ? await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx })
+          : null;
+        if (isError(actor)) return actor;
+        return isWriterRole(actor) ? null : rejectError(ctx.authUser);
+      }
+    }
+    return timelineEntryMemberModel.create({
+      ...ctx,
+      tx,
+      data: { id, groupId, entryId, role, userId, name, claimed: parsed.data.claimed ?? false },
+    });
+  }, ctx);
+
+/** The role already has someone: their name, in the issues' shape, for the one refused. */
+const taken = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  entry: Parameters<typeof peopleOf>[0],
+  role: EntryMemberLinkInput["role"],
+  links: readonly TimelineEntryMember[],
+  memberIds: ReadonlySet<string>,
+) => {
+  const people = peopleOf(entry, links, memberIds).find((one) => one.role === role)?.people ?? [];
+  const holder = people.find(({ type }) => type === "member" || type === "name");
+  let name = holder?.type === "name" ? holder.name : null;
+  if (holder?.type === "member") {
+    const user = await userModel.getById(holder.userId, { ...ctx, tx });
+    if (isError(user)) return user;
+    name = user?.name ?? null;
+  }
+  const issues = name ? [{ path: "holder", message: name }] : [];
+  return newError({ code: "entryMemberService:taken", meta: { issues } });
+};
+
+/**
+ * Put the actor on an event in a role it needs and nobody holds. Any member,
+ * whatever their role; writers too. The event is locked first, against other
+ * claims, links and deletes, then everything that decides is read. A row
+ * already naming the actor there (a replay, or a writer's) is returned as it is.
+ */
+export const claim = (
+  ctx: ServiceContext,
+  input: Pick<EntryMemberLinkInput, "groupId" | "entryId" | "role"> & { id: string },
+) =>
+  withTransaction(async (tx) => {
+    const actor = ctx.authUser?.id.toLowerCase();
+    if (!actor) return rejectError(ctx.authUser);
+    const { id: given, groupId: inGroup, entryId: onEntry, role: as } = input;
+    const parsed = entryMemberLinkZSchema.safeParse({
+      id: given,
+      groupId: inGroup,
+      entryId: onEntry,
+      role: as,
+      userId: actor,
+    });
+    if (!parsed.success) return invalid("entryMemberService:invalid", parsed.error);
+    const { groupId, entryId, role } = parsed.data;
+    const id = entryMemberId(entryId, role, actor);
+
+    const entry = await visibleEntry(ctx, tx, entryId);
+    if (isError(entry)) return entry;
+    const live = await timelineEntryMemberModel.lockEntryForClaim(entryId, tx);
+    if (isError(live)) return live;
+    if (!live) return entryNotFound();
+    if (entry.groupId !== groupId.toLowerCase()) return immutable();
+
+    const members = await careGroupMemberModel.list({
+      ...system(tx),
+      filter: { groupId: { type: "eq", value: groupId } },
+    });
+    if (isError(members)) return members;
+    const memberIds = new Set(members.data.map((member) => member.userId));
+    if (!memberIds.has(actor)) return rejectError(ctx.authUser);
+
+    const existing = await timelineEntryMemberModel.getById(id, system(tx));
+    if (isError(existing)) return existing;
+    // A typed name's id is its device's own, so another row may have this one.
+    if (existing) return existing.userId === actor ? existing : immutable();
+
+    const needs = await entryNeedService.listForEntry({ ...ctx, tx }, entryId);
+    if (isError(needs)) return needs;
+    if (!needs.data.some((need) => need.role === role))
+      return newError({ code: "entryMemberService:notNeeded" });
+    const links = await listForEntry({ ...ctx, tx }, entryId);
+    if (isError(links)) return links;
+    if (!openRoles(entry, needs.data, links.data, memberIds).includes(role))
+      return taken(ctx, tx, entry, role, links.data, memberIds);
+    return timelineEntryMemberModel.claimRow({ id, groupId, entryId, role }, actor, tx);
+  }, ctx);
+
+/**
+ * Take someone off an entry (a hard delete). Writers anyone; any other member
+ * only themselves, off a role they claimed. Removing a row that's already gone
+ * is fine (a replay); one the actor can see but not remove is refused.
+ */
+export const unlink = (ctx: ServiceContext, id: string) =>
+  withTransaction(async (tx) => {
+    const res = await timelineEntryMemberModel.remove({
+      ...ctx,
+      tx,
+      filter: { id: { type: "eq", value: id } },
+    });
+    if (!isError(res)) return res;
+    if (res.code !== "baseModel:remove:nothingRemoved") return res;
+    if (ctx.authUser) {
+      const released = await timelineEntryMemberModel.removeOwnClaim(id, ctx.authUser.id, tx);
+      if (isError(released) || released.ids.length) return released;
+    }
+    const any = await timelineEntryMemberModel.getById(id, system(tx));
+    if (isError(any)) return any;
+    return any ? rejectError(ctx.authUser) : { ids: [] as string[] };
+  }, ctx);
+
+/**
+ * Put a typed name back on an entry (an Undo's, after the entry's restore).
+ * Only when the entry is live, its last change was the actor's (restoring it)
+ * and they may change it (an Easy helper their own), and the name is blank,
+ * as only a delete leaves one. Otherwise null, with nothing written: a
+ * delete's own blanking, a replay, another member's, a row since removed. It
+ * never refuses, so an Undo isn't refused whole.
+ */
+export const restoreName = (ctx: ServiceContext, id: string, input: string | null) =>
+  withTransaction(async (tx) => {
+    const name = input?.trim();
+    if (!name || name.length > ENTRY_MEMBER_LIMITS.name) return null;
+    const row = await timelineEntryMemberModel.getById(id, system(tx));
+    if (isError(row)) return row;
+    if (!row || row.name !== "") return null;
+    const live = await timelineEntryMemberModel.lockEntry(row.entryId, tx);
+    if (isError(live)) return live;
+    if (!live) return null;
+    const entry = await timelineEntryModel.getById(row.entryId, { ...ctx, tx });
+    if (isError(entry)) return entry;
+    const actor = ctx.authUser?.id;
+    if (!entry || !actor || entry.updatedBy !== actor) return null;
+    // The delete permission, as the entry's own restore asks (`restoreOwn`).
+    const mayChange = await timelineEntryModel.mayChange(row.entryId, "delete", { ...ctx, tx });
+    if (isError(mayChange)) return mayChange;
+    return mayChange ? timelineEntryMemberModel.restoreName(id, name, actor, tx) : null;
+  }, ctx);

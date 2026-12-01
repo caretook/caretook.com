@@ -1,14 +1,16 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
-import { Printer } from "lucide-react";
 import { Navigate, redirect } from "react-router";
-import { BackLink, Button } from "~/components/ui";
+import { PrintControls } from "~/components/print/controls";
+import { EmergencySheet, loadEmergencySheetRows, useEmergencySheet } from "~/components/print/emergency";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
-import { EmergencySheet } from "./EmergencySheet";
-import { loadEmergencySheetRows, useEmergencySheet } from "./useEmergencySheet";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { profile } from "@caretook/data/i18n";
 import { canReadRecipient } from "@caretook/data/domain";
 
 // Shared by web + native. `…/profile/print`: the printable emergency sheet,
@@ -20,13 +22,7 @@ import { canReadRecipient } from "@caretook/data/domain";
 // leaves just the sheet, black on white. Printing is the browser's.
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [
-    {
-      title: loaderData?.title
-        ? `${loaderData.title} · Emergency sheet · Caretook`
-        : "Emergency sheet · Caretook",
-    },
-  ];
+  return [{ title: pageTitle(loaderData?.title, textOf(profile)("print.title")) }];
 }
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -48,6 +44,7 @@ export function shouldRevalidate({
 }
 
 export default function EmergencySheetPage({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(profile);
   const group = useGroup();
   const sheet = useEmergencySheet(params.groupId, loaderData);
   // A member demoted to viewer while it's open: their device loses the details, and the sheet goes.
@@ -55,12 +52,10 @@ export default function EmergencySheetPage({ loaderData, params }: Route.Compone
 
   return (
     <main className="mx-auto max-w-4xl space-y-4 px-4 py-5 print:max-w-none print:p-0" data-print-page="">
-      <div className="flex items-center justify-between gap-3 print:hidden">
-        <BackLink to={appUrls.profile(params.groupId)} label="Profile" />
-        <Button variant="primary" size="sm" icon={Printer} onClick={() => window.print()}>
-          Print
-        </Button>
-      </div>
+      <PrintControls
+        groupId={params.groupId}
+        back={{ to: appUrls.profile(params.groupId), label: t("print.back") }}
+      />
       <EmergencySheet sheet={sheet} />
     </main>
   );

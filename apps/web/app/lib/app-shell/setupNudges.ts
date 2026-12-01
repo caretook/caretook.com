@@ -1,11 +1,14 @@
 import type { GroupSetupFacts } from "./groupSetup";
 import type { GroupSetup, SetupNudge } from "@caretook/data/schema";
 
+import { isEasyRole, isGroupRoleName, isLoggerRole } from "@caretook/data/permissions";
 import { groupHome } from "../core/urls";
 import { groupSetupFinished, setsUpGroup, setupOpened } from "./groupSetup";
 
 // The setup nudges' scheduler: which toast nudge, if any, is
-// due now for the person who sets the group up, or when to look again.
+// due now, or when to look again: the setup nudges for the person who sets
+// the group up, and by role for everyone else. They rotate: each showing is
+// the next one left after the last shown for the group.
 // Pure: the group layout's `useSetupNudges` feeds it the device's facts, the
 // account's setup record and this device's own timing (the last time it
 // showed a nudge, in local storage; whether this browser session has shown
@@ -15,25 +18,67 @@ import { groupSetupFinished, setsUpGroup, setupOpened } from "./groupSetup";
 export const SETUP_NUDGE_INTERVAL_MS = 60 * 60_000;
 /** After Don't ask again, the next nudge follows this soon. */
 export const SETUP_NUDGE_FOLLOW_UP_MS = 30_000;
-/** How long a nudge's toast stays (two buttons take longer to read than a done action's). */
-export const SETUP_NUDGE_TIMEOUT = 15_000;
+/** How long a nudge's toast stays unless it's dismissed, used or no longer applies (other toasts: `TOAST_TIMEOUT`). */
+export const SETUP_NUDGE_TIMEOUT = 120_000;
 
-/** What the nudges need to know about the group: the setup pages' facts, and whether anyone logged an entry. */
-export type SetupNudgeFacts = GroupSetupFacts & Readonly<{ hasEntry: boolean }>;
+/** Whether an assistant is connected: known, still being read, or unknown. */
+export type Connected = boolean | "reading" | null;
 
 /**
- * The nudges in the order they're offered, each with when its work is done
- * (by anyone). Invite and connect are to be appended after these.
+ * What the nudges need to know about the group: the setup pages' facts,
+ * whether anyone logged an entry, whether anyone else is in it, whether
+ * this person has an assistant connected to it ("reading": being asked; null:
+ * unknown), has given contact details in it, and has logged an entry of their own.
  */
-export const SETUP_NUDGE_ORDER: readonly { id: SetupNudge; done: (facts: SetupNudgeFacts) => boolean }[] = [
+export type SetupNudgeFacts = GroupSetupFacts &
+  Readonly<{
+    hasEntry: boolean;
+    hasOtherMember: boolean;
+    connected: Connected;
+    hasContact: boolean;
+    hasOwnEntry: boolean;
+  }>;
+
+type NudgeStep = Readonly<{ id: SetupNudge; done: (facts: SetupNudgeFacts) => boolean }>;
+
+/**
+ * The setter's nudges in the order they're offered, each with when its work is done
+ * (by anyone; connect and contact by this person, connect also while it's unknown).
+ */
+export const SETUP_NUDGE_ORDER = [
   { id: "help", done: groupSetupFinished },
   { id: "entry", done: (facts) => facts.hasEntry },
+  { id: "invite", done: (facts) => facts.hasOtherMember },
+  { id: "connect", done: (facts) => facts.connected === true || facts.connected === null },
+  { id: "contact", done: (facts) => facts.hasContact },
+] as const satisfies readonly NudgeStep[];
+
+const MEMBER_CONTACT = { id: "contact", done: (facts) => facts.hasContact } as const satisfies NudgeStep;
+const MEMBER_ENTRY = { id: "entry", done: (facts) => facts.hasOwnEntry } as const satisfies NudgeStep;
+
+/** A nudge the scheduler offers (the stored record may list more). */
+export type OfferedNudge = (
+  typeof SETUP_NUDGE_ORDER | readonly (typeof MEMBER_CONTACT | typeof MEMBER_ENTRY)[]
+)[number]["id"];
+
+/**
+ * The nudges for a member who didn't set the group up, in order: a
+ * first entry of their own for a role that logs, then contact for every regular role. An
+ * Easy viewer, no role and one this build doesn't know get none.
+ */
+export const memberNudgeOrder = (
+  role: string | null | undefined,
+): readonly (typeof MEMBER_CONTACT | typeof MEMBER_ENTRY)[] => [
+  ...(isLoggerRole(role) ? [MEMBER_ENTRY] : []),
+  ...(isGroupRoleName(role) && !isEasyRole(role) ? [MEMBER_CONTACT] : []),
 ];
 
-/** Whether `pathname` is one of the group's setup pages (no nudge shows over them). */
+/** Whether `pathname` is one of the group's setup or welcome pages (no nudge shows over them). */
 export const onSetupPage = (pathname: string, groupId: string) => {
-  const base = `${groupHome(groupId)}/setup`;
-  return pathname === base || pathname.startsWith(`${base}/`);
+  const home = groupHome(groupId);
+  return [`${home}/setup`, `${home}/welcome`].some(
+    (base) => pathname === base || pathname.startsWith(`${base}/`),
+  );
 };
 
 export type SetupNudgeInput = Readonly<{
@@ -45,6 +90,8 @@ export type SetupNudgeInput = Readonly<{
   /** Whether the server has answered for the settings on this device (`settingsKnown`). */
   settingsKnown: boolean;
   settings: Readonly<{ groupSetup: GroupSetup; setupDismissed: readonly string[] }>;
+  /** The nudge this device last showed for the group, or null (an id no longer offered counts as none). */
+  lastNudge: string | null;
   /** A setup page is open. */
   onSetupPage: boolean;
   now: number;
@@ -57,30 +104,92 @@ export type SetupNudgeInput = Readonly<{
 }>;
 
 /** The nudge to show now, or none and when to look again (null: only when something changes). */
-export type SetupNudgePlan = { nudge: SetupNudge } | { nudge: null; checkAt: number | null };
+export type SetupNudgePlan = { nudge: OfferedNudge } | { nudge: null; checkAt: number | null };
 
 const NONE: SetupNudgePlan = { nudge: null, checkAt: null };
 
+type EligibilityInput = Pick<
+  SetupNudgeInput,
+  "groupId" | "userId" | "role" | "facts" | "settingsKnown" | "settings"
+>;
+
+const orderFor = (setter: boolean, role: string | null | undefined) =>
+  (setter ? SETUP_NUDGE_ORDER : memberNudgeOrder(role)) as readonly (NudgeStep & { id: OfferedNudge })[];
+
 /**
- * The nudge due now, the first in `SETUP_NUDGE_ORDER` that's neither done
- * nor retired for this group. Only for the person who sets the group up,
- * with known settings, once the setup pages were opened (or the old setup
- * card dismissed), and never over a setup page. The session's first nudge
- * shows at once; after that one an hour, or a retirement's follow-up.
+ * The nudges left whatever the time and the page, in order: only with known
+ * settings, and for the person who sets the group up, once the setup pages
+ * were opened (or the old setup card dismissed), their entry waiting for every
+ * setup step, or for help to be retired.
+ */
+const nudgesLeft = (input: EligibilityInput): readonly OfferedNudge[] => {
+  const { groupId, facts, settings } = input;
+  if (!facts || !input.settingsKnown) return [];
+  const setter = setsUpGroup({ userId: input.userId, role: input.role, facts });
+  if (setter && !setupOpened(settings.groupSetup, groupId) && !settings.setupDismissed.includes(groupId))
+    return [];
+  const retired = settings.groupSetup[groupId]?.retired ?? [];
+  const entryWaits = setter && !groupSetupFinished(facts) && !retired.includes("help");
+  return orderFor(setter, input.role)
+    .filter((n) => !retired.includes(n.id) && !n.done(facts) && !(entryWaits && n.id === "entry"))
+    .map((n) => n.id);
+};
+
+type RotationInput = EligibilityInput & Pick<SetupNudgeInput, "lastNudge">;
+
+/**
+ * The next nudge whatever the time and the page, or null: the first left after
+ * the last shown in this person's order, wrapping. The last shown holds its
+ * place when it's done or retired since.
+ */
+const nextInRotation = (input: RotationInput): OfferedNudge | null => {
+  const left = nudgesLeft(input);
+  if (!left.length || !input.facts) return null;
+  const setter = setsUpGroup({ userId: input.userId, role: input.role, facts: input.facts });
+  const ids: readonly string[] = orderFor(setter, input.role).map((n) => n.id);
+  const last = input.lastNudge === null ? -1 : ids.indexOf(input.lastNudge);
+  return left.find((id) => ids.indexOf(id) > last) ?? left[0] ?? null;
+};
+
+/**
+ * Whether a nudge on screen still has its reason: its step isn't done, it
+ * isn't retired (on another device), and this person still gets it. What isn't
+ * known (the facts, the settings, the connection, unknown while it's read
+ * again) doesn't end it.
+ */
+export const nudgeStillApplies = (nudge: OfferedNudge, input: EligibilityInput): boolean => {
+  const { facts } = input;
+  if (!facts || !input.settingsKnown) return true;
+  const connected = facts.connected === true;
+  return nudgesLeft({ ...input, facts: { ...facts, connected } }).includes(nudge);
+};
+
+/**
+ * Whether to ask the server if this person has an assistant connected: only
+ * when connect would be next if they hadn't. The answer doesn't change it.
+ */
+export const wantsConnected = ({
+  facts,
+  ...input
+}: Omit<RotationInput, "facts"> & { facts: Omit<SetupNudgeFacts, "connected"> | null }): boolean =>
+  nextInRotation({ ...input, facts: facts && { ...facts, connected: false } }) === "connect";
+
+/**
+ * The nudge due now, the next in this person's rotation (`SETUP_NUDGE_ORDER`
+ * or `memberNudgeOrder`) that's neither done nor retired for this group, when
+ * they may get one (`nextInRotation`) and no setup page is open. The session's first nudge
+ * shows at once; after that one an hour, or a retirement's follow-up. While the
+ * next is connect and its answer is being read, the slot waits for it: nothing shows.
  */
 export const nextSetupNudge = (input: SetupNudgeInput): SetupNudgePlan => {
-  const { groupId, facts, settings, now } = input;
-  if (!facts || !input.settingsKnown || input.onSetupPage) return NONE;
-  if (!setsUpGroup({ userId: input.userId, role: input.role, facts })) return NONE;
-  if (!setupOpened(settings.groupSetup, groupId) && !settings.setupDismissed.includes(groupId)) return NONE;
-  const retired = settings.groupSetup[groupId]?.retired ?? [];
-  const due = SETUP_NUDGE_ORDER.find((n) => !retired.includes(n.id) && !n.done(facts));
-  if (!due) return NONE;
-  if (!input.shownThisSession) return { nudge: due.id };
+  const { now } = input;
+  const due = input.onSetupPage ? null : nextInRotation(input);
+  if (!due || (due === "connect" && input.facts?.connected === "reading")) return NONE;
+  if (!input.shownThisSession) return { nudge: due };
   const slots = [
     input.lastShownAt === null ? now : input.lastShownAt + SETUP_NUDGE_INTERVAL_MS,
     ...(input.followUpAt === null ? [] : [input.followUpAt]),
   ];
   const checkAt = Math.min(...slots);
-  return checkAt <= now ? { nudge: due.id } : { nudge: null, checkAt };
+  return checkAt <= now ? { nudge: due } : { nudge: null, checkAt };
 };

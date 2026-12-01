@@ -1,4 +1,7 @@
+import type { Language } from "@caretook/data/language";
+
 import { useSyncExternalStore } from "react";
+import { DEFAULT_LANGUAGE } from "@caretook/data/language";
 
 // The app starting (B-957): which step the first load is on, for the loading
 // screen's step line and bar (`brand/AppLoading`, root's HydrateFallback, and
@@ -21,16 +24,31 @@ export type StartupState = {
   download: number | null;
 };
 
-/** Each step's words: warm and short, nothing technical, nothing about being offline. */
-export const STARTUP_WORDS: Record<StartupStep, string> = {
-  app: "Opening Caretook…",
-  device: "Getting your notes ready…",
-  sync: "Syncing your care groups…",
-  screen: "Almost there…",
+/**
+ * The words: warm and short, nothing technical, nothing about being offline.
+ * Here in every language, not in a catalog: the start shows before a
+ * language's text can load. `bar` names the bar (its `aria-label`).
+ */
+const WORDS: Record<Language, Record<StartupStep | "bar", string>> = {
+  en: {
+    app: "Opening Caretook…",
+    device: "Getting your notes ready…",
+    sync: "Syncing your care groups…",
+    screen: "Almost there…",
+    bar: "Starting Caretook",
+  },
+  es: {
+    app: "Abriendo Caretook…",
+    device: "Preparando tus notas…",
+    sync: "Sincronizando tus grupos de cuidado…",
+    screen: "Ya casi está…",
+    bar: "Iniciando Caretook",
+  },
 };
 
-/** The bar's name (its `aria-label`). */
-export const STARTUP_BAR_LABEL = "Starting Caretook";
+/** English's, what the tests read. */
+export const STARTUP_WORDS: Record<StartupStep, string> = WORDS.en;
+export const STARTUP_BAR_LABEL = WORDS.en.bar;
 
 /** Where the bar stands when each step starts (of 100); the sync step fills up to the next. */
 const BAR_AT: Record<StartupStep, number> = { app: 10, device: 30, sync: 40, screen: 95 };
@@ -68,13 +86,13 @@ export const barValue = (state: StartupState): number => {
   return Math.round(BAR_AT.sync + state.download * (BAR_AT.screen - BAR_AT.sync));
 };
 
-/** What the loading screen shows for a state: the step's words, the percentage, the bar. */
-export const startupDisplay = (state: StartupState) => {
+/** What the loading screen shows for a state, in `language`: the step's words, the percentage, the bar. */
+export const startupDisplay = (state: StartupState, language: Language = DEFAULT_LANGUAGE) => {
   const percent = downloadPercent(state);
   return {
-    message: STARTUP_WORDS[state.step],
+    message: WORDS[language][state.step],
     detail: percent === null ? undefined : `${percent}%`,
-    progress: { value: barValue(state), label: STARTUP_BAR_LABEL },
+    progress: { value: barValue(state), label: WORDS[language].bar },
   };
 };
 

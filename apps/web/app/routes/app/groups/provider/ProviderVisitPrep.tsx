@@ -1,11 +1,13 @@
-import type { EntryRow } from "~/lib/timeline/timeline.sync";
+import type { ProviderEventRow } from "~/lib/appointments/visitPrep.sync";
 
+import { providers } from "@caretook/data/i18n";
 import { ClipboardList } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, ConfirmDialog, Section } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useEntryOpenerState } from "~/lib/timeline/entryOrigin";
 import { useLiveQuery } from "~/lib/sync";
 import { useNow } from "~/lib/live-notes/editors.sync";
@@ -13,7 +15,7 @@ import { providerEventsQuery, toVisitEvents } from "~/lib/appointments/visitPrep
 import { nextUp } from "~/lib/appointments/upcoming";
 import { upcomingTitle, upcomingWhen } from "~/lib/appointments/upcomingLabels";
 
-const NO_ROWS: (EntryRow & { link_provider_id: string })[] = [];
+const NO_ROWS: ProviderEventRow[] = [];
 const TICK_MS = 60_000;
 
 /**
@@ -32,9 +34,11 @@ export function ProviderVisitPrep({
   providerId: string;
   providerName: string;
 }) {
+  const t = useText(providers);
+  const language = useLanguage();
   const navigate = useNavigate();
   const query = providerEventsQuery([providerId]);
-  const rows = useLiveQuery(query.sql, query.params, NO_ROWS);
+  const rows = useLiveQuery<ProviderEventRow>(query.sql, query.params, NO_ROWS);
   const now = useNow(TICK_MS);
   const next = useMemo(() => nextUp(toVisitEvents(rows), new Date(now)).next, [rows, now]);
   const opener = useEntryOpenerState();
@@ -42,7 +46,7 @@ export function ProviderVisitPrep({
   const [offer, setOffer] = useState(false);
 
   return (
-    <Section title="Visits" id="visits">
+    <Section title={t("visits.title")} id="visits">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-provider-visit-prep="">
         <Button
           size="sm"
@@ -50,19 +54,22 @@ export function ProviderVisitPrep({
           data-prepare-visit=""
           onClick={() => (next ? prep.ask({ id: next.id, title: next.title }) : setOffer(true))}
         >
-          Prepare for a visit
+          {t("visits.prepare")}
         </Button>
         {next && (
           <span className="text-muted text-sm" data-next-visit>
-            Next: {upcomingTitle({ kind: "event", title: next.title })}, {upcomingWhen(next, new Date(now))}
+            {t("visits.next", {
+              title: upcomingTitle({ kind: "event", title: next.title }, language),
+              when: upcomingWhen(next, new Date(now), {}, language),
+            })}
           </span>
         )}
         {prep.sheet}
         <ConfirmDialog
           open={offer}
-          title={`No visit with ${providerName} coming up`}
-          message="Add the event first: pick its day, then prepare for it from its page."
-          confirmLabel="Add an event"
+          title={t("visits.none", { name: providerName })}
+          message={t("visits.noneHelp")}
+          confirmLabel={t("visits.add")}
           onClose={() => setOffer(false)}
           onConfirm={() => {
             setOffer(false);

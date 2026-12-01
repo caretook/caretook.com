@@ -321,12 +321,15 @@ test("members: changes reach another device", async ({ device }) => {
 test("easy role: the owner's choice reaches the member's device", async ({ device }) => {
   test.setTimeout(210_000);
   const TAG = `ESY${Date.now().toString(36)}`;
-  const started = psql("SELECT now() - interval '1 minute'");
-  /** caretaker@'s live entries since the test started, as the server holds them. */
-  const mine = () =>
-    psql(
-      `SELECT count(*) FROM timeline_entry WHERE created_by = (SELECT id FROM "user" WHERE email = 'caretaker@example.com') AND created_at >= '${started}' AND deleted_at IS NULL`,
-    );
+  /**
+   * The entries this test wrote: caretaker@'s live ones whose title or note holds
+   * TAG (a short note is its title). A note's words are in its pending Yjs update
+   * until the server compacts it into the document's text, so both are searched.
+   */
+  const OWN = `created_by = (SELECT id FROM "user" WHERE email = 'caretaker@example.com') AND deleted_at IS NULL AND (title LIKE '%${TAG}%' OR id IN (
+    SELECT d.entry_id FROM note_document d LEFT JOIN note_update u ON u.document_id = d.id
+    WHERE d.text LIKE '%${TAG}%' OR position(convert_to('${TAG}', 'UTF8') IN decode(u.data, 'base64')) > 0))`;
+  const mine = () => psql(`SELECT count(*) FROM timeline_entry WHERE ${OWN}`);
   const dM = await device("settings-owner");
   const dS = await device("easy-member");
   const M = dM.page;
@@ -367,9 +370,7 @@ test("easy role: the owner's choice reaches the member's device", async ({ devic
     });
     await noErrors(dM, dS);
   } finally {
-    psql(
-      `UPDATE timeline_entry SET deleted_at = now() WHERE created_by = (SELECT id FROM "user" WHERE email = 'caretaker@example.com') AND created_at >= '${started}' AND deleted_at IS NULL`,
-    );
+    psql(`UPDATE timeline_entry SET deleted_at = now() WHERE ${OWN}`);
     restoreSeeds();
   }
 });
@@ -496,7 +497,14 @@ test("deleting a group: it leaves another member's device on the next sync", asy
     await test.step("the owner deletes it; the member's next sync takes it off their device", async () => {
       await M.goto(`/app/groups/${GROUP}/settings/details`);
       const card = M.locator('main [data-section="delete-group"]');
+      // The setup nudge (dismissing setup makes member@ due one) can open over
+      // the button once the device's facts arrive, or after it's found: close
+      // it with its x whenever it's there. Only for this click: a nudge behind
+      // the confirm is inert and covers nothing.
+      const nudge = M.locator("[data-toast][data-setup-nudge]:not([data-exiting])");
+      await M.addLocatorHandler(nudge, () => nudge.getByRole("button", { name: "Dismiss" }).click());
       await card.getByRole("button", { name: "Delete care group" }).click({ timeout: 45_000 });
+      await M.removeLocatorHandler(nudge);
       await M.getByRole("textbox", { name: `Type ${NAME} to confirm` }).fill(NAME);
       await M.locator("dialog[open]").getByRole("button", { name: "Delete care group" }).click();
       await M.waitForURL((u) => u.pathname === "/app", { timeout: 30_000 });

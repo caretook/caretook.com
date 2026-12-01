@@ -1,25 +1,13 @@
-import type { QuickEntryPass } from "@caretook/data/schema";
 import type { CompletionName } from "~/lib/assistant/quickEntryCompletion";
-import type { PredictionRow } from "~/lib/assistant/quickEntrySuggestions.sync";
+import type { QuickEntryReads } from "./useQuickEntryReads";
 
 import { useEffect, useMemo, useState } from "react";
 import { DEFAULT_UNITS, parseQuickEntry } from "@caretook/data/schema";
 import { useGroup } from "~/lib/app-shell/group";
 import { completeName } from "~/lib/assistant/quickEntryCompletion";
-import { USUAL_DAYS, usualAtHour } from "~/lib/assistant/quickEntryPredictions";
 import { reduceRecentLines, useRecentLines } from "~/lib/assistant/recentLines";
-import { useLiveQuery } from "~/lib/sync";
-import { useNow } from "~/lib/live-notes/editors.sync";
-import { predictionEntriesQuery, toPredictionEntries } from "~/lib/assistant/quickEntrySuggestions.sync";
-import { useQuickEntryData } from "./useQuickEntryData";
-import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
 
-/** "Around now" moves on with the clock: recheck every few minutes. */
-const USUAL_TICK_MS = 5 * 60_000;
-
-const NO_ROWS: PredictionRow[] = [];
 const NO_LINES: string[] = [];
-const NO_PASSES: QuickEntryPass[] = [];
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -54,33 +42,20 @@ function usePainted() {
 export function useQuickEntrySuggestions({
   groupId,
   text,
-  passes = NO_PASSES,
+  reads,
 }: {
   groupId: string;
   text: string;
-  /** The group's passes (the box reads them), for their names. */
-  passes?: readonly QuickEntryPass[];
+  /** The device's names, passes and usual entries (the box reads them). */
+  reads: QuickEntryReads;
 }) {
   const group = useGroup();
   const timeZone = group.recipient?.timeZone ?? deviceZone();
-  const now = useNow(USUAL_TICK_MS);
-
-  // From the start of the day before the first day looked at (a window can
-  // start before its day does), so the query only changes once a day.
-  const today = dayInZone(new Date(now), timeZone);
-  const since = startOfDay(addDays(today, -(USUAL_DAYS + 1)), timeZone).toISOString();
-  const query = predictionEntriesQuery(groupId, since);
-  const rows = useLiveQuery<PredictionRow>(query.sql, query.params, NO_ROWS);
-  const usual = useMemo(
-    () => usualAtHour(toPredictionEntries(rows), new Date(now), timeZone),
-    [rows, now, timeZone],
-  );
+  const { medications, providers, passes, usual } = reads;
 
   const painted = usePainted();
   const lines = useRecentLines(group.userId, groupId);
   const stored = painted ? lines : NO_LINES;
-
-  const { medications, providers } = useQuickEntryData(groupId);
   // Lines stored before notes and vital values were left out are reduced as they're read.
   const recent = useMemo(
     () =>

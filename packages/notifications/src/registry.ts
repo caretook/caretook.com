@@ -1,6 +1,7 @@
 import { accessCodeExistingAccount } from "./templates/accessCodeExistingAccount";
 import { assistantsRequested } from "./templates/assistantsRequested";
 import { contactMessage } from "./templates/contactMessage";
+import { approveEmailChange, confirmNewEmail } from "./templates/emailChange";
 import { groupInvite } from "./templates/groupInvite";
 import { joinApproved, joinDeclined, joinRequested } from "./templates/joinRequests";
 import { ownerInvite } from "./templates/ownerInvite";
@@ -9,6 +10,7 @@ import { resetPassword } from "./templates/resetPassword";
 import { signInEmail } from "./templates/signInEmail";
 import { staffGroupChange } from "./templates/staffGroupChange";
 import { testMessage } from "./templates/testMessage";
+import { twoFactorChanged } from "./templates/twoFactorChanged";
 import { verifyEmail } from "./templates/verifyEmail";
 
 // Every notification Caretook sends, by name. Append new ones at the end.
@@ -30,6 +32,9 @@ export const NOTIFICATIONS = {
   todoDue,
   assistantsRequested,
   staffGroupChange,
+  approveEmailChange,
+  confirmNewEmail,
+  twoFactorChanged,
 } as const;
 
 export type Notifications = typeof NOTIFICATIONS;

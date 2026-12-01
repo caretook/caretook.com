@@ -2,19 +2,23 @@ import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { LiveNotesEditorHandle } from "~/components/notes";
 
+import { noteText } from "@caretook/data/domain";
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
-import { BackLink, Message, Notice, Page, TITLE_SUB } from "~/components/ui";
+import { BackLink, Message, Notice, Page, TITLE_SUB, useLostFocus } from "~/components/ui";
 import { START_AT_PARAM } from "~/lib/timeline/urls";
 import { WHEN_PARAM, WITH_PROVIDER_PARAM } from "~/lib/live-notes/urls";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useRecordView } from "~/lib/core/recentlyViewed";
 import { NEW_ENTRY } from "~/lib/live-notes/liveEntry";
+import { createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync } from "~/lib/sync";
+import { entryPage } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 import { eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { EntryCancelledBanner } from "./EntryCancelledBanner";
 import { EntryPageHeader } from "./EntryPageHeader";
@@ -22,10 +26,11 @@ import { EntryPrintView } from "./EntryPrintView";
 import { EntryTodos } from "./EntryTodos";
 import { EntryVisitPrep } from "./EntryVisitPrep";
 import { entryTiming } from "~/lib/appointments/upcoming";
-import { entryHeading, titleState, withEventDraft } from "./entryPage";
+import { entryHeading, landingField, titleState, withEventDraft } from "./entryPage";
 import { loadEntry } from "./loadEntry";
 import { useEntryMentions } from "./useEntryMentions";
 import { useEntryPrint, usePrintOnOpen } from "./useEntryPrint";
+import { useLanding } from "./useLanding";
 import { useLiveEntry } from "./useLiveEntry";
 
 // Shared by web + native. A note (or event) is its live document: this page
@@ -71,17 +76,26 @@ export function shouldRevalidate({
 
 export default function Entry(props: Route.ComponentProps) {
   // Another entry is another page: start fresh. The draft keeps its id when saved, so it stays.
-  return <EntryPage key={props.loaderData.entry.id} {...props} />;
+  // A new event opened from quick entry starts from its draft, in history state: another one at the same
+  // URL loads nothing (above), so its own id makes it another page. Read once per state: after sign-out
+  // nobody's copy is open, and the page leaving would lose its draft.
+  const { loaderData: loaded } = props;
+  const state: unknown = useLocation().state;
+  const loaderData = useMemo(() => withEventDraft(loaded, eventDraftFrom(state)), [loaded, state]);
+  return <EntryPage key={loaderData.entry.id} {...props} loaderData={loaderData} />;
 }
 
-function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
+function EntryPage({ loaderData, params }: Route.ComponentProps) {
   const { groupId } = params;
-  // A new event opened from quick entry starts from its draft (history state, read once).
-  const location = useLocation();
-  const [eventDraft] = useState(() => eventDraftFrom(location.state as unknown));
-  const loaderData = useMemo(() => withEventDraft(loaded, eventDraft), [loaded, eventDraft]);
   const live = useLiveEntry(loaderData, groupId);
-  const { entry, canWrite, deleted, saveError } = live;
+  const { entry, canWrite, canEditFields, deleted, saveError } = live;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  // Its own delete leaves the page, however long after the row is gone that is.
+  const deletedNotice = useLostFocus(deleted && !live.removing);
+  const fieldsLostNotice = useLostFocus(live.fieldsLost);
+  const repeatLostNotice = useLostFocus(live.repeatLost);
+  const providersLostNotice = useLostFocus(live.providersLost);
+  const t = useText(entryPage);
   const { easyRole, userId } = useGroup();
   // Recently viewed (B-947): a saved, live note or event; the todo link box suggests it.
   const viewable = live.stored && !deleted && canHaveNoteDocument(entry.kind);
@@ -99,7 +113,21 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
   const [openedAt] = useState(() => new Date());
   const timing = entry.kind === "event" ? entryTiming(entry, openedAt) : undefined;
   const heading = entryHeading(label, entry.title, live.isNew && !live.stored, timing);
-  const title = titleState({ kind: entry.kind, title: entry.title, saved: live.stored, canWrite, deleted });
+  const title = titleState({
+    kind: entry.kind,
+    title: entry.title,
+    saved: live.stored,
+    canWrite: canEditFields,
+    deleted,
+  });
+  // Opened by quick entry's save: the empty field has the cursor, if they may write it.
+  const titleInput = useRef<HTMLInputElement>(null);
+  const canWriteText = canWrite && !deleted && !entry.rescheduledTo;
+  const landing = useLanding(titleInput, () => {
+    const hasText = !!noteText(createNoteDoc(loaderData.initial)).trim();
+    const field = landingField({ kind: entry.kind, title: entry.title, hasText });
+    return (field === "title" ? title.editable : canWriteText) ? field : null;
+  });
 
   return (
     <Page className="print:p-0">
@@ -122,6 +150,7 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
           groupId={groupId}
           heading={heading}
           title={title}
+          titleInput={titleInput}
           pickDay={loaderData.pickDay}
           onPickTitle={(next) => {
             live.commitTitle(next);
@@ -140,10 +169,43 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
           />
         )}
         <EntryVisitPrep live={live} groupId={groupId} />
+        {live.fieldsLost && (
+          <Notice
+            ref={fieldsLostNotice}
+            tone="warning"
+            action={{ label: "OK", onAction: live.dismissFieldsLost }}
+            data-fields-lost=""
+          >
+            You can’t change this {label.toLowerCase()}’s{" "}
+            {entry.kind === "event" ? "title, time or place" : "title or time"} any more. A change you hadn’t
+            finished wasn’t saved.
+          </Notice>
+        )}
+        {live.repeatLost && (
+          <Notice
+            ref={repeatLostNotice}
+            tone="warning"
+            action={{ label: t("repeatLost.ok"), onAction: live.dismissRepeatLost }}
+            data-repeat-lost=""
+          >
+            {t("repeatLost.text")}
+          </Notice>
+        )}
+        {live.providersLost && (
+          <Notice
+            ref={providersLostNotice}
+            tone="warning"
+            action={{ label: t("providersLost.ok"), onAction: live.dismissProvidersLost }}
+            data-providers-lost=""
+          >
+            {t("providersLost.text")}
+          </Notice>
+        )}
         {(saveError || mentions.error) && <Message tone="error">{saveError || mentions.error}</Message>}
 
         {deleted ? (
           <Notice
+            ref={deletedNotice}
             tone="error"
             action={{
               label: `Back to the ${live.back.label === "Planner" ? "Planner" : live.back.label.toLowerCase()}`,
@@ -167,9 +229,9 @@ function EntryPage({ loaderData: loaded, params }: Route.ComponentProps) {
               documentId={entry.id}
               groupId={groupId}
               // A rescheduled event's notes carried on in the new one: these stay as they were.
-              canWrite={canWrite && !entry.rescheduledTo}
+              canWrite={canWriteText}
               initial={loaderData.initial}
-              autofocus={live.isNew && !loaderData.pickDay}
+              autofocus={live.isNew && !loaderData.pickDay && landing !== "title"}
               ensureSaved={live.ensureSaved}
               // Mentions link providers, which only writers do: an Easy helper types plain text.
               providers={canWrite && !live.canSetUp ? undefined : mentions.providers}

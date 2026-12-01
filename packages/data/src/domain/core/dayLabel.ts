@@ -3,7 +3,7 @@
 
 const DAY_MS = 86_400_000;
 
-/** The calendar day an instant falls on in a zone, as a UTC-midnight timestamp (so days subtract evenly). */
+/** A machine format (en-US whatever the language): the calendar day an instant falls on in a zone, as a UTC-midnight timestamp (so days subtract evenly). */
 const dayFormats = new Map<string, Intl.DateTimeFormat>();
 const dayFormat = (timeZone: string) => {
   let format = dayFormats.get(timeZone);
@@ -19,7 +19,7 @@ const dayFormat = (timeZone: string) => {
   return format;
 };
 
-/** The heading's formatter, built once per locale, zone and whether it shows the year. */
+/** The heading's formatter, in the caller's locale, built once per locale, zone and whether it shows the year. */
 const labelFormats = new Map<string, Intl.DateTimeFormat>();
 const labelFormat = (locale: string | undefined, timeZone: string, withYear: boolean) => {
   const key = `${locale ?? ""}|${timeZone}|${withYear}`;
@@ -49,13 +49,19 @@ const calendarDay = (date: Date, timeZone: string) => {
  * `now`'s. Days are compared as calendar days in `timeZone`, never as 24-hour
  * spans, so it holds around midnight and across a DST change.
  */
-export const dayLabel = (iso: string, timeZone: string, now: Date, locale?: string) => {
+export const dayLabel = (
+  iso: string,
+  timeZone: string,
+  now: Date,
+  locale?: string,
+  words = { today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow" },
+) => {
   const date = new Date(iso);
   const then = calendarDay(date, timeZone);
   const today = calendarDay(now, timeZone);
   const daysAgo = Math.round((today.day - then.day) / DAY_MS);
-  if (daysAgo === 0) return "Today";
-  if (daysAgo === 1) return "Yesterday";
-  if (daysAgo === -1) return "Tomorrow";
+  if (daysAgo === 0) return words.today;
+  if (daysAgo === 1) return words.yesterday;
+  if (daysAgo === -1) return words.tomorrow;
   return labelFormat(locale, timeZone, then.year !== today.year).format(date);
 };

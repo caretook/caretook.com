@@ -4,10 +4,12 @@
 // the root route, the /app shell), what's in each of them, and the modules of
 // every chunk of the build:
 //   { groups: { <name>: [chunk, …] }, chunks: { <chunk>: { gzip, modules: [id, …] } },
-//     modules: { <chunk>: [id, …] } }
+//     modules: { <chunk>: [id, …] },
+//     textImporters: { <English namespace's id>: [id, …] } }
 // A budget (budget.json):
 //   { forbidden: [prefix, …], forbiddenIn: [group, …], ceilings: { <group>: gzip bytes },
-//     together: { <prefix>: [chunk name, …] }, keepOut: { <group>: [chunk name, …] }, noRoutesIn: [group, …] }
+//     together: { <prefix>: [chunk name, …] }, keepOut: { <group>: [chunk name, …] }, noRoutesIn: [group, …],
+//     textIn: { <group>: [namespace, …] } }
 // A forbidden prefix matches a module's package name (`@tiptap/starter-kit`,
 // `yjs`) or, for our own files, its repo-relative path. A `together` package
 // (lucide-react's icons, B-960) is only in the named chunks of the whole build
@@ -15,6 +17,11 @@
 // one chunk each, not split across many small ones. A `keepOut` group loads
 // none of the named chunks (the public pages and the app's icons, B-966). A
 // `noRoutesIn` group holds no route's own code (apps/web/app/routes/): routes stay lazy.
+// A `textIn` group holds no English namespace (packages/data/src/i18n/en/, but
+// the label maps) other than the named ones: a namespace is one module, loaded
+// with the routes that use it, unless one file the group loads imports it, which
+// brings all of it. A module of the `app-helpers` chunk is such a file too, as
+// what it imports loads with the group.
 
 /** The package a module id belongs to (`@scope/name` or `name`), else the id itself. */
 export function packageOf(id) {
@@ -22,6 +29,17 @@ export function packageOf(id) {
   if (at < 0) return id;
   const parts = id.slice(at + "node_modules/".length).split("/");
   return parts[0].startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+}
+
+/** A module id's path in the repo (ids are absolute), or the id itself when it isn't ours. */
+export function repoPath(id) {
+  if (id.includes("node_modules/")) return id;
+  return /^(?:.*\/)?((?:apps|packages)\/[\w-]+\/(?:app|src)\/.*)$/.exec(id.replaceAll("\\", "/"))?.[1] ?? id;
+}
+
+/** The English namespace a module is (`common` for packages/data/src/i18n/en/common.ts), else null. A label map isn't one. */
+export function namespaceOf(id) {
+  return /^packages\/data\/src\/i18n\/en\/(?!labels\/)(.+?)\.ts(?:\?|$)/.exec(repoPath(id))?.[1] ?? null;
 }
 
 /** A module of a route (apps/web/app/routes/…, React Router's route chunks included). */
@@ -32,14 +50,16 @@ export const chunkName = (file) => file.replace(/^.*\//, "").replace(/-[\w-]{8}\
 
 /**
  * Violations: `{ kind: "forbidden", group, chunk, module, pattern }`, `{ kind: "size", group, size, limit }`,
- * `{ kind: "split", pattern, chunks }`, `{ kind: "keepOut", group, chunk }` and `{ kind: "route", group, chunk, module }`.
+ * `{ kind: "split", pattern, chunks }`, `{ kind: "keepOut", group, chunk }`,
+ * `{ kind: "route", group, chunk, module }` and `{ kind: "text", group, chunk, namespace, importers }` (the group's
+ * modules that import it, else every one that does).
  */
 export function checkBudget(listing, budget) {
   const violations = [];
   for (const group of budget.forbiddenIn ?? Object.keys(listing.groups)) {
     for (const chunk of listing.groups[group] ?? []) {
       for (const module of listing.chunks[chunk]?.modules ?? []) {
-        const name = packageOf(module);
+        const name = repoPath(packageOf(module));
         const pattern = (budget.forbidden ?? []).find((p) => name.startsWith(p));
         if (pattern) violations.push({ kind: "forbidden", group, chunk, module, pattern });
       }
@@ -68,6 +88,20 @@ export function checkBudget(listing, budget) {
       if (module) violations.push({ kind: "route", group, chunk, module });
     }
   }
+  for (const [group, names] of Object.entries(budget.textIn ?? {})) {
+    const chunks = listing.groups[group] ?? [];
+    const loaded = new Set(chunks.flatMap((chunk) => listing.chunks[chunk]?.modules ?? []));
+    for (const chunk of chunks) {
+      for (const module of listing.chunks[chunk]?.modules ?? []) {
+        const namespace = namespaceOf(module);
+        if (namespace === null || names.includes(namespace)) continue;
+        const all = listing.textImporters?.[module] ?? [];
+        const inGroup = all.filter((id) => loaded.has(id));
+        const importers = (inGroup.length ? inGroup : all).map(repoPath);
+        violations.push({ kind: "text", group, chunk, namespace, importers });
+      }
+    }
+  }
   return violations;
 }
 
@@ -85,6 +119,8 @@ export function formatViolation(v) {
     return `${v.pattern} is outside its named chunks, or split, across ${v.chunks.length} chunks: ${v.chunks.join(", ")}`;
   if (v.kind === "keepOut") return `${v.group}: loads ${v.chunk}, kept out of it`;
   if (v.kind === "route") return `${v.group}: ${v.chunk} contains the route module ${v.module}`;
+  if (v.kind === "text")
+    return `${v.group}: ${v.chunk} contains the text of ${v.namespace} (not in textIn), imported by ${v.importers.join(", ") || "no module we know of"}`;
   return `${v.group}: ${v.size} B gzip is over its ${v.limit} B ceiling`;
 }
 

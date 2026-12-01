@@ -188,15 +188,33 @@ export const SYNC_WRITERS = {
     (m, db, ctx) => m.tags.tagRecord(db, ctx.ids.tag, "entry", ctx.ids.timeline_entry),
     (ids) => recordTagId(ids.tag, ids.timeline_entry),
   ),
+  // Device A's user was with the person at the matrix note.
+  timeline_entry_member: own("entryMembers.linkMember", (m, db, ctx) =>
+    m.entryMembers.linkMember(db, ctx.ids.timeline_entry, "with", { userId: ctx.userId }),
+  ),
+  // An event long ago (a need is an event's), then its Driver marked as needed.
+  timeline_entry_need: own("entryNeeds.addNeed, after liveEntry.materializeLiveEntry", async (m, db, ctx) => {
+    const r = await m.liveEntry.materializeLiveEntry(db, {
+      id: ctx.eventId,
+      groupId: ctx.groupId,
+      kind: "event",
+      title: `${ctx.tag} matrix event`,
+      occurredAt: "2000-01-01T16:00:00.000Z",
+      timeZone: "America/Los_Angeles",
+    });
+    if (!r.ok) return r;
+    return m.entryNeeds.addNeed(db, ctx.eventId, "driver");
+  }),
 };
 
-/** What every writer's `ctx` starts from. */
-export const writerContext = ({ tag, groupId, recipientId, userId, recorded }) => ({
+/** What every writer's `ctx` starts from (`ids`: `matrixContext`'s, for the ids made up front). */
+export const writerContext = ({ tag, groupId, recipientId, userId, recorded, ids }) => ({
   tag,
   groupId,
   recipientId,
   userId,
   recorded,
+  eventId: ids.event,
   ids: {},
 });
 
@@ -239,6 +257,8 @@ export const matrixIds = (ids) => ({
   entryTodo: ids.timeline_entry_todo,
   tag: ids.tag,
   recordTag: ids.record_tag,
+  entryMember: ids.timeline_entry_member,
+  entryNeed: ids.timeline_entry_need,
 });
 
 /** What `cleanupSql` doesn't remove: the note's own live document (materializeLiveEntry writes it). */

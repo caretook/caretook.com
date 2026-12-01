@@ -1,4 +1,6 @@
 import type { TagTarget } from "@caretook/data/schema";
+import type { Filled } from "../sync/deviceRow";
+import type { DeviceRow, recordTags } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 import type { TagRow } from "./tags.sync";
 
@@ -14,8 +16,7 @@ import { TAGGED_SOURCES } from "../search/search.sync";
 export const TAG_TAB_ITEMS = 5;
 
 /** A link to a live record: its tag, the record and its kind, and what its list sorts by. */
-export type TagItemRow = {
-  tag_id: string;
+export type TagItemRow = Filled<DeviceRow<typeof recordTags, "tag_id">, "tag_id"> & {
   id: string;
   type: TagTarget;
   occurred_at: string | null;

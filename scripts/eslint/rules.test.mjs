@@ -6,8 +6,9 @@ import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it, test } from "vitest";
 import { GROUP_ROLE_NAMES as ROLE_MODULE_NAMES } from "../../packages/data/src/constants/roles.ts";
 import { KIT_CLASSES_ALLOWED } from "./kit-guard.mjs";
-import plugin, { kitGuard, roleGuard, rules } from "./plugin.mjs";
+import plugin, { kitGuard, roleGuard, rules, textGuard } from "./plugin.mjs";
 import { GROUP_ROLE_NAMES, ROLE_NAMES_ALLOWED } from "./role-guard.mjs";
+import { TRANSLATED_FILES } from "./text-guard.mjs";
 
 // The harness's lint rules (plugin.mjs), on TypeScript test snippets.
 
@@ -191,7 +192,7 @@ tester.run("no-kit-classes", rules["no-kit-classes"], {
     { code: '<a className="btn" />;', filename: "apps/web/app/routes/dev/ui/sections/CardSection.tsx" },
     {
       code: '<p className="badge" />;',
-      filename: "apps/web/app/routes/app/groups/medications/print/MedicationSheet.tsx",
+      filename: "apps/web/app/components/print/medications/MedicationSheet.tsx",
     },
     { code: '<a className="btn" />;', filename: "apps/web/app/routes/admin/access-codes-print/route.tsx" },
   ],
@@ -340,5 +341,66 @@ describe("the role guard", () => {
     for (const { reason } of ROLE_NAMES_ALLOWED) {
       expect(reason).toBe("staff roles");
     }
+  });
+});
+
+describe("the text guard", () => {
+  const lint = (jsx, filename = "apps/web/app/routes/sign-in.tsx") =>
+    new Linter()
+      .verify(
+        `export function Page({ t, busy }) { return ${jsx}; }`,
+        [
+          {
+            files: ["**/*.tsx"],
+            languageOptions: { ...languageOptions, parserOptions: { ecmaFeatures: { jsx: true } } },
+          },
+          ...textGuard,
+        ],
+        { filename },
+      )
+      .map((m) => m.ruleId ?? m.message);
+
+  const REPORTED = ["i18next/no-literal-string"];
+
+  it.each([
+    "<p>Sign in</p>",
+    '<p>{"Sign in"}</p>',
+    '<p>{busy ? "Signing in" : t("signIn.submit")}</p>',
+    '<nav aria-label="Ways to sign in" />',
+    '<input placeholder="Your email" />',
+    '<abbr title="Email address" />',
+    '<img alt="The logo" />',
+    '<AuthCard title="Sign in" />',
+    '<Field label="Email" />',
+    '<Button busyLabel="Sending it" />',
+  ])("reports %s", (jsx) => {
+    expect(lint(jsx)).toEqual(REPORTED);
+  });
+
+  it.each([
+    '<p>{t("signIn.submit")}</p>',
+    '<p>{busy ? t("signIn.submitting") : t("signIn.submit")}</p>',
+    "<p>{t(`messages.${busy}`)}</p>",
+    '<nav aria-label={t("signIn.ways")} />',
+    '<AuthCard title={t("signIn.heading")} />',
+    '<Form method="post" className="space-y-1"><input type="hidden" name="intent" /></Form>',
+    '<Field kind="input" />',
+  ])("says nothing about %s", (jsx) => {
+    expect(lint(jsx)).toEqual([]);
+  });
+
+  it("is off everywhere that isn't translated, and in tests", () => {
+    for (const file of [
+      "apps/web/app/routes/dev/ui/route.tsx",
+      "apps/web/app/routes/dev/mail/list/route.tsx",
+      "apps/web/app/components/i18n/picker.test.tsx",
+    ])
+      expect(lint("<p>Sign in</p>", file)).not.toContain(REPORTED[0]);
+  });
+
+  it("names files that are there", () => {
+    const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+    for (const pattern of TRANSLATED_FILES)
+      expect(existsSync(resolve(root, pattern.replace(/\/\*\*.*$/, ""))), pattern).toBe(true);
   });
 });

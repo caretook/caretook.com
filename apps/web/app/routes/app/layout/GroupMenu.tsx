@@ -1,33 +1,45 @@
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 import type { MyGroup } from "~/lib/core/rpc";
 import type { clientLoader as layoutLoader } from "./route";
+import type { SetupMenu } from "./SetupMenuStep";
 import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
 import { ChevronDown, MapPin, Plus, Settings, UserRound } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useNavigation, useRouteLoaderData } from "react-router";
+import { frame } from "@caretook/data/i18n";
+import { isOwnerRole } from "@caretook/data/permissions";
 import { Menu, SEPARATOR } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { rememberGroup } from "~/lib/app-shell/lastGroup";
+import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { myGroupsQuery, toMyGroup } from "~/lib/timeline/timeline.sync";
 import { NEW_GROUP_LINK_STATE } from "~/lib/care-groups/newGroupLink";
 import { periodName, periodTypeMeta } from "~/lib/care-periods/periodDisplay";
 import { useCurrentCarePeriod } from "~/lib/care-periods/currentPeriod.sync";
+import { LayoutChunk, layoutChunk, startChunk } from "./layoutChunk";
 
 /** What a group is called in the header: its recipient (preferred name first), then the group's name. */
 const displayName = (group: MyGroup) => group.recipient?.displayName || group.name;
 
 // One array for every render: `useLiveQuery` treats a new `initial` as new loader data.
 const NO_ROWS: GroupRow[] = [];
+const NO_SETUP: SetupMenu = { items: [], destinations: () => [] };
+
+/** "Finish setting up"'s live facts, off the shell: loading with it, so they're there by the menu's first open. */
+const loadSetupStep = layoutChunk((chunks) => chunks.setupMenuStep());
+startChunk(loadSetupStep);
 
 /**
  * The header's `group` region on `/app/groups/:groupId/*`: the current
  * group's display name as a menu listing every group on this device (live,
  * so it works offline), the current one checked. Choosing one opens its
  * timeline; "New care group" opens the New care group sheet (closing it
- * comes back); then, after a separator, "<Name>'s profile", "Care periods"
- * and "Group settings" (last). Loading a group route also remembers it for
+ * comes back); then, after a separator, "Finish setting up" (for the person
+ * who sets the group up, while a setup step is left: it opens the first
+ * unfinished one, whatever nudge they turned off), "<Name>'s profile", "Care
+ * periods" and "Group settings" (last). Loading a group route also remembers it for
  * `/app`.
  *
  * With a care period, the button shows the current period's type icon after
@@ -42,6 +54,7 @@ const NO_ROWS: GroupRow[] = [];
  * shows without its group menu.
  */
 export function GroupMenu({ groupId }: { groupId: string }) {
+  const t = useText(frame);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const pendingPath = useNavigation().location?.pathname;
@@ -67,6 +80,8 @@ export function GroupMenu({ groupId }: { groupId: string }) {
   const timeZone = rows.find((row) => row.id === groupId)?.recipient_time_zone || null;
   const period = useCurrentCarePeriod(groupId, timeZone);
 
+  const [setup, setSetup] = useState<SetupMenu>(NO_SETUP);
+
   // Only a group you're in is remembered (a stale link to another one isn't).
   const isMember = !!current;
   useEffect(() => {
@@ -83,76 +98,87 @@ export function GroupMenu({ groupId }: { groupId: string }) {
     appUrls.profile(groupId),
     appUrls.periods(groupId),
     appUrls.groupSettings(groupId),
+    ...setup.destinations(pathname),
   ];
   const under = (path: string, to: string) => path === to || path.startsWith(`${to}/`);
   // A move within a destination (between settings subpages) is that page's own to show.
   const pending = !!pendingPath && destinations.some((to) => under(pendingPath, to) && !under(pathname, to));
 
   return (
-    <Menu
-      label={periodLabel ? `${name}, ${periodLabel}: switch care group` : `${name}: switch care group`}
-      menuLabel="Care groups"
-      variant="ghost"
-      size="sm"
-      className="min-w-0 shrink gap-1 px-2 font-semibold"
-      placement="bottom start"
-      width="lg"
-      items={[
-        {
-          type: "section",
-          id: "groups",
-          ariaLabel: "Switch care group",
-          items: groups.map((group) => ({
-            id: group.id,
-            label: displayName(group),
-            description: group.recipient && group.name ? group.name : undefined,
-          })),
-          selection: { selected: groupId, onChange: (id) => void navigate(appUrls.timeline(id)) },
-        },
-        {
-          id: "new-group",
-          label: "New care group",
-          icon: Plus,
-          href: appUrls.newGroup(),
-          state: NEW_GROUP_LINK_STATE,
-        },
-        SEPARATOR,
-        ...(current.recipient
-          ? [
-              {
-                id: "profile",
-                label: `${current.recipient.displayName}'s profile`,
-                icon: UserRound,
-                href: appUrls.profile(groupId),
-              },
-            ]
-          : []),
-        {
-          id: "care-periods",
-          label: "Care periods",
-          icon: MapPin,
-          href: appUrls.periods(groupId),
-        },
-        {
-          id: "group-settings",
-          label: "Group settings",
-          icon: Settings,
-          href: appUrls.groupSettings(groupId),
-        },
-      ]}
-    >
-      <span className="truncate">{name}</span>
-      {PeriodIcon && periodLabel && (
-        // The button's label already names the period; this is the hover hint and the checks' hook.
-        <span title={periodLabel} data-period-icon={period?.span.period.type} className="flex shrink-0">
-          <PeriodIcon aria-hidden="true" className="size-4" />
-        </span>
-      )}
-      {pending ? (
-        <span aria-hidden="true" data-pending className="loading loading-spinner loading-xs shrink-0" />
-      ) : (
-        <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
-      )}
-    </Menu>
+    <>
+      <LayoutChunk
+        key={groupId}
+        on={isOwnerRole(current.role)}
+        load={loadSetupStep}
+        props={{ groupId, userId, role: current.role, onMenu: setSetup }}
+      />
+      <Menu
+        label={periodLabel ? t("group.switchIn", { name, period: periodLabel }) : t("group.switch", { name })}
+        menuLabel={t("group.menu")}
+        variant="ghost"
+        size="sm"
+        hitArea
+        className="min-w-0 shrink gap-1 px-2 font-semibold"
+        placement="bottom start"
+        width="lg"
+        items={[
+          {
+            type: "section",
+            id: "groups",
+            ariaLabel: t("group.choose"),
+            items: groups.map((group) => ({
+              id: group.id,
+              label: displayName(group),
+              description: group.recipient && group.name ? group.name : undefined,
+            })),
+            selection: { selected: groupId, onChange: (id) => void navigate(appUrls.timeline(id)) },
+          },
+          {
+            id: "new-group",
+            label: t("group.new"),
+            icon: Plus,
+            href: appUrls.newGroup(),
+            state: NEW_GROUP_LINK_STATE,
+          },
+          SEPARATOR,
+          ...setup.items,
+          ...(current.recipient
+            ? [
+                {
+                  id: "profile",
+                  label: t("group.profile", { name: current.recipient.displayName }),
+                  icon: UserRound,
+                  href: appUrls.profile(groupId),
+                },
+              ]
+            : []),
+          {
+            id: "care-periods",
+            label: t("group.periods"),
+            icon: MapPin,
+            href: appUrls.periods(groupId),
+          },
+          {
+            id: "group-settings",
+            label: t("group.settings"),
+            icon: Settings,
+            href: appUrls.groupSettings(groupId),
+          },
+        ]}
+      >
+        <span className="truncate">{name}</span>
+        {PeriodIcon && periodLabel && (
+          // The button's label already names the period; this is the hover hint and the checks' hook.
+          <span title={periodLabel} data-period-icon={period?.span.period.type} className="flex shrink-0">
+            <PeriodIcon aria-hidden="true" className="size-4" />
+          </span>
+        )}
+        {pending ? (
+          <span aria-hidden="true" data-pending className="loading loading-spinner loading-xs shrink-0" />
+        ) : (
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+        )}
+      </Menu>
+    </>
   );
 }

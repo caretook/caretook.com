@@ -1,6 +1,11 @@
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, page } from "vitest/browser";
 import { STARTUP_WORDS } from "~/lib/sync/startup";
+import { applyLanguage } from "~/lib/i18n/language";
+import { deviceText } from "~/lib/i18n/text";
 import { HydrateFallback } from "~/root";
 import { renderInRouter, renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
@@ -103,5 +108,74 @@ describe("the loading screen", () => {
     await expect.element(page.getByRole("heading", { name: "Probe" })).toBeVisible();
     expect(document.querySelector("body header")).not.toBeNull();
     expect(document.querySelector("[data-app-loading]")).toBeNull();
+  });
+});
+
+describe("the loading screen's language", () => {
+  const Stub = createRoutesStub([{ path: "/", Component: () => <HydrateFallback /> }]);
+  const SPANISH = "Abriendo Caretook…";
+  const host = document.createElement("div");
+  const words = () => host.querySelector('[role="status"]')?.textContent;
+  const bar = () => host.querySelector("progress")?.getAttribute("aria-label");
+  afterEach(() => {
+    host.remove();
+    document.documentElement.lang = "en";
+  });
+
+  /**
+   * The page as `shell` holds it, hydrated on a device whose language is on
+   * screen: the words before and at hydration's first render, and what React reported.
+   */
+  const hydrate = async (shell: "en" | "es") => {
+    const shown = deviceText.language;
+    await deviceText.changeLanguage(shell);
+    document.documentElement.lang = shell;
+    host.innerHTML = renderToString(<Stub />);
+    document.body.append(host);
+    const sent = words();
+    await deviceText.changeLanguage(shown);
+    const errors: unknown[] = [];
+    const seen: (string | null)[] = [];
+    const observer = new MutationObserver((list) => list.forEach((m) => seen.push(m.target.textContent)));
+    observer.observe(host, { characterData: true, childList: true, subtree: true });
+    const root = hydrateRoot(host, <Stub />, { onRecoverableError: (e) => errors.push(e) });
+    await expect.poll(words).toBe(deviceText.language === "es" ? SPANISH : STARTUP_WORDS.app);
+    observer.disconnect();
+    return { sent, seen, errors, unmount: () => root.unmount() };
+  };
+
+  test("a Spanish shell is Spanish from the first render, and hydrates as it is", async () => {
+    await applyLanguage("es");
+    const { sent, seen, errors, unmount } = await hydrate("es");
+    expect(sent).toBe(SPANISH);
+    expect(bar()).toBe("Iniciando Caretook");
+    expect(seen).toEqual([]);
+    expect(errors).toEqual([]);
+    unmount();
+  });
+
+  test("an English shell hydrates in English, then switches to Spanish", async () => {
+    await applyLanguage("es");
+    const { sent, errors, unmount } = await hydrate("en");
+    expect(sent).toBe(STARTUP_WORDS.app);
+    expect(bar()).toBe("Iniciando Caretook");
+    expect(errors).toEqual([]);
+    unmount();
+  });
+
+  test("a Spanish shell on a device in English switches to English", async () => {
+    const { sent, errors, unmount } = await hydrate("es");
+    expect(sent).toBe(SPANISH);
+    expect(bar()).toBe("Starting Caretook");
+    expect(errors).toEqual([]);
+    unmount();
+  });
+
+  test("an English shell stays as it is in English", async () => {
+    const { sent, seen, errors, unmount } = await hydrate("en");
+    expect(sent).toBe(STARTUP_WORDS.app);
+    expect(seen).toEqual([]);
+    expect(errors).toEqual([]);
+    unmount();
   });
 });

@@ -5,7 +5,7 @@ import type { PassLike } from "./medicationPass";
 import { addDays } from "../../../domain/core/entryTiming";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { dayInZone, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
-import { isOpen } from "./dueDoses";
+import { isIntervalPassSlot, isOpen } from "./dueDoses";
 import { intervalWindowMinutes } from "./intervalRule";
 import { passLabel } from "./medicationPass";
 
@@ -26,7 +26,8 @@ export type DuePass = {
   /**
    * `pass:<passId>`, or `<medicationId>@HH:MM` for a pass of one: unique for
    * the day. An interval dose's is `<medicationId>@<its moment, ISO 8601>`,
-   * as two can share a day and clock time at a fall-back hour.
+   * as two can share a day and clock time at a fall-back hour; an interval
+   * pass's is `pass:<passId>@<its moment>`, as it has several rounds a day.
    */
   key: string;
   /** The pass, or null for a time of its own. */
@@ -55,8 +56,9 @@ const passNameIn = (byId: ReadonlyMap<string, Pick<PassLike, "name">>, id: strin
   return pass ? passLabel(pass) : null;
 };
 
-/** A slot's pass key (`DuePass.key`): its pass's, else its medication's at its time (an interval dose's at its moment). */
-const passKeyOf = (slot: DoseSlot) => {
+/** A slot's pass key (`DuePass.key`): its pass's (an interval pass's at its moment), else its medication's at its time (an interval dose's at its moment). */
+export const passKeyOf = (slot: DoseSlot) => {
+  if (isIntervalPassSlot(slot)) return `pass:${slot.passId}@${slot.at}`;
   if (slot.passId) return `pass:${slot.passId}`;
   const at = slot.medication.schedule.type === "interval" ? slot.at : slot.time;
   return `${slot.medication.id}@${at}`;
@@ -113,6 +115,38 @@ export function duePasses(
 
 /** Whether a pass still wants doses now (due or overdue, partly done or not). */
 export const isPassDueNow = (pass: DuePass) => pass.state === "due" || pass.state === "overdue";
+
+/**
+ * The round of a pass that matters now: the one due or overdue (the earliest,
+ * if several), else the next upcoming one (tomorrow's too), else the day's
+ * last. A clock pass has one round a day: that one. Null when it has none
+ * today (or tomorrow). Pass `tomorrow: []` for today's rounds only. Every
+ * reader that wants "the round" of a pass asks here.
+ */
+export function currentRound(
+  due: Pick<DueDoses, "slots" | "tomorrow">,
+  passes: readonly Pick<PassLike, "id" | "name">[],
+  passId: string,
+): DuePass | null {
+  const slots = [...due.slots, ...due.tomorrow].filter((s) => s.passId === passId);
+  const rounds = duePasses({ slots }, passes);
+  return rounds.find(isPassDueNow) ?? rounds.find((r) => r.state === "upcoming") ?? rounds.at(-1) ?? null;
+}
+
+/**
+ * Whether naming a round's pass may give it now: not an interval round that's
+ * upcoming by more than its window (`intervalWindowMinutes`), as a dose that
+ * early answers no slot and would be an extra one.
+ */
+export const canGiveRound = (round: DuePass, now: Date) => {
+  const slot = round.open[0];
+  if (round.state !== "upcoming" || !slot) return true;
+  const { schedule } = slot.medication;
+  // A clock pass's slot keeps its medication's schedule as it is now, which may be an interval.
+  if (schedule.type !== "interval" || (slot.passId && !isIntervalPassSlot(slot))) return true;
+  const untilMs = new Date(round.at).getTime() - now.getTime();
+  return untilMs <= intervalWindowMinutes(schedule.everyMinutes) * MINUTE;
+};
 
 /** A named pass (not a time of its own). */
 export const isNamedPass = (pass: DuePass): pass is DuePass & { passId: string; name: string } =>

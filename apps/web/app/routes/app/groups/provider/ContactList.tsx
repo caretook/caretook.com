@@ -1,38 +1,37 @@
-import type { ContactAction } from "~/lib/providers/contactActions";
+import type { TFunction } from "i18next";
+import type { Words } from "@caretook/data/i18n";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
+import { providers } from "@caretook/data/i18n";
 import { ACTION_ICONS, actionLinkProps } from "~/components/providers";
 import { List, Section } from "~/components/ui";
-import { allActions, callAction } from "~/lib/providers/contactActions";
-
-const CAPTIONS: Record<Exclude<ContactAction["kind"], "call">, string> = {
-  text: "Text",
-  email: "Email",
-  map: "Address",
-  website: "Website",
-};
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { allActions, callAction, phoneLabelText } from "~/lib/providers/contactActions";
 
 /**
  * Every way to reach the provider, each with what it is under its value:
  * each number with its label, then email, address (maps) and website.
  */
-const contactRows = (provider: LocalProvider) => [
+const contactRows = (provider: LocalProvider, t: TFunction<"providers">, words: Words) => [
   ...provider.phones.flatMap((phone) => {
-    const action = callAction(provider.name, phone);
-    return action ? [{ action, caption: phone.label.trim() || "Phone" }] : [];
+    const action = callAction(provider.name, phone, words);
+    return action ? [{ action, caption: phoneLabelText(phone.label, words) || t("contact.phone") }] : [];
   }),
-  ...allActions(provider).flatMap((action) =>
-    action.kind === "call" ? [] : [{ action, caption: CAPTIONS[action.kind] }],
+  ...allActions(provider, words).flatMap((action) =>
+    action.kind === "call" ? [] : [{ action, caption: t(`contact.${action.kind}`) }],
   ),
 ];
 
 /** The contact list: one link per way to reach them, named for what it does ("Call Dr. Alvarez, office"). */
 export function ContactList({ provider }: { provider: LocalProvider }) {
-  const rows = contactRows(provider);
+  const t = useText(providers);
+  const words = useWords();
+  const rows = contactRows(provider, t, words);
   if (rows.length === 0) return null;
   return (
-    <Section title="Contact" id="contact">
-      <List label="Contact" data-contact-list="">
+    <Section title={t("contact.title")} id="contact">
+      <List label={t("contact.title")} data-contact-list="">
         {rows.map(({ action, caption }) => {
           const Icon = ACTION_ICONS[action.kind];
           return (

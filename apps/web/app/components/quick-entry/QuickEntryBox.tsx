@@ -1,17 +1,26 @@
 import type { UnitChoices } from "@caretook/data/schema";
 import type { RefObject } from "react";
+import type { QuickEntryReads } from "./useQuickEntryReads";
 
 import { useId, useMemo, useRef } from "react";
 import { PassUndoStatus } from "~/components/medications";
-import { Button, Field, Message } from "~/components/ui";
+import { Button, ChipGroup, Field, Message } from "~/components/ui";
 import { QuickEntryCard } from "./QuickEntryCard";
 import { QuickEntryCommandCard } from "./QuickEntryCommandCard";
 import { QuickEntryCompletions, useCompletionsOverlay } from "./QuickEntryCompletions";
+import { QuickEntryHelpRow } from "./QuickEntryHelpRow";
 import { QuickEntrySuggestButton, SUGGEST_ROOM } from "./QuickEntrySuggestButton";
 import { QuickEntryTips, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
+import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
-import { JOT, QUICK_ENTRY_PLACEHOLDER, quickEntryExamples, quickEntryRules } from "./quickEntryCopy";
+import {
+  JOT,
+  QUICK_ENTRY_PLACEHOLDER,
+  quickEntryExamples,
+  quickEntryRules,
+  TRY_LINES_CAPTION,
+} from "./quickEntryCopy";
 
 /** Easy mode's hint under its large box: talking is the easy way in. */
 export const DICTATION_HINT = "Tap the microphone on your keyboard to say it instead of typing.";
@@ -27,22 +36,28 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * One box to say what happened: type (or dictate with the keyboard's mic)
  * a line, see a card per part, fix any with its chips, Edit or Remove, then
  * Save writes them all at once, on this device (offline too), and offers
- * Undo for the whole line for about 10 s. An empty box offers suggestions
- * behind the Sparkles button inside it; while typing, matching names float
+ * Undo for the whole line for about 20 s (with `onSaved`, as a toast). An empty box offers suggestions
+ * behind the Sparkles button inside it, and the cheat sheet's link under it,
+ * beside a ? that opens the tips at any time; while typing, matching names float
  * above the field (Tab completes a lone one). Nothing is saved before Save,
  * except a due pass's chip, which is Given all in one tap (with the same
  * Undo). On a user's first few
  * focuses a tips panel floats under the empty box (`QuickEntryTips`).
  * The timeline leaves it out for viewers; in the quick entry sheet a
  * reader's line shows no cards and no Save, only why (`refusal`).
+ * It reads the device itself (`useQuickEntryReads`) unless it's handed
+ * `reads`: the quick entry sheet holds them while it's closed, so its box
+ * opens with them.
  */
-export function QuickEntryBox({
-  groupId,
-  units,
-  size = "md",
-  passChips = size === "md",
-  fieldRef,
-}: {
+export function QuickEntryBox(props: QuickEntryBoxProps & { reads?: QuickEntryReads }) {
+  return props.reads ? (
+    <QuickEntryForm {...props} reads={props.reads} />
+  ) : (
+    <QuickEntryBoxReading {...props} />
+  );
+}
+
+type QuickEntryBoxProps = {
   groupId: string;
   units: UnitChoices;
   size?: QuickEntrySize;
@@ -50,23 +65,44 @@ export function QuickEntryBox({
   passChips?: boolean;
   /** The field itself, for a caller that brings it into view and focuses it (the empty Today's "Add an entry"). */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
-}) {
-  const q = useQuickEntry({ groupId, units });
-  const count = q.cards.length;
+  /** Called once Save has written the line (the sheet closes); its Undo is then a toast, not the box's line. */
+  onSaved?: () => void;
+  /** Lines shown above the field: a tap puts one in the box, where it waits for Save (Try Jot). */
+  tryLines?: readonly string[];
+  /** Save never opens what it saved, except a new medication's or provider's Add sheet (`useQuickEntry`). */
+  stay?: boolean;
+};
+
+/** The box reading the device itself (the timeline's, easy mode's). */
+function QuickEntryBoxReading(props: QuickEntryBoxProps) {
+  const reads = useQuickEntryReads(props.groupId);
+  return <QuickEntryForm {...props} reads={reads} />;
+}
+
+function QuickEntryForm({
+  groupId,
+  units,
+  size = "md",
+  passChips = size === "md",
+  fieldRef,
+  onSaved,
+  tryLines,
+  stay,
+  reads,
+}: QuickEntryBoxProps & { reads: QuickEntryReads }) {
   const ownField = useRef<HTMLTextAreaElement>(null);
   const field = fieldRef ?? ownField;
+  const q = useQuickEntry({ groupId, units, reads, field, onSaved, stay });
+  const count = q.cards.length;
   const rulesId = useId();
-  const { usual, recent, completions } = useQuickEntrySuggestions({
-    groupId,
-    text: q.text,
-    passes: q.passes,
-  });
+  const { usual, recent, completions } = useQuickEntrySuggestions({ groupId, text: q.text, reads });
   const names = useCompletionsOverlay(q.text, field);
   const empty = !q.text.trim();
   const due = passChips ? q.dueNow : [];
   const suggest = empty && (due.length > 0 || usual.length > 0 || recent.length > 0);
   const showNames = !empty && completions.length > 0 && names.open;
-  const tips = useQuickEntryTips(field, count === 0 && !q.command && !showNames);
+  const tipsButton = useRef<HTMLButtonElement>(null);
+  const tips = useQuickEntryTips(field, tipsButton, count === 0 && !q.command && !showNames);
   const examples = useMemo(
     () => quickEntryExamples({ providers: q.providers, medications: q.medications }),
     [q.providers, q.medications],
@@ -93,6 +129,21 @@ export function QuickEntryBox({
           void q.save();
         }}
       >
+        {tryLines && tryLines.length > 0 && (
+          <div className="space-y-2">
+            <p aria-hidden="true">{TRY_LINES_CAPTION}</p>
+            <ChipGroup
+              label={TRY_LINES_CAPTION}
+              wrap
+              actions={tryLines.map((line) => ({
+                id: line,
+                label: line,
+                onPress: () => fill(line),
+                data: { "data-try-line": "" },
+              }))}
+            />
+          </div>
+        )}
         <Field
           label="What happened?"
           kind="textarea"
@@ -151,13 +202,23 @@ export function QuickEntryBox({
                   overlayRef={names.overlayRef}
                 />
               )}
-              {tips.visible && <QuickEntryTips examples={examples} onDismiss={tips.dismiss} />}
+              {tips.visible && <QuickEntryTips examples={examples} onClose={tips.dismiss} />}
             </div>
           )}
         </Field>
         <p id={rulesId} className="sr-only">
           {quickEntryRules(examples)}
         </p>
+        <QuickEntryHelpRow
+          empty={empty}
+          asked={tips.asked}
+          askedId={tips.askedId}
+          onAsk={tips.ask}
+          button={tipsButton}
+        />
+        {tips.asked && (
+          <QuickEntryTips asked id={tips.askedId} typed={!empty} examples={examples} onClose={tips.close} />
+        )}
         {q.command && <QuickEntryCommandCard command={q.command} />}
         {count > 0 && (
           <ul aria-label="To save" className="space-y-2" data-quick-cards>

@@ -1,11 +1,17 @@
-import type { MedicationCreateInput, PassMovedDetails } from "../db";
+import type { MedicationCreateInput, PassMovedDetails, PassTiming } from "../db";
 
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createGroup, createWorld, ok } from "../../test/fixtures";
 import { getDb } from "../db";
-import { careRecipientSchema, medicationSchema, passMovedId, timelineEntrySchema } from "../db/schema";
+import {
+  careRecipientSchema,
+  medicationPassSchema,
+  medicationSchema,
+  passMovedId,
+  timelineEntrySchema,
+} from "../db/schema";
 import { isError } from "../errors";
 import { medicationPassService, medicationService, recipientAllergyService } from ".";
 
@@ -252,6 +258,177 @@ describe("medicationPassService", () => {
         await medicationPassService.upsert(u.caretaker.ctx, { ...input, id: theirs!.id, name: "Mine now" }),
       ),
     ).toBe("permissions:unauthorized");
+  });
+});
+
+describe("medicationPassService timing", () => {
+  const every = (hours: number, startsAt = "2026-11-19T15:30:00.000Z"): NonNullable<PassTiming> => ({
+    type: "interval",
+    everyMinutes: hours * 60,
+    from: "given",
+    startsAt,
+  });
+  const AT = "2026-11-18T09:00:00.000000Z";
+  const movedIn = async (w: Awaited<ReturnType<typeof setup>>) =>
+    (await w.changeEntries()).filter((e) => (e.details as PassMovedDetails).change === "passMoved");
+  const only = (passId: string) => ({ type: "scheduled" as const, slots: [{ passId }] });
+
+  it("saves every 4 hours with one entry carrying both timings; unchanged and replayed saves write none", async () => {
+    const w = await setup();
+    const { u, morning, addMedication } = w;
+    const comfort = await addMedication({ name: "Morphine", schedule: only(morning.id) });
+    const save = (timing: PassTiming, changedAt: string) =>
+      medicationPassService.update(u.caretaker.ctx, morning.id, { timing }, { changedAt });
+
+    expect(ok(await save(every(4), AT))).toMatchObject({ time: "08:00", timing: every(4) });
+    const details = {
+      change: "passMoved",
+      passId: morning.id,
+      passName: "Morning",
+      beforeTime: "08:00",
+      afterTime: "08:00",
+      beforeTiming: null,
+      afterTiming: every(4),
+      medicationIds: [comfort.id],
+    };
+    expect(await movedIn(w)).toMatchObject([
+      { id: passMovedId(morning.id, AT), createdBy: u.caretaker.user.id, details },
+    ]);
+
+    // The same upload again, then the same timing saved later (its moment written with an offset).
+    ok(await save(every(4), AT));
+    ok(await save(every(4, "2026-11-19T07:30:00-08:00"), "2026-11-18T10:00:00.000000Z"));
+    // A rename leaves the timing.
+    expect(
+      ok(await medicationPassService.update(u.owner.ctx, morning.id, { name: "Comfort" })),
+    ).toMatchObject({ name: "Comfort", timing: every(4) });
+    expect(await movedIn(w)).toHaveLength(1);
+
+    // To another interval, then back to the clock: an entry each, and a null column.
+    ok(await save(every(3), "2026-11-18T11:00:00.000000Z"));
+    ok(await save(null, "2026-11-18T12:00:00.000000Z"));
+    const timings = (await movedIn(w)).map((e) => {
+      const d = e.details as PassMovedDetails;
+      return [d.beforeTiming, d.afterTiming];
+    });
+    expect(timings).toHaveLength(3);
+    expect(timings).toEqual(
+      expect.arrayContaining([
+        [every(4), every(3)],
+        [every(3), null],
+      ]),
+    );
+    const clock = await getDb()
+      .select({ id: medicationPassSchema.id })
+      .from(medicationPassSchema)
+      .where(and(eq(medicationPassSchema.id, morning.id), isNull(medicationPassSchema.timing)));
+    expect(clock).toHaveLength(1);
+  });
+
+  it("replays a device's upload of a new interval pass and its change with one entry", async () => {
+    const w = await setup();
+    const { u, group, recipient } = w;
+    const id = randomUUID();
+    const replay = async () => {
+      ok(
+        await medicationPassService.upsert(
+          u.caretaker.ctx,
+          {
+            id,
+            groupId: group.id,
+            recipientId: recipient.id,
+            name: "Comfort",
+            time: "00:00",
+            timing: every(6),
+          },
+          { changedAt: "2026-11-18T08:00:00.000000Z" },
+        ),
+      );
+      ok(await medicationPassService.update(u.caretaker.ctx, id, { timing: every(4) }, { changedAt: AT }));
+    };
+    await replay();
+    // Its first dose's clock time, in the recipient's zone.
+    const saved = { time: "07:30", timing: every(4) };
+    expect(ok(await medicationPassService.getById(u.viewer.ctx, id))).toMatchObject(saved);
+    await replay();
+    expect(ok(await medicationPassService.getById(u.viewer.ctx, id))).toMatchObject(saved);
+    expect(await movedIn(w)).toMatchObject([
+      { id: passMovedId(id, AT), details: { beforeTiming: every(6), afterTiming: every(4) } },
+    ]);
+  });
+
+  it("refuses an interval while a live medication has another slot, naming them, and writes nothing", async () => {
+    const w = await setup();
+    const { u, morning, evening, passes, addMedication, scheduleOf } = w;
+    const both = { type: "scheduled" as const, slots: [{ passId: morning.id }, { passId: evening.id }] };
+    const own = { type: "scheduled" as const, slots: [{ passId: morning.id }, { time: "14:00" }] };
+    const metformin = await addMedication({ schedule: both });
+    // Read back: pass slots are stored by pass id, so in either order.
+    const stored = await scheduleOf(metformin.id);
+    const stopped = await addMedication({ name: "Aspirin", schedule: own });
+    ok(
+      await medicationService.update(u.caretaker.ctx, stopped.id, {
+        status: "completed",
+        stoppedOn: "2026-11-01",
+      }),
+    );
+    const deleted = await addMedication({ name: "Gone", schedule: both });
+    ok(await medicationService.remove(u.caretaker.ctx, deleted.id));
+    await addMedication({ name: "Alone", schedule: only(morning.id) });
+    await addMedication({ name: "Elsewhere", schedule: only(evening.id) });
+
+    const save = (hours: number, ctx = u.caretaker.ctx) =>
+      medicationPassService.update(ctx, morning.id, { name: "Comfort", timing: every(hours) });
+    expect(await save(4)).toMatchObject({
+      code: "medicationPassService:otherSlots",
+      meta: {
+        issues: [{ path: "timing", message: expect.stringContaining("Aspirin and Metformin are") as string }],
+      },
+    });
+    // A viewer is refused as one, with no names.
+    expect(codeOf(await save(4, u.viewer.ctx))).toBe("permissions:unauthorized");
+    expect((await passes()).find((p) => p.id === morning.id)).toMatchObject({
+      name: "Morning",
+      timing: null,
+    });
+    expect(await scheduleOf(metformin.id)).toEqual(stored);
+    expect(await movedIn(w)).toEqual([]);
+
+    // Out of the other slots, it saves. A slot added since refuses only a change of the interval.
+    for (const id of [metformin.id, stopped.id])
+      ok(await medicationService.update(u.caretaker.ctx, id, { schedule: only(morning.id) }));
+    ok(await save(4));
+    ok(await medicationService.update(u.caretaker.ctx, metformin.id, { schedule: both }));
+    ok(await save(4));
+    expect(codeOf(await save(3))).toBe("medicationPassService:otherSlots");
+    ok(await medicationPassService.update(u.caretaker.ctx, morning.id, { timing: null }));
+  });
+
+  it("deletes an interval pass, leaving its medication on its own interval with the same rule", async () => {
+    const { u, morning, addMedication, scheduleOf, changeEntries } = await setup();
+    const plain = await addMedication({ schedule: only(morning.id) });
+    const amount = await addMedication({
+      name: "Morphine",
+      schedule: { type: "scheduled", slots: [{ passId: morning.id, amount: "5 mg" }] },
+    });
+    ok(await medicationPassService.update(u.caretaker.ctx, morning.id, { timing: every(4) }));
+    const before = (await changeEntries()).length;
+
+    ok(await medicationPassService.remove(u.caretaker.ctx, morning.id));
+    expect(await scheduleOf(plain.id)).toEqual(every(4));
+    expect(await scheduleOf(amount.id)).toEqual({ ...every(4), amount: "5 mg" });
+    expect(await changeEntries()).toHaveLength(before);
+  });
+
+  it("refuses a malformed timing", async () => {
+    const { u, morning } = await setup();
+    for (const timing of [
+      { ...every(4), everyMinutes: 90 },
+      { ...every(4), startsAt: "soon" },
+    ])
+      expect(codeOf(await medicationPassService.update(u.owner.ctx, morning.id, { timing }))).toBe(
+        "medicationPassService:invalid",
+      );
   });
 });
 

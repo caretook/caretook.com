@@ -1,0 +1,121 @@
+import { defineNamespace } from "../namespace";
+
+// A person's settings, but the account's, and the parts every settings page shares.
+export const settings = defineNamespace("settings", {
+  title: "Settings",
+  // Each page's name (the list, its heading, its title) and its line in the list, by the page's id.
+  pages: {
+    units: { label: "Units", description: "How temperature, weight, blood sugar and fluids show" },
+    language: { label: "Language", description: "English or Español" },
+    timeline: { label: "Timeline layout", description: "Condensed or full" },
+    account: { label: "Account", description: "Your name and email, and signing out" },
+    contact: {
+      label: "Contact details",
+      description: "Your phones, email and address, for your care groups",
+    },
+    devices: { label: "Devices", description: "Where you're signed in, and signing a device out" },
+    "not-saved": {
+      label: "Changes not saved",
+      description: "Changes from this device the server didn't save",
+    },
+  },
+  // How a save went, on every settings page.
+  saved: {
+    done: "Saved.",
+    // Offline, or the session ended: true of both.
+    pending: "Saved on this device. It'll sync when you're online and signed in.",
+    // A change only its own page sends (Calendar & reminders).
+    pendingPage:
+      "Saved on this device. It's sent when this page next loads while you're online and signed in.",
+    failed: "Couldn't save that. Try again.",
+  },
+  notSet: "Not set",
+  layout: {
+    title: "Layout",
+    options: "View options",
+    rows: "Condensed",
+    cards: "Full",
+  },
+  units: {
+    help: "How vitals show for you. Everyone in your care groups can pick their own.",
+    choose: "Choose a unit for each measurement.",
+    measure: {
+      temperature: "Temperature",
+      weight: "Weight",
+      glucose: "Blood sugar",
+      volume: "Fluid volume",
+    },
+  },
+  timeline: {
+    help: "How entries show on your timelines. You can also switch it on the timeline itself.",
+    easyMode: "Easy mode",
+    easyHelp: "A simpler timeline in large type. You can also switch it on the timeline itself.",
+    easyAlways: "Always",
+    easyNever: "Never",
+  },
+  contact: {
+    offline: "Needs a connection to show and edit your contact details.",
+    check: "Check the highlighted fields.",
+    help: "Each care group sees only what you choose on its Members page. Nothing is shared until you do.",
+    phoneLabelExample: "Mobile",
+    email: "Contact email",
+    emailHelp: "Your sign-in email ({{email}}) stays private unless you enter it here.",
+    address: "Address",
+  },
+  devices: {
+    offline: "Needs a connection to show your devices and assistants, and to sign them out.",
+    help: "Where you're signed in. Sign out a device you no longer use, or one you've lost.",
+    current: "This device",
+    lastActive: "Last active {{when}}",
+    none: "You're not signed in anywhere else.",
+    signOut: "Sign out",
+    signOutOf: "Sign out {{device}}, last active {{when}}",
+    signOutOthers: "Sign out everywhere else",
+    signOutTitle: "Sign out {{device}}?",
+    signOutOthersTitle: "Sign out everywhere else?",
+    signOutMessage:
+      "It goes to sign-in the next time it's online, and stops getting updates within 15 minutes.",
+    signOutOthersMessage_one:
+      "The other device goes to sign-in the next time they're online. This device stays signed in.",
+    signOutOthersMessage_other:
+      "All {{count}} other devices go to sign-in the next time they're online. This device stays signed in.",
+    signingOut: "Signing out…",
+    signedOut: "Signed out {{device}}.",
+    signedOutOthers: "Signed out everywhere else.",
+    signOutFailed: "Couldn't sign that device out. Try again.",
+  },
+  assistants: {
+    title: "Connected assistants",
+    none: "You haven't connected an AI assistant to a care group.",
+    // Stands for a group whose name isn't known, inside the sentences below.
+    unnamedGroup: "a care group",
+    // CONNECTOR_SCOPE_LABELS and CONNECTOR_READ_ONLY_BY_OWNER_LABEL
+    scope: {
+      read: "Read only",
+      readWrite: "Read and add entries",
+      readOnlyByOwner: "Read only, set by the group owner",
+    },
+    connected: "Connected {{when}}",
+    lastUsed: "Last used {{when}}",
+    notUsed: "Not used yet",
+    disconnect: "Disconnect",
+    disconnectFrom: "Disconnect {{name}} from {{group}}",
+    disconnectTitle: "Disconnect {{name}}?",
+    disconnectTitleClosing: "Disconnect?",
+    disconnectMessage: "It stops reaching {{group}} at once. You can connect it again later.",
+    disconnecting: "Disconnecting…",
+    disconnected: "Disconnected {{name}} from {{group}}.",
+    disconnectFailed: "Couldn't disconnect that assistant. Try again.",
+  },
+  notSaved: {
+    help: "Changes from this device the server didn't save. The rest of your group never saw them: make them again if they still matter, then dismiss them here.",
+    none: "Every change from this device was saved.",
+    tryAgain: "Try again",
+    dismiss: "Dismiss",
+    dismissAll: "Dismiss all",
+    unreachable: "Couldn't reach the server. Try again later.",
+    // After a line that stands for several.
+    changes_one: "{{count}} change",
+    changes_other: "{{count}} changes",
+  },
+});

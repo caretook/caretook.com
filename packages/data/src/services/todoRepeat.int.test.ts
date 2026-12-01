@@ -169,7 +169,6 @@ describe("todoService: tick", () => {
       dueTime: "19:00",
       providerId: provider.id,
       medicationId: medication.id,
-      eventId: null,
       doneAt: null,
       doneBy: null,
       repeatRule: WEEKLY_MO,

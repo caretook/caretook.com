@@ -18,12 +18,13 @@ import {
   OlderEntries,
   TimelineEntryRow,
   useEventCancel,
+  useEntryRemoval,
   useEventReschedule,
   useOpenTodoCounts,
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { ConfirmDialog, EmptyState, Message, Notice } from "~/components/ui";
+import { EmptyState, Message, Notice } from "~/components/ui";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
 import { canRemind } from "~/lib/calendars/remindMe";
@@ -50,7 +51,6 @@ import { DaySummaryLine } from "./DaySummaryLine";
 import { SHEET_LINK_STATE } from "./sheet";
 import { dayKeyIn, shortDayLabel, withMarkers } from "~/lib/timeline/timelineDays";
 import { QuickAddPrefetch } from "./QuickAddMenu";
-import { useEntryRemoval } from "./useEntryRemoval";
 import { usePassLogRemoval } from "./usePassLogRemoval";
 import { useJumpLanding } from "./useJumpLanding";
 import { useGroupRecordTags } from "~/components/tags";
@@ -96,7 +96,7 @@ export type TimelineEntryListFilters = {
  * off; a day with only a marker gets its own section), each day's summary
  * line in its sticky header while no filter or search is on, then `OlderEntries`,
  * which loads older pages as the end comes near. Writers get each entry's ⋯ menu (an Easy
- * helper, those of the entries they made), with one delete confirm for the whole list (a round's Delete has none: its toast's Undo), and each day heading's + menu; a writer's list
+ * helper, those of the entries they made; Delete acts at once, with its toast's Undo), and each day heading's + menu; a writer's list
  * always has a Today heading, so today's + is always there. With no filter or
  * search on and nothing logged today, that heading says so and offers "Add an
  * entry" (`onAddEntry`), in place of the empty timeline's line. An empty
@@ -105,7 +105,7 @@ export type TimelineEntryListFilters = {
  *
  * `easy` is easy mode's list: rows only, at the full timeline's type
  * scale (no zoom), with no filter links, no + menus and no care periods (markers or the day headers'
- * Change); the ⋯ menus, sheets and delete confirm are the full timeline's.
+ * Change); the ⋯ menus and sheets are the full timeline's.
  */
 export function TimelineEntryList({
   data,
@@ -132,6 +132,8 @@ export function TimelineEntryList({
     | "liveLabelOf"
     | "nameOf"
     | "providersOf"
+    | "peopleLineOf"
+    | "passPeopleLineOf"
     | "richTextOf"
     | "imageOf"
     | "passNameOf"
@@ -323,11 +325,7 @@ export function TimelineEntryList({
         }
         onDelete={
           mayChange(entry.createdBy)
-            ? () =>
-                scope.ask(entry, "delete", {
-                  only: () => removal.ask(entry),
-                  onlyChosen: () => removal.removeNow(entry),
-                })
+            ? () => scope.ask(entry, "delete", { only: () => void removal.remove(entry) })
             : undefined
         }
         cancel={cancelOf(entry)}
@@ -338,6 +336,7 @@ export function TimelineEntryList({
         }
         liveLabel={data.liveLabelOf(entry.id)}
         providers={data.providersOf(entry.id)}
+        people={data.peopleLineOf(entry)}
         richText={look === "full" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
         search={marked ? parsed : undefined}
         easy={easy}
@@ -415,6 +414,7 @@ export function TimelineEntryList({
                       passLogId={it.id}
                       passName={data.passNameOf(it.passId)}
                       doses={it.entries}
+                      people={data.passPeopleLineOf(it.entries)}
                       occurredAt={it.occurredAt}
                       authorName={data.nameOf(it.entries[0]!.createdBy)}
                       authorImage={data.imageOf(it.entries[0]!.createdBy)}
@@ -461,13 +461,6 @@ export function TimelineEntryList({
       </section>
       {data.jump && <BackToToday groupId={groupId} />}
 
-      <ConfirmDialog
-        open={removal.asking}
-        title="Delete this entry?"
-        confirmLabel="Delete"
-        onClose={removal.cancel}
-        onConfirm={removal.confirm}
-      />
       <CancelEventDialog open={cancelling.asking} onConfirm={cancelling.confirm} onClose={cancelling.close} />
       {rescheduling.sheet}
       {remind.sheet}

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 import * as tiers from "./tiers.mjs";
+import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
 import { tierData } from "risa/ci/tier-data.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -114,11 +115,20 @@ describe("the plan job's outputs", () => {
     expect(planOutputs("ci/release/x", ["scripts/ci/tiers.test.mjs"])).toContain("release=false");
   });
 
-  it("plan all five component shards on a components run, and only the first on a narrowed one", () => {
-    const shards = ["components-1", "components-2", "components-3", "components-4", "components-5"];
+  it("plan all eight component shards on a components run, and only the first on a narrowed one", () => {
+    const shards = [
+      "components-1",
+      "components-2",
+      "components-3",
+      "components-4",
+      "components-5",
+      "components-6",
+      "components-7",
+      "components-8",
+    ];
     expect(tiers.TIER_JOBS.components).toEqual(shards);
     expect(tiers.jobsFor("components").jobs).toEqual(expect.arrayContaining(shards));
-    // The first shard has its own switch; the other four share components2.
+    // The first shard has its own switch; the other seven share components2.
     expect(planOutputs("ci/components/x")).toEqual(
       expect.arrayContaining(["components=true", "components2=true"]),
     );
@@ -126,6 +136,46 @@ describe("the plan job's outputs", () => {
     expect(planOutputs("ci/components/x", ["apps/web/app/x.browser.test.tsx"])).toEqual(
       expect.arrayContaining(["components=true", "components2=false"]),
     );
+  });
+
+  it("run the build job on every whole run, and on no narrowed one", () => {
+    const { jobs } = parseYaml(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
+    const output = /outputs\.(\w+) == 'true'/.exec(jobs.build.if)?.[1];
+    const file = { unit: "a.test.ts", integration: "a.int.test.ts", components: "a.browser.test.tsx" };
+    const narrowed = [...Object.values(file).map((f) => [f]), Object.values(file)];
+    for (const tier of tiers.TIERS) {
+      expect(tiers.jobsFor(tier).jobs.includes("build"), tier).toBe(true);
+      expect(planOutputs(`ci/${tier}/x`), tier).toContain(`${output}=true`);
+      for (const files of narrowed)
+        expect(planOutputs(`ci/${tier}/x`, files), `${tier} ${files}`).toContain(`${output}=false`);
+    }
+    for (const files of narrowed) expect(tiers.narrowedJobs(files), `${files}`).not.toContain("build");
+  });
+
+  // The plan, the workflow's jobs and the verdict's needs name the same shards, each
+  // with its place in the same count, so a shard left out anywhere fails here.
+  it.each([
+    ["unit", "unit2"],
+    ["components", "components2"],
+  ])("every %s shard is in the workflow, at its place, and in the verdict's needs", (tier, rest) => {
+    const { jobs } = parseYaml(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
+    const shards = tiers.TIER_JOBS[tier];
+    const isShard = (/** @type {string} */ name) => new RegExp(`^${tier}-\\d+$`).test(name);
+    expect(Object.keys(jobs).filter(isShard)).toEqual(shards);
+    expect(jobs.verdict.needs.filter(isShard)).toEqual(shards);
+    shards.forEach((name, i) => {
+      const of = `${i + 1} of ${shards.length}`;
+      expect(name).toBe(`${tier}-${i + 1}`);
+      expect(jobs[name].if).toContain(`needs.plan.outputs.${i ? rest : tier} == 'true'`);
+      const step = jobs[name].steps.find((/** @type {{ id: string }} */ s) => s.id === "test");
+      if (tier === "components") expect(step.name).toContain(`(shard ${of})`);
+      expect(step.run).toMatch(new RegExp(`--shard=${i + 1}/${shards.length}\\s`));
+      expect(step.run).toContain("--time-gate ");
+      expect(step.run).toContain(`--outputFile.json=ci-results/${name}.json`);
+      expect(jobs[name].steps.find((/** @type {{ id: string }} */ s) => s.id === "report").run).toContain(
+        `ci-results/${name}.json`,
+      );
+    });
   });
 
   it("start only a narrowed run's files' jobs, the components in one", () => {

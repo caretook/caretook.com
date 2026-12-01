@@ -1,4 +1,6 @@
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "./timeline.sync";
 
 import { resolveSymptom, symptomTypeRow } from "@caretook/data/schema";
@@ -22,7 +24,9 @@ import { symptomTypes } from "../sync/schema";
 export type SymptomTypeRow = { id: string; name: string; archived: boolean };
 
 /** The row as SQLite returns it: `archived` is 0 or 1. */
-type StoredSymptomTypeRow = { id: string; name: string; archived: number };
+type StoredSymptomTypeRow = Filled<DeviceRow<typeof symptomTypes, "id" | "name">, "name"> & {
+  archived: number;
+};
 
 /** The group's catalog, active and archived, no tombstones, A to Z by key. */
 export const symptomTypesQuery = (groupId: string): LocalQuery => ({

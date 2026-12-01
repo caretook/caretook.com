@@ -1,11 +1,12 @@
 import type { MenuEntry } from "~/components/ui";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
+import { common, importText, providers } from "@caretook/data/i18n";
 import { Copy, Ellipsis, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Button, Menu } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { COPY_ACTION } from "~/lib/providers/importWording";
+import { useText } from "~/lib/i18n/useText";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { CopyToGroup, useCopyTargets } from "./CopyToGroup";
 
@@ -26,10 +27,18 @@ export function ProviderActions({
   groupName: string;
   onCopied: (message: string) => void;
 }) {
+  const t = useText(providers);
+  const shared = useText(common);
+  const copyText = useText(importText);
   const targets = useCopyTargets(provider);
   const [copying, setCopying] = useState(false);
   const items: MenuEntry[] = [
-    targets.length > 0 && { id: "copy", label: COPY_ACTION, icon: Copy, onAction: () => setCopying(true) },
+    targets.length > 0 && {
+      id: "copy",
+      label: copyText("copy.action"),
+      icon: Copy,
+      onAction: () => setCopying(true),
+    },
   ];
 
   return (
@@ -44,11 +53,11 @@ export function ProviderActions({
         icon={Pencil}
         data-edit-provider=""
       >
-        Edit
+        {shared("actions.edit")}
       </Button>
       {items.some(Boolean) && (
         <Menu
-          label={`Actions for ${provider.name}`}
+          label={t("page.actions", { name: provider.name })}
           items={items}
           variant="ghost"
           size="sm"

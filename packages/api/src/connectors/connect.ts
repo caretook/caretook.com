@@ -1,5 +1,6 @@
 import type { AppError, AuthUser, ConnectorScope, GroupRoleName } from "@caretook/data";
 import type { Auth } from "@caretook/auth";
+import type { IpLimits, UserLimits } from "../rateLimit";
 
 import { getAuth, isSignedConnectQuery } from "@caretook/auth";
 import {
@@ -14,14 +15,18 @@ import {
   isError,
   readOnlyByOwner,
   scopesForRole,
+  SYSTEM_USER,
+  userModel,
 } from "@caretook/data";
+import { limitSignedInRoute } from "../rateLimit";
 
 // /connect's server side, framework-free so the OAuth
 // integration test drives the same code the page does. Better Auth's OAuth
 // plugin sends the member to /connect with a signed authorize request; the
 // page shows the client, the groups whose owners turned Assistants on and
-// the scopes the member's role allows; Connect records the grant and tells
-// the plugin, which answers with the client's redirect (and a code).
+// the scopes the member's role allows; Connect records a grant per ticked
+// group and tells the plugin, which answers with the client's redirect (and
+// a code).
 
 /** What the signed query names: the client, where it goes back to, and the scopes it asked for. */
 export type ConnectRequest = { clientId: string; redirectUri: string; scopes: string[]; search: string };
@@ -54,13 +59,15 @@ export type ConnectPage =
   | { state: "invalid" }
   | {
       state: "consent";
+      /** Whom the page was loaded for; its form and its calls name them. */
+      userId: string;
       client: { name: string; redirectHost: string };
       groups: ConnectGroup[];
       /** Filled only when `groups` is empty. */
       offGroups: OffGroup[];
     };
 
-/** Who was connected where, for the success step. */
+/** Who was connected where, for the success step: `groupName` names every group ("A and B"). */
 export type ConnectedTo = { groupName: string; clientName: string };
 
 /**
@@ -169,6 +176,39 @@ const offGroups = async (authUser: AuthUser, groups: MemberGroup[]) => {
   return off;
 };
 
+/** The web route the member check counts requests on. */
+const CONNECT_ROUTE = "/connect";
+
+/**
+ * The signed-in member for a /connect request: counted on the per-IP
+ * signed-in ceiling before the session is read, and on the member's
+ * per-user default once it is. Resolves to the member, null when signed
+ * out, the session reader's error, or the Response to answer with (a 429
+ * with `retry-after`, or production's 400 for no client IP). The session
+ * reader is injected (the web app reads it live); the limits are the
+ * process's unless given.
+ */
+export const connectMember = async (
+  request: Request,
+  {
+    getAuthUser,
+    ipLimits,
+    userLimits,
+  }: {
+    getAuthUser: (headers: Headers) => Promise<AuthUser | null | AppError>;
+    ipLimits?: IpLimits;
+    userLimits?: UserLimits;
+  },
+): Promise<AuthUser | null | AppError | Response> => {
+  const limits = { ipLimits, userLimits };
+  const ipRefused = await limitSignedInRoute(request, CONNECT_ROUTE, limits);
+  if (ipRefused) return ipRefused;
+  const authUser = await getAuthUser(request.headers);
+  if (!authUser || isError(authUser)) return authUser;
+  const userRefused = await limitSignedInRoute(request, CONNECT_ROUTE, { ...limits, authUser });
+  return userRefused ?? authUser;
+};
+
 /** The consent page for a signed-in member; `invalid` for a query the plugin didn't sign, or an expired one. */
 export const loadConnectPage = async (
   authUser: AuthUser,
@@ -186,7 +226,13 @@ export const loadConnectPage = async (
   const groups = eligibleGroups(mine, signed.scopes);
   const off = groups.length ? [] : await offGroups(authUser, mine);
   if (isError(off)) return off;
-  return { state: "consent", client: { name: client.name, redirectHost: host }, groups, offGroups: off };
+  return {
+    state: "consent",
+    userId: authUser.id,
+    client: { name: client.name, redirectHost: host },
+    groups,
+    offGroups: off,
+  };
 };
 
 const field = (form: FormData, name: string) => {
@@ -194,11 +240,33 @@ const field = (form: FormData, name: string) => {
   return typeof value === "string" ? value : "";
 };
 
+/** Names for a sentence: "A", "A and B", "A, B and C". */
+export const joinedNames = (names: readonly string[]) =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
 /**
- * Connect, or cancel. Connecting records the grant (one group, the scope,
- * the consent version), then the plugin's consent, which answers with the
- * client's redirect and a code. Cancelling answers with access denied and
- * connects nothing. `headers` are the member's request's (their session).
+ * The ticked groups (each a repeated `groupId`) and the scope picked for
+ * each (`scope:<groupId>`).
+ */
+const tickedGroups = (form: FormData) => {
+  const ids = [
+    ...new Set(form.getAll("groupId").filter((v): v is string => typeof v === "string" && v !== "")),
+  ];
+  return ids.map((groupId) => ({
+    groupId,
+    scope: field(form, `scope:${groupId}`),
+  }));
+};
+
+/**
+ * Connect, or cancel. Connecting records a grant for each ticked group (its
+ * scope, the consent version), then the plugin's consent for the union of
+ * their OAuth scopes, which answers with the client's redirect and a code.
+ * Cancelling answers with access denied and connects nothing. The form's
+ * `forUser` is whom the page was shown to: under anyone else's session
+ * Connect is refused before any grant or code, and the page loads again for
+ * them with the same request. It only refuses, never grants; a form without
+ * one is its session's. `headers` are the member's request's (their session).
  */
 export const submitConnectPage = async (
   {
@@ -216,20 +284,42 @@ export const submitConnectPage = async (
 
   if (field(form, "intent") === "cancel") return { redirect: (await consent({ accept: false })).url };
 
-  const groupId = field(form, "groupId");
-  const scope = field(form, "scope");
-  if (!groupId) return { error: "Choose a care group." };
-  if (!isConnectorScope(scope)) return { error: "Choose what the assistant may do." };
+  // A page shown to someone else: they ticked and agreed, not whoever is signed in now.
+  const forUser = form.get("forUser");
+  if (forUser !== null && forUser !== authUser.id) {
+    const me = await userModel.getWholeById(authUser.id, { authUser: SYSTEM_USER });
+    if (isError(me)) return me;
+    return {
+      error: `You’re signed in as ${me?.name ?? "someone else"} now, so nothing was connected. Choose from your own care groups, or cancel.`,
+    };
+  }
+
+  const asked = tickedGroups(form);
+  if (!asked.length) return { error: "Choose a care group." };
+  const picked: { groupId: string; scope: ConnectorScope }[] = [];
+  for (const { groupId, scope } of asked) {
+    if (!isConnectorScope(scope)) return { error: "Choose what the assistant may do." };
+    picked.push({ groupId, scope });
+  }
   if (field(form, "consent") !== "on") return { error: "Tick the box to agree first." };
 
-  const accepted = acceptedOAuthScopes(scope, signed.scopes);
+  const accepted = acceptedOAuthScopes(
+    picked.some((g) => g.scope === "readWrite") ? "readWrite" : "read",
+    signed.scopes,
+  );
   if (!accepted.includes(CONNECTOR_OAUTH_SCOPES.read))
     return { error: "This assistant didn't ask to read a care group." };
-  const effective: ConnectorScope =
-    scope === "readWrite" && accepted.includes(CONNECTOR_OAUTH_SCOPES.write) ? "readWrite" : "read";
-  const granted = await connectorGrantService.grant(
+  const mayWrite = accepted.includes(CONNECTOR_OAUTH_SCOPES.write);
+  const granted = await connectorGrantService.grantGroups(
     { authUser },
-    { clientId: signed.clientId, groupId, scope: effective, redirectUri: signed.redirectUri },
+    {
+      clientId: signed.clientId,
+      redirectUri: signed.redirectUri,
+      groups: picked.map(({ groupId, scope }) => ({
+        groupId,
+        scope: scope === "readWrite" && mayWrite ? "readWrite" : "read",
+      })),
+    },
   );
   if (isError(granted)) {
     if (granted.code === "connectorGrantService:invalid")
@@ -242,14 +332,18 @@ export const submitConnectPage = async (
   try {
     redirect = (await consent({ accept: true, scope: accepted.join(" ") })).url;
   } catch (error) {
-    // The plugin refused: nothing reaches the group without its tokens, but take the grant back.
-    await connectorGrantService.revoke({ authUser }, granted.id);
+    // The plugin refused: nothing reaches a group without its tokens, but take every grant back.
+    for (const grant of granted) await connectorGrantService.revoke({ authUser }, grant.id);
     throw error;
   }
-  const group = await careGroupService.getById({ authUser }, groupId);
-  if (isError(group)) return group;
+  const names: string[] = [];
+  for (const { groupId } of picked) {
+    const group = await careGroupService.getById({ authUser }, groupId);
+    if (isError(group)) return group;
+    names.push(group?.name ?? "your care group");
+  }
   return {
     redirect,
-    connected: { groupName: group?.name ?? "your care group", clientName: granted.clientName },
+    connected: { groupName: joinedNames(names), clientName: granted[0]?.clientName ?? "" },
   };
 };

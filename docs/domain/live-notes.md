@@ -1,6 +1,6 @@
 # Live notes (collaborative documents)
 
-PRD: [`plans/live-notes-ux-prd.md`](../../plans/live-notes-ux-prd.md).
+PRD: `live-notes-ux`.
 
 - **What they are:** the text of every **note and event** (`NOTE_DOCUMENT_KINDS`), a Yjs document. **Its id is the entry's id**, so two devices adding one offline make the same row and merge.
 - **Tables:**
@@ -23,14 +23,14 @@ PRD: [`plans/live-notes-ux-prd.md`](../../plans/live-notes-ux-prd.md).
   - A viewer's changes are never written; an Easy helper writes only the documents of entries they created (`noteDocumentService.mayWriteOwner`, in SQL via `groupOwn`; never a provider's, medication's, care period's or todo's).
   - Previews rebuild locally (unsynced edits too) from the list window's documents; Full view cards show formatting (`noteRichText`, `entry/NoteRichText`).
 - **Entry page** (`routes/app/groups/entry/route.tsx`, `/entries/:id`; `/entries/new?kind=note|event` is a draft, the same route so the editor stays mounted):
-  - Nothing is written until the first real change (`shouldMaterialize` in `lib/live-notes/liveEntry.ts`: text in the document, or a title). Then `materializeLiveEntry` (`lib/live-notes/liveEntry.sync.ts`) writes the entry and its document in one local transaction (idempotent on the id; for an older event it adds only the document), and the URL is **replaced** with `/entries/:id`.
+  - Nothing is written until the first real change (`shouldMaterialize` in `lib/live-notes/liveEntry.ts`: text in the document, or a title). Then `materializeLiveEntry` (`lib/live-notes/liveEntry.sync.ts`) writes both in one transaction (idempotent on the id; one save at a time, `oneSaveAtATime`; later changes follow in it), and the URL is **replaced** with `/entries/:id` (`samePageState`: no leave; waits out a navigation under way).
   - `bindNoteDoc`'s `ensureSaved` holds a draft's Yjs changes in memory until then; leaving drops them.
   - **Quick entry's event draft** (`EventDraft` in history state, read once by `route.tsx`; `withEventDraft` in `entryPage.ts` applies title, time, zone, all-day, place and providers over the loader's data). `EntryPageData.withProviders` is a list (`?provider=` gives one id); a draft's providers show as removable chips in the With row (live in the group) and are linked when it saves; a time picked on a draft with providers saves it.
   - `EntryHeader` has four regions:
     - **title:** `EntryTitle`, editable by writers for both kinds. `commitTitle` saves a new draft, or renames an existing entry. While an event is unnamed (`isUnnamedEvent`) and nothing is typed, writers see `EventTitleChips`: up to 5 of the group's recent event titles (`suggestTitles`, `lib/live-notes/titleSuggestions.ts`: 14-day half-life, case-insensitive dedupe, no "Event" or deleted entries; read locally, so offline too). A tap goes through `commitTitle`.
     - **time:** `EntryTimeChip` for writers (a `DateTimeField` popover; saved on close if changed; a time picked on a draft is the saved time, `occurredAtRef`). Viewers get a plain `EntryTime`.
     - **editors:** `EditorAvatars`.
-    - **actions:** once the entry exists, `ShareButton` for everyone, plus `EntryActions` (⋯ → Delete, with a `ConfirmDialog`, then back to the timeline) for writers.
+    - **actions:** once the entry exists, `ShareButton` for everyone, plus `EntryActions` (⋯ → Delete at once with Undo, back to the timeline) for writers.
   - **Share** (`share.ts` beside the entry route): the Web Share API when `canShare` allows it, else the clipboard with a "Link copied" status; a dismissed sheet shows nothing; a failed copy, the link. The origin is `VITE_API_ORIGIN || location.origin`.
   - Symptom or vital ids, and non-members, get a 404 that shows no title or text.
   - ✅ **Todos:** a stored note's or event's page has the Todos section (`EntryTodos`, [todos](todos.md)); a todo can show on several entries.

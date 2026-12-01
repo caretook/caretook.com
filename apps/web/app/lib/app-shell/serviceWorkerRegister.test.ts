@@ -11,6 +11,7 @@ import {
   type UpdateClock,
   type UpdatePage,
   type WorkerContainer,
+  tellWorkerLanguage,
 } from "./serviceWorkerRegister";
 
 /** A minimal event target with a writable `state`. */
@@ -291,5 +292,19 @@ describe("reloadToLatest", () => {
     await done;
     expect(installing.postMessage).not.toHaveBeenCalled();
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("tellWorkerLanguage", () => {
+  it("says the page's language at start and after each switch", async () => {
+    const active = { postMessage: vi.fn() };
+    let switched = (_language: string) => {};
+    const text = { language: "es", on: (_event: string, listener: typeof switched) => (switched = listener) };
+    await tellWorkerLanguage({ ready: Promise.resolve({ active }) }, text);
+    expect(active.postMessage).toHaveBeenLastCalledWith({ type: "use-language", language: "es" });
+    switched("en");
+    await vi.waitFor(() =>
+      expect(active.postMessage).toHaveBeenLastCalledWith({ type: "use-language", language: "en" }),
+    );
   });
 });

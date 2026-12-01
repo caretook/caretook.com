@@ -1,36 +1,34 @@
-import { RefreshCw } from "lucide-react";
-import { SURFACE } from "~/components/ui";
-import { pullRefresh, usePullToRefresh } from "./usePullToRefresh";
+import { useSyncExternalStore } from "react";
+import { STANDALONE_QUERY } from "~/lib/app-shell/installWatch";
+import { LayoutChunk, layoutChunk, startChunk } from "./layoutChunk";
+
+export { STANDALONE_QUERY };
+
+/** The gesture and its indicator (PullToRefreshView.tsx): off the first load of a browser tab, which never uses them. */
+const loadView = layoutChunk((chunks) => chunks.pullToRefresh());
+
+// The installed app starts loading it with the layout's own code, before the page is there to pull.
+startChunk(loadView, () => window.matchMedia(STANDALONE_QUERY).matches);
+
+const subscribeStandalone = (onChange: () => void) => {
+  const query = window.matchMedia(STANDALONE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+
+/** True in the installed app; false in a browser tab and on the server. */
+const useStandalone = () =>
+  useSyncExternalStore(
+    subscribeStandalone,
+    () => window.matchMedia(STANDALONE_QUERY).matches,
+    () => false,
+  );
 
 /**
- * The pull-to-refresh indicator (`usePullToRefresh`, the installed app only):
- * a round chip under the header that follows the finger, its arrow turning
- * as the pull nears the threshold, then spinning while the page reloads. It
- * moves only with the finger; the spin and the settle are motion-safe. A
- * status named for what letting go will do. Draws nothing while idle.
+ * Pull to refresh, in the installed app only: its code starts loading with
+ * the layout's, and mounts with the frame. If its chunk can't load, the page
+ * goes on without it.
  */
 export function PullToRefresh() {
-  const { distance, armed, refreshing } = usePullToRefresh();
-  if (!distance) return null;
-  const label = refreshing ? "Refreshing" : armed ? "Release to refresh" : "Pull to refresh";
-  const turn = Math.min(distance / pullRefresh.threshold, 1) * 270;
-  return (
-    <div
-      role="status"
-      aria-label={label}
-      data-pull-refresh={refreshing ? "refreshing" : armed ? "armed" : "pulling"}
-      className="pointer-events-none fixed inset-x-0 top-16 z-30 flex justify-center print:hidden"
-      style={{ transform: `translateY(${distance - 24}px)` }}
-    >
-      <span
-        className={`${SURFACE} flex size-10 items-center justify-center rounded-full ${armed ? "text-primary" : "text-muted"}`}
-      >
-        <RefreshCw
-          aria-hidden="true"
-          className={`size-5 ${refreshing ? "motion-safe:animate-spin" : ""}`}
-          style={refreshing ? undefined : { transform: `rotate(${turn}deg)` }}
-        />
-      </span>
-    </div>
-  );
+  return <LayoutChunk on={useStandalone()} load={loadView} props={{}} />;
 }

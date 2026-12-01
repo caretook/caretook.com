@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { open } from "./client";
+import { clear, closeKept, open } from "./client";
 import { closeSync, openSync } from "./index";
 
 // The module registers its back/forward cache handler on `window` as it loads.
@@ -9,12 +9,13 @@ vi.hoisted(() => vi.stubGlobal("window", {}));
 // `close`, `disconnect` and `execute` (the wipe's VACUUM) for `openSync` and `closeSync`.
 const disconnectAndClear = vi.fn(() => Promise.resolve());
 const closed = vi.fn(() => Promise.resolve());
+const connected = vi.fn((_connector: unknown) => Promise.resolve());
 const vacuumed = vi.fn((_sql: string) => Promise.resolve());
 vi.mock("@powersync/web", () => ({
   PowerSyncDatabase: class {
     init = () => Promise.resolve();
     disconnectAndClear = disconnectAndClear;
-    connect = () => Promise.resolve();
+    connect = connected;
     disconnect = () => Promise.resolve();
     close = closed;
     execute = vacuumed;
@@ -33,6 +34,8 @@ vi.mock("./pageCache", () => ({ releaseSyncLocksWhenCached: () => undefined }));
 vi.mock("../search/searchTables.sync", () => ({ dropSearchTables: () => Promise.resolve() }));
 vi.mock("../auth/auth-client", () => ({ authClient: {} }));
 vi.mock("../core/rpc", () => ({ rpc: {} }));
+// The forget list clears the recent actions, whose toasts' React Aria queue can't load on the stubbed `window`.
+vi.mock("../../components/ui/toastQueue", () => ({ toast: () => "", dismissToast: () => undefined }));
 
 /** A localStorage stand-in: a Map, with `Object.keys` listing its keys as the real one does. */
 const memoryStorage = () => {
@@ -71,6 +74,7 @@ const storedKeys = () => Object.keys(localStorage);
 
 describe("open: the device's owner", () => {
   beforeEach(() => {
+    vi.stubGlobal("window", {});
     vi.stubGlobal("localStorage", memoryStorage());
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     disconnectAndClear.mockClear();
@@ -89,6 +93,28 @@ describe("open: the device's owner", () => {
     expect(localStorage.getItem("caretook:sync-owner")).toBe("u2");
   });
 
+  it("with no owner left (a wipe), spares only the opener's own pending changes and clears their mark", async () => {
+    localStorage.removeItem("caretook:sync-owner");
+    localStorage.setItem("caretook:pending-kept", "1000");
+    // One id that starts another's isn't its owner.
+    for (const key of ["settings-pending:u12", "avatar-pending:u12", "calendar-pending:u12:g1"])
+      localStorage.setItem(`caretook:${key}`, "fictional");
+    await open("u1");
+    expect(storedKeys().sort()).toEqual([
+      "caretook:calendar-pending:u1:g1",
+      "caretook:settings-pending:u1",
+      "caretook:sync-owner",
+    ]);
+    expect(disconnectAndClear).toHaveBeenCalledOnce();
+  });
+
+  it("clears the mark when the owner's database opens again", async () => {
+    localStorage.setItem("caretook:pending-kept", "1000");
+    await open("u1");
+    expect(localStorage.getItem("caretook:pending-kept")).toBeNull();
+    expect(storedKeys()).toEqual(expect.arrayContaining(PREVIOUS_USER_KEYS));
+  });
+
   it("keeps the session's own keys when someone else signs in", async () => {
     localStorage.setItem("caretook:session-user", JSON.stringify({ id: "u2" }));
     await open("u2");
@@ -98,6 +124,63 @@ describe("open: the device's owner", () => {
   it("keeps everything when the same user opens it again", async () => {
     await open("u1");
     expect(storedKeys()).toEqual(expect.arrayContaining(PREVIOUS_USER_KEYS));
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+  });
+});
+
+describe("open: wiping the previous person's copy", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.stubEnv("VITE_POWERSYNC_URL", "https://sync.example.com");
+    localStorage.setItem("caretook:sync-owner", "u1");
+    for (const f of [connected, disconnectAndClear]) f.mockClear();
+  });
+  afterEach(() => {
+    disconnectAndClear.mockImplementation(() => Promise.resolve());
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("takes the running sync over first, with the file nobody's meanwhile", async () => {
+    const during: unknown[] = [];
+    disconnectAndClear.mockImplementation(() => {
+      during.push(localStorage.getItem("caretook:sync-owner"), connected.mock.calls.length);
+      return Promise.resolve();
+    });
+    await open("u2");
+    expect(during).toEqual(["leaving:u1", 1]);
+    expect(localStorage.getItem("caretook:sync-owner")).toBe("u2");
+    expect(connected).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes on after a second when the running sync doesn't stop", async () => {
+    vi.useFakeTimers();
+    try {
+      connected.mockImplementationOnce(() => new Promise<void>(() => undefined));
+      const opening = open("u2");
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect((await opening).userId).toBe("u2");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("that never finished leaves the copy to its owner, unsent changes included", async () => {
+    disconnectAndClear.mockImplementation(() => Promise.reject(new Error("The page went away")));
+    await expect(open("u2")).rejects.toThrow("went away");
+    await expect(open("u3")).rejects.toThrow("went away");
+    disconnectAndClear.mockClear();
+    await open("u1");
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+    expect(localStorage.getItem("caretook:sync-owner")).toBe("u1");
+  });
+
+  it("the same person's open takes nothing over", async () => {
+    await open("u1");
+    expect(connected).toHaveBeenCalledOnce();
     expect(disconnectAndClear).not.toHaveBeenCalled();
   });
 });
@@ -139,5 +222,126 @@ describe("openSync: a stale tab hands over to the session's new user (B-296)", (
     expect(vacuumed).not.toHaveBeenCalled();
     expect(localStorage.getItem("caretook:sync-owner")).toBe("u2");
     expect(localStorage.getItem("caretook:settings:u1")).toBeNull();
+  });
+});
+
+describe("closing the copy to keep it for its owner", () => {
+  const KEPT = "caretook:sync-kept";
+  const closedWith = async (owner: string | null) => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const db = await open("u1");
+    if (owner === null) localStorage.removeItem("caretook:sync-owner");
+    else localStorage.setItem("caretook:sync-owner", owner);
+    await closeKept(db);
+    return localStorage.getItem(KEPT);
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("marks their own", async () => expect(await closedWith("u1")).not.toBeNull());
+  it("marks it half wiped: it's theirs again if that never finishes", async () =>
+    expect(await closedWith("leaving:u1")).not.toBeNull());
+  it("marks one whose owner isn't known", async () => expect(await closedWith(null)).not.toBeNull());
+  it("leaves the next person's, unsent changes included, without a limit to wipe it at", async () =>
+    expect(await closedWith("u2")).toBeNull());
+});
+
+describe("clear: whose file it wipes", () => {
+  const OWNER = "caretook:sync-owner";
+  const owner = () => localStorage.getItem(OWNER);
+  beforeEach(() => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (const f of [disconnectAndClear, closed, vacuumed]) f.mockReset().mockResolvedValue(undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** The wipe of `held`'s handle for `whose`, with the owner `next` from before its first check or after. */
+  const wipeWith = async (
+    whose: (string | null)[],
+    next: string | null,
+    when: "before" | "starting" | "clearing" = "starting",
+  ) => {
+    const held = await open("u1");
+    disconnectAndClear.mockClear();
+    const set = () => {
+      if (next === null) localStorage.removeItem(OWNER);
+      else localStorage.setItem(OWNER, next);
+      localStorage.setItem("caretook:sync-kept", "1000");
+      return Promise.resolve();
+    };
+    if (when === "before") await set();
+    else if (when === "starting") held.powersync.init = set;
+    else disconnectAndClear.mockImplementationOnce(set);
+    const wiped = await clear(held, whose);
+    expect(closed).toHaveBeenCalledOnce();
+    return wiped;
+  };
+
+  it.each(["before", "starting"] as const)("only closes one that's another person's (%s)", async (when) => {
+    expect(await wipeWith(["u1", "u1"], "u2", when)).toBe(false);
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+    expect(vacuumed).not.toHaveBeenCalled();
+    expect([owner(), localStorage.getItem("caretook:sync-kept")]).toEqual(["u2", "1000"]);
+  });
+
+  it.each<[string, (string | null)[], string | null]>([
+    ["its owner's again", ["u1", "u1"], "u1"],
+    ["wiped by another tab", ["u1", "u1"], null],
+    ["being wiped for someone else", ["u1", "u1"], "leaving:u1"],
+    ["another's all along: the wipe was decided on it", ["u1", "u2"], "u2"],
+    ["opened for the person signing out, over a leftover", ["u1", "u0"], "u1"],
+    ["the previous owner's again, a wipe of it never having finished", [null, "leaving:u1"], "u1"],
+    ["nobody's known when it was decided", [null, null], "u2"],
+    ["of an unknown previous owner when it was decided", [null, "leaving:"], "u2"],
+  ])("wipes one that's %s", async (_, whose, next) => {
+    expect(await wipeWith(whose, next)).toBe(true);
+    expect(disconnectAndClear).toHaveBeenCalledOnce();
+    expect(vacuumed).toHaveBeenCalledOnce();
+    expect([owner(), localStorage.getItem("caretook:sync-kept")]).toEqual([null, null]);
+  });
+
+  it("with storage blocked, wipes", async () => {
+    const held = await open("u1");
+    disconnectAndClear.mockClear();
+    const blocked = () => {
+      throw new Error("Storage is blocked");
+    };
+    vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked, removeItem: blocked });
+    expect(await clear(held, ["u1", null])).toBe(true);
+    expect(disconnectAndClear).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the owner and the kept mark of a person who opened it once it was cleared", async () => {
+    expect(await wipeWith(["u1", "u1"], "u2", "clearing")).toBe(false);
+    expect([owner(), localStorage.getItem("caretook:sync-kept")]).toEqual(["u2", "1000"]);
+  });
+
+  it("that never finishes leaves it its owner's, unsent changes included", async () => {
+    const held = await open("u1");
+    disconnectAndClear.mockRejectedValueOnce(new Error("The page went away"));
+    await expect(clear(held, ["u1", "u1"])).rejects.toThrow("went away");
+    expect(owner()).toBe("leaving:u1");
+    disconnectAndClear.mockClear();
+    await open("u1");
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+    expect(owner()).toBe("u1");
+  });
+
+  it("with nothing open, and nobody named, wipes the owner's", async () => {
+    localStorage.setItem(OWNER, "u1");
+    const during: unknown[] = [];
+    disconnectAndClear.mockImplementationOnce(() => Promise.resolve(void during.push(owner())));
+    expect(await clear(null)).toBe(true);
+    expect(during).toEqual(["leaving:u1"]);
+    expect(owner()).toBeNull();
   });
 });

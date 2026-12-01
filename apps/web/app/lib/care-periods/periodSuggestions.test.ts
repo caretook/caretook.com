@@ -1,7 +1,7 @@
 import type { CarePeriodType } from "@caretook/data/schema";
 
 import { describe, expect, it } from "vitest";
-import { suggestionText } from "./periodDisplay";
+import { suggestionText } from "./periodSuggestionText";
 import { suggestedType, suggestPeriod } from "./periodSuggestions";
 import { periodSpans } from "@caretook/data/domain";
 

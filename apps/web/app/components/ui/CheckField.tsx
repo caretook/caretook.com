@@ -4,6 +4,7 @@ import { useId } from "react";
 import { fieldControl } from "./fieldIds";
 import { RequiredLabel } from "./Required";
 import { FIELD_ERROR } from "./styles";
+import { useMessageText } from "~/lib/i18n/errorText";
 
 /** What a check or toggle field takes: the input's own props, but not its type or look. */
 export type CheckFieldProps = Omit<
@@ -51,6 +52,7 @@ export function CheckRow({
   "aria-describedby": describedBy,
   ...input
 }: CheckFieldProps & { look: "checkbox" | "toggle" }) {
+  const said = useMessageText();
   const id = useId();
   const control = fieldControl(id, { help: !!help, error: !!error, required });
   const describers = [control["aria-describedby"], describedBy].filter(Boolean).join(" ") || undefined;
@@ -79,7 +81,7 @@ export function CheckRow({
       )}
       {error && (
         <p id={`${id}-error`} className={`${FIELD_ERROR} col-start-2`}>
-          {error}
+          {said(error)}
         </p>
       )}
     </div>

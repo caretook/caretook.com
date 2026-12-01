@@ -1,0 +1,242 @@
+import type { FormEvent, ReactNode } from "react";
+import type { PasswordAction, TwoFactorStep } from "./useTwoFactor";
+
+import { accountSettings } from "@caretook/data/i18n";
+import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
+import { useEffect, useState } from "react";
+import { SettingsCard } from "~/components/settings";
+import { Button, Field, FormFooter, LINK, Message } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { optionalChunk } from "~/lib/app-shell/optionalChunk";
+import { useTwoFactor } from "./useTwoFactor";
+
+/** What the card says while two-factor sign-in is off. */
+export const TWO_FACTOR_OFF =
+  "Turn it on to ask for a code from an authenticator app each time you sign in, so your password alone can't open your account.";
+
+/** What the card says while it's on. */
+export const TWO_FACTOR_ON = "On. Signing in asks for the 6-digit code from your authenticator app.";
+
+/** What the backup codes are for, said once with them. */
+export const BACKUP_CODES_HELP =
+  "Keep these backup codes somewhere safe. Each one signs you in once if you lose your phone. They won't be shown again.";
+
+/** The setup sentence's other way to add the key, only while there's a QR code to scan. */
+export const SCAN_QR = "scan the QR code or ";
+
+/** Each password step's submit button. */
+const PASSWORD_SUBMIT: Record<PasswordAction, string> = {
+  enable: "Continue",
+  codes: "Make new codes",
+  disable: "Turn off",
+};
+
+/**
+ * Two-factor sign-in: an authenticator app's code after the password or the
+ * email. Off, "Turn on" asks for the password, then shows a QR code,
+ * a link that opens the app, the setup key and a code box; a right code turns it on and shows
+ * the 10 backup codes once, as selectable text. On, new backup codes and
+ * turning it off each ask for the password. Needs a connection.
+ */
+export function TwoFactorCard({ userId, enabled }: { userId: string; enabled: boolean }) {
+  const twoFactor = useTwoFactor(userId, enabled);
+  const { step, busy, error, notice, go } = twoFactor;
+  const status = <Message tone="error">{error}</Message>;
+  return (
+    <SettingsCard id="two-factor" title="Two-factor sign-in">
+      <div data-two-factor={step.kind} className="space-y-4">
+        {step.kind === "off" && (
+          <>
+            <p>{TWO_FACTOR_OFF}</p>
+            <Button icon={ShieldCheck} onClick={() => go({ kind: "password", action: "enable" })}>
+              Turn on
+            </Button>
+            <Message tone="success">{notice}</Message>
+          </>
+        )}
+        {step.kind === "on" && (
+          <>
+            <p>{TWO_FACTOR_ON}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button icon={KeyRound} onClick={() => go({ kind: "password", action: "codes" })}>
+                New backup codes
+              </Button>
+              <Button icon={ShieldOff} onClick={() => go({ kind: "password", action: "disable" })}>
+                Turn off
+              </Button>
+            </div>
+          </>
+        )}
+        {step.kind === "password" && (
+          <PasswordStep
+            action={step.action}
+            busy={busy}
+            status={status}
+            onCancel={() => go({ kind: step.action === "enable" ? "off" : "on" })}
+            onSubmit={(password) => void twoFactor.submitPassword(step.action, password)}
+          />
+        )}
+        {step.kind === "setup" && (
+          <SetupStep
+            step={step}
+            busy={busy}
+            status={status}
+            onCancel={() => go({ kind: "off" })}
+            onSubmit={(code) => void twoFactor.verify(code, step.backupCodes)}
+          />
+        )}
+        {step.kind === "codes" && (
+          <>
+            <p>{BACKUP_CODES_HELP}</p>
+            <ol data-backup-codes="" className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono select-text">
+              {step.backupCodes.map((code) => (
+                <li key={code}>{code}</li>
+              ))}
+            </ol>
+            <Button variant="primary" onClick={() => go({ kind: "on" })}>
+              Done
+            </Button>
+          </>
+        )}
+      </div>
+    </SettingsCard>
+  );
+}
+
+/** One password box, its submit, Cancel and what went wrong. */
+function PasswordStep({
+  action,
+  busy,
+  status,
+  onCancel,
+  onSubmit,
+}: {
+  action: PasswordAction;
+  busy: boolean;
+  status: ReactNode;
+  onCancel: () => void;
+  onSubmit: (password: string) => void;
+}) {
+  const [password, setPassword] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSubmit(password);
+  };
+  return (
+    <form onSubmit={submit} noValidate>
+      <Field kind="input" label="Your password" required>
+        {(control) => (
+          <input
+            {...control}
+            type="password"
+            name="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+          />
+        )}
+      </Field>
+      <FormFooter
+        align="start"
+        submitLabel={PASSWORD_SUBMIT[action]}
+        danger={action === "disable"}
+        busy={busy}
+        cancel={{ label: "Cancel", onCancel }}
+        status={status}
+      />
+    </form>
+  );
+}
+
+/**
+ * `text` as a QR code's SVG: undefined while its maker loads, null if it can't
+ * (`optionalChunk`: without reloading the page, which would lose the setup).
+ */
+function useQrSvg(text: string) {
+  const [svg, setSvg] = useState<string | null>();
+  useEffect(() => {
+    let current = true;
+    const show = (made: string | null) => {
+      if (current) setSvg(made);
+    };
+    optionalChunk(() => import("~/lib/core/qrSvg"))
+      .then(({ qrSvg }) => qrSvg(text))
+      .then(show, () => show(null));
+    return () => {
+      current = false;
+    };
+  }, [text]);
+  return svg;
+}
+
+/** The QR code's image: its place is kept while it loads, and nothing shows if it can't. */
+function QrCode({ svg }: { svg: string | null | undefined }) {
+  const t = useText(accountSettings);
+  if (svg === null) return null;
+  if (svg === undefined) return <div className="size-48" />;
+  return (
+    <img
+      data-two-factor-qr=""
+      src={`data:image/svg+xml,${encodeURIComponent(svg)}`}
+      alt={t("twoFactor.qrCode")}
+      className="rounded-box size-48"
+    />
+  );
+}
+
+/** The QR code, the setup key, the link that opens the app, and the code box that turns it on. */
+function SetupStep({
+  step,
+  busy,
+  status,
+  onCancel,
+  onSubmit,
+}: {
+  step: Extract<TwoFactorStep, { kind: "setup" }>;
+  busy: boolean;
+  status: ReactNode;
+  onCancel: () => void;
+  onSubmit: (code: string) => void;
+}) {
+  const [code, setCode] = useState("");
+  const svg = useQrSvg(step.uri);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSubmit(code);
+  };
+  return (
+    <form onSubmit={submit} noValidate className="space-y-3">
+      <QrCode svg={svg} />
+      <p>
+        Add Caretook to your authenticator app: on this phone,{" "}
+        <a href={step.uri} data-otpauth="" className={LINK}>
+          open it in your authenticator app
+        </a>
+        ; on another device, {svg !== null && SCAN_QR}type this setup key.
+      </p>
+      <p data-setup-key="" className="bg-base-200 rounded-box px-3 py-2 font-mono break-all select-all">
+        {step.key}
+      </p>
+      <Field kind="input" label="The 6-digit code from the app" required>
+        {(control) => (
+          <input
+            {...control}
+            name="code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={7}
+          />
+        )}
+      </Field>
+      <FormFooter
+        align="start"
+        submitLabel="Turn on"
+        busy={busy}
+        cancel={{ label: "Cancel", onCancel }}
+        status={status}
+      />
+    </form>
+  );
+}

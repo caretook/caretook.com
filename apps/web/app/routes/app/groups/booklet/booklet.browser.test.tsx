@@ -83,6 +83,10 @@ const lines = (): Record<string, string | undefined> =>
 const texts = (sel: string) =>
   [...(front()?.querySelectorAll(sel) ?? [])].map((el) => el.textContent?.trim() ?? "");
 const field = (f: string) => front()?.querySelector(`[data-booklet-field="${f}"]`)?.textContent?.trim();
+const unselectAll = () => page.getByRole("button", { name: "Unselect all", exact: true });
+const selectAll = () => page.getByRole("button", { name: "Select all", exact: true });
+const pickAll = () => document.querySelector<HTMLButtonElement>("main [data-booklet-pick-all]");
+const pick = (id: string) => document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${id}"]`);
 const printButton = () => page.getByRole("button", { name: "Print" });
 
 afterEach(async () => {
@@ -152,6 +156,51 @@ describe("the care booklet", () => {
     expect(tickedOthers()).toEqual(others.slice(1));
   });
 
+  test("Unselect all unticks every page, then reads Select all and ticks them all; one tick turns it back", async () => {
+    const device = await open();
+    await expect.element(unselectAll()).toBeVisible();
+    const ids = Object.keys(ticked());
+    await userEvent.click(unselectAll());
+    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
+    await expect.element(printButton()).toBeDisabled();
+
+    await userEvent.click(selectAll());
+    await expect.poll(device.location).toBe(`${URL}?pages=${ids.join(",")}`);
+    await expect.poll(() => picks().every((p) => p.endsWith("+"))).toBe(true);
+
+    await userEvent.click(unselectAll());
+    await expect.element(selectAll()).toBeVisible();
+    await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
+    await expect.poll(device.location).toBe(`${URL}?pages=front`);
+    // Some ticked, not all: it still unticks them.
+    await expect.element(unselectAll()).toBeVisible();
+    await expect.element(selectAll()).not.toBeInTheDocument();
+    await userEvent.click(unselectAll());
+    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.element(selectAll()).toBeVisible();
+  });
+
+  test("a tick before the button's navigation commits builds on it", async () => {
+    const device = await open({ url: `${URL}?pages=todos` });
+    await expect.poll(() => ticked().todos).toBe(true);
+    const ids = Object.keys(ticked());
+    // Both clicks land in one task: none, then the front page, so todos stays unticked.
+    pickAll()?.click();
+    pick("front")?.click();
+    await expect.poll(ticked).toEqual(Object.fromEntries(ids.map((id) => [id, id === "front"])));
+    expect(device.location()).toBe(`${URL}?pages=front`);
+  });
+
+  test("a press right after a tick, before its navigation commits, unticks that page too", async () => {
+    const device = await open({ url: `${URL}?pages=todos` });
+    await expect.poll(() => ticked().todos).toBe(true);
+    pick("front")?.click();
+    pickAll()?.click();
+    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
+  });
+
   test("?pages=front opened directly ticks only it", async () => {
     await open({ url: `${URL}?pages=front` });
     await expect.poll(() => ticked().front).toBe(true);
@@ -178,6 +227,7 @@ describe("the care booklet", () => {
         header: shown(document.querySelector("header.navbar")),
         tabBar: shown(document.querySelector('nav[data-tab-bar][aria-label="Group sections"]')),
         checklist: shown(document.querySelector("[data-booklet-checklist]")),
+        pickAll: shown(pickAll()),
         controls: [...document.querySelectorAll("button, a, input")].filter(shown).length,
         pages: pages.filter(shown).length,
         breaks: pages.map((p, i) => (getComputedStyle(p).breakBefore === "page") === i > 0),
@@ -189,6 +239,7 @@ describe("the care booklet", () => {
       header: false,
       tabBar: false,
       checklist: false,
+      pickAll: false,
       controls: 0,
       // Every ticked page prints; the first starts the paper, each later one a new sheet.
       pages: count,

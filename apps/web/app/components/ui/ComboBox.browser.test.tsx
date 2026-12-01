@@ -1,0 +1,177 @@
+import type { ComponentProps } from "react";
+
+import { useState } from "react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { renderInRouter } from "../../../test/device";
+import { found, waitUntil } from "../../../test/found";
+import { Button, ComboBox, Sheet } from "./index";
+
+// A combo box that takes the cursor itself (`focusOnMount`, `reopenOn`) low in
+// a sheet on a phone (420×900): focusing it scrolls the sheet, and its list
+// still shows. Every name is made up.
+
+const OPTIONS = [
+  { id: "rosa", label: "Rosa Delgado" },
+  { id: "ivo", label: "Ivo Marsh" },
+];
+type Props = Partial<ComponentProps<typeof ComboBox>>;
+
+const onClose = vi.fn();
+beforeEach(() => void onClose.mockReset());
+
+function Person({ start = "", ...props }: Props & { start?: string }) {
+  const [text, setText] = useState(start);
+  return (
+    <ComboBox
+      label="Person"
+      options={OPTIONS}
+      inputValue={text}
+      onInputChange={setText}
+      onSelect={() => undefined}
+      onClose={onClose}
+      {...props}
+    />
+  );
+}
+
+/** Change, replaced by the field further down: past the sheet's bottom edge once Change is at it. */
+function Swap({ start, ...props }: Props & { start?: string }) {
+  const [picking, setPicking] = useState(false);
+  if (!picking) return <Button onClick={() => setPicking(true)}>Change</Button>;
+  return (
+    <div style={{ paddingTop: 160 }}>
+      <Person {...(start !== undefined && { start })} {...props} focusOnMount />
+    </div>
+  );
+}
+
+/** A filter at the top of the sheet, and the field off its bottom edge. */
+function Filtered() {
+  const [filter, setFilter] = useState(0);
+  return (
+    <>
+      <Button onClick={() => setFilter((n) => n + 1)}>Filter</Button>
+      <div style={{ height: 1200 }} />
+      <Person reopenOn={filter} />
+    </>
+  );
+}
+
+const inSheet = (children: React.ReactNode) =>
+  renderInRouter(
+    <Sheet isOpen onOpenChange={() => undefined} title="Round">
+      {children}
+      <div style={{ height: 800 }} />
+    </Sheet>,
+  );
+const PANEL = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
+const FIELD = () => document.querySelector<HTMLInputElement>("input[role=combobox]");
+const LIST = () => document.querySelector("[role=listbox]");
+const option = page.getByRole("option", { name: "Rosa Delgado", exact: true });
+const focused = () => waitUntil(() => FIELD() && document.activeElement === FIELD(), "the field");
+const frames = async (n = 10) => {
+  for (let i = 0; i < n; i++) await new Promise((done) => requestAnimationFrame(done));
+};
+
+/** Opens the sheet with Change at its bottom edge, and presses it: the field's focus scrolls the sheet. */
+const change = async (props: Props & { start?: string } = {}) => {
+  await inSheet(
+    <>
+      <div style={{ height: 1200 }} />
+      <Swap {...props} />
+    </>,
+  );
+  const button = page.getByRole("button", { name: "Change", exact: true });
+  (await found(() => button.query())).scrollIntoView({ block: "end" });
+  await frames();
+  const before = PANEL()?.scrollTop ?? 0;
+  await userEvent.click(button);
+  await focused();
+  await frames();
+  expect(PANEL()?.scrollTop).toBeGreaterThan(before);
+};
+
+describe("focused as it appears, in a sheet that scrolls to it", () => {
+  test("shows its list, and keeps it", async () => {
+    await change();
+    await expect.element(option).toBeVisible();
+    await frames();
+    expect(LIST()).not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test("a scroll by the person closes it, and it stays closed", async () => {
+    await change();
+    await expect.element(option).toBeVisible();
+    PANEL()?.scrollBy(0, -40);
+    await expect.poll(LIST).toBeNull();
+    await frames();
+    expect(LIST()).toBeNull();
+    expect(document.activeElement).toBe(FIELD());
+  });
+
+  test("a pick and Escape close it, and it stays closed", async () => {
+    await change();
+    await userEvent.click(option);
+    await expect.poll(LIST).toBeNull();
+    await frames();
+    expect(LIST()).toBeNull();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(option).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(LIST).toBeNull();
+    await frames();
+    expect(LIST()).toBeNull();
+  });
+
+  test.each(["", "Ro"])('opensOn="typing" opens nothing until typed in (text "%s")', async (start) => {
+    await change({ opensOn: "typing", start });
+    expect(LIST()).toBeNull();
+    await userEvent.keyboard("s");
+    await expect.element(option).toBeVisible();
+  });
+});
+
+test("a filter that puts the cursor back in a field out of view opens its list", async () => {
+  await inSheet(<Filtered />);
+  await userEvent.click(page.getByRole("button", { name: "Filter", exact: true }));
+  await focused();
+  await expect.element(option).toBeVisible();
+  await frames();
+  expect(LIST()).not.toBeNull();
+  expect(PANEL()?.scrollTop).toBeGreaterThan(0);
+});
+
+describe("left before its list shows", () => {
+  /** Acts as soon as the field has focus, before the next frame. */
+  const onFocus = (act: (field: HTMLElement) => void) =>
+    document.addEventListener(
+      "focusin",
+      (e) => {
+        if (e.target instanceof HTMLInputElement) act(e.target);
+      },
+      { once: true },
+    );
+
+  test("Escape: it stays closed", async () => {
+    onFocus((field) =>
+      queueMicrotask(() =>
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })),
+      ),
+    );
+    await renderInRouter(<Person focusOnMount />);
+    await focused();
+    await expect.poll(() => onClose.mock.calls).toEqual([["escape"]]);
+    await frames();
+    expect(LIST()).toBeNull();
+  });
+
+  test("blur: it stays closed", async () => {
+    onFocus((field) => queueMicrotask(() => field.blur()));
+    await renderInRouter(<Person focusOnMount />);
+    await expect.poll(() => onClose.mock.calls).toEqual([["blur"]]);
+    await frames();
+    expect(LIST()).toBeNull();
+  });
+});

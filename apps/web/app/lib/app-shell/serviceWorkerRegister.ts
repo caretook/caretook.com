@@ -1,6 +1,6 @@
 // The page's side of the service worker (B-144): registration, and the waiting
-// worker the update notice shows (routes/app/layout/UpdateNotice.tsx).
-import { SKIP_WAITING } from "./serviceWorkerRoutes";
+// worker the update notice shows (routes/app/layout/useUpdateNotice.ts).
+import { languageMessage, SKIP_WAITING } from "./serviceWorkerRoutes";
 
 /** The parts of `ServiceWorkerContainer` used here (a parameter, so tests pass a fake). */
 export type WorkerContainer = Pick<ServiceWorkerContainer, "register" | "controller" | "addEventListener">;
@@ -104,6 +104,23 @@ export async function registerServiceWorker(
   });
   if (page) watchForUpdates(registration, page, clock);
   return registration;
+}
+
+/** The parts of the device's text `tellWorkerLanguage` uses. */
+type LanguageSource = {
+  language: string;
+  on(event: "languageChanged", listener: (language: string) => void): unknown;
+};
+
+/** Tells the active worker which language this page shows, now and after each switch, so its text is kept for offline. */
+export async function tellWorkerLanguage(
+  container: { readonly ready: Promise<{ active: Pick<ServiceWorker, "postMessage"> | null }> },
+  text: LanguageSource,
+) {
+  const tell = async (language: string) =>
+    (await container.ready).active?.postMessage(languageMessage(language));
+  text.on("languageChanged", (language) => void tell(language));
+  await tell(text.language);
 }
 
 /**

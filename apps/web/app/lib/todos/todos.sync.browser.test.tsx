@@ -58,7 +58,6 @@ const bins = (v: Parameters<typeof todo>[0] = {}) =>
     assigneeId: SAM_ID,
     providerId: LARK.id,
     medicationId: METFORMIN.id,
-    eventId: VISIT.id,
     repeatRule: DAILY,
     repeatStartsOn: "2026-01-05",
     repeatId: BINS_ID,
@@ -102,7 +101,7 @@ const oneTransaction = (ops: { tx: number }[]) => new Set(ops.map((o) => o.tx)).
 describe("tick", () => {
   test("writes it done and the next one in one transaction, carrying the title, assignee, time, provider and medication links and the repeat; ticking again adds none", async () => {
     const { db } = await device();
-    expect(await completeTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID });
+    expect(await completeTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID, parentReady: null });
 
     expect((await read(db, BINS_ID))?.doneBy).toBe(TEST_USER.id);
     expect(await read(db, NEXT_ID)).toMatchObject({
@@ -112,7 +111,6 @@ describe("tick", () => {
       dueTime: "19:00",
       providerId: LARK.id,
       medicationId: METFORMIN.id,
-      eventId: null,
       doneAt: null,
       repeatRule: DAILY,
       repeatStartsOn: "2026-01-05",
@@ -135,13 +133,13 @@ describe("tick", () => {
       created_by: TEST_USER.id,
     });
 
-    expect(await completeTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID });
+    expect(await completeTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID, parentReady: null });
     expect(await queued(db)).toHaveLength(2);
   });
 
   test("a viewer ticking their own repeating todo gets the next", async () => {
     const { db } = await device([bins({ assigneeId: TEST_USER.id })], "viewer");
-    expect(await completeTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID });
+    expect(await completeTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID, parentReady: null });
     expect(await read(db, NEXT_ID)).toMatchObject({ assigneeId: TEST_USER.id, dueOn: tomorrow });
   });
 
@@ -289,7 +287,7 @@ describe("Undo: the successor by when it was made (B-383)", () => {
     for (const due of [tomorrow, dayAfter]) {
       const doneAt = hoursAgo(2);
       const ticked = bins({ dueOn: due, doneAt, doneBy: TEST_USER.id });
-      const next = bins({ id: NEXT_ID, dueOn: tomorrow, eventId: null, createdAt: doneAt });
+      const next = bins({ id: NEXT_ID, dueOn: tomorrow, createdAt: doneAt });
       const { db, screen } = await device([ticked, next]);
       ok(await reopenTodo(db, BINS_ID));
       expect(await read(db, BINS_ID)).toMatchObject({ doneAt: null, repeatRule: DAILY, repeatId: BINS_ID });
@@ -307,12 +305,11 @@ describe("Undo: the successor by when it was made (B-383)", () => {
     const b = bins({
       id: B_ID,
       dueOn: dayAfter,
-      eventId: null,
       createdAt: aDone,
       doneAt: bDone,
       doneBy: SAM_ID,
     });
-    const c = bins({ id: NEXT_ID, dueOn: tomorrow, eventId: null, createdAt: bDone });
+    const c = bins({ id: NEXT_ID, dueOn: tomorrow, createdAt: bDone });
     const { db } = await device([a, b, c]);
     ok(await reopenTodo(db, BINS_ID));
     expect(await read(db, BINS_ID)).toMatchObject({ doneAt: null, repeatRule: null });
@@ -327,10 +324,10 @@ describe("Undo: the successor by when it was made (B-383)", () => {
     const B_ID = nextTodoId(BINS_ID, yesterday);
     const C_ID = nextTodoId(BINS_ID, today);
     const a = bins({ dueOn: twoDaysAgo, doneAt: aDone, doneBy: TEST_USER.id });
-    const made = { eventId: null, doneBy: TEST_USER.id };
+    const made = { doneBy: TEST_USER.id };
     const b = bins({ id: B_ID, dueOn: yesterday, ...made, createdAt: hoursAgo(2), doneAt: bDone });
     const c = bins({ id: C_ID, dueOn: today, ...made, createdAt: hoursAgo(1.5), doneAt: cDone });
-    const d = bins({ id: NEXT_ID, dueOn: tomorrow, eventId: null, createdAt: hoursAgo(1) });
+    const d = bins({ id: NEXT_ID, dueOn: tomorrow, createdAt: hoursAgo(1) });
     const { db } = await device([a, b, c, d]);
     ok(await reopenTodo(db, C_ID));
     expect(await read(db, C_ID)).toMatchObject({ doneAt: null, repeatRule: DAILY, repeatId: BINS_ID });
@@ -366,7 +363,7 @@ describe("Undo of a tick made before B-383 (B-1002)", () => {
   const doneAt = new Date(Date.now() - 2 * 3_600_000);
   const tickedBefore = () => [
     bins({ doneAt: at(doneAt), doneBy: TEST_USER.id }),
-    bins({ id: NEXT_ID, dueOn: tomorrow, eventId: null, createdAt: at(new Date(doneAt.getTime() - 4)) }),
+    bins({ id: NEXT_ID, dueOn: tomorrow, createdAt: at(new Date(doneAt.getTime() - 4)) }),
   ];
 
   test("an untouched successor made a few ms before the tick is still found and taken away", async () => {
@@ -391,7 +388,6 @@ describe("Undo of a tick made before B-383 (B-1002)", () => {
     const b = bins({
       id: B_ID,
       dueOn: addDays(today, -1),
-      eventId: null,
       createdAt: hoursAgo(5),
       doneAt: hoursAgo(3),
       doneBy: TEST_USER.id,

@@ -4,6 +4,8 @@ import type { LocalProvider } from "~/lib/providers/providers.sync";
 import { Link } from "react-router";
 import { Badge, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { carePeriods } from "@caretook/data/i18n";
 import {
   dayText,
   lengthText,
@@ -36,9 +38,11 @@ export function PeriodList({
   timeZone: string;
   now: Date;
 }) {
+  const t = useText(carePeriods);
+  const language = useLanguage();
   const newestFirst = [...spans].reverse();
   return (
-    <ol className="divide-base-300 divide-y" aria-label="Care periods, newest first" data-period-list>
+    <ol className="divide-base-300 divide-y" aria-label={t("list.label")} data-period-list>
       {newestFirst.map((span) => {
         const { period } = span;
         const meta = periodTypeMeta(period.type);
@@ -46,34 +50,36 @@ export function PeriodList({
         const place = period.placeProviderId ? places.get(period.placeProviderId) : null;
         const current = span.endsAt === null;
         const length = current
-          ? dayText(periodDay(span.startsAt, now, timeZone))
-          : lengthText(periodLengthDays(span, now, timeZone));
+          ? dayText(periodDay(span.startsAt, now, timeZone), language)
+          : lengthText(periodLengthDays(span, now, timeZone), language);
         return (
           <li key={period.id} data-period={period.id} data-current={current || undefined}>
             <Link
               to={appUrls.period(groupId, period.id)}
               className="hover:bg-base-200 -mx-2 flex items-start gap-3 rounded-box px-2 py-3"
             >
-              <Icon className="text-primary mt-0.5 size-5 shrink-0" aria-hidden="true" />
+              <Icon className="text-primary-ink mt-0.5 size-5 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium" data-period-title>
-                    {periodTitle(period)}
+                    {periodTitle(period, language)}
                   </span>
-                  {current && <Badge tone={STATUS_TONE.current}>Now</Badge>}
+                  {current && <Badge tone={STATUS_TONE.current}>{t("now")}</Badge>}
                 </span>
                 {(place || period.placeDetail) && (
                   <span className="text-muted block text-sm" data-period-place>
                     {place && (
-                      <span className={place.deletedAt ? "text-faint" : undefined}>{placeName(place)}</span>
+                      <span className={place.deletedAt ? "text-faint" : undefined}>
+                        {placeName(place, language)}
+                      </span>
                     )}
                     {place && period.placeDetail && ", "}
                     {period.placeDetail}
                   </span>
                 )}
                 <span className="text-muted block text-sm" data-period-dates>
-                  {startText(span.startsAt, period.dateOnly, timeZone, now)} –{" "}
-                  {untilText(span.endsAt, timeZone, now)}
+                  {startText(span.startsAt, period.dateOnly, timeZone, now, language)} –{" "}
+                  {untilText(span.endsAt, timeZone, now, language)}
                   {" · "}
                   {length}
                 </span>

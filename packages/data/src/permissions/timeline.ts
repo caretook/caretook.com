@@ -53,4 +53,31 @@ export const TIMELINE_PERMISSIONS = {
     update: SYSTEM_ONLY_ENTRY,
     delete: SYSTEM_ONLY_ENTRY,
   },
+
+  // The people on an entry, by role. Writers add and remove them (a hard
+  // delete); any member may take an open role, and release what they took, past
+  // this map (`claimRow`, `removeOwnClaim`). An Undo puts a blanked name back
+  // (`restoreName`), and nothing else changes a row, so update is the
+  // system's. Write through
+  // entryMemberService, which checks the entry, the role and the person.
+  timelineEntryMemberSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: SYSTEM_ONLY_ENTRY,
+    delete: groupEntry(WRITERS),
+  },
+
+  // The roles an event needs someone in. Writers mark and unmark them (a hard
+  // delete); nothing changes a row. Write through entryNeedService, which
+  // checks the entry and the role.
+  timelineEntryNeedSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: SYSTEM_ONLY_ENTRY,
+    delete: groupEntry(WRITERS),
+  },
 } as const satisfies PartialPermissions;

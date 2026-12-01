@@ -1,6 +1,7 @@
-import type { MedicationPassContentInput, PassLike } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { MedicationPassContentInput, PassLike, PassTiming } from "@caretook/data/schema";
+import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { LocalMedication, MedicationRow, RecipientRow } from "./medications.sync";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
@@ -24,15 +25,10 @@ import { eq, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
 import { recipientQuery, toMedications } from "./medications.sync";
+import { toPassTiming } from "./passTiming";
 import { medicationPasses, medications, timelineEntries } from "../sync/schema";
-import {
-  forbidden,
-  fromLocalTimestamp,
-  groupFor,
-  nowTimestamp,
-  readRows,
-  WRITER_ROLES,
-} from "../timeline/timeline.sync";
+import { refuse, invalid } from "../core/api";
+import { canWrite, forbidden, fromLocalTimestamp, nowTimestamp, readRows } from "../timeline/timeline.sync";
 
 // The group's medication passes (Morning, Evening…) on this device: local
 // queries for `useLiveQuery` and loaders, and local writes that check the
@@ -44,21 +40,10 @@ import {
 //   it (no change entries), each rewrite flagged (`PASS_REWRITE_METADATA`) so
 //   the server keeps its own rewrite over this device's possibly stale copy.
 
-export type PassRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  name: string | null;
-  time: string | null;
-  sort_order: number | null;
-  deleted_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  created_by: string | null;
-  updated_by: string | null;
-};
+export type PassRow = DeviceRow<typeof medicationPasses>;
 
 export type LocalPass = PassLike & {
+  timing: PassTiming;
   groupId: string;
   recipientId: string;
   /** ISO 8601, or null. A deleted pass still gives schedules naming it their time. */
@@ -78,6 +63,7 @@ export const toPass = (row: PassRow): LocalPass | null => {
     recipientId: row.recipient_id ?? "",
     name: row.name ?? "",
     time: row.time,
+    timing: toPassTiming(row.timing),
     sortOrder: row.sort_order ?? 0,
     deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
   };
@@ -136,22 +122,10 @@ export function useSchedulePasses(groupId: string, initial: PassRow[] = NO_PASS_
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type PassWriteResult = { ok: true; id: string } | Refusal;
 
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): Refusal =>
-  refuse(
-    "The med time is invalid",
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
 const nameTaken = refuse(PASS_NAME_TAKEN_ISSUE.message, [{ ...PASS_NAME_TAKEN_ISSUE }]);
 const passMissing = refuse("That med time is gone. It may have been deleted.");
-
-const canWrite = async (db: SyncDb, groupId: string) => {
-  const group = await groupFor(db, groupId);
-  return !!group?.role && WRITER_ROLES.includes(group.role);
-};
 
 const groupPasses = async (db: SyncDb, groupId: string) =>
   toPasses(await readRows<PassRow>(db, passesQuery(groupId)));
@@ -173,7 +147,7 @@ export const createPass = async (
   if (!recipient) return refuse("This care group has no care recipient yet");
   const passes = await groupPasses(db, groupId);
   const parsed = medicationPassContentZSchema.safeParse({ ...input, sortOrder: nextSortOrder(passes) });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("The med time is invalid", parsed.error);
   if (passNameTaken(passes, parsed.data.name)) return nameTaken;
   if (!canAddPass(passes)) return refuse(TOO_MANY_PASSES_MESSAGE);
 
@@ -184,6 +158,7 @@ export const createPass = async (
     groupId,
     recipientId: recipient.id,
     ...parsed.data,
+    timing: parsed.data.timing ? JSON.stringify(parsed.data.timing) : null,
     deletedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -208,7 +183,7 @@ export const updatePass = async (
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
   const merged = medicationPassContentZSchema.safeParse({ ...existing, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid("The med time is invalid", merged.error);
   const passes = await groupPasses(db, existing.groupId);
   if (passNameTaken(passes, merged.data.name, id)) return nameTaken;
 

@@ -8,18 +8,22 @@ import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
+import { labelWords, medications } from "@caretook/data/i18n";
+import { medicationForm } from "@caretook/data/labels/medications";
+import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { NameField } from "~/components/medications";
 import { ChoiceGroup, Field, FormFooter, FormTabs, Message, revealField } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";
 import { ConditionsField } from "./ConditionsField";
 import { FIELD, isFieldIssue } from "~/lib/medications/medicationFormData";
 import { ProviderPickerField } from "./ProviderPickerField";
 import { revealInSchedule, ScheduleFields } from "./ScheduleFields";
-import { MEDICATION_TYPES, MEDICATION_TYPE_LABELS } from "@caretook/data/domain";
-import { FORM_LABELS } from "@caretook/data/schema";
+import { MEDICATION_TYPES } from "@caretook/data/domain";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
@@ -57,8 +61,6 @@ function TextField({
     </Field>
   );
 }
-
-const TYPE_OPTIONS = MEDICATION_TYPES.map((type) => ({ value: type, label: MEDICATION_TYPE_LABELS[type] }));
 
 /** The issue paths shown on the Details and Refills tabs (the rest are on Essentials). */
 const DETAILS_PATHS: readonly string[] = [
@@ -134,6 +136,8 @@ export function MedicationForm({
   /** Without it there's no Cancel (the setup pages' form stays on its page). */
   onCancel?: () => void;
 }) {
+  const t = useText(medications);
+  const words = useWords();
   const fetcher = useFetcher<ActionResult | CreateResult>();
   const formRef = useRef<HTMLFormElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -205,8 +209,11 @@ export function MedicationForm({
 
       <ChoiceGroup
         name={FIELD.type}
-        label="Type"
-        options={TYPE_OPTIONS}
+        label={t("form.type")}
+        options={MEDICATION_TYPES.map((value) => ({
+          value,
+          label: labelWords({ medicationType }, value, words),
+        }))}
         value={type}
         onChange={setType}
         error={issueFor(issues, "type")}
@@ -216,20 +223,20 @@ export function MedicationForm({
       {/* Side by side on phones too. */}
       <div className="grid grid-cols-2 gap-x-3" data-strength-dose>
         <TextField
-          label="Strength"
+          label={t("form.strength")}
           name={FIELD.strength}
           defaultValue={medication?.strength ?? draft?.strength}
           max={MEDICATION_LIMITS.strength}
           issues={issues}
-          placeholder="e.g. 10 mg"
+          placeholder={t("form.strengthHint")}
         />
         <TextField
-          label="Dose each time"
+          label={t("form.dose")}
           name={FIELD.dose}
           defaultValue={medication?.dose}
           max={MEDICATION_LIMITS.dose}
           issues={issues}
-          placeholder="e.g. 1 tablet"
+          placeholder={t("form.doseHint")}
           onChange={setDose}
         />
       </div>
@@ -261,20 +268,20 @@ export function MedicationForm({
 
   const details = (
     <div className="space-y-1">
-      <Field label="Form" error={issueFor(issues, "form")} kind="select">
+      <Field label={t("form.form")} error={issueFor(issues, "form")} kind="select">
         {(control) => (
           <select {...control} name={FIELD.form} defaultValue={medication?.form ?? draft?.form ?? ""}>
-            <option value="">Not set</option>
+            <option value="">{t("form.formNone")}</option>
             {MEDICATION_FORMS.map((form) => (
               <option key={form} value={form}>
-                {FORM_LABELS[form]}
+                {labelWords({ medicationForm }, form, words)}
               </option>
             ))}
           </select>
         )}
       </Field>
 
-      <Field label="Directions" error={issueFor(issues, "directions")} kind="textarea">
+      <Field label={t("form.directions")} error={issueFor(issues, "directions")} kind="textarea">
         {(control) => (
           <textarea
             {...control}
@@ -282,7 +289,7 @@ export function MedicationForm({
             rows={2}
             maxLength={MEDICATION_LIMITS.directions}
             defaultValue={medication?.directions ?? draft?.directions ?? ""}
-            placeholder="e.g. With food, in the morning"
+            placeholder={t("form.directionsHint")}
           />
         )}
       </Field>
@@ -294,16 +301,16 @@ export function MedicationForm({
       />
 
       <TextField
-        label="Why it's taken"
+        label={t("form.reason")}
         name={FIELD.reason}
         defaultValue={medication?.reason}
         max={MEDICATION_LIMITS.reason}
         issues={issues}
-        placeholder="e.g. Blood pressure"
+        placeholder={t("form.reasonHint")}
       />
 
       <DayField
-        label="Started on"
+        label={t("form.startedOn")}
         name={FIELD.startedOn}
         defaultValue={medication?.startedOn}
         issues={issues}
@@ -314,7 +321,7 @@ export function MedicationForm({
   const refills = (
     <div className="space-y-1">
       <div className="grid gap-x-3 sm:grid-cols-2">
-        <Field label="Refills left" error={issueFor(issues, "refillsLeft")} kind="input">
+        <Field label={t("form.refillsLeft")} error={issueFor(issues, "refillsLeft")} kind="input">
           {(control) => (
             <input
               {...control}
@@ -329,7 +336,7 @@ export function MedicationForm({
           )}
         </Field>
         <TextField
-          label="Rx number"
+          label={t("form.rxNumber")}
           name={FIELD.rxNumber}
           defaultValue={medication?.rxNumber}
           max={MEDICATION_LIMITS.rxNumber}
@@ -338,18 +345,18 @@ export function MedicationForm({
       </div>
       <div className="grid gap-x-3 sm:grid-cols-2">
         <DayField
-          label="Last filled"
+          label={t("form.lastFilled")}
           name={FIELD.lastFilledOn}
           defaultValue={medication?.lastFilledOn}
           issues={issues}
         />
         <TextField
-          label="Quantity"
+          label={t("form.quantity")}
           name={FIELD.quantity}
           defaultValue={medication?.quantity}
           max={MEDICATION_LIMITS.quantity}
           issues={issues}
-          placeholder="e.g. 30 tablets"
+          placeholder={t("form.quantityHint")}
         />
       </div>
     </div>
@@ -361,19 +368,19 @@ export function MedicationForm({
 
       {/* Every panel stays mounted: hidden tabs keep their values, submit them and count for Discard. */}
       <FormTabs
-        label="Medication sections"
+        label={t("form.sections")}
         tabs={[
-          { id: "essentials", label: "Essentials", panel: essentials },
+          { id: "essentials", label: t("form.essentials"), panel: essentials },
           {
             id: "details",
-            label: "Details",
+            label: t("form.details"),
             panel: details,
             hasContent: detailsSaved,
             error: hasIssue(DETAILS_PATHS),
           },
           {
             id: "refills",
-            label: "Refills",
+            label: t("form.refills"),
             panel: refills,
             hasContent: refillsSaved,
             error: hasIssue(REFILLS_PATHS),
@@ -388,9 +395,9 @@ export function MedicationForm({
       )}
 
       <FormFooter
-        submitLabel={medication ? "Save" : "Add medication"}
+        submitLabel={medication ? t("form.save") : t("form.add")}
         busy={busy}
-        cancel={onCancel ? { label: "Cancel", onCancel } : undefined}
+        cancel={onCancel ? { label: t("form.cancel"), onCancel } : undefined}
       />
     </fetcher.Form>
   );

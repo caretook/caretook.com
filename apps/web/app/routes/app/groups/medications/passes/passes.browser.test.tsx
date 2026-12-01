@@ -22,7 +22,9 @@ import {
   OPEN_DIALOG,
   PASSES,
 } from "../medicationWorld";
-import { clockTime } from "@caretook/data/schema";
+import { zonedInstant } from "@caretook/data/domain";
+import { clockTime, passTimingText } from "@caretook/data/schema";
+import { textContrast } from "../../../../../../test/contrast";
 
 // The Passes tab (B-424; medications.mjs's passes steps): the group's passes
 // in order with the medications in each, under the Medications header; a
@@ -57,11 +59,14 @@ const METFORMIN = fx.medication({
   schedule: { type: "scheduled", slots: [{ passId: MORNING.id }, { passId: EVENING.id }] },
 });
 
-const open = (options: { role?: "caretaker" | "viewer"; url?: string; extra?: unknown[] } = {}) =>
+const open = (
+  options: { role?: "caretaker" | "viewer"; url?: string; extra?: unknown[]; theme?: "light" | "dark" } = {},
+) =>
   renderWithDevice({
     route: MEDICATION_ROUTES,
     url: options.url ?? PASSES,
     role: options.role ?? "caretaker",
+    theme: options.theme,
     fixtures: [MORNING, EVENING, LISINOPRIL, METFORMIN, ...((options.extra ?? []) as [])],
   });
 
@@ -423,4 +428,117 @@ describe("today on the tab, on a fixed clock", () => {
     await expect.poll(() => badge(LATE.id)).toBe("Done");
     expect(document.querySelector("main [data-extra-dose]")).toBeNull();
   });
+
+  describe("an interval med time", () => {
+    const COMFORT_ID = "0b6f3c52-5a1c-4d0e-9a37-6f1d2c8e4b15";
+    /** Every 4 hours, its first dose at 05:55 on the clock's day. */
+    const every4 = (from: "due" | "given") => ({
+      type: "interval" as const,
+      everyMinutes: 240,
+      from,
+      startsAt: clockMoment(-245),
+    });
+    const comfort = (from: "due" | "given") =>
+      medicationPass({
+        id: COMFORT_ID,
+        name: "Comfort",
+        time: clockAt(-245),
+        timing: JSON.stringify(every4(from)),
+        sortOrder: 2,
+      });
+    const PA = inPass("Pa", COMFORT_ID);
+    const QB = inPass("Qb", COMFORT_ID);
+    const answered = (time: string, occurredAt: string) =>
+      [PA, QB].map((m) =>
+        fx.dose({
+          medicationId: m.id,
+          occurredAt,
+          details: JSON.stringify({
+            medicationId: m.id,
+            status: "given",
+            amount: "1 tablet",
+            scheduledFor: time,
+            passId: COMFORT_ID,
+          }),
+        }),
+      );
+    /** The 05:55 round, given on time. */
+    const FIRST = answered(clockAt(-245), clockMoment(-245));
+    const shownTiming = (passId: string) =>
+      state(passId)?.querySelector("[data-pass-timing]")?.textContent ?? null;
+
+    test.each(["given", "due"] as const)(
+      "its row reads its timing, with its due round's badge and Given all for that round (from %s)",
+      async (from) => {
+        const device = await openToday("caretaker", [comfort(from), PA, QB, ...FIRST]);
+        // The 09:55 round: the 05:55 one is done, and from due 13:55 is still ahead.
+        await expect.poll(() => badge(COMFORT_ID)).toBe("Due");
+        expect(shownTiming(COMFORT_ID)).toBe(passTimingText(every4(from)));
+        expect(state(COMFORT_ID)?.querySelector("[data-pass-time]")).toBeNull();
+        expect(givenAll(COMFORT_ID)?.getAttribute("aria-label")).toContain(clockTime(clockAt(-5)));
+        await userEvent.click(await found(() => givenAll(COMFORT_ID)));
+        const logged = async () =>
+          (await doses(device))
+            .filter((d) => d.passId === COMFORT_ID && d.occurredAt >= clockMoment(-1))
+            .map((d) => `${d.medicationId} ${d.scheduledFor} ${d.status}`)
+            .sort();
+        await expect.poll(logged).toEqual([PA, QB].map((m) => `${m.id} ${clockAt(-5)} given`).sort());
+      },
+    );
+
+    test("a clock row beside it still shows its time", async () => {
+      await openToday("caretaker", [comfort("given"), PA, QB]);
+      await expect.poll(() => shownTiming(COMFORT_ID)).toBe(passTimingText(every4("given")));
+      expect(shownTiming(ROUNDS.id)).toBeNull();
+      const time = state(ROUNDS.id)?.querySelector<HTMLTimeElement>("[data-pass-time]");
+      expect(time?.dateTime).toBe(clockAt(-7));
+      expect(time?.textContent).toBe(clockTime(clockAt(-7)));
+    });
+
+    test("after today's last round is given it's done, with no Given all, though the next is at 01:00", async () => {
+      const tonight = (time: string) => zonedInstant("2027-06-09", time, TEST_TIME_ZONE);
+      fixClock(tonight("21:05"));
+      const pass = comfort("given");
+      const timing = JSON.stringify({ ...every4("given"), startsAt: tonight("21:00").toISOString() });
+      await openToday("caretaker", [
+        { ...pass, row: { ...pass.row, time: "21:00", timing } },
+        PA,
+        QB,
+        ...answered("21:00", tonight("21:00").toISOString()),
+      ]);
+      await expect.poll(() => state(COMFORT_ID)?.dataset.passState).toBe("done");
+      expect(state(COMFORT_ID)?.querySelector("[data-pass-logged]")?.textContent).toContain("2 of 2");
+      expect(givenAll(COMFORT_ID)).toBeNull();
+    });
+
+    test("Delete's confirm says its medications keep that timing, and they do", async () => {
+      const device = await openToday("caretaker", [comfort("given"), PA, QB]);
+      await expect.poll(() => row("Comfort")).toBeTruthy();
+      await action("Comfort", "Delete");
+      await expect
+        .poll(() => OPEN_DIALOG()?.textContent ?? "")
+        .toContain(passTimingText(every4("given")) ?? "no timing");
+      expect(OPEN_DIALOG()?.textContent).not.toContain(clockTime(clockAt(-245)));
+      await userEvent.click(await found(() => dialogButton("Delete")));
+      await expect.poll(() => row("Comfort")).toBeUndefined();
+      const [med] = await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE id = ?", [
+        PA.id,
+      ]);
+      expect(JSON.parse(med?.schedule ?? "null")).toMatchObject({
+        type: "interval",
+        everyMinutes: 240,
+        from: "given",
+      });
+    });
+  });
 });
+
+test.each(["light", "dark"] as const)(
+  "a pass's clock reads at 3:1 on what it sits on (%s)",
+  async (theme) => {
+    await open({ theme });
+    const icon = await found(() => row("Morning")?.querySelector("span[aria-hidden] > svg"));
+    const contrast = textContrast(icon);
+    expect(contrast).toBeGreaterThanOrEqual(3);
+  },
+);

@@ -3,6 +3,8 @@ import type { LinkChip } from "./chips";
 import type { MenuEntry } from "./menuModel";
 
 import { SEPARATOR } from "./menuModel";
+import { common } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 
 /**
  * The filter menu's data: what callers pass to `FilterMenu`, and what it
@@ -55,9 +57,10 @@ const activeSections = (sections: readonly FilterSection[]) =>
 export const filterCount = (sections: readonly FilterSection[]) => activeSections(sections).length;
 
 /** The button's name (and title): "Filter", or "Filter, N on". */
-export const filterButtonName = (count: number) => (count > 0 ? `Filter, ${count} on` : "Filter");
+export const filterButtonName = (count: number) =>
+  count > 0 ? textOf(common)("kit.filterOn", { count }) : textOf(common)("kit.filter");
 
-const clearName = (label: string) => `${label}: clear this filter`;
+const clearName = (label: string) => textOf(common)("kit.clearFilter", { label });
 
 /**
  * The chips row: one removable chip per section off its default (its ✕
@@ -117,5 +120,9 @@ export function filterMenuEntries(
     };
   });
   if (filterCount(sections) === 0) return entries;
-  return [...entries, SEPARATOR, { id: CLEAR_FILTERS_ID, label: "Clear filters", onAction: () => go(clear) }];
+  return [
+    ...entries,
+    SEPARATOR,
+    { id: CLEAR_FILTERS_ID, label: textOf(common)("kit.clearFilters"), onAction: () => go(clear) },
+  ];
 }

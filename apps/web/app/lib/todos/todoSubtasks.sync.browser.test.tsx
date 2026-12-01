@@ -2,7 +2,7 @@ import type { SubtaskProgressRow, TodoRow } from "./todos.sync";
 
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../test/device";
-import { hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
+import { fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
 import { readRows } from "../timeline/timeline.sync";
 import {
   completeTodo,
@@ -10,6 +10,7 @@ import {
   progressByParent,
   removeTodo,
   reopenTodo,
+  restoreTodo,
   subtasksQuery,
   subtaskProgressQuery,
   todoQuery,
@@ -132,7 +133,7 @@ describe("removeTodo", () => {
       }),
       todo({ id: OTHER, title: "Call the pharmacy" }),
     ]);
-    expect(await removeTodo(db, SUB)).toEqual({ ok: true });
+    expect((await removeTodo(db, SUB)).ok).toBe(true);
 
     for (const gone of [SUB, SUB_SUB, DONE_STEP]) expect((await read(db, gone))?.deletedAt).not.toBeNull();
     for (const kept of [TOP, SIBLING, OTHER]) expect((await read(db, kept))?.deletedAt).toBeNull();
@@ -141,6 +142,48 @@ describe("removeTodo", () => {
     expect(ops.map((o) => o.id).sort()).toEqual([SUB, SUB_SUB, DONE_STEP].sort());
     expect(ops.every((o) => o.op === "PATCH" && typeof o.data.deleted_at === "string")).toBe(true);
     expect(new Set(ops.map((o) => o.tx)).size).toBe(1);
+  });
+});
+
+describe("restoreTodo", () => {
+  test("brings back what removeTodo took, parents first, each its own upload with the scrubbed columns, then the notes", async () => {
+    const { db } = await device([
+      ...tree,
+      fx.document({ ownerId: SUB, subject: "todo", text: "Charger and slippers" }),
+    ]);
+    const res = await removeTodo(db, TOP);
+    if (!res.ok || !res.removed) throw new Error("not removed");
+    expect(res.removed.rows.map((r) => r.id)).toEqual([TOP, SUB, SUB_SUB]);
+    expect((await read(db, SUB))?.title).toBe("");
+    const before = (await queued(db)).length;
+
+    expect(await restoreTodo(db, res.removed)).toEqual({ ok: true });
+    for (const [todoId, title] of [
+      [TOP, "Get ready for the hospital stay"],
+      [SUB, "Pack a bag"],
+      [SUB_SUB, "Find the charger"],
+    ] as const)
+      expect(await read(db, todoId)).toMatchObject({ deletedAt: null, title });
+    const ops = (await queued(db)).slice(before);
+    expect(ops.map((o) => `${o.op} ${o.id}`)).toEqual([
+      `PATCH ${TOP}`,
+      `PATCH ${SUB}`,
+      `PATCH ${SUB_SUB}`,
+      expect.stringMatching(/^PUT /),
+    ]);
+    expect(ops[1]?.data).toMatchObject({ deleted_at: null, title: "Pack a bag" });
+    expect(new Set(ops.slice(0, 3).map((o) => o.tx)).size).toBe(3);
+    expect(ops[3]?.data).toMatchObject({ document_id: SUB });
+  });
+
+  test("a second Undo of rows already back queues nothing", async () => {
+    const { db } = await device();
+    const res = await removeTodo(db, SUB);
+    if (!res.ok || !res.removed) throw new Error("not removed");
+    expect(await restoreTodo(db, res.removed)).toEqual({ ok: true });
+    const before = (await queued(db)).length;
+    expect(await restoreTodo(db, res.removed)).toEqual({ ok: true });
+    expect((await queued(db)).length).toBe(before);
   });
 });
 
@@ -174,27 +217,27 @@ describe("subtaskProgressQuery", () => {
 describe("the rollup on the device", () => {
   const ok = <T extends { ok: boolean }>(res: T) => {
     if (!res.ok) throw new Error(JSON.stringify(res));
-    return res;
+    return res as Extract<T, { ok: true }>;
   };
   const doneOf = async (db: Db, todoId: string) => {
     const t = await read(db, todoId);
     return { doneAt: t?.doneAt ?? null, doneBy: t?.doneBy ?? null };
   };
 
-  test("ticking the last open subtask marks the chain done in one local transaction, each parent flagged; reopening it reopens them", async () => {
+  test("ticking the last open subtask leaves the chain open and names the parent ready; reopening it reopens the done ones in one transaction, each flagged", async () => {
     const { db } = await device();
-    ok(await completeTodo(db, SUB_SUB));
-    const done = await doneOf(db, SUB_SUB);
-    expect(done.doneAt).not.toBeNull();
-    for (const parent of [SUB, TOP]) expect(await doneOf(db, parent)).toEqual(done);
+    expect(ok(await completeTodo(db, SUB_SUB)).parentReady).toEqual({ id: SUB, title: "Pack a bag" });
+    expect((await doneOf(db, SUB_SUB)).doneAt).not.toBeNull();
+    for (const parent of [SUB, TOP]) expect(await doneOf(db, parent)).toEqual({ doneAt: null, doneBy: null });
+    expect((await queued(db)).map((o) => `${o.op} ${o.id} ${o.metadata}`)).toEqual([`PATCH ${SUB_SUB} null`]);
+
+    // Ticked by hand, each names the next one up; the top names none.
+    expect(ok(await completeTodo(db, SUB)).parentReady).toEqual({
+      id: TOP,
+      title: "Get ready for the hospital stay",
+    });
+    expect(ok(await completeTodo(db, TOP)).parentReady).toBeNull();
     const ticked = await queued(db);
-    expect(ticked.map((o) => `${o.op} ${o.id} ${o.metadata}`)).toEqual([
-      `PATCH ${SUB_SUB} null`,
-      `PATCH ${SUB} ${ROLLUP_METADATA}`,
-      `PATCH ${TOP} ${ROLLUP_METADATA}`,
-    ]);
-    expect(new Set(ticked.map((o) => o.tx)).size).toBe(1);
-    expect(ticked[2]?.data).toMatchObject({ done_by: TEST_USER.id });
 
     ok(await reopenTodo(db, SUB_SUB));
     for (const todoId of [SUB_SUB, SUB, TOP])
@@ -208,14 +251,14 @@ describe("the rollup on the device", () => {
     expect(new Set(reopened.map((o) => o.tx)).size).toBe(1);
   });
 
-  test("a step with an open sibling leaves the parent open; a parent reopened by hand leaves its subtasks done", async () => {
+  test("a step with an open sibling names no parent ready; a parent reopened by hand leaves its subtasks done", async () => {
     const SIBLING = id(50);
     const { db } = await device([
       ...tree,
       todo({ id: SIBLING, title: "Print the medication list", parentId: TOP }),
     ]);
     ok(await completeTodo(db, SUB_SUB));
-    expect((await doneOf(db, SUB)).doneAt).not.toBeNull();
+    expect(ok(await completeTodo(db, SUB)).parentReady).toBeNull();
     expect((await doneOf(db, TOP)).doneAt).toBeNull();
     expect((await queued(db)).map((o) => o.id)).toEqual([SUB_SUB, SUB]);
 
@@ -224,7 +267,7 @@ describe("the rollup on the device", () => {
     expect((await doneOf(db, SUB_SUB)).doneAt).not.toBeNull();
   });
 
-  test("a new subtask reopens a done parent; deleting the last open one finishes it", async () => {
+  test("a new subtask reopens a done parent; deleting the last open one leaves it open", async () => {
     const at = hoursAgo(2);
     const { db } = await device([
       todo({ id: TOP, title: "Get ready for the hospital stay", doneAt: at, doneBy: TEST_USER.id }),
@@ -233,7 +276,6 @@ describe("the rollup on the device", () => {
     const made = ok(
       await createTodo(db, TEST_GROUP.id, { title: "Print the medication list", parentId: TOP }),
     );
-    if (!made.ok) throw new Error("not made");
     expect(await doneOf(db, TOP)).toEqual({ doneAt: null, doneBy: null });
     const added = await queued(db);
     expect(added.map((o) => `${o.op} ${o.id} ${o.metadata}`)).toEqual([
@@ -242,11 +284,10 @@ describe("the rollup on the device", () => {
     ]);
     expect(new Set(added.map((o) => o.tx)).size).toBe(1);
 
-    expect(await removeTodo(db, made.id)).toEqual({ ok: true });
-    expect((await doneOf(db, TOP)).doneAt).not.toBeNull();
+    expect((await removeTodo(db, made.id)).ok).toBe(true);
+    expect(await doneOf(db, TOP)).toEqual({ doneAt: null, doneBy: null });
     expect((await queued(db)).slice(added.length).map((o) => `${o.id} ${o.metadata}`)).toEqual([
       `${made.id} null`,
-      `${TOP} ${ROLLUP_METADATA}`,
     ]);
   });
 });
@@ -257,7 +298,7 @@ describe("the rollup on the device", () => {
 describe("subtask due dates on the device", () => {
   const ok = <T extends { ok: boolean }>(res: T) => {
     if (!res.ok) throw new Error(JSON.stringify(res));
-    return res;
+    return res as Extract<T, { ok: true }>;
   };
   const friday = addDays(today, 4);
   const dueOf = async (db: Db, todoId: string) => {

@@ -1,12 +1,12 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
-import type { ActionResult } from "~/lib/core/api";
+import type { ProfileSaved } from "../profileSheet";
 
 import { Sheet } from "~/components/ui";
+import { formString } from "~/lib/core/form";
 import { issuesForRows, phonesFromForm } from "~/lib/core/contactForm";
 import { parseRecipientContact } from "../detailsFormData";
 import { loadDetailsSheet, saveDetails } from "../detailsSheet";
-import { useCloseProfileSheet } from "../profileSheet";
+import { FOR_USER_FIELD, useCloseProfileSheet } from "../profileSheet";
 import { RecipientContactForm } from "../RecipientContactForm";
 
 // Shared by web + native. `…/profile/contact`: the sheet over the profile
@@ -21,25 +21,28 @@ export async function clientAction({
   request,
   params,
   context,
-}: Route.ClientActionArgs): Promise<ActionResult> {
+}: Route.ClientActionArgs): Promise<ProfileSaved> {
   const form = await request.formData();
   const parsed = parseRecipientContact(form);
   if (!parsed.ok) return parsed;
   const { phoneRows } = phonesFromForm(form);
-  return saveDetails(context, params.groupId, parsed.data, (issues) => issuesForRows(issues, phoneRows));
+  return saveDetails(context, params.groupId, formString(form, FOR_USER_FIELD), parsed.data, (issues) =>
+    issuesForRows(issues, phoneRows),
+  );
 }
 
-/** The sheet closes on a save; nothing to load again. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function ContactSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseProfileSheet(params.groupId);
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Edit contact">
-      <RecipientContactForm details={loaderData.details} onDone={close} onCancel={close} />
+      <RecipientContactForm
+        key={loaderData.userId}
+        details={loaderData.details}
+        onDone={close}
+        onCancel={close}
+      />
     </Sheet>
   );
 }

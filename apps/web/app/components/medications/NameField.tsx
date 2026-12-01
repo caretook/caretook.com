@@ -2,10 +2,13 @@ import type { AllergyRows } from "~/lib/medications/allergies.sync";
 import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 
 import { useMemo, useState } from "react";
+import { medications } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { ComboBox, Field } from "~/components/ui";
 import { allergyMatches, allergyWarning } from "~/lib/medications/allergies";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useAllergies } from "~/lib/medications/allergies.sync";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
 
@@ -32,6 +35,8 @@ export function NameField({
   names: readonly MedicationNameRow[];
   error?: string;
 }) {
+  const t = useText(medications);
+  const words = useWords();
   const [name, setName] = useState(defaultValue);
   const options = useMemo(
     () => medicationNameSuggestions(name, names).map((label) => ({ id: label, label })),
@@ -40,22 +45,22 @@ export function NameField({
   const { id: groupId } = useGroup();
   const { allergies } = useAllergies(groupId, NO_ALLERGIES);
   const warning = useMemo(
-    () => allergyWarning(allergyMatches(name, allergies)) ?? undefined,
-    [name, allergies],
+    () => allergyWarning(allergyMatches(name, allergies), words) ?? undefined,
+    [name, allergies, words],
   );
 
   return (
-    <Field label="Name" error={error} warning={warning} kind="input" required>
+    <Field label={t("form.name")} error={error} warning={warning} kind="input" required>
       {(control) => (
         <div data-medication-name-field="">
           <ComboBox
-            label="Name"
-            placeholder="e.g. Lisinopril"
+            label={t("form.name")}
+            placeholder={t("form.nameHint")}
             options={options}
             inputValue={name}
             onInputChange={setName}
             onSelect={setName}
-            emptyText="No suggestions: keep typing to use your own words"
+            emptyText={t("form.noSuggestions")}
             opensOn="typing"
             control={{ ...control, name: "name", maxLength: MEDICATION_LIMITS.name }}
           />

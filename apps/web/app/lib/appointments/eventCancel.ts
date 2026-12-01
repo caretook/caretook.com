@@ -1,5 +1,9 @@
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { dayLabel } from "@caretook/data/domain";
+import { events } from "@caretook/data/i18n";
+import { dayWords } from "../core/format";
+import { localeFor } from "../i18n/locale";
+import { activeLanguage, textOf } from "../i18n/text";
 
 // Cancelling an event and putting it back: the fields each writes, and the
 // words the entry page's Cancelled banner shows. Pure; unit-tested in
@@ -30,12 +34,17 @@ export const cancelledByLine = (
   { cancelledAt, byName }: { cancelledAt: string | null; byName: string | null },
   now: Date,
   { locale, timeZone }: Where = {},
+  language = activeLanguage(),
 ) => {
-  const head = byName ? `Cancelled by ${byName}` : "Cancelled";
+  const t = textOf(events);
+  const head = byName ? t("cancelledBy", { name: byName, lng: language }) : t("cancelled", { lng: language });
   if (!cancelledAt) return head;
+  const shown = locale ?? localeFor(language);
+  // A machine read: the device's zone, whatever the locale.
   const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: zone }).format(
+  const time = new Intl.DateTimeFormat(shown, { hour: "numeric", minute: "2-digit", timeZone: zone }).format(
     new Date(cancelledAt),
   );
-  return `${head} · ${dayLabel(cancelledAt, zone, now, locale)}, ${time}`;
+  const day = dayLabel(cancelledAt, zone, now, shown, dayWords(language));
+  return `${head} · ${t("at", { day, time, lng: language })}`;
 };

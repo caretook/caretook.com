@@ -1,4 +1,5 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { createMemoryRouter } from "react-router";
 import type { RenderResult } from "vitest-browser-react";
 import type { SessionUser } from "~/lib/auth/session";
 import type { SyncDb } from "~/lib/sync";
@@ -10,7 +11,7 @@ import { createRoutesStub, Outlet, RouterContextProvider, useLocation } from "re
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { ToastRegion } from "~/components/ui";
-import { sessionContext } from "~/lib/auth/session";
+import { cacheSessionUser, cachedSessionUser, sessionContext } from "~/lib/auth/session";
 import { installTestDatabase } from "~/lib/sync";
 import { searchIndexSettled } from "~/lib/search/search.sync";
 import * as appLayout from "~/routes/app/layout/route";
@@ -197,6 +198,34 @@ const GROUP_PREFIX = "/app/groups/:groupId";
 
 /** Devices still open, closed after each test by `closeDevices()` (test/setup.ts). */
 const open = new Set<SyncDb>();
+
+type Router = ReturnType<typeof createMemoryRouter>;
+
+/** The routers of every screen rendered, disposed of after each test by `closeDevices()`. */
+const routers = new Set<Router>();
+
+/**
+ * `createRoutesStub`, with its router kept for `closeDevices()`. A router
+ * listens for the window's `pagehide` from its first render until `dispose()`,
+ * which the stub never calls (unmounting doesn't either). Left listening, each
+ * test's router, with its context and so its whole database and Wasm memory,
+ * stays for as long as the file's page does: Chromium refuses the next Wasm
+ * memory at about 125.
+ */
+const routesStub = (...args: Parameters<typeof createRoutesStub>) => {
+  // Called as a hook (it's a component that renders its provider around
+  // `<RouterProvider router>`): the one place the stub shows its router.
+  const useStub = createRoutesStub(...args) as (
+    props: Parameters<ReturnType<typeof createRoutesStub>>[0],
+  ) => ReactElement<{ children?: ReactElement<{ router?: Router }> }>;
+  return function Stub(props: Parameters<typeof useStub>[0]) {
+    const stub = useStub(props);
+    const router = stub.props.children?.props.router;
+    if (!router) throw new Error("The test device can't find createRoutesStub's router (test/device.tsx).");
+    useLayoutEffect(() => void routers.add(router), [router]);
+    return stub;
+  };
+};
 
 const realFetch = window.fetch.bind(window);
 
@@ -392,6 +421,13 @@ const withSetupRecord = (userId: string, api: DeviceOptions["api"] = {}): Device
 /** Open a test device on a screen. See the top of this file. */
 export const renderWithDevice = async (options: DeviceOptions): Promise<Device> => {
   const user: SessionUser = options.user ?? { ...TEST_USER };
+  // The cached user, as a confirmed session check leaves it: a change saved to it
+  // (`updateSessionUser`) shows on the next load and in the next render this test makes.
+  if (cachedSessionUser()?.id !== user.id) cacheSessionUser(user);
+  const sessionUser = (): SessionUser => {
+    const cached = cachedSessionUser();
+    return cached?.id === user.id ? { ...user, ...cached } : user;
+  };
   const role = options.role === undefined ? "owner" : options.role;
   const url = options.url ?? `/app/groups/${TEST_GROUP.id}`;
 
@@ -428,7 +464,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
   ];
 
   const context = new RouterContextProvider();
-  const Stub = createRoutesStub(
+  const Stub = routesStub(
     [
       {
         id: "app",
@@ -437,12 +473,12 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
           options.starting
             ? async ({ context: ctx }, next) => {
                 await options.starting?.until;
-                ctx.set(sessionContext, { user, db });
+                ctx.set(sessionContext, { user: sessionUser(), db });
                 return next();
               }
-            : ({ context: ctx }, next) => (ctx.set(sessionContext, { user, db }), next()),
+            : ({ context: ctx }, next) => (ctx.set(sessionContext, { user: sessionUser(), db }), next()),
         ],
-        loader: () => ({ user }),
+        loader: ({ context: ctx }) => ({ user: ctx.get(sessionContext).user }),
         Component: withProbe(options.frame ? (appLayout.default as RouteModule["default"]) : null),
         HydrateFallback: options.starting ? startingFallback(options.starting.fallback) : FirstLoad,
         ErrorBoundary: appLayout.ErrorBoundary,
@@ -503,7 +539,7 @@ export const renderInRouter = async (
   await page.viewport(options.width ?? 420, options.height ?? 900);
   if (options.theme) document.documentElement.dataset.theme = options.theme;
   const url = options.url ?? "/";
-  const Stub = createRoutesStub([
+  const Stub = routesStub([
     {
       id: "root",
       path: "*",
@@ -520,8 +556,10 @@ export const renderInRouter = async (
   return { screen, location: () => currentLocation };
 };
 
-/** After each test: unmount first (test/setup.ts), then close every device and reset the page. */
+/** After each test: unmount first (test/setup.ts), then dispose of the routers, close every device and reset the page. */
 export const closeDevices = async () => {
+  for (const router of routers) router.dispose();
+  routers.clear();
   await installTestDatabase(null);
   for (const db of open) await db.powersync.close().catch(() => undefined);
   open.clear();

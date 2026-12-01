@@ -1,6 +1,7 @@
 // The service worker (B-144): written to the web client build as /sw.js by
 // scripts/build/service-worker.mjs, which bundles this file and replaces
-// __PRECACHE__ (the build's precache list: the shell, the offline page, the assets) and __SW_VERSION__.
+// __PRECACHE__ (the build's precache list: the shell, the offline page, the assets),
+// __TEXT__ (the translations' chunks, kept only for the languages this device uses) and __SW_VERSION__.
 // The web target only: the native app ships its files, and the dev server
 // never registers a worker (entry.client.tsx).
 //
@@ -9,15 +10,18 @@
 // is ready" and its Reload posts SKIP_WAITING. Activate deletes the other
 // versions' caches and takes over open pages.
 import {
+  carriedText,
   deleteStaleCaches,
   fetchAndKeep,
   fromCache,
+  keepText,
   networkOrOffline,
   precache,
 } from "./serviceWorkerCaches";
-import { routeRequest, SHELL_PATH, SKIP_WAITING } from "./serviceWorkerRoutes";
+import { isLanguageMessage, routeRequest, SHELL_PATH, SKIP_WAITING } from "./serviceWorkerRoutes";
 
 declare const __PRECACHE__: string[];
+declare const __TEXT__: string[];
 declare const __SW_VERSION__: string;
 
 // The few service-worker types used here (apps/web's TypeScript has the DOM
@@ -39,7 +43,11 @@ const version = __SW_VERSION__;
 const precached = new Set(__PRECACHE__);
 
 worker.addEventListener("install", (event) => {
-  event.waitUntil(precache(caches, version, __PRECACHE__, worker.location.origin));
+  event.waitUntil(
+    carriedText(caches, __TEXT__).then((text) =>
+      precache(caches, version, [...__PRECACHE__, ...text], worker.location.origin),
+    ),
+  );
 });
 
 worker.addEventListener("activate", (event) => {
@@ -48,6 +56,11 @@ worker.addEventListener("activate", (event) => {
 
 worker.addEventListener("message", (event) => {
   if (event.data === SKIP_WAITING) event.waitUntil(worker.skipWaiting());
+  // Offline now: the chunk is kept on its next use (`keep`), or the next time a page says so.
+  if (isLanguageMessage(event.data))
+    event.waitUntil(
+      keepText(caches, version, __TEXT__, event.data.language, worker.location.origin).catch(() => undefined),
+    );
 });
 
 worker.addEventListener("fetch", (event) => {

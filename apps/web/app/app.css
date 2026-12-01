@@ -11,7 +11,7 @@
    bases within 4% lightness, borders darker than the cards they edge).
    The app's convention: base-200 is the page (`body`), base-100 a card on
    it, base-300 a card's border and divider and a quiet fill. Only the bases
-   change; every other token stays daisyUI's. */
+   change, and dark's `primary-content`; every other token stays daisyUI's. */
 @plugin "daisyui/theme" {
   name: "light";
   default: true;
@@ -21,13 +21,17 @@
 }
 /* Dark (ui-kit-3): lifted to a soft indigo-grey (hue 270, toward the brand
    indigo) with clear steps: page 23%, card 30% (1.23:1 on the page), border
-   and quiet fill 40% (1.48:1 on a card). */
+   and quiet fill 40% (1.48:1 on a card). Text on solid `primary` is white:
+   daisyUI's tinted `primary-content` (96%) is 4.13:1 there, and white is the
+   only step that keeps 4.5:1 with room to spare without moving `primary`
+   (a component test). */
 @plugin "daisyui/theme" {
   name: "dark";
   prefersdark: true;
   --color-base-100: oklch(30% 0.022 270);
   --color-base-200: oklch(23% 0.02 270);
   --color-base-300: oklch(40% 0.025 270);
+  --color-primary-content: oklch(100% 0 0);
 }
 
 /* The field fill (ui-kit-3): every text box (daisyUI's `input`, `select`,
@@ -107,6 +111,70 @@ fieldset:disabled :is(.input, .select, .textarea) {
     "Segoe UI Symbol", "Noto Color Emoji";
 }
 
+/* The /app header (routes/app/layout/route.tsx, B-1138): fixed at the top
+   over a 4rem spacer, 4rem tall at the top of the page and 3rem once the page
+   has scrolled (`data-compact`; `lib/app-shell/appHeader.ts` has the same
+   sizes). --app-header-h is its height now (0 outside /app): its own height,
+   the `top` of every sticky heading under it, and the scroll padding that
+   keeps a scrolled-to element clear of it. What eases (not under reduce
+   motion) is --app-header-squeeze, registered so it can, and 0 at the full
+   height, so the header and the headings under it move together and a header
+   that has just appeared doesn't grow in. */
+@property --app-header-squeeze {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+:root {
+  --app-header-h: 0px;
+}
+:root:has([data-app-header]) {
+  --app-header-h: calc(4rem - var(--app-header-squeeze));
+  scroll-padding-top: var(--app-header-h);
+}
+:root:has([data-app-header][data-compact]) {
+  --app-header-squeeze: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    transition: --app-header-squeeze var(--motion) var(--motion-ease);
+  }
+  :root[data-pull="settle"] {
+    transition:
+      --app-header-squeeze var(--motion) var(--motion-ease),
+      --pull-y var(--motion) var(--motion-ease);
+  }
+}
+
+/* Pull to refresh (routes/app/layout/PullToRefresh.tsx): the whole /app
+   frame (the header, every screen under it, the tab bar) moves down as one by
+   --pull-y while the page is pulled (`data-pull="drag"`, following the
+   finger), then eases back to rest (`"settle"`; at once under reduce motion).
+   A transform only, set only while a pull lasts, so the page's layout never
+   changes and fixed parts keep the viewport the rest of the time. The strip
+   the pull uncovers above the page is the primary colour; the indicator stays
+   where it is, in that strip. The installed app's own overscroll bounce is
+   off, so the page moves only with this. */
+@property --pull-y {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+:root[data-pull] :is([data-app-header-space], [data-app-header-space] ~ :not([data-pull-refresh])) {
+  transform: translateY(var(--pull-y));
+}
+:root[data-pull] [data-tab-bar] {
+  transition: none;
+}
+:root[data-pull] body {
+  background-image: linear-gradient(var(--color-primary) var(--pull-y), transparent var(--pull-y));
+}
+@media (display-mode: standalone) {
+  :root:has([data-app-header]) {
+    overscroll-behavior-y: none;
+  }
+}
+
 /* A day's sticky heading band (DayHeader): the page's own colour, opaque,
    so rows scroll under it unseen. Borderless and window-wide: the shadow
    paints the colour out to both edges and the clip keeps it to the band's
@@ -128,34 +196,53 @@ fieldset:disabled :is(.input, .select, .textarea) {
 }
 
 /* The phone tab bar (TabBar, under the /app outlet on group routes): a
-   --tab-bar-bar (3.5rem: its 2px padding leaves 52px touch targets) bar
+   --tab-bar-bar (48px: its 2px padding leaves 44px touch targets) bar
    floating --tab-bar-bottom above the screen's bottom edge: just
    above the home indicator where there's a bottom safe area
    (--tab-bar-inset, the safe area plus 0.25rem; the safe area already clears
    the indicator, so the full gap on top of it floated the bar too high in the
    installed iOS app), else --tab-bar-gap. In its centre gap (--tab-bar-jot-gap)
-   the Jot circle (--tab-bar-jot, 68px) rises --tab-bar-jot-rise above its top
-   edge. Its height is the bar plus that overhang, that offset below and
-   --tab-bar-gap above: its spacer reserves this much at
-   the end of the page, and anything else fixed to the bottom of a group
-   screen (the toast region, below) offsets itself by it. Tests simulate an inset by setting
-   --tab-bar-inset. Its surface is light `base-100` in light, a step off the
-   `base-200` page under its shadow, with `base-content` icons (it was
-   near-black `neutral`, B-817); dark's `base-100` and `neutral` sit too close
-   to the dark page, so there it is `base-300` (`light-dark` follows the
-   theme's color-scheme). It paints it as --tab-bar-glass: translucent over a
-   strong backdrop blur where `backdrop-filter` is supported (40% of the
-   surface in both themes), else solid (B-803). The circle is a deep navy in
-   light (`primary` toward black) and the theme's light end in dark
-   (`base-content`); its ring and icon (--tab-bar-jot-ink) are `primary`,
-   lifted toward white on the navy. */
+   the Jot circle (--tab-bar-jot, 68px) rises --tab-bar-jot-rise (15.2px) above
+   its top edge and runs about 5px past its bottom. Its height is the bar plus
+   that rise, that offset below and --tab-bar-gap above: its spacer reserves
+   this much at the end of the page, and anything else fixed to the bottom of
+   a group screen (the toast region, below) offsets itself by it. Tests
+   simulate an inset by setting --tab-bar-inset. Its surface is light
+   `base-100` in light, a step off the `base-200` page under its shadow, with
+   `base-content` icons (it was near-black `neutral`, B-817); dark's
+   `base-100` and `neutral` sit too close to the dark page, so there it is
+   `base-300` (`light-dark` follows the theme's color-scheme). It paints it as
+   --tab-bar-glass: translucent over a strong backdrop blur where
+   `backdrop-filter` is supported (40% of the surface in both themes), else
+   solid (B-803).
+
+   The current section (B-1129), in the bar and the header (`navLinkClass`):
+   a tint of `primary` (--nav-current-fill: 16% in light, 34% in dark), not
+   solid `primary`, under a deeper `primary` in light and a lighter one in
+   dark (--nav-current-ink). Its shares of `primary` are tokens of their own
+   (--nav-current-share-light, -dark).
+
+   The toast (`ui/ToastView`) takes the same colour: --toast-fill is those
+   shares of `primary` mixed into the bar's surface, opaque, since a toast
+   floats over content (in dark that surface, `base-300`, stands out more than
+   `base-100`). Its text is `base-content`, stronger on it than the nav's ink.
+   In dark a solid `primary` button is under 3:1 on it, so the toast rings
+   each primary action (--toast-ring, the nav's ink; none in light, where the
+   fills keep 3:1, and never on a second action, a ghost button), and focus
+   inside it takes the same ink in dark.
+
+   Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
+   `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
+   (--jot-squiggle), a `primary-content` pen (--jot-pen); `jot-glow` gives the
+   button a 1.5px white rim (--jot-rim: 90% in light, 30% in dark) and a
+   `primary` glow (--jot-glow). */
 :root {
   --tab-bar-gap: 0.75rem;
   --tab-bar-inset: env(safe-area-inset-bottom, 0px);
   --tab-bar-bottom: max(var(--tab-bar-gap), calc(var(--tab-bar-inset) + 0.25rem));
-  --tab-bar-bar: 3.5rem;
+  --tab-bar-bar: 3rem;
   --tab-bar-jot: 4.25rem;
-  --tab-bar-jot-rise: 1rem;
+  --tab-bar-jot-rise: 0.95rem;
   --tab-bar-jot-gap: 4.75rem;
   --tab-bar-height: calc(
     var(--tab-bar-bar) + var(--tab-bar-jot-rise) + var(--tab-bar-gap) + var(--tab-bar-bottom)
@@ -163,11 +250,38 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --tab-bar-surface: light-dark(var(--color-base-100), var(--color-base-300));
   --tab-bar-content: var(--color-base-content);
   --tab-bar-glass: var(--tab-bar-surface);
-  --tab-bar-jot-fill: light-dark(
-    color-mix(in oklab, var(--color-primary) 35%, black),
-    var(--color-base-content)
+  --nav-current-share-light: 16%;
+  --nav-current-share-dark: 34%;
+  --nav-current-fill: light-dark(
+    color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), transparent),
+    color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), transparent)
   );
-  --tab-bar-jot-ink: light-dark(color-mix(in oklab, var(--color-primary) 55%, white), var(--color-primary));
+  --nav-current-ink: light-dark(
+    color-mix(in oklab, var(--color-primary) 85%, black),
+    color-mix(in oklab, var(--color-primary) 22%, white)
+  );
+  --toast-fill: light-dark(
+    color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), var(--tab-bar-surface)),
+    color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), var(--tab-bar-surface))
+  );
+  --toast-edge: color-mix(in oklab, var(--color-primary) 40%, var(--toast-fill));
+  --toast-ring: light-dark(transparent, var(--nav-current-ink));
+  --jot-disc: var(--color-primary);
+  --jot-squiggle: light-dark(
+    color-mix(in oklab, var(--color-primary) 25%, white),
+    color-mix(in oklab, var(--color-primary) 30%, white)
+  );
+  --jot-pen: var(--color-primary-content);
+  --jot-rim: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.3));
+  --jot-glow: light-dark(
+    color-mix(in oklab, var(--color-primary) 40%, transparent),
+    color-mix(in oklab, var(--color-primary) 55%, transparent)
+  );
+}
+@utility jot-glow {
+  box-shadow:
+    0 0 0 1.5px var(--jot-rim),
+    0 6px 18px var(--jot-glow);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root {
@@ -203,17 +317,79 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
 }
 
-/* The toast region (`ui/Toast`): 1rem above the bottom edge, or above the
-   tab bar while one shows (phones, group routes, no keyboard), and lifted
+/* The toast region (`ui/Toast`): bottom, centred. A small gap above the
+   bottom edge and its safe area; on phones while the tab bar shows (group
+   routes, no keyboard), that gap above the Jot circle, which rises
+   --tab-bar-jot-rise over the bar's top (a centred toast spans it); lifted
    over the on-screen keyboard where the browser overlays it
-   (`--toast-keyboard`, from the visual viewport; the bar hides then, B-664). */
+   (`--toast-keyboard`, from the visual viewport; it covers the safe area, and
+   the bar and the corner Jot button hide then, B-664). From `sm` its width
+   stops short of the corner Jot button (`JotButton`: 56px, 1.5rem in from the
+   right) on both sides, so it never needs to rise over it.
+
+   It sat too high (B-1139): on phones it was offset by the whole
+   --tab-bar-height, the page spacer's reserve, which adds --tab-bar-gap above
+   the circle, plus another 1rem; from `sm` it rose over the corner Jot
+   button's full height while it showed, though a centred toast only meets
+   that button when it is wide. */
 [data-toast-region] {
-  bottom: calc(1rem + var(--toast-keyboard, 0px));
+  bottom: calc(1rem + max(env(safe-area-inset-bottom, 0px), var(--toast-keyboard, 0px)));
 }
 @media (width < 40rem) {
   body:has([data-tab-bar]:not([data-keyboard-open])) [data-toast-region] {
-    bottom: calc(1rem + var(--tab-bar-height) + var(--toast-keyboard, 0px));
+    bottom: calc(
+      var(--tab-bar-bottom) + var(--tab-bar-bar) + var(--tab-bar-jot-rise) + 0.5rem +
+        var(--toast-keyboard, 0px)
+    );
   }
+}
+@media (width >= 40rem) {
+  [data-toast-region] {
+    max-width: calc(100vw - 2 * (1.5rem + 3.5rem + 0.5rem + env(safe-area-inset-right, 0px)));
+  }
+}
+
+/* Over an open sheet (`z-50`), the toast rises above it; a menu opened there
+   (React Aria's own, far higher) stays above the toast (B-1325). */
+body:has([data-sheet="overlay"]) [data-toast-region] {
+  z-index: 60;
+}
+
+/* The room a toast takes at a page's end (B-1266): on phones, while one
+   shows, the body gets enough padding for the page's last control to scroll
+   0.5rem above it, and the same is kept clear when focus or a script scrolls
+   something into view. --toast-height is the region's (ToastView measures
+   it); the rest is its offset from the bottom, above, without the keyboard
+   (the visual viewport pans past that), less what the tab bar's spacer
+   already reserves (--tab-bar-height: the same but for its --tab-bar-gap).
+   At the end of the page, so nothing on screen moves as it comes. */
+@media screen and (width < 40rem) {
+  :root:has([data-toast-region]) {
+    --toast-room: calc(var(--toast-height, 0px) + 1.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: var(--toast-room);
+  }
+  :root:has([data-toast-region]):has([data-tab-bar]) {
+    --toast-room: calc(var(--toast-height, 0px) + 1rem - var(--tab-bar-gap));
+    scroll-padding-bottom: calc(var(--toast-room) + var(--tab-bar-height));
+  }
+  body:has([data-toast-region]) {
+    padding-bottom: var(--toast-room);
+    /* A full sheet fills the screen and scrolls itself; with the tab bar under
+       it, the toast still sits above the bar's place. */
+    --sheet-toast-room: var(--toast-room);
+  }
+  body:has([data-toast-region]):has([data-tab-bar]) {
+    --sheet-toast-room: calc(var(--toast-room) + var(--tab-bar-height));
+  }
+  body:has([data-toast-region]) [data-placement="full"] > [data-sheet="panel"] {
+    padding-bottom: var(--sheet-toast-room);
+    scroll-padding-bottom: var(--sheet-toast-room);
+  }
+}
+
+/* Keyboard focus in a toast: solid `primary` is too close to its dark fill. */
+[data-toast] :focus-visible {
+  outline-color: light-dark(var(--color-primary), var(--nav-current-ink));
 }
 
 /* Live notes (Tiptap). Tailwind's reset removes heading and list styles;
@@ -377,6 +553,20 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
 }
 
+/* daisyUI takes the pointer from an `aria-disabled` button, so a press landed
+   on what's behind it and could move the focus off it. A `<button>` takes the
+   press (its handler ignores it) and shows no hover or press: daisyUI's layers
+   keep its colours, and these are what they leave (a toggle's `OUTLINED` fill
+   is a utility). A link would still go, so links stay as daisyUI has them. */
+button.btn[aria-disabled="true"]:not(:disabled) {
+  pointer-events: auto;
+  cursor: default;
+  translate: none;
+  &.bg-base-100 {
+    background-color: var(--color-base-100);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   /* Buttons: colours follow hover quickly; a press sinks them a little. */
   .btn {
@@ -404,6 +594,22 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
   [data-collapse][data-open] > * {
     overflow: visible;
+  }
+}
+
+/* The current tab's pill (`ui/tabLook.tsx`) slides from the tab that was
+   current: its edges start at that tab's (`useTabBar` sets how far off they
+   are) and end 4px inside its own. A negative delay carries on a slide begun
+   on another page's bar. */
+@keyframes tab-pill {
+  from {
+    left: calc(0.25rem + var(--tab-pill-start));
+    right: calc(0.25rem + var(--tab-pill-end));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-tab-pill][data-slide] {
+    animation: tab-pill var(--motion) var(--motion-ease) var(--tab-pill-delay) backwards;
   }
 }
 
