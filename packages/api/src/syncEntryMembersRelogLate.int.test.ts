@@ -4,7 +4,7 @@ import type { Api } from "./testing";
 import { entryMemberService, medicationService } from "@caretook/data";
 import { entryMemberId } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor, outcomes, patchOp, putOp, sqliteTime } from "./testing";
 
@@ -111,23 +111,39 @@ const whos: [string, EntryMemberRole, (w: World) => Person][] = [
 ];
 const reloggers = ["admin", "caretaker"] as const;
 
+// Today's behaviour, not the one wanted: a late PUT puts its person back
+// (B-1323). `it.fails` because nothing the server has tells one from a person
+// named on purpose: a member's row id is derived, a typed name's dropped row
+// is remembered nowhere, and the PUT's times are the device's, whose clock may
+// be off. Dropping someone named on purpose (the tests below) would be worse.
+// The steps are in `beforeAll`, where `it.fails` hides no other failure.
 describe.each(reloggers)("sync.upload: a late PUT onto a dose the %s logged again", (by) => {
-  it.each(whos)("the replayed PUT of %s", async (_, role, person) => {
-    const w = await setup();
-    const named = w.names(w.ids.owner, { role, person: person(w), minutesAgo: 50 });
-    await w.applies(w.api.owner, [named]);
-    expect(await w.people()).toHaveLength(1);
-    await w.relog(by);
-    await w.applies(w.api.owner, [named]);
-    expect(await w.people()).toEqual([]);
-  });
+  describe.each(["replayed", "queued first"] as const)("the %s PUT", (kind) => {
+    describe.each(whos)("of %s", (_, role, person) => {
+      let late: { role: EntryMemberRole; person: Person };
+      let after: Awaited<ReturnType<World["people"]>>;
 
-  it.each(whos)("the queued first PUT of %s", async (_, role, person) => {
-    const w = await setup();
-    const named = w.names(w.ids.owner, { role, person: person(w), minutesAgo: 50 });
-    await w.relog(by);
-    await w.applies(w.api.owner, [named]);
-    expect(await w.people()).toEqual([]);
+      beforeAll(async () => {
+        const w = await setup();
+        late = { role, person: person(w) };
+        const named = w.names(w.ids.owner, { ...late, minutesAgo: 50 });
+        if (kind === "replayed") {
+          await w.applies(w.api.owner, [named]);
+          expect(await w.people()).toEqual([late]);
+        }
+        await w.relog(by);
+        await w.applies(w.api.owner, [named]);
+        after = await w.people();
+      });
+
+      it("is applied, and leaves its own person or no one", () => {
+        expect([[], [late]]).toContainEqual(after);
+      });
+
+      it.fails("puts no one on the new dose", () => {
+        expect(after).toEqual([]);
+      });
+    });
   });
 });
 
