@@ -128,6 +128,12 @@ function QuickEntryForm({
       el.setSelectionRange(value.length, value.length);
     });
   };
+  /** A tapped example joins what's typed as one more part, and puts the asked-for tips away, as a suggestion does its popover. */
+  const pickExample = (line: string) => {
+    const typed = q.text.trim().replace(/,$/, "");
+    fill(typed ? `${typed}, ${line}` : line);
+    if (ask.asked) ask.close();
+  };
   return (
     <section
       aria-labelledby="quick-entry-heading"
@@ -218,7 +224,7 @@ function QuickEntryForm({
                 />
               )}
               {tips.visible && !inSheet && (
-                <QuickEntryTips examples={examples} hint={hint} onClose={tips.dismiss} />
+                <QuickEntryTips examples={examples} hint={hint} onPick={pickExample} onClose={tips.dismiss} />
               )}
             </div>
           )}
@@ -229,7 +235,14 @@ function QuickEntryForm({
         {!inSheet && <QuickEntryHelpRow ask={ask} />}
         {/* In the sheet it's in the flow: floating, the card would clip it. */}
         {tips.visible && inSheet && (
-          <QuickEntryTips inFlow typed={!empty} examples={examples} hint={hint} onClose={tips.dismiss} />
+          <QuickEntryTips
+            inFlow
+            typed={!empty}
+            examples={examples}
+            hint={hint}
+            onPick={pickExample}
+            onClose={tips.dismiss}
+          />
         )}
         {ask.asked && (
           <QuickEntryTips
@@ -238,6 +251,7 @@ function QuickEntryForm({
             typed={!empty}
             examples={examples}
             hint={hint}
+            onPick={pickExample}
             onClose={ask.close}
           />
         )}

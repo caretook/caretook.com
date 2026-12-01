@@ -44,6 +44,7 @@ import { TimeSelectSection } from "./sections/TimeSelectSection";
 import { PageLoadingSection } from "./sections/PageLoadingSection";
 import { FormTabsSection } from "./sections/FormTabsSection";
 import { SwatchSection } from "./sections/SwatchSection";
+import { ScrollFadeSection } from "./sections/ScrollFadeSection";
 
 /** One gallery section: a primitive's variants, with fictional data. */
 export type GallerySection = { id: string; title: string; Section: ComponentType };
@@ -103,4 +104,6 @@ export const GALLERY: readonly GallerySection[] = [
   { id: "form-tabs", title: "FormTabs", Section: FormTabsSection },
   // The round swatch choice, moved out of the avatar card.
   { id: "swatch", title: "Swatch and SwatchGroup", Section: SwatchSection },
+  // A region that shows it scrolls (B-1404).
+  { id: "scroll-fade", title: "ScrollFade", Section: ScrollFadeSection },
 ];

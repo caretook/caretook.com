@@ -121,9 +121,28 @@ describe("the ? button", () => {
           .map((li) => li.textContent),
       )
       .toEqual([...quickEntryExamples({ medications: [{ name: "Metformin" }] })]);
-    expect(el.element().querySelector(":scope [aria-hidden='true']:not(svg)")).toBeNull();
+    expect(el.element().querySelector(":scope [aria-hidden='true']:not(svg, [data-scroll-more])")).toBeNull();
     await expect.element(await closeX()).toBeVisible();
     expect((await hideX()).query()).toBeNull();
+  });
+
+  test.each([
+    ["an empty box takes it", "", "pain 4 left knee"],
+    ["a typed line keeps its words and gains it", "bp 130/85,", "bp 130/85, pain 4 left knee"],
+  ])("a tapped example fills the box and puts the tips away: %s", async (_, typed, line) => {
+    store(DISMISSED);
+    await openSheet();
+    if (typed) await userEvent.fill(box(), typed);
+    await userEvent.click(ask());
+    await expectOpen(true);
+    await userEvent.click((await tips()).getByRole("button", { name: "pain 4 left knee" }));
+    await expect.element(box()).toHaveValue(line);
+    await expectOpen(false);
+    await waitUntil(focused, "the box to have focus");
+    const field = box().element() as HTMLTextAreaElement;
+    await expect.poll(() => field.selectionStart).toBe(line.length);
+    // It waits for Save.
+    await waitUntil(() => cards().length > 0, "the card");
   });
 
   test("a real focus while it's open isn't counted", async () => {
