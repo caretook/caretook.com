@@ -13,8 +13,7 @@ import * as newDose from "./new-dose/route";
 import * as timeline from "./timelineWithBox";
 import { TIMELINE_URL } from "./timelineWorld";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
-import { recipientTime } from "../../../../../test/zone";
-import { dayInZone, timeInZone } from "@caretook/data/domain";
+import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
 
 // Passes in quick entry, on the test device (offline throughout): "gave
 // evening meds" and "gave meds" carried out as Given all (one round, the
@@ -232,10 +231,11 @@ describe("the runner", () => {
 });
 
 describe("a pass every few hours", () => {
-  const DAY = dayInZone(recipientTime(0), TEST_TIME_ZONE);
-  const TWO = recipientTime(0, 14).toISOString();
+  const DAY = dayInZone(new Date(), TEST_TIME_ZONE);
+  const at = (time: string) => zonedInstant(DAY, time, TEST_TIME_ZONE);
+  const TWO = at("14:00").toISOString();
   /** Every 4 hours; its stored time isn't its round's. */
-  const comfort = (from: "due" | "given", startHour: number) =>
+  const comfort = (from: "due" | "given", starts: string) =>
     medicationPass({
       name: "Comfort",
       time: "07:30",
@@ -243,7 +243,7 @@ describe("a pass every few hours", () => {
         type: "interval",
         everyMinutes: 240,
         from,
-        startsAt: recipientTime(0, startHour).toISOString(),
+        startsAt: at(starts).toISOString(),
       }),
       sortOrder: 2,
     });
@@ -257,11 +257,11 @@ describe("a pass every few hours", () => {
 
   // From due, 10:00's round was missed; from given, 14:00's is the first.
   test.each([
-    ["due", 10],
-    ["given", 14],
-  ] as const)("from %s, 'gave comfort meds' logs the round due, then refuses", async (from, startHour) => {
-    fixClock(recipientTime(0, 14, 5));
-    const pass = comfort(from, startHour);
+    ["due", "10:00"],
+    ["given", "14:00"],
+  ] as const)("from %s, 'gave comfort meds' logs the round due, then refuses", async (from, starts) => {
+    fixClock(at("14:05"));
+    const pass = comfort(from, starts);
     const medications = [member("Morphine", pass.id), member("Senna", pass.id)];
     const device = await renderWithDevice({
       route: ROUTES,
@@ -291,8 +291,8 @@ describe("a pass every few hours", () => {
   });
 
   test("'gave meds at 2pm' picks the one whose round is due at 14:00, whatever its stored time", async () => {
-    fixClock(recipientTime(0, 14, 5));
-    const pass = comfort("due", 10);
+    fixClock(at("14:05"));
+    const pass = comfort("due", "10:00");
     const lunch = medicationPass({ name: "Lunch", time: "13:00", sortOrder: 0 });
     const morphine = member("Morphine", pass.id);
     const device = await renderWithDevice({
@@ -309,12 +309,12 @@ describe("a pass every few hours", () => {
   });
 
   test("with medications but no round today or tomorrow, nothing is left", async () => {
-    fixClock(recipientTime(0, 14, 5));
-    const pass = comfort("due", 10);
+    fixClock(at("14:05"));
+    const pass = comfort("due", "10:00");
     const device = await renderWithDevice({
       route: ROUTES,
       url: TIMELINE_URL,
-      fixtures: [pass, member("Morphine", pass.id, dayInZone(recipientTime(-5), TEST_TIME_ZONE))],
+      fixtures: [pass, member("Morphine", pass.id, addDays(DAY, 5))],
     });
     const result = await runActions(device.db, TEST_GROUP.id, [
       { type: "givePass", passId: pass.id, occurredAt: new Date().toISOString() },
