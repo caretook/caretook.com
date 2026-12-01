@@ -3,14 +3,15 @@ import { common } from "@caretook/data/i18n";
 import { Button } from "~/components/ui";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
-import { endUndo, subscribeUndo, undoFor, undoSnapshot } from "~/lib/medications/passUndo";
+import { endUndo, subscribeUndo, undoFor } from "~/lib/medications/passUndo";
 import { undoPassLog } from "./usePassLog";
 
 const noOffer = () => null;
 
 /**
  * The Undo after Given all: "Morning logged · Undo" in one polite status
- * line for about 20 s (`lib/medications/passUndo.ts`), for this group's last round.
+ * line for about 20 s (`lib/medications/passUndo.ts`), for this group's last round
+ * (an Undo toast leaves it be).
  * Undo soft-deletes exactly the doses it wrote; the pass is open again
  * (quick entry's: every entry its line wrote).
  * The live region is always rendered (empty when there's nothing to undo),
@@ -29,10 +30,9 @@ export function PassUndoStatus({
 }) {
   const t = useText(common);
   const said = useMessageText();
-  const offer = useSyncExternalStore(subscribeUndo, undoSnapshot, noOffer);
+  const shown = useSyncExternalStore(subscribeUndo, () => undoFor(groupId, { place }), noOffer);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const shown = offer ? undoFor(groupId, { place }) : null;
 
   // Ends itself when its time is up.
   useEffect(() => {

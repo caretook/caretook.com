@@ -1,8 +1,9 @@
 // The app's one toast queue (B-669), on React Aria's `ToastQueue`. Screens call
 // `toast(...)` and `dismissToast(id)`; `ToastRegion` (Toast.tsx), mounted once
-// in the /app layout, shows them. One toast is shown at a time, the newest:
-// an older one waits behind it and comes back, with its full time, when the
-// newer one goes. Module state, so a toast outlives the screen that showed it.
+// in the /app layout, shows them. The newest three show together, each with
+// its own actions, time and x; older ones wait behind them and come back, with
+// their full time, as a shown one goes. Module state, so a toast outlives the
+// screen that showed it.
 
 import type { QueuedToast } from "react-aria-components";
 
@@ -10,8 +11,12 @@ import { UNSTABLE_ToastQueue as ToastQueue } from "react-aria-components";
 import { common } from "@caretook/data/i18n";
 import { textOf } from "~/lib/i18n/text";
 
+/** The most toasts shown at once (one fading out isn't counted). */
+export const MAX_TOASTS = 3;
 /** How long a toast stays, by default (React Aria asks for 5 s or more). */
-export const TOAST_TIMEOUT = 6_000;
+export const TOAST_TIMEOUT = 10_000;
+/** How long one with Undo stays, by default. */
+export const UNDO_TOAST_TIMEOUT = 20_000;
 
 export type ToastAction = { label: string; onAction: () => void };
 
@@ -25,6 +30,8 @@ export type ToastOptions = {
   undo?: () => void;
   /** Milliseconds until it closes itself (paused while hovered or focused); `null` stays until dismissed or used. */
   timeout?: number | null;
+  /** A nudge or tip: only the newest of these shows, an older one waits for it to go. */
+  nudge?: boolean;
   /** Data hooks on the toast (`data-*`). */
   data?: Record<`data-${string}`, string>;
   /**
@@ -35,38 +42,83 @@ export type ToastOptions = {
   onClose?: () => void;
 };
 
-export type ToastContent = Pick<ToastOptions, "message" | "data"> & {
+export type ToastContent = Pick<ToastOptions, "message" | "data" | "nudge"> & {
   /** In the order shown; `second` marks the `secondAction`. */
   actions: (ToastAction & { second?: boolean })[];
 };
 
-/** The key of the toast on screen (its component sets it), or null. */
-let shownKey: string | null = null;
-/** The key of the toast fading out: it stays in the queue until its fade ends. */
-let exiting: string | null = null;
+/** The toasts on screen (their components set them), by key, with their elements. */
+const shown = new Map<string, HTMLElement>();
+/** The toasts fading out: each stays in the queue until its own fade ends. */
+const exiting = new Set<string>();
 const exitListeners = new Set<() => void>();
-const setExiting = (key: string | null) => {
-  exiting = key;
-  exitListeners.forEach((l) => l());
-};
+const exitsChanged = () => exitListeners.forEach((l) => l());
+/** Told before a toast on screen goes back to waiting (a newer one takes its place). */
+let onHide: ((toast: HTMLElement) => void) | null = null;
+
+/** Those to show, of all of them newest first: the newest `MAX_TOASTS`, one nudge among them, and any fading out. */
+function pick(all: QueuedToast<ToastContent>[]) {
+  let room = MAX_TOASTS;
+  let nudged = false;
+  return all.filter(({ key, content }) => {
+    if (exiting.has(key)) return true;
+    if (room === 0 || (content.nudge && nudged)) return false;
+    room--;
+    nudged ||= !!content.nudge;
+    return true;
+  });
+}
 
 /**
- * React Aria's queue, but closing the toast on screen (dismissed, used or
- * timed out) first plays its fade out (`finishExit`), so no store read sees
- * it gone early. Anything else closes at once.
+ * React Aria's queue, but closing a toast on screen (dismissed, used or timed
+ * out) first plays its fade out (`finishExit`), so no store read sees it gone
+ * early; closing one already fading changes nothing. Anything else closes at
+ * once. A fading toast takes no other's place.
  */
 class FadingQueue extends ToastQueue<ToastContent> {
+  /** The region is hovered or has focus: no toast's time runs, one that comes meanwhile too. */
+  paused = false;
+
   close(key: string) {
-    if (key === shownKey && exiting !== key) {
-      setExiting(key);
-      return;
-    }
-    if (key === exiting) setExiting(null);
+    if (exiting.has(key)) return;
+    if (!shown.has(key)) return super.close(key);
+    exiting.add(key);
+    exitsChanged();
+  }
+
+  finish(key: string) {
+    if (!exiting.delete(key)) return;
+    exitsChanged();
     super.close(key);
+  }
+
+  /** Narrow React Aria's list (every toast: it has no limit) to those shown. */
+  narrow() {
+    this.visibleToasts = pick(this.visibleToasts);
+    if (!this.visibleToasts.length) this.paused = false;
+    const visible = new Set(this.visibleToasts.map(({ key }) => key));
+    for (const [key, el] of shown) if (!visible.has(key)) onHide?.(el);
+  }
+
+  pauseAll() {
+    this.paused = true;
+    super.pauseAll();
+  }
+
+  resumeAll() {
+    this.paused = false;
+    // A timer already running would be started twice, and pausing then stops only one of the two.
+    super.pauseAll();
+    super.resumeAll();
   }
 }
 
-export const queue = new FadingQueue({ maxVisibleToasts: 1 });
+export const queue: FadingQueue = new FadingQueue({
+  wrapUpdate: (update) => {
+    queue.narrow();
+    update();
+  },
+});
 
 /** Show a toast; returns its id, for `dismissToast`. */
 export function toast({
@@ -74,7 +126,8 @@ export function toast({
   action,
   secondAction,
   undo,
-  timeout = TOAST_TIMEOUT,
+  timeout = undo ? UNDO_TOAST_TIMEOUT : TOAST_TIMEOUT,
+  nudge,
   data,
   onClose,
 }: ToastOptions): string {
@@ -83,7 +136,7 @@ export function toast({
     ...(action ? [action] : []),
     ...(secondAction ? [{ ...secondAction, second: true }] : []),
   ];
-  return queue.add({ message, data, actions }, { onClose, ...(timeout === null ? {} : { timeout }) });
+  return queue.add({ message, nudge, data, actions }, { onClose, ...(timeout === null ? {} : { timeout }) });
 }
 
 /** Close a toast, shown or waiting (its fade plays when shown). Nothing for one already gone. */
@@ -93,26 +146,33 @@ export function dismissToast(id: string) {
 
 /** Close every toast at once (tests, between screens). */
 export function clearToasts() {
-  if (exiting) setExiting(null);
+  exiting.clear();
+  exitsChanged();
   queue.clear();
 }
 
 /** Run one of a toast's actions: once, closing the toast first. */
 export function runToastAction(toastItem: QueuedToast<ToastContent>, action: ToastAction) {
-  if (!queue.visibleToasts.some((t) => t.key === toastItem.key) || exiting === toastItem.key) return;
+  if (!queue.visibleToasts.some((t) => t.key === toastItem.key) || isExiting(toastItem.key)) return;
   queue.close(toastItem.key);
   action.onAction();
 }
 
-/** The toast component says which toast is on screen, and when it leaves (`shown` false). */
-export function markShown(key: string, shown: boolean) {
-  if (shown) shownKey = key;
-  else if (shownKey === key) shownKey = null;
+/** A toast's component says it is on screen; the returned function, that it has left. */
+export function markShown(key: string, el: HTMLElement) {
+  shown.set(key, el);
+  return () => {
+    shown.delete(key);
+    queue.finish(key);
+  };
 }
 
-/** The fade out has ended (or the toast left the screen first): close it for good. */
-export function finishExit(key: string) {
-  if (exiting === key) queue.close(key);
+/** The fade out has ended: close it for good. */
+export const finishExit = (key: string) => queue.finish(key);
+
+/** The region's listener for a toast on screen about to wait again. */
+export function setOnHide(listener: ((toast: HTMLElement) => void) | null) {
+  onHide = listener;
 }
 
 export const subscribeExit = (listener: () => void) => {
@@ -120,5 +180,5 @@ export const subscribeExit = (listener: () => void) => {
   return () => void exitListeners.delete(listener);
 };
 
-/** The key of the toast fading out, for `useSyncExternalStore`. */
-export const exitingKey = () => exiting;
+/** The toast with this id is fading out (for `useSyncExternalStore` too). */
+export const isExiting = (id: string) => exiting.has(id);

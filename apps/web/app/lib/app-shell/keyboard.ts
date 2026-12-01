@@ -2,8 +2,8 @@
 // while it is, so typing doesn't lift the bar over the content above the
 // keyboard. Browsers don't say so directly; the rule reads a focused text
 // field on a coarse pointer and a visual viewport that has shrunk. How much of
-// the page the keyboard covers (`useKeyboardInset`) lifts the toasts above
-// it; the centred sheet keeps to the whole visible area (`useViewportInsets`).
+// the page the keyboard covers (`useViewportInsets`) lifts the toasts above
+// it; the centred sheet keeps to the whole visible area.
 
 import { useEffect, useState } from "react";
 
@@ -154,9 +154,4 @@ export function useViewportInsets(): ViewportInsets {
     };
   }, []);
   return insets;
-}
-
-/** How far the on-screen keyboard covers the bottom of the layout viewport (`useViewportInsets().bottom`). */
-export function useKeyboardInset() {
-  return useViewportInsets().bottom;
 }

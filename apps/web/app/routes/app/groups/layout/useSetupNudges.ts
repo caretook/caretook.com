@@ -227,6 +227,7 @@ export function useSetupNudges() {
       const id = toast({
         message: messageOf(nudge, { step, name: displayName, hasOtherMember: facts.hasOtherMember }),
         timeout: SETUP_NUDGE_TIMEOUT,
+        nudge: true,
         data: { "data-setup-nudge": nudge },
         onClose: () => setConnectToast((up) => (up === id ? null : up)),
         action: {
