@@ -29,7 +29,11 @@ export class OthersCopyError extends Error {
  * only; a tab that syncs by itself has none. Recheck on upgrade
  * (copyHold.browser.test.tsx).
  */
-type Connection = { syncManager?: unknown; disconnect: () => Promise<void> };
+type Connection = {
+  syncManager?: unknown;
+  connect: (options: unknown) => Promise<void>;
+  disconnect: () => Promise<void>;
+};
 type Internals = {
   connectionManager?: {
     registerListener: (listener: { syncStreamCreated: (connection: Connection) => void }) => () => void;
@@ -105,11 +109,20 @@ export const holdCopy = (
   const stopListening = (powersync as unknown as Internals).connectionManager?.registerListener({
     syncStreamCreated: (connection) => {
       if (!connection.syncManager) return;
+      const connect = connection.connect.bind(connection);
       const disconnect = connection.disconnect.bind(connection);
-      connection.disconnect = () =>
-        wipes.has(powersync) || (holds.has(powersync) && isOthersCopy(userId))
-          ? Promise.resolve()
-          : disconnect();
+      // The worker's `disconnect` would end a `connect` still under way. Left
+      // without it, that one would never be answered, and PowerSync would wait
+      // for it before this tab's next: it ends here instead.
+      let left = () => undefined as void;
+      const leaving = new Promise<void>((resolve) => (left = resolve));
+      connection.connect = (options) => Promise.race([connect(options), leaving]);
+      connection.disconnect = () => {
+        const only = wipes.has(powersync) || (holds.has(powersync) && isOthersCopy(userId));
+        if (!only) return disconnect();
+        left();
+        return Promise.resolve();
+      };
     },
   });
 
