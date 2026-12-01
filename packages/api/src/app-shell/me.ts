@@ -6,6 +6,7 @@ import {
   resolveDaySummaryMode,
   resolveEasyModeSetting,
   resolveGroupSetup,
+  resolveInstallTip,
   resolveLanguagePreference,
   resolveProvidersView,
   resolveSetupDismissed,
@@ -45,6 +46,8 @@ export const me = {
       daySummary: resolveDaySummaryMode(user.preferences),
       /** The language you chose; left out until you choose one. */
       language: resolveLanguagePreference(user.preferences),
+      /** "never" once you said not to show the install tip again; left out until then. */
+      installTip: resolveInstallTip(user.preferences),
       setupDismissed: resolveSetupDismissed(user.preferences),
       /** Each care group's setup record, per group id; none is `{}`. */
       groupSetup: resolveGroupSetup(user.preferences),
@@ -67,6 +70,7 @@ export const me = {
       easyMode: resolveEasyModeSetting(preferences),
       daySummary: resolveDaySummaryMode(preferences),
       language: resolveLanguagePreference(preferences),
+      installTip: resolveInstallTip(preferences),
     };
   }),
 
