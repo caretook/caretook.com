@@ -40,6 +40,12 @@ export default {
       label: "Se necesita",
       notSaved: "No se pudo guardar este evento, así que no se marcó nada como necesario.",
     },
+    claim: {
+      button: "Yo me encargo",
+      label: "Yo me encargo: {{role}}",
+      claimed: "Te toca a ti: {{role}}",
+      released: "Ya no te toca a ti: {{role}}",
+    },
     change: { button: "Cambiar", label: "Cambiar la persona: {{role}}" },
     reset: { button: "Restablecer", label: "Restablecer la persona: {{role}}" },
     remove: {
