@@ -13,7 +13,13 @@
 // it (one run's shards ran 0.8× to 1.2× the table), so one run's table books the
 // files that ran on a fast runner short and the shard that gets them runs long.
 //
-// Node's own modules only (and `gh` for the refresh).
+// The census, `node scripts/ci/shards.mjs census <run-id>…`, reads the same logs for
+// the suite's size: per project, its files, tests (the reporter's run-time counts, so
+// each case of an `.each` table counts) and file-seconds, and each run's queue wait
+// (a job's created to started time) and its peak of jobs running at once. It prints
+// JSON; scripts/ci/suite-baseline.json records it.
+//
+// Node's own modules only (and `gh` for the refresh and census).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -91,17 +97,20 @@ const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 // " ✓  web:components:ny (chromium)  app/…/x.browser.test.tsx (24 tests | 2 skipped) 31486ms"
 // (a log line, after its timestamp); ❯ or × for a file with a failure.
 const FILE_LINE =
-  /^\s*[✓❯×↓]\s+\|?([\w:.-]+)\|?(?:\s+\(\w+\))?\s+(\S+\.test\.\w+)\s+\([^)]*\)\s+([\d.]+)(ms|s)\s*$/;
+  /^\s*[✓❯×↓]\s+\|?([\w:.-]+)\|?(?:\s+\(\w+\))?\s+(\S+\.test\.\w+)\s+\(([^)]*)\)\s+([\d.]+)(ms|s)\s*$/;
 const STEP_START = /##\[group\]Run /;
 
+/** @typedef {{ project: string, file: string, seconds: number, tests: number, skipped: number }} FileLine */
+
 /**
- * Each file's seconds in a shard job's log: only its sharded test step (not the
+ * Each file's line in a shard job's log: only its sharded test step (not the
  * quarantine step, which runs a few tests of other shards' files), and a file's
- * first line only (a rerun prints it again).
- * @param {string} text @returns {{ project: string, file: string, seconds: number }[]}
+ * first line only (a rerun prints it again). Its tests are the reporter's count
+ * ("24 tests | 2 skipped"), made at run time, so each case of an `.each` table counts.
+ * @param {string} text @returns {FileLine[]}
  */
-export function parseShardLog(text) {
-  /** @type {Map<string, { project: string, file: string, seconds: number }>} */
+export function parseFileLines(text) {
+  /** @type {Map<string, FileLine>} */
   const seen = new Map();
   let inStep = false;
   for (const raw of text.split("\n")) {
@@ -113,11 +122,26 @@ export function parseShardLog(text) {
     if (!inStep) continue;
     const m = FILE_LINE.exec(line);
     if (!m) continue;
-    const [, project, file, n, unit] = m;
+    const [, project, file, counts, n, unit] = m;
     const key = shardKey(project, file);
-    if (!seen.has(key)) seen.set(key, { project, file, seconds: Number(n) / (unit === "ms" ? 1000 : 1) });
+    if (seen.has(key)) continue;
+    seen.set(key, {
+      project,
+      file,
+      seconds: Number(n) / (unit === "ms" ? 1000 : 1),
+      tests: Number(/(\d+) tests?/.exec(counts)?.[1] ?? 0),
+      skipped: Number(/(\d+) skipped/.exec(counts)?.[1] ?? 0),
+    });
   }
   return [...seen.values()];
+}
+
+/**
+ * Each file's seconds in a shard job's log (parseFileLines, without the counts).
+ * @param {string} text @returns {{ project: string, file: string, seconds: number }[]}
+ */
+export function parseShardLog(text) {
+  return parseFileLines(text).map(({ project, file, seconds }) => ({ project, file, seconds }));
 }
 
 /** The table from parsed lines: sorted, to a tenth of a second, so a refresh diffs cleanly. */
@@ -163,23 +187,40 @@ export function medianRows(runs) {
   });
 }
 
+/** @typedef {{ gh: (args: string[]) => string, log: (line: string) => void }} GhIo */
+
+/** Every run id is digits, and at least one. */
+function checkRunIds(/** @type {string} */ cmd, /** @type {string | string[]} */ runIds) {
+  const ids = [runIds].flat();
+  if (!ids.length) throw new Error(`shards ${cmd}: at least one run id`);
+  for (const runId of ids)
+    if (!/^\d+$/.test(runId)) throw new Error(`shards ${cmd}: a run id, not ${JSON.stringify(runId)}`);
+  return ids;
+}
+
+/**
+ * A run's shard jobs' logs, through gh.
+ * @param {string} cmd @param {string} runId @param {GhIo} io @returns {{ name: string, text: string }[]}
+ */
+function shardLogs(cmd, runId, io) {
+  const jobs = shardJobs(io.gh(["run", "view", runId, "--json", "jobs"]));
+  if (!jobs.length) throw new Error(`shards ${cmd}: run ${runId} has no unit-N or components-N jobs`);
+  return jobs.map((j) => ({
+    name: j.name,
+    text: io.gh(["api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${j.id}/logs`]),
+  }));
+}
+
 /**
  * Refresh the table from runs' shard jobs: each file's median over the runs.
  * @param {string | string[]} runIds
- * @param {{ gh: (args: string[]) => string, write: (text: string) => void, log: (line: string) => void }} io
+ * @param {GhIo & { write: (text: string) => void }} io
  */
 export function refresh(runIds, io) {
-  const ids = [runIds].flat();
-  if (!ids.length) throw new Error("shards refresh: at least one run id");
-  for (const runId of ids)
-    if (!/^\d+$/.test(runId)) throw new Error(`shards refresh: a run id, not ${JSON.stringify(runId)}`);
+  const ids = checkRunIds("refresh", runIds);
   const runs = ids.map((runId) => {
-    const jobs = shardJobs(io.gh(["run", "view", runId, "--json", "jobs"]));
-    if (!jobs.length) throw new Error(`shards refresh: run ${runId} has no unit-N or components-N jobs`);
-    const rows = jobs.flatMap((j) => {
-      const found = parseShardLog(
-        io.gh(["api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${j.id}/logs`]),
-      );
+    const rows = shardLogs("refresh", runId, io).flatMap((j) => {
+      const found = parseShardLog(j.text);
       io.log(
         `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all`,
       );
@@ -195,15 +236,138 @@ export function refresh(runIds, io) {
   );
 }
 
+/** @typedef {{ project: string, files: number, tests: number, skipped: number, seconds: number }} CensusRow */
+
+/**
+ * The suite's size per project from a run's shard logs: its files, tests (run-time
+ * counts) and file-seconds (to a tenth). A file two logs report counts once (its
+ * first), as a file a log reports twice does. Sorted by project.
+ * @param {string[]} logs @returns {CensusRow[]}
+ */
+export function censusRows(logs) {
+  /** @type {Map<string, FileLine>} */
+  const files = new Map();
+  for (const text of logs)
+    for (const f of parseFileLines(text)) {
+      const key = shardKey(f.project, f.file);
+      if (!files.has(key)) files.set(key, f);
+    }
+  /** @type {Map<string, CensusRow>} */
+  const byProject = new Map();
+  for (const f of files.values()) {
+    const row = byProject.get(f.project) ?? {
+      project: f.project,
+      files: 0,
+      tests: 0,
+      skipped: 0,
+      seconds: 0,
+    };
+    row.files += 1;
+    row.tests += f.tests;
+    row.skipped += f.skipped;
+    row.seconds += f.seconds;
+    byProject.set(f.project, row);
+  }
+  return [...byProject.values()]
+    .map((r) => ({ ...r, seconds: Math.round(r.seconds * 10) / 10 }))
+    .sort((a, b) => a.project.localeCompare(b.project));
+}
+
+/** @typedef {{ name: string, created_at?: string | null, started_at?: string | null, completed_at?: string | null, conclusion?: string | null }} RunJob */
+
+/**
+ * A run's queue wait and peak concurrency from its jobs (the REST API's, with
+ * created, started and completed times). A skipped job, or one that never ran, is
+ * left out. Each job's wait is created to started; the peak is the most jobs running
+ * at once (a job ending as another starts doesn't overlap it).
+ * @param {RunJob[]} jobs
+ */
+export function queueWait(jobs) {
+  const ran = jobs
+    .filter((j) => j.conclusion !== "skipped" && j.created_at && j.started_at && j.completed_at)
+    .map((j) => ({
+      name: j.name,
+      created: Date.parse(String(j.created_at)),
+      started: Date.parse(String(j.started_at)),
+      completed: Date.parse(String(j.completed_at)),
+    }))
+    .filter((j) => j.completed >= j.started);
+  const waits = ran
+    .map((j) => ({ name: j.name, seconds: Math.max(0, (j.started - j.created) / 1000) }))
+    .sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name));
+  const sorted = waits.map((w) => w.seconds).sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const median = !sorted.length ? 0 : sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  // Ends sort before starts at the same moment.
+  const events = ran
+    .flatMap((j) => [
+      { at: j.started, step: 1 },
+      { at: j.completed, step: -1 },
+    ])
+    .sort((a, b) => a.at - b.at || a.step - b.step);
+  let running = 0;
+  let peak = 0;
+  for (const e of events) peak = Math.max(peak, (running += e.step));
+  return {
+    jobs: ran.length,
+    medianWaitSeconds: median,
+    maxWaitSeconds: sorted.at(-1) ?? 0,
+    peakConcurrentJobs: peak,
+    waits,
+  };
+}
+
+/** NDJSON from `gh api --paginate --jq '.jobs[]'`: one job per line. */
+function jobLines(/** @type {string} */ text) {
+  return text
+    .split("\n")
+    .filter((l) => l.trim())
+    .map((l) => /** @type {RunJob} */ (JSON.parse(l)));
+}
+
+/**
+ * The census of runs: each run's projects (censusRows) and queue wait (queueWait),
+ * dated by its first job's creation.
+ * @param {string | string[]} runIds @param {GhIo} io
+ */
+export function census(runIds, io) {
+  return checkRunIds("census", runIds).map((runId) => {
+    const logs = shardLogs("census", runId, io).map((j) => j.text);
+    const projects = censusRows(logs);
+    if (!projects.length) throw new Error(`shards census: no file lines in run ${runId}'s shard logs`);
+    const jobs = jobLines(
+      io.gh([
+        "api",
+        "--paginate",
+        `repos/{owner}/{repo}/actions/runs/${runId}/jobs?per_page=100`,
+        "--jq",
+        ".jobs[]",
+      ]),
+    );
+    const created =
+      jobs
+        .map((j) => String(j.created_at ?? ""))
+        .filter(Boolean)
+        .sort()[0] ?? null;
+    io.log(`${runId}: ${projects.length} projects, ${jobs.length} jobs`);
+    return { run: runId, created, projects, queue: queueWait(jobs) };
+  });
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [cmd, ...runIds] = process.argv.slice(2);
-  if (cmd !== "refresh" || !runIds.length) {
-    console.error("usage: node scripts/ci/shards.mjs refresh <run-id>…");
+  if ((cmd !== "refresh" && cmd !== "census") || !runIds.length) {
+    console.error("usage: node scripts/ci/shards.mjs refresh|census <run-id>…");
     process.exit(2);
   }
-  refresh(runIds, {
-    gh: (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }),
-    write: (text) => writeFileSync(DURATIONS_FILE, text),
-    log: (line) => console.log(line),
-  });
+  const gh = (/** @type {string[]} */ args) =>
+    execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (cmd === "census")
+    console.log(JSON.stringify(census(runIds, { gh, log: (line) => console.error(line) }), null, 2));
+  else
+    refresh(runIds, {
+      gh,
+      write: (text) => writeFileSync(DURATIONS_FILE, text),
+      log: (line) => console.log(line),
+    });
 }

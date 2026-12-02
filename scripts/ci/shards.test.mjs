@@ -7,9 +7,12 @@ import { shardSpecs } from "./shard-sequencer.mjs";
 import {
   DURATIONS_FILE,
   balanceShards,
+  census,
+  censusRows,
   durationsTable,
   medianRows,
   parseShardLog,
+  queueWait,
   readDurations,
   refresh,
   shardJobs,
@@ -345,5 +348,121 @@ describe("refreshing the table", () => {
     expect(JSON.parse(written[0])).toEqual({ "web:components": { "app/m.browser.test.tsx": 12 } });
     expect(() => refresh([], { gh: () => "", write: () => {}, log: () => {} })).toThrow(/at least one/);
     expect(() => refresh(["1", "x"], { gh: () => "", write: () => {}, log: () => {} })).toThrow(/a run id/);
+  });
+});
+
+// A shard log with a table-driven file: the reporter counts its cases at run time.
+const EACH_LOG = [
+  "2027-06-09T12:00:00.0000000Z ##[group]Run node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=2/3 --reporter=default",
+  "2027-06-09T12:00:01.0000000Z  ✓  web:components (chromium)  app/t/each.browser.test.tsx (12 tests | 2 skipped) 6000ms",
+  "2027-06-09T12:00:01.1000000Z    ✓ quiet hours start at %s (1)",
+  "2027-06-09T12:00:02.0000000Z  ✓  web:components:ny (chromium)  app/t/x.browser.test.tsx (24 tests) 31486ms",
+  "2027-06-09T12:00:03.0000000Z ##[group]Run node scripts/ci/test-job.mjs --quarantine --project web:components --reporter=default",
+  "2027-06-09T12:00:04.0000000Z  ✓  web:components (chromium)  app/t/q.browser.test.tsx (8 tests | 7 skipped) 500ms",
+].join("\n");
+
+describe("the census", () => {
+  it("counts each project's files, run-time tests and file-seconds, a file in two logs once", () => {
+    expect(censusRows([LOG, EACH_LOG])).toEqual([
+      // y (3 tests, its first line) and z (1) from LOG, each (12) from EACH_LOG; not the quarantined q.
+      { project: "web:components", files: 3, tests: 16, skipped: 2, seconds: 8.8 },
+      // x is in both logs: once.
+      { project: "web:components:ny", files: 1, tests: 24, skipped: 0, seconds: 31.5 },
+    ]);
+    expect(censusRows([])).toEqual([]);
+  });
+
+  it("reads queue wait and peak concurrency from a run's jobs, leaving out skipped ones", () => {
+    const at = (/** @type {number} */ s) => new Date(Date.UTC(2027, 5, 9, 12, 0, s)).toISOString();
+    const job = (
+      /** @type {string} */ name,
+      /** @type {number} */ created,
+      /** @type {number} */ started,
+      /** @type {number} */ completed,
+      conclusion = "success",
+    ) => ({
+      name,
+      created_at: at(created),
+      started_at: at(started),
+      completed_at: at(completed),
+      conclusion,
+    });
+    const q = queueWait([
+      job("plan", 0, 1, 10),
+      job("unit-1", 10, 12, 40),
+      job("components-1", 10, 20, 50),
+      job("components-2", 10, 13, 30),
+      // Four at once from 20 s to 21 s.
+      job("static", 10, 10, 21),
+      job("browser", 10, 10, 9, "skipped"),
+      { name: "never", created_at: at(10), started_at: null, completed_at: null, conclusion: null },
+    ]);
+    expect(q).toEqual({
+      jobs: 5,
+      medianWaitSeconds: 2,
+      maxWaitSeconds: 10,
+      peakConcurrentJobs: 4,
+      waits: [
+        { name: "components-1", seconds: 10 },
+        { name: "components-2", seconds: 3 },
+        { name: "unit-1", seconds: 2 },
+        { name: "plan", seconds: 1 },
+        { name: "static", seconds: 0 },
+      ],
+    });
+    // A job ending as another starts doesn't overlap it.
+    expect(queueWait([job("a", 0, 0, 10), job("b", 0, 10, 20)]).peakConcurrentJobs).toBe(1);
+    expect(queueWait([])).toMatchObject({
+      jobs: 0,
+      medianWaitSeconds: 0,
+      maxWaitSeconds: 0,
+      peakConcurrentJobs: 0,
+    });
+  });
+
+  it("censuses runs through gh: their shard logs, then their jobs", () => {
+    /** @type {string[][]} */ const calls = [];
+    const runJobs = [
+      {
+        name: "components-1",
+        created_at: "2027-06-09T12:00:05Z",
+        started_at: "2027-06-09T12:00:07Z",
+        completed_at: "2027-06-09T12:05:00Z",
+        conclusion: "success",
+      },
+      {
+        name: "plan",
+        created_at: "2027-06-09T12:00:00Z",
+        started_at: "2027-06-09T12:00:01Z",
+        completed_at: "2027-06-09T12:00:05Z",
+        conclusion: "success",
+      },
+    ];
+    const out = census("7", {
+      gh: (args) => (
+        calls.push(args),
+        args[0] === "run"
+          ? JSON.stringify({ jobs: [{ name: "components-1", databaseId: 2 }] })
+          : args[1] === "--paginate"
+            ? runJobs.map((j) => JSON.stringify(j)).join("\n")
+            : EACH_LOG
+      ),
+      log: () => {},
+    });
+    expect(calls).toEqual([
+      ["run", "view", "7", "--json", "jobs"],
+      ["api", "--allow-escape-sequences", "repos/{owner}/{repo}/actions/jobs/2/logs"],
+      ["api", "--paginate", "repos/{owner}/{repo}/actions/runs/7/jobs?per_page=100", "--jq", ".jobs[]"],
+    ]);
+    expect(out).toEqual([
+      {
+        run: "7",
+        created: "2027-06-09T12:00:00Z",
+        projects: censusRows([EACH_LOG]),
+        queue: expect.objectContaining({ jobs: 2, maxWaitSeconds: 2, peakConcurrentJobs: 1 }),
+      },
+    ]);
+    expect(() => census([], { gh: () => "", log: () => {} })).toThrow(/census: at least one/);
+    expect(() => census("x", { gh: () => "", log: () => {} })).toThrow(/census: a run id/);
   });
 });
