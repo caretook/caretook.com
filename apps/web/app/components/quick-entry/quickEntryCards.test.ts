@@ -832,6 +832,18 @@ describe("withPassNotices", () => {
     expect(other[1]?.givenEarlier).toBeUndefined();
   });
 
+  test("an as-needed med time named twice at one time is given once, Save leaving the second out (B-1457)", () => {
+    const prn = due({ timing: { type: "asNeeded" } } as unknown as Partial<typeof pass>);
+    expect(passOpenAt({ id: PASS }, new Date(at), prn, now)).toBe(1);
+    const repeated = withPassPlans([give(), { ...give(), key: "again" }], prn);
+    expect(repeated.map((c) => c.givenEarlier)).toEqual([undefined, true]);
+    expect(passOpenAt({ id: PASS }, new Date(at), prn, now, repeated[1]!.planned)).toBe(0);
+    expect(cardActions(repeated)).toHaveLength(1);
+    // A minute later is another round.
+    const later = withPassPlans([give(), give("2026-11-19T16:01:00.000Z")], prn);
+    expect(later[1]?.givenEarlier).toBeUndefined();
+  });
+
   test("a repeated med time at a time no round answers isn't left out: Save refuses as before", () => {
     const timing = { type: "interval", everyMinutes: 360, from: "due", startsAt: "2026-11-19T08:00:00.000Z" };
     const sixHourly = due({ timing } as unknown as Partial<typeof pass>);
