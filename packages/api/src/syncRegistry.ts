@@ -36,6 +36,7 @@ import {
   TICK_NEXT_METADATA,
   TODO_CLAIM_METADATA,
   TODO_RELEASE_METADATA,
+  parseKeptSummaries,
   undoNextOf,
 } from "@caretook/data/domain";
 
@@ -415,13 +416,33 @@ const carePeriod = softDelete({
 // A status PATCH (resolve, reactivate) is an update. Each write records its
 // `conditionChange` entry (id from the condition and the device's
 // `updated_at`), so the device's own copy, uploaded next, changes nothing.
+// An Undo of one's own delete restores it with the words the device kept,
+// and the history's wording from the op's metadata (`parseKeptSummaries`;
+// malformed is ignored, and the condition still comes back).
+const CONDITION_CONTENT: ColumnMap = {
+  ...each("name status note diagnosed_by_id", text),
+  ...each("since_year since_month", int),
+};
+
 const recipientCondition = softDelete({
   service: recipientConditionService,
   errors: "recipientConditionService",
   inline: true,
   fixed: GROUP_RECIPIENT,
   changedAt: true,
-  content: { ...each("name status note diagnosed_by_id", text), ...each("since_year since_month", int) },
+  content: CONDITION_CONTENT,
+  patch: async (ctx, op, { remove, update }) => {
+    const data = op.data ?? {};
+    if (data.deleted_at) return remove(ctx, op.id);
+    const content = mapped(CONDITION_CONTENT, data);
+    if ("deleted_at" in data)
+      return outcome(
+        await recipientConditionService.restoreOwn(ctx, op.id, content, {
+          kept: parseKeptSummaries(op.metadata),
+        }),
+      );
+    return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
+  },
 });
 
 // A series PUT comes before its visits' entry PUTs, which carry `series_id`.

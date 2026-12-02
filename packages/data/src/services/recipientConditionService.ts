@@ -9,6 +9,7 @@ import type {
   RecipientConditionUpsertInput,
   Tx,
 } from "../db";
+import type { KeptSummary } from "../domain";
 import type { IncludeDeleted } from "../models/recipientCondition";
 import type { ChangeTimes } from "../db/schema";
 import type { ServiceContext } from "./types";
@@ -40,6 +41,7 @@ import {
   timelineEntryModel,
 } from "../models";
 import { rejectError } from "../permissions";
+import { restoreChangeSummaries } from "./changeSummaries";
 import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
@@ -349,6 +351,73 @@ export const upsert = (
           ? newError({ code: "recipientConditionService:immutable" })
           : undefined,
     });
+  }, ctx);
+
+/**
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
+ * row comes back, its id, author and creation time, with `input`'s words,
+ * which the device kept because the delete scrubbed them here (name, note,
+ * since, who diagnosed it; status stays as stored). Only the member who
+ * deleted it, while they may still delete it (`restoreOwnDelete`, in SQL);
+ * the merged condition must be valid, and who diagnosed it a provider in the
+ * group, deleted or not (one deleted since stays linked, greyed). Back on
+ * file, it clears "No known conditions", as adding one does, and `kept` (the
+ * change entries the device kept, from the op's metadata) puts its history's
+ * wording back (`restoreChangeSummaries`). No change entry of its own. Null,
+ * with nothing written, when it isn't theirs to bring back.
+ */
+export const restoreOwn = (
+  ctx: ServiceContext,
+  id: string,
+  input: RecipientConditionUpdateInput,
+  { kept }: { kept?: readonly KeptSummary[] | null } = {},
+) =>
+  withTransaction(async (tx) => {
+    const parsed = recipientConditionUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
+    const locked = await recipientConditionModel.lockForRestore(id, tx);
+    if (locked) return locked;
+    const visible = await recipientConditionModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
+
+    // Only the scrubbed columns come back from the device; the rest stay as stored.
+    const { name, note, diagnosedById, sinceYear, sinceMonth } = parsed.data;
+    const given = { name, note, diagnosedById, sinceYear, sinceMonth };
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    const merged = recipientConditionContentZSchema.safeParse({ ...visible, ...patch });
+    if (!merged.success) return invalid("recipientConditionService:invalid", merged.error);
+    const diagnosedBy = merged.data.diagnosedById;
+    if (diagnosedBy) {
+      const provider = await providerModel.getById(diagnosedBy, { ...ctx, tx, includeDeleted: true });
+      if (isError(provider)) return provider;
+      if (provider?.groupId !== visible.groupId) return badProvider("diagnosedById");
+    }
+
+    const restored = await recipientConditionModel.restoreOwnDelete(
+      id,
+      {
+        name: merged.data.name,
+        note: merged.data.note ?? null,
+        diagnosedById: diagnosedBy ?? null,
+        sinceYear: merged.data.sinceYear ?? null,
+        sinceMonth: merged.data.sinceMonth ?? null,
+      },
+      { ...ctx, tx },
+    );
+    if (isError(restored) || !restored) return restored;
+    const cleared = await clearNoKnownConditions(tx, restored.recipientId);
+    if (cleared) return cleared;
+    if (kept?.length) {
+      const history = await restoreChangeSummaries(ctx, tx, {
+        table: "recipient_condition",
+        restored,
+        kept,
+      });
+      if (isError(history)) return history;
+    }
+    return restored;
   }, ctx);
 
 /** Soft delete (writers), for a condition entered by mistake. It leaves every list; no change entry. */
