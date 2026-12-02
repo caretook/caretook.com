@@ -1,7 +1,7 @@
 import type { EntryPeople, EntryPeopleRead, OpenNeed, PeopledEntry } from "@caretook/data/domain";
 import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
-import type { GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
+import type { BuiltInRoleRow, GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { readEntryPeople } from "@caretook/data/domain";
@@ -10,7 +10,12 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { entryMembersQuery, toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
 import { needsQuery } from "~/lib/timeline/entryNeeds.sync";
-import { groupRolesQuery, roleNamesOf } from "~/lib/timeline/groupRoles.sync";
+import {
+  groupRolesQuery,
+  hiddenBuiltInsQuery,
+  hiddenRolesOf,
+  roleNamesOf,
+} from "~/lib/timeline/groupRoles.sync";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import { usePeopleNames } from "./usePeopleNames";
 
@@ -18,6 +23,7 @@ const NO_ROWS: EntryMemberRow[] = [];
 const NO_NEEDS: EntryNeedRow[] = [];
 const NO_MEMBERS: MemberRow[] = [];
 const NO_GROUP_ROLES: GroupRoleRow[] = [];
+const NO_BUILT_INS: BuiltInRoleRow[] = [];
 const NO_ROLES: EntryPeople[] = [];
 const NO_OPEN: OpenNeed[] = [];
 const NONE_WITHOUT: EntryPeopleRead["openWithout"] = () => [];
@@ -48,7 +54,11 @@ export type { OpenNeed } from "@caretook/data/domain";
  * never flashes as open). `roleNames` are the group's own roles' names
  * (`roleText`): no one shows, and nothing open, until they're read too, so
  * a group's own role never flashes as "Role".
- * `groupRoles` are those roles' rows, A to Z.
+ * `groupRoles` are those roles' rows, A to Z, hidden ones too; `hiddenRoles`
+ * are the roles hidden in the group (`offeredRoles` leaves them out).
+ * `ready` once the members, the group's roles, the hidden ones and the
+ * entry's people are all read: a role step opened before would offer a
+ * hidden role, or press a role for someone already on it.
  * `read` is all of it in one, for `PeopleSummary`.
  */
 export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, withNeeds = false) {
@@ -57,7 +67,13 @@ export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, 
   const rq = groupRolesQuery(groupId);
   const groupRoles = useLiveRows<GroupRoleRow>(rq.sql, rq.params, NO_GROUP_ROLES);
   const roleNames = useMemo(() => roleNamesOf(groupRoles.rows), [groupRoles.rows]);
-  const fresh = membersRead && groupRoles.fresh;
+  const bq = hiddenBuiltInsQuery(groupId);
+  const builtIns = useLiveRows<BuiltInRoleRow>(bq.sql, bq.params, NO_BUILT_INS);
+  const hiddenRoles = useMemo(
+    () => hiddenRolesOf(groupRoles.rows, builtIns.rows),
+    [groupRoles.rows, builtIns.rows],
+  );
+  const fresh = membersRead && groupRoles.fresh && builtIns.fresh;
   const query = entryMembersQuery(id);
   const { rows, fresh: peopleRead } = useLiveRows<EntryMemberRow>(query.sql, query.params, NO_ROWS);
   // No entry has an empty id: nothing to read without `withNeeds`.
@@ -89,12 +105,14 @@ export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, 
   const { roles, open, needed } = read;
   return {
     read,
+    ready: fresh && peopleRead,
     rows,
     roles,
     needed,
     open,
     roleNames,
     groupRoles: groupRoles.rows,
+    hiddenRoles,
     members,
     meId,
     nameOf,

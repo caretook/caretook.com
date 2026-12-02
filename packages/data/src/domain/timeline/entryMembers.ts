@@ -77,7 +77,9 @@ export type OfferedGroupRole = { id: string; name: string };
  * The roles offered for a new choice: those that fit the entry, less any that
  * reads as another; then, on a note or an event, the group's own `groupRoles`
  * by name, any of its own held or needed `onEntry` that the list hasn't (its
- * row not on the device yet), and the `pending` new ones, each once.
+ * row not on the device yet), and the `pending` new ones, each once. A role
+ * `hidden` in the group is left out unless it's held or needed here (as it
+ * reads) or pending, and then keeps its place.
  */
 export function offeredRoles(entry: Omit<PeopledEntry, "createdBy">): readonly EntryMemberRole[];
 export function offeredRoles(
@@ -85,20 +87,25 @@ export function offeredRoles(
   groupRoles: readonly OfferedGroupRole[],
   onEntry?: readonly { role: string }[],
   pending?: readonly CustomRole[],
+  hidden?: ReadonlySet<EntryRole>,
 ): readonly EntryRole[];
 export function offeredRoles(
   entry: Omit<PeopledEntry, "createdBy">,
   groupRoles: readonly OfferedGroupRole[] = [],
   onEntry: readonly { role: string }[] = [],
   pending: readonly CustomRole[] = [],
+  hidden: ReadonlySet<EntryRole> = new Set(),
 ): readonly EntryRole[] {
-  const builtIn = rolesForEntry(entry).filter((role) => readRole(entry.kind, role) === role);
+  const here = new Set<string>([...onEntry.map(({ role }) => readRole(entry.kind, role)), ...pending]);
+  const shown = (role: EntryRole) => !hidden.has(role) || here.has(role);
+  const builtIn = rolesForEntry(entry).filter((role) => readRole(entry.kind, role) === role && shown(role));
   if (!takesCustomRoles(entry.kind)) return builtIn;
   const listed = [...groupRoles]
     .sort(
       (a, b) => a.name.localeCompare(b.name, "en-US", { sensitivity: "base" }) || a.id.localeCompare(b.id),
     )
-    .map(({ id }) => customRole(id));
+    .map(({ id }) => customRole(id))
+    .filter(shown);
   const own = pending.filter((role) => customRoleId(role) !== null);
   return [...new Set<EntryRole>([...builtIn, ...listed, ...customRolesIn(entry.kind, onEntry), ...own])];
 }

@@ -8,6 +8,7 @@ export const GROUP_SETTINGS_PAGES = [
   "calendar",
   "tags",
   "symptoms",
+  "roles",
   "recent",
 ] as const;
 export type GroupSettingsPage = (typeof GROUP_SETTINGS_PAGES)[number];
