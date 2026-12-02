@@ -15,6 +15,7 @@ import { canHaveNoteDocument } from "@caretook/data/schema";
 import { localTimeZone } from "../core/format";
 import { visitWindow } from "./visitWindow";
 import { carePeriodsQuery, toPeriodSpans } from "../care-periods/carePeriods.sync";
+import { lastAnswersQuery, scheduleChangesQuery } from "../medications/doseFeed.sync";
 import { passesQuery, toPasses } from "../medications/medicationPasses.sync";
 import {
   groupDosesQuery,
@@ -38,7 +39,13 @@ import {
   WRITER_ROLES,
 } from "../timeline/timeline.sync";
 import type { NoteSectionLine } from "@caretook/data/domain";
-import { buildNoteDoc, noteText, prependNoteSection, toBase64 } from "@caretook/data/domain";
+import {
+  buildNoteDoc,
+  DUE_FEED_DOSE_DAYS,
+  noteText,
+  prependNoteSection,
+  toBase64,
+} from "@caretook/data/domain";
 
 // Visit prep on the device: the window and the data for an appointment's
 // "Since your last visit" section (lib/appointments/visitPrep.ts words it), all read from
@@ -89,18 +96,6 @@ const prepEntriesQuery = (groupId: string, from: string, to: string): LocalQuery
           AND occurred_at >= ? AND occurred_at <= ?
         ORDER BY occurred_at, id`,
   params: [groupId, toLocalTimestamp(from), toLocalTimestamp(to)],
-});
-
-/**
- * The group's medication change entries from `from` on, deleted ones too:
- * deleting the timeline line doesn't undo the change. No end: schedule history
- * undoes every change later than the day it reads.
- */
-export const scheduleChangesQuery = (groupId: string, from: string | Date): LocalQuery => ({
-  sql: `SELECT * FROM timeline_entry
-        WHERE group_id = ? AND kind = 'medicationChange' AND occurred_at >= ?
-        ORDER BY occurred_at, id`,
-  params: [groupId, toLocalTimestamp(from)],
 });
 
 /** Rows of `providerEventsQuery` as events with their linked providers. */
@@ -164,20 +159,31 @@ export const loadVisitPrepData = async (
   const doseMargin = 3 * 3_600_000;
   // Changes from before the window's first day too: matching reads the day either side.
   const changesFrom = new Date(from - 3 * 86_400_000);
-  const [entryRows, medicationRows, passRows, periodRows, providerRows, recipientRows, doseRows, changeRows] =
-    await Promise.all([
-      readRows<EntryRow>(db, prepEntriesQuery(groupId, beforeFrom, window.to)),
-      readRows<MedicationRow>(db, medicationsQuery(groupId, { includeDeleted: true })),
-      readRows<PassRow>(db, passesQuery(groupId, { includeDeleted: true })),
-      readRows<CarePeriodRow>(db, carePeriodsQuery(groupId)),
-      readRows<ProviderRow>(db, providersQuery(groupId, { includeDeleted: true })),
-      readRows<DeviceRow<typeof careRecipients, "time_zone">>(db, recipientQuery(groupId)),
-      readRows<EntryRow>(
-        db,
-        groupDosesQuery(groupId, new Date(from - doseMargin), new Date(to + doseMargin)),
-      ),
-      readRows<EntryRow>(db, scheduleChangesQuery(groupId, changesFrom)),
-    ]);
+  // Before the doses begin, the answers a from-given interval chain goes on
+  // from, as Today reads them (`lastAnswersQuery`, with its days of doses).
+  const answersBefore = new Date(from - doseMargin);
+  const answerDosesFrom = new Date(answersBefore.getTime() - DUE_FEED_DOSE_DAYS * 86_400_000);
+  const [
+    entryRows,
+    medicationRows,
+    passRows,
+    periodRows,
+    providerRows,
+    recipientRows,
+    doseRows,
+    changeRows,
+    answerRows,
+  ] = await Promise.all([
+    readRows<EntryRow>(db, prepEntriesQuery(groupId, beforeFrom, window.to)),
+    readRows<MedicationRow>(db, medicationsQuery(groupId, { includeDeleted: true })),
+    readRows<PassRow>(db, passesQuery(groupId, { includeDeleted: true })),
+    readRows<CarePeriodRow>(db, carePeriodsQuery(groupId)),
+    readRows<ProviderRow>(db, providersQuery(groupId, { includeDeleted: true })),
+    readRows<DeviceRow<typeof careRecipients, "time_zone">>(db, recipientQuery(groupId)),
+    readRows<EntryRow>(db, groupDosesQuery(groupId, new Date(from - doseMargin), new Date(to + doseMargin))),
+    readRows<EntryRow>(db, scheduleChangesQuery(groupId, changesFrom)),
+    readRows<EntryRow>(db, lastAnswersQuery(groupId, answersBefore, answerDosesFrom)),
+  ]);
   return {
     entries: toTimelineEntries(entryRows),
     medications: toMedications(medicationRows).map((m) => ({
@@ -193,6 +199,7 @@ export const loadVisitPrepData = async (
       stoppedOn: m.stoppedOn ?? null,
     })),
     doses: toMedicationEntries(doseRows).filter(isDoseEntry),
+    lastAnswers: toMedicationEntries(answerRows).filter(isDoseEntry),
     changes: toTimelineEntries(changeRows),
     passes: toPasses(passRows),
     periods: toPeriodSpans(periodRows),
