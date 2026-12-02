@@ -2,7 +2,7 @@ import type { DueDose, DueMedication } from "@caretook/data/schema";
 
 import { dueDoses } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
-import { slotNameFor } from "./doseSlotWritten";
+import { repeatsDose, slotNameFor } from "./doseSlotWritten";
 
 // The slot a quick entry dose is written against: the nearest within the
 // window, answered or not. All data is fictional.
@@ -45,5 +45,22 @@ describe("slotNameFor", () => {
   test("names none off schedule or as needed", () => {
     expect(nameAt(MED, "2026-11-19T13:30:00.000Z")).toBeNull();
     expect(nameAt(PRN, "2026-11-19T08:30:00.000Z")).toBeNull();
+  });
+});
+
+describe("repeatsDose", () => {
+  const recorded = { amount: "2 tablets", note: "with breakfast" };
+
+  test("a dose saying nothing different repeats the one recorded", () => {
+    expect(repeatsDose({}, recorded)).toBe(true);
+    expect(repeatsDose({ amount: "2 tablets" }, recorded)).toBe(true);
+    expect(repeatsDose({ amount: "2 tablets", note: "with breakfast" }, recorded)).toBe(true);
+    expect(repeatsDose({}, { amount: null, note: null })).toBe(true);
+  });
+
+  test("a different amount or note is a dose of its own", () => {
+    expect(repeatsDose({ amount: "1 tablet" }, recorded)).toBe(false);
+    expect(repeatsDose({ note: "late" }, recorded)).toBe(false);
+    expect(repeatsDose({ amount: "1 tablet" }, { amount: null, note: null })).toBe(false);
   });
 });

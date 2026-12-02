@@ -1,4 +1,4 @@
-import type { DoseSlot, DueDoses } from "@caretook/data/schema";
+import type { DoseDetails, DoseSlot, DueDoses } from "@caretook/data/schema";
 
 import { isIntervalPassSlot } from "@caretook/data/schema";
 
@@ -40,3 +40,14 @@ export const slotNameFor = (
   const slot = slotWrittenFor(due, medicationId, at);
   return slot ? { passId: slot.passId, scheduledFor: slot.time } : null;
 };
+
+/**
+ * Whether a dose about to be logged says what the dose already on its slot's
+ * id says (the server's quick entry's repeat rule): an amount or note left out
+ * states nothing different, so it matches whatever is recorded; one given must
+ * equal the recorded one. A repeat writes nothing: it is the dose already there.
+ */
+export const repeatsDose = (
+  { amount, note }: Pick<DoseDetails, "amount" | "note">,
+  recorded: Pick<DoseDetails, "amount" | "note">,
+) => (!amount || amount === recorded.amount) && (!note || note === recorded.note);
