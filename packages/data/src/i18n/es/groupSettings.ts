@@ -21,6 +21,13 @@ export default {
       used_one: "usado {{count}} vez",
       used_many: "usado {{count}} de veces",
       used_other: "usado {{count}} veces",
+      hide: "Ocultar {{name}}",
+      show: "Mostrar {{name}}",
+      rename: "Cambiar el nombre de {{name}}",
+      hiddenToast: "Oculto: {{name}}",
+      renameTitle: "Cambiar el nombre del rol",
+      save: "Guardar",
+      builtInName: "Ese es el nombre de un rol predefinido.",
     },
     recent: {
       title: "Acciones recientes",
