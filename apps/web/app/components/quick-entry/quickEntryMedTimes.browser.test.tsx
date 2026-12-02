@@ -296,7 +296,7 @@ describe("a med time's card counts what Save writes", () => {
     expect(card.querySelector("[data-quick-blocking]")?.textContent).toContain(nothingAtThatTime("Comfort"));
     expect(card.textContent).not.toContain("Given all ·");
     // Neither the card nor Save offers Given all before the tap.
-    expect(card.querySelector<HTMLButtonElement>("[data-quick-save-card]")!.disabled).toBe(true);
+    expect(card.querySelector<HTMLButtonElement>("[data-quick-save-card]")?.disabled).toBe(true);
     expect(saveButton().disabled).toBe(true);
     // Back to now, its round is offered again.
     await typeUntil("gave comfort meds", "Given all · 2 medications");
