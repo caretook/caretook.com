@@ -4,3 +4,4 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
+apps/web/app/routes/app/groups/entry/entryDraftNavigation.browser.test.tsx	a change made while the draft's first save is held the change's own write fails: the next one writes it too	B-1428
