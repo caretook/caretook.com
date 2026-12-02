@@ -123,6 +123,19 @@ describe("medicationFromForm", () => {
     expect(read("")).toEqual({ type: "asNeeded" });
   });
 
+  it("reads an as-needed least gap in hours as minutes, beside a maximum or alone", () => {
+    const read = (fields: [string, string][]) =>
+      medicationFromForm(form([["scheduleType", "asNeeded"], ...fields])).input.schedule;
+    expect(read([["minHours", "4"]])).toEqual({ type: "asNeeded", minMinutes: 240 });
+    expect(
+      read([
+        ["maxPerDay", "4"],
+        ["minHours", "6"],
+      ]),
+    ).toEqual({ type: "asNeeded", maxPerDay: 4, minMinutes: 360 });
+    expect(read([["minHours", " "]])).toEqual({ type: "asNeeded" });
+  });
+
   it("reads an unknown or empty form as none, and an empty refill count as none", () => {
     const { input } = medicationFromForm(form([["form", "lozenge"]]));
     expect(input.form).toBeNull();
@@ -186,6 +199,14 @@ describe("medicationFromForm", () => {
       ]),
     ).input;
     expect(issuesOf(tooMany)).toEqual([{ path: "schedule.maxPerDay", message: "At most 24 a day" }]);
+    const tooLong = medicationFromForm(
+      form([
+        ["name", "A"],
+        ["scheduleType", "asNeeded"],
+        ["minHours", "30"],
+      ]),
+    ).input;
+    expect(issuesOf(tooLong)).toEqual([{ path: "schedule.minMinutes", message: "At most every 24 hours" }]);
   });
 });
 
@@ -232,6 +253,7 @@ describe("isFieldIssue", () => {
     expect(isFieldIssue("schedule.passes")).toBe(true);
     expect(isFieldIssue(`schedule.passes.${MORNING}.amount`)).toBe(true);
     expect(isFieldIssue("schedule.maxPerDay")).toBe(true);
+    expect(isFieldIssue("schedule.minMinutes")).toBe(true);
     expect(isFieldIssue("conditionIds")).toBe(true);
     expect(isFieldIssue("stoppedOn")).toBe(false);
   });
