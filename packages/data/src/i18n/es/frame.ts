@@ -93,6 +93,8 @@ export default {
       back: "Volver a Caretook",
     },
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",
+    saved: "Se guardó: {{name}}",
+    deletedLater: "Se eliminó: {{title}} y las visitas siguientes",
     nudge: {
       help: {
         providers: "¿Quieres agregar a los profesionales que ayudan con el cuidado de {{name}}?",
