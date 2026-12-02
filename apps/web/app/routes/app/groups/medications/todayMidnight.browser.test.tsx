@@ -7,14 +7,15 @@ import { fixClock, found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
-import { givenByName, passRoundId } from "@caretook/data/schema";
+import { givenByName, nothingAtThatTime, passRoundId } from "@caretook/data/schema";
 import { loadDueDoses, toDueDosesInput } from "~/lib/medications/dueDoses.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { DOSES_SQL, MEDICATION_ROUTES, SCHEDULE } from "./medicationWorld";
 
 // Given all on the Schedule tab just after midnight writes the round giving
 // the med time by name writes then (quick entry's Save): a 23:30 one at 00:10
-// is last night's round, never tonight's; one already given writes nothing.
+// is last night's round, never tonight's; one already given writes nothing
+// and says why.
 // Intervals across midnight too. Offline; all data is fictional.
 
 const DAY = dayInZone(new Date(), TEST_TIME_ZONE);
@@ -89,6 +90,7 @@ describe("a 23:30 med time at 00:10", () => {
     // Tonight's round is still to come.
     expect(cards(bedtime.id)[0]?.dataset.passState).toBe("upcoming");
     await expect.element(undoToast("Bedtime logged")).toBeVisible();
+    expect(card!.querySelector('[role="alert"]')?.textContent ?? "").toBe("");
     await userEvent.click(undoToast("Bedtime logged").getByRole("button", { name: "Undo" }));
     await expect.poll(async () => (await w.given()).length).toBe(0);
   });
@@ -104,7 +106,7 @@ describe("a 23:30 med time at 00:10", () => {
     await expect.element(undoToast("Bedtime logged")).toBeVisible();
   });
 
-  test("with last night's round given, Given all writes nothing: tonight's isn't given early", async () => {
+  test("with last night's round given, Given all writes nothing and says why: tonight's isn't given early", async () => {
     const bedtime = medicationPass({ name: "Bedtime", time: "23:30" });
     const w = await open(at("00:10"), bedtime, (ids) =>
       ids.map((id) => lastNight(id, bedtime.id, "23:35", "23:30")),
@@ -117,6 +119,10 @@ describe("a 23:30 med time at 00:10", () => {
     await expect.poll(() => button.disabled).toBe(false);
     expect(await w.given()).toEqual([]);
     expect(document.querySelector("[data-undo-toast]")).toBeNull();
+    // Never a silent tap: the card says why, as quick entry does.
+    await expect
+      .element(page.getByRole("alert").filter({ hasText: nothingAtThatTime("Bedtime") }))
+      .toBeVisible();
   });
 });
 
