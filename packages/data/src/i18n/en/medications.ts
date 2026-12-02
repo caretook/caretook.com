@@ -168,7 +168,5 @@ export const medications = defineNamespace("medications", {
     delete: "Delete",
     deleteLong: "Delete medication",
     deleteTitle: "Delete {{medication}}?",
-    deleteMessage:
-      "Only for a medication added by mistake: it leaves the list. Its doses and changes stay on the timeline. To record that it was stopped, discontinue it instead.",
   },
 });

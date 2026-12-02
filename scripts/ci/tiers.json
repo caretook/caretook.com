@@ -12,7 +12,8 @@
       "components-5",
       "components-6",
       "components-7",
-      "components-8"
+      "components-8",
+      "components-9"
     ],
     "full": ["build"],
     "candidate": ["browser"],

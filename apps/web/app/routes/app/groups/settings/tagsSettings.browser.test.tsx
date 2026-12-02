@@ -1,7 +1,8 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { describe, expect, test } from "vitest";
+import { common, frame } from "@caretook/data/i18n";
+import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsIndex from "./index/route";
 import * as settingsLayout from "./layout/route";
@@ -10,7 +11,8 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, recordTag, tag, TEST_GROUP, TEST_USER, todo } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { QuickTags } from "~/components/tags";
-import { mergeTags } from "~/lib/tags/tags.sync";
+import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
+import { mergeTags, recolorTag } from "~/lib/tags/tags.sync";
 
 // The Tags page in group settings: the group's tags A to
 // Z, each a chip in its color with a live count of the live records carrying
@@ -94,6 +96,14 @@ const listed = () =>
   );
 const buttonsIn = (el: Element | null) => el?.querySelectorAll("button").length ?? 0;
 const DIALOG = () => document.querySelector<HTMLDialogElement>("dialog[open]");
+const undoIn = (name: string) =>
+  page
+    .getByRole("alertdialog", { name: frame.text.saved.replace("{{name}}", name) })
+    .getByRole("button", { name: common.text.kit.undo, exact: true })
+    // A joined pick's toast replaces the one shown, which may still be leaving.
+    .last();
+
+afterEach(() => clearRecentActions());
 
 describe("the Tags page", () => {
   test('the settings list shows "Tags", and it opens the page', async () => {
@@ -155,6 +165,53 @@ describe("the Tags page", () => {
     expect(await device.query("SELECT color FROM tag WHERE id = ?", [KNEE.id])).toEqual([{ color: "sky" }]);
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await expect.poll(() => document.querySelector('[role="radiogroup"]')).toBeNull();
+  });
+
+  test("recoloring a tag with no color has Undo, which puts the neutral chip back", async () => {
+    const device = await open("caretaker");
+    await found(LIST);
+    await userEvent.click(page.getByRole("button", { name: "Color of Bills" }));
+    const colors = page.getByRole("radiogroup", { name: "Color of “Bills”" });
+    await userEvent.click(colors.getByRole("radio", { name: "Sky" }), { force: true });
+    await device.settle();
+    await expect.poll(listed).toEqual(["Bills sky 0 items", "Knee jade 1 item", "Urgent coral 3 items"]);
+    // A second pick while the toast is up joins the one action.
+    await userEvent.click(colors.getByRole("radio", { name: "Rose" }), { force: true });
+    await device.settle();
+    await expect.poll(listed).toEqual(["Bills rose 0 items", "Knee jade 1 item", "Urgent coral 3 items"]);
+    expect(recentActions(TEST_GROUP.id).map((a) => a.label)).toEqual(["Saved: Bills"]);
+
+    await userEvent.click(undoIn("Bills"));
+    await device.settle();
+    await expect.poll(listed).toEqual(["Bills - 0 items", "Knee jade 1 item", "Urgent coral 3 items"]);
+    expect(await device.query("SELECT color FROM tag WHERE id = ?", [BILLS.id])).toEqual([{ color: null }]);
+  });
+
+  test("a tag stored with an unknown color id comes back neutral on Undo", async () => {
+    const OLD = tag("Old", { color: "teal" });
+    const device = await renderWithDevice({ route: ROUTES, url: TAGS, role: "owner", fixtures: [OLD] });
+    await found(LIST);
+    await userEvent.click(page.getByRole("button", { name: "Color of Old" }));
+    const colors = page.getByRole("radiogroup", { name: "Color of “Old”" });
+    await userEvent.click(colors.getByRole("radio", { name: "Sky" }), { force: true });
+    await device.settle();
+    await expect.poll(listed).toEqual(["Old sky 0 items"]);
+    await userEvent.click(undoIn("Old"));
+    await device.settle();
+    await expect.poll(listed).toEqual(["Old - 0 items"]);
+    expect(await device.query("SELECT color FROM tag WHERE id = ?", [OLD.id])).toEqual([{ color: null }]);
+  });
+
+  test("recolorTag clears a color with null and refuses a color outside the palette", async () => {
+    const device = await open("caretaker");
+    await found(LIST);
+    expect(await recolorTag(device.db, KNEE.id, null)).toEqual({ ok: true });
+    expect(await device.query("SELECT color FROM tag WHERE id = ?", [KNEE.id])).toEqual([{ color: null }]);
+    for (const color of ["teal", "", "Sky"])
+      expect((await recolorTag(device.db, URGENT.id, color)).ok).toBe(false);
+    expect(await device.query("SELECT color FROM tag WHERE id = ?", [URGENT.id])).toEqual([
+      { color: "coral" },
+    ]);
   });
 
   test("an owner deletes one after the confirm names its count; the records stay", async () => {

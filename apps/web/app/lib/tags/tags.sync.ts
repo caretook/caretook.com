@@ -322,10 +322,11 @@ export const renameTag = async (db: SyncDb, tagId: string, name: string): Promis
 
 /**
  * Recolor a tag (rename's rule, `canRenameTag`): a palette id
- * (`TAG_COLORS`); every record carrying it shows the new color.
+ * (`TAG_COLORS`), or null to clear it (the neutral chip, what Undo puts
+ * back on a tag that had none); every record carrying it shows the new color.
  */
-export const recolorTag = async (db: SyncDb, tagId: string, color: string): Promise<ActionResult> => {
-  const parsed = tagColorZSchema.safeParse(color);
+export const recolorTag = async (db: SyncDb, tagId: string, color: string | null): Promise<ActionResult> => {
+  const parsed = tagColorZSchema.nullable().safeParse(color);
   if (!parsed.success) return refuse("Choose one of the tag colors.");
   const tag = await tagRow(db, tagId);
   if (!tag) return tagMissing;
