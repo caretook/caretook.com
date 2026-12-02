@@ -101,6 +101,10 @@ describe("LinkedTodos", () => {
   test("a writer's quick add adds a todo linked here, and a row's adds a linked subtask; both list here", async () => {
     const device = await open(`providers/${OTHER.id}`);
     const field = region().getByRole("textbox", { name: "New todo" });
+    // With none yet, the section shows only the quick add.
+    await expect.element(field).toBeInTheDocument();
+    expect(titles()).toEqual([]);
+    expect(document.querySelector('[aria-label="Open todos"]')).toBeNull();
     await userEvent.click(field);
     await userEvent.keyboard("Call to confirm{Enter}");
     await expect.poll(titles).toEqual(["Call to confirm"]);
@@ -152,12 +156,5 @@ describe("LinkedTodos", () => {
       .toBeInTheDocument();
     expect(document.querySelector("[data-linked-todos]")).toBeNull();
     expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
-  });
-
-  test("a writer sees the section with only the quick add when there are none", async () => {
-    await open(`providers/${OTHER.id}`);
-    await expect.element(region().getByRole("textbox", { name: "New todo" })).toBeInTheDocument();
-    expect(titles()).toEqual([]);
-    expect(document.querySelector('[aria-label="Open todos"]')).toBeNull();
   });
 });

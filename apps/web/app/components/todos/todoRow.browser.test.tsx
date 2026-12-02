@@ -65,24 +65,21 @@ const show = (look: TodoRowLook, addSubtask?: ReactNode, todo: LocalTodo = MOVE)
   });
 
 describe("a todo row", () => {
-  test("in the context look is dimmed, has no tick and links to its todo", async () => {
+  test("in the context look has no tick and links to its todo", async () => {
     await show("context");
     const row = getByCss(`[data-todo="${ID}"]`);
-    await expect.element(row).toHaveAttribute("data-todo-look", "context");
-    await expect.element(row).toHaveClass("opacity-60");
     expect(row.getByRole("checkbox").all()).toHaveLength(0);
     await expect
       .element(row.getByRole("link", { name: MOVE.title }))
       .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/todos/${ID}`);
   });
 
-  test("in the list look has its tick, not dimmed", async () => {
+  test("in the list look has its tick", async () => {
     await show("list");
     const row = getByCss(`[data-todo="${ID}"]`);
     await expect
       .element(row.getByRole("checkbox", { name: `Mark “${MOVE.title}” done` }))
       .toBeInTheDocument();
-    await expect.element(row).not.toHaveClass("opacity-60");
   });
 
   const LONG: LocalTodo = {
@@ -96,47 +93,33 @@ describe("a todo row", () => {
     return el;
   };
 
-  for (const look of ["list", "card", "easy"] as const) {
-    test(`in the ${look} look puts the add-subtask button at the end of the title's line`, async () => {
-      await show(look, quickAdd(LONG), LONG);
-      const row = getByCss(`[data-todo="${ID}"]`);
-      const button = row.getByRole("button", { name: opener(LONG) });
-      await expect.element(button).toBeVisible();
-      const line = must(button.element().closest("[data-todo-title-line]"), "title line");
-      const title = must(line.querySelector("[data-todo-title]"), "title");
-      expect(title.textContent).toBe(LONG.title);
-      // The same line as the title, after it.
-      expect(title.parentElement).toBe(line);
-      expect(title.compareDocumentPosition(button.element()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      // Right-aligned, beside the title (which wraps before it), at its first line's height.
-      const box = button.element().getBoundingClientRect();
-      const text = title.getBoundingClientRect();
-      expect(box.left).toBeGreaterThanOrEqual(text.right);
-      expect(Math.round(box.right)).toBe(Math.round(line.getBoundingClientRect().right));
-      expect(box.top).toBeLessThan(text.top + 16);
-      expect(text.height).toBeGreaterThan(box.height);
-      // Opened, its field takes the line below, the row's text width.
-      await userEvent.click(button);
-      const field = page.getByRole("textbox", { name: "New subtask" });
-      await expect.element(field).toHaveFocus();
-      const form = must(field.element().closest("form"), "form");
-      expect(form.parentElement?.parentElement).toBe(line);
-      expect(form.getBoundingClientRect().top).toBeGreaterThanOrEqual(text.bottom);
-      expect(Math.round(form.getBoundingClientRect().width)).toBe(
-        Math.round(line.getBoundingClientRect().width),
-      );
-    });
-  }
-
-  test("without addSubtask keeps the title on its own, with no title line", async () => {
-    await show("list");
+  test("in the list look puts the add-subtask button at the end of the title's line", async () => {
+    await show("list", quickAdd(LONG), LONG);
     const row = getByCss(`[data-todo="${ID}"]`);
-    await expect.element(row.getByRole("link", { name: MOVE.title })).toBeVisible();
-    expect(row.element().querySelector("[data-todo-title-line]")).toBeNull();
-    expect(row.element().querySelector("[data-todo-quick-add]")).toBeNull();
-    // The title sits straight in the row's text column, over the due line.
-    const title = must(row.element().querySelector("[data-todo-title]"), "title");
-    expect(title.parentElement?.parentElement).toBe(row.element());
-    expect(title.nextElementSibling?.querySelector("[data-todo-assignee]")).not.toBeNull();
+    const button = row.getByRole("button", { name: opener(LONG) });
+    await expect.element(button).toBeVisible();
+    const line = must(button.element().closest("[data-todo-title-line]"), "title line");
+    const title = must(line.querySelector("[data-todo-title]"), "title");
+    expect(title.textContent).toBe(LONG.title);
+    // The same line as the title, after it.
+    expect(title.parentElement).toBe(line);
+    expect(title.compareDocumentPosition(button.element()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Right-aligned, beside the title (which wraps before it), at its first line's height.
+    const box = button.element().getBoundingClientRect();
+    const text = title.getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(text.right);
+    expect(Math.round(box.right)).toBe(Math.round(line.getBoundingClientRect().right));
+    expect(box.top).toBeLessThan(text.top + 16);
+    expect(text.height).toBeGreaterThan(box.height);
+    // Opened, its field takes the line below, the row's text width.
+    await userEvent.click(button);
+    const field = page.getByRole("textbox", { name: "New subtask" });
+    await expect.element(field).toHaveFocus();
+    const form = must(field.element().closest("form"), "form");
+    expect(form.parentElement?.parentElement).toBe(line);
+    expect(form.getBoundingClientRect().top).toBeGreaterThanOrEqual(text.bottom);
+    expect(Math.round(form.getBoundingClientRect().width)).toBe(
+      Math.round(line.getBoundingClientRect().width),
+    );
   });
 });

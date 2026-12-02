@@ -126,27 +126,21 @@ describe("rescheduling", () => {
     expect([...needs, ...people].map((o) => o.tx)).toEqual(Array(5).fill(ops[event]?.tx));
   });
 
-  test("a claim flag on a typed name, and a need whose role doesn't fit, aren't copied", async () => {
+  test("a claim flag on a typed name, and a need whose role doesn't fit, aren't copied; a claimer who left keeps the claim", async () => {
+    const former = newId();
     const device = await openPlanner({
       extra: [
         entryNeed(CARDIOLOGY.id, "gave"),
         entryMember(CARDIOLOGY.id, "with", { name: "Judy Lark" }, { claimed: 1 }),
+        entryMember(CARDIOLOGY.id, "driver", { userId: former }, { claimed: 1 }),
       ],
     });
     const id = await reschedule(device, true);
     expect(await needsOf(device, id)).toEqual([]);
     expect(await claimsOf(device, id)).toEqual([
+      { role: "driver", user_id: former, name: null, claimed: 1 },
       { role: "with", user_id: null, name: "Judy Lark", claimed: 0 },
     ]);
-  });
-
-  test("a claimer who left keeps the claim on the copy", async () => {
-    const former = newId();
-    const device = await openPlanner({
-      extra: [entryMember(CARDIOLOGY.id, "driver", { userId: former }, { claimed: 1 })],
-    });
-    const id = await reschedule(device, true);
-    expect(await claimsOf(device, id)).toEqual([{ role: "driver", user_id: former, name: null, claimed: 1 }]);
   });
 
   test("just moving it keeps both and writes neither", async () => {

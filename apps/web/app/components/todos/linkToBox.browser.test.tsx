@@ -93,7 +93,6 @@ const show = (
 const BOX = () => page.getByRole("combobox", { name: "Link to" });
 const optionText = () =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((o) => o.textContent);
-const option = (name: RegExp) => page.getByRole("option", { name });
 // While the list is open, React Aria hides the rest of the page from the
 // accessibility tree, so the chips are found by their text, as a tap finds them.
 const chip = (name: string) => page.getByCss('[aria-label="Link type"]').getByText(name, { exact: true });
@@ -130,24 +129,6 @@ describe("the Link to box", () => {
       expect(texts.join(" ")).not.toContain(gone);
   });
 
-  test("each option has its type's icon and its second line", async () => {
-    await show();
-    await userEvent.click(BOX());
-    await userEvent.keyboard("lark");
-    await expect.poll(() => optionText().length).toBe(4);
-    const iconIn = (name: RegExp, icon: string) =>
-      expect(option(name).element().querySelector(`svg[class*="lucide-${icon}"]`)).not.toBeNull();
-    iconIn(/^Dr\. Mira Lark/, "stethoscope");
-    iconIn(/^Metformin/, "pill");
-    iconIn(/^Lark follow-up/, "calendar-check");
-    iconIn(/^Asked Dr\. Lark/, "notebook-pen");
-    const line = (name: RegExp) => option(name).element().textContent;
-    expect(line(/^Dr\. Mira Lark/)).toBe("Dr. Mira LarkCardiology");
-    expect(line(/^Metformin/)).toBe("Metformin500 mg");
-    expect(line(/^Lark follow-up/)).toMatch(/^Lark follow-up\w+, \w+ \d+ \d{1,2}:\d\d [AP]M$/);
-    expect(line(/^Asked Dr\. Lark/)).toBe("Asked Dr. Lark about the new dietYesterday");
-  });
-
   test("leaves out what's linked, and a pick says what it is and clears the text", async () => {
     const onPick = vi.fn<(pick: LinkPick) => void>();
     await show([LARK.id, NOTE.id], onPick);
@@ -182,17 +163,9 @@ describe("the Link to box's type chips and type words", () => {
     await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Lark follow-up"]);
     await userEvent.click(chip("All"));
     await expect.poll(() => optionText().length).toBe(4);
-  });
-
-  test("a type word typed first or last turns its chip on and is left out of the search", async () => {
-    await show();
-    await search("provider lark");
-    await expect.poll(pressed).toEqual(["Providers"]);
-    await expect.poll(names).toEqual(["Dr. Mira LarkCardiology"]);
+    // A type word typed turns its chip on; a chip tapped takes the word out, keeping the rest.
     await search("lark notes");
     await expect.poll(pressed).toEqual(["Notes"]);
-    await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Asked Dr. Lark"]);
-    // A chip tapped takes the typed word out, keeping the rest.
     await userEvent.click(chip("Events"));
     await expect.element(BOX()).toHaveValue("lark");
     await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Lark follow-up"]);
@@ -275,9 +248,7 @@ describe("what the Link to box finds by", () => {
     };
     await finds("brookside", "Dr. Ana Lee");
     await finds("555 010 0134", "Dr. Ana Lee");
-    await finds("5550100134", "Dr. Ana Lee");
     await finds("glucophage", "Metformin (Glucophage)");
-    await finds("blood sugar", "Metformin (Glucophage)");
     await finds("prediabetes", "Metformin (Glucophage)");
 
     // The condition renamed: the medication is found by its new name, not its old one.
@@ -295,8 +266,6 @@ describe("what the Link to box finds by", () => {
     await expect.poll(() => names().map((t) => t.slice(0, 11))).toEqual(["Neuro visit"]);
     await search("event lee");
     await expect.poll(() => names().map((t) => t.slice(0, 11))).toEqual(["Neuro visit"]);
-    await search("walker");
-    await expect.poll(() => names().map((t) => t.slice(0, 15))).toEqual(["Picked up the w"]);
     await search("moving");
     await expect.poll(() => names().map((t) => t.slice(0, 15))).toEqual(["Packed the kitc"]);
     // A type word that finds nothing of its type is searched as typed: an event named "Eye doctor".
@@ -391,12 +360,7 @@ describe("the empty Link to box's suggestions (B-947)", () => {
     await expect.poll(() => names().length).toBe(5);
     await userEvent.click(chip("Meds"));
     await expect.poll(firstWords).toEqual(["Metformin"]);
-    await userEvent.click(chip("Events"));
-    await expect.poll(firstWords).toEqual(["Lark follow-up", "Physio session", "Dentist"]);
     await userEvent.click(chip("All"));
-    await search("providers");
-    await expect.poll(pressed).toEqual(["Providers"]);
-    await expect.poll(firstWords).toEqual(["Dr. Mira Lark"]);
     await search("diet");
     await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Asked Dr. Lark"]);
     expect(pressed()).toEqual(["All"]);

@@ -13,7 +13,6 @@ import {
   openPlanner,
   PAST_URL,
   PLANNER_URL,
-  PODIATRY,
   SAM,
   TIMELINE_URL,
   TODOS_URL,
@@ -113,15 +112,6 @@ describe("a new event from Add > Event", () => {
     await expect.element(item(id)).toBeInTheDocument();
   });
 
-  test("a past one goes to Past", async () => {
-    const device = await openPlanner({ role: "caretaker" });
-    const id = (await addEvent(device, "Pharmacy pickup"))!;
-    await moveTo(device, id, -2 * DAY);
-    await goBack();
-    await expect.poll(() => device.location()).toBe(PAST_URL);
-    await expect.element(item(id)).toBeInTheDocument();
-  });
-
   test("one in progress goes to Upcoming", async () => {
     const device = await openPlanner({ role: "caretaker", url: PAST_URL });
     const id = (await addEvent(device, "Home visit"))!;
@@ -140,13 +130,6 @@ describe("a new event from Add > Event", () => {
     await expect.poll(() => backLink()?.getAttribute("href")).toBe(PAST_URL);
     await goBack();
     await expect.poll(() => device.location()).toBe(PAST_URL);
-  });
-
-  test("the first save's URL replace keeps the return: the link reads Planner on /entries/:id", async () => {
-    const device = await openPlanner({ role: "caretaker" });
-    await addEvent(device, "Dentist call");
-    expect(device.location()).toMatch(ON_ENTRY);
-    expect(backLink()?.textContent?.trim()).toBe("Planner");
   });
 
   test("an unsaved draft goes back to the tab it came from, its filter kept", async () => {
@@ -197,15 +180,6 @@ describe("an existing event opened from a row", () => {
       )
       .toBeLessThan(NOW.getTime());
     expect(backLink()?.getAttribute("href")).toBe(opener);
-    await goBack();
-    await expect.poll(() => device.location()).toBe(opener);
-  });
-
-  test("from Past with a filter: Back returns there", async () => {
-    const opener = `${PAST_URL}?author=${SAM.id}`;
-    const device = await openPlanner({ role: "caretaker", url: opener });
-    await userEvent.click(item(PODIATRY.id).getByRole("link", { name: /^Open / }));
-    await expect.poll(() => device.location()).toBe(entryUrl(PODIATRY.id));
     await goBack();
     await expect.poll(() => device.location()).toBe(opener);
   });

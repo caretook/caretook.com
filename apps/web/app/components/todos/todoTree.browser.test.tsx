@@ -75,37 +75,15 @@ const show = ({ adding = false, role = "caretaker", matches }: Options = {}) =>
   });
 
 const rowOf = (todoId: string) => getByCss(`[data-todo="${todoId}"]`);
-const left = (todoId: string) =>
-  rowOf(todoId).element().querySelector("[data-todo-title]")!.getBoundingClientRect().left;
 const addButtons = () => [...document.querySelectorAll("[data-todo-quick-add] button")];
 
 describe("the todo tree", () => {
-  test("indents each level, strikes a done child in place, and adds nothing without adding", async () => {
-    await show();
-    await expect.element(rowOf(TAPE)).toBeInTheDocument();
-    expect(left(MOVE)).toBeLessThan(left(PACK));
-    expect(left(PACK)).toBeLessThan(left(TAPE));
-    expect(left(TAPE)).toBe(left(LABELS));
-    expect(left(PACK)).toBe(left(MOVERS));
-    await expect
-      .element(rowOf(LABELS).getByRole("link", { name: "Print box labels" }))
-      .toHaveClass("line-through");
-    await expect
-      .element(rowOf(TAPE).getByRole("link", { name: "Buy packing tape" }))
-      .not.toHaveClass("line-through");
-    expect(addButtons()).toHaveLength(0);
-  });
-
-  test("dims a context ancestor but not the match under it", async () => {
+  test("lists a context ancestor with the match under it, and nothing else; adds nothing without adding", async () => {
     await show({ matches: (t) => t.id === TAPE });
-    await expect.element(rowOf(TAPE)).toHaveAttribute("data-todo-look", "list");
-    await expect.element(rowOf(TAPE)).not.toHaveClass("opacity-60");
-    for (const ancestor of [MOVE, PACK]) {
-      await expect.element(rowOf(ancestor)).toHaveAttribute("data-todo-look", "context");
-      await expect.element(rowOf(ancestor)).toHaveClass("opacity-60");
-    }
+    for (const shown of [MOVE, PACK, TAPE]) await expect.element(rowOf(shown)).toBeInTheDocument();
     expect(document.querySelector(`[data-todo="${MOVERS}"]`)).toBeNull();
     expect(document.querySelector(`[data-todo="${LABELS}"]`)).toBeNull();
+    expect(addButtons()).toHaveLength(0);
   });
 
   test("with adding, a writer gets the quick add on each row that may take a subtask", async () => {

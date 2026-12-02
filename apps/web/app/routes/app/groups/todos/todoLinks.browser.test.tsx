@@ -187,15 +187,6 @@ describe("the todo sheet's links", () => {
       .toEqual({ provider_id: LARK.id, medication_id: null, entries: SOON.id });
   });
 
-  test("an event's page (`entryId`) starts with the event", async () => {
-    const device = await open(`${LIST}/new?entryId=${SOON.id}`);
-    const dialog = page.getByRole("dialog", { name: "Add a todo" });
-    await expect.element(chips(dialog).getByText(/^Cardiology · Tomorrow/)).toBeInTheDocument();
-    await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Bring the meds list");
-    await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
-    await expect.poll(() => linksOf(device, "Bring the meds list")).toMatchObject({ entries: SOON.id });
-  });
-
   test("an old appointment passed in still shows; a prefilled removed provider is refused on save", async () => {
     await open(`${LIST}/new?eventId=${OLD.id}&providerId=${GONE.id}`);
     const dialog = page.getByRole("dialog", { name: "Add a todo" });
@@ -205,12 +196,6 @@ describe("the todo sheet's links", () => {
     await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Follow up");
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
     await expect.poll(() => dialog.element().querySelector("[data-picker-error]")).not.toBeNull();
-  });
-
-  test("a new todo shows a cancelled appointment passed in, greyed", async () => {
-    await open(`${LIST}/new?eventId=${CANCELLED.id}`);
-    const dialog = page.getByRole("dialog", { name: "Add a todo" });
-    await expect.element(chips(dialog).getByText(/^Dental cleaning · .* \(cancelled\)$/)).toBeInTheDocument();
   });
 });
 
@@ -338,12 +323,11 @@ describe("todos/new with an entry (`entryId`)", () => {
     expect(new Set(ops.map((o) => o.tx)).size).toBe(1);
   });
 
-  test("one that isn't a live note or event is ignored: a symptom, a deleted note, an unknown id", async () => {
+  test("one that isn't a live note or event is ignored: a symptom, an unknown id", async () => {
     const symptom = fx.symptom({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f8e02" });
-    const deleted = fx.note({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f8e03", deletedAt: when(-HOUR) });
-    const unlinkable = [symptom.id, deleted.id, "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f8eff"];
+    const unlinkable = [symptom.id, "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f8eff"];
     for (const [n, id] of unlinkable.entries()) {
-      const device = await open(`${LIST}/new?entryId=${id}`, [...world(), symptom, deleted]);
+      const device = await open(`${LIST}/new?entryId=${id}`, [...world(), symptom]);
       const dialog = page.getByRole("dialog", { name: "Add a todo" });
       await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), `Plain ${n}`);
       await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));

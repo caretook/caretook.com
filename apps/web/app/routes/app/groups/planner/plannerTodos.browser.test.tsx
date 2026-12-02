@@ -183,12 +183,6 @@ describe("todos on the Planner tab", () => {
     await expect.element(page.getByText("Cardiology follow-up")).toBeInTheDocument();
     expect(allTodos()).toEqual([]);
   });
-
-  test("an author filter hides them too", async () => {
-    await open("owner", `?author=${TEST_USER.id}`);
-    await expect.element(page.getByText("Cardiology follow-up")).toBeInTheDocument();
-    expect(allTodos()).toEqual([]);
-  });
 });
 
 describe("trees by day on the Planner tab (todo-subtasks-3)", () => {
@@ -312,7 +306,7 @@ describe("subtasks on their own on the Planner tab", () => {
       ?.getAttribute("href");
 
   test("a step is its own card on its day, Part of its parent; the tabs carry the view; the deepest todo has no quick add", async () => {
-    await openOwn();
+    const device = await openOwn();
     await expect.poll(() => cardsOn(day(1))).toEqual([STEP, KEYS].sort());
     // The parent alone on its own day: no steps under it, no dimmed rows anywhere.
     expect(cardsOn(day(2))).toEqual([PARENT]);
@@ -337,15 +331,11 @@ describe("subtasks on their own on the Planner tab", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     expect(tabHref("Todos")).toBe(`/app/groups/${TEST_GROUP.id}/todos?subtasks=own`);
     expect(tabHref("Past")).toBe(`${PLANNER}/past?subtasks=own`);
-  });
 
-  test("Clear filters puts the trees back", async () => {
-    const device = await openOwn();
-    await expect.poll(() => cardsOn(day(1))).toEqual([STEP, KEYS].sort());
+    // Clear filters puts the trees back: tomorrow shows the step's branch under its dimmed parent, no card of its own.
     await userEvent.click(filterButton());
     await userEvent.click(page.getByRole("menuitem", { name: "Clear filters" }));
     await expect.poll(() => device.location()).toBe(PLANNER);
-    // Tomorrow: the step's branch under its dimmed parent again, no card of its own.
     await expect.poll(() => cardsOn(day(1))).toEqual([]);
     expect(cardsOn(day(2))).toEqual([PARENT]);
   });

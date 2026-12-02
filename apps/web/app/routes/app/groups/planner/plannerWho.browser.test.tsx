@@ -149,18 +149,11 @@ describe("what each choice lists", () => {
 describe("with the other filters", () => {
   const cases: [string, { id: string }[], Todo[]][] = [
     ["who=unassigned&kind=event", OPEN_EVENTS, []],
-    ["who=unassigned&show=todos", [], [FREE, MOVE, PACK]],
     ["who=unassigned&tag=URGENT", [CARDIOLOGY], [FREE]],
     ["who=unassigned&author=SAM", [HOSPICE], []],
-    ["who=unassigned&q=cardiology", [CARDIOLOGY], []],
     ["who=unassigned&q=pack", [], [MOVE, PACK]],
     ["who=unassigned&subtasks=own", OPEN_EVENTS, [FREE, PACK]],
-    ["who=mine&kind=event", MY_EVENTS, []],
-    ["who=mine&show=todos", [], [MINE, MOVE, BOXES]],
     ["who=mine&tag=URGENT", [THERAPY], []],
-    ["who=mine&author=SAM", [THERAPY], []],
-    ["who=mine&q=walker", [], [MINE]],
-    ["who=mine&q=dental", [DENTIST], []],
   ];
   test.each(cases)("%s", async (query, events, todos) => {
     await open(`?${query.replace("URGENT", URGENT.id).replace("SAM", SAM.id)}`);

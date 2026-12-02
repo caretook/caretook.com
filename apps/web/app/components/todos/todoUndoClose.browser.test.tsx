@@ -30,11 +30,21 @@ const done = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
 afterEach(() => clearTodoUndo());
 
 describe("closing a todo's Undo toast", () => {
-  test("closed with its x, the next tick starts a fresh offer whose Undo reopens only that todo", async () => {
+  test("a tick before the toast is closed joins it; closed with its x, the next tick starts a fresh offer whose Undo reopens only that todo", async () => {
     const device = await open();
     await expect
       .element(page.getByRole("checkbox", { name: `Mark “${FIRST.title}” done` }))
       .toBeInTheDocument();
+
+    await tick(FIRST.title);
+    await expect.element(undoToast(`Done: ${FIRST.title}`)).toBeInTheDocument();
+    await tick(SECOND.title);
+    const both = undoToast("Done: 2 to-dos");
+    await expect.element(both).toBeInTheDocument();
+    await expect.poll(() => document.querySelectorAll("[data-todo-undo-toast]").length).toBe(1);
+    await userEvent.click(both.getByRole("button", { name: "Undo" }));
+    await expect.poll(() => done(device, FIRST.id)).toBe(false);
+    await expect.poll(() => done(device, SECOND.id)).toBe(false);
 
     await tick(FIRST.title);
     const first = undoToast(`Done: ${FIRST.title}`);
@@ -52,23 +62,5 @@ describe("closing a todo's Undo toast", () => {
     await expect.poll(() => done(device, SECOND.id)).toBe(false);
     await device.settle();
     expect(await done(device, FIRST.id)).toBe(true);
-  });
-
-  test("a second tick before the toast is closed still joins it: “Done: 2 to-dos”", async () => {
-    const device = await open();
-    await expect
-      .element(page.getByRole("checkbox", { name: `Mark “${FIRST.title}” done` }))
-      .toBeInTheDocument();
-
-    await tick(FIRST.title);
-    await expect.element(undoToast(`Done: ${FIRST.title}`)).toBeInTheDocument();
-    await tick(SECOND.title);
-    const both = undoToast("Done: 2 to-dos");
-    await expect.element(both).toBeInTheDocument();
-    await expect.poll(() => document.querySelectorAll("[data-todo-undo-toast]").length).toBe(1);
-
-    await userEvent.click(both.getByRole("button", { name: "Undo" }));
-    await expect.poll(() => done(device, FIRST.id)).toBe(false);
-    await expect.poll(() => done(device, SECOND.id)).toBe(false);
   });
 });
