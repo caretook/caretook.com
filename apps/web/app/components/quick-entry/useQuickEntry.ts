@@ -34,6 +34,7 @@ import {
   openAfterSave,
   opensEntryPage,
   partsForRole,
+  passOpenAt,
   pruneCardState,
   savedText,
   withPassNotices,
@@ -140,11 +141,16 @@ export function useQuickEntry({
       recipientTimeZone: timeZone,
     };
     const practiceName = (id: string) => context.providers.get(id)?.name;
-    return (reading: QuickEntryReading) =>
-      reading.newItem
-        ? newItemPreview(reading.newItem, practiceName)
-        : actionPreview(reading.actions[0]!, context);
-  }, [units, medications, providers, passes, members, group.userId, timeZone]);
+    return (reading: QuickEntryReading) => {
+      if (reading.newItem) return newItemPreview(reading.newItem, practiceName);
+      const action = reading.actions[0]!;
+      const pass = action.type === "givePass" ? context.passes.get(action.passId) : undefined;
+      if (action.type !== "givePass" || !pass) return actionPreview(action, context);
+      // A med time counts the doses Save writes at the line's moment, a typed time's round.
+      const open = passOpenAt(pass, new Date(action.occurredAt), dueAt, context.now);
+      return actionPreview(action, { ...context, passes: new Map([[pass.id, { ...pass, open }]]) });
+    };
+  }, [units, medications, providers, passes, members, group.userId, timeZone, dueAt]);
   const titleOf = useCallback((r: QuickEntryReading) => preview(r).title, [preview]);
 
   // A reader (a viewer, an Easy viewer) gets the box for what writes nothing: their line shows no cards.

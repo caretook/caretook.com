@@ -171,4 +171,39 @@ describe("a med time's card counts what Save writes", () => {
       [w.medications[0]!.id, "23:30", passRoundId(`pass:${bedtime.id}`, addDays(DAY, -1))],
     ]);
   });
+
+  test("a typed time counts that moment's round, following the line, and Save writes that count", async () => {
+    // Now (10:00) tonight's round has both; last night's has only Morphine left.
+    fixClock(at("10:00"));
+    const bedtime = medicationPass({ name: "Bedtime", time: "23:30" });
+    const sennaLastNight = ([, senna]: string[]) => [
+      fx.dose({
+        medicationId: senna!,
+        scheduledFor: "23:30",
+        occurredAt: at("23:35", addDays(DAY, -1)).toISOString(),
+      }),
+    ];
+    const w = await open(bedtime, sennaLastNight);
+    await typeUntil("gave bedtime meds", "Given all · 2 medications");
+    await typeUntil("gave bedtime meds yesterday at 11:30 pm", "Given all · 1 medication");
+    await typeUntil("gave bedtime meds", "Given all · 2 medications");
+    await typeUntil("gave bedtime meds yesterday at 11:30 pm", "Given all · 1 medication");
+    await userEvent.click(saveButton());
+    await expect.poll(async () => (await w.given()).length).toBe(1);
+    expect((await w.given()).map((d) => [d.medicationId, d.scheduledFor])).toEqual([
+      [w.medications[0]!.id, "23:30"],
+    ]);
+  });
+
+  test("a typed time between an interval's rounds offers no count, as Save gives none", async () => {
+    // Now (14:05) 14:00's round has both; at 12:30 11:00's doses are too close.
+    fixClock(at("14:05"));
+    const w = await open(comfort(), lateTen);
+    await typeUntil("gave comfort meds", "Given all · 2 medications");
+    await typeUntil("gave comfort meds at 12:30 pm", "12:30");
+    expect(cards()[0]?.textContent).not.toContain("Given all ·");
+    await userEvent.click(saveButton());
+    await expect.element(page.getByText(nothingAtThatTime("Comfort"))).toBeVisible();
+    expect(await w.given()).toEqual([]);
+  });
 });
