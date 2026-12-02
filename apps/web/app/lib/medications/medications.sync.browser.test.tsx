@@ -319,9 +319,10 @@ describe("slot ids", () => {
 
   test("logDoses: slot ids, one row per id in a batch; Given all, Undo, Given all leaves one live dose per slot", async () => {
     const { db } = await device();
-    const batch = [slotDose(), slotDose(ACETAMINOPHEN.id)];
+    // Two scheduled medications: an as-needed dose names no slot (`slotIdReach`), so its id is random.
+    const batch = [slotDose(), slotDose(METFORMIN.id)];
     const first = await logDoses(db, GROUP, batch);
-    expect(first.ok && first.ids).toEqual([slotId(), slotId(ACETAMINOPHEN.id)]);
+    expect(first.ok && first.ids).toEqual([slotId(), slotId(METFORMIN.id)]);
     expect((await removeDoses(db, first.ok ? first.ids : [])).ok).toBe(true);
     const second = await logDoses(db, GROUP, batch);
     expect(second.ok).toBe(true);
