@@ -16,6 +16,7 @@ import {
   doseSlotDay,
   intervalWindowMinutes,
   isIntervalPassSlot,
+  isIntervalTiming,
   MEDICATION_FORMS,
   passKeyOf,
 } from "@caretook/data/schema";
@@ -263,7 +264,8 @@ const earliest = (times: readonly string[]) =>
 /**
  * Of `answers`, the doses of one Med time's round with `dose`: those sharing
  * its `passLogId`; without one, those naming the same pass and time within the
- * interval's window of it, or for a clock Med time (`timing` null) the same day's.
+ * interval's window of it, or for any other Med time (a clock or an as-needed
+ * one) the same day's.
  */
 const sameRound = (
   dose: DueDose,
@@ -278,7 +280,7 @@ const sameRound = (
       ? doseSlotDay({ occurredAt, time: scheduledFor, timeZone })
       : dayInZone(new Date(occurredAt), timeZone);
   const near = (d: DueDose) =>
-    timing?.type === "interval"
+    isIntervalTiming(timing)
       ? Math.abs(Date.parse(d.occurredAt) - Date.parse(dose.occurredAt)) <=
         intervalWindowMinutes(timing.everyMinutes) * MINUTE
       : dayOf(d) === dayOf(dose);
