@@ -1,5 +1,3 @@
-import type { TimelineEntryCreateInput } from "../db";
-
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -155,7 +153,7 @@ describe("getInGroup", () => {
 });
 
 describe("a role for one entry alone", () => {
-  const at = { occurredAt: new Date(Date.now() - 3_600_000).toISOString(), timeZone: "America/Los_Angeles" };
+  const at = { occurredAt: "2026-03-02T17:00:00.000Z", timeZone: "America/Los_Angeles" };
   const entryIn = async (world: { groupId: string; u: { caretaker: { ctx: typeof w.u.owner.ctx } } }) =>
     ok(
       await timelineEntryService.create(world.u.caretaker.ctx, {
@@ -163,7 +161,7 @@ describe("a role for one entry alone", () => {
         kind: "event",
         title: "Clinic visit",
         ...at,
-      } as TimelineEntryCreateInput),
+      }),
     )!;
   const hereOnly = (entryId: string, name: string, id?: string) =>
     groupRoleService.add(w.u.caretaker.ctx, { groupId: w.groupId, entryId, name, ...(id ? { id } : {}) });
