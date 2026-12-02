@@ -2376,11 +2376,21 @@ const repeatReadings = (s: PartState): QuickEntryReading[] | null => {
   ];
 };
 
+/** A part as read, and whether it opens by asking for something to be done (`asksForAction`). */
+type ReadPart = { part: QuickEntryPart; asks: boolean };
+
+/**
+ * Read one part. With `keepNote` (the rest of a mixed line), it stays a note:
+ * the note first (dated now when its words point ahead), the other readings
+ * after it in their order, a dose, pass or vital after those; nothing in it
+ * is a new medication or provider.
+ */
 const parsePart = (
   text: string,
   context: QuickEntryContext,
   previousDose: DoseStatus | null,
-): QuickEntryPart => {
+  { keepNote = false } = {},
+): ReadPart => {
   const cue = kindCue(text);
   const forced = cue?.kind ?? null;
   const body = text.slice(cue?.length ?? 0).trim();
@@ -2464,7 +2474,7 @@ const parsePart = (
     return { ...stateOf(spec, wordsLeft(rest, found.used)), repeatRule: repeat.rule };
   };
   // A medication or provider to add ("new med lisinopril 10 mg daily") keeps its words.
-  const newItem = forced === null ? readNewItem(body, context.providers) : null;
+  const newItem = forced === null && !keepNote ? readNewItem(body, context.providers) : null;
   const repeated = (forced === null && !newItem) || forced === "todo" ? repeatState() : null;
   const s = forced === "todo" && repeated ? repeated : plain;
   // A note incident ("911", "the ER"), or a contact verb with a provider
@@ -2518,7 +2528,14 @@ const parsePart = (
     }
   }
   readings.sort((a, b) => b.confidence - a.confidence);
-  return { text: body, readings };
+  if (keepNote && forced === null) {
+    // A line ahead already offers its note dated now.
+    const note = readings.find((r) => r.kind === "note")!;
+    const others = readings.filter((r) => r !== note);
+    const logs = (r: QuickEntryReading) => r.kind === "dose" || r.kind === "vital";
+    readings = [note, ...others.filter((r) => !logs(r)), ...others.filter(logs)];
+  }
+  return { part: { text: body, readings }, asks: asksForAction(s) };
 };
 
 // ---------------------------------------------------------------------------
@@ -2559,24 +2576,63 @@ const maskList = (list: string) =>
 const unmask = (text: string) =>
   LIST_MASKS.reduce((t, [was, mask]) => t.replaceAll(mask, was), text).replaceAll(AND_MARK, "");
 
-export const splitQuickEntry = (text: string): string[] => {
+/** One soft piece of a chunk: its text (unmasked, trimmed) and where it sits in the masked chunk. */
+type Candidate = { text: string; start: number; end: number };
+
+const COMMA = /(?<!\d),|,(?!\d)/g;
+const SOFT_SPLIT_ALL = new RegExp(SOFT_SPLIT.source, "gi");
+
+/** `text` cut at `separator` (none: whole), each piece trimmed, with where it starts (`at` is where `text` does). */
+const piecesOf = (text: string, at: number, separator?: RegExp) => {
+  const pieces: { text: string; start: number }[] = [];
+  const push = (from: number, to: number) => {
+    const piece = text.slice(from, to);
+    const lead = piece.length - piece.trimStart().length;
+    pieces.push({ text: piece.trim(), start: at + from + lead });
+  };
+  let from = 0;
+  for (const m of separator ? text.matchAll(separator) : []) {
+    push(from, m.index);
+    from = m.index + m[0].length;
+  }
+  push(from, text.length);
+  return pieces;
+};
+
+/**
+ * A chunk's soft pieces (at commas, "and", "then", "&", "+"), with their
+ * places in the masked chunk. From a todo's prefix on, only a comma ends it.
+ */
+const candidates = (chunk: string): Candidate[] =>
+  piecesOf(chunk, 0, COMMA)
+    .flatMap((piece) => {
+      const todo = kindCue(piece.text)?.kind === "todo" ? 0 : piece.text.search(TODO_AFTER_SOFT);
+      const head = todo < 0 ? piece.text : piece.text.slice(0, todo);
+      const tail = todo < 0 ? "" : piece.text.slice(todo);
+      const lead = SOFT_SPLIT_START.exec(tail)?.[0].length ?? 0;
+      return [
+        ...(head ? piecesOf(head, piece.start, SOFT_SPLIT_ALL) : []),
+        ...(todo < 0 ? [] : piecesOf(tail.slice(lead), piece.start + todo + lead)),
+      ];
+    })
+    .map((p) => ({ text: unmask(p.text).trim(), start: p.start, end: p.start + p.text.length }))
+    .filter((p) => /[\p{L}\p{N}]/u.test(p.text));
+
+/** A line's hard chunks (cut at semicolons and new lines), masked, each with its candidates. */
+const chunksOf = (text: string): { chunk: string; candidates: Candidate[] }[] => {
   const line = text.trim();
   if (!line) return [];
   const cue = kindCue(line)?.kind;
-  if (cue === "note" || cue === "event" || keepsNewItemLine(line)) return [line];
-  const masked = line.replace(REPEAT_DAYS, maskList);
-  return masked
-    .split(/\s*(?:;|\n|(?<!\d),|,(?!\d))\s*/)
-    .flatMap((piece) => {
-      // From a todo's prefix on, the piece is the todo.
-      const todo = kindCue(piece)?.kind === "todo" ? 0 : piece.search(TODO_AFTER_SOFT);
-      const head = todo < 0 ? piece : piece.slice(0, todo);
-      const tail = todo < 0 ? [] : [piece.slice(todo).replace(SOFT_SPLIT_START, "")];
-      return [...(head ? head.split(SOFT_SPLIT) : []), ...tail];
-    })
-    .map((p) => unmask(p).trim())
-    .filter((p) => /[\p{L}\p{N}]/u.test(p));
+  if (cue === "note" || cue === "event" || keepsNewItemLine(line))
+    return [{ chunk: line, candidates: [{ text: line, start: 0, end: line.length }] }];
+  return piecesOf(line.replace(REPEAT_DAYS, maskList), 0, /[;\n]/g).map(({ text: chunk }) => ({
+    chunk,
+    candidates: candidates(chunk),
+  }));
 };
+
+export const splitQuickEntry = (text: string): string[] =>
+  chunksOf(text).flatMap((c) => c.candidates.map((p) => p.text));
 
 const best = (part: QuickEntryPart) => part.readings[0]!;
 
@@ -2619,15 +2675,98 @@ const mergeVitals = (parts: QuickEntryPart[]): QuickEntryPart[] => {
   return merged;
 };
 
+/** The dose status a part's best reading logs: its dose's, "given" for a pass, else none. */
+const doseStatusOf = (part: QuickEntryPart): DoseStatus | null => {
+  const top = best(part).actions[0];
+  return top?.type === "logDose" ? top.status : top?.type === "givePass" ? "given" : null;
+};
+
+/** Whether the words say what became of a dose: a dose verb, a refusing word or a `d:` cue. */
+const saysDose = (text: string) =>
+  kindCue(text)?.kind === "dose" ||
+  tokenize(text).some((t) => Object.hasOwn(DOSE_VERBS, t.w) || REFUSING.has(withoutApostrophe(t.w)));
+
+type ReadCandidate = Candidate &
+  ReadPart & {
+    /** A dose or pass the words said, or one after such a dose by a bare name (chained). */
+    said: boolean;
+    cued: boolean;
+  };
+
+/**
+ * Whether a candidate of a mixed chunk gets its own part: a vital, a said
+ * dose or pass, a symptom with a severity, a cued piece, a new medication or
+ * provider, a todo that repeats or opens on a request.
+ */
+const isLifted = (c: ReadCandidate) => {
+  const top = best(c.part);
+  const action = top.actions[0];
+  if (c.cued || top.newItem || top.kind === "vital") return true;
+  if (top.kind === "dose") return c.said;
+  if (action?.type === "logSymptom") return action.severity !== null;
+  if (action?.type === "addTodo") return c.asks || !!action.repeatRule;
+  return false;
+};
+
+/**
+ * Read a hard chunk: each candidate left to right (a bare name after a dose
+ * is a dose too, as ever). Every candidate reading clearly (its best reading
+ * isn't a note, or it has a cue) keeps them split. Otherwise the lifted ones
+ * keep their parts and the rest is one note, at the first rest piece's place:
+ * neighbouring pieces with the text between them as typed, others joined by
+ * ", ". The dose state for the next chunk is the last candidate's, when all
+ * split or when it was said.
+ */
+const readChunk = (
+  { chunk, candidates: pieces }: { chunk: string; candidates: Candidate[] },
+  context: QuickEntryContext,
+  previousDose: DoseStatus | null,
+): { parts: QuickEntryPart[]; dose: DoseStatus | null } => {
+  const reads: ReadCandidate[] = [];
+  let previous = previousDose;
+  // A state carried into the chunk was said (or all split).
+  let saidBefore = previousDose !== null;
+  for (const piece of pieces) {
+    const read = parsePart(piece.text, context, previous);
+    const status = doseStatusOf(read.part);
+    const said = status !== null && (saysDose(piece.text) || (saidBefore && previous !== null));
+    reads.push({ ...piece, ...read, said, cued: kindCue(piece.text) !== null });
+    previous = status;
+    saidBefore = said;
+  }
+  const last = reads.at(-1);
+  if (!last) return { parts: [], dose: previousDose };
+  const allClear = reads.every((r) => r.cued || best(r.part).kind !== "note");
+  if (reads.length === 1 || allClear)
+    return { parts: reads.map((r) => r.part), dose: doseStatusOf(last.part) };
+
+  const parts: QuickEntryPart[] = [];
+  const groups: { start: number; end: number; last: number }[] = [];
+  let restAt = -1;
+  for (const [i, r] of reads.entries()) {
+    if (isLifted(r)) {
+      parts.push(r.part);
+      continue;
+    }
+    if (restAt < 0) restAt = parts.length;
+    const group = groups.at(-1);
+    if (group?.last === i - 1) Object.assign(group, { end: r.end, last: i });
+    else groups.push({ start: r.start, end: r.end, last: i });
+  }
+  const rest = groups.map((g) => unmask(chunk.slice(g.start, g.end)).trim()).join(", ");
+  parts.splice(restAt, 0, parsePart(rest, context, null, { keepNote: true }).part);
+  return { parts, dose: last.said ? doseStatusOf(last.part) : null };
+};
+
 /** Read a quick-entry line. Every part has at least one reading (a note); nothing is saved. */
 export const parseQuickEntry = (text: string, context: QuickEntryContext): QuickEntryResult => {
   const parts: QuickEntryPart[] = [];
   let previousDose: DoseStatus | null = null;
-  for (const piece of splitQuickEntry(text)) {
-    const part = parsePart(piece, context, previousDose);
-    const top = best(part).actions[0];
-    previousDose = top?.type === "logDose" ? top.status : top?.type === "givePass" ? "given" : null;
-    parts.push(part);
+  for (const chunk of chunksOf(text)) {
+    if (!chunk.candidates.length) continue;
+    const read = readChunk(chunk, context, previousDose);
+    parts.push(...read.parts);
+    previousDose = read.dose;
   }
   return { parts: mergeVitals(parts) };
 };
