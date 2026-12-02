@@ -8,6 +8,7 @@ import { redirect, useFetcher } from "react-router";
 import { isPracticeType } from "@caretook/data/schema";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useText } from "~/lib/i18n/useText";
 import { sessionContext } from "~/lib/auth/session";
 import { deleteProvider } from "~/lib/providers/deleteProvider";
@@ -25,7 +26,7 @@ import { editProviderGuard } from "../providerSheetGuard";
 // practice that providers still name is refused, said in the sheet. A
 // viewer, and a provider that's missing, deleted or in another group, land
 // on the list. Its tags (`QuickTags`) sit under the form: each tap is its
-// own local write, never part of Save.
+// own local write, never part of Save. A save offers Undo (`recordEdit`).
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -47,13 +48,27 @@ export async function clientAction({
   params,
   context,
 }: Route.ClientActionArgs): Promise<ActionResult> {
-  getGroup(context);
+  const group = getGroup(context);
   const { db } = context.get(sessionContext);
+  const id = params.providerId;
   const form = await request.formData();
-  if (formString(form, "intent") === "remove") return deleteProvider(db, params.providerId);
+  if (formString(form, "intent") === "remove") return deleteProvider(db, id);
   const { input, phoneRows } = providerFromForm(form);
-  const result = await updateProvider(db, params.providerId, input);
+  const [row] = await readRows<ProviderRow>(db, providerQuery(id));
+  const result = await updateProvider(db, id, input);
   if (!result.ok) return { ...result, issues: issuesForRows(result.issues, phoneRows) };
+  const before = row && toProvider(row);
+  if (!before) return { ok: true };
+  // Undo writes the changed fields back through the same save.
+  const [savedRow] = await readRows<ProviderRow>(db, providerQuery(id));
+  recordEdit({
+    groupId: group.id,
+    name: (savedRow && toProvider(savedRow)?.name) || input.name,
+    key: `provider:${id}`,
+    before,
+    after: input,
+    write: (prior) => updateProvider(db, id, prior),
+  });
   return { ok: true };
 }
 

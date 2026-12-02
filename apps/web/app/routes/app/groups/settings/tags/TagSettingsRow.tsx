@@ -19,10 +19,14 @@ import {
   tagColorClass,
 } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { recolorTag } from "~/lib/tags/tags.sync";
+
+const isTagColor = (color: string | null): color is string =>
+  (TAG_COLORS as readonly (string | null)[]).includes(color);
 
 /** "3 items", "1 item", "0 items". */
 export const itemCount = (n: number, words: Words = activeWords()) =>
@@ -38,7 +42,7 @@ export const itemsLink = (n: number, name: string, words: Words = activeWords())
  * record carrying it; plain text at 0). Whoever may rename it
  * (`canRenameTag`) gets Rename (the picker's `TagEditor`, in place) and
  * Color (the palette as swatches; a pick is a local write at once, every
- * chip follows); owners get Merge (into one of `others`, when there are
+ * chip follows, with Undo); owners get Merge (into one of `others`, when there are
  * any; the confirm names both and the count) and Delete (the count
  * confirm). Anyone else sees the row only.
  */
@@ -75,8 +79,21 @@ export function TagSettingsRow({
 
   const recolor = async (color: string) => {
     setError(null);
-    const res = await recolorTag(getSync(), tag.id, color);
-    if (!res.ok) setError(res.error);
+    const db = getSync();
+    const res = await recolorTag(db, tag.id, color);
+    if (!res.ok) return setError(res.error);
+    // Undo puts the old color back (picks while its toast is up join one action). A tag
+    // with no palette color yet (older than colors) has none to put back: no Undo.
+    const before = tag.color;
+    if (!isTagColor(before)) return;
+    recordEdit({
+      groupId: tag.group_id,
+      name: tag.name,
+      key: `tag:${tag.id}`,
+      before: { color: before },
+      after: { color },
+      write: (prior) => recolorTag(db, tag.id, prior.color ?? before),
+    });
   };
 
   return (

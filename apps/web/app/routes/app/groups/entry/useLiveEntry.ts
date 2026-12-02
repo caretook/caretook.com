@@ -5,6 +5,7 @@ import type { ActionResult } from "~/lib/core/api";
 import type { Schedule } from "~/lib/appointments/entrySchedule";
 import type { RepeatChoice } from "~/lib/appointments/repeatChoice";
 import type { MaterializeInput } from "~/lib/live-notes/liveEntry.sync";
+import type { TimelineEntry } from "~/lib/core/rpc";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { EntryPageData } from "./loadEntry";
 
@@ -13,6 +14,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
 import { toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useGroup } from "~/lib/app-shell/group";
 import { isLiveEntryKind, savedTitle, shouldMaterialize } from "~/lib/live-notes/liveEntry";
 import { samePageState } from "~/lib/core/samePage";
@@ -27,6 +29,7 @@ import {
   plannerReturnState,
   plannerReturnUrl,
 } from "~/lib/appointments/plannerReturn";
+import { entryLabel } from "~/lib/timeline/entryLabels";
 import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
 import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry, oneSaveAtATime } from "~/lib/live-notes/liveEntry.sync";
@@ -535,9 +538,42 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     // The place's row stays mounted: without this it would keep the text that wasn't saved.
     setEditRevision((r) => r + 1);
   }
-  /** Write a stored entry's change: at once (detaching a series visit), or after the scope is chosen. */
+  /** "Saved: <name>" with Undo for a field save, whose Undo writes the fields back through the same save. */
+  const recordFieldEdit = async (was: TimelineEntry, patch: Parameters<typeof updateEntry>[2]) => {
+    const db = getSync();
+    const [row] = await readEntryRows(db, draft.id, groupId);
+    const saved = (row && toTimelineEntry(row)) ?? was;
+    recordEdit({
+      groupId,
+      name: saved.title || entryLabel(saved),
+      key: `timeline_entry:${draft.id}`,
+      // As stored: the fields a field save writes.
+      before: {
+        title: was.title,
+        occurredAt: was.occurredAt,
+        allDay: !!was.allDay,
+        endsAt: was.endsAt ?? null,
+        place: was.place ?? null,
+      },
+      after: patch,
+      // Only this visit, as the save was: a visit stays detached.
+      write: (prior) => updateEntry(getSync(), draft.id, prior, { detach: true }),
+    });
+  };
+  /**
+   * Write a stored entry's change: at once (detaching a series visit), or after the scope is chosen.
+   * Written to this entry alone, it offers Undo (`recordEdit`), joined with its other field saves
+   * while the toast is up; a This and later change, and an entry made on this page, offer none.
+   */
   const scoped = (change: SeriesEditChange, patch: Parameters<typeof updateEntry>[2]) => {
-    const only = () => updateEntry(getSync(), draft.id, patch, { detach: true });
+    const was = live;
+    const only = async () => {
+      const db = getSync();
+      const res = await updateEntry(db, draft.id, patch, { detach: true });
+      // A new entry made on this page says only "Event saved" (or "Note saved"): no edit Undo.
+      if (res.ok && was && !isNew) await recordFieldEdit(was, patch);
+      return res;
+    };
     if (live && !onlyRef.current && asksScopeOnEdit(live, new Date())) setScopeAsk({ change, only });
     else void only().then(reportWrite);
   };
