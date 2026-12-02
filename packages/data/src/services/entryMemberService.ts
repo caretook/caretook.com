@@ -153,8 +153,8 @@ const taken = async (
 
 /**
  * Put the actor on an event in a role it needs and nobody holds. Any member,
- * whatever their role; writers too. Their membership is held, then the event
- * locked, against other claims, links and deletes, then everything that
+ * whatever their role; writers too. The event is locked first, against other
+ * claims, links and deletes, then their membership held, then everything that
  * decides is read. A row
  * already naming the actor there (a replay, or a writer's) is returned as it is.
  */
@@ -178,13 +178,15 @@ export const claim = (
 
     const entry = await visibleEntry(ctx, tx, entryId);
     if (isError(entry)) return entry;
-    // The actor's membership is held ahead of the entry lock (the join locks'
-    // order), so their removal waits for this commit; refused below if gone.
-    const held = await careGroupMemberModel.holdCurrentMember(groupId, actor, tx);
-    if (isError(held)) return held;
     const live = await timelineEntryMemberModel.lockEntryForClaim(entryId, tx);
     if (isError(live)) return live;
     if (!live) return entryNotFound();
+    // The actor's membership is held after the event lock, not before: a claim
+    // waiting on the event then holds nothing of theirs, so a removal by the
+    // event lock's holder goes through, and the claim sees it here. Their
+    // removal under way first makes this wait for it. Refused below if gone.
+    const held = await careGroupMemberModel.holdCurrentMember(groupId, actor, tx);
+    if (isError(held)) return held;
     if (entry.groupId !== groupId.toLowerCase()) return immutable();
     const role = await storedRole({ ...ctx, tx }, entry.groupId, parsed.data.role);
     if (isError(role)) return role;
