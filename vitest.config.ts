@@ -3,7 +3,7 @@ import { createServer } from "node:net";
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { deviceCommands } from "./apps/web/test/commands.ts";
 import { intWorkers } from "./packages/data/src/db/testDatabase.ts";
 import { parseQuarantine, quarantineMode, quarantineRunFiles } from "./scripts/ci/lists.mjs";
@@ -42,6 +42,11 @@ import { PRIMARY_ZONE, SECOND_ZONE, testZone } from "./scripts/ci/zones.mjs";
 //                React dedupes), and the test device (apps/web/test/device.tsx),
 //                a local-only PowerSync database with fixtures. Chromium comes
 //                from `pnpm test:components:install` (once per machine).
+//   scratch, scratch:browser  throwaway tests (*.scratch.test.ts in Node,
+//                *.scratch.browser.test.tsx like web:components), git-ignored and
+//                excluded from every other project; defined only under
+//                VITEST_SCRATCH=1, so `pnpm test` and the checks never run them.
+//                `VITEST_SCRATCH=1 pnpm exec vitest run --project 'scratch*' <file>`.
 // Caretook's tooling tests outside scripts/project/, by name. PROJECT_UNIT: the
 // ones `pnpm test` runs, matched in scripts/loops, scripts/ci or scripts/project, so
 // moving one into scripts/project/ changes nothing here. PROJECT_TOOLING: the ones
@@ -148,7 +153,17 @@ const NY_INCLUDE = [
   "app/routes/app/groups/timeline/timelineZones.browser.test.tsx",
   "app/routes/app/groups/timeline/todayCard.browser.test.tsx",
 ];
-const componentsProject = (name: string, zone: string, port: number, include = COMPONENT_FILES) => ({
+// Scratch files: git-ignored throwaway tests, only in the scratch projects.
+const SCRATCH_NODE = "**/*.scratch.test.ts";
+const SCRATCH_BROWSER = "**/*.scratch.browser.test.tsx";
+const scratch = process.env.VITEST_SCRATCH === "1";
+const componentsProject = (
+  name: string,
+  zone: string,
+  port: number,
+  include = COMPONENT_FILES,
+  exclude = [...configDefaults.exclude, SCRATCH_BROWSER],
+) => ({
   extends: "./apps/web/vite.config.ts",
   // Server-only modules (`~/.server/*`, which web-only routes import for
   // their loaders) resolve to stubs that throw if called: the test
@@ -171,6 +186,7 @@ const componentsProject = (name: string, zone: string, port: number, include = C
     api: { port },
     root: "./apps/web",
     include,
+    exclude,
     setupFiles: ["./test/setup.ts"],
     // Takes the machine-wide browser lease around Chromium (see the file).
     globalSetup: ["./test/browserLease.ts"],
@@ -215,7 +231,7 @@ export default defineConfig({
           ...unit,
           root: "./packages/data",
           include: ["{src,scripts}/**/*.test.ts"],
-          exclude: ["src/**/*.int.test.ts"],
+          exclude: ["src/**/*.int.test.ts", SCRATCH_NODE],
         },
       },
       {
@@ -229,6 +245,7 @@ export default defineConfig({
           ...unit,
           root: "./apps/web",
           include: ["app/**/*.test.ts", "test/**/*.test.ts"],
+          exclude: [...configDefaults.exclude, SCRATCH_NODE],
         },
       },
       {
@@ -238,7 +255,7 @@ export default defineConfig({
           ...unit,
           root: "./packages/notifications",
           include: ["src/**/*.test.ts"],
-          exclude: ["src/**/*.int.test.ts"],
+          exclude: ["src/**/*.int.test.ts", SCRATCH_NODE],
         },
       },
       {
@@ -248,7 +265,7 @@ export default defineConfig({
           name: "server:unit",
           ...unit,
           include: ["packages/auth/src/**/*.test.ts", "packages/api/src/**/*.test.ts"],
-          exclude: ["**/*.int.test.ts"],
+          exclude: ["**/*.int.test.ts", SCRATCH_NODE],
         },
       },
       {
@@ -294,6 +311,26 @@ export default defineConfig({
       // its own port, since the two run at once. A New York-only skip names its
       // item (`inSecondZone`, apps/web/test/zone.ts); never the shared quarantine.
       componentsProject("web:components:ny", SECOND_ZONE, await freePort(), NY_INCLUDE),
+      ...(scratch
+        ? [
+            {
+              // `~/` resolves through the nearest tsconfig, as in web:unit.
+              resolve: { tsconfigPaths: true },
+              test: {
+                name: "scratch",
+                ...unit,
+                include: [`{apps,packages}/${SCRATCH_NODE}`],
+              },
+            },
+            componentsProject(
+              "scratch:browser",
+              testZone(),
+              await freePort(),
+              COMPONENT_FILES.map((glob) => glob.replace("*.browser.test.tsx", "*.scratch.browser.test.tsx")),
+              [...configDefaults.exclude],
+            ),
+          ]
+        : []),
       {
         test: {
           name: "integration",

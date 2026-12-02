@@ -1,12 +1,14 @@
 // The tooling tests' Vitest projects (test-projects.mjs): every test under
 // scripts/ sits in exactly one tooling project. And the package scripts run each
 // set: `pnpm test` leaves out exactly the slow tooling projects, `pnpm
-// test:project` is plain Vitest on Caretook's two.
+// test:project` is plain Vitest on Caretook's two. Scratch tests sit only in the
+// scratch projects, which exist only under VITEST_SCRATCH=1, and git tracks none.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { join, matchesGlob, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { configDefaults } from "vitest/config";
 import { TOOLING_PROJECTS, misplaced } from "./test-projects.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -68,5 +70,104 @@ describe("the real tooling projects", () => {
     const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
     expect(scripts.test).toBe("vitest run --project '!tooling:browser' --project '!project:tooling'");
     expect(scripts["test:project"]).toBe("vitest run --project project:unit --project project:tooling");
+  });
+});
+
+/** @typedef {{ test: { name: string, root?: string, include?: string[], exclude?: string[] } }} Project */
+
+/**
+ * The config's projects, loaded afresh with VITEST_SCRATCH as given.
+ * @param {string | undefined} value
+ * @returns {Promise<Project[]>}
+ */
+const projectsWith = async (value) => {
+  vi.resetModules();
+  vi.stubEnv("VITEST_SCRATCH", value);
+  const { default: config } = await import("../../vitest.config.ts");
+  return /** @type {any} */ (config).test.projects;
+};
+
+/**
+ * Whether a project's globs collect a repo-relative path, as Vitest matches them.
+ * @param {Project} project
+ * @param {string} path
+ */
+const collects = ({ test }, path) => {
+  const rel = relative(resolve(ROOT, test.root ?? "."), resolve(ROOT, path));
+  if (rel.startsWith("..")) return false;
+  const exclude = test.exclude ?? configDefaults.exclude;
+  return (test.include ?? []).some((g) => matchesGlob(rel, g)) && !exclude.some((g) => matchesGlob(rel, g));
+};
+
+// A scratch name under each folder a test project reads, Node's and the browser's.
+const NODE_DIRS = [
+  "packages/data/src/db",
+  "packages/data/scripts",
+  "apps/web/app/lib/todos",
+  "apps/web/test",
+  "packages/notifications/src",
+  "packages/auth/src",
+  "packages/api/src/rpc",
+];
+const BROWSER_DIRS = ["apps/web/app/routes/app", "apps/web/test"];
+const SCRATCH = [
+  ...NODE_DIRS.map((dir) => ({ path: `${dir}/probe.scratch.test.ts`, project: "scratch" })),
+  ...BROWSER_DIRS.map((dir) => ({
+    path: `${dir}/probe.scratch.browser.test.tsx`,
+    project: "scratch:browser",
+  })),
+];
+/** @param {string} path the same file without `.scratch` */
+const plain = (path) => path.replace(".scratch.", ".");
+
+describe("scratch tests", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("without VITEST_SCRATCH: no scratch project, and no project collects a scratch name", async () => {
+    const projects = await projectsWith(undefined);
+    expect(projects.map((p) => p.test.name).filter((n) => n.startsWith("scratch"))).toEqual([]);
+    for (const { path } of SCRATCH) {
+      // The same name without `.scratch` is collected, so the globs are read right.
+      expect(
+        projects.some((p) => collects(p, plain(path))),
+        plain(path),
+      ).toBe(true);
+      expect(
+        projects.filter((p) => collects(p, path)).map((p) => p.test.name),
+        path,
+      ).toEqual([]);
+    }
+  });
+
+  it("under VITEST_SCRATCH=1: each scratch name in its scratch project alone", async () => {
+    const projects = await projectsWith("1");
+    for (const { path, project } of SCRATCH)
+      expect(
+        projects.filter((p) => collects(p, path)).map((p) => p.test.name),
+        path,
+      ).toEqual([project]);
+  });
+
+  it("nothing that runs the tests sets VITEST_SCRATCH", () => {
+    const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+    expect(Object.values(scripts).filter((cmd) => String(cmd).includes("VITEST_SCRATCH"))).toEqual([]);
+    const workflows = join(ROOT, ".github/workflows");
+    const runners = [
+      "scripts/project/check-body.sh",
+      ...readdirSync(workflows).map((f) => relative(ROOT, join(workflows, f))),
+    ];
+    for (const file of runners)
+      expect(readFileSync(join(ROOT, file), "utf8"), file).not.toContain("VITEST_SCRATCH");
+  });
+
+  it("git tracks no scratch file", () => {
+    const tracked = execFileSync("git", ["ls-files", "*.scratch.test.ts", "*.scratch.browser.test.tsx"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    });
+    expect(tracked).toBe("");
   });
 });
