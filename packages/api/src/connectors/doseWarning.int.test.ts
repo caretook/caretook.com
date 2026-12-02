@@ -1,4 +1,9 @@
-import { careGroupService, medicationService } from "@caretook/data";
+import {
+  careGroupService,
+  medicationPassService,
+  medicationService,
+  timelineEntryService,
+} from "@caretook/data";
 import { doseWarningText } from "@caretook/data/schema";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
@@ -7,6 +12,8 @@ import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } 
 // log_dose answers with the Dose sheet's warnings (doseWarnings in
 // doseWarningText's words) on a given dose: its slot already given, an
 // as-needed day at its maximum. A notice, not a refusal: the dose is logged.
+// On an interval (an interval Med time's too) the dose names the instance it
+// answers (`intervalSlotFor`), and is checked as that instance.
 // Times are from now (a dose can't be ahead), slots from them in the group's
 // zone. All data is fictional.
 
@@ -186,5 +193,92 @@ describe("log_dose: the Dose sheet's warnings", () => {
     });
     expect(again.isError).toBeUndefined();
     expect(warningsOf(again)).toEqual([]);
+  });
+});
+
+describe("log_dose on an interval: the instance it names", () => {
+  let token = "";
+  let owner: Awaited<ReturnType<typeof createUser>>;
+  let groupId = "";
+
+  beforeAll(async () => {
+    owner = await createUser("owner");
+    await enablePasswordSignIn(owner.user.id);
+    const { group } = await createGroup(owner);
+    groupId = group.id;
+    ok(
+      await careGroupService.update(owner.ctx, {
+        filter: { id: { type: "eq", value: groupId } },
+        data: { connectorsEnabled: true },
+      }),
+    );
+    token = (await connectAssistant({ email: owner.user.email, groupId })).tokens.access_token;
+  });
+
+  const log = (args: Record<string, unknown>) => callTool(handler, token, "log_dose", args);
+  const detailsOf = async (answer: Answer) =>
+    ok(await timelineEntryService.getById(owner.ctx, entryIdsOf(answer)[0]!))!.details as Record<
+      string,
+      unknown
+    >;
+  const added = async (name: string, schedule: Record<string, unknown>) =>
+    ok(
+      await medicationService.create(owner.ctx, { groupId, name, schedule } as never, {
+        changedAt: minutesAgo(7 * 24 * 60),
+      }),
+    )!;
+
+  it("every 4 hours: a second dose names the given instance and warns it was given", async () => {
+    // An instance 25 minutes ago: the rule started a whole number of rounds before it.
+    const givenAt = minutesAgo(25);
+    const med = await added("Oxycodone", {
+      type: "interval",
+      everyMinutes: 240,
+      from: "due",
+      startsAt: new Date(msOf(givenAt) - 7 * 24 * 60 * 60_000).toISOString(),
+    });
+
+    const first = await log({
+      medicationId: med.id,
+      status: "given",
+      amount: "1 tablet",
+      occurredAt: givenAt,
+    });
+    expect(warningsOf(first)).toEqual([]);
+    expect(await detailsOf(first)).toMatchObject({ passId: null, scheduledFor: clockOf(givenAt) });
+
+    const second = await log({ medicationId: med.id, status: "given", amount: "2 tablets" });
+    expect(second.isError).toBeUndefined();
+    const warning = doseWarningText({ type: "alreadyGiven", time: clockOf(givenAt), givenAt }, LA);
+    expect(warningsOf(second)).toEqual([warning]);
+    expect(await detailsOf(second)).toMatchObject({ passId: null, scheduledFor: clockOf(givenAt) });
+  });
+
+  it("in an every-4-hours Med time: a second dose names the Med time and its given instance", async () => {
+    const givenAt = minutesAgo(25);
+    const pass = ok(
+      await medicationPassService.create(owner.ctx, {
+        groupId,
+        name: "Comfort",
+        time: clockOf(givenAt),
+        timing: {
+          type: "interval",
+          everyMinutes: 240,
+          from: "due",
+          startsAt: new Date(msOf(givenAt) - 7 * 24 * 60 * 60_000).toISOString(),
+        },
+      }),
+    )!;
+    const med = await added("Morphine", { type: "scheduled", slots: [{ passId: pass.id }] });
+
+    const first = await log({ medicationId: med.id, status: "given", amount: "5 mg", occurredAt: givenAt });
+    expect(warningsOf(first)).toEqual([]);
+    expect(await detailsOf(first)).toMatchObject({ passId: pass.id, scheduledFor: clockOf(givenAt) });
+
+    const second = await log({ medicationId: med.id, status: "given", amount: "10 mg" });
+    expect(second.isError).toBeUndefined();
+    const warning = doseWarningText({ type: "alreadyGiven", time: clockOf(givenAt), givenAt }, LA);
+    expect(warningsOf(second)).toEqual([warning]);
+    expect(await detailsOf(second)).toMatchObject({ passId: pass.id, scheduledFor: clockOf(givenAt) });
   });
 });
