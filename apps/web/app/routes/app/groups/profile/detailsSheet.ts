@@ -11,12 +11,13 @@ import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
 import { loadRecipientDetailsRows, waitForRecipientDetails } from "~/lib/profiles/recipientDetails.sync";
 import { failedProfileSave } from "./profileSheet";
+import { recordProfileEdit } from "./profileUndo";
 import { canEditRecipient } from "@caretook/data/domain";
 
 // The writers' sheets over the profile (`profile/contact`, `profile/insurance`):
 // one guard and one save. A viewer (whose device has no details) lands on
 // the profile; a writer starts from the device's copy, and saves online
-// through `careGroup.updateRecipientDetails`.
+// through `careGroup.updateRecipientDetails`, with Undo (`recordProfileEdit`).
 
 /** A writers' sheet's loader: the details as the device has them, or the profile for anyone else. */
 export async function loadDetailsSheet(context: Readonly<RouterContextProvider>, groupId: string) {
@@ -29,8 +30,9 @@ export async function loadDetailsSheet(context: Readonly<RouterContextProvider>,
 
 /**
  * Save part of the details online, as the user the sheet was shown to, then
- * wait for it to sync back, so the page shows it when the sheet closes.
- * `mapIssues` moves the server's field issues onto the form's rows.
+ * wait for it to sync back, so the page shows it when the sheet closes; then
+ * offer Undo of the fields it changed. `mapIssues` moves the server's field
+ * issues onto the form's rows.
  */
 export async function saveDetails(
   context: Readonly<RouterContextProvider>,
@@ -41,11 +43,23 @@ export async function saveDetails(
 ): Promise<ProfileSaved> {
   getGroup(context);
   const { db } = context.get(sessionContext);
+  const [row] = await loadRecipientDetailsRows(db, groupId);
+  const save = (fields: SavedDetails) =>
+    rpc.careGroup.updateRecipientDetails({ groupId, ...fields }, { context: { forUser } });
   try {
-    await rpc.careGroup.updateRecipientDetails({ groupId, ...change }, { context: { forUser } });
+    await save(change);
   } catch (e) {
     return failedProfileSave(e, forUser, mapIssues);
   }
   await waitForRecipientDetails(db, groupId, change);
+  await recordProfileEdit<SavedDetails>({
+    db,
+    groupId,
+    // Contact and Insurance save the same row: saves to it join one action.
+    key: `care_recipient_details:${groupId}`,
+    before: toRecipientDetails(row),
+    after: change,
+    write: save,
+  });
   return { ok: true };
 }

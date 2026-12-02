@@ -1,0 +1,128 @@
+import { common, frame } from "@caretook/data/i18n";
+import { afterEach, describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
+import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
+import { getByCss } from "../../../../../test/locators";
+import { DETAILS, JUNE, NORA_ID, openProfile, PROFILE_URL, SAM, sheetUrl } from "./profileWorld";
+
+// The shared edit Undo (`recordEdit`) on the recipient's online sheets
+// (Basics, Contact, Insurance, Emergency contacts): a save shows "Saved:
+// <her name>" with Undo, listed in Recent actions, and Undo sends back only
+// the fields that save changed, at their old values, through the sheet's own
+// save; a save that changes nothing records nothing. Every name is made up.
+
+const UNDO = common.text.kit.undo;
+const SAVED = frame.text.saved.replace("{{name}}", TEST_RECIPIENT.preferredName);
+const toast = () => page.getByRole("alertdialog", { name: SAVED });
+const undo = () => toast().getByRole("button", { name: UNDO, exact: true });
+const labels = () => recentActions(TEST_GROUP.id).map((a) => a.label);
+const sheet = () => document.querySelector("[role=dialog]");
+const field = (name: string) => getByCss(`[role=dialog] [name="${name}"]`);
+
+type Device = Awaited<ReturnType<typeof openProfile>>;
+
+/** Save the open sheet and wait for it to close: its toast offers Undo, and Recent actions lists it. */
+const saveAndUndo = async (device: Device) => {
+  await userEvent.click(page.getByRole("button", { name: "Save" }));
+  await expect.poll(device.location).toBe(PROFILE_URL);
+  await expect.poll(sheet).toBeNull();
+  await expect.element(undo()).toBeVisible();
+  expect(labels()).toEqual([SAVED]);
+  const before = device.calls.calls.length;
+  await userEvent.click(undo());
+  return () => device.calls.calls.slice(before);
+};
+
+/** One value from the device's copy: the page shows the Undo once it has synced back. */
+const local = async (device: Device, sql: string) =>
+  Object.values((await device.query<Record<string, unknown>>(sql))[0] ?? {})[0];
+
+afterEach(() => clearRecentActions());
+
+describe("Undo after a profile sheet's save", () => {
+  test("Basics: puts back only the fields the save changed", async () => {
+    const device = await openProfile({ url: sheetUrl("basics") });
+    await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "they/them");
+    await userEvent.fill(page.getByRole("textbox", { name: "Primary language" }), "Spanish");
+    const undone = await saveAndUndo(device);
+
+    await expect
+      .poll(() => undone().map((c) => c.input))
+      .toEqual([{ groupId: TEST_GROUP.id, pronouns: JUNE.pronouns, primaryLanguage: JUNE.primaryLanguage }]);
+    await expect.poll(() => device.server.recipient).toMatchObject(JUNE);
+    await expect.poll(() => local(device, "SELECT pronouns FROM care_recipient")).toBe(JUNE.pronouns);
+    expect(labels()).toEqual([]);
+  });
+
+  test("Contact: puts back the old email, leaving the phones and address", async () => {
+    const device = await openProfile({ url: sheetUrl("contact") });
+    await userEvent.fill(field("email"), "june.m@example.com");
+    const undone = await saveAndUndo(device);
+
+    await expect
+      .poll(() => undone().map((c) => c.input))
+      .toEqual([{ groupId: TEST_GROUP.id, email: DETAILS.email }]);
+    await expect.poll(() => device.server.details.email).toBe(DETAILS.email);
+    await expect.poll(() => local(device, "SELECT email FROM care_recipient_details")).toBe(DETAILS.email);
+  });
+
+  test("Insurance: puts a removed plan back", async () => {
+    const device = await openProfile({ url: sheetUrl("insurance") });
+    await userEvent.click(page.getByRole("button", { name: "Remove plan 2" }));
+    const undone = await saveAndUndo(device);
+
+    await expect.poll(() => undone().map((c) => c.path)).toEqual(["careGroup.updateRecipientDetails"]);
+    await expect.poll(() => device.server.details.insurance).toEqual(DETAILS.insurance);
+    await expect
+      .poll(() => local(device, "SELECT json_array_length(insurance) FROM care_recipient_details"))
+      .toBe(2);
+  });
+
+  test("Emergency contacts: puts back the order and the primary contact, leaving the outside contacts", async () => {
+    const device = await openProfile({ url: sheetUrl("emergency") });
+    (await getByCss(`[role=dialog] button[aria-label="Move ${SAM.name} up"]`).findElement()).focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(page.getByRole("radio", { name: SAM.name }));
+    const undone = await saveAndUndo(device);
+
+    await expect
+      .poll(() => undone().map((c) => c.path))
+      .toEqual(["careGroup.setEmergencyContacts", "careGroup.setPrimaryContact"]);
+    expect(undone().map((c) => c.input)).toEqual([
+      {
+        groupId: TEST_GROUP.id,
+        contacts: [
+          { kind: "member", userId: TEST_USER.id },
+          { kind: "member", userId: SAM.id },
+          { kind: "outside", id: NORA_ID },
+        ],
+      },
+      { groupId: TEST_GROUP.id, userId: TEST_USER.id },
+    ]);
+    await expect
+      .poll(() => device.server.members.map((m) => [m.userId, m.rank, m.primary]))
+      .toEqual([
+        [TEST_USER.id, 1, true],
+        [SAM.id, 2, false],
+        [expect.any(String), null, false],
+      ]);
+    await expect
+      .poll(() => local(device, `SELECT user_id FROM care_group_member WHERE is_primary_contact = 1`))
+      .toBe(TEST_USER.id);
+  });
+
+  // A sheet's stored values and what its form sends back differ in shape (phones, plans, the list):
+  // a save left as it opened must still compare equal, or every save would offer a no-op Undo.
+  test.each(["basics", "contact", "insurance", "emergency"] as const)(
+    "%s: a save that changes nothing records nothing",
+    async (which) => {
+      const device = await openProfile({ url: sheetUrl(which) });
+      await userEvent.click(page.getByRole("button", { name: "Save" }));
+      await expect.poll(device.location).toBe(PROFILE_URL);
+      await expect.poll(sheet).toBeNull();
+      await device.settle();
+      expect(labels()).toEqual([]);
+    },
+  );
+});
