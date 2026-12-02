@@ -10,7 +10,14 @@ import {
   scheduleWithPasses,
   timelineEntryService,
 } from "@caretook/data";
-import { doseWarnings, doseWarningText, type PlannedDose } from "@caretook/data/schema";
+import {
+  doseWarnings,
+  doseWarningText,
+  isIntervalPassSlot,
+  type DoseSlot,
+  type DueDoses,
+  type PlannedDose,
+} from "@caretook/data/schema";
 import { addDays, dayInZone, dueFeedWindow, isDueFeedMedication } from "@caretook/data/domain";
 import { entriesBetween } from "./readSupport";
 import { asMember } from "./shared";
@@ -75,10 +82,32 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
 };
 
 /**
+ * The clock slot a dose at `at` is written against, as the write finds it
+ * (`assistantActionService`'s `scheduledDose`): the medication's nearest slot
+ * within the window, answered or not, a round of an interval med time aside.
+ * Null for none (as needed, an interval, or off schedule).
+ */
+const slotWrittenFor = (due: DueDoses, medicationId: string, at: Date): DoseSlot | null => {
+  const off = (s: DoseSlot) => Math.abs(new Date(s.at).getTime() - at.getTime());
+  return due.matched
+    .filter(
+      (s) =>
+        s.medication.id === medicationId &&
+        s.medication.schedule.type !== "interval" &&
+        !isIntervalPassSlot(s) &&
+        off(s) <= due.windowMinutes * 60_000,
+    )
+    .reduce<DoseSlot | null>((best, s) => (!best || off(s) < off(best) ? s : best), null);
+};
+
+/**
  * The Dose sheet's warnings on a dose about to be logged, in its words: its
  * slot already given, an as-needed day at its maximum, a least gap not yet
  * passed. Only a given dose from yesterday on in the recipient's zone (the
- * days the due doses cover) is checked; read before the dose is saved.
+ * days the due doses cover) is checked; read before the dose is saved. A
+ * dose that names no slot is checked as the slot it will be written against,
+ * so one between a given slot and an open one warns when it's recorded
+ * against the given one.
  */
 export const doseWarningNotices = async (
   ctx: ToolContext,
@@ -90,5 +119,7 @@ export const doseWarningNotices = async (
   if (dayInZone(at, timeZone) < addDays(dayInZone(ctx.now, timeZone), -1)) return [];
   const due = await loadDue(ctx, timeZone);
   if (isError(due)) return due;
-  return doseWarnings(due, planned, ctx.now).map((w) => doseWarningText(w, timeZone));
+  const slot = planned.passId || planned.scheduledFor ? null : slotWrittenFor(due, planned.medicationId, at);
+  const named = slot ? { ...planned, passId: slot.passId, scheduledFor: slot.time } : planned;
+  return doseWarnings(due, named, ctx.now).map((w) => doseWarningText(w, timeZone));
 };
