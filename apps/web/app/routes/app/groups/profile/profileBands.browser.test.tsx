@@ -24,6 +24,7 @@ describe("the profile's bands", () => {
       "Allergies",
       "Conditions",
       "Note for helpers",
+      "Daily routine",
       "Recent vital averages",
       "Contact",
       "Insurance",

@@ -3,6 +3,7 @@ import type { ActionResult } from "~/lib/core/api";
 
 import { careRecipientProfileZSchema, RECIPIENT_LIMITS } from "@caretook/data/schema";
 import { formString } from "../../../../lib/core/form";
+import { ROUTINE_FIELD_IDS, type RoutineFieldId } from "../../../../lib/profiles/recipientDisplay";
 
 // The Basics sheet's form (`profile/basics`): what it posts, turned into a
 // valid change for `careGroup.updateRecipient`, or an error on each field
@@ -19,11 +20,15 @@ export const BASICS_FIELDS = [
   "primaryLanguage",
   "pronouns",
   "notes",
+  ...ROUTINE_FIELD_IDS,
 ] as const;
 export type BasicsField = (typeof BASICS_FIELDS)[number];
+type CoreField = Exclude<BasicsField, RoutineFieldId>;
 
-export type BasicsValues = Record<BasicsField, string>;
-export type BasicsChange = Required<Pick<CareRecipientProfileInput, BasicsField>>;
+/** What the form posted: the daily routine's fields only when it sent them. */
+export type BasicsValues = Record<CoreField, string> & Partial<Record<RoutineFieldId, string>>;
+export type BasicsChange = Required<Pick<CareRecipientProfileInput, CoreField>> &
+  Pick<CareRecipientProfileInput, RoutineFieldId>;
 
 type Failure = Extract<ActionResult, { ok: false }>;
 export type ParsedBasics = { ok: true; data: BasicsChange } | Failure;
@@ -39,13 +44,23 @@ const fieldMessage = (field: BasicsField, value: string) => {
 };
 
 const isField = (value: string): value is BasicsField => (BASICS_FIELDS as readonly string[]).includes(value);
+const isRoutine = (field: string) => (ROUTINE_FIELD_IDS as readonly string[]).includes(field);
 
 /** Empty text (after trimming) is "none": it clears the field. */
 const orNull = (value: string) => value.trim() || null;
 
+/** The daily routine's fields that were sent, each empty one as null (cleared); one not sent stays as is. */
+const routineSent = (values: BasicsValues): Partial<Record<RoutineFieldId, string | null>> =>
+  Object.fromEntries(
+    ROUTINE_FIELD_IDS.flatMap((field) => {
+      const value = values[field];
+      return value === undefined ? [] : [[field, orNull(value)]];
+    }),
+  );
+
 /**
  * A submitted Basics form. Every field is sent: an empty preferred name,
- * birthday, basic or note clears it; an empty name, a date that isn't one,
+ * birthday, basic, note or routine field clears it; an empty name, a date that isn't one,
  * an unknown code status or blood type, or text over its limit is an error
  * on that field.
  */
@@ -59,6 +74,7 @@ export const parseBasics = (values: BasicsValues): ParsedBasics => {
     primaryLanguage: orNull(values.primaryLanguage),
     pronouns: orNull(values.pronouns),
     notes: orNull(values.notes),
+    ...routineSent(values),
   });
   if (!parsed.success) {
     const fields = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? "")))].filter(
@@ -67,7 +83,7 @@ export const parseBasics = (values: BasicsValues): ParsedBasics => {
     return {
       ok: false,
       error: "Check the highlighted fields.",
-      issues: fields.map((path) => ({ path, message: fieldMessage(path, values[path]) })),
+      issues: fields.map((path) => ({ path, message: fieldMessage(path, values[path] ?? "") })),
     };
   }
   const d = parsed.data;
@@ -82,11 +98,39 @@ export const parseBasics = (values: BasicsValues): ParsedBasics => {
       primaryLanguage: d.primaryLanguage ?? null,
       pronouns: d.pronouns ?? null,
       notes: d.notes ?? null,
+      ...Object.fromEntries(
+        ROUTINE_FIELD_IDS.flatMap((field) =>
+          values[field] === undefined ? [] : [[field, d[field] ?? null]],
+        ),
+      ),
     },
   };
 };
 
-/** The form's values from a posted form (a missing field is empty). */
+/**
+ * The form's values from a posted form: a missing field is empty, but a
+ * missing routine field is left out, so it isn't cleared.
+ */
 export const basicsValues = (form: FormData): BasicsValues => {
-  return Object.fromEntries(BASICS_FIELDS.map((field) => [field, formString(form, field)])) as BasicsValues;
+  return Object.fromEntries(
+    BASICS_FIELDS.flatMap((field) =>
+      form.has(field) || !isRoutine(field) ? [[field, formString(form, field)]] : [],
+    ),
+  ) as BasicsValues;
 };
+
+/**
+ * The change without the routine fields that match what the device holds, so
+ * a save sends only the routine the writer changed and leaves the rest as the
+ * server has it.
+ */
+export const changedRoutineOnly = (
+  change: BasicsChange,
+  saved: Partial<Record<RoutineFieldId, string | null>> | undefined,
+): BasicsChange =>
+  Object.fromEntries(
+    Object.entries(change).filter(
+      ([field, value]) =>
+        !saved || !isRoutine(field) || (value ?? null) !== (saved[field as RoutineFieldId] ?? null),
+    ),
+  ) as BasicsChange;

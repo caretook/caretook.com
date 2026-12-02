@@ -14,8 +14,8 @@ import {
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
 import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisibility";
 
-// Profiles for "Dev Family": Grandma Pat's basics and
-// note for helpers, her contact details and two insurance plans, an outside
+// Profiles for "Dev Family": Grandma Pat's basics, note for helpers and
+// daily routine, her contact details and two insurance plans, an outside
 // emergency contact, contact details and sharing for member@ and
 // caretaker@, and the emergency list with a primary contact. All
 // fictional: 555-01xx numbers, @example.com addresses, made-up member IDs.
@@ -32,6 +32,14 @@ export const RECIPIENT_BASICS = {
   primaryLanguage: "English",
   pronouns: "she/her",
   notes: "Hard of hearing on the left: sit on her right. Uses a walker indoors. Likes tea, not coffee.",
+} as const;
+
+export const RECIPIENT_ROUTINE = {
+  routineMeals: "Oatmeal at 8, soft foods.\nLunch at noon, a light supper at 5:30.",
+  routineMobility: "Walker indoors, wheelchair for outings. Needs a hand on the stairs.",
+  routineSleep: "Naps after lunch. Bed by 9 with the hall light on.",
+  likes: "Crossword puzzles, old musicals, chamomile tea.",
+  dislikes: "Loud television, cold rooms, being rushed in the morning.",
 } as const;
 
 export const RECIPIENT_INSURANCE: InsurancePlan[] = [
@@ -116,10 +124,10 @@ export const SEED_MEMBERS: SeedMember[] = [
 export const seed = async () => {
   const db = getDb();
 
-  // The basics (re-seeding sets them again).
+  // The basics and the routine (re-seeding sets them again).
   await db
     .update(careRecipientSchema)
-    .set(RECIPIENT_BASICS)
+    .set({ ...RECIPIENT_BASICS, ...RECIPIENT_ROUTINE })
     .where(and(eq(careRecipientSchema.id, DEV_RECIPIENT_ID), eq(careRecipientSchema.groupId, DEV_GROUP_ID)));
 
   await db

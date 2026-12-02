@@ -86,6 +86,12 @@ export const careRecipients = sqliteTable(
     noKnownAllergiesAt: text("no_known_allergies_at"),
     // When "No known conditions" was recorded (cleared when a condition is added).
     noKnownConditionsAt: text("no_known_conditions_at"),
+    // The daily routine (meals, mobility, sleep) and likes and dislikes (profiles).
+    routineMeals: text("routine_meals"),
+    routineMobility: text("routine_mobility"),
+    routineSleep: text("routine_sleep"),
+    likes: text("likes"),
+    dislikes: text("dislikes"),
   },
   (t) => [index("care_recipient_group").on(t.groupId)],
 );
