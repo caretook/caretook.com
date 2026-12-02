@@ -8,12 +8,19 @@ import { getDb } from "../db";
 import {
   careGroupMemberSchema,
   entryMemberId,
+  groupRoleId,
   timelineEntryMemberSchema,
   timelineEntrySchema,
 } from "../db/schema";
-import { ENTRY_CHILD_SCRUBS, peopleOf } from "../domain";
+import { customRole, ENTRY_CHILD_SCRUBS, peopleOf } from "../domain";
 import { isError } from "../errors";
-import { accountDeletionService, careGroupMemberService, entryMemberService, timelineEntryService } from ".";
+import {
+  accountDeletionService,
+  careGroupMemberService,
+  entryMemberService,
+  groupRoleService,
+  timelineEntryService,
+} from ".";
 
 // The people on an entry (entryMemberService): roles, refusals, replays, what
 // leaving and deleting an account leave, and what a soft delete blanks. Every
@@ -242,6 +249,32 @@ describe("replays and repeats", () => {
     expect(peopleOf(entry, rows)).toEqual([
       { role: "going", people: [{ type: "name", name: "Aunt May", linkIds: rows.map((r) => r.id) }] },
     ]);
+  });
+});
+
+describe("a role renamed while a device was offline", () => {
+  it("removes the person the device added under the old id, and only them", async () => {
+    const w = await setup();
+    const { groupId } = w;
+    const role = ok(await groupRoleService.add(w.u.owner.ctx, { groupId, name: "Chauffeur" }))!;
+    ok(await groupRoleService.rename(w.u.owner.ctx, { id: role.id, groupId, name: "Ride" }));
+    // The device made "Ride" again, under the id that name derives.
+    const offline = customRole(groupRoleId(groupId, "Ride"));
+    const [entry, other] = [await w.add("event"), await w.add("event")];
+    const userId = w.u.viewer.user.id;
+    const id = entryMemberId(entry.id, offline, userId);
+    const stored = ok(await w.link(w.u.caretaker, { id, entryId: entry.id, role: offline, userId }))!;
+    expect(stored).toMatchObject({ role: customRole(role.id), userId });
+    const kept = ok(await w.link(w.u.caretaker, { entryId: other.id, role: customRole(role.id), userId }))!;
+
+    expect(codeOf(await entryMemberService.unlink(w.u.viewer.ctx, id))).toBe(UNAUTHORIZED);
+    expect(codeOf(await entryMemberService.unlink(w.u.outsider.ctx, id))).toBe("ok");
+    expect(await w.rowsOf(entry.id)).toEqual([stored]);
+    expect(ok(await entryMemberService.unlink(w.u.caretaker.ctx, id)).ids).toEqual([stored.id]);
+    expect(await w.rowsOf(entry.id)).toEqual([]);
+    expect(await w.rowsOf(other.id)).toEqual([kept]);
+    // A replay of the removal.
+    expect(ok(await entryMemberService.unlink(w.u.caretaker.ctx, id)).ids).toEqual([]);
   });
 });
 

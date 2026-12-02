@@ -12,6 +12,8 @@ import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft"
 
 import { addDays, dayInZone } from "@caretook/data/domain";
 import {
+  doseWarnings,
+  doseWarningText,
   dueDoses,
   givenInBatch,
   similarSymptoms,
@@ -340,6 +342,37 @@ export const withPassNotices = (
   });
 };
 
+/**
+ * The cards with the Dose sheet's warnings (`doseWarnings`, in its words) on
+ * each given dose: its slot already given by a saved dose, an as-needed day
+ * at its maximum, a least gap not yet passed. A notice, not a refusal: a second
+ * dose can be meant. Only doses from yesterday on, whose rows are all here
+ * (`dueAt`, null until they're read: the same cards). Pure.
+ */
+export const withDoseWarnings = (
+  cards: QuickEntryCard[],
+  dueAt: DueAt | null,
+  now = new Date(),
+): QuickEntryCard[] => {
+  if (!dueAt || !cards.some(givesDose)) return cards;
+  const input = dueAt(now);
+  const yesterday = addDays(dayInZone(now, input.timeZone), -1);
+  let due: ReturnType<typeof dueDoses> | null = null;
+  return cards.map((card) => {
+    if (card.blocking.length || card.opensDraft) return card;
+    const notices: string[] = [];
+    for (const action of card.reading.actions) {
+      if (action.type !== "logDose" || action.status !== "given") continue;
+      if (dayInZone(new Date(action.occurredAt), input.timeZone) < yesterday) continue;
+      due ??= dueDoses(input);
+      const { medicationId, status, occurredAt } = action;
+      for (const warning of doseWarnings(due, { medicationId, status, occurredAt }, now))
+        notices.push(doseWarningText(warning, input.timeZone));
+    }
+    return notices.length ? { ...card, notices: [...card.notices, ...notices] } : card;
+  });
+};
+
 /** What the box remembers per card: the reading chosen, the cards removed, a refusal's message, a symptom's answer. */
 export type QuickEntryCardState = {
   chosen: ReadonlyMap<string, number>;
@@ -404,14 +437,24 @@ export const savedText = (count: number, todos = 0) => {
   return `Saved ${counted(entries, "entry", "entries")} and ${counted(todos, "todo", "todos")}`;
 };
 
-/** What the cards say, for screen readers: "2 cards: Vital, BP 130/85 mmHg; Dose, Metformin 500 mg". */
+/**
+ * What the cards say, for screen readers: "2 cards: Vital, BP 130/85 mmHg; Dose, Metformin 500 mg".
+ * Each card's notices follow its title, in the order shown.
+ */
 export const cardsAnnouncement = (
   cards: readonly QuickEntryCard[],
   titleOf: (r: QuickEntryReading, card: QuickEntryCard) => string,
 ) =>
   cards.length
     ? `${cards.length} ${cards.length === 1 ? "card" : "cards"}: ${cards
-        .map((c) => `${c.reading.label}, ${titleOf(c.reading, c)}${waits(c) ? ", can't be saved yet" : ""}`)
+        .map((c) =>
+          [
+            c.reading.label,
+            titleOf(c.reading, c),
+            ...c.notices,
+            ...(waits(c) ? ["can't be saved yet"] : []),
+          ].join(", "),
+        )
         .join("; ")}`
     : "";
 

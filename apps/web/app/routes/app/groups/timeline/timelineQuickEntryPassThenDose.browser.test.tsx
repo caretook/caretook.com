@@ -6,7 +6,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fixClock, waitUntil } from "../../../../../test/found";
 import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
-import { nothingAtThatTime } from "@caretook/data/schema";
+import { doseWarningText, nothingAtThatTime } from "@caretook/data/schema";
 import { passGivesText } from "~/components/quick-entry/quickEntryCards";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
@@ -95,6 +95,9 @@ const save = () => document.querySelector<HTMLButtonElement>("[data-quick-entry]
 const notices = () => cards().map((c) => c.querySelector("[data-quick-notice]")?.textContent ?? null);
 const box = () => page.getByRole("textbox", { name: "What happened?" });
 const NOTICE = passGivesText("Comfort");
+/** The Dose sheet's warning on a dose card whose 10:00 dose was saved at `givenAt`. */
+const alreadyGiven = (givenAt: string) =>
+  doseWarningText({ type: "alreadyGiven", time: "10:00", givenAt }, TEST_TIME_ZONE);
 
 /** Types the line and waits for a card naming each of `names`, in order. */
 const type = async (device: { settle: () => Promise<unknown> }, line: string, ...names: string[]) => {
@@ -137,7 +140,7 @@ describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => 
     const w = await open(rule);
     await w.log("Morphine", at("10:05"));
     await type(w.device, LINE, COMFORT, "Morphine");
-    expect(notices()).toEqual([null, null]);
+    await expect.poll(notices).toEqual([null, alreadyGiven(at("10:05"))]);
     await saveLine();
     await expect.poll(w.doses).toEqual(["Morphine at 10:05", "Morphine at 10:05", ...others("10:05")].sort());
   });
@@ -147,7 +150,7 @@ describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => 
     await type(w.device, LINE, COMFORT, "Morphine");
     await expect.poll(notices).toEqual([null, NOTICE]);
     await w.log("Morphine", at("10:05"));
-    await expect.poll(notices).toEqual([null, null]);
+    await expect.poll(notices).toEqual([null, alreadyGiven(at("10:05"))]);
   });
 
   test.each([
@@ -257,7 +260,7 @@ describe("a med time that gives nothing here", () => {
     await type(w.device, LINE, COMFORT, "Morphine");
     const blocking = () => cards().map((c) => c.querySelector("[data-quick-blocking]")?.textContent ?? null);
     await expect.poll(blocking).toEqual([nothingAtThatTime("Comfort"), null]);
-    expect(notices()).toEqual([null, null]);
+    expect(notices()).toEqual([null, alreadyGiven(at("10:00"))]);
     expect(save().disabled).toBe(true);
     await expect.poll(w.doses).toEqual(["Morphine at 10:00", "Senna at 10:00"]);
   });
