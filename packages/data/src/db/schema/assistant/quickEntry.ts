@@ -403,6 +403,28 @@ const TROUBLE_WORDS = new Set([
 /** Words that end the phrase a "no" opens, before what happened: "no pain after…", "no problems when…". */
 const PHRASE_ENDS = new Set(["after", "when", "while", "since", "before"]);
 
+/** Who a clause can be about before its verb: "after she took…", "when they gave…". */
+const CLAUSE_SUBJECTS = new Set(["she", "he", "they", "i", "we"]);
+
+/**
+ * Whether the words from `start` open a clause that runs past `verb`: a clause
+ * word ("after", "when", …) first, then, before the verb, a subject or one of
+ * the `names` (a medication's words): "after she took tylenol", "after
+ * metformin was given". A dose said there isn't said; "after lunch gave
+ * metformin" is.
+ */
+export const opensClause = (
+  tokens: readonly { w: string }[],
+  verb: number,
+  names: readonly number[],
+  start = 0,
+) => {
+  if (!PHRASE_ENDS.has(tokens[start]?.w ?? "")) return false;
+  for (let i = start + 1; i < verb; i++)
+    if (CLAUSE_SUBJECTS.has(tokens[i]!.w) || names.includes(i)) return true;
+  return false;
+};
+
 /** Words in a dose line that aren't the medication's name. */
 const DOSE_FILLER = new Set([
   ...FILLER,
@@ -1394,6 +1416,9 @@ const pageDose = (
   return { match: { item: med, score: 1, used } as NameMatch<QuickEntryMedication>, count };
 };
 
+/** A dose in an opening clause: below the note reading, one tap away. */
+const CLAUSE_DOSE = 0.3;
+
 const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   let status: DoseStatus | null = null;
   let negated = false;
@@ -1474,6 +1499,11 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   if (!inherited && !forced && !nameOnly) return [];
   for (const i of [...verbUsed, ...amountUsed, ...matches[0]!.used, ...typedUsed(0)]) s.claimed.add(i);
   const at = s.time.past.at;
+  // "after she took tylenol": the dose is in a clause that opens the line, so the note leads.
+  const inClause =
+    !!verbUsed.length &&
+    opener !== undefined &&
+    opensClause(s.tokens, Math.min(...verbUsed), matches[0]!.used, opener);
   return matches.flatMap((m, rank) => {
     const amount = amountUsed.length ? typedAmount(s.tokens, amountUsed, m.item) : null;
     const noteIdx = stripLeading(
@@ -1493,7 +1523,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
             : forced
               ? 0.9
               : 0.6;
-    const confidence = (forced ? 1 : base * m.score) - rank * 0.01;
+    const confidence = (forced ? 1 : inClause ? CLAUSE_DOSE : base * m.score) - rank * 0.01;
     const doseOf = (recorded: string | null, score: number, warnings: QuickEntryWarning[]) =>
       reading(
         "dose",
