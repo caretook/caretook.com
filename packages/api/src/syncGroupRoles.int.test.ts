@@ -337,7 +337,7 @@ const event = async (title: string) =>
       groupId: w.groupId,
       kind: "event",
       title,
-      occurredAt: new Date(Date.now() + 86_400_000).toISOString(),
+      occurredAt: "2027-03-01T17:00:00.000Z",
       timeZone: "America/Los_Angeles",
     }),
   )!.id;
