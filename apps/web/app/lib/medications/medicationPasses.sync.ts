@@ -1,4 +1,9 @@
-import type { MedicationPassContentInput, PassLike, PassTiming } from "@caretook/data/schema";
+import type {
+  MedicationPassContentInput,
+  MedicationSchedule,
+  PassLike,
+  PassTiming,
+} from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
@@ -11,6 +16,7 @@ import {
   medicationsInPass,
   medicationUpdateZSchema,
   nextSortOrder,
+  normalizeSchedule,
   PASS_NAME_TAKEN_ISSUE,
   passMoved,
   passMovedId,
@@ -24,7 +30,7 @@ import {
   TOO_MANY_PASSES_MESSAGE,
   withoutPass,
 } from "@caretook/data/schema";
-import { timeInZone } from "@caretook/data/domain";
+import { keptSchedulesMetadata, timeInZone } from "@caretook/data/domain";
 import { eq, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
@@ -43,7 +49,10 @@ import { canWrite, forbidden, fromLocalTimestamp, nowTimestamp, readRows } from 
 // - a retime or a timing change writes its `passMoved` timeline entry (same id as the server's);
 // - a delete turns the pass into a time of its own in every schedule naming
 //   it (no change entries), each rewrite flagged (`PASS_REWRITE_METADATA`) so
-//   the server keeps its own rewrite over this device's possibly stale copy.
+//   the server keeps its own rewrite over this device's possibly stale copy;
+// - its Undo (`restorePass`) brings the pass back with the schedules the
+//   delete replaced in its upload's metadata, and puts them back here where
+//   nothing changed them since, flagged the same way.
 
 export type PassRow = DeviceRow<typeof medicationPasses>;
 
@@ -267,34 +276,97 @@ export const updatePass = async (
   return { ok: true, id };
 };
 
+/** A medication's schedule as a pass's delete rewrote it (`rewrite`), and as it was before (`prior`). */
+export type PassRewrite = { medicationId: string; prior: MedicationSchedule; rewrite: MedicationSchedule };
+
+/** What a pass's delete took away, for its Undo (`restorePass`); null when it was already gone. */
+export type PassRemoval =
+  { ok: true; removed: { pass: LocalPass; rewrites: PassRewrite[] } | null } | Refusal;
+
 /**
- * Soft delete a pass. Every live medication in it keeps the pass's time as a
- * time of its own (its amount kept), in the same transaction, with no change
- * entries: the pass's deletion is the change. The rewrites keep screens right
- * until sync; their uploads are flagged, and the server drops their schedule
- * (its delete rewrites the schedules it holds, B-1006).
+ * Soft delete a pass, its name scrubbed here as the server's trigger scrubs
+ * it. Every live medication in it keeps the pass's time as a time of its own
+ * (its amount kept), in the same transaction, with no change entries: the
+ * pass's deletion is the change. The rewrites keep screens right until sync;
+ * their uploads are flagged, and the server drops their schedule (its delete
+ * rewrites the schedules it holds, B-1006). The pass as it was and each
+ * schedule's before and after are returned (`removed`) for `restorePass`.
  */
-export const removePass = async (db: SyncDb, id: string): Promise<ActionResult> => {
+export const removePass = async (db: SyncDb, id: string): Promise<PassRemoval> => {
   const existing = (await livePass(db, id))?.pass;
-  if (!existing) return { ok: true };
-  if (!(await canWrite(db, existing.groupId))) return forbidden;
+  if (!existing) return { ok: true, removed: null };
+  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
   const meds = toMedications(await readRows<MedicationRow>(db, groupMedicationsQuery(existing.groupId)));
-  const rewrites = meds
+  const rewrites: PassRewrite[] = meds
     .filter((m) => scheduleHasPass(m.schedule, id))
-    .map((m) => ({ id: m.id, schedule: withoutPass(m.schedule, existing) }))
+    .map((m) => ({ medicationId: m.id, prior: m.schedule, rewrite: withoutPass(m.schedule, existing) }))
     // The same check the medication's own save runs.
-    .filter((m) => medicationUpdateZSchema.safeParse({ schedule: m.schedule }).success);
+    .filter((m) => medicationUpdateZSchema.safeParse({ schedule: m.rewrite }).success);
   const now = nowTimestamp();
   await db.drizzle.transaction(async (tx) => {
     await tx
       .update(medicationPasses)
-      .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
+      .set({ name: "", deletedAt: now, updatedAt: now, updatedBy: db.userId })
       .where(eq(medicationPasses.id, id));
     // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
     for (const m of rewrites)
       await tx.run(
-        sql`UPDATE ${medications} SET schedule = ${JSON.stringify(m.schedule)}, updated_at = ${now},
-              updated_by = ${db.userId}, _metadata = ${PASS_REWRITE_METADATA} WHERE id = ${m.id}`,
+        sql`UPDATE ${medications} SET schedule = ${JSON.stringify(m.rewrite)}, updated_at = ${now},
+              updated_by = ${db.userId}, _metadata = ${PASS_REWRITE_METADATA} WHERE id = ${m.medicationId}`,
+      );
+  });
+  return { ok: true, removed: { pass: existing, rewrites } };
+};
+
+/**
+ * Undo a pass's delete (`removePass`'s `removed`; writers), in one local
+ * transaction: the pass comes back with its name, its upload carrying each
+ * schedule the delete replaced (`keptSchedulesMetadata`), which the server
+ * puts back where it still fits, with no change entries. Here each one goes
+ * back where the medication's schedule is still the delete's rewrite
+ * (compared as schedules: the server's rewrite, synced, may order its keys
+ * otherwise), so a medication edited since keeps its edit; those writes are
+ * flagged (`PASS_REWRITE_METADATA`), and the server keeps its own. Nothing
+ * happens unless it is still deleted, by this member; a name taken since or
+ * a full group refuses it, as the server's `restoreOwn` does.
+ */
+export const restorePass = async (
+  db: SyncDb,
+  pass: LocalPass,
+  rewrites: readonly PassRewrite[],
+): Promise<ActionResult> => {
+  const [row] = await readRows<PassRow>(db, passQuery(pass.id));
+  if (!row?.deleted_at || row.updated_by !== db.userId) return { ok: true };
+  if (!(await canWrite(db, pass.groupId))) return forbidden;
+  const passes = await groupPasses(db, pass.groupId);
+  if (passNameTaken(passes, pass.name, pass.id)) return nameTaken;
+  if (!canAddPass(passes)) return refuse(TOO_MANY_PASSES_MESSAGE);
+
+  const current = new Map(
+    (await readRows<MedicationRow>(db, groupMedicationsQuery(pass.groupId))).map((m) => [
+      m.id,
+      normalizeSchedule(m.schedule),
+    ]),
+  );
+  const backs = rewrites.filter((r) => {
+    const schedule = current.get(r.medicationId);
+    return schedule && sameSchedule(schedule, r.rewrite);
+  });
+  const metadata = keptSchedulesMetadata(
+    rewrites.map((r) => ({ medicationId: r.medicationId, schedule: r.prior })),
+  );
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    // `_metadata` is PowerSync's, outside the Drizzle table (as a medication's Undo).
+    await tx.run(
+      sql`UPDATE ${medicationPasses} SET name = ${pass.name}, deleted_at = NULL, updated_at = ${now},
+            updated_by = ${db.userId}, _metadata = ${metadata}
+          WHERE id = ${pass.id} AND deleted_at IS NOT NULL`,
+    );
+    for (const r of backs)
+      await tx.run(
+        sql`UPDATE ${medications} SET schedule = ${JSON.stringify(r.prior)}, updated_at = ${now},
+              updated_by = ${db.userId}, _metadata = ${PASS_REWRITE_METADATA} WHERE id = ${r.medicationId}`,
       );
   });
   return { ok: true };

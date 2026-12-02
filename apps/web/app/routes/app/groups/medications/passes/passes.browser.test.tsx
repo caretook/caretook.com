@@ -15,7 +15,6 @@ import {
   CLOCK,
   clockAt,
   clockMoment,
-  dialogButton,
   DOSES_SQL,
   EVENING,
   MEDICATION_ROUTES,
@@ -28,7 +27,7 @@ import { refuse } from "~/lib/core/api";
 import * as newPassSheet from "./new/route";
 import { PASS_FIELD } from "./passActions";
 import { zonedInstant } from "@caretook/data/domain";
-import { clockTime, passOtherSlotsIssue, passTimingText } from "@caretook/data/schema";
+import { clockTime, PASS_REWRITE_METADATA, passOtherSlotsIssue, passTimingText } from "@caretook/data/schema";
 import { textContrast } from "../../../../../../test/contrast";
 
 // The Passes tab (B-424; medications.mjs's passes steps): the group's passes
@@ -36,9 +35,10 @@ import { textContrast } from "../../../../../../test/contrast";
 // writer adds one through the header's `+` (Pass, the add-pass sheet; a
 // taken name refused, any case), retimes it (every medication moves with it,
 // and one passMoved entry says so; the list stays by time, then name, with
-// no Move up or Move down, B-701), renames it and deletes it (a
-// confirm saying the medications keep the time, which they do, with no
-// change entries); a retime from another device shows without a reload; a
+// no Move up or Move down, B-701), renames it and deletes it (at once, the
+// medications keeping the time, with no change entries, then "Deleted:
+// <name>" with Undo, which brings it back with its medications on it, each
+// unless edited since, the kept schedules in its upload); a retime from another device shows without a reload; a
 // viewer reads it with no controls, and the add-pass sheet's URL sends a
 // viewer or a full group to the tab. The device never connects, so every
 // write here is the offline one too. The pass rules are
@@ -112,6 +112,9 @@ const action = async (name: string, item: string) => {
   );
   await userEvent.click(await found(() => menuItem(item)));
 };
+/** The Undo in a delete's toast. */
+const undoIn = (name: string) =>
+  page.getByRole("alertdialog", { name: `Deleted: ${name}` }).getByRole("button", { name: "Undo" });
 const stored = async (device: { query: <T>(sql: string, p?: unknown[]) => Promise<T[]> }, id: string) =>
   (
     await device.query<{ name: string; time: string; sort_order: number; deleted_at: string | null }>(
@@ -284,32 +287,115 @@ describe("a writer", () => {
     expect((await stored(device, noon))?.name).toBe("Lunch");
   });
 
-  test("Delete asks first, saying the medications keep the time; they do, with their amount and no change entry", async () => {
-    const device = await open();
-    const noon = await addNoon(device);
-    const PASS_MED = fx.medication({
-      name: "Pass med",
-      schedule: { type: "scheduled", slots: [{ passId: noon, amount: "2 tablets" }] },
+  describe("Delete", () => {
+    /** Noon added, with a medication in it at 2 tablets. */
+    const openNoon = async () => {
+      const device = await open();
+      const noon = await addNoon(device);
+      const PASS_MED = fx.medication({
+        name: "Pass med",
+        schedule: { type: "scheduled", slots: [{ passId: noon, amount: "2 tablets" }] },
+      });
+      await device.sync(PASS_MED);
+      await device.settle();
+      await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 10 mg"]);
+      return { device, noon, PASS_MED };
+    };
+    const scheduleOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+      JSON.parse(
+        (await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE id = ?", [id]))[0]
+          ?.schedule ?? "null",
+      ) as unknown;
+    const changesOf = (device: Awaited<ReturnType<typeof open>>, id: string) =>
+      device.query(
+        "SELECT id FROM timeline_entry WHERE kind = 'medicationChange' AND json_extract(details, '$.medicationId') = ?",
+        [id],
+      );
+
+    test("removes the Med time at once with Deleted: and Undo; its medications keep the time, with their amount and no change entry", async () => {
+      const { device, noon, PASS_MED } = await openNoon();
+      await action("Noon", "Delete");
+      await expect.poll(() => row("Noon")).toBeUndefined();
+      expect(OPEN_DIALOG()).toBeFalsy();
+      await expect.element(undoIn("Noon")).toBeVisible();
+      // Scrubbed here as the server scrubs it.
+      expect(await stored(device, noon)).toMatchObject({ name: "" });
+      expect((await stored(device, noon))?.deleted_at).not.toBeNull();
+      expect(await scheduleOf(device, PASS_MED.id)).toEqual({
+        type: "scheduled",
+        slots: [{ time: "12:00", amount: "2 tablets" }],
+      });
+      expect(await changesOf(device, PASS_MED.id)).toHaveLength(0);
     });
-    await device.sync(PASS_MED);
-    await device.settle();
-    await action("Noon", "Delete");
-    await expect.poll(() => OPEN_DIALOG()?.textContent ?? "").toContain("keep 12:00");
-    await userEvent.click(await found(() => dialogButton("Delete")));
-    await expect.poll(() => row("Noon")).toBeUndefined();
-    expect((await stored(device, noon))?.deleted_at).not.toBeNull();
-    const [med] = await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE id = ?", [
-      PASS_MED.id,
-    ]);
-    expect(JSON.parse(med?.schedule ?? "null")).toEqual({
-      type: "scheduled",
-      slots: [{ time: "12:00", amount: "2 tablets" }],
+
+    test("Undo brings it back with its medications on it; the upload carries the kept schedules and the write-backs are flagged", async () => {
+      const { device, noon, PASS_MED } = await openNoon();
+      const before = await scheduleOf(device, PASS_MED.id);
+      const queuedBefore = (await device.queued()).length;
+      await action("Noon", "Delete");
+      await expect.poll(() => row("Noon")).toBeUndefined();
+      await userEvent.click(undoIn("Noon"));
+      await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 10 mg"]);
+      expect(await stored(device, noon)).toMatchObject({ name: "Noon", deleted_at: null });
+      expect(await scheduleOf(device, PASS_MED.id)).toEqual(before);
+      expect(await changesOf(device, PASS_MED.id)).toHaveLength(0);
+
+      const writes = (await device.queued()).slice(queuedBefore);
+      expect(writes.map((w) => [w.op, w.type, w.id])).toEqual([
+        ["PATCH", "medication_pass", noon],
+        ["PATCH", "medication", PASS_MED.id],
+        ["PATCH", "medication_pass", noon],
+        ["PATCH", "medication", PASS_MED.id],
+      ]);
+      const [, , restore, back] = writes;
+      expect(restore?.data).toMatchObject({ deleted_at: null, name: "Noon" });
+      expect(JSON.parse(restore?.metadata ?? "null")).toEqual({
+        schedules: [{ medicationId: PASS_MED.id, schedule: before }],
+      });
+      expect(back?.metadata).toBe(PASS_REWRITE_METADATA);
+      expect(JSON.parse(String(back?.data?.schedule))).toEqual(before);
     });
-    const changes = await device.query(
-      "SELECT id FROM timeline_entry WHERE kind = 'medicationChange' AND json_extract(details, '$.medicationId') = ?",
-      [PASS_MED.id],
-    );
-    expect(changes).toHaveLength(0);
+
+    test("Undo puts a medication back when the synced rewrite's keys come in another order", async () => {
+      const { device, PASS_MED } = await openNoon();
+      const before = await scheduleOf(device, PASS_MED.id);
+      await action("Noon", "Delete");
+      await expect.poll(() => row("Noon")).toBeUndefined();
+      // The server's rewrite, as its jsonb orders it.
+      const synced = '{"slots": [{"amount": "2 tablets", "time": "12:00"}], "type": "scheduled"}';
+      const [local] = await device.query<{ schedule: string }>(
+        "SELECT schedule FROM medication WHERE id = ?",
+        [PASS_MED.id],
+      );
+      expect(local?.schedule).not.toBe(synced);
+      await device.sync({ ...PASS_MED, row: { ...PASS_MED.row, schedule: synced } });
+      await device.settle();
+      await userEvent.click(undoIn("Noon"));
+      await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 10 mg"]);
+      expect(await scheduleOf(device, PASS_MED.id)).toEqual(before);
+    });
+
+    test("Undo leaves a medication edited after the delete with its edit, though the kept schedule still goes up", async () => {
+      const { device, noon, PASS_MED } = await openNoon();
+      const before = await scheduleOf(device, PASS_MED.id);
+      await action("Noon", "Delete");
+      await expect.poll(() => row("Noon")).toBeUndefined();
+      const edited = { type: "scheduled", slots: [{ time: "13:00", amount: "2 tablets" }] };
+      await device.sync({ ...PASS_MED, row: { ...PASS_MED.row, schedule: JSON.stringify(edited) } });
+      await device.settle();
+      const queuedBefore = (await device.queued()).length;
+      await userEvent.click(undoIn("Noon"));
+      await expect
+        .poll(() => row("Noon")?.querySelector("[data-pass-medications-none]")?.textContent)
+        .toBe("No medications yet");
+      expect(await scheduleOf(device, PASS_MED.id)).toEqual(edited);
+      const writes = (await device.queued()).slice(queuedBefore);
+      expect(writes.map((w) => [w.op, w.type, w.id])).toEqual([["PATCH", "medication_pass", noon]]);
+      // The server decides again with what it holds.
+      expect(JSON.parse(writes[0]?.metadata ?? "null")).toEqual({
+        schedules: [{ medicationId: PASS_MED.id, schedule: before }],
+      });
+    });
   });
 });
 
@@ -612,24 +698,22 @@ describe("today on the tab, on a fixed clock", () => {
       expect(givenAll(COMFORT_ID)).toBeNull();
     });
 
-    test("Delete's confirm says its medications keep that timing, and they do", async () => {
+    test("Delete keeps its medications on that timing at once, and Undo puts them back on it", async () => {
       const device = await openToday("caretaker", [comfort("given"), PA, QB]);
       await expect.poll(() => row("Comfort")).toBeTruthy();
       await action("Comfort", "Delete");
-      await expect
-        .poll(() => OPEN_DIALOG()?.textContent ?? "")
-        .toContain(passTimingText(every4("given")) ?? "no timing");
-      expect(OPEN_DIALOG()?.textContent).not.toContain(clockTime(clockAt(-245)));
-      await userEvent.click(await found(() => dialogButton("Delete")));
       await expect.poll(() => row("Comfort")).toBeUndefined();
-      const [med] = await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE id = ?", [
-        PA.id,
-      ]);
-      expect(JSON.parse(med?.schedule ?? "null")).toMatchObject({
-        type: "interval",
-        everyMinutes: 240,
-        from: "given",
-      });
+      expect(OPEN_DIALOG()).toBeFalsy();
+      const scheduleOf = async (id: string) =>
+        JSON.parse(
+          (await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE id = ?", [id]))[0]
+            ?.schedule ?? "null",
+        ) as unknown;
+      expect(await scheduleOf(PA.id)).toMatchObject({ type: "interval", everyMinutes: 240, from: "given" });
+      await userEvent.click(undoIn("Comfort"));
+      await expect.poll(() => row("Comfort")).toBeTruthy();
+      for (const m of [PA, QB])
+        expect(await scheduleOf(m.id)).toEqual({ type: "scheduled", slots: [{ passId: COMFORT_ID }] });
     });
   });
 });
