@@ -99,7 +99,7 @@ describe("the lines", () => {
 });
 
 describe("Save stays on the page", () => {
-  test("a note is written and not opened", async () => {
+  test("a note and a provider event are written, the event linked to its provider, and nothing opens", async () => {
     const device = await open(ALL);
     await tap(2, ["note"]);
     await save();
@@ -108,17 +108,12 @@ describe("Save stays on the page", () => {
     await device.settle();
     expect(device.location()).toBe(HERE);
     expect(BOX()?.value).toBe("");
-  });
-
-  test("a provider event is written, linked to its provider, and its card opens nothing", async () => {
-    const device = await open(ALL);
     await tap(1, ["event"]);
     expect(document.querySelector("[data-quick-opens-draft]")).toBeNull();
     await save();
-    await expect.poll(() => entries(device)).toMatchObject([{ kind: "event" }]);
-    await waitUntil(() => document.querySelector("[data-pass-undo-label]"), "the box's Undo");
+    await expect.poll(() => entries(device)).toMatchObject([{ kind: "event" }, { kind: "note" }]);
     await device.settle();
-    const [event] = await entries(device);
+    const event = (await entries(device)).find((e) => e.kind === "event");
     expect(await device.query("SELECT entry_id, provider_id FROM timeline_entry_provider")).toMatchObject([
       { entry_id: event?.id, provider_id: OKAFOR.id },
     ]);

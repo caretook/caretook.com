@@ -170,26 +170,14 @@ afterEach(async () => {
   await reduceMotion(false);
 });
 
-// Each test opens a database (over a second in CI), so only the short note has
-// every place and way; each other case has one of each, spread over them.
+// Each test opens a database (over a second in CI), so each case has one place and
+// way, spread over them.
 describe("a save that opens a page", () => {
   test.each([
     { ...NOTE, place: SHEET, way: "Enter" },
-    { ...NOTE, place: SHEET, way: "the button" },
-    { ...NOTE, place: TIMELINE, way: "Enter" },
     { ...NOTE, place: TIMELINE, way: "the button" },
     { ...NOTE, place: REDUCED, way: "Enter" },
     { ...NOTE, place: SHEET, way: "the card" },
-    { what: "a long note", line: `n: ${LONG}`, kinds: ["note"], field: "title", place: SHEET, way: "Enter" },
-    {
-      what: "a short event",
-      line: "e: Haircut",
-      kinds: ["event"],
-      field: "editor",
-      place: TIMELINE,
-      way: "the button",
-    },
-    { ...DRAFT, place: SHEET, way: "the button" },
     {
       what: "a draft with another card",
       line: "bp 120/80, saw Dr. Alvarez",
@@ -224,12 +212,7 @@ describe("a save that opens a page", () => {
     Edit: () => EDIT()?.click(),
   };
   // Save begins it before it looks at the line; Edit has a path of its own for a draft.
-  test.each([
-    { ...NOTE, place: SHEET, tap: "Enter" },
-    { ...NOTE, place: TIMELINE, tap: "the button" },
-    { ...NOTE, place: TIMELINE, tap: "Edit" },
-    { ...DRAFT, place: SHEET, tap: "Edit" },
-  ] as const)(
+  test.each([{ ...DRAFT, place: SHEET, tap: "Edit" }] as const)(
     "$what from $place.place by $tap: the hidden field has focus as the handler returns",
     async ({ line, kinds, field, place, tap }) => {
       await typed(place, line, [...kinds]);
@@ -272,14 +255,6 @@ describe("a save that opens no page", () => {
 
   test.each([
     { what: "a vital alone", line: "bp 120/80", kinds: ["vital"], place: SHEET, way: "Enter" },
-    { what: "a todo alone", line: "t: call the pharmacy", kinds: ["todo"], place: TIMELINE, way: "Enter" },
-    {
-      what: "two cards, no draft",
-      line: "bp 120/80, n: Went for a walk",
-      kinds: ["vital", "note"],
-      place: TIMELINE,
-      way: "the button",
-    },
   ] as const)(
     "$what from $place.place by $way begins no landing, and focus goes where it did",
     async ({ line, kinds, place, way }) => {

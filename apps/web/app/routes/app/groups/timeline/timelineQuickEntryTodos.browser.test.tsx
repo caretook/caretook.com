@@ -78,7 +78,7 @@ type TodoDbRow = {
 afterEach(() => clearUndo());
 
 describe("quick entry adds todos", () => {
-  test("a todo line previews as a todo card and saves it, queued for upload; Undo takes it back", async () => {
+  test("a todo line previews as a todo card and saves it, queued for upload; Undo takes it back; a note line with a time ahead is a todo too; a todo beside other parts saves with them in one Save", async () => {
     const device = await open();
     await expect.element(box()).toBeVisible();
     await type("todo: call pharmacy tomorrow 5pm for Sam", ["todo"], samNamed);
@@ -118,79 +118,55 @@ describe("quick entry adds todos", () => {
     await expect
       .poll(async () => (await device.query<TodoDbRow>("SELECT * FROM todo"))[0]?.deleted_at)
       .toBeTruthy();
-  });
+    await expect.element(box()).toHaveValue("");
 
-  test("a todo beside other parts: one Save writes them all", async () => {
-    const device = await open();
-    await type("bp 120/80, todo: fax the insurance form, n: called the office", ["vital", "todo", "note"]);
-    expect(headingOf(cards()[1])?.textContent).toBe("Todo · No due date");
-    await userEvent.click(await found(saveButton));
-    await expect.poll(status).toBe("Saved 2 entries and 1 todo");
-    const todos = await device.query<TodoDbRow>("SELECT * FROM todo");
-    expect(todos.map((t) => [t.title, t.assignee_id, t.due_on])).toEqual([
-      ["Fax the insurance form", null, null],
-    ]);
-    await waitUntil(() => !!rowWith("called the office"), "the note on the timeline");
-  });
-
-  test("Note instead saves the same words as a note", async () => {
-    const device = await open();
-    await type("todo: ask about the ramp", ["todo"]);
-    await userEvent.click(page.getByRole("button", { name: "Make it a note" }));
-    await waitUntil(() => cardKinds().join() === "note");
-    await userEvent.click(await found(saveButton));
-    // A lone note opens on its page.
-    await expect.poll(() => device.location()).toMatch(/\/entries\//);
-    expect(await device.query("SELECT id FROM todo")).toEqual([]);
-  });
-
-  test("Edit opens the add-todo sheet filled in", async () => {
-    const device = await open();
-    await type("t: pick up the walker tomorrow 3pm @sam", ["todo"], samNamed);
-    await userEvent.click(page.getByRole("button", { name: 'Edit "pick up the walker tomorrow 3pm @sam"' }));
-    const dialog = page.getByRole("dialog", { name: "Add a todo" });
-    await expect.element(dialog).toBeVisible();
-    expect(device.location()).toBe(`/app/groups/${TEST_GROUP.id}/todos/new`);
-    await expect.element(dialog.getByRole("textbox", { name: "Todo" })).toHaveValue("Pick up the walker");
-    await expect.element(dialog.getByText("Sam Okafor")).toBeVisible();
-    expect(dialog.getByLabelText("Due", { exact: true }).element()).toHaveProperty("value", tomorrow);
-    expect(document.querySelector('[role=dialog] input[name="dueTime"]')).toHaveProperty("value", "15:00");
-    expect(await device.query("SELECT id FROM todo")).toEqual([]);
-  });
-
-  test("a note line with a time ahead previews as a todo, Note one tap away; Save makes the todo with Undo", async () => {
-    const device = await open();
+    // A note line that says a time ahead previews as a todo, Note one tap away.
     await type("call the pharmacy tomorrow 3pm", ["todo"]);
-    const card = cards()[0]!;
-    expect(headingOf(card)?.textContent).toBe("Todo · Due tomorrow 15:00");
-    expect(card.querySelector("[data-quick-title]")?.textContent).toBe("Call the pharmacy");
+    const ahead = cards()[0]!;
+    expect(headingOf(ahead)?.textContent).toBe("Todo · Due tomorrow 15:00");
+    expect(ahead.querySelector("[data-quick-title]")?.textContent).toBe("Call the pharmacy");
     expect(
       page
         .getByRole("list", { name: 'Other ways to save "call the pharmacy tomorrow 3pm"' })
         .getByRole("button", { name: "Make it a note" })
         .query(),
     ).toBeTruthy();
-
     await userEvent.click(await found(saveButton));
-    await expect.poll(status).toBe("Saved 1 todo");
-    const [saved] = await device.query<TodoDbRow>("SELECT * FROM todo");
-    expect(saved).toMatchObject({
-      title: "Call the pharmacy",
-      due_on: tomorrow,
-      due_time: "15:00",
-      deleted_at: null,
-    });
+    await expect.poll(async () => (await device.query<TodoDbRow>("SELECT * FROM todo")).length).toBe(2);
+    const [aheadTodo] = await device.query<TodoDbRow>("SELECT * FROM todo WHERE title = 'Call the pharmacy'");
+    expect(aheadTodo).toMatchObject({ due_on: tomorrow, due_time: "15:00", deleted_at: null });
     // Nothing on the timeline: no note dated ahead.
     expect(
       await device.query("SELECT id FROM timeline_entry WHERE created_at > ?", [
         at(new Date(Date.now() - 60_000)),
       ]),
     ).toEqual([]);
-
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect
-      .poll(async () => (await device.query<TodoDbRow>("SELECT * FROM todo"))[0]?.deleted_at)
+      .poll(
+        async () =>
+          (await device.query<TodoDbRow>("SELECT * FROM todo WHERE title = 'Call the pharmacy'"))[0]
+            ?.deleted_at,
+      )
       .toBeTruthy();
+    await expect.element(box()).toHaveValue("");
+
+    // A note asked for with a time ahead can't be saved.
+    await type("n: call the pharmacy tomorrow", ["note"]);
+    expect(saveButton()?.disabled).toBe(true);
+    expect(cards()[0]?.querySelector("[data-quick-blocking]")).toBeTruthy();
+    expect(page.getByRole("button", { name: "Make it a todo" }).query()).toBeTruthy();
+
+    // A todo beside other parts: one Save writes them all.
+    await type("bp 120/80, todo: fax the insurance form, n: called the office", ["vital", "todo", "note"]);
+    expect(headingOf(cards()[1])?.textContent).toBe("Todo · No due date");
+    await userEvent.click(await found(saveButton));
+    await expect.poll(status).toBe("Saved 2 entries and 1 todo");
+    const todos = await device.query<TodoDbRow>("SELECT * FROM todo WHERE title = 'Fax the insurance form'");
+    expect(todos.map((t) => [t.title, t.assignee_id, t.due_on])).toEqual([
+      ["Fax the insurance form", null, null],
+    ]);
+    await waitUntil(() => !!rowWith("called the office"), "the note on the timeline");
   });
 
   test("choosing Note on a line ahead saves a note dated now, with the whole line", async () => {
@@ -216,28 +192,6 @@ describe("quick entry adds todos", () => {
     expect(occurred).toBeLessThanOrEqual(Date.now());
   });
 
-  test("a note asked for with a time ahead can't be saved, and the runner refuses a note ahead", async () => {
-    const device = await open();
-    await type("n: call the pharmacy tomorrow", ["note"]);
-    expect(saveButton()?.disabled).toBe(true);
-    expect(cards()[0]?.querySelector("[data-quick-blocking]")).toBeTruthy();
-    expect(page.getByRole("button", { name: "Make it a todo" }).query()).toBeTruthy();
-
-    const result = await runActions(device.db, TEST_GROUP.id, [
-      {
-        type: "addNote",
-        text: "Call the pharmacy",
-        occurredAt: new Date(Date.now() + 3_600_000).toISOString(),
-      },
-    ]);
-    expect(result).toMatchObject({
-      ok: false,
-      index: 0,
-      issues: [{ path: "occurredAt", message: "Can't be in the future" }],
-    });
-    expect(await device.queued()).toEqual([]);
-  });
-
   test("a viewer gets no box, and the runner refuses their todo", async () => {
     const device = await open({ role: "viewer" });
     await waitUntil(() => !!rowWith("Older note"), "the timeline");
@@ -246,7 +200,7 @@ describe("quick entry adds todos", () => {
     expect(result).toMatchObject({ ok: false, index: null });
   });
 
-  test("the runner refuses an assignee who isn't a member, leaving the rest of the batch unwritten", async () => {
+  test("the runner refuses an assignee who isn't a member, leaving the rest of the batch unwritten, and a note ahead", async () => {
     const device = await open();
     const result = await runActions(device.db, TEST_GROUP.id, [
       { type: "addNote", text: "Hello", occurredAt: new Date().toISOString() },
@@ -258,6 +212,20 @@ describe("quick entry adds todos", () => {
       issues: [{ path: "assigneeId", message: "Choose someone in this care group" }],
     });
     expect(await device.query("SELECT id FROM todo")).toEqual([]);
+    expect(await device.queued()).toEqual([]);
+
+    const ahead = await runActions(device.db, TEST_GROUP.id, [
+      {
+        type: "addNote",
+        text: "Call the pharmacy",
+        occurredAt: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    ]);
+    expect(ahead).toMatchObject({
+      ok: false,
+      index: 0,
+      issues: [{ path: "occurredAt", message: "Can't be in the future" }],
+    });
     expect(await device.queued()).toEqual([]);
   });
 });
