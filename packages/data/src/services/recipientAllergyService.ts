@@ -130,6 +130,35 @@ export const upsert = (ctx: ServiceContext, input: RecipientAllergyUpsertInput) 
     });
   }, ctx);
 
+/**
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
+ * row comes back, its id, author and creation time, with `input`'s words,
+ * which the device kept because the delete scrubbed them here (substance,
+ * reaction, severity). Only the member who deleted it, while they may still
+ * delete it (`restoreOwnDelete`, in SQL); the merged allergy must be valid.
+ * Back on file, it clears "No known allergies", as adding one does. Null,
+ * with nothing written, when it isn't theirs to bring back.
+ */
+export const restoreOwn = (ctx: ServiceContext, id: string, input: RecipientAllergyUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = recipientAllergyUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("recipientAllergyService:invalid", parsed.error);
+    const locked = await recipientAllergyModel.lockForRestore(id, tx);
+    if (locked) return locked;
+    const visible = await recipientAllergyModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
+
+    const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+    const merged = recipientAllergyContentZSchema.safeParse({ ...visible, ...patch });
+    if (!merged.success) return invalid("recipientAllergyService:invalid", merged.error);
+
+    const restored = await recipientAllergyModel.restoreOwnDelete(id, merged.data, { ...ctx, tx });
+    if (isError(restored) || !restored) return restored;
+    return (await clearNoKnownAllergies(tx, restored.recipientId)) ?? restored;
+  }, ctx);
+
 /** Soft delete (writers). */
 export const remove = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {

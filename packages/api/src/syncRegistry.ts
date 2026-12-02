@@ -349,6 +349,7 @@ const provider = softDelete({
     phones: jsonList,
     is_primary: bool,
   },
+  restore: providerService.restoreOwn,
 });
 
 // The service writes the timeline's change entry with each save, with an id
@@ -395,6 +396,7 @@ const recipientAllergy = softDelete({
   inline: true,
   fixed: GROUP_RECIPIENT,
   content: each("substance reaction severity", text),
+  restore: recipientAllergyService.restoreOwn,
 });
 
 const carePeriod = softDelete({
@@ -407,6 +409,7 @@ const carePeriod = softDelete({
     started_at: timestamp,
     date_only: flag,
   },
+  restore: carePeriodService.restoreOwn,
 });
 
 // A status PATCH (resolve, reactivate) is an update. Each write records its

@@ -193,6 +193,52 @@ export const upsert = (ctx: ServiceContext, input: CarePeriodUpsertInput) =>
     });
   }, ctx);
 
+/**
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
+ * row comes back, its id, author and creation time, with `input`'s words,
+ * which the device kept because the delete scrubbed them here (label, place,
+ * place detail; type and start stay as stored, and the start isn't checked
+ * again). Only the member who deleted it, while they may still delete it
+ * (`restoreOwnDelete`, in SQL); the merged period must be valid, and its
+ * place a provider in the group, deleted or not (one deleted since stays
+ * linked, greyed). Null, with nothing written, when it isn't theirs to bring
+ * back. Its document comes back after it, as an ordinary `note_update`.
+ */
+export const restoreOwn = (ctx: ServiceContext, id: string, input: CarePeriodUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = carePeriodUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("carePeriodService:invalid", parsed.error);
+    const locked = await carePeriodModel.lockForRestore(id, tx);
+    if (locked) return locked;
+    const visible = await carePeriodModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
+
+    // Only the scrubbed columns come back from the device; the rest stay as stored.
+    const { label, placeProviderId, placeDetail } = parsed.data;
+    const given = { label, placeProviderId, placeDetail };
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    const merged = carePeriodContentZSchema.safeParse({ ...carePeriodContentOf(visible), ...patch });
+    if (!merged.success) return invalid("carePeriodService:invalid", merged.error);
+    const place = merged.data.placeProviderId;
+    if (place) {
+      const provider = await providerModel.getById(place, { ...ctx, tx, includeDeleted: true });
+      if (isError(provider)) return provider;
+      if (provider?.groupId !== visible.groupId) return badPlace();
+    }
+
+    return carePeriodModel.restoreOwnDelete(
+      id,
+      {
+        label: merged.data.label ?? null,
+        placeProviderId: place ?? null,
+        placeDetail: merged.data.placeDetail ?? null,
+      },
+      { ...ctx, tx },
+    );
+  }, ctx);
+
 /** Soft delete (a period recorded by mistake). The period before it runs on in its place. */
 export const remove = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {

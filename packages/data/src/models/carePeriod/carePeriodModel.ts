@@ -21,8 +21,9 @@ export const TRACK_ORDER = [
 // edited; `remove` sets `deletedAt`, and the period before a deleted one then
 // runs on (see carePeriodTrack.ts). Writes go through carePeriodService, which
 // validates content and checks the place and the start.
-export const { get, getById, list, create, update, remove } = softDeleteFunctions({
-  schemaName,
-  dbToModel,
-  defaultOrder: TRACK_ORDER,
-});
+export const { get, getById, list, create, update, remove, restoreOwnDelete, lockForRestore } =
+  softDeleteFunctions({
+    schemaName,
+    dbToModel,
+    defaultOrder: TRACK_ORDER,
+  });
