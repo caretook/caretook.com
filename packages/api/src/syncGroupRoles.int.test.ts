@@ -7,6 +7,7 @@ import {
   getDb,
   groupRoleId,
   groupRoleService,
+  hereOnlyRoleId,
   timelineEntryService,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
@@ -17,7 +18,9 @@ import { clientFor, deleteOp, outcomes, patchOp, putOp, sqliteTime } from "./tes
 
 // sync.upload for a group's own roles (group_role): a writer adds one, once;
 // owners and admins rename one and hide or show any role, a built-in's by a
-// row of its own; nobody removes one. Who may is groupRoleService's
+// row of its own; nobody removes one. A role for one entry alone (here-only)
+// takes people and needs on that entry only, and comes back with its name
+// after its entry's delete and Undo. Who may is groupRoleService's
 // (services/groupRole.int.test.ts). Every name is made up.
 
 const TABLE = "group_role";
@@ -325,5 +328,142 @@ describe("sync.upload: renaming and hiding a group_role", () => {
       "entryMemberService:wrongRole",
       "entryNeedService:wrongRole",
     ]);
+  });
+});
+
+const event = async (title: string) =>
+  ok(
+    await timelineEntryService.create(w.u.caretaker.ctx, {
+      groupId: w.groupId,
+      kind: "event",
+      title,
+      occurredAt: new Date(Date.now() + 86_400_000).toISOString(),
+      timeZone: "America/Los_Angeles",
+    }),
+  )!.id;
+const putHere = (entryId: string, name: string, id = hereOnlyRoleId(w.groupId, entryId, name)) =>
+  putOp(TABLE, id, {
+    group_id: w.groupId,
+    entry_id: entryId,
+    name,
+    created_at: sqliteTime(),
+    updated_at: sqliteTime(),
+  });
+/** A viewer as a person, and a need, in `role` on `entryId`, as a device uploads them. */
+const personAndNeed = (entryId: string, role: ReturnType<typeof customRole>) => {
+  const audit = { created_at: sqliteTime(), updated_at: sqliteTime() };
+  const entry = { group_id: w.groupId, entry_id: entryId, role };
+  return [
+    putOp("timeline_entry_member", entryMemberId(entryId, role, w.u.viewer.user.id), {
+      ...entry,
+      user_id: w.u.viewer.user.id,
+      name: null,
+      ...audit,
+    }),
+    putOp("timeline_entry_need", entryNeedId(entryId, role), { ...entry, ...audit }),
+  ];
+};
+const rolesOn = async (entryId: string) =>
+  (
+    await getDb().$client.query<{ role: string }>(
+      `SELECT role FROM timeline_entry_member WHERE entry_id = $1
+       UNION ALL SELECT role FROM timeline_entry_need WHERE entry_id = $1`,
+      [entryId],
+    )
+  ).rows.map((r) => r.role);
+const hereRow = async (id: string) =>
+  (
+    await getDb().$client.query<{ name: string; entry_id: string | null; updated_by: string }>(
+      "SELECT name, entry_id, updated_by FROM group_role WHERE id = $1",
+      [id],
+    )
+  ).rows[0] ?? null;
+
+describe("sync.upload: a here-only group_role", () => {
+  it("a PUT with entry_id adds the role to that entry alone: its people and needs kept there, refused elsewhere", async () => {
+    const [here, elsewhere] = [await event("Dentist"), await event("Haircut")];
+    const id = hereOnlyRoleId(w.groupId, here, "Umbrella holder");
+    expect(await outcomes(api("caretaker"), [putHere(here, "Umbrella holder")])).toEqual(["applied"]);
+    expect(await hereRow(id)).toEqual({
+      name: "Umbrella holder",
+      entry_id: here,
+      updated_by: w.u.caretaker.user.id,
+    });
+    expect(await named("Umbrella holder")).toEqual([]);
+
+    const role = customRole(id);
+    expect(await outcomes(api("caretaker"), personAndNeed(here, role))).toEqual(["applied", "applied"]);
+    expect(await rolesOn(here)).toEqual([role, role]);
+    expect(await outcomes(api("caretaker"), personAndNeed(elsewhere, role))).toEqual([
+      "entryMemberService:wrongRole",
+      "entryNeedService:wrongRole",
+    ]);
+    expect(await rolesOn(elsewhere)).toEqual([]);
+  });
+
+  it("racing a common add of the name (the common one first), keeps the here-only role's person and need", async () => {
+    const here = await event("Recital");
+    const id = hereOnlyRoleId(w.groupId, here, "Page turner");
+    expect(await outcomes(api("owner"), [put("Page turner")])).toEqual(["applied"]);
+    const role = customRole(id);
+    expect(
+      await outcomes(api("caretaker"), [putHere(here, "page TURNER"), ...personAndNeed(here, role)]),
+    ).toEqual(["applied", "applied", "applied"]);
+    expect(await hereRow(id)).toMatchObject({ name: "page TURNER", entry_id: here });
+    expect(await named("Page turner")).toHaveLength(1);
+    expect(await rolesOn(here)).toEqual([role, role]);
+  });
+
+  it("over its entry's delete and Undo: the blanking PATCH writes nothing, the old name's comes back", async () => {
+    const here = await event("Picnic");
+    const id = hereOnlyRoleId(w.groupId, here, "Blanket bringer");
+    expect(await outcomes(api("caretaker"), [putHere(here, "Blanket bringer")])).toEqual(["applied"]);
+    const entryPatch = (data: Record<string, unknown>, write: number) =>
+      patchOp("timeline_entry", here, { ...data, updated_at: sqliteTime() }, write);
+
+    expect(
+      await outcomes(api("caretaker"), [
+        entryPatch({ deleted_at: sqliteTime(), title: null }, 1),
+        rename(id, ""),
+      ]),
+    ).toEqual(["applied", "applied"]);
+    const blanked = await hereRow(id);
+    expect(blanked).toMatchObject({ name: "" });
+    // Another member's stale PATCH of a name, while it's deleted: applied, nothing written.
+    expect(await outcomes(api("owner"), [rename(id, "Blanket bringer")])).toEqual(["applied"]);
+    expect(await hereRow(id)).toEqual(blanked);
+
+    expect(
+      await outcomes(api("caretaker"), [
+        entryPatch({ deleted_at: null, title: "Picnic" }, 2),
+        rename(id, "Blanket bringer"),
+      ]),
+    ).toEqual(["applied", "applied"]);
+    expect(await hereRow(id)).toEqual({
+      name: "Blanket bringer",
+      entry_id: here,
+      updated_by: w.u.caretaker.user.id,
+    });
+    // Live again, a name PATCH renames nothing: a here-only role is never renamed.
+    expect(await outcomes(api("owner"), [rename(id, "Basket bringer")])).toEqual(["applied"]);
+    expect(await hereRow(id)).toMatchObject({ name: "Blanket bringer" });
+  });
+
+  it("refuses a PATCH of entry_id, on a here-only row or a common one", async () => {
+    const here = await event("Concert");
+    const id = hereOnlyRoleId(w.groupId, here, "Usher");
+    expect(await outcomes(api("owner"), [putHere(here, "Usher"), put("Coat check")])).toEqual([
+      "applied",
+      "applied",
+    ]);
+    const common = groupRoleId(w.groupId, "Coat check");
+    expect(
+      await outcomes(api("owner"), [
+        patchOp(TABLE, id, { entry_id: null }),
+        patchOp(TABLE, common, { entry_id: here }),
+      ]),
+    ).toEqual(["groupRoleService:immutable", "groupRoleService:immutable"]);
+    expect(await hereRow(id)).toMatchObject({ entry_id: here, name: "Usher" });
+    expect(await hereRow(common)).toMatchObject({ entry_id: null, name: "Coat check" });
   });
 });

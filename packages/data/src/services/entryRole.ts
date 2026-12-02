@@ -21,16 +21,17 @@ export const storedRole = async (ctx: ServiceContext, groupId: string, role: Ent
 
 /**
  * Whether a role fits an entry: a built-in of its kind, or, on a note or an
- * event, one of its group's own.
+ * event, one of its group's catalog or one of its own here-only roles
+ * (never another entry's).
  */
 export const fitsEntry = async (
   ctx: ServiceContext,
-  entry: PeopledEntry & { groupId: string },
+  entry: PeopledEntry & { id: string; groupId: string },
   role: EntryRole,
 ) => {
   const id = customRoleId(role);
   if (id === null) return rolesForEntry(entry).some((one) => one === role);
   if (!takesCustomRoles(entry.kind)) return false;
-  const row = await groupRoleService.getInGroup(id, entry.groupId, ctx);
+  const row = await groupRoleService.getInGroup(id, entry.groupId, ctx, { entryId: entry.id });
   return isError(row) ? row : row !== null;
 };
