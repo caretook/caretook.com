@@ -1,5 +1,6 @@
 import type { Todo, Tx } from "../../db";
-import type { QuerySelectArgs } from "../base/queryHelpers";
+import type { HeldMember } from "../careGroupMember/types";
+import type { QueryCreateArgs, QuerySelectArgs, QueryUpdateArgs } from "../base/queryHelpers";
 
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
@@ -26,11 +27,33 @@ export const DEFAULT_ORDER = [
 // validates content, checks the assignee and links, and limits viewers to
 // completing their own todos. `restoreOwnDelete` brings back the actor's own
 // delete (an Undo).
-export const { get, getById, list, create, update, remove, restoreOwnDelete } = softDeleteFunctions({
+const base = softDeleteFunctions({
   schemaName,
   dbToModel,
   defaultOrder: DEFAULT_ORDER,
 });
+
+export const { get, getById, list, remove } = base;
+
+/** `data` whose assignee, when set, is a held member (`holdCurrentMember`), never a plain id. */
+type Held<T> = Omit<T, "assigneeId"> & { assigneeId?: HeldMember | null };
+
+/** What a write to a todo takes: its columns, the assignee only as a `HeldMember`. */
+export type TodoWriteData = Held<Partial<Todo>>;
+/** `update`'s data. */
+export type TodoUpdateData = Held<QueryUpdateArgs<K>["data"]>;
+
+export const create = (args: Omit<QueryCreateArgs<K>, "data"> & { data: Held<QueryCreateArgs<K>["data"]> }) =>
+  base.create(args);
+
+export const update = (args: Omit<QueryUpdateArgs<K>, "data"> & { data: TodoUpdateData }) =>
+  base.update(args);
+
+export const restoreOwnDelete = (
+  id: string,
+  content: TodoWriteData,
+  args: Parameters<typeof base.restoreOwnDelete>[2],
+) => base.restoreOwnDelete(id, content, args);
 
 /**
  * Lock the todo `FOR UPDATE` (deleted ones too) inside `tx` and return it, or
@@ -70,7 +93,7 @@ export const transactionNow = async (tx: Tx) => {
  * todo's next occurrence made again after an Undo took it away (todoService
  * is its only caller). A live or missing todo is left alone.
  */
-export const restore = async (id: string, data: Partial<Todo>, tx?: Tx) => {
+export const restore = async (id: string, data: TodoWriteData, tx?: Tx) => {
   const t = todoSchema;
   const res = await dbMayFail(
     () =>
