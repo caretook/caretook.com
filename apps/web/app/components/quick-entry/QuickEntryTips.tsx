@@ -140,8 +140,8 @@ const TIPS_CAPTION = "Why don’t you try";
  * kit's overlays (`motion-overlay`; none under reduced motion).
  *
  * `inFlow` (always when asked for, and in the quick entry sheet): it covers
- * neither ? nor the cards, and is short once a line is `typed`, so the first
- * card stays in view under it.
+ * neither ? nor the cards, comes after the cards and Save once there are any
+ * (`QuickEntryBox`), and is short once a line is `typed`.
  *
  * `asked` (opened by ?): its words are read by screen readers, and its X only closes it.
  */
