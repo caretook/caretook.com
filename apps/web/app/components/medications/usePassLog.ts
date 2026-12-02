@@ -70,10 +70,12 @@ export function offerUndoToast(
 /**
  * Logging doses by pass, the one path for Today, the Dose sheet and the
  * timeline's medication strip. Local writes, so they work offline.
- * - `givenAll(pass, { place })`: a named pass given now as giving it by name
- *   gives it (`givenAllByName`, read from the device's rows at that moment):
- *   so a 23:30 one at 00:10 is last night's round, and one already given
- *   writes nothing; a time of its own, its open medications. In one
+ * - `givenAll(pass, { place })`: the pass's open medications, given now,
+ *   while its round is due or overdue; a named pass's round still to come,
+ *   the round giving it by name gives then (`givenAllByName`, read from the
+ *   device's rows at that moment): so tonight's 23:30 at 00:10 is last
+ *   night's round, and nothing once that's given. The label names the pass,
+ *   not a time, so it reads right for whichever round is written. In one
  *   transaction; then Undo is offered for about 20 s for the doses written
  *   (the `PassUndoStatus` for that `place` shows it).
  * - `logSlot(slot, status, { note, passLogId })`: one medication of a pass

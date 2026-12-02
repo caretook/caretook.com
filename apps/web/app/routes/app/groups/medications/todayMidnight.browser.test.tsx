@@ -121,6 +121,27 @@ describe("a 23:30 med time at 00:10", () => {
 });
 
 describe("an interval med time across midnight", () => {
+  test("every 4 hours from due, 20:00 left open: Given all on its card at 23:50 gives 20:00, not midnight's", async () => {
+    const comfort = medicationPass({
+      name: "Comfort",
+      time: "20:00",
+      timing: pgJson({
+        type: "interval",
+        everyMinutes: 240,
+        from: "due",
+        startsAt: at("20:00").toISOString(),
+      }),
+    });
+    const w = await open(at("23:50"), comfort);
+    // Giving it by name now would be midnight's round.
+    expect((await w.byName()).map(([, time]) => time)).toEqual(["00:00", "00:00"]);
+    const card = cards(comfort.id).find((c) => c.querySelector("[data-given-all]"));
+    expect(card?.dataset.passState).toBe("overdue");
+    await giveAll(card!);
+    await expect.poll(async () => (await w.given()).map(([, time]) => time)).toEqual(["20:00", "20:00"]);
+    await expect.element(undoToast("Comfort logged")).toBeVisible();
+  });
+
   test.each(["due", "given"] as const)(
     "every 4 hours from %s, given at 20:05: Given all at 00:10 gives the round by name gives",
     async (from) => {

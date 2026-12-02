@@ -919,13 +919,19 @@ describe("givenByName", () => {
     /** Today's cards for the pass at `now`, as the Schedule tab shows them. */
     const cardsAt = (w: World, now: Date) =>
       duePasses(dueDoses(inputAt(w, now)), [w.pass]).filter((p) => p.passId === COMFORT);
-    /** Given all on each of today's open cards at `time`: each writes what giving by name writes. */
+    /**
+     * Given all on each of today's open cards at `time`: a card due now writes
+     * its own round, any other what giving by name writes.
+     */
     const sameAsByName = (w: World, time: string, day?: string) => {
       const now = at(time, day);
       const input = inputAt(w, now);
       const byName = givenByName(input, [w.pass], COMFORT).writes;
       const cards = cardsAt(w, now).filter((c) => c.open.length);
-      for (const card of cards) expect(givenAllByName(input, [w.pass], card)).toEqual(byName);
+      for (const card of cards)
+        expect(givenAllByName(input, [w.pass], card)).toEqual(
+          isPassDueNow(card) ? givenAllWrites(card, now) : byName,
+        );
       return {
         cards: cards.length,
         wrote: byName.map((x) => `${x.medicationId}@${x.scheduledFor}`).join(" "),
@@ -962,7 +968,7 @@ describe("givenByName", () => {
     it.each([
       ["from due", every(4, at("20:00"))],
       ["from given", every(4, at("20:00"), "given")],
-    ])("an interval %s across midnight writes what giving by name writes", (_name, timing) => {
+    ])("an interval %s across midnight: its card due now, else as by name", (_name, timing) => {
       let cards = 0;
       // Last night's 20:00 round given, and left open.
       for (const doses of [both("20:05", "20:00"), []])
@@ -977,6 +983,23 @@ describe("givenByName", () => {
       expect(sameAsByName(world(timing, both("20:05", "20:00")), "00:10", NEXT).wrote).toMatch(
         /^a@00:0\d b@00:0\d$/,
       );
+    });
+
+    it("an interval from due at 23:50 with 20:00 open: the 20:00 card gives 20:00, never midnight's", () => {
+      const w = world(every(4, at("20:00")));
+      const now = at("23:50");
+      const input = inputAt(w, now);
+      const card = cardsAt(w, now).find((c) => c.open.length);
+      expect(card).toMatchObject({ state: "overdue", time: "20:00" });
+      const writes = givenAllByName(input, [w.pass], card!);
+      expect(writes.map((x) => [x.medicationId, x.scheduledFor, x.slotAt])).toEqual(
+        ["a", "b"].map((id) => [id, "20:00", at("20:00").toISOString()]),
+      );
+      // Giving it by name then is midnight's round.
+      expect(givenByName(input, [w.pass], COMFORT).writes.map((x) => x.slotAt)).toEqual([
+        at("00:00", NEXT).toISOString(),
+        at("00:00", NEXT).toISOString(),
+      ]);
     });
 
     it("a time of its own writes its open slots", () => {

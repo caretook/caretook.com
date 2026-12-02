@@ -631,18 +631,20 @@ export function givenByName(
 }
 
 /**
- * The doses a pass's Given all writes at `input.now`: for a named pass, giving
- * it by name (`givenByName`), whichever of its rounds the card shows, so a
- * 23:30 one given at 00:10 is last night's round, and the Schedule tab and
- * quick entry write the same doses at the same moment; for a time of its own,
- * its open slots (`givenAllWrites`).
+ * The doses a pass's Given all writes at `input.now`: the round the card shows
+ * while it's due or overdue (its open slots, `givenAllWrites`); a named pass's
+ * card whose round is still to come (or answered), the round giving it by name
+ * writes then (`givenByName`), so tonight's 23:30 card at 00:10 gives last
+ * night's round, or nothing once that's given, never tonight's early.
  */
 export function givenAllByName(
   input: DueDosesInput,
   passes: Parameters<typeof givenByName>[1],
-  pass: Pick<DuePass, "passId" | "open" | "passLogId" | "key" | "slots">,
+  pass: Pick<DuePass, "passId" | "open" | "passLogId" | "key" | "slots" | "state">,
 ): GivenAllWrite[] {
-  return pass.passId ? givenByName(input, passes, pass.passId).writes : givenAllWrites(pass, input.now);
+  const dueNow = pass.state === "due" || pass.state === "overdue";
+  if (!pass.passId || dueNow) return givenAllWrites(pass, input.now);
+  return givenByName(input, passes, pass.passId).writes;
 }
 
 /** A dose a batch has planned and not yet written, as its row will have it. */
