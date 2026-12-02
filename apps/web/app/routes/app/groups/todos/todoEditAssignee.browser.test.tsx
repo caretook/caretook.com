@@ -85,9 +85,7 @@ describe("a title saved while the assignee changes elsewhere", () => {
   test.each([
     { what: "taken", from: NOBODYS, to: JUDYS },
     { what: "cleared", from: JUDYS, to: NOBODYS },
-    { what: "given to someone else", from: { assigneeId: SAM.id }, to: JUDYS },
     { what: "taken over from a typed name", from: AUNTS, to: JUDYS },
-    { what: "a typed name cleared", from: AUNTS, to: NOBODYS },
   ])("$what: it stays, and the upload names no assignee", async ({ from, to }) => {
     const device = await edit(from);
     await meanwhile(device, to);

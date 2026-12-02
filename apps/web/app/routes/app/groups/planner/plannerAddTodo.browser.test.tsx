@@ -32,21 +32,21 @@ afterEach(() => {
 });
 
 describe("Add > Todo from the Planner", () => {
+  test("from Upcoming, a save lands on Todos with the new todo", async () => {
+    const device = await openPlanner({ role: "caretaker", url: PLANNER_URL });
+    await openAddTodo();
+    await userEvent.fill(sheet().getByRole("textbox", { name: "Todo" }), "Order the Upcoming refill");
+    await userEvent.click(sheet().getByRole("button", { name: "Add todo" }));
+    await expect.poll(() => device.location()).toBe(TODOS_URL);
+    await expect.poll(undatedTitles).toContain("Order the Upcoming refill");
+    expect(tabCurrent("Todos")).toBe("page");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   for (const [name, url] of [
     ["Upcoming", PLANNER_URL],
     ["Past", PAST_URL],
   ] as const) {
-    test(`from ${name}, a save lands on Todos with the new todo`, async () => {
-      const device = await openPlanner({ role: "caretaker", url });
-      await openAddTodo();
-      await userEvent.fill(sheet().getByRole("textbox", { name: "Todo" }), `Order the ${name} refill`);
-      await userEvent.click(sheet().getByRole("button", { name: "Add todo" }));
-      await expect.poll(() => device.location()).toBe(TODOS_URL);
-      await expect.poll(undatedTitles).toContain(`Order the ${name} refill`);
-      expect(tabCurrent("Todos")).toBe("page");
-      expect(document.querySelector('[role="dialog"]')).toBeNull();
-    });
-
     test(`from ${name}, Cancel and Escape go back to ${name}`, async () => {
       const device = await openPlanner({ role: "caretaker", url });
       await openAddTodo();

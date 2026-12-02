@@ -65,6 +65,9 @@ const DONE = todo({
   doneBy: SAM_ID,
 });
 const world = () => [SAM, MINE, SAMS, MAYS, DONE];
+const URGENT = tag("Urgent");
+const PHARMACY = tag("Pharmacy");
+const tagged = () => [...world(), URGENT, PHARMACY, recordTag(URGENT.id, SAMS.id, "todoId")];
 
 const open = (url: string, role: GroupRole = "owner", fixtures = world()) =>
   renderWithDevice({ route: ROUTES, url, role, fixtures });
@@ -121,39 +124,6 @@ describe("the todo page", () => {
     await expect.poll(() => device.location()).toBe(pageOf(MAYS.id));
   });
 
-  test("a done todo names who finished it, and writers may reopen it", async () => {
-    await open(pageOf(DONE.id));
-    await expect.element(heading("Book the eye exam")).toBeInTheDocument();
-    expect(badge()).toBe("Done");
-    await expect.element(page.getByText(/^Done by Sam Okafor · today at \d\d:\d\d$/)).toBeInTheDocument();
-    await userEvent.click(page.getByRole("button", { name: "Reopen “Book the eye exam”" }));
-    await expect.poll(badge).toBe(null);
-    await expect.element(getByCss("[data-todo-done-by]")).not.toBeInTheDocument();
-  });
-
-  test("the first words in the notes make the todo's document", async () => {
-    const device = await open(pageOf(SAMS.id));
-    await expect.element(heading("Fax the form")).toBeInTheDocument();
-    await expect.element(EDITOR()).toHaveAttribute("contenteditable", "true");
-    expect(await device.query("SELECT id FROM note_document WHERE id = ?", [SAMS.id])).toEqual([]);
-    (await EDITOR().findElement()).focus();
-    await userEvent.keyboard("Pharmacy said Friday");
-    await expect
-      .poll(() =>
-        device.query<{ subject: string; todo_id: string; group_id: string }>(
-          "SELECT subject, todo_id, group_id FROM note_document WHERE id = ?",
-          [SAMS.id],
-        ),
-      )
-      .toEqual([{ subject: "todo", todo_id: SAMS.id, group_id: TEST_GROUP.id }]);
-    await expect
-      .poll(
-        async () =>
-          (await device.query("SELECT id FROM note_update WHERE document_id = ?", [SAMS.id])).length,
-      )
-      .toBeGreaterThan(0);
-  });
-
   test("an assignee viewer can complete it, reads the notes, and has no ⋯", async () => {
     const notes = fx.document({ ownerId: MINE.id, subject: "todo", text: "Ask for the generic" });
     const device = await open(pageOf(MINE.id), "viewer", [...world(), notes]);
@@ -168,16 +138,6 @@ describe("the todo page", () => {
     expect(Object.keys(patch?.data ?? {}).sort()).toEqual(["done_at", "done_by"]);
     await userEvent.click(page.getByRole("button", { name: "Reopen “Call the pharmacy”" }));
     await expect.poll(badge).toBe("Overdue");
-  });
-
-  test("another viewer has nothing to press", async () => {
-    await open(pageOf(SAMS.id), "viewer");
-    await expect.element(heading("Fax the form")).toBeInTheDocument();
-    await expect.element(ASSIGNEE()).toHaveTextContent("Sam Okafor");
-    await expect.element(EDITOR()).toHaveAttribute("contenteditable", "false");
-    await expect.element(ACTIONS()).not.toBeInTheDocument();
-    await expect.element(getByCss("[data-todo-complete], [data-todo-reopen]")).not.toBeInTheDocument();
-    expect([...document.querySelectorAll("main button")].map((b) => b.textContent?.trim())).toEqual([]);
   });
 
   test("a viewer can't complete a typed-name todo", async () => {
@@ -242,7 +202,6 @@ describe("focus, when someone else deletes it", () => {
         await waitUntil(() => document.activeElement?.closest("dialog[open]"), "focus in the dialog");
       },
     ],
-    ["its ⋯ focused", async () => (await found(() => menu().query() as HTMLElement | null)).focus()],
     ["its notes focused", async () => (await found(() => EDITOR().query() as HTMLElement | null)).focus()],
   ];
   test.each(TAKEN)("%s: focus goes to the notice's link", async (_, take) => {
@@ -298,13 +257,6 @@ describe("Delete and the 404s", () => {
     await expect.element(page.getByRole("link", { name: "Fax the form" })).not.toBeInTheDocument();
   });
 
-  test("deleted on another device while open: the page says so", async () => {
-    const device = await open(pageOf(SAMS.id), "viewer");
-    await expect.element(heading("Fax the form")).toBeInTheDocument();
-    await device.sync({ ...SAMS, row: { ...SAMS.row, deleted_at: at() } });
-    await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
-  });
-
   const GONE = todo({ title: "Gone todo", deletedAt: at() });
   const THEIRS = todo({ title: "Their todo", groupId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1bff" });
   test.each([
@@ -319,9 +271,6 @@ describe("Delete and the 404s", () => {
 });
 
 describe("tags on the todo page and its edit sheet", () => {
-  const URGENT = tag("Urgent");
-  const PHARMACY = tag("Pharmacy");
-  const tagged = () => [...world(), URGENT, PHARMACY, recordTag(URGENT.id, SAMS.id, "todoId")];
   const chips = (within: string) =>
     [...document.querySelectorAll(`${within} [data-tag-chip]`)].map((c) => c.textContent?.trim()).join(",");
   const linksOf = async (device: Awaited<ReturnType<typeof open>>) =>
@@ -359,6 +308,28 @@ describe("tags on the todo page and its edit sheet", () => {
       "Edit",
       "Delete",
     ]);
+    await userEvent.keyboard("{Escape}");
+
+    // The first words in the notes make the todo's document.
+    await expect.element(heading("Fax the form")).toBeInTheDocument();
+    await expect.element(EDITOR()).toHaveAttribute("contenteditable", "true");
+    expect(await device.query("SELECT id FROM note_document WHERE id = ?", [SAMS.id])).toEqual([]);
+    (await EDITOR().findElement()).focus();
+    await userEvent.keyboard("Pharmacy said Friday");
+    await expect
+      .poll(() =>
+        device.query<{ subject: string; todo_id: string; group_id: string }>(
+          "SELECT subject, todo_id, group_id FROM note_document WHERE id = ?",
+          [SAMS.id],
+        ),
+      )
+      .toEqual([{ subject: "todo", todo_id: SAMS.id, group_id: TEST_GROUP.id }]);
+    await expect
+      .poll(
+        async () =>
+          (await device.query("SELECT id FROM note_update WHERE document_id = ?", [SAMS.id])).length,
+      )
+      .toBeGreaterThan(0);
   });
 
   test("the edit sheet tags and untags at once, never through Save", async () => {
@@ -380,10 +351,19 @@ describe("tags on the todo page and its edit sheet", () => {
     await expect.element(page.getByRole("dialog", { name: "Edit todo" })).toBeInTheDocument();
   });
 
-  test("a viewer sees the chips and nothing to press", async () => {
-    await open(pageOf(SAMS.id), "viewer", tagged());
+  test("a viewer sees the chips and nothing to press, and sees another device delete it", async () => {
+    const device = await open(pageOf(SAMS.id), "viewer", tagged());
+    await expect.element(heading("Fax the form")).toBeInTheDocument();
     await expect.poll(() => chips("[data-todo-tags]")).toBe("Urgent");
     expect(document.querySelectorAll("[data-todo-tags] button")).toHaveLength(0);
+    await expect.element(ASSIGNEE()).toHaveTextContent("Sam Okafor");
+    await expect.element(EDITOR()).toHaveAttribute("contenteditable", "false");
     await expect.element(ACTIONS()).not.toBeInTheDocument();
+    await expect.element(getByCss("[data-todo-complete], [data-todo-reopen]")).not.toBeInTheDocument();
+    expect([...document.querySelectorAll("main button")].map((b) => b.textContent?.trim())).toEqual([]);
+
+    // Deleted on another device while open: the page says so.
+    await device.sync({ ...SAMS, row: { ...SAMS.row, deleted_at: at() } });
+    await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
   });
 });

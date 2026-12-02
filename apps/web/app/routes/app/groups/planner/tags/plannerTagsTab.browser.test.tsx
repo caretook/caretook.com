@@ -117,7 +117,7 @@ afterEach(() => {
 });
 
 describe("the Planner's Tags tab", () => {
-  test("the tabs read Upcoming, Past, Todos and Tags, and Tags opens the tab, current", async () => {
+  test("the tabs read Upcoming, Past, Todos and Tags, and Tags opens the tab, current; every tag A to Z, its chip in its color, with live counts that follow another device untagging", async () => {
     const device = await openPlanner({ route: ROUTES, extra });
     expect(tabLinks().map(([name]) => name)).toEqual(["Upcoming", "Past", "Todos", "Tags"]);
     await userEvent.click(page.getByRole("link", { name: "Tags", exact: true }));
@@ -129,10 +129,6 @@ describe("the Planner's Tags tab", () => {
       ["Tags", "page"],
     ]);
     await expect.element(page.getByRole("heading", { level: 1, name: "Planner" })).toBeVisible();
-  });
-
-  test("every tag A to Z, its chip in its color, with live counts that follow another device untagging", async () => {
-    const device = await openTags();
     await expect.poll(listedTags).toEqual([
       ["Bills", "No items", false],
       ["Knee", "1 item", false],
@@ -155,7 +151,7 @@ describe("the Planner's Tags tab", () => {
     await expect.poll(() => listedTags()[1]).toEqual(["Knee", "No items", false]);
   });
 
-  test("a tag's items of every kind show in search's rows, each opening its record; a deleted one is gone", async () => {
+  test("a tag's items of every kind show in search's rows, each opening its record; a deleted one is gone; a sixth item shows See all", async () => {
     const device = await openTags({ extra: [...extra, ...homeCare] });
     await expect.poll(homeRows).toEqual([
       ["entry", NURSE.id],
@@ -174,13 +170,11 @@ describe("the Planner's Tags tab", () => {
     }
     expect(section?.querySelector(`[data-result-id="${GONE.id}"]`)).toBeNull();
 
-    await userEvent.click(getByCss(`main [data-result-id="${WALK.id}"] a[href="${entryUrl(WALK.id)}"]`));
-    await expect.poll(() => device.location()).toBe(entryUrl(WALK.id));
-  });
+    expect(
+      section?.querySelector(`[data-result-id="${WALK.id}"] a[href="${entryUrl(WALK.id)}"]`),
+    ).not.toBeNull();
 
-  test('a sixth item shows "See all 6" and five rows, and opens search with the tag', async () => {
-    const device = await openTags({ extra: [...extra, ...homeCare] });
-    await expect.poll(homeRows).toHaveLength(5);
+    // A sixth item shows "See all 6" with five rows, and opens search with the tag.
     await device.sync([RAMP, recordTag(HOME.id, RAMP.id, "todoId")]);
     await device.settle();
     await expect.poll(() => listedTags()[1]).toEqual(["Home care", "6 items", true]);

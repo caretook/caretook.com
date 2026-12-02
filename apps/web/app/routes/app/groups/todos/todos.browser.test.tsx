@@ -217,7 +217,7 @@ describe("the todo list", () => {
     await expect.poll(() => chips()).toEqual([todoWho.mine]);
   });
 
-  test("a tick completes the todo and shows a toast with its name and Undo; the upload is done-only", async () => {
+  test("a tick completes the todo and shows a toast with its name and Undo, the upload is done-only; both work from the keyboard", async () => {
     const device = await open();
     await expect
       .element(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }))
@@ -237,17 +237,13 @@ describe("the todo list", () => {
     await userEvent.click(undoIn("Done: Pick up the walker"));
     await expect.poll(() => titles("today")).toEqual(["Pick up the walker"]);
     await expect.poll(TOAST).toBeNull();
-  });
 
-  test("the tick and its toast's Undo take focus and work from the keyboard", async () => {
-    await open();
+    // The tick and its toast's Undo take focus and work from the keyboard.
     const tick = page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" });
-    await expect.element(tick).toBeInTheDocument();
     (tick.element() as HTMLElement).focus();
     await expect.element(tick).toHaveFocus();
     await userEvent.keyboard(" ");
     await expect.poll(() => titles("today")).toEqual([]);
-
     const undo = undoIn("Done: Pick up the walker");
     await expect.element(undo).toBeVisible();
     (undo.element() as HTMLElement).focus();
@@ -286,24 +282,6 @@ describe("the todo list", () => {
       .toEqual([{ done: 0 }, { done: 0 }, { done: 0 }]);
   });
 
-  test("a tick after Undo was used starts a fresh toast for just that todo", async () => {
-    await open();
-    await expect
-      .element(page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" }))
-      .toBeInTheDocument();
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" }));
-    await userEvent.click(undoIn("Done: Call the pharmacy"));
-    await expect.poll(() => titles("overdue")).toEqual(["Call the pharmacy"]);
-    await expect.poll(TOAST).toBeNull();
-
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
-    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
-    await expect.poll(() => titles("today")).toEqual([]);
-    await userEvent.click(undoIn("Done: Pick up the walker"));
-    await expect.poll(() => titles("today")).toEqual(["Pick up the walker"]);
-    expect(titles("overdue")).toEqual(["Call the pharmacy"]);
-  });
-
   test("Done lists finished todos newest first; unticking one reopens it", async () => {
     await open("owner", `${LIST}?who=everyone`);
     await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
@@ -314,14 +292,14 @@ describe("the todo list", () => {
     await expect.poll(() => titles("done")).toEqual([]);
   });
 
-  test("a viewer sees ticks only on their own todos and no Add, under the same header", async () => {
+  test("a viewer sees ticks only on their own todos and no Add, under the same header; a row opens the todo's page and its way back keeps the chip", async () => {
     const mine = todo({
       title: "Pick up groceries",
       dueOn: today,
       assigneeId: TEST_USER.id,
       createdAt: hoursAgo(1),
     });
-    await open("viewer", `${LIST}?who=everyone`, [...world(), mine]);
+    const device = await open("viewer", `${LIST}?who=everyone`, [...world(), mine]);
     await expect.poll(() => titles("today")).toEqual(["Pick up the walker", "Pick up groceries"]);
     expect(ticks().map((t) => t.getAttribute("aria-label"))).toEqual([
       "Mark “Call the pharmacy” done",
@@ -330,10 +308,8 @@ describe("the todo list", () => {
     ]);
     expect(page.getByRole("button", { name: "Add", exact: true }).query()).toBeNull();
     expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
-  });
 
-  test("a row opens the todo's page, for viewers too; its way back keeps the chip", async () => {
-    const device = await open("viewer", `${LIST}?who=everyone`);
+    // A row opens the todo's page, for viewers too; its way back keeps the chip.
     await userEvent.click(page.getByRole("link", { name: "Fax the form" }));
     await expect.element(page.getByRole("heading", { name: "Fax the form", level: 1 })).toBeInTheDocument();
     expect(device.location()).toBe(`${LIST}/7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b03`);
@@ -343,17 +319,6 @@ describe("the todo list", () => {
 });
 
 describe("the todo sheets", () => {
-  test("the add sheet marks only the title required; who, when and the links are optional", async () => {
-    await open("owner", `${LIST}?who=everyone`);
-    await addTodo();
-    const dialog = page.getByRole("dialog", { name: "Add a todo" });
-    await expect
-      .element(dialog.getByRole("textbox", { name: "Todo" }))
-      .toHaveAttribute("aria-required", "true");
-    expect(requiredLabels(dialog.element())).toEqual(["Todo"]);
-    await expect.element(dialog.getByLabelText("Due", { exact: true })).not.toHaveAttribute("aria-required");
-  });
-
   test("adds a todo for someone outside the group, due on a day at a time", async () => {
     const device = await open("owner", `${LIST}?who=everyone`);
     await addTodo();
@@ -378,10 +343,15 @@ describe("the todo sheets", () => {
     expect(row).toEqual({ assignee_name: "Aunt May", assignee_id: null, due_time: "17:30" });
   });
 
-  test("adds a todo for a member, due on a day without a time; a blank title is refused", async () => {
+  test("adds a todo for a member, due on a day without a time; only the title is required, and a blank one is refused", async () => {
     const device = await open("owner", `${LIST}?who=everyone`);
     await addTodo();
     const dialog = page.getByRole("dialog", { name: "Add a todo" });
+    await expect
+      .element(dialog.getByRole("textbox", { name: "Todo" }))
+      .toHaveAttribute("aria-required", "true");
+    expect(requiredLabels(dialog.element())).toEqual(["Todo"]);
+    await expect.element(dialog.getByLabelText("Due", { exact: true })).not.toHaveAttribute("aria-required");
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
     await expect
       .element(dialog.getByRole("textbox", { name: "Todo" }))

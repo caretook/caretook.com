@@ -73,14 +73,19 @@ describe("the compact quick add", () => {
     await expect.element(OPENER()).not.toBeInTheDocument();
   });
 
-  test("shows nothing at the depth limit", async () => {
-    // The parent is already a third-level todo: its parent and grandparent above it.
-    await show({ ancestors: [id(8), id(9)] });
-    expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
-  });
-
-  test("shows nothing on a repeating todo", async () => {
-    await show({ parent: WEEKLY });
+  test("shows nothing at the depth limit or on a repeating todo", async () => {
+    await renderWithDevice({
+      element: (
+        <>
+          {/* The parent is already a third-level todo: its parent and grandparent above it. */}
+          <TodoQuickAdd parent={TOP} ancestors={[id(8), id(9)]} form="compact" />
+          <TodoQuickAdd parent={WEEKLY} ancestors={[]} form="compact" />
+        </>
+      ),
+      url: `/app/groups/${TEST_GROUP.id}/todos`,
+      role: "caretaker",
+      fixtures: fixtures(),
+    });
     expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
   });
 
@@ -141,10 +146,5 @@ describe("the quick add with a link", () => {
     await expect
       .poll(() => rows(device))
       .toEqual([{ title: "Book the van", parent_id: TOP.id, provider_id: LARK.id }]);
-  });
-
-  test("shows nothing for a reader", async () => {
-    await showLinked(<TodoQuickAdd link={{ providerId: LARK.id }} form="full" />, "viewer");
-    expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
   });
 });

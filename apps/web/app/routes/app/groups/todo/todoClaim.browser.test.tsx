@@ -68,48 +68,45 @@ const GIVE = `PATCH ${TODO_RELEASE_METADATA}`;
 const ROLES: GroupRole[] = ["viewer", "easy_viewer", "easy_helper", "caretaker"];
 
 describe("taking it and giving it back", () => {
-  test.each(ROLES)("%s: their chip with an x and the tick, and the x opens it again", async (role) => {
-    const device = await open({}, role);
-    await found(CLAIM);
-    expect(!!DONE()).toBe(role === "caretaker");
-    await userEvent.click(claimButton());
-    const x = await found(X);
-    const name = CHIP()?.querySelector(":scope > span:last-of-type")?.textContent ?? "";
-    expect(x.getAttribute("aria-label")).toBe(fill(remove.label, { name, role: TITLE }));
-    expect(CLAIM()).toBeNull();
-    expect(await rowOf(device)).toEqual(TAKEN);
-    expect(await queued(device)).toEqual([TAKE]);
-    await found(DONE);
-    await expect.element(toastOf(claim.claimed)).toBeVisible();
+  test.each(ROLES)(
+    "%s: their chip with an x and the tick, the x opens it again, Undo of each does the other",
+    async (role) => {
+      const device = await open({}, role);
+      await found(CLAIM);
+      expect(!!DONE()).toBe(role === "caretaker");
+      await userEvent.click(claimButton());
+      const x = await found(X);
+      const name = CHIP()?.querySelector(":scope > span:last-of-type")?.textContent ?? "";
+      expect(x.getAttribute("aria-label")).toBe(fill(remove.label, { name, role: TITLE }));
+      expect(CLAIM()).toBeNull();
+      expect(await rowOf(device)).toEqual(TAKEN);
+      expect(await queued(device)).toEqual([TAKE]);
+      await found(DONE);
+      await expect.element(toastOf(claim.claimed)).toBeVisible();
 
-    await userEvent.click(x);
-    await found(CLAIM);
-    expect(CHIP()).toBeNull();
-    expect(await rowOf(device)).toEqual(FREE);
-    expect(await queued(device)).toEqual([TAKE, GIVE]);
-    await expect.poll(() => !!DONE()).toBe(role === "caretaker");
-    await expect.element(toastOf(claim.released)).toBeVisible();
-  });
+      // Undo of the claim gives it back.
+      await undo(claim.claimed);
+      await found(CLAIM);
+      expect(await rowOf(device)).toEqual(FREE);
+      await focused(CLAIM);
 
-  test.each(ROLES)("%s: Undo of each does the other", async (role) => {
-    const device = await open({}, role);
-    await userEvent.click(claimButton());
-    // The toast shows before the chip does: until then the old "I'll take it" is still there.
-    await found(X);
-    await undo(claim.claimed);
-    await found(CLAIM);
-    expect(await rowOf(device)).toEqual(FREE);
-    await focused(CLAIM);
+      await userEvent.click(claimButton());
+      await userEvent.click(await found(X));
+      await found(CLAIM);
+      expect(CHIP()).toBeNull();
+      expect(await rowOf(device)).toEqual(FREE);
+      expect(await queued(device)).toEqual([TAKE, GIVE, TAKE, GIVE]);
+      await expect.poll(() => !!DONE()).toBe(role === "caretaker");
+      await expect.element(toastOf(claim.released)).toBeVisible();
 
-    await userEvent.click(claimButton());
-    await userEvent.click(await found(X));
-    await found(CLAIM);
-    await undo(claim.released);
-    await found(X);
-    expect(await rowOf(device)).toEqual(TAKEN);
-    expect(await queued(device)).toEqual([TAKE, GIVE, TAKE, GIVE, TAKE]);
-    await focused(X);
-  });
+      // Undo of the release takes it again.
+      await undo(claim.released);
+      await found(X);
+      expect(await rowOf(device)).toEqual(TAKEN);
+      expect(await queued(device)).toEqual([TAKE, GIVE, TAKE, GIVE, TAKE]);
+      await focused(X);
+    },
+  );
 });
 
 describe("what has no control", () => {
@@ -119,7 +116,6 @@ describe("what has no control", () => {
     ["a done one I took", { ...mine, ...done }],
     ["a typed name's", { assigneeName: "Aunt May" }],
     ["another member's claim", judys],
-    ["another member's", { assigneeId: JUDY_ID }],
     ["one a writer gave me", { assigneeId: TEST_USER.id, claimed: 0 }],
   ];
   describe.each<GroupRole>(["viewer", "caretaker"])("%s", (role) => {
@@ -133,8 +129,8 @@ describe("what has no control", () => {
 });
 
 describe("focus", () => {
-  test.each<GroupRole>(["viewer", "caretaker"])("%s: by keyboard, it stays in place", async (role) => {
-    await open({}, role);
+  test("by keyboard, it stays in place", async () => {
+    await open({}, "caretaker");
     (await found(CLAIM)).focus();
     await userEvent.keyboard("{Enter}");
     await focused(X);

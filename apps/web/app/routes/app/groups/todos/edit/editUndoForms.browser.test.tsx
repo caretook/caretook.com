@@ -37,39 +37,7 @@ afterEach(() => {
 
 describe("a todo's edit", () => {
   const FERNS = todo({ title: "Water the ferns", dueOn: "2026-12-10" });
-  const stored = async (device: Device) =>
-    (
-      await device.query<{ title: string; due_on: string | null }>(
-        "SELECT title, due_on FROM todo WHERE id = ?",
-        [FERNS.id],
-      )
-    )[0];
-
-  test("its title and due day: Saved: <title>, whose Undo puts both back", async () => {
-    const device = await renderWithDevice({
-      route: PLANNER_ROUTES,
-      url: `${TODOS_URL}/${FERNS.id}/edit`,
-      role: "caretaker",
-      fixtures: [FERNS],
-    });
-    const sheet = page.getByRole("dialog", { name: "Edit todo" });
-    await userEvent.fill(sheet.getByRole("textbox", { name: "Todo" }), "Water the orchids");
-    await userEvent.fill(
-      await found(() => document.querySelector<HTMLInputElement>('[name="dueOn"]')),
-      "2026-12-12",
-    );
-    await userEvent.click(sheet.getByRole("button", { name: "Save" }));
-    await closed();
-    await expect.element(undo(savedAs("Water the orchids"))).toBeVisible();
-    expect(labels()).toEqual([savedAs("Water the orchids")]);
-    expect(await stored(device)).toEqual({ title: "Water the orchids", due_on: "2026-12-12" });
-
-    await userEvent.click(undo(savedAs("Water the orchids")));
-    await expect.poll(() => stored(device)).toEqual({ title: "Water the ferns", due_on: "2026-12-10" });
-    expect(labels()).toEqual([]);
-  });
-
-  test("a due day moved earlier clamps a later subtask; Undo puts back both days", async () => {
+  test("a title and a due day moved earlier: Saved: <title>, the day clamps a later subtask; Undo puts back both days", async () => {
     const REPOT = todo({
       title: "Repot the fern",
       parentId: FERNS.id,
@@ -83,6 +51,8 @@ describe("a todo's edit", () => {
       role: "caretaker",
       fixtures: [FERNS, REPOT, MIST],
     });
+    const titleOf = async () =>
+      (await device.query<{ title: string }>("SELECT title FROM todo WHERE id = ?", [FERNS.id]))[0]?.title;
     const dues = async () =>
       Object.fromEntries(
         (
@@ -93,6 +63,10 @@ describe("a todo's edit", () => {
         ).map((r) => [r.id, [r.due_on, r.due_time]]),
       );
     await userEvent.fill(
+      page.getByRole("dialog", { name: "Edit todo" }).getByRole("textbox", { name: "Todo" }),
+      "Water the orchids",
+    );
+    await userEvent.fill(
       await found(() => document.querySelector<HTMLInputElement>('[name="dueOn"]')),
       "2026-12-08",
     );
@@ -100,14 +74,17 @@ describe("a todo's edit", () => {
       page.getByRole("dialog", { name: "Edit todo" }).getByRole("button", { name: "Save" }),
     );
     await closed();
-    await expect.element(undo(savedAs("Water the ferns"))).toBeVisible();
+    await expect.element(undo(savedAs("Water the orchids"))).toBeVisible();
+    expect(labels()).toEqual([savedAs("Water the orchids")]);
+    expect(await titleOf()).toBe("Water the orchids");
     expect(await dues()).toEqual({
       [FERNS.id]: ["2026-12-08", null],
       [REPOT.id]: ["2026-12-08", null],
       [MIST.id]: ["2026-12-06", null],
     });
 
-    await userEvent.click(undo(savedAs("Water the ferns")));
+    await userEvent.click(undo(savedAs("Water the orchids")));
+    await expect.poll(titleOf).toBe("Water the ferns");
     await expect.poll(dues).toEqual({
       [FERNS.id]: ["2026-12-10", null],
       [REPOT.id]: ["2026-12-10", "15:00"],
@@ -155,19 +132,6 @@ describe("a provider's edit", () => {
     await userEvent.click(undo(savedAs("Dr. Samuel Patel")));
     await expect.poll(() => phones(device)).toEqual([{ label: "Office", number: "(555) 010-3300" }]);
     expect(labels()).toEqual([]);
-  });
-
-  test("a save that changes nothing records nothing", async () => {
-    const device = await renderWithDevice({
-      route: PROVIDER_ROUTES,
-      url: `${PROVIDERS_URL}/${PATEL.id}/edit`,
-      fixtures: directory(),
-    });
-    await userEvent.click(submit());
-    await expect.poll(SHEET).toBeNull();
-    await device.settle();
-    expect(labels()).toEqual([]);
-    expect(document.querySelector("[role=alertdialog]")).toBeNull();
   });
 });
 

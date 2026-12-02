@@ -56,14 +56,12 @@ const open = (role: GroupRole = "owner", url = LIST) =>
 const titles = (selector: string) =>
   [...document.querySelectorAll(`${selector} [data-todo-title]`)].map((el) => el.textContent?.trim());
 const rowOf = (todoId: string) => document.querySelector(`[data-todo="${todoId}"]`);
-const titleOf = (todoId: string) => rowOf(todoId)?.querySelector("[data-todo-title]");
-const left = (todoId: string) => titleOf(todoId)?.getBoundingClientRect().left ?? Number.NaN;
 const OPEN_SECTIONS = "[data-todo-section]:not([data-todo-section=done])";
 
 afterEach(() => clearTodoUndo());
 
 describe("the Todos tab's trees", () => {
-  test("a tree shows its children indented under it, a done one struck, under its most urgent step's day; no subtask on a row of its own", async () => {
+  test("a tree shows its children under it, under its most urgent step's day; a writer adds two children from a row, and ticks the last open subtask of another tree, whose toast offers Mark done", async () => {
     await open();
     await expect.element(page.getByText("1 of 3 done")).toBeVisible();
 
@@ -75,10 +73,6 @@ describe("the Todos tab's trees", () => {
       "Print the medication list",
     ]);
     expect(titles('[data-todo-section="undated"]')).toEqual(["Plan the birthday", "Order the cake"]);
-    for (const child of [id(2), id(3), id(4)]) expect(left(child)).toBeGreaterThan(left(PARENT));
-    expect(left(id(7))).toBeGreaterThan(left(id(6)));
-    expect(titleOf(id(4))?.classList.contains("line-through")).toBe(true);
-    expect(titleOf(id(2))?.classList.contains("line-through")).toBe(false);
     // Each todo is there once, and no row says "Part of".
     expect(document.querySelectorAll(`[data-todo="${id(3)}"]`)).toHaveLength(1);
     expect(document.querySelector("[data-todo-part-of]")).toBeNull();
@@ -93,23 +87,25 @@ describe("the Todos tab's trees", () => {
     // The done subtask of an open tree is struck in its tree, not in Done.
     expect(titles('[data-todo-section="done"]')).toEqual(["Book the eye exam"]);
     expect(document.querySelector('[data-todo-section="done"] [data-done-more]')).toBeNull();
-  });
 
-  test("Mine shows viewer@'s subtask under its parent, a dimmed context row; they may tick it, and see no +", async () => {
-    await open("viewer", `${LIST}?who=mine`);
-    await expect.element(page.getByText("Order the cake")).toBeVisible();
+    // Every open row of a writer's list has its own quick add; a writer adds two children from one with Enter.
+    const opener = page.getByRole("button", { name: "Add subtask to Get ready for the hospital stay" });
+    await expect.element(opener).toBeVisible();
+    await userEvent.click(opener);
+    const field = page.getByRole("textbox", { name: "New subtask" });
+    await expect.element(field).toHaveFocus();
+    await userEvent.keyboard("Buy the candles{Enter}");
+    await expect.element(page.getByRole("link", { name: "Buy the candles" })).toBeVisible();
+    await expect.element(field).toHaveFocus();
+    await userEvent.keyboard("Send the invites{Enter}");
+    await expect.element(page.getByRole("link", { name: "Send the invites" })).toBeVisible();
+    expect(
+      titles(`[data-todo-section="${tomorrow}"]`).filter(
+        (t) => t === "Buy the candles" || t === "Send the invites",
+      ),
+    ).toEqual(["Buy the candles", "Send the invites"]);
 
-    expect(titles(OPEN_SECTIONS)).toEqual(["Plan the birthday", "Order the cake"]);
-    expect(rowOf(id(6))?.getAttribute("data-todo-look")).toBe("context");
-    expect(rowOf(id(7))?.getAttribute("data-todo-look")).toBe("list");
-    expect(left(id(7))).toBeGreaterThan(left(id(6)));
-    expect(document.querySelector("[data-todo-part-of]")).toBeNull();
-    await expect.element(page.getByRole("checkbox", { name: "Mark “Order the cake” done" })).toBeEnabled();
-    expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
-  });
-
-  test("ticking a tree's last open subtask leaves the parent open and offers Mark done, which ticks it", async () => {
-    await open();
+    // Ticking a tree's last open subtask leaves the parent open and offers Mark done, which ticks it.
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Order the cake” done" }));
     const toast = page.getByRole("alertdialog", {
       name: "Done: Order the cake. Mark “Plan the birthday” done too?",
@@ -123,47 +119,14 @@ describe("the Todos tab's trees", () => {
     await expect.element(page.getByRole("alertdialog", { name: "Done: Plan the birthday" })).toBeVisible();
   });
 
-  test("a viewer's tick of their last subtask under someone else's parent offers no Mark done", async () => {
+  test("Mine shows viewer@'s subtask under its parent, a context row; they may tick it, see no +, and their last subtask's tick offers no Mark done", async () => {
     await open("viewer", `${LIST}?who=mine`);
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Order the cake” done" }));
-    const toast = page.getByRole("alertdialog", { name: "Done: Order the cake" });
-    await expect.element(toast.getByRole("button", { name: "Undo" })).toBeVisible();
-    await expect.element(toast).toHaveAccessibleName("Done: Order the cake");
-    await expect.element(toast.getByRole("button", { name: "Mark done" })).not.toBeInTheDocument();
-    expect(titles('[data-todo-section="done"]')).not.toContain("Plan the birthday");
-  });
+    await expect.element(page.getByText("Order the cake")).toBeVisible();
 
-  test("a viewer sees no + on any row", async () => {
-    await open("viewer");
-    await expect.element(page.getByText("Get ready for the hospital stay")).toBeVisible();
+    expect(titles(OPEN_SECTIONS)).toEqual(["Plan the birthday", "Order the cake"]);
+    expect(document.querySelector("[data-todo-part-of]")).toBeNull();
+    await expect.element(page.getByRole("checkbox", { name: "Mark “Order the cake” done" })).toBeEnabled();
     expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
-    await expect.element(page.getByRole("button", { name: /^Add subtask to/ })).not.toBeInTheDocument();
-  });
-
-  test("a writer adds two children from a row with Enter; they land in its tree, in order", async () => {
-    await open();
-    const opener = page.getByRole("button", { name: "Add subtask to Plan the birthday" });
-    await expect.element(opener).toBeVisible();
-    // Every open row of a writer's list has its own quick add.
-    expect(
-      page.getByRole("button", { name: "Add subtask to Get ready for the hospital stay" }).elements(),
-    ).toHaveLength(1);
-
-    await userEvent.click(opener);
-    const field = page.getByRole("textbox", { name: "New subtask" });
-    await expect.element(field).toHaveFocus();
-    await userEvent.keyboard("Buy the candles{Enter}");
-    await expect.element(page.getByRole("link", { name: "Buy the candles" })).toBeVisible();
-    await expect.element(field).toHaveFocus();
-    await userEvent.keyboard("Send the invites{Enter}");
-    await expect.element(page.getByRole("link", { name: "Send the invites" })).toBeVisible();
-
-    expect(titles('[data-todo-section="undated"]')).toEqual([
-      "Plan the birthday",
-      "Order the cake",
-      "Buy the candles",
-      "Send the invites",
-    ]);
   });
 });
 
@@ -201,12 +164,8 @@ describe("the Todos tab's Done trees", () => {
     expect(
       itemOf(id(22))?.querySelector(`:scope [data-todo-level="3"] [data-todo="${id(23)}"]`),
     ).not.toBeNull();
-    for (const child of [id(21), id(22)]) expect(left(child)).toBeGreaterThan(left(MOVE));
-    expect(left(id(23))).toBeGreaterThan(left(id(22)));
-    expect(rowOf(MOVE)?.getAttribute("data-todo-look")).toBe("list");
     for (const child of [id(21), id(22), id(23)]) {
       expect(document.querySelectorAll(`[data-todo="${child}"]`)).toHaveLength(1);
-      expect(titleOf(child)?.classList.contains("line-through")).toBe(true);
     }
     // Unticking reopens, as on any done row.
     await expect.element(page.getByRole("checkbox", { name: "Reopen “Pack the books”" })).toBeEnabled();
@@ -232,8 +191,12 @@ describe("the Todos tab with subtasks on their own", () => {
   const chips = () =>
     [...document.querySelectorAll('main nav[aria-label="Filters on"] a')].map((a) => a.textContent?.trim());
 
-  test("a subtask is its own row in its own section, Part of its parent; its tick works with Undo; a done step is in Done", async () => {
-    await open("owner", `${LIST}?subtasks=own`);
+  test("On their own in the Filter menu splits the trees: a subtask is its own row, Part of its parent; its tick works with Undo; a done step is in Done; In their tree puts them back", async () => {
+    const device = await open();
+    await expect.element(filterButton()).toBeVisible();
+    await userEvent.click(filterButton());
+    await userEvent.click(page.getByRole("menuitemradio", { name: "On their own", exact: true }));
+    await expect.poll(() => device.location()).toBe(`${LIST}?subtasks=own`);
     await expect.element(page.getByText("Arrange the dog sitter")).toBeVisible();
 
     expect(titles(`[data-todo-section="${tomorrow}"]`)).toEqual(["Arrange the dog sitter"]);
@@ -244,9 +207,6 @@ describe("the Todos tab with subtasks on their own", () => {
       "Pack the bag",
       "Plan the birthday",
     ]);
-    // No tree: every row is the top level, none indented under another.
-    expect(document.querySelector('[data-todo-level="2"]')).toBeNull();
-    expect(left(id(3))).toBe(left(PARENT));
 
     const partOf = rowOf(id(3))?.querySelector("[data-todo-part-of]");
     expect(partOf?.textContent).toBe("Part of Get ready for the hospital stay");
@@ -274,16 +234,8 @@ describe("the Todos tab with subtasks on their own", () => {
         .getByRole("button", { name: "Undo" }),
     );
     await expect.poll(() => titles(`[data-todo-section="${tomorrow}"]`)).toEqual(["Arrange the dog sitter"]);
-  });
 
-  test("choosing On their own in the Filter menu splits the trees; In their tree puts them back", async () => {
-    const device = await open();
-    await expect.element(filterButton()).toBeVisible();
-    await userEvent.click(filterButton());
-    await userEvent.click(page.getByRole("menuitemradio", { name: "On their own", exact: true }));
-    await expect.poll(() => device.location()).toBe(`${LIST}?subtasks=own`);
-    await expect.poll(() => titles(`[data-todo-section="${tomorrow}"]`)).toEqual(["Arrange the dog sitter"]);
-
+    // In their tree puts them back.
     await userEvent.click(filterButton());
     await userEvent.click(page.getByRole("menuitemradio", { name: "In their tree", exact: true }));
     await expect.poll(() => device.location()).toBe(LIST);

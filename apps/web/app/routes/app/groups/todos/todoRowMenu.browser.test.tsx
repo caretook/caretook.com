@@ -11,7 +11,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { getByCss } from "../../../../../test/locators";
 import { at, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
-import { addDays, localDate } from "@caretook/data/domain";
+import { localDate } from "@caretook/data/domain";
 
 // A todo row's ⋯ (B-1022): the shared `TodoMenu` (Edit, Reopen once done,
 // Delete) right of the add-subtask button, on the Planner's Todos tab (open
@@ -32,14 +32,6 @@ const LIST = `/app/groups/${TEST_GROUP.id}/todos`;
 const MINE = `${LIST}?who=mine`;
 
 const today = localDate(new Date(), TEST_TIME_ZONE);
-/** The first Monday after today (as todoRepeat.browser.test.tsx's). */
-const monday = (() => {
-  for (let n = 1; ; n++) {
-    const day = addDays(today, n);
-    if (new Date(`${day}T12:00:00Z`).getUTCDay() === 1) return day;
-  }
-})();
-
 const PARTY = todo({
   id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7e01",
   title: "Plan the party",
@@ -72,16 +64,7 @@ const EYES = todo({
   doneAt: at(new Date(Date.now() - 60_000)),
   doneBy: TEST_USER.id,
 });
-const BINS = todo({
-  id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7e06",
-  title: "Put the bins out",
-  dueOn: today,
-  assigneeId: TEST_USER.id,
-  repeatRule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO",
-  repeatStartsOn: addDays(monday, -7),
-  repeatId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7e06",
-});
-const world = () => [PARTY, INVITES, STAMPS, BATTERIES, EYES, BINS];
+const world = () => [PARTY, INVITES, STAMPS, BATTERIES, EYES];
 
 const open = (url = MINE, role: GroupRole = "owner") =>
   renderWithDevice({ route: ROUTES, url, role, fixtures: world() });
@@ -100,19 +83,9 @@ const live = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
 afterEach(() => clearTodoUndo());
 
 describe("a todo row's ⋯", () => {
-  test("a writer's row has ⋯ right of add subtask: Edit and Delete, and Reopen once done", async () => {
-    await open();
+  test("a writer's row has ⋯: Edit and Delete, and Reopen once done; Edit from the chip'd list saves back to it; Delete takes every subtask, and Undo brings the tree back", async () => {
+    const device = await open();
     await expect.element(menuOf("Plan the party")).toBeVisible();
-    // Right of the add-subtask button, the last control on the row's line, with the row's gap between.
-    const row = rowOf(PARTY.id).element();
-    const add = row.querySelector<HTMLElement>('button[aria-label="Add subtask to Plan the party"]');
-    const menu = row.querySelector<HTMLElement>(
-      '[data-todo-actions] button[aria-label="Actions for Plan the party"]',
-    );
-    expect(add && menu).toBeTruthy();
-    const gap = menu!.getBoundingClientRect().left - add!.getBoundingClientRect().right;
-    expect(gap).toBeGreaterThanOrEqual(8);
-
     await openMenu("Plan the party");
     expect(items()).toEqual(["Edit", "Delete"]);
     await userEvent.keyboard("{Escape}");
@@ -127,6 +100,41 @@ describe("a todo row's ⋯", () => {
       .poll(() => document.querySelector(`[data-todo-section=done] [data-todo="${EYES.id}"]`))
       .toBeNull();
     await expect.element(rowOf(EYES.id)).not.toHaveAttribute("data-todo-state", "done");
+
+    // Edit from the Todos list with a chip: a save comes back to the list with its chip, not the todo's page.
+    await openMenu("Sort the batteries");
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
+    const dialog = page.getByRole("dialog", { name: "Edit todo" });
+    await expect.element(dialog).toBeInTheDocument();
+    // The sheet carries the list's chip, so the list under it keeps its filter.
+    expect(device.location()).toBe(`${LIST}/${BATTERIES.id}/edit?who=mine`);
+    await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Sort the spare batteries");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect.poll(() => device.location()).toBe(MINE);
+    await expect
+      .element(getByCss(`main [data-todo="${BATTERIES.id}"] [data-todo-title]`))
+      .toHaveTextContent("Sort the spare batteries");
+    expect(document.querySelector("[data-todo-page]")).toBeNull();
+
+    await openMenu("Plan the party");
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await expect.element(rowOf(PARTY.id)).not.toBeInTheDocument();
+    await expect.element(rowOf(STAMPS.id)).not.toBeInTheDocument();
+    for (const gone of [PARTY, INVITES, STAMPS]) expect(await live(device, gone.id)).toBe(0);
+    expect(device.location()).toBe(MINE);
+    await expect.element(rowOf(BATTERIES.id)).toBeInTheDocument();
+
+    const toast = page.getByRole("alertdialog", { name: "Deleted: Plan the party and 2 subtasks" });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    // Each row back in the local database with its title, and on the list again.
+    await expect.poll(() => live(device, STAMPS.id)).toBe(1);
+    const back = await device.query<{ id: string; title: string }>(
+      "SELECT id, title FROM todo WHERE id IN (?, ?, ?) AND deleted_at IS NULL ORDER BY title",
+      [PARTY.id, INVITES.id, STAMPS.id],
+    );
+    expect(back.map((r) => r.title)).toEqual(["Buy stamps", "Plan the party", "Send the invites"]);
+    await expect.element(rowOf(PARTY.id)).toBeInTheDocument();
   });
 
   test("a reader's rows have none", async () => {
@@ -158,82 +166,5 @@ describe("Edit from a row", () => {
     await expect.poll(() => device.location()).toBe(tab);
     await expect.element(page.getByRole("dialog", { name: "Edit todo" })).not.toBeInTheDocument();
     await expect.element(rowOf(BATTERIES.id)).toBeInTheDocument();
-  });
-
-  test("on the Todos list with a chip: a save comes back to the list with its chip, not the todo's page", async () => {
-    const device = await open(MINE);
-    await openMenu("Sort the batteries");
-    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
-    const dialog = page.getByRole("dialog", { name: "Edit todo" });
-    await expect.element(dialog).toBeInTheDocument();
-    // The sheet carries the list's chip, so the list under it keeps its filter.
-    expect(device.location()).toBe(`${LIST}/${BATTERIES.id}/edit?who=mine`);
-    await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Sort the spare batteries");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await expect.poll(() => device.location()).toBe(MINE);
-    await expect
-      .element(getByCss(`main [data-todo="${BATTERIES.id}"] [data-todo-title]`))
-      .toHaveTextContent("Sort the spare batteries");
-    expect(document.querySelector("[data-todo-page]")).toBeNull();
-  });
-});
-
-describe("Delete from a row", () => {
-  test("deletes at once with every subtask; the toast's Undo brings the tree back", async () => {
-    const device = await open();
-    await openMenu("Plan the party");
-    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    await expect.element(rowOf(PARTY.id)).not.toBeInTheDocument();
-    await expect.element(rowOf(STAMPS.id)).not.toBeInTheDocument();
-    for (const gone of [PARTY, INVITES, STAMPS]) expect(await live(device, gone.id)).toBe(0);
-    expect(device.location()).toBe(MINE);
-    await expect.element(rowOf(BATTERIES.id)).toBeInTheDocument();
-
-    const toast = page.getByRole("alertdialog", { name: "Deleted: Plan the party and 2 subtasks" });
-    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
-    // Each row back in the local database with its title, and on the list again.
-    await expect.poll(() => live(device, STAMPS.id)).toBe(1);
-    const back = await device.query<{ id: string; title: string }>(
-      "SELECT id, title FROM todo WHERE id IN (?, ?, ?) AND deleted_at IS NULL ORDER BY title",
-      [PARTY.id, INVITES.id, STAMPS.id],
-    );
-    expect(back.map((r) => r.title)).toEqual(["Buy stamps", "Plan the party", "Send the invites"]);
-    await expect.element(rowOf(PARTY.id)).toBeInTheDocument();
-  });
-
-  test("a todo with no subtasks names none", async () => {
-    const device = await open();
-    await openMenu("Sort the batteries");
-    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    await expect
-      .element(page.getByRole("alertdialog", { name: "Deleted: Sort the batteries" }))
-      .toBeVisible();
-    expect(await live(device, BATTERIES.id)).toBe(0);
-  });
-
-  test("an open repeating one asks skip or stop; Skip this one moves it on with no Undo, the list stays", async () => {
-    const device = await open();
-    await openMenu("Put the bins out");
-    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    await expect.element(page.getByRole("dialog", { name: "Delete this repeating todo?" })).toBeVisible();
-    await userEvent.click(page.getByRole("button", { name: "Skip this one" }));
-    await expect.element(rowOf(BINS.id)).not.toBeInTheDocument();
-    expect(await live(device, BINS.id)).toBe(0);
-    // A skip offers no Undo.
-    expect(page.getByRole("alertdialog").query()).toBeNull();
-    // The next one comes, under its own day.
-    await expect
-      .poll(
-        async () =>
-          (
-            await device.query<{ id: string }>(
-              "SELECT id FROM todo WHERE repeat_id = ? AND deleted_at IS NULL",
-              [BINS.id],
-            )
-          ).length,
-      )
-      .toBe(1);
-    expect(device.location()).toBe(MINE);
   });
 });

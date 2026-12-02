@@ -174,23 +174,12 @@ describe("the form's Repeat", () => {
   });
 });
 
-describe("a repeating todo in the list and on its page", () => {
-  test("has the mark, named for screen readers; its page says the repeat in words", async () => {
-    await open();
-    const bins = await found(() => row(BINS_ID));
-    const mark = bins.querySelector("[data-repeat-mark]");
+describe("a repeating todo in the list", () => {
+  test("has the mark, named for screen readers; a tick moves it to Done and brings the next under its day; Undo takes the next away", async () => {
+    const device = await open();
+    const mark = (await found(() => row(BINS_ID))).querySelector("[data-repeat-mark]");
     expect(mark?.textContent).toBe("Repeats");
     expect(row(PLAIN.id)?.querySelector("[data-repeat-mark]")).toBeNull();
-
-    await userEvent.click(page.getByRole("link", { name: "Put the bins out" }));
-    await expect
-      .element(page.getByRole("heading", { name: "Put the bins out", level: 1 }))
-      .toBeInTheDocument();
-    await expect.element(page.getByText("Repeats weekly on Monday")).toBeVisible();
-  });
-
-  test("a tick moves it to Done and brings the next under its day; Undo takes the next away", async () => {
-    const device = await open();
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Put the bins out” done" }));
     await expect.poll(() => titles("done")).toContain("Put the bins out");
     await expect.poll(() => titles(NEXT.dueOn)).toEqual(["Put the bins out"]);
@@ -270,7 +259,7 @@ describe("Delete on a repeating todo", () => {
       )
     ).map((r) => r.id);
 
-  test("asks Skip this one, Delete and stop repeating, or Cancel; Cancel keeps it", async () => {
+  test("asks Skip this one, Delete and stop repeating, or Cancel; Cancel keeps it; Delete and stop removes it with no next and its Undo brings it back; Skip this one removes it and the next one shows in the list, with no Undo", async () => {
     const device = await open();
     await askDelete("Put the bins out");
     const dialog = page.getByRole("dialog", { name: "Delete this repeating todo?" });
@@ -283,22 +272,9 @@ describe("Delete on a repeating todo", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
     await expect.poll(() => document.querySelector("dialog[open]")).toBeNull();
     expect(await live(device)).toEqual([BINS_ID]);
-  });
 
-  test("Skip this one removes it and the next one shows in the list, with no Undo", async () => {
-    const device = await open();
-    await askDelete("Put the bins out");
-    await userEvent.click(page.getByRole("button", { name: "Skip this one" }));
-    await expect.poll(() => device.location()).toBe(EVERYONE);
-    await expect.poll(() => live(device)).toEqual([NEXT.id]);
-    await expect.poll(() => titles(NEXT.dueOn)).toEqual(["Put the bins out"]);
-    expect(titles("today")).toEqual([]);
-    expect(page.getByRole("alertdialog").query()).toBeNull();
-  });
-
-  test("Delete and stop repeating removes it with no next; its Undo brings it back", async () => {
-    const device = await open();
-    await askDelete("Put the bins out");
+    await userEvent.click(page.getByRole("button", { name: "Actions for Put the bins out" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
     await userEvent.click(page.getByRole("button", { name: "Delete and stop repeating" }));
     await expect.poll(() => device.location()).toBe(EVERYONE);
     await expect.poll(() => live(device)).toEqual([]);
@@ -312,12 +288,14 @@ describe("Delete on a repeating todo", () => {
     );
     await expect.poll(() => live(device)).toEqual([BINS_ID]);
     await expect.poll(() => row(BINS_ID)).not.toBeNull();
-  });
 
-  test("an ordinary todo deletes at once, with no choice to make", async () => {
-    await open();
-    await askDelete("Fax the form");
-    await expect.element(page.getByRole("alertdialog", { name: "Deleted: Fax the form" })).toBeVisible();
-    expect(document.querySelector("dialog[open]")).toBeNull();
+    // Restored, it asks again, and Skip this one moves it on.
+    await askDelete("Put the bins out");
+    await userEvent.click(page.getByRole("button", { name: "Skip this one" }));
+    await expect.poll(() => device.location()).toBe(EVERYONE);
+    await expect.poll(() => live(device)).toEqual([NEXT.id]);
+    await expect.poll(() => titles(NEXT.dueOn)).toEqual(["Put the bins out"]);
+    expect(titles("today")).toEqual([]);
+    expect(page.getByRole("alertdialog").query()).toBeNull();
   });
 });

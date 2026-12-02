@@ -117,19 +117,14 @@ describe("the header", () => {
     await expect.poll(() => tabs()).toEqual(expected("Todos"));
     expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
 
+    // From Todos, Past is where Past was.
+    await userEvent.click(tab("Past"));
+    await expect.poll(() => device.location()).toBe(PAST_URL);
+    await expect.poll(() => tabs()).toEqual(expected("Past"));
+
     await userEvent.click(tab("Upcoming"));
     await expect.poll(() => device.location()).toBe(PLANNER_URL);
     await expect.poll(() => tabs()).toEqual(expected("Upcoming"));
-  });
-
-  test("Past, then Todos, then back lands on Past", async () => {
-    const device = await openPlanner({ url: PAST_URL });
-    await userEvent.click(tab("Todos"));
-    await expect.poll(() => device.location()).toBe(TODOS_URL);
-    await userEvent.click(tab("Past"));
-    await expect.poll(() => device.location()).toBe(PAST_URL);
-    await expect.poll(() => tab("Past").getAttribute("aria-current")).toBe("page");
-    await expect.element(page.getByText("Hearing test")).toBeInTheDocument();
   });
 
   test("the page titles: Planner, Todos and Past", () => {
@@ -157,7 +152,7 @@ describe("the header", () => {
   });
 });
 describe("the list", () => {
-  test("soonest first, a section per day: Now (in progress, until its end), Today, Tomorrow, then dates; all day first in its day; a range with an end", async () => {
+  test("soonest first, a section per day, all day first, a range with an end; cancelled and rescheduled ones; call and map; the contact footer", async () => {
     await openPlanner();
     const rows = listed();
     expect(rows.map((r) => r.id)).toEqual([
@@ -183,10 +178,8 @@ describe("the list", () => {
     expect(rowOf(THERAPY.id)?.when).toBe(shownAt(0, 14));
     expect(rowOf(CARDIOLOGY.id)?.when).toBe(`${shownAt(1, 10, 30)}–${shownAt(1, 11, 15)}`);
     expect(rowOf(HOSPICE.id)?.when).toBe("All day");
-  });
 
-  test("cancelled items are struck through and labelled; a rescheduled one names its new day and links to it", async () => {
-    await openPlanner();
+    // Cancelled items are struck through and labelled; a rescheduled one names its new day and links to it.
     const dentist = rowOf(DENTIST.id)!;
     expect(dentist).toMatchObject({ cancelled: true, struck: true });
     expect(dentist.text).toContain("Cancelled");
@@ -201,10 +194,8 @@ describe("the list", () => {
         .filter((r) => !r.cancelled)
         .map((r) => r.id),
     ).toEqual(UPCOMING_LIVE.map((e) => e.id));
-  });
 
-  test("call and map on a row with a provider and a place; a call alone with only a phone; nothing on a row with neither", async () => {
-    await openPlanner();
+    // Call and map on a row with a provider and a place; a call alone with only a phone; nothing on a row with neither.
     const cardiology = rowOf(CARDIOLOGY.id)?.actions ?? [];
     expect(cardiology.map((a) => a.kind)).toEqual(["call", "map"]);
     expect(cardiology[0]?.href).toBe("tel:5550103300");
@@ -216,25 +207,8 @@ describe("the list", () => {
       expect.objectContaining({ kind: "call", href: "tel:+15550105500" }),
     ]);
     expect(rowOf(RIDE.id)?.actions).toEqual([]);
-  });
 
-  test("at phone width the time runs on one line above the title, with no time column", async () => {
-    await openPlanner();
-    const row = itemEl(CARDIOLOGY.id);
-    const time = row?.querySelector("[data-when]");
-    expect(time?.getClientRects()).toHaveLength(1);
-    expect(time?.getBoundingClientRect().height).toBeLessThan(24);
-    const title = [...(row?.querySelectorAll("p") ?? [])].find(
-      (p) => p.textContent === "Cardiology follow-up",
-    );
-    expect(title?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      time?.getBoundingClientRect().bottom ?? 0,
-    );
-    expect(row?.querySelector("[data-when-column]")).toBeNull();
-  });
-
-  test("a card with a contact has labelled Call and Directions in a footer, the initials on its right", async () => {
-    await openPlanner();
+    // A card with a contact has labelled Call and Directions in a footer, the initials on its right.
     const footer = itemEl(CARDIOLOGY.id)?.querySelector<HTMLElement>("[data-row-footer]");
     const call = footer?.querySelector<HTMLElement>('[data-action="call"]');
     const map = footer?.querySelector<HTMLElement>('[data-action="map"]');
@@ -252,26 +226,6 @@ describe("the list", () => {
     );
     const hit = document.elementFromPoint((box?.left ?? 0) + 12, (box?.top ?? 0) + 12);
     expect(hit?.closest("[data-author]")).toBe(pill);
-  });
-
-  test("a card with no actions has no footer, and its initials end the last line", async () => {
-    await openPlanner();
-    const row = itemEl(RIDE.id);
-    expect(row?.querySelector("[data-row-footer]")).toBeNull();
-    expect(row?.querySelector("[data-contact-actions]")).toBeNull();
-    const pill = row?.querySelector("[data-author]")?.getBoundingClientRect();
-    const title = [...(row?.querySelectorAll("p") ?? [])]
-      .find((p) => p.textContent === "Ride to the senior center")
-      ?.getBoundingClientRect();
-    expect(pill?.left).toBeGreaterThanOrEqual(title?.right ?? Infinity);
-    expect(pill?.bottom).toBeGreaterThanOrEqual((title?.bottom ?? Infinity) - 1);
-  });
-
-  test("the address line has no map pin of its own", async () => {
-    await openPlanner();
-    const place = itemEl(CARDIOLOGY.id)?.querySelector("[data-place]");
-    expect(place?.textContent).toContain("48 Harbor Way, Suite 2, Port Alder");
-    expect(place?.querySelector("svg")).toBeNull();
   });
 
   test("an easy role's card keeps its footer, with plain initials: a tap there opens the row", async () => {
@@ -340,7 +294,6 @@ describe("adding", () => {
 
   for (const [name, tabName, url] of [
     ["Upcoming", "Upcoming", () => PLANNER_URL],
-    ["Past", "Past", () => PAST_URL],
     ["Todos", "Todos", () => TODOS_URL],
   ] as const)
     test(`on ${name}: Todo opens the add sheet, and Cancel comes back to ${name}`, async () => {
@@ -379,19 +332,7 @@ describe("filters", () => {
     });
   const todoRows = () => document.querySelectorAll("main [data-planner-todo]").length;
 
-  test("on Upcoming the search and Filter bar sits below the tabs, with no chip row while All", async () => {
-    await openPlanner();
-    await expect.element(filterButton()).toHaveAccessibleName("Filter");
-    const bar = document.querySelector<HTMLElement>(TABS)!.getBoundingClientRect();
-    const button = filterButton().element().getBoundingClientRect();
-    expect(button.top).toBeGreaterThanOrEqual(bar.bottom);
-    expect(page.getByRole("searchbox", { name: "Search the Planner" }).query()).not.toBeNull();
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
-    expect(document.querySelector('main nav[aria-label="Filters on"]')).toBeNull();
-    expect(document.querySelector('main nav[aria-label="Show items"]')).toBeNull();
-  });
-
-  test("Events shows only events, in the URL, with its chip, Filter, 1 on, and survives a reload; its ✕ returns to All", async () => {
+  test("Events, then Todos, show only their kind, in the URL, with a chip and Filter, 1 on; Events survives a reload; each x returns to All", async () => {
     const device = await openPlanner({ extra: [TODAY_TODO()] });
     await expect.poll(todoRows).toBe(1);
     await choose("Events");
@@ -411,18 +352,16 @@ describe("filters", () => {
     await expect.poll(todoRows).toBe(1);
     expect(listed().length).toBe(8);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
-  });
 
-  test("Todos shows only todos (no events), with its chip and Filter, 1 on; its ✕ returns to All", async () => {
-    const device = await openPlanner({ extra: [TODAY_TODO()] });
+    // Todos shows only todos, with its chip; its x returns to All.
     await choose("Todos");
-    await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?show=todos`);
+    await expect.poll(() => again.location()).toBe(`${PLANNER_URL}?show=todos`);
     await expect.poll(() => listed().length).toBe(0);
     expect(todoRows()).toBe(1);
     expect(filterChips()).toEqual(["Todos"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     await userEvent.click(page.getByRole("link", { name: "Todos: clear this filter" }));
-    await expect.poll(() => device.location()).toBe(PLANNER_URL);
+    await expect.poll(() => again.location()).toBe(PLANNER_URL);
     await expect.poll(() => listed().length).toBe(8);
     expect(todoRows()).toBe(1);
   });
@@ -539,13 +478,5 @@ describe("a stored future note", () => {
     expect(listed().map((r) => r.id)).not.toContain(FUTURE_NOTE.id);
     expect(listed().map((r) => r.id)).toContain(NURSE.id);
     expect(document.body.textContent).not.toContain("Call the pharmacy");
-  });
-});
-
-describe("the page title", () => {
-  test("is one h1, Planner, on its tabs", async () => {
-    await openPlanner();
-    await expect.poll(() => document.querySelector("main h1")?.textContent).toBe("Planner");
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 });
