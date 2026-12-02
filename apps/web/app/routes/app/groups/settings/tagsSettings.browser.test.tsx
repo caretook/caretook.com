@@ -188,7 +188,7 @@ describe("the Tags page", () => {
   });
 
   test("a tag stored with an unknown color id comes back neutral on Undo", async () => {
-    const OLD = tag("Old", { color: "teal" as never });
+    const OLD = tag("Old", { color: "teal" });
     const device = await renderWithDevice({ route: ROUTES, url: TAGS, role: "owner", fixtures: [OLD] });
     await found(LIST);
     await userEvent.click(page.getByRole("button", { name: "Color of Old" }));
