@@ -2,13 +2,14 @@ import { Message } from "~/components/ui";
 import { ExtraDoseWarning, MedicationCard } from "~/components/medications";
 import { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
 import type { AsNeededToday, DueDoses } from "@caretook/data/schema";
-import { asNeededCountText, overMaxText } from "@caretook/data/schema";
+import { asNeededCountText, nextAllowedText, overMaxText } from "@caretook/data/schema";
 
 /**
  * An as-needed medication's day, as its `MedicationCard` (the whole card
  * opens its page): "2 of 4 today", and, for writers, Log (a dose given now).
- * Past the maximum it asks first, and still logs on confirm; once past it,
- * it says so with each time.
+ * While its gap since the latest dose runs it says when the next is allowed
+ * ("Next dose from 14:00"). Past the maximum or within the gap it asks first,
+ * and still logs on confirm; once past the maximum, it says so with each time.
  */
 export function AsNeededRow({
   item,
@@ -24,6 +25,7 @@ export function AsNeededRow({
   const { medication } = item;
   const logging = useAsNeededLog(groupId, due, medication);
   const over = overMaxText(item, due.timeZone);
+  const next = nextAllowedText(item, due);
 
   return (
     <MedicationCard
@@ -43,6 +45,11 @@ export function AsNeededRow({
       <p className="text-muted text-sm" data-as-needed-count>
         {asNeededCountText(item)}
       </p>
+      {next && (
+        <p className="text-muted text-sm" data-as-needed-next>
+          {next}
+        </p>
+      )}
     </MedicationCard>
   );
 }
