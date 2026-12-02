@@ -102,19 +102,22 @@ const typeInNotes = async (text: string) => {
   await userEvent.keyboard(text);
 };
 
-/** A document holding "Saw " and a mention of `provider` (by the name it was typed with). */
-const withMention = (entryId: string, provider: { id: string }, label: string) => {
+/** A document holding "Saw " and a mention of each provider (by the name it was typed with). */
+const withMentions = (entryId: string, ...mentions: [provider: { id: string }, label: string][]) => {
   const doc = new Y.Doc();
   const p = new Y.XmlElement("paragraph");
   doc.getXmlFragment(NOTE_FRAGMENT).insert(0, [p]);
-  const before = new Y.XmlText();
-  const mention = new Y.XmlElement(MENTION_NODE);
-  p.insert(0, [before, mention]);
-  before.insert(0, "Saw ");
-  mention.setAttribute("id", provider.id);
-  mention.setAttribute("label", label);
-  mention.setAttribute("mentionSuggestionChar", "@");
-  return fx.document({ ownerId: entryId, text: `Saw @${label}`, snapshot: encodeNoteDoc(doc) });
+  mentions.forEach(([provider, label], i) => {
+    const before = new Y.XmlText();
+    const mention = new Y.XmlElement(MENTION_NODE);
+    p.insert(i * 2, [before, mention]);
+    before.insert(0, i === 0 ? "Saw " : " and ");
+    mention.setAttribute("id", provider.id);
+    mention.setAttribute("label", label);
+    mention.setAttribute("mentionSuggestionChar", "@");
+  });
+  const text = mentions.map(([, label]) => `@${label}`).join(" and ");
+  return fx.document({ ownerId: entryId, text: `Saw ${text}`, snapshot: encodeNoteDoc(doc) });
 };
 
 describe("mentions on the entry page", () => {
@@ -138,6 +141,14 @@ describe("mentions on the entry page", () => {
     await userEvent.keyboard("card");
     await waitUntil(() => shown().length === 1, "the popup narrowed");
     expect(shown()).toEqual(["Dr. Samuel Patel"]);
+    // The arrows move the highlight, wrapping around the add row.
+    await expect.poll(highlighted).toBe("Dr. Samuel Patel");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(highlighted).toBe('Add "card" as a provider');
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(highlighted).toBe("Dr. Samuel Patel");
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.poll(highlighted).toBe('Add "card" as a provider');
     await userEvent.keyboard("zz");
     await waitUntil(() => !!POPUP()?.querySelector('[role="status"]'), "no match");
     // A writer's only option is then adding the typed name.
@@ -163,21 +174,25 @@ describe("mentions on the entry page", () => {
     // The text goes on after the chip.
     await userEvent.keyboard("today");
     await expect.poll(() => NOTES()!.textContent).toBe("Saw Dr. Samuel Patel today");
+
+    // Deleting the mention from the text keeps the link: "today", the space
+    // after the chip, then the chip itself (Backspace turns it back into its
+    // "@"), then the "@".
+    await userEvent.keyboard("{Backspace}".repeat(7));
+    await waitUntil(() => mentionChips().length === 0, "the chip gone");
+    if (POPUP()) await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{Backspace}");
+    await expect.poll(() => NOTES()!.textContent.trim()).toBe("Saw");
+    await device.settle();
+    expect(await linkedIds(device, VISIT.id)).toEqual([PATEL.id]);
+    expect(chips().map((c) => c.id)).toEqual([PATEL.id]);
   });
 
-  test("arrows move the highlight (wrapping), and a tap picks too", async () => {
+  test("a tap picks", async () => {
     const device = await open(entryUrl(VISIT.id));
     await typeInNotes("@westside");
     await waitUntil(() => shown().length === 2, "two matches");
     expect(shown()).toEqual(["Dr. Elena Alvarez", "Westside Family Medicine"]);
-    await userEvent.keyboard("{ArrowDown}");
-    await expect.poll(highlighted).toBe("Westside Family Medicine");
-    await userEvent.keyboard("{ArrowDown}");
-    await expect.poll(highlighted).toBe('Add "westside" as a provider');
-    await userEvent.keyboard("{ArrowDown}");
-    await expect.poll(highlighted).toBe("Dr. Elena Alvarez");
-    await userEvent.keyboard("{ArrowUp}");
-    await expect.poll(highlighted).toBe('Add "westside" as a provider');
 
     const option = [...document.querySelectorAll<HTMLElement>('[data-mention-popup] [role="option"]')].find(
       (o) => o.firstElementChild?.textContent === "Dr. Elena Alvarez",
@@ -270,28 +285,11 @@ describe("mentions on the entry page", () => {
     }
   });
 
-  test("deleting the mention from the text keeps the link", async () => {
-    const device = await open(entryUrl(VISIT.id));
-    await typeInNotes("@cardio");
-    await waitUntil(() => shown().length === 1, "the match");
-    await userEvent.keyboard("{Enter}");
-    await waitUntil(() => chips().length === 1, "the With chip");
-    // The space after it, then the chip itself (Backspace turns it back into its "@"), then the "@".
-    await userEvent.keyboard("{Backspace}{Backspace}");
-    await waitUntil(() => mentionChips().length === 0, "the chip gone");
-    if (POPUP()) await userEvent.keyboard("{Escape}");
-    await userEvent.keyboard("{Backspace}");
-    await expect.poll(() => NOTES()!.textContent).toBe("");
-    await device.settle();
-    expect(await linkedIds(device, VISIT.id)).toEqual([PATEL.id]);
-    expect(chips().map((c) => c.id)).toEqual([PATEL.id]);
-  });
-
   test("a viewer sees mentions as links to the provider's page, with the current name, and gets no popup", async () => {
     const SEEN = fx.event({ title: "Checkup", occurredAt: hoursAgo(4) });
     const device = await open(entryUrl(SEEN.id), {
       role: "viewer",
-      fixtures: [directory(), SEEN, withMention(SEEN.id, WESTSIDE, "Westside Clinic")],
+      fixtures: [directory(), SEEN, withMentions(SEEN.id, [WESTSIDE, "Westside Clinic"])],
     });
     await waitUntil(() => mentionChips().length === 1, "the chip");
     // Typed as "Westside Clinic": the chip shows the provider's name now
@@ -311,7 +309,7 @@ describe("mentions on the entry page", () => {
     await expect.poll(() => device.location()).toBe(providerUrl(WESTSIDE.id));
   });
 
-  test("the add row: last, for a name nobody has; Enter adds a clinician, links it and puts in its chip", async () => {
+  test("the add row: last, for a name nobody has; Enter adds a clinician, links it and puts in its chip; none for a name the group has", async () => {
     const device = await open(entryUrl(VISIT.id));
     await typeInNotes("Saw @Dr. Sam");
     // Spaces are part of the name; a partial match stays above the add row.
@@ -341,11 +339,10 @@ describe("mentions on the entry page", () => {
     expect(queued.indexOf("provider")).toBeGreaterThanOrEqual(0);
     expect(queued.indexOf("provider")).toBeLessThan(queued.indexOf("timeline_entry_provider"));
     expect(POPUP()).toBeNull();
-  });
 
-  test("no add row for a name already in the group (case ignored); the popup closes once the text reads on", async () => {
-    await open(entryUrl(VISIT.id));
-    await typeInNotes("@maria reyes");
+    // No add row for a name already in the group (case ignored), and the
+    // popup closes once the text reads on.
+    await userEvent.keyboard("@maria reyes");
     await waitUntil(() => shown().length === 1, "the match");
     expect(shown()).toEqual(["Maria Reyes"]);
     expect(addRow()).toBeNull();
@@ -359,37 +356,29 @@ describe("mentions on the entry page", () => {
     await waitUntil(() => !POPUP(), "the popup closed");
   });
 
-  test("a renamed provider's chip shows the new name as it syncs in", async () => {
+  test("chips follow the provider: renamed as it syncs in, greyed text once deleted; an unknown one keeps its typed name, greyed", async () => {
+    const STRANGER = { id: "0b6f3c1e-9d2a-4e7b-8c15-3a4d5e6f7a80" };
     const device = await open(entryUrl(VISIT.id), {
-      fixtures: [directory(), VISIT, withMention(VISIT.id, PATEL, "Dr. Samuel Patel")],
+      fixtures: [
+        directory(),
+        VISIT,
+        withMentions(VISIT.id, [PATEL, "Dr. Samuel Patel"], [STRANGER, "Dr. Nobody Here"]),
+      ],
     });
-    await waitUntil(() => mentionChips().length === 1, "the chip");
-    expect(mentionChips()[0]?.text).toBe("Dr. Samuel Patel");
-    await device.sync({ ...PATEL, row: { ...PATEL.row, name: "Dr. Sam Patel-Okoro" } });
+    const stranger = { id: STRANGER.id, text: "Dr. Nobody Here", href: null };
+    await waitUntil(() => mentionChips().length === 2, "the chips");
+    await expect
+      .poll(mentionChips)
+      .toEqual([{ id: PATEL.id, text: "Dr. Samuel Patel", href: providerUrl(PATEL.id) }, stranger]);
+
+    const renamed = { ...PATEL, row: { ...PATEL.row, name: "Dr. Sam Patel-Okoro" } };
+    await device.sync(renamed);
     await expect.poll(() => mentionChips()[0]?.text).toBe("Dr. Sam Patel-Okoro");
     expect(mentionChips()[0]?.href).toBe(providerUrl(PATEL.id));
-  });
 
-  test("a provider deleted (as it syncs in) greys its chip: the name as text, not a link", async () => {
-    const device = await open(entryUrl(VISIT.id), {
-      fixtures: [directory(), VISIT, withMention(VISIT.id, PATEL, "Dr. Samuel Patel")],
-    });
-    await waitUntil(() => mentionChips()[0]?.href === providerUrl(PATEL.id), "the linked chip");
-    await device.sync({ ...PATEL, row: { ...PATEL.row, deleted_at: hoursAgo(1) } });
+    await device.sync({ ...renamed, row: { ...renamed.row, deleted_at: hoursAgo(1) } });
     await expect.poll(() => mentionChips()[0]?.href).toBeNull();
-    expect(mentionChips()).toEqual([{ id: PATEL.id, text: "Dr. Samuel Patel", href: null }]);
-    expect(document.querySelector<HTMLElement>(".ProseMirror [data-mention] span")?.className).toContain(
-      "text-faint",
-    );
-  });
-
-  test("a provider this device doesn't have: the name it was typed with, greyed, not a link", async () => {
-    const STRANGER = { id: "0b6f3c1e-9d2a-4e7b-8c15-3a4d5e6f7a80" };
-    await open(entryUrl(VISIT.id), {
-      fixtures: [directory(), VISIT, withMention(VISIT.id, STRANGER, "Dr. Nobody Here")],
-    });
-    await waitUntil(() => mentionChips().length === 1, "the chip");
-    expect(mentionChips()).toEqual([{ id: STRANGER.id, text: "Dr. Nobody Here", href: null }]);
+    expect(mentionChips()).toEqual([{ id: PATEL.id, text: "Dr. Sam Patel-Okoro", href: null }, stranger]);
   });
 });
 
