@@ -18,6 +18,8 @@ export default defineConfig(
     ".postgres/",
     ".loops/",
     ".claude/worktrees/",
+    // Type-aware rule tests' fixtures, each folder with its own tsconfig.
+    "scripts/eslint/fixtures/",
   ]),
 
   js.configs.recommended,

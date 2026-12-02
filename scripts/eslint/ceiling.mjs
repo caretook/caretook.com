@@ -245,9 +245,15 @@ async function main(/** @type {string[]} */ args) {
   return 0;
 }
 
+// Not awaited at the top level: main imports plugin.mjs, which imports this module, and that
+// import waits for this module's evaluation to end.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = await main(process.argv.slice(2)).catch((/** @type {Error} */ error) => {
-    console.error(error.message);
-    return 1;
-  });
+  void main(process.argv.slice(2))
+    .catch((/** @type {Error} */ error) => {
+      console.error(error.message);
+      return 1;
+    })
+    .then((code) => {
+      process.exitCode = code;
+    });
 }
