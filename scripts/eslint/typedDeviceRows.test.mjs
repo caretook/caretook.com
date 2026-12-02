@@ -60,6 +60,10 @@ tester.run("typed-device-rows", typedDeviceRows, {
     // A union of two, and of intersections.
     code("const rows = await readRows<MemberRow | ProviderRow>(db, query);"),
     code("const rows = await readRows<(MemberRow & { n: number }) | ProviderRow>(db, query);"),
+    // Two aliases over the same row, in a union.
+    code(
+      "type A = MemberRow & { a: string };\ntype B = MemberRow & { b: string };\nconst rows = await readRows<A | B>(db, query);",
+    ),
     // Adjusted by Filled, Loose, Pick or Omit; computed columns only.
     code("const rows = await readRows<FilledRow>(db, query);"),
     code("const rows = await readRows<LooseRow>(db, query);"),
