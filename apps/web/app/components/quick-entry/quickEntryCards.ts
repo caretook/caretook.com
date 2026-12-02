@@ -215,17 +215,18 @@ export const passRepeatText = (passName: string) =>
  * The cards with each med time's `planned`: the doses Save's runner plans
  * before it, in the line's order (each logged dose, and each earlier med
  * time's `givenInBatch` at its moment), so its count leaves out a dose the
- * line logs first. A med time an earlier card already gave, left with
- * nothing to give, is `givenEarlier` (with a notice): Save leaves it out
- * rather than refuse the line. The card that opens as the draft isn't in
+ * line logs first. A med time left with nothing to give only by an earlier
+ * card's doses of it (the same round) is `givenEarlier` (with a notice): Save
+ * leaves it out rather than refuse the line; one with no round to give keeps
+ * its refusal. The card that opens as the draft isn't in
  * the batch. The same cards when no med time follows a planned dose, or
  * before the rows are read (`dueAt` null). Pure.
  */
 export const withPassPlans = (cards: QuickEntryCard[], dueAt: DueAt | null): QuickEntryCard[] => {
   if (!dueAt) return cards;
   const planned: BatchDose[] = [];
-  /** The med times an earlier card gives doses of. */
-  const given = new Set<string>();
+  /** Each med time's doses its earlier cards plan. */
+  const given = new Map<string, Set<BatchDose>>();
   let changed = false;
   const next = cards.map((card) => {
     if (card.opensDraft) return card;
@@ -242,9 +243,15 @@ export const withPassPlans = (cards: QuickEntryCard[], dueAt: DueAt | null): Qui
       const input = dueAt(new Date(action.occurredAt));
       const pass = input.passes.find((p) => p.id === action.passId);
       if (!pass || pass.deletedAt) continue;
+      const from = planned.length;
       const { writes } = givenInBatch(input, input.passes, pass.id, planned);
-      if (writes.length) given.add(pass.id);
-      else if (given.has(pass.id) && card.reading.actions.length === 1) repeats = pass.name;
+      const own = given.get(pass.id);
+      if (writes.length) given.set(pass.id, new Set([...(own ?? []), ...planned.slice(from)]));
+      else if (own && card.reading.actions.length === 1) {
+        // Left nothing only by its earlier cards' doses: the same round, named again.
+        const others = planned.filter((dose) => !own.has(dose));
+        if (givenInBatch(input, input.passes, pass.id, others).writes.length) repeats = pass.name;
+      }
     }
     if (!before) return card;
     changed = true;

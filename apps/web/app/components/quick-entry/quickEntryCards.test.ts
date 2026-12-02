@@ -820,4 +820,16 @@ describe("withPassNotices", () => {
     const other = withPassPlans([give(), give("2026-11-18T16:00:00.000Z")], due());
     expect(other[1]?.givenEarlier).toBeUndefined();
   });
+
+  test("a repeated med time at a time no round answers isn't left out: Save refuses as before", () => {
+    const timing = { type: "interval", everyMinutes: 360, from: "due", startsAt: "2026-11-19T08:00:00.000Z" };
+    const sixHourly = due({ timing } as unknown as Partial<typeof pass>);
+    const cards = [give("2026-11-19T08:05:00.000Z"), { ...give("2026-11-19T11:00:00.000Z"), key: "again" }];
+    const planned = withPassPlans(cards, sixHourly);
+    expect(planned.map((c) => [c.givenEarlier, c.notices])).toEqual([
+      [undefined, []],
+      [undefined, []],
+    ]);
+    expect(cardActions(planned)).toHaveLength(2);
+  });
 });
