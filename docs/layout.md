@@ -4,7 +4,8 @@ Where things live. Moved out of AGENTS.md.
 
 ```
 docker-compose.yml        dev Postgres :5434, PowerSync :8080 + storage; docker-compose.test.yml → :5435
-tsconfig.eslint.json      type-aware lint's one program over the repo (eslint.config.js); packages keep their own tsconfig.json
+tsconfig.eslint.json      type-aware lint's one program over the repo (B-1423: one per package needed 7.7 GB); a package tsconfig
+                          change lint must see (lib, paths, types) goes here too; pnpm typecheck still checks each package
 powersync/                service.yaml, sync-config.yaml (Sync Streams)
 docs/                     orchestration.md: the human guide to branches, the inbox and running PRDs (README.md links it)
                           agents/ (the agents' role handbooks; loops.md is a stub), layout.md (this file), domain/<area>.md (AGENTS.md's area index)
