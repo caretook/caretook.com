@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fixClock, found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, medicationPass, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { fx, medicationPass, pgJson, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { deviceZone } from "../../../../../test/zone";
 import { clearUndo } from "~/lib/medications/passUndo";
-import { passStateText, scheduleZoneNote } from "@caretook/data/schema";
+import { passStateText, passTimingText, scheduleZoneNote } from "@caretook/data/schema";
 import {
   clockAt,
   clockMoment,
@@ -226,6 +226,116 @@ describe("as needed", () => {
       { medicationId: ONDANSETRON.id, status: "given", amount: "1 tablet" },
       { medicationId: ONDANSETRON.id, status: "given", amount: "1 tablet" },
     ]);
+  });
+});
+
+describe("an as-needed Med time", () => {
+  const KIT_TIMING = { type: "asNeeded", maxPerDay: 4, minMinutes: 240 } as const;
+  /** "Comfort kit": as needed, up to 4 a day, 4 hours apart; two medications in it, one with its own amount. */
+  const KIT = medicationPass({
+    name: "Comfort kit",
+    time: "08:00",
+    timing: pgJson(KIT_TIMING),
+    sortOrder: 2,
+  });
+  const inKit = (name: string, amount?: string) =>
+    fx.medication({
+      name,
+      strength: "200 mg",
+      dose: "1 tablet",
+      schedule: { type: "scheduled", slots: [{ passId: KIT.id, ...(amount && { amount }) }] },
+    });
+  const KIT_A = inKit("Kitaprofen", "2 tablets");
+  const KIT_B = inKit("Kitamol");
+  const kitWorld = [KIT, KIT_A, KIT_B, ONDANSETRON];
+
+  const group = () => TODAY()?.querySelector<HTMLElement>(`[data-as-needed-pass="${KIT.id}"]`) ?? null;
+  const rowIn = (root: HTMLElement | null | undefined, medicationId: string) =>
+    root?.querySelector<HTMLElement>(`[data-as-needed="${medicationId}"]`) ?? null;
+  const givenEarlier = (medicationId: string, minutes: number) =>
+    fx.dose({
+      medicationId,
+      occurredAt: clockMoment(minutes),
+      details: JSON.stringify({ medicationId, status: "given", amount: "1 tablet", passId: KIT.id }),
+    });
+
+  test("shows once, with its limits, today's count and both medications; the others as needed show as before", async () => {
+    await open(kitWorld);
+    await expect.poll(group).toBeTruthy();
+    expect(TODAY()?.querySelectorAll("[data-as-needed-pass]")).toHaveLength(1);
+    expect(group()?.querySelector("[data-pass-name]")?.textContent).toBe("Comfort kit");
+    expect(group()?.querySelector("[data-pass-timing]")?.textContent).toBe(passTimingText(KIT_TIMING));
+    expect(group()?.querySelector("[data-as-needed-count]")?.textContent).toBe("0 of 4 today");
+    expect(rowIn(group(), KIT_A.id)).toBeTruthy();
+    expect(rowIn(group(), KIT_B.id)).toBeTruthy();
+    // Each once: in its group, not again on its own.
+    expect(TODAY()?.querySelectorAll(`[data-as-needed="${KIT_A.id}"]`)).toHaveLength(1);
+    expect(TODAY()?.querySelectorAll(`[data-as-needed="${KIT_B.id}"]`)).toHaveLength(1);
+    const own = rowIn(TODAY(), ONDANSETRON.id);
+    expect(own).toBeTruthy();
+    expect(group()?.contains(own)).toBe(false);
+    expect(own?.textContent).toContain("0 of 1 today");
+  });
+
+  test("Given all writes one dose of each in one round, with each one's amount; Undo removes both", async () => {
+    const device = await open(kitWorld);
+    await userEvent.click(await found(() => group()?.querySelector("[data-given-all]")));
+    await expect.element(undoToast("Comfort kit logged")).toBeVisible();
+    expect(OPEN_DIALOG()).toBeNull();
+    const logged = await doses(device);
+    expect(logged.map((d) => d.medicationId).sort()).toEqual([KIT_A.id, KIT_B.id].sort());
+    expect(logged.every((d) => d.status === "given" && d.passId === KIT.id && !d.scheduledFor)).toBe(true);
+    expect(logged[0]?.passLogId).toBeTruthy();
+    expect(new Set(logged.map((d) => d.passLogId)).size).toBe(1);
+    expect(logged.find((d) => d.medicationId === KIT_A.id)?.amount).toBe("2 tablets");
+    expect(logged.find((d) => d.medicationId === KIT_B.id)?.amount).toBe("1 tablet");
+    await expect
+      .poll(() => group()?.querySelector("[data-as-needed-count]")?.textContent)
+      .toBe("1 of 4 today");
+    await expect.poll(() => group()?.querySelector("[data-as-needed-next]")?.textContent ?? "").not.toBe("");
+
+    await undo("Comfort kit logged");
+    await expect.poll(async () => (await doses(device)).length).toBe(0);
+    await expect.poll(TOAST).toBeNull();
+    await expect
+      .poll(() => group()?.querySelector("[data-as-needed-count]")?.textContent)
+      .toBe("0 of 4 today");
+  });
+
+  test("inside its gap Given all asks 'Log anyway?' first; Cancel writes nothing, Log anyway writes the round", async () => {
+    const device = await open([...kitWorld, givenEarlier(KIT_A.id, -60)]);
+    await expect
+      .poll(() => group()?.querySelector("[data-as-needed-next]")?.textContent ?? "")
+      .toContain("Next dose from");
+    await userEvent.click(await found(() => group()?.querySelector("[data-given-all]")));
+    await expect.poll(() => OPEN_DIALOG()?.textContent ?? "").toContain("Log Comfort kit anyway?");
+    expect(OPEN_DIALOG()?.textContent).toContain("Kitaprofen 200 mg");
+    expect(OPEN_DIALOG()?.textContent).toContain("At least 4 hours between doses");
+    await userEvent.click(await found(() => dialogButton("Cancel")));
+    await expect.poll(OPEN_DIALOG).toBeNull();
+    expect(await doses(device)).toHaveLength(1);
+    expect(TOAST()).toBeNull();
+
+    await userEvent.click(await found(() => group()?.querySelector("[data-given-all]")));
+    await userEvent.click(await found(() => dialogButton("Log anyway")));
+    await expect.element(undoToast("Comfort kit logged")).toBeVisible();
+    expect(await doses(device)).toHaveLength(3);
+  });
+
+  test("a medication's own Log in it writes its amount there, not its usual dose (B-1456)", async () => {
+    const device = await open(kitWorld);
+    await userEvent.click(await found(() => rowIn(group(), KIT_A.id)?.querySelector("[data-log-as-needed]")));
+    await expect.element(undoToast("Kitaprofen logged")).toBeVisible();
+    expect(await doses(device)).toMatchObject([
+      { medicationId: KIT_A.id, status: "given", amount: "2 tablets" },
+    ]);
+  });
+
+  test("a viewer sees the group and its rows, with no Given all or Log", async () => {
+    await open(kitWorld, "viewer");
+    await expect.poll(group).toBeTruthy();
+    expect(rowIn(group(), KIT_A.id)).toBeTruthy();
+    expect(TODAY()?.querySelectorAll("[data-given-all], [data-log-as-needed]")).toHaveLength(0);
   });
 });
 

@@ -10,7 +10,7 @@ import { isDoseDetails, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { ChoiceGroup, Field, FormFooter, Message, Notice } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { formString } from "~/lib/core/form";
-import { DOSE_STATUS_OPTIONS, NEW_MEDICATION_OPTION, parseDoseOption } from "./doseFormData";
+import { asNeededPassOf, DOSE_STATUS_OPTIONS, NEW_MEDICATION_OPTION, parseDoseOption } from "./doseFormData";
 import { parseOccurredAt } from "./entryFormData";
 import { issueFor } from "./formIssues";
 import { QuickAddFields } from "./QuickAddFields";
@@ -53,7 +53,8 @@ type Props = {
 /**
  * Log or edit a dose: the medication (a choice when logging), whether it was
  * given, skipped or refused, the amount (the medication's dose to start
- * with), when (now to start with) and a note. Logging, the last choice
+ * with; none for an as-needed Med time, whose medications each give their
+ * own), when (now to start with) and a note. Logging, the last choice
  * ("+ New medication") asks for a medication's name, dose and type instead,
  * and saving adds it with the dose. Posts to the sheet route's clientAction,
  * which writes it locally (`logDose`, `logDoseOfNewMedication`, `updateDose`).
@@ -70,6 +71,8 @@ export function DoseForm(props: Props) {
   const medicationId = entry ? (stored?.medicationId ?? "") : picked.medicationId;
   // "+ New medication": its dose is the one typed for it.
   const adding = !entry && choice === NEW_MEDICATION_OPTION;
+  // An as-needed Med time gives each of its medications its own amount: no Amount to type.
+  const round = !entry && !!asNeededPassOf(choice);
   const [newDose, setNewDose] = useState("");
   const doseOf = (value: string) =>
     value === NEW_MEDICATION_OPTION ? newDose : (options.find((o) => o.value === value)?.dose ?? "");
@@ -159,17 +162,19 @@ export function DoseForm(props: Props) {
         error={issueFor(issues, "details.status")}
       />
 
-      <Field label="Amount" kind="input" error={issueFor(issues, "details.amount")}>
-        {(control) => (
-          <input
-            {...control}
-            name="amount"
-            maxLength={MEDICATION_LIMITS.doseAmount}
-            value={amount.value}
-            onChange={(e) => setAmount({ value: e.target.value, typed: true })}
-          />
-        )}
-      </Field>
+      {!round && (
+        <Field label="Amount" kind="input" error={issueFor(issues, "details.amount")}>
+          {(control) => (
+            <input
+              {...control}
+              name="amount"
+              maxLength={MEDICATION_LIMITS.doseAmount}
+              value={amount.value}
+              onChange={(e) => setAmount({ value: e.target.value, typed: true })}
+            />
+          )}
+        </Field>
+      )}
 
       <DateTimeField
         name="occurredAt"

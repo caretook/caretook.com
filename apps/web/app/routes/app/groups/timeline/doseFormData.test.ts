@@ -1,16 +1,29 @@
 import { describe, expect, it } from "vitest";
 import {
+  asNeededDosesFromForm,
+  asNeededOptionValue,
   doseFromForm,
   dosePatchFromForm,
   doseSheetOptions,
   doseSheetRounds,
+  doseSheetWarnings,
   DOSE_STATUS_OPTIONS,
   NEW_MEDICATION_OPTION,
   parseDoseOption,
   quickAddFromForm,
 } from "./doseFormData";
-import type { DoseSlot, MedicationSchedule } from "@caretook/data/schema";
-import { passKeyOf } from "@caretook/data/schema";
+import type {
+  AsNeededRound,
+  DoseSlot,
+  DueDose,
+  DueDoses,
+  DueMedication,
+  DuePass,
+  MedicationSchedule,
+  PassLike,
+  PassTiming,
+} from "@caretook/data/schema";
+import { dueDoses, isAsNeededRound, passKeyOf } from "@caretook/data/schema";
 
 const M = "11111111-2222-4333-8444-555555555555";
 const form = (fields: Record<string, string>) => {
@@ -327,8 +340,13 @@ describe("the rounds of a Med time", () => {
   const key = (hour: number) => `pass:${COMFORT}@2026-11-18T${String(hour).padStart(2, "0")}:00:00.000Z`;
   const comfort = (hour: number, state: DoseSlot["state"]) =>
     [A, B].map((id) => slot(id, COMFORT, hour, state));
+  /** Only the slots (and tomorrow's): no as-needed medications. */
+  const dueOf = (slots: DoseSlot[], tomorrow: DoseSlot[] = []) =>
+    ({ slots, tomorrow, asNeeded: [], timeZone: "UTC" }) as unknown as DueDoses;
+  const keysOf = (rounds: ReturnType<typeof doseSheetRounds>) =>
+    rounds.map((p) => (isAsNeededRound(p) ? p.passId : p.key));
   const shownKeys = (slots: DoseSlot[], passId: string | null) =>
-    doseSheetRounds({ slots }, PASSES, passId).map((p) => p.key);
+    keysOf(doseSheetRounds(dueOf(slots), PASSES, passId));
 
   describe("doseSheetRounds", () => {
     it("shows the asked Med time's due round first, over its done and upcoming ones", () => {
@@ -349,9 +367,10 @@ describe("the rounds of a Med time", () => {
 
     it("never shows tomorrow's round", () => {
       const tomorrow = comfort(2, "upcoming");
-      const due = { slots: comfort(22, "given"), tomorrow };
-      expect(doseSheetRounds(due, PASSES, COMFORT).map((p) => p.key)).toEqual([key(22)]);
-      expect(doseSheetRounds({ ...due, slots: [] }, PASSES, COMFORT)).toEqual([]);
+      expect(keysOf(doseSheetRounds(dueOf(comfort(22, "given"), tomorrow), PASSES, COMFORT))).toEqual([
+        key(22),
+      ]);
+      expect(doseSheetRounds(dueOf([], tomorrow), PASSES, COMFORT)).toEqual([]);
     });
 
     it("shows a clock Med time asked for whatever its state, and one not asked for only when due", () => {
@@ -401,5 +420,149 @@ describe("the rounds of a Med time", () => {
         [`${B}@08:00`, null],
       ]);
     });
+  });
+});
+
+describe("an as-needed Med time on the Dose sheet", () => {
+  const A = "aaaaaaaa-2222-4333-8444-555555555555";
+  const B = "bbbbbbbb-2222-4333-8444-555555555555";
+  const C = "cccccccc-2222-4333-8444-555555555555";
+  const KIT = "eeeeeeee-2222-4333-8444-555555555555";
+  const MORNING = "dddddddd-2222-4333-8444-555555555555";
+  type Pass = PassLike & { timing: PassTiming };
+  const kit: Pass = {
+    id: KIT,
+    name: "Comfort kit",
+    time: "12:00",
+    timing: { type: "asNeeded", maxPerDay: 4, minMinutes: 240 },
+    sortOrder: 1,
+  };
+  const morning: Pass = { id: MORNING, name: "Morning", time: "08:00", timing: null, sortOrder: 0 };
+  const med = (id: string, name: string, schedule: MedicationSchedule): DueMedication => ({
+    id,
+    name,
+    strength: null,
+    dose: "1 tablet",
+    schedule,
+    status: "current",
+    deletedAt: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  });
+  const MEDS = [
+    med(A, "Fictional A", { type: "scheduled", slots: [{ passId: KIT, amount: "5 ml" }] }),
+    med(B, "Fictional B", { type: "scheduled", slots: [{ passId: KIT }] }),
+    med(C, "Fictional C", { type: "scheduled", slots: [{ passId: MORNING }] }),
+  ];
+  const choices = MEDS.map(({ id, name }) => ({ id, name, strength: null, dose: "1 tablet" }));
+  /** A UTC moment on 2026-11-18 (the recipient's zone is UTC here). */
+  const at = (hhmm: string) => new Date(`2026-11-18T${hhmm}:00.000Z`);
+  let n = 0;
+  const given = (medicationId: string, hhmm: string): DueDose => ({
+    id: `d${++n}`,
+    occurredAt: at(hhmm).toISOString(),
+    details: { medicationId, status: "given", scheduledFor: null, passId: KIT },
+    createdBy: null,
+  });
+  const dueAt = (now: Date, doses: DueDose[] = [], medications = MEDS, passes = [morning, kit]) =>
+    dueDoses({ medications, passes, doses, lastAnswers: [], now, timeZone: "UTC" });
+  const sheet = (now: Date, passId: string | null = null, doses: DueDose[] = []) => {
+    const due = dueAt(now, doses);
+    const rounds = doseSheetRounds(due, [morning, kit], passId);
+    const shown = rounds.filter((r): r is DuePass => !isAsNeededRound(r));
+    const asNeeded = rounds.filter((r): r is AsNeededRound => isAsNeededRound(r));
+    return { due, rounds, shown, asNeeded };
+  };
+  const form = (fields: Record<string, string>) => {
+    const data = new FormData();
+    for (const [name, value] of Object.entries(fields)) data.set(name, value);
+    return data;
+  };
+
+  it("comes after a due clock round, and its medications are in no slot pass's round", () => {
+    const { rounds, shown } = sheet(at("08:10"));
+    expect(rounds.map((r) => (isAsNeededRound(r) ? r.passId : r.key))).toEqual([`pass:${MORNING}`, KIT]);
+    expect(shown.flatMap((p) => p.slots.map((s) => s.medication.id))).toEqual([C]);
+    const round = rounds[1] as AsNeededRound;
+    expect(round.medications.map((a) => a.medication.id)).toEqual([A, B]);
+  });
+
+  it("is a choice in the form after the due slots, with the Med time in its value", () => {
+    const { due, shown, asNeeded } = sheet(at("08:10"));
+    const none = { medicationId: null, slot: null };
+    const { options, initial } = doseSheetOptions(choices, due, none, new Set(), asNeeded);
+    expect(options.map((o) => o.value)).toEqual([`${C}@08:00`, `pass:${KIT}`, A, B, C, "new"]);
+    expect(options[1]).toMatchObject({
+      value: asNeededOptionValue(KIT),
+      label: "Comfort kit · Fictional A, Fictional B",
+      passId: KIT,
+      slot: null,
+    });
+    expect(initial).toBe(`${C}@08:00`);
+    // The clock round shown above leaves its slot out.
+    const keys = new Set(shown.map((p) => p.key));
+    expect(doseSheetOptions(choices, due, none, keys, asNeeded).options[0]?.value).toBe(`pass:${KIT}`);
+  });
+
+  it("comes first when ?pass= names it, and the form starts on it", () => {
+    const { due, rounds, asNeeded } = sheet(at("08:10"), KIT);
+    expect(rounds.map((r) => (isAsNeededRound(r) ? r.passId : r.key))).toEqual([KIT, `pass:${MORNING}`]);
+    const requested = { medicationId: null, slot: null, passId: KIT };
+    const { options, initial } = doseSheetOptions(choices, due, requested, new Set(), asNeeded);
+    expect(options[0]?.value).toBe(`pass:${KIT}`);
+    expect(initial).toBe(`pass:${KIT}`);
+  });
+
+  it("logs one dose of each of its medications at the typed time, as one round", () => {
+    const { asNeeded } = sheet(at("08:10"));
+    const posted = form({
+      medicationId: asNeededOptionValue(KIT),
+      status: "given",
+      note: " With food ",
+      occurredAt: "2026-11-18T07:30:00-08:00[America/Los_Angeles]",
+    });
+    const writes = asNeededDosesFromForm(posted, asNeeded)!;
+    expect(writes).toMatchObject([
+      { medicationId: A, status: "given", amount: "5 ml", passId: KIT, note: "With food" },
+      { medicationId: B, status: "given", passId: KIT, note: "With food" },
+    ]);
+    expect(new Set(writes.map((w) => w.occurredAt))).toEqual(new Set(["2026-11-18T15:30:00.000Z"]));
+    expect(new Set(writes.map((w) => w.passLogId)).size).toBe(1);
+    expect(writes[0]!.passLogId).toBeTruthy();
+    expect(writes.every((w) => w.scheduledFor === null && !("slotAt" in w))).toBe(true);
+    // Any other choice isn't a round's; a Med time no longer offered gives nothing.
+    expect(asNeededDosesFromForm(form({ medicationId: A, status: "given" }), asNeeded)).toBeNull();
+    expect(asNeededDosesFromForm(posted, [])).toEqual([]);
+  });
+
+  it("warns inside the gap, once for its medications, and not after it", () => {
+    const doses = [given(A, "06:00"), given(B, "06:00")];
+    const { due, asNeeded } = sheet(at("08:10"), null, doses);
+    const planned = (hhmm: string) => ({
+      medicationId: asNeededOptionValue(KIT),
+      status: "given" as const,
+      passId: KIT,
+      occurredAt: at(hhmm).toISOString(),
+    });
+    const soon = doseSheetWarnings(due, asNeeded, planned("08:10"), at("08:10"));
+    expect(soon).toHaveLength(1);
+    expect(doseSheetWarnings(due, asNeeded, planned("10:30"), at("08:10"))).toEqual([]);
+    expect(doseSheetWarnings(due, asNeeded, { ...planned("08:10"), status: "skipped" }, at("08:10"))).toEqual(
+      [],
+    );
+    // One of its medications on its own warns as an as-needed medication does.
+    const alone = {
+      medicationId: A,
+      status: "given" as const,
+      passId: KIT,
+      occurredAt: at("08:10").toISOString(),
+    };
+    expect(doseSheetWarnings(due, asNeeded, alone, at("08:10"))).toEqual(soon);
+  });
+
+  it("leaves the rounds as they were with no as-needed Med time", () => {
+    const due = dueAt(at("08:10"), [], [MEDS[2]!], [morning]);
+    const rounds = doseSheetRounds(due, [morning], null);
+    expect(rounds.map((r) => (isAsNeededRound(r) ? r.passId : r.key))).toEqual([`pass:${MORNING}`]);
+    expect(doseSheetRounds(due, [morning], KIT)).toEqual(rounds);
   });
 });

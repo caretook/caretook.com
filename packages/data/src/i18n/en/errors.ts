@@ -400,6 +400,7 @@ export const errors = defineNamespace("errors", {
     noMedications: "{{name}} has no medications.",
     nothingLeftToday: "Nothing is left to give in {{name}} today.",
     nothingAtThatTime: "Nothing in {{name}} can be given at that time.",
+    asNeededGivenThen: "{{name}} was already given at that time.",
     vitalWhole: "{{vital}}: enter a whole number from {{min}} to {{max}}.",
     vitalNumber: "{{vital}}: enter a number from {{min}} to {{max}}.",
     vitalUnusual: "{{vital}}: that's unusual. Double-check it before saving.",

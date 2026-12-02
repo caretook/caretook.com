@@ -1,4 +1,14 @@
-import type { DoseStatus, DoseSlot, DueDoses, DuePass, PassLike } from "@caretook/data/schema";
+import type {
+  AsNeededRound,
+  DoseStatus,
+  DoseSlot,
+  DueDoses,
+  DuePass,
+  GivenAllWrite,
+  PassLike,
+  PassTiming,
+  PlannedDose,
+} from "@caretook/data/schema";
 import type { DoseChoice } from "../../../../lib/medications/medicationTimeline.sync";
 import type {
   DoseInput,
@@ -8,10 +18,14 @@ import type {
 } from "../../../../lib/medications/medications.sync";
 
 import {
+  asNeededRounds,
   currentRound,
   DOSE_STATUSES,
+  doseWarnings,
+  doseWarningText,
   duePasses,
   dueSlotLabel,
+  givenAllWrites,
   isDueNow,
   isNamedPass,
   isOpen,
@@ -133,29 +147,110 @@ export const parseDoseOption = (value: string) => {
   return { medicationId, slot };
 };
 
+/** A round the Dose sheet offers: a slot pass's, or an as-needed Med time's (`asNeededRounds`). */
+export type DoseSheetRound = DuePass | AsNeededRound;
+
 /**
- * The rounds the Dose sheet shows above its form: today's round of the Med
- * time it was opened for that matters now (`currentRound`, any state; never
- * tomorrow's), then the other named rounds due now, in the day's order.
+ * The rounds the Dose sheet offers: today's round of the Med time it was
+ * opened for that matters now (`currentRound`, any state; never tomorrow's),
+ * then the other named rounds due now, in the day's order, then each
+ * as-needed Med time (`asNeededRounds`, in `passes` order). An as-needed Med
+ * time asked for comes first. A slot pass's round is a card above the form;
+ * an as-needed one is a choice in it (`doseSheetOptions`).
  */
 export function doseSheetRounds(
-  due: Pick<DueDoses, "slots">,
-  passes: readonly Pick<PassLike, "id" | "name">[],
+  due: DueDoses,
+  passes: readonly (Pick<PassLike, "id" | "name" | "deletedAt"> & { timing?: PassTiming })[],
   passId: string | null,
-): DuePass[] {
-  const round = passId ? currentRound({ slots: due.slots, tomorrow: [] }, passes, passId) : null;
+): DoseSheetRound[] {
+  const asNeeded = asNeededRounds(due, passes);
+  const askedAsNeeded = asNeeded.filter((r) => r.passId === passId);
+  const round =
+    passId && !askedAsNeeded.length ? currentRound({ slots: due.slots, tomorrow: [] }, passes, passId) : null;
   const asked = round && isNamedPass(round) ? [round] : [];
   const others = duePasses(due, passes).filter(
     (p) => isNamedPass(p) && isPassDueNow(p) && p.key !== asked[0]?.key,
   );
-  return [...asked, ...others];
+  return [...askedAsNeeded, ...asked, ...others, ...asNeeded.filter((r) => r.passId !== passId)];
+}
+
+const AS_NEEDED_PREFIX = "pass:";
+
+/** An as-needed Med time's choice value: never a medication's (a UUID) or "+ New medication"'s. */
+export const asNeededOptionValue = (passId: string) => `${AS_NEEDED_PREFIX}${passId}`;
+
+/** The as-needed Med time a choice value gives, or null for any other choice. */
+export const asNeededPassOf = (value: string) =>
+  value.startsWith(AS_NEEDED_PREFIX) ? value.slice(AS_NEEDED_PREFIX.length) || null : null;
+
+/** An as-needed Med time as a choice: its name and its medications; each gives its own amount. */
+const asNeededOption = (round: AsNeededRound): DoseOption => ({
+  value: asNeededOptionValue(round.passId),
+  label: `${round.name} · ${round.medications.map((a) => medicationLabel(a.medication)).join(", ")}`,
+  medicationId: "",
+  slot: null,
+  passId: round.passId,
+  slotAt: null,
+  dose: null,
+});
+
+/**
+ * The doses the form logs when its choice is an as-needed Med time: one of
+ * each of its medications at the form's time, sharing one round
+ * (`givenAllWrites`), each with its own amount, the chosen status and the
+ * note (a skipped or refused one has no amount). Null for any other choice;
+ * none when the Med time is no longer one of `rounds`. An unreadable time is
+ * left empty, for the write's validation to refuse.
+ */
+export const asNeededDosesFromForm = (
+  form: FormData,
+  rounds: readonly AsNeededRound[],
+): GivenAllWrite[] | null => {
+  const passId = asNeededPassOf(formString(form, "medicationId"));
+  if (!passId) return null;
+  const round = rounds.find((r) => r.passId === passId);
+  if (!round) return [];
+  const occurredAt = parseOccurredAt(formString(form, "occurredAt"));
+  const status = statusOf(form);
+  const note = optional(formString(form, "note"));
+  return givenAllWrites(round, occurredAt ? new Date(occurredAt) : new Date()).map((write) => ({
+    ...write,
+    status,
+    amount: status === "given" ? write.amount : null,
+    note,
+    ...(!occurredAt && { occurredAt: "" }),
+  }));
+};
+
+/**
+ * Why the dose the form is about to log may be a mistake, in words: an
+ * as-needed Med time's round warns as its medications do (`warnings`: over
+ * the maximum, too soon), each worded once; any other choice, `doseWarnings`.
+ */
+export function doseSheetWarnings(
+  due: DueDoses,
+  rounds: readonly AsNeededRound[],
+  planned: PlannedDose,
+  now: Date,
+): string[] {
+  const passId = asNeededPassOf(planned.medicationId);
+  if (!passId) return doseWarnings(due, planned, now).map((w) => doseWarningText(w, due.timeZone));
+  const round = rounds.find((r) => r.passId === passId);
+  if (!round || planned.status !== "given") return [];
+  const at = planned.occurredAt ? new Date(planned.occurredAt) : now;
+  const texts = round
+    .warnings(Number.isNaN(at.getTime()) ? now : at)
+    .map((w) => doseWarningText(w, due.timeZone));
+  return [...new Set(texts)];
 }
 
 /**
  * The Dose sheet's choices: the slots due now first (overdue ones say so),
  * with the slot the sheet was opened for at the top when it isn't one of
  * them (every open one of that medication at that clock time, each an
- * interval's own moment); then every current medication without a slot, as
+ * interval's own moment); then each as-needed Med time of `asNeeded` (the one
+ * asked for, `requested.passId`, at the very top, and the one to start on
+ * unless a medication is asked for); then every current medication without a slot, as
  * `choices` orders them (most recently given first); last, "+ New
  * medication". `initial` is the choice to start on: what the sheet was opened
  * for (of several slots, the one due now, else the first), else the first
@@ -167,8 +262,9 @@ export function doseSheetRounds(
 export function doseSheetOptions(
   choices: readonly DoseChoice[],
   due: Pick<DueDoses, "slots">,
-  requested: { medicationId: string | null; slot: string | null },
+  requested: { medicationId: string | null; slot: string | null; passId?: string | null },
   shownRounds: ReadonlySet<string> = new Set(),
+  asNeeded: readonly AsNeededRound[] = [],
 ): { options: DoseOption[]; initial: string | null } {
   const byId = new Map(choices.map((c) => [c.id, c]));
   const slotOptions: DoseOption[] = [];
@@ -207,8 +303,12 @@ export function doseSheetOptions(
   }
   for (const slot of due.slots.filter(isDueNow)) if (!shownRounds.has(passKeyOf(slot))) addSlot(slot);
 
+  const roundOptions = asNeeded.map(asNeededOption);
+  const askedRound = requested.passId ? roundOptions.find((o) => o.passId === requested.passId) : undefined;
   const options = [
+    ...(askedRound ? [askedRound] : []),
     ...slotOptions,
+    ...roundOptions.filter((o) => o !== askedRound),
     ...choices.map((c) => ({
       value: c.id,
       label: medicationLabel(c),
@@ -220,5 +320,5 @@ export function doseSheetOptions(
     })),
     NEW_MEDICATION_CHOICE,
   ];
-  return { options, initial: wanted ?? options[0]?.value ?? null };
+  return { options, initial: wanted ?? askedRound?.value ?? options[0]?.value ?? null };
 }
