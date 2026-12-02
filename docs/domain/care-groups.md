@@ -25,7 +25,7 @@ A recipient's caretakers' shared space: never "care circle".
   - `todo`: as above, but update also for viewers (`todoService` limits a viewer and both easy roles to ticking a todo assigned to them, `todoService:completionOnly`; [todos](todos.md)). `appointment_series`: as above (writers).
   - `member_calendar_setting`, `reminder_override`: the member's own rows; the feed hash is `system`. `google_*`, `calendar_sync_job`: `system` ([calendars](calendars.md)).
   - `note_document`: read any member; create loggers (snapshot, text: `system`); update, delete `system`. `note_update`: the same, without the snapshot.
-  - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create and delete writers (`group_role`: create); update `system`.
+  - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create, delete writers (`group_role`: create; owner, admin update)
   - `care_recipient_details`: read, create, update writers (outside contacts: owner, admin); delete `system`.
   - `user_contact`: yourself only (not staff). `member_contact_share`: read any member; `system` writes.
 - `system` has `all`; only it changes an id pointing at the group.

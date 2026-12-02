@@ -6,7 +6,8 @@ import { errorOf, openProfile, PROFILE_URL, rowsFor, sheetUrl } from "./profileW
 
 // The daily routine in the Basics sheet: its fields start from the device's
 // copy, a save sends the routine fields that changed (an emptied one as null)
-// and the sheet reopens with them, and text over a field's limit is refused
+// and the sheet reopens with them, one another member changed while it was open
+// and left alone isn't sent, and text over a field's limit is refused
 // on that field. The parsing rules are in basicsFormData.test.ts; the
 // routine's lines on the page are recipientDisplay's.
 
@@ -65,6 +66,26 @@ describe("the daily routine in the Basics sheet", () => {
     await expect.element(textbox("Meals")).toHaveValue(MEALS);
     await expect.element(textbox("Likes")).toHaveValue("");
     await expect.element(textbox("Dislikes")).toHaveValue(DISLIKES);
+  });
+
+  test("a routine field another member changed while the sheet was open, left alone, isn't sent back", async () => {
+    const device = await openWithRoutine();
+    await openSheet();
+    await expect.element(textbox("Dislikes")).toHaveValue(DISLIKES);
+
+    const theirs = "Cold rooms; loud television.";
+    Object.assign(device.server.recipient, { dislikes: theirs });
+    await device.sync(rowsFor(device.server, "caretaker"));
+    await device.settle();
+
+    await userEvent.fill(textbox("Meals"), MEALS);
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(PROFILE_URL);
+
+    const [sent] = device.calls.of("careGroup.updateRecipient") as Record<string, unknown>[];
+    expect(sent).toMatchObject({ routineMeals: MEALS });
+    expect(sent).not.toHaveProperty("dislikes");
+    expect(device.server.recipient).toMatchObject({ routineMeals: MEALS, dislikes: theirs, likes: LIKES });
   });
 
   test("text over a field's limit shows its error, takes focus, and saves nothing", async () => {

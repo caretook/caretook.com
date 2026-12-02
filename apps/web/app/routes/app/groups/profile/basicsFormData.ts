@@ -119,18 +119,35 @@ export const basicsValues = (form: FormData): BasicsValues => {
   ) as BasicsValues;
 };
 
+/** The hidden field holding a routine field's value as the form opened with it. */
+export const openedField = (field: RoutineFieldId) => `opened.${field}`;
+
 /**
- * The change without the routine fields that match what the device holds, so
- * a save sends only the routine the writer changed and leaves the rest as the
- * server has it.
+ * The daily routine as the form opened with it, from its hidden fields, or
+ * undefined when the form sent none.
+ */
+export const routineOpened = (form: FormData): Partial<Record<RoutineFieldId, string | null>> | undefined =>
+  ROUTINE_FIELD_IDS.some((field) => form.has(openedField(field)))
+    ? Object.fromEntries(
+        ROUTINE_FIELD_IDS.map((field) => [field, orNull(formString(form, openedField(field)))]),
+      )
+    : undefined;
+
+/** Text as compared: line breaks as `\n`, trimmed, none as empty. */
+const comparable = (value: string | null | undefined) => (value ?? "").replace(/\r\n?/g, "\n").trim();
+
+/**
+ * The change without the routine fields that match what the form opened
+ * with, so a save sends only the routine the writer changed and leaves the
+ * rest as the server has it, even when another member changed it meanwhile.
  */
 export const changedRoutineOnly = (
   change: BasicsChange,
-  saved: Partial<Record<RoutineFieldId, string | null>> | undefined,
+  opened: Partial<Record<RoutineFieldId, string | null>> | undefined,
 ): BasicsChange =>
   Object.fromEntries(
     Object.entries(change).filter(
       ([field, value]) =>
-        !saved || !isRoutine(field) || (value ?? null) !== (saved[field as RoutineFieldId] ?? null),
+        !opened || !isRoutine(field) || comparable(value) !== comparable(opened[field as RoutineFieldId]),
     ),
   ) as BasicsChange;
