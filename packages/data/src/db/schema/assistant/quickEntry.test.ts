@@ -1237,6 +1237,18 @@ describe("passes", () => {
     expect(passOf(top("gave meds", { passes: allDone }))).not.toBe(EVENING);
   });
 
+  test("an interval pass with nothing open now says so as the runner does, and can't be saved", () => {
+    const shut = passes.map((p) => (p.id === EVENING ? { ...p, open: 0, interval: true } : p));
+    expect(blocking(top("gave evening meds", { passes: shut }))).toEqual([
+      "Nothing in Evening can be given at that time.",
+    ]);
+    // A pass at a clock time keeps "today".
+    const done = passes.map((p) => (p.id === EVENING ? { ...p, open: 0, interval: false } : p));
+    expect(blocking(top("gave evening meds", { passes: done }))).toEqual([
+      "Nothing is left to give in Evening today.",
+    ]);
+  });
+
   test("a name and the pass are both offered; skipping a pass, or another word, isn't Given all", () => {
     expect(action(top("gave metformin", withPasses))).toMatchObject({ type: "logDose", medicationId: MET });
     expect(top("skipped evening meds", withPasses).kind).toBe("note");
