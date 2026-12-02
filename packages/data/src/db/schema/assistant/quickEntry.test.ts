@@ -512,6 +512,25 @@ describe("doses", () => {
     });
 
     test.each([
+      ["after she took tylenol", APAP],
+      ["when he took metformin", MET],
+      ["after metformin was given", MET],
+    ])("%s opens with a clause: a note first, the dose an alternative", (line, medicationId) => {
+      const readings = parse(line)[0]!.readings;
+      expect(readings[0]!.kind).toBe("note");
+      expect(readings.map(action)).toContainEqual(
+        expect.objectContaining({ type: "logDose", medicationId, status: "given" }),
+      );
+    });
+
+    test.each(["gave metformin after lunch", "after lunch gave metformin"])(
+      "%s stays a given dose",
+      (line) => {
+        expect(action(top(line))).toMatchObject({ type: "logDose", medicationId: MET, status: "given" });
+      },
+    );
+
+    test.each([
       "no pain meds given metoprolol",
       "no pain medicine given metoprolol",
       "no pain relief given metoprolol",
