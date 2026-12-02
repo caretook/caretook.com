@@ -241,6 +241,12 @@ export const todoTreesQuery = (groupId: string): LocalQuery => ({
 
 export type TodoWriteResult = { ok: true; id: string } | Refusal;
 
+/** A todo's due, by id. */
+export type TodoDue = { id: string; dueOn: string | null; dueTime: string | null };
+
+/** An edit's result: on success, the subtasks its new day clamped, at their dues before it. */
+export type TodoUpdateResult = { ok: true; id: string; clamped: TodoDue[] } | Refusal;
+
 const TODO_INVALID = "The todo is invalid";
 export const todoMissing = refuse("That todo is gone. It may have been deleted.");
 /** A completer's refusal (a viewer or an easy role), the server's `todoService:completionOnly` twin. */
@@ -613,6 +619,8 @@ const editedContent = (existing: LocalTodo, changes: Partial<TodoContent>, paren
  * A patch's `eventId`, `entryId` and `entryIds` are ignored. What it writes
  * is decided inside the write, so a change synced meanwhile (a claim) stays
  * unless the edit names that field; a changed assignee is no longer a claim.
+ * A new day clamps open subtasks past it; the result names them at their
+ * dues before (`clamped`), for an Undo (`restoreDues`).
  */
 export const updateTodo = async (
   db: SyncDb,
@@ -625,7 +633,7 @@ export const updateTodo = async (
     removeEntryIds = [],
     ...patch
   }: TodoUpdateInput & Pick<TodoInput, "entryId" | "entryIds" | "addEntryIds" | "removeEntryIds">,
-): Promise<TodoWriteResult> => {
+): Promise<TodoUpdateResult> => {
   const existing = await liveTodo(db, id);
   if (!existing) return todoMissing;
   const group = await groupFor(db, existing.groupId);
@@ -664,7 +672,7 @@ export const updateTodo = async (
       ? await linkChanges(db, existing.groupId, id, addEntryIds, removeEntryIds)
       : null;
   const now = nowTimestamp();
-  return db.drizzle.transaction(async (tx): Promise<TodoWriteResult> => {
+  return db.drizzle.transaction(async (tx): Promise<TodoUpdateResult> => {
     const current = await liveTodoIn(tx, id);
     if (!current) return todoMissing;
     const edit = editedContent(current, defined, parent);
@@ -696,8 +704,33 @@ export const updateTodo = async (
     for (const entryId of entryLinks?.unlink ?? []) {
       await tx.delete(timelineEntryTodos).where(eq(timelineEntryTodos.id, entryTodoId(entryId, id)));
     }
-    return { ok: true, id };
+    return { ok: true, id, clamped: clamps.map((clamp) => ({ id: clamp.id, ...clamp.from })) };
   });
+};
+
+/**
+ * Put todos' dues back (writers): an edit's Undo for the subtasks its new
+ * day clamped (`updateTodo`'s `clamped`). Last write wins: each live one
+ * gets its due as given, in one local write; a deleted one is left alone.
+ */
+export const restoreDues = async (db: SyncDb, dues: readonly TodoDue[]): Promise<ActionResult> => {
+  const rows = (
+    await Promise.all(dues.map(async (due) => ({ due, todo: await liveTodo(db, due.id) })))
+  ).filter((r): r is { due: TodoDue; todo: LocalTodo } => !!r.todo);
+  for (const groupId of new Set(rows.map((r) => r.todo.groupId))) {
+    if (!isTodoWriter((await groupFor(db, groupId))?.role)) return forbidden as Refusal;
+  }
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    for (const { due } of rows) {
+      if (!(await liveTodoIn(tx, due.id))) continue;
+      await tx
+        .update(todos)
+        .set({ dueOn: due.dueOn, dueTime: due.dueTime, updatedAt: now, updatedBy: db.userId })
+        .where(eq(todos.id, due.id));
+    }
+  });
+  return { ok: true };
 };
 
 /**
@@ -727,7 +760,8 @@ const linkChanges = async (
 /**
  * The clamps a todo's new due (`due`) makes below it (as
  * `todoService`'s): its open live descendants, all levels, each under its
- * own parent's due as clamped here (`clampDue`). Done ones stay as they are.
+ * own parent's due as clamped here (`clampDue`), each with its due before
+ * (`from`). Done ones stay as they are.
  */
 const descendantClamps = async (
   db: SyncDb,
@@ -748,12 +782,13 @@ const descendantClamps = async (
     params: [id, MAX_TODO_DEPTH],
   });
   const dueOf = new Map([[id, due]]);
-  const clamps: { id: string; dueOn: string | null; dueTime: string | null }[] = [];
+  const clamps: (TodoDue & { from: Omit<TodoDue, "id"> })[] = [];
   for (const row of rows) {
     const own = { dueOn: row.due_on, dueTime: row.due_time };
     const next = row.done_at ? own : clampDue(own, dueOf.get(row.parent_id));
     dueOf.set(row.id, next);
-    if (next.dueOn !== own.dueOn || next.dueTime !== own.dueTime) clamps.push({ id: row.id, ...next });
+    if (next.dueOn !== own.dueOn || next.dueTime !== own.dueTime)
+      clamps.push({ id: row.id, ...next, from: own });
   }
   return clamps;
 };
