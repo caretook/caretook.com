@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { periodTitle } from "~/lib/care-periods/periodDisplay";
 import { editPeriodGuard, parsePeriodPrefill } from "~/lib/care-periods/periodSheets";
 import { sessionContext } from "~/lib/auth/session";
@@ -25,7 +26,7 @@ import { scheduleZoneNote } from "@caretook/data/schema";
 // periods page (opened from a period's page, which it goes back to). The same
 // form as adding; a moved start moves the end of the period before it. A
 // viewer, and a period that's missing, deleted or in another group, land on
-// the periods page.
+// the periods page. A save offers Undo (`recordEdit`).
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -52,8 +53,30 @@ export async function clientAction({
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const { input, newPlace } = periodFromForm(await request.formData(), group.recipient?.timeZone ?? "UTC");
+  const [row] = await readRows<CarePeriodRow>(db, carePeriodQuery(params.periodId));
   const result = await updateCarePeriod(db, params.periodId, input, newPlace);
-  return result.ok ? { ok: true } : result;
+  if (!result.ok) return result;
+  const before = row && toCarePeriod(row);
+  const [savedRow] = await readRows<CarePeriodRow>(db, carePeriodQuery(params.periodId));
+  const saved = savedRow && toCarePeriod(savedRow);
+  if (before && saved)
+    recordEdit({
+      groupId: group.id,
+      name: periodTitle(saved),
+      key: `care_period:${params.periodId}`,
+      before,
+      // The form's fields as stored (a place added with it by its id); Undo is the same save.
+      after: {
+        type: saved.type,
+        label: saved.label,
+        placeProviderId: saved.placeProviderId,
+        placeDetail: saved.placeDetail,
+        startedAt: saved.startedAt,
+        dateOnly: saved.dateOnly,
+      },
+      write: (prior) => updateCarePeriod(db, params.periodId, prior),
+    });
+  return { ok: true };
 }
 
 export { shouldRevalidate } from "~/lib/core/revalidate";
