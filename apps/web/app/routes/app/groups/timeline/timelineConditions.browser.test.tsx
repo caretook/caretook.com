@@ -87,8 +87,8 @@ const texts = () =>
 const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
 
 describe("condition changes on the timeline", () => {
-  test("rows say what changed, behind the Condition change icon; cards say the same", async () => {
-    await open();
+  test("rows and cards say what changed behind the Condition change icon; the Filter sheet and the icon list only them; a change opens nothing and its ⋯ is Copy link and Delete", async () => {
+    const device = await open();
     await expect
       .poll(texts)
       .toEqual([
@@ -103,11 +103,7 @@ describe("condition changes on the timeline", () => {
 
     await setView("Full");
     await expect.poll(texts).toContain("Changed Type 2 diabetes | Since: 2015 → 2014");
-  });
 
-  test("the Filter sheet's Condition changes lists only them; the kind icon filters too", async () => {
-    const device = await open();
-    await expect.poll(() => rows().length).toBeGreaterThan(0);
     await openFilters();
     expect(chips().map((a) => a.textContent?.trim())).toContain("Condition changes");
     await userEvent.click(chip("Condition changes"));
@@ -116,23 +112,19 @@ describe("condition changes on the timeline", () => {
     await device.settle();
     expect(rowKinds()).toBe("Condition change: ");
     expect(texts()).toHaveLength(3);
+
+    const hip = () => rowWith("Resolved Hip fracture");
+    expect(openOf(await found(hip))).toBeNull();
+    // Still taggable, as an entry: by the row's own Add tag, not ⋯.
+    expect(hip()?.querySelector("[data-quick-tag-add]")).not.toBeNull();
+    await userEvent.click(await found(() => hip()?.querySelector('button[aria-label^="Actions for"]')));
+    await expect.poll(menuItems).toEqual(["Copy link", "Delete"]);
     await device.screen.unmount();
 
     const again = await open();
     await expect.poll(() => rowWith("Resolved Hip fracture")).toBeTruthy();
     await userEvent.click(await found(() => iconOf(rowWith("Resolved Hip fracture")!)));
     await expect.poll(() => again.location()).toBe(`${TIMELINE_URL}?kind=conditionChange`);
-  });
-
-  test("a change opens nothing and its ⋯ is Copy link and Delete", async () => {
-    await open("?kind=conditionChange");
-    await expect.poll(() => rowWith("Resolved Hip fracture")).toBeTruthy();
-    const row = () => rowWith("Resolved Hip fracture");
-    expect(openOf(await found(row))).toBeNull();
-    // Still taggable, as an entry: by the row's own Add tag, not ⋯.
-    expect(row()?.querySelector("[data-quick-tag-add]")).not.toBeNull();
-    await userEvent.click(await found(() => row()?.querySelector('button[aria-label^="Actions for"]')));
-    await expect.poll(menuItems).toEqual(["Copy link", "Delete"]);
   });
 
   test("a viewer sees the rows, with a ⋯ of Copy link alone", async () => {

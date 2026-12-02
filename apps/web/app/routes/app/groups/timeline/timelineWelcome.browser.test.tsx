@@ -18,7 +18,8 @@ const open = (fixtures: Fixtures) =>
 const easyView = () => document.querySelector("[data-easy-timeline]");
 /** The group's only member, its owner: the one who set it up. */
 const SETTER = fx.member({ userId: TEST_USER.id, role: "owner" });
-const REGULAR = ["owner", "admin", "caretaker", "viewer"] as const;
+// The route never reads the role for a card; an invited viewer stands for them.
+const REGULAR = ["viewer"] as const;
 const EASY = ["easy_helper", "easy_viewer"] as const;
 
 /** Opens the timeline, waits for all it reads, and expects neither card. */

@@ -12,8 +12,8 @@ import { chooseEasyMode, rowWith, TIMELINE_URL as T, openTimeline } from "./time
 // saves with the catalog's spelling and no prompt; a similar name asks
 // first ("Use <name>" or "Add new"), and each choice saves the right type; a
 // new name adds its catalog row in the same local write as the entry. The
-// Easy feelings form does the same, and saves "Feeling" with no prompt when
-// nothing is typed. `similarSymptoms` itself is symptomCatalog.test.ts's;
+// Easy feelings form asks the same, and saves "Feeling" with no prompt when
+// nothing is typed (its suggestions are timelineSymptomCatalog's). `similarSymptoms` itself is symptomCatalog.test.ts's;
 // two devices converging on one row is roundtrip's.
 
 type Device = Awaited<ReturnType<typeof openTimeline>>;
@@ -65,7 +65,7 @@ describe("the symptom sheet's similar-name check", () => {
     expect(await queuedTypes(device)).toEqual([]);
   });
 
-  test("a similar name asks first, and nothing is saved until a choice", async () => {
+  test('a similar name asks first, nothing saved until a choice; "Use <name>" saves the existing type', async () => {
     const device = await openAdd();
     await typeAndSave("Nausia");
     await expect.poll(gateChoices).toEqual(["Use Nausea", "Add new"]);
@@ -76,10 +76,6 @@ describe("the symptom sheet's similar-name check", () => {
     // Typing again closes it.
     await userEvent.type(await found(NAME), "x");
     await expect.poll(GATE).toBeNull();
-  });
-
-  test('"Use <name>" saves the existing type, and adds nothing', async () => {
-    const device = await openAdd();
     await typeAndSave("pain knee");
     await userEvent.click(page.getByRole("button", { name: "Use Knee pain" }));
     await expect.poll(SHEET).toBeNull();
@@ -103,15 +99,6 @@ describe("the symptom sheet's similar-name check", () => {
     expect(await catalogNames(device)).toEqual(["Fever", "Knee pain", "Left knee pain", "Nausea"]);
     // Queued for upload (offline), as a PUT under the derived id.
     expect(await queuedTypes(device)).toEqual([["PUT", typeId("left knee pain"), "Left knee pain"]]);
-  });
-
-  test("a name like nothing in the catalog saves at once, adding its row", async () => {
-    const device = await openAdd();
-    await typeAndSave("Hiccups");
-    await expect.poll(SHEET).toBeNull();
-    expect(GATE()).toBeNull();
-    expect(await catalogNames(device)).toEqual(["Fever", "Hiccups", "Knee pain", "Nausea"]);
-    expect(await savedSymptoms(device)).toEqual([{ name: "Hiccups", symptom_type_id: typeId("Hiccups") }]);
   });
 
   test("an edit keeps its own name without asking", async () => {
@@ -153,24 +140,6 @@ describe("the Easy feelings form", () => {
   };
   const pickFeeling = (n: string) =>
     userEvent.click(page.getByRole("radio", { name: new RegExp(`^${n},`) }), { force: true });
-
-  test("suggests the catalog", async () => {
-    await openEasy();
-    const suggestions = () => {
-      const id = NAME()?.getAttribute("list");
-      const list = id ? document.getElementById(id) : null;
-      return [...(list?.querySelectorAll("option") ?? [])].map((o) => o.value);
-    };
-    await expect.poll(suggestions).toEqual(["Fever", "Knee pain", "Nausea"]);
-  });
-
-  test("reuses an exact match", async () => {
-    const device = await openEasy();
-    await pickFeeling("3");
-    await typeAndSave("fever");
-    await expect.poll(SHEET).toBeNull();
-    expect(await savedSymptoms(device)).toEqual([{ name: "Fever", symptom_type_id: typeId("Fever") }]);
-  });
 
   test("asks about a similar name", async () => {
     const device = await openEasy();

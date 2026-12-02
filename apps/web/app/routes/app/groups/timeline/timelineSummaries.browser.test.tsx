@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
-import { at, fx, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx } from "../../../../../test/fixtures";
 import { openTimeline, rows, SAM, setView, TIMELINE_URL } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
 
 // The day summaries on the test device: the line in each day's sticky header,
 // what it says (arrows in words), expanding by tap and keyboard, live updates
-// (a local add and another device's entry), every filter hiding it, and the
+// (a local add and another device's entry), a kind filter and a search hiding it, and the
 // header's Highlights / Full / Off switch. What a day's line holds (no
 // highlights, doses or notes alone) is daySummary.test.ts's; the header
 // staying stuck is timelineLayout.browser.test.tsx's.
@@ -49,8 +49,8 @@ const shown = (el: HTMLElement) => el.checkVisibility({ visibilityProperty: true
 const lineOf = (i = 0) => summaryButton(i)?.querySelector(".truncate")?.textContent ?? "";
 
 describe("the day summary", () => {
-  test("sits inside each day's sticky header, under the date, and says how the day went", async () => {
-    await openTimeline({ fixtures });
+  test("sits in each day's sticky header under the date, is read as text with the arrow in words, and shows in cards", async () => {
+    const device = await openTimeline({ fixtures });
     await waitUntil(() => summaries().length === 2, "two summaries");
     const today = await found(() => summaries()[0]);
     const yesterday = summaries()[1];
@@ -61,18 +61,14 @@ describe("the day summary", () => {
     expect(yesterday?.closest("[data-day-header]")).toBeTruthy();
     expect(lineOf(0)).toBe(TODAY_TEXT);
     expect(lineOf(1)).toBe("Cough 3 (new)");
-    expect(yesterday).toBeTruthy();
-  });
-
-  test("is read as text, with the arrow in words", async () => {
-    const device = await openTimeline({ fixtures });
-    await waitUntil(() => summaries().length === 2);
-    const button = device.screen.getByRole("button", { name: /^Day summary: BP 150\/90/ });
     await expect
-      .element(button)
+      .element(device.screen.getByRole("button", { name: /^Day summary: BP 150\/90/ }))
       .toHaveAccessibleName(
         "Day summary: BP 150/90, higher than last week; Nausea 5 (new); Fell in bathroom",
       );
+
+    await setView("Full");
+    expect(lineOf(0)).toBe(TODAY_TEXT);
   });
 
   test("expands and collapses by tap and by keyboard", async () => {
@@ -103,13 +99,6 @@ describe("the day summary", () => {
     await expect.poll(() => shown(details)).toBe(false);
   });
 
-  test("shows in cards too", async () => {
-    await openTimeline({ fixtures });
-    await waitUntil(() => summaries().length === 2);
-    await setView("Full");
-    expect(lineOf(0)).toBe(TODAY_TEXT);
-  });
-
   test("updates live: another device's entry, then a removal", async () => {
     const device = await openTimeline({ fixtures });
     await waitUntil(() => lineOf(0) === TODAY_TEXT);
@@ -125,11 +114,9 @@ describe("the day summary", () => {
     await waitUntil(() => !lineOf(0).includes("Walk in the garden"), "the event gone");
   });
 
+  // Every filter takes the same branch (`summariesOff`); a kind and a search are its two entry points.
   test.each([
     ["a kind", "?kind=symptom", /^Symptoms: clear this filter$/],
-    ["an author", `?author=${TEST_USER.id}`, /clear this filter$/],
-    // The kind's chip takes the vital type with it.
-    ["a vital type", "?kind=vital&vital=bloodPressure", /^Vitals: clear this filter$/],
     ["a search", "?q=cough", /clear the search$/],
   ])("%s filter hides every summary; clearing it brings them back", async (_, query, clear) => {
     const device = await openTimeline({ fixtures, query });

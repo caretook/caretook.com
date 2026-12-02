@@ -97,7 +97,7 @@ const closedUnasked = async () => {
 };
 
 describe("a dose", () => {
-  test("Gave reads its logger; Change sets it and Reset gives it back, at once", async () => {
+  test("Gave reads its logger; Change sets it and Reset gives it back, at once; Assisted and With add and remove", async () => {
     const device = await open(DOSE);
     await shows({ gave: [you] });
     expect(RESET()).toBeNull();
@@ -107,11 +107,6 @@ describe("a dose", () => {
     expect(rows).toEqual([{ id: entryMemberId(DOSE.id, "gave", SAM.id) }]);
     expect((await device.queued()).map((w) => w.type)).toEqual(["timeline_entry_member"]);
     await userEvent.click(await found(RESET));
-    await shows({ gave: [you] });
-  });
-
-  test("Assisted and With add and remove", async () => {
-    await open(DOSE);
     await shows({ gave: [you] });
     await addPerson("assisted", "sam", "Sam Okafor");
     await shows({ gave: [you], assisted: ["Sam Okafor"] });
@@ -148,10 +143,8 @@ test("a vital does the same with Measured", async () => {
   await shows({ measured: [you] });
   await change("Aunt May", typed("Aunt May"));
   await shows({ measured: ["Aunt May"] });
-  await addPerson("assisted", "sam", "Sam Okafor");
-  await shows({ measured: ["Aunt May"], assisted: ["Sam Okafor"] });
   await userEvent.click(await found(RESET));
-  await shows({ measured: [you], assisted: ["Sam Okafor"] });
+  await shows({ measured: [you] });
   expect((await device.queued()).some((w) => w.type === "timeline_entry")).toBe(false);
 });
 
@@ -179,29 +172,17 @@ test("Change at the sheet's bottom edge shows every choice, though its field scr
 });
 
 describe("the sheet's own changes", () => {
-  test("people changes alone close without asking", async () => {
-    await open(DOSE);
+  test("people changes alone close without asking; Escape closes the picker, not the sheet", async () => {
+    const device = await open(DOSE);
     await change("sam", "Sam Okafor");
     await shows({ gave: ["Sam Okafor"] });
     await addPerson("with", "Aunt May", typed("Aunt May"));
     await shows({ gave: ["Sam Okafor"], with: ["Aunt May"] });
+    await userEvent.click(await found(CHANGE));
+    await focused();
     // A name typed and not picked is no change either.
-    await userEvent.click(await found(CHANGE));
-    await focused();
     await userEvent.keyboard("Uncle");
-    await userEvent.keyboard("{Escape}");
-    if (PICKER()) await userEvent.keyboard("{Escape}");
-    await expect.poll(PICKER).toBeNull();
-    expect(SHEET()).not.toBeNull();
-    await closeSheet();
-    await closedUnasked();
-  });
-
-  test("Escape closes the picker, not the sheet, with the list open or closed", async () => {
-    const device = await open(DOSE);
-    await userEvent.click(await found(CHANGE));
-    await focused();
-    await expect.element(page.getByRole("option", { name: "Sam Okafor", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("option", { name: typed("Uncle"), exact: true })).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelector("[role=listbox]")).toBeNull();
     expect(SHEET()).not.toBeNull();

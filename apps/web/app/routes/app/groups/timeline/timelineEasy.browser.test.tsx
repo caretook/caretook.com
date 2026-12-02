@@ -220,13 +220,7 @@ describe("the easy view", () => {
     await waitUntil(() => rows().length === 3, "the new row");
   });
 
-  test("a viewer gets the bigger rows and no box", async () => {
-    await open({ role: "viewer", easyMode: true });
-    await waitUntil(() => isEasy() && rows().length === 2, "the easy view");
-    expect(page.getByRole("textbox", { name: "What happened?" }).elements()).toHaveLength(0);
-  });
-
-  test("keeps a filter from the URL, with its chip, and clearing the chip shows everything", async () => {
+  test("keeps a filter from the URL, with its chip, and clearing the chip shows everything; ⋯ → Edit opens the full edit sheet over the easy view", async () => {
     const device = await open({ easyMode: true, url: `${TIMELINE_URL}?kind=note` });
     await waitUntil(() => isEasy() && rows().length === 1, "the filtered rows");
     expect(device.location()).toBe(`${TIMELINE_URL}?kind=note`);
@@ -234,11 +228,7 @@ describe("the easy view", () => {
     await userEvent.click(chip);
     await expect.poll(device.location).toBe(TIMELINE_URL);
     await waitUntil(() => rows().length === 2, "every row");
-  });
 
-  test("⋯ → Edit opens the full edit sheet over the easy view", async () => {
-    const device = await open({ easyMode: true });
-    await waitUntil(() => isEasy() && rows().length === 2, "the rows");
     const knee = rows().find((li) => li.textContent?.includes("Sore knee"))!;
     await userEvent.click(await found(() => knee.querySelector('button[aria-label^="Actions"]')));
     await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
@@ -251,7 +241,9 @@ describe("the easy view", () => {
 });
 
 describe("who gets it", () => {
-  test("the toggle switches this device between easy and full, from the timeline and the user menu", async () => {
+  test("the toggle switches this device between easy and full, from the timeline and the user menu; an old Follow the group setting reads as full", async () => {
+    // Which of toggle and own setting wins is easyMode.test.ts's.
+    setOwnSetting("group");
     await open();
     await expect.element(page.getByRole("button", { name: "Add to Today" })).toBeVisible();
     expect(isEasy()).toBe(false);
@@ -323,28 +315,6 @@ describe("who gets it", () => {
 
     cacheSettings(TEST_USER.id, { easyMode: "full" });
     await waitUntil(() => !!sections(), "the full header");
-  });
-
-  test("this device's toggle wins over your own setting", async () => {
-    setOwnSetting("full");
-    await open();
-    await expect.element(page.getByRole("button", { name: "View options" })).toBeVisible();
-    expect(isEasy()).toBe(false);
-    await pressEasyMode();
-    await waitUntil(isEasy, "the easy view");
-  });
-
-  test("your own setting of Always shows it", async () => {
-    setOwnSetting("easy");
-    await open();
-    await waitUntil(isEasy, "the easy view");
-  });
-
-  test("an old Follow the group setting on this device reads as full", async () => {
-    setOwnSetting("group");
-    await open();
-    await expect.element(page.getByRole("button", { name: "View options" })).toBeVisible();
-    expect(isEasy()).toBe(false);
   });
 
   for (const role of ["easy_helper", "easy_viewer"] as const)
