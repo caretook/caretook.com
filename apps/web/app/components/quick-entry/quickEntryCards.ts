@@ -13,6 +13,7 @@ import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft"
 import { addDays, dayInZone } from "@caretook/data/domain";
 import {
   dueDoses,
+  givenByName,
   givenInBatch,
   similarSymptoms,
   symptomKey,
@@ -168,6 +169,28 @@ export const withSymptomGates = (
 export type DueAt = (at: Date) => Omit<DueDosesInput, "passes"> & {
   passes: readonly (NonNullable<DueDosesInput["passes"]>[number] &
     Pick<MedicationPass, "id" | "name" | "timing" | "deletedAt">)[];
+};
+
+/** Within this of now a card reads "Now" (`whenText`): a med time's count there is now's. */
+const NOW_WINDOW_MS = 2 * 60_000;
+
+/**
+ * A med time card's count, for a line dated `at`: the doses giving it by name
+ * then writes (`givenByName` on `dueAt(at)`, the moment Save's runner reads),
+ * so a typed time counts its own round. Within a "Now" of `now`, or before
+ * the rows are read, the pass's own count (`open`, now's); none before
+ * yesterday, whose rows aren't all here. Pure.
+ */
+export const passOpenAt = (
+  pass: { id: string; open?: number },
+  at: Date,
+  dueAt: DueAt | null,
+  now = new Date(),
+): number | undefined => {
+  if (!dueAt || Math.abs(at.getTime() - now.getTime()) <= NOW_WINDOW_MS) return pass.open;
+  const input = dueAt(at);
+  if (dayInZone(at, input.timeZone) < addDays(dayInZone(now, input.timeZone), -1)) return undefined;
+  return givenByName(input, input.passes, pass.id).writes.length;
 };
 
 /** A dose card's notice: an earlier med time on the line gives its medication too. */
