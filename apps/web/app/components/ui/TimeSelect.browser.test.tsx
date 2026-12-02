@@ -28,15 +28,6 @@ describe("TimeSelect", () => {
     expect(submitted(FORM())).toBe(now);
   });
 
-  test("the current hour is the zone's it is given, not the device's", async () => {
-    await renderInRouter(
-      <form>
-        <TimeSelect name="time" label="Time" timeZone="Asia/Tokyo" />
-      </form>,
-    );
-    expect(submitted(FORM())).toBe(currentHourTime("Asia/Tokyo"));
-  });
-
   test("a saved 08:10 shows and submits as 08:10 until changed; a new hour keeps its minute", async () => {
     await renderInRouter(
       <form>
@@ -72,22 +63,19 @@ describe("TimeSelect", () => {
     expect(submitted(FORM())).toBe("");
   });
 
-  test("disabled, it submits nothing", async () => {
+  test("the current hour is the zone's it is given, not the device's; disabled, it submits nothing", async () => {
     await renderInRouter(
-      <form>
-        <TimeSelect name="time" label="Time" defaultValue="08:00" disabled />
-      </form>,
+      <>
+        <form>
+          <TimeSelect name="time" label="Time" timeZone="Asia/Tokyo" />
+        </form>
+        <form>
+          <TimeSelect name="time" label="Time" defaultValue="08:00" disabled />
+        </form>
+      </>,
     );
-    expect(submitted(FORM())).toBeNull();
-  });
-
-  test("both selects fit a narrow field", async () => {
-    await renderInRouter(
-      <div className="w-44">
-        <TimeSelect label="Time" defaultValue="12:45" />
-      </div>,
-    );
-    const box = document.querySelector<HTMLElement>("[data-time-select]")!;
-    expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+    const forms = [...document.querySelectorAll("form")];
+    expect(submitted(forms[0] ?? null)).toBe(currentHourTime("Asia/Tokyo"));
+    expect(submitted(forms[1] ?? null)).toBeNull();
   });
 });

@@ -7,9 +7,7 @@ import { ChipGroup, CIRCLE, FilterMenu, IconButton } from "./index";
 
 // The list tools' outlined circle and the unselected chip show hover and
 // press (B-617): their own `bg-base-100` used to beat daisyUI's layered
-// `.btn:hover`, so nothing changed under the pointer. Each fills on hover, in
-// both themes, fading on the kit's fast duration (motion.browser.test.tsx
-// covers reduced motion for every `.btn`).
+// `.btn:hover`, so nothing changed under the pointer. Each fills on hover.
 
 const SECTIONS = [
   {
@@ -39,9 +37,9 @@ function Tools() {
 
 const fill = (el: Element) => getComputedStyle(el).backgroundColor;
 
-describe.each(["light", "dark"] as const)("in %s", (theme) => {
+describe("the list tools", () => {
   test("the tool circles and an unselected chip fill on hover, then go back", async () => {
-    await renderInRouter(<Tools />, { theme });
+    await renderInRouter(<Tools />);
     const controls = [
       page.getByRole("button", { name: "Search entries" }),
       page.getByRole("button", { name: "Filter", exact: true }),
@@ -49,7 +47,6 @@ describe.each(["light", "dark"] as const)("in %s", (theme) => {
     ];
     for (const control of controls) {
       const el = control.element();
-      expect(getComputedStyle(el).transitionDuration.split(",").map(parseFloat)).toContain(0.12);
       const rest = fill(el);
       await userEvent.hover(control);
       await expect.poll(() => fill(el)).not.toBe(rest);

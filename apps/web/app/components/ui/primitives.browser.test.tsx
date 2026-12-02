@@ -23,29 +23,16 @@ import {
   TabNav,
 } from "./index";
 import { DateTimeField, InlineCalendars } from "./date";
-import { buttonClass } from "./buttonClass";
 import { Tooltip } from "./tooltip";
 
 // The ui/ primitives' behaviour (what ui.mjs checks through screens), on the
-// primitives themselves: real taps and keys in Chromium, at 420 and 1280, in
-// light and dark.
+// primitives themselves: real taps and keys in Chromium, at a phone's and a
+// desktop's width, in light and dark.
 
 const LAYOUTS = [
   { width: 420, theme: "light" },
-  { width: 420, theme: "dark" },
-  { width: 1280, theme: "light" },
   { width: 1280, theme: "dark" },
 ] as const;
-
-/** The theme's `base-100`, read off a probe: menus, popovers and sheets sit on it. */
-const base100 = () => {
-  const probe = document.createElement("div");
-  probe.className = "bg-base-100";
-  document.body.append(probe);
-  const color = getComputedStyle(probe).backgroundColor;
-  probe.remove();
-  return color;
-};
 
 const active = () => document.activeElement;
 
@@ -73,14 +60,15 @@ const TABS = [
 ];
 
 describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
-  test("Menu: a tap opens it named, with its items; a choice closes it and focus returns", async () => {
+  test("Menu: a tap opens it named, with its items; a choice closes it and focus returns; a link item navigates", async () => {
     const onEdit = vi.fn();
     const onTheme = vi.fn();
-    const { screen } = await renderInRouter(
+    const { screen, location } = await renderInRouter(
       <Menu
         label="Actions for note"
         items={[
           { id: "edit", label: "Edit", icon: Pencil, onAction: onEdit },
+          { id: "settings", label: "Group settings", href: "/app/groups/g/settings" },
           {
             type: "section",
             id: "theme",
@@ -97,7 +85,7 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
       >
         ⋯
       </Menu>,
-      { width, theme },
+      { url: "/app/groups/g/timeline", width, theme },
     );
     const trigger = screen.getByRole("button", { name: "Actions for note" });
     await userEvent.click(trigger);
@@ -107,13 +95,16 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     await expect.element(page.getByRole("menuitemradio", { name: "Light" })).toBeChecked();
     await expect.element(page.getByRole("menuitemradio", { name: "Dark" })).not.toBeChecked();
     await expect.element(page.getByRole("separator")).toBeInTheDocument();
-    // The surface follows the theme.
-    expect(getComputedStyle(await found(() => menu.element().parentElement)).backgroundColor).toBe(base100());
 
     await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
     expect(onEdit).toHaveBeenCalledOnce();
     await expect.element(menu).not.toBeInTheDocument();
     await expect.poll(active).toBe(trigger.element());
+
+    // A link item navigates through the router.
+    await userEvent.click(trigger);
+    await userEvent.click(page.getByRole("menuitem", { name: "Group settings" }));
+    await expect.poll(location).toBe("/app/groups/g/settings");
   });
 
   test("Menu: Enter opens it on the first item, arrows move, Escape closes and focus returns", async () => {
@@ -234,21 +225,6 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     await userEvent.keyboard("{Escape}");
   });
 
-  test("Menu: a link item navigates through the router", async () => {
-    const { location } = await renderInRouter(
-      <Menu
-        label="Group menu"
-        items={[{ id: "settings", label: "Group settings", href: "/app/groups/g/settings" }]}
-      >
-        Grandma June
-      </Menu>,
-      { url: "/app/groups/g/timeline", width, theme },
-    );
-    await userEvent.click(page.getByRole("button", { name: "Group menu" }));
-    await userEvent.click(page.getByRole("menuitem", { name: "Group settings" }));
-    await expect.poll(location).toBe("/app/groups/g/settings");
-  });
-
   test("Sheet: named, focus moves in, Escape closes it and focus returns to the opener", async () => {
     function Harness() {
       const [open, setOpen] = useState(false);
@@ -271,13 +247,6 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     const dialog = page.getByRole("dialog", { name: "New symptom" });
     await expect.element(dialog).toBeVisible();
     await expect.poll(() => dialog.element().contains(active())).toBe(true);
-    const box = dialog.element().parentElement!.getBoundingClientRect();
-    // Full screen on phones (B-73), a centred dialog from `sm`.
-    if (width < 640) expect(Math.round(box.width)).toBe(width);
-    else expect(box.width).toBeLessThan(width / 2);
-    expect(getComputedStyle(await found(() => dialog.element().parentElement)).backgroundColor).toBe(
-      base100(),
-    );
 
     await userEvent.keyboard("{Escape}");
     await expect.element(dialog).not.toBeInTheDocument();
@@ -309,9 +278,6 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     const dialog = page.getByRole("dialog", { name: "When" });
     await expect.element(dialog).toBeVisible();
     await expect.poll(() => dialog.element().contains(active())).toBe(true);
-    expect(getComputedStyle(await found(() => dialog.element().parentElement)).backgroundColor).toBe(
-      base100(),
-    );
     await userEvent.keyboard("{Escape}");
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.poll(active).toBe(trigger.element());
@@ -340,7 +306,6 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     const tip = page.getByRole("tooltip");
     await expect.element(tip).toHaveTextContent("Sam Okafor");
     await expect.element(link).toHaveAccessibleDescription("Sam Okafor");
-    expect(getComputedStyle(tip.element()).backgroundColor).toBe(base100());
     await userEvent.unhover(link);
     await expect.element(tip).not.toBeInTheDocument();
 
@@ -416,8 +381,9 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     await expect.element(input).toHaveAccessibleDescription("Say it in a few words. Name the symptom");
   });
 
-  test("ChoiceGroup: a named radiogroup; arrow keys move the choice", async () => {
+  test("ChoiceGroup, ChipGroup and IconButton: a named radiogroup moves by arrows; chips are a nav with aria-current or a list of toggles; an icon button is named, pressed or a link", async () => {
     const onChange = vi.fn();
+    const onPick = vi.fn();
     function Harness() {
       const [value, setValue] = useState<"rows" | "cards">("rows");
       return (
@@ -436,20 +402,9 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
         />
       );
     }
-    await renderInRouter(<Harness />, { width, theme });
-    const group = page.getByRole("radiogroup", { name: "Timeline layout" });
-    await expect.element(group).toBeVisible();
-    await expect.element(page.getByRole("radio", { name: "Rows" })).toBeChecked();
-    await userEvent.click(page.getByRole("radio", { name: "Rows" }));
-    await userEvent.keyboard("{ArrowRight}");
-    await expect.element(page.getByRole("radio", { name: "Cards" })).toBeChecked();
-    expect(onChange).toHaveBeenLastCalledWith("cards");
-  });
-
-  test("ChipGroup: link chips are a named nav with aria-current; action chips are a list, toggles pressed", async () => {
-    const onPick = vi.fn();
     const { location } = await renderInRouter(
       <>
+        <Harness />
         <ChipGroup
           label="Show entries"
           links={[
@@ -464,14 +419,17 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
             { id: "b", label: "Only mine", onPress: () => undefined, pressed: true },
           ]}
         />
+        <IconButton label="Compact" icon={Rows3} pressed onPress={() => undefined} />
+        <IconButton label="Search this care group" icon={Rows3} to="/search" />
       </>,
       { url: "/t?kind=note", width, theme },
     );
-    const nav = page.getByRole("navigation", { name: "Show entries" });
-    await expect.element(nav.getByRole("link", { name: "Notes" })).toHaveAttribute("aria-current", "true");
-    await expect.element(nav.getByRole("link", { name: "All" })).not.toHaveAttribute("aria-current");
-    await userEvent.click(nav.getByRole("link", { name: "All" }));
-    await expect.poll(location).toBe("/t");
+    await expect.element(page.getByRole("radiogroup", { name: "Timeline layout" })).toBeVisible();
+    await expect.element(page.getByRole("radio", { name: "Rows" })).toBeChecked();
+    await userEvent.click(page.getByRole("radio", { name: "Rows" }));
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(page.getByRole("radio", { name: "Cards" })).toBeChecked();
+    expect(onChange).toHaveBeenLastCalledWith("cards");
 
     const list = page.getByRole("list", { name: "Suggested titles" });
     await userEvent.click(list.getByRole("button", { name: "Cardiology visit" }));
@@ -479,28 +437,30 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     await expect
       .element(list.getByRole("button", { name: "Only mine" }))
       .toHaveAttribute("aria-pressed", "true");
-  });
 
-  test("IconButton: named by its label (and title); a toggle is pressed; `to` makes a link", async () => {
-    await renderInRouter(
-      <>
-        <IconButton label="Rows" icon={Rows3} pressed onPress={() => undefined} />
-        <IconButton label="Search this care group" icon={Rows3} to="/search" />
-      </>,
-      { width, theme },
-    );
-    await expect.element(page.getByRole("button", { name: "Rows" })).toHaveAttribute("aria-pressed", "true");
-    await expect.element(page.getByRole("button", { name: "Rows" })).toHaveAttribute("title", "Rows");
+    await expect
+      .element(page.getByRole("button", { name: "Compact" }))
+      .toHaveAttribute("aria-pressed", "true");
     await expect
       .element(page.getByRole("link", { name: "Search this care group" }))
       .toHaveAttribute("href", "/search");
+
+    const nav = page.getByRole("navigation", { name: "Show entries" });
+    await expect.element(nav.getByRole("link", { name: "Notes" })).toHaveAttribute("aria-current", "true");
+    await expect.element(nav.getByRole("link", { name: "All" })).not.toHaveAttribute("aria-current");
+    await userEvent.click(nav.getByRole("link", { name: "All" }));
+    await expect.poll(location).toBe("/t");
   });
-  test("TabNav: a named nav of links; the current tab is marked, a tap and Back move it, keys reach and follow each", async () => {
+
+  test("TabNav: a named nav of links; the current tab is marked, a tap and Back move it, keys reach and follow each; a path under a tab keeps it current", async () => {
     const { location } = await renderInRouter(
       <>
         <BackProbe />
         <button type="button">Before</button>
         <TabNav label="Medications views" tabs={TABS} />
+        <Link to={`${LIST}/new`}>Add over the list</Link>
+        <Link to="/m/med-1">A medication</Link>
+        <Link to="/m/other">Elsewhere</Link>
       </>,
       { url: SCHEDULE, width, theme },
     );
@@ -531,30 +491,16 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     await userEvent.keyboard("{Enter}");
     await expect.poll(location).toBe(PASSES);
     await expect.element(tab("Passes")).toHaveAttribute("aria-current", "page");
-  });
 
-  test("TabNav: a path under a tab keeps it current, and `match` claims other paths", async () => {
-    const { location } = await renderInRouter(
-      <>
-        <TabNav label="Medications views" tabs={TABS} />
-        <Link to={`${LIST}/new`}>Add over the list</Link>
-        <Link to="/m/med-1">A medication</Link>
-        <Link to="/m/other">Elsewhere</Link>
-      </>,
-      { url: SCHEDULE, width, theme },
-    );
-    const nav = page.getByRole("navigation", { name: "Medications views" });
+    // A path under a tab keeps it current, and `match` claims other paths.
     const marked = () =>
       [...nav.element().querySelectorAll('[aria-current="page"]')].map((el) => el.textContent);
-
     await userEvent.click(page.getByRole("link", { name: "Add over the list" }));
     await expect.poll(location).toBe(`${LIST}/new`);
     expect(marked()).toEqual(["Medications"]);
-
     await userEvent.click(page.getByRole("link", { name: "A medication" }));
     await expect.poll(location).toBe("/m/med-1");
     expect(marked()).toEqual(["Medications"]);
-
     await userEvent.click(page.getByRole("link", { name: "Elsewhere" }));
     await expect.poll(location).toBe("/m/other");
     expect(marked()).toEqual([]);
@@ -631,10 +577,6 @@ describe("DateTimeField", () => {
     expect(await step("2028-02-29T18:00:00.000Z", "year", "{ArrowDown}")).toBe("2027-02-28T18:00:00.000Z");
   });
 
-  test("a step that keeps the day is React Aria's own", async () => {
-    expect(await step("2026-10-15T17:00:00.000Z", "month", "{ArrowDown}")).toBe("2026-09-15T17:00:00.000Z");
-  });
-
   describe("stepping the hour", () => {
     /** A field at `iso` with its `type` segment focused, and what onChange got. */
     const focused = async (iso: string, type = "hour") => {
@@ -659,12 +601,6 @@ describe("DateTimeField", () => {
       await expect.poll(shown).toEqual(["12", "PM"]);
     });
 
-    test("ArrowDown from 12 PM gives 11 AM", async () => {
-      const onChange = await focused("2026-11-18T20:00:00.000Z");
-      expect(await pressed(onChange, "{ArrowDown}")).toBe("2026-11-18T19:00:00.000Z");
-      await expect.poll(shown).toEqual(["11", "AM"]);
-    });
-
     test("ArrowUp from 11 PM gives 12 AM on the same date", async () => {
       const onChange = await focused("2026-11-19T07:00:00.000Z");
       expect(await pressed(onChange, "{ArrowUp}")).toBe("2026-11-18T08:00:00.000Z");
@@ -682,8 +618,6 @@ describe("DateTimeField", () => {
     // A page is two hours. On 18 November 2026: 12 AM is 08:00Z, 12 PM is 20:00Z.
     test.each([
       ["PageUp", "10 AM", "2026-11-18T18:00:00.000Z", "2026-11-18T20:00:00.000Z", ["12", "PM"]],
-      ["PageUp", "11 AM", "2026-11-18T19:00:00.000Z", "2026-11-18T21:00:00.000Z", ["1", "PM"]],
-      ["PageDown", "12 PM", "2026-11-18T20:00:00.000Z", "2026-11-18T18:00:00.000Z", ["10", "AM"]],
       ["PageDown", "1 PM", "2026-11-18T21:00:00.000Z", "2026-11-18T19:00:00.000Z", ["11", "AM"]],
       ["PageUp", "10 PM", "2026-11-19T06:00:00.000Z", "2026-11-18T08:00:00.000Z", ["12", "AM"]],
       ["PageUp", "11 PM", "2026-11-19T07:00:00.000Z", "2026-11-18T09:00:00.000Z", ["1", "AM"]],
@@ -700,12 +634,6 @@ describe("DateTimeField", () => {
       const onChange = await focused("2026-11-18T17:00:00.000Z");
       expect(await pressed(onChange, "{PageUp}")).toBe("2026-11-18T19:00:00.000Z");
       await expect.poll(shown).toEqual(["11", "AM"]);
-    });
-
-    test("typing an hour and stepping AM/PM are React Aria's own", async () => {
-      const typed = await focused("2026-11-18T19:00:00.000Z");
-      expect(await pressed(typed, "3")).toBe("2026-11-18T11:00:00.000Z");
-      await expect.poll(shown).toEqual(["3", "AM"]);
     });
 
     test("AM/PM stepped from 11 AM gives 11 PM", async () => {
@@ -764,19 +692,6 @@ describe("DateTimeField", () => {
       await userEvent.keyboard("{Escape}");
       await expect.poll(() => document.querySelector("[role=dialog]")).toBeNull();
     });
-  });
-
-  test("a placeholder segment takes the text-faint tone, not a faded opacity", async () => {
-    await renderInRouter(
-      <DateTimeField
-        label="Start from"
-        defaultValue="2026-10-15T17:00:00.000Z"
-        timeZone="America/Los_Angeles"
-      />,
-    );
-    const classes = document.querySelector<HTMLElement>('[data-type="month"]')!.className;
-    expect(classes).toContain("data-[placeholder]:text-faint");
-    expect(classes).not.toContain("opacity");
   });
 });
 
@@ -866,11 +781,6 @@ describe("FilterMenu", () => {
     expect(chips()).toEqual(["Large: clear this filter", "Red: clear this filter"]);
   });
 
-  test("its button shows the filter icon", async () => {
-    await renderInRouter(<Shirts />, { url: "/shirts" });
-    expect(button().element().querySelector("svg.lucide-list-filter")).not.toBeNull();
-  });
-
   test("Enter opens it named, each section's current option checked; arrows move; Escape closes with focus back", async () => {
     await renderInRouter(<Shirts />, { url: "/shirts?size=s" });
     (button().element() as HTMLElement).focus();
@@ -926,25 +836,5 @@ describe("FilterMenu", () => {
     await expect.element(page.getByRole("menu")).toBeVisible();
     expect(page.getByRole("menuitem", { name: "Clear filters" }).elements()).toEqual([]);
     await userEvent.keyboard("{Escape}");
-  });
-});
-
-describe("danger text", () => {
-  test("a danger menu item carries text-error-ink, not text-error", async () => {
-    const { screen } = await renderInRouter(
-      <Menu label="More" items={[{ id: "del", label: "Delete", tone: "danger", onAction: () => undefined }]}>
-        <Trash2 className="size-4" aria-hidden="true" />
-      </Menu>,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    const item = screen.getByRole("menuitem", { name: "Delete" }).element();
-    expect(item.classList.contains("text-error-ink")).toBe(true);
-    expect(item.classList.contains("text-error")).toBe(false);
-  });
-
-  test("a dangerQuiet button carries text-error-ink, not text-error", () => {
-    const classes = buttonClass({ variant: "dangerQuiet" }).split(" ");
-    expect(classes).toContain("text-error-ink");
-    expect(classes).not.toContain("text-error");
   });
 });

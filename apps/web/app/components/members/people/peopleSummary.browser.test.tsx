@@ -55,7 +55,7 @@ const members = [
   { user_id: MARK.id, name: "Mark Delgado", role: "caretaker", image: null },
 ] satisfies MemberRow[];
 /** Given rows, and nothing of them in the database. */
-const show = (links: (typeof ME)[], needs: EntryMemberRole[] = [], sizes = [false]) => {
+const show = (links: (typeof ME)[], needs: EntryMemberRole[] = []) => {
   const read = readEntryPeople({
     entry: ENTRY,
     links: links.map(({ row }) => toEntryMemberLink(row as Parameters<typeof toEntryMemberLink>[0])),
@@ -64,15 +64,7 @@ const show = (links: (typeof ME)[], needs: EntryMemberRole[] = [], sizes = [fals
     canNeed: true,
   });
   return renderWithDevice({
-    element: sizes.map((compact) => (
-      <PeopleSummary
-        key={String(compact)}
-        entryId={VISIT.id}
-        read={read}
-        members={members}
-        compact={compact}
-      />
-    )),
+    element: <PeopleSummary entryId={VISIT.id} read={read} members={members} />,
     url: `/app/groups/${TEST_GROUP.id}/planner`,
     role: "viewer",
   });
@@ -114,21 +106,17 @@ const failNextWrite = (device: Device) => {
 };
 
 describe("given read people", () => {
-  test("names by role, and the open role with its control", async () => {
-    await show([MARK_GOING], ["driver"]);
+  test("names by role, the open role with its control, and an x on my own claim only", async () => {
+    await show([MARK_GOING, ME], ["driver"]);
     await found(CLAIM);
+    await found(X);
     expect(ROLE("going")).toContain(roles.going);
     expect(ROLE("going")).toContain("Mark Delgado");
     const badge = REGION()?.querySelector("[data-open-need=driver]")?.firstElementChild;
     expect(badge?.textContent).toBe(fill(need.open, { role: roles.driver }));
     expect(CLAIM()?.getAttribute("aria-label")).toBe(fill(claim.label, { role: roles.driver }));
-  });
-
-  test("an x on my own claim only", async () => {
-    await show([MARK_GOING, ME], ["driver"]);
-    await found(X);
     expect(X()?.getAttribute("aria-label")).toBe(fill(remove.label, { name: YOU, role: roles.driver }));
-    expect(REGION()?.querySelectorAll("button")).toHaveLength(1);
+    expect(REGION()?.querySelectorAll("[data-chip] button")).toHaveLength(1);
   });
 
   test("none where a writer put me on it", async () => {
@@ -141,16 +129,6 @@ describe("given read people", () => {
     const device = await show([]);
     await device.settle();
     expect(REGION()).toBeNull();
-  });
-
-  test("compact shrinks the button", async () => {
-    await show([], ["driver"], [false, true]);
-    await found(CLAIM);
-    const [full = 0, compact = 0] = [...document.querySelectorAll("[data-claim]")].map(
-      (button) => button.getBoundingClientRect().height,
-    );
-    expect(compact).toBeGreaterThan(0);
-    expect(compact).toBeLessThan(full);
   });
 });
 

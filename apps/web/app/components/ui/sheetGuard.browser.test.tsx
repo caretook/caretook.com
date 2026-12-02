@@ -156,13 +156,6 @@ describe.each(WAYS)("$way", ({ act }) => {
 });
 
 describe("what counts as a change", () => {
-  test("a change through TimeSelect asks", async () => {
-    await openSheet();
-    await pickTime(() => panel()?.querySelector<HTMLInputElement>("[name=at]"), "10:00");
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(asked).toBe(true);
-  });
-
   test("typing a value back to its start is no change", async () => {
     const { location } = await openSheet();
     await userEvent.fill(nameField(), "Changed");

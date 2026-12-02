@@ -23,6 +23,8 @@ const ROSA = fx.user(ROSA_PROFILE);
 const ROSA_MEMBER = fx.member({ userId: ROSA.id });
 const IVO = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a32", name: "Ivo Marsh" });
 const IVO_MEMBER = fx.member({ userId: IVO.id });
+const MIA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a33", name: "Mia Quill" });
+const MIA_MEMBER = fx.member({ userId: MIA.id });
 
 const avatar = (userId: string) =>
   document.querySelector<HTMLElement>(`[data-member="${userId}"] [aria-hidden="true"]`);
@@ -30,12 +32,12 @@ const avatar = (userId: string) =>
 afterEach(() => forgetMyAvatar());
 
 describe("the Members page", () => {
-  test("shows a chosen color and icon, and initials on a default color", async () => {
+  test("shows a chosen color and icon, and initials on a default color; members with no choice get different colors", async () => {
     const chosen = fx.user({ ...ROSA_PROFILE, avatarColor: "jade", avatarIcon: "bird" });
     await renderWithDevice({
       route: ROUTES,
       url: MEMBERS,
-      fixtures: [chosen, ROSA_MEMBER, IVO, IVO_MEMBER],
+      fixtures: [chosen, ROSA_MEMBER, IVO, IVO_MEMBER, MIA, MIA_MEMBER],
     });
     const rosa = await found(() => avatar(ROSA.id));
     expect(rosa.dataset.avatarColor).toBe("jade");
@@ -47,18 +49,10 @@ describe("the Members page", () => {
     expect(ivo.dataset.avatarColor).not.toBe("jade");
     expect(ivo.hasAttribute("data-avatar-default")).toBe(true);
     expect(ivo.textContent).toBe("IM");
-  });
 
-  test("gives members with no choice different colors", async () => {
-    await renderWithDevice({
-      route: ROUTES,
-      url: MEMBERS,
-      fixtures: [ROSA, ROSA_MEMBER, IVO, IVO_MEMBER],
-    });
-    const rosa = await found(() => avatar(ROSA.id));
-    const ivo = await found(() => avatar(IVO.id));
-    await waitUntil(() => !!rosa.dataset.avatarColor && !!ivo.dataset.avatarColor);
-    expect(rosa.dataset.avatarColor).not.toBe(ivo.dataset.avatarColor);
+    const mia = await found(() => avatar(MIA.id));
+    await waitUntil(() => !!ivo.dataset.avatarColor && !!mia.dataset.avatarColor);
+    expect(mia.dataset.avatarColor).not.toBe(ivo.dataset.avatarColor);
   });
 
   test("your own look doesn't revert between the server accepting it and the synced row arriving", async () => {

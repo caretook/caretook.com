@@ -25,18 +25,22 @@ function Held({ initial, onSchedule }: { initial: Schedule; onSchedule: (schedul
 }
 
 describe("ScheduleFields", () => {
-  test("an event from 10 AM to 11 AM, with Ends stepped up, ends at 12 PM with no error", async () => {
+  test("an event from 10 AM to 11 AM, with Ends stepped up, ends at 12 PM with no error; only the start is marked required", async () => {
     // The fields show the device's zone, so the times are built in it.
     const start = new Date(2026, 10, 18, 10).toISOString();
     const end = new Date(2026, 10, 18, 11).toISOString();
     const noon = new Date(2026, 10, 18, 12).toISOString();
     let latest: Schedule | undefined;
     await renderInRouter(
-      <Held
-        initial={{ occurredAt: start, endsAt: end, allDay: false }}
-        onSchedule={(next) => (latest = next)}
-      />,
+      <div data-fields>
+        <Held
+          initial={{ occurredAt: start, endsAt: end, allDay: false }}
+          onSchedule={(next) => (latest = next)}
+        />
+      </div>,
     );
+    // The start is marked required; the end is not.
+    expect(requiredLabels(document.querySelector("[data-fields]"))).toEqual(["Starts"]);
 
     const endSegment = (type: string) => document.querySelectorAll<HTMLElement>(`[data-type="${type}"]`)[1]!;
     endSegment("hour").focus();
@@ -46,16 +50,5 @@ describe("ScheduleFields", () => {
     expect(endSegment("dayPeriod").textContent).toBe("PM");
     expect(latest?.endsAt).toBe(noon);
     await expect.element(page.getByText(END_BEFORE_START)).not.toBeInTheDocument();
-  });
-
-  test("the start is marked required; the end is not (B-801)", async () => {
-    const start = new Date(2026, 10, 18, 10).toISOString();
-    const end = new Date(2026, 10, 18, 11).toISOString();
-    await renderInRouter(
-      <div data-fields>
-        <Held initial={{ occurredAt: start, endsAt: end, allDay: false }} onSchedule={() => undefined} />
-      </div>,
-    );
-    expect(requiredLabels(document.querySelector("[data-fields]"))).toEqual(["Starts"]);
   });
 });

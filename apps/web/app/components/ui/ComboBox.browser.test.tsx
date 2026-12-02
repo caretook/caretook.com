@@ -93,17 +93,12 @@ const change = async (props: Props & { start?: string } = {}) => {
 };
 
 describe("focused as it appears, in a sheet that scrolls to it", () => {
-  test("shows its list, and keeps it", async () => {
+  test("shows its list and keeps it; a scroll by the person closes it, and it stays closed", async () => {
     await change();
     await expect.element(option).toBeVisible();
     await frames();
     expect(LIST()).not.toBeNull();
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  test("a scroll by the person closes it, and it stays closed", async () => {
-    await change();
-    await expect.element(option).toBeVisible();
     PANEL()?.scrollBy(0, -40);
     await expect.poll(LIST).toBeNull();
     await frames();
@@ -125,8 +120,8 @@ describe("focused as it appears, in a sheet that scrolls to it", () => {
     expect(LIST()).toBeNull();
   });
 
-  test.each(["", "Ro"])('opensOn="typing" opens nothing until typed in (text "%s")', async (start) => {
-    await change({ opensOn: "typing", start });
+  test('opensOn="typing" opens nothing until typed in', async () => {
+    await change({ opensOn: "typing", start: "Ro" });
     expect(LIST()).toBeNull();
     await userEvent.keyboard("s");
     await expect.element(option).toBeVisible();

@@ -14,13 +14,16 @@ afterEach(resetStartup);
 const bar = () => page.getByRole("progressbar", { name: "Starting Caretook" });
 
 describe("LoadingMark", () => {
-  test("shows the step's words as a status and a labelled progress bar", async () => {
+  test("shows the step's words as a status and a labelled progress bar only when given", async () => {
     await renderInRouter(
-      <LoadingMark
-        message="Syncing your care groups…"
-        detail="40%"
-        progress={{ value: 60, label: "Starting Caretook" }}
-      />,
+      <>
+        <LoadingMark
+          message="Syncing your care groups…"
+          detail="40%"
+          progress={{ value: 60, label: "Starting Caretook" }}
+        />
+        <LoadingMark message="Getting the page…" />
+      </>,
     );
     const status = page.getByRole("status", { name: "Syncing your care groups…" });
     await expect.element(status).toHaveTextContent("Syncing your care groups…");
@@ -31,13 +34,10 @@ describe("LoadingMark", () => {
     expect(detail?.getAttribute("aria-hidden")).toBe("true");
     await expect.element(bar()).toHaveAttribute("value", "60");
     await expect.element(bar()).toHaveAttribute("max", "100");
-  });
-
-  test("with no progress it shows the step only", async () => {
-    await renderInRouter(<LoadingMark message="Getting the page…" />);
+    // Without progress it shows the step only.
     await expect.element(page.getByRole("status", { name: "Getting the page…" })).toBeInTheDocument();
-    expect(document.querySelector("progress")).toBeNull();
-    expect(document.querySelector("[data-loading-detail]")).toBeNull();
+    expect(document.querySelectorAll("progress")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-loading-detail]")).toHaveLength(1);
   });
 
   test("the start-up screen follows the startup's steps, its bar only growing", async () => {
