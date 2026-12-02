@@ -1,6 +1,7 @@
 import { recordTagId } from "@caretook/data/schema";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
 import { renderWithDevice } from "../../../test/device";
 import { at, fx, recordTag, tag, TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
@@ -14,8 +15,10 @@ import { openOf, openTimeline, rowWith } from "../../routes/app/groups/timeline/
 // row's middle never opened its edit sheet).
 // The one control everywhere: Add tag is an icon alone
 // (lucide TagPlus) on rows, pages and sheets; a remove untags at once and
-// says "Removed <name>" with Undo, which puts the same one link back; whoever
-// can't tag sees the chips alone.
+// says "Removed tag: <name>" with Undo, which puts the same one link back; whoever
+// can't tag sees the chips alone. The remove is recorded on Recent actions
+// ("Removed tag: <name>"), so its Undo is the store's toast and stays on the
+// group's Recent actions after the toast goes.
 
 const NOTE = fx.note({ occurredAt: at(new Date(Date.now() - 5 * 60_000)), text: "Walked to the mailbox" });
 const URGENT = tag("Urgent");
@@ -49,6 +52,8 @@ const centreOffsets = (control: HTMLElement) => {
   expect(chips.length).toBeGreaterThan(0);
   return chips.map((c) => Math.abs(mid(add) - mid(c)));
 };
+
+afterEach(() => clearRecentActions());
 
 const quickTagsOf = (text: string) => rowWith(text)?.querySelector<HTMLElement>("[data-quick-tags]") ?? null;
 
@@ -141,7 +146,7 @@ describe("the one tag control", () => {
     );
   });
 
-  test("a remove untags at once, says so, and Undo puts back the same one link", async () => {
+  test("a remove untags at once, goes on Recent actions, and Undo puts back the same one link", async () => {
     const device = await openTimeline({ role: "owner", fixtures: world() });
     await expect.poll(rowChips).toBe("Urgent");
     await userEvent.click(page.getByRole("button", { name: "Remove tag Urgent" }));
@@ -149,14 +154,17 @@ describe("the one tag control", () => {
     await expect.poll(rowChips).toBe("");
     expect(await device.query("SELECT id FROM record_tag WHERE entry_id = ?", [NOTE.id])).toEqual([]);
 
-    const toast = page.getByRole("alertdialog", { name: "Removed Urgent" });
+    const toast = page.getByRole("alertdialog", { name: "Removed tag: Urgent" });
     await expect.element(toast).toBeVisible();
+    expect(recentActions(TEST_GROUP.id).map((a) => a.label)).toEqual(["Removed tag: Urgent"]);
     await userEvent.click(toast.getByRole("button", { name: "Undo" }));
     await device.settle();
     await expect.poll(rowChips).toBe("Urgent");
     expect(await device.query("SELECT id FROM record_tag WHERE entry_id = ?", [NOTE.id])).toEqual([
       { id: recordTagId(URGENT.id, NOTE.id) },
     ]);
+    // Undone, it leaves Recent actions.
+    expect(recentActions(TEST_GROUP.id)).toEqual([]);
     // The row was never opened.
     expect(document.querySelector("h1")?.textContent).not.toBe(`Entry page ${NOTE.id}`);
   });

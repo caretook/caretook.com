@@ -7,7 +7,7 @@ export const tags = defineNamespace("tags", {
     label: "Tags",
     add: "Add tag",
     remove: "Remove tag {{name}}",
-    removed: "Removed {{name}}",
+    removed: "Removed tag: {{name}}",
   },
   picker: {
     title: "Tags: {{record}}",
