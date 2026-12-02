@@ -68,6 +68,7 @@ export default {
     pass: {
       label: "{{pass}}, {{time}}",
       givenAll: "Todo dado",
+      givenAllOf: "Todo dado: {{pass}}",
       show: "Mostrar cada medicamento: {{pass}}",
       hide: "Ocultar cada medicamento: {{pass}}",
     },
