@@ -437,14 +437,24 @@ export const savedText = (count: number, todos = 0) => {
   return `Saved ${counted(entries, "entry", "entries")} and ${counted(todos, "todo", "todos")}`;
 };
 
-/** What the cards say, for screen readers: "2 cards: Vital, BP 130/85 mmHg; Dose, Metformin 500 mg". */
+/**
+ * What the cards say, for screen readers: "2 cards: Vital, BP 130/85 mmHg; Dose, Metformin 500 mg".
+ * Each card's notices follow its title, in the order shown.
+ */
 export const cardsAnnouncement = (
   cards: readonly QuickEntryCard[],
   titleOf: (r: QuickEntryReading, card: QuickEntryCard) => string,
 ) =>
   cards.length
     ? `${cards.length} ${cards.length === 1 ? "card" : "cards"}: ${cards
-        .map((c) => `${c.reading.label}, ${titleOf(c.reading, c)}${waits(c) ? ", can't be saved yet" : ""}`)
+        .map((c) =>
+          [
+            c.reading.label,
+            titleOf(c.reading, c),
+            ...c.notices,
+            ...(waits(c) ? ["can't be saved yet"] : []),
+          ].join(", "),
+        )
         .join("; ")}`
     : "";
 
