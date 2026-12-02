@@ -1,0 +1,50 @@
+import type { Route } from "./+types/route";
+import type { RolesPageRow } from "~/lib/timeline/rolesPage.sync";
+
+import { groupSettings } from "@caretook/data/i18n";
+import { SettingsCard, SettingsPage } from "~/components/settings";
+import { List } from "~/components/ui";
+import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { rolesPageQuery, useRolesPage } from "~/lib/timeline/rolesPage.sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
+import { RoleSettingsRow } from "./RoleSettingsRow";
+
+// `…/settings/roles`. Shared by web + native. The roles people take on an
+// event, from the device's copy (live, so a hide, a rename or a new role
+// arriving by sync moves its row): Going, Driver and Phone support, then the
+// group's own A to Z, each saying whether it's built in or who added it,
+// whether it's hidden, and how many live events and notes use it.
+
+export const meta = () => {
+  const t = textOf(groupSettings);
+  return [{ title: pageTitle(t("roles.title"), t("roles.section")) }];
+};
+
+export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
+  getGroup(context);
+  const { db } = context.get(sessionContext);
+  return { rows: await readRows<RolesPageRow>(db, rolesPageQuery(params.groupId)) };
+}
+
+export default function GroupRoles({ loaderData }: Route.ComponentProps) {
+  const t = useText(groupSettings);
+  const group = useGroup();
+  const rows = useRolesPage(group.id, loaderData.rows);
+
+  return (
+    <SettingsPage title={t("roles.title")}>
+      <SettingsCard id="roles">
+        <p className="text-muted text-sm">{t("roles.about")}</p>
+        <List label={t("roles.list")} data-role-list="">
+          {rows.map((row) => (
+            <RoleSettingsRow key={row.id} row={row} />
+          ))}
+        </List>
+      </SettingsCard>
+    </SettingsPage>
+  );
+}

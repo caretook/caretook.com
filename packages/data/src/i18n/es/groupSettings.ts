@@ -9,6 +9,19 @@ export default {
       offline:
         "Se necesita conexión para cargar esta configuración. Los cambios que hagas sin conexión esperan aquí hasta que la página se cargue otra vez con conexión y tu sesión iniciada.",
     },
+    roles: {
+      title: "Roles",
+      section: "Configuración del grupo",
+      about: "Lo que las personas pueden hacer en un evento.",
+      list: "Roles",
+      builtIn: "Predefinido",
+      addedBy: "Agregado por {{name}}",
+      addedByMember: "Agregado por un miembro",
+      hidden: "Oculto",
+      used_one: "usado {{count}} vez",
+      used_many: "usado {{count}} de veces",
+      used_other: "usado {{count}} veces",
+    },
     recent: {
       title: "Acciones recientes",
       section: "Configuración del grupo",

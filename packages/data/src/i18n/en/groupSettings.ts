@@ -7,6 +7,19 @@ export const groupSettings = defineNamespace("groupSettings", {
     offline:
       "Needs a connection to load these settings. A change you make offline waits here until the page loads again with you online and signed in.",
   },
+  roles: {
+    title: "Roles",
+    section: "Group settings",
+    about: "What people can do on an event.",
+    list: "Roles",
+    builtIn: "Built in",
+    addedBy: "Added by {{name}}",
+    // A group's own role whose creator's name isn't on this device.
+    addedByMember: "Added by a member",
+    hidden: "Hidden",
+    used_one: "used {{count}} time",
+    used_other: "used {{count}} times",
+  },
   recent: {
     title: "Recent actions",
     section: "Group settings",
