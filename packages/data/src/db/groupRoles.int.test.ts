@@ -143,7 +143,12 @@ describe("a group role row's hidden and built-in columns", () => {
     return id;
   };
   const read = async (id: string) =>
-    (await client.query("SELECT hidden, builtin FROM group_role WHERE id = $1", [id])).rows;
+    (
+      await client.query<{ hidden: boolean; builtin: string | null }>(
+        "SELECT hidden, builtin FROM group_role WHERE id = $1",
+        [id],
+      )
+    ).rows;
 
   it("defaults to not hidden, with no built-in", () =>
     rolledBack(async () => {
