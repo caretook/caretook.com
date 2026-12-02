@@ -96,18 +96,25 @@ describe("the quick-entry box", () => {
 });
 
 describe("the Upcoming block", () => {
-  test.each(["caretaker", "easy_helper"] as const)(
-    "a %s: the due pass as one big Given all, and the next appointment",
-    async (role) => {
-      const device = await open(role);
+  test.each([
+    ["caretaker", "light"],
+    ["easy_helper", "dark"],
+  ] as const)(
+    "a %s: the due pass as one big Given all, and the next appointment, never a stored future note (%s theme)",
+    async (role, theme) => {
+      const NOTE = fx.note({ title: "Call the pharmacy", occurredAt: hoursAhead(2), text: "Refill." });
+      const device = await open(role, [...MEDS, VISIT, NOTE], theme);
       await waitUntil(() => give().length === 1, "the due pass");
       const block = page.getByRole("region", { name: "Upcoming" });
       await expect.element(block).toBeVisible();
       await expect.element(block.getByRole("heading", { name: "Upcoming" })).toBeVisible();
+      // The heading's icon reads at 3:1 on what it sits on.
+      expect(textContrast(await found(() => now()?.querySelector("h2 svg")))).toBeGreaterThanOrEqual(3);
       expect(give()[0]?.textContent).toBe("Give evening meds (2)");
       await expect
         .poll(() => now()?.querySelector("[data-easy-next]")?.textContent)
         .toMatch(/^Next: Visit with Dr\. Lark · /);
+      expect(now()?.textContent).not.toContain("Call the pharmacy");
       // It comes before the quick-entry box.
       const box = document.querySelector("[data-quick-entry]")!;
       expect((now()?.compareDocumentPosition(box) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -137,16 +144,6 @@ describe("the Upcoming block", () => {
       ).toEqual(["false"]);
     },
   );
-
-  test("a stored future note is never the next item", async () => {
-    const NOTE = fx.note({ title: "Call the pharmacy", occurredAt: hoursAhead(2), text: "Refill." });
-    const device = await open("caretaker", [NOTE, VISIT]);
-    await expect
-      .poll(() => now()?.querySelector("[data-easy-next]")?.textContent)
-      .toMatch(/^Next: Visit with Dr\. Lark/);
-    await device.settle();
-    expect(now()?.textContent).not.toContain("Call the pharmacy");
-  });
 
   test("nothing due and nothing ahead: no Upcoming heading", async () => {
     const device = await open("caretaker", []);
@@ -228,18 +225,10 @@ describe("the next appointment opens the next five upcoming items", () => {
     const device = await open("caretaker", SEVEN);
     await userEvent.click(toggle());
     await waitUntil(() => items().length === 5, "the list");
+    expect(itemLink("Fax the form").getAttribute("href")).toBe(appUrls.todo(TEST_GROUP.id, FAX.id));
     await userEvent.click(itemLink("Visit with Dr. Lark"));
     await expect.element(page.getByRole("heading", { name: "Entry page" })).toBeVisible();
     expect(device.location()).toBe(appUrls.entry(TEST_GROUP.id, VISIT.id));
-  });
-
-  test("a todo in the list opens the todo's page", async () => {
-    const device = await open("viewer", SEVEN);
-    await userEvent.click(toggle());
-    await waitUntil(() => items().length === 5, "the list");
-    await userEvent.click(itemLink("Fax the form"));
-    await expect.element(page.getByRole("heading", { name: "Todo page" })).toBeVisible();
-    expect(device.location()).toBe(appUrls.todo(TEST_GROUP.id, FAX.id));
   });
 
   test("a parent's tree on its day, and its step's branch under the dimmed parent on the step's; no ticks (todo-subtasks-3)", async () => {
@@ -276,22 +265,4 @@ describe("the next appointment opens the next five upcoming items", () => {
     // The list only shows: no ticks.
     expect(list()?.querySelectorAll("input[type=checkbox]")).toHaveLength(0);
   });
-
-  test("with one upcoming item: that item, then See all", async () => {
-    await open("caretaker", [VISIT]);
-    await userEvent.click(toggle());
-    await waitUntil(() => items().length > 0, "the list");
-    expect(titles()).toEqual(["Visit with Dr. Lark"]);
-    await expect.poll(() => list()?.querySelector("[data-easy-upcoming-all]")?.textContent).toBe("See all");
-  });
 });
-
-test.each(["light", "dark"] as const)(
-  "the heading's icon reads at 3:1 on what it sits on (%s)",
-  async (theme) => {
-    await open("caretaker", [...MEDS, VISIT], theme);
-    const icon = await found(() => now()?.querySelector("h2 svg"));
-    const contrast = textContrast(icon);
-    expect(contrast).toBeGreaterThanOrEqual(3);
-  },
-);

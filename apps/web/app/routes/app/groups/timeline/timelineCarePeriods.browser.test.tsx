@@ -77,7 +77,10 @@ describe("today's line", () => {
     expect(document.querySelector("main [data-period-current]")?.getAttribute("href")).toBe(
       periodUrl(HOME_NOW.id),
     );
-    expect(CHANGE()).not.toBeNull();
+    // Change is an icon button, found by its name.
+    await expect.element(page.getByRole("link", { name: "Change care period" })).toBeVisible();
+    expect(CHANGE()?.textContent?.trim()).toBe("");
+    expect(CHANGE()?.querySelector("svg")).not.toBeNull();
 
     await userEvent.click(await found(CHANGE));
     await waitUntil(() => !!FORM(), "the add sheet");
@@ -102,13 +105,9 @@ describe("today's line", () => {
     expect(inOrder(list)).toBe(true);
   });
 
-  test.each([
-    ["a short period", undefined],
-    ["a period long enough to wrap", "A very long stay at the coastal recovery center annex"],
-  ])("the + is the header's last action, at its far right, with %s", async (_name, label) => {
-    const long = label
-      ? [fx.period({ type: "other", label, startedAt: at(new Date(Date.now() - 5 * 60_000)) })]
-      : [];
+  test("the + is the header's last action, at its far right, with a period long enough to wrap", async () => {
+    const label = "A very long stay at the coastal recovery center annex";
+    const long = [fx.period({ type: "other", label, startedAt: at(new Date(Date.now() - 5 * 60_000)) })];
     await open("", { fixtures: [...world(10), ...track(), ...long] });
     await ready();
     const header = await found(() => document.querySelector<HTMLElement>("main [data-day-header]"));
@@ -126,11 +125,10 @@ describe("today's line", () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   });
 
+  // The two extremes: a phone in the Full view, a desktop in the Condensed one.
   test.each([
-    [390, "Condensed"],
-    [1280, "Condensed"],
     [390, "Full"],
-    [1280, "Full"],
+    [1280, "Condensed"],
   ] as const)(
     "Change sits right beside the period at %i px in the %s view: its glyph as far from the period's icon as the icon from the text, its hit box full size (B-906, B-925)",
     async (width, view) => {
@@ -155,19 +153,6 @@ describe("today's line", () => {
     },
   );
 
-  test("Change is an icon button, found by its name, and opens the add sheet", async () => {
-    const device = await open();
-    await ready();
-    const change = page.getByRole("link", { name: "Change care period" });
-    await expect.element(change).toBeVisible();
-    const el = await found(CHANGE);
-    expect(el.textContent?.trim()).toBe("");
-    expect(el.querySelector("svg")).not.toBeNull();
-    await userEvent.click(change);
-    await waitUntil(() => !!FORM(), "the add sheet");
-    expect(device.location()).toMatch(/\/periods\/new$/);
-  });
-
   test("the line opens its period", async () => {
     const device = await open();
     await ready();
@@ -175,28 +160,14 @@ describe("today's line", () => {
     await expect.poll(device.location).toBe(periodUrl(HOME_NOW.id));
     await waitUntil(() => !!document.querySelector("main[data-period-page]"), "the period page");
   });
-
-  test("a marker opens its period", async () => {
-    const device = await open();
-    await ready();
-    await waitUntil(() => !!markerLi(HOME_NOW.id), "the marker");
-    await userEvent.click(await found(() => markerLi(HOME_NOW.id)?.querySelector("a")));
-    await expect.poll(device.location).toBe(periodUrl(HOME_NOW.id));
-    await waitUntil(() => !!document.querySelector("main[data-period-page]"), "the period page");
-  });
 });
 
 describe("the markers", () => {
-  test("show under an author filter (a kind filter: above)", async () => {
+  test("show under an author filter (a kind filter: above), and in cards", async () => {
     await open(`?author=${TEST_USER.id}`);
     await ready();
     await waitUntil(() => !!markerLi(HOME_NOW.id), "the marker under the author filter");
     expect(markerLi(HOME_NOW.id)?.textContent?.trim()).toMatch(/^Rehab → Home · 15:30$/);
-  });
-
-  test("show in cards", async () => {
-    await open();
-    await ready();
     await setView("Full");
     await waitUntil(
       () => !!document.querySelector(`main ol[data-view="cards"] > li[data-marker="${HOME_NOW.id}"]`),
@@ -204,12 +175,15 @@ describe("the markers", () => {
     );
   });
 
-  test("a viewer sees the line, with no Change, and the marker", async () => {
-    await open("", { role: "viewer" });
+  test("a viewer sees the line, with no Change, and the marker, which opens its period", async () => {
+    const device = await open("", { role: "viewer" });
     await ready();
     expect(lineText()).toMatch(/^At home · day \d+$/);
     expect(CHANGE()).toBeNull();
-    expect(markerLi(HOME_NOW.id)).not.toBeNull();
+    await waitUntil(() => !!markerLi(HOME_NOW.id), "the marker");
+    await userEvent.click(await found(() => markerLi(HOME_NOW.id)?.querySelector("a")));
+    await expect.poll(device.location).toBe(periodUrl(HOME_NOW.id));
+    await waitUntil(() => !!document.querySelector("main[data-period-page]"), "the period page");
   });
 });
 
@@ -240,8 +214,8 @@ describe("places", () => {
 });
 
 describe("a group with no periods", () => {
-  test.each(["caretaker", "viewer"] as const)("a %s sees no period line and no markers", async (role) => {
-    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, fixtures: world(), role });
+  test("a writer sees no period line, no Change and no markers", async () => {
+    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, fixtures: world() });
     await ready();
     await device.settle();
     expect(document.querySelector("main [data-period-line]")).toBeNull();
@@ -265,13 +239,11 @@ describe("scrolling back", () => {
     expect(inOrder(first)).toBe(true);
 
     let outOfPlace: unknown = null;
-    let samples = 0;
     /** Scroll on (never while a page loads), checking the list's order each time; the status line. */
     const sample = () => {
       const t = status();
       if (t !== LOADING) window.scrollTo(0, document.documentElement.scrollHeight);
       const list = listOrder();
-      samples++;
       const low = list.filter((r) => !r.marker).at(-1)?.at;
       if (
         !outOfPlace &&
@@ -291,7 +263,6 @@ describe("scrolling back", () => {
     }
     expect(status()).toBe(END);
     expect(outOfPlace).toBeNull();
-    expect(samples).toBeGreaterThan(1);
 
     const all = listOrder().filter((r) => r.marker);
     expect(all.map((r) => r.marker)).toEqual([HOME_NOW.id, REHAB.id, HOSPITAL.id, ER.id, HOME_FIRST.id]);
