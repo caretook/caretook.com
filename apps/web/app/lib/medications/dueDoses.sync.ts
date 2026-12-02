@@ -5,7 +5,7 @@ import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 import type { IntervalAnchors } from "./medicationFormData";
 
 import { useMemo } from "react";
-import { scheduleChangesQuery } from "../appointments/visitPrep.sync";
+import { lastAnswersQuery, scheduleChangesQuery } from "./doseFeed.sync";
 import { useNow } from "../live-notes/editors.sync";
 import { useRememberedQuery } from "../sync/useRememberedQuery";
 import { intervalAnchors } from "./medicationFormData";
@@ -45,100 +45,6 @@ export const dosesSinceQuery = (groupId: string, from: Date): LocalQuery => ({
         WHERE group_id = ? AND kind = 'dose' AND deleted_at IS NULL AND occurred_at >= ?
         ORDER BY occurred_at, id`,
   params: [groupId, toLocalTimestamp(from)],
-});
-
-/**
- * `dueDoses`' `lastAnswers`, as the server's `timelineEntryService.lastAnswers`
- * reads them: the doses (given, skipped or refused; not deleted) before
- * `before` of each interval medication from a sure answer on, together with
- * every not-deleted medication's doses from `dosesFrom` to `before`
- * (`dueFeedWindow`), whatever its status or schedule now; each dose once,
- * oldest first. The wider doses read a from-given chain as the full record
- * does once a dose came late, a medication was stopped or one left its Med
- * time.
- *
- * A sure answer: the latest dose with no other less than the interval's answer
- * gap before (`intervalAnswerGapMinutes`: the interval less its window,
- * `intervalWindowMinutes`, here in SQL). The earlier of two: its own (no other
- * dose of it) and its chain's (no other dose of any medication in the same
- * from-given interval pass; any other medication is its own chain). Both, as
- * a dose from before a medication joined the pass can look like the chain's
- * sure answer and isn't; the older doses do no harm. What a from-given chain
- * goes on from when nothing since yesterday answered it: the dose that really
- * answered it, never an extra after it.
- *
- * One in an interval pass (deleted ones too) counts, with the pass's interval,
- * the first such slot as `scheduleWithPasses` reads it. Gaps are rounded to
- * the millisecond: a difference of `julianday`s is inexact, and one of exactly
- * the gap would often read as under it.
- */
-export const lastAnswersQuery = (groupId: string, before: Date, dosesFrom: Date): LocalQuery => ({
-  sql: `WITH medication_timing AS (
-          SELECT m.id, m.schedule, (
-              SELECT p.id
-              FROM json_each(m.schedule, '$.slots') s
-              JOIN medication_pass p ON p.id = json_extract(s.value, '$.passId')
-              WHERE p.group_id = m.group_id AND json_extract(p.timing, '$.type') = 'interval'
-              ORDER BY s.key LIMIT 1
-            ) AS pass_id
-          FROM medication m
-          WHERE m.group_id = ? AND m.deleted_at IS NULL
-        ),
-        interval_medication AS (
-          SELECT m.id,
-                 CASE WHEN json_extract(m.schedule, '$.type') = 'interval'
-                      THEN json_extract(m.schedule, '$.everyMinutes')
-                      ELSE json_extract(p.timing, '$.everyMinutes') END AS every_minutes,
-                 CASE WHEN json_extract(m.schedule, '$.type') <> 'interval'
-                       AND json_extract(p.timing, '$.from') = 'given'
-                      THEN p.id ELSE m.id END AS chain_id
-          FROM medication_timing m LEFT JOIN medication_pass p ON p.id = m.pass_id
-        ),
-        d AS (
-          SELECT e.id, e.occurred_at, m.id AS interval_medication_id, m.chain_id,
-                 (m.every_minutes - MIN(120, m.every_minutes / 2)) * 60000 AS gap_ms,
-                 LAG(e.occurred_at) OVER (PARTITION BY m.id ORDER BY e.occurred_at, e.id) AS own_previous_at,
-                 LAG(e.occurred_at) OVER (PARTITION BY m.chain_id ORDER BY e.occurred_at, e.id) AS chain_previous_at
-          FROM timeline_entry e
-          JOIN interval_medication m ON m.id = json_extract(e.details, '$.medicationId')
-          WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL AND e.occurred_at < ?
-            AND m.every_minutes IS NOT NULL
-        ),
-        own_runs AS (
-          SELECT interval_medication_id, MAX(occurred_at) AS run_from FROM d
-          WHERE own_previous_at IS NULL
-             OR ROUND((julianday(occurred_at) - julianday(own_previous_at)) * 86400000) >= gap_ms
-          GROUP BY interval_medication_id
-        ),
-        chain_runs AS (
-          SELECT chain_id, MAX(occurred_at) AS run_from FROM d
-          WHERE chain_previous_at IS NULL
-             OR ROUND((julianday(occurred_at) - julianday(chain_previous_at)) * 86400000) >= gap_ms
-          GROUP BY chain_id
-        ),
-        runs AS (
-          SELECT d.id FROM d
-            JOIN own_runs o ON o.interval_medication_id = d.interval_medication_id
-            JOIN chain_runs c ON c.chain_id = d.chain_id
-          WHERE d.occurred_at >= MIN(o.run_from, c.run_from)
-        )
-        SELECT e.* FROM timeline_entry e WHERE e.id IN (SELECT id FROM runs)
-        UNION
-        SELECT e.* FROM timeline_entry e
-        WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL
-          AND e.occurred_at >= ? AND e.occurred_at < ?
-          AND EXISTS (SELECT 1 FROM medication m
-                      WHERE m.id = json_extract(e.details, '$.medicationId')
-                        AND m.group_id = e.group_id AND m.deleted_at IS NULL)
-        ORDER BY occurred_at, id`,
-  params: [
-    groupId,
-    groupId,
-    toLocalTimestamp(before),
-    groupId,
-    toLocalTimestamp(dosesFrom),
-    toLocalTimestamp(before),
-  ],
 });
 
 /** The due feed's bounds (`dueFeedWindow`) for the day `now` falls on in `timeZone`. */
