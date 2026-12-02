@@ -270,7 +270,7 @@ function QuickEntryForm({
               <QuickEntryCard
                 key={card.key}
                 card={card}
-                preview={q.preview(card.reading)}
+                preview={q.preview(card.reading, card.planned)}
                 draftLine={q.draftLine(card)}
                 error={q.errors.get(card.key)}
                 onChoose={(index) => q.choose(card, index)}

@@ -30,9 +30,11 @@ import {
   partKey,
   passGivesText,
   passOpenAt,
+  passRepeatText,
   pruneCardState,
   savedText,
   withPassNotices,
+  withPassPlans,
   withSymptomGates,
 } from "./quickEntryCards";
 
@@ -777,5 +779,57 @@ describe("withPassNotices", () => {
     expect(passOpenAt(counted, new Date(at), null, now)).toBe(7);
     expect(passOpenAt(counted, new Date(at), due(), now)).toBe(1);
     expect(passOpenAt(counted, new Date("2026-11-17T16:00:00.000Z"), due(), now)).toBeUndefined();
+  });
+
+  test("a med time after a dose of its own counts without it, as Save writes, near now too", () => {
+    const counted = { id: PASS, open: 7 };
+    const dose = { occurredAt: at, details: { medicationId: MED, status: "given" as const } };
+    expect(passOpenAt(counted, new Date(at), due(), now, [dose])).toBe(0);
+    expect(passOpenAt(counted, now, due(), now, [dose])).toBe(0);
+    expect(passOpenAt(counted, now, null, now, [dose])).toBe(7);
+  });
+
+  test("withPassPlans gives each med time the doses the line plans before it", () => {
+    const plansOf = (cards: QuickEntryCard[]) => withPassPlans(cards, due()).map((c) => c.planned);
+    const dose = { occurredAt: at, details: { medicationId: MED, status: "given" } };
+    expect(plansOf([log(), give()])).toEqual([undefined, [dose]]);
+    // An earlier med time's doses are planned too.
+    expect(plansOf([give(), give()])).toEqual([
+      undefined,
+      [{ occurredAt: at, details: expect.objectContaining({ medicationId: MED }) as unknown }],
+    ]);
+    // The draft card isn't in the batch.
+    expect(plansOf([{ ...log(), opensDraft: true }, give()])).toEqual([undefined, undefined]);
+    for (const cards of [[], [give()], [give(), log()]]) expect(withPassPlans(cards, due())).toBe(cards);
+    const cards = [log(), give()];
+    expect(withPassPlans(cards, null)).toBe(cards);
+  });
+
+  test("a med time an earlier card already gives counts nothing, and Save leaves it out", () => {
+    const repeated = withPassPlans([give(), { ...give(), key: "again" }], due());
+    expect(repeated.map((c) => [c.givenEarlier, c.notices])).toEqual([
+      [undefined, []],
+      [true, [passRepeatText("Comfort")]],
+    ]);
+    expect(passOpenAt({ id: PASS }, new Date(at), due(), now, repeated[1]!.planned)).toBe(0);
+    expect(canSaveCards(repeated)).toBe(true);
+    expect(cardActions(repeated)).toEqual([{ action: give().reading.actions[0], key: "givePass" }]);
+    // Its round's doses logged first leave it nothing too, but no earlier card gives it: Save refuses as before.
+    expect(withPassPlans([log(), give()], due())[1]?.givenEarlier).toBeUndefined();
+    // Another day's round has doses of its own to give.
+    const other = withPassPlans([give(), give("2026-11-18T16:00:00.000Z")], due());
+    expect(other[1]?.givenEarlier).toBeUndefined();
+  });
+
+  test("a repeated med time at a time no round answers isn't left out: Save refuses as before", () => {
+    const timing = { type: "interval", everyMinutes: 360, from: "due", startsAt: "2026-11-19T08:00:00.000Z" };
+    const sixHourly = due({ timing } as unknown as Partial<typeof pass>);
+    const cards = [give("2026-11-19T08:05:00.000Z"), { ...give("2026-11-19T11:00:00.000Z"), key: "again" }];
+    const planned = withPassPlans(cards, sixHourly);
+    expect(planned.map((c) => [c.givenEarlier, c.notices])).toEqual([
+      [undefined, []],
+      [undefined, []],
+    ]);
+    expect(cardActions(planned)).toHaveLength(2);
   });
 });

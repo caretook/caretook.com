@@ -1,4 +1,4 @@
-import type { QuickEntryReading, UnitChoices, DuePass } from "@caretook/data/schema";
+import type { BatchDose, QuickEntryReading, UnitChoices, DuePass } from "@caretook/data/schema";
 import type { QuickEntryCard, SymptomChoice } from "./quickEntryCards";
 import type { RefObject } from "react";
 import type { Location, NavigateOptions } from "react-router";
@@ -38,6 +38,7 @@ import {
   pruneCardState,
   savedText,
   withPassNotices,
+  withPassPlans,
   withSymptomGates,
 } from "./quickEntryCards";
 import { commandTarget, GO_TO_AHEAD, IN_NEW_TAB, READER_REFUSAL } from "./quickEntryCopy";
@@ -141,13 +142,14 @@ export function useQuickEntry({
       recipientTimeZone: timeZone,
     };
     const practiceName = (id: string) => context.providers.get(id)?.name;
-    return (reading: QuickEntryReading) => {
+    // `planned`: the doses the line plans before a med time's card (`withPassPlans`).
+    return (reading: QuickEntryReading, planned?: readonly BatchDose[]) => {
       if (reading.newItem) return newItemPreview(reading.newItem, practiceName);
       const action = reading.actions[0]!;
       const pass = action.type === "givePass" ? context.passes.get(action.passId) : undefined;
       if (action.type !== "givePass" || !pass) return actionPreview(action, context);
       // A med time counts the doses Save writes at the line's moment, a typed time's round.
-      const open = passOpenAt(pass, new Date(action.occurredAt), dueAt, context.now);
+      const open = passOpenAt(pass, new Date(action.occurredAt), dueAt, context.now, planned);
       return actionPreview(action, { ...context, passes: new Map([[pass.id, { ...pass, open }]]) });
     };
   }, [units, medications, providers, passes, members, group.userId, timeZone, dueAt]);
@@ -159,10 +161,13 @@ export function useQuickEntry({
     () =>
       isCommand || reader
         ? []
-        : withPassNotices(
-            markDraft(
-              withSymptomGates(buildCards(parts, { chosen, removed }, titleOf), symptoms, symptomChoices),
-              { stay },
+        : withPassPlans(
+            withPassNotices(
+              markDraft(
+                withSymptomGates(buildCards(parts, { chosen, removed }, titleOf), symptoms, symptomChoices),
+                { stay },
+              ),
+              dueAt,
             ),
             dueAt,
           ),
@@ -175,7 +180,7 @@ export function useQuickEntry({
   // Announce the cards once typing settles, not on every keystroke.
   const spoken = command
     ? `Go to ${commandTarget(command)}${inNewTab(command) ? `. ${IN_NEW_TAB}` : ""}${command.kind === "day" && command.ahead ? `. ${GO_TO_AHEAD}` : ""}`
-    : refusal || cardsAnnouncement(cards, titleOf);
+    : refusal || cardsAnnouncement(cards, (r, card) => preview(r, card.planned).title);
   useEffect(() => {
     const timer = setTimeout(() => setAnnouncement(spoken), ANNOUNCE_DELAY_MS);
     return () => clearTimeout(timer);
