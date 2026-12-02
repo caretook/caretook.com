@@ -1,0 +1,14 @@
+# Bug kinds
+
+The kinds fixes-bug keeps finding. Codex checks each PR against them; a slice checks its diff before handing off.
+
+- **Assignment after a membership change.** A todo is claimed, assigned or reopened onto someone who has left. Check: every write that sets or keeps an assignee holds the member row and rereads the role. Its type rule is planned in fewer-bugs-2; no type catches a reopen of a row whose assignee has left since, so test that path. B-1385 (a todo assigned while its member is removed stays with them), B-1390 (an Undo or reopen leaves an open todo with a former member).
+- **Late replays of offline uploads.** An upload queued or retried after others changed the row brings back what was undone or renamed. Check: replay each write after a competing edit, a delete and a restore. B-1323 (a late replay puts a typed name back on a dose logged again), B-719 (a retry after a restore brings back an undone dose).
+- **Dose and Med time edges.** Midnight, overlapping slot windows and rounds answer the wrong dose. Check: test 23:30 against 00:10, overlapping windows and a time no round answers. B-1420 (Given all just after midnight answers another round), B-1458 (overlapping windows miss the already-given warning).
+- **Role checks.** A role reaches a write it shouldn't, often by sending a field as null. Check: RBAC in SQL in the service, each refused field listed and tested per role. B-1264 (an Easy helper takes a visit off its series), B-470 (an Easy helper undoes a writer's cancellation).
+- **A stale tab or session switch.** A tab acts as the person signed in before. Check: a second sign-in in another tab, then every live query, draft and upload of the first. B-1284 (a stale tab shows the second person's rows), B-1310 (a stale join-code page makes an account under someone else).
+- **Undo.** Undo puts back part of a save, or records one for no change. Check: Undo restores every field the save changed, including clamped and derived ones. B-1439 (undoing a due day leaves the clamped subtasks), B-382 (an offline Undo deletes a successor another member edited).
+- **Time, zone and order.** The wall clock, a zone mix or an unordered read decides a result. Check: fixed times, two zones, ORDER BY on every list. Guards: `caretook/no-wall-clock`, `caretook/ordered-reads`. B-322 (the Planner sorts by one zone and groups by another), B-1324 (Try again sends a set-aside write out of order).
+- **Races and deadlocks.** Two writes at once lock rows in no fixed order, or a check and its write split. Check: locks in one order (by id), check and write in one transaction. B-1281 (two account deletions deadlock), B-1294 (an invite written during a deletion deadlocks).
+
+One more guard: `caretook/typed-device-rows` refuses a raw device read whose row type isn't built from `DeviceRow`, so it can't drift from the schema.
