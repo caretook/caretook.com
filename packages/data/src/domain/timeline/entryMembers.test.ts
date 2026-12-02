@@ -2,10 +2,21 @@ import type { EntryMemberLink, EntryPeople } from "./entryMembers";
 
 import { describe, expect, it } from "vitest";
 import { ENTRY_MEMBER_ROLES, TIMELINE_ENTRY_KINDS } from "../../db/schema";
-import { offeredRoles, openRoles, peopleOf, readRole, rolesFor, rolesForEntry } from "./entryMembers";
+import {
+  offeredRoles,
+  openRoles,
+  peopleOf,
+  readRole,
+  rolesFor,
+  rolesForEntry,
+  takesCustomRoles,
+} from "./entryMembers";
+import { customRole } from "./groupRoles";
 
 const LOGGER = "u-logger";
 const SAM = "u-sam";
+const COOK = customRole("0b8f6c1e-52a4-5d3b-9c7a-1e2f3a4b5c6d");
+const WALKER = customRole("7d9e0f1a-63b5-5e4c-8d8b-2f3a4b5c6d7e");
 const dose = (status: string) => ({ kind: "dose", createdBy: LOGGER, details: { status } });
 const vital = { kind: "vital", createdBy: LOGGER, details: { readings: [] } };
 const event = { kind: "event", createdBy: LOGGER, details: null };
@@ -72,6 +83,65 @@ describe("offeredRoles", () => {
 
   it("has no Gave for a dose not given", () => {
     expect(offeredRoles(dose("skipped"))).toEqual(["assisted", "with"]);
+  });
+
+  describe("with the group's own roles", () => {
+    const COOK_ID = COOK.slice("custom-".length);
+    const WALKER_ID = WALKER.slice("custom-".length);
+    const READER = customRole("1c2d3e4f-5a6b-5c7d-8e9f-0a1b2c3d4e5f");
+    const NEW = customRole("2d3e4f5a-6b7c-5d8e-9f0a-1b2c3d4e5f6a");
+    const listed = [
+      { id: WALKER_ID, name: "walker" },
+      { id: COOK_ID, name: "Cook" },
+    ];
+    const note = { kind: "note", details: null };
+
+    it("offers the built-ins, then the group's roles by name, then the entry's own not listed, then the pending", () => {
+      expect(offeredRoles(event, listed, [{ role: READER }, { role: "driver" }], [NEW])).toEqual([
+        "going",
+        "driver",
+        "phoneSupport",
+        COOK,
+        WALKER,
+        READER,
+        NEW,
+      ]);
+      expect(offeredRoles(note, listed, [{ role: READER }], [NEW])).toEqual([
+        "with",
+        "phoneSupport",
+        COOK,
+        WALKER,
+        READER,
+        NEW,
+      ]);
+    });
+
+    it("offers each role once: one held or pending that's listed stays in its place", () => {
+      expect(offeredRoles(note, listed, [{ role: WALKER }, { role: WALKER }], [COOK])).toEqual([
+        "with",
+        "phoneSupport",
+        COOK,
+        WALKER,
+      ]);
+    });
+
+    it("skips a stored role it doesn't know", () => {
+      expect(offeredRoles(note, [], [{ role: "custom-nope" }, { role: "chef" }])).toEqual([
+        "with",
+        "phoneSupport",
+      ]);
+    });
+
+    it("offers only the built-ins on a dose, a vital or a symptom", () => {
+      for (const entry of [dose("given"), vital, { kind: "symptom", details: null }])
+        expect(offeredRoles(entry, listed, [{ role: READER }], [NEW]), entry.kind).toEqual(
+          offeredRoles(entry),
+        );
+    });
+
+    it("offers as before given none", () => {
+      expect(offeredRoles(event, [], [], [])).toEqual(["going", "driver", "phoneSupport"]);
+    });
   });
 });
 
@@ -154,6 +224,53 @@ describe("peopleOf", () => {
     expect(peopleOf(vital, [], new Set([SAM]))).toEqual([
       { role: "measured", people: [{ type: "former", userId: LOGGER, linkIds: [] }] },
     ]);
+  });
+});
+
+describe("a group's own roles", () => {
+  const members = new Set([LOGGER, SAM]);
+
+  it("fit a note and an event, and nothing else", () => {
+    expect(TIMELINE_ENTRY_KINDS.filter(takesCustomRoles)).toEqual(
+      TIMELINE_ENTRY_KINDS.filter((kind) => kind === "note" || kind === "event"),
+    );
+    expect(takesCustomRoles("unknown")).toBe(false);
+  });
+
+  it("come after the built-ins, as their rows come, each with its people once", () => {
+    const links = [
+      member(WALKER, SAM),
+      typed(COOK, "Aunt May"),
+      member("with", SAM),
+      typed(COOK, "aunt may"),
+    ];
+    for (const entry of [event, { ...event, kind: "note" }])
+      expect(peopleOf(entry, links)).toEqual([
+        {
+          role: readRole(entry.kind, "with"),
+          people: [{ type: "member", userId: SAM, linkIds: [links[2]!.id] }],
+        },
+        { role: WALKER, people: [{ type: "member", userId: SAM, linkIds: [links[0]!.id] }] },
+        { role: COOK, people: [{ type: "name", name: "Aunt May", linkIds: [links[1]!.id, links[3]!.id] }] },
+      ]);
+  });
+
+  it("are ignored on a dose, a vital and a symptom, and when malformed", () => {
+    const row = member(COOK, SAM);
+    for (const entry of [dose("given"), vital, { ...event, kind: "symptom" }])
+      expect(inRole(peopleOf(entry, [row]), COOK), entry.kind).toBeUndefined();
+    expect(peopleOf(event, [member("custom-x", SAM), member(COOK.toUpperCase(), SAM)])).toEqual([]);
+    expect(openRoles(dose("given"), [{ role: COOK }], [], members)).toEqual([]);
+    expect(openRoles(event, [{ role: "custom-x" }], [], members)).toEqual([]);
+  });
+
+  it("are open when needed, after the built-ins, until someone holds them", () => {
+    const needs = [COOK, "driver", WALKER].map((role) => ({ role }));
+    expect(openRoles(event, needs, [], members)).toEqual(["driver", COOK, WALKER]);
+    expect(openRoles(event, needs, [member(COOK, SAM)], members)).toEqual(["driver", WALKER]);
+    expect(openRoles(event, needs, [typed(COOK, "Aunt May")], members)).toEqual(["driver", WALKER]);
+    const left = [member(COOK, "u-left"), typed(COOK, "")];
+    expect(openRoles(event, needs, left, members)).toEqual(["driver", COOK, WALKER]);
   });
 });
 

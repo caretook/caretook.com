@@ -1,8 +1,8 @@
-import type { EntryPeopleRead, OpenNeed } from "@caretook/data/domain";
-import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryPeopleRead, EntryRole, OpenNeed } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
 import type { SyncDb } from "~/lib/sync";
 
+import { customRoleId, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_ROLES } from "@caretook/data/schema";
 import { useState } from "react";
@@ -31,11 +31,14 @@ export function useClaims({
   entryId,
   read: { roles, links, openWithout },
   meId,
+  roleWord,
   onGone,
 }: {
   entryId: string;
   read: Pick<EntryPeopleRead, "roles" | "links" | "openWithout">;
   meId: string;
+  /** A role's words, for what is said of it. */
+  roleWord: (role: EntryRole) => string;
   /** The region goes with the focus in it (`useClaimMoves`). */
   onGone?: (region: HTMLElement) => void;
 }) {
@@ -44,16 +47,16 @@ export function useClaims({
   const [error, setError] = useState<string | null>(null);
 
   /** This user in the role read, as rendered. */
-  const mine = (role: EntryMemberRole) =>
+  const mine = (role: EntryRole) =>
     roles
       .find((r) => r.role === role)
       ?.people.find((person) => person.type === "member" && person.userId === meId);
   /** Their rows in it that they claimed themselves. */
-  const claimedRows = (role: EntryMemberRole) => {
+  const claimedRows = (role: EntryRole) => {
     const linkIds = mine(role)?.linkIds ?? [];
     return links.filter(({ id, claimed }) => claimed && linkIds.includes(id));
   };
-  const { region, move } = useClaimMoves<EntryMemberRole>({
+  const { region, move } = useClaimMoves<EntryRole>({
     shows: (role, claimed) => (claimed ? !!mine(role) : !claimedRows(role).length),
     targets: (role) => [
       ...(mine(role)?.linkIds.map((id) => `[data-people-role=${role}] [data-chip="${id}"] button`) ?? []),
@@ -78,15 +81,10 @@ export function useClaims({
       return { ok: false };
     }
   };
-  const write = (role: EntryMemberRole, claimed: boolean, run: () => Promise<ActionResult>) =>
+  const write = (role: EntryRole, claimed: boolean, run: () => Promise<ActionResult>) =>
     move(role, claimed, () => attempt(run));
   /** Claim `stored` (one) or release them, as one move of the role they read as. */
-  const writeStored = (
-    db: SyncDb,
-    role: EntryMemberRole,
-    stored: readonly EntryMemberRole[],
-    claimed: boolean,
-  ) =>
+  const writeStored = (db: SyncDb, role: EntryRole, stored: readonly EntryRole[], claimed: boolean) =>
     write(role, claimed, async () => {
       for (const one of stored) {
         const res = await (claimed ? claimRole : releaseRole)(db, entryId, one);
@@ -99,21 +97,26 @@ export function useClaims({
     setActed(true);
     if (!(await writeStored(db, role, [stored], true))) return;
     toast({
-      message: t("claim.claimed", { role: t(`roles.${role}`) }),
+      message: t("claim.claimed", { role: roleWord(role) }),
       undo: () => void writeStored(db, role, [stored], false),
       data: { "data-role-claimed": role },
     });
   };
-  const release = async (role: EntryMemberRole) => {
+  const release = async (role: EntryRole) => {
     const db = getSync();
     setActed(true);
     const theirs = claimedRows(role);
-    const released = ENTRY_MEMBER_ROLES.filter((one) => theirs.some((row) => row.role === one));
+    const claimed = new Set(theirs.flatMap((row) => toEntryRole(row.role) ?? []));
+    // The built-ins first, in their order, then the group's own.
+    const released: EntryRole[] = [
+      ...ENTRY_MEMBER_ROLES.filter((one) => claimed.has(one)),
+      ...[...claimed].filter((one) => customRoleId(one) !== null),
+    ];
     // Worked out from these rows: the rendered ones lag the write.
     const again = openWithout(theirs.map(({ id }) => id)).find((one) => released.includes(one));
     if (!(await writeStored(db, role, released, false))) return;
     toast({
-      message: t("claim.released", { role: t(`roles.${role}`) }),
+      message: t("claim.released", { role: roleWord(role) }),
       ...(again && { undo: () => void writeStored(db, role, [again], true) }),
       data: { "data-role-released": role },
     });
@@ -125,6 +128,6 @@ export function useClaims({
     act: () => setActed(true),
     write,
     claim: (need: OpenNeed) => void claim(need),
-    release: (role: EntryMemberRole) => void release(role),
+    release: (role: EntryRole) => void release(role),
   };
 }

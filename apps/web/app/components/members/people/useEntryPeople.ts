@@ -1,6 +1,7 @@
 import type { EntryPeople, EntryPeopleRead, OpenNeed, PeopledEntry } from "@caretook/data/domain";
 import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
+import type { GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { readEntryPeople } from "@caretook/data/domain";
@@ -9,12 +10,14 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { entryMembersQuery, toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
 import { needsQuery } from "~/lib/timeline/entryNeeds.sync";
+import { groupRolesQuery, roleNamesOf } from "~/lib/timeline/groupRoles.sync";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import { usePeopleNames } from "./usePeopleNames";
 
 const NO_ROWS: EntryMemberRow[] = [];
 const NO_NEEDS: EntryNeedRow[] = [];
 const NO_MEMBERS: MemberRow[] = [];
+const NO_GROUP_ROLES: GroupRoleRow[] = [];
 const NO_ROLES: EntryPeople[] = [];
 const NO_OPEN: OpenNeed[] = [];
 const NONE_WITHOUT: EntryPeopleRead["openWithout"] = () => [];
@@ -42,11 +45,19 @@ export type { OpenNeed } from "@caretook/data/domain";
  * `needed` are those marked, by the role read (to show) and as stored (what a
  * claim may name). `open` are those nobody fills, one per role read (none
  * until the needs, the people and the members are all read, so a filled one
- * never flashes as open).
+ * never flashes as open). `roleNames` are the group's own roles' names
+ * (`roleText`): no one shows, and nothing open, until they're read too, so
+ * a group's own role never flashes as "Role".
+ * `groupRoles` are those roles' rows, A to Z.
  * `read` is all of it in one, for `PeopleSummary`.
  */
 export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, withNeeds = false) {
-  const { members, fresh, meId, nameOf, nameOfMember } = useGroupPeople();
+  const { id: groupId } = useGroup();
+  const { members, fresh: membersRead, meId, nameOf, nameOfMember } = useGroupPeople();
+  const rq = groupRolesQuery(groupId);
+  const groupRoles = useLiveRows<GroupRoleRow>(rq.sql, rq.params, NO_GROUP_ROLES);
+  const roleNames = useMemo(() => roleNamesOf(groupRoles.rows), [groupRoles.rows]);
+  const fresh = membersRead && groupRoles.fresh;
   const query = entryMembersQuery(id);
   const { rows, fresh: peopleRead } = useLiveRows<EntryMemberRow>(query.sql, query.params, NO_ROWS);
   // No entry has an empty id: nothing to read without `withNeeds`.
@@ -57,8 +68,8 @@ export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, 
     [kind, details, createdBy, meId],
   );
   const memberIds = useMemo(
-    () => (fresh ? new Set(members.map((m) => m.user_id)) : undefined),
-    [members, fresh],
+    () => (membersRead ? new Set(members.map((m) => m.user_id)) : undefined),
+    [members, membersRead],
   );
   const canNeed = withNeeds && needsRead;
   const openKnown = canNeed && fresh && peopleRead;
@@ -76,5 +87,17 @@ export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, 
     [found, fresh, openKnown],
   );
   const { roles, open, needed } = read;
-  return { read, rows, roles, needed, open, members, meId, nameOf, nameOfMember };
+  return {
+    read,
+    rows,
+    roles,
+    needed,
+    open,
+    roleNames,
+    groupRoles: groupRoles.rows,
+    members,
+    meId,
+    nameOf,
+    nameOfMember,
+  };
 }

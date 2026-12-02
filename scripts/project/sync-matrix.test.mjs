@@ -8,6 +8,7 @@ import {
   ENTRY_NEED_NAMESPACE,
   ENTRY_PROVIDER_NAMESPACE,
   ENTRY_TODO_NAMESPACE,
+  GROUP_ROLE_NAMESPACE,
   RECORD_TAG_NAMESPACE,
   TAG_NAMESPACE,
   MEDICATION_CONDITION_NAMESPACE,
@@ -20,6 +21,8 @@ import {
   entryNeedId,
   entryProviderId,
   entryTodoId,
+  groupRoleId,
+  matrixRoleName,
   recordTagId,
   tagId,
   exceptionProblems,
@@ -122,6 +125,14 @@ describe("the sync matrix", () => {
     expect(ENTRY_NEED_NAMESPACE).toBe(data.ENTRY_NEED_NAMESPACE);
     const entry = "0B6F3C1E-5D1A-4C2E-9A77-3F1D2B8C0003";
     expect(entryNeedId(entry, "driver")).toBe(data.entryNeedId(entry, "driver"));
+  });
+
+  it("derives a group's own role's id as packages/data does", async () => {
+    const data = await import("../../packages/data/src/db/schema/timeline/groupRole.ts");
+    expect(GROUP_ROLE_NAMESPACE).toBe(data.GROUP_ROLE_NAMESPACE);
+    const group = "0B6F3C1E-5D1A-4C2E-9A77-3F1D2BF01002";
+    for (const name of [matrixRoleName("rt-abc123"), "  Night   SITTER "])
+      expect(groupRoleId(group, name), name).toBe(data.groupRoleId(group, name));
   });
 
   it("derives a medication's condition link id as packages/data does", async () => {

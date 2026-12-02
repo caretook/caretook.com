@@ -54,6 +54,17 @@ export const TIMELINE_PERMISSIONS = {
     delete: SYSTEM_ONLY_ENTRY,
   },
 
+  // The group's own roles, beside the built-in ones: every member reads them,
+  // writers add one. Nothing changes or removes a row (but with its group).
+  groupRoleSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: SYSTEM_ONLY_ENTRY,
+    delete: SYSTEM_ONLY_ENTRY,
+  },
+
   // The people on an entry, by role. Writers add and remove them (a hard
   // delete); any member may take an open role, and release what they took, past
   // this map (`claimRow`, `removeOwnClaim`). An Undo puts a blanked name back

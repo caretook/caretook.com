@@ -282,6 +282,9 @@ export default {
         entryNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
         wrongRole: "Ese papel no se puede pedir en este tipo de registro",
       },
+      groupRoleService: {
+        invalid: "El nombre del papel no es válido",
+      },
     },
     validation: {
       bloodPressureOrder: "El número de abajo debe ser menor que el de arriba.",

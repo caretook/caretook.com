@@ -1,14 +1,14 @@
-import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { Filled } from "../sync/deviceRow";
 import type { DeviceRow } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "./timeline.sync";
 
-import { rolesForEntry } from "@caretook/data/domain";
 import { entryNeedId, entryNeedZSchema } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
+import { fitsEntry } from "./groupRoles.sync";
 import { timelineEntryNeeds } from "../sync/schema";
 import { canWrite, forbidden, missing, nowTimestamp, readRows, toTimelineEntry } from "./timeline.sync";
 
@@ -45,10 +45,11 @@ const wrongRole = refuse("That role can't be needed on this kind of entry");
 
 /**
  * Mark a role as needed on an event (writers). The event must be live and the
- * role one of an event's. Idempotent: one already marked changes nothing.
+ * role one that fits it (`fitsEntry`: a built-in of an event's, or one of the
+ * group's own). Idempotent: one already marked changes nothing.
  * Returns the row's id.
  */
-export const addNeed = async (db: SyncDb, entryId: string, role: EntryMemberRole): Promise<CreateResult> => {
+export const addNeed = async (db: SyncDb, entryId: string, role: EntryRole): Promise<CreateResult> => {
   const [row] = await readRows<EntryRow>(db, {
     sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
     params: [entryId],
@@ -60,7 +61,7 @@ export const addNeed = async (db: SyncDb, entryId: string, role: EntryMemberRole
 
   const parsed = entryNeedZSchema.safeParse({ groupId, entryId, role });
   if (!parsed.success) return invalid("The need on the event is invalid", parsed.error);
-  if (entry.kind !== "event" || !rolesForEntry(entry).includes(role)) return wrongRole;
+  if (entry.kind !== "event" || !(await fitsEntry(db.drizzle, entry, role))) return wrongRole;
 
   const id = entryNeedId(entryId, role);
   const now = nowTimestamp();
@@ -77,11 +78,7 @@ export const addNeed = async (db: SyncDb, entryId: string, role: EntryMemberRole
 };
 
 /** Unmark a need (writers; a hard delete, so it uploads as a DELETE). One already gone is fine. */
-export const removeNeed = async (
-  db: SyncDb,
-  entryId: string,
-  role: EntryMemberRole,
-): Promise<ActionResult> => {
+export const removeNeed = async (db: SyncDb, entryId: string, role: EntryRole): Promise<ActionResult> => {
   const id = entryNeedId(entryId, role);
   const [need] = await readRows<DeviceRow<typeof timelineEntryNeeds, "group_id">>(db, {
     sql: "SELECT group_id FROM timeline_entry_need WHERE id = ?",

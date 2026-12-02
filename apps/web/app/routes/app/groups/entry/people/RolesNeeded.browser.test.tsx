@@ -1,10 +1,13 @@
-import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
+import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { Device, RouteModule } from "../../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../../test/fixtures";
 import type { EntryPageData } from "../loadEntry";
 
+import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { entryMemberId, entryNeedId } from "@caretook/data/schema";
+import { useState } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
@@ -13,6 +16,7 @@ import {
   entryMember,
   entryNeed,
   fx,
+  groupRole,
   hoursAgo,
   newId,
   TEST_GROUP,
@@ -21,12 +25,14 @@ import {
 import { found, waitUntil } from "../../../../../../test/found";
 import * as entryRoute from "../route";
 import { useLiveEntry } from "../useLiveEntry";
+import { PeopleSheet } from "./PeopleSheet";
 import { RolesNeeded } from "./RolesNeeded";
 
 // The roles an event needs, as a panel of its own around the entry's live
 // state: marking and unmarking, filling one on the spot, taking someone out of
-// one role with Undo, what asks first, focus, a draft, and who sees it. The
-// device is offline throughout. Every name is made up.
+// one role with Undo, what asks first, focus, a draft, who sees it, the
+// group's own roles and naming a new one. The device is offline throughout.
+// Every name is made up.
 
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a61", name: "Rosa Delgado" });
 const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
@@ -38,6 +44,10 @@ const DRIVING = entryMember(VISIT.id, "driver", { userId: ROSA.id });
 const GOING = entryMember(VISIT.id, "going", { userId: ROSA.id });
 const MAY = entryMember(VISIT.id, "driver", { name: "Aunt May" });
 const FORMER = entryMember(VISIT.id, "driver", { userId: newId() });
+const INTERPRETER = groupRole("Interpreter");
+const SITTER = groupRole("Night sitter");
+const AS_INTERPRETER = customRole(INTERPRETER.id);
+const AS_SITTER = customRole(SITTER.id);
 
 const { roles, person, add, need, remove, sheet } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
@@ -62,14 +72,15 @@ const module: RouteModule = {
 };
 
 const PANEL = () => document.querySelector<HTMLElement>("[data-roles-needed]");
-const inRow = (role: EntryMemberRole, selector: string) =>
-  PANEL()?.querySelector<HTMLElement>(`[data-need-role=${role}] ${selector}`) ?? null;
-const BOX = (role: EntryMemberRole) => () => inRow(role, "input[type=checkbox]") as HTMLInputElement | null;
-const FILL = (role: EntryMemberRole) => () => inRow(role, "[data-fill-need]");
-const INPUT = (role: EntryMemberRole) => () =>
-  inRow(role, "[data-person-picker] input") as HTMLInputElement | null;
-const REMOVE = (role: EntryMemberRole, name: string) => () =>
-  inRow(role, `button[aria-label="${fill(remove.label, { name, role: roles[role] })}"]`);
+const inRow = (role: EntryRole, selector: string) =>
+  PANEL()?.querySelector<HTMLElement>(`[data-need-role="${role}"] ${selector}`) ?? null;
+const BOX = (role: EntryRole) => () => inRow(role, "input[type=checkbox]") as HTMLInputElement | null;
+const FILL = (role: EntryRole) => () => inRow(role, "[data-fill-need]");
+const INPUT = (role: EntryRole) => () => inRow(role, "[data-person-picker] input") as HTMLInputElement | null;
+const REMOVE =
+  (role: EntryRole, name: string, roleName: string = roles[role as keyof typeof roles]) =>
+  () =>
+    inRow(role, `button[aria-label="${fill(remove.label, { name, role: roleName })}"]`);
 const DIALOG = () => PANEL()?.querySelector<HTMLDialogElement>("dialog[open]") ?? null;
 const TOAST = () => document.querySelector<HTMLElement>("[data-person-removed]");
 /** The ticked roles, each with the names in it, and whether it has "Fill it". */
@@ -81,11 +92,11 @@ const ticked = () =>
       [...row.querySelectorAll("[data-chip] > span:not(.inline-flex)")].map((el) => el.textContent),
       !!row.querySelector("[data-fill-need]"),
     ]);
-const shows = (...want: [EntryMemberRole, string[], boolean][]) => expect.poll(ticked).toEqual(want);
+const shows = (...want: [EntryRole, string[], boolean][]) => expect.poll(ticked).toEqual(want);
 const focusedOn = (el: () => Element | null) =>
   expect.poll(() => !!el() && document.activeElement === el()).toBe(true);
-const tick = async (role: EntryMemberRole) => userEvent.click(await found(BOX(role)));
-const openPicker = async (role: EntryMemberRole) => {
+const tick = async (role: EntryRole) => userEvent.click(await found(BOX(role)));
+const openPicker = async (role: EntryRole) => {
   await userEvent.click(await found(FILL(role)));
   await waitUntil(() => !!INPUT(role)() && document.activeElement === INPUT(role)(), "the picker, focused");
 };
@@ -344,5 +355,171 @@ describe("who sees it", () => {
     await expect.element(page.getByRole("list", { name: sheet.needs.title })).toBeVisible();
     const name = fill(sheet.needs.fillLabel, { role: roles.driver });
     await expect.element(page.getByRole("button", { name, exact: true })).toBeVisible();
+  });
+});
+
+const rowRoles = () =>
+  [...(PANEL()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])].map((row) => [
+    row.dataset.needRole,
+    row.querySelector("label")?.textContent,
+  ]);
+const groupRoles = async (device: Device) =>
+  (await device.query<{ id: string; name: string }>("SELECT id, name FROM group_role ORDER BY name")).map(
+    ({ id, name }) => [id, name],
+  );
+/** The roles and needs written, in order. */
+const writes = async (device: Device) =>
+  (await device.queued())
+    .filter(({ type }) => type === "group_role" || type === "timeline_entry_need")
+    .map(({ type, id }) => [type, id]);
+const needOf = (role: EntryRole) => entryNeedId(VISIT.id, role);
+
+describe("the group's own roles", () => {
+  test("one is a row after the built-ins, ticked and unticked, and the row stays", async () => {
+    const device = await open(INTERPRETER);
+    await expect.poll(rowRoles).toEqual([
+      ["going", roles.going],
+      ["driver", roles.driver],
+      ["phoneSupport", roles.phoneSupport],
+      [AS_INTERPRETER, "Interpreter"],
+    ]);
+    await tick(AS_INTERPRETER);
+    await shows([AS_INTERPRETER, [], true]);
+    expect(await needIds(device)).toEqual([needOf(AS_INTERPRETER)]);
+    await tick(AS_INTERPRETER);
+    await shows();
+    expect(await needIds(device)).toEqual([]);
+    expect(rowRoles()).toContainEqual([AS_INTERPRETER, "Interpreter"]);
+  });
+
+  test("one is filled, and emptied with Undo", async () => {
+    const device = await open(INTERPRETER, entryNeed(VISIT.id, AS_INTERPRETER));
+    await openPicker(AS_INTERPRETER);
+    await userEvent.click(option("Rosa Delgado"));
+    await shows([AS_INTERPRETER, ["Rosa Delgado"], false]);
+    expect(await people(device)).toMatchObject([{ role: AS_INTERPRETER, user_id: ROSA.id }]);
+    await userEvent.click(await found(REMOVE(AS_INTERPRETER, "Rosa Delgado", "Interpreter")));
+    await shows([AS_INTERPRETER, [], true]);
+    expect(await people(device)).toEqual([]);
+    await undo("Rosa Delgado");
+    await shows([AS_INTERPRETER, ["Rosa Delgado"], false]);
+  });
+
+  test("one needed with no row on the device is a row as Role, and can be unticked", async () => {
+    const device = await open(entryNeed(VISIT.id, AS_SITTER));
+    await shows([AS_SITTER, [], true]);
+    expect(rowRoles()).toContainEqual([AS_SITTER, roles.unknown]);
+    await tick(AS_SITTER);
+    await shows();
+    expect(await needIds(device)).toEqual([]);
+  });
+});
+
+const FORM = () => document.querySelector<HTMLFormElement>("[data-new-role]");
+const PILL = () => PANEL()?.querySelector<HTMLElement>("[data-new-role-button]") ?? null;
+const NAME = () => FORM()?.querySelector<HTMLInputElement>("input") ?? null;
+const ADD_ROLE = () => FORM()?.querySelector<HTMLButtonElement>('button[type="submit"]') ?? null;
+
+/** Opens New role, types a name and presses Add role. */
+const name = async (typed: string) => {
+  await userEvent.click(await found(PILL));
+  await userEvent.fill(await found(NAME), typed);
+  await userEvent.click(await found(ADD_ROLE));
+};
+
+/** The sheet, with its Roles needed tab, and what opens it. */
+function SheetPage() {
+  const [isOpen, setOpen] = useState(false);
+  const [onClose] = useState(() => () => setOpen(false));
+  const entry: EntryOfPeople = { id: VISIT.id, kind: "event", createdBy: TEST_USER.id };
+  return (
+    <main>
+      <button type="button" data-open="" onClick={() => setOpen(true)}>
+        {sheet.list.title}
+      </button>
+      <PeopleSheet
+        isOpen={isOpen}
+        onClose={onClose}
+        entry={entry}
+        ensureStored={() => Promise.resolve(true)}
+        pending={{ ids: [], onDrop: () => {}, onRestore: () => Promise.resolve({ ok: true } as const) }}
+        needs
+      />
+    </main>
+  );
+}
+
+describe("New role", () => {
+  test("opens the form in the list's place, focused; Back writes nothing and focus is on the pill", async () => {
+    const device = await open();
+    await userEvent.click(await found(PILL));
+    await focusedOn(NAME);
+    expect(PANEL()?.querySelector("ul")?.closest("[hidden]")).not.toBeNull();
+    await userEvent.fill(await found(NAME), "Night sitter");
+    await userEvent.click(page.getByRole("button", { name: sheet.roles.back, exact: true }));
+    await focusedOn(PILL);
+    expect(FORM()).toBeNull();
+    expect(BOX(AS_SITTER)()).toBeNull();
+    expect(await device.queued()).toEqual([]);
+  });
+
+  test("Add role stores the role, then ticks its need, and focus is on it", async () => {
+    const device = await open();
+    await name("  night   Sitter ");
+    await shows([AS_SITTER, [], true]);
+    await focusedOn(BOX(AS_SITTER));
+    expect(FORM()).toBeNull();
+    expect(rowRoles()).toContainEqual([AS_SITTER, "night Sitter"]);
+    expect(await groupRoles(device)).toEqual([[SITTER.id, "night Sitter"]]);
+    expect(await writes(device)).toEqual([
+      ["group_role", SITTER.id],
+      ["timeline_entry_need", needOf(AS_SITTER)],
+    ]);
+  });
+
+  test("an existing role's name ticks that one and stores no role", async () => {
+    const device = await open(INTERPRETER);
+    await name(" interpreter ");
+    await shows([AS_INTERPRETER, [], true]);
+    await focusedOn(BOX(AS_INTERPRETER));
+    await name(roles.driver.toUpperCase());
+    await shows(["driver", [], true], [AS_INTERPRETER, [], true]);
+    // An event's With is its Going.
+    await name(roles.with);
+    await shows(["going", [], true], ["driver", [], true], [AS_INTERPRETER, [], true]);
+    expect(await groupRoles(device)).toEqual([[INTERPRETER.id, "Interpreter"]]);
+    expect((await writes(device)).map(([type]) => type)).toEqual(Array(3).fill("timeline_entry_need"));
+  });
+
+  test("a refused write shows its error, and nothing is stored", async () => {
+    refuseSave = true;
+    const device = await openDraft();
+    await name("Night sitter");
+    await expect.poll(() => PANEL()?.querySelector("[role=alert]")?.textContent).toContain(need.notSaved);
+    await expect.poll(() => BOX(AS_SITTER)()).toBeNull();
+    expect(ticked()).toEqual([]);
+    expect(await device.queued()).toEqual([]);
+  });
+
+  test("Escape in the form closes the sheet with nothing written", async () => {
+    const device = await renderWithDevice({
+      element: <SheetPage />,
+      role: "caretaker",
+      fixtures: [ROSA, fx.member({ userId: ROSA.id }), VISIT],
+    });
+    await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-open]")));
+    await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
+    await userEvent.click(await found(PILL));
+    await userEvent.fill(await found(NAME), "Night sitter");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector('[data-sheet="panel"]')).toBeNull();
+    expect(await device.queued()).toEqual([]);
+  });
+
+  test("a member who can't write has no pill", async () => {
+    await mount(VISIT.id, [INTERPRETER], "viewer");
+    await found(() => document.querySelector("main"));
+    expect(PILL()).toBeNull();
+    expect(document.querySelector("[data-new-role-button]")).toBeNull();
   });
 });

@@ -1,9 +1,10 @@
-import type { EntryPeople } from "@caretook/data/domain";
+import type { RolePeople } from "./peopleList";
 
+import { customRole } from "@caretook/data/domain";
 import { describe, expect, test } from "vitest";
 import { heldRoles, roleChanges } from "./roleChanges";
 
-const PEOPLE: EntryPeople[] = [
+const PEOPLE: RolePeople[] = [
   {
     role: "going",
     people: [
@@ -42,5 +43,37 @@ describe("the difference", () => {
   });
   test("someone new is linked in each", () => {
     expect(roleChanges(new Map(), ["going", "driver"])).toEqual({ link: ["going", "driver"], unlink: [] });
+  });
+});
+
+describe("a group's own role", () => {
+  const INTERPRETER = customRole("5f2d8c14-7a3b-4e69-9d01-c4b7e2a86f35");
+  const COOK = customRole("5f2d8c14-7a3b-4e69-9d01-c4b7e2a86f36");
+  const people: RolePeople[] = [
+    ...PEOPLE,
+    { role: INTERPRETER, people: [{ type: "member", userId: "u-rosa", linkIds: ["i1", "i2"] }] },
+    { role: COOK, people: [{ type: "name", name: "Aunt May", linkIds: ["c1"] }] },
+  ];
+  const held = heldRoles(people, { userId: "u-rosa" });
+
+  test("is held by its id, with its rows, as a built-in is", () => {
+    expect([...held]).toEqual([
+      ["going", ["g1", "w1"]],
+      ["driver", ["d1"]],
+      [INTERPRETER, ["i1", "i2"]],
+    ]);
+    expect([...heldRoles(people, { name: "Aunt May" }).keys()]).toEqual(["going", COOK]);
+  });
+  test("kept, it changes nothing", () => {
+    expect(roleChanges(held, ["going", "driver", INTERPRETER])).toEqual({ link: [], unlink: [] });
+  });
+  test("another is linked, and every row of the one left is unlinked", () => {
+    expect(roleChanges(held, ["going", "driver", COOK])).toEqual({ link: [COOK], unlink: ["i1", "i2"] });
+  });
+  test("someone new is linked in it", () => {
+    expect(roleChanges(new Map(), [INTERPRETER, "going"])).toEqual({
+      link: [INTERPRETER, "going"],
+      unlink: [],
+    });
   });
 });

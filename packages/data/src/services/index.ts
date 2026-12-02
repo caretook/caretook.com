@@ -216,3 +216,6 @@ export { entryMemberService };
 
 import * as entryNeedService from "./entryNeedService";
 export { entryNeedService };
+
+import * as groupRoleService from "./groupRoleService";
+export { groupRoleService };

@@ -1,3 +1,4 @@
+import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "../core/api";
 import type { Schedule } from "./entrySchedule";
 import type { Filled } from "../sync/deviceRow";
@@ -26,6 +27,7 @@ import {
 } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
 import { entryMemberRow, entryMembersQuery } from "../timeline/entryMembers.sync";
+import { fitsEntry } from "../timeline/groupRoles.sync";
 import {
   contentColumns,
   forbidden,
@@ -38,12 +40,7 @@ import {
   updateEntry,
   WRITER_ROLES,
 } from "../timeline/timeline.sync";
-import {
-  buildNoteDoc,
-  ENTRY_MEMBER_COPY_METADATA,
-  encodeNoteDoc,
-  rolesForEntry,
-} from "@caretook/data/domain";
+import { buildNoteDoc, ENTRY_MEMBER_COPY_METADATA, encodeNoteDoc, toEntryRole } from "@caretook/data/domain";
 
 // Local writes for appointments (events), beside timeline.ts: cancel, undo
 // cancel and reschedule. Cancel and undo are ordinary updates of the cancel
@@ -187,30 +184,41 @@ export const rescheduleEvent = async (
     sql: "SELECT tag_id FROM record_tag WHERE entry_id = ? ORDER BY created_at, id",
     params: [id],
   });
-  // As with people below, a need whose role doesn't fit would refuse the move.
-  const needs = (
-    await readRows<DeviceRow<typeof timelineEntryNeeds, "role">>(db, {
-      sql: "SELECT role FROM timeline_entry_need WHERE entry_id = ? ORDER BY created_at, id",
-      params: [id],
-    })
-  ).flatMap((need) => rolesForEntry(old).find((r) => r === need.role) ?? []);
-  // Reads no blank names. A row whose role doesn't fit would refuse the move.
-  const people = (await readRows<EntryMemberRow>(db, entryMembersQuery(id))).flatMap((link) => {
-    const role = rolesForEntry(old).find((r) => r === link.role);
-    return role
-      ? [
-          entryMemberRow(db, {
-            groupId: old.groupId,
-            entryId: newId,
-            role,
-            userId: link.user_id,
-            name: link.name,
-            // The server refuses it on a typed name.
-            claimed: !!link.user_id && link.claimed === 1,
-          }),
-        ]
-      : [];
-  });
+  // A role that doesn't fit (`fitsEntry`: one this device doesn't know, or a
+  // group's own whose row isn't here yet) would refuse the move, so its needs
+  // and people aren't copied.
+  const fitting = new Map<string, Promise<boolean>>();
+  const fitOf = async (stored: string | null) => {
+    const role = toEntryRole(stored ?? "");
+    if (!role) return null;
+    if (!fitting.has(role)) fitting.set(role, fitsEntry(db.drizzle, old, role));
+    return (await fitting.get(role)) ? role : null;
+  };
+  const needs: EntryRole[] = [];
+  for (const need of await readRows<DeviceRow<typeof timelineEntryNeeds, "role">>(db, {
+    sql: "SELECT role FROM timeline_entry_need WHERE entry_id = ? ORDER BY created_at, id",
+    params: [id],
+  })) {
+    const role = await fitOf(need.role);
+    if (role) needs.push(role);
+  }
+  // Reads no blank names.
+  const people: ReturnType<typeof entryMemberRow>[] = [];
+  for (const link of await readRows<EntryMemberRow>(db, entryMembersQuery(id))) {
+    const role = await fitOf(link.role);
+    if (!role) continue;
+    people.push(
+      entryMemberRow(db, {
+        groupId: old.groupId,
+        entryId: newId,
+        role,
+        userId: link.user_id,
+        name: link.name,
+        // The server refuses it on a typed name.
+        claimed: !!link.user_id && link.claimed === 1,
+      }),
+    );
+  }
 
   const now = nowTimestamp();
   const audit = { createdAt: now, updatedAt: now, createdBy: db.userId, updatedBy: db.userId };

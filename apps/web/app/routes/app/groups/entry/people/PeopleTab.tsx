@@ -18,6 +18,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { entryProvidersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
+import { roleText } from "~/lib/timeline/entryMembersText";
 import { pendingProvidersQuery } from "~/lib/timeline/entryPage.sync";
 import { personKey, personRows } from "./peopleList";
 import { PeopleSearch } from "./PeopleSearch";
@@ -89,7 +90,7 @@ export function PeopleTab({
 }) {
   const t = useText(entryMembersText);
   const words = useWords();
-  const { rows, roles, members, nameOf } = entryPeople;
+  const { rows, roles, roleNames, members, nameOf } = entryPeople;
   const providers = useSheetProviders(entry.id, pending.ids);
   const people = personRows(roles);
   const providerRows = providers.map((provider) => ({ key: `provider:${provider.id}`, provider }));
@@ -188,7 +189,7 @@ export function PeopleTab({
                 <RowText
                   icon={<MemberAvatar userId={userId} name={member?.name ?? name} image={member?.image} />}
                   name={name}
-                  detail={theirs.map((role) => t(`roles.${role}`)).join(" · ")}
+                  detail={theirs.map((role) => roleText(role, roleNames, words)).join(" · ")}
                   muted={person.type === "former" || person.type === "someone"}
                 />
               </ListRow>

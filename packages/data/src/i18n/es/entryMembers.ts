@@ -13,6 +13,7 @@ export default {
       gave: "Dio",
       assisted: "Ayudó",
       measured: "Midió",
+      unknown: "Rol",
     },
     person: {
       you: "{{name}} (tú)",
@@ -81,6 +82,14 @@ export default {
         add: "Agregar",
         save: "Guardar",
         back: "Volver",
+      },
+      newRole: {
+        button: "Nuevo rol",
+        title: "Nuevo rol",
+        name: "Nombre",
+        add: "Agregar rol",
+        unfitting: "“{{name}}” no corresponde aquí.",
+        tooLong: "Usa {{max}} caracteres o menos.",
       },
       needs: {
         title: "Roles necesarios",

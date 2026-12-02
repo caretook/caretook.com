@@ -145,6 +145,7 @@ export function UpcomingList({
               entryId={entry.id}
               read={people}
               members={data.memberRows}
+              roleNames={data.roleNames}
               compact
               onGone={(region) => focusNearRow(region, entry.id)}
             />

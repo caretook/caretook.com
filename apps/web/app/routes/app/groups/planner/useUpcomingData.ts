@@ -4,6 +4,8 @@ import type { EntryFilters, EntryRow, LocalQuery, MemberRow } from "~/lib/timeli
 import type { EntryPeopleRead } from "@caretook/data/domain";
 import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { WindowNeedRow } from "~/lib/timeline/entryNeeds.sync";
+import type { GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
+import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { LinkedContact } from "./upcomingContact";
 import type { UpcomingSection } from "~/lib/appointments/upcomingDays";
 import type { RecipientRow } from "~/lib/medications/medications.sync";
@@ -46,6 +48,7 @@ import {
 } from "~/lib/timeline/timeline.sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
+import { roleNamesOf } from "~/lib/timeline/groupRoles.sync";
 import { isUpcoming } from "~/lib/appointments/upcoming";
 import { showsTodo } from "~/lib/todos/todoList";
 import { showsEntry } from "./upcomingFilters";
@@ -88,6 +91,8 @@ export type UpcomingListData = {
   contactsOf: (entryId: string) => LinkedContact[] | undefined;
   /** The people on an entry and the roles it still needs (Upcoming only). */
   peopleOf?: (entry: TimelineEntry) => EntryPeopleRead;
+  /** The names of the group's own roles, which the people's roles read as (Upcoming only). */
+  roleNames?: RoleNames;
   /** The group's members' rows, for the people's names and avatars. */
   memberRows: MemberRow[];
   /** The recipient's zone, which todos' due days and times are in (Upcoming only). */
@@ -284,6 +289,9 @@ export function useUpcomingData({
   const todoZone = recipient[0]?.time_zone || "UTC";
   const at = new Date(now);
   const peopleOf = useListPeople(queries, initial, support, at);
+  // The group's own roles: one query for the list, whatever its rows.
+  const roleRows = useLiveQuery<GroupRoleRow>(queries.roles.sql, queries.roles.params, initial.roleRows);
+  const roleNames = useMemo(() => roleNamesOf(roleRows), [roleRows]);
   const zone = localTimeZone();
   const shown = todosOnly
     ? []
@@ -331,6 +339,7 @@ export function useUpcomingData({
     members: support.members,
     contactsOf: support.contactsOf,
     peopleOf,
+    roleNames,
     memberRows: support.memberRows,
     todoZone,
     tags: tagging.tags,
