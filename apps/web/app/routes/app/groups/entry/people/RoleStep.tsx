@@ -30,7 +30,10 @@ export function RoleStep({
   /** Their name, as the lines say it. */
   name: string;
   /** The entry's people, read with its needs where those show. */
-  people: Pick<ReturnType<typeof useEntryPeople>, "roles" | "open" | "needed" | "groupRoles" | "roleNames">;
+  people: Pick<
+    ReturnType<typeof useEntryPeople>,
+    "roles" | "open" | "needed" | "groupRoles" | "hiddenRoles" | "roleNames"
+  >;
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
   /** Back, or saved. */

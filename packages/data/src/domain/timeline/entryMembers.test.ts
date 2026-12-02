@@ -143,6 +143,54 @@ describe("offeredRoles", () => {
       expect(offeredRoles(event, [], [], [])).toEqual(["going", "driver", "phoneSupport"]);
     });
   });
+
+  describe("with roles hidden in the group", () => {
+    const COOK_ID = COOK.slice("custom-".length);
+    const WALKER_ID = WALKER.slice("custom-".length);
+    const listed = [
+      { id: WALKER_ID, name: "walker" },
+      { id: COOK_ID, name: "Cook" },
+    ];
+    const note = { kind: "note", details: null };
+    const hidden = new Set([COOK, "driver", "phoneSupport"] as const);
+
+    it("leaves a hidden built-in and a hidden group role out", () => {
+      expect(offeredRoles(event, listed, [], [], hidden)).toEqual(["going", WALKER]);
+      expect(offeredRoles(note, listed, [], [], hidden)).toEqual(["with", WALKER]);
+    });
+
+    it("offers a hidden role held, needed or pending here, in its place", () => {
+      expect(offeredRoles(event, listed, [{ role: "driver" }, { role: COOK }], [], hidden)).toEqual([
+        "going",
+        "driver",
+        COOK,
+        WALKER,
+      ]);
+      expect(offeredRoles(note, listed, [{ role: "phoneSupport" }], [COOK], hidden)).toEqual([
+        "with",
+        "phoneSupport",
+        COOK,
+        WALKER,
+      ]);
+    });
+
+    it("offers a hidden Going held as an event's With", () => {
+      const going = new Set(["going"] as const);
+      expect(offeredRoles(event, [], [], [], going)).toEqual(["driver", "phoneSupport"]);
+      expect(offeredRoles(event, [], [{ role: "with" }], [], going)).toEqual([
+        "going",
+        "driver",
+        "phoneSupport",
+      ]);
+    });
+
+    it("offers today's list with nothing hidden", () => {
+      for (const entry of [event, note])
+        expect(offeredRoles(entry, listed, [], [], new Set()), entry.kind).toEqual(
+          offeredRoles(entry, listed, [], []),
+        );
+    });
+  });
 });
 
 describe("peopleOf", () => {

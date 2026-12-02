@@ -16,7 +16,10 @@ import { roleText } from "~/lib/timeline/entryMembersText";
 import { addGroupRole, groupRoleFor } from "~/lib/timeline/groupRoles.sync";
 import { heldRoles, roleChanges } from "./roleChanges";
 
-type People = Pick<ReturnType<typeof useEntryPeople>, "roles" | "needed" | "groupRoles" | "roleNames">;
+type People = Pick<
+  ReturnType<typeof useEntryPeople>,
+  "roles" | "needed" | "groupRoles" | "hiddenRoles" | "roleNames"
+>;
 
 /** A role named here and not stored yet: its role as it will be, and its name. */
 type Pending = { role: CustomRole; id: string; name: string };
@@ -38,7 +41,7 @@ type Pending = { role: CustomRole; id: string; name: string };
 export function useRoleChanges({
   entry,
   who,
-  people: { roles: byRole, needed, groupRoles, roleNames },
+  people: { roles: byRole, needed, groupRoles, hiddenRoles, roleNames },
   ensureStored,
   onSaved,
 }: {
@@ -59,6 +62,7 @@ export function useRoleChanges({
     groupRoles,
     onEntry,
     pending.map(({ role }) => role),
+    hiddenRoles,
   );
   const held = heldRoles(byRole, who);
   const [pressed, setPressed] = useState<ReadonlyMap<EntryRole, boolean>>(
@@ -104,7 +108,13 @@ export function useRoleChanges({
      */
     name: (typed: string): EntryRole | null => {
       const rows = [...groupRoles, ...pending];
-      const found = groupRoleFor(entry.kind, typed, rows, (role) => roleText(role, undefined, words));
+      const found = groupRoleFor(
+        entry.kind,
+        typed,
+        rows,
+        (role) => roleText(role, undefined, words),
+        groupId,
+      );
       if (found.type === "unfitting") return null;
       let role: EntryRole;
       if (found.type === "builtIn") role = found.role;
