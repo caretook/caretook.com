@@ -33,7 +33,16 @@ import {
 // in basicsFormData.test.ts and detailsFormData.test.ts, and a demotion
 // losing the details row for real is app-shell.mjs's step 4.
 
-const WRITER_SECTIONS = ["basics", "allergies", "conditions", "note", "contact", "insurance", "emergency"];
+const WRITER_SECTIONS = [
+  "basics",
+  "allergies",
+  "conditions",
+  "note",
+  "routine",
+  "contact",
+  "insurance",
+  "emergency",
+];
 /** Where the profile's Print goes: the care booklet (the emergency sheet's own page is PRINT_URL). */
 const BOOKLET_URL = `/app/groups/${TEST_GROUP.id}/booklet`;
 const BOOKLET_ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
