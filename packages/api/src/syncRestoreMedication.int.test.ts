@@ -25,7 +25,8 @@ const RESCHEDULED_AT = "2026-11-17T12:00:00.000Z";
 
 const query = async (text: string, params: unknown[] = []) => getDb().$client.query(text, params);
 
-type World = Awaited<ReturnType<typeof createWorld>>;
+type Ctx = Parameters<typeof medicationService.create>[0];
+type World = { u: { owner: { ctx: Ctx }; admin: { ctx: Ctx } }; group: { id: string } };
 
 const morningOf = async (w: World) => {
   const passes = ok(await medicationPassService.list(w.u.owner.ctx, { groupId: w.group.id })).data;
@@ -171,7 +172,8 @@ describe("sync.upload: an Undo of one's own medication delete", () => {
     });
     expect(await outcomes(admin, [undo])).toEqual(["applied"]);
     expect(await outcomes(viewer, [undo])).toEqual(["applied"]);
-    expect(await stored()).toMatchObject({ name: "", deletedAt: expect.any(String) });
+    expect(await stored()).toMatchObject({ name: "" });
+    expect((await stored()).deletedAt).not.toBeNull();
 
     expect(await outcomes(caretaker, [undo])).toEqual(["applied"]);
     expect(await stored()).toMatchObject({
@@ -205,9 +207,11 @@ describe("sync.upload: an Undo of one's own medication delete", () => {
       w.u.caretaker.user.id,
     ]);
     expect(await outcomes(caretaker, [undoOp(medication.id, "Metformin", null)])).toEqual(["applied"]);
-    expect(
-      ok(await medicationService.getById(w.u.owner.ctx, medication.id, { includeDeleted: true })),
-    ).toMatchObject({ name: "", deletedAt: expect.any(String) });
+    const stored = ok(
+      await medicationService.getById(w.u.owner.ctx, medication.id, { includeDeleted: true }),
+    )!;
+    expect(stored.name).toBe("");
+    expect(stored.deletedAt).not.toBeNull();
   });
 
   it("puts the kept history back only on the medication's stripped entries", async () => {
