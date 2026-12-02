@@ -7,7 +7,7 @@ import type { PendingProviders } from "./useSheetRemovals";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { X } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { MemberAvatar } from "~/components/members";
 import { isLost } from "~/components/members/people/isLost";
 import { ProviderTypeIcon } from "~/components/providers";
@@ -68,8 +68,9 @@ function RowText({
  * Who is on an entry, as the People sheet lists them: a row per provider
  * (linked, or a draft's), then one per person with everything they do. Each
  * row's × takes them off (`useSheetRemovals`), and Role, on a member or a typed
- * name, opens what they do (`onRoles`). Above the list is the search, where
- * focus goes once nobody is left; picking someone there opens the same.
+ * name, opens what they do (`onRoles`). Above the list is the search, whose
+ * place takes focus once nobody is left (its list closed until typing or
+ * ArrowDown); picking someone there opens the same.
  */
 export function PeopleTab({
   entry,
@@ -109,6 +110,21 @@ export function PeopleTab({
     onRoles(there?.type === "name" ? { name: there.name } : who);
   };
 
+  // Focus waits on the search's place with its list closed; a typed character or ArrowDown
+  // there goes into the box (the character too), which opens its list. A listener of its own:
+  // the place is a group, not a control, so it takes no key handler as a prop.
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const at = place.current;
+    if (!at) return;
+    const toBox = (e: KeyboardEvent) => {
+      if (e.target !== at || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowDown" || e.key.length === 1) at.querySelector("input")?.focus();
+    };
+    at.addEventListener("keydown", toBox);
+    return () => at.removeEventListener("keydown", toBox);
+  }, []);
+
   const removeButton = (name: string, onPress: () => void) => (
     <IconButton
       label={t("sheet.list.remove", { name })}
@@ -127,6 +143,7 @@ export function PeopleTab({
         tabIndex={-1}
         className="outline-none"
         data-people-search=""
+        ref={place}
       >
         <PeopleSearch
           entryId={entry.id}
