@@ -13,7 +13,6 @@ import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft"
 import { addDays, dayInZone } from "@caretook/data/domain";
 import {
   dueDoses,
-  givenByName,
   givenInBatch,
   similarSymptoms,
   symptomKey,
