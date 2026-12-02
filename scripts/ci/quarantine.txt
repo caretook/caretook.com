@@ -6,3 +6,5 @@
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
 apps/web/app/routes/app/groups/entry/entryDraftNavigation.browser.test.tsx	a change made while the draft's first save is held the change's own write fails: the next one writes it too	B-1428
 apps/web/app/routes/app/groups/planner/plannerSeries.browser.test.tsx	the scope dialog in Upcoming Cancel, only this visit: the reason, then that visit cancelled and detached	B-1437
+packages/data/src/services/symptomEntryType.int.test.ts	the backfill's pointers fills live entries' pointers, joining case variants, with wording and updated_at as they were	B-1443
+packages/data/src/services/symptomEntryType.int.test.ts	the backfill's pointers points a deleted name's entry at its replacement, wording as it was	B-1444
