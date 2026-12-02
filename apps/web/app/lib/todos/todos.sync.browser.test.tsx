@@ -103,7 +103,12 @@ const oneTransaction = (ops: { tx: number }[]) => new Set(ops.map((o) => o.tx)).
 describe("tick", () => {
   test("writes it done and the next one in one transaction, carrying the title, assignee, time, provider and medication links and the repeat; ticking again adds none", async () => {
     const { db } = await device();
-    expect(await completeTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID, parentReady: null });
+    expect(await completeTodo(db, BINS_ID)).toEqual({
+      ok: true,
+      id: BINS_ID,
+      parentReady: null,
+      ticked: [{ id: BINS_ID, title: "Put the bins out" }],
+    });
 
     expect((await read(db, BINS_ID))?.doneBy).toBe(TEST_USER.id);
     expect(await read(db, NEXT_ID)).toMatchObject({
@@ -135,13 +140,18 @@ describe("tick", () => {
       created_by: TEST_USER.id,
     });
 
-    expect(await completeTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID, parentReady: null });
+    expect(await completeTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID, parentReady: null, ticked: [] });
     expect(await queued(db)).toHaveLength(2);
   });
 
   test("a viewer ticking their own repeating todo gets the next", async () => {
     const { db } = await device([bins({ assigneeId: TEST_USER.id })], "viewer");
-    expect(await completeTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID, parentReady: null });
+    expect(await completeTodo(db, BINS_ID)).toEqual({
+      ok: true,
+      id: BINS_ID,
+      parentReady: null,
+      ticked: [{ id: BINS_ID, title: "Put the bins out" }],
+    });
     expect(await read(db, NEXT_ID)).toMatchObject({ assigneeId: TEST_USER.id, dueOn: tomorrow });
   });
 

@@ -161,6 +161,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
               busy={tick.busy}
               error={tick.error}
               progress={tree.subtasks.length ? tree.progress : undefined}
+              who={group}
               onComplete={() => void tick.complete(todo)}
               onReopen={() => void tick.reopen(todo)}
             />
