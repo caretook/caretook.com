@@ -2149,8 +2149,7 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
     said("todays_doses", w.steady, w.prn, w.interval, w.passes.evening);
     said("dose_schedule", w.med, w.steady, w.prn, w.interval);
     said("past_doses", w.med, w.steady, w.interval, w.passes.morning, w.passes.evening);
-    // Its data has names and roles, no ids: list_groups has the group's.
-    expect([...shown.get("group_overview")!]).toEqual([]);
+    said("group_overview", w.group, w.owner.user, w.caretaker.user, w.viewer.user);
   });
 
   it("list_timeline: a schedule change says the med times it names, and each author's id is said once", async () => {
