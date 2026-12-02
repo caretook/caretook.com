@@ -5,10 +5,10 @@ import type { Filled } from "../sync/deviceRow";
 import type { DeviceRow } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "./timeline.sync";
 
-import { rolesForEntry } from "@caretook/data/domain";
 import { entryNeedId, entryNeedZSchema } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
+import { fitsEntry } from "./groupRoles.sync";
 import { timelineEntryNeeds } from "../sync/schema";
 import { canWrite, forbidden, missing, nowTimestamp, readRows, toTimelineEntry } from "./timeline.sync";
 
@@ -45,7 +45,8 @@ const wrongRole = refuse("That role can't be needed on this kind of entry");
 
 /**
  * Mark a role as needed on an event (writers). The event must be live and the
- * role one of an event's. Idempotent: one already marked changes nothing.
+ * role one that fits it (`fitsEntry`: a built-in of an event's, or one of the
+ * group's own). Idempotent: one already marked changes nothing.
  * Returns the row's id.
  */
 export const addNeed = async (db: SyncDb, entryId: string, role: EntryRole): Promise<CreateResult> => {
@@ -60,7 +61,7 @@ export const addNeed = async (db: SyncDb, entryId: string, role: EntryRole): Pro
 
   const parsed = entryNeedZSchema.safeParse({ groupId, entryId, role });
   if (!parsed.success) return invalid("The need on the event is invalid", parsed.error);
-  if (entry.kind !== "event" || !rolesForEntry(entry).some((one) => one === role)) return wrongRole;
+  if (entry.kind !== "event" || !(await fitsEntry(db.drizzle, entry, role))) return wrongRole;
 
   const id = entryNeedId(entryId, role);
   const now = nowTimestamp();

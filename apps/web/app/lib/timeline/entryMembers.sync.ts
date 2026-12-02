@@ -18,7 +18,8 @@ import {
   readRows,
   toTimelineEntry,
 } from "./timeline.sync";
-import { ENTRY_DEFAULT_ROLES, isDefaultRole, rolesForEntry } from "@caretook/data/domain";
+import { ENTRY_DEFAULT_ROLES, isDefaultRole } from "@caretook/data/domain";
+import { fitsEntry } from "./groupRoles.sync";
 
 // The people on an entry, on this device (`timeline_entry_member`): a member
 // or a typed name, in a role. Writes queue for upload, where
@@ -151,7 +152,8 @@ export const entryMemberRow = (
 
 /**
  * Put someone on an entry, in a role (writers). The entry must be live, the
- * role one that fits it, and a member currently in the group. Idempotent: a
+ * role one that fits it (`fitsEntry`: a group's own on a note or an event),
+ * and a member currently in the group. Idempotent: a
  * member, or a typed name in any case, already there in that role changes
  * nothing. Returns the row's id.
  */
@@ -184,7 +186,7 @@ export const linkMember = async (
   );
   if (same) return { ok: true, id: same.id };
 
-  if (!rolesForEntry(entry).some((one) => one === role)) return wrongRole;
+  if (!(await fitsEntry(db.drizzle, entry, role))) return wrongRole;
   if (userId && !(await isMember(db, groupId, userId))) return notMember;
 
   const added = entryMemberRow(db, { groupId, entryId, role, userId, name });
@@ -260,7 +262,7 @@ export const replaceMembers = async (
     const { groupId } = entry;
     const parsed = entryMemberLinkZSchema.safeParse({ groupId, entryId, role, ...person });
     if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
-    if (!rolesForEntry(entry).some((one) => one === role)) continue;
+    if (!(await fitsEntry(db.drizzle, entry, role))) continue;
     const userId = parsed.data.userId?.toLowerCase() ?? null;
     if (userId && !(await isMember(db, groupId, userId))) return notMember;
     checked.push({ entry: { id: entryId, groupId }, userId, name: parsed.data.name ?? null });
@@ -315,7 +317,7 @@ export const restoreMember = async (
   for (const { id, role, userId, name, claimed } of rows.map(toEntryMemberLink)) {
     const parsed = entryMemberLinkZSchema.safeParse({ id, groupId, entryId, role, userId, name });
     if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
-    if (!rolesForEntry(entry).some((one) => one === parsed.data.role)) return wrongRole;
+    if (!(await fitsEntry(db.drizzle, entry, parsed.data.role))) return wrongRole;
     if (userId && !(await isMember(db, groupId, userId))) return notMember;
     links.push({ id, role: parsed.data.role, userId, name, claimed: claimed ? 1 : 0 });
   }

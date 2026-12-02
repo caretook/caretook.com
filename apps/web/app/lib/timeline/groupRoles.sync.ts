@@ -1,4 +1,4 @@
-import type { EntryRole } from "@caretook/data/domain";
+import type { EntryRole, PeopledEntry } from "@caretook/data/domain";
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { CreateResult, Refusal } from "../core/api";
 import type { Filled } from "../sync/deviceRow";
@@ -7,7 +7,7 @@ import type { DeviceRow } from "../sync/schema";
 import type { RoleNames } from "./entryMembersText";
 import type { LocalQuery } from "./timeline.sync";
 
-import { offeredRoles, readRole } from "@caretook/data/domain";
+import { customRoleId, offeredRoles, readRole, rolesForEntry, takesCustomRoles } from "@caretook/data/domain";
 import {
   ENTRY_MEMBER_ROLES,
   groupRoleAddZSchema,
@@ -15,7 +15,7 @@ import {
   roleKey,
   roleName,
 } from "@caretook/data/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { invalid } from "../core/api";
 import { useLiveQuery } from "../sync/index";
 import { groupRoles } from "../sync/schema";
@@ -47,6 +47,28 @@ export function useGroupRoles(groupId: string): GroupRoleRow[] {
 /** The group's own roles' names, by their row's id: what a role's words take (`roleText`). */
 export const roleNamesOf = (rows: readonly GroupRoleRow[]): RoleNames =>
   new Map(rows.map((row) => [row.id.toLowerCase(), row.name]));
+
+/**
+ * Whether a role fits an entry, as the server decides it (entryRole's
+ * `fitsEntry`): a built-in of its kind, or, on a note or an event, one of its
+ * group's own whose row is on this device. Takes a transaction too, so a
+ * write reads it with what it depends on. Whether a need fits is the caller's
+ * (an event only).
+ */
+export const fitsEntry = async (
+  db: Pick<SyncDb["drizzle"], "select">,
+  entry: Omit<PeopledEntry, "createdBy"> & { groupId: string },
+  role: EntryRole,
+): Promise<boolean> => {
+  const id = customRoleId(role);
+  if (id === null) return rolesForEntry(entry).some((one) => one === role);
+  if (!takesCustomRoles(entry.kind)) return false;
+  const rows = await db
+    .select({ id: groupRoles.id })
+    .from(groupRoles)
+    .where(and(eq(groupRoles.id, id), eq(groupRoles.groupId, entry.groupId.toLowerCase())));
+  return rows.length > 0;
+};
 
 /** What a typed role name is: a role to pick, a built-in that doesn't fit the entry, or a new role. */
 export type TypedRole =
