@@ -12,16 +12,27 @@ import { EmptyState, Sheet } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { doseDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { sessionContext } from "~/lib/auth/session";
-import { loadDueDoses, useDueDoses } from "~/lib/medications/dueDoses.sync";
+import { loadDueDoses, toDueDoses, useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { offerAddedNotice } from "~/lib/medications/addedNotice";
-import { logDose, logDoseOfNewMedication, medicationNamesQuery } from "~/lib/medications/medications.sync";
+import {
+  logDose,
+  logDoseOfNewMedication,
+  logDoses,
+  medicationNamesQuery,
+} from "~/lib/medications/medications.sync";
+import { toPasses } from "~/lib/medications/medicationPasses.sync";
+import { refuse } from "~/lib/core/api";
+import { formString } from "~/lib/core/form";
 import { doseChoicesQuery, toDoseChoices } from "~/lib/medications/medicationTimeline.sync";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import {
+  asNeededDosesFromForm,
+  asNeededPassOf,
   doseFromForm,
   doseSheetOptions,
   doseSheetRounds,
+  doseSheetWarnings,
   NEW_MEDICATION_OPTION,
   quickAddFromForm,
 } from "../doseFormData";
@@ -29,15 +40,17 @@ import { DoseForm } from "../DoseForm";
 import { doseSheetHome } from "~/lib/medications/medicationSheets";
 import { useCloseSheet } from "../sheet";
 import { newDoseGuard } from "../sheetGuard";
-import type { PlannedDose } from "@caretook/data/schema";
-import { doseWarnings, doseWarningText } from "@caretook/data/schema";
+import type { AsNeededRound, DuePass, PlannedDose } from "@caretook/data/schema";
+import { asNeededRounds, isAsNeededRound } from "@caretook/data/schema";
 
 // Shared by web + native. `timeline/new/dose` (`?medication=<id>&slot=08:00`
 // starts on that medication, for that slot; `?at=<ISO>` at that time): the Dose sheet, over the
 // timeline. It shows the rounds due now first (`?pass=<id>` puts that pass's
 // round of today that matters now first, whatever its state), each with Given all and each
 // medication's Given, Skipped and Refused; then the form, offering the other
-// slots due now, then the group's current medications (the most recently
+// slots due now, each as-needed Med time (one dose of each of its medications
+// at the form's time; `?pass=<id>` of one starts the form on it), then the
+// group's current medications (the most recently
 // given first), and asking before logging a second dose for a slot or one
 // past an as-needed maximum. Its last choice, "+ New medication", adds a
 // medication (name, dose and type) with the dose; with no current
@@ -75,6 +88,15 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const form = await request.formData();
+  // An as-needed Med time: one dose of each of its current medications, as one round.
+  if (asNeededPassOf(formString(form, "medicationId"))) {
+    const rows = await loadDueDoses(db, group.id);
+    const rounds = asNeededRounds(toDueDoses(rows, new Date()), toPasses(rows.passes));
+    const doses = asNeededDosesFromForm(form, rounds) ?? [];
+    if (!doses.length) return refuse("That Med time has no current medications to give.");
+    const result = await logDoses(db, group.id, doses);
+    return result.ok ? { ok: true } : result;
+  }
   const quickAdd = quickAddFromForm(form);
   if (!quickAdd) {
     const result = await logDose(db, group.id, doseFromForm(form));
@@ -101,18 +123,27 @@ export default function NewDoseSheet({ loaderData, params }: Route.ComponentProp
   const nameOf = useMemberNames(params.groupId, group.userId);
   const [marking, setMarking] = useState<Marking | null>(null);
   const { due, timeZone, passes } = useDueDoses(params.groupId, loaderData.due);
-  // The asked Med time's round (any state), then the other named rounds due now.
-  const shown = useMemo(() => doseSheetRounds(due, passes, passId), [due, passes, passId]);
+  // The asked Med time's round (any state), then the other named rounds due now, as cards;
+  // the as-needed Med times are choices in the form.
+  const rounds = useMemo(() => doseSheetRounds(due, passes, passId), [due, passes, passId]);
+  const shown = useMemo(() => rounds.filter((r): r is DuePass => !isAsNeededRound(r)), [rounds]);
+  const asNeeded = useMemo(() => rounds.filter((r): r is AsNeededRound => isAsNeededRound(r)), [rounds]);
   const { options, initial } = useMemo(() => {
-    const sheet = doseSheetOptions(choices, due, { medicationId, slot }, new Set(shown.map((p) => p.key)));
+    const sheet = doseSheetOptions(
+      choices,
+      due,
+      { medicationId, slot, passId },
+      new Set(shown.map((p) => p.key)),
+      asNeeded,
+    );
     // Only writers add a medication as they log its dose (an Easy helper logs doses of current ones).
     return group.canWrite
       ? sheet
       : { ...sheet, options: sheet.options.filter((o) => o.value !== NEW_MEDICATION_OPTION) };
-  }, [choices, due, medicationId, slot, shown, group.canWrite]);
+  }, [choices, due, medicationId, slot, passId, shown, asNeeded, group.canWrite]);
   const warningsFor = useCallback(
-    (planned: PlannedDose) => doseWarnings(due, planned, new Date()).map((w) => doseWarningText(w, timeZone)),
-    [due, timeZone],
+    (planned: PlannedDose) => doseSheetWarnings(due, asNeeded, planned, new Date()),
+    [due, asNeeded],
   );
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Log a dose">
