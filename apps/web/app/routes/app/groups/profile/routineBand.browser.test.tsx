@@ -2,6 +2,7 @@ import type { GroupRole } from "../../../../../test/fixtures";
 
 import { describe, expect, test } from "vitest";
 import { fx } from "../../../../../test/fixtures";
+import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { JUNE, openProfile, sections } from "./profileWorld";
 
@@ -43,9 +44,10 @@ describe("the daily routine band", () => {
     await device.sync(fx.recipient({ ...JUNE, ...ROUTINE }));
     await expect.poll(lines).toEqual(FILLED_LINES);
     await expect.element(getByCss('main [data-section="routine"] h2')).toHaveTextContent("Daily routine");
-    expect(getComputedStyle(band()!.querySelector("dd")!).whiteSpace).toBe("pre-line");
+    const meals = await found(() => band()?.querySelector("dd"));
+    expect(getComputedStyle(meals).whiteSpace).toBe("pre-line");
     expect(sections().indexOf("routine")).toBe(sections().indexOf("note") + 1);
-    expect(band()!.querySelector("a, button")).toBeNull();
+    expect(band()?.querySelector("a, button")).toBeNull();
   });
 
   test("an empty routine shows no band to a viewer", async () => {
