@@ -563,14 +563,15 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   /**
    * Write a stored entry's change: at once (detaching a series visit), or after the scope is chosen.
    * Written to this entry alone, it offers Undo (`recordEdit`), joined with its other field saves
-   * while the toast is up; a This and later change offers none.
+   * while the toast is up; a This and later change, and an entry made on this page, offer none.
    */
   const scoped = (change: SeriesEditChange, patch: Parameters<typeof updateEntry>[2]) => {
     const was = live;
     const only = async () => {
       const db = getSync();
       const res = await updateEntry(db, draft.id, patch, { detach: true });
-      if (res.ok && was) await recordFieldEdit(was, patch);
+      // A new entry made on this page says only "Event saved" (or "Note saved"): no edit Undo.
+      if (res.ok && was && !isNew) await recordFieldEdit(was, patch);
       return res;
     };
     if (live && !onlyRef.current && asksScopeOnEdit(live, new Date())) setScopeAsk({ change, only });
