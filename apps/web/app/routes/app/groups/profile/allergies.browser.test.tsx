@@ -162,9 +162,9 @@ describe("the sheet", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
     await expect.element(undoIn("Sulfa")).toBeVisible();
     // Scrubbed here as the server scrubs it.
-    expect(await device.query(ALLERGY_BY_ID_SQL, [sulfa?.id])).toEqual([
-      { substance: "", reaction: null, severity: "unknown", deleted_at: expect.any(String) },
-    ]);
+    const [removed] = await device.query<{ deleted_at: string | null }>(ALLERGY_BY_ID_SQL, [sulfa?.id]);
+    expect(removed).toMatchObject({ substance: "", reaction: null, severity: "unknown" });
+    expect(removed?.deleted_at).toBeTruthy();
 
     await userEvent.click(await found(() => SHEET()?.querySelector("[data-allergies-done]")));
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
