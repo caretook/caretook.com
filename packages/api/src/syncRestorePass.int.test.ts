@@ -14,7 +14,8 @@ import { clientFor, outcomes, patchOp, sqliteTime } from "./testing";
 
 const query = async (text: string, params: unknown[] = []) => getDb().$client.query(text, params);
 
-type World = Awaited<ReturnType<typeof createWorld>>;
+type Ctx = Parameters<typeof medicationService.create>[0];
+type World = { u: { owner: { ctx: Ctx }; admin: { ctx: Ctx } }; group: { id: string } };
 type Schedule = Parameters<typeof medicationService.create>[1]["schedule"];
 
 const passesOf = async (w: World) => {
@@ -34,15 +35,13 @@ const scheduleOf = async (w: World, id: string) =>
 const passOf = async (w: World, id: string) =>
   ok(await medicationPassService.getById(w.u.owner.ctx, id, { includeDeleted: true }))!;
 
-const changeCount = async (w: World) =>
-  Number(
-    (
-      await query(
-        `SELECT count(*) AS n FROM timeline_entry WHERE kind = 'medicationChange' AND group_id = $1`,
-        [w.group.id],
-      )
-    ).rows[0].n,
+const changeCount = async (w: World) => {
+  const { rows } = await query(
+    `SELECT count(*) AS n FROM timeline_entry WHERE kind = 'medicationChange' AND group_id = $1`,
+    [w.group.id],
   );
+  return Number((rows as { n: string }[])[0]!.n);
+};
 
 const deleteOp = (id: string) =>
   patchOp("medication_pass", id, { deleted_at: sqliteTime(), updated_at: sqliteTime() });
