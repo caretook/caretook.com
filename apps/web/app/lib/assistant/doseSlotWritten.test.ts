@@ -103,7 +103,7 @@ describe("doseSlotFor on an interval", () => {
   });
 
   test("in an interval Med time, names the Med time and its instance", () => {
-    const schedule = { type: "scheduled", slots: [{ passId: PASS }] } as const;
+    const schedule: DueMedication["schedule"] = { type: "scheduled", slots: [{ passId: PASS }] };
     const passes = [{ id: PASS, time: "06:00", timing: { type: "interval", from: "due", ...rule } }] as const;
     const data = input(schedule, [], [...passes]);
     expect(written(data, schedule, "2026-11-19T13:50:00.000Z")).toEqual({
@@ -114,7 +114,7 @@ describe("doseSlotFor on an interval", () => {
   });
 
   test("a clock schedule names its slot as slotNameFor does", () => {
-    const schedule = { type: "scheduled", slots: [{ time: "08:00" }] } as const;
+    const schedule: DueMedication["schedule"] = { type: "scheduled", slots: [{ time: "08:00" }] };
     const slot = doseSlotFor(
       input(schedule),
       { medicationId: MED, status: "given" },
