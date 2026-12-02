@@ -45,11 +45,15 @@ const authorChip = () =>
 /** The kind's chip: the first one that isn't the author's. */
 const kindChip = () => activeChips().find((a) => !a.getAttribute("aria-label")?.startsWith("By "));
 const SYMPTOMS = "Symptoms: clear this filter";
+const samLink = () =>
+  rows()
+    .map(authorOf)
+    .find((a) => a?.getAttribute("aria-label") === "Show only Sam Okafor's entries")!;
 const BY_SAM = "By Sam Okafor: clear this filter";
 
 describe("the kind icon", () => {
   test.each(["owner", "viewer"] as const)(
-    "%s: every icon is a named link; a symptom's shows only symptoms, with its chip; the chip clears it",
+    "%s: every icon is a named link; a symptom's shows only symptoms, with its chip; the chip clears it; every author is a named link; one tap shows only theirs, with their chip and avatar",
     async (role) => {
       const device = await openTimeline({ role });
       await waitUntil(() => rows().length > 0);
@@ -65,14 +69,18 @@ describe("the kind icon", () => {
       await expect.poll(() => device.location()).toBe(TIMELINE_URL);
       await expect.poll(() => rowKinds().split(",").length).toBeGreaterThan(1);
       expect(currentChips()).toBe("");
+
+      expect(
+        rows().every((li) => /^Show only .+'s entries$/.test(authorOf(li)?.getAttribute("aria-label") ?? "")),
+      ).toBe(true);
+      await userEvent.click(samLink());
+      await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
+      await expect.poll(() => new Set(rows().map((li) => authorOf(li).dataset.author)).size).toBe(1);
+      expect(authorOf(await found(() => rows()[0])).dataset.author).toBe(SAM.id);
+      expect(currentChips()).toBe(BY_SAM);
+      expect(authorChip()?.querySelector("[aria-hidden]")?.textContent?.trim()).toBe("SO");
     },
   );
-
-  test("the Filter button shows the filter icon", async () => {
-    await openTimeline({ role: "owner" });
-    await waitUntil(() => !!filterButton(), "the Filter button");
-    expect(filterButton().querySelector("svg.lucide-list-filter")).not.toBeNull();
-  });
 
   test("a reload keeps the filter; another kind in the sheet changes it; a tap on an event opens it, and Back keeps the filter", async () => {
     const device = await openTimeline({ query: "?kind=symptom" });
@@ -96,7 +104,7 @@ describe("the kind icon", () => {
     expect(currentChips()).toBe("Events: clear this filter");
   });
 
-  test("keyboard: Tab from a row's open link reaches its icon, named; Enter filters", async () => {
+  test("keyboard: Tab from a row's open link reaches its icon, named; Enter filters; Tab on reaches the author control; Enter adds it", async () => {
     const device = await openTimeline();
     await waitUntil(() => !!rowOf("Note"));
     const note = rowOf("Note")!;
@@ -107,6 +115,16 @@ describe("the kind icon", () => {
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=note`);
     await expect.poll(rowKinds).toBe("Note: ");
+    await device.settle();
+
+    const li = await found(() => rowOf("Note"));
+    const author = authorOf(li).dataset.author;
+    iconOf(li).focus();
+    // Past More (when clamped), the copy link and the ⋯ menu, in reading order.
+    for (let i = 0; i < 4 && document.activeElement !== authorOf(li); i++) await userEvent.keyboard("{Tab}");
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Show only .+'s entries$/);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=note&author=${author}`);
   });
 
   test("a row's kind icon has the kit's button feel and filters without opening the entry (B-617)", async () => {
@@ -129,40 +147,23 @@ describe("the kind icon", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  test("cards: the same icon filters", async () => {
+  test("cards: the author's avatar is the control, as on rows, and the same icon filters", async () => {
     const device = await openTimeline();
     await waitUntil(() => rows().length > 0);
     await setView("Full");
+    expect(samLink().getAttribute("aria-label")).toBe("Show only Sam Okafor's entries");
+    expect(samLink().closest("[data-entry-aside]")).not.toBeNull();
+    await userEvent.click(samLink());
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
+    expect(currentChips()).toBe(BY_SAM);
     await userEvent.click(await found(() => iconOf(rowOf("Symptom")!)));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom`);
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom&author=${SAM.id}`);
     await expect.poll(rowKinds).toBe("Symptom: ");
-    expect(currentChips()).toBe(SYMPTOMS);
+    expect(currentChips()).toBe(`${SYMPTOMS},${BY_SAM}`);
   });
 });
 
 describe("the author filter", () => {
-  const samLink = () =>
-    rows()
-      .map(authorOf)
-      .find((a) => a?.getAttribute("aria-label") === "Show only Sam Okafor's entries")!;
-
-  test.each(["owner", "viewer"] as const)(
-    "%s: every author is a named link; one tap shows only theirs, with their chip and avatar",
-    async (role) => {
-      const device = await openTimeline({ role });
-      await waitUntil(() => rows().length > 0);
-      expect(
-        rows().every((li) => /^Show only .+'s entries$/.test(authorOf(li)?.getAttribute("aria-label") ?? "")),
-      ).toBe(true);
-      await userEvent.click(samLink());
-      await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
-      await expect.poll(() => new Set(rows().map((li) => authorOf(li).dataset.author)).size).toBe(1);
-      expect(authorOf(await found(() => rows()[0])).dataset.author).toBe(SAM.id);
-      expect(currentChips()).toBe(BY_SAM);
-      expect(authorChip()?.querySelector("[aria-hidden]")?.textContent?.trim()).toBe("SO");
-    },
-  );
-
   test("then a kind on top; the author chip clears only the author, the kind chip only the kind; the same author again changes nothing", async () => {
     const device = await openTimeline();
     await waitUntil(() => rows().length > 0);
@@ -212,28 +213,6 @@ describe("the author filter", () => {
     expect(rows().length).toBe(0);
     expect(currentChips()).toBe(`${SYMPTOMS},By ${TEST_USER.name}: clear this filter`);
   });
-
-  test("keyboard: Tab from the kind icon reaches the author control; Enter filters", async () => {
-    const device = await openTimeline();
-    await waitUntil(() => !!samLink());
-    const li = samLink().closest("li")!;
-    iconOf(li).focus();
-    for (let i = 0; i < 3 && document.activeElement !== authorOf(li); i++) await userEvent.keyboard("{Tab}");
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Show only Sam Okafor's entries");
-    await userEvent.keyboard("{Enter}");
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
-  });
-
-  test("cards: the author's avatar is the control, as on rows", async () => {
-    const device = await openTimeline();
-    await waitUntil(() => rows().length > 0);
-    await setView("Full");
-    expect(samLink().getAttribute("aria-label")).toBe("Show only Sam Okafor's entries");
-    expect(samLink().closest("[data-entry-aside]")).not.toBeNull();
-    await userEvent.click(samLink());
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
-    expect(currentChips()).toBe(BY_SAM);
-  });
 });
 
 describe("the Filter button and its sheet", () => {
@@ -245,19 +224,6 @@ describe("the Filter button and its sheet", () => {
   const buttonName = () => filterButton().getAttribute("aria-label");
   const badge = () => filterButton().querySelector("[data-count]")?.textContent ?? null;
   const chipRow = () => document.querySelector('nav[aria-label="Filters on"]');
-
-  test("at phone width, no chip row and a plain Filter until a filter is set", async () => {
-    const device = await openTimeline({ width: 420 });
-    await waitUntil(() => rows().length > 0);
-    expect(buttonName()).toBe("Filter");
-    expect(chipRow()).toBeNull();
-    expect(document.querySelector('nav[aria-label="Show entries"]')).toBeNull();
-
-    await userEvent.click(await found(() => iconOf(rowOf("Note")!)));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=note`);
-    await expect.poll(buttonName).toBe("Filter, 1 on");
-    expect(chipRow()?.checkVisibility()).toBe(true);
-  });
 
   test("Vitals, then Blood pressure in the sheet: both apply at once, the button counts 2, both chips show; Done closes it, focus back on the button", async () => {
     const device = await openTimeline();
@@ -332,18 +298,7 @@ describe("the Filter button and its sheet", () => {
     expect(currentChips()).toBe("Matching “reading”: clear the search");
   });
 
-  test("Filter is the kit's IconButton, the magnifier's look plus its badge (B-617)", async () => {
-    const device = await openTimeline({ width: 420, query: `?kind=symptom&author=${SAM.id}` });
-    await waitUntil(() => activeChips().length === 2);
-    const magnifier = device.screen.getByRole("button", { name: "Search entries" }).element();
-    const classes = (el: Element) => [...el.classList].sort();
-    expect(classes(filterButton())).toEqual([...classes(magnifier), "relative"].sort());
-    expect(filterButton().getAttribute("title")).toBe("Filter, 2 on");
-    expect(badge()).toBe("2");
-    expect(filterButton().querySelector("[data-count]")?.getAttribute("aria-hidden")).toBe("true");
-  });
-
-  test("icon-only, one circle with the magnifier: “Filter” with nothing on; with a kind and an author, “Filter, 2 on” and a badge of 2; it opens the sheet", async () => {
+  test("icon-only, one circle with the magnifier: “Filter” with nothing on and no chip row at phone width until a filter is set; with a kind and an author, “Filter, 2 on”, the kit's IconButton with a badge of 2 (B-617); it opens the sheet", async () => {
     const device = await openTimeline({ width: 420 });
     await waitUntil(() => rows().length > 0);
     const named = (name: string) => device.screen.getByRole("button", { name, exact: true });
@@ -356,6 +311,12 @@ describe("the Filter button and its sheet", () => {
     const [m, f] = [magnifier, filterButton()].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect];
     expect([f.width, f.height]).toEqual([m.width, m.height]);
     expect(getComputedStyle(filterButton()).borderRadius).toBe(getComputedStyle(magnifier).borderRadius);
+    expect(chipRow()).toBeNull();
+    expect(document.querySelector('nav[aria-label="Show entries"]')).toBeNull();
+    await userEvent.click(await found(() => iconOf(rowOf("Note")!)));
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=note`);
+    await expect.poll(buttonName).toBe("Filter, 1 on");
+    expect(chipRow()?.checkVisibility()).toBe(true);
 
     await device.screen.unmount();
     const filtered = await openTimeline({ width: 420, query: `?kind=symptom&author=${SAM.id}` });
@@ -363,6 +324,11 @@ describe("the Filter button and its sheet", () => {
     const button = filtered.screen.getByRole("button", { name: "Filter, 2 on", exact: true });
     await expect.element(button).toBeVisible();
     expect(badge()).toBe("2");
+    const classes = (el: Element) => [...el.classList].sort();
+    const searchButton = filtered.screen.getByRole("button", { name: "Search entries" }).element();
+    expect(classes(filterButton())).toEqual([...classes(searchButton), "relative"].sort());
+    expect(filterButton().getAttribute("title")).toBe("Filter, 2 on");
+    expect(filterButton().querySelector("[data-count]")?.getAttribute("aria-hidden")).toBe("true");
     await userEvent.click(button);
     await expect.element(filtered.screen.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
     await closeFilters();

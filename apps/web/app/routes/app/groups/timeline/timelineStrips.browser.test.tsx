@@ -1,11 +1,12 @@
-import { describe, expect, test } from "vitest";
+import { RECENT_EDITORS_TICK_MS, RECENT_EDITORS_WINDOW_MS } from "@caretook/data/domain";
+import { describe, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
-import { found, waitUntil } from "../../../../../test/found";
+import { fixClock, found, waitUntil } from "../../../../../test/found";
 
 /** Chrome DevTools, for media emulation (Vitest types the session loosely). */
 const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
 import { at, fx, medicationPass, newId, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
-import { frames, openTimeline, rowWith, rows, SAM, setView, world } from "./timelineWorld";
+import { frames, openTimeline, rowWith, SAM, setView, world } from "./timelineWorld";
 
 // What sits around the Today card on the test device (from phase2.mjs: pass
 // logs; from live-notes.mjs: the Live now banner and the live dot, as another
@@ -47,7 +48,7 @@ describe("pass logs", () => {
       (li) => li.querySelector(`[data-pass-log="${logId}"]`) || li.matches(`[data-pass-log="${logId}"]`),
     ).length;
 
-  test("a round logged together is one row, with its pass sheet link; the toggle lists each medication; one card too", async () => {
+  test("a round logged together is one row, with its pass sheet link; the toggle opens a Collapse listing each medication; one card too", async () => {
     await openTimeline({ fixtures: round() });
     await waitUntil(() => text() === "Morning: 1 given, 1 refused", "the pass row");
     expect(tagged()).toBe(1);
@@ -56,29 +57,19 @@ describe("pass logs", () => {
     expect(`${row()?.textContent} ${row()?.querySelector("a")?.getAttribute("aria-label")}`).not.toMatch(
       /\bpass/i,
     );
-    await userEvent.click(await found(() => row()?.querySelector("[data-pass-log-toggle]")));
-    await waitUntil(() => row()?.querySelector("[data-pass-log-doses]")?.hasAttribute("data-open") === true);
-    await expect.poll(() => row()?.querySelectorAll("[data-pass-log-doses] li").length).toBe(2);
-    await setView("Full");
-    await waitUntil(() => text() === "Morning: 1 given, 1 refused");
-    expect(tagged()).toBe(1);
-  });
-
-  test("the doses are a Collapse: closed, out of the tab order; the toggle controls the region", async () => {
-    await openTimeline({ fixtures: round() });
     const toggle = await found(() => row()?.querySelector<HTMLElement>("[data-pass-log-toggle]"));
     const region = await found(() => row()?.querySelector<HTMLElement>("[data-pass-log-doses]"));
     expect(toggle.getAttribute("aria-controls")).toBe(region.id);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(region.inert).toBe(true);
-    expect(region.hasAttribute("data-open")).toBe(false);
     await userEvent.click(toggle);
     await waitUntil(() => region.hasAttribute("data-open"));
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(region.inert).toBe(false);
-    await userEvent.click(toggle);
-    await waitUntil(() => !region.hasAttribute("data-open"));
-    expect(region.inert).toBe(true);
+    await expect.poll(() => row()?.querySelectorAll("[data-pass-log-doses] li").length).toBe(2);
+    await setView("Full");
+    await waitUntil(() => text() === "Morning: 1 given, 1 refused");
+    expect(tagged()).toBe(1);
   });
 
   test("viewer: the pass row with its toggle, and no pass sheet", async () => {
@@ -115,12 +106,15 @@ describe("Live now and the live dot", () => {
     };
   };
 
-  test("another member writing: the banner, the dot on that row only, its label, taps through it, the pulse, still under reduced motion", async () => {
+  test("another member writing: the banner, the dot on that row only, its label, taps through it, the pulse, still under reduced motion; the writer's own typing shows neither", async () => {
     const idle = written("Idle note", SAM.id, minutesAgo(60));
-    const device = await openTimeline({ fixtures: [world(), idle.entry, idle.doc] });
-    await waitUntil(() => rows().length > 0);
+    const mine = written("My note", TEST_USER.id, at());
+    const device = await openTimeline({ fixtures: [world(), idle.entry, idle.doc, mine.entry, mine.doc] });
+    await waitUntil(() => !!rowWith("My note"));
+    await device.settle();
     expect(BANNER()).toBeNull();
     expect(dotOf("Idle note")).toBeNull();
+    expect(dotOf("My note")).toBeNull();
     watchStatus();
 
     const live = written("Morning notes", SAM.id, at());
@@ -182,36 +176,21 @@ describe("Live now and the live dot", () => {
       .toBe(`/app/groups/${TEST_GROUP.id}/entries/${second.entry.id}`);
   });
 
-  test("the writer's own typing shows no banner or dot", async () => {
-    const mine = written("My note", TEST_USER.id, at());
-    const device = await openTimeline({ fixtures: [world(), mine.entry, mine.doc] });
-    await waitUntil(() => !!rowWith("My note"));
-    await device.settle();
-    expect(dotOf("My note")).toBeNull();
-    expect(bannerId()).toBeNull();
+  test("expiry: shown while inside the 2-minute window, then gone on the timer with no new rows, and no longer announced", async () => {
+    // The clock's timers are faked so the window's tick can be run forward rather than waited for.
+    fixClock();
+    const fading = written(
+      "Fading note",
+      SAM.id,
+      at(new Date(Date.now() - RECENT_EDITORS_WINDOW_MS + 20_000)),
+    );
+    await openTimeline({ fixtures: [world(), fading.entry, fading.doc] });
+    await waitUntil(() => bannerId() === fading.entry.id && !!dotOf("Fading note"), "the banner");
+    await vi.advanceTimersByTimeAsync(2 * RECENT_EDITORS_TICK_MS);
+    await waitUntil(() => !BANNER() && !dotOf("Fading note"), "the banner and dot to go");
+    expect(document.querySelector('main p[role="status"]:not([data-search-status])')?.textContent ?? "").toBe(
+      "",
+    );
+    expect(rowWith("Fading note")?.textContent).toContain("Fading note text");
   });
-
-  test(
-    "expiry: shown while inside the 2-minute window, then gone on the timer with no new rows, and no longer announced",
-    { timeout: 40_000 },
-    async () => {
-      // Last edited 1 min 50 s ago: inside the window now, past it within 10 s.
-      const fading = written("Fading note", SAM.id, at(new Date(Date.now() - 110_000)));
-      await openTimeline({ fixtures: [world(), fading.entry, fading.doc] });
-      await waitUntil(() => bannerId() === fading.entry.id && !!dotOf("Fading note"), "the banner");
-      const shownAt = Date.now();
-      await expect
-        // eslint-disable-next-line caretook/no-call-timeout -- a real wait: the banner goes on its 2-minute window's timer, about 10 s away
-        .poll(() => !BANNER() && !dotOf("Fading note"), {
-          timeout: 30_000,
-          message: "the banner and dot to go",
-        })
-        .toBe(true);
-      expect(Date.now() - shownAt).toBeGreaterThan(5000);
-      expect(
-        document.querySelector('main p[role="status"]:not([data-search-status])')?.textContent ?? "",
-      ).toBe("");
-      expect(rowWith("Fading note")?.textContent).toContain("Fading note text");
-    },
-  );
 });

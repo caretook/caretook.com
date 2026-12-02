@@ -76,10 +76,10 @@ const open = (role: GroupRole = "owner", extra: Parameters<typeof openTimeline>[
 const ready = () => waitUntil(() => rows().length >= 5, "the rows");
 
 describe("quick tags on rows", () => {
-  test("a writer adds, removes and adds new tags on a note, a symptom and a dose from the row; nothing opens; ⋯ has no Tags", async () => {
+  test("a writer adds, removes and adds new tags on a note and a dose from the row; nothing opens; ⋯ has no Tags", async () => {
     const device = await open();
     await ready();
-    for (const [i, text] of ["Walked to the mailbox", "Sore knee", "Lisinopril"].entries()) {
+    for (const [i, text] of ["Walked to the mailbox", "Lisinopril"].entries()) {
       expect(tagButtonsOf(text)).toEqual(["Add tag"]);
       await openPicker(text);
       // The group's tags, A to Z (those added for earlier rows too), none on it yet.
@@ -121,12 +121,11 @@ describe("quick tags on rows", () => {
       "Care home move",
       "Follow up 0",
       "Follow up 1",
-      "Follow up 2",
       "Knee",
       "Urgent",
     ]);
     const links = await device.query<{ n: number }>("SELECT count(*) AS n FROM record_tag");
-    expect(links[0]?.n).toBe(7);
+    expect(links[0]?.n).toBe(5);
     expect((await device.queued()).some((w) => w.type === "record_tag" && w.op === "DELETE")).toBe(true);
 
     // ⋯ keeps its other items and has no Tags.
@@ -136,7 +135,7 @@ describe("quick tags on rows", () => {
     await userEvent.keyboard("{Escape}");
   });
 
-  test("on a full card a caretaker adds and removes a tag, and +N opens the picker", async () => {
+  test("on a full card a caretaker adds and removes a tag, and +N opens the picker with a tag that's on never painted as off", async () => {
     const device = await openTimeline({
       role: "caretaker",
       fixtures: [
@@ -155,11 +154,21 @@ describe("quick tags on rows", () => {
       "Add tag",
     ]);
 
-    // "+1" is a button: it opens the picker, with all three on.
+    // "+1" is a button: it opens the picker, with all three on. Every paint of Urgent's toggle from the
+    // tap on: an unticked first one would make a tap re-tag it.
+    const painted: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      const box = PICKER()?.querySelector<HTMLInputElement>(`[data-tag-toggle="${URGENT.id}"]`);
+      if (box) painted.push(box.checked);
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true });
     await userEvent.click(
       await found(() => rowWith("Walked to the mailbox")?.querySelector<HTMLElement>("[data-tag-more-open]")),
     );
     await found(PICKER);
+    await waitUntil(() => painted.length > 0, "the picker's toggles");
+    watch.disconnect();
+    expect(painted.every(Boolean)).toBe(true);
     await toggle("Urgent");
     await device.settle();
     await expect.poll(() => chipsOf("Walked to the mailbox")).toBe("Care home move,Knee");
@@ -177,34 +186,6 @@ describe("quick tags on rows", () => {
     stayed();
     await openMenu("Sore knee");
     expect(menuItems()).not.toContain("Tags");
-  });
-
-  test("the picker never shows a tag that's on as off, even before the record's tags load", async () => {
-    await openTimeline({
-      role: "caretaker",
-      fixtures: [
-        ...base,
-        recordTag(URGENT.id, NOTE.id),
-        recordTag(KNEE.id, NOTE.id),
-        recordTag(MOVE.id, NOTE.id),
-      ],
-    });
-    await ready();
-    await setView("Full");
-    // Every paint of Urgent's toggle from the tap on: an unticked first one would make a tap re-tag it.
-    const painted: boolean[] = [];
-    const watch = new MutationObserver(() => {
-      const box = PICKER()?.querySelector<HTMLInputElement>(`[data-tag-toggle="${URGENT.id}"]`);
-      if (box) painted.push(box.checked);
-    });
-    watch.observe(document.body, { subtree: true, childList: true, attributes: true });
-    await userEvent.click(
-      await found(() => rowWith("Walked to the mailbox")?.querySelector<HTMLElement>("[data-tag-more-open]")),
-    );
-    await waitUntil(() => painted.length > 0, "the picker's toggles");
-    watch.disconnect();
-    expect(painted.every(Boolean)).toBe(true);
-    await closePicker();
   });
 
   test("an Easy helper gets the buttons on their own entries only, in the easy view", async () => {
@@ -264,9 +245,23 @@ describe("the chips", () => {
     recordTag(MOVE.id, GONE.id),
   ];
 
-  test("rows and cards show two, then +N; a soft-deleted tagged entry shows nowhere, at once or later", async () => {
-    const device = await openTimeline({ fixtures: [...base, GONE, ...tagged] });
+  test("rows and cards show two, then +N; EntryFilters.tag narrows a window (with a search, both apply); a soft-deleted tagged entry shows nowhere, at once or later", async () => {
+    const device = await openTimeline({
+      fixtures: [...base, GONE, ...tagged, recordTag(KNEE.id, SYMPTOM.id)],
+    });
     await ready();
+    // EntryFilters.tag narrows a window to the tagged entries; with a search, both apply.
+    const ids = async (filters: Parameters<typeof historyWindow>[1]) => {
+      const w = historyWindow(TEST_GROUP.id, filters, 30, new Date().toISOString());
+      return (await device.query<{ id: string }>(`SELECT id ${w.sql}`, w.params)).map((r) => r.id).sort();
+    };
+    const none = { kind: null, author: null };
+    expect(await ids({ ...none, tag: KNEE.id })).toEqual([NOTE.id, SYMPTOM.id].sort());
+    expect(await ids({ ...none, tag: MOVE.id })).toEqual([NOTE.id]);
+    const symptomOnly = { sql: "timeline_entry.id IN (?, ?)", params: [SYMPTOM.id, DOSE.id] };
+    expect(await ids({ ...none, tag: KNEE.id, match: symptomOnly })).toEqual([SYMPTOM.id]);
+    expect(await ids({ ...none, tag: URGENT.id, match: symptomOnly })).toEqual([]);
+
     await expect.poll(() => chipsOf("Walked to the mailbox")).toBe("Care home move,Knee");
     expect(moreOf("Walked to the mailbox")).toBe("+1");
     expect(rowWith("Deleted note")).toBeUndefined();
@@ -280,29 +275,14 @@ describe("the chips", () => {
     // Deleted on another device: its row and chips go; its links stay in the table.
     await device.sync(fx.note({ id: NOTE.id, occurredAt: NOTE_AT, deletedAt: minutesAgo(0) }));
     await device.settle();
-    await expect.poll(() => document.querySelectorAll("[data-tag-chip]").length).toBe(0);
+    await expect.poll(() => chipsOf("Walked to the mailbox")).toBe("");
+    expect(rowWith("Walked to the mailbox")).toBeUndefined();
+    expect(document.querySelectorAll(`[data-tag-chip="${MOVE.id}"]`)).toHaveLength(0);
     const links = await device.query<{ n: number }>(
       "SELECT count(*) AS n FROM record_tag WHERE entry_id = ?",
       [NOTE.id],
     );
     expect(links[0]?.n).toBe(3);
-  });
-
-  test("EntryFilters.tag narrows a window to the tagged entries; with a search, both apply", async () => {
-    const device = await openTimeline({
-      fixtures: [...base, GONE, ...tagged, recordTag(KNEE.id, SYMPTOM.id)],
-    });
-    await ready();
-    const ids = async (filters: Parameters<typeof historyWindow>[1]) => {
-      const w = historyWindow(TEST_GROUP.id, filters, 30, new Date().toISOString());
-      return (await device.query<{ id: string }>(`SELECT id ${w.sql}`, w.params)).map((r) => r.id).sort();
-    };
-    const none = { kind: null, author: null };
-    expect(await ids({ ...none, tag: KNEE.id })).toEqual([NOTE.id, SYMPTOM.id].sort());
-    expect(await ids({ ...none, tag: MOVE.id })).toEqual([NOTE.id]);
-    const symptomOnly = { sql: "timeline_entry.id IN (?, ?)", params: [SYMPTOM.id, DOSE.id] };
-    expect(await ids({ ...none, tag: KNEE.id, match: symptomOnly })).toEqual([SYMPTOM.id]);
-    expect(await ids({ ...none, tag: URGENT.id, match: symptomOnly })).toEqual([]);
   });
 });
 

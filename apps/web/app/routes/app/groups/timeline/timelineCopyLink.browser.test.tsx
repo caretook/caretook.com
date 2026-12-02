@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 describe("copy link", () => {
-  test("a day header's button copies that day's absolute link and says so", async () => {
+  test("a day header's button copies that day's absolute link and says so; a failing or missing clipboard shows the link to copy instead", async () => {
     const copied = copying();
     const device = await openTimeline({ fixtures });
     await waitUntil(() => rows().length === 2, "two rows");
@@ -77,6 +77,26 @@ describe("copy link", () => {
     // It fades, and nothing navigated.
     await waitUntil(() => statusOf(headerOf("Today")) === "", "the status cleared");
     expect(device.location()).toBe(TIMELINE_URL);
+
+    // A clipboard that rejects shows the entry's link to copy by hand.
+    stubClipboard({ writeText: () => Promise.reject(new DOMException("Denied", "NotAllowedError")) });
+    await copyFromMenu(() => rowWith("Walked to the mailbox"));
+    const dialog = await found(() => document.querySelector<HTMLDialogElement>("dialog[open]"));
+    const field = dialog.querySelector<HTMLInputElement>("[data-copy-link-url]");
+    expect(field?.value).toBe(`${location.origin}/app/groups/${TEST_GROUP.id}/entries/${NOTE.id}`);
+    expect(statusOf(rowWith("Walked to the mailbox"))).toBe("");
+    await userEvent.click(
+      await found(() => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Done")),
+    );
+    await waitUntil(() => !document.querySelector("dialog[open]"), "the dialog closed");
+
+    // With no clipboard at all, the day header shows its link.
+    stubClipboard(undefined);
+    await userEvent.click(await found(() => copyButton(headerOf("Today"))));
+    const headerDialog = await found(() => document.querySelector<HTMLDialogElement>("dialog[open]"));
+    expect(headerDialog.querySelector<HTMLInputElement>("[data-copy-link-url]")?.value).toBe(
+      `${location.origin}${TIMELINE_URL}?day=${day}`,
+    );
   });
 
   test("an entry has no copy-link button; a reader's ⋯ Copy link copies its page, a symptom's its day, on rows and cards", async () => {
@@ -132,31 +152,5 @@ describe("copy link", () => {
     await userEvent.click(page.getByRole("menuitem", { name: "Copy link" }));
     await expect.poll(() => statusOf(note())).toBeTruthy();
     expect(copied).toEqual([`${location.origin}/app/groups/${TEST_GROUP.id}/entries/${NOTE.id}`]);
-  });
-
-  test("a clipboard failure shows the link to copy instead", async () => {
-    stubClipboard({ writeText: () => Promise.reject(new DOMException("Denied", "NotAllowedError")) });
-    await openTimeline({ fixtures });
-    await waitUntil(() => rows().length === 2, "two rows");
-    await copyFromMenu(() => rowWith("Walked to the mailbox"));
-    const dialog = await found(() => document.querySelector<HTMLDialogElement>("dialog[open]"));
-    const field = dialog.querySelector<HTMLInputElement>("[data-copy-link-url]");
-    expect(field?.value).toBe(`${location.origin}/app/groups/${TEST_GROUP.id}/entries/${NOTE.id}`);
-    expect(statusOf(rowWith("Walked to the mailbox"))).toBe("");
-    await userEvent.click(
-      await found(() => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Done")),
-    );
-    await waitUntil(() => !document.querySelector("dialog[open]"), "the dialog closed");
-  });
-
-  test("without a clipboard at all, the day header shows its link", async () => {
-    stubClipboard(undefined);
-    await openTimeline({ fixtures });
-    await waitUntil(() => rows().length === 2, "two rows");
-    await userEvent.click(await found(() => copyButton(headerOf("Today"))));
-    const dialog = await found(() => document.querySelector<HTMLDialogElement>("dialog[open]"));
-    expect(dialog.querySelector<HTMLInputElement>("[data-copy-link-url]")?.value).toBe(
-      `${location.origin}${TIMELINE_URL}?day=${dayKeyIn(new Date().toISOString(), zone())}`,
-    );
   });
 });
