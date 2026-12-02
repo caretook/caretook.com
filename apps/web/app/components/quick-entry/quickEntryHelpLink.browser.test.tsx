@@ -46,24 +46,22 @@ const openSheet = async () => {
 afterEach(() => closeQuickEntry());
 
 describe("the link to the cheat sheet", () => {
-  test.each(["caretaker", "easy_helper"] as const)(
-    "%s: on a page the ? is by the box, and the link is only in the tips",
-    async (role) => {
-      await open({ role });
-      await expect.element(ask()).toBeVisible();
-      expect(ask().element().closest("[data-quick-entry]")).not.toBeNull();
-      expect(links()).toBe(0);
-      await userEvent.click(ask());
-      await expect.element(link()).toHaveAttribute("href", HELP_URL);
-      await expect.element(link()).toHaveAccessibleName(QUICK_ENTRY_HELP);
-      expect(links()).toBe(1);
-      // No wider than the box: there's no sheet's padding to span.
-      const tips = (await found(panel)).getBoundingClientRect();
-      const field = box().element().getBoundingClientRect();
-      expect(Math.abs(tips.left - field.left)).toBeLessThanOrEqual(1);
-      expect(Math.abs(tips.right - field.right)).toBeLessThanOrEqual(1);
-    },
-  );
+  // The Easy helper's own tips are checked below.
+  test("caretaker: on a page the ? is by the box, and the link is only in the tips", async () => {
+    await open({ role: "caretaker" });
+    await expect.element(ask()).toBeVisible();
+    expect(ask().element().closest("[data-quick-entry]")).not.toBeNull();
+    expect(links()).toBe(0);
+    await userEvent.click(ask());
+    await expect.element(link()).toHaveAttribute("href", HELP_URL);
+    await expect.element(link()).toHaveAccessibleName(QUICK_ENTRY_HELP);
+    expect(links()).toBe(1);
+    // No wider than the box: there's no sheet's padding to span.
+    const tips = (await found(panel)).getBoundingClientRect();
+    const field = box().element().getBoundingClientRect();
+    expect(Math.abs(tips.left - field.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(tips.right - field.right)).toBeLessThanOrEqual(1);
+  });
 
   test.each([
     ["another page", PROVIDERS_URL],

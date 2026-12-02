@@ -48,15 +48,11 @@ describe("the cheat sheet", () => {
     expect(await device.queued()).toEqual([]);
   });
 
-  test("Back goes to the timeline", async () => {
-    const device = await open();
+  test("Back goes to the timeline, and no horizontal overflow at 320px", async () => {
+    const device = await open({ width: 320 });
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
     const timeline = appUrls.timeline(TEST_GROUP.id);
     await userEvent.click(getByCss(`main a[href="${timeline}"]`));
     await expect.poll(() => device.location()).toBe(timeline);
-  });
-
-  test("no horizontal overflow at 320px", async () => {
-    await open({ width: 320 });
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
   });
 });
