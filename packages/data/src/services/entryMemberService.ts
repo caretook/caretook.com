@@ -77,6 +77,11 @@ export const link = (
 
     const seen = await visibleEntry(ctx, tx, entryId);
     if (isError(seen)) return seen;
+    // The named member's membership is held ahead of the entry lock (the join
+    // locks' order), so their removal waits for this commit; null when they
+    // aren't a member, refused below, after the checks that come first.
+    const held = userId ? await careGroupMemberModel.holdCurrentMember(groupId, userId, tx) : null;
+    if (isError(held)) return held;
     const live = await timelineEntryMemberModel.lockEntry(entryId, tx);
     if (isError(live)) return live;
     if (!live) return entryNotFound();
@@ -103,23 +108,19 @@ export const link = (
     const fits = await fitsEntry({ ...ctx, tx }, entry, role);
     if (isError(fits)) return fits;
     if (!fits) return newError({ code: "entryMemberService:wrongRole" });
-    if (userId) {
-      const membership = await careGroupMemberModel.getRole(groupId, userId, { tx });
-      if (isError(membership)) return membership;
-      if (!membership) {
-        if (!copied) return newError({ code: "entryMemberService:notMember" });
-        // Nothing is created below to check the actor's role, so it's checked here.
-        const actor = ctx.authUser
-          ? await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx })
-          : null;
-        if (isError(actor)) return actor;
-        return isWriterRole(actor) ? null : rejectError(ctx.authUser);
-      }
+    if (userId && !held) {
+      if (!copied) return newError({ code: "entryMemberService:notMember" });
+      // Nothing is created below to check the actor's role, so it's checked here.
+      const actor = ctx.authUser
+        ? await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx })
+        : null;
+      if (isError(actor)) return actor;
+      return isWriterRole(actor) ? null : rejectError(ctx.authUser);
     }
     return timelineEntryMemberModel.create({
       ...ctx,
       tx,
-      data: { id, groupId, entryId, role, userId, name, claimed: parsed.data.claimed ?? false },
+      data: { id, groupId, entryId, role, userId: held, name, claimed: parsed.data.claimed ?? false },
     });
   }, ctx);
 
@@ -153,7 +154,8 @@ const taken = async (
 /**
  * Put the actor on an event in a role it needs and nobody holds. Any member,
  * whatever their role; writers too. The event is locked first, against other
- * claims, links and deletes, then everything that decides is read. A row
+ * claims, links and deletes, then their membership held, then everything that
+ * decides is read. A row
  * already naming the actor there (a replay, or a writer's) is returned as it is.
  */
 export const claim = (
@@ -179,6 +181,12 @@ export const claim = (
     const live = await timelineEntryMemberModel.lockEntryForClaim(entryId, tx);
     if (isError(live)) return live;
     if (!live) return entryNotFound();
+    // The actor's membership is held after the event lock, not before: a claim
+    // waiting on the event then holds nothing of theirs, so a removal by the
+    // event lock's holder goes through, and the claim sees it here. Their
+    // removal under way first makes this wait for it. Refused below if gone.
+    const held = await careGroupMemberModel.holdCurrentMember(groupId, actor, tx);
+    if (isError(held)) return held;
     if (entry.groupId !== groupId.toLowerCase()) return immutable();
     const role = await storedRole({ ...ctx, tx }, entry.groupId, parsed.data.role);
     if (isError(role)) return role;
@@ -190,7 +198,7 @@ export const claim = (
     });
     if (isError(members)) return members;
     const memberIds = new Set(members.data.map((member) => member.userId));
-    if (!memberIds.has(actor)) return rejectError(ctx.authUser);
+    if (!held) return rejectError(ctx.authUser);
 
     const existing = await timelineEntryMemberModel.getById(id, system(tx));
     if (isError(existing)) return existing;
@@ -205,7 +213,7 @@ export const claim = (
     if (isError(links)) return links;
     if (!openRoles(entry, needs.data, links.data, memberIds).some((one) => one === role))
       return taken(ctx, tx, entry, role, links.data, memberIds);
-    return timelineEntryMemberModel.claimRow({ id, groupId, entryId, role }, actor, tx);
+    return timelineEntryMemberModel.claimRow({ id, groupId, entryId, role }, held, tx);
   }, ctx);
 
 /**
