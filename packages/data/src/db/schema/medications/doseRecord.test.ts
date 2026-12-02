@@ -966,7 +966,8 @@ describe("sheetDosePlan", () => {
     return { w, marks };
   };
 
-  // In ranges, so each is quick on a slow machine; the counts are over them all.
+  // In ranges, so each is quick on a slow machine; the counts are over them all. About 0.6 s each
+  // alone, so each has its own timeout: a check under load slows them past the 5 s default (B-1396).
   const tally = { add: 0, cantPlace: 0 };
   it.each([1, 26, 51, 76])(
     "never moves an answered round nor adds a mark's dose twice, over 25 random days from %i",
@@ -994,6 +995,7 @@ describe("sheetDosePlan", () => {
       }
       expect(wrong).toEqual([]);
     },
+    20_000,
   );
 
   it("had a few hundred doses placed over those days, and some refused", () => {
