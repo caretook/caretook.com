@@ -1,7 +1,8 @@
 import type { DueDose, DueMedication } from "../db/schema";
 
 import { beforeAll, describe, expect, it } from "vitest";
-import { dueDoses, dueFeedWindow, isDueFeedMedication, scheduleWithPasses } from "../db/schema";
+import { dueDoses, scheduleWithPasses } from "../db/schema";
+import { dueFeedWindow, isDueFeedMedication } from "../domain/medications/dueFeed";
 import { DUE_FEED_EXPECTED, DUE_FEED_WORLD } from "../../test/dueFeedWorld";
 import { createGroup, createUser, ok } from "../../test/fixtures";
 import { medicationPassService, medicationService, timelineEntryService } from ".";

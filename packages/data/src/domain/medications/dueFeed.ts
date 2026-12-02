@@ -1,5 +1,5 @@
-import { addDays } from "../../../domain/core/entryTiming";
-import { startOfDay } from "../../../domain/core/zonedDay";
+import { addDays } from "../core/entryTiming";
+import { startOfDay } from "../core/zonedDay";
 
 // What every reader of what's due (`dueDoses`) is fed, the same on the server
 // and the device: every medication not deleted, whatever its status; the
