@@ -7,12 +7,14 @@
 // The role guard (`no-role-names`, `roleGuard`) runs on every source file; its lists: role-guard.mjs.
 // Rules held to per-file ceilings (`ceilingRules`) wrap with ceiling.mjs's `withCeiling`.
 // `typed-device-rows` (typed-device-rows.mjs) runs on the web app's source, held to its ceilings.
+// `no-wall-clock` (no-wall-clock.mjs) runs on every Vitest test file, held to its ceilings.
 
 import i18next from "eslint-plugin-i18next";
 import { loadCeilings, withCeiling } from "./ceiling.mjs";
 import { isKitClassExempt } from "./kit-guard.mjs";
 import { GROUP_ROLE_NAMES, isRoleNameExempt } from "./role-guard.mjs";
 import { TRANSLATED_FILES, WORD_ATTRIBUTES } from "./text-guard.mjs";
+import { noWallClock } from "./no-wall-clock.mjs";
 import { typedDeviceRows } from "./typed-device-rows.mjs";
 
 /** @typedef {import("eslint").Rule.RuleModule} RuleModule */
@@ -430,6 +432,7 @@ export const rules = {
   "no-role-names": noRoleNames,
   // Held to its ceilings (`ceilingRules`).
   "typed-device-rows": withCeiling(typedDeviceRows, loadCeilings("typed-device-rows")),
+  "no-wall-clock": withCeiling(noWallClock, loadCeilings("no-wall-clock")),
 };
 
 /** @type {import("eslint").ESLint.Plugin} */
@@ -513,6 +516,12 @@ export const ceilingRules = [
     ignores: ["**/*.test.{ts,tsx}", "**/*World.tsx"],
     plugins: { caretook: plugin },
     rules: { "caretook/typed-device-rows": "error" },
+  },
+  {
+    // A test reads no wall clock (no-wall-clock.mjs).
+    files: ["**/*.test.{ts,tsx,mjs}"],
+    plugins: { caretook: plugin },
+    rules: { "caretook/no-wall-clock": "error" },
   },
 ];
 
