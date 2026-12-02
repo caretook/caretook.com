@@ -9,7 +9,7 @@ export default {
       label: "Etiquetas",
       add: "Agregar etiqueta",
       remove: "Quitar la etiqueta {{name}}",
-      removed: "Se quitó {{name}}",
+      removed: "Se quitó la etiqueta: {{name}}",
     },
     picker: {
       title: "Etiquetas: {{record}}",
