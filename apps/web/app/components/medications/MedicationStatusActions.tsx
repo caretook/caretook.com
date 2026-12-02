@@ -7,7 +7,7 @@ import type { LocalMedication } from "~/lib/medications/medications.sync";
 import { Ban, CircleCheck, Ellipsis, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
-import { labelWords, medications } from "@caretook/data/i18n";
+import { labelWords, medicationPages, medications } from "@caretook/data/i18n";
 import { stopReason } from "@caretook/data/labels/medications";
 import {
   MEDICATION_LIMITS,
@@ -22,6 +22,7 @@ import {
   Field,
   Menu,
   Message,
+  Notice,
   SEPARATOR,
   TITLE_SECTION,
 } from "~/components/ui";
@@ -37,7 +38,9 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /**
  * A medication's status actions, for writers: Mark completed and Discontinue
  * (a current one), Restart (a stopped one), and Delete. Completing and
- * deleting ask first; Discontinue asks why (required), with an optional note
+ * deleting ask first (Delete with a big warning: it erases its history's
+ * wording for everyone, and its Undo is this device's only, until a reload);
+ * Discontinue asks why (required), with an optional note
  * and the day it stopped (today in the recipient's zone unless changed);
  * Restart goes ahead. Each posts to the route it's on (its clientAction
  * makes the device write, `statusRequestFromForm`), `onSubmit` hears of
@@ -65,6 +68,7 @@ export function MedicationStatusActions({
   onRefused?: (intent: StatusIntent) => void;
 }) {
   const t = useText(medications);
+  const pages = useText(medicationPages);
   const words = useWords();
   const fetcher = useFetcher<ActionResult>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -256,12 +260,16 @@ export function MedicationStatusActions({
       <ConfirmDialog
         open={shown === "remove"}
         title={t("status.deleteTitle", { medication: title })}
-        message={t("status.deleteMessage")}
+        message={pages(current ? "deleteWarning.current" : "deleteWarning.stopped")}
         confirmLabel={t("status.delete")}
         confirmDisabled={busy}
         onConfirm={() => submit("remove")}
         onClose={() => setDialog(null)}
       >
+        <Notice tone="warning" data-medication-delete-warning="">
+          <p className="font-semibold">{pages("deleteWarning.erased")}</p>
+          <p className="mt-1">{pages("deleteWarning.details")}</p>
+        </Notice>
         {otherError && <Message tone="error">{otherError}</Message>}
       </ConfirmDialog>
     </>

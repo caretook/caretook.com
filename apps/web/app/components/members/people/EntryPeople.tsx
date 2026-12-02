@@ -1,75 +1,79 @@
-import type { EntryPerson } from "@caretook/data/domain";
+import type { EntryPerson, EntryRole } from "@caretook/data/domain";
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { ListChip } from "~/components/ui";
 import type { EntryOfPeople } from "./useEntryPeople";
 
-import { ENTRY_DEFAULT_ROLES, rolesForEntry } from "@caretook/data/domain";
+import { isDefaultRole, offeredRoles } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, listWords } from "@caretook/data/i18n";
 import { UserPlus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Badge, Button, ChipList, ConfirmDialog, Message, toast } from "~/components/ui";
+import { Button, ChipList, ConfirmDialog, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { linkMember, replaceMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
-import { addNeed, removeNeed } from "~/lib/timeline/entryNeeds.sync";
+import { roleText } from "~/lib/timeline/entryMembersText";
 import { isLost } from "./isLost";
 import { personChip } from "./personChip";
+import { PeopleSummary } from "./PeopleSummary";
 import { PersonPicker } from "./PersonPicker";
 import { RoleChoice } from "./RoleChoice";
 import { SoleRole } from "./SoleRole";
-import { useClaims } from "./useClaims";
 import { useEntryPeople } from "./useEntryPeople";
-import { ClaimControl } from "../claim";
 
 /** What the adder shows: nothing, the role choice, or the picker for a role. */
 type Adding = null | "roles" | EntryMemberRole;
 
 /** A question before someone is taken off for good: who, from which role, and what a yes does. */
-type Confirming = { role: EntryMemberRole; people: readonly EntryPerson[]; onConfirm: () => void };
-
-/** A role that holds one person, whom the logger stands in for until someone is chosen. */
-const isSole = (role: EntryMemberRole): role is "gave" | "measured" => ENTRY_DEFAULT_ROLES.includes(role);
-
-const STORED = () => Promise.resolve(true);
+type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: () => void };
 
 /**
- * The one control for the people on an entry (its page's With row, the edit
- * sheets): chips grouped by role, each with the person's avatar. Writers also
+ * The people on an entry: chips grouped by role (a person in two roles is
+ * under both), each with the person's avatar. Every role here is the role read
+ * (`readRole`): an event's With shows as Going. Nothing when there are none.
+ *
+ * With `summary` (a note's or event's page) it's what everyone reads, and with
+ * `needs` also the roles still open (`PeopleSummary`).
+ *
+ * Without it (the dose and vital sheets) it's the inline control, the
+ * exception to "one control per job": those sheets hold Gave, Measured and
+ * Assisted, which the People sheet doesn't, and are already a sheet. Writers
  * get an × on each chip, which takes the person off at once ("Removed <name>"
- * with Undo), and an icon-only "Add a person": a role choice (skipped when
- * the entry has one role), then a picker over the group's members that also
- * takes a typed name. Gave and Measured hold one person: they are `SoleRole`s,
- * with Change and Reset in place of the × and of their place in the role
- * choice. A draft is saved first (`ensureStored`). Every tap is its own local
- * write. Viewers and the easy roles see the chips alone, and nothing when
- * there are none.
- *
- * With `needs`, every role also sees "<Role> needed" for each needed role that
- * nobody fills (`openRoles`), with "I'll take it" beside it (`ClaimControl`),
- * and writers mark and unmark them in the role choice. Whoever took a role has
- * an × on their own chip whatever their role, which gives it back.
- *
- * Taking off a former member or a blank name (by ×, Change or Reset) asks
- * first, the exception to "undone, not confirmed": the server only takes
- * current members and real names, so it couldn't be undone.
+ * with Undo), and an icon-only "Add a person": a role choice (skipped when the
+ * entry has one role), then a picker over the group's members that also takes
+ * a typed name. Gave and Measured hold one person: they are `SoleRole`s, with
+ * Change and Reset in place of the × and of their place in the role choice.
+ * Every tap is its own local write. Others see the chips alone. Taking off a
+ * former member or a blank name (by ×, Change or Reset) asks first, the
+ * exception to "undone, not confirmed": the server only takes current members
+ * and real names, so it couldn't be undone.
  */
 export function EntryPeople({
   entry,
-  ensureStored = STORED,
+  summary = false,
   needs = false,
 }: {
   entry: EntryOfPeople;
-  /** Saves a draft; resolves true once the entry is stored. */
-  ensureStored?: () => Promise<boolean>;
-  /** Shows the roles it needs someone in (the page of an event still to come). */
+  /** Only shows them, for the page whose People sheet changes them. */
+  summary?: boolean;
+  /** With `summary`: the roles it needs someone in (the page of an event still to come). */
   needs?: boolean;
 }) {
+  return summary ? <EntrySummary entry={entry} needs={needs} /> : <EditablePeople entry={entry} />;
+}
+
+function EntrySummary({ entry, needs }: { entry: EntryOfPeople; needs: boolean }) {
+  const { read, members, roleNames } = useEntryPeople(entry, needs);
+  return <PeopleSummary entryId={entry.id} read={read} members={members} roleNames={roleNames} />;
+}
+
+function EditablePeople({ entry }: { entry: EntryOfPeople }) {
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
   const words = useWords();
-  const { rows, roles, needed, open, members, meId, nameOf, nameOfMember } = useEntryPeople(entry, needs);
+  const { rows, roles, roleNames, members, meId, nameOf, nameOfMember } = useEntryPeople(entry);
+  const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
   const [adding, setAdding] = useState<Adding>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
@@ -78,8 +82,6 @@ export function EntryPeople({
   if (!canWrite && adding) setAdding(null);
   if (!canWrite && confirmOpen) setConfirmOpen(false);
   const report = (res: { ok: boolean; error?: string }) => setError(res.ok ? null : (res.error ?? null));
-  const { region, claim, release } = useClaims({ entryId: entry.id, roles, meId, report });
-  const [released, setReleased] = useState(false);
   const choiceId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
   // Picking or Escape puts focus back on Add once the picker has gone.
@@ -90,24 +92,18 @@ export function EntryPeople({
     addButton.current?.focus();
   }, [adding]);
 
-  const fitting = rolesForEntry(entry);
-  const addable = fitting.filter((role) => !isSole(role));
+  const fitting = offeredRoles(entry);
+  const addable = fitting.filter((role) => !isDefaultRole(role));
   const [first] = addable;
-  // After a release it stays though empty, to hold focus and an error.
-  if (!fitting.length || (!canWrite && !roles.length && !open.length && !released && !error)) return null;
+  if (!fitting.length || (!canWrite && !roles.length && !error)) return null;
 
   const close = (focusAdd: boolean) => {
     refocus.current = focusAdd;
     setAdding(null);
   };
   const add = async (role: EntryMemberRole, person: { userId: string } | { name: string }) => {
-    if (!(await ensureStored())) return setError(t("add.notSaved"));
-    const write = isSole(role) ? replaceMember : linkMember;
+    const write = isDefaultRole(role) ? replaceMember : linkMember;
     report(await write(getSync(), entry.id, role, person));
-  };
-  const mark = async (role: EntryMemberRole, on: boolean) => {
-    if (!(await ensureStored())) return setError(t("need.notSaved"));
-    report(await (on ? addNeed : removeNeed)(getSync(), entry.id, role));
   };
   const namesOf = (people: readonly EntryPerson[]) => listWords(people.map(nameOf), words);
   const remove = async (people: readonly EntryPerson[], undoable: boolean) => {
@@ -127,7 +123,7 @@ export function EntryPeople({
     setConfirming(question);
     setConfirmOpen(true);
   };
-  const askRemove = (role: EntryMemberRole, people: readonly EntryPerson[]) => {
+  const askRemove = (role: EntryRole, people: readonly EntryPerson[]) => {
     if (!people.some(isLost)) return void remove(people, true);
     ask({ role, people, onConfirm: () => void remove(people, false) });
   };
@@ -141,41 +137,23 @@ export function EntryPeople({
     ask({ role, people: lost, onConfirm: () => void add(role, person) });
   };
 
-  /** Whether they're this member, by rows they claimed themselves. */
-  const isOwnClaim = (person: EntryPerson) =>
-    person.type === "member" &&
-    person.userId === meId &&
-    rows.filter((row) => person.linkIds.includes(row.id)).every((row) => row.claimed === 1);
-  /** A writer's own × removes as any other where Undo couldn't claim it again. */
-  const releases = (role: EntryMemberRole, person: EntryPerson) =>
-    isOwnClaim(person) && (!canWrite || needed.has(role));
-  const chipOf = (role: EntryMemberRole, person: EntryPerson): ListChip => {
+  const chipOf = (role: EntryRole, person: EntryPerson): ListChip => {
     const label = nameOf(person);
-    const onRemove = () => {
-      if (!releases(role, person)) return askRemove(role, [person]);
-      setReleased(true);
-      release(role);
-    };
+    const removable = canWrite && person.linkIds.length > 0;
     return {
       ...personChip(person, label, members),
-      ...((canWrite || isOwnClaim(person)) &&
-        person.linkIds.length > 0 && {
-          removeLabel: t("remove.label", { name: label, role: t(`roles.${role}`) }),
-          onRemove,
-        }),
+      ...(removable && {
+        removeLabel: t("remove.label", { name: label, role: roleWord(role) }),
+        onRemove: () => askRemove(role, [person]),
+      }),
     };
   };
   const pickingRole = adding === "roles" ? null : adding;
 
   return (
-    <div
-      ref={region}
-      tabIndex={released ? -1 : undefined}
-      className="flex max-w-full flex-wrap items-center gap-1.5 outline-none"
-      data-entry-people=""
-    >
+    <div className="flex max-w-full flex-wrap items-center gap-1.5" data-entry-people="">
       {roles.map(({ role, people }) =>
-        isSole(role) ? (
+        isDefaultRole(role) ? (
           <SoleRole
             key={role}
             role={role}
@@ -191,23 +169,11 @@ export function EntryPeople({
           />
         ) : (
           <div key={role} className="flex flex-wrap items-center gap-1.5" data-people-role={role}>
-            <span className="text-muted text-sm">{t(`roles.${role}`)}</span>
-            <ChipList label={t(`roles.${role}`)} chips={people.map((person) => chipOf(role, person))} />
+            <span className="text-muted text-sm">{roleWord(role)}</span>
+            <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
           </div>
         ),
       )}
-      {open.map((role) => (
-        <div key={role} className="flex flex-wrap items-center gap-1.5" data-open-need={role}>
-          <Badge tone="info">{t("need.open", { role: t(`roles.${role}`) })}</Badge>
-          <ClaimControl
-            label={t(`roles.${role}`)}
-            open
-            mine={null}
-            onClaim={() => claim(role)}
-            onRelease={() => release(role)}
-          />
-        </div>
-      ))}
       {canWrite && first && !pickingRole && (
         <Button
           ref={addButton}
@@ -222,19 +188,11 @@ export function EntryPeople({
           data-add-person=""
         />
       )}
-      {canWrite && adding === "roles" && (
-        <RoleChoice
-          id={choiceId}
-          roles={addable}
-          onPick={setAdding}
-          needed={needed}
-          onNeeded={needs ? (role, on) => void mark(role, on) : undefined}
-        />
-      )}
+      {canWrite && adding === "roles" && <RoleChoice id={choiceId} roles={addable} onPick={setAdding} />}
       {canWrite && pickingRole && (
         <div className="w-80 max-w-full" data-person-picker={pickingRole}>
           <PersonPicker
-            roleName={t(`roles.${pickingRole}`)}
+            roleName={roleWord(pickingRole)}
             members={members}
             meId={meId}
             there={roles.find(({ role }) => role === pickingRole)?.people ?? []}
@@ -253,7 +211,7 @@ export function EntryPeople({
           open={confirmOpen}
           title={t("remove.confirmTitle", {
             name: namesOf(confirming.people),
-            role: t(`roles.${confirming.role}`),
+            role: roleWord(confirming.role),
           })}
           message={t("remove.confirmMessage")}
           confirmLabel={t("remove.confirm")}

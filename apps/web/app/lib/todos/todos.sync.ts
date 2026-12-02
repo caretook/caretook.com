@@ -241,6 +241,12 @@ export const todoTreesQuery = (groupId: string): LocalQuery => ({
 
 export type TodoWriteResult = { ok: true; id: string } | Refusal;
 
+/** A todo's due, by id. */
+export type TodoDue = { id: string; dueOn: string | null; dueTime: string | null };
+
+/** An edit's result: on success, the subtasks its new day clamped (when any), at their dues before it. */
+export type TodoUpdateResult = { ok: true; id: string; clamped?: TodoDue[] } | Refusal;
+
 const TODO_INVALID = "The todo is invalid";
 export const todoMissing = refuse("That todo is gone. It may have been deleted.");
 /** A completer's refusal (a viewer or an easy role), the server's `todoService:completionOnly` twin. */
@@ -550,7 +556,7 @@ const linkableEntries = async (db: SyncDb, groupId: string, ids: readonly (strin
 };
 
 /** The notes and events a todo links that are live (what the sheet shows and may unlink). */
-const linkedLiveEntries = async (db: SyncDb, todoId: string) =>
+export const linkedLiveEntries = async (db: SyncDb, todoId: string) =>
   (
     await readRows<Filled<DeviceRow<typeof timelineEntryTodos, "entry_id">, "entry_id">>(db, {
       sql: `SELECT l.entry_id FROM timeline_entry_todo l
@@ -613,6 +619,8 @@ const editedContent = (existing: LocalTodo, changes: Partial<TodoContent>, paren
  * A patch's `eventId`, `entryId` and `entryIds` are ignored. What it writes
  * is decided inside the write, so a change synced meanwhile (a claim) stays
  * unless the edit names that field; a changed assignee is no longer a claim.
+ * A new day clamps open subtasks past it; the result names them at their
+ * dues before (`clamped`, left off when none), for an Undo (`restoreDues`).
  */
 export const updateTodo = async (
   db: SyncDb,
@@ -625,7 +633,7 @@ export const updateTodo = async (
     removeEntryIds = [],
     ...patch
   }: TodoUpdateInput & Pick<TodoInput, "entryId" | "entryIds" | "addEntryIds" | "removeEntryIds">,
-): Promise<TodoWriteResult> => {
+): Promise<TodoUpdateResult> => {
   const existing = await liveTodo(db, id);
   if (!existing) return todoMissing;
   const group = await groupFor(db, existing.groupId);
@@ -664,7 +672,7 @@ export const updateTodo = async (
       ? await linkChanges(db, existing.groupId, id, addEntryIds, removeEntryIds)
       : null;
   const now = nowTimestamp();
-  return db.drizzle.transaction(async (tx): Promise<TodoWriteResult> => {
+  return db.drizzle.transaction(async (tx): Promise<TodoUpdateResult> => {
     const current = await liveTodoIn(tx, id);
     if (!current) return todoMissing;
     const edit = editedContent(current, defined, parent);
@@ -696,8 +704,34 @@ export const updateTodo = async (
     for (const entryId of entryLinks?.unlink ?? []) {
       await tx.delete(timelineEntryTodos).where(eq(timelineEntryTodos.id, entryTodoId(entryId, id)));
     }
-    return { ok: true, id };
+    if (!clamps.length) return { ok: true, id };
+    return { ok: true, id, clamped: clamps.map((clamp) => ({ id: clamp.id, ...clamp.from })) };
   });
+};
+
+/**
+ * Put todos' dues back (writers): an edit's Undo for the subtasks its new
+ * day clamped (`updateTodo`'s `clamped`). Last write wins: each live one
+ * gets its due as given, in one local write; a deleted one is left alone.
+ */
+export const restoreDues = async (db: SyncDb, dues: readonly TodoDue[]): Promise<ActionResult> => {
+  const rows = (
+    await Promise.all(dues.map(async (due) => ({ due, todo: await liveTodo(db, due.id) })))
+  ).filter((r): r is { due: TodoDue; todo: LocalTodo } => !!r.todo);
+  for (const groupId of new Set(rows.map((r) => r.todo.groupId))) {
+    if (!isTodoWriter((await groupFor(db, groupId))?.role)) return forbidden;
+  }
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    for (const { due } of rows) {
+      if (!(await liveTodoIn(tx, due.id))) continue;
+      await tx
+        .update(todos)
+        .set({ dueOn: due.dueOn, dueTime: due.dueTime, updatedAt: now, updatedBy: db.userId })
+        .where(eq(todos.id, due.id));
+    }
+  });
+  return { ok: true };
 };
 
 /**
@@ -727,7 +761,8 @@ const linkChanges = async (
 /**
  * The clamps a todo's new due (`due`) makes below it (as
  * `todoService`'s): its open live descendants, all levels, each under its
- * own parent's due as clamped here (`clampDue`). Done ones stay as they are.
+ * own parent's due as clamped here (`clampDue`), each with its due before
+ * (`from`). Done ones stay as they are.
  */
 const descendantClamps = async (
   db: SyncDb,
@@ -748,12 +783,13 @@ const descendantClamps = async (
     params: [id, MAX_TODO_DEPTH],
   });
   const dueOf = new Map([[id, due]]);
-  const clamps: { id: string; dueOn: string | null; dueTime: string | null }[] = [];
+  const clamps: (TodoDue & { from: Omit<TodoDue, "id"> })[] = [];
   for (const row of rows) {
     const own = { dueOn: row.due_on, dueTime: row.due_time };
     const next = row.done_at ? own : clampDue(own, dueOf.get(row.parent_id));
     dueOf.set(row.id, next);
-    if (next.dueOn !== own.dueOn || next.dueTime !== own.dueTime) clamps.push({ id: row.id, ...next });
+    if (next.dueOn !== own.dueOn || next.dueTime !== own.dueTime)
+      clamps.push({ id: row.id, ...next, from: own });
   }
   return clamps;
 };
@@ -947,34 +983,73 @@ const readyParent = async (db: SyncDb, todo: LocalTodo): Promise<ParentReady | n
   return { id: parent.id, title: parent.title };
 };
 
+/** A todo a tick ticked: the todo itself, or one of its open subtasks. */
+export type TodoTickedRow = { id: string; title: string };
+
+/**
+ * `todoId`'s open live descendants, every level, deepest first (then id):
+ * the order a parent's tick writes them, so each uploads before its parent.
+ */
+const openDescendantsIn = async (tx: Tx, todoId: string) =>
+  (
+    await readIn<TodoRow>(tx, {
+      sql: `WITH RECURSIVE below(id, depth) AS (
+              SELECT id, 1 FROM todo WHERE parent_id = ? AND deleted_at IS NULL
+              UNION ALL
+              SELECT t.id, below.depth + 1 FROM todo t JOIN below ON t.parent_id = below.id
+                WHERE t.deleted_at IS NULL AND below.depth < ?
+            )
+            SELECT todo.* FROM todo JOIN below ON below.id = todo.id
+            WHERE todo.done_at IS NULL ORDER BY below.depth DESC, todo.id`,
+      params: [todoId, MAX_TODO_DEPTH],
+    })
+  ).flatMap((row) => toTodo(row) ?? []);
+
 /**
  * Tick a todo done (writers, or a viewer or an easy role on their own todo). Ticking a done
- * one is fine. A repeating todo's next occurrence is written in the same
- * local transaction. A subtask's parent stays open (the rollup never
- * completes one): `parentReady` names it when this tick left it ready.
+ * one is fine. A parent's tick ticks its open subtasks too, every level, deepest first, in
+ * the same local transaction and with the same `done_at`, and only if this member may tick
+ * every one (else the same refusal as the todo's own). `ticked`: what it ticked, subtasks
+ * first, the todo last; empty when the todo was already done. A repeating todo's next
+ * occurrence is written in the same transaction. A subtask's parent stays open (the rollup
+ * never completes one): `parentReady` names it when this tick left it ready.
  */
 export const completeTodo = async (
   db: SyncDb,
   id: string,
-): Promise<{ ok: true; id: string; parentReady: ParentReady | null } | Refusal> => {
+): Promise<{ ok: true; id: string; parentReady: ParentReady | null; ticked: TodoTickedRow[] } | Refusal> => {
   await loadRepeats(await liveTodo(db, id));
   const ticked = await db.drizzle.transaction(async (tx) => {
     const todo = await liveTodoIn(tx, id);
     if (!todo) return todoMissing;
-    const refusal = doneRefusal(db, await roleIn(tx, db, todo.groupId), todo);
+    const role = await roleIn(tx, db, todo.groupId);
+    const refusal = doneRefusal(db, role, todo);
     if (refusal) return refusal;
-    if (todo.doneAt) return { ok: true as const, todo: null };
+    if (todo.doneAt) return { ok: true as const, todo: null, ticked: [] };
+    const below = await openDescendantsIn(tx, id);
+    for (const child of below) {
+      const childRefusal = doneRefusal(db, role, child);
+      if (childRefusal) return childRefusal;
+    }
     // The tick's time is the next's `created_at` too: `laterInChain` finds it as
     // made at or after `done_at`. A new next is flagged as the tick's (B-387).
     const now = nowTimestamp();
     const next = await planNext(tx, db, todo, { tickedAt: now, metadata: TICK_NEXT_METADATA });
-    // Only the done columns change, so the upload maps it to complete.
-    await tx.update(todos).set({ doneAt: now, doneBy: db.userId }).where(eq(todos.id, id));
+    // Only the done columns change, so the upload maps each to complete. One write per
+    // todo, deepest first: the server completes a parent only once its subtasks are done.
+    for (const t of [...below, todo]) {
+      await tx.update(todos).set({ doneAt: now, doneBy: db.userId }).where(eq(todos.id, t.id));
+    }
     await next?.();
-    return { ok: true as const, todo };
+    return { ok: true as const, todo, ticked: [...below, todo].map((t) => ({ id: t.id, title: t.title })) };
   });
   if (!ticked.ok) return ticked;
-  return { ok: true, id, parentReady: ticked.todo && (await readyParent(db, ticked.todo)) };
+  return {
+    ok: true,
+    id,
+    parentReady: ticked.todo && (await readyParent(db, ticked.todo)),
+    ticked: ticked.ticked,
+  };
 };
 
 /**
@@ -1467,26 +1542,56 @@ export const todoParentLinksQuery = (parentIds: readonly string[]): LocalQuery =
   params: [...parentIds],
 });
 
-/** One row per parent with live subtasks: how many, how many are done (`subtaskProgress`), and its title. */
+/**
+ * One row per parent with live subtasks: how many, how many are done (`subtaskProgress`), its
+ * title, and its open descendants' assignees (`open_assignees`, a JSON array, every level).
+ */
 export type SubtaskProgressRow = Filled<DeviceRow<typeof todos, "parent_id">, "parent_id"> &
-  Loose<DeviceRow<typeof todos, "title">, "title"> & { done: number; total: number };
+  Loose<DeviceRow<typeof todos, "title">, "title"> & { done: number; total: number; open_assignees: string };
 
 /**
  * A group's subtask progress, every parent in one query (one live query per
  * list, never one per row): live children only, as `subtaskProgress` counts,
- * with the parent's title for a listed subtask's "Part of <parent>".
+ * with the parent's title for a listed subtask's "Part of <parent>", and the
+ * assignees of its open live descendants at every level (each once, an
+ * unassigned one as null, which `json_group_array` keeps), for whether this
+ * member may tick it (`waitsOnSubtasks`).
  */
 export const subtaskProgressQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT c.parent_id, p.title AS title, COUNT(c.done_at) AS done, COUNT(*) AS total
-        FROM todo c LEFT JOIN todo p ON p.id = c.parent_id
+  sql: `WITH RECURSIVE below(top, id, depth) AS (
+          SELECT parent_id, id, 1 FROM todo
+            WHERE group_id = ? AND parent_id IS NOT NULL AND deleted_at IS NULL
+          UNION ALL
+          SELECT below.top, t.id, below.depth + 1 FROM todo t JOIN below ON t.parent_id = below.id
+            WHERE t.deleted_at IS NULL AND below.depth < ?
+        )
+        , open_below(top, a) AS (
+          SELECT DISTINCT b.top, t.assignee_id FROM below b JOIN todo t ON t.id = b.id
+            WHERE t.done_at IS NULL ORDER BY b.top, t.assignee_id
+        )
+        , assignees(top, list) AS (SELECT top, json_group_array(a) FROM open_below GROUP BY top)
+        SELECT c.parent_id, p.title AS title, COUNT(c.done_at) AS done, COUNT(*) AS total,
+          COALESCE(MAX(x.list), '[]') AS open_assignees
+        FROM todo c LEFT JOIN todo p ON p.id = c.parent_id LEFT JOIN assignees x ON x.top = c.parent_id
         WHERE c.group_id = ? AND c.parent_id IS NOT NULL AND c.deleted_at IS NULL
         GROUP BY c.parent_id`,
-  params: [groupId],
+  params: [groupId, MAX_TODO_DEPTH, groupId],
 });
+
+/** A row's `open_assignees`: member ids, null for an unassigned or named one. */
+const openAssigneesOf = (json: string | null | undefined): (string | null)[] => {
+  const parsed: unknown = JSON.parse(json || "[]");
+  return Array.isArray(parsed) ? parsed.map((a) => (typeof a === "string" ? a : null)) : [];
+};
 
 /** The query's rows by parent id; a todo with no live subtask isn't there. */
 export const progressByParent = (rows: readonly SubtaskProgressRow[]) =>
-  new Map(rows.map((r) => [r.parent_id, { done: Number(r.done), total: Number(r.total) }]));
+  new Map(
+    rows.map((r) => [
+      r.parent_id,
+      { done: Number(r.done), total: Number(r.total), openAssignees: openAssigneesOf(r.open_assignees) },
+    ]),
+  );
 
 // ---------------------------------------------------------------------------
 // One todo's tree

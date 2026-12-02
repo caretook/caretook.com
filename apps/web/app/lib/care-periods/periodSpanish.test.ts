@@ -1,7 +1,7 @@
 import { CARE_PERIOD_TYPES } from "@caretook/data/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applyLanguage } from "../i18n/language";
-import { deleteConfirmText, neighbourLabel } from "../../routes/app/groups/period/periodPage";
+import { neighbourLabel } from "../../routes/app/groups/period/periodPage";
 import {
   currentLineText,
   lengthText,
@@ -76,9 +76,6 @@ describe("care periods in Spanish", () => {
   });
 
   it("write the page's sentences", () => {
-    expect(deleteConfirmText({ previous: rehab, next: home }, LA, NOW)).toBe(
-      "Rehabilitación continuará hasta el 12 nov, 14:20.",
-    );
     expect(neighbourLabel("next", home, LA, NOW)).toBe("Período siguiente: Casa, 12 nov, 14:20 – ahora");
   });
 

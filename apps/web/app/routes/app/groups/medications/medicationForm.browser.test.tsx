@@ -1150,3 +1150,82 @@ describe("every few hours", () => {
       .toBe(true);
   });
 });
+
+describe("as needed, the least hours between doses", () => {
+  /** As needed, up to 4 a day, at least 4 hours apart. */
+  const IBUPROFEN = fx.medication({
+    name: "Ibuprofen",
+    strength: "200 mg",
+    dose: "2 tablets",
+    schedule: { type: "asNeeded", maxPerDay: 4, minMinutes: 240 },
+  });
+  const schedule = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+    JSON.parse(String((await medication(device, id)).schedule)) as Record<string, unknown>;
+  /** A new as-needed medication saved with these fields typed; its schedule. */
+  const added = async (name: string, typed: Partial<Record<"maxPerDay" | "minHours", string>>) => {
+    const device = await open(`${LIST}/new`);
+    await waitUntil(() => !!field("minHours"), "the least hours");
+    await userEvent.fill(await found(() => field("name")), name);
+    for (const [key, value] of Object.entries(typed))
+      await userEvent.fill(await found(() => field(key)), value);
+    await userEvent.click(submit());
+    return schedule(device, await savedOpens(device, name));
+  };
+
+  test("a new one with 4 hours stores 240 minutes", async () => {
+    expect(await added("Albuterol", { minHours: "4" })).toEqual({ type: "asNeeded", minMinutes: 240 });
+  });
+
+  test("a new one with a maximum and a gap stores both", async () => {
+    expect(await added("Albuterol", { maxPerDay: "4", minHours: "6" })).toEqual({
+      type: "asNeeded",
+      maxPerDay: 4,
+      minMinutes: 360,
+    });
+  });
+
+  test("left empty, it stores neither", async () => {
+    expect(await added("Albuterol", {})).toEqual({ type: "asNeeded" });
+  });
+
+  test.each([
+    ["30", "At most 24 hours"],
+    ["0", "At least 1 hour"],
+  ])("%s hours shows the gap's message on the field and saves nothing", async (hours, message) => {
+    const device = await open(`${LIST}/new`);
+    await waitUntil(() => !!field("minHours"), "the least hours");
+    await userEvent.fill(await found(() => field("name")), "Albuterol");
+    await userEvent.fill(await found(() => field("minHours")), hours);
+    await userEvent.click(submit());
+    await expect.poll(() => errorOf("minHours")).toBe(message);
+    expect(SHEET()).not.toBeNull();
+    expect(await device.query("SELECT id FROM medication WHERE name = ?", ["Albuterol"])).toEqual([]);
+  });
+
+  test("editing shows 4 in the field; clearing it removes the gap and keeps the maximum", async () => {
+    const device = await open(`${LIST}/${IBUPROFEN.id}/edit`, {
+      fixtures: [world(), LOSARTAN, LOSARTAN_STARTED, IBUPROFEN],
+    });
+    await waitUntil(() => !!field("minHours"), "the edit sheet's least hours");
+    expect(field("minHours")?.value).toBe("4");
+    expect(field("maxPerDay")?.value).toBe("4");
+    await userEvent.clear(await found(() => field("minHours")));
+    await userEvent.click(submit());
+    await expect.poll(() => !!SHEET()).toBe(false);
+    await device.settle();
+    expect(await schedule(device, IBUPROFEN.id)).toEqual({ type: "asNeeded", maxPerDay: 4 });
+    expect((await changes(device, IBUPROFEN.id)).map((c) => c.change)).toEqual(["changed"]);
+  });
+
+  test("saving one unchanged keeps its gap and writes no change entry", async () => {
+    const device = await open(`${LIST}/${IBUPROFEN.id}/edit`, {
+      fixtures: [world(), LOSARTAN, LOSARTAN_STARTED, IBUPROFEN],
+    });
+    await waitUntil(() => !!field("minHours"), "the edit sheet's least hours");
+    await userEvent.click(submit());
+    await expect.poll(() => !!SHEET()).toBe(false);
+    await device.settle();
+    expect(await schedule(device, IBUPROFEN.id)).toEqual({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 });
+    expect(await changes(device, IBUPROFEN.id)).toEqual([]);
+  });
+});

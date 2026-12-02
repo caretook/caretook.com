@@ -146,15 +146,15 @@ describe("doseSchedule", () => {
     ]);
   });
 
-  it("puts as-needed medications only in asNeeded, with their maximum", () => {
+  it("puts as-needed medications only in asNeeded, with their maximum and gap", () => {
     const result = plan([
-      med("pain", { type: "asNeeded", maxPerDay: 3 }),
+      med("pain", { type: "asNeeded", maxPerDay: 3, minMinutes: 240 }),
       med("antacid", { type: "asNeeded" }),
       med("aspirin", slots({ passId: MORNING })),
     ]);
-    expect(result.asNeeded.map((a) => [a.medication.id, a.max])).toEqual([
-      ["antacid", null],
-      ["pain", 3],
+    expect(result.asNeeded.map((a) => [a.medication.id, a.max, a.minMinutes])).toEqual([
+      ["antacid", null, null],
+      ["pain", 3, 240],
     ]);
     for (const day of result.days)
       expect(day.rounds.flatMap((r) => r.medications.map((m) => m.medication.id))).toEqual(["aspirin"]);

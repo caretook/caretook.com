@@ -7,11 +7,12 @@ import { Plus, X } from "lucide-react";
 import { useId } from "react";
 import { Link } from "react-router";
 import { medications } from "@caretook/data/i18n";
-import { MEDICATION_LIMITS, clockTime } from "@caretook/data/schema";
+import { MEDICATION_LIMITS, clockTime, passTimingText } from "@caretook/data/schema";
 import { Button, CheckField, EmptyState, Field, IconButton, LINK, TimeSelect } from "~/components/ui";
 import { currentHourTime } from "~/lib/core/timeOfDay";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { FIELD, passAmountField } from "~/lib/medications/medicationFormData";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
@@ -50,6 +51,7 @@ export function SetTimesFields({
   issues: FieldIssue[];
 }) {
   const t = useText(medications);
+  const words = useWords();
   const said = useMessageText();
   const id = useId();
   const timesError = issueFor(issues, "schedule.times");
@@ -94,7 +96,9 @@ export function SetTimesFields({
                     label={
                       <>
                         <span className="font-medium">{pass.name}</span>{" "}
-                        <span className="text-muted">{clockTime(pass.time)}</span>
+                        <span className="text-muted">
+                          {passTimingText(pass.timing, words) ?? clockTime(pass.time)}
+                        </span>
                       </>
                     }
                     name={FIELD.passId}

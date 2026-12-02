@@ -5,8 +5,8 @@
 - **`ui/`** holds the primitives, sole importers of `react-aria-components`; contracts: [ui-kit](ui-kit.md). **The guard** (`caretook/no-kit-classes` and a restricted import) fails lint on React Aria or a raw `btn`, `card`, `badge` or `alert` class outside `ui/`, marketing, printed sheets, `/dev/ui`.
 - **Feature folders:** `brand/`, `contact/`, `entry/` (`RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`), `groups/`, `medications/`, `notes/`, `print/`, `providers/` ([providers](providers.md)), `quick-entry/`, `repeat/` (`RepeatField`, `RepeatSheet`, `SeriesEditSheet`), `schedule/`, `settings/`, `shell/`, `todos/`, `visitPrep/`.
 - **Import through a folder's `index.ts`**, never a file in it; a route never imports another's folder. An index brings its whole chunk: no heavy pieces in light routes' indexes.
-- **A component lives beside its route** until a second needs it (then a feature folder or `ui/`). A locally writing sheet re-exports `lib/core/revalidate`'s `shouldRevalidate`; `routes/shouldRevalidate.test.ts` refuses a copy. Form text: `lib/core/form`'s `formString` (`formReads.test.ts`).
-- `components/members/people` (`EntryPeople`): an entry's people. Gave and Measured replace (`replaceMember`); removing a former member or blank name asks first. `members/claim` (`ClaimControl`): taking one open.
+- **A component lives beside its route** until a second needs it (then a feature folder or `ui/`). Locally writing sheets re-export `lib/core/revalidate`'s `shouldRevalidate`; `routes/shouldRevalidate.test.ts` refuses a copy. Form text: `lib/core/form`'s `formString` (`formReads.test.ts`).
+- `components/members/people` (`EntryPeople`, `PeopleSummary` on rows): people. Gave, Measured replace (`replaceMember`); removing a former member or blank name asks. `members/claim` (`ClaimControl`): taking one open.
 - `components/todos/` (`TodoTick`, `useTodoTick` (toast Undo), `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: quick add per row), `TodoQuickAdd` (a parent, a `link`, or both), `LinkToBox`).
 
 ## Rules

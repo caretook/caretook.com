@@ -1,28 +1,35 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
-import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { LocalPass, PassRow } from "~/lib/medications/medicationPasses.sync";
+import type { SyncDb } from "~/lib/sync";
+import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
 import { useState } from "react";
 import { Outlet } from "react-router";
 import { Sheet } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { sessionContext } from "~/lib/auth/session";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
 import { loadDueDoses } from "~/lib/medications/dueDoses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
-import { createPass, removePass, updatePass } from "~/lib/medications/medicationPasses.sync";
+import { deletePass } from "~/lib/medications/deletePass";
+import { createPass, passQuery, toPass, updatePass } from "~/lib/medications/medicationPasses.sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
 import { passActionFromForm } from "./passActions";
 import { PassForm } from "./PassForm";
 import { PassList } from "./PassList";
-import { loadPasses, usePasses, usePassZoneNote, useTodayPasses } from "./usePasses";
+import { byRound, loadPasses, usePasses, usePassZoneNote, useTodayPasses } from "./usePasses";
 
 // Shared by web + native. `medications/passes`, the Medications page's
 // Passes tab (the header above it is the layout's): the group's medication
 // passes (Morning, Evening…) in the day's order, with the medications in
 // each and today's state of each, read from the device's local copy (live,
 // so it works offline and follows other members' changes). Writers log a
-// pass (Given all, as on Schedule), rename, retime and delete them here (local writes; see lib/medications/medicationPasses.sync.ts)
+// pass (Given all, as on Schedule), rename, retime and delete them here (a
+// delete at once, with Undo, and an edit's save offers Undo too (`recordEdit`); local
+// writes; see lib/medications/medicationPasses.sync.ts)
 // and add one in the add-pass sheet (`new`, a child route, opened from the
 // header's `+`). Viewers read only.
 
@@ -42,13 +49,48 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   if (!action) return { ok: false, error: "Nothing to do", issues: [] };
   switch (action.intent) {
     case "create":
-      return createPass(db, group.id, { name: action.name, time: action.time });
+      return createPass(db, group.id, { name: action.name, time: action.time, timing: action.timing });
     case "update":
-      return updatePass(db, action.passId, { name: action.name, time: action.time });
+      return updateWithUndo(db, group.id, action.passId, {
+        name: action.name,
+        time: action.time,
+        timing: action.timing,
+      });
     case "remove":
-      return removePass(db, action.passId);
+      return deletePass(db, action.passId);
   }
 }
+
+/**
+ * A Med time's edit, then "Saved: <name>" with Undo for the fields it
+ * changed (the form posts only those), at their values as stored.
+ */
+const updateWithUndo = async (
+  db: SyncDb,
+  groupId: string,
+  passId: string,
+  patch: Parameters<typeof updatePass>[2],
+): Promise<ActionResult> => {
+  const [row] = await readRows<PassRow>(db, passQuery(passId));
+  const result = await updatePass(db, passId, patch);
+  const before = result.ok && row ? toPass(row) : null;
+  const [savedRow] = await readRows<PassRow>(db, passQuery(passId));
+  const saved = savedRow && toPass(savedRow);
+  if (!before || !saved) return result;
+  // A timing moves the time with it (an interval's is its first dose's), so Undo puts both back.
+  const posted = (["name", "time", "timing"] as const).filter(
+    (key) => patch[key] !== undefined || (key === "time" && patch.timing !== undefined),
+  );
+  recordEdit({
+    groupId,
+    name: saved.name,
+    key: `medication_pass:${passId}`,
+    before,
+    after: Object.fromEntries(posted.map((key) => [key, saved[key]])),
+    write: (prior) => updatePass(db, passId, prior),
+  });
+  return result;
+};
 
 /** Live queries keep the screen current, the add-pass sheet's opening and closing too: only another group reruns the loader. */
 export function shouldRevalidate({
@@ -67,34 +109,50 @@ export function shouldRevalidate({
 export default function MedicationPasses({ loaderData, params }: Route.ComponentProps) {
   const group = useGroup();
   const passes = usePasses(params.groupId, loaderData);
-  const { today, timeZone } = useTodayPasses(params.groupId, loaderData.due);
+  const { today, timeZone, anchorsOf } = useTodayPasses(params.groupId, loaderData.due);
   const nameOf = useMemberNames(params.groupId, group.userId);
-  // The edit sheet's pass (adding is the `new` route's sheet).
-  const [editing, setEditing] = useState<LocalPass | null>(null);
+  // The edit sheet's pass (adding is the `new` route's sheet), with its anchors
+  // as of when it opened, so a tick changes no default under the user's hands.
+  const [editing, setEditing] = useState<{ pass: LocalPass; anchors: IntervalAnchors } | null>(null);
+  const edit = (pass: LocalPass) => {
+    const memberIds = passes.find((row) => row.pass.id === pass.id)?.memberIds ?? [];
+    setEditing({ pass, anchors: anchorsOf(pass, memberIds) });
+  };
   const zoneNote = usePassZoneNote();
   const close = () => setEditing(null);
 
   return (
     <div className="space-y-4" data-passes-page>
       <p className="text-muted text-sm" data-passes-description>
-        The times medications are given, each day.
+        When medications are given.
         {zoneNote && ` ${zoneNote}.`}
         {!group.canWrite && " You can view the med times."}
       </p>
 
       <PassList
         groupId={params.groupId}
-        passes={passes}
+        passes={byRound(passes, today)}
         today={today}
         timeZone={timeZone}
         canWrite={group.canWrite}
         nameOf={nameOf}
-        onEdit={setEditing}
+        onEdit={edit}
       />
 
       {editing && (
-        <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={`Edit ${editing.name}`}>
-          <PassForm pass={editing} zoneNote={zoneNote} onDone={close} onCancel={close} />
+        <Sheet
+          guardChanges
+          isOpen
+          onOpenChange={(open) => !open && close()}
+          title={`Edit ${editing.pass.name}`}
+        >
+          <PassForm
+            pass={editing.pass}
+            anchors={editing.anchors}
+            zoneNote={zoneNote}
+            onDone={close}
+            onCancel={close}
+          />
         </Sheet>
       )}
 

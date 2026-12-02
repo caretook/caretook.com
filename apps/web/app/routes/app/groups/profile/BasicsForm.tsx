@@ -2,13 +2,21 @@ import type { ActionResult } from "~/lib/core/api";
 import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 import type { BasicsField } from "./basicsFormData";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useFetcher } from "react-router";
+import { profile as profileWords } from "@caretook/data/i18n";
 import { BLOOD_TYPES, CODE_STATUSES, RECIPIENT_LIMITS } from "@caretook/data/schema";
 import { ChoiceGroup, Field, LINK } from "~/components/ui";
 import { careGroupUrls } from "~/lib/care-groups/urls";
-import { bloodTypeLabel, CODE_STATUS_LABELS } from "~/lib/profiles/recipientDisplay";
+import { useWords } from "~/lib/i18n/useWords";
+import {
+  bloodTypeLabel,
+  CODE_STATUS_LABELS,
+  ROUTINE_FIELD_IDS,
+  routineFields,
+} from "~/lib/profiles/recipientDisplay";
 import { groupSettingsAccess, timeZoneLabel } from "../settings/groupSettings";
+import { openedField } from "./basicsFormData";
 import { SheetButtons } from "./SheetButtons";
 
 const NOT_SET = "Not set";
@@ -20,8 +28,8 @@ const CODE_STATUS_OPTIONS = [
 
 /**
  * The Basics sheet's form: name, preferred name, birthday, code status, blood
- * type, language, pronouns and the note for helpers. It posts every field to
- * the sheet's action (online only); a save closes the sheet, and an error
+ * type, language, pronouns, the note for helpers and the daily routine. It posts every field to
+ * the sheet's action (online only), with the routine as it opened, so only edited routine fields are saved; a save closes the sheet, and an error
  * shows on its field, which takes focus.
  */
 export function BasicsForm({
@@ -39,6 +47,9 @@ export function BasicsForm({
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
   const formRef = useRef<HTMLFormElement>(null);
+  const words = useWords();
+  // The routine as the fields opened with it, kept as the copy changes underneath, so a save sends only what was edited.
+  const [opened] = useState(() => ROUTINE_FIELD_IDS.map((id) => [id, profile[id] ?? ""] as const));
 
   useEffect(() => {
     if (!result) return;
@@ -120,6 +131,26 @@ export function BasicsForm({
           />
         )}
       </Field>
+
+      <fieldset className="pt-2" data-routine-fields="">
+        <legend className="font-medium">{words.of(profileWords)("routine.title")}</legend>
+        {routineFields(words).map(({ id, label }) => (
+          <Field key={id} kind="textarea" label={label} error={error(id)}>
+            {(control) => (
+              <textarea
+                {...control}
+                name={id}
+                rows={2}
+                defaultValue={profile[id] ?? ""}
+                maxLength={RECIPIENT_LIMITS[id] + 20}
+              />
+            )}
+          </Field>
+        ))}
+        {opened.map(([id, value]) => (
+          <input key={id} type="hidden" name={openedField(id)} value={value} />
+        ))}
+      </fieldset>
 
       <TimeZoneLine groupId={profile.groupId} groupRole={role} timeZone={profile.timeZone} />
 

@@ -71,6 +71,7 @@ export const medications = defineNamespace("medications", {
   pass: {
     label: "{{pass}}, {{time}}",
     givenAll: "Given all",
+    givenAllOf: "Given all: {{pass}}",
     show: "Show each medication: {{pass}}",
     hide: "Hide each medication: {{pass}}",
   },
@@ -130,6 +131,8 @@ export const medications = defineNamespace("medications", {
     done: "Done",
     most: "Most in a day",
     mostHelp: "Logging past it shows a warning, never a block.",
+    least: "Least hours between doses",
+    leastHelp: "Logging sooner shows a warning, never a block.",
     hours: "Hours between doses",
     counted: "Next dose counted",
     from: { due: "From the due time", given: "From when given" },
@@ -166,7 +169,5 @@ export const medications = defineNamespace("medications", {
     delete: "Delete",
     deleteLong: "Delete medication",
     deleteTitle: "Delete {{medication}}?",
-    deleteMessage:
-      "Only for a medication added by mistake: it leaves the list. Its doses and changes stay on the timeline. To record that it was stopped, discontinue it instead.",
   },
 });

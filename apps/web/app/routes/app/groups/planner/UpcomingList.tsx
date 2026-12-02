@@ -13,7 +13,8 @@ import {
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { TodoTree, useTodoTick } from "~/components/todos";
+import { PeopleSummary } from "~/components/members/people/PeopleSummary";
+import { focusNearRow, TodoTree, useTodoTick } from "~/components/todos";
 import { EmptyState, Message, TITLE_SECTION } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -55,6 +56,8 @@ const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divi
  * dimmed ancestors. With subtasks on their own (`data.parentOf`)
  * each tree is one todo, a subtask's card with its "Part of" line. Writers get each row's quick add. One tick for the list
  * (Undo in the shared toast).
+ * An upcoming event shows its people and the roles it needs (`PeopleSummary`,
+ * as its page does), which any member may take, the easy roles too.
  * `readOnly` (the easy roles' Planner): no ⋯ menus, no filter links, and tags as chips only.
  */
 export function UpcomingList({
@@ -124,6 +127,7 @@ export function UpcomingList({
     const contacts = data.contactsOf(entry.id);
     const place = placeOf(entry, contacts);
     const actions = upcomingActions(entry, contacts);
+    const people = data.peopleOf?.(entry);
     const rescheduled = data.rescheduledOf(entry);
     return (
       <UpcomingEntryCard
@@ -135,6 +139,18 @@ export function UpcomingList({
         authorImage={data.imageOf(entry.createdBy)}
         providers={contacts}
         place={place && { text: placeLine(place.text), from: place.from }}
+        people={
+          people && (
+            <PeopleSummary
+              entryId={entry.id}
+              read={people}
+              members={data.memberRows}
+              roleNames={data.roleNames}
+              compact
+              onGone={(region) => focusNearRow(region, entry.id)}
+            />
+          )
+        }
         rescheduledTo={rescheduled && { id: rescheduled.id, label: rescheduledLabel(rescheduled) }}
         tags={data.tagsOf("entry", entry.id)}
         openState={openState}

@@ -2,15 +2,14 @@ import type {
   AssistantAction,
   ConditionAction,
   DoseDetails,
-  DoseRecord,
+  DoseRecordInput,
   DoseSlot,
   DueDose,
-  DueDoses,
   DueMedication,
   HistoryPass,
-  IntervalRule,
   EntryEditAction,
-  SheetDoseOutcome,
+  BatchDose,
+  SheetDosePlanned,
   TimelineEntryCreateInput,
   TimelineEntryUpdateInput,
   Tx,
@@ -25,21 +24,24 @@ import {
   assistantActionZSchema,
   BAD_TODO_LINK_ISSUES,
   conditionActionZSchema,
-  canGiveRound,
   canHaveNoteDocument,
-  currentRound,
   entryEditActionZSchema,
   doseRecord,
   doseSlotIdFor,
   dueDoses,
-  intervalSlotAt,
+  intervalSlotFor,
   isIntervalPassSlot,
   slotIdReach,
   FALLBACK_TIME_ZONE,
-  givenAllWrites,
+  givenInBatch,
   isDoseDetails,
   isSymptomDetails,
   medicationsInPass,
+  asNeededGivenThen,
+  isIntervalTiming,
+  nothingAtThatTime,
+  nothingLeftToday,
+  passHasNoMedications,
   normalizeSchedule,
   passKeyOf,
   passRoundId,
@@ -48,6 +50,7 @@ import {
   SHEET_DOSE_MARKS_MAX,
   sheetDoseMarkZSchema,
   sheetDoseOutcomes,
+  sheetDosePlan,
   timelineEntryContentZSchema,
 } from "../db/schema";
 import { SYSTEM_USER, isWriterRole } from "../constants";
@@ -78,6 +81,7 @@ import {
   addDays,
 } from "../domain/core/entryTiming";
 import { dayInZone, startOfDay } from "../domain/core/zonedDay";
+import { dueFeedWindow, isDueFeedMedication } from "../domain/medications/dueFeed";
 import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs";
 
 // Carrying out assistant actions on the server: the twin of
@@ -85,7 +89,7 @@ import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs"
 // member's own AI assistant through /mcp. The whole batch is checked first
 // (the action schemas, no future time on a past-only kind against the
 // server's clock, the writer role, live and current medications, live
-// providers, a pass's open slots planned with `currentRound`/`givenAllWrites`),
+// providers, a pass's doses planned with `givenInBatch`),
 // then written in ONE transaction through the services, which check
 // everything again. A refusal anywhere writes nothing and names the action
 // (`meta.index`; null when it's the whole batch). Entries and todos are the
@@ -170,6 +174,8 @@ type Setting = {
   now: Date;
   /** Slot ids this batch has planned: its rows aren't in Postgres yet. */
   usedDoseIds: Set<string>;
+  /** The doses this batch has planned, logged or a pass's, which a later pass is planned with (`givenInBatch`). */
+  plannedDoses: BatchDose[];
 };
 
 /** The content an action writes (a pass's doses and a todo are planned apart). */
@@ -234,17 +240,14 @@ const future = (kind: string, occurredAt: string, now: Date) =>
 const toIso = (value: string) => new Date(value).toISOString();
 
 /**
- * The medications `dueDoses` and `lastAnswers` read: the current ones, and any
- * changed since `changesFrom` (one stopped since then has doses that answered
+ * The medications `dueDoses` and `lastAnswers` read: every one not deleted,
+ * whatever its status (`isDueFeedMedication`: a stopped one's doses answered
  * the rounds of an interval med time). The device's `dueMedicationsQuery`
  * takes the same ones, so both find the same rounds and slot ids.
  */
-const dueMedicationsOf = (
-  medications: readonly (DueMedication & { updatedAt: string })[],
-  changesFrom: Date,
-): DueMedication[] =>
+const dueMedicationsOf = (medications: readonly DueMedication[]): DueMedication[] =>
   medications
-    .filter((m) => m.status === "current" || new Date(m.updatedAt) >= changesFrom)
+    .filter(isDueFeedMedication)
     .map((m) => ({ ...m, createdAt: m.createdAt ? toIso(m.createdAt) : null }));
 
 /** A medication the member can see in the group, live and current, or why not. */
@@ -262,10 +265,12 @@ const currentMedication = async (ctx: ServiceContext, tx: Tx, groupId: string, i
 };
 
 /**
- * A pass's Given all as of `occurredAt`: its `currentRound` then, one dose per
- * slot nothing has answered yet, given then, as one round (joining one already
- * started), as the device plans it. Refused with nothing left to give, or with
- * an interval's next round too far ahead (`canGiveRound`).
+ * A pass given by name at `occurredAt` (`givenInBatch`): one dose per open slot
+ * of the round that moment is for, given then, as one round (joining one
+ * already started), as the device plans it. An as-needed one: a dose of each
+ * of its current medications at that moment, in one round, whatever the time.
+ * Refused with nothing to give: the round is done (or this batch has given it
+ * already), or on an interval none is near or a dose wouldn't answer it.
  */
 const passDoses = async (
   ctx: ServiceContext,
@@ -282,6 +287,14 @@ const passDoses = async (
   const pass = await medicationPassModel.getById(action.passId, { ...ctx, tx });
   if (isError(pass)) return pass;
   if (!pass || pass.groupId !== groupId) return newError({ code: "assistantActionService:passGone" });
+  // An as-needed round's dose ids are random, so no slot id locks it: hold its Med time and
+  // minute to the transaction's end before reading the doses, so a simultaneous run giving
+  // it waits, then reads this round and gives nothing more.
+  if (pass.timing?.type === "asNeeded") {
+    const minute = new Date(Math.floor(when.getTime() / 60_000) * 60_000).toISOString();
+    const locked = await timelineEntryModel.lockId(`pass:${pass.id}@${minute}`, tx);
+    if (isError(locked)) return locked;
+  }
 
   const [medications, passes] = await Promise.all([
     // Every row: a page stops at 100 (B-986).
@@ -290,59 +303,65 @@ const passDoses = async (
   ]);
   if (isError(medications)) return medications;
   if (isError(passes)) return passes;
-  // From the start of the day before (yesterday's slots answer as today's do).
-  const from = startOfDay(addDays(dayInZone(when, timeZone), -1), timeZone).toISOString();
-  const doses = await dosesSince(ctx, tx, groupId, from);
+  // The due feed (`dueFeedWindow`): doses from the start of the day before (yesterday's
+  // slots answer as today's do), the answers before then and the schedule changes.
+  const feed = dueFeedWindow(dayInZone(when, timeZone), timeZone);
+  const doses = await dosesSince(ctx, tx, groupId, feed.answersBefore.toISOString());
   if (isError(doses)) return doses;
-  const dueMedications = dueMedicationsOf(
-    medications.data,
-    startOfDay(addDays(dayInZone(when, timeZone), -2), timeZone),
-  );
-  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, from);
+  const dueMedications = dueMedicationsOf(medications.data);
+  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, feed);
   if (isError(lastAnswers)) return lastAnswers;
-  // From two days back, the first day the matching reaches.
   const changes = await timelineEntryService.scheduleChanges(
     { ...ctx, tx },
-    {
-      groupId,
-      from: startOfDay(addDays(dayInZone(when, timeZone), -2), timeZone).toISOString(),
-    },
+    { groupId, from: feed.changesFrom.toISOString() },
   );
   if (isError(changes)) return changes;
 
-  const due = dueDoses({
-    medications: dueMedications,
-    passes: passes.data,
-    doses,
-    lastAnswers,
-    changes,
-    now: when,
-    timeZone,
-  });
+  const { round, writes } = givenInBatch(
+    {
+      medications: dueMedications,
+      passes: passes.data,
+      doses,
+      lastAnswers,
+      changes,
+      now: when,
+      timeZone,
+    },
+    passes.data,
+    action.passId,
+    setting.plannedDoses,
+  );
   const nothingLeft = () =>
     newError({
       code: "assistantActionService:nothingLeft",
-      // An interval's next round may still come today.
-      message: `Nothing is left to give in ${pass.name}${pass.timing ? "" : " today"}.`,
+      message:
+        pass.timing?.type === "asNeeded"
+          ? asNeededGivenThen(pass.name)
+          : isIntervalTiming(pass.timing)
+            ? nothingAtThatTime(pass.name)
+            : nothingLeftToday(pass.name),
     });
-  const planned = currentRound(due, passes.data, action.passId);
-  if (!planned) {
+  // Writes first: one from due can have doses to give with no round today or tomorrow.
+  if (!writes.length && !round) {
+    // Only current ones: a stopped medication fed for its doses leaves its med time empty.
     const scheduled = dueMedications.flatMap((m) => {
       const schedule = normalizeSchedule(m.schedule);
-      return schedule ? [{ ...m, schedule }] : [];
+      return schedule && m.status === "current" ? [{ ...m, schedule }] : [];
     });
     // Medications but no round today or tomorrow: not an empty pass.
     if (medicationsInPass(scheduled, pass.id).length) return nothingLeft();
     return newError({
       code: "assistantActionService:passEmpty",
-      message: `${pass.name} has no medications.`,
+      message: passHasNoMedications(pass.name),
     });
   }
-  if (!canGiveRound(planned, when)) return nothingLeft();
-  const writes = givenAllWrites(planned, when);
   if (!writes.length) return nothingLeft();
   const seen = new Set(doses.map((dose) => dose.id));
-  const ids = await slotDoseIds(tx, setting, writes, pass.time, seen);
+  // Each medication's slot ids as its schedule reads through its med time: as needed, none (random ids).
+  const reach = new Map(
+    dueMedications.map((m) => [m.id, slotIdReach(scheduleWithPasses(m.schedule, passes.data))]),
+  );
+  const ids = await slotDoseIds(tx, setting, writes, pass.time, seen, (dose) => reach.get(dose.medicationId));
   if (isError(ids)) return ids;
   const rows: EntryPlan[] = [];
   for (const [i, { occurredAt, slotAt: _, ...details }] of writes.entries()) {
@@ -360,7 +379,7 @@ const passDoses = async (
 
 /**
  * The ids a Given all's doses take, in `doses`' order: each its slot's
- * (`doseSlotIdFor`), unless a row in Postgres has it, live or deleted, or this
+ * (`doseSlotIdFor`; none for one `reachOf` says has no slot), unless a row in Postgres has it, live or deleted, or this
  * batch already used it (an earlier dose in `doses` included); then a random
  * one, so a dose logged again after an Undo is a new row. Null when another run
  * or upload logged this slot's dose after this plan read the doses (`seen`): it
@@ -375,9 +394,12 @@ const slotDoseIds = async (
   doses: readonly Parameters<typeof doseSlotIdFor>[0][],
   passTime: string,
   seen: ReadonlySet<string>,
+  reachOf: (dose: Parameters<typeof doseSlotIdFor>[0]) => { noSlot?: boolean } | undefined = () => undefined,
 ): Promise<(string | null)[] | AppError> => {
-  // Only an interval slot's dose has its moment: its id keys by it.
-  const slotIds = doses.map((dose) => doseSlotIdFor(dose, { timeZone, passTime, byMoment: !!dose.slotAt }));
+  // Only an interval slot's dose has its moment: its id keys by it. An as-needed one has no slot.
+  const slotIds = doses.map((dose) =>
+    doseSlotIdFor(dose, { timeZone, passTime, byMoment: !!dose.slotAt, noSlot: reachOf(dose)?.noSlot }),
+  );
   const wanted = [...new Set(slotIds.filter((id): id is string => !!id && !usedDoseIds.has(id)))];
   if (!wanted.length) return slotIds.map(() => crypto.randomUUID());
   const locked = await timelineEntryModel.lockIds(wanted, tx);
@@ -451,20 +473,20 @@ const scheduledDose = async (
   if (isError(passes)) return passes;
   const schedule = scheduleWithPasses(medication.schedule, passes.data);
   const today = dayInZone(when, timeZone);
+  const feed = dueFeedWindow(today, timeZone);
   let dueMedications: DueMedication[] = [medication];
   // A round is read over every medication in its med time.
   if (passes.data.some((p) => p.timing)) {
     const medications = await medicationModel.list({ ...ctx, tx, filter });
     if (isError(medications)) return medications;
-    dueMedications = dueMedicationsOf(medications.data, startOfDay(addDays(today, -2), timeZone));
+    dueMedications = dueMedicationsOf(medications.data);
   }
   const changes = await timelineEntryService.scheduleChanges(
     { ...ctx, tx },
-    { groupId, from: startOfDay(addDays(today, -2), timeZone).toISOString() },
+    { groupId, from: feed.changesFrom.toISOString() },
   );
   if (isError(changes)) return changes;
-  const answersFrom = startOfDay(addDays(today, -1), timeZone).toISOString();
-  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, answersFrom);
+  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, feed);
   if (isError(lastAnswers)) return lastAnswers;
   const slotsWith = (doses: readonly DueDose[]) => {
     const due = dueDoses({
@@ -537,47 +559,11 @@ const scheduledDose = async (
   return { id: slotId, named };
 };
 
-/** An id no stored dose has (not a UUID), for the dose being planned. */
-const PLANNED_DOSE_ID = "planned";
-
 /**
- * The interval instance a `logDose` at `when` is for: the one it answers when
- * added to the doses there are, else the answered one it comes after
- * (`intervalSlotAt`), or null.
- */
-const intervalSlotFor = (
-  slotsWith: (doses: readonly DueDose[]) => DueDoses,
-  doses: readonly DueDose[],
-  rule: IntervalRule & { passId?: string | null },
-  action: Extract<AssistantAction, { type: "logDose" }>,
-  when: Date,
-): DoseSlot | null => {
-  const planned: DueDose = {
-    id: PLANNED_DOSE_ID,
-    occurredAt: when.toISOString(),
-    details: {
-      medicationId: action.medicationId,
-      status: action.status,
-      scheduledFor: null,
-      // As it'll be written: in an interval med time, for its rounds, not a clock slot from before.
-      passId: rule.passId ?? null,
-    },
-  };
-  const matched = slotsWith([...doses, planned]).matched;
-  return (
-    matched.find((s) => s.dose?.id === PLANNED_DOSE_ID) ??
-    intervalSlotAt(
-      matched.filter((s) => s.dose && isIntervalPassSlot(s) === !!rule.passId),
-      rule,
-      when.getTime(),
-    )
-  );
-};
-
-/**
- * `dueDoses`' `lastAnswers` for these medications: each interval one's doses
- * before `before` (ISO 8601) from its latest sure answer on, one in an interval
- * med time by that med time's rule. No read when none is an interval.
+ * `dueDoses`' `lastAnswers` for these medications over the due feed's window
+ * (`dueFeedWindow`): before `answersBefore`, each interval one's doses from its
+ * latest sure answer on (one in an interval med time by that med time's rule),
+ * with every not-deleted medication's doses from `dosesFrom`.
  */
 const lastAnswersOf = (
   ctx: ServiceContext,
@@ -585,14 +571,15 @@ const lastAnswersOf = (
   groupId: string,
   medications: readonly DueMedication[],
   passes: readonly Pick<HistoryPass, "id" | "timing">[],
-  before: string,
+  { answersBefore, dosesFrom }: Pick<ReturnType<typeof dueFeedWindow>, "answersBefore" | "dosesFrom">,
 ): Promise<DueDose[] | AppError> =>
   timelineEntryService.lastAnswers(
     { ...ctx, tx },
     {
       groupId,
       medications: medications.map((m) => ({ ...m, schedule: scheduleWithPasses(m.schedule, passes) })),
-      before,
+      before: answersBefore.toISOString(),
+      dosesFrom: dosesFrom.toISOString(),
     },
   );
 
@@ -812,17 +799,13 @@ const planAction = async (
     );
     if (isError(planned)) return planned;
     if (planned && "logged" in planned) return [{ type: "logged", id: planned.logged }];
+    const details = { ...content.data.details, ...planned?.named };
+    setting.plannedDoses.push({ occurredAt: content.data.occurredAt, details });
     if (planned)
       return [
         {
           type: "entry",
-          input: {
-            id: planned.id,
-            groupId,
-            recipientId,
-            ...content.data,
-            details: { ...content.data.details, ...planned.named },
-          },
+          input: { id: planned.id, groupId, recipientId, ...content.data, details },
           providerIds: [],
         },
       ];
@@ -910,6 +893,7 @@ const openBatch = async (
     timeZone: recipient.timeZone || FALLBACK_TIME_ZONE,
     now,
     usedDoseIds: new Set(),
+    plannedDoses: [],
   };
 };
 
@@ -1013,7 +997,7 @@ export const run = (
 const SHEET_REACH_DAYS = 14;
 
 export type PastDoseResult = {
-  outcome: SheetDoseOutcome["outcome"];
+  outcome: SheetDosePlanned["outcome"];
   /** The dose written (`add`), or the one there (`alreadyLogged`, `conflict`). */
   entryId?: string;
   /** A conflict's recorded dose: its answer and who logged it (a user id). */
@@ -1032,12 +1016,12 @@ const daysFrom = (a: string, b: string) =>
 
 /**
  * Log a paper dose sheet's marks in the group as the member in `ctx`, in one
- * transaction: each open scheduled slot a mark names is written as a dose at
- * the slot's moment, with its amount, its pass and time, its round
- * (`passLogId`: one the round already has, else `passRoundId`) and the
- * mark's note, carrying `via`; every other mark is reported, never written
- * (`sheetDoseOutcomes`: already logged, a conflict, no slot, not yet, too
- * old, repeated). The slots come from the dose record (`doseRecord`, the
+ * transaction: each open scheduled slot a mark names is written as a dose
+ * where `sheetDosePlan` puts it (the slot's moment, or a late round's answer),
+ * with its amount, its pass and time, its round (`passLogId`: one the round
+ * already has, else `passRoundId`) and the mark's note, carrying `via`; every
+ * other mark is reported, never written (already logged, a conflict, no slot,
+ * not yet, too old, repeated, can't be placed). The slots come from the dose record (`doseRecord`, the
  * due-dose core), the same `past_doses` reads. Each slot (any answer), then
  * its id (`doseSlotIdFor`, as `log_dose` gives it), is locked in sorted order
  * before the doses are read, so two simultaneous sheets add each slot once. A
@@ -1067,7 +1051,14 @@ export const logPastDoses = (
       .sort();
     const from = days[0];
     const last = days.at(-1);
-    let record: DoseRecord = { days: [] };
+    let recordInput: Omit<DoseRecordInput, "doses"> = {
+      medications: [],
+      from: today,
+      days: 0,
+      now,
+      timeZone,
+    };
+    let doses: readonly DueDose[] = [];
     // An interval dose's id keys by its instance's moment, as log_dose and the device give it.
     const slotIdOf = (slot: DoseSlot, status: DoseDetails["status"], passTime: string | undefined) =>
       doseSlotIdFor(
@@ -1092,32 +1083,37 @@ export const logPastDoses = (
       ]);
       if (isError(medications)) return medications;
       if (isError(passes)) return passes;
+      // The due feed for the sheet's first day (`dueFeedWindow`), as `past_doses` reads it.
+      const feed = dueFeedWindow(from, timeZone);
       const changes = await timelineEntryService.scheduleChanges(inTx, {
         groupId,
-        from: startOfDay(addDays(from, -2), timeZone).toISOString(),
+        from: feed.changesFrom.toISOString(),
       });
       if (isError(changes)) return changes;
       const live = new Map(passes.data.filter((p) => !p.deletedAt).map((p) => [p.id, p.time]));
       passTimeOf = (passId) => (passId ? live.get(passId) : undefined);
-      const scheduled = medications.data.flatMap((m): DueMedication[] => {
+      const scheduled = medications.data.filter(isDueFeedMedication).flatMap((m): DueMedication[] => {
         const schedule = normalizeSchedule(m.schedule);
         return schedule ? [{ ...m, schedule, createdAt: m.createdAt ? toIso(m.createdAt) : null }] : [];
       });
-      const recordOf = (doses: readonly DueDose[]) =>
-        doseRecord({
-          medications: scheduled,
-          passes: passes.data,
-          doses,
-          changes,
-          from,
-          days: daysFrom(from, last) + 1,
-          now,
-          timeZone,
-        });
+      recordInput = {
+        medications: scheduled,
+        passes: passes.data,
+        changes,
+        from,
+        days: daysFrom(from, last) + 1,
+        now,
+        timeZone,
+      };
 
       // The slots the sheet would add, from the schedule alone; locked before the doses are read:
       // each slot whatever its answer (another sheet's refused for it waits), then each id (an upload of it waits).
-      const planned = sheetDoseOutcomes({ record: recordOf([]), marks: sheet, now, earliestDay });
+      const planned = sheetDoseOutcomes({
+        record: doseRecord({ ...recordInput, doses: [] }),
+        marks: sheet,
+        now,
+        earliestDay,
+      });
       const slotKeys = new Set<string>();
       const ids = new Set<string>();
       // An interval medication's marks lock its day, whatever was planned: without its doses a
@@ -1150,12 +1146,17 @@ export const logPastDoses = (
         if (isError(locked)) return locked;
       }
 
-      const doses = await dosesSince(ctx, tx, groupId, startOfDay(addDays(from, -1), timeZone).toISOString());
-      if (isError(doses)) return doses;
-      record = recordOf(doses);
+      const read = await dosesSince(ctx, tx, groupId, feed.answersBefore.toISOString());
+      if (isError(read)) return read;
+      doses = read;
+      // The same as `past_doses` reads on from, so both list one chain.
+      const lastAnswers = await lastAnswersOf(ctx, tx, groupId, scheduled, passes.data, feed);
+      if (isError(lastAnswers)) return lastAnswers;
+      recordInput = { ...recordInput, lastAnswers };
     }
 
-    const outcomes = sheetDoseOutcomes({ record, marks: sheet, now, earliestDay });
+    const record = doseRecord({ ...recordInput, doses });
+    const outcomes = sheetDosePlan({ record: recordInput, doses, marks: sheet, earliestDay });
     /**
      * Each round on a day (`passKeyOf`: an interval pass's is at its moment):
      * one a dose in it already has, else the one its key and day derive.
@@ -1214,7 +1215,15 @@ export const logPastDoses = (
         inTx,
         {
           type: "entry",
-          input: { id, groupId, recipientId, kind: "dose", occurredAt: slot.at, timeZone, details },
+          input: {
+            id,
+            groupId,
+            recipientId,
+            kind: "dose",
+            occurredAt: outcome.occurredAt,
+            timeZone,
+            details,
+          },
           providerIds: [],
         },
         via,

@@ -127,6 +127,7 @@ describe("recentLineFor", () => {
   it("remembers nothing for a note or an event", () => {
     expect(reduced("n: slept well")).toBe("");
     expect(reduced("appt Dr Lee Friday 2pm")).toBe("");
+    expect(reduced("dizzy, she ate well")).toBe("");
   });
   it("remembers nothing for a new medication or provider (B-762)", () => {
     expect(reduced("new med lisinopril 10 mg tablet")).toBe("");

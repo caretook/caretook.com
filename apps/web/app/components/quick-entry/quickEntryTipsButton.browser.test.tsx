@@ -85,7 +85,7 @@ describe("the ? button", () => {
     },
   );
 
-  test("with a line typed, the tips and the cards both show, none over another", async () => {
+  test("with a line typed, the cards and the tips both show, the cards first, none over another", async () => {
     store(DISMISSED);
     await openSheet();
     await userEvent.fill(box(), "bp 130/85");
@@ -93,19 +93,75 @@ describe("the ? button", () => {
     await userEvent.click(ask());
     await expectOpen(true);
     expect(focused()).toBe(true);
-    const tipsEnd = (await found(panel)).getBoundingClientRect().bottom;
+    const tipsTop = (await found(panel)).getBoundingClientRect().top;
     const card = (await found(() => cards()[0])).getBoundingClientRect();
-    expect(card.top).toBeGreaterThanOrEqual(tipsEnd);
+    expect(card.bottom).toBeLessThanOrEqual(tipsTop);
     expect(card.top).toBeLessThan(window.innerHeight);
-    expect(ask().element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      (await found(panel)).getBoundingClientRect().top,
-    );
+    expect(ask().element().getBoundingClientRect().bottom).toBeLessThanOrEqual(card.top);
     // Typing on and clearing leave it open.
     await userEvent.fill(box(), "bp 130/85, slept well");
     await waitUntil(() => cards().length === 2, "both cards");
     await userEvent.clear(box());
     await waitUntil(() => cards().length === 0, "no cards");
     await expectOpen(true);
+  });
+
+  /** Whether `el` comes before the tips panel in the page, and ends above it. */
+  const beforeTips = (el: Element) => {
+    const tipsEl = panel();
+    if (!tipsEl) return false;
+    const follows = el.compareDocumentPosition(tipsEl) & Node.DOCUMENT_POSITION_FOLLOWING;
+    return !!follows && el.getBoundingClientRect().bottom <= tipsEl.getBoundingClientRect().top;
+  };
+  const PHONE = { width: 375, height: 667 };
+
+  describe.each([
+    ["in the sheet", () => openSheet(PHONE)],
+    ["on the timeline", () => openTimeline(PHONE)],
+  ])("on a phone, %s", (_, open) => {
+    test.each([
+      ["a card and Save", "bp 130/85", () => cards()[0], "Save"],
+      ["a command and Go", "go to medications", () => document.querySelector("[data-quick-command]"), "Go"],
+    ])(
+      "with the tips open, a line that makes %s puts them first, in view, focus in the box",
+      async (_, line, made, submit) => {
+        store(DISMISSED);
+        await open();
+        await userEvent.click(ask());
+        await expectOpen(true);
+        await userEvent.fill(box(), line);
+        const first = await found(made);
+        const button = page.getByRole("button", { name: submit, exact: true });
+        await expect.element(button).toBeVisible();
+        await expectOpen(true);
+        expect(beforeTips(first)).toBe(true);
+        expect(beforeTips(button.element())).toBe(true);
+        expect(button.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+        expect(focused()).toBe(true);
+      },
+    );
+
+    test("with no cards the tips show under the box as before, and ? reopens them", async () => {
+      store(DISMISSED);
+      await open();
+      await userEvent.click(ask());
+      await expectOpen(true);
+      await userEvent.fill(box(), "bp 130/85");
+      await waitUntil(() => cards().length === 1, "the card");
+      await userEvent.clear(box());
+      await waitUntil(() => cards().length === 0, "no cards");
+      await expectOpen(true);
+      const tipsEl = await found(panel);
+      const below = (el: Element) => el.getBoundingClientRect().bottom <= tipsEl.getBoundingClientRect().top;
+      expect(below(box().element())).toBe(true);
+      expect(below(ask().element())).toBe(true);
+      expect(tipsEl.getBoundingClientRect().top).toBeLessThan(window.innerHeight);
+      await userEvent.click(ask());
+      await expectOpen(false);
+      await userEvent.click(ask());
+      await expectOpen(true);
+      expect(focused()).toBe(true);
+    });
   });
 
   test("its words are read by screen readers when asked for, and its X says Close", async () => {
@@ -121,9 +177,28 @@ describe("the ? button", () => {
           .map((li) => li.textContent),
       )
       .toEqual([...quickEntryExamples({ medications: [{ name: "Metformin" }] })]);
-    expect(el.element().querySelector(":scope [aria-hidden='true']:not(svg)")).toBeNull();
+    expect(el.element().querySelector(":scope [aria-hidden='true']:not(svg, [data-scroll-more])")).toBeNull();
     await expect.element(await closeX()).toBeVisible();
     expect((await hideX()).query()).toBeNull();
+  });
+
+  test.each([
+    ["an empty box takes it", "", "pain 4 left knee"],
+    ["a typed line keeps its words and gains it", "bp 130/85,", "bp 130/85, pain 4 left knee"],
+  ])("a tapped example fills the box and puts the tips away: %s", async (_, typed, line) => {
+    store(DISMISSED);
+    await openSheet();
+    if (typed) await userEvent.fill(box(), typed);
+    await userEvent.click(ask());
+    await expectOpen(true);
+    await userEvent.click((await tips()).getByRole("button", { name: "pain 4 left knee" }));
+    await expect.element(box()).toHaveValue(line);
+    await expectOpen(false);
+    await waitUntil(focused, "the box to have focus");
+    const field = box().element() as HTMLTextAreaElement;
+    await expect.poll(() => field.selectionStart).toBe(line.length);
+    // It waits for Save.
+    await waitUntil(() => cards().length > 0, "the card");
   });
 
   test("a real focus while it's open isn't counted", async () => {

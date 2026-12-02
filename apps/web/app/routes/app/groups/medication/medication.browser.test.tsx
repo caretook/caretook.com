@@ -449,6 +449,118 @@ describe("deleted by someone else", () => {
   });
 });
 
+describe("deleting it here", () => {
+  const TITLE = "Metformin 500 mg";
+  const MEDICATION_ROW =
+    "SELECT name, strength, dose, directions, reason, schedule, prescriber_id, pharmacy_id, deleted_at FROM medication WHERE id = ?";
+  const AS_IT_WAS = {
+    name: "Metformin",
+    strength: "500 mg",
+    dose: "1 tablet",
+    directions: "Twice a day with meals.",
+    reason: "Type 2 diabetes",
+    prescriber_id: LARK.id,
+    pharmacy_id: ELM.id,
+    deleted_at: null,
+  };
+  const DOSE_CHANGED = fx.medicationChange({
+    medicationId: METFORMIN.id,
+    occurredAt: at(daysAgo(3, 9)),
+    details: JSON.stringify({
+      medicationId: METFORMIN.id,
+      change: "changed",
+      fields: ["dose"],
+      before: { dose: "2 tablets" },
+      after: { dose: "1 tablet" },
+    }),
+  });
+  const STARTED_ID = world().find(
+    (f) =>
+      f.table === "timeline_entry" &&
+      typeof f.row.details === "string" &&
+      f.row.details.includes(`"medicationId":"${METFORMIN.id}"`),
+  )?.id;
+
+  test("confirming Delete leaves for the list with Undo; the row is scrubbed; Undo brings it back with its notes and history, the kept history in the PATCH", async () => {
+    const device = await open(medicationUrl(METFORMIN.id), {
+      role: "caretaker",
+      fixtures: [world(), DOSE_CHANGED],
+    });
+    await waitUntil(() => onPage() && !!NOTES()?.textContent?.includes("applesauce"), "the page");
+    const schedule = (
+      await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE id = ?", [METFORMIN.id])
+    )[0]?.schedule;
+    await pageAction(TITLE, "Delete");
+    await userEvent.click(await found(() => dialogButton("Delete")));
+    await expect.poll(device.location).toBe(LIST);
+
+    // Scrubbed here as the server scrubs it.
+    const [scrubbed] = await device.query<Record<string, unknown>>(MEDICATION_ROW, [METFORMIN.id]);
+    expect(scrubbed).toMatchObject({
+      name: "",
+      strength: null,
+      dose: null,
+      directions: null,
+      reason: null,
+      prescriber_id: null,
+      pharmacy_id: null,
+    });
+    expect(JSON.parse(String(scrubbed?.schedule))).toEqual({ type: "asNeeded" });
+    expect(scrubbed?.deleted_at).toBeTruthy();
+
+    await userEvent.click(
+      page.getByRole("alertdialog", { name: `Deleted: ${TITLE}` }).getByRole("button", { name: "Undo" }),
+    );
+    await expect
+      .poll(() => device.query(MEDICATION_ROW, [METFORMIN.id]))
+      .toEqual([{ ...AS_IT_WAS, schedule }]);
+
+    // The restore uploads the row's content with the kept history (newest first), then its notes.
+    const writes = await device.queued();
+    expect(writes.map((w) => [w.op, w.type])).toEqual([
+      ["PATCH", "medication"],
+      ["PATCH", "medication"],
+      ["PUT", "note_update"],
+    ]);
+    expect(writes[0]?.metadata).toBeUndefined();
+    expect(writes[1]?.data).toMatchObject({
+      deleted_at: null,
+      name: "Metformin",
+      dose: "1 tablet",
+      schedule,
+      prescriber_id: LARK.id,
+    });
+    const kept = JSON.parse(writes[1]?.metadata ?? "null") as { entries: { id: string; details: unknown }[] };
+    expect(kept.entries.map((e) => e.id)).toEqual([DOSE_CHANGED.id, STARTED_ID]);
+    expect(kept.entries[0]?.details).toEqual(JSON.parse(DOSE_CHANGED.row.details as string));
+    expect(writes[2]?.data).toMatchObject({ document_id: METFORMIN.id });
+
+    // Its page again: the notes and the history's wording.
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>(`main a[href="${medicationUrl(METFORMIN.id)}"]`)),
+    );
+    await waitUntil(() => onPage() && !!NOTES()?.textContent?.includes("applesauce"), "the page again");
+    expect(medPage().h1).toBe(TITLE);
+    expect(medPage().history.map((h) => h.text)).toEqual([
+      said(METFORMIN.id, {
+        change: "changed",
+        fields: ["dose"],
+        before: { dose: "2 tablets" },
+        after: { dose: "1 tablet" },
+      }),
+      said(METFORMIN.id, { change: "started", after: { name: "Metformin" } }),
+    ]);
+  });
+
+  test("a viewer sees no Delete", async () => {
+    await open(medicationUrl(METFORMIN.id), { role: "viewer" });
+    await waitUntil(onPage, "the page");
+    expect(medPage().actions).toBe(false);
+    expect(document.querySelector(`main button[aria-label="Actions for ${TITLE}"]`)).toBeNull();
+    expect(menuItem("Delete")).toBeUndefined();
+  });
+});
+
 describe("the 404s", () => {
   const OTHER = { group: newId(), recipient: newId() };
   const otherGroup = (member: boolean) => [

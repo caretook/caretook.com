@@ -1,9 +1,13 @@
+import type { ScheduleSlot } from "@caretook/data/schema";
+
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { intervalPassMixIssue, clockTime, passTimingText } from "@caretook/data/schema";
+import { removePass } from "~/lib/medications/medicationPasses.sync";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx } from "../../../../../test/fixtures";
+import { fx, medicationPass } from "../../../../../test/fixtures";
 import {
   closeSchedule,
   editSchedule,
@@ -237,5 +241,142 @@ describe("the set times overlay (B-694)", () => {
       errorOf(`passAmount:${MORNING.id}`),
     );
     expect(await device.query("SELECT id FROM medication WHERE name = 'Propranolol'")).toEqual([]);
+  });
+});
+
+describe("an interval Med time", () => {
+  const TIMING = {
+    type: "interval",
+    everyMinutes: 240,
+    from: "given",
+    startsAt: "2027-06-09T15:00:00.000Z",
+  } as const;
+  const COMFORT = medicationPass({
+    name: "Comfort",
+    time: "08:00",
+    timing: JSON.stringify(TIMING),
+    sortOrder: 2,
+  });
+  const comfort = { id: COMFORT.id, name: "Comfort", timing: TIMING };
+  const scheduled = (...slots: ScheduleSlot[]) => ({ type: "scheduled" as const, slots });
+  const stored = (name: string, ...slots: ScheduleSlot[]) =>
+    fx.medication({ name, strength: null, dose: "25 mg", schedule: scheduled(...slots) });
+  const openWith = (url: string, ...more: ReturnType<typeof stored>[]) =>
+    renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url,
+      role: "caretaker",
+      fixtures: [RECIPIENT, MORNING, EVENING, COMFORT, ...more],
+    });
+  const editUrl = (id: string) => `${LIST}/${id}/edit`;
+  const storedSchedule = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+    JSON.parse(
+      (await device.query<{ schedule: string }>(MEDICATION_SQL, [id]))[0]?.schedule ?? "null",
+    ) as unknown;
+  const label = (passId: string) =>
+    FORM()?.querySelector(`[data-pass-slot="${passId}"] label`)?.textContent ?? "";
+  const passesField = () => FORM()?.querySelector("[data-schedule-passes]");
+  const passesError = () => {
+    const id = passesField()?.getAttribute("aria-describedby");
+    return id ? document.getElementById(id)?.textContent : null;
+  };
+  /** The refusal of Comfort beside Morning, as the code words it. */
+  const MIX = intervalPassMixIssue(scheduled({ passId: COMFORT.id }, { passId: MORNING.id }), [
+    comfort,
+  ])?.message;
+
+  const startAdding = async () => {
+    await openAddMedication();
+    await userEvent.fill(await found(() => field("name")), "Morphine");
+    await userEvent.click(
+      await found(() => FORM()?.querySelector('input[name="scheduleType"][value="scheduled"]')),
+    );
+    await waitUntil(() => SCHEDULE_OVERLAY()?.open === true, "the set times overlay");
+    await userEvent.click(await found(() => passBox(COMFORT.id)));
+  };
+  const MORPHINE = "SELECT id, schedule FROM medication WHERE name = 'Morphine'";
+
+  test("its label reads its rhythm, a clock one its time; with Morning it's refused at Med times and saves nothing; alone it saves", async () => {
+    const device = await openWith(LIST);
+    await startAdding();
+    expect(label(COMFORT.id)).toContain(passTimingText(TIMING) ?? "no timing");
+    expect(label(MORNING.id)).toContain(clockTime("08:00"));
+    await userEvent.click(passBox(MORNING.id));
+    await closeSchedule();
+    await showFormTab("Details");
+    await userEvent.click(submit());
+    await waitUntil(() => SCHEDULE_OVERLAY()?.open === true, "the overlay to reopen");
+    expect(MIX).toBeTruthy();
+    expect(passesError()).toBe(MIX);
+    await expect.poll(() => passesField()?.contains(document.activeElement)).toBe(true);
+    expect(await device.query(MORPHINE)).toEqual([]);
+
+    await userEvent.click(passBox(MORNING.id));
+    await closeSchedule();
+    await userEvent.click(submit());
+    await expect.poll(() => SHEET()).toBeNull();
+    const [row] = await device.query<{ schedule: string }>(MORPHINE);
+    expect(JSON.parse(row?.schedule ?? "null")).toEqual(scheduled({ passId: COMFORT.id }));
+  });
+
+  test("an edit that puts it beside a stored time is refused and saves nothing", async () => {
+    const med = stored("Morphine", { passId: MORNING.id });
+    const device = await openWith(editUrl(med.id), med);
+    await found(() => FORM() && passBox(MORNING.id));
+    await editSchedule();
+    await userEvent.click(passBox(COMFORT.id));
+    await closeSchedule();
+    await userEvent.click(submit());
+    await waitUntil(() => SCHEDULE_OVERLAY()?.open === true, "the overlay to reopen");
+    expect(passesError()).toBe(MIX);
+    expect(await storedSchedule(device, med.id)).toEqual(scheduled({ passId: MORNING.id }));
+  });
+
+  test("a medication already mixed, its slots stored in another order, saves a rename and a changed amount", async () => {
+    const med = stored("Morphine", { time: "21:00" }, { passId: COMFORT.id }, { passId: MORNING.id });
+    const device = await openWith(editUrl(med.id), med);
+    await userEvent.fill(await found(() => field("name")), "Hydromorphone");
+    await editSchedule();
+    await userEvent.fill(await found(() => passAmount(MORNING.id)), "50 mg");
+    await closeSchedule();
+    await userEvent.click(submit());
+    await expect.poll(() => SHEET()).toBeNull();
+    const [row] = await device.query<{ name: string; schedule: string }>(MEDICATION_SQL, [med.id]);
+    expect(row?.name).toBe("Hydromorphone");
+    expect(sorted(row?.schedule ?? "null")).toEqual(
+      sorted(
+        JSON.stringify(
+          scheduled({ passId: COMFORT.id }, { passId: MORNING.id, amount: "50 mg" }, { time: "21:00" }),
+        ),
+      ),
+    );
+  });
+
+  test("deleted while the form was open, it leaves the medication its own rule, its amount kept", async () => {
+    const device = await openWith(LIST);
+    await startAdding();
+    await userEvent.fill(await found(() => passAmount(COMFORT.id)), "5 mg");
+    expect((await removePass(device.db, COMFORT.id)).ok).toBe(true);
+    await device.settle();
+    await expect.poll(() => FORM()?.querySelector(`[data-pass-slot="${COMFORT.id}"]`)).toBeNull();
+    await closeSchedule();
+    expect(scheduleSummary()?.toLowerCase()).toContain(passTimingText(TIMING));
+    await userEvent.click(submit());
+    await expect.poll(() => SHEET()).toBeNull();
+    const [row] = await device.query<{ schedule: string }>(MORPHINE);
+    expect(JSON.parse(row?.schedule ?? "null")).toEqual({ ...TIMING, amount: "5 mg" });
+  });
+
+  test("deleted while the form was open, another time chosen instead is the schedule", async () => {
+    const device = await openWith(LIST);
+    await startAdding();
+    expect((await removePass(device.db, COMFORT.id)).ok).toBe(true);
+    await device.settle();
+    await userEvent.click(await found(() => passBox(MORNING.id)));
+    await closeSchedule();
+    await userEvent.click(submit());
+    await expect.poll(() => SHEET()).toBeNull();
+    const [row] = await device.query<{ schedule: string }>(MORPHINE);
+    expect(JSON.parse(row?.schedule ?? "null")).toEqual(scheduled({ passId: MORNING.id }));
   });
 });

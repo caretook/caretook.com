@@ -76,6 +76,14 @@ export const entryMemberId = (entryId, role, userId) =>
 export const ENTRY_NEED_NAMESPACE = "f85e14fc-33b6-463d-be25-ab4efd142797";
 export const entryNeedId = (entryId, role) =>
   uuidV5(`${entryId.toLowerCase()}:${role}`, ENTRY_NEED_NAMESPACE);
+/** packages/data's GROUP_ROLE_NAMESPACE: a group's own role's id comes from its group and folded name. */
+export const GROUP_ROLE_NAMESPACE = "5c4a9ddd-00c0-4a4e-ac01-f88342547086";
+/** packages/data's `roleKey`: case and spaces folded. */
+export const roleKey = (name) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US");
+export const groupRoleId = (groupId, name) =>
+  uuidV5(`${groupId.toLowerCase()}:${roleKey(name)}`, GROUP_ROLE_NAMESPACE);
+/** The matrix's new role, unique to the run by its tag. */
+export const matrixRoleName = (tag) => `${tag} matrix role`;
 /** The matrix's new tag, unique to the run by its tag. */
 export const matrixTagName = (tag) => `${tag} matrix tag`;
 
@@ -121,6 +129,7 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
       entryMember: entryMemberId(entry, "with", userId),
       event,
       entryNeed: entryNeedId(event, "driver"),
+      groupRole: groupRoleId(groupId, matrixRoleName(tag)),
     },
   };
 };
@@ -483,6 +492,18 @@ export const SYNC_MATRIX = [
         ...audit(ctx),
       }),
   ),
+  // A new role of the group's own (its id derived from the group and the name).
+  device(
+    "group_role",
+    (ctx) => ctx.ids.groupRole,
+    (ctx) =>
+      insert("group_role", {
+        id: ctx.ids.groupRole,
+        group_id: ctx.groupId,
+        name: matrixRoleName(ctx.tag),
+        ...audit(ctx),
+      }),
+  ),
 ];
 
 /**
@@ -512,6 +533,7 @@ export const cleanupSql = (ctx, recordedAt) =>
     `DELETE FROM tag WHERE id = '${ctx.ids.tag}'`,
     `DELETE FROM timeline_entry_member WHERE id = '${ctx.ids.entryMember}'`,
     `DELETE FROM timeline_entry_need WHERE id = '${ctx.ids.entryNeed}'`,
+    `DELETE FROM group_role WHERE id = '${ctx.ids.groupRole}'`,
     `DELETE FROM note_update WHERE document_id = '${ctx.ids.event}'`,
     `DELETE FROM note_document WHERE id = '${ctx.ids.event}'`,
     `DELETE FROM medication_condition WHERE id = '${ctx.ids.medicationCondition}'`,
@@ -582,6 +604,7 @@ export const SERVER_SET_COLUMNS = {
   },
   note_document: { editors: "the server keeps who edited (serverSet); a new document's is {}" },
   todo: { claimed: "Postgres's default (false) for a todo nobody claimed; only the server sets it" },
+  group_role: { hidden: "Postgres's default (false) for a role nobody hid; an added role never sends it" },
 };
 
 /**

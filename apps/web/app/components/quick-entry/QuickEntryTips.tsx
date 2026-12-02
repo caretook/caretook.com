@@ -3,7 +3,7 @@ import type { FocusEvent, RefObject } from "react";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { IconButton, SHEET_BLEED, SURFACE } from "~/components/ui";
+import { IconButton, LINK, ScrollFade, SHEET_BLEED, SURFACE } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { dismissTips, takeTipsFocus } from "~/lib/assistant/quickEntryTips";
 import { QuickEntryHelpLink } from "./QuickEntryHelpLink";
@@ -123,20 +123,25 @@ const PLACE = {
   flowTyped: `relative max-h-40 ${SHEET_BLEED}`,
 };
 
+/** The panel's heading, and its examples' name. */
+const TIPS_CAPTION = "Why don’t you try";
+
 /**
  * "Why don't you try": the six example lines (`quickEntryExamples`, naming
- * the group's own provider and medication), the two shorthands, the
+ * the group's own provider and medication; a tap puts one in the box; they
+ * look like plain links, not Try Jot's chips, by the user's decision), the two shorthands, the
  * commas and, with `hint`, the keyboard's microphone, floating under the field (inside its `relative` wrapper) so nothing
- * below moves; at phone width it scrolls inside itself. A press on it never
- * takes focus from the field. Its words are hidden from screen readers: the
+ * below moves; where it is cut short it scrolls inside itself and shows it
+ * (`ScrollFade`, B-1404), its X staying in place. A press on it never
+ * takes focus from the field. Its words, but the examples, are hidden from screen readers: the
  * box's description says the same (`quickEntryRules`). The cheat sheet's
  * link ends it, after the X, read by screen readers (the press rule leaves its
  * click alone). It fades in like the
  * kit's overlays (`motion-overlay`; none under reduced motion).
  *
  * `inFlow` (always when asked for, and in the quick entry sheet): it covers
- * neither ? nor the cards, and is short once a line is `typed`, so the first
- * card stays in view under it.
+ * neither ? nor the cards, comes after the cards and Save once there are any
+ * (`QuickEntryBox`), and is short once a line is `typed`.
  *
  * `asked` (opened by ?): its words are read by screen readers, and its X only closes it.
  */
@@ -147,6 +152,7 @@ export function QuickEntryTips({
   asked = false,
   inFlow = asked,
   typed = false,
+  onPick,
   onClose,
 }: {
   examples: readonly string[];
@@ -156,9 +162,12 @@ export function QuickEntryTips({
   inFlow?: boolean;
   asked?: boolean;
   typed?: boolean;
+  /** An example was tapped: put it in the box, where it waits for Save. */
+  onPick: (line: string) => void;
   /** The X: for good when it showed by itself, a plain close when `asked`. */
   onClose: () => void;
 }) {
+  const wordsHidden = asked ? undefined : "true";
   const [entering, setEntering] = useState(true);
   useEffect(() => {
     // Two frames: the hidden first style is drawn before the fade starts.
@@ -170,31 +179,46 @@ export function QuickEntryTips({
   return (
     <div
       id={id}
-      className={`${SURFACE} motion-overlay ${PLACE[!inFlow ? "over" : typed ? "flowTyped" : "flow"]} overflow-y-auto p-3`}
+      className={`${SURFACE} motion-overlay ${PLACE[!inFlow ? "over" : typed ? "flowTyped" : "flow"]} flex flex-col`}
       data-quick-tips-panel=""
       data-entering={entering ? "" : undefined}
       role="presentation"
       onMouseDown={(e) => e.preventDefault()}
     >
-      <div className="flex items-start gap-2">
-        <div aria-hidden={asked ? undefined : "true"} className="min-w-0 flex-1 space-y-2 text-sm">
-          <p className="font-semibold">Why don’t you try</p>
-          <ul className="space-y-1">
+      <div className="absolute top-2 right-2 z-10">
+        <IconButton label={asked ? "Close" : "Hide these tips for good"} icon={X} onPress={onClose} hitArea />
+      </div>
+      <ScrollFade className="py-3 pr-12 pl-3">
+        <div className="space-y-2 text-sm">
+          <p aria-hidden={wordsHidden} className="font-semibold">
+            {TIPS_CAPTION}
+          </p>
+          <ul aria-label={TIPS_CAPTION}>
             {examples.map((line) => (
-              <li key={line} className="font-mono break-words">
-                {line}
+              <li key={line}>
+                <button
+                  type="button"
+                  className={`${LINK} min-h-11 text-start font-mono wrap-anywhere`}
+                  data-quick-example=""
+                  onClick={() => onPick(line)}
+                >
+                  {line}
+                </button>
               </li>
             ))}
           </ul>
-          <p className="text-muted">
+          <p aria-hidden={wordsHidden} className="text-muted">
             <span className="font-mono">n:</span> for a note, <span className="font-mono">e:</span> for an
-            event. Commas log several at once.
+            event. Commas, “and”, “&” and “+” log several at once when each part is its own log.
           </p>
-          {hint && <p className="text-muted">{hint}</p>}
+          {hint && (
+            <p aria-hidden={wordsHidden} className="text-muted">
+              {hint}
+            </p>
+          )}
         </div>
-        <IconButton label={asked ? "Close" : "Hide these tips for good"} icon={X} onPress={onClose} hitArea />
-      </div>
-      <QuickEntryHelpLink />
+        <QuickEntryHelpLink />
+      </ScrollFade>
     </div>
   );
 }

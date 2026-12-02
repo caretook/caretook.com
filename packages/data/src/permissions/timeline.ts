@@ -3,6 +3,7 @@ import type { PartialPermissions } from "./types";
 import {
   ANY_GROUP_ROLE,
   LOGGERS,
+  MANAGERS,
   OWN_ROW_LOGGERS,
   SYSTEM_ONLY,
   SYSTEM_ONLY_ENTRY,
@@ -51,6 +52,20 @@ export const TIMELINE_PERMISSIONS = {
     list: groupEntry(ANY_GROUP_ROLE),
     create: groupEntry(LOGGERS),
     update: SYSTEM_ONLY_ENTRY,
+    delete: SYSTEM_ONLY_ENTRY,
+  },
+
+  // The group's own roles, beside the built-in ones, and the built-ins'
+  // hidden state: every member reads them, writers add one, owners and admins
+  // rename and hide (groupRoleService adds a built-in's row for them). A row
+  // never moves group or stands for another built-in; nothing removes one
+  // (but with its group).
+  groupRoleSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: { ...groupEntry(MANAGERS), fields: { groupId: SYSTEM_ONLY, builtin: SYSTEM_ONLY } },
     delete: SYSTEM_ONLY_ENTRY,
   },
 

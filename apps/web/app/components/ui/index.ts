@@ -112,3 +112,4 @@ export { tagColorClass } from "./tagLook";
 export { Swatch, SwatchGroup } from "./Swatch";
 /** A panel as wide as its centred sheet allows (Jot's tips). */
 export { SHEET_BLEED } from "./styles";
+export { ScrollFade } from "./ScrollFade";

@@ -5,7 +5,7 @@ import { Button, ConfirmDialog } from "~/components/ui";
 import { doseUndoLabel } from "~/lib/medications/passUndo";
 import { useLogDose } from "./useLogDose";
 import type { DueDoses } from "@caretook/data/schema";
-import { doseWarnings, doseWarningText, medicationTitle } from "@caretook/data/schema";
+import { doseWarnings, doseWarningText, medicationTitle, slotAmount } from "@caretook/data/schema";
 
 type Medication = { id: string; name: string; strength: string | null; dose: string | null };
 
@@ -14,7 +14,8 @@ type Medication = { id: string; name: string; strength: string | null; dose: str
  * logs it, unless it would pass the maximum or follow one just given; then it
  * asks first (`warning`), and still logs on `confirm`. `error` is the save's.
  * On the Schedule tab (`UndoToastProvider`) a save offers Undo as a toast
- * ("Tylenol logged · Undo").
+ * ("Tylenol logged · Undo"). A medication in an as-needed Med time logs its
+ * amount there (its schedule as today reads it, `due.asNeeded`), else its dose.
  */
 export function useAsNeededLog(groupId: string, due: DueDoses, medication: Medication) {
   const { log, busy, error, loggedId } = useLogDose(groupId);
@@ -26,7 +27,11 @@ export function useAsNeededLog(groupId: string, due: DueDoses, medication: Medic
     offered.current = loggedId;
     offerUndoToast(groupId, doseUndoLabel(medication.name, "given"), [loggedId]);
   }, [asToast, loggedId, groupId, medication.name]);
-  const give = () => log({ medicationId: medication.id, status: "given", amount: medication.dose });
+  const give = () => {
+    const schedule = due.asNeeded.find((a) => a.medication.id === medication.id)?.medication.schedule;
+    const amount = slotAmount(medication, schedule?.type === "asNeeded" ? schedule : null);
+    log({ medicationId: medication.id, status: "given", amount });
+  };
   return {
     busy,
     error,

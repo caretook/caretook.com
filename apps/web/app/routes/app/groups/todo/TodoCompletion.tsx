@@ -1,4 +1,4 @@
-import type { TodoTickProgress } from "~/components/todos";
+import type { TodoTickProgress, TodoTickWho } from "~/components/todos";
 
 import { Check, RotateCcw } from "lucide-react";
 import { useId } from "react";
@@ -8,8 +8,9 @@ import { Button, Message, Section } from "~/components/ui";
 /**
  * The complete or reopen button, for whoever may complete the todo
  * (`canCompleteTodo`: writers, or a viewer it's assigned to), with the
- * write's error (its Undo is the shared toast's). With open subtasks, Mark done is
- * disabled and reads "n of m" until they're all done.
+ * write's error (its Undo is the shared toast's). Mark done ticks its open
+ * subtasks too; with one `who` may not tick, it's disabled and reads "n of m"
+ * until they're all done (`waitsOnSubtasks`).
  */
 export function TodoCompletion({
   title,
@@ -17,6 +18,7 @@ export function TodoCompletion({
   busy,
   error,
   progress,
+  who,
   onComplete,
   onReopen,
 }: {
@@ -26,10 +28,12 @@ export function TodoCompletion({
   error: string | null;
   /** Its subtasks' progress, when it has any. */
   progress?: TodoTickProgress;
+  /** Who is ticking (`useGroup`). */
+  who: TodoTickWho;
   onComplete: () => void;
   onReopen: () => void;
 }) {
-  const waiting = waitsOnSubtasks(done, progress);
+  const waiting = waitsOnSubtasks(done, progress, who);
   const waitsId = useId();
   return (
     <Section title="Status" id="completion">

@@ -2,19 +2,28 @@ import type { SyncDb } from "~/lib/sync";
 import type { DueDosesRows } from "~/lib/medications/dueDoses.sync";
 import type { PassRow } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
+import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
 import { useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
+import { passIntervalAnchors } from "~/lib/medications/medicationFormData";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { passesQuery, passesWithMedications, toPasses } from "~/lib/medications/medicationPasses.sync";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import type { DuePass } from "@caretook/data/schema";
-import { currentRound, scheduleZoneNote } from "@caretook/data/schema";
+import {
+  currentRound,
+  isIntervalTiming,
+  scheduleHasPass,
+  scheduleZoneNote,
+  sortPasses,
+} from "@caretook/data/schema";
 
 // The Passes screen's data: the group's live passes in the day's order, each
-// with the current medications in it, read locally (so it works offline) and
+// with the current medications in it and every medication's id, read locally (so it works offline) and
 // live (another device's change shows without a reload).
 
 export type PassesRows = { passes: PassRow[]; medications: MedicationRow[] };
@@ -37,10 +46,31 @@ export function usePasses(groupId: string, initial: PassesRows) {
     medicationsQ.params,
     initial.medications,
   );
-  return useMemo(
-    () => passesWithMedications(toPasses(passRows), toMedications(medicationRows)),
-    [passRows, medicationRows],
-  );
+  return useMemo(() => {
+    const medications = toMedications(medicationRows);
+    return passesWithMedications(toPasses(passRows), medications).map((row) => ({
+      ...row,
+      // Any status: a stopped medication's doses answered the pass's rounds too.
+      memberIds: medications.filter((m) => scheduleHasPass(m.schedule, row.pass.id)).map((m) => m.id),
+    }));
+  }, [passRows, medicationRows]);
+}
+
+/**
+ * The rows in the order they read in: by each one's round today (an interval
+ * pass's stored time is stale; with no round today it stands), then name.
+ */
+export function byRound<Row extends { pass: LocalPass }>(
+  rows: readonly Row[],
+  today: ReadonlyMap<string, Pick<DuePass, "time">>,
+): Row[] {
+  const byId = new Map(rows.map((row) => [row.pass.id, row]));
+  return sortPasses(
+    rows.map(({ pass }) => ({
+      ...pass,
+      time: (isIntervalTiming(pass.timing) ? today.get(pass.id)?.time : undefined) ?? pass.time,
+    })),
+  ).flatMap(({ id }) => byId.get(id) ?? []);
 }
 
 /** "Times are Los Angeles time", when this device is in another zone than the recipient (the tab and its sheets say it). */
@@ -54,14 +84,19 @@ export function usePassZoneNote() {
 
 /**
  * Today's round of each named pass (its `currentRound`), by pass id, live,
- * and the recipient's zone it's read in (the cards' double-dose times);
- * `initial` is the loader's `loadDueDoses`.
+ * and the recipient's zone it's read in (the cards' double-dose times), and
+ * what a pass's Next dose at starts from (`anchorsOf`, over the medications in
+ * it, read as of the call: an event's to make); `initial` is the loader's `loadDueDoses`.
  */
 export function useTodayPasses(
   groupId: string,
   initial: DueDosesRows,
-): { today: ReadonlyMap<string, DuePass>; timeZone: string } {
-  const { due, passes, timeZone } = useDueDoses(groupId, initial);
+): {
+  today: ReadonlyMap<string, DuePass>;
+  timeZone: string;
+  anchorsOf: (pass: Pick<LocalPass, "id">, medicationIds: readonly string[]) => IntervalAnchors;
+} {
+  const { due, passes, timeZone, lastAnswers } = useDueDoses(groupId, initial);
   const today = useMemo(
     () =>
       new Map(
@@ -73,5 +108,7 @@ export function useTodayPasses(
       ),
     [due, passes],
   );
-  return { today, timeZone };
+  const anchorsOf = (pass: Pick<LocalPass, "id">, medicationIds: readonly string[]) =>
+    passIntervalAnchors({ due, lastAnswers, passId: pass.id, medicationIds, passes, now: new Date() });
+  return { today, timeZone, anchorsOf };
 }

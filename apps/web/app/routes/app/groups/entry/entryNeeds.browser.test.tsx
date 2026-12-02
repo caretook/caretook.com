@@ -5,7 +5,6 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { entryNeedId } from "@caretook/data/schema";
 import { describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
 import { EntryPeople } from "~/components/members/people";
 import { addNeed, removeNeed } from "~/lib/timeline/entryNeeds.sync";
 import { renderWithDevice } from "../../../../../test/device";
@@ -22,10 +21,10 @@ import { fixClock, found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import * as entryRoute from "./route";
 
-// The roles an event needs, in the entry page's With row (`EntryPeople`'s
-// `needs`): "<Role> needed" for each nobody fills, writers marking and
-// unmarking one in Add's role choice, and where none show. The device is
-// offline throughout. Every name is made up.
+// The roles an event needs, in the entry page's summary of its people
+// (`EntryPeople`'s `needs`): "<Role> needed" for each nobody fills, who sees
+// it, the writes, and where none show. Marking one is RolesNeeded's. The
+// device is offline throughout. Every name is made up.
 
 const hoursAhead = (hours: number) => hoursAgo(-hours);
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a61", name: "Rosa Delgado" });
@@ -42,23 +41,15 @@ const open = (options: Options = {}, id: string = VISIT.id) =>
     fixtures: [MEMBERS, VISIT, options.fixtures ?? []],
   });
 
-const { roles, add, need } = words.text;
+const { roles, need } = words.text;
 const neededText = (role: EntryMemberRole) => need.open.replace("{{role}}", roles[role]);
 
 const REGION = () => document.querySelector<HTMLElement>("[data-entry-people]");
-const ADD = () => REGION()?.querySelector<HTMLButtonElement>("[data-add-person]") ?? null;
-const TOGGLES = () => REGION()?.querySelector("[data-needed-choice]") ?? null;
 const needed = () =>
   [...(REGION()?.querySelectorAll("[data-open-need]") ?? [])].map((el) =>
     el.firstElementChild?.textContent.trim(),
   );
 const shows = (...want: EntryMemberRole[]) => expect.poll(needed).toEqual(want.map(neededText));
-const toggle = (role: EntryMemberRole) =>
-  page
-    .getByRole("list", { name: need.label, exact: true })
-    .getByRole("button", { name: roles[role], exact: true });
-const pressed = (role: EntryMemberRole, on: boolean) =>
-  expect.element(toggle(role)).toHaveAttribute("aria-pressed", String(on));
 const title = () => expect.element(getByCss("main header [data-region=title]")).toBeVisible();
 const needIds = async (device: Device, entryId: string = VISIT.id) =>
   (
@@ -71,60 +62,12 @@ const queued = async (device: Device) =>
   (await device.queued()).filter((w) => w.type === "timeline_entry_need").map((w) => `${w.op} ${w.id}`);
 const DRIVER_ID = entryNeedId(VISIT.id, "driver");
 
-describe("marking", () => {
-  test("a writer marks a role and unmarks it, in the choice, which stays open", async () => {
-    const device = await open();
-    await userEvent.click(await found(ADD));
-    await pressed("driver", false);
-    await userEvent.click(toggle("driver"));
-    await shows("driver");
-    await pressed("driver", true);
-    expect(await needIds(device)).toEqual([DRIVER_ID]);
-    expect(await queued(device)).toEqual([`PUT ${DRIVER_ID}`]);
-
-    await userEvent.click(toggle("with"));
-    await shows("driver", "with");
-    await userEvent.click(toggle("driver"));
-    await shows("with");
-    await pressed("driver", false);
-    expect(await needIds(device)).toEqual([entryNeedId(VISIT.id, "with")]);
-    expect((await queued(device)).at(-1)).toBe(`DELETE ${DRIVER_ID}`);
-  });
-
-  test("by keyboard, focus stays on the toggle", async () => {
-    await open();
-    await userEvent.click(await found(ADD));
-    const driver = toggle("driver").element() as HTMLElement;
-    driver.focus();
-    await userEvent.keyboard("{Enter}");
-    await pressed("driver", true);
-    await userEvent.keyboard(" ");
-    await pressed("driver", false);
-    expect(document.activeElement).toBe(toggle("driver").element());
-  });
-
-  test("a role chosen in the choice still opens its picker", async () => {
-    await open({ fixtures: [NEEDS_DRIVER] });
-    await userEvent.click(await found(ADD));
-    const choices = page.getByRole("list", { name: add.roles, exact: true });
-    await userEvent.click(choices.getByRole("button", { name: roles.driver, exact: true }));
-    await userEvent.click(page.getByRole("option", { name: "Rosa Delgado", exact: true }));
-    await expect.poll(() => REGION()?.querySelector("[data-people-role=driver]")).toBeTruthy();
-    await shows();
-  });
-
-  test("on a draft still to come, the event is saved first", async () => {
-    const at = encodeURIComponent(new Date(Date.now() + 48 * 3_600_000).toISOString());
-    const device = await open({ url: `/app/groups/${TEST_GROUP.id}/entries/new?kind=event&at=${at}` });
-    await userEvent.click(await found(ADD));
-    await userEvent.click(toggle("driver"));
-    await expect.poll(() => device.location()).toMatch(/\/entries\/[0-9a-f-]{36}$/);
-    await shows("driver");
-    const id = device.location().split("/").at(-1)!;
-    expect(await needIds(device, id)).toEqual([entryNeedId(id, "driver")]);
-    const order = (await device.queued()).map((w) => w.type);
-    expect(order.indexOf("timeline_entry")).toBeLessThan(order.indexOf("timeline_entry_need"));
-  });
+test("a need for With shows as Going, once beside Going's own", async () => {
+  const device = await open({ fixtures: [entryNeed(VISIT.id, "with")] });
+  await shows("going");
+  await device.sync([entryNeed(VISIT.id, "going")]);
+  await device.settle();
+  await shows("going");
 });
 
 describe("what fills a need", () => {
@@ -134,10 +77,8 @@ describe("what fills a need", () => {
   ])("%s in the role: nothing shows, and it stays marked", async (_, person) => {
     const device = await open({ fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with"), person] });
     // The other need has been read, so the filled one isn't just late.
-    await shows("with");
+    await shows("going");
     expect(await needIds(device)).toContain(DRIVER_ID);
-    await userEvent.click(await found(ADD));
-    await pressed("driver", true);
   });
 
   test("a former member doesn't", async () => {
@@ -148,8 +89,8 @@ describe("what fills a need", () => {
 });
 
 describe("who may", () => {
-  test.each(["viewer", "easy_helper", "easy_viewer"] as const)(
-    "%s: an open need with nobody on the event, its claim, and no toggle",
+  test.each(["viewer", "easy_helper", "easy_viewer", "caretaker"] as const)(
+    "%s: an open need with nobody on the event, and only its claim",
     async (role) => {
       await open({ role, fixtures: [NEEDS_DRIVER] });
       await shows("driver");
@@ -165,15 +106,14 @@ describe("who may", () => {
     expect(await queued(device)).toEqual([]);
   });
 
-  test("a writer who becomes a viewer loses the toggle and keeps the need", async () => {
+  test("a writer who becomes a viewer keeps the need", async () => {
     const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
     const device = await open({ role: null, fixtures: [ME, NEEDS_DRIVER] });
-    await userEvent.click(await found(ADD));
-    await found(TOGGLES);
+    await shows("driver");
     await device.sync([{ ...ME, row: { ...ME.row, role: "viewer" } }]);
     await device.settle();
-    await expect.poll(TOGGLES).toBeNull();
     await shows("driver");
+    expect(REGION()?.querySelector("button:not([data-claim]), input")).toBeNull();
   });
 });
 
@@ -208,14 +148,11 @@ describe("where none show", () => {
   test.each([
     ["past", past],
     ["cancelled", cancelled],
-  ])("a %s event: no need, and no toggle in the choice", async (_, event) => {
+  ])("a %s event: no need", async (_, event) => {
     const device = await open({ fixtures: [event, entryNeed(event.id, "driver")] }, event.id);
     await title();
-    await userEvent.click(await found(ADD));
-    await expect.element(page.getByRole("list", { name: add.roles, exact: true })).toBeVisible();
     await device.settle();
     await shows();
-    expect(TOGGLES()).toBeNull();
   });
 
   test("an event that ends while it's open loses them", async () => {
@@ -227,7 +164,7 @@ describe("where none show", () => {
     await shows();
   });
 
-  test("without `needs` (the edit sheets): neither", async () => {
+  test("without `needs` (the edit sheets): none", async () => {
     const entry = { id: VISIT.id, kind: "event", createdBy: TEST_USER.id };
     const device = await open({
       route: {
@@ -237,9 +174,8 @@ describe("where none show", () => {
       url: `/app/groups/${TEST_GROUP.id}/timeline/edit`,
       fixtures: [NEEDS_DRIVER],
     });
-    await userEvent.click(await found(ADD));
+    await found(() => REGION()?.querySelector("[data-add-person]"));
     await device.settle();
     await shows();
-    expect(TOGGLES()).toBeNull();
   });
 });

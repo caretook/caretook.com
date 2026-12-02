@@ -420,15 +420,127 @@ describe("medicationPassService timing", () => {
     expect(await changeEntries()).toHaveLength(before);
   });
 
+  const prn = { type: "asNeeded" as const, maxPerDay: 4, minMinutes: 240 };
+
+  it("creates an as-needed pass with its limits at the time given, and refuses a viewer", async () => {
+    const { u, group } = await setup();
+    const kit = ok(
+      await medicationPassService.create(u.caretaker.ctx, {
+        groupId: group.id,
+        name: "Comfort kit",
+        time: "08:00",
+        timing: prn,
+      }),
+    );
+    expect(kit).toMatchObject({ name: "Comfort kit", time: "08:00", timing: prn });
+    expect(ok(await medicationPassService.getById(u.viewer.ctx, kit!.id))).toMatchObject({
+      time: "08:00",
+      timing: prn,
+    });
+
+    expect(
+      codeOf(
+        await medicationPassService.create(u.viewer.ctx, {
+          groupId: group.id,
+          name: "Viewer's kit",
+          time: "08:00",
+          timing: prn,
+        }),
+      ),
+    ).not.toBe("ok");
+    expect(
+      codeOf(await medicationPassService.update(u.viewer.ctx, kit!.id, { timing: { type: "asNeeded" } })),
+    ).toBe("permissions:unauthorized");
+    expect(ok(await medicationPassService.getById(u.viewer.ctx, kit!.id))).toMatchObject({ timing: prn });
+  });
+
+  it("changes every 4 hours to as needed with one entry carrying both timings", async () => {
+    const w = await setup();
+    const { u, morning, addMedication } = w;
+    const comfort = await addMedication({ name: "Morphine", schedule: only(morning.id) });
+    ok(
+      await medicationPassService.update(
+        u.caretaker.ctx,
+        morning.id,
+        { timing: every(4) },
+        { changedAt: AT },
+      ),
+    );
+    const later = "2026-11-18T10:00:00.000000Z";
+    const save = () =>
+      medicationPassService.update(u.caretaker.ctx, morning.id, { timing: prn }, { changedAt: later });
+
+    expect(ok(await save())).toMatchObject({ timing: prn });
+    ok(await save());
+    const entries = (await movedIn(w)).filter((e) => e.id === passMovedId(morning.id, later));
+    expect(entries).toMatchObject([
+      { details: { beforeTiming: every(4), afterTiming: prn, medicationIds: [comfort.id] } },
+    ]);
+    expect(await movedIn(w)).toHaveLength(2);
+
+    // New limits are a change too; the same ones aren't.
+    ok(
+      await medicationPassService.update(
+        u.caretaker.ctx,
+        morning.id,
+        { timing: { ...prn, maxPerDay: 3 } },
+        { changedAt: "2026-11-18T11:00:00.000000Z" },
+      ),
+    );
+    ok(
+      await medicationPassService.update(
+        u.caretaker.ctx,
+        morning.id,
+        { timing: { ...prn, maxPerDay: 3 } },
+        { changedAt: "2026-11-18T12:00:00.000000Z" },
+      ),
+    );
+    expect(await movedIn(w)).toHaveLength(3);
+  });
+
+  it("refuses as needed while a live medication has a clock slot too, with the as-needed message", async () => {
+    const w = await setup();
+    const { u, morning, passes, addMedication } = w;
+    await addMedication({
+      name: "Lorazepam",
+      schedule: { type: "scheduled", slots: [{ passId: morning.id }, { time: "14:00" }] },
+    });
+    expect(await medicationPassService.update(u.caretaker.ctx, morning.id, { timing: prn })).toMatchObject({
+      code: "medicationPassService:otherSlots",
+      meta: {
+        issues: [
+          {
+            path: "timing",
+            message:
+              "Lorazepam is also given at set times, so this med time can't be as needed. Take out those times first.",
+          },
+        ],
+      },
+    });
+    expect((await passes()).find((p) => p.id === morning.id)).toMatchObject({ timing: null });
+    expect(await movedIn(w)).toEqual([]);
+  });
+
   it("refuses a malformed timing", async () => {
     const { u, morning } = await setup();
     for (const timing of [
       { ...every(4), everyMinutes: 90 },
       { ...every(4), startsAt: "soon" },
+      { ...prn, minMinutes: 90 },
     ])
       expect(codeOf(await medicationPassService.update(u.owner.ctx, morning.id, { timing }))).toBe(
         "medicationPassService:invalid",
       );
+    expect(
+      codeOf(
+        await medicationPassService.create(u.owner.ctx, {
+          groupId: morning.groupId,
+          name: "Comfort kit",
+          time: "08:00",
+          timing: { ...prn, minMinutes: 90 },
+        }),
+      ),
+    ).toBe("medicationPassService:invalid");
   });
 });
 

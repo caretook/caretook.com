@@ -2,7 +2,6 @@ import type { ProviderRow } from "./providers.sync";
 
 import { describe, expect, it } from "vitest";
 import {
-  deleteBlockedNote,
   practiceDependentsQuery,
   practiceHasProvidersRefusal,
   practiceInUseRefusal,
@@ -113,19 +112,5 @@ describe("practiceHasProvidersRefusal", () => {
       issues: [],
     });
     expect(practiceHasProvidersRefusal(0)).toBeNull();
-  });
-});
-
-describe("deleteBlockedNote", () => {
-  it("counts the providers that name a practice or pharmacy", () => {
-    expect(deleteBlockedNote("practice", 1)).toBe(
-      "1 provider is linked to this practice. Move them to another practice, or delete them, first.",
-    );
-    expect(deleteBlockedNote("pharmacy", 2)).toMatch(/^2 providers are linked to this pharmacy\./);
-  });
-
-  it("is null when nothing names it", () => {
-    expect(deleteBlockedNote("practice", 0)).toBeNull();
-    expect(deleteBlockedNote("clinician", 3)).toBeNull();
   });
 });

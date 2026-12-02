@@ -1,5 +1,6 @@
 import type { Route } from "./+types/route";
 import type { ProfileSaved } from "../profileSheet";
+import type { BasicsChange } from "../basicsFormData";
 
 import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
@@ -13,16 +14,17 @@ import {
   toRecipientProfile,
   waitForRecipientProfile,
 } from "~/lib/profiles/profile.sync";
-import { basicsValues, parseBasics } from "../basicsFormData";
+import { basicsValues, changedRoutineOnly, parseBasics, routineOpened } from "../basicsFormData";
 import { BasicsForm } from "../BasicsForm";
 import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../profileSheet";
+import { recordProfileEdit } from "../profileUndo";
 import { canEditRecipient } from "@caretook/data/domain";
 
 // Shared by web + native. `…/profile/basics`: the sheet over the profile
-// where writers edit the name, preferred name, birthday, the medical basics
-// and the note for helpers. It starts from the device's copy, and saves
+// where writers edit the name, preferred name, birthday, the medical basics,
+// the note for helpers and the daily routine. It starts from the device's copy, and saves
 // online through `careGroup.updateRecipient`. A viewer, or a group with no
-// recipient, lands on the profile.
+// recipient, lands on the profile. A save offers Undo (`recordProfileEdit`).
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -45,16 +47,29 @@ export async function clientAction({
   const forUser = formString(form, FOR_USER_FIELD);
   const parsed = parseBasics(basicsValues(form));
   if (!parsed.ok) return parsed;
+  // Compared with what the form opened with, not the device's copy now: a routine field another member
+  // changed while the sheet was open, and this writer left alone, isn't sent back over theirs.
+  const change = changedRoutineOnly(parsed.data, routineOpened(form));
+  const [row] = await loadRecipientProfileRows(db, params.groupId);
+  const save = (fields: Partial<BasicsChange>) =>
+    rpc.careGroup.updateRecipient({ groupId: params.groupId, ...fields }, { context: { forUser } });
   try {
-    await rpc.careGroup.updateRecipient(
-      { groupId: params.groupId, ...parsed.data },
-      { context: { forUser } },
-    );
+    await save(change);
   } catch (e) {
     return failedProfileSave(e, forUser);
   }
   // The page reads the device's copy: wait for the change to sync back, so it shows when the sheet closes.
-  await waitForRecipientProfile(db, params.groupId, parsed.data);
+  await waitForRecipientProfile(db, params.groupId, change);
+  if (row) {
+    await recordProfileEdit({
+      db,
+      groupId: params.groupId,
+      key: `care_recipient:${row.id}`,
+      before: toRecipientProfile(row),
+      after: change,
+      write: save,
+    });
+  }
   return { ok: true };
 }
 

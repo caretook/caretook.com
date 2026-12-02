@@ -92,6 +92,46 @@ describe("the recipient's basics", () => {
   });
 });
 
+describe("the recipient's daily routine", () => {
+  const ROUTINE = {
+    routineMeals: "Oatmeal at 8, soft foods",
+    routineMobility: "Walker indoors, wheelchair outside",
+    routineSleep: "Naps after lunch; lights out at 9",
+    likes: "Crossword puzzles",
+    dislikes: "Loud television",
+  };
+
+  it("is saved by writers, kept when left out, and cleared by empty text", async () => {
+    const s = await setup();
+    const saved = ok(await careRecipientService.updateProfile(s.caretaker.ctx, s.groupId, ROUTINE));
+    expect(saved).toMatchObject(ROUTINE);
+
+    const cleared = ok(
+      await careRecipientService.updateProfile(s.owner.ctx, s.groupId, {
+        likes: "  ",
+        notes: "Uses a walker",
+      }),
+    );
+    expect(cleared).toMatchObject({ ...ROUTINE, likes: null, notes: "Uses a walker" });
+
+    const read = ok(
+      await careRecipientService.get(s.viewer.ctx, { filter: { groupId: { type: "eq", value: s.groupId } } }),
+    );
+    expect(read).toMatchObject({ ...ROUTINE, likes: null });
+  });
+
+  it("refuses text over 500 characters, and viewers", async () => {
+    const s = await setup();
+    expect(
+      codeOf(await careRecipientService.updateProfile(s.owner.ctx, s.groupId, { dislikes: "x".repeat(501) })),
+    ).toBe("careRecipientService:invalid");
+    ok(await careRecipientService.updateProfile(s.owner.ctx, s.groupId, { routineSleep: "y".repeat(500) }));
+    expect(
+      codeOf(await careRecipientService.updateProfile(s.viewer.ctx, s.groupId, { routineMeals: "Toast" })),
+    ).toBe("permissions:unauthorized");
+  });
+});
+
 describe("the recipient's details", () => {
   it("are read and written by owners, admins and caretakers, and not viewers", async () => {
     const s = await setup();

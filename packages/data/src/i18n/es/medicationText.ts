@@ -9,6 +9,14 @@ export default {
       everyDay: "Todos los días",
       asNeeded: "Según se necesite",
       asNeededMax: "Según se necesite, hasta {{max}} al día",
+      asNeededGap_one: "Según se necesite, con al menos 1 hora entre dosis",
+      asNeededGap_many: "Según se necesite, con al menos {{count}} de horas entre dosis",
+      asNeededGap_other: "Según se necesite, con al menos {{count}} horas entre dosis",
+      asNeededMaxGap_one: "Según se necesite, hasta {{max}} al día, con al menos 1 hora entre dosis",
+      asNeededMaxGap_many:
+        "Según se necesite, hasta {{max}} al día, con al menos {{count}} de horas entre dosis",
+      asNeededMaxGap_other:
+        "Según se necesite, hasta {{max}} al día, con al menos {{count}} horas entre dosis",
       withAmount: "{{schedule}} ({{amount}})",
       inPass: "{{pass}}, {{timing}}",
       zone: "Las horas son las de {{place}}",
@@ -31,6 +39,11 @@ export default {
       overdueSlot: "{{medication}} · dosis ({{time}}), atrasada",
       alreadyGiven: "Esta dosis ({{time}}) ya se dio ({{givenAt}}).",
       most: "Dosis dadas hoy: {{given}} de {{max}}, el máximo al día.",
+      tooSoon_one: "Se dio ({{givenAt}}). Debe pasar al menos 1 hora entre dosis.",
+      tooSoon_many: "Se dio ({{givenAt}}). Deben pasar al menos {{count}} de horas entre dosis.",
+      tooSoon_other: "Se dio ({{givenAt}}). Deben pasar al menos {{count}} horas entre dosis.",
+      nextFrom: "Próxima dosis desde: {{time}}",
+      nextFromTomorrow: "Próxima dosis desde: mañana, {{time}}",
       twice: "Se dio dos veces: {{times}}",
       often: "Se dio {{times}} veces: {{at}}",
       overMaxOnce: "Hoy se dio una vez (máximo {{max}} al día): {{at}}",
@@ -62,6 +75,16 @@ export default {
       moved: "{{pass}}: pasó de {{before}} a {{after}}",
       timing: "{{pass}}: antes, {{before}}; ahora, {{after}}",
       nextDose: "{{pass}}: cambió la hora de la próxima dosis",
+      asNeeded: "según se necesite",
+      asNeededMax: "según se necesite (hasta {{max}} al día)",
+      asNeededGap_one: "según se necesite (con al menos 1 hora entre dosis)",
+      asNeededGap_many: "según se necesite (con al menos {{count}} de horas entre dosis)",
+      asNeededGap_other: "según se necesite (con al menos {{count}} horas entre dosis)",
+      asNeededMaxGap_one: "según se necesite (hasta {{max}} al día, con al menos 1 hora entre dosis)",
+      asNeededMaxGap_many:
+        "según se necesite (hasta {{max}} al día, con al menos {{count}} de horas entre dosis)",
+      asNeededMaxGap_other:
+        "según se necesite (hasta {{max}} al día, con al menos {{count}} horas entre dosis)",
     },
     pass: {
       left_one: "{{state}} · queda {{count}}",

@@ -8,7 +8,9 @@ import { redirect } from "react-router";
 import { MedicationStatusActions } from "~/components/medications";
 import { Sheet } from "~/components/ui";
 import { getGroup } from "~/lib/app-shell/group";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { editMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
+import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
@@ -16,7 +18,6 @@ import {
   changeMedicationStatus,
   medicationQuery,
   recipientQuery,
-  removeMedication,
   toMedication,
   updateMedication,
 } from "~/lib/medications/medications.sync";
@@ -39,6 +40,7 @@ import { medicationTitle, scheduleZoneNote } from "@caretook/data/schema";
 // medication's page, over the list, which it goes back to), with its Tags,
 // the status actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
 // medication that's missing, deleted or in another group, land on the tab.
+// A save offers Undo (`recordEdit`).
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -71,6 +73,9 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   };
 }
 
+/** What a medication's edit Undo puts back: the form's fields and the conditions it's for. */
+type MedicationEditFields = Parameters<typeof updateMedication>[2] & { conditionIds: string[] };
+
 /**
  * Local writes: the edit (with its change entry, when a tracked field
  * changed) and the conditions it's for (checked first, so a refusal saves
@@ -86,7 +91,7 @@ export async function clientAction({
   const { db } = context.get(sessionContext);
   const form = await request.formData();
   const status = statusRequestFromForm(form);
-  if (status?.intent === "remove") return removeMedication(db, params.medicationId);
+  if (status?.intent === "remove") return deleteMedication(db, params.medicationId);
   if (status) return changeMedicationStatus(db, params.medicationId, status.change);
   // The stored schedule: an interval's own amount has no field and is kept.
   const [row] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
@@ -96,11 +101,41 @@ export async function clientAction({
   );
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
+  // What it was for before the save, for Undo (by id, sorted: the order chosen doesn't matter).
+  const priorConditionIds = (await loadMedicationConditions(db, params.medicationId)).map((c) => c.id).sort();
   const result = await updateMedication(db, params.medicationId, input, newProviders, {
     requireType: true,
   });
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
-  return setMedicationConditions(db, params.medicationId, conditionIds);
+  const linked = await setMedicationConditions(db, params.medicationId, conditionIds);
+  const before = row && toMedication(row);
+  const [savedRow] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
+  const saved = savedRow && toMedication(savedRow);
+  if (linked.ok && before && saved)
+    recordEdit<MedicationEditFields>({
+      groupId: group.id,
+      name: saved.name,
+      key: `medication:${params.medicationId}`,
+      before: { ...before, conditionIds: priorConditionIds },
+      // The form's fields as stored (the schedule as checked, a provider added with it by its id),
+      // and the conditions it's for, which Undo puts back with them.
+      after: {
+        ...(Object.fromEntries(
+          Object.keys(input).map((key) => [key, saved[key as keyof typeof input]]),
+        ) as typeof input),
+        conditionIds: [...new Set(conditionIds.filter(Boolean))].sort(),
+      },
+      // An ordinary edit, with its change entry (an old medication's missing type may come back),
+      // then the condition links, each only when the save changed it.
+      write: async ({ conditionIds: priorIds, ...prior }) => {
+        if (Object.keys(prior).length) {
+          const reverted = await updateMedication(db, params.medicationId, prior);
+          if (!reverted.ok) return reverted;
+        }
+        return priorIds ? setMedicationConditions(db, params.medicationId, priorIds) : { ok: true };
+      },
+    });
+  return linked;
 }
 
 /**

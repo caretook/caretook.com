@@ -180,7 +180,7 @@ describe("the tips in the sheet", () => {
     },
   );
 
-  test.each(SHOWINGS)("%s, with the keyboard up: it scrolls inside itself", async (_, show) => {
+  test.each(SHOWINGS)("%s, with the keyboard up: it scrolls inside itself and shows it", async (_, show) => {
     keyboardLeaves(340);
     const device = await openSheet({ width: 320 });
     await show();
@@ -188,7 +188,30 @@ describe("the tips in the sheet", () => {
     await device.settle();
     const panel = await sheet();
     await stopsMoving(() => panel);
-    expect(el.scrollHeight).toBeGreaterThan(el.clientHeight);
+    const scroller = await found(() => el.querySelector<HTMLElement>("[data-scroll-fade]"));
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    // The sign that there's more, until its end; the X stays in place.
+    const more = (way: "up" | "down") => el.querySelector<HTMLElement>(`[data-scroll-more=${way}]`);
+    const masked = () => getComputedStyle(scroller).maskImage !== "none";
+    const x = await found(() => el.querySelector<HTMLElement>("button"));
+    await found(() => more("down"));
+    expect(more("up")).toBeNull();
+    expect(masked()).toBe(true);
+    const xTop = rect(x).top;
+    // A press on a sign scrolls that way, and the box keeps its focus.
+    await userEvent.click(await found(() => more("down")));
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+    expect(focused()).toBe(true);
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: "instant" });
+    await expect.poll(() => more("down")).toBeNull();
+    expect(masked()).toBe(true);
+    expect(rect(x).top).toBe(xTop);
+    const end = scroller.scrollTop;
+    await userEvent.click(await found(() => more("up")));
+    await expect.poll(() => scroller.scrollTop).toBeLessThan(end);
+    expect(focused()).toBe(true);
+    scroller.scrollTo({ top: 0, behavior: "instant" });
+    await expect.poll(() => more("up")).toBeNull();
     expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight + 1);
     expect(rect(panel).bottom).toBeLessThanOrEqual(340);
     expect(rect(el).bottom).toBeLessThanOrEqual(rect(panel).bottom);

@@ -8,13 +8,20 @@ import { getDb } from "../db";
 import {
   ENTRY_MEMBER_ROLES,
   entryNeedId,
+  groupRoleId,
   timelineEntryMemberSchema,
   timelineEntryNeedSchema,
   timelineEntrySchema,
 } from "../db/schema";
-import { rolesFor } from "../domain";
+import { customRole, rolesFor } from "../domain";
 import { isError } from "../errors";
-import { careGroupMemberService, entryMemberService, entryNeedService, timelineEntryService } from ".";
+import {
+  careGroupMemberService,
+  entryMemberService,
+  entryNeedService,
+  groupRoleService,
+  timelineEntryService,
+} from ".";
 
 // The roles an event needs (entryNeedService): who may mark them, what's
 // refused, and repeats. Every name is made up.
@@ -123,6 +130,38 @@ describe("a repeat", () => {
     const going = ok(await w.need(w.u.caretaker, entryId, "going"))!;
     ok(await entryNeedService.unneed(w.u.owner.ctx, driver.id));
     expect(await w.rowsOf(entryId)).toEqual([going]);
+  });
+});
+
+describe("a role renamed while a device was offline", () => {
+  it("unmarks the need the device marked under the old id, and only it", async () => {
+    const { groupId } = w;
+    const role = ok(await groupRoleService.add(w.u.owner.ctx, { groupId, name: "Chauffeur" }))!;
+    ok(await groupRoleService.rename(w.u.owner.ctx, { id: role.id, groupId, name: "Ride" }));
+    // The device made "Ride" again, under the id that name derives.
+    const offline = customRole(groupRoleId(groupId, "Ride"));
+    const [entry, other] = [await w.add(), await w.add()];
+    const id = entryNeedId(entry.id, offline);
+    const stored = ok(
+      await entryNeedService.need(w.u.caretaker.ctx, { id, groupId, entryId: entry.id, role: offline }),
+    )!;
+    expect(stored).toMatchObject({ role: customRole(role.id) });
+    const kept = ok(
+      await entryNeedService.need(w.u.caretaker.ctx, {
+        groupId,
+        entryId: other.id,
+        role: customRole(role.id),
+      }),
+    )!;
+
+    expect(codeOf(await entryNeedService.unneed(w.u.viewer.ctx, id))).toBe(UNAUTHORIZED);
+    expect(codeOf(await entryNeedService.unneed(w.u.outsider.ctx, id))).toBe("ok");
+    expect(await w.rowsOf(entry.id)).toEqual([stored]);
+    expect(ok(await entryNeedService.unneed(w.u.caretaker.ctx, id)).ids).toEqual([stored.id]);
+    expect(await w.rowsOf(entry.id)).toEqual([]);
+    expect(await w.rowsOf(other.id)).toEqual([kept]);
+    // A replay of the removal.
+    expect(ok(await entryNeedService.unneed(w.u.caretaker.ctx, id)).ids).toEqual([]);
   });
 });
 

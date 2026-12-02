@@ -1,10 +1,12 @@
 import type { EntryMemberLink } from "@caretook/data/domain";
 import type { EntryMemberRole } from "@caretook/data/schema";
 
+import { customRole } from "@caretook/data/domain";
 import { createText, entryMembers, wordsOf } from "@caretook/data/i18n";
+import { ENTRY_MEMBER_ROLES } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import spanish from "../../../../../packages/data/src/i18n/es/entryMembers";
-import { memberText, passPeopleLine, peopleLine, personText } from "./entryMembersText";
+import { lineOf, memberText, passPeopleLine, peopleLine, personText, roleText } from "./entryMembersText";
 
 // Every name is made up.
 const ME = "u-me";
@@ -36,14 +38,15 @@ describe("peopleLine", () => {
       "Going Mark Vale · Driver Judy Lark",
     );
     expect(peopleLine(event, [named("with", "Aunt May"), named("with", "Mark Vale")], reader)).toBe(
-      "With Aunt May, Mark Vale",
+      "Going Aunt May, Mark Vale",
     );
   });
 
   it("a name typed twice in one role shows once", () => {
     expect(peopleLine(event, [named("with", "Aunt May"), named("with", "aunt may")], reader)).toBe(
-      "With Aunt May",
+      "Going Aunt May",
     );
+    expect(peopleLine(event, [member("with", JUDY), member("going", JUDY)], reader)).toBe("Going Judy Lark");
   });
 
   it("nothing with no one to name: no rows, or the default Gave and Measured", () => {
@@ -136,6 +139,55 @@ describe("passPeopleLine", () => {
       "Given by Mark Vale · Assisted Aunt May · With Aunt May",
     );
     expect(round(refused)).toBe("Assisted Aunt May");
+  });
+});
+
+describe("a role's words", () => {
+  const INTERPRETER = "5f2d8c14-7a3b-4e69-9d01-c4b7e2a86f35";
+  const role = customRole(INTERPRETER);
+  const roleNames = new Map([[INTERPRETER, "Interpreter"]]);
+  const spanishWords = () => {
+    const text = createText({ language: "es", english: [entryMembers] });
+    text.addResourceBundle("es", spanish.ns, spanish.text);
+    return wordsOf(text, "es");
+  };
+
+  it("a built-in's own, names or none, in the language", () => {
+    for (const one of ENTRY_MEMBER_ROLES) {
+      expect(roleText(one, undefined)).toBe(entryMembers.text.roles[one]);
+      expect(roleText(one, roleNames)).toBe(entryMembers.text.roles[one]);
+      expect(roleText(one, roleNames, spanishWords())).toBe(spanish.text.roles[one]);
+    }
+  });
+
+  it("a group's own by its name, the same in every language", () => {
+    expect(roleText(role, roleNames)).toBe("Interpreter");
+    expect(roleText(customRole(INTERPRETER.toUpperCase()), roleNames)).toBe("Interpreter");
+    expect(roleText(role, roleNames, spanishWords())).toBe("Interpreter");
+  });
+
+  it("Role while its name isn't known, or is blank", () => {
+    const { unknown } = entryMembers.text.roles;
+    expect(roleText(role, undefined)).toBe(unknown);
+    expect(roleText(role, new Map())).toBe(unknown);
+    expect(roleText(role, new Map([[INTERPRETER, ""]]))).toBe(unknown);
+    expect(roleText(role, undefined, spanishWords())).toBe(spanish.text.roles.unknown);
+  });
+
+  it("the line takes the names its reader has", () => {
+    const people = (name: string) => [{ type: "name" as const, name, linkIds: [] }];
+    const held = [
+      { role: "going" as const, people: people("Mark") },
+      { role, people: people("Judy") },
+    ];
+    expect(lineOf(held, ME, { ...reader, roleNames })).toBe("Going Mark · Interpreter Judy");
+    expect(lineOf(held, ME, reader)).toBe("Going Mark · Role Judy");
+  });
+
+  it("an event's line names its people in the group's own role", () => {
+    const links = [named("going", "Mark"), { id: "l-custom", role, userId: null, name: "Judy" }];
+    expect(peopleLine(event, links, { ...reader, roleNames })).toBe("Going Mark · Interpreter Judy");
+    expect(peopleLine(event, links, reader)).toBe("Going Mark · Role Judy");
   });
 });
 

@@ -128,6 +128,41 @@ function QuickEntryForm({
       el.setSelectionRange(value.length, value.length);
     });
   };
+  /** A tapped example joins what's typed as one more part, and puts the asked-for tips away, as a suggestion does its popover. */
+  const pickExample = (line: string) => {
+    const typed = q.text.trim().replace(/,$/, "");
+    fill(typed ? `${typed}, ${line}` : line);
+    if (ask.asked) ask.close();
+  };
+  // In the flow, under the box; once there are cards or a command to save,
+  // after them and Save, so on a phone what's about to be saved is in view first.
+  const toSave = count > 0 || !!q.command;
+  const flowTips = (
+    <>
+      {/* In the sheet it's in the flow: floating, the card would clip it. */}
+      {tips.visible && inSheet && (
+        <QuickEntryTips
+          inFlow
+          typed={!empty}
+          examples={examples}
+          hint={hint}
+          onPick={pickExample}
+          onClose={tips.dismiss}
+        />
+      )}
+      {ask.asked && (
+        <QuickEntryTips
+          asked
+          id={ask.id}
+          typed={!empty}
+          examples={examples}
+          hint={hint}
+          onPick={pickExample}
+          onClose={ask.close}
+        />
+      )}
+    </>
+  );
   return (
     <section
       aria-labelledby="quick-entry-heading"
@@ -218,7 +253,7 @@ function QuickEntryForm({
                 />
               )}
               {tips.visible && !inSheet && (
-                <QuickEntryTips examples={examples} hint={hint} onClose={tips.dismiss} />
+                <QuickEntryTips examples={examples} hint={hint} onPick={pickExample} onClose={tips.dismiss} />
               )}
             </div>
           )}
@@ -227,20 +262,7 @@ function QuickEntryForm({
           {[quickEntryRules(examples), hint].filter(Boolean).join(" ")}
         </p>
         {!inSheet && <QuickEntryHelpRow ask={ask} />}
-        {/* In the sheet it's in the flow: floating, the card would clip it. */}
-        {tips.visible && inSheet && (
-          <QuickEntryTips inFlow typed={!empty} examples={examples} hint={hint} onClose={tips.dismiss} />
-        )}
-        {ask.asked && (
-          <QuickEntryTips
-            asked
-            id={ask.id}
-            typed={!empty}
-            examples={examples}
-            hint={hint}
-            onClose={ask.close}
-          />
-        )}
+        {!toSave && flowTips}
         {q.command && <QuickEntryCommandCard command={q.command} />}
         {count > 0 && (
           <ul aria-label="To save" className="space-y-2" data-quick-cards>
@@ -248,7 +270,7 @@ function QuickEntryForm({
               <QuickEntryCard
                 key={card.key}
                 card={card}
-                preview={q.preview(card.reading)}
+                preview={q.preview(card.reading, card.planned)}
                 draftLine={q.draftLine(card)}
                 error={q.errors.get(card.key)}
                 onChoose={(index) => q.choose(card, index)}
@@ -285,6 +307,7 @@ function QuickEntryForm({
             )}
           </div>
         )}
+        {toSave && flowTips}
       </form>
       <PassUndoStatus groupId={groupId} place={QUICK_ENTRY_UNDO} className="empty:hidden" />
       <Message data-quick-status="">{q.status || q.refusal || q.passError}</Message>

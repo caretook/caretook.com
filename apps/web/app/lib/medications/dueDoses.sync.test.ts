@@ -1,13 +1,18 @@
 import type { PassTiming } from "@caretook/data/schema";
-import type { PassRow } from "./medicationPasses.sync";
-import type { LocalQuery } from "../timeline/timeline.sync";
+import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
+import type { DueDosesRows } from "./dueDoses.sync";
 
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { dueMedicationsQuery, lastAnswersQuery, toDueDoses } from "./dueDoses.sync";
+import { dueFeedWindow } from "@caretook/data/domain";
+import { dueFeedWorld } from "../../../../../packages/data/test/dueFeedWorld";
+import { toLocalTimestamp } from "../timeline/timeline.sync";
+import { lastAnswersQuery } from "./doseFeed.sync";
+import { dosesSinceQuery, dueMedicationsQuery, duePassesQuery, toDueDoses } from "./dueDoses.sync";
 
 // The due-dose reads over SQLite, then through `dueDoses`: which medications
-// and earlier answers a shared interval Med time needs.
+// and earlier answers a shared interval Med time needs, over the same feed as
+// the server's (`dueFeedWindow`).
 
 const GROUP = "g1";
 const PASS = "5f0c2d1e-7a3b-4c8d-9e6f-1a2b3c4d5e6f";
@@ -15,7 +20,8 @@ const CLOCK = "0b9e6a3c-4a51-4f0e-9a7e-2c6d1f8e7b21";
 const A = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9a1001";
 const B = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9a1002";
 const BEFORE = new Date("2026-11-18T00:00:00Z");
-const CHANGES_FROM = new Date("2026-11-17T00:00:00Z");
+/** Where the 7 days' doses begin, for a read on 2026-11-19. */
+const DOSES_FROM = new Date("2026-11-10T00:00:00Z");
 const OLD = "2026-11-01T16:00:00.000000Z";
 const TIMING: PassTiming = {
   type: "interval",
@@ -29,50 +35,75 @@ const inPass = (...passIds: string[]) => ({
   slots: passIds.map((passId) => ({ passId })),
 });
 
-type Med = { id: string; schedule: unknown; status?: string; updatedAt?: string };
+type Med = { id: string; schedule: unknown; status?: string; deletedAt?: string };
+type Dose = [id: string, medicationId: string, at: string];
 
 /** A device with these medications, two Med times (`PASS` every 4 hours, `CLOCK` at 08:00) and doses (`[id, medication, time]`). */
-const device = (
-  meds: Med[],
-  doses: [string, string, string][],
-  pass: { deletedAt?: string; timing?: PassTiming } = {},
-) => {
+/** An empty device: the medication, Med time and timeline tables, as much of each as the reads need. */
+const emptyDevice = () => {
   const db = new DatabaseSync(":memory:");
   db.exec(`
-    CREATE TABLE medication (id TEXT, group_id TEXT, name TEXT, schedule TEXT, status TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT);
+    CREATE TABLE medication (id TEXT, group_id TEXT, name TEXT, schedule TEXT, status TEXT, stopped_on TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT);
     CREATE TABLE medication_pass (id TEXT, group_id TEXT, name TEXT, time TEXT, timing TEXT, deleted_at TEXT);
     CREATE TABLE timeline_entry (id TEXT, group_id TEXT, kind TEXT, occurred_at TEXT, time_zone TEXT, details TEXT, created_at TEXT, deleted_at TEXT);
   `);
+  const insert = {
+    medication: db.prepare("INSERT INTO medication VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"),
+    pass: db.prepare("INSERT INTO medication_pass VALUES (?, ?, ?, ?, ?, ?)"),
+    dose: db.prepare("INSERT INTO timeline_entry VALUES (?, ?, 'dose', ?, 'UTC', ?, ?, NULL)"),
+  };
+  const read = <T>({ sql, params }: LocalQuery) =>
+    db.prepare(sql).all(...(params as string[])) as unknown as (T & { id: string })[];
+  return { insert, read };
+};
+
+const device = (
+  meds: Med[],
+  doses: Dose[],
+  pass: { deletedAt?: string; timing?: PassTiming | null } = {},
+) => {
+  const { insert, read } = emptyDevice();
   for (const m of meds)
-    db.prepare("INSERT INTO medication VALUES (?, ?, ?, ?, ?, ?, ?, NULL)").run(
+    insert.medication.run(
       m.id,
       GROUP,
       m.id,
       JSON.stringify(m.schedule),
       m.status ?? "current",
+      null,
       OLD,
-      m.updatedAt ?? OLD,
+      OLD,
+      m.deletedAt ?? null,
     );
-  const addPass = db.prepare("INSERT INTO medication_pass VALUES (?, ?, ?, '08:00', ?, ?)");
-  addPass.run(PASS, GROUP, "Pain relief", JSON.stringify(pass.timing ?? TIMING), pass.deletedAt ?? null);
-  addPass.run(CLOCK, GROUP, "Morning", null, null);
+  const timing = pass.timing === undefined ? TIMING : pass.timing;
+  insert.pass.run(
+    PASS,
+    GROUP,
+    "Pain relief",
+    "08:00",
+    timing && JSON.stringify(timing),
+    pass.deletedAt ?? null,
+  );
+  insert.pass.run(CLOCK, GROUP, "Morning", "08:00", null, null);
   for (const [id, medicationId, at] of doses)
-    db.prepare("INSERT INTO timeline_entry VALUES (?, ?, 'dose', ?, 'UTC', ?, ?, NULL)").run(
+    insert.dose.run(
       id,
       GROUP,
       `${at}:00.000000Z`,
       JSON.stringify({ medicationId, status: "given" }),
       `${at}:00.000000Z`,
     );
-  return <T>({ sql, params }: LocalQuery) =>
-    db.prepare(sql).all(...(params as string[])) as unknown as (T & { id: string })[];
+  return read;
 };
 type Read = ReturnType<typeof device>;
 
-const answers = (read: Read) => read(lastAnswersQuery(GROUP, BEFORE, CHANGES_FROM)).map((r) => r.id);
+/** The sure-answer runs alone: no days of doses before `BEFORE`. */
+const answers = (read: Read) => read(lastAnswersQuery(GROUP, BEFORE, BEFORE)).map((r) => r.id);
+/** With the 7 days' doses. */
+const wideAnswers = (read: Read) => read(lastAnswersQuery(GROUP, BEFORE, DOSES_FROM)).map((r) => r.id);
 
 // 08:00, 12:00, an extra 90 minutes later (inside the 4-hour gap of 2 hours), then nothing.
-const DOSES: [string, string, string][] = [
+const DOSES: Dose[] = [
   ["a1", A, "2026-11-17T08:00"],
   ["a2", A, "2026-11-17T12:00"],
   ["a3", A, "2026-11-17T13:30"],
@@ -103,7 +134,7 @@ describe("lastAnswersQuery", () => {
   describe("two medications in one interval Med time", () => {
     const meds = [A, B].map((id) => ({ id, schedule: inPass(PASS) }));
     // Each read alone would go on from A's 20:00 and B's 23:00, dropping the 19:00 that answered.
-    const both: [string, string, string][] = [
+    const both: Dose[] = [
       ["old", B, "2026-11-17T10:00"],
       ["b1", B, "2026-11-17T19:00"],
       ["a1", A, "2026-11-17T20:00"],
@@ -111,7 +142,7 @@ describe("lastAnswersQuery", () => {
       ["b2", B, "2026-11-17T23:00"],
     ];
     // B, which joined later, was last given on its own after A's last answer.
-    const joined: [string, string, string][] = [
+    const joined: Dose[] = [
       ["a1", A, "2026-11-17T10:00"],
       ["a2", A, "2026-11-17T18:00"],
       ["b1", B, "2026-11-17T22:00"],
@@ -137,7 +168,7 @@ describe("lastAnswersQuery", () => {
     it("takes a dose exactly the gap after another as a sure answer, at any minute", () => {
       for (let minute = 0; minute < 60; minute++) {
         const mm = String(minute).padStart(2, "0");
-        const doses: [string, string, string][] = [
+        const doses: Dose[] = [
           ["a", A, `2026-11-17T10:${mm}`],
           ["b", A, `2026-11-17T12:${mm}`],
         ];
@@ -146,46 +177,33 @@ describe("lastAnswersQuery", () => {
     });
   });
 
-  it("includes one stopped since the history starts, never one stopped long ago", () => {
+  it("includes a medication stopped long ago, never a deleted one", () => {
     const stopped = { id: A, schedule: inPass(PASS), status: "discontinued" };
-    expect(answers(device([{ ...stopped, updatedAt: "2026-11-18T09:00:00.000000Z" }], DOSES))).toEqual([
-      "a2",
-      "a3",
-    ]);
-    expect(answers(device([stopped], DOSES))).toEqual([]);
+    expect(answers(device([stopped], DOSES))).toEqual(["a2", "a3"]);
+    expect(wideAnswers(device([stopped], DOSES))).toEqual(["a1", "a2", "a3"]);
+    const deleted = { id: A, schedule: inPass(PASS), deletedAt: OLD };
+    expect(answers(device([deleted], DOSES))).toEqual([]);
+    expect(wideAnswers(device([deleted], DOSES))).toEqual([]);
+  });
+
+  it("adds every medication's doses from dosesFrom, whatever its schedule, each once", () => {
+    const doses: Dose[] = [["early", A, "2026-11-09T08:00"], ...DOSES];
+    expect(wideAnswers(device([{ id: A, schedule: inPass(PASS) }], doses))).toEqual(["a1", "a2", "a3"]);
+    for (const schedule of [inPass(CLOCK), { type: "asNeeded" }])
+      expect(wideAnswers(device([{ id: A, schedule }], doses))).toEqual(["a1", "a2", "a3"]);
   });
 });
 
 describe("what's due in an interval Med time on this device", () => {
   const NOW = new Date("2026-11-19T01:00:00Z");
-  const dueOf = (meds: Med[], doses: [string, string, string][], timing: PassTiming = TIMING) => {
-    const read = device(meds, doses);
-    const from = new Date("2026-11-18T00:00:00Z");
-    const rows = read<Parameters<typeof toDueDoses>[0]["medications"][number]>(
-      dueMedicationsQuery(GROUP, CHANGES_FROM),
-    );
-    const passes: PassRow[] = [
-      {
-        id: PASS,
-        group_id: GROUP,
-        recipient_id: "r1",
-        name: "Pain relief",
-        time: "08:00",
-        timing: timing && JSON.stringify(timing),
-        sort_order: 0,
-        deleted_at: null,
-        created_at: OLD,
-        updated_at: OLD,
-        created_by: "u1",
-        updated_by: "u1",
-      },
-    ];
+  const dueOf = (meds: Med[], doses: Dose[], timing: PassTiming | null = TIMING) => {
+    const read = device(meds, doses, { timing });
     return toDueDoses(
       {
-        medications: rows,
-        passes,
-        doses: [],
-        lastAnswers: read(lastAnswersQuery(GROUP, from, CHANGES_FROM)),
+        medications: read(dueMedicationsQuery(GROUP)),
+        passes: read(duePassesQuery(GROUP)),
+        doses: read(dosesSinceQuery(GROUP, BEFORE)),
+        lastAnswers: read(lastAnswersQuery(GROUP, BEFORE, DOSES_FROM)),
         changes: [],
         recipient: [],
       },
@@ -209,24 +227,139 @@ describe("what's due in an interval Med time on this device", () => {
     ]);
   });
 
+  it("goes on from a medication stopped long ago, not a deleted one", () => {
+    const doses: Dose[] = [
+      ["a", A, "2026-11-17T13:00"],
+      ["b", B, "2026-11-17T21:00"],
+    ];
+    const fromB = [[A, "2026-11-18T01:00:00.000Z", PASS]];
+    const stopped = { id: B, schedule: inPass(PASS), status: "discontinued" };
+    expect(dueOf([{ id: A, schedule: inPass(PASS) }, stopped], doses)).toEqual(fromB);
+    const deleted = { ...stopped, deletedAt: OLD };
+    expect(dueOf([{ id: A, schedule: inPass(PASS) }, deleted], doses)).not.toEqual(fromB);
+  });
+
   it("reads a Med time with no timing at its clock time", () => {
     expect(dueOf([{ id: A, schedule: inPass(PASS) }], [], null)).toEqual([
       [A, "2026-11-19T08:00:00.000Z", PASS],
     ]);
   });
+
+  it("reads a clock Med time's answers from the doses alone, the 7 days' doses taking none", () => {
+    const doses: Dose[] = ["10", "11", "12", "13", "14", "15", "16", "17", "18"].map((day) => [
+      `d${day}`,
+      A,
+      `2026-11-${day}T08:30`,
+    ]);
+    const read = device([{ id: A, schedule: inPass(CLOCK) }], doses);
+    const rows: Omit<DueDosesRows, "lastAnswers"> = {
+      medications: read(dueMedicationsQuery(GROUP)),
+      passes: read(duePassesQuery(GROUP)),
+      doses: read(dosesSinceQuery(GROUP, BEFORE)),
+      changes: [],
+      recipient: [],
+    };
+    const wide = read<EntryRow>(lastAnswersQuery(GROUP, BEFORE, DOSES_FROM));
+    expect(wide).toHaveLength(8);
+    const slotsOf = (lastAnswers: typeof wide) =>
+      toDueDoses({ ...rows, lastAnswers }, NOW).matched.map((s) => [
+        s.day,
+        s.at,
+        s.state,
+        s.dose?.id ?? null,
+      ]);
+    expect(slotsOf(wide)).toEqual(slotsOf(read<EntryRow>(lastAnswersQuery(GROUP, BEFORE, BEFORE))));
+    expect(slotsOf(wide)).toContainEqual(["2026-11-18", "2026-11-18T08:00:00.000Z", "given", "d18"]);
+  });
+});
+
+describe("the shared due feed world (dueFeedWorld)", () => {
+  const W = dueFeedWorld();
+  const NOW = new Date(W.now);
+  const FEED = dueFeedWindow(W.day, W.timeZone);
+  const seeded = () => {
+    const { insert, read } = emptyDevice();
+    insert.pass.run(W.pass.id, GROUP, W.pass.name, W.pass.time, JSON.stringify(W.pass.timing), null);
+    for (const m of W.medications)
+      insert.medication.run(
+        m.id,
+        GROUP,
+        m.name,
+        JSON.stringify(m.schedule),
+        m.status,
+        m.stoppedOn,
+        toLocalTimestamp("2026-01-01T00:00:00Z"),
+        toLocalTimestamp(m.deleted ? W.now : "2026-01-01T00:00:00Z"),
+        m.deleted ? toLocalTimestamp(W.now) : null,
+      );
+    for (const d of W.doses)
+      insert.dose.run(
+        d.id,
+        GROUP,
+        toLocalTimestamp(d.occurredAt),
+        JSON.stringify({
+          medicationId: d.medicationId,
+          status: "given",
+          ...(d.passId ? { passId: d.passId, scheduledFor: d.scheduledFor } : {}),
+        }),
+        toLocalTimestamp(d.occurredAt),
+      );
+    return read;
+  };
+  const nameOf = new Map(W.medications.map((m) => [m.id, m.name]));
+  const medicationOf = (row: { details: unknown }) =>
+    nameOf.get((JSON.parse(row.details as string) as { medicationId: string }).medicationId);
+
+  it("reads the same lastAnswers as the server", () => {
+    const read = seeded();
+    const rows = read<{ details: unknown }>(lastAnswersQuery(GROUP, FEED.answersBefore, FEED.dosesFrom));
+    expect(rows.map((r) => r.id)).toEqual(W.expected.lastAnswerIds);
+    // Stopped Morphine and Haloperidol, moved out of the Med time, still anchor it; deleted Oxycodone doesn't.
+    expect(rows.filter((r) => medicationOf(r) === "Morphine")).toHaveLength(2);
+    expect(rows.filter((r) => medicationOf(r) === "Haloperidol")).toHaveLength(2);
+    expect(rows.some((r) => medicationOf(r) === "Oxycodone")).toBe(false);
+    expect(read(dueMedicationsQuery(GROUP)).map((m) => nameOf.get(m.id))).toEqual([
+      "Acetaminophen",
+      "Haloperidol",
+      "Lorazepam",
+      "Morphine",
+    ]);
+  });
+
+  it("reads the next round at 03:00 two days on", () => {
+    const read = seeded();
+    const due = toDueDoses(
+      {
+        medications: read(dueMedicationsQuery(GROUP)),
+        passes: read(duePassesQuery(GROUP)),
+        doses: read(dosesSinceQuery(GROUP, FEED.answersBefore)),
+        lastAnswers: read(lastAnswersQuery(GROUP, FEED.answersBefore, FEED.dosesFrom)),
+        changes: [],
+        recipient: [{ time_zone: W.timeZone } as never],
+      },
+      NOW,
+    );
+    const at = W.expected.nextRoundAt;
+    expect(
+      due.matched
+        .filter((s) => s.passId === W.pass.id && !s.dose && s.state !== "missed")
+        .map((s) => `${nameOf.get(s.medication.id)} ${s.at} ${s.state}`),
+    ).toEqual([`Acetaminophen ${at} overdue`, `Lorazepam ${at} overdue`]);
+  });
 });
 
 describe("dueMedicationsQuery", () => {
-  it("reads current ones and those changed since the history starts", () => {
+  it("reads every medication not deleted, whatever its status", () => {
     const schedule = inPass(PASS);
     const read = device(
       [
         { id: "current", schedule },
-        { id: "recent", schedule, status: "discontinued", updatedAt: "2026-11-17T00:00:00.000000Z" },
-        { id: "old", schedule, status: "completed" },
+        { id: "stopped", schedule, status: "discontinued" },
+        { id: "completed", schedule, status: "completed" },
+        { id: "deleted", schedule, deletedAt: OLD },
       ],
       [],
     );
-    expect(read(dueMedicationsQuery(GROUP, CHANGES_FROM)).map((r) => r.id)).toEqual(["current", "recent"]);
+    expect(read(dueMedicationsQuery(GROUP)).map((r) => r.id)).toEqual(["completed", "current", "stopped"]);
   });
 });

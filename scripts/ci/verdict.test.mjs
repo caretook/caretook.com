@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { MAX_PACE, shardPace } from "./pace.mjs";
 import { jobsFor } from "./tiers.mjs";
 import {
   MAX_MESSAGE,
@@ -11,6 +12,7 @@ import {
   buildVerdict,
   failureMessage,
   mergeSummaries,
+  readCeiling,
   summarizeJob,
   summarizeVitest,
 } from "./verdict.mjs";
@@ -63,6 +65,7 @@ describe("the verdict's kinds", () => {
       "components-6": ok,
       "components-7": ok,
       "components-8": ok,
+      "components-9": ok,
       build: ok,
       [job]: { result: "failure", outputs: { started: "true" } },
     };
@@ -466,6 +469,7 @@ describe("the verdict", () => {
       "components-6": ok,
       "components-7": ok,
       "components-8": ok,
+      "components-9": ok,
       build: ok,
     };
     expect(buildVerdict({ ...base, tier: "full", needs })).toMatchObject({
@@ -760,5 +764,251 @@ describe("the verdict fixtures", () => {
     const v = buildVerdict({ commit: want.commit, runId: want.runId, tier: "unit", needs: unitNeeds(unit) });
     expect(v).toEqual(want);
     expect(v.kind).toBe("time");
+  });
+});
+
+describe("the component tier's ceiling", () => {
+  const SHARDS = jobsFor("components").jobs.filter((j) => j.startsWith("components-"));
+  const durations = {
+    "web:components": {
+      "app/a.browser.test.tsx": 100,
+      "app/b.browser.test.tsx": 50,
+      "app/ny.browser.test.tsx": 10,
+    },
+    "web:components:ny": { "app/ny.browser.test.tsx": 9 },
+  };
+  /** A Vitest report of files, each [path under apps/web, seconds, tests]. */
+  const report = (/** @type {[string, number, number][]} */ files) => ({
+    testResults: files.map(([file, seconds, tests]) => ({
+      name: `/w/apps/web/${file}`,
+      status: "passed",
+      startTime: 1000,
+      endTime: 1000 + seconds * 1000,
+      assertionResults: Array.from({ length: tests }, (_, i) => ({ fullName: `t${i}`, status: "passed" })),
+    })),
+  });
+  /** A component shard's summary, as its job summarizes it. */
+  const shard = (/** @type {[string, number, number][]} */ files) =>
+    summarizeJob(
+      ["r/components-1.json"],
+      "/w",
+      (p) => (p === "r/components-1.json" ? report(files) : null),
+      durations,
+    );
+  const passed = (/** @type {object} */ summary) => ({
+    result: "success",
+    outputs: { failures: JSON.stringify(summary) },
+  });
+  /** A components run: the first shard's files as given, the others empty. */
+  const run = (/** @type {object} */ first, /** @type {Record<string, object>} */ more = {}) => {
+    const needs = /** @type {Record<string, any>} */ ({
+      plan: ok,
+      static: ok,
+      build: ok,
+      "unit-1": ok,
+      "unit-2": ok,
+      integration: ok,
+      ...Object.fromEntries(SHARDS.map((j) => [j, passed(shard([]))])),
+      "components-1": first,
+      ...more,
+    });
+    /** @type {string[]} */ const texts = [];
+    const v = buildVerdict({
+      ...base,
+      tier: "components",
+      needs,
+      ceiling: 150,
+      summary: (t) => texts.push(t),
+    });
+    return { v, text: texts.join("\n") };
+  };
+  const ceilingBreach = (/** @type {any} */ v) =>
+    v.time.breaches.find((/** @type {{ job: string }} */ b) => b.job === "components");
+
+  it("refuses a run over the ceiling that adds a file: time, components in time.jobs, an armed breach, the file named", () => {
+    const { v, text } = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 100, 4],
+          ["app/b.browser.test.tsx", 50, 2],
+          ["app/new.browser.test.tsx", 12, 7],
+        ]),
+      ),
+    );
+    expect(v.kind).toBe("time");
+    expect(v.time.jobs).toEqual(["components"]);
+    expect(ceilingBreach(v)).toEqual({
+      job: "components",
+      measure: "ceiling 150 s",
+      seconds: 162,
+      verdict: "fail",
+      armed: true,
+    });
+    expect(text).toContain("apps/web/app/new.browser.test.tsx");
+    expect(text).toContain("7 tests");
+    expect(v.failed.jobs).not.toContain("components");
+  });
+
+  it("only warns over the ceiling when the run added nothing", () => {
+    const { v } = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 110, 4],
+          ["app/b.browser.test.tsx", 55, 2],
+          ["app/ny.browser.test.tsx", 11, 1],
+        ]),
+      ),
+    );
+    expect(v.kind).toBe("green");
+    expect(v.time.jobs).toEqual([]);
+    expect(ceilingBreach(v)).toMatchObject({ seconds: 160, verdict: "warn", armed: true });
+  });
+
+  it("refuses a run over the ceiling whose tabled files ran slower than the pace cap forgives", () => {
+    const { v } = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 200, 4],
+          ["app/b.browser.test.tsx", 100, 2],
+          ["app/ny.browser.test.tsx", 20, 1],
+        ]),
+      ),
+    );
+    expect(ceilingBreach(v)).toMatchObject({ verdict: "fail" });
+    expect(v.kind).toBe("time");
+  });
+
+  it("keeps a worse kind: a failed unit test stays a file failure", () => {
+    const first = passed(
+      shard([
+        ["app/a.browser.test.tsx", 100, 4],
+        ["app/b.browser.test.tsx", 50, 2],
+        ["app/new.browser.test.tsx", 12, 7],
+      ]),
+    );
+    const { v } = run(first, { "unit-1": failing({ files: ["x.test.ts"], tests: [test("x.test.ts")] }) });
+    expect(v.kind).toBe("file");
+    expect(ceilingBreach(v)?.verdict).toBe("fail");
+  });
+
+  it("under the ceiling gives an armed warn, with the seconds and tests added in the text", () => {
+    const { v, text } = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 90, 4],
+          ["app/new.browser.test.tsx", 5, 3],
+        ]),
+      ),
+    );
+    expect(ceilingBreach(v)).toEqual({
+      job: "components",
+      measure: "ceiling 150 s",
+      seconds: 105,
+      verdict: "warn",
+      armed: true,
+    });
+    expect(v.kind).toBe("green");
+    expect(text).toMatch(/new\.browser\.test\.tsx`: 5 s, 3 tests/);
+  });
+
+  it("judges nothing with a shard missing or a test failed", () => {
+    const first = passed(
+      shard([
+        ["app/a.browser.test.tsx", 100, 4],
+        ["app/new.browser.test.tsx", 99, 1],
+      ]),
+    );
+    expect(ceilingBreach(run(first, { "components-9": { result: "failure" } }).v)).toBeUndefined();
+    const broken = failing({
+      ...shard([["app/new.browser.test.tsx", 99, 1]]),
+      files: ["apps/web/app/new.browser.test.tsx"],
+      tests: [test("apps/web/app/new.browser.test.tsx")],
+    });
+    const { v, text } = run(first, { "components-2": broken });
+    expect(ceilingBreach(v)).toBeUndefined();
+    expect(text).toBe("");
+  });
+
+  it("counts a new file on a slow shard at its pace, capped at MAX_PACE", () => {
+    // Tabled 100 s ran 120: pace 1.2, so the new file's 24 s count 20.
+    const slow = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 120, 1],
+          ["app/new.browser.test.tsx", 24, 1],
+        ]),
+      ),
+    );
+    expect(ceilingBreach(slow.v)?.seconds).toBe(120);
+    // Tabled 100 s ran 200: the pace stops at 1.35.
+    const slower = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 200, 1],
+          ["app/new.browser.test.tsx", 27, 1],
+        ]),
+      ),
+    );
+    expect(ceilingBreach(slower.v)?.seconds).toBe(120);
+  });
+
+  it("counts a second-zone file once, whichever shards run it", () => {
+    const ny = passed(shard([["app/ny.browser.test.tsx", 9, 1]]));
+    const { v } = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 100, 1],
+          ["app/ny.browser.test.tsx", 10, 1],
+        ]),
+      ),
+      { "components-2": ny },
+    );
+    expect(ceilingBreach(v)?.seconds).toBe(110);
+  });
+
+  it("judges nothing on a narrowed run or with no ceiling", () => {
+    const needs = Object.fromEntries(["plan", ...jobsFor("components").jobs].map((j) => [j, ok]));
+    for (const j of SHARDS) needs[j] = passed(shard([["app/new.browser.test.tsx", 999, 1]]));
+    const narrowed = { target: base.commit, files: ["apps/web/app/new.browser.test.tsx"] };
+    expect(buildVerdict({ ...base, tier: "components", needs, narrowed, ceiling: 1 }).time.breaches).toEqual(
+      [],
+    );
+    expect(buildVerdict({ ...base, tier: "components", needs, ceiling: null }).time.breaches).toEqual([]);
+  });
+
+  it("reads its ceiling from ceilings.json", () => {
+    expect(readCeiling()).toBeGreaterThan(0);
+  });
+});
+
+describe("a shard's pace", () => {
+  it("is measured over table seconds for the files in both, at least 1 and at most MAX_PACE", () => {
+    const table = { a: 10, b: 10 };
+    expect(
+      shardPace(
+        [
+          { name: "a", seconds: 12 },
+          { name: "b", seconds: 12 },
+          { name: "new", seconds: 50 },
+        ],
+        table,
+      ),
+    ).toBe(1.2);
+    expect(shardPace([{ name: "a", seconds: 5 }], table)).toBe(1);
+    expect(shardPace([{ name: "a", seconds: 50 }], table)).toBe(MAX_PACE);
+    expect(shardPace([{ name: "new", seconds: 50 }], table)).toBe(1);
+  });
+
+  it("counts a file reported twice once", () => {
+    expect(
+      shardPace(
+        [
+          { name: "a", seconds: 12 },
+          { name: "a", seconds: 30 },
+          { name: "b", seconds: 12 },
+        ],
+        { a: 10, b: 10 },
+      ),
+    ).toBe(1.2);
   });
 });

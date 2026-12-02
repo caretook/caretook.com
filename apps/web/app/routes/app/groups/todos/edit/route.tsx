@@ -1,15 +1,23 @@
 import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
-import type { TodoRow } from "~/lib/todos/todos.sync";
+import type { TodoDue, TodoRow } from "~/lib/todos/todos.sync";
 
 import { useEffect } from "react";
 import { redirect } from "react-router";
 import { QuickTags } from "~/components/tags";
 import { Sheet } from "~/components/ui";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
-import { subtasksQuery, todoQuery, toTodo, updateTodo } from "~/lib/todos/todos.sync";
+import {
+  linkedLiveEntries,
+  restoreDues,
+  subtasksQuery,
+  todoQuery,
+  toTodo,
+  updateTodo,
+} from "~/lib/todos/todos.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TodoForm } from "../TodoForm";
 import { todoFromForm } from "../todoFormData";
@@ -25,10 +33,16 @@ import { scheduleZoneNote } from "@caretook/data/schema";
 
 const NO_ROWS: TodoRow[] = [];
 
+/** A clamped subtask's field in the edit's Undo: one per subtask, so joined saves keep each one's first due. */
+const SUBTASK_DUE = "subtaskDue:";
+const dueFields = (dues: readonly TodoDue[], due: (d: TodoDue) => Omit<TodoDue, "id">) =>
+  Object.fromEntries(dues.map((d) => [`${SUBTASK_DUE}${d.id}`, due(d)]));
+
 // Shared by web + native. `todos/:todoId/edit`: the edit sheet, over the
 // list. A viewer, and a todo that's missing, deleted or in another group,
 // land on the list. Its tags (`QuickTags`) sit under the form: each
-// tap is its own local write, never part of Save.
+// tap is its own local write, never part of Save. A save offers Undo (`recordEdit`),
+// which also puts back the subtasks its new day clamped.
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -56,10 +70,54 @@ export async function clientAction({
   params,
   context,
 }: Route.ClientActionArgs): Promise<ActionResult> {
-  getGroup(context);
+  const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const result = await updateTodo(db, params.todoId, todoFromForm(await request.formData()));
-  return result.ok ? { ok: true } : result;
+  const id = params.todoId;
+  const input = todoFromForm(await request.formData());
+  const [row] = await readRows<TodoRow>(db, todoQuery(id));
+  const linkedBefore = await linkedLiveEntries(db, id);
+  const result = await updateTodo(db, id, input);
+  if (!result.ok) return result;
+  const before = row ? toTodo(row) : null;
+  if (!before) return { ok: true };
+  // Undo writes the changed fields back through the same save; its links as a whole list;
+  // then each subtask the new day clamped (now at the todo's new due) to its due before.
+  const [savedRow] = await readRows<TodoRow>(db, todoQuery(id));
+  const clamped = result.clamped ?? [];
+  const saved = savedRow ? toTodo(savedRow) : null;
+  const { addEntryIds: _add, removeEntryIds: _remove, entryIds: _entries, ...fields } = input;
+  recordEdit<Record<string, unknown>>({
+    groupId: group.id,
+    name: saved?.title || input.title,
+    key: `todo:${id}`,
+    before: {
+      ...before,
+      entryIds: [...linkedBefore].sort(),
+      ...dueFields(clamped, ({ dueOn, dueTime }) => ({ dueOn, dueTime })),
+    },
+    after: {
+      ...fields,
+      entryIds: [...(await linkedLiveEntries(db, id))].sort(),
+      ...dueFields(clamped, () => ({ dueOn: saved?.dueOn ?? null, dueTime: saved?.dueTime ?? null })),
+    },
+    write: async (changed) => {
+      const { entryIds, ...rest } = changed as { entryIds?: string[] } & Record<string, unknown>;
+      const prior = Object.fromEntries(Object.entries(rest).filter(([key]) => !key.startsWith(SUBTASK_DUE)));
+      const dues = Object.entries(rest)
+        .filter(([key]) => key.startsWith(SUBTASK_DUE))
+        .map(([key, due]) => ({ id: key.slice(SUBTASK_DUE.length), ...(due as Omit<TodoDue, "id">) }));
+      const now = entryIds ? await linkedLiveEntries(db, id) : [];
+      const todo = await updateTodo(db, id, {
+        ...prior,
+        ...(entryIds && {
+          addEntryIds: entryIds.filter((entryId) => !now.includes(entryId)),
+          removeEntryIds: now.filter((entryId) => !entryIds.includes(entryId)),
+        }),
+      });
+      return todo.ok && dues.length ? restoreDues(db, dues) : todo;
+    },
+  });
+  return { ok: true };
 }
 
 export { shouldRevalidate } from "~/lib/core/revalidate";

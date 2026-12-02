@@ -86,6 +86,12 @@ export const careRecipients = sqliteTable(
     noKnownAllergiesAt: text("no_known_allergies_at"),
     // When "No known conditions" was recorded (cleared when a condition is added).
     noKnownConditionsAt: text("no_known_conditions_at"),
+    // The daily routine (meals, mobility, sleep) and likes and dislikes (profiles).
+    routineMeals: text("routine_meals"),
+    routineMobility: text("routine_mobility"),
+    routineSleep: text("routine_sleep"),
+    likes: text("likes"),
+    dislikes: text("dislikes"),
   },
   (t) => [index("care_recipient_group").on(t.groupId)],
 );
@@ -658,6 +664,28 @@ export const timelineEntryNeeds = sqliteTable(
 );
 
 /**
+ * A care group's own roles, beside the built-in ones. The id comes from the
+ * group and the folded name (`groupRoleId`); a person or need in one stores
+ * `customRole(id)`. A row with `builtin` set stands for that built-in and
+ * only carries whether it's hidden (`builtInRoleRowId`). Rows are never removed.
+ */
+export const groupRoles = sqliteTable(
+  "group_role",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    name: text("name"),
+    hidden: integer("hidden"),
+    builtin: text("builtin"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("group_role_group").on(t.groupId)],
+);
+
+/**
  * Local only (never synced, never uploaded; cleared with the local copy): one
  * row per change the server didn't save (B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
@@ -719,6 +747,7 @@ export const drizzleSchema = {
   recordTags,
   timelineEntryMembers,
   timelineEntryNeeds,
+  groupRoles,
   unsavedChanges,
 };
 
@@ -728,7 +757,8 @@ export const drizzleSchema = {
  * for the upload through its `_metadata` column (an Undo's delete of the
  * next occurrence, B-382); so does `medication` (a pass delete's schedule
  * rewrite, B-1006) and `timeline_entry_member` (the people a reschedule
- * copies, and a claim). Drizzle queries keep `drizzleSchema`.
+ * copies, and a claim), `recipient_condition` (an Undo's kept change
+ * history, `keptSummaries`) and `medication_pass` (an Undo's kept schedules). Drizzle queries keep `drizzleSchema`.
  * `unsaved_change` is local only: no stream, no upload, no sync-matrix row
  * (`LOCAL_ONLY_TABLES`, which the agreement tests skip).
  */
@@ -737,6 +767,8 @@ export const powerSyncSchema = {
   todos: { tableDefinition: todos, options: { trackMetadata: true } },
   medications: { tableDefinition: medications, options: { trackMetadata: true } },
   timelineEntryMembers: { tableDefinition: timelineEntryMembers, options: { trackMetadata: true } },
+  recipientConditions: { tableDefinition: recipientConditions, options: { trackMetadata: true } },
+  medicationPasses: { tableDefinition: medicationPasses, options: { trackMetadata: true } },
   unsavedChanges: { tableDefinition: unsavedChanges, options: { localOnly: true } },
 };
 

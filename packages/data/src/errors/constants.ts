@@ -193,6 +193,9 @@ export const MODEL_ERRORS = {
   "providerModel:remove": {
     message: "Failed to delete the provider",
   },
+  "providerModel:restore": {
+    message: "Failed to restore the provider",
+  },
   "providerModel:lock": {
     message: "Failed to lock the provider",
   },
@@ -207,6 +210,12 @@ export const MODEL_ERRORS = {
   },
   "recipientAllergyModel:remove": {
     message: "Failed to delete the allergy",
+  },
+  "recipientAllergyModel:restore": {
+    message: "Failed to restore the allergy",
+  },
+  "recipientConditionModel:restore": {
+    message: "Failed to restore the condition",
   },
   "userModel:notFound": {
     message: "User not found",
@@ -240,6 +249,9 @@ export const MODEL_ERRORS = {
   },
   "carePeriodModel:remove": {
     message: "Failed to delete the care period",
+  },
+  "carePeriodModel:restore": {
+    message: "Failed to restore the care period",
   },
   "appointmentSeriesModel:remove": {
     message: "Failed to delete the repeating series",

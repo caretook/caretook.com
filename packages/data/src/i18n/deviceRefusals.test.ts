@@ -116,9 +116,6 @@ describe("the refusals the local writes make", () => {
     expect(written).toContain("Choose conditions on this care recipient's profile"); // a constant
     expect(written).toContain("The new pharmacy is invalid"); // a template, its constant's words in it
     expect(written).toContain("7 has no medications."); // a template, a name in it
-    expect(written).toContain(
-      "7 providers are linked to this pharmacy. Move them to another practice, or delete them, first.",
-    );
     expect(written).toContain("The dose is invalid"); // either side of a condition
   });
 

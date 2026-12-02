@@ -62,11 +62,7 @@ export const carePeriods = defineNamespace("carePeriods", {
     next: "Next period: {{period}}, {{dates}}",
   },
   delete: {
-    title: "Delete this care period?",
-    continues: "{{period}} will continue until {{start}}.",
-    currentAgain: "{{period}} will be the current period again.",
-    first: "{{period}} will be the first period.",
-    none: "There will be no care periods.",
+    done: "Deleted: {{period}}",
   },
   // Searching within one period.
   search: {

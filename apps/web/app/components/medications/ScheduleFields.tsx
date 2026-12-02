@@ -3,17 +3,18 @@ import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationSchedule, ScheduleSlot } from "@caretook/data/schema";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { medications } from "@caretook/data/i18n";
-import { MEDICATION_LIMITS, scheduleText } from "@caretook/data/schema";
-import { Button, ChoiceGroup, Field, TITLE_SECTION } from "~/components/ui";
+import { scheduleText, withoutPass } from "@caretook/data/schema";
+import { Button, ChoiceGroup, TITLE_SECTION } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { FIELD } from "~/lib/medications/medicationFormData";
+import { FIELD, passAmountField } from "~/lib/medications/medicationFormData";
 import { initialSlots } from "~/lib/medications/scheduleSlots";
+import { AsNeededFields } from "./AsNeededFields";
 import { IntervalFields } from "./IntervalFields";
 import { SetTimesFields } from "./SetTimesFields";
 
@@ -44,7 +45,7 @@ export function revealInSchedule(field: Element) {
  * The schedule: a new medication starts as needed (an existing one keeps its
  * own); at set times every day (in the recipient's time zone), every few
  * hours (`IntervalFields`, inline) or as needed (with an optional
- * most-in-a-day). Choosing At set times opens an
+ * most-in-a-day and least hours between doses). Choosing At set times opens an
  * overlay (a native modal `<dialog>` inside the form, so its fields stay
  * mounted: they submit, and the discard prompt counts them) with the group's
  * passes to tick and times of their own (`SetTimesFields`); closing it leaves
@@ -103,6 +104,15 @@ export function ScheduleFields({
     ),
     ...times.map((t) => ({ time: t.value, amount: t.amount.trim() || undefined })),
   ];
+  // The ticked passes, all deleted since the form opened, with nothing else chosen: they're sent as they
+  // were, and the save gives the medication their times or rule. With another slot chosen, that's the schedule.
+  const deleted =
+    slots.length || start.unknown.length ? [] : passes.filter((p) => p.deletedAt && ticked[p.id]);
+  const kept = deleted.map((p) => ({ passId: p.id, amount: ticked[p.id]?.amount.trim() || undefined }));
+  const shown = deleted.reduce<MedicationSchedule>(withoutPass, {
+    type: "scheduled",
+    slots: kept.length ? kept : slots,
+  });
   const overlayError = issues.find((i) => inOverlay(i.path))?.message;
 
   return (
@@ -124,9 +134,7 @@ export function ScheduleFields({
           <div className="flex items-start justify-between gap-3" data-schedule-summary>
             <div className="min-w-0 text-sm">
               <p data-schedule-summary-text>
-                {slots.length
-                  ? scheduleText({ type: "scheduled", slots }, live, dose, words)
-                  : t("schedule.noTimes")}
+                {slots.length || kept.length ? scheduleText(shown, live, dose, words) : t("schedule.noTimes")}
               </p>
               <p className="text-muted">{everyDay}</p>
               {overlayError && (
@@ -148,6 +156,12 @@ export function ScheduleFields({
           {start.unknown.map((passId) => (
             // A pass this device doesn't have yet: kept as it is.
             <input key={passId} type="hidden" name={FIELD.passId} value={passId} />
+          ))}
+          {kept.map((slot) => (
+            <Fragment key={slot.passId}>
+              <input type="hidden" name={FIELD.passId} value={slot.passId} />
+              <input type="hidden" name={passAmountField(slot.passId)} value={slot.amount ?? ""} />
+            </Fragment>
           ))}
           {/* Escape closes only the overlay, never the sheet it's in. */}
           <dialog
@@ -183,32 +197,19 @@ export function ScheduleFields({
         </>
       ) : type === "interval" ? (
         <IntervalFields
-          initial={initial}
+          initial={initial?.type === "interval" ? initial : null}
+          issuePath="schedule"
           anchors={intervalAnchors}
           zone={zone}
           zoneNote={zoneNote}
           issues={issues}
         />
       ) : (
-        <Field
-          label={t("schedule.most")}
-          help={t("schedule.mostHelp")}
-          error={issueFor(issues, "schedule.maxPerDay")}
-        >
-          {(control) => (
-            <input
-              {...control}
-              type="number"
-              inputMode="numeric"
-              name={FIELD.maxPerDay}
-              min={1}
-              max={MEDICATION_LIMITS.maxPerDay}
-              step={1}
-              className="input w-32"
-              defaultValue={initial?.type === "asNeeded" ? (initial.maxPerDay ?? "") : ""}
-            />
-          )}
-        </Field>
+        <AsNeededFields
+          initial={initial?.type === "asNeeded" ? initial : null}
+          issuePath="schedule"
+          issues={issues}
+        />
       )}
     </div>
   );

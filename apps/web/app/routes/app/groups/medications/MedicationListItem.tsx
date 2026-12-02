@@ -10,7 +10,12 @@ import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
 import { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
 import type { DueDoses, SchedulePass } from "@caretook/data/schema";
 import { MEDICATION_TYPE_LABELS, medicationTypeBadge } from "@caretook/data/domain";
-import { medicationSummaryLine, medicationTitle, stoppedText } from "@caretook/data/schema";
+import {
+  medicationSummaryLine,
+  medicationTitle,
+  scheduleWithPasses,
+  stoppedText,
+} from "@caretook/data/schema";
 
 const NO_TAGS: readonly { id: string; name: string }[] = [];
 
@@ -21,7 +26,7 @@ const NO_TAGS: readonly { id: string; name: string }[] = [];
  * it's taken; a stopped one also says how and when. Writers get Log on a
  * current one: a scheduled or interval medication opens the Dose sheet on it, over the
  * list (closing or saving it comes back to the list, search kept), an
- * as-needed one logs a dose now (asking first past its maximum, once
+ * as-needed one (its own schedule, or an as-needed Med time's) logs a dose now (asking first past its maximum, once
  * today's doses are known: `dueReady`). A stopped one has no Log. Its tags
  * show as `QuickTags` (two chips, then "+N"; × and Add tag for whoever may
  * tag it), above the card's stretched link.
@@ -49,7 +54,9 @@ export function MedicationListItem({
   const title = medicationTitle(medication);
   const { search } = useLocation();
 
-  const log = !canLog ? null : medication.schedule.type === "asNeeded" ? (
+  // A medication in an as-needed Med time is as needed too.
+  const asNeeded = scheduleWithPasses(medication.schedule, passes).type === "asNeeded";
+  const log = !canLog ? null : asNeeded ? (
     dueReady && <AsNeededLogButton medication={medication} logging={logging} />
   ) : (
     <Button

@@ -47,10 +47,12 @@ streams:
       # The medical basics and `notes` (the note for helpers): every member sees them.
       # `no_known_allergies_at`: "No known allergies" was recorded (medications-2).
       # `no_known_conditions_at`: "No known conditions" was recorded (conditions).
+      # The daily routine (meals, mobility, sleep) and likes and dislikes: every member sees them.
       - >-
         SELECT id, group_id, name, preferred_name, time_zone, date_of_birth,
         code_status, blood_type, primary_language, pronouns, notes, no_known_allergies_at,
-        created_at, updated_at, created_by, updated_by, no_known_conditions_at
+        created_at, updated_at, created_by, updated_by, no_known_conditions_at,
+        routine_meals, routine_mobility, routine_sleep, likes, dislikes
         FROM care_recipient WHERE group_id IN my_groups
       # `ends_at`, `all_day`, `place`, the cancel fields and `rescheduled_to`:
       # appointments and reminders (future events and notes).
@@ -173,6 +175,12 @@ streams:
       - >-
         SELECT id, group_id, entry_id, role, created_at, updated_at, created_by, updated_by
         FROM timeline_entry_need WHERE group_id IN my_groups
+      # The group's own roles, beside the built-in ones, and the built-ins'
+      # hidden state (`builtin` set): every member, every role. Rows are never
+      # removed (but with the group).
+      - >-
+        SELECT id, group_id, name, hidden, builtin, created_at, updated_at, created_by, updated_by
+        FROM group_role WHERE group_id IN my_groups
 
   # The recipient's sensitive details (phones, email, address, insurance,
   # outside contacts) for owners, admins and caretakers only (WRITER_ROLES in

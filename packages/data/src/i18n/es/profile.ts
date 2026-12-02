@@ -25,5 +25,14 @@ export default {
     viewerDetails: "Los cuidadores pueden ver más datos.",
     needsConnection: "Necesitas conexión para editar.",
     print: { title: "Hoja de emergencia", back: "Perfil" },
+    routine: {
+      title: "Rutina diaria",
+      empty: "Aún no hay rutina. Añade cómo come, se desplaza y duerme, y lo que le gusta y no le gusta.",
+      routineMeals: "Comidas",
+      routineMobility: "Movilidad",
+      routineSleep: "Sueño",
+      likes: "Le gusta",
+      dislikes: "No le gusta",
+    },
   },
 } satisfies Translation<typeof profile>;

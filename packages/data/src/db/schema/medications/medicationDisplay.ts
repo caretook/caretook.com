@@ -1,4 +1,5 @@
 import type {
+  AsNeededTiming,
   DoseDetails,
   MedicationChangeDetails,
   MedicationForm,
@@ -8,13 +9,14 @@ import type {
   MedicationSummary,
   MedicationTrackedField,
   PassMovedDetails,
+  PassTiming,
   ScheduleSlot,
 } from "./medication";
 import type { PassLike } from "./medicationPass";
-import type { DoseSlot, DoseWarning } from "./dueDoses";
+import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
-import { timeInZone } from "../../../domain/core/zonedDay";
-import { isPassSlot, slotKey } from "./medication";
+import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
+import { isIntervalTiming, isPassSlot, slotKey } from "./medication";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
 import {
@@ -48,13 +50,15 @@ export const clockTime = (time: string) => time.replace(/^0(\d:)/, "$1");
 export const listText = listWords;
 
 /**
- * Why a pass can't become an interval: medications in it that have another
- * slot (one medication can't be on two rhythms), named. Null when none does.
- * The field issue is the same on the device and the server.
+ * Why a pass can't become timed (every few hours or as needed, by `timing`'s
+ * kind): medications in it that have another slot (one medication can't be on
+ * two rhythms), named. Null when none does. The field issue is the same on the
+ * device and the server.
  */
 export const passOtherSlotsIssue = (
   medications: readonly { name: string; schedule: MedicationSchedule }[],
   passId: string,
+  timing?: PassTiming,
 ) => {
   const names = medications
     .filter(
@@ -64,10 +68,40 @@ export const passOtherSlotsIssue = (
     .map((m) => m.name)
     .sort((a, b) => a.localeCompare(b));
   if (names.length === 0) return null;
+  const verb = names.length === 1 ? "is" : "are";
   return {
     path: "timing",
     // A refusal's message, so English: a screen finds its words by it (`translatedMessage`).
-    message: `${listText(names)} ${names.length === 1 ? "is" : "are"} also given at other times. Take out those times first.`,
+    message:
+      timing?.type === "asNeeded"
+        ? `${listText(names)} ${verb} also given at set times, so this med time can't be as needed. Take out those times first.`
+        : `${listText(names)} ${verb} also given at other times. Take out those times first.`,
+  };
+};
+
+/**
+ * Why a medication can't take this schedule: it names a live timed pass
+ * (every few hours or as needed) beside another slot (one medication can't be
+ * on two rhythms). A pass the `stored` schedule already had beside another
+ * slot is let through, whatever the order or amounts of either's slots, so
+ * such a medication can still be edited. Null when there's nothing to refuse.
+ */
+export const intervalPassMixIssue = (
+  schedule: MedicationSchedule,
+  passes: readonly Pick<PassLike, "id" | "name" | "timing" | "deletedAt">[],
+  stored: MedicationSchedule | null = null,
+) => {
+  const mixes = (s: MedicationSchedule | null, passId: string) =>
+    s?.type === "scheduled" && s.slots.length > 1 && scheduleHasPass(s, passId);
+  const mixed = passes.find(
+    (p) => p.timing != null && !p.deletedAt && mixes(schedule, p.id) && !mixes(stored, p.id),
+  );
+  if (!mixed) return null;
+  return {
+    path: "schedule.passes",
+    message: isIntervalTiming(mixed.timing)
+      ? `${mixed.name} is every few hours, so it can't have other times too.`
+      : `${mixed.name} is as needed, so it can't have other times too.`,
   };
 };
 
@@ -115,7 +149,8 @@ const slotLabels = (
 /**
  * "Morning and Evening", "Morning (1000 mg), Evening (500 mg) and 14:00",
  * "8:00 and 20:00", "Every 4 hours, from when given (500 mg)", "As needed,
- * up to 4 a day", "As needed". Passes read by name, in their order, then
+ * up to 4 a day, at least 4 hours apart", "As needed, at least 1 hour apart",
+ * "As needed, up to 4 a day", "As needed". Passes read by name, in their order, then
  * times of their own; a slot's (or an interval's) amount shows when it
  * differs from `dose` (the medication's usual dose). In an interval pass it
  * reads as that alone: "Comfort, every 4 hours, from when given".
@@ -139,7 +174,7 @@ export const scheduleText = (
     const amount = shownAmount(schedule, dose);
     return amount ? t("schedule.withAmount", { schedule: label, amount }) : label;
   }
-  return schedule.maxPerDay ? t("schedule.asNeededMax", { max: schedule.maxPerDay }) : t("schedule.asNeeded");
+  return passTimingText(schedule, words) ?? t("schedule.asNeeded");
 };
 
 /** The name with its strength: "Lisinopril 10 mg". */
@@ -375,10 +410,27 @@ export const changeText = (
   return parts.length ? capitalized(parts.join("; ")) : say(words)("change.changed");
 };
 
+/** As needed with its limits, inside a sentence: "as needed (up to 4 a day, at least 4 hours apart)". */
+const asNeededInChange = ({ maxPerDay: max, minMinutes }: AsNeededTiming, words: Words) => {
+  const t = say(words);
+  if (minMinutes) {
+    const count = minMinutes / 60;
+    return max ? t("change.asNeededMaxGap", { max, count }) : t("change.asNeededGap", { count });
+  }
+  return max ? t("change.asNeededMax", { max }) : t("change.asNeeded");
+};
+
+/** A pass's timing (or its clock `time`) as a pass-moved entry words it, mid-sentence. */
+const timingInChange = (timing: PassTiming, time: string, words: Words) => {
+  if (!timing) return clockTime(time);
+  return timing.type === "asNeeded" ? asNeededInChange(timing, words) : intervalText(timing, words);
+};
+
 /**
  * What a pass-moved entry says: "Morning moved 8:00 → 8:30"; for a change of
- * timing, "Comfort: from 8:00 to every 4 hours, from when given"; and when only
- * an interval's first dose moved, "Comfort: next dose time changed".
+ * timing, "Comfort: from 8:00 to every 4 hours, from when given" or "Comfort:
+ * from every 4 hours, from when given to as needed (up to 4 a day)"; and when
+ * only an interval's first dose moved, "Comfort: next dose time changed".
  */
 export const passMovedText = (
   { passName, beforeTime, afterTime, beforeTiming = null, afterTiming = null }: PassMovedDetails,
@@ -388,8 +440,8 @@ export const passMovedText = (
   const pass = passName;
   if (!beforeTiming && !afterTiming)
     return t("change.moved", { pass, before: clockTime(beforeTime), after: clockTime(afterTime) });
-  const before = passTimingText(beforeTiming, words) ?? clockTime(beforeTime);
-  const after = passTimingText(afterTiming, words) ?? clockTime(afterTime);
+  const before = timingInChange(beforeTiming, beforeTime, words);
+  const after = timingInChange(afterTiming, afterTime, words);
   return before === after ? t("change.nextDose", { pass }) : t("change.timing", { pass, before, after });
 };
 
@@ -461,13 +513,39 @@ export const missedText = (
 };
 
 /** Why a dose about to be logged may be a mistake, in words. */
-export const doseWarningText = (warning: DoseWarning, timeZone: string, words: Words = ENGLISH): string =>
-  warning.type === "alreadyGiven"
-    ? say(words)("dose.alreadyGiven", {
+export const doseWarningText = (warning: DoseWarning, timeZone: string, words: Words = ENGLISH): string => {
+  const t = say(words);
+  switch (warning.type) {
+    case "alreadyGiven":
+      return t("dose.alreadyGiven", {
         time: clockTime(warning.time),
         givenAt: clockAt(warning.givenAt, timeZone),
-      })
-    : say(words)("dose.most", { given: warning.count, max: warning.max });
+      });
+    case "overMax":
+      return t("dose.most", { given: warning.count, max: warning.max });
+    case "tooSoon":
+      return t("dose.tooSoon", {
+        givenAt: clockAt(warning.givenAt, timeZone),
+        count: warning.minMinutes / 60,
+      });
+  }
+};
+
+/**
+ * When an as-needed medication's next dose is allowed, in words, while its
+ * gap since the latest dose hasn't passed: "Next dose from 14:00", "Next dose
+ * from 2:00 tomorrow" when it falls after the recipient's today. Else null.
+ */
+export const nextAllowedText = (
+  item: Pick<AsNeededToday, "nextAt">,
+  due: Pick<DueDoses, "day" | "timeZone">,
+  words: Words = ENGLISH,
+): string | null => {
+  if (!item.nextAt) return null;
+  const time = clockAt(item.nextAt, due.timeZone);
+  const later = dayInZone(new Date(item.nextAt), due.timeZone) > due.day;
+  return say(words)(later ? "dose.nextFromTomorrow" : "dose.nextFrom", { time });
+};
 
 /**
  * A slot given more than once, in words, or null when it was given once:

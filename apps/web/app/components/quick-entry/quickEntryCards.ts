@@ -1,9 +1,28 @@
-import type { AssistantAction, NewItemDraft, QuickEntryPart, QuickEntryReading } from "@caretook/data/schema";
+import type {
+  AssistantAction,
+  BatchDose,
+  DueDosesInput,
+  MedicationPass,
+  NewItemDraft,
+  QuickEntryPart,
+  QuickEntryReading,
+} from "@caretook/data/schema";
 
 import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft";
 
-import { similarSymptoms, symptomKey, symptomName } from "@caretook/data/schema";
+import { addDays, dayInZone } from "@caretook/data/domain";
+import {
+  doseWarnings,
+  doseWarningText,
+  dueDoses,
+  givenInBatch,
+  similarSymptoms,
+  symptomKey,
+  symptomName,
+  withBatchDoses,
+} from "@caretook/data/schema";
 import { appUrls } from "../../lib/app-shell/appUrls";
+import { slotNameFor } from "../../lib/assistant/doseSlotWritten";
 import { draftState, todoDraftFor } from "../../lib/assistant/quickEntryDraft";
 import { MEDICATION_SHEET_STATE } from "../../lib/medications/medicationSheets";
 import { PROVIDER_SHEET_STATE } from "../../lib/providers/providerSheetLink";
@@ -39,6 +58,17 @@ export type QuickEntryCard = {
    * the others and "Add new" (the name as typed). Save doesn't wait.
    */
   symptomDefault?: SymptomDefault;
+  /**
+   * A med time card's: the doses Save plans on the line before it
+   * (`withPassPlans`), which it counts without. None when there are none.
+   */
+  planned?: readonly BatchDose[];
+  /**
+   * A med time card whose med time an earlier card on the line already
+   * gives, leaving it nothing (`withPassPlans`): Save leaves it out
+   * (`cardActions`), so the line saves the earlier card's doses.
+   */
+  givenEarlier?: true;
 };
 
 /**
@@ -148,6 +178,206 @@ export const withSymptomGates = (
     };
   });
 
+/** What's due at a moment, from the device's rows (`toDueDosesInput`). */
+export type DueAt = (at: Date) => Omit<DueDosesInput, "passes"> & {
+  passes: readonly (NonNullable<DueDosesInput["passes"]>[number] &
+    Pick<MedicationPass, "id" | "name" | "timing" | "deletedAt">)[];
+};
+
+/** Within this of now a card reads "Now" (`whenText`): a med time's count there is now's. */
+const NOW_WINDOW_MS = 2 * 60_000;
+
+/**
+ * A med time card's count, for a line dated `at`: the doses giving it by name
+ * then writes (`givenByName` on `dueAt(at)`, the moment Save's runner reads),
+ * so a typed time counts its own round. With doses the line plans before it
+ * (`planned`), the ones Save's runner writes with them (`givenInBatch`), at
+ * any moment. Otherwise within a "Now" of `now`, or before the rows are read,
+ * the pass's own count (`open`, now's); none before yesterday, whose rows
+ * aren't all here. Pure.
+ */
+export const passOpenAt = (
+  pass: { id: string; open?: number },
+  at: Date,
+  dueAt: DueAt | null,
+  now = new Date(),
+  planned: readonly BatchDose[] = [],
+): number | undefined => {
+  if (!dueAt || (!planned.length && Math.abs(at.getTime() - now.getTime()) <= NOW_WINDOW_MS))
+    return pass.open;
+  const input = dueAt(at);
+  if (dayInZone(at, input.timeZone) < addDays(dayInZone(now, input.timeZone), -1)) return undefined;
+  return givenInBatch(input, input.passes, pass.id, [...planned]).writes.length;
+};
+
+/** A med time card's notice when an earlier card on the line gives it: Save gives it once. */
+export const passRepeatText = (passName: string) =>
+  `${passName.trim() || "This med time"} is already on this line. Save gives it once.`;
+
+/**
+ * The cards with each med time's `planned`: the doses Save's runner plans
+ * before it, in the line's order (each logged dose, and each earlier med
+ * time's `givenInBatch` at its moment), so its count leaves out a dose the
+ * line logs first. A med time left with nothing to give only by an earlier
+ * card's doses of it (the same round) is `givenEarlier` (with a notice): Save
+ * leaves it out rather than refuse the line; one with no round to give keeps
+ * its refusal. The card that opens as the draft isn't in
+ * the batch. The same cards when no med time follows a planned dose, or
+ * before the rows are read (`dueAt` null). Pure.
+ */
+export const withPassPlans = (cards: QuickEntryCard[], dueAt: DueAt | null): QuickEntryCard[] => {
+  if (!dueAt) return cards;
+  const planned: BatchDose[] = [];
+  /** Each med time's doses its earlier cards plan. */
+  const given = new Map<string, Set<BatchDose>>();
+  let changed = false;
+  const next = cards.map((card) => {
+    if (card.opensDraft) return card;
+    let before: BatchDose[] | null = null;
+    let repeats: string | null = null;
+    for (const action of card.reading.actions) {
+      if (action.type === "logDose") {
+        const { medicationId, status } = action;
+        planned.push({ occurredAt: action.occurredAt, details: { medicationId, status } });
+        continue;
+      }
+      if (action.type !== "givePass") continue;
+      if (planned.length) before ??= [...planned];
+      const input = dueAt(new Date(action.occurredAt));
+      const pass = input.passes.find((p) => p.id === action.passId);
+      if (!pass || pass.deletedAt) continue;
+      const from = planned.length;
+      const { writes } = givenInBatch(input, input.passes, pass.id, planned);
+      const own = given.get(pass.id);
+      if (writes.length) given.set(pass.id, new Set([...(own ?? []), ...planned.slice(from)]));
+      else if (own && card.reading.actions.length === 1) {
+        // Left nothing only by its earlier cards' doses: the same round, named again.
+        const others = planned.filter((dose) => !own.has(dose));
+        if (givenInBatch(input, input.passes, pass.id, others).writes.length) repeats = pass.name;
+      }
+    }
+    if (!before) return card;
+    changed = true;
+    if (repeats === null) return { ...card, planned: before };
+    const notices = [...card.notices, passRepeatText(repeats)];
+    return { ...card, planned: before, notices, givenEarlier: true as const };
+  });
+  return changed ? next : cards;
+};
+
+/** A dose card's notice: an earlier med time on the line gives its medication too. */
+export const passGivesText = (passName: string) =>
+  `${passName.trim() || "A med time"} on this line already gives this. Saving both logs it twice.`;
+
+const givesPass = (card: QuickEntryCard) => card.reading.actions.some((a) => a.type === "givePass");
+const givesDose = (card: QuickEntryCard) =>
+  card.reading.actions.some((a) => a.type === "logDose" && a.status === "given");
+
+/**
+ * The cards with a notice (not blocking: a second dose can be meant) on each
+ * given dose of a medication an earlier med time on the line gives: Save
+ * writes both. The doses are the ones the runner writes (`givenInBatch` at
+ * each action's moment, with the line's doses so far). None when the dose is
+ * for another slot, the med time's keeping its own, nor for a med time dated
+ * before the recipient's today or a dose before yesterday, whose rows aren't
+ * all here (`dueAt`: the box's, from yesterday on; null until they're read). Pure.
+ */
+export const withPassNotices = (
+  cards: QuickEntryCard[],
+  dueAt: DueAt | null,
+  now = new Date(),
+): QuickEntryCard[] => {
+  const first = cards.findIndex(givesPass);
+  if (!dueAt || first < 0 || !cards.slice(first).some(givesDose)) return cards;
+  const { timeZone } = dueAt(now);
+  const today = dayInZone(now, timeZone);
+  // The line's doses, as its rows will be.
+  const planned: BatchDose[] = [];
+  /** The ones a med time gives, by their place in `planned`. */
+  const given: { index: number; medicationId: string; passName: string; at: number }[] = [];
+
+  /** The name of the med time giving a dose of `planned` twice (the last one planned), or null. */
+  const passGiving = (medicationId: string, at: Date) => {
+    const also = given.filter((g) => g.medicationId === medicationId);
+    if (!also.length || dayInZone(at, timeZone) < addDays(today, -1)) return null;
+    const last = new Date(Math.max(at.getTime(), ...also.map((g) => g.at)));
+    const input = dueAt(last);
+    const slotsWith = (doses: readonly BatchDose[]) => dueDoses(withBatchDoses(input, doses)).matched;
+    const answers = (slots: ReturnType<typeof slotsWith>, index: number) =>
+      slots.find((s) => s.dose?.id === `planned:${index}`);
+    const before = slotsWith(planned.slice(0, -1));
+    const after = slotsWith(planned);
+    const moved = also.find(({ index }) => {
+      const had = answers(before, index);
+      const has = answers(after, index);
+      return had && !(has && had.at === has.at);
+    });
+    if (moved) return moved.passName;
+    return answers(after, planned.length - 1) ? null : also.at(-1)!.passName;
+  };
+
+  return cards.map((card) => {
+    if (card.blocking.length || card.opensDraft) return card;
+    const notices: string[] = [];
+    for (const action of card.reading.actions) {
+      if (action.type !== "givePass" && action.type !== "logDose") continue;
+      const at = new Date(action.occurredAt);
+      if (action.type === "logDose") {
+        const { medicationId, status } = action;
+        planned.push({ occurredAt: action.occurredAt, details: { medicationId, status } });
+        const passName = status === "given" ? passGiving(medicationId, at) : null;
+        if (passName !== null) notices.push(passGivesText(passName));
+        continue;
+      }
+      const input = dueAt(at);
+      const pass = input.passes.find((p) => p.id === action.passId);
+      if (!pass || pass.deletedAt) continue;
+      const start = planned.length;
+      const { writes } = givenInBatch(input, input.passes, pass.id, planned);
+      if (dayInZone(at, timeZone) < today) continue;
+      writes.forEach(({ medicationId }, i) =>
+        given.push({ index: start + i, medicationId, passName: pass.name, at: at.getTime() }),
+      );
+    }
+    return notices.length ? { ...card, notices: [...card.notices, ...notices] } : card;
+  });
+};
+
+/**
+ * The cards with the Dose sheet's warnings (`doseWarnings`, in its words) on
+ * each given dose: its slot already given by a saved dose, an as-needed day
+ * at its maximum, a least gap not yet passed. A notice, not a refusal: a second
+ * dose can be meant. Each is checked against the slot Save writes it against
+ * (`slotNameFor`), so one between a given slot and an open one warns when
+ * it's written against the given one. Only doses from yesterday on, whose rows are all here
+ * (`dueAt`, null until they're read: the same cards). Pure.
+ */
+export const withDoseWarnings = (
+  cards: QuickEntryCard[],
+  dueAt: DueAt | null,
+  now = new Date(),
+): QuickEntryCard[] => {
+  if (!dueAt || !cards.some(givesDose)) return cards;
+  const input = dueAt(now);
+  const yesterday = addDays(dayInZone(now, input.timeZone), -1);
+  let due: ReturnType<typeof dueDoses> | null = null;
+  return cards.map((card) => {
+    if (card.blocking.length || card.opensDraft) return card;
+    const notices: string[] = [];
+    for (const action of card.reading.actions) {
+      if (action.type !== "logDose" || action.status !== "given") continue;
+      if (dayInZone(new Date(action.occurredAt), input.timeZone) < yesterday) continue;
+      due ??= dueDoses(input);
+      const { medicationId, status, occurredAt } = action;
+      // Checked as the slot Save's runner writes it against (`slotNameFor`).
+      const named = slotNameFor(due, medicationId, new Date(occurredAt));
+      for (const warning of doseWarnings(due, { medicationId, status, occurredAt, ...named }, now))
+        notices.push(doseWarningText(warning, input.timeZone));
+    }
+    return notices.length ? { ...card, notices: [...card.notices, ...notices] } : card;
+  });
+};
+
 /** What the box remembers per card: the reading chosen, the cards removed, a refusal's message, a symptom's answer. */
 export type QuickEntryCardState = {
   chosen: ReadonlyMap<string, number>;
@@ -179,9 +409,21 @@ export const pruneCardState = (
   };
 };
 
-/** Every card's actions, in order, with the card each came from (for a refusal's message). */
+/**
+ * Every card's actions, in order, with the card each came from (for a
+ * refusal's message). A med time an earlier card already gives
+ * (`givenEarlier`) writes nothing, so it's left out.
+ */
 export const cardActions = (cards: readonly QuickEntryCard[]) =>
-  cards.flatMap((card) => card.reading.actions.map((action) => ({ action, key: card.key })));
+  cards.flatMap((card) =>
+    card.givenEarlier
+      ? []
+      : card.reading.actions.map((action) => ({
+          action,
+          key: card.key,
+          ...(card.reading.typedTime && { typedTime: true as const }),
+        })),
+  );
 
 /** Whether a card waits on something: a blocking message (a symptom's default doesn't wait). */
 const waits = (card: QuickEntryCard) => card.blocking.length > 0;
@@ -200,14 +442,24 @@ export const savedText = (count: number, todos = 0) => {
   return `Saved ${counted(entries, "entry", "entries")} and ${counted(todos, "todo", "todos")}`;
 };
 
-/** What the cards say, for screen readers: "2 cards: Vital, BP 130/85 mmHg; Dose, Metformin 500 mg". */
+/**
+ * What the cards say, for screen readers: "2 cards: Vital, BP 130/85 mmHg; Dose, Metformin 500 mg".
+ * Each card's notices follow its title, in the order shown.
+ */
 export const cardsAnnouncement = (
   cards: readonly QuickEntryCard[],
-  titleOf: (r: QuickEntryReading) => string,
+  titleOf: (r: QuickEntryReading, card: QuickEntryCard) => string,
 ) =>
   cards.length
     ? `${cards.length} ${cards.length === 1 ? "card" : "cards"}: ${cards
-        .map((c) => `${c.reading.label}, ${titleOf(c.reading)}${waits(c) ? ", can't be saved yet" : ""}`)
+        .map((c) =>
+          [
+            c.reading.label,
+            titleOf(c.reading, c),
+            ...c.notices,
+            ...(waits(c) ? ["can't be saved yet"] : []),
+          ].join(", "),
+        )
         .join("; ")}`
     : "";
 

@@ -613,7 +613,12 @@ describe("read tools", { timeout: 60_000 }, () => {
           medications: { medicationId: string; medication: string; amount: string | null }[];
         }[];
       }[];
-      asNeeded: { medicationId: string; medication: string; maxPerDay: number | null }[];
+      asNeeded: {
+        medicationId: string;
+        medication: string;
+        maxPerDay: number | null;
+        minHoursBetween: number | null;
+      }[];
     };
     const scheduleWorld = async () => {
       const w = await world();
@@ -677,7 +682,9 @@ describe("read tools", { timeout: 60_000 }, () => {
         medication: "Metformin 500 mg",
         amount: "1 tablet",
       });
-      expect(out.asNeeded).toEqual([{ medicationId: w.pain.id, medication: "Ibuprofen", maxPerDay: 3 }]);
+      expect(out.asNeeded).toEqual([
+        { medicationId: w.pain.id, medication: "Ibuprofen", maxPerDay: 3, minHoursBetween: null },
+      ]);
       const text = result.content[0]!.text;
       // The same rounds every day: one range.
       expect(text).toContain("Wednesday 2030-06-12 to Tuesday 2030-06-18:");
@@ -727,6 +734,125 @@ describe("read tools", { timeout: 60_000 }, () => {
       expect((result.structuredContent as Schedule).days.map((d) => d.rounds)).toEqual([[], []]);
       expect(result.content[0]!.text).toContain(
         "Wednesday 2030-06-12 to Thursday 2030-06-13:\n  No scheduled doses",
+      );
+    });
+  });
+
+  describe("the as-needed gap", () => {
+    // 12:00 in Los Angeles (PDT), the group's zone: today is Wednesday 2030-06-12.
+    const clock = new Date("2030-06-12T19:00:00.000Z");
+    const gapWorld = async () => {
+      const w = await world();
+      const medication = (name: string, schedule: Record<string, unknown>) =>
+        addMedication(
+          w.caretaker.ctx,
+          w.group.id,
+          { name, strength: null, schedule },
+          { changedAt: "2030-06-01T19:00:00.000Z" },
+        );
+      // Given an hour before the clock: its gap is still ahead.
+      const waiting = await medication("Acetaminophen", { type: "asNeeded", minMinutes: 240 });
+      // Given five hours before the clock: its gap has passed.
+      const both = await medication("Ibuprofen", { type: "asNeeded", maxPerDay: 4, minMinutes: 240 });
+      const neither = await medication("Antacid", { type: "asNeeded" });
+      const daily = await medication("Aspirin", { type: "scheduled", slots: [{ time: "08:00" }] });
+      const given = (medicationId: string, hoursBefore: number) =>
+        timelineEntryModel.create({
+          ...w.caretaker.ctx,
+          data: {
+            groupId: w.group.id,
+            recipientId: w.recipient.id,
+            kind: "dose",
+            occurredAt: new Date(clock.getTime() - hoursBefore * 60 * 60_000).toISOString(),
+            timeZone: "America/Los_Angeles",
+            details: { medicationId, status: "given", amount: "1 tablet" } as never,
+          },
+        });
+      ok(await given(waiting.id, 1));
+      ok(await given(both.id, 5));
+      const token = await w.connect(w.viewer);
+      return { handler: handlerAt(clock), token, waiting, both, neither, daily };
+    };
+
+    it("list_medications: minHoursBetween beside maxPerDay, null without a gap or for another schedule", async () => {
+      const w = await gapWorld();
+      const result = await callTool(w.handler, w.token, "list_medications");
+      const meds = result.structuredContent.medications as {
+        id: string;
+        schedule: string;
+        maxPerDay: number | null;
+        minHoursBetween: number | null;
+      }[];
+      const of = (id: string) => meds.find((m) => m.id === id)!;
+      expect(of(w.waiting.id)).toMatchObject({
+        schedule: "As needed, at least 4 hours apart",
+        maxPerDay: null,
+        minHoursBetween: 4,
+      });
+      expect(of(w.both.id)).toMatchObject({
+        schedule: "As needed, up to 4 a day, at least 4 hours apart",
+        maxPerDay: 4,
+        minHoursBetween: 4,
+      });
+      expect(of(w.neither.id)).toMatchObject({
+        schedule: "As needed",
+        maxPerDay: null,
+        minHoursBetween: null,
+      });
+      expect(of(w.daily.id)).toMatchObject({ maxPerDay: null, minHoursBetween: null });
+      const lines = textOf(result).split("\n");
+      expect(lines.find((l) => l.includes(w.both.id))).toContain(
+        "Ibuprofen · 1 tablet · As needed, up to 4 a day, at least 4 hours apart",
+      );
+      expect(lines.find((l) => l.includes(w.waiting.id))).toContain("As needed, at least 4 hours apart");
+    });
+
+    it("dose_schedule: each as-needed medication's gap in the data and the text", async () => {
+      const w = await gapWorld();
+      const result = await callTool(w.handler, w.token, "dose_schedule", { days: 1 });
+      expect(result.structuredContent.asNeeded).toEqual([
+        { medicationId: w.waiting.id, medication: "Acetaminophen", maxPerDay: null, minHoursBetween: 4 },
+        { medicationId: w.neither.id, medication: "Antacid", maxPerDay: null, minHoursBetween: null },
+        { medicationId: w.both.id, medication: "Ibuprofen", maxPerDay: 4, minHoursBetween: 4 },
+      ]);
+      const line = textOf(result)
+        .split("\n")
+        .find((l) => l.startsWith("As needed: "))!;
+      expect(line.slice(0, line.indexOf(". ("))).toBe(
+        "As needed: Acetaminophen (at least 4 hours apart); Antacid; Ibuprofen (at most 4 a day, at least 4 hours apart)",
+      );
+    });
+
+    it("todays_doses: the gap, and the next allowed time while it waits, null once it has passed", async () => {
+      const w = await gapWorld();
+      const result = await callTool(w.handler, w.token, "todays_doses");
+      const asNeeded = result.structuredContent.asNeeded as {
+        medicationId: string;
+        countToday: number;
+        maxPerDay: number | null;
+        minHoursBetween: number | null;
+        nextAllowedAt: string | null;
+      }[];
+      const of = (id: string) => asNeeded.find((a) => a.medicationId === id)!;
+      // An hour ago at 11:00, so not before 15:00.
+      expect(of(w.waiting.id)).toMatchObject({
+        countToday: 1,
+        maxPerDay: null,
+        minHoursBetween: 4,
+        nextAllowedAt: "2030-06-12T15:00:00-07:00",
+      });
+      expect(of(w.both.id)).toMatchObject({
+        countToday: 1,
+        maxPerDay: 4,
+        minHoursBetween: 4,
+        nextAllowedAt: null,
+      });
+      expect(of(w.neither.id)).toMatchObject({ countToday: 0, minHoursBetween: null, nextAllowedAt: null });
+      const line = textOf(result)
+        .split("\n")
+        .find((l) => l.startsWith("As needed: "))!;
+      expect(line.slice(0, line.indexOf(". ("))).toBe(
+        "As needed: Acetaminophen 1 today, next from 2030-06-12T15:00:00-07:00; Antacid 0 today; Ibuprofen 1 of 4 today",
       );
     });
   });
@@ -2023,8 +2149,7 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
     said("todays_doses", w.steady, w.prn, w.interval, w.passes.evening);
     said("dose_schedule", w.med, w.steady, w.prn, w.interval);
     said("past_doses", w.med, w.steady, w.interval, w.passes.morning, w.passes.evening);
-    // Its data has names and roles, no ids: list_groups has the group's.
-    expect([...shown.get("group_overview")!]).toEqual([]);
+    said("group_overview", w.group, w.owner.user, w.caretaker.user, w.viewer.user);
   });
 
   it("list_timeline: a schedule change says the med times it names, and each author's id is said once", async () => {

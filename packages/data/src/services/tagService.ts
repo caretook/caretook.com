@@ -160,15 +160,15 @@ export const rename = (ctx: ServiceContext, id: string, name: string) =>
   }, ctx);
 
 /**
- * Recolor a tag: a palette id (`TAG_COLORS`), anything else is
- * `tagService:invalid`. Rename's rule, from the same update scope in SQL:
+ * Recolor a tag: a palette id (`TAG_COLORS`) or null (cleared: the neutral
+ * chip), anything else is `tagService:invalid`. Rename's rule, from the same update scope in SQL:
  * owners, admins and caretakers recolor any tag, an Easy helper only one
  * they created; anyone else who can see it is `permissions:unauthorized`,
  * and a missing tag `tagService:notFound`.
  */
-export const recolor = (ctx: ServiceContext, id: string, color: string) =>
+export const recolor = (ctx: ServiceContext, id: string, color: string | null) =>
   withTransaction(async (tx) => {
-    const parsed = tagColorZSchema.safeParse(color);
+    const parsed = tagColorZSchema.nullable().safeParse(color);
     if (!parsed.success) return invalid("tagService:invalid", parsed.error);
     if (!ctx.authUser) return rejectError(null);
 

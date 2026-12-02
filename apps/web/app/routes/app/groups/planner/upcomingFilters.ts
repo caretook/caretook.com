@@ -1,11 +1,16 @@
+import type { OpenNeed } from "@caretook/data/domain";
+import type { Words } from "@caretook/data/i18n";
 import type { TimelineEntryKind } from "@caretook/data/schema";
 import type { FilterExtraChip, FilterSection } from "../../../../components/ui/filterModel";
 import type { TimelineFilters } from "../../../../lib/timeline/timelineFilters";
 import { SUBTASKS_PARAM, todoViewOf, todoViewSection } from "../../../../lib/todos/todoView";
+import type { TodoWho } from "../../../../lib/todos/todoList";
 import type { TodoView } from "../../../../lib/todos/todoView";
 
+import { planner } from "@caretook/data/i18n";
 import { TAG_PARAM, tagFromParams } from "@caretook/data/schema";
 import { matchingText } from "../../../../lib/core/textFilter";
+import { activeWords } from "../../../../lib/i18n/useWords";
 import { setTagFilter, tagFilterSection } from "../../../../lib/tags/tagFilter";
 import {
   AUTHOR_PARAM,
@@ -13,13 +18,15 @@ import {
   parseFilters,
   QUERY_PARAM,
 } from "../../../../lib/timeline/timelineFilters";
+import { DEFAULT_WHO, WHO_PARAM, whoOf } from "../../../../lib/todos/todoList";
+import { whoSection } from "../todos/whoSection";
 
 // Upcoming's and Past's filters: the timeline's `?kind=event` and `?author=`
 // (read and changed through `lib/timeline/timelineFilters`), for todos
-// only, `?show=todos`, and the tag (`?tag=`, events and todos alike; tags
-// PRD: a section on Upcoming, a chip carried to Past), and the todo view
-// (`?subtasks=own`: a section on Upcoming, carried to Past and
-// back like the tag, though Past shows no todos).
+// only, `?show=todos`, and the tag (`?tag=`, events and todos alike: a section
+// on Upcoming, a chip carried to Past), and who it's assigned to (`?who=`,
+// the Todos tab's) and the todo view (`?subtasks=own`): sections on Upcoming,
+// carried to Past and back like the tag, though Past ignores both.
 // Pure, so web:unit tests it.
 
 /** What Upcoming lists: everything (default), events only, or todos only. */
@@ -58,6 +65,8 @@ export const parseUpcomingFilters = (
   /** `?tag=` as written: whether the group has it is the screen's to check (`activeTag`). */
   tag: string | null;
   view: TodoView;
+  /** `?who=`, the Todos tab's: an unknown one reads as everyone. */
+  who: TodoWho;
 } => {
   const { kind, author } = parseFilters(search);
   const params = new URLSearchParams(search);
@@ -70,6 +79,7 @@ export const parseUpcomingFilters = (
     todosOnly,
     tag: tagFromParams(params),
     view: todoViewOf(search),
+    who: whoOf(search),
   };
 };
 
@@ -83,7 +93,8 @@ export const parsePastFilters = (search: string): UpcomingFilters & { kind: null
 type Named = { id: string; name: string };
 
 /**
- * Upcoming's Filter menu sections: Show (All, Events, Todos), then Tag
+ * Upcoming's Filter menu sections: Show (All, Events, Todos), then Assigned
+ * to when `who` is given (the Todos tab's section, `whoSection`), then Tag
  * when the group has tags (`tagFilterSection`), then Subtasks (the todo
  * lists' one view section, `todoViewSection`).
  */
@@ -92,6 +103,7 @@ export const upcomingFilterSections = (
   show: UpcomingShow,
   tags: readonly Named[],
   view: TodoView = todoViewOf(search),
+  who?: TodoWho,
 ): FilterSection[] => {
   const tag = tagFilterSection(search, tags);
   return [
@@ -106,6 +118,7 @@ export const upcomingFilterSections = (
         search: setShow(search, s),
       })),
     },
+    ...(who ? [whoSection(search, who)] : []),
     ...(tag ? [tag] : []),
     todoViewSection(search, view),
   ];
@@ -139,27 +152,56 @@ export const setShow = (search: string, show: UpcomingShow) => {
 
 /**
  * The search a link carries to the Planner tab (Upcoming: what it shows, the
- * author, the tag and the todo view) or to Past (the author, the tag and the
- * view, so going back to Upcoming keeps it), never anything else.
+ * author, who, the tag and the todo view) or to Past (the author, who, the tag
+ * and the view, so going back to Upcoming keeps them), never anything else.
  */
 export const tabSearch = (search: string, tab: "planner" | "past") => {
-  const { show, author } = parseUpcomingFilters(search);
+  const { show, author, who } = parseUpcomingFilters(search);
   return {
     [KIND_PARAM]: tab === "planner" && show === "event" ? "event" : null,
     [SHOW_PARAM]: tab === "planner" && show === "todos" ? "todos" : null,
     [AUTHOR_PARAM]: author,
+    [WHO_PARAM]: who === DEFAULT_WHO ? null : who,
     [TAG_PARAM]: tagFromParams(new URLSearchParams(search)),
     [SUBTASKS_PARAM]: todoViewOf(search) === "own" ? "own" : null,
   };
 };
 
-/** What an empty Upcoming list says, naming what is on (the author, the search box's text). */
+/** What `showsEntry` reads of an entry's people (`readEntryPeople`'s result). */
+type EntryPeopleOn = { holds: (userId: string) => boolean; open: readonly OpenNeed[] };
+
+/**
+ * Whether the Assigned to filter shows an entry. Mine: I hold any role on it
+ * (a cancelled one too). Unassigned: it has an open role.
+ */
+export const showsEntry = (who: TodoWho, read: EntryPeopleOn, userId: string) => {
+  if (who === "everyone") return true;
+  return who === "mine" ? read.holds(userId) : read.open.length > 0;
+};
+
+/** What an empty Upcoming list says, naming what is on (the author, the search box's text, the tag, who). */
 export const emptyUpcomingText = (
   show: UpcomingShow,
   authorName?: string | null,
   q = "",
   tagName?: string | null,
+  who: TodoWho = "everyone",
+  words: Words = activeWords(),
 ) => {
+  if (who !== "everyone") {
+    const t = words.of(planner);
+    const key = `emptyUpcoming.${who}.${show}` as const;
+    const author = authorName ?? "";
+    const tag = tagName ?? "";
+    const text = q.trim();
+    if (author && tag && text) return t(`${key}.authorTagText`, { author, tag, text });
+    if (author && tag) return t(`${key}.authorTag`, { author, tag });
+    if (author && text) return t(`${key}.authorText`, { author, text });
+    if (tag && text) return t(`${key}.tagText`, { tag, text });
+    if (author) return t(`${key}.author`, { author });
+    if (tag) return t(`${key}.tag`, { tag });
+    return text ? t(`${key}.text`, { text }) : t(`${key}.plain`);
+  }
   const what = show === "event" ? "events" : show === "todos" ? "todos" : "events or todos";
   return `No upcoming ${what}${authorName ? ` by ${authorName}` : ""}${tagged(tagName)}${matchingText(q)}.`;
 };

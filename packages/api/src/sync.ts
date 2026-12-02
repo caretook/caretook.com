@@ -10,7 +10,7 @@ import {
   noteDocumentService,
   withTransaction,
 } from "@caretook/data";
-import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
+import { KEPT_SUMMARIES_MAX, KEPT_SUMMARIES_TABLES, SYNC_WRITE_LIMIT } from "@caretook/data/domain";
 import { z } from "zod";
 import { unwrap } from "./errors";
 import { limitedProcedure } from "./procedures";
@@ -54,17 +54,28 @@ import { applyOp, text } from "./syncRegistry";
 /** Ops per request, unless every op is one write (then up to `SYNC_WRITE_LIMIT`). */
 export const SYNC_BATCH_LIMIT = 100;
 
-const crudOpZSchema = z.object({
-  op: z.enum(["PUT", "PATCH", "DELETE"]),
-  table: z.string().max(64),
-  id: z.uuid(),
-  // Column values as SQLite stores them (snake_case, JSON as text).
-  data: z.record(z.string(), z.unknown()).nullish(),
-  // The write's client-side flag (PowerSync's `_metadata`, on tables that track it).
-  metadata: z.string().max(64).nullish(),
-  // The device's transaction id: consecutive ops sharing it are one write.
-  write: z.number().int().nonnegative().nullish(),
-});
+/** An op's metadata, at most: a short flag, except a kept-summaries payload (below). */
+const METADATA_MAX = 64;
+
+const crudOpZSchema = z
+  .object({
+    op: z.enum(["PUT", "PATCH", "DELETE"]),
+    table: z.string().max(64),
+    id: z.uuid(),
+    // Column values as SQLite stores them (snake_case, JSON as text).
+    data: z.record(z.string(), z.unknown()).nullish(),
+    // The write's client-side flag (PowerSync's `_metadata`, on tables that track it).
+    metadata: z.string().max(KEPT_SUMMARIES_MAX).nullish(),
+    // The device's transaction id: consecutive ops sharing it are one write.
+    write: z.number().int().nonnegative().nullish(),
+  })
+  // Only a PATCH of a table that keeps summaries carries the longer payload (an Undo's kept history).
+  .refine(
+    (op) =>
+      (op.metadata?.length ?? 0) <= METADATA_MAX ||
+      (op.op === "PATCH" && KEPT_SUMMARIES_TABLES.includes(op.table)),
+    { message: `Too big: expected string to have <=${METADATA_MAX} characters`, path: ["metadata"] },
+  );
 export type CrudOp = z.infer<typeof crudOpZSchema>;
 
 export type CrudResult =

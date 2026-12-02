@@ -202,6 +202,65 @@ export const upsert = (ctx: ServiceContext, input: ProviderUpsertInput) =>
   }, ctx);
 
 /**
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
+ * row comes back, its id, author, creation time and links, with `input`'s
+ * words, which the device kept because the delete scrubbed them here (name,
+ * specialty, practice, phones, email, address, website; type, status and
+ * primary stay as stored). Only the member who deleted it, while they may
+ * still delete it (`restoreOwnDelete`, in SQL); the merged provider must be
+ * valid. A practice that is no longer a live practice or pharmacy in the
+ * group comes back as none, so the Undo never fails on it. Null, with
+ * nothing written, when it isn't theirs to bring back. Its document comes
+ * back after it, as an ordinary `note_update`.
+ */
+export const restoreOwn = (ctx: ServiceContext, id: string, input: ProviderUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = providerUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("providerService:invalid", parsed.error);
+    const locked = await providerModel.lockForRestore(id, tx);
+    if (locked) return locked;
+    const visible = await providerModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
+
+    // Only the scrubbed columns come back from the device; the rest stay as stored.
+    const { name, specialty, practiceId, phones, email, address, website } = parsed.data;
+    const given = { name, specialty, practiceId, phones, email, address, website };
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    const merged = providerContentZSchema.safeParse({
+      type: visible.type,
+      name: visible.name,
+      specialty: visible.specialty,
+      practiceId: visible.practiceId,
+      phones: visible.phones,
+      email: visible.email,
+      address: visible.address,
+      website: visible.website,
+      status: visible.status,
+      isPrimary: visible.isPrimary,
+      ...patch,
+    });
+    if (!merged.success) return invalid("providerService:invalid", merged.error);
+    const practice = await checkPractice(ctx, tx, { id, groupId: visible.groupId, ...merged.data });
+    if (isError(practice) && practice.code !== "providerService:badPractice") return practice;
+
+    return providerModel.restoreOwnDelete(
+      id,
+      {
+        name: merged.data.name,
+        specialty: merged.data.specialty,
+        practiceId: practice ? null : merged.data.practiceId,
+        phones: merged.data.phones,
+        email: merged.data.email,
+        address: merged.data.address,
+        website: merged.data.website,
+      },
+      { ...ctx, tx },
+    );
+  }, ctx);
+
+/**
  * Soft delete. The provider leaves the directory but syncs as deleted; links
  * stay. A practice or pharmacy that live providers name as their practice is
  * refused (409): they move, or are deleted, first. Its row is locked, so a

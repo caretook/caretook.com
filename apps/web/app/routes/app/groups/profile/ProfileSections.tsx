@@ -1,10 +1,12 @@
 import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 
+import { profile as profileText } from "@caretook/data/i18n";
 import { EmptyState, Section } from "~/components/ui";
-import { basicLines } from "~/lib/profiles/recipientDisplay";
+import { useWords } from "~/lib/i18n/useWords";
+import { basicLines, routineLines } from "~/lib/profiles/recipientDisplay";
 
-// The profile's sections every member sees: the medical basics, and the note
-// for helpers. Each is a titled band (`Section`, `data-section`), like the
+// The profile's sections every member sees: the medical basics, the note
+// for helpers and the daily routine. Each is a titled band (`Section`, `data-section`), like the
 // writers' sections after them.
 
 /** Code status, blood type, language and pronouns: each only when set. */
@@ -50,6 +52,33 @@ export function NoteSection({ profile, canEdit }: { profile: RecipientProfile; c
         <EmptyState>
           No note yet. Add what anyone helping should know, such as how they hear or get around.
         </EmptyState>
+      )}
+    </Section>
+  );
+}
+
+/**
+ * The daily routine (meals, mobility, sleep, likes, dislikes): each filled
+ * field under its label, as written. Empty, only writers see it, with what to add.
+ */
+export function RoutineSection({ profile, canEdit }: { profile: RecipientProfile; canEdit: boolean }) {
+  const words = useWords();
+  const t = words.of(profileText);
+  const lines = routineLines(profile, words);
+  if (!lines.length && !canEdit) return null;
+  return (
+    <Section id="routine" title={t("routine.title")}>
+      {lines.length ? (
+        <dl className="space-y-3">
+          {lines.map((line) => (
+            <div key={line.id} data-routine={line.id}>
+              <dt className="text-muted text-sm">{line.label}</dt>
+              <dd className="whitespace-pre-line">{line.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <EmptyState>{t("routine.empty")}</EmptyState>
       )}
     </Section>
   );

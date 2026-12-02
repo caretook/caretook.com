@@ -66,11 +66,7 @@ export default {
       next: "Período siguiente: {{period}}, {{dates}}",
     },
     delete: {
-      title: "¿Eliminar este período de cuidado?",
-      continues: "{{period}} continuará hasta el {{start}}.",
-      currentAgain: "{{period}} volverá a ser el período actual.",
-      first: "{{period}} será el primer período.",
-      none: "No habrá períodos de cuidado.",
+      done: "Se eliminó: {{period}}",
     },
     search: {
       where: "{{period}} en {{place}}",

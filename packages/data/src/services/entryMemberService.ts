@@ -1,15 +1,17 @@
 import type { EntryMemberLinkInput, TimelineEntryMember, Tx } from "../db";
+import type { CustomRole } from "../domain";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
 import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema } from "../db/schema";
-import { openRoles, peopleOf, readRole, rolesForEntry } from "../domain";
+import { openRoles, peopleOf, readRole } from "../domain";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel, userModel } from "../models";
 import { rejectError } from "../permissions";
 import * as entryNeedService from "./entryNeedService";
+import { fitsEntry, storedRole } from "./entryRole";
 import { invalid } from "./invalid";
 
 // The people on an entry: a member or a typed name, in a role. Write through
@@ -51,7 +53,9 @@ export const listForEntry = (ctx: ServiceContext, entryId: string) =>
 
 /**
  * Put someone on an entry. Writers only. The entry must be live and in
- * `groupId`, the role one that fits it, and a member currently in the group.
+ * `groupId`, the role one that fits it (a group's own, one of its group's), and a member currently in the group.
+ * A group's own role made offline under a name it was renamed onto is stored
+ * as that role (`storedRole`), a member's row under that role's id.
  * A row already there (a replay) is returned as it is, before the role and
  * the membership are checked: either may have changed since it was written.
  *
@@ -67,10 +71,9 @@ export const link = (
   withTransaction(async (tx) => {
     const parsed = entryMemberLinkZSchema.safeParse(input);
     if (!parsed.success) return invalid("entryMemberService:invalid", parsed.error);
-    const { groupId, entryId, role } = parsed.data;
+    const { groupId, entryId } = parsed.data;
     const userId = parsed.data.userId?.toLowerCase() ?? null;
     const name = parsed.data.name ?? null;
-    const id = userId ? entryMemberId(entryId, role, userId) : (parsed.data.id ?? randomUUID());
 
     const seen = await visibleEntry(ctx, tx, entryId);
     if (isError(seen)) return seen;
@@ -81,6 +84,9 @@ export const link = (
     const entry = await visibleEntry(ctx, tx, entryId);
     if (isError(entry)) return entry;
     if (entry.groupId !== groupId) return immutable();
+    const role = await storedRole({ ...ctx, tx }, groupId, parsed.data.role);
+    if (isError(role)) return role;
+    const id = userId ? entryMemberId(entryId, role, userId) : (parsed.data.id ?? randomUUID());
 
     // A typed name's id is the device's own: never hand back a row it can't see, or another's.
     const existing = await timelineEntryMemberModel.getById(id, system(tx));
@@ -94,7 +100,9 @@ export const link = (
       return same ? visible : immutable();
     }
 
-    if (!rolesForEntry(entry).includes(role)) return newError({ code: "entryMemberService:wrongRole" });
+    const fits = await fitsEntry({ ...ctx, tx }, entry, role);
+    if (isError(fits)) return fits;
+    if (!fits) return newError({ code: "entryMemberService:wrongRole" });
     if (userId) {
       const membership = await careGroupMemberModel.getRole(groupId, userId, { tx });
       if (isError(membership)) return membership;
@@ -164,8 +172,7 @@ export const claim = (
       userId: actor,
     });
     if (!parsed.success) return invalid("entryMemberService:invalid", parsed.error);
-    const { groupId, entryId, role } = parsed.data;
-    const id = entryMemberId(entryId, role, actor);
+    const { groupId, entryId } = parsed.data;
 
     const entry = await visibleEntry(ctx, tx, entryId);
     if (isError(entry)) return entry;
@@ -173,6 +180,9 @@ export const claim = (
     if (isError(live)) return live;
     if (!live) return entryNotFound();
     if (entry.groupId !== groupId.toLowerCase()) return immutable();
+    const role = await storedRole({ ...ctx, tx }, entry.groupId, parsed.data.role);
+    if (isError(role)) return role;
+    const id = entryMemberId(entryId, role, actor);
 
     const members = await careGroupMemberModel.list({
       ...system(tx),
@@ -193,32 +203,67 @@ export const claim = (
       return newError({ code: "entryMemberService:notNeeded" });
     const links = await listForEntry({ ...ctx, tx }, entryId);
     if (isError(links)) return links;
-    if (!openRoles(entry, needs.data, links.data, memberIds).includes(role))
+    if (!openRoles(entry, needs.data, links.data, memberIds).some((one) => one === role))
       return taken(ctx, tx, entry, role, links.data, memberIds);
     return timelineEntryMemberModel.claimRow({ id, groupId, entryId, role }, actor, tx);
   }, ctx);
 
 /**
+ * The member a device put on an entry offline from its role's rename, stored
+ * under the role's own id (`link`, `claim`), found by the id the device gave
+ * it: a row the actor can see, on the entry, in the renamed role and naming
+ * the member that id derives from. Null when there's none. A typed name's id
+ * is the device's own, so it's never looked for here.
+ */
+const storedUnder = async (ctx: ServiceContext, tx: Tx, id: string) => {
+  const renamed = await entryNeedService.renamedRoles(ctx, tx);
+  if (isError(renamed) || !renamed.size) return isError(renamed) ? renamed : null;
+  const rows = await timelineEntryMemberModel.list({
+    ...ctx,
+    tx,
+    filter: { role: { type: "inArray", value: [...renamed.keys()] } },
+  });
+  if (isError(rows)) return rows;
+  const wanted = id.toLowerCase();
+  const offline = (row: TimelineEntryMember) => renamed.get(row.role as CustomRole) ?? row.role;
+  const found = rows.data.find(
+    (row) => row.userId !== null && entryMemberId(row.entryId, offline(row), row.userId) === wanted,
+  );
+  return found?.id ?? null;
+};
+
+/** Remove row `id`: its ids, a refusal, or null when no row has `id`. */
+const remove = async (ctx: ServiceContext, tx: Tx, id: string) => {
+  const res = await timelineEntryMemberModel.remove({
+    ...ctx,
+    tx,
+    filter: { id: { type: "eq", value: id } },
+  });
+  if (!isError(res)) return res;
+  if (res.code !== "baseModel:remove:nothingRemoved") return res;
+  if (ctx.authUser) {
+    const released = await timelineEntryMemberModel.removeOwnClaim(id, ctx.authUser.id, tx);
+    if (isError(released) || released.ids.length) return released;
+  }
+  const any = await timelineEntryMemberModel.getById(id, system(tx));
+  if (isError(any)) return any;
+  return any ? rejectError(ctx.authUser) : null;
+};
+
+/**
  * Take someone off an entry (a hard delete). Writers anyone; any other member
  * only themselves, off a role they claimed. Removing a row that's already gone
- * is fine (a replay); one the actor can see but not remove is refused.
+ * is fine (a replay); one the actor can see but not remove is refused. An id
+ * no row has may be a device's for a member it put on offline from their
+ * role's rename: the row stored for it (`storedUnder`) is the one removed.
  */
 export const unlink = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
-    const res = await timelineEntryMemberModel.remove({
-      ...ctx,
-      tx,
-      filter: { id: { type: "eq", value: id } },
-    });
-    if (!isError(res)) return res;
-    if (res.code !== "baseModel:remove:nothingRemoved") return res;
-    if (ctx.authUser) {
-      const released = await timelineEntryMemberModel.removeOwnClaim(id, ctx.authUser.id, tx);
-      if (isError(released) || released.ids.length) return released;
-    }
-    const any = await timelineEntryMemberModel.getById(id, system(tx));
-    if (isError(any)) return any;
-    return any ? rejectError(ctx.authUser) : { ids: [] as string[] };
+    const removed = await remove(ctx, tx, id);
+    if (removed) return removed;
+    const stored = await storedUnder(ctx, tx, id);
+    if (isError(stored)) return stored;
+    return (stored ? await remove(ctx, tx, stored) : null) ?? { ids: [] as string[] };
   }, ctx);
 
 /**

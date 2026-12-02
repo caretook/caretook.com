@@ -111,38 +111,48 @@ describe("assistantActionService.run", () => {
   });
 
   it("writes each action as quick entry would, carrying via", async () => {
-    const { u, group, recipient, evening, addMedication, provider, run, entriesOf, todosOf } = await setup();
+    const { u, group, recipient, evening, addMedication, provider, entriesOf, todosOf } = await setup();
     const metformin = await addMedication("Metformin");
     const lisinopril = await addMedication("Lisinopril");
     const before = (await entriesOf()).length;
+    // Yesterday, five minutes into the evening round: the dose logged first is for it.
+    const zone = recipient.timeZone ?? "UTC";
+    const now = zonedInstant(addDays(dayInZone(new Date(), zone), -1), "20:05", zone);
+    await getDb()
+      .update(medicationSchema)
+      .set({ createdAt: minutesAgo(3 * 24 * 60) })
+      .where(eq(medicationSchema.groupId, group.id));
+    const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+    const run = (actions: unknown[]) =>
+      assistantActionService.run(u.caretaker.ctx, group.id, actions, { via: VIA, now });
 
     const res = ok(
-      await run("caretaker", [
+      await run([
         {
           type: "logVital",
           readings: [{ type: "bloodPressure", systolic: 130, diastolic: 85 }],
-          occurredAt: minutesAgo(5),
+          occurredAt: ago(5),
         },
         {
           type: "logSymptom",
           name: "Headache",
           severity: 4,
           note: "After lunch",
-          occurredAt: minutesAgo(10),
+          occurredAt: ago(10),
         },
         {
           type: "logDose",
           medicationId: metformin.id,
           status: "given",
           amount: "1 tablet",
-          occurredAt: minutesAgo(1),
+          occurredAt: ago(1),
         },
-        { type: "givePass", passId: evening.id, occurredAt: minutesAgo(0) },
+        { type: "givePass", passId: evening.id, occurredAt: ago(0) },
         {
           type: "addNote",
           title: "Walk",
           text: "A short walk around the block.",
-          occurredAt: minutesAgo(30),
+          occurredAt: ago(30),
         },
         {
           type: "addEvent",
@@ -160,11 +170,11 @@ describe("assistantActionService.run", () => {
         },
       ]),
     );
-    expect(res.byAction.map((ids) => ids.length)).toEqual([1, 1, 1, 2, 1, 1, 1]);
+    expect(res.byAction.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 1, 1]);
     expect(res.ids).toEqual(res.byAction.flat());
 
     const entries = await entriesOf();
-    expect(entries.length - before).toBe(7);
+    expect(entries.length - before).toBe(6);
     const byId = new Map(entries.map((e) => [e.id, e]));
     const [[vital], [symptom], [dose], passDoses, [note], [event], [todoId]] = res.byAction as [
       [string],
@@ -198,11 +208,9 @@ describe("assistantActionService.run", () => {
       details: { medicationId: metformin.id, status: "given", amount: "1 tablet" },
     });
 
-    // Given all: one dose per open slot of the pass, in one round.
+    // Given all: one dose per open slot of the pass, so not the one just logged.
     const given = passDoses.map((id) => byId.get(id)!);
-    expect(given.map((d) => (d.details as { medicationId: string }).medicationId).sort()).toEqual(
-      [metformin.id, lisinopril.id].sort(),
-    );
+    expect(given.map((d) => (d.details as { medicationId: string }).medicationId)).toEqual([lisinopril.id]);
     const rounds = new Set(given.map((d) => (d.details as { passLogId: string }).passLogId));
     expect(rounds.size).toBe(1);
     for (const d of given)
@@ -563,20 +571,18 @@ describe("assistantActionService.run: dose ids", () => {
     expect(rows.filter((row) => !row.deletedAt).map((row) => row.id)).toEqual(second.ids);
   });
 
-  it("gives two passes of one batch separate rows", async () => {
+  it("refuses a pass given twice in one batch, naming the second and writing nothing", async () => {
     const { evening, addMedication, run, entriesOf } = await setup();
     await addMedication("Metformin");
     const occurredAt = minutesAgo(0);
 
-    const res = ok(
-      await run("caretaker", [
-        { type: "givePass", passId: evening.id, occurredAt },
-        { type: "givePass", passId: evening.id, occurredAt },
-      ]),
-    );
+    const res = await run("caretaker", [
+      { type: "givePass", passId: evening.id, occurredAt },
+      { type: "givePass", passId: evening.id, occurredAt },
+    ]);
 
-    expect(new Set(res.ids).size).toBe(2);
-    expect(await doseRows(entriesOf)).toHaveLength(2);
+    expect(refusal(res)).toMatchObject({ code: "assistantActionService:nothingLeft", index: 1 });
+    expect(await doseRows(entriesOf)).toHaveLength(0);
   });
 
   it("answers an interval medication's due instance with its slot id, a second dose on a random one", async () => {
@@ -688,7 +694,7 @@ describe("assistantActionService.run: dose ids", () => {
       expect(await log(lorazepam.id, minutesAgo(1))).toBe(idAt(lorazepam.id, after(earlier, 4 * HOUR)));
     });
 
-    it("counts a medication stopped in the last two days, not one stopped before, as the device does", async () => {
+    it("counts a stopped medication's doses, not a deleted one's, as the device does", async () => {
       const startsAt = minutesAgo(5 * 24 * HOUR);
       const { u, recipient, morphine, lorazepam, log, idAt } = await inInterval(startsAt);
       const earlier = after(startsAt, HOUR);
@@ -705,12 +711,20 @@ describe("assistantActionService.run: dose ids", () => {
       const joined = await log(lorazepam.id, minutesAgo(2));
       expect(joined).toBe(idAt(lorazepam.id, round));
 
-      // Stopped a week ago, its doses answer nothing.
+      // Stopped a week ago, it still counts: the due feed takes every medication not deleted.
       ok(await timelineEntryService.remove(u.caretaker.ctx, joined));
       await getDb()
         .update(medicationSchema)
         .set({ updatedAt: minutesAgo(7 * 24 * HOUR) })
         .where(eq(medicationSchema.id, morphine.id));
+      const again = await log(lorazepam.id, minutesAgo(1));
+      // The round after its dose (its id taken by the removed dose's row), not the first one.
+      expect(again).not.toBe(joined);
+      expect(again).not.toBe(idAt(lorazepam.id, startsAt));
+
+      // Deleted, its doses answer nothing.
+      ok(await timelineEntryService.remove(u.caretaker.ctx, again));
+      ok(await medicationService.remove(u.caretaker.ctx, morphine.id));
       expect(await log(lorazepam.id, minutesAgo(1))).toBe(idAt(lorazepam.id, startsAt));
     });
 
@@ -724,6 +738,110 @@ describe("assistantActionService.run: dose ids", () => {
 
       const ids = [morphine, lorazepam].map((m) => idAt(m.id, startsAt));
       expect(new Set(given.ids)).toEqual(new Set(ids));
+    });
+  });
+
+  describe("a med time given by name", () => {
+    const LA = "America/Los_Angeles";
+    const day = addDays(dayInZone(new Date(), LA), -2);
+    const at = (time: string) => zonedInstant(day, time, LA).toISOString();
+    const REFUSED = "Nothing in Comfort can be given at that time.";
+    /** Comfort (Morphine, Senna) every `hours` from 10:00 two days ago, at the clock when null. */
+    const comfortWorld = async (hours: number | null, from: "due" | "given" = "due") => {
+      const w = await createWorld();
+      const pass = ok(
+        await medicationPassService.create(w.u.owner.ctx, {
+          groupId: w.group.id,
+          name: "Comfort",
+          time: "10:00",
+        }),
+      )!;
+      if (hours !== null)
+        await getDb()
+          .update(medicationPassSchema)
+          .set({ timing: { type: "interval", everyMinutes: hours * 60, from, startsAt: at("10:00") } })
+          .where(eq(medicationPassSchema.id, pass.id));
+      const added = zonedInstant(addDays(day, -10), "09:00", LA).toISOString();
+      const add = async (name: string) =>
+        ok(
+          await medicationService.create(
+            w.u.caretaker.ctx,
+            { groupId: w.group.id, name, schedule: { type: "scheduled", slots: [{ passId: pass.id }] } },
+            { changedAt: added },
+          ),
+        )!;
+      const morphine = await add("Morphine");
+      const senna = await add("Senna");
+      // The rows too: a medication's slots start at its row.
+      await getDb()
+        .update(medicationSchema)
+        .set({ createdAt: added })
+        .where(eq(medicationSchema.groupId, w.group.id));
+      /** Runs one action on `day` at `time`, the clock then too. */
+      const run = (time: string, action: Record<string, unknown>) =>
+        assistantActionService.run(w.u.caretaker.ctx, w.group.id, [{ ...action, occurredAt: at(time) }], {
+          via: VIA,
+          now: new Date(at(time)),
+        });
+      const give = (time: string) => run(time, { type: "givePass", passId: pass.id });
+      const log = (medicationId: string, time: string) =>
+        run(time, { type: "logDose", medicationId, status: "given" });
+      /** Each live dose as "medication round", and its time given. */
+      const doses = async () => {
+        const rows = await getDb()
+          .select()
+          .from(timelineEntrySchema)
+          .where(eq(timelineEntrySchema.groupId, w.group.id));
+        return rows
+          .filter((e) => e.kind === "dose" && !e.deletedAt)
+          .map((e) => {
+            const d = e.details as { medicationId: string; scheduledFor: string };
+            const name = d.medicationId === morphine.id ? "Morphine" : "Senna";
+            return `${name} ${d.scheduledFor} at ${timeInZone(new Date(e.occurredAt), LA)}`;
+          })
+          .sort();
+      };
+      return { morphine, senna, pass, give, log, doses };
+    };
+    const refusedWith = (res: unknown, message: string) => {
+      expect(refusal(res).code).toBe("assistantActionService:nothingLeft");
+      expect(res).toMatchObject({ message });
+    };
+
+    it("from due with none near is refused, though a round is overdue, writing nothing", async () => {
+      const w = await comfortWorld(8);
+      refusedWith(await w.give("12:30"), REFUSED);
+      refusedWith(await w.give("12:30"), REFUSED);
+      expect(await w.doses()).toEqual([]);
+    });
+
+    it("from due gives the round the time falls in, once", async () => {
+      const w = await comfortWorld(4);
+      ok(await w.give("13:30"));
+      const given = ["Morphine 14:00 at 13:30", "Senna 14:00 at 13:30"];
+      expect(await w.doses()).toEqual(given);
+      refusedWith(await w.give("13:30"), REFUSED);
+      expect(await w.doses()).toEqual(given);
+    });
+
+    it("from given, half answered, gives the rest, and a repeat adds nothing", async () => {
+      const w = await comfortWorld(4, "given");
+      ok(await w.log(w.morphine.id, "10:20"));
+      ok(await w.give("12:30"));
+      const given = ["Morphine 10:00 at 10:20", "Senna 10:00 at 12:30"];
+      expect(await w.doses()).toEqual(given);
+      refusedWith(await w.give("12:30"), REFUSED);
+      refusedWith(await w.give("12:31"), REFUSED);
+      expect(await w.doses()).toEqual(given);
+    });
+
+    it("at a clock time gives the overdue round, then says nothing is left today", async () => {
+      const w = await comfortWorld(null);
+      ok(await w.give("13:30"));
+      const given = ["Morphine 10:00 at 13:30", "Senna 10:00 at 13:30"];
+      expect(await w.doses()).toEqual(given);
+      refusedWith(await w.give("13:30"), "Nothing is left to give in Comfort today.");
+      expect(await w.doses()).toEqual(given);
     });
   });
 

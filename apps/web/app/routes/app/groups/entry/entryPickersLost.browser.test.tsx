@@ -8,18 +8,18 @@ import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryUrl, NOW, PLANNER_ROUTES, TRAN } from "../planner/plannerWorld";
 
-// A picker open on a draft (the With row's, the time chip's) as a role change
-// takes it off the page: the role back, its row or chip is there, closed, with
-// what was picked. The repeat sheet's is entryRepeatLost.browser.test.tsx. The
+// A picker open on a draft (the People sheet's search, the time chip's) as a role
+// change takes it off the page: the role back, its button or chip is there, closed,
+// with what was picked. The repeat sheet's is entryRepeatLost.browser.test.tsx. The
 // clock is the Planner tests'.
 
 const LEE = fx.provider({ name: "Dr. Sandra Lee" });
 const NEW_EVENT = entryUrl("new?kind=event");
 
 const WITH = () => document.querySelector<HTMLElement>('main [data-region="with"]');
-const ADD = () => WITH()?.querySelector<HTMLButtonElement>("[data-add-provider-link]") ?? null;
-const PICKER = () =>
-  WITH()?.querySelector<HTMLInputElement>('input[role="combobox"][placeholder="Search providers"]') ?? null;
+const ADD = () => WITH()?.querySelector<HTMLButtonElement>("[data-people-button]") ?? null;
+const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
+const PICKER = () => SHEET()?.querySelector<HTMLInputElement>("[data-people-search] input") ?? null;
 const chips = () => [...(WITH()?.querySelectorAll("li[data-chip]") ?? [])].map((li) => li.textContent.trim());
 const LOST = () => document.querySelector<HTMLElement>("main [data-providers-lost]");
 const TIME_CHIP = () =>
@@ -37,22 +37,23 @@ const open = (url: string) =>
   renderWithDevice({ route: PLANNER_ROUTES, url, role: null, fixtures: [me("caretaker"), TRAN, LEE] });
 const openPicker = async () => {
   await userEvent.click(await found(ADD));
-  await waitUntil(() => focused(PICKER), "the picker, focused");
+  await userEvent.click(await found(PICKER));
+  await waitUntil(() => focused(PICKER), "the search, focused");
 };
 
 beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
-describe("the With row's picker, open as the role changes", () => {
+describe("the People sheet, open as the role changes", () => {
   for (const role of ["easy_helper", "viewer"] as const)
-    test(`made ${role} and back: the row is closed, its provider kept, focus not taken`, async () => {
+    test(`made ${role} and back: the sheet is closed, its provider kept, focus not taken`, async () => {
       const device = await open(`${NEW_EVENT}&provider=${TRAN.id}`);
       await waitUntil(() => chips().length === 1, "the draft's provider");
       await openPicker();
       await userEvent.keyboard("sand");
 
       await become(device, role);
-      await expect.poll(PICKER).toBeNull();
+      await expect.poll(SHEET).toBeNull();
       if (role === "easy_helper") {
         // It hides what had focus: that goes to the notice.
         const ok = await found(() => LOST()?.querySelector("button"));
@@ -61,7 +62,7 @@ describe("the With row's picker, open as the role changes", () => {
 
       await become(device, "caretaker");
       await found(ADD);
-      expect(PICKER()).toBeNull();
+      expect(SHEET()).toBeNull();
       expect(focused(ADD)).toBe(false);
       await expect.poll(chips).toEqual([TRAN.row.name]);
 
@@ -72,15 +73,15 @@ describe("the With row's picker, open as the role changes", () => {
     });
 
   for (const kind of ["event", "note"] as const)
-    test(`nothing linked on a new ${kind}: the row is closed too, and can link`, async () => {
+    test(`nothing linked on a new ${kind}: the sheet is closed too, and can link`, async () => {
       const device = await open(entryUrl(`new?kind=${kind}`));
       await openPicker();
       await become(device, "viewer");
       await expect.poll(ADD).toBeNull();
-      expect(PICKER()).toBeNull();
+      expect(SHEET()).toBeNull();
       await become(device, "caretaker");
       await found(ADD);
-      expect(PICKER()).toBeNull();
+      expect(SHEET()).toBeNull();
 
       await openPicker();
       await userEvent.keyboard("sandra");
@@ -94,7 +95,7 @@ describe("the With row's picker, open as the role changes", () => {
       await expect.poll(chips).toEqual([LEE.row.name]);
     });
 
-  test("another writer's role: the picker stays open, with what was typed", async () => {
+  test("another writer's role: the sheet stays open, with what was typed", async () => {
     const device = await open(NEW_EVENT);
     await openPicker();
     await userEvent.keyboard("sand");

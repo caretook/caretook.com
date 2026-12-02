@@ -227,11 +227,6 @@ export const fill = async (name: string, value: string, n = 0) => {
   await userEvent.clear(el);
   if (value) await userEvent.type(el, value);
 };
-export const CONFIRM = () => document.querySelector<HTMLDialogElement>("dialog.modal");
-export const confirmButton = (text: string) =>
-  [...(CONFIRM()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (b) => b.textContent?.trim() === text,
-  );
 
 /** The provider page's editor (its live notes). */
 export const NOTES = () => document.querySelector<HTMLElement>(".ProseMirror");
@@ -257,10 +252,18 @@ export const contactLinks = () =>
     a.getAttribute("href"),
   ]);
 
-/** The entry header's With row. */
+/** The entry header's With row: the chips, the suggestions and the People button. */
 export const WITH = () => document.querySelector<HTMLElement>('main header [data-region="with"]');
-export const ADD_LINK = () => WITH()?.querySelector<HTMLButtonElement>("[data-add-provider-link]") ?? null;
-export const PICKER = () => WITH()?.querySelector<HTMLInputElement>("input") ?? null;
+/** The People button, which opens the sheet that links providers. */
+export const ADD_LINK = () => WITH()?.querySelector<HTMLButtonElement>("[data-people-button]") ?? null;
+/** The sheet's one search. */
+export const PICKER = () => SHEET()?.querySelector<HTMLInputElement>("[data-people-search] input") ?? null;
+/** Close the open sheet with its Close. */
+export const closeSheet = async () => {
+  // Not by role: while the search's list is open, what's behind it is hidden from assistive tech.
+  await userEvent.click(await found(() => SHEET()?.querySelector('button[aria-label="Close"]')));
+  await waitUntil(() => !SHEET(), "the sheet, closed");
+};
 export const option = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
     (o) => o.firstElementChild?.textContent === text,
@@ -282,10 +285,9 @@ export const suggestion = (name: string) =>
   );
 export const ENTRY_TITLE = () => document.querySelector<HTMLInputElement>("main header input");
 
-/** Open the With row's picker, type `text`, and take the option `optionText`. */
+/** Open the People sheet (unless it's open), type `text` in its search, and take the option `optionText`. */
 export const pick = async (text: string, optionText: string) => {
-  await userEvent.click(await found(ADD_LINK, { message: "the With row's Add" }));
-  await waitUntil(() => !!PICKER() && document.activeElement === PICKER(), "the picker");
-  await userEvent.keyboard(text);
+  if (!SHEET()) await userEvent.click(await found(ADD_LINK, { message: "the People button" }));
+  await userEvent.fill(await found(PICKER, { message: "the sheet's search" }), text);
   await userEvent.click(await found(() => option(optionText), { message: `the option ${optionText}` }));
 };

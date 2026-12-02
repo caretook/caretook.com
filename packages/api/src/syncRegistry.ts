@@ -1,5 +1,6 @@
 import type { AppError, AuthUser, ErrorCode, Tx, Upserted } from "@caretook/data";
-import type { EntryMemberRole, TagColor } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
+import type { HideableBuiltInRole, TagColor } from "@caretook/data/schema";
 import type { CrudOp } from "./sync";
 
 import {
@@ -9,6 +10,7 @@ import {
   entryNeedService,
   entryProviderService,
   entryTodoService,
+  groupRoleService,
   isError,
   medicationConditionService,
   medicationPassService,
@@ -34,6 +36,8 @@ import {
   TICK_NEXT_METADATA,
   TODO_CLAIM_METADATA,
   TODO_RELEASE_METADATA,
+  parseKeptSchedules,
+  parseKeptSummaries,
   undoNextOf,
 } from "@caretook/data/domain";
 
@@ -347,6 +351,7 @@ const provider = softDelete({
     phones: jsonList,
     is_primary: bool,
   },
+  restore: providerService.restoreOwn,
 });
 
 // The service writes the timeline's change entry with each save, with an id
@@ -367,24 +372,50 @@ const medication = softDelete({
   content: MEDICATION_CONTENT,
   // A pass delete's rewrite (B-1006): the pass's delete already rewrote the
   // schedule here, onto any edit made meanwhile, so the device's copy is dropped.
+  // An Undo of one's own delete (a PATCH clearing `deleted_at`, never flagged
+  // as a rewrite) restores it with the content the device kept, and the
+  // history's wording from the op's metadata (`parseKeptSummaries`; malformed
+  // is ignored, and the medication still comes back).
   patch: async (ctx, op, { remove, update }) => {
     const data = { ...op.data };
-    if (op.metadata === PASS_REWRITE_METADATA) delete data.schedule;
+    const passRewrite = op.metadata === PASS_REWRITE_METADATA;
+    if (passRewrite) delete data.schedule;
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(MEDICATION_CONTENT, data);
+    if (!passRewrite && "deleted_at" in data)
+      return outcome(
+        await medicationService.restoreOwn(ctx, op.id, content, { kept: parseKeptSummaries(op.metadata) }),
+      );
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });
 
 // A retime writes its `passMoved` entry (id from the pass and the device's
 // `updated_at`), and a delete rewrites every schedule naming the pass, so the
-// device's own copies of both, uploaded next, change nothing.
+// device's own copies of both, uploaded next, change nothing. An Undo of
+// one's own delete restores it with the name the device kept, and puts back
+// the schedules its delete rewrote from the op's metadata
+// (`parseKeptSchedules`; malformed is ignored, and the pass still comes back).
+const PASS_CONTENT: ColumnMap = { ...each("name time", text), timing: json, sort_order: int };
+
 const medicationPass = softDelete({
   service: medicationPassService,
   errors: "medicationPassService",
   fixed: GROUP_RECIPIENT,
   changedAt: true,
-  content: { ...each("name time", text), timing: json, sort_order: int },
+  content: PASS_CONTENT,
+  patch: async (ctx, op, { remove, update }) => {
+    const data = op.data ?? {};
+    if (data.deleted_at) return remove(ctx, op.id);
+    const content = mapped(PASS_CONTENT, data);
+    if ("deleted_at" in data)
+      return outcome(
+        await medicationPassService.restoreOwn(ctx, op.id, content, {
+          schedules: parseKeptSchedules(op.metadata),
+        }),
+      );
+    return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
+  },
 });
 
 const recipientAllergy = softDelete({
@@ -393,6 +424,7 @@ const recipientAllergy = softDelete({
   inline: true,
   fixed: GROUP_RECIPIENT,
   content: each("substance reaction severity", text),
+  restore: recipientAllergyService.restoreOwn,
 });
 
 const carePeriod = softDelete({
@@ -405,18 +437,39 @@ const carePeriod = softDelete({
     started_at: timestamp,
     date_only: flag,
   },
+  restore: carePeriodService.restoreOwn,
 });
 
 // A status PATCH (resolve, reactivate) is an update. Each write records its
 // `conditionChange` entry (id from the condition and the device's
 // `updated_at`), so the device's own copy, uploaded next, changes nothing.
+// An Undo of one's own delete restores it with the words the device kept,
+// and the history's wording from the op's metadata (`parseKeptSummaries`;
+// malformed is ignored, and the condition still comes back).
+const CONDITION_CONTENT: ColumnMap = {
+  ...each("name status note diagnosed_by_id", text),
+  ...each("since_year since_month", int),
+};
+
 const recipientCondition = softDelete({
   service: recipientConditionService,
   errors: "recipientConditionService",
   inline: true,
   fixed: GROUP_RECIPIENT,
   changedAt: true,
-  content: { ...each("name status note diagnosed_by_id", text), ...each("since_year since_month", int) },
+  content: CONDITION_CONTENT,
+  patch: async (ctx, op, { remove, update }) => {
+    const data = op.data ?? {};
+    if (data.deleted_at) return remove(ctx, op.id);
+    const content = mapped(CONDITION_CONTENT, data);
+    if ("deleted_at" in data)
+      return outcome(
+        await recipientConditionService.restoreOwn(ctx, op.id, content, {
+          kept: parseKeptSummaries(op.metadata),
+        }),
+      );
+    return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
+  },
 });
 
 // A series PUT comes before its visits' entry PUTs, which carry `series_id`.
@@ -433,6 +486,7 @@ const appointmentSeries = softDelete({
     duration_minutes: int,
     provider_ids: jsonList,
   },
+  restore: appointmentSeriesService.restoreOwn,
 });
 
 // todo: the done fields map to complete and reopen, so a viewer's offline
@@ -583,6 +637,64 @@ const entryNeed = linkTable("timeline_entry_need", "entry_id role", {
   unlink: entryNeedService.unneed,
 });
 
+// group_role: a group's own roles, and the built-ins' hidden state. A device
+// adds a role (PUT) under the id derived from the group and the name, so a
+// replay, or another device's PUT of the name in any case or spacing, or of
+// a name the role was renamed from, lands on the one row (writers); a PUT's
+// `hidden` is ignored. A PUT with `builtin` is a built-in's first hide or
+// show (`setHidden`, under its row's id). A PATCH carries only what changed:
+// `name` is a rename, `hidden` a hide or show (owners and admins), both in
+// one transaction; the group and the built-in come from the stored row, and
+// a PATCH of either is `groupRoleService:immutable`. Never removed.
+const groupRoleColumns = columnsOf({ fixed: ["group_id", "builtin"], content: ["name", "hidden"] });
+const groupRoleKnown = new Set(Object.values(groupRoleColumns).flat());
+/** A built-in's word as the device sent it: one of `HIDEABLE_BUILT_IN_ROLES`, else for the service to refuse. */
+const builtInOf = (value: unknown) => text(value) as HideableBuiltInRole | null;
+
+const groupRole: UploadEntry = {
+  columns: groupRoleColumns,
+  handle: async (ctx, op) => {
+    if (op.op === "DELETE") return readOnly("group_role", op.op);
+    const data = op.data ?? {};
+    const of = (column: string) => text(data[column]) ?? "";
+    if (op.op === "PUT") {
+      if (data.builtin == null)
+        return outcome(
+          await groupRoleService.add(ctx, { id: op.id, groupId: of("group_id"), name: of("name") }),
+        );
+      const builtin = builtInOf(data.builtin);
+      // Any other text: `setHidden` refuses it (`groupRoleService:invalid`).
+      const hidden = bool(data.hidden) as boolean;
+      return outcome(
+        await groupRoleService.setHidden(ctx, { id: op.id, groupId: of("group_id"), builtin, hidden }),
+      );
+    }
+
+    const unknown = Object.keys(data).filter((c) => !groupRoleKnown.has(c));
+    if (unknown.length > 0)
+      return newError({ code: "sync:unknownColumn", meta: { table: op.table, columns: unknown } });
+    if ("group_id" in data || "builtin" in data) return newError({ code: "groupRoleService:immutable" });
+    const renaming = "name" in data;
+    const hiding = "hidden" in data;
+    if (!renaming && !hiding) return applied;
+    return outcome(
+      await withTransaction(async (tx) => {
+        const within = { ...ctx, tx };
+        const row = await groupRoleService.getById(within, op.id);
+        if (isError(row)) return row;
+        if (!row) return newError({ code: "groupRoleService:notFound" });
+        const { groupId } = row;
+        const renamed = renaming
+          ? await groupRoleService.rename(within, { id: op.id, groupId, name: of("name") })
+          : applied;
+        if (isError(renamed) || !hiding) return renamed;
+        const hidden = bool(data.hidden) as boolean;
+        return groupRoleService.setHidden(within, { id: op.id, groupId, builtin: row.builtin, hidden });
+      }, ctx),
+    );
+  },
+};
+
 // Live documents. Devices create a document (its id is the entry's) and
 // append Yjs updates; nothing else. Snapshots and text are the server's.
 const noteDocument: UploadEntry = {
@@ -642,7 +754,7 @@ const symptomType: UploadEntry = {
 // helper's of a tag someone else created is `permissions:unauthorized`, as
 // `softDelete`'s refused own-row update. `color` is content: a PUT
 // passes it to `create` (none: the server picks one no group tag has), a
-// PATCH of it is `recolor` under rename's rule, and a PATCH of both runs
+// PATCH of it is `recolor` under rename's rule (null clears it), and a PATCH of both runs
 // them in one transaction. A DELETE is an owner's hard delete (links
 // cascade); a deleted tag's is a replay.
 const tagColumns = columnsOf({ fixed: ["group_id"], content: ["name", "color"], serverSet: ["name_key"] });
@@ -669,7 +781,7 @@ const tag: UploadEntry = {
           const within = { ...ctx, tx };
           const renamed = renaming ? await tagService.rename(within, op.id, text(data.name) ?? "") : applied;
           if (isError(renamed) || !recoloring) return renamed;
-          return tagService.recolor(within, op.id, text(data.color) ?? "");
+          return tagService.recolor(within, op.id, text(data.color));
         }, ctx),
       );
     }
@@ -729,7 +841,7 @@ const entryMember: UploadEntry = {
       groupId: of("group_id") ?? "",
       entryId: of("entry_id") ?? "",
       // Any text: the service refuses one that isn't a role (`entryMemberService:invalid`).
-      role: of("role") as EntryMemberRole,
+      role: of("role") as EntryRole,
     };
     if (op.metadata === ENTRY_MEMBER_CLAIM_METADATA)
       return outcome(await entryMemberService.claim(ctx, place));
@@ -760,7 +872,8 @@ const careRecipient: UploadEntry = {
   columns: columnsOf({
     content: Object.keys(NO_KNOWN),
     serverSet: words(
-      "group_id name preferred_name time_zone date_of_birth code_status blood_type primary_language pronouns notes",
+      "group_id name preferred_name time_zone date_of_birth code_status blood_type primary_language pronouns notes " +
+        "routine_meals routine_mobility routine_sleep likes dislikes",
     ),
   }),
   handle: async (ctx, op) => {
@@ -833,6 +946,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["record_tag", recordTag],
   ["timeline_entry_member", entryMember],
   ["timeline_entry_need", entryNeed],
+  ["group_role", groupRole],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */

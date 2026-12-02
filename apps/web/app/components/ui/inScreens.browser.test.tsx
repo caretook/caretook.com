@@ -13,15 +13,16 @@ import * as newSheet from "~/routes/app/groups/timeline/new/route";
 import * as timeline from "~/routes/app/groups/timeline/route";
 import { renderWithDevice } from "../../../test/device";
 import { found } from "../../../test/found";
-import { fx, hoursAgo, TEST_GROUP } from "../../../test/fixtures";
+import { condition, fx, hoursAgo, TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
+import { openProfile, PROFILE_URL } from "~/routes/app/groups/profile/profileWorld";
 
 // The ui/ primitives where the screens use them (ui.mjs's steps). First in
 // the /app frame on the probe route (test/probe.tsx), about no one screen: a
 // menu, a sheet and a confirm on the theme's surface, sheets full screen on
 // phones and centred from `sm`, a page header's action on the right. Then
 // each screen's own: every menu, sheet, popover and confirm on the timeline,
-// the entry page and the providers directory, by tap and by keyboard, named,
+// the entry page, the providers directory and a condition's sheet, by tap and by keyboard, named,
 // focus in on open and back on the opener after Escape; the chip groups, the
 // field's error, and the date field on narrow phones (a row's tooltip is
 // timelineLayout.browser.test.tsx's). The primitives' own contracts are
@@ -57,6 +58,7 @@ const NOTE = fx.note({ text: "Slept well", occurredAt: hoursAgo(2) });
 const SYMPTOM = fx.symptom({ name: "Sore knee", occurredAt: hoursAgo(1) });
 const EVENT = fx.event({ title: "Physical therapy", occurredAt: hoursAgo(5) });
 const CLINIC = fx.provider({ name: "Lakeside Clinic", type: "practice" });
+const CONDITION = condition({ name: "Asthma" });
 const FIXTURES = [
   NOTE,
   SYMPTOM,
@@ -449,7 +451,7 @@ describe.each([
     expect(chips.filter((c) => c.hasAttribute("aria-current") || c.hasAttribute("aria-pressed"))).toEqual([]);
   });
 
-  test("providers: the Filter menu's Type section with All checked; the add sheet; the edit sheet's Delete confirm (Escape closes only it)", async () => {
+  test("providers: the Filter menu's Type section with All checked; the add sheet", async () => {
     await open(PROVIDERS, layout);
     await userEvent.click(page.getByRole("button", { name: /^Filter(, \d+ on)?$/ }));
     await expect.element(page.getByRole("menuitemradio", { name: "All", exact: true })).toBeChecked();
@@ -459,14 +461,15 @@ describe.each([
     await overlay(() => must("main a[data-add-provider]"), { name: "Add a provider" });
   });
 
-  test("the provider edit sheet's Delete confirm: named, Escape closes only it, focus back on Delete provider", async () => {
-    await open(`${PROVIDERS}/${CLINIC.id}/edit`, layout);
-    const del = () =>
-      [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
-        (b) => b.textContent?.trim() === "Delete provider",
-      )!;
-    await expect.poll(() => !!del()).toBe(true);
-    expect(nameOf(document.querySelector('[role="dialog"]'))).toMatch(/^Edit /);
+  test("a condition's Delete confirm: named, Escape closes only it, focus back on Delete", async () => {
+    await openProfile({
+      url: `${PROFILE_URL}/conditions/${CONDITION.id}`,
+      fixtures: [CONDITION],
+      frame: true,
+      ...layout,
+    });
+    const del = () => document.querySelector<HTMLElement>('[role="dialog"] [data-delete-condition]')!;
+    await expect.poll(() => !!document.querySelector('[role="dialog"] [data-delete-condition]')).toBe(true);
     await userEvent.click(del());
     await expect.poll(() => document.querySelector("dialog[open]")).not.toBeNull();
     await expect.poll(() => nameOf(document.querySelector("dialog[open]"))).toMatch(/^Delete .+\?$/);

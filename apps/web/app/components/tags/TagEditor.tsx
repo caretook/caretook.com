@@ -2,9 +2,10 @@ import type { Computed } from "~/lib/sync/deviceRow";
 import type { TagRow } from "~/lib/tags/tags.sync";
 
 import { common, tags as tagText } from "@caretook/data/i18n";
-import { canDeleteTag } from "@caretook/data/schema";
+import { canDeleteTag, tagName } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { Button, Field } from "~/components/ui";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { renameTag, tagUsesQuery } from "~/lib/tags/tags.sync";
@@ -17,7 +18,8 @@ const NO_USES: UsesRow[] = [];
 
 /**
  * One tag's rename in the picker: the name in a box, saved as a
- * local write (every chip follows), with a taken name refused inline. For an
+ * local write (every chip follows) with Undo (`recordEdit`), a taken name
+ * refused inline. For an
  * owner, Delete too, after a native <dialog> naming how many records carry
  * the tag; the records stay. Who may open it is the picker's
  * (`canRenameTag`); the writes check it again.
@@ -46,9 +48,20 @@ export function TagEditor({
 
   const save = async () => {
     setError(null);
-    const res = await renameTag(getSync(), tag.id, name);
-    if (res.ok) onDone();
-    else setError(res.issues[0]?.message ?? res.error);
+    const db = getSync();
+    const res = await renameTag(db, tag.id, name);
+    if (!res.ok) return setError(res.issues[0]?.message ?? res.error);
+    // Undo renames it back; a name another tag took since fails with the store's error.
+    const saved = tagName(name);
+    recordEdit({
+      groupId: tag.group_id,
+      name: saved,
+      key: `tag:${tag.id}`,
+      before: { name: tag.name },
+      after: { name: saved },
+      write: (prior) => renameTag(db, tag.id, prior.name ?? tag.name),
+    });
+    onDone();
   };
 
   return (

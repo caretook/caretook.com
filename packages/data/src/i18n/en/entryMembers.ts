@@ -2,7 +2,7 @@ import { defineNamespace } from "../namespace";
 
 // The people on an entry.
 export const entryMembers = defineNamespace("entryMembers", {
-  // A role's name, on its chips and in the role choice.
+  // A role's name, on its chips and in the role choice. "unknown" is a group's own role whose name isn't here yet.
   roles: {
     going: "Going",
     driver: "Driver",
@@ -11,6 +11,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     gave: "Gave",
     assisted: "Assisted",
     measured: "Measured",
+    unknown: "Role",
   },
   // Who someone is, when they aren't simply a member by name.
   person: {
@@ -35,10 +36,9 @@ export const entryMembers = defineNamespace("entryMembers", {
     typed: "Add “{{name}}” (not in the group)",
     notSaved: "Couldn't save this entry, so no one was added.",
   },
-  // A role an event needs someone in: its badge, and the toggles that mark one.
+  // A role an event needs someone in: its badge, and what marking one says when it fails.
   need: {
     open: "{{role}} needed",
-    label: "Needed",
     notSaved: "Couldn't save this event, so nothing was marked as needed.",
   },
   // Taking a role an event needs someone in, and giving it back (each with Undo).
@@ -47,6 +47,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     label: "I'll take it: {{role}}",
     claimed: "You've got it: {{role}}",
     released: "You gave it up: {{role}}",
+    failed: "Couldn't save that. Try again.",
   },
   // A role that one person holds (Gave, Measured).
   change: { button: "Change", label: "Change who: {{role}}" },
@@ -66,6 +67,42 @@ export const entryMembers = defineNamespace("entryMembers", {
       provider: "Provider",
       remove: "Remove {{name}}",
       confirmTitle: "Remove “{{name}}”?",
+    },
+    // The box above the list: anyone who can go on it.
+    search: {
+      label: "Add a member, provider or name",
+      providers: "Providers",
+      newProvider: "New provider",
+      addProvider: "Add “{{name}}” as a provider",
+      noMatch: "No one matches",
+      notSaved: "Couldn't save this entry, so nothing was linked.",
+    },
+    // What one person does there: the button on their row, and the step it opens.
+    roles: {
+      button: "Role",
+      buttonLabel: "Role: {{name}}",
+      addTitle: "Add {{name}}",
+      title: "{{name}}'s roles",
+      pick: "Roles (pick any)",
+      fills: "{{role}} is needed: {{name}} fills it.",
+      add: "Add",
+      save: "Save",
+      back: "Back",
+    },
+    // Naming a role in someone's step: the pill, its form, and what it says when the name can't be added.
+    newRole: {
+      button: "New role",
+      title: "New role",
+      name: "Name",
+      add: "Add role",
+      unfitting: "“{{name}}” doesn't fit here.",
+      tooLong: "Use {{max}} characters or fewer.",
+    },
+    // The roles an event needs someone in: ticked, and filled on the spot.
+    needs: {
+      title: "Roles needed",
+      fill: "Fill it",
+      fillLabel: "Fill it: {{role}}",
     },
   },
 });

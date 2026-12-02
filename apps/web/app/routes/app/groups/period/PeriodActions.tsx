@@ -1,6 +1,5 @@
 import { Ellipsis, Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { Button, ConfirmDialog, Menu, Message } from "~/components/ui";
+import { Button, Menu, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { carePeriods, common } from "@caretook/data/i18n";
@@ -8,28 +7,25 @@ import { PERIOD_SHEET_STATE } from "~/lib/care-periods/periodSheets";
 
 /**
  * A writer's actions on a period: Edit (the edit sheet, which comes back
- * here) and ⋯ with Delete, behind a confirm that says what happens to the
- * track. The page does the delete (`useDeletePeriod`).
+ * here) and ⋯ with Delete, at once: its toast offers Undo, so it asks
+ * nothing first. The page does the delete (`useDeletePeriod`).
  */
 export function PeriodActions({
   groupId,
   periodId,
   title,
-  deleteMessage,
   onDelete,
   error,
 }: {
   groupId: string;
   periodId: string;
   title: string;
-  deleteMessage: string;
   onDelete: () => void;
   /** Why the delete was refused. */
   error: string | null;
 }) {
   const t = useText(carePeriods);
   const shared = useText(common);
-  const [confirming, setConfirming] = useState(false);
 
   return (
     <>
@@ -53,7 +49,7 @@ export function PeriodActions({
             label: shared("actions.delete"),
             icon: Trash2,
             tone: "danger",
-            onAction: () => setConfirming(true),
+            onAction: onDelete,
           },
         ]}
         variant="ghost"
@@ -64,17 +60,6 @@ export function PeriodActions({
         <Ellipsis className="size-4" aria-hidden="true" />
       </Menu>
       {error && <Message tone="error">{error}</Message>}
-      <ConfirmDialog
-        open={confirming}
-        title={t("delete.title")}
-        message={deleteMessage}
-        confirmLabel={shared("actions.delete")}
-        onClose={() => setConfirming(false)}
-        onConfirm={() => {
-          setConfirming(false);
-          onDelete();
-        }}
-      />
     </>
   );
 }

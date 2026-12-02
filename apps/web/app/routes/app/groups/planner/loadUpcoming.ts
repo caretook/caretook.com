@@ -2,6 +2,9 @@ import type { SyncDb } from "~/lib/sync";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { EntryFilters, EntryRow, LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
 import type { ContactRow, PastTextRow, RescheduledTargetRow } from "~/lib/appointments/upcomingQueries.sync";
+import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
+import type { WindowNeedRow } from "~/lib/timeline/entryNeeds.sync";
+import type { GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
 import type { SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
 import type { GroupTagRow, TagRow } from "~/lib/tags/tags.sync";
 
@@ -58,6 +61,9 @@ export const loadUpcoming = async (db: SyncDb, groupId: string, asked: EntryFilt
     todoTagRows,
     progressRows,
     todoRows,
+    peopleRows,
+    needRows,
+    roleRows,
   ] = await Promise.all([
     readRows<EntryRow>(db, queries.entries),
     readRows<ContactRow>(db, queries.contacts),
@@ -68,6 +74,9 @@ export const loadUpcoming = async (db: SyncDb, groupId: string, asked: EntryFilt
     readRows<SubtaskProgressRow>(db, subtaskProgressQuery(groupId)),
     // The trees' rows, cut per day on the device (`plannerDayTrees`).
     readRows<TodoRow>(db, todoTreesQuery(groupId)),
+    readRows<EntryMemberRow>(db, queries.people),
+    readRows<WindowNeedRow>(db, queries.needs),
+    readRows<GroupRoleRow>(db, queries.roles),
   ]);
   return {
     entryRows,
@@ -78,6 +87,9 @@ export const loadUpcoming = async (db: SyncDb, groupId: string, asked: EntryFilt
     recipientRows,
     todoRows,
     progressRows,
+    peopleRows,
+    needRows,
+    roleRows,
     tagRows,
     entryTagRows,
     todoTagRows,

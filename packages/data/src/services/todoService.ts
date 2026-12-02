@@ -157,6 +157,73 @@ const write = async (ctx: ServiceContext, tx: Tx, id: string, data: Partial<Todo
   return queued ?? updated[0] ?? null;
 };
 
+/**
+ * Let go of `userId`'s open live todos in `groupId` (only `todoId` when
+ * given), as the system: one they claimed is unassigned, with no name; the
+ * others keep their name as a typed-in assignee ("Former member" without
+ * one). The one place that says what a leaver's todo becomes. Returns the
+ * rows changed.
+ */
+const letGo = async (
+  tx: Tx,
+  { groupId, userId, todoId }: { groupId: string; userId: string; todoId?: string },
+) => {
+  const system = { authUser: SYSTEM_USER, tx };
+  const user = await userModel.getById(userId, system);
+  if (isError(user)) return user;
+  const name = (user?.name?.trim() || "Former member").slice(0, TODO_LIMITS.assigneeName);
+
+  const theirs = {
+    groupId: { type: "eq", value: groupId },
+    assigneeId: { type: "eq", value: userId },
+    doneAt: { type: "isNull" },
+    ...(todoId ? { id: { type: "eq", value: todoId } as const } : {}),
+  } as const;
+  const unassign = async (
+    filter: typeof theirs & { claimed?: { type: "eq"; value: true } },
+    to: string | null,
+  ) => {
+    const updated = await todoModel.update({
+      ...system,
+      filter,
+      data: { assigneeId: null, assigneeName: to, claimed: false },
+    });
+    return isError(updated) && updated.code === "baseModel:update:nothingUpdated" ? [] : updated;
+  };
+  const claimed = await unassign({ ...theirs, claimed: { type: "eq", value: true } }, null);
+  if (isError(claimed)) return claimed;
+  const assigned = await unassign(theirs, name);
+  if (isError(assigned)) return assigned;
+  return [...claimed, ...assigned];
+};
+
+/**
+ * A todo `tx` has just written open, from a row that was done or deleted: a
+ * removal passes those over, so when the member it names has left it's let go
+ * now (`letGo`), and the row returned as it is then. Their membership is held,
+ * so a removal waits for this or is waited for. The caller holds it before
+ * writing the todo where it can (`lockAssigning`, `rollUp`); here it's again
+ * for the row as written, which may name someone else.
+ */
+const letGoIfLeft = async (tx: Tx, todo: Todo) => {
+  const { id, groupId, assigneeId } = todo;
+  if (!assigneeId || todo.doneAt || todo.deletedAt) return todo;
+  const held = await careGroupMemberModel.holdMember(groupId, assigneeId, tx);
+  if (held) return held;
+  const role = await careGroupMemberModel.getRole(groupId, assigneeId, { tx });
+  if (isError(role)) return role;
+  if (role) return todo;
+  const changed = await letGo(tx, { groupId, userId: assigneeId, todoId: id });
+  return isError(changed) ? changed : (changed[0] ?? todo);
+};
+
+/** `write` to bring a todo back open: one whose member has left is let go (`letGoIfLeft`). */
+const writeOpen = async (ctx: ServiceContext, tx: Tx, id: string, data: Partial<Todo> = {}) => {
+  const written = await write(ctx, tx, id, { ...data, doneAt: null, doneBy: null });
+  if (isError(written) || !written) return written;
+  return letGoIfLeft(tx, written);
+};
+
 // ---------------------------------------------------------------------------
 // Repeats: a repeating todo is one open row. Ticking or skipping
 // it makes the next occurrence here, as the system (the server is its
@@ -201,6 +268,9 @@ const insertNext = async (tx: Tx, todo: Todo, today: string) => {
   // Made after `todo`, even in the transaction that made `todo` (`laterInChain`).
   const stamped = await todoModel.stampMadeAfter(id, todo.id, tx);
   if (stamped) return stamped;
+  // Made from a done `todo` (a skip of one ticked meanwhile), it may name someone who has left.
+  const kept = written ? await letGoIfLeft(tx, written) : null;
+  if (isError(kept)) return kept;
   // Its tags come along, with the ids the device's twin writes.
   const tagged = await copyLinks(tx, "todo", todo.id, id);
   if (tagged) return tagged;
@@ -422,13 +492,28 @@ const liveDescendantsOf = async (tx: Tx, todo: Todo) => {
   return ids;
 };
 
+/** A live todo and what its live children make of it (`rollupOf`), or null when it's deleted or not there. */
+const rollupAt = async (tx: Tx, id: string) => {
+  const parent = await todoModel.getById(id, system(tx));
+  if (isError(parent) || !parent) return parent;
+  const children = await todoModel.list({
+    ...system(tx),
+    filter: { groupId: { type: "eq", value: parent.groupId }, parentId: { type: "eq", value: parent.id } },
+  });
+  if (isError(children)) return children;
+  return { parent, step: rollupOf(parent, children.data) };
+};
+
 /**
  * The rollup: recompute the todo `parentId` names from its live children
  * (`rollupOf`), then its parent from theirs, up to the top. A done one with
  * an open child reopens; one whose every live child is done is left for
  * someone to tick (never completed here). Written as the system, so a
  * viewer's reopen of their own subtask reopens a parent assigned to someone
- * else. Decided by the rows alone, so it's idempotent and two devices'
+ * else; a parent whose member has left is let go as it opens. Their
+ * membership is held only then, with the todos below it locked already, so a
+ * removal can deadlock with it: whichever Postgres ends runs again (`runTwice`,
+ * or the upload's retry). Decided by the rows alone, so it's idempotent and two devices'
  * changes land on the same answer in either order. Runs in the caller's
  * transaction; exported for the upload switch (a device's flagged parent
  * write). Returns null, or an error.
@@ -436,21 +521,21 @@ const liveDescendantsOf = async (tx: Tx, todo: Todo) => {
 export const rollUp = async (tx: Tx, parentId: string | null) => {
   let id = parentId;
   for (let depth = 0; id && depth < MAX_TODO_DEPTH; depth++) {
-    const parent = await todoModel.getById(id, system(tx));
-    if (isError(parent)) return parent;
+    let at = await rollupAt(tx, id);
     // A deleted parent (or none) stops the climb: its own parent no longer counts it.
-    if (!parent) return null;
-    const children = await todoModel.list({
-      ...system(tx),
-      filter: { groupId: { type: "eq", value: parent.groupId }, parentId: { type: "eq", value: parent.id } },
-    });
-    if (isError(children)) return children;
-    const step = rollupOf(parent, children.data);
-    if (step) {
-      const written = await write(system(tx), tx, parent.id, { doneAt: null, doneBy: null });
+    if (isError(at) || !at) return at;
+    if (at.step && at.parent.assigneeId) {
+      // Its member before the parent, then it's read again: their removal may have been waited for.
+      const held = await careGroupMemberModel.holdMember(at.parent.groupId, at.parent.assigneeId, tx);
+      if (held) return held;
+      at = await rollupAt(tx, id);
+      if (isError(at) || !at) return at;
+    }
+    if (at.step) {
+      const written = await writeOpen(system(tx), tx, id);
       if (isError(written)) return written;
     }
-    id = parent.parentId;
+    id = at.parent.parentId;
   }
   return null;
 };
@@ -480,7 +565,8 @@ const lockVisible = async (ctx: ServiceContext, tx: Tx, id: string, opts: Includ
 };
 
 /**
- * `lockVisible`, for a write that gives the todo (or its next) to a member:
+ * `lockVisible`, for a write that gives the todo (or its next) to a member,
+ * or brings it back open to one:
  * `naming` says whom, from the row, or null. Their membership is held first,
  * as a removal locks the two, going by an unlocked read. When the locked row
  * names someone else it's held then; a removal that deadlocks with that, or
@@ -803,10 +889,13 @@ export const complete = (ctx: ServiceContext, id: string, { doneAt }: { doneAt?:
     return isError(next) ? next : done;
   }, ctx);
 
-/** Reopen a done todo: clears who finished it and when. The same people as `complete`. */
+/**
+ * Reopen a done todo: clears who finished it and when. The same people as
+ * `complete`. One whose member has left since is let go (`letGoIfLeft`).
+ */
 export const reopen = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
-    const existing = await lockVisible(ctx, tx, id);
+    const existing = await lockAssigning(ctx, tx, id, (todo) => (todo.doneAt ? todo.assigneeId : null));
     if (isError(existing)) return existing;
     if (!existing) return notFound();
 
@@ -817,7 +906,7 @@ export const reopen = (ctx: ServiceContext, id: string) =>
     if (!existing.doneAt) return existing;
     if (!existing.repeatRule) {
       // Only this todo reopens (its subtasks stay as they are); a done parent above it follows.
-      const reopened = await write(ctx, tx, id, { doneAt: null, doneBy: null });
+      const reopened = await writeOpen(ctx, tx, id);
       if (isError(reopened)) return reopened;
       return (await rollUp(tx, existing.parentId)) ?? reopened;
     }
@@ -837,10 +926,10 @@ export const reopen = (ctx: ServiceContext, id: string) =>
       if (isError(removed)) return removed;
       const queued = await enqueueCalendarPush(tx, { todoId: next.id }, "todo");
       if (queued) return queued;
-      return write(ctx, tx, id, { doneAt: null, doneBy: null });
+      return writeOpen(ctx, tx, id);
     }
     const stops = next ? { repeatRule: null, repeatStartsOn: null, repeatId: null } : {};
-    return write(ctx, tx, id, { doneAt: null, doneBy: null, ...stops });
+    return writeOpen(ctx, tx, id, stops);
   }, ctx);
 
 /** The open row of `next`'s chain due just before it (the one an Undo reopened), if any. */
@@ -1042,7 +1131,9 @@ const checkKeptLinks = async (ctx: ServiceContext, tx: Tx, groupId: string, link
  * Only the member who deleted it, while they may still delete it
  * (`restoreOwnDelete`, in SQL), and only under a live parent (a subtask
  * whose parent stays deleted stays deleted with it). The merged todo must be
- * valid, the assignee a member and the links in the group. Its parent then
+ * valid and the links in the group. A member assigned is the stored one, never the
+ * device's: one who has left since isn't refused, the open todo is let go
+ * (`letGoIfLeft`); a done one stays theirs until it's reopened. Its parent then
  * follows the children it has again (the rollup: a done parent reopens for
  * an open subtask). Null, with nothing written, when it isn't theirs to
  * bring back. Its notes come back after it, as an ordinary `note_update`.
@@ -1052,7 +1143,10 @@ export const restoreOwn = (ctx: ServiceContext, id: string, content: TodoUpdateI
   withTransaction(async (tx) => {
     const parsed = todoUpdateZSchema.safeParse(content);
     if (!parsed.success) return invalid("todoService:invalid", parsed.error);
-    const visible = await lockVisible(ctx, tx, id, { includeDeleted: true });
+    // Whom it comes back to; a done one isn't let go, so holds nobody.
+    const naming = (todo: Todo) =>
+      todo.deletedAt && !todo.doneAt && todo.updatedBy === ctx.authUser?.id ? todo.assigneeId : null;
+    const visible = await lockAssigning(ctx, tx, id, naming, { includeDeleted: true });
     if (isError(visible)) return visible;
     if (!visible) return notFound();
     if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
@@ -1087,7 +1181,9 @@ export const restoreOwn = (ctx: ServiceContext, id: string, content: TodoUpdateI
     if (isError(restored) || !restored) return restored;
     const queued = await enqueueCalendarPush(tx, { todoId: id }, "todo");
     if (queued) return queued;
-    return (await rollUp(tx, restored.parentId)) ?? restored;
+    const kept = await letGoIfLeft(tx, restored);
+    if (isError(kept)) return kept;
+    return (await rollUp(tx, restored.parentId)) ?? kept;
   }, ctx);
 
 /**
@@ -1211,35 +1307,10 @@ export const remove = (ctx: ServiceContext, id: string) =>
  * there keep their name as a typed-in assignee (`assignee_id` null,
  * `assignee_name` their display name now), so the group still knows who
  * had them and can reassign. One they claimed is unassigned again, with no
- * name. Done todos are left alone. Runs as the system,
- * inside the caller's transaction.
+ * name. Done and deleted todos are left alone until they come back open
+ * (`letGoIfLeft`). Runs as the system, inside the caller's transaction.
  */
 export const releaseAssignee = async (tx: Tx, groupId: string, userId: string) => {
-  const system = { authUser: SYSTEM_USER, tx };
-  const user = await userModel.getById(userId, system);
-  if (isError(user)) return user;
-  const name = (user?.name?.trim() || "Former member").slice(0, TODO_LIMITS.assigneeName);
-
-  const theirs = {
-    groupId: { type: "eq", value: groupId },
-    assigneeId: { type: "eq", value: userId },
-    doneAt: { type: "isNull" },
-  } as const;
-  const unassign = async (
-    filter: typeof theirs & { claimed?: { type: "eq"; value: true } },
-    to: string | null,
-  ) => {
-    const updated = await todoModel.update({
-      ...system,
-      filter,
-      data: { assigneeId: null, assigneeName: to, claimed: false },
-    });
-    if (isError(updated) && updated.code === "baseModel:update:nothingUpdated") return 0;
-    return isError(updated) ? updated : updated.length;
-  };
-  const claimed = await unassign({ ...theirs, claimed: { type: "eq", value: true } }, null);
-  if (isError(claimed)) return claimed;
-  const assigned = await unassign(theirs, name);
-  if (isError(assigned)) return assigned;
-  return { count: claimed + assigned };
+  const changed = await letGo(tx, { groupId, userId });
+  return isError(changed) ? changed : { count: changed.length };
 };

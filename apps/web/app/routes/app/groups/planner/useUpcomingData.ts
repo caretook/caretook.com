@@ -1,6 +1,11 @@
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { EntryFilters, EntryRow, LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
+import type { EntryPeopleRead } from "@caretook/data/domain";
+import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
+import type { WindowNeedRow } from "~/lib/timeline/entryNeeds.sync";
+import type { GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
+import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { LinkedContact } from "./upcomingContact";
 import type { UpcomingSection } from "~/lib/appointments/upcomingDays";
 import type { RecipientRow } from "~/lib/medications/medications.sync";
@@ -11,9 +16,12 @@ import type { PastRows, UpcomingRows } from "./loadUpcoming";
 import type { ContactRow, PastTextRow, RescheduledTargetRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { GroupTagRow, TagRow } from "~/lib/tags/tags.sync";
 import type { TodoView } from "~/lib/todos/todoView";
+import type { TodoWho } from "~/lib/todos/todoList";
 
+import { readEntryPeople } from "@caretook/data/domain";
 import { activeTag } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
+import { useGroup } from "~/lib/app-shell/group";
 import { useGroupRecordTags, useGroupTags } from "~/components/tags";
 import { matchesText, textTokens } from "~/lib/core/textFilter";
 import { localTimeZone } from "~/lib/core/format";
@@ -39,6 +47,12 @@ import {
   UPCOMING_HORIZON_DAYS,
 } from "~/lib/timeline/timeline.sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
+import { toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
+import { roleNamesOf } from "~/lib/timeline/groupRoles.sync";
+import { isUpcoming } from "~/lib/appointments/upcoming";
+import { showsTodo } from "~/lib/todos/todoList";
+import { showsEntry } from "./upcomingFilters";
+import { useCurrentRows } from "./useCurrentRows";
 import { contactsByEntry } from "./upcomingContact";
 import { pastSections, upcomingSections } from "~/lib/appointments/upcomingDays";
 import { plannerDayTrees, showsTodos, withDueTodos } from "~/lib/todos/plannerTodos";
@@ -75,6 +89,12 @@ export type UpcomingListData = {
   members: { userId: string; name: string }[];
   /** An entry's linked providers, in link order, with how to reach them. */
   contactsOf: (entryId: string) => LinkedContact[] | undefined;
+  /** The people on an entry and the roles it still needs (Upcoming only). */
+  peopleOf?: (entry: TimelineEntry) => EntryPeopleRead;
+  /** The names of the group's own roles, which the people's roles read as (Upcoming only). */
+  roleNames?: RoleNames;
+  /** The group's members' rows, for the people's names and avatars. */
+  memberRows: MemberRow[];
   /** The recipient's zone, which todos' due days and times are in (Upcoming only). */
   todoZone?: string;
   /** The group's tags, A to Z (the Filter menu's Tag section). */
@@ -132,7 +152,9 @@ function useListSupport(
   previews: ReadonlyMap<string, string>,
 ) {
   const membersSql = membersQuery(groupId);
-  const memberRows = useLiveQuery<MemberRow>(membersSql.sql, membersSql.params, initial.memberRows);
+  const memberResult = useLiveRows<MemberRow>(membersSql.sql, membersSql.params, initial.memberRows);
+  const membersKnown = useCurrentRows(membersSql, initial.memberRows, memberResult);
+  const memberRows = memberResult.rows;
   const contacts = useMemo(() => contactsByEntry(contactRows, fromLocalTimestamp), [contactRows]);
   const members = memberRows.map(toMember);
   const targetsSql = rescheduledTargetsQuery(groupId);
@@ -158,6 +180,8 @@ function useListSupport(
       entries.map((entry) =>
         isLiveEntryKind(entry.kind) ? { ...entry, body: previews.get(entry.id) || null } : entry,
       ),
+    memberRows,
+    membersKnown,
     members: members.map((m) => ({ userId: m.userId, name: m.name ?? "Former member" })),
     nameOf: (id: string) => members.find((m) => m.userId === id)?.name ?? "Former member",
     imageOf: (id: string) => members.find((m) => m.userId === id)?.image ?? null,
@@ -167,12 +191,61 @@ function useListSupport(
   };
 }
 
+/** Rows by the entry they're on, in their order. */
+const byEntry = <T extends { entry_id: string | null }>(rows: readonly T[]) => {
+  const found = new Map<string, T[]>();
+  for (const row of rows) {
+    if (!row.entry_id) continue;
+    const there = found.get(row.entry_id);
+    if (there) there.push(row);
+    else found.set(row.entry_id, [row]);
+  }
+  return found;
+};
+
+/**
+ * The people on each listed entry and the roles it still needs, live, in one
+ * query each. No one until the members are known, and nothing needed until
+ * the people, the needs and the members are all current (a filled role never
+ * flashes as open), nor once the entry is past or cancelled.
+ */
+function useListPeople(
+  queries: { people: LocalQuery; needs: LocalQuery },
+  initial: { peopleRows: EntryMemberRow[]; needRows: WindowNeedRow[] },
+  { memberRows, membersKnown }: { memberRows: MemberRow[]; membersKnown: boolean },
+  at: Date,
+) {
+  const { people, needs } = queries;
+  const links = useLiveRows<EntryMemberRow>(people.sql, people.params, initial.peopleRows);
+  const needed = useLiveRows<WindowNeedRow>(needs.sql, needs.params, initial.needRows);
+  const linksCurrent = useCurrentRows(people, initial.peopleRows, links);
+  const needsCurrent = useCurrentRows(needs, initial.needRows, needed);
+  const known = membersKnown && linksCurrent && needsCurrent;
+  const linksOf = useMemo(() => byEntry(links.rows), [links.rows]);
+  const needsOf = useMemo(() => byEntry(needed.rows), [needed.rows]);
+  const memberIds = useMemo(
+    () => (membersKnown ? new Set(memberRows.map((m) => m.user_id)) : undefined),
+    [memberRows, membersKnown],
+  );
+  return (entry: TimelineEntry): EntryPeopleRead => {
+    const read = readEntryPeople({
+      entry,
+      links: (linksOf.get(entry.id) ?? []).map(toEntryMemberLink),
+      needs: needsOf.get(entry.id) ?? [],
+      memberIds,
+      canNeed: known && entry.kind === "event" && !entry.cancelledAt && isUpcoming(entry, at),
+    });
+    return membersKnown ? read : { ...read, roles: [] };
+  };
+}
+
 /**
  * Everything Upcoming shows, live. `q` (the search box) keeps the entries
  * whose title, place or text and the todos whose title or assignee has every
  * word typed; Upcoming isn't paged, so it filters what it has. `filters.tag`
  * (`?tag=`) narrows events in their queries and todos here, once the group
- * is known to have it. `view` (the route's, from `?subtasks=`)
+ * is known to have it. `who` (`?who=`) narrows both by who is on them or assigned
+ * (`showsEntry`, `showsTodo`). `view` (the route's, from `?subtasks=`)
  * `own` lists each dated todo on its own (`splitTrees`), placed by its own
  * due, with a `parentOf` for its "Part of" from the tree rows.
  */
@@ -181,6 +254,7 @@ export function useUpcomingData({
   filters: asked,
   todosOnly = false,
   view = "tree",
+  who = "everyone",
   q = "",
   initial,
 }: {
@@ -190,9 +264,12 @@ export function useUpcomingData({
   todosOnly?: boolean;
   /** The todos in their tree (the default) or on their own. */
   view?: TodoView;
+  /** The Assigned to filter. */
+  who?: TodoWho;
   q?: string;
   initial: UpcomingRows;
 }): UpcomingListData {
+  const { userId } = useGroup();
   const now = useNow(UPCOMING_TICK_MS);
   const tagging = useListTags(groupId, initial, asked.tag);
   const filters = { ...asked, tag: tagging.tag?.id ?? null };
@@ -211,12 +288,21 @@ export function useUpcomingData({
   const recipient = useLiveQuery<RecipientRow>(recipientSql.sql, recipientSql.params, initial.recipientRows);
   const todoZone = recipient[0]?.time_zone || "UTC";
   const at = new Date(now);
+  const peopleOf = useListPeople(queries, initial, support, at);
+  // The group's own roles: one query for the list, whatever its rows.
+  const roleRows = useLiveQuery<GroupRoleRow>(queries.roles.sql, queries.roles.params, initial.roleRows);
+  const roleNames = useMemo(() => roleNamesOf(roleRows), [roleRows]);
   const zone = localTimeZone();
   const shown = todosOnly
     ? []
     : support
         .withPreview(toTimelineEntries(entryRows))
-        .filter((e) => inUpcomingHorizon(e, at) && matchesText(tokens, e.title, e.place, e.body));
+        .filter(
+          (e) =>
+            inUpcomingHorizon(e, at) &&
+            matchesText(tokens, e.title, e.place, e.body) &&
+            showsEntry(who, peopleOf(e), userId),
+        );
   const sections = upcomingSections(shown, at, zone);
   // The trees: the trees' one query, cut per day through
   // Upcoming's last day (`plannerDayTrees`), live: completing a todo drops it out.
@@ -224,10 +310,11 @@ export function useUpcomingData({
   const treeRows = useLiveQuery<TodoRow>(treesSql.sql, treesSql.params, initial.todoRows);
   const treeTodos = useMemo(() => toTodos(treeRows), [treeRows]);
   const { tag, todoTags } = tagging;
-  // The tag and the text pick todos; a match keeps its subtree and its ancestors as context.
+  // Who, the tag and the text pick todos; a match keeps its subtree and its ancestors as context.
   const matches =
-    tag || tokens.length
+    who !== "everyone" || tag || tokens.length
       ? (t: LocalTodo) =>
+          showsTodo(who, t, userId) &&
           (!tag || !!todoTags.get(t.id)?.some((l) => l.id === tag.id)) &&
           matchesText(tokens, t.title, t.assigneeName, t.assigneeId ? support.nameOf(t.assigneeId) : null)
       : undefined;
@@ -251,6 +338,9 @@ export function useUpcomingData({
     imageOf: support.imageOf,
     members: support.members,
     contactsOf: support.contactsOf,
+    peopleOf,
+    roleNames,
+    memberRows: support.memberRows,
     todoZone,
     tags: tagging.tags,
     tag: tagging.tag,
@@ -324,6 +414,7 @@ export function usePastEvents({
     imageOf: support.imageOf,
     members: support.members,
     contactsOf: support.contactsOf,
+    memberRows: support.memberRows,
     tags: tagging.tags,
     tag: tagging.tag,
     tagsOf: tagging.tagsOf,

@@ -3,21 +3,9 @@ import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
 import { CheckCheck, Clock, Ellipsis, Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
 import { Link, useFetcher } from "react-router";
 import { PASS_TONE, PassExtraDoseWarnings, PassUndoStatus, usePassLog } from "~/components/medications";
-import {
-  Badge,
-  Button,
-  ConfirmDialog,
-  EmptyState,
-  LINK,
-  List,
-  ListRow,
-  Menu,
-  Message,
-  SEPARATOR,
-} from "~/components/ui";
+import { Badge, Button, EmptyState, LINK, List, ListRow, Menu, Message, SEPARATOR } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
@@ -39,14 +27,15 @@ export type PassWithMedications = { pass: LocalPass; medications: LocalMedicatio
 export const PASSES_UNDO = "passes";
 
 /**
- * The passes in the day's order (by time, then name), each a card in the
+ * The passes as given (by each one's round, then name: `byRound`), each a card in the
  * medication card's style (`MedicationCard`): its name and time (an interval
  * pass's timing), today's state (`today`, by pass id: its current round),
  * who logged it so far, and the current medications in it (links to their pages). The card itself
  * opens nothing. Writers get, as on Schedule's `PassCard`, **Given all**
  * while any medication in it is open today (every open one, given now;
- * then Undo here), and a ⋯ menu: Edit and Delete (after a confirm that says
- * the medications keep the time or timing). Viewers see the state with no controls.
+ * then Undo here), and a ⋯ menu: Edit and Delete (at once, its medications
+ * keeping the time or timing, then "Deleted: <name>" with Undo: `deletePass`).
+ * Viewers see the state with no controls.
  * The writes are local, so they work offline.
  */
 export function PassList({
@@ -70,7 +59,6 @@ export function PassList({
   onEdit: (pass: LocalPass) => void;
 }) {
   const fetcher = useFetcher();
-  const [deleting, setDeleting] = useState<LocalPass | null>(null);
   const post = (fields: Record<string, string>) => void fetcher.submit(fields, { method: "post" });
   const { easyRole } = useGroup();
 
@@ -96,27 +84,10 @@ export function PassList({
             canWrite={canWrite}
             nameOf={nameOf}
             onEdit={onEdit}
-            onDelete={setDeleting}
+            onDelete={(deleted) => post({ [PASS_FIELD.intent]: "remove", [PASS_FIELD.passId]: deleted.id })}
           />
         ))}
       </List>
-      <ConfirmDialog
-        open={!!deleting}
-        title={deleting ? `Delete ${deleting.name}?` : "Delete med time?"}
-        message={
-          deleting
-            ? deleting.timing
-              ? `Its medications keep their timing, ${passTimingText(deleting.timing)}. Nothing else changes.`
-              : `Its medications keep ${clockTime(deleting.time)} as a time of their own. Nothing else changes.`
-            : null
-        }
-        confirmLabel="Delete"
-        onConfirm={() => {
-          if (deleting) post({ [PASS_FIELD.intent]: "remove", [PASS_FIELD.passId]: deleting.id });
-          setDeleting(null);
-        }}
-        onClose={() => setDeleting(null)}
-      />
     </>
   );
 }

@@ -1,12 +1,13 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, hoursAgo, recordTag, tag, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
-import { completeTodo, removeTodo } from "~/lib/todos/todos.sync";
+import { removeTodo } from "~/lib/todos/todos.sync";
+import { clearTodoUndo, todoUndoLabel } from "~/lib/todos/todoUndo";
 import * as todoRoute from "./route";
 import * as editSheet from "../todos/edit/route";
 import * as todosRoute from "../todos/route";
@@ -15,8 +16,9 @@ import * as todosRoute from "../todos/route";
 // and grandchildren nested, with their ticks and progress, writers' adds (a
 // child from the field, a grandchild from a child's row; gone at the depth
 // limit and on a repeating todo), the parent left open by its last subtask,
-// and a subtask's "Part of" link up; a parent's tick and Mark done waiting
-// on its subtasks, the delete toast's count and the edit form's Repeat.
+// and a subtask's "Part of" link up; a parent's tick and Mark done ticking
+// its open subtasks too (or waiting on them, for a viewer who may not tick
+// them all), the delete toast's count and the edit form's Repeat.
 // The tree rules themselves are
 // todoSubtasks.sync's and todoTree's tests. Each row shows its tags from
 // the tree's one tags query and tags from the row.
@@ -70,6 +72,8 @@ const tree = () => band().getByCss("[data-todo-tree]");
 const rowOf = (todoId: string) => getByCss(`[data-todo="${todoId}"]`);
 const ADD = () => page.getByRole("button", { name: "Add subtask", exact: true });
 const PROGRESS = () => getByCss("[data-subtask-progress]");
+afterEach(() => clearTodoUndo());
+
 const badge = () => document.querySelector("main header [data-todo-badge]")?.textContent?.trim() ?? null;
 
 describe("the Subtasks band", () => {
@@ -255,38 +259,94 @@ const openParty = (todoId: string) =>
   renderWithDevice({ route: ROUTES, url: pageOf(todoId), role: "caretaker", fixtures: party() });
 
 describe("a parent's tick", () => {
-  test("waits on an open subtask with its n of m, and turns once all are done; a plain tick is as before", async () => {
+  /** The toast that names `count` ticked todos, with its Undo. */
+  const ticksToast = (count: number) =>
+    page.getByRole("alertdialog", {
+      name: todoUndoLabel(Array.from({ length: count }, (_, n) => ({ todoId: String(n), title: "" }))),
+    });
+  type Device = Awaited<ReturnType<typeof openParty>>;
+  const doneOf = async (device: Device, ids: readonly string[]) =>
+    (
+      await device.query<{ id: string; done_at: string | null }>(
+        `SELECT id, done_at FROM todo WHERE id IN (${ids.map(() => "?").join(", ")}) ORDER BY id`,
+        [...ids],
+      )
+    ).map((r) => !!r.done_at);
+
+  test("a writer's tick of a parent ticks its open subtasks too, in one toast whose Undo reopens them all", async () => {
     const device = await openParty(PARTY.id);
     await expect.element(heading("Plan the party")).toBeInTheDocument();
-    const list = tree();
-    const invites = list.getByRole("checkbox", { name: "“Send the invites”: 2 of 3 subtasks done" });
-    await expect.element(invites).toBeDisabled();
+    const invites = tree().getByRole("checkbox", { name: "Mark “Send the invites” done" });
+    await expect.element(invites).toBeEnabled();
     await expect.element(rowOf(INVITES.id).getByCss("[data-todo-progress]")).toHaveTextContent("2 of 3 done");
+    expect(rowOf(INVITES.id).element().querySelector("[data-tick-progress]")).toBeNull();
 
-    const hall = list.getByRole("checkbox", { name: "Mark “Book the hall” done" });
-    await expect.element(hall).toBeEnabled();
-    expect(rowOf(HALL.id).element().querySelector("[data-todo-progress]")).toBeNull();
+    await userEvent.click(invites);
+    await expect.element(ticksToast(2)).toBeVisible();
+    expect(await doneOf(device, [INVITES.id, LAST_CARD.id])).toEqual([true, true]);
 
-    expect((await completeTodo(device.db, LAST_CARD.id)).ok).toBe(true);
+    await userEvent.click(ticksToast(2).getByRole("button", { name: "Undo" }));
+    await expect.poll(() => doneOf(device, [INVITES.id, LAST_CARD.id])).toEqual([false, false]);
     await device.settle();
-    // Its subtasks all done, it stays open and its tick is ready.
-    const ready = list.getByRole("checkbox", { name: "Mark “Send the invites” done" });
-    await expect.element(ready).toBeEnabled();
-    await expect.element(ready).not.toBeChecked();
-    await expect.element(rowOf(INVITES.id).getByCss("[data-todo-progress]")).toHaveTextContent("3 of 3 done");
+    await expect.element(rowOf(INVITES.id).getByCss("[data-todo-progress]")).toHaveTextContent("2 of 3 done");
   });
 
-  test("the page's Mark done waits too, and its last subtask's tick makes it ready", async () => {
-    await openParty(INVITES.id);
-    await expect.element(heading("Send the invites")).toBeInTheDocument();
-    await expect.element(page.getByRole("button", { name: "Mark “Send the invites” done" })).toBeDisabled();
+  test("the page's Mark done ticks every open subtask, two levels down; Undo reopens them all", async () => {
+    const device = await openParty(PARTY.id);
+    const markDone = page.getByRole("button", { name: "Mark “Plan the party” done" });
+    await expect.element(markDone).toBeEnabled();
+    expect(document.querySelector("[data-completion-progress]")).toBeNull();
+
+    await userEvent.click(markDone);
+    const all = [PARTY.id, INVITES.id, HALL.id, LAST_CARD.id];
+    await expect.element(ticksToast(4)).toBeVisible();
+    expect(await doneOf(device, all)).toEqual([true, true, true, true]);
+    await expect.poll(badge).toBe("Done");
+
+    await userEvent.click(ticksToast(4).getByRole("button", { name: "Undo" }));
+    await expect.poll(() => doneOf(device, all)).toEqual([false, false, false, false]);
+    await expect.element(page.getByRole("button", { name: "Mark “Plan the party” done" })).toBeEnabled();
+    await device.settle();
+  });
+
+  const MINE = { assigneeId: TEST_USER.id };
+  const MY_TOP = todo({ ...TOP_FIELDS, ...MINE });
+
+  test("a viewer's own parent with someone else's open subtask waits, with its n of m", async () => {
+    await open(TOP_FIELDS.id, "viewer", [SAM, MY_TOP, PACK, LABEL]);
+    await expect.element(heading("Get ready for the move")).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Mark “Get ready for the move” done" }))
+      .toBeDisabled();
     await expect
       .poll(() => document.querySelector("[data-completion-progress]")?.textContent)
-      .toContain("2 of 3");
+      .toContain("0 of 2");
+  });
 
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Post the last card” done" }));
-    await expect.element(page.getByRole("button", { name: "Mark “Send the invites” done" })).toBeEnabled();
-    await expect.element(getByCss("[data-completion-progress]")).not.toBeInTheDocument();
+  test("a viewer's own parent with an unassigned open subtask waits too", async () => {
+    const unassigned = todo({ id: id(15), title: "Return the keys", parentId: TOP_FIELDS.id });
+    await open(TOP_FIELDS.id, "viewer", [SAM, MY_TOP, LABEL, unassigned]);
+    await expect.element(heading("Get ready for the move")).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Mark “Get ready for the move” done" }))
+      .toBeDisabled();
+  });
+
+  test("a viewer whose every open subtask is theirs ticks the parent and them", async () => {
+    const packed = todo({ ...PACK_FIELDS, doneAt: hoursAgo(1), doneBy: SAM_ID });
+    const device = await open(TOP_FIELDS.id, "viewer", [SAM, MY_TOP, packed, LABEL]);
+    const markDone = page.getByRole("button", { name: "Mark “Get ready for the move” done" });
+    await expect.element(markDone).toBeEnabled();
+
+    await userEvent.click(markDone);
+    await expect.element(ticksToast(2)).toBeVisible();
+    await expect.poll(badge).toBe("Done");
+    const rows = await device.query<{ done_by: string | null }>(
+      "SELECT done_by FROM todo WHERE id IN (?, ?) ORDER BY id",
+      [TOP_FIELDS.id, LABEL_FIELDS.id],
+    );
+    expect(rows.map((r) => r.done_by)).toEqual([TEST_USER.id, TEST_USER.id]);
+    await device.settle();
   });
 });
 

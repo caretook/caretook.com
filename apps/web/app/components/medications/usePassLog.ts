@@ -1,4 +1,4 @@
-import type { DoseStatus, DoseSlot, DuePass } from "@caretook/data/schema";
+import type { AsNeededRound, DoseStatus, DoseSlot, DuePass } from "@caretook/data/schema";
 
 import { createContext, useCallback, useContext, useState } from "react";
 import { dismissToast, toast } from "~/components/ui";
@@ -16,8 +16,16 @@ import {
   UNDO_TOAST_PLACE,
 } from "~/lib/medications/passUndo";
 import { getSync } from "~/lib/sync";
+import { loadDueDoses, toDueDosesInput } from "~/lib/medications/dueDoses.sync";
 import { logDose, logDoses } from "~/lib/medications/medications.sync";
-import { givenAllWrites, passLoggedLabel, slotDose } from "@caretook/data/schema";
+import {
+  givenAllByName,
+  isAsNeededRound,
+  nothingAtThatTime,
+  passLoggedLabel,
+  passTitle,
+  slotDose,
+} from "@caretook/data/schema";
 
 // The Schedule tab's Undo (B-697): every dose logged there (one-tap Given,
 // Skipped, Refused, an as-needed Log, Given all) shows a toast, "Tylenol
@@ -69,9 +77,20 @@ export function offerUndoToast(
 /**
  * Logging doses by pass, the one path for Today, the Dose sheet and the
  * timeline's medication strip. Local writes, so they work offline.
- * - `givenAll(pass, { place })`: every open medication in the pass, given
- *   now (`givenAllWrites`), in one transaction; then Undo is offered for
- *   about 20 s (the `PassUndoStatus` for that `place` shows it).
+ * - `givenAll(pass, { place })`: the pass's open medications, given now,
+ *   while its round is due or overdue; a named pass's round still to come,
+ *   the round giving it by name gives then (`givenAllByName`, read from the
+ *   device's rows at that moment): so tonight's 23:30 at 00:10 is last
+ *   night's round. With no round in reach (given too soon, or that one
+ *   already given) it writes nothing and says so, as quick entry does
+ *   (`nothingAtThatTime`, its `error`), never a silent tap. The label names the pass,
+ *   not a time, so it reads right for whichever round is written. In one
+ *   transaction; then Undo is offered for about 20 s for the doses written
+ *   (the `PassUndoStatus` for that `place` shows it).
+ *   An as-needed Med time's round (`AsNeededRound`) is one dose of each of its
+ *   medications, given now (`givenAllWrites`, read from the device's rows at
+ *   that moment), in one transaction, with its Undo; it only warns, so the
+ *   caller asks first (`round.warnings`).
  * - `logSlot(slot, status, { note, passLogId })`: one medication of a pass
  *   (or a time of its own), now (`slotDose`); in a pass it joins the pass's
  *   round, so the round stays one log.
@@ -98,13 +117,17 @@ export function usePassLog(groupId: string) {
   }, []);
 
   const givenAll = useCallback(
-    (pass: DuePass, { place = null }: { place?: string | null } = {}) =>
+    (pass: DuePass | AsNeededRound, { place = null }: { place?: string | null } = {}) =>
       run(async () => {
-        const writes = givenAllWrites(pass, new Date());
-        if (!writes.length) return { ok: true };
-        const result = await logDoses(getSync(), groupId, writes);
+        const db = getSync();
+        const now = new Date();
+        const input = toDueDosesInput(await loadDueDoses(db, groupId, now), now);
+        const writes = givenAllByName(input, input.passes, pass);
+        const named = isAsNeededRound(pass) ? { name: pass.name, slots: [] } : pass;
+        if (!writes.length) return { ok: false, error: nothingAtThatTime(passTitle(named)) };
+        const result = await logDoses(db, groupId, writes);
         if (!result.ok) return result;
-        const label = passLoggedLabel(pass, activeWords());
+        const label = passLoggedLabel(named, activeWords());
         if (asToast) offerUndoToast(groupId, label, result.ids);
         else offerUndo({ groupId, label, doseIds: result.ids, place });
         return result;

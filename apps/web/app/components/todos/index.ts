@@ -2,7 +2,7 @@
 // timeline strip, the easy card, and the linked-todo regions on the entry,
 // provider and medication pages.
 export { TodoTick, waitsOnSubtasks } from "./TodoTick";
-export type { TodoTickProgress } from "./TodoTick";
+export type { TodoTickProgress, TodoTickWho } from "./TodoTick";
 export { useTodoTick } from "./useTodoTick";
 export { LinkedTodos } from "./LinkedTodos";
 export { TodoRepeatMark } from "./TodoRepeatMark";
@@ -11,6 +11,7 @@ export { TodoRow } from "./TodoRow";
 export { TodoMenu } from "./TodoMenu";
 export type { TodoRowLook } from "./TodoRow";
 export { TodoTree } from "./TodoTree";
+export { focusNearRow } from "./focusNearTodo";
 export { mayAddSubtask, mayAddTodo, TodoQuickAdd } from "./TodoQuickAdd";
 export type { QuickAddLink, QuickAddParent } from "./TodoQuickAdd";
 export { useQuickAddChains } from "./useQuickAddChains";

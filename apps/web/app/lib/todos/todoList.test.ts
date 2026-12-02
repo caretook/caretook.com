@@ -1,3 +1,4 @@
+import { todos as todoText } from "@caretook/data/i18n";
 import { todoWho } from "@caretook/data/labels/filters";
 import { describe, expect, it } from "vitest";
 import {
@@ -166,6 +167,8 @@ describe("the quick text filter", () => {
   it("an empty list names the filter and the text", () => {
     expect(emptyTodosText("everyone")).toBe("No open todos.");
     expect(emptyTodosText("mine", "fax")).toBe("Nothing assigned to you matching “fax”.");
-    expect(emptyTodosText("unassigned", "fax")).toBe("No unassigned todos matching “fax”.");
+    expect(emptyTodosText("unassigned", "fax")).toBe(
+      todoText.text.empty.unassigned.text.replace("{{text}}", "fax"),
+    );
   });
 });

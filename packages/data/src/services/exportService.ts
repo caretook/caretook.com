@@ -16,6 +16,7 @@ import {
   careRecipientDetailsModel,
   careRecipientModel,
   conditionManagerModel,
+  groupRoleModel,
   legalAcceptanceModel,
   medicationConditionModel,
   medicationModel,
@@ -103,6 +104,7 @@ export const EXPORT_SPEC = {
       parents: { conditionId: "recipientConditionSchema", providerId: "providerSchema" },
     }),
     symptomTypeSchema: table(symptomTypeModel),
+    groupRoleSchema: table(groupRoleModel),
     appointmentSeriesSchema: table(appointmentSeriesModel),
     timelineEntrySchema: table(timelineEntryModel),
     timelineEntryProviderSchema: table(timelineEntryProviderModel, {

@@ -24,12 +24,14 @@ export const PASS_ORDER = [
 // Soft-deleted passes are hidden unless a read asks for them, and can't be
 // edited; `remove` sets `deletedAt`. Writes go through medicationPassService,
 // which keeps names unique, writes a retime's change entry and rewrites
-// schedules when a pass is deleted.
-export const { get, getById, list, create, update, remove } = softDeleteFunctions({
-  schemaName,
-  dbToModel,
-  defaultOrder: PASS_ORDER,
-});
+// schedules when a pass is deleted. `restoreOwnDelete` is the Undo of the
+// actor's own delete (`medicationPassService.restoreOwn`).
+export const { get, getById, list, create, update, remove, restoreOwnDelete, lockForRestore } =
+  softDeleteFunctions({
+    schemaName,
+    dbToModel,
+    defaultOrder: PASS_ORDER,
+  });
 
 /**
  * Pass `id`, live, locked `FOR UPDATE` until the transaction ends (null when

@@ -41,7 +41,12 @@ apps/web/app/lib/core/format.ts -
 # The Symptoms page in group settings (symptom-catalog-2): its query and screen
 # are component tests (groups/settings/symptomCatalog.browser.test.tsx); no browser check reads them.
 apps/web/app/lib/timeline/symptomCatalogPage.sync.ts -
+# The Roles page in group settings: its query is a component test
+# (lib/timeline/rolesPage.sync.browser.test.tsx); no browser check reads it.
+apps/web/app/lib/timeline/rolesPage.sync.ts -
 apps/web/app/routes/app/groups/settings/symptoms/  -
+# The Roles page's screen: groups/settings/roleSettings.browser.test.tsx.
+apps/web/app/routes/app/groups/settings/roles/  -
 # Directory defaults: a new file here needs no rule.
 apps/web/app/lib/timeline/               -
 # The services and models the upload switch writes these tables through
@@ -54,5 +59,8 @@ packages/data/src/services/entryMemberService.ts roundtrip
 packages/data/src/models/timelineEntryMember/ roundtrip
 packages/data/src/services/entryNeedService.ts roundtrip
 packages/data/src/models/timelineEntryNeed/ roundtrip
+packages/data/src/services/entryRole.ts roundtrip
+packages/data/src/services/groupRoleService.ts roundtrip
+packages/data/src/models/groupRole/      roundtrip
 # Who the seeded entries were with: seeds/entryMembers.test.ts checks them.
 packages/data/src/db/seeds/entryMembers.ts -

@@ -14,6 +14,7 @@ import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels } from "../../../../../test/required";
 import { addDays, localDate } from "@caretook/data/domain";
+import { todoWho } from "@caretook/data/labels/filters";
 
 // The Planner's Todos tab (under the Planner header): the list's Filter menu, sections, ticks with
 // Undo, Done with Reopen, what viewers see, and the add and edit sheets with
@@ -153,7 +154,7 @@ describe("the todo list", () => {
       [...group.querySelectorAll('[role="menuitemradio"]')].map((item) => item.textContent?.trim()),
     ]);
     expect(sections).toEqual([
-      ["Assigned to", ["Everyone", "Mine", "Unassigned"]],
+      ["Assigned to", Object.values(todoWho)],
       ["Subtasks", ["In their tree", "On their own"]],
     ]);
     await expect.element(page.getByRole("menuitemradio", { name: "Everyone" })).toBeChecked();
@@ -164,27 +165,27 @@ describe("the todo list", () => {
     await expect.element(filterButton()).toHaveFocus();
   });
 
-  test("Mine narrows to mine, shows its chip and the count; its ✕ returns to Everyone; Unassigned isn't a typed name's", async () => {
+  test("Assigned to me narrows to mine, shows its chip and the count; its ✕ returns to Everyone; Needs someone isn't a typed name's", async () => {
     const device = await open();
     await expect.poll(() => titles(day(1))).toEqual(["Drive to physio"]);
 
-    await choose("Mine");
+    await choose(todoWho.mine);
     await expect.poll(openTitles).toEqual(["Call the pharmacy", "Pick up the walker"]);
     expect(device.location()).toBe(`${LIST}?who=mine`);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     expect(document.querySelector("[data-filter-count]")?.textContent).toBe("1");
-    await expect.poll(() => chips()).toEqual(["Mine"]);
+    await expect.poll(() => chips()).toEqual([todoWho.mine]);
 
-    await userEvent.click(page.getByRole("link", { name: "Mine: clear this filter" }));
+    await userEvent.click(page.getByRole("link", { name: `${todoWho.mine}: clear this filter` }));
     await expect.poll(() => titles(day(1))).toEqual(["Drive to physio"]);
     expect(device.location()).toBe(LIST);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
     await expect.poll(() => chips()).toEqual([]);
 
-    // Unassigned: nobody's, so not Aunt May's.
-    await choose("Unassigned");
+    // Needs someone: nobody's, so not Aunt May's.
+    await choose(todoWho.unassigned);
     await expect.poll(openTitles).toEqual(["Sort the batteries"]);
-    await expect.poll(() => chips()).toEqual(["Unassigned"]);
+    await expect.poll(() => chips()).toEqual([todoWho.unassigned]);
     await expect.poll(() => titles("done")).toEqual([]);
 
     // Clear filters goes back to Everyone too.
@@ -198,9 +199,9 @@ describe("the todo list", () => {
     const device = await open("owner", `${LIST}?who=mine`);
     await expect.poll(openTitles).toEqual(["Call the pharmacy", "Pick up the walker"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-    await expect.poll(() => chips()).toEqual(["Mine"]);
+    await expect.poll(() => chips()).toEqual([todoWho.mine]);
     await openFilters();
-    await expect.element(page.getByRole("menuitemradio", { name: "Mine" })).toBeChecked();
+    await expect.element(page.getByRole("menuitemradio", { name: todoWho.mine })).toBeChecked();
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 
@@ -213,7 +214,7 @@ describe("the todo list", () => {
     await expect.poll(() => device.location()).toBe(`${LIST}?who=mine`);
     await expect.poll(() => openTitles()).toEqual(["Call the pharmacy", "Pick up the walker"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-    await expect.poll(() => chips()).toEqual(["Mine"]);
+    await expect.poll(() => chips()).toEqual([todoWho.mine]);
   });
 
   test("a tick completes the todo and shows a toast with its name and Undo; the upload is done-only", async () => {

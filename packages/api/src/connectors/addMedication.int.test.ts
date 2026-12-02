@@ -127,6 +127,55 @@ describe("add_medication", () => {
     });
   });
 
+  it("adds an as-needed one with a least gap, stored in minutes and worded", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const added = await callTool(handler, token, "add_medication", {
+      name: "Ibuprofen",
+      type: "otc",
+      strength: "200 mg",
+      schedule: { type: "asNeeded", maxPerDay: 4, minHoursBetween: 6 },
+    });
+    expect(added.isError).toBeFalsy();
+    expect(added.structuredContent.schedule).toBe("As needed, up to 4 a day, at least 6 hours apart");
+    expect(textOf(added)).toContain("Schedule: As needed, up to 4 a day, at least 6 hours apart");
+    const [stored] = await w.medications();
+    expect(stored?.schedule).toEqual({ type: "asNeeded", maxPerDay: 4, minMinutes: 360 });
+  });
+
+  it("stores no gap when none is given", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const added = await callTool(handler, token, "add_medication", {
+      name: "Loratadine",
+      type: "otc",
+      schedule: { type: "asNeeded" },
+    });
+    expect(added.isError).toBeFalsy();
+    expect(added.structuredContent.schedule).toBe("As needed");
+    const [stored] = await w.medications();
+    expect(stored?.schedule).toEqual({ type: "asNeeded" });
+  });
+
+  it.each([
+    [0, "At least 1 hour"],
+    [25, "At most 24 hours"],
+    [1.5, "Use whole hours"],
+  ])("refuses a least gap of %s hours, writing nothing", async (minHoursBetween, message) => {
+    const w = await world();
+    const token = await w.connect();
+    const refused = await callTool(handler, token, "add_medication", {
+      name: "Ibuprofen",
+      type: "otc",
+      schedule: { type: "asNeeded", minHoursBetween },
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.structuredContent).toMatchObject({
+      error: { code: "connectorTool:invalid", issues: [{ path: "schedule.minHoursBetween", message }] },
+    });
+    expect(await w.medications()).toHaveLength(0);
+  });
+
   it("adds one every 4 hours from the due time, listed with its text and due in todays_doses", async () => {
     const w = await world();
     const token = await w.connect();

@@ -322,7 +322,7 @@ export default {
       period: "Todas las fechas",
       author: "Cualquier persona",
     },
-    todoWho: { everyone: "Todas las personas", mine: "Las mías", unassigned: "Sin asignar" },
+    todoWho: { everyone: "Todas las personas", mine: "Asignadas a mí", unassigned: "Necesita a alguien" },
     todoView: { tree: "En su árbol", own: "Por separado" },
     todoViewChip: { own: "Subtareas por separado" },
   },

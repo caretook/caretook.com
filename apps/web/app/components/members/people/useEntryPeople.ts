@@ -1,21 +1,32 @@
-import type { EntryPerson, PeopledEntry } from "@caretook/data/domain";
+import type { EntryPeople, EntryPeopleRead, OpenNeed, PeopledEntry } from "@caretook/data/domain";
 import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
+import type { BuiltInRoleRow, GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
-import { openRoles, peopleOf } from "@caretook/data/domain";
-import { useCallback, useMemo } from "react";
+import { readEntryPeople } from "@caretook/data/domain";
+import { useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
-import { useWords } from "~/lib/i18n/useWords";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { entryMembersQuery, toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
 import { needsQuery } from "~/lib/timeline/entryNeeds.sync";
-import { memberText, personText } from "~/lib/timeline/entryMembersText";
+import {
+  groupRolesQuery,
+  hiddenBuiltInsQuery,
+  hiddenRolesOf,
+  roleNamesOf,
+} from "~/lib/timeline/groupRoles.sync";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
+import { usePeopleNames } from "./usePeopleNames";
 
 const NO_ROWS: EntryMemberRow[] = [];
 const NO_NEEDS: EntryNeedRow[] = [];
 const NO_MEMBERS: MemberRow[] = [];
+const NO_GROUP_ROLES: GroupRoleRow[] = [];
+const NO_BUILT_INS: BuiltInRoleRow[] = [];
+const NO_ROLES: EntryPeople[] = [];
+const NO_OPEN: OpenNeed[] = [];
+const NONE_WITHOUT: EntryPeopleRead["openWithout"] = () => [];
 
 /** An entry, as `EntryPeople` takes it: `details` parsed, `createdBy` null on a draft. */
 export type EntryOfPeople = Omit<PeopledEntry, "createdBy"> & { id: string; createdBy: string | null };
@@ -26,46 +37,85 @@ export type EntryOfPeople = Omit<PeopledEntry, "createdBy"> & { id: string; crea
  * "Former member".
  */
 export function useGroupPeople() {
-  const { id: groupId, userId: meId } = useGroup();
-  const words = useWords();
+  const { id: groupId } = useGroup();
   const mq = membersQuery(groupId);
   const { rows: members, fresh } = useLiveRows<MemberRow>(mq.sql, mq.params, NO_MEMBERS);
-  const reader = useMemo(
-    () => ({ members: new Map(members.map((m) => [m.user_id, m.name])), meId }),
-    [members, meId],
-  );
-  const nameOfMember = useCallback((userId: string) => memberText(userId, reader, words), [reader, words]);
-  const nameOf = (person: EntryPerson) => personText(person, reader, words);
-  return { members, fresh, meId, nameOf, nameOfMember };
+  return { members, fresh, ...usePeopleNames(members) };
 }
+
+export type { OpenNeed } from "@caretook/data/domain";
 
 /**
  * The people on an entry, live, by role, with the group's members and each
- * person's name on screen. `withNeeds` also reads the roles it needs: `needed`
- * are those marked, `open` those nobody fills (empty until the needs, the
- * people and the members are all read, so a filled one never flashes as open).
+ * person's name on screen. `withNeeds` also reads the roles it needs:
+ * `needed` are those marked, by the role read (to show) and as stored (what a
+ * claim may name). `open` are those nobody fills, one per role read (none
+ * until the needs, the people and the members are all read, so a filled one
+ * never flashes as open). `roleNames` are the group's own roles' names
+ * (`roleText`): no one shows, and nothing open, until they're read too, so
+ * a group's own role never flashes as "Role".
+ * `groupRoles` are those roles' rows, A to Z, hidden ones too; `hiddenRoles`
+ * are the roles hidden in the group (`offeredRoles` leaves them out).
+ * `ready` once the members, the group's roles, the hidden ones and the
+ * entry's people are all read: a role step opened before would offer a
+ * hidden role, or press a role for someone already on it.
+ * `read` is all of it in one, for `PeopleSummary`.
  */
 export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, withNeeds = false) {
-  const { members, fresh, meId, nameOf, nameOfMember } = useGroupPeople();
+  const { id: groupId } = useGroup();
+  const { members, fresh: membersRead, meId, nameOf, nameOfMember } = useGroupPeople();
+  const rq = groupRolesQuery(groupId);
+  const groupRoles = useLiveRows<GroupRoleRow>(rq.sql, rq.params, NO_GROUP_ROLES);
+  const roleNames = useMemo(() => roleNamesOf(groupRoles.rows), [groupRoles.rows]);
+  const bq = hiddenBuiltInsQuery(groupId);
+  const builtIns = useLiveRows<BuiltInRoleRow>(bq.sql, bq.params, NO_BUILT_INS);
+  const hiddenRoles = useMemo(
+    () => hiddenRolesOf(groupRoles.rows, builtIns.rows),
+    [groupRoles.rows, builtIns.rows],
+  );
+  const fresh = membersRead && groupRoles.fresh && builtIns.fresh;
   const query = entryMembersQuery(id);
   const { rows, fresh: peopleRead } = useLiveRows<EntryMemberRow>(query.sql, query.params, NO_ROWS);
   // No entry has an empty id: nothing to read without `withNeeds`.
   const nq = needsQuery(withNeeds ? id : "");
   const { rows: needs, fresh: needsRead } = useLiveRows<EntryNeedRow>(nq.sql, nq.params, NO_NEEDS);
-  const roles = useMemo(() => {
-    if (!fresh) return [];
-    const ids = new Set(members.map((m) => m.user_id));
-    return peopleOf({ kind, details, createdBy: createdBy ?? meId }, rows.map(toEntryMemberLink), ids);
-  }, [rows, members, fresh, kind, details, createdBy, meId]);
-  const needed = useMemo(
-    () => new Set(withNeeds && needsRead ? needs.map(({ role }) => role) : []),
-    [needs, needsRead, withNeeds],
+  const entry = useMemo(
+    () => ({ kind, details, createdBy: createdBy ?? meId }),
+    [kind, details, createdBy, meId],
   );
-  const open = useMemo(() => {
-    if (!withNeeds || !fresh || !peopleRead || !needsRead) return [];
-    const ids = new Set(members.map((m) => m.user_id));
-    const entry = { kind, details, createdBy: createdBy ?? meId };
-    return openRoles(entry, needs, rows.map(toEntryMemberLink), ids);
-  }, [withNeeds, needs, needsRead, rows, peopleRead, members, fresh, kind, details, createdBy, meId]);
-  return { rows, roles, needed, open, members, meId, nameOf, nameOfMember };
+  const memberIds = useMemo(
+    () => (membersRead ? new Set(members.map((m) => m.user_id)) : undefined),
+    [members, membersRead],
+  );
+  const canNeed = withNeeds && needsRead;
+  const openKnown = canNeed && fresh && peopleRead;
+  const found = useMemo(
+    () => readEntryPeople({ entry, links: rows.map(toEntryMemberLink), needs, memberIds, canNeed }),
+    [entry, rows, needs, memberIds, canNeed],
+  );
+  const read = useMemo<EntryPeopleRead>(
+    () => ({
+      ...found,
+      roles: fresh ? found.roles : NO_ROLES,
+      open: openKnown ? found.open : NO_OPEN,
+      openWithout: openKnown ? found.openWithout : NONE_WITHOUT,
+    }),
+    [found, fresh, openKnown],
+  );
+  const { roles, open, needed } = read;
+  return {
+    read,
+    ready: fresh && peopleRead,
+    rows,
+    roles,
+    needed,
+    open,
+    roleNames,
+    groupRoles: groupRoles.rows,
+    hiddenRoles,
+    members,
+    meId,
+    nameOf,
+    nameOfMember,
+  };
 }

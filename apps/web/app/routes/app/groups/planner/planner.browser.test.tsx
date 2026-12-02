@@ -35,6 +35,7 @@ import * as plannerRoute from "./route";
 import { PAST_END_TEXT } from "./upcomingFilters";
 import { UPCOMING_TICK_MS } from "./useUpcomingData";
 import { localDate } from "@caretook/data/domain";
+import { todoWho } from "@caretook/data/labels/filters";
 
 // The Planner on the test device (from upcoming.mjs; the section current in
 // the tab bar and the header is frame.browser.test.tsx's): the shared header on its four tabs (the heading,
@@ -140,7 +141,7 @@ describe("the header", () => {
     ]);
   });
 
-  test("the tabs carry what each reads: Upcoming what it shows and the author, Past the author, Todos its chip", async () => {
+  test("the tabs carry what each reads: Upcoming what it shows, the author and who, Past the author, Todos its who", async () => {
     const device = await openPlanner({ url: `${PLANNER_URL}?kind=event&author=${SAM.id}` });
     expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?kind=event&author=${SAM.id}`);
     expect(tab("Past").getAttribute("href")).toBe(`${PAST_URL}?author=${SAM.id}`);
@@ -150,9 +151,9 @@ describe("the header", () => {
     // clientLoader answers: wait for the Todos page before opening its Filter menu (B-776).
     await expect.poll(() => device.location()).toBe(TODOS_URL);
     await expect.poll(() => tab("Todos").getAttribute("aria-current")).toBe("page");
-    await choose("Mine");
+    await choose(todoWho.mine);
     await expect.poll(() => tab("Todos").getAttribute("href")).toBe(`${TODOS_URL}?who=mine`);
-    expect(tab("Upcoming").getAttribute("href")).toBe(PLANNER_URL);
+    expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?who=mine`);
   });
 });
 describe("the list", () => {

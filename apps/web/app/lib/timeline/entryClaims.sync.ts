@@ -1,4 +1,4 @@
-import type { EntryMemberRole } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { EntryRow } from "./timeline.sync";
@@ -25,11 +25,7 @@ const taken = refuse("Someone else already has this");
  * (`openRoles`), in one local write. Already in it: nothing changes. Returns
  * the row's id.
  */
-export const claimRole = async (
-  db: SyncDb,
-  entryId: string,
-  role: EntryMemberRole,
-): Promise<CreateResult> => {
+export const claimRole = async (db: SyncDb, entryId: string, role: EntryRole): Promise<CreateResult> => {
   const [row] = await readRows<EntryRow>(db, {
     sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
     params: [entryId],
@@ -63,7 +59,7 @@ export const claimRole = async (
     const needs = marked.map((need) => ({ role: need.role ?? "" }));
     if (!needs.some((need) => need.role === role)) return notNeeded;
     const held = links.map((link) => ({ ...link, role: link.role ?? "" }));
-    if (!openRoles(entry, needs, held, memberIds).includes(role)) return taken;
+    if (!openRoles(entry, needs, held, memberIds).some((one) => one === role)) return taken;
 
     const r = entryMemberRow(db, { groupId, entryId, role, userId, name: null, claimed: true });
     // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
@@ -83,11 +79,7 @@ export const claimRole = async (
  * server takes from any member for their own claimed row). One already gone is
  * fine; a role they were given, not claimed, is refused.
  */
-export const releaseRole = async (
-  db: SyncDb,
-  entryId: string,
-  role: EntryMemberRole,
-): Promise<ActionResult> => {
+export const releaseRole = async (db: SyncDb, entryId: string, role: EntryRole): Promise<ActionResult> => {
   const id = entryMemberId(entryId, role, db.userId.toLowerCase());
   const own = and(eq(timelineEntryMembers.id, id), eq(timelineEntryMembers.userId, db.userId.toLowerCase()));
   const [row] = await db.drizzle

@@ -8,10 +8,10 @@ import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { deleteCondition } from "~/lib/profiles/deleteCondition";
 import {
   loadConditionRows,
   reactivateCondition,
-  removeCondition,
   resolveCondition,
   toCondition,
   useCondition,
@@ -28,7 +28,7 @@ import { ConditionProviders } from "../ConditionProviders";
 // Shared by web + native. `…/profile/conditions/:conditionId`: one of the
 // recipient's conditions in a sheet over the profile, for every member: its
 // status, since and note, who diagnosed it and who manages it. Writers get Edit, Resolve or Reactivate, and Delete
-// behind a confirm (for a mistake). Local writes, so it works offline. A
+// behind a confirm with a big warning (for a mistake), then Undo. Local writes, so it works offline. A
 // missing or deleted condition lands on the profile.
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -60,7 +60,7 @@ export async function clientAction({
     case "reactivate":
       return reactivateCondition(db, action.conditionId);
     case "remove":
-      return removeCondition(db, action.conditionId);
+      return deleteCondition(db, action.conditionId);
     default:
       return { ok: false, error: "Nothing to do", issues: [] };
   }

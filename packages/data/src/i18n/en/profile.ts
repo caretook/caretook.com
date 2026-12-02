@@ -23,4 +23,14 @@ export const profile = defineNamespace("profile", {
   viewerDetails: "More details are visible to caretakers.",
   needsConnection: "Needs a connection to edit.",
   print: { title: "Emergency sheet", back: "Profile" },
+  routine: {
+    title: "Daily routine",
+    // Shown to writers while no field is filled in.
+    empty: "No routine yet. Add how they eat, get around and sleep, and what they like and dislike.",
+    routineMeals: "Meals",
+    routineMobility: "Mobility",
+    routineSleep: "Sleep",
+    likes: "Likes",
+    dislikes: "Dislikes",
+  },
 });

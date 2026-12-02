@@ -68,6 +68,7 @@ export default {
     pass: {
       label: "{{pass}}, {{time}}",
       givenAll: "Todo dado",
+      givenAllOf: "Todo dado: {{pass}}",
       show: "Mostrar cada medicamento: {{pass}}",
       hide: "Ocultar cada medicamento: {{pass}}",
     },
@@ -127,6 +128,8 @@ export default {
       done: "Listo",
       most: "Máximo al día",
       mostHelp: "Registrar más muestra una advertencia, pero nunca lo impide.",
+      least: "Mínimo de horas entre dosis",
+      leastHelp: "Registrar antes muestra una advertencia, pero nunca lo impide.",
       hours: "Horas entre dosis",
       counted: "La próxima dosis se cuenta",
       from: { due: "Desde la hora prevista", given: "Desde que se dio" },
@@ -163,8 +166,6 @@ export default {
       delete: "Eliminar",
       deleteLong: "Eliminar medicamento",
       deleteTitle: "¿Eliminar {{medication}}?",
-      deleteMessage:
-        "Solo para un medicamento agregado por error: sale de la lista. Sus dosis y cambios siguen en la cronología. Para registrar que se dejó de dar, suspéndelo.",
     },
   },
 } satisfies Translation<typeof medications>;

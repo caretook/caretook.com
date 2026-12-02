@@ -135,7 +135,7 @@ describe("the tips panel", () => {
     await open();
     await press();
     await expect.poll(panel).not.toBeNull();
-    await userEvent.click(page.getByText(EXAMPLES[0]));
+    await userEvent.click(page.getByText("Why don’t you try"));
     expect(document.activeElement).toBe(field());
     expect(panel()).not.toBeNull();
   });
@@ -208,8 +208,12 @@ describe("the tips panel", () => {
     expect(tips.right).toBeLessThanOrEqual(section.getBoundingClientRect().right);
     expect(tips.bottom).toBeLessThanOrEqual(window.innerHeight);
     expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
-    // Screen readers hear the examples once, in the box's description; only the X is in the tree.
-    await expect.poll(() => el.querySelector("[aria-hidden='true']")?.textContent).toContain(EXAMPLES[3]);
+    // Its words are the box's description; the X and the examples, which are controls, are in the tree.
+    const words = [...el.querySelectorAll("p")];
+    expect(words.every((p) => p.getAttribute("aria-hidden") === "true")).toBe(true);
+    const lines = [...el.querySelectorAll("[data-quick-example]")];
+    expect(lines).toHaveLength(EXAMPLES.length);
+    expect(lines.every((line) => !line.closest("[aria-hidden='true']"))).toBe(true);
     const described = description();
     for (const line of EXAMPLES) expect(described).toContain(line);
     expect(described).toContain("“e:”");

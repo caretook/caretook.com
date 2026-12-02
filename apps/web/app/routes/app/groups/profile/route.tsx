@@ -25,7 +25,7 @@ import { conditionActionFromForm } from "~/lib/profiles/conditionActions";
 import { AllergiesSection, ConditionsSection } from "~/components/profiles";
 import { ContactSection, InsuranceSection } from "./DetailsSections";
 import { EmergencySection } from "./EmergencySection";
-import { BasicsSection, NoteSection } from "./ProfileSections";
+import { BasicsSection, NoteSection, RoutineSection } from "./ProfileSections";
 import { ProfileHeader } from "./ProfileHeader";
 import { VitalAveragesSection } from "./VitalAveragesSection";
 import { canEditRecipient, canManageEmergencyContacts, canReadRecipient } from "@caretook/data/domain";
@@ -145,6 +145,7 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
           <AllergiesSection groupId={group.id} state={allergies} canWrite={group.canWrite} />
           <ConditionsSection groupId={group.id} state={conditions.state} canWrite={group.canWrite} />
           <NoteSection profile={profile} canEdit={group.canWrite} />
+          <RoutineSection profile={profile} canEdit={group.canWrite} />
           {averages && <VitalAveragesSection rows={averages} />}
           {readsDetails ? (
             <>

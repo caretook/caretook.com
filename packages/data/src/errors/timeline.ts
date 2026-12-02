@@ -131,4 +131,16 @@ export const TIMELINE_ERRORS = {
     message: "A need's event must be in its care group",
     statusCode: 400,
   },
+  "groupRoleService:invalid": {
+    message: "The role's name is invalid",
+    statusCode: 400,
+  },
+  "groupRoleService:notFound": {
+    message: "That role isn't in this care group",
+    statusCode: 404,
+  },
+  "groupRoleService:immutable": {
+    message: "A role's group and built-in can't change",
+    statusCode: 400,
+  },
 } as const;

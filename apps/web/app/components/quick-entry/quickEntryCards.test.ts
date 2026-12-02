@@ -1,5 +1,14 @@
-import type { NewItemDraft, QuickEntryPart, QuickEntryReading } from "@caretook/data/schema";
+import type { DueAt, QuickEntryCard } from "./quickEntryCards";
+import type {
+  AssistantAction,
+  DueDose,
+  DueMedication,
+  NewItemDraft,
+  QuickEntryPart,
+  QuickEntryReading,
+} from "@caretook/data/schema";
 
+import { doseWarningText } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import {
   doseDraftFrom,
@@ -27,8 +36,14 @@ import {
   openAfterSave,
   partsForRole,
   partKey,
+  passGivesText,
+  passOpenAt,
+  passRepeatText,
   pruneCardState,
   savedText,
+  withDoseWarnings,
+  withPassNotices,
+  withPassPlans,
   withSymptomGates,
 } from "./quickEntryCards";
 
@@ -312,7 +327,9 @@ test("savedText and cardsAnnouncement", () => {
   expect(savedText(3, 1)).toBe("Saved 2 entries and 1 todo");
   expect(savedText(3, 2)).toBe("Saved 1 entry and 2 todos");
   const cards = buildCards([{ text: "hr 999", readings: [blocked] }], none, titleOf);
-  expect(cardsAnnouncement(cards, titleOf)).toBe("1 card: Vital, Vital, can't be saved yet");
+  expect(cardsAnnouncement(cards, titleOf)).toBe(
+    "1 card: Vital, Vital, Something to check, can't be saved yet",
+  );
   expect(cardsAnnouncement([], titleOf)).toBe("");
 });
 
@@ -681,5 +698,269 @@ describe("new medications and providers (B-762)", () => {
     );
     expect(newItemLine(MED_DRAFT)).toBe("Opens Add a medication to finish");
     expect(newItemLine(PROVIDER_DRAFT)).toBe("Opens Add a provider to finish");
+  });
+});
+
+describe("withPassNotices", () => {
+  const PASS = "22222222-2222-4222-8222-222222222222";
+  const now = new Date("2026-11-19T18:00:00.000Z");
+  const pass = { id: PASS, name: "Comfort", time: "16:00", timing: null, deletedAt: null as string | null };
+  const due =
+    (over: Partial<typeof pass> = {}): DueAt =>
+    (when) => ({
+      medications: [
+        {
+          id: MED,
+          name: "Morphine",
+          strength: null,
+          dose: null,
+          schedule: { type: "scheduled", slots: [{ passId: PASS }] },
+          status: "current",
+          deletedAt: null,
+        },
+      ],
+      passes: [{ ...pass, ...over }],
+      doses: [],
+      lastAnswers: [],
+      changes: [],
+      now: when,
+      timeZone: "UTC",
+    });
+  const card = (action: AssistantAction, over: Partial<QuickEntryCard> = {}): QuickEntryCard => ({
+    key: `${action.type}`,
+    text: "",
+    reading: { kind: "dose", label: "Dose", actions: [action], confidence: 1, warnings: [] },
+    index: 0,
+    alternatives: [],
+    kindChoices: [],
+    blocking: [],
+    notices: [],
+    opensDraft: false,
+    ...over,
+  });
+  const give = (occurredAt = at) => card({ type: "givePass", passId: PASS, occurredAt });
+  const log = (occurredAt = at, status: "given" | "skipped" | "refused" = "given") =>
+    card({ type: "logDose", medicationId: MED, status, occurredAt });
+  const noticesOf = (cards: QuickEntryCard[], dueAt: DueAt | null = due()) =>
+    withPassNotices(cards, dueAt, now).map((c) => c.notices);
+  const said = [passGivesText("Comfort")];
+
+  test("is on the dose after its med time, blocking nothing, beside the card's own notices", () => {
+    expect(noticesOf([give(), log()])).toEqual([[], said]);
+    expect(noticesOf([give(), { ...log(), notices: ["Look"] }])).toEqual([[], ["Look", ...said]]);
+    expect(canSaveCards(withPassNotices([give(), log()], due(), now))).toBe(true);
+  });
+
+  test("reads no rows and keeps the same cards without a med time before a given dose", () => {
+    const unread: DueAt = () => {
+      throw new Error("read");
+    };
+    for (const cards of [[], [give()], [log()], [log(), give()], [give(), log(at, "skipped")]])
+      expect(withPassNotices(cards, unread, now)).toBe(cards);
+    expect(noticesOf([give(), log()], null)).toEqual([[], []]);
+  });
+
+  test("a med time gone, deleted or given already plans nothing", () => {
+    const other = "33333333-3333-4333-8333-333333333333";
+    const gone = card({ type: "givePass", passId: other, occurredAt: at });
+    expect(noticesOf([gone, log()])).toEqual([[], []]);
+    expect(noticesOf([give(), log()], due({ deletedAt: at }))).toEqual([[], []]);
+    expect(noticesOf([log(), give(), log()])).toEqual([[], [], []]);
+  });
+
+  test("a blocked card plans nothing", () => {
+    expect(noticesOf([{ ...give(), blocking: ["No"] }, log()])).toEqual([[], []]);
+    expect(noticesOf([give(), { ...log(), blocking: ["No"] }])).toEqual([[], []]);
+  });
+
+  test("a med time before today, or a dose before yesterday, has none", () => {
+    expect(noticesOf([give("2026-11-18T16:00:00.000Z"), log("2026-11-18T16:00:00.000Z")])).toEqual([[], []]);
+    expect(noticesOf([give(), log("2026-11-17T16:00:00.000Z")])).toEqual([[], []]);
+    expect(noticesOf([give(), log("2026-11-18T16:00:00.000Z")])).toEqual([[], []]);
+  });
+
+  test("an unnamed med time still reads as one", () => {
+    expect(passGivesText(" ")).toMatch(/^A med time /);
+  });
+
+  test("a med time card counts at its moment: now's count near now, none before yesterday", () => {
+    const counted = { id: PASS, open: 7 };
+    const minute = (n: number) => new Date(now.getTime() + n * 60_000);
+    expect(passOpenAt(counted, minute(-1), due(), now)).toBe(7);
+    expect(passOpenAt(counted, new Date(at), null, now)).toBe(7);
+    expect(passOpenAt(counted, new Date(at), due(), now)).toBe(1);
+    expect(passOpenAt(counted, new Date("2026-11-17T16:00:00.000Z"), due(), now)).toBeUndefined();
+  });
+
+  test("a med time after a dose of its own counts without it, as Save writes, near now too", () => {
+    const counted = { id: PASS, open: 7 };
+    const dose = { occurredAt: at, details: { medicationId: MED, status: "given" as const } };
+    expect(passOpenAt(counted, new Date(at), due(), now, [dose])).toBe(0);
+    expect(passOpenAt(counted, now, due(), now, [dose])).toBe(0);
+    expect(passOpenAt(counted, now, null, now, [dose])).toBe(7);
+  });
+
+  test("withPassPlans gives each med time the doses the line plans before it", () => {
+    const plansOf = (cards: QuickEntryCard[]) => withPassPlans(cards, due()).map((c) => c.planned);
+    const dose = { occurredAt: at, details: { medicationId: MED, status: "given" } };
+    expect(plansOf([log(), give()])).toEqual([undefined, [dose]]);
+    // An earlier med time's doses are planned too.
+    expect(plansOf([give(), give()])).toEqual([
+      undefined,
+      [{ occurredAt: at, details: expect.objectContaining({ medicationId: MED }) as unknown }],
+    ]);
+    // The draft card isn't in the batch.
+    expect(plansOf([{ ...log(), opensDraft: true }, give()])).toEqual([undefined, undefined]);
+    for (const cards of [[], [give()], [give(), log()]]) expect(withPassPlans(cards, due())).toBe(cards);
+    const cards = [log(), give()];
+    expect(withPassPlans(cards, null)).toBe(cards);
+  });
+
+  test("a med time an earlier card already gives counts nothing, and Save leaves it out", () => {
+    const repeated = withPassPlans([give(), { ...give(), key: "again" }], due());
+    expect(repeated.map((c) => [c.givenEarlier, c.notices])).toEqual([
+      [undefined, []],
+      [true, [passRepeatText("Comfort")]],
+    ]);
+    expect(passOpenAt({ id: PASS }, new Date(at), due(), now, repeated[1]!.planned)).toBe(0);
+    expect(canSaveCards(repeated)).toBe(true);
+    expect(cardActions(repeated)).toEqual([{ action: give().reading.actions[0], key: "givePass" }]);
+    // Its round's doses logged first leave it nothing too, but no earlier card gives it: Save refuses as before.
+    expect(withPassPlans([log(), give()], due())[1]?.givenEarlier).toBeUndefined();
+    // Another day's round has doses of its own to give.
+    const other = withPassPlans([give(), give("2026-11-18T16:00:00.000Z")], due());
+    expect(other[1]?.givenEarlier).toBeUndefined();
+  });
+
+  test("an as-needed med time named twice at one time is given once, Save leaving the second out (B-1457)", () => {
+    const prn = due({ timing: { type: "asNeeded" } } as unknown as Partial<typeof pass>);
+    expect(passOpenAt({ id: PASS }, new Date(at), prn, now)).toBe(1);
+    const repeated = withPassPlans([give(), { ...give(), key: "again" }], prn);
+    expect(repeated.map((c) => c.givenEarlier)).toEqual([undefined, true]);
+    expect(passOpenAt({ id: PASS }, new Date(at), prn, now, repeated[1]!.planned)).toBe(0);
+    expect(cardActions(repeated)).toHaveLength(1);
+    // A minute later is another round.
+    const later = withPassPlans([give(), give("2026-11-19T16:01:00.000Z")], prn);
+    expect(later[1]?.givenEarlier).toBeUndefined();
+  });
+
+  test("a repeated med time at a time no round answers isn't left out: Save refuses as before", () => {
+    const timing = { type: "interval", everyMinutes: 360, from: "due", startsAt: "2026-11-19T08:00:00.000Z" };
+    const sixHourly = due({ timing } as unknown as Partial<typeof pass>);
+    const cards = [give("2026-11-19T08:05:00.000Z"), { ...give("2026-11-19T11:00:00.000Z"), key: "again" }];
+    const planned = withPassPlans(cards, sixHourly);
+    expect(planned.map((c) => [c.givenEarlier, c.notices])).toEqual([
+      [undefined, []],
+      [undefined, []],
+    ]);
+    expect(cardActions(planned)).toHaveLength(2);
+  });
+
+  test("a med time at a typed time tells Save so, for its refusal's words", () => {
+    const typed = give();
+    const cards = [{ ...typed, reading: { ...typed.reading, typedTime: true as const } }, log()];
+    expect(cardActions(cards).map((a) => a.typedTime)).toEqual([true, undefined]);
+  });
+});
+
+describe("withDoseWarnings", () => {
+  const CLOCK = "44444444-4444-4444-8444-444444444444";
+  const PRN = "55555555-5555-4555-8555-555555555555";
+  const now = new Date("2026-11-19T18:00:00.000Z");
+  const medication = (id: string, name: string, schedule: DueMedication["schedule"]): DueMedication => ({
+    id,
+    name,
+    strength: null,
+    dose: "1 tablet",
+    schedule,
+    status: "current",
+    deletedAt: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  });
+  const saved = (id: string, medicationId: string, occurredAt: string): DueDose => ({
+    id,
+    occurredAt,
+    details: { medicationId, status: "given", scheduledFor: null },
+  });
+  const due: DueAt = (when) => ({
+    medications: [
+      medication(CLOCK, "Lisinopril", { type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] }),
+      medication(PRN, "Tylenol", { type: "asNeeded", maxPerDay: 1 }),
+    ],
+    passes: [],
+    doses: [saved("d1", CLOCK, "2026-11-19T08:05:00.000Z"), saved("d2", PRN, "2026-11-19T12:00:00.000Z")],
+    lastAnswers: [],
+    changes: [],
+    now: when,
+    timeZone: "UTC",
+  });
+  const card = (
+    medicationId: string,
+    occurredAt: string,
+    status: "given" | "skipped" | "refused" = "given",
+  ): QuickEntryCard => ({
+    key: `${medicationId}:${occurredAt}`,
+    text: "",
+    reading: {
+      kind: "dose",
+      label: "Dose",
+      actions: [{ type: "logDose", medicationId, status, occurredAt }],
+      confidence: 1,
+      warnings: [],
+    },
+    index: 0,
+    alternatives: [],
+    kindChoices: [],
+    blocking: [],
+    notices: [],
+    opensDraft: false,
+  });
+  const noticesOf = (cards: QuickEntryCard[], dueAt: DueAt | null = due) =>
+    withDoseWarnings(cards, dueAt, now).map((c) => c.notices);
+  const given = doseWarningText(
+    { type: "alreadyGiven", time: "08:00", givenAt: "2026-11-19T08:05:00.000Z" },
+    "UTC",
+  );
+  const most = doseWarningText({ type: "overMax", count: 1, max: 1 }, "UTC");
+
+  test("a dose given earlier today says so, as the Dose sheet does, and still saves", () => {
+    expect(noticesOf([card(CLOCK, "2026-11-19T08:30:00.000Z")])).toEqual([[given]]);
+    expect(noticesOf([card(PRN, "2026-11-19T17:00:00.000Z")])).toEqual([[most]]);
+    const cards = withDoseWarnings(
+      [{ ...card(CLOCK, "2026-11-19T08:30:00.000Z"), notices: ["Look"] }],
+      due,
+      now,
+    );
+    expect(cards[0]?.notices).toEqual(["Look", given]);
+    expect(canSaveCards(cards)).toBe(true);
+  });
+
+  test("none for a clock dose past the slot's reach, a skipped one, or one before yesterday", () => {
+    expect(noticesOf([card(CLOCK, "2026-11-19T11:00:00.000Z")])).toEqual([[]]);
+    expect(noticesOf([card(CLOCK, "2026-11-19T08:30:00.000Z", "skipped")])).toEqual([[]]);
+    expect(noticesOf([card(CLOCK, "2026-11-17T08:30:00.000Z")])).toEqual([[]]);
+  });
+
+  test("a dose between a given slot and an open one warns by the slot it's written against", () => {
+    const TWICE = "66666666-6666-4666-8666-666666666666";
+    const twice: DueAt = (when) => ({
+      ...due(when),
+      medications: [
+        medication(TWICE, "Metformin", { type: "scheduled", slots: [{ time: "08:00" }, { time: "10:00" }] }),
+      ],
+      doses: [saved("d3", TWICE, "2026-11-19T08:00:00.000Z")],
+    });
+    const eight = doseWarningText(
+      { type: "alreadyGiven", time: "08:00", givenAt: "2026-11-19T08:00:00.000Z" },
+      "UTC",
+    );
+    // 08:30 is written against 08:00 (given); 09:50 against 10:00 (open).
+    expect(noticesOf([card(TWICE, "2026-11-19T08:30:00.000Z")], twice)).toEqual([[eight]]);
+    expect(noticesOf([card(TWICE, "2026-11-19T09:50:00.000Z")], twice)).toEqual([[]]);
+  });
+
+  test("keeps the same cards before the rows are read", () => {
+    const cards = [card(CLOCK, "2026-11-19T08:30:00.000Z")];
+    expect(withDoseWarnings(cards, null, now)).toBe(cards);
   });
 });

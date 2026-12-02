@@ -1,12 +1,12 @@
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
+import type { EntryRole } from "../../../domain/timeline/groupRoles";
 import type { ProtectedField } from "../core/columns";
-import type { EntryMemberRole } from "./entryMember";
 
 import { foreignKey, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { uuidV5 } from "../../../domain/core/uuidV5";
-import { audits, enumCheck, timestamps } from "../core/columns";
-import { ENTRY_MEMBER_ROLES } from "./entryMember";
+import { audits, timestamps } from "../core/columns";
+import { entryRoleCheck, entryRoleZSchema } from "./entryMember";
 import { timelineEntrySchema } from "./timelineEntry";
 
 // The roles an event needs someone in: one row per (entry, role), with a
@@ -18,7 +18,7 @@ import { timelineEntrySchema } from "./timelineEntry";
 export const ENTRY_NEED_NAMESPACE = "f85e14fc-33b6-463d-be25-ab4efd142797";
 
 /** A need's row id: the version 5 UUID of its entry and role. Case-insensitive in the id. */
-export const entryNeedId = (entryId: string, role: EntryMemberRole) =>
+export const entryNeedId = (entryId: string, role: EntryRole) =>
   uuidV5(`${entryId.toLowerCase()}:${role}`, ENTRY_NEED_NAMESPACE);
 
 export const timelineEntryNeedSchema = pgTable(
@@ -28,7 +28,7 @@ export const timelineEntryNeedSchema = pgTable(
     id: uuid("id").primaryKey(),
     groupId: uuid("group_id").notNull(),
     entryId: uuid("entry_id").notNull(),
-    role: text("role", { enum: ENTRY_MEMBER_ROLES }).notNull(),
+    role: text("role").$type<EntryRole>().notNull(),
     ...timestamps,
     ...audits,
   },
@@ -39,7 +39,7 @@ export const timelineEntryNeedSchema = pgTable(
       columns: [t.groupId, t.entryId],
       foreignColumns: [timelineEntrySchema.groupId, timelineEntrySchema.id],
     }).onDelete("cascade"),
-    enumCheck("timeline_entry_need_role_check", t.role, ENTRY_MEMBER_ROLES),
+    entryRoleCheck("timeline_entry_need_role_check", t.role),
     // Also an entry's rows, and the FK's cascade.
     unique("timeline_entry_need_entry_role_unique").on(t.entryId, t.role),
   ],
@@ -56,7 +56,7 @@ export const entryNeedZSchema = z
     id: z.uuid().optional(),
     groupId: z.uuid(),
     entryId: z.uuid(),
-    role: z.enum(ENTRY_MEMBER_ROLES),
+    role: entryRoleZSchema,
   })
   .refine((v) => !v.id || v.id.toLowerCase() === entryNeedId(v.entryId, v.role), {
     path: ["id"],

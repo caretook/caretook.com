@@ -9,6 +9,7 @@ import {
   medicationTitle,
   newError,
   normalizeSchedule,
+  scheduleWithPasses,
   slotStateText,
   timelineEntryService,
 } from "@caretook/data";
@@ -18,7 +19,7 @@ import { zonedIso } from "../time";
 import { DAY_MS, entriesBetween, LIST_PAGE_MAX } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import { doseIds, idSuffix } from "./textIds";
-import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
+import { addDays, dayInZone, dueFeedWindow, isDueFeedMedication, startOfDay } from "@caretook/data/domain";
 
 /** `past_doses` reads this many days by default (ending today), and at most MAX. */
 export const PAST_DOSES_DEFAULT_DAYS = 7;
@@ -124,11 +125,13 @@ export const pastDoses = defineTool({
     if (isError(passes)) return passes;
     // Doses from the day before `from` to the day after `to`, so one near
     // either midnight keeps its own slot, and only the window is read.
+    const feed = dueFeedWindow(from, timeZone);
+    const readFrom = feed.answersBefore.toISOString();
     const entries = await entriesBetween(
       ctx,
       {
         kinds: ["dose"],
-        from: startOfDay(addDays(from, -1), timeZone).toISOString(),
+        from: readFrom,
         to: startOfDay(addDays(to, 2), timeZone).toISOString(),
       },
       PAST_DOSES_MAX_PAGES,
@@ -140,14 +143,14 @@ export const pastDoses = defineTool({
         code: "connectorTool:invalid",
         meta: { issues: [{ path: "days", message: TOO_BUSY_REFUSAL }] },
       });
-    // The schedule each day had, from the first day the matching reaches.
+    // The schedule each day had, from the due feed's first change day.
     const changes = await timelineEntryService.scheduleChanges(asMember(ctx), {
       groupId: ctx.groupId,
-      from: startOfDay(addDays(from, -2), timeZone).toISOString(),
+      from: feed.changesFrom.toISOString(),
     });
     if (isError(changes)) return changes;
 
-    const medications = meds.data.flatMap((m): DueMedication[] => {
+    const medications = meds.data.filter(isDueFeedMedication).flatMap((m): DueMedication[] => {
       const schedule = normalizeSchedule(m.schedule);
       if (!schedule) return [];
       return [
@@ -168,13 +171,25 @@ export const pastDoses = defineTool({
     const doses = entries.flatMap((e): DueDose[] => {
       const details = e.details as DueDose["details"] | null;
       if (!details?.medicationId) return [];
-      return [{ id: e.id, occurredAt: e.occurredAt, details, createdBy: e.createdBy }];
+      // ISO, as the last answers are: the core orders doses by the text.
+      const occurredAt = new Date(e.occurredAt).toISOString();
+      return [{ id: e.id, occurredAt, details, createdBy: e.createdBy }];
     });
+
+    // Each interval medication's answers before then, as log_past_doses reads them: one chain in both.
+    const lastAnswers = await timelineEntryService.lastAnswers(asMember(ctx), {
+      groupId: ctx.groupId,
+      medications: medications.map((m) => ({ ...m, schedule: scheduleWithPasses(m.schedule, passes.data) })),
+      before: readFrom,
+      dosesFrom: feed.dosesFrom.toISOString(),
+    });
+    if (isError(lastAnswers)) return lastAnswers;
 
     const record = doseRecord({
       medications,
       passes: passes.data,
       doses,
+      lastAnswers,
       changes,
       from,
       days: dayCount,

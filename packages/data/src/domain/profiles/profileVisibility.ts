@@ -15,7 +15,8 @@ export const SHARED_FIELDS = ["phones", "email", "address"] as const;
 /**
  * The recipient's fields in groups that share one rule:
  * - `identity`: name, preferred name, birthday (and time zone)
- * - `basics`: code status, blood type, language, pronouns, the note for helpers
+ * - `basics`: code status, blood type, language, pronouns, the note for helpers,
+ *   the daily routine (meals, mobility, sleep), likes and dislikes
  * - `details`: phones, email, address, insurance (`care_recipient_details`)
  * - `outsideContacts`: people without an account on the emergency list
  */
@@ -24,7 +25,18 @@ export type RecipientFieldGroup = (typeof RECIPIENT_FIELD_GROUPS)[number];
 
 export const RECIPIENT_FIELDS = {
   identity: ["name", "preferredName", "dateOfBirth", "timeZone"],
-  basics: ["codeStatus", "bloodType", "primaryLanguage", "pronouns", "notes"],
+  basics: [
+    "codeStatus",
+    "bloodType",
+    "primaryLanguage",
+    "pronouns",
+    "notes",
+    "routineMeals",
+    "routineMobility",
+    "routineSleep",
+    "likes",
+    "dislikes",
+  ],
   details: ["phones", "email", "address", "insurance"],
   outsideContacts: ["outsideContacts"],
 } as const satisfies Record<RecipientFieldGroup, readonly string[]>;
