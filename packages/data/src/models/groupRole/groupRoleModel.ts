@@ -1,6 +1,9 @@
-import type { GroupRole, HideableBuiltInRole } from "../../db";
+import type { GroupRole, HideableBuiltInRole, Tx } from "../../db";
 import type { QueryCommonArgs } from "../base/queryHelpers";
 
+import { and, eq, isNotNull } from "drizzle-orm";
+import { dbMayFail } from "../../db";
+import { groupRoleSchema } from "../../db/schema";
 import { isError } from "../../errors";
 import * as baseModel from "../base";
 
@@ -8,8 +11,9 @@ export const schemaName = "groupRoleSchema";
 
 export const dbToModel = (row: GroupRole) => row;
 
-// A role's `name` and `hidden` change (owners and admins, in SQL); nothing
-// removes a row but deleting its group.
+// A role's `name` and `hidden` change (owners and admins, in SQL), and a
+// here-only role's blanked name comes back (`restoreName`); nothing removes a
+// row but deleting its group, or a here-only one's entry.
 export const { create, get, getById, list, update } = baseModel.getFunctions({ schemaName, dbToModel });
 
 /**
@@ -31,4 +35,23 @@ export const upsertBuiltIn = async (
     data: { hidden: data.hidden },
   });
   return isError(updated) ? updated : (updated[0] ?? null);
+};
+
+/**
+ * Put back a here-only role's name its entry's delete blanked. Only onto a
+ * blank one with an entry; null when there was nothing to write. No
+ * permission scope: the caller has checked the actor may change the entry.
+ */
+export const restoreName = async (id: string, name: string, actorId: string, tx: Tx) => {
+  const t = groupRoleSchema;
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .update(t)
+        .set({ name, updatedBy: actorId })
+        .where(and(eq(t.id, id), eq(t.name, ""), isNotNull(t.entryId)))
+        .returning({ id: t.id }),
+    "groupRoleModel:restoreName",
+  );
+  return isError(rows) ? rows : (rows[0] ?? null);
 };

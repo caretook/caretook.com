@@ -1,14 +1,24 @@
+import type { TimelineEntryCreateInput } from "../db";
+
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createWorld, ok, system } from "../../test/fixtures";
 import { getDb } from "../db";
-import { GROUP_ROLE_LIMITS, groupRoleId, groupRoleSchema } from "../db/schema";
+import {
+  builtInRoleRowId,
+  GROUP_ROLE_LIMITS,
+  groupRoleId,
+  groupRoleSchema,
+  hereOnlyRoleId,
+  timelineEntrySchema,
+} from "../db/schema";
 import { isError } from "../errors";
-import { careGroupMemberService, groupRoleService } from ".";
+import { careGroupMemberService, groupRoleService, timelineEntryService } from ".";
 
 // Adding a group's own role: who may, one row per name, and the id a device
-// gives; and reading one within its group. Every name is made up.
+// gives; reading one within its group; and a role for one entry alone
+// (here-only), its delete and Undo. Every name is made up.
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
@@ -141,5 +151,152 @@ describe("getInGroup", () => {
     expect(await groupRoleService.getInGroup(theirs.id, groupId, u.admin.ctx)).toBeNull();
     expect(ok(await groupRoleService.getInGroup(theirs.id, other.groupId, u.admin.ctx))).toEqual(theirs);
     expect(await groupRoleService.getInGroup(randomUUID(), groupId, u.owner.ctx)).toBeNull();
+  });
+});
+
+describe("a role for one entry alone", () => {
+  const at = { occurredAt: new Date(Date.now() - 3_600_000).toISOString(), timeZone: "America/Los_Angeles" };
+  const entryIn = async (world: { groupId: string; u: { caretaker: { ctx: typeof w.u.owner.ctx } } }) =>
+    ok(
+      await timelineEntryService.create(world.u.caretaker.ctx, {
+        groupId: world.groupId,
+        kind: "event",
+        title: "Clinic visit",
+        ...at,
+      } as TimelineEntryCreateInput),
+    )!;
+  const hereOnly = (entryId: string, name: string, id?: string) =>
+    groupRoleService.add(w.u.caretaker.ctx, { groupId: w.groupId, entryId, name, ...(id ? { id } : {}) });
+  const rowsOn = (entryId: string) =>
+    getDb().select().from(groupRoleSchema).where(eq(groupRoleSchema.entryId, entryId));
+  const rowById = async (id: string) =>
+    (await getDb().select().from(groupRoleSchema).where(eq(groupRoleSchema.id, id)))[0];
+
+  it("is stored with its entry under its own id, once, apart from the catalog's", async () => {
+    const { groupId } = w;
+    const a = await entryIn(w);
+    const b = await entryIn(w);
+    const id = hereOnlyRoleId(groupId, a.id, "Driver");
+    expect([groupRoleId(groupId, "Driver"), builtInRoleRowId(groupId, "driver")]).not.toContain(id);
+    const row = ok(await hereOnly(a.id, "Driver"))!;
+    expect(row).toMatchObject({ id, groupId, entryId: a.id, name: "Driver" });
+    // Again, in another case, and with the device's id: the same row.
+    expect(ok(await hereOnly(a.id, " driver ", id))).toEqual(row);
+    expect(await rowsOn(a.id)).toHaveLength(1);
+    // Another entry's is a row of its own.
+    expect(ok(await hereOnly(b.id, "Driver"))).toMatchObject({ id: hereOnlyRoleId(groupId, b.id, "Driver") });
+    // A catalog id for a here-only add, or another entry's, is refused.
+    for (const wrong of [groupRoleId(groupId, "Driver"), hereOnlyRoleId(groupId, b.id, "Driver")])
+      expect(codeOf(await hereOnly(a.id, "Driver", wrong)), wrong).toBe("groupRoleService:invalid");
+  });
+
+  it("keeps the catalog's role of a name and a here-only one apart, either first", async () => {
+    const { groupId, u } = w;
+    const entry = await entryIn(w);
+    const common = ok(await groupRoleService.add(u.owner.ctx, { groupId, name: "Baker here" }))!;
+    const own = ok(await hereOnly(entry.id, "baker HERE"))!;
+    expect(own).toMatchObject({ id: hereOnlyRoleId(groupId, entry.id, "Baker here"), entryId: entry.id });
+    expect(own.id).not.toBe(common.id);
+
+    ok(await hereOnly(entry.id, "Cake"));
+    const cake = ok(await groupRoleService.add(u.owner.ctx, { groupId, name: "Cake" }))!;
+    expect(cake).toMatchObject({ id: groupRoleId(groupId, "Cake"), entryId: null });
+    // A device offline from no rename: the here-only name derives no catalog role.
+    expect(await groupRoleService.renamedOnto(u.owner.ctx, groupId, groupRoleId(groupId, "Pie"))).toBeNull();
+    ok(await hereOnly(entry.id, "Pie"));
+    expect(await groupRoleService.renamedOnto(u.owner.ctx, groupId, groupRoleId(groupId, "Pie"))).toBeNull();
+  });
+
+  it("is refused on a dose, a deleted entry, a missing one and another group's", async () => {
+    const { groupId, other, recipient, u } = w;
+    const dose = randomUUID();
+    const by = u.caretaker.user.id;
+    await getDb()
+      .insert(timelineEntrySchema)
+      .values({
+        id: dose,
+        groupId,
+        recipientId: recipient.id,
+        kind: "dose",
+        ...at,
+        details: { medicationId: randomUUID(), status: "given" } as never,
+        createdBy: by,
+        updatedBy: by,
+      });
+    const gone = await entryIn(w);
+    ok(await timelineEntryService.remove(u.caretaker.ctx, gone.id));
+    const theirs = await entryIn(other);
+    ok(
+      await careGroupMemberService.create(system, {
+        groupId: other.groupId,
+        userId: u.caretaker.user.id,
+        role: "caretaker",
+      }),
+    );
+    for (const [entryId, code] of [
+      [dose, "groupRoleService:wrongEntry"],
+      [gone.id, "groupRoleService:entryNotFound"],
+      [randomUUID(), "groupRoleService:entryNotFound"],
+      [theirs.id, "groupRoleService:wrongEntry"],
+    ] as const) {
+      expect(codeOf(await hereOnly(entryId, "Usher")), entryId).toBe(code);
+      expect(await rowsOn(entryId)).toEqual([]);
+    }
+  });
+
+  it("is read for its own entry only, and never renamed or hidden", async () => {
+    const { groupId, u } = w;
+    const [a, b] = [await entryIn(w), await entryIn(w)];
+    const { id } = ok(await hereOnly(a.id, "Greeter here"))!;
+    expect(ok(await groupRoleService.getInGroup(id, groupId, u.viewer.ctx, { entryId: a.id }))).toMatchObject(
+      {
+        id,
+      },
+    );
+    expect(await groupRoleService.getInGroup(id, groupId, u.viewer.ctx, { entryId: b.id })).toBeNull();
+    expect(await groupRoleService.getInGroup(id, groupId, u.viewer.ctx)).toBeNull();
+    expect(codeOf(await groupRoleService.rename(u.owner.ctx, { id, groupId, name: "Host" }))).toBe(
+      "groupRoleService:notFound",
+    );
+    expect(codeOf(await groupRoleService.setHidden(u.owner.ctx, { id, groupId, hidden: true }))).toBe(
+      "groupRoleService:notFound",
+    );
+    expect(await rowById(id)).toMatchObject({ name: "Greeter here", hidden: false });
+  });
+
+  it("goes with its entry's hard delete", async () => {
+    const entry = await entryIn(w);
+    ok(await hereOnly(entry.id, "Usher"));
+    await getDb().delete(timelineEntrySchema).where(eq(timelineEntrySchema.id, entry.id));
+    expect(await rowsOn(entry.id)).toEqual([]);
+  });
+
+  it("is blanked by its entry's delete, and put back by the deleter only, after the restore", async () => {
+    const { groupId, u } = w;
+    const ctx = u.caretaker.ctx;
+    const entry = await entryIn(w);
+    const { id } = ok(await hereOnly(entry.id, "Cake"))!;
+    const common = ok(await groupRoleService.add(u.owner.ctx, { groupId, name: "Blank common" }))!;
+    await getDb().update(groupRoleSchema).set({ name: "" }).where(eq(groupRoleSchema.id, common.id));
+    ok(await timelineEntryService.remove(ctx, entry.id));
+    expect(await rowById(id)).toMatchObject({ name: "" });
+
+    // The entry still deleted.
+    expect(ok(await groupRoleService.restoreName(ctx, id, "Cake"))).toBeNull();
+    expect(
+      ok(await timelineEntryService.restoreOwn(ctx, entry.id, { title: "Clinic visit" })),
+    ).not.toBeNull();
+    for (const [what, who, rowId, name] of [
+      ["a blank name", ctx, id, "  "],
+      ["another member", u.owner.ctx, id, "Cake"],
+      ["a common row", ctx, common.id, "Blank common"],
+      ["a name that doesn't derive the id", ctx, id, "Pie"],
+    ] as const)
+      expect(ok(await groupRoleService.restoreName(who, rowId, name)), what).toBeNull();
+    expect(await rowById(id)).toMatchObject({ name: "" });
+    expect(await rowById(common.id)).toMatchObject({ name: "" });
+
+    expect(ok(await groupRoleService.restoreName(ctx, id, "Cake"))).toEqual({ id });
+    expect(await rowById(id)).toMatchObject({ name: "Cake", entryId: entry.id });
   });
 });
