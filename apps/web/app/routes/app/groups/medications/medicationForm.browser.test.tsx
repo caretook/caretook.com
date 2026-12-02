@@ -1188,13 +1188,16 @@ describe("as needed, the least hours between doses", () => {
     expect(await added("Albuterol", {})).toEqual({ type: "asNeeded" });
   });
 
-  test("30 hours shows the message on the field and saves nothing", async () => {
+  test.each([
+    ["30", "At most 24 hours"],
+    ["0", "At least 1 hour"],
+  ])("%s hours shows the gap's message on the field and saves nothing", async (hours, message) => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!field("minHours"), "the least hours");
     await userEvent.fill(await found(() => field("name")), "Albuterol");
-    await userEvent.fill(await found(() => field("minHours")), "30");
+    await userEvent.fill(await found(() => field("minHours")), hours);
     await userEvent.click(submit());
-    await expect.poll(() => errorOf("minHours")).toBeTruthy();
+    await expect.poll(() => errorOf("minHours")).toBe(message);
     expect(SHEET()).not.toBeNull();
     expect(await device.query("SELECT id FROM medication WHERE name = ?", ["Albuterol"])).toEqual([]);
   });

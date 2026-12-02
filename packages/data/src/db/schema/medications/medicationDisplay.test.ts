@@ -36,6 +36,7 @@ import {
   type MedicationContent,
   type MedicationSchedule,
 } from "./medication";
+import { translatedMessage } from "../../../i18n/messageText";
 import { serverText } from "../../../i18n/server";
 import { wordsOf } from "../../../i18n/words";
 
@@ -141,8 +142,21 @@ describe("schedule wording", () => {
       medicationScheduleZSchema
         .safeParse({ type: "asNeeded", minMinutes })
         .error?.issues.map((i) => i.message);
-    expect(refusal(0)).toEqual(["At least every hour"]);
+    expect(refusal(0)).toEqual(["At least 1 hour"]);
     expect(refusal(90)).toEqual(["Use whole hours"]);
+    expect(refusal(1500)).toEqual(["At most 24 hours"]);
+    const spanish = serverText("es", { throwOnMissing: true });
+    expect([0, 1500].map((m) => translatedMessage(spanish, refusal(m)?.[0] ?? "", "es"))).toEqual([
+      "Al menos 1 hora",
+      "24 horas como máximo",
+    ]);
+  });
+  it("keeps an interval's own words for too short and too long an interval", () => {
+    const refusal = (everyMinutes: number) =>
+      medicationScheduleZSchema
+        .safeParse({ type: "interval", everyMinutes, from: "due", startsAt: "2026-11-19T16:00:00Z" })
+        .error?.issues.map((i) => i.message);
+    expect(refusal(0)).toEqual(["At least every hour"]);
     expect(refusal(1500)).toEqual(["At most every 24 hours"]);
   });
   it("tells as-needed schedules apart by their gap, and records a change of gap", () => {

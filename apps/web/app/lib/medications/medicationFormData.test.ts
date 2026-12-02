@@ -206,7 +206,7 @@ describe("medicationFromForm", () => {
         ["minHours", "30"],
       ]),
     ).input;
-    expect(issuesOf(tooLong)).toEqual([{ path: "schedule.minMinutes", message: "At most every 24 hours" }]);
+    expect(issuesOf(tooLong)).toEqual([{ path: "schedule.minMinutes", message: "At most 24 hours" }]);
   });
 });
 
