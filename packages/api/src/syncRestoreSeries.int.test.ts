@@ -8,11 +8,10 @@ import { clientFor, outcomes, patchOp, sqliteTime } from "./testing";
 // (title, place, providers), dropping a provider deleted since. Only the
 // member who deleted it; any other restore is applied, unwritten.
 
-type World = Awaited<ReturnType<typeof createWorld>>;
+type Ctx = Parameters<typeof appointmentSeriesService.create>[0];
 
-/** A weekly physio series by the caretaker, linked to two providers. */
-const physioSeries = async ({ u, group }: World) => {
-  const ctx = u.caretaker.ctx;
+/** A weekly physio series by `ctx` (the caretaker), linked to two providers. */
+const physioSeries = async (ctx: Ctx, group: { id: string }) => {
   const clinic = ok(
     await providerService.create(ctx, { groupId: group.id, type: "clinician", name: "Dr. Wren Halley" }),
   )!;
@@ -33,7 +32,7 @@ const physioSeries = async ({ u, group }: World) => {
       providerIds: [clinic.id, gym.id],
       toppedUpThrough: "2027-02-16",
     }),
-  )!;
+  );
   return { series, clinic, gym };
 };
 
@@ -53,7 +52,7 @@ describe("sync.upload: an Undo of one's own series delete", () => {
   it("brings the series back with its template; another member's and a viewer's Undo change nothing", async () => {
     const w = await createWorld();
     const { u } = w;
-    const { series, clinic, gym } = await physioSeries(w);
+    const { series, clinic, gym } = await physioSeries(u.caretaker.ctx, w.group);
     const caretaker = clientFor(u.caretaker.ctx.authUser);
     const admin = clientFor(u.admin.ctx.authUser);
     const viewer = clientFor(u.viewer.ctx.authUser);
@@ -85,7 +84,7 @@ describe("sync.upload: an Undo of one's own series delete", () => {
   it("drops a provider deleted since, and still brings the series back", async () => {
     const w = await createWorld();
     const { u } = w;
-    const { series, clinic, gym } = await physioSeries(w);
+    const { series, clinic, gym } = await physioSeries(u.caretaker.ctx, w.group);
     const caretaker = clientFor(u.caretaker.ctx.authUser);
 
     expect(await outcomes(caretaker, [deleteOp(series.id)])).toEqual(["applied"]);
@@ -101,7 +100,7 @@ describe("sync.upload: an Undo of one's own series delete", () => {
   it("changes nothing on a live series", async () => {
     const w = await createWorld();
     const { u } = w;
-    const { series, clinic } = await physioSeries(w);
+    const { series, clinic } = await physioSeries(u.caretaker.ctx, w.group);
     const caretaker = clientFor(u.caretaker.ctx.authUser);
     const before = ok(await appointmentSeriesService.getById(u.owner.ctx, series.id))!;
 
