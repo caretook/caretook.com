@@ -3,12 +3,13 @@ import type { DueAt } from "./quickEntryCards";
 
 import { useMemo } from "react";
 import {
-  canGiveRound,
   currentRound,
   sortPasses,
   duePasses,
+  givenByName,
   isNamedPass,
   isPassDueNow,
+  passLogIdFor,
 } from "@caretook/data/schema";
 import { toDueDosesInput, useDueDoses } from "~/lib/medications/dueDoses.sync";
 
@@ -16,15 +17,16 @@ const NONE: never[] = [];
 
 /**
  * The group's passes as quick entry reads them, live from the device (so it
- * works offline) and re-evaluated with the clock: each live pass with
- * whether its current round (`currentRound`) is due now and how many of that
- * round's medications are open, none while it's too early to give
- * (`canGiveRound`), an interval pass at that round's time (the parser's
- * `passes`); and today's named passes due now (the one-tap chip, easy mode's
- * Now block). `dueAt` is the same rows as
- * the engine reads them at any moment. Nothing until the device's rows
- * are read live (`fresh`: never the tile cache's remembered rows), so "gave
- * meds" never means a pass that only looks due.
+ * works offline) and re-evaluated with the clock: each live pass with the
+ * doses giving it by name now writes (`givenByName`, as Save does), so its
+ * open count is that many and its time the round they're for (an interval
+ * pass's stored time is only its last clock time); due when there are some and
+ * their round is due now, or is an earlier one (a clock pass's last night's
+ * round, just after midnight); none, never due. And today's named passes due
+ * now with doses to write (the one-tap chip, easy mode's Now block). `dueAt`
+ * is the same rows as the engine reads them at any moment. Nothing until the
+ * device's rows are read live (`fresh`: never the tile cache's remembered
+ * rows), so "gave meds" never means a pass that only looks due.
  */
 export function useQuickEntryPasses(groupId: string): {
   passes: readonly QuickEntryPass[];
@@ -34,18 +36,24 @@ export function useQuickEntryPasses(groupId: string): {
   const { due, fresh, now, passes, rows } = useDueDoses(groupId);
   return useMemo(() => {
     if (!fresh) return { passes: NONE, dueNow: NONE, dueAt: null };
-    const today = duePasses(due, passes).filter(isNamedPass);
-    const quick = sortPasses(passes.filter((p) => !p.deletedAt)).map((pass): QuickEntryPass => {
+    const input = toDueDosesInput(rows, new Date(now));
+    const live = sortPasses(passes.filter((p) => !p.deletedAt));
+    const open = new Map(live.map((pass) => [pass.id, givenByName(input, passes, pass.id).writes]));
+    const quick = live.map((pass): QuickEntryPass => {
       const round = currentRound(due, passes, pass.id);
+      const writes = open.get(pass.id) ?? NONE;
+      const first = writes[0];
       return {
         id: pass.id,
         name: pass.name,
-        // An interval pass's stored time is only its last clock time.
-        time: pass.timing && round ? round.time : pass.time,
-        due: !!round && isPassDueNow(round),
-        open: round && canGiveRound(round, new Date(now)) ? round.open.length : 0,
+        time: first?.scheduledFor ?? (pass.timing && round ? round.time : pass.time),
+        due: !!first && !!round && (isPassDueNow(round) || first.passLogId !== passLogIdFor(round)),
+        open: writes.length,
       };
     });
-    return { passes: quick, dueNow: today.filter(isPassDueNow), dueAt: (at) => toDueDosesInput(rows, at) };
+    const dueNow = duePasses(due, passes)
+      .filter(isNamedPass)
+      .filter((p) => isPassDueNow(p) && !!open.get(p.passId)?.length);
+    return { passes: quick, dueNow, dueAt: (at) => toDueDosesInput(rows, at) };
   }, [due, fresh, now, passes, rows]);
 }
