@@ -12,6 +12,8 @@ import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft"
 
 import { addDays, dayInZone } from "@caretook/data/domain";
 import {
+  doseWarnings,
+  doseWarningText,
   dueDoses,
   givenInBatch,
   similarSymptoms,
@@ -335,6 +337,37 @@ export const withPassNotices = (
       writes.forEach(({ medicationId }, i) =>
         given.push({ index: start + i, medicationId, passName: pass.name, at: at.getTime() }),
       );
+    }
+    return notices.length ? { ...card, notices: [...card.notices, ...notices] } : card;
+  });
+};
+
+/**
+ * The cards with the Dose sheet's warnings (`doseWarnings`, in its words) on
+ * each given dose: its slot already given by a saved dose, an as-needed day
+ * at its maximum, a least gap not yet passed. A notice, not a refusal: a second
+ * dose can be meant. Only doses from yesterday on, whose rows are all here
+ * (`dueAt`, null until they're read: the same cards). Pure.
+ */
+export const withDoseWarnings = (
+  cards: QuickEntryCard[],
+  dueAt: DueAt | null,
+  now = new Date(),
+): QuickEntryCard[] => {
+  if (!dueAt || !cards.some(givesDose)) return cards;
+  const input = dueAt(now);
+  const yesterday = addDays(dayInZone(now, input.timeZone), -1);
+  let due: ReturnType<typeof dueDoses> | null = null;
+  return cards.map((card) => {
+    if (card.blocking.length || card.opensDraft) return card;
+    const notices: string[] = [];
+    for (const action of card.reading.actions) {
+      if (action.type !== "logDose" || action.status !== "given") continue;
+      if (dayInZone(new Date(action.occurredAt), input.timeZone) < yesterday) continue;
+      due ??= dueDoses(input);
+      const { medicationId, status, occurredAt } = action;
+      for (const warning of doseWarnings(due, { medicationId, status, occurredAt }, now))
+        notices.push(doseWarningText(warning, input.timeZone));
     }
     return notices.length ? { ...card, notices: [...card.notices, ...notices] } : card;
   });
