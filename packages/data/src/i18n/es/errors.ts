@@ -284,6 +284,7 @@ export default {
       },
       groupRoleService: {
         invalid: "El nombre del papel no es válido",
+        notFound: "Ese papel no está en este grupo de cuidado",
       },
     },
     validation: {
@@ -344,6 +345,7 @@ export default {
       ownPractice: "Un profesional de salud no puede ser su propio consultorio",
       timeZone: "Zona horaria desconocida",
       passNameTaken: "Otra ronda ya tiene ese nombre",
+      roleNameTaken: "Otro papel ya tiene ese nombre",
       sayWhat: "Di qué es",
       choosePlace: "Elige un lugar de este grupo de cuidado",
       startOfDay: "Un inicio sin hora es al comienzo del día",
@@ -457,6 +459,12 @@ export default {
       tagTaken: "El grupo ya tiene una etiqueta con ese nombre.",
       tagMany: "Este grupo tiene demasiadas etiquetas con ese nombre.",
       tagMerge: "Elige otra etiqueta con la cual combinarla.",
+      roleNotHere: "Ese rol no está en este dispositivo.",
+      roleName: "Ponle un nombre al rol.",
+      roleNameLong: "El nombre de un rol tiene como máximo {{max}} caracteres.",
+      roleBuiltInName: "Ese es el nombre de un rol incorporado.",
+      roleTaken: "El grupo ya tiene un rol con ese nombre.",
+      roleNotHideable: "Ese rol no se puede ocultar.",
       unnamedEmpty: "Esta ronda no tiene medicamentos.",
       unnamedDone: "Hoy ya no queda nada por dar en esta ronda.",
       unnamedNotThen: "No se puede dar nada de esta ronda a esa hora.",

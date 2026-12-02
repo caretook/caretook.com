@@ -604,6 +604,7 @@ export const SERVER_SET_COLUMNS = {
   },
   note_document: { editors: "the server keeps who edited (serverSet); a new document's is {}" },
   todo: { claimed: "Postgres's default (false) for a todo nobody claimed; only the server sets it" },
+  group_role: { hidden: "Postgres's default (false) for a role nobody hid; an added role never sends it" },
 };
 
 /**
