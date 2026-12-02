@@ -9,6 +9,14 @@ export default {
       everyDay: "Todos los días",
       asNeeded: "Según se necesite",
       asNeededMax: "Según se necesite, hasta {{max}} al día",
+      asNeededGap_one: "Según se necesite, con al menos 1 hora entre dosis",
+      asNeededGap_many: "Según se necesite, con al menos {{count}} de horas entre dosis",
+      asNeededGap_other: "Según se necesite, con al menos {{count}} horas entre dosis",
+      asNeededMaxGap_one: "Según se necesite, hasta {{max}} al día, con al menos 1 hora entre dosis",
+      asNeededMaxGap_many:
+        "Según se necesite, hasta {{max}} al día, con al menos {{count}} de horas entre dosis",
+      asNeededMaxGap_other:
+        "Según se necesite, hasta {{max}} al día, con al menos {{count}} horas entre dosis",
       withAmount: "{{schedule}} ({{amount}})",
       inPass: "{{pass}}, {{timing}}",
       zone: "Las horas son las de {{place}}",

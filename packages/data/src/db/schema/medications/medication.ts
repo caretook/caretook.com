@@ -66,7 +66,9 @@ export type ScheduleSlot = { passId: string; amount?: string } | { time: string;
 /**
  * Every day in the slots' passes and at their own times (in the recipient's
  * time zone), every few hours (an `IntervalRule`, with an optional amount
- * for each dose), or as needed with an optional maximum per day.
+ * for each dose), or as needed with an optional maximum per day and an
+ * optional least gap between doses (`minMinutes`: whole hours, 1 to 24, as
+ * an interval's `everyMinutes`).
  *
  * An interval's `passId` is the med time it comes from: `scheduleWithPasses`
  * sets it (medicationPass.ts). It's never stored; the Zod schema refuses it.
@@ -78,7 +80,7 @@ export type ScheduleSlot = { passId: string; amount?: string } | { time: string;
 export type MedicationSchedule =
   | { type: "scheduled"; slots: ScheduleSlot[] }
   | ({ type: "interval"; amount?: string; passId?: string } & IntervalRule)
-  | { type: "asNeeded"; maxPerDay?: number };
+  | { type: "asNeeded"; maxPerDay?: number; minMinutes?: number };
 
 const timestampColumn = (name: string) =>
   timestamp(name, { precision: 3, mode: "string", withTimezone: true });
@@ -309,6 +311,7 @@ export const medicationScheduleZSchema = z.preprocess(
           .min(1, { error: "At least 1 a day" })
           .max(MEDICATION_LIMITS.maxPerDay, { error: `At most ${MEDICATION_LIMITS.maxPerDay} a day` })
           .optional(),
+        minMinutes: intervalRuleZSchema.shape.everyMinutes.optional(),
       }),
     ])
     .transform(dropEmptyAmount),
@@ -322,7 +325,7 @@ export type MedicationScheduleInput =
     }
   | { type: "scheduled"; times: string[] }
   | ({ type: "interval"; amount?: string | null } & IntervalRuleInput)
-  | { type: "asNeeded"; maxPerDay?: number };
+  | { type: "asNeeded"; maxPerDay?: number; minMinutes?: number };
 
 /**
  * The one normaliser every read goes through: a `schedule` as stored (jsonb,
@@ -641,7 +644,8 @@ type ChangeSource = Pick<MedicationContent, MedicationTrackedField | "status" | 
 
 /**
  * Whether two schedules are the same: the same slots (in any order), with the
- * same amounts; or the same interval, anchor, first dose and amount.
+ * same amounts; the same interval, anchor, first dose and amount; or as
+ * needed with the same maximum and gap.
  */
 export const sameSchedule = (a: MedicationSchedule, b: MedicationSchedule) => {
   if (a.type === "interval") {
@@ -661,7 +665,11 @@ export const sameSchedule = (a: MedicationSchedule, b: MedicationSchedule) => {
       return amounts.has(key) && amounts.get(key) === (slot.amount ?? null);
     });
   }
-  return b.type === "asNeeded" && (a.maxPerDay ?? null) === (b.maxPerDay ?? null);
+  return (
+    b.type === "asNeeded" &&
+    (a.maxPerDay ?? null) === (b.maxPerDay ?? null) &&
+    (a.minMinutes ?? null) === (b.minMinutes ?? null)
+  );
 };
 
 const sameField = (field: MedicationTrackedField, a: ChangeSource, b: ChangeSource) =>

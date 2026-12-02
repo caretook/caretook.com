@@ -137,7 +137,8 @@ const slotLabels = (
 /**
  * "Morning and Evening", "Morning (1000 mg), Evening (500 mg) and 14:00",
  * "8:00 and 20:00", "Every 4 hours, from when given (500 mg)", "As needed,
- * up to 4 a day", "As needed". Passes read by name, in their order, then
+ * up to 4 a day, at least 4 hours apart", "As needed, at least 1 hour apart",
+ * "As needed, up to 4 a day", "As needed". Passes read by name, in their order, then
  * times of their own; a slot's (or an interval's) amount shows when it
  * differs from `dose` (the medication's usual dose). In an interval pass it
  * reads as that alone: "Comfort, every 4 hours, from when given".
@@ -161,7 +162,12 @@ export const scheduleText = (
     const amount = shownAmount(schedule, dose);
     return amount ? t("schedule.withAmount", { schedule: label, amount }) : label;
   }
-  return schedule.maxPerDay ? t("schedule.asNeededMax", { max: schedule.maxPerDay }) : t("schedule.asNeeded");
+  const { maxPerDay: max, minMinutes } = schedule;
+  if (minMinutes) {
+    const count = minMinutes / 60;
+    return max ? t("schedule.asNeededMaxGap", { max, count }) : t("schedule.asNeededGap", { count });
+  }
+  return max ? t("schedule.asNeededMax", { max }) : t("schedule.asNeeded");
 };
 
 /** The name with its strength: "Lisinopril 10 mg". */
