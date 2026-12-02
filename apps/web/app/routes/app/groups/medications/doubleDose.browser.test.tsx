@@ -1,4 +1,5 @@
 import type { Fixture } from "../../../../../test/fixtures";
+import type { DoseRow } from "./medicationWorld";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -6,14 +7,25 @@ import { textContrast } from "../../../../../test/contrast";
 import { fixClock, found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, medicationPass, TEST_TIME_ZONE } from "../../../../../test/fixtures";
-import { CLOCK, clockAt, clockMoment, MEDICATION_ROUTES, medicationUrl, SCHEDULE } from "./medicationWorld";
+import {
+  CLOCK,
+  clockAt,
+  clockMoment,
+  dialogButton,
+  DOSES_SQL,
+  MEDICATION_ROUTES,
+  medicationUrl,
+  OPEN_DIALOG,
+  SCHEDULE,
+} from "./medicationWorld";
 import { clockTime } from "@caretook/data/schema";
 
 // A double dose called out (B-606): a slot given twice reads "Given twice:
 // 9:55 and 9:58" beside a warning badge on Today's row, on its pass's card
 // (closed), and on the medication's page; an as-needed day past its maximum
 // says so with each time. Viewers see it too; a single dose shows nothing.
-// Which dose is extra is dueDoses.test.ts's.
+// Which dose is extra is dueDoses.test.ts's. An as-needed gap still running
+// says when the next dose is allowed, and Log asks before a dose too soon.
 
 const RECIPIENT_HERE = fx.recipient({ timeZone: TEST_TIME_ZONE });
 
@@ -35,6 +47,19 @@ const ONDANSETRON = fx.medication({
   strength: "4 mg",
   dose: "1 tablet",
   schedule: { type: "asNeeded", maxPerDay: 1 },
+});
+
+const IBUPROFEN = fx.medication({
+  name: "Ibuprofen",
+  strength: "200 mg",
+  dose: "1 tablet",
+  schedule: { type: "asNeeded", minMinutes: 240 },
+});
+const LORATADINE = fx.medication({
+  name: "Loratadine",
+  strength: "10 mg",
+  dose: "1 tablet",
+  schedule: { type: "asNeeded" },
 });
 
 /** A given dose `minutes` from 10:00, for a slot (`scheduledFor`, `passId`) or as needed. */
@@ -187,5 +212,92 @@ describe("the medication page", () => {
     await device.sync(given(DONEPEZIL, -2, { scheduledFor: clockAt(-6) }));
     await device.settle();
     await expect.poll(() => warnings(PAGE())).toEqual([twiceText(-5, -2)]);
+  });
+});
+
+describe("an as-needed gap", () => {
+  // Given at 9:00 with a 4-hour gap: the next dose is from 13:00.
+  const NEXT = `Next dose from ${clockTime(clockAt(180))}`;
+  const row = (medication: { id: string }) =>
+    TODAY()?.querySelector<HTMLElement>(`[data-as-needed="${medication.id}"]`);
+  const nextLine = (root: Element | null | undefined) =>
+    root?.querySelector<HTMLElement>("[data-as-needed-next]")?.textContent ?? null;
+  const doses = (device: { query: <T>(sql: string) => Promise<T[]> }) =>
+    device.query<DoseRow>(DOSES_SQL).then((rows) => rows.filter((d) => d.medicationId === IBUPROFEN.id));
+  const PAGE = () => document.querySelector<HTMLElement>("main [data-medication-extra-doses]");
+
+  test("given an hour ago, Today says when the next dose is from; Log asks, cancel writes nothing, Log anyway writes one", async () => {
+    const device = await openToday([IBUPROFEN, given(IBUPROFEN, -60)]);
+    await expect.poll(() => nextLine(row(IBUPROFEN))).toBe(NEXT);
+    expect(warnings(row(IBUPROFEN))).toEqual([]);
+    const log = () => row(IBUPROFEN)?.querySelector<HTMLElement>("[data-log-as-needed]");
+    await userEvent.click(await found(log));
+    await expect.poll(() => OPEN_DIALOG()?.textContent ?? "").toContain("At least 4 hours between doses.");
+    expect(OPEN_DIALOG()?.textContent).toContain(`Given at ${clockTime(clockAt(-60))}`);
+    await userEvent.click(await found(() => dialogButton("Cancel")));
+    await expect.poll(() => OPEN_DIALOG()).toBeNull();
+    expect(await doses(device)).toHaveLength(1);
+    await userEvent.click(await found(log));
+    await userEvent.click(await found(() => dialogButton("Log anyway")));
+    await expect.poll(() => doses(device).then((d) => d.length)).toBe(2);
+    await device.settle();
+    expect(await doses(device)).toHaveLength(2);
+  });
+
+  test("given five hours ago, no line, and Log doesn't ask", async () => {
+    const device = await openToday([IBUPROFEN, given(IBUPROFEN, -300)]);
+    await expect.poll(() => row(IBUPROFEN)?.textContent).toContain("1 today");
+    expect(nextLine(row(IBUPROFEN))).toBeNull();
+    await userEvent.click(
+      await found(() => row(IBUPROFEN)?.querySelector<HTMLElement>("[data-log-as-needed]")),
+    );
+    await expect.poll(() => doses(device).then((d) => d.length)).toBe(2);
+    expect(OPEN_DIALOG()).toBeNull();
+  });
+
+  test("a viewer sees the line and no Log", async () => {
+    await openToday([IBUPROFEN, given(IBUPROFEN, -60)], "viewer");
+    await expect.poll(() => nextLine(row(IBUPROFEN))).toBe(NEXT);
+    expect(row(IBUPROFEN)?.querySelector("[data-log-as-needed]")).toBeNull();
+  });
+
+  test("a medication without a gap shows no line and Log doesn't ask", async () => {
+    const device = await openToday([LORATADINE, given(LORATADINE, -60)]);
+    await expect.poll(() => row(LORATADINE)?.textContent).toContain("1 today");
+    expect(nextLine(row(LORATADINE))).toBeNull();
+    await userEvent.click(
+      await found(() => row(LORATADINE)?.querySelector<HTMLElement>("[data-log-as-needed]")),
+    );
+    await expect
+      .poll(() =>
+        device
+          .query<DoseRow>(DOSES_SQL)
+          .then((d) => d.filter((r) => r.medicationId === LORATADINE.id).length),
+      )
+      .toBe(2);
+    expect(OPEN_DIALOG()).toBeNull();
+  });
+
+  test("its page says when the next dose is from, as plain text, not a warning", async () => {
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: medicationUrl(IBUPROFEN.id),
+      fixtures: [RECIPIENT_HERE, IBUPROFEN, given(IBUPROFEN, -60)],
+    });
+    const region = await found(PAGE);
+    expect(nextLine(region)).toBe(NEXT);
+    expect(warnings(region)).toEqual([]);
+    expect(region.querySelector("[data-extra-dose]")).toBeNull();
+  });
+
+  test("its page, given five hours ago, shows nothing", async () => {
+    const device = await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: medicationUrl(IBUPROFEN.id),
+      fixtures: [RECIPIENT_HERE, IBUPROFEN, given(IBUPROFEN, -300)],
+    });
+    await found(() => document.querySelector("main [data-medication-history]"));
+    await device.settle();
+    expect(PAGE()).toBeNull();
   });
 });
