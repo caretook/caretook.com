@@ -6,7 +6,7 @@ import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import { useMemo, useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { useLiveQuery } from "~/lib/sync";
-import { scheduleChangesQuery } from "~/lib/appointments/visitPrep.sync";
+import { scheduleChangesQuery } from "~/lib/medications/doseFeed.sync";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { medicationsQuery, recipientQuery, toMedications } from "~/lib/medications/medications.sync";
 import { toTimelineEntries } from "~/lib/timeline/timeline.sync";

@@ -2,7 +2,7 @@ import type { SyncDb } from "~/lib/sync";
 import type { MedicationRow, RecipientRow } from "~/lib/medications/medications.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
-import { scheduleChangesQuery } from "~/lib/appointments/visitPrep.sync";
+import { scheduleChangesQuery } from "~/lib/medications/doseFeed.sync";
 import { loadSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { medicationsQuery, recipientQuery } from "~/lib/medications/medications.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";

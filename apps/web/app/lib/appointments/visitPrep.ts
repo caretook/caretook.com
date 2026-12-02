@@ -93,6 +93,11 @@ export type VisitPrepData = {
   passes: readonly SchedulePass[];
   /** The doses (not deleted) logged in the window, for missed doses. Left out: no missed-dose section. */
   doses?: readonly DueDose[];
+  /**
+   * The answers before `doses` begin that a from-given interval chain goes on
+   * from (`dueDoses`' `lastAnswers`). Left out: the chain is read from `doses` alone.
+   */
+  lastAnswers?: readonly DueDose[];
   /** The group's medication change entries over the window, deleted ones too: each day's own schedule. */
   changes?: readonly ScheduleChange[];
   /** The care period track. */
@@ -334,6 +339,7 @@ const missedDoseLines = (window: VisitWindow, data: VisitPrepData, words: Words)
     passes: data.passes,
     doses: data.doses,
     changes: data.changes,
+    lastAnswers: data.lastAnswers,
     from: window.from,
     to: window.to,
     timeZone: data.timeZone,

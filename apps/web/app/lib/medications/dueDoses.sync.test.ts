@@ -7,13 +7,8 @@ import { describe, expect, it } from "vitest";
 import { dueFeedWindow } from "@caretook/data/domain";
 import { dueFeedWorld } from "../../../../../packages/data/test/dueFeedWorld";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
-import {
-  dosesSinceQuery,
-  dueMedicationsQuery,
-  duePassesQuery,
-  lastAnswersQuery,
-  toDueDoses,
-} from "./dueDoses.sync";
+import { lastAnswersQuery } from "./doseFeed.sync";
+import { dosesSinceQuery, dueMedicationsQuery, duePassesQuery, toDueDoses } from "./dueDoses.sync";
 
 // The due-dose reads over SQLite, then through `dueDoses`: which medications
 // and earlier answers a shared interval Med time needs, over the same feed as
