@@ -2,7 +2,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it, test } from "vitest";
 import { moveCeiling, rewriteCeilings, withCeiling } from "./ceiling.mjs";
-import { ceilingRules } from "./plugin.mjs";
+import { ceilingRules, rules } from "./plugin.mjs";
 
 // The ceiling (ceiling.mjs), on a toy rule that reports every `debugger`.
 
@@ -88,8 +88,14 @@ describe("the ceiling", () => {
     ]);
   });
 
-  test("no rule uses it yet", () => {
-    expect(ceilingRules).toEqual([]);
+  test("every rule in ceilingRules is wrapped", () => {
+    const ids = ceilingRules.flatMap((block) => Object.keys(block.rules ?? {}));
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      const rule = rules[id.slice(id.indexOf("/") + 1)];
+      for (const text of Object.values(rule?.meta?.messages ?? {}))
+        expect(text).toContain("--move <from> <to>");
+    }
   });
 });
 
