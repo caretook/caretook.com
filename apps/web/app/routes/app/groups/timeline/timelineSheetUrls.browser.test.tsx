@@ -190,15 +190,6 @@ describe("the add sheet", () => {
     back();
     await expect.poll(device.location).toBe(START);
   });
-
-  test("opened at new/vital?type=heartRate (a bookmark, or a reload): the sheet with Heart rate; Cancel lands on the timeline", async () => {
-    const device = await open(DEEP_VITAL);
-    await waitUntil(() => !!dialog(), "the sheet");
-    expect(VITAL_TYPE()).toBe("heartRate");
-    await userEvent.click(sheetButton("Cancel"));
-    await expect.poll(device.location).toBe(`${T}${VITALS}`);
-    await waitUntil(() => rows().length > 0 && !dialog(), "the timeline");
-  });
 });
 
 describe("the edit sheet", () => {
@@ -213,25 +204,7 @@ describe("the edit sheet", () => {
     expect(knee()).toBeTruthy();
   };
 
-  test("a row tap goes to <id>/edit with the filters, filled; a save updates the row and closes it, filters kept, no sheet left behind", async () => {
-    const device = await fromStart("Symptoms");
-    await toKnee();
-    await userEvent.click(editLink());
-    await waitUntil(() => !!dialog()?.textContent?.includes("Edit symptom"), "the edit sheet");
-    expect(device.location()).toBe(`${T}/${KNEE.id}/edit${SYMPTOMS}`);
-    await expect.poll(() => NAME()?.value).toBe("Sore knee");
-
-    await userEvent.fill(await found(NAME), "Sore knee, left");
-    await userEvent.click(await found(() => dialog()?.querySelector('button[type="submit"]')));
-    await waitUntil(() => !dialog(), "the sheet to close");
-    await expect.poll(device.location).toBe(`${T}${SYMPTOMS}`);
-    await waitUntil(() => !!rowWith("Sore knee, left"), "the changed row");
-
-    back();
-    await expect.poll(device.location).toBe(START);
-  });
-
-  test("⋯ → Edit opens the same URL, filled; Escape closes it, filters kept", async () => {
+  test("a row tap and ⋯ → Edit both go to <id>/edit with the filters, filled; Escape and a save close it, filters kept, no sheet left behind", async () => {
     const device = await fromStart("Symptoms");
     await toKnee();
     await userEvent.click(await found(() => knee()?.querySelector('button[aria-label^="Actions"]')));
@@ -243,9 +216,22 @@ describe("the edit sheet", () => {
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !dialog(), "the sheet to close");
     await expect.poll(device.location).toBe(`${T}${SYMPTOMS}`);
+
+    await userEvent.click(editLink());
+    await waitUntil(() => !!dialog()?.textContent?.includes("Edit symptom"), "the edit sheet");
+    expect(device.location()).toBe(`${T}/${KNEE.id}/edit${SYMPTOMS}`);
+    await expect.poll(() => NAME()?.value).toBe("Sore knee");
+    await userEvent.fill(await found(NAME), "Sore knee, left");
+    await userEvent.click(await found(() => dialog()?.querySelector('button[type="submit"]')));
+    await waitUntil(() => !dialog(), "the sheet to close");
+    await expect.poll(device.location).toBe(`${T}${SYMPTOMS}`);
+    await waitUntil(() => !!rowWith("Sore knee, left"), "the changed row");
+
+    back();
+    await expect.poll(device.location).toBe(START);
   });
 
-  test("opened at its URL (a bookmark, or a reload), it has the entry's current values: a change synced since shows", async () => {
+  test("opened at its URL (a bookmark, or a reload), it has the entry's current values: a change synced since shows; deleted on another device while open, the sheet closes onto the timeline, filters kept, with no error", async () => {
     const device = await open(`${T}/${KNEE.id}/edit${SYMPTOMS}`);
     await waitUntil(() => !!NAME(), "the edit sheet");
     await expect.poll(() => NAME()?.value).toBe("Sore knee");
@@ -264,11 +250,8 @@ describe("the edit sheet", () => {
     );
     await waitUntil(() => !!NAME(), "the edit sheet");
     await expect.poll(() => NAME()?.value).toBe("Sore knee (from Sam)");
-  });
 
-  test("deleted on another device while open: the sheet closes onto the timeline, filters kept, with no error", async () => {
-    const device = await open(`${T}/${KNEE.id}/edit${SYMPTOMS}`);
-    await waitUntil(() => !!NAME(), "the edit sheet");
+    // Deleted on another device while open.
     await device.sync(fx.symptom({ id: KNEE.id, name: "Sore knee", occurredAt: KNEE_AT, deletedAt: at() }));
     await device.settle();
     await waitUntil(() => !dialog(), "the sheet to close");

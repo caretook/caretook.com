@@ -56,18 +56,22 @@ afterEach(async () => {
 
 describe("no sideways scroll at phone widths", () => {
   test.each([
-    ["the next visit of a repeating event", "appointment", LONG],
-    ["the next visit, unbroken,", "appointment", UNBROKEN],
-    ["a repeating todo", "todos", LONG],
-    ["a repeating todo, unbroken,", "todos", UNBROKEN],
-  ])("%s with a long title in the Today card", async (_, row, title) => {
-    const item = row === "todos" ? [dueTodo(title)] : [visits, nextVisit(title)];
-    const device = await openTimeline({ fixtures: [...world(6), ...item], frame: true });
-    // The card is there with the mark, still read to a screen reader.
-    await found(() => mark(row));
-    await device.settle();
-    expect(await sideways()).toEqual(NONE);
-  });
+    ["a long title", LONG],
+    ["an unbroken title", UNBROKEN],
+  ])(
+    "the next visit of a repeating event and a repeating todo, each with %s, in the Today card",
+    async (_, title) => {
+      const device = await openTimeline({
+        fixtures: [...world(6), visits, nextVisit(title), dueTodo(title)],
+        frame: true,
+      });
+      // The card is there with both marks, still read to a screen reader.
+      await found(() => mark("appointment"));
+      await found(() => mark("todos"));
+      await device.settle();
+      expect(await sideways()).toEqual(NONE);
+    },
+  );
 
   test.each(["Condensed", "Full"] as const)("%s: wrapped rows, long names and unbroken text", async (to) => {
     const device = await openTimeline({
