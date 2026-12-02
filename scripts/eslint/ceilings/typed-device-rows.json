@@ -1,0 +1,11 @@
+{
+  "apps/web/app/lib/app-shell/gettingStarted.sync.ts": 2,
+  "apps/web/app/lib/app-shell/unsavedChanges.sync.ts": 2,
+  "apps/web/app/lib/live-notes/liveEntry.sync.ts": 2,
+  "apps/web/app/lib/live-notes/titleSuggestions.sync.ts": 1,
+  "apps/web/app/lib/search/search.sync.ts": 15,
+  "apps/web/app/lib/search/searchTables.sync.ts": 1,
+  "apps/web/app/lib/sync/client.ts": 1,
+  "apps/web/app/lib/sync/uploader.ts": 2,
+  "apps/web/app/routes/app/settings/not-saved/useUnsavedChanges.ts": 1
+}
