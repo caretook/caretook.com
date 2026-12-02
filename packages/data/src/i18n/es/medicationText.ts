@@ -75,6 +75,16 @@ export default {
       moved: "{{pass}}: pasó de {{before}} a {{after}}",
       timing: "{{pass}}: antes, {{before}}; ahora, {{after}}",
       nextDose: "{{pass}}: cambió la hora de la próxima dosis",
+      asNeeded: "según se necesite",
+      asNeededMax: "según se necesite (hasta {{max}} al día)",
+      asNeededGap_one: "según se necesite (con al menos 1 hora entre dosis)",
+      asNeededGap_many: "según se necesite (con al menos {{count}} de horas entre dosis)",
+      asNeededGap_other: "según se necesite (con al menos {{count}} horas entre dosis)",
+      asNeededMaxGap_one: "según se necesite (hasta {{max}} al día, con al menos 1 hora entre dosis)",
+      asNeededMaxGap_many:
+        "según se necesite (hasta {{max}} al día, con al menos {{count}} de horas entre dosis)",
+      asNeededMaxGap_other:
+        "según se necesite (hasta {{max}} al día, con al menos {{count}} horas entre dosis)",
     },
     pass: {
       left_one: "{{state}} · queda {{count}}",

@@ -6,8 +6,9 @@ import type { ScheduleChange } from "./scheduleHistory";
 import { describe, expect, it } from "vitest";
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, startOfDay, timeInZone } from "../../../domain/core/zonedDay";
-import { dueDoses } from "./dueDoses";
+import { doseWarnings, dueDoses } from "./dueDoses";
 import {
+  asNeededRounds,
   canGiveRound,
   currentRound,
   doseSlotDay,
@@ -26,7 +27,7 @@ import {
   slotIdReach,
 } from "./duePasses";
 import { intervalAnswerGapMinutes } from "./intervalRule";
-import { REMOVED_PASS } from "./medicationPass";
+import { REMOVED_PASS, scheduleWithPasses } from "./medicationPass";
 import { scheduleHistory } from "./scheduleHistory";
 
 const LA = "America/Los_Angeles";
@@ -1051,7 +1052,8 @@ describe("givenByName", () => {
         next() < clock
           ? null
           : every(pick([1, 2, 3, 4, 4, 5, 6, 8, 12, 24]), near(ms), pick(["due", "given"]));
-      const timeOf = (t: PassTiming, ms: number) => timeInZone(t ? new Date(t.startsAt) : near(ms), LA);
+      const timeOf = (t: PassTiming, ms: number) =>
+        timeInZone(t?.type === "interval" ? new Date(t.startsAt) : near(ms), LA);
       const first = timing(start, 0);
       const w = world(first, [], {
         pass: passOf(first, timeOf(first, start)),
@@ -1161,4 +1163,121 @@ describe("givenByName", () => {
     expect(tally.wrote).toBeGreaterThan(60);
     expect(tally.none).toBeGreaterThan(300);
   }, 60_000);
+});
+
+describe("as-needed Med times", () => {
+  const KIT = "77777777-7777-4777-8777-777777777777";
+  type Pass = PassLike & { timing: PassTiming };
+  const kit = (timing: PassTiming = { type: "asNeeded", maxPerDay: 4, minMinutes: 240 }): Pass => ({
+    id: KIT,
+    name: "Comfort kit",
+    time: "10:00",
+    timing,
+    sortOrder: 0,
+  });
+  const PASS_LIST: Pass[] = [kit(), { ...PASSES[0]!, timing: null }];
+  const MEDS_IN = [
+    med("a", inPasses({ passId: KIT, amount: "5 ml" })),
+    med("b", inPasses({ passId: KIT })),
+    med("c", inPasses({ passId: MORNING })),
+  ];
+  const inputAt = (now: Date, doses: DueDose[] = [], medications = MEDS_IN, passes = PASS_LIST) => ({
+    medications,
+    passes,
+    doses,
+    lastAnswers: [],
+    now,
+    timeZone: LA,
+  });
+  const roundsAt = (now: Date, doses: DueDose[] = [], medications = MEDS_IN, passes = PASS_LIST) =>
+    asNeededRounds(dueDoses(inputAt(now, doses, medications, passes)), passes);
+  const gave = (time: string, ids = ["a", "b"]) =>
+    ids.map((id) => dose(id, at(time).toISOString(), { passId: KIT }));
+
+  it("lists a medication whose only slot is an as-needed Med time as needed, with its pass and limits", () => {
+    const due = dueDoses(inputAt(at("09:00"), gave("08:00")));
+    expect(due.asNeeded.map((a) => [a.medication.id, a.passId, a.max, a.minMinutes, a.count])).toEqual([
+      ["a", KIT, 4, 240, 1],
+      ["b", KIT, 4, 240, 1],
+    ]);
+    expect(due.slots.some((s) => s.passId === KIT)).toBe(false);
+    expect(due.asNeeded[0]!.nextAt).toBe(at("12:00").toISOString());
+    const warnings = doseWarnings(due, { medicationId: "a", status: "given", passId: KIT }, at("09:00"));
+    expect(warnings.map((w) => w.type)).toEqual(["tooSoon"]);
+  });
+
+  it("is a round of its current, live medications, next allowed at the latest of theirs", () => {
+    const medications = [
+      ...MEDS_IN,
+      med("d", inPasses({ passId: KIT }), { status: "discontinued" }),
+      med("e", inPasses({ passId: KIT }), { deletedAt: "2026-11-18T00:00:00.000Z" }),
+    ];
+    const doses = [...gave("07:00", ["a"]), ...gave("08:30", ["b"])];
+    const [round, ...rest] = roundsAt(at("09:00"), doses, medications);
+    expect(rest).toEqual([]);
+    expect(round!.name).toBe("Comfort kit");
+    expect(round!.medications.map((a) => a.medication.id)).toEqual(["a", "b"]);
+    expect(round!.nextAt).toBe(at("12:30").toISOString());
+    expect(round!.count).toBe(1);
+  });
+
+  it("leaves out a deleted Med time, one with no medications and clock ones", () => {
+    expect(roundsAt(at("09:00"), [], [MEDS_IN[2]!])).toEqual([]);
+    const gone = [{ ...kit(), deletedAt: "2026-11-19T15:00:00.000Z" }];
+    expect(roundsAt(at("09:00"), [], MEDS_IN, gone)).toEqual([]);
+  });
+
+  it("warns tooSoon 2 hours after a round with a 4-hour gap, and overMax on the fifth of 4 a day", () => {
+    const soon = roundsAt(at("10:00"), gave("08:00"))[0]!;
+    expect(soon.warnings(at("10:00")).map((w) => [w.type, w.medicationId])).toEqual([
+      ["tooSoon", "a"],
+      ["tooSoon", "b"],
+    ]);
+    expect(soon.warnings(at("12:00"))).toEqual([]);
+    const four = ["00:30", "04:40", "08:50", "13:00"].flatMap((t) => gave(t));
+    const full = roundsAt(at("18:00"), four)[0]!;
+    expect(full.count).toBe(4);
+    expect(full.warnings(at("18:00")).map((w) => [w.type, w.medicationId])).toEqual([
+      ["overMax", "a"],
+      ["overMax", "b"],
+    ]);
+  });
+
+  it("gives two writes sharing one round, the same at the same minute and a new one a minute later", () => {
+    const round = roundsAt(at("09:00"))[0]!;
+    const first = givenAllWrites(round, at("09:00"));
+    expect(first.map((w) => [w.medicationId, w.amount, w.passId, w.scheduledFor, w.slotAt])).toEqual([
+      ["a", "5 ml", KIT, null, undefined],
+      ["b", "1 tablet", KIT, null, undefined],
+    ]);
+    expect(new Set(first.map((w) => w.passLogId)).size).toBe(1);
+    expect(first[0]!.passLogId).toBe(passRoundId(`pass:${KIT}@${at("09:00").toISOString()}`, "2026-11-19"));
+    const replay = givenAllWrites(round, new Date(at("09:00").getTime() + 30_000));
+    expect(replay[0]!.passLogId).toBe(first[0]!.passLogId);
+    expect(givenAllWrites(round, at("09:01"))[0]!.passLogId).not.toBe(first[0]!.passLogId);
+    expect(givenAllByName(inputAt(at("09:00")), PASS_LIST, round)).toEqual(first);
+    // No slot: as needed, read through its Med time, each dose's id is random.
+    const read = scheduleWithPasses(MEDS_IN[0]!.schedule, PASS_LIST);
+    expect(doseSlotIdFor(first[0]!, { timeZone: LA, ...slotIdReach(read) })).toBeNull();
+  });
+
+  it("givenByName gives the Comfort kit at the typed time, even too soon, with no round", () => {
+    const typed = at("10:00");
+    const passId = PASS_LIST.find((p) => p.name.toLowerCase() === "comfort kit")!.id;
+    const { round, writes } = givenByName(inputAt(typed, gave("09:00")), PASS_LIST, passId);
+    expect(round).toBeNull();
+    expect(writes.map((w) => [w.medicationId, w.occurredAt])).toEqual([
+      ["a", typed.toISOString()],
+      ["b", typed.toISOString()],
+    ]);
+    const none = givenByName(inputAt(typed, [], [MEDS_IN[2]!]), PASS_LIST, passId);
+    expect(none.writes).toEqual([]);
+  });
+
+  it("leaves a clock Med time given by name as it was", () => {
+    const passId = PASS_LIST.find((p) => p.name === "Morning")!.id;
+    const { round, writes } = givenByName(inputAt(at("08:10")), PASS_LIST, passId);
+    expect(round!.key).toBe(`pass:${MORNING}`);
+    expect(writes.map((w) => [w.medicationId, w.scheduledFor, w.passId])).toEqual([["c", "08:00", MORNING]]);
+  });
 });

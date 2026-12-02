@@ -70,8 +70,9 @@ export type ScheduleSlot = { passId: string; amount?: string } | { time: string;
  * optional least gap between doses (`minMinutes`: whole hours, 1 to 24, as
  * an interval's `everyMinutes`, with its own messages: `asNeededGapZSchema`).
  *
- * An interval's `passId` is the med time it comes from: `scheduleWithPasses`
- * sets it (medicationPass.ts). It's never stored; the Zod schema refuses it.
+ * An interval's or as-needed schedule's `passId` is the med time it comes
+ * from, and an as-needed one's `amount` the slot's: `scheduleWithPasses` sets
+ * them (medicationPass.ts). They're never stored; the Zod schema refuses them.
  *
  * Older builds wrote `{ type: "scheduled", times }`: every read goes through
  * `normalizeSchedule` (and the Zod schema, which uses it), so those read as
@@ -80,7 +81,7 @@ export type ScheduleSlot = { passId: string; amount?: string } | { time: string;
 export type MedicationSchedule =
   | { type: "scheduled"; slots: ScheduleSlot[] }
   | ({ type: "interval"; amount?: string; passId?: string } & IntervalRule)
-  | { type: "asNeeded"; maxPerDay?: number; minMinutes?: number };
+  | { type: "asNeeded"; maxPerDay?: number; minMinutes?: number; passId?: string; amount?: string };
 
 const timestampColumn = (name: string) =>
   timestamp(name, { precision: 3, mode: "string", withTimezone: true });
@@ -243,14 +244,6 @@ const upgradeScheduleShape = (value: unknown): unknown => {
   return { ...rest, slots: Array.isArray(times) ? times.map((time: unknown) => ({ time })) : times };
 };
 
-/** When a pass falls: at its clock `time` (null), or every few hours. */
-export type PassTiming = ({ type: "interval" } & IntervalRule) | null;
-
-/** A pass's timing: null, or the shared interval rule. */
-export const passTimingZSchema = intervalRuleZSchema
-  .extend({ type: z.literal("interval") })
-  .nullable() satisfies z.ZodType<PassTiming, unknown>;
-
 const slotAmountZSchema = z
   .string()
   .trim()
@@ -292,6 +285,33 @@ const asNeededGapZSchema = z
   .max(INTERVAL_LIMITS.maxMinutes, { error: "At most 24 hours" })
   .multipleOf(INTERVAL_LIMITS.stepMinutes, { error: "Use whole hours" });
 
+/** As needed, with an optional maximum a day and an optional least gap (a schedule's and a pass's timing's). */
+const asNeededZSchema = z.strictObject({
+  type: z.literal("asNeeded"),
+  maxPerDay: z
+    .int({ error: "Enter a whole number" })
+    .min(1, { error: "At least 1 a day" })
+    .max(MEDICATION_LIMITS.maxPerDay, { error: `At most ${MEDICATION_LIMITS.maxPerDay} a day` })
+    .optional(),
+  minMinutes: asNeededGapZSchema.optional(),
+});
+
+/** A pass that falls every few hours: the shared interval rule. */
+export type IntervalTiming = { type: "interval" } & IntervalRule;
+/** A pass given as needed, with the limits an as-needed schedule has. */
+export type AsNeededTiming = { type: "asNeeded"; maxPerDay?: number; minMinutes?: number };
+/** When a pass falls: at its clock `time` (null), every few hours, or as needed. */
+export type PassTiming = IntervalTiming | AsNeededTiming | null;
+
+/** A pass's timing: null, the shared interval rule, or as needed with its limits. */
+export const passTimingZSchema = z
+  .discriminatedUnion("type", [intervalRuleZSchema.extend({ type: z.literal("interval") }), asNeededZSchema])
+  .nullable() satisfies z.ZodType<PassTiming, unknown>;
+
+/** Whether a pass's timing is every few hours (it has a first dose and an anchor). */
+export const isIntervalTiming = (timing: PassTiming | undefined): timing is IntervalTiming =>
+  timing?.type === "interval";
+
 /**
  * A medication's schedule: 1–8 slots, no pass or time twice, stored in
  * `slotOrder`; every few hours (`intervalRuleZSchema`); or as needed. Accepts
@@ -315,15 +335,7 @@ export const medicationScheduleZSchema = z.preprocess(
           .transform((slots) => [...slots].sort(slotOrder)),
       }),
       intervalRuleZSchema.extend({ type: z.literal("interval"), amount: slotAmountZSchema }),
-      z.strictObject({
-        type: z.literal("asNeeded"),
-        maxPerDay: z
-          .int({ error: "Enter a whole number" })
-          .min(1, { error: "At least 1 a day" })
-          .max(MEDICATION_LIMITS.maxPerDay, { error: `At most ${MEDICATION_LIMITS.maxPerDay} a day` })
-          .optional(),
-        minMinutes: asNeededGapZSchema.optional(),
-      }),
+      asNeededZSchema,
     ])
     .transform(dropEmptyAmount),
 ) as z.ZodType<MedicationSchedule, MedicationScheduleInput>;

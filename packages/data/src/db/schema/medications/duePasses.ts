@@ -1,12 +1,13 @@
-import type { DoseSlot, DueDose, DueDoses, DueDosesInput } from "./dueDoses";
-import type { DoseDetails, MedicationSchedule } from "./medication";
+import type { AsNeededToday, DoseSlot, DoseWarning, DueDose, DueDoses, DueDosesInput } from "./dueDoses";
+import type { AsNeededTiming, DoseDetails, MedicationSchedule } from "./medication";
 import type { PassLike, PassTiming } from "./medicationPass";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
-import { dueDoses, isIntervalPassSlot, isOpen, OVERDUE_AFTER_MINUTES } from "./dueDoses";
+import { doseWarnings, dueDoses, isIntervalPassSlot, isOpen, OVERDUE_AFTER_MINUTES } from "./dueDoses";
 import { intervalAnswerGapMinutes, intervalWindowMinutes } from "./intervalRule";
+import { isIntervalTiming, slotAmount } from "./medication";
 import { passLabel } from "./medicationPass";
 import { scheduleHistory } from "./scheduleHistory";
 
@@ -163,6 +164,8 @@ const SLOT_REACH_MINUTES = 120;
 
 const MINUTE = 60_000;
 
+const msOf = (iso: string) => new Date(iso).getTime();
+
 /** Every moment `time` falls on `day` in `timeZone`: one, or two in a fall-back hour, or the moment after a gap. */
 const momentsOf = (day: string, time: string, timeZone: string) => {
   const first = zonedInstant(day, time, timeZone);
@@ -276,6 +279,7 @@ export const doseSlotIdFor = (
     passTime,
     windowMinutes,
     byMoment,
+    noSlot,
   }: {
     /** The recipient's zone. */
     timeZone: string;
@@ -284,8 +288,11 @@ export const doseSlotIdFor = (
     windowMinutes?: number;
     /** An interval dose's (`slotIdReach`): keyed by its instance's moment, not its day and time. */
     byMoment?: boolean;
+    /** An as-needed dose's (`slotIdReach`): it names no slot, so a round in an as-needed Med time is a new row. */
+    noSlot?: boolean;
   },
 ) => {
+  if (noSlot) return null;
   // To the minute, as its clock time names it: the id a writer finding the moment from the time gives.
   const known = dose.slotAt ? Math.floor(new Date(dose.slotAt).getTime() / MINUTE) * MINUTE : Number.NaN;
   if (byMoment && !Number.isNaN(known)) {
@@ -312,13 +319,17 @@ export const doseSlotIdFor = (
 
 /**
  * What `doseSlotIdFor` needs of a dose's medication: for an interval, its
- * window (`intervalWindowMinutes`) and ids keyed by the instance's moment;
+ * window (`intervalWindowMinutes`) and ids keyed by the instance's moment; for
+ * as needed (of its own or its Med time's), no slot id (a random one);
  * nothing for a schedule of clock slots. Every dose writer passes it.
  */
-export const slotIdReach = (schedule: MedicationSchedule): { windowMinutes?: number; byMoment?: boolean } =>
-  schedule.type === "interval"
-    ? { windowMinutes: intervalWindowMinutes(schedule.everyMinutes), byMoment: true }
-    : {};
+export const slotIdReach = (
+  schedule: MedicationSchedule,
+): { windowMinutes?: number; byMoment?: boolean; noSlot?: boolean } => {
+  if (schedule.type === "interval")
+    return { windowMinutes: intervalWindowMinutes(schedule.everyMinutes), byMoment: true };
+  return schedule.type === "asNeeded" ? { noSlot: true } : {};
+};
 
 /** The round a new dose in this pass joins: the pass's, else the one its key and day derive. */
 export const passLogIdFor = (pass: Pick<DuePass, "passLogId" | "key" | "slots">) => {
@@ -373,18 +384,115 @@ export const slotDose = (
 /** One dose Given all writes, as `logDoses` takes it. */
 export type GivenAllWrite = DoseInput & { occurredAt: string; passLogId: string };
 
+/** A warning giving an as-needed round may want confirmed, with the medication it's about. */
+export type AsNeededRoundWarning = Extract<DoseWarning, { type: "overMax" | "tooSoon" }> & {
+  medicationId: string;
+};
+
+/**
+ * An as-needed Med time as Today and the Dose sheet show it: no slots, a
+ * round whenever it's given, each round one dose of every medication in it.
+ */
+export type AsNeededRound = {
+  passId: string;
+  /** The pass's name. */
+  name: string;
+  timing: AsNeededTiming;
+  /** Its current, live medications, by name, each with today's count and next allowed moment. */
+  medications: AsNeededToday[];
+  /** When the next round is allowed (ISO 8601): the latest of its medications' `nextAt`; null while it is now. */
+  nextAt: string | null;
+  /** Rounds given today: the most doses given today of any one of its medications. */
+  count: number;
+  /** The recipient's zone (`DueDoses.timeZone`): a round's id keys by its day there. */
+  timeZone: string;
+  /** Why a round given at `at` might be a mistake: any medication's `overMax` or `tooSoon` (`doseWarnings`). */
+  warnings: (at: Date) => AsNeededRoundWarning[];
+};
+
+/** Whether a round is an as-needed Med time's (`asNeededRounds`), not a slot pass's. */
+export const isAsNeededRound = (pass: object): pass is AsNeededRound => "medications" in pass;
+
+/**
+ * Today's as-needed Med times: each live one with at least one current, live
+ * medication in it (from `due.asNeeded`, by `passId`), in the order given.
+ */
+export function asNeededRounds(
+  due: DueDoses,
+  passes: readonly (Pick<PassLike, "id" | "name" | "deletedAt"> & { timing?: PassTiming })[],
+): AsNeededRound[] {
+  return passes.flatMap((pass): AsNeededRound[] => {
+    const { timing } = pass;
+    if (pass.deletedAt || timing?.type !== "asNeeded") return [];
+    const medications = due.asNeeded.filter((a) => a.passId === pass.id);
+    if (!medications.length) return [];
+    const nextAt = medications.reduce<string | null>(
+      (latest, a) => (a.nextAt && (!latest || msOf(a.nextAt) > msOf(latest)) ? a.nextAt : latest),
+      null,
+    );
+    const warnings = (at: Date) =>
+      medications.flatMap(({ medication }) =>
+        doseWarnings(
+          due,
+          { medicationId: medication.id, status: "given", passId: pass.id, occurredAt: at.toISOString() },
+          at,
+        ).flatMap((w): AsNeededRoundWarning[] =>
+          w.type === "overMax" || w.type === "tooSoon" ? [{ ...w, medicationId: medication.id }] : [],
+        ),
+      );
+    return [
+      {
+        passId: pass.id,
+        name: passLabel(pass),
+        timing,
+        medications,
+        nextAt,
+        count: Math.max(...medications.map((a) => a.count)),
+        timeZone: due.timeZone,
+        warnings,
+      },
+    ];
+  });
+}
+
+/**
+ * The doses an as-needed round given at `at` writes: one given dose per
+ * medication, with its amount, its pass and one round (`passRoundId` of the
+ * pass at that minute), so a replay at the same minute is the same round.
+ * No time and no slot: each dose's id is random (`slotIdReach`'s `noSlot`).
+ */
+const asNeededWrites = (round: AsNeededRound, at: Date): GivenAllWrite[] => {
+  const minute = new Date(Math.floor(at.getTime() / MINUTE) * MINUTE);
+  const passLogId = passRoundId(
+    `pass:${round.passId}@${minute.toISOString()}`,
+    dayInZone(minute, round.timeZone),
+  );
+  const occurredAt = at.toISOString();
+  return round.medications.map(({ medication }) => ({
+    medicationId: medication.id,
+    status: "given",
+    amount: slotAmount(medication, medication.schedule.type === "asNeeded" ? medication.schedule : null),
+    scheduledFor: null,
+    passId: round.passId,
+    passLogId,
+    occurredAt,
+  }));
+};
+
 /**
  * The doses Given all writes for a pass: one per open slot, given now, with
  * the slot's amount, its time (`scheduledFor`), its pass and one round
  * (`passLogId`: the round already started in the pass, else `passRoundId`);
  * an interval dose also its instance's moment (`slotAt`), so its id is the
  * instance's however late. Answered slots are left alone, so a dose someone
- * else logged isn't doubled.
+ * else logged isn't doubled. An as-needed round (`asNeededRounds`) writes
+ * one dose of each of its medications at `now`.
  */
 export function givenAllWrites(
-  pass: Pick<DuePass, "open" | "passLogId" | "key" | "slots">,
+  pass: Pick<DuePass, "open" | "passLogId" | "key" | "slots"> | AsNeededRound,
   now: Date,
 ): GivenAllWrite[] {
+  if (isAsNeededRound(pass)) return asNeededWrites(pass, now);
   if (!pass.open.length) return [];
   const passLogId = passLogIdFor(pass);
   const occurredAt = now.toISOString();
@@ -399,8 +507,6 @@ export function givenAllWrites(
     ...slotMomentOf(slot),
   }));
 }
-
-const msOf = (iso: string) => new Date(iso).getTime();
 
 /** The interval of a round of an interval pass (minutes); null for a clock slot. */
 const everyOf = (slot: DoseSlot) => {
@@ -487,7 +593,7 @@ const roundByName = (
         blocks(doseMs, gapBetween(everyOf(slot), everyOf(picked.slots[0]!))),
     );
 
-  if (timing?.from === "due") {
+  if (isIntervalTiming(timing) && timing.from === "due") {
     const off = (p: Pick<DuePass, "at">) => Math.abs(msOf(p.at) - nowMs);
     const inReach = own.filter(
       (s) =>
@@ -513,7 +619,10 @@ const roundByName = (
 };
 
 /**
- * A pass given by name at `input.now` (the moment the doses are given): its
+ * A pass given by name at `input.now` (the moment the doses are given). An
+ * as-needed Med time has no round (null): a dose of each of its current
+ * medications at that moment (`asNeededRounds`), however soon or many (they
+ * only warn). Any other: its
  * `currentRound` (null for a pass with no medications due) and the doses to write, of
  * the round that moment is for:
  *
@@ -544,15 +653,23 @@ export function givenByName(
 ): { round: DuePass | null; writes: GivenAllWrite[] } {
   const { now } = input;
   const due = dueDoses(input);
-  const round = currentRound(due, passes, passId);
   const pass = passes.find((p) => p.id === passId);
+  if (pass?.timing?.type === "asNeeded") {
+    const asNeeded = asNeededRounds(due, passes).find((r) => r.passId === passId);
+    return { round: null, writes: asNeeded ? asNeededWrites(asNeeded, now) : [] };
+  }
+  const round = currentRound(due, passes, passId);
   // On an interval now, or on one as far back as the changes go.
   const wasOnInterval = (input.changes ?? []).some(({ details }) => {
     const moved = details as
       { change?: unknown; passId?: unknown; beforeTiming?: unknown } | null | undefined;
-    return moved?.change === "passMoved" && moved.passId === passId && !!moved.beforeTiming;
+    return (
+      moved?.change === "passMoved" &&
+      moved.passId === passId &&
+      isIntervalTiming(moved.beforeTiming as PassTiming | undefined)
+    );
   });
-  const onInterval = !!pass?.timing || wasOnInterval;
+  const onInterval = isIntervalTiming(pass?.timing) || wasOnInterval;
   const overdueAfterMinutes = input.overdueAfterMinutes ?? OVERDUE_AFTER_MINUTES;
   const picked = pass
     ? roundByName(due, passes, { pass, current: round, now, onInterval, overdueAfterMinutes })
@@ -635,13 +752,15 @@ export function givenByName(
  * while it's due or overdue (its open slots, `givenAllWrites`); a named pass's
  * card whose round is still to come (or answered), the round giving it by name
  * writes then (`givenByName`), so tonight's 23:30 card at 00:10 gives last
- * night's round, or nothing once that's given, never tonight's early.
+ * night's round, or nothing once that's given, never tonight's early. An
+ * as-needed round is given at `input.now`, as `givenByName` gives it.
  */
 export function givenAllByName(
   input: DueDosesInput,
   passes: Parameters<typeof givenByName>[1],
-  pass: Pick<DuePass, "passId" | "open" | "passLogId" | "key" | "slots" | "state">,
+  pass: Pick<DuePass, "passId" | "open" | "passLogId" | "key" | "slots" | "state"> | AsNeededRound,
 ): GivenAllWrite[] {
+  if (isAsNeededRound(pass)) return givenByName(input, passes, pass.passId).writes;
   const dueNow = pass.state === "due" || pass.state === "overdue";
   if (!pass.passId || dueNow) return givenAllWrites(pass, input.now);
   return givenByName(input, passes, pass.passId).writes;
