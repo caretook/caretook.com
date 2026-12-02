@@ -66,7 +66,7 @@ const SELECT_TODOS = "SELECT * FROM todo";
 afterEach(() => clearUndo());
 
 describe("quick entry makes a repeating todo", () => {
-  test("the item's line shows the card; Save makes one repeating todo, and Undo removes it", async () => {
+  test("the item's line shows the card; Save makes one repeating todo, and Undo removes it; Edit opens the sheet with the repeat filled in, saving nothing until its Save", async () => {
     const device = await open();
     await expect.element(box()).toBeVisible();
     await type("bins out every monday", ["todo"]);
@@ -92,10 +92,10 @@ describe("quick entry makes a repeating todo", () => {
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect.poll(async () => (await device.query<TodoDbRow>(SELECT_TODOS))[0]?.deleted_at).toBeTruthy();
     expect(await device.query<TodoDbRow>(SELECT_TODOS)).toHaveLength(1);
-  });
+    await expect.element(box()).toHaveValue("");
 
-  test("Edit opens the sheet with the repeat filled in, and saves nothing until its Save", async () => {
-    const device = await open();
+    // Edit opens the sheet with the repeat filled in, and saves nothing until its Save.
+    const queuedBefore = (await device.queued()).length;
     await type("bins out every monday", ["todo"]);
     await userEvent.click(page.getByRole("button", { name: 'Edit "bins out every monday"' }));
     const dialog = page.getByRole("dialog", { name: "Add a todo" });
@@ -105,25 +105,32 @@ describe("quick entry makes a repeating todo", () => {
     await expect
       .element(dialog.getByRole("button", { name: "Repeat: Repeats weekly on Monday" }))
       .toBeInTheDocument();
-    expect(await device.query(SELECT_TODOS)).toEqual([]);
-    expect(await device.queued()).toEqual([]);
+    expect(await device.query(SELECT_TODOS)).toHaveLength(1);
+    expect(await device.queued()).toHaveLength(queuedBefore);
 
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
-    await expect.poll(async () => (await device.query<TodoDbRow>(SELECT_TODOS)).length).toBe(1);
-    const [saved] = await device.query<TodoDbRow>(SELECT_TODOS);
-    expect(saved).toMatchObject({
+    await expect.poll(async () => (await device.query<TodoDbRow>(SELECT_TODOS)).length).toBe(2);
+    const fromSheet = (await device.query<TodoDbRow>(SELECT_TODOS)).find((t) => !t.deleted_at);
+    expect(fromSheet).toMatchObject({
       title: "Bins out",
       due_on: monday,
       repeat_rule: WEEKLY_MONDAY,
       repeat_starts_on: monday,
-      repeat_id: saved?.id,
+      repeat_id: fromSheet?.id,
     });
   });
 });
 
 describe("a todo naming an entry (planner-3)", () => {
-  test("the runner writes a link row, in the batch's one write", async () => {
+  test("the runner writes a link row, in the batch's one write; an entry that's gone is refused, writing nothing", async () => {
     const device = await open();
+    const gone = await runActions(device.db, TEST_GROUP.id, [
+      { type: "addTodo", title: "Book a ride", eventId: crypto.randomUUID() },
+    ]);
+    expect(gone).toMatchObject({ ok: false, index: 0, issues: [{ path: "eventId" }] });
+    expect(await device.query(SELECT_TODOS)).toEqual([]);
+    expect(await device.queued()).toEqual([]);
+
     const result = await runActions(device.db, TEST_GROUP.id, [
       { type: "addTodo", title: "Book a ride", eventId: VISIT_ID },
     ]);
@@ -142,15 +149,5 @@ describe("a todo naming an entry (planner-3)", () => {
     ]);
     const queued = await device.queued();
     expect(queued.map((w) => `${w.type} ${w.op}`)).toEqual(["todo PUT", "timeline_entry_todo PUT"]);
-  });
-
-  test("the runner refuses an entry that's gone, writing nothing", async () => {
-    const device = await open();
-    const result = await runActions(device.db, TEST_GROUP.id, [
-      { type: "addTodo", title: "Book a ride", eventId: crypto.randomUUID() },
-    ]);
-    expect(result).toMatchObject({ ok: false, index: 0, issues: [{ path: "eventId" }] });
-    expect(await device.query(SELECT_TODOS)).toEqual([]);
-    expect(await device.queued()).toEqual([]);
   });
 });

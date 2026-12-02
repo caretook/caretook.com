@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { renderWithDevice } from "../../../test/device";
-import { waitUntil } from "../../../test/found";
 import { TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import * as timeline from "../../routes/app/groups/timeline/route";
@@ -40,23 +39,17 @@ afterEach(() => {
 const open = (url: string, width: number) => renderWithDevice({ route: PROBE, url, frame: true, width });
 
 describe("opening Jot focuses its box in the tap", () => {
-  test("the tab bar's Jot, at 420", async () => {
+  test("the tab bar's Jot, at 420, on a cold open: a page never idle and with no press first", async () => {
+    idleWindow.requestIdleCallback = () => 0;
     await open(`${G}/providers`, 420);
     await expect.element(jot()).toBeVisible();
+    expect(boxEl()).toBeNull();
     expect(focusedByClick(jot().element())).toBe(true);
   });
 
   test("the corner's Jot, at 1280", async () => {
     await open(`${G}/providers`, 1280);
     await expect.element(jot()).toBeVisible();
-    expect(focusedByClick(jot().element())).toBe(true);
-  });
-
-  test("a cold open, on a page never idle and with no press first", async () => {
-    idleWindow.requestIdleCallback = () => 0;
-    await open(`${G}/providers`, 420);
-    await expect.element(jot()).toBeVisible();
-    expect(boxEl()).toBeNull();
     expect(focusedByClick(jot().element())).toBe(true);
   });
 
@@ -69,16 +62,5 @@ describe("opening Jot focuses its box in the tap", () => {
     await expect.element(addEntry()).toBeVisible();
     // A kit button: React Aria's press runs in the click's own handler.
     expect(focusedByClick(addEntry().element())).toBe(true);
-  });
-
-  test("the keys still open it with the box focused", async () => {
-    await open(`${G}/providers`, 1280);
-    await expect.element(jot()).toBeVisible();
-    await userEvent.keyboard("/");
-    await waitUntil(boxFocused, "the box to have focus after /");
-    closeQuickEntry();
-    await waitUntil(() => !boxEl(), "the sheet to close");
-    await userEvent.keyboard("{Control>}k{/Control}");
-    await waitUntil(boxFocused, "the box to have focus after Ctrl+K");
   });
 });

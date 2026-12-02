@@ -49,8 +49,9 @@ describe("the words", () => {
     expect(await device.queued()).toEqual([]);
   });
 
-  test("groups of a kind share one card", async () => {
-    await open();
+  test("groups of a kind share one card; no horizontal overflow at 320px; the tabs go between the two pages and mark the current one", async () => {
+    const device = await open({ width: 320 });
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
     const cards = [...document.querySelectorAll("main [data-section]")];
     for (const card of cards) {
       const groups = [...card.querySelectorAll("[data-jot-words]")].map((g) =>
@@ -60,10 +61,7 @@ describe("the words", () => {
       expect([...prefixes]).toEqual([card.getAttribute("data-section")]);
     }
     expect(new Set(cards.map((c) => c.getAttribute("data-section"))).size).toBe(cards.length);
-  });
 
-  test("the tabs go between the two pages and mark the current one", async () => {
-    const device = await open();
     expect(currentTabs()).toEqual([WORDS]);
 
     await userEvent.click(tab(CHEAT_SHEET));
@@ -75,10 +73,5 @@ describe("the words", () => {
     await wordsPage();
     expect(device.location()).toBe(WORDS);
     await expect.poll(currentTabs).toEqual([WORDS]);
-  });
-
-  test("no horizontal overflow at 320px", async () => {
-    await open({ width: 320 });
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
   });
 });

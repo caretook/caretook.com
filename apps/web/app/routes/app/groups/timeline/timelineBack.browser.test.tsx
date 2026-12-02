@@ -54,9 +54,11 @@ const openLastNote = async () => {
 };
 
 describe("back from the entry page", () => {
-  test("three pages down, an entry's page and Back: all three pages' rows are there at once, and the next page still loads", async () => {
-    const device = await openTimeline({ fixtures: world(130) });
-    await waitUntil(() => rows().length > 0);
+  test("three pages down, an entry's page and Back: all three pages' rows are there at once, the next page still loads, and picking the filter that's on again leaves a dose naming its medication (B-235)", async () => {
+    const medication = fx.medication({ name: "Quinapril", strength: "20 mg" });
+    const dose = fx.dose({ medicationId: medication.id, occurredAt: at(new Date(Date.now() - 5 * 60_000)) });
+    const device = await openTimeline({ fixtures: [...world(130), medication, dose] });
+    await waitUntil(() => !!rowWith("Quinapril"), "the dose's row");
     await scrollTo(90);
     await device.settle();
     const before = ids();
@@ -76,25 +78,12 @@ describe("back from the entry page", () => {
     expect(first).toBe(before.length);
     await device.settle();
     expect(ids()).toEqual(before);
+    expect(rowWith("Quinapril")).toBeTruthy();
 
     // The next page loads as the end comes near.
     window.scrollTo(0, document.documentElement.scrollHeight);
     await waitUntil(() => rows().length > before.length, "the fourth page");
-  });
-
-  test("Back, then the filter that's on picked again: a dose still names its medication (B-235)", async () => {
-    const medication = fx.medication({ name: "Quinapril", strength: "20 mg" });
-    const dose = fx.dose({ medicationId: medication.id, occurredAt: at(new Date(Date.now() - 5 * 60_000)) });
-    const device = await openTimeline({ fixtures: [...world(130), medication, dose] });
-    await waitUntil(() => !!rowWith("Quinapril"), "the dose's row");
-    await scrollTo(90);
     await device.settle();
-
-    await openLastNote();
-    await userEvent.click(await found(() => button("Go back")));
-    await waitUntil(() => rows().length > 0, "the timeline");
-    await device.settle();
-    expect(rowWith("Quinapril")).toBeTruthy();
 
     // "All" is on: picking it again is new loader data for the same queries.
     await openFilters();

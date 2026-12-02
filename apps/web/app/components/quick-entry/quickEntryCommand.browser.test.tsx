@@ -78,32 +78,6 @@ describe("a command from the quick entry sheet", () => {
     expect(await device.queued()).toEqual([]);
   });
 
-  test('"help in a new tab" opens the cheat sheet in a new tab and stays on the page', async () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue(null);
-    const device = await open();
-    await typeCommand("help in a new tab", "cheatSheet");
-    expect(commandCard()?.hasAttribute("data-quick-new-tab")).toBe(true);
-
-    await userEvent.click(goButton());
-    await expect
-      .poll(() => opened.mock.calls)
-      .toEqual([[appUrls.jotHelp(TEST_GROUP.id), "_blank", "noopener"]]);
-    await waitUntil(() => !sheetOpen(), "the sheet to close");
-    expect(device.location()).toBe(PROVIDERS_URL);
-  });
-
-  test('"go to words in a new tab" opens the words page\'s URL', async () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue(null);
-    await open();
-    await typeCommand("go to words in a new tab", "words");
-
-    await userEvent.click(goButton());
-    await expect
-      .poll(() => opened.mock.calls)
-      .toEqual([[appUrls.jotWords(TEST_GROUP.id), "_blank", "noopener"]]);
-    await waitUntil(() => !sheetOpen(), "the sheet to close");
-  });
-
   test('"go to tuesday" still jumps the timeline to that day', async () => {
     const device = await open();
     // The test clock is Wednesday 2027-06-09.

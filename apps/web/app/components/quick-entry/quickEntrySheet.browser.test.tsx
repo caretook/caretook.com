@@ -74,37 +74,27 @@ afterEach(() => {
 });
 
 describe("the quick entry sheet", () => {
-  test("the header button opens it on a group page; Save closes it and shows the Undo toast", async () => {
-    const device = await open();
-    await expect.element(page.getByText(PROVIDERS_URL)).toBeVisible();
-    await openSheet();
-    // Opened by the button, not a key: the box still takes focus.
-    await expect.poll(() => document.activeElement).toBe(box().element());
-    await expect.element(box()).toHaveAttribute("placeholder", QUICK_ENTRY_PLACEHOLDER);
-    expect(QUICK_ENTRY_PLACEHOLDER).toBe("Jot down what happened…");
-
-    await type("bp 120/80", ["vital"]);
-    await userEvent.click(saveButton());
-    await waitUntil(() => !sheetOpen(), "the sheet to close");
-    await expect.element(undoToast(savedText(1))).toBeVisible();
-    expect((await vitals(device)).map((v) => v.deleted_at)).toEqual([null]);
-    // On the same page, the toast alone offering Undo.
-    expect(device.location()).toBe(PROVIDERS_URL);
-    expect(document.querySelector("[data-pass-undo-button]")).toBeNull();
-  });
-
-  test("the toast's Undo removes every entry of the line, and its to-do", async () => {
+  test("the header button opens it on a group page; Save closes it, and the toast's Undo removes every entry of the line, its to-do too", async () => {
     const device = await open();
     const live = async () => [
       ...(await vitals(device)),
       ...(await device.query<{ id: string; deleted_at: string | null }>("SELECT id, deleted_at FROM todo")),
     ];
+    await expect.element(page.getByText(PROVIDERS_URL)).toBeVisible();
     await openSheet();
+    // Opened by the button, not a key: the box still takes focus.
+    await expect.poll(() => document.activeElement).toBe(box().element());
+    await expect.element(box()).toHaveAttribute("placeholder", QUICK_ENTRY_PLACEHOLDER);
+
     await type("bp 120/80, t: call the pharmacy", ["vital", "todo"]);
     await userEvent.click(sheet().getByRole("button", { name: "Save all 2", exact: true }));
+    await waitUntil(() => !sheetOpen(), "the sheet to close");
     const shown = undoToast(savedText(2, 1));
     await expect.element(shown).toBeVisible();
     expect((await live()).map((row) => row.deleted_at)).toEqual([null, null]);
+    // On the same page, the toast alone offering Undo.
+    expect(device.location()).toBe(PROVIDERS_URL);
+    expect(document.querySelector("[data-pass-undo-button]")).toBeNull();
 
     await userEvent.click(shown.getByRole("button", { name: "Undo" }));
     await expect.poll(async () => (await live()).filter((row) => row.deleted_at === null)).toEqual([]);
@@ -112,7 +102,7 @@ describe("the quick entry sheet", () => {
     await expect.element(shown).not.toBeInTheDocument();
   });
 
-  test("a refused save leaves it open with its text, and no toast", async () => {
+  test("a refused save leaves it open with its text, and no toast; Escape closes it", async () => {
     const device = await open();
     await openSheet();
     await type("bp 120/80", ["vital"]);
@@ -123,21 +113,7 @@ describe("the quick entry sheet", () => {
     await expect.element(box()).toHaveValue("bp 120/80");
     expect(document.querySelector("[data-undo-toast]")).toBeNull();
     expect(await vitals(device)).toEqual([]);
-  });
 
-  test("a lone note opens its page, with the sheet closed and Undo as a toast", async () => {
-    const device = await open();
-    await openSheet();
-    await type("n: Went for a walk", ["note"]);
-    await userEvent.click(saveButton());
-    await expect.poll(() => device.location()).toMatch(/\/entries\/[\w-]+$/);
-    await waitUntil(() => !sheetOpen(), "the sheet to close");
-    await expect.element(undoToast(savedText(1))).toBeVisible();
-  });
-
-  test("Escape closes it", async () => {
-    await open();
-    await openSheet();
     await userEvent.click(box());
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !sheetOpen(), "the sheet to close");

@@ -94,6 +94,12 @@ afterEach(() => {
   else delete (window as { visualViewport?: unknown }).visualViewport;
 });
 
+/** The places on screen that say it: the box's hidden description isn't one. */
+const said = () =>
+  [...document.querySelectorAll<HTMLElement>("p")].filter(
+    (p) => p.textContent === DICTATION_HINT && !p.classList.contains("sr-only"),
+  );
+
 describe("the ? in the sheet's header", () => {
   test("the title and its ? are one button: it opens and closes the tips, and the box keeps focus", async () => {
     await openSheet();
@@ -117,6 +123,8 @@ describe("the ? in the sheet's header", () => {
     await userEvent.click(ask());
     await expect.element(ask()).toHaveAttribute("aria-expanded", "true");
     const shown = await found(tips);
+    // A desktop has no keyboard microphone: the tips don't mention it.
+    expect(said()).toEqual([]);
     expect(focused()).toBe(true);
     expect([...document.querySelectorAll("[data-quick-help]")].every((el) => shown.contains(el))).toBe(true);
     await stopsMoving(() => shown);
@@ -127,10 +135,8 @@ describe("the ? in the sheet's header", () => {
     await expect.poll(tips).toBeNull();
     expect(focused()).toBe(true);
     await expect.element(dialog()).toBeVisible();
-  });
 
-  test("closed with the tips open, it opens again with them shut", async () => {
-    await openSheet();
+    // Closed with the tips open, it opens again with them shut.
     await userEvent.click(ask());
     await found(tips);
     closeQuickEntry();
@@ -156,34 +162,38 @@ describe("the ? in the sheet's header", () => {
 });
 
 describe("the tips in the sheet", () => {
-  test.each([320, 390].flatMap((width) => SHOWINGS.map(([name, show]) => ({ width, name, show }))))(
-    "$name at $width px: wider than the box, evenly inside the sheet",
-    async ({ width, show }) => {
-      const device = await openSheet({ width });
-      await show();
-      const el = await found(tips);
-      await device.settle();
-      await stopsMoving(() => document.querySelector("[data-sheet=panel]"));
-      const panel = await sheet();
-      const inner = rect(el);
-      const outer = rect(panel);
-      const field = rect(box().element());
-      expect(inner.width).toBeGreaterThan(field.width + 40);
-      const [left, right] = [inner.left - outer.left, outer.right - inner.right];
-      expect(left).toBeGreaterThanOrEqual(4);
-      expect(left).toBeLessThanOrEqual(16);
-      expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
-      // All of it is in view: nothing is cut off, or left for the sheet to scroll to.
-      expect(inner.bottom).toBeLessThanOrEqual(outer.bottom);
-      for (const e of [el, panel]) expect(e.scrollWidth).toBeLessThanOrEqual(e.clientWidth);
-      expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight + 1);
-    },
-  );
+  test("by itself at 320 px: wider than the box, evenly inside the sheet; it stays as focus leaves the box, so Close doesn't move under a press", async () => {
+    const device = await openSheet({ width: 320 });
+    await SHOWINGS[1]![1]();
+    const el = await found(tips);
+    await device.settle();
+    await stopsMoving(() => document.querySelector("[data-sheet=panel]"));
+    const panel = await sheet();
+    const inner = rect(el);
+    const outer = rect(panel);
+    const field = rect(box().element());
+    expect(inner.width).toBeGreaterThan(field.width + 40);
+    const [left, right] = [inner.left - outer.left, outer.right - inner.right];
+    expect(left).toBeGreaterThanOrEqual(4);
+    expect(left).toBeLessThanOrEqual(16);
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+    // All of it is in view: nothing is cut off, or left for the sheet to scroll to.
+    expect(inner.bottom).toBeLessThanOrEqual(outer.bottom);
+    for (const e of [el, panel]) expect(e.scrollWidth).toBeLessThanOrEqual(e.clientWidth);
+    expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight + 1);
 
-  test.each(SHOWINGS)("%s, with the keyboard up: it scrolls inside itself and shows it", async (_, show) => {
+    // It stays as focus leaves the box.
+    (box().element() as HTMLElement).blur();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(tips()).toBe(el);
+    await userEvent.click(dialog().getByRole("button", { name: "Close", exact: true }));
+    await waitUntil(() => !document.querySelector("[role=dialog]"), "the sheet to close");
+  });
+
+  test("with the keyboard up: it scrolls inside itself and shows it", async () => {
     keyboardLeaves(340);
     const device = await openSheet({ width: 320 });
-    await show();
+    await userEvent.click(ask());
     const el = await found(tips);
     await device.settle();
     const panel = await sheet();
@@ -216,26 +226,9 @@ describe("the tips in the sheet", () => {
     expect(rect(panel).bottom).toBeLessThanOrEqual(340);
     expect(rect(el).bottom).toBeLessThanOrEqual(rect(panel).bottom);
   });
-
-  test("shown by itself, it stays as focus leaves the box, so Close doesn't move under a press", async () => {
-    await openSheet();
-    await SHOWINGS[1]![1]();
-    const el = await found(tips);
-    (box().element() as HTMLElement).blur();
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    expect(tips()).toBe(el);
-    await userEvent.click(dialog().getByRole("button", { name: "Close", exact: true }));
-    await waitUntil(() => !document.querySelector("[role=dialog]"), "the sheet to close");
-  });
 });
 
 describe("the tips' microphone line", () => {
-  /** The places on screen that say it: the box's hidden description isn't one. */
-  const said = () =>
-    [...document.querySelectorAll<HTMLElement>("p")].filter(
-      (p) => p.textContent === DICTATION_HINT && !p.classList.contains("sr-only"),
-    );
-
   test("in the sheet it shows on a phone", async () => {
     phone();
     await openSheet();
@@ -243,13 +236,6 @@ describe("the tips' microphone line", () => {
     await userEvent.click(ask());
     await found(tips);
     expect(said().map((p) => !!p.closest(TIPS))).toEqual([true]);
-  });
-
-  test("it isn't there on a desktop", async () => {
-    await openSheet();
-    await userEvent.click(ask());
-    await found(tips);
-    expect(said()).toEqual([]);
   });
 
   test("the large box says it already, so its tips don't", async () => {

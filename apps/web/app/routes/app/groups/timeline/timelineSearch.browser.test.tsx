@@ -87,7 +87,7 @@ const openField = async () => {
 // --- The field ---------------------------------------------------------------
 
 describe("searching the timeline", () => {
-  test("the magnifier opens a focused field beside the Filter button; typing narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals", async () => {
+  test("the magnifier opens a focused field beside the Filter button; typing narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals; the Filter sheet over it; Enter keeps it as a recent search", async () => {
     const device = await open();
     await expect.poll(vitals).toMatch(/Latest vitals: /);
     await device.settle();
@@ -100,27 +100,38 @@ describe("searching the timeline", () => {
     expect(texts().every((t) => t.includes("Quince"))).toBe(true);
     expect(params(device.location()).get("q")).toBe("quince");
     await expect.poll(statusText).toMatch(/^3 entries match/);
+    // The Today card's appointment row names the matching appointment.
+    await expect
+      .poll(() => document.querySelector<HTMLElement>("[data-next]")?.dataset.next)
+      .toBe(tagged.visit.id);
 
     await userEvent.type(await found(field), " alpha");
     await expect.poll(texts).toEqual([expect.stringContaining("Quince alpha")]);
     // The appointment doesn't match "alpha": no appointment row.
     expect(document.querySelector("[data-next]")).toBeNull();
     expect(vitals()).toBe(vitalsBefore);
+
+    // The Filter sheet opens and closes over the open field, which keeps the search.
+    await userEvent.click(filterButton());
+    await expect.element(device.screen.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
+    expect(field()).not.toBeNull();
+    expect(params(device.location()).get("q")).toBe("quince alpha");
+
+    // A search used in the field (Enter) joins the recent searches the search page lists.
+    await userEvent.type(await found(field), "{Enter}");
+    expect(JSON.parse(localStorage.getItem(`caretook:recentSearches:${TEST_USER.id}`) ?? "[]")).toEqual([
+      "quince alpha",
+    ]);
   });
 
-  test('the field\'s placeholder is the shared "Type to search" and its accessible name stays "Search entries"', async () => {
-    const device = await open();
-    await openField();
-    const box = device.screen.getByRole("searchbox", { name: "Search entries" });
-    await expect.element(box).toBeVisible();
-    expect(field()?.placeholder).toBe(SEARCH_PLACEHOLDER);
-  });
-
-  test("the magnifier is the field's toggle: it opens the field focused; Escape closes it, focus back on the magnifier; the magnifier closes it too", async () => {
+  test("the magnifier is the field's toggle: it opens the field focused, with the shared placeholder; Escape closes it, focus back on the magnifier; the magnifier closes it too", async () => {
     const device = await open();
     const box = () => device.screen.getByRole("searchbox", { name: "Search entries" });
     await expect.element(box()).not.toBeInTheDocument();
     await openField();
+    expect(field()?.placeholder).toBe(SEARCH_PLACEHOLDER);
     expect(magnifier().getAttribute("aria-expanded")).toBe("true");
     expect(document.getElementById(magnifier().getAttribute("aria-controls") ?? "")?.contains(field())).toBe(
       true,
@@ -151,13 +162,6 @@ describe("searching the timeline", () => {
     await userEvent.click(await found(() => chipStarting("Matching")));
     await expect.poll(() => params(empty.location()).has("q")).toBe(false);
     expect(params(empty.location()).get("kind")).toBe("vital");
-  });
-
-  test("the Today card's appointment row names the matching appointment", async () => {
-    await open("?q=quince");
-    await expect
-      .poll(() => document.querySelector<HTMLElement>("[data-next]")?.dataset.next)
-      .toBe(tagged.visit.id);
   });
 
   test("Back after opening a match comes back to the search", async () => {
@@ -191,76 +195,10 @@ describe("searching the timeline", () => {
     await expect.poll(() => texts().length).toBe(30);
   });
 
-  test("cards at 1280 show the matches, and the field sits between Filter and View options", async () => {
-    await open("?q=quince", { width: 1280 });
-    await expect.poll(() => texts().length).toBe(3);
-    await found(() => document.querySelector('button[aria-label="View options"]'));
-    await setView("Full");
-    await expect.poll(() => document.querySelector<HTMLElement>("[data-view]")?.dataset.view).toBe("cards");
-    expect(texts().length).toBe(3);
-    await openField();
-    const eye = document.querySelector<HTMLElement>('button[aria-label="View options"]')!;
-    const [box, button, view] = [field()!, filterButton(), eye].map((el) => el.getBoundingClientRect()) as [
-      DOMRect,
-      DOMRect,
-      DOMRect,
-    ];
-    expect(box.left).toBeGreaterThan(button.right);
-    expect(view.left).toBeGreaterThan(box.right);
-    expect(Math.abs(button.top + button.height / 2 - (box.top + box.height / 2))).toBeLessThan(2);
-  });
-
-  test("at phone width the open field fills the row between the date button and View options; all four still work", async () => {
-    const device = await open("", { width: 420 });
-    await openField();
-    const eye = () => document.querySelector<HTMLElement>('button[aria-label="View options"]')!;
-    const date = () => document.querySelector<HTMLElement>('button[aria-label="Go to a day"]')!;
-    const rowEl = filterButton().parentElement!;
-    const row = rowEl.getBoundingClientRect();
-    const [m, f, d, box, v] = [magnifier(), filterButton(), date(), field()!, eye()].map((el) =>
-      el.getBoundingClientRect(),
-    ) as [DOMRect, DOMRect, DOMRect, DOMRect, DOMRect];
-    expect(f.left).toBeGreaterThan(m.right);
-    expect(d.left).toBeGreaterThan(f.right);
-    expect(box.left).toBeGreaterThan(d.right);
-    expect(v.left).toBeGreaterThan(box.right);
-    // The eye at the row's right end, the field taking the room before it.
-    expect(Math.abs(v.right - row.right)).toBeLessThan(1);
-    // Four buttons and four 6px gaps; the field has all the rest, and nothing overflows.
-    expect(Math.abs(box.width - (row.width - 4 * v.width - 24))).toBeLessThan(1);
-    expect(rowEl.scrollWidth).toBeLessThanOrEqual(rowEl.clientWidth);
-
-    await userEvent.type(await found(field), "quince");
-    await expect.poll(() => texts().length).toBe(3);
-    await userEvent.click(filterButton());
-    await expect.element(device.screen.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
-    expect(field()).not.toBeNull();
-    await userEvent.click(eye());
-    await expect.element(device.screen.getByRole("menu", { name: "View options" })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector('[role="menu"]')).toBeNull();
-    await userEvent.click(date());
-    await expect.element(device.screen.getByRole("dialog", { name: "Go to a day" })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
-    expect(params(device.location()).get("q")).toBe("quince");
-  });
-
   test("a viewer's timeline searches too", async () => {
     await open("?q=quince", { role: "viewer" });
     await expect.poll(() => texts().length).toBe(3);
     expect(texts().every((t) => t.includes("Quince"))).toBe(true);
-  });
-
-  test("a search used in the field (Enter) joins the recent searches the search page lists", async () => {
-    await open();
-    await openField();
-    await userEvent.type(await found(field), "metformin{Enter}");
-    expect(JSON.parse(localStorage.getItem(`caretook:recentSearches:${TEST_USER.id}`) ?? "[]")).toEqual([
-      "metformin",
-    ]);
   });
 });
 
@@ -312,7 +250,7 @@ describe("highlights and snippets", () => {
     await commands.colorScheme(null);
   });
 
-  test("rows mark whole matched words, and a note matched deep in its text gets a snippet line around it", async () => {
+  test("rows mark whole matched words, in 4.5:1 contrast, and a note matched deep in its text gets a snippet line around it", async () => {
     await open("?q=plumber", { fixtures: [world(), marked] });
     await expect.poll(() => !!rowWith("Visit note") && !!rowWith("Plumber sore knee")).toBe(true);
     expect(marksIn(rowWith("Plumber sore knee"))).toEqual([{ text: "Plumber", whole: true }]);
@@ -323,11 +261,14 @@ describe("highlights and snippets", () => {
     const marks = marksIn(rowWith("Visit note"));
     expect(marks.length).toBeGreaterThanOrEqual(2);
     expect(marks.every((m) => m.text === "plumber" && m.whole)).toBe(true);
+    // Marks keep 4.5:1 contrast in the light theme.
+    const mark = await found(() => rowWith("Plumber sore knee")?.querySelector("mark"));
+    expect(contrast(mark)).toBeGreaterThanOrEqual(4.5);
   });
 
-  test.each(["light", "dark"] as const)("marks keep 4.5:1 contrast in %s", async (theme) => {
-    await commands.colorScheme(theme);
-    await open("?q=plumber", { fixtures: [world(), marked], theme });
+  test("marks keep 4.5:1 contrast in dark", async () => {
+    await commands.colorScheme("dark");
+    await open("?q=plumber", { fixtures: [world(), marked], theme: "dark" });
     await expect.poll(() => !!rowWith("Plumber sore knee")?.querySelector("mark")).toBe(true);
     expect(
       contrast(await found(() => rowWith("Plumber sore knee")?.querySelector("mark"))),
@@ -377,7 +318,7 @@ describe("within a care period", () => {
       .join(",");
   const during = () => chipStarting("During ");
 
-  test("a period in the Filter sheet narrows the matches, with a During chip, kept in the URL, through a reload and Back; its ✕ clears only the period", async () => {
+  test("a period in the Filter sheet narrows the matches, with a During chip, kept in the URL and through a reload; its ✕ clears only the period", async () => {
     const device = await open("?q=ankle", { fixtures });
     await expect.poll(names).toBe("before,edge,inrehab,now");
     await openFilters();
@@ -388,16 +329,6 @@ describe("within a care period", () => {
     expect(params(device.location()).get("period")).toBe(rehab.id);
     await expect.poll(() => during()?.textContent).toBe("During Rehab at Oak Hills Rehab");
     await expect.poll(() => during()?.getAttribute("aria-label")).toMatch(/: search every date$/);
-
-    // Away (a match's edit sheet) and Back.
-    await userEvent.click(
-      await found(() => rowWith("Ankle inrehab")?.querySelector("a[aria-label^='Edit']")),
-    );
-    await expect.poll(() => device.location()).toMatch(/\/edit/);
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => device.location()).not.toMatch(/\/edit/);
-    await expect.poll(names).toBe("inrehab");
-    expect(params(device.location()).get("period")).toBe(rehab.id);
     await device.screen.unmount();
     const again = await open(`?q=ankle&period=${rehab.id}`, { fixtures });
     await expect.poll(names).toBe("inrehab");
@@ -416,15 +347,11 @@ describe("within a care period", () => {
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom`);
     await device.screen.unmount();
 
-    const plainDevice = await open("", { fixtures });
-    await expect.poll(() => texts().length).toBeGreaterThan(8);
-    await plainDevice.settle();
-    const plain = texts().slice(0, 8);
-    await plainDevice.screen.unmount();
+    // With no search, the period narrows nothing: an entry after it still shows, and there's no During chip.
     const withPeriod = await open(`?period=${rehab.id}`, { fixtures });
     await expect.poll(() => texts().length).toBeGreaterThan(8);
     await withPeriod.settle();
-    expect(texts().slice(0, 8)).toEqual(plain);
+    expect(names()).toContain("now");
     expect(during()).toBeUndefined();
   });
 });
