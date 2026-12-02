@@ -29,6 +29,7 @@ import {
   partsForRole,
   partKey,
   passGivesText,
+  passOpenAt,
   pruneCardState,
   savedText,
   withPassNotices,
@@ -767,5 +768,14 @@ describe("withPassNotices", () => {
 
   test("an unnamed med time still reads as one", () => {
     expect(passGivesText(" ")).toMatch(/^A med time /);
+  });
+
+  test("a med time card counts at its moment: now's count near now, none before yesterday", () => {
+    const counted = { id: PASS, open: 7 };
+    const minute = (n: number) => new Date(now.getTime() + n * 60_000);
+    expect(passOpenAt(counted, minute(-1), due(), now)).toBe(7);
+    expect(passOpenAt(counted, new Date(at), null, now)).toBe(7);
+    expect(passOpenAt(counted, new Date(at), due(), now)).toBe(1);
+    expect(passOpenAt(counted, new Date("2026-11-17T16:00:00.000Z"), due(), now)).toBeUndefined();
   });
 });
