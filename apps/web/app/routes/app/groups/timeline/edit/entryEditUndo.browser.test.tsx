@@ -2,6 +2,7 @@ import { common, frame } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
+import { localTimeZone } from "~/lib/core/format";
 import { at, fx, TEST_GROUP } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { openTimeline, rowWith, TIMELINE_URL } from "../timelineWorld";
@@ -11,7 +12,9 @@ import { openTimeline, rowWith, TIMELINE_URL } from "../timelineWorld";
 // their values before it (last write wins); saves to one entry while its toast
 // is up join one action; a save that changes nothing records nothing; and an
 // Undo after the entry was deleted fails and writes nothing. A symptom's name
-// is its title. Every name is made up.
+// is its title. An entry recorded in another time zone, saved unchanged,
+// records nothing either: the device's zone the save writes isn't a change of
+// the writer's. Every name is made up.
 
 /** On a whole minute, as the form's When field saves it. */
 const WHEN = (() => {
@@ -137,5 +140,67 @@ describe("an entry edit's Undo", () => {
     await expect.element(toast(frame.text.undoFailed)).toBeVisible();
     expect(await stored(device)).toEqual({ name: "Sore knee, worse", body: "Left side" });
     expect((await device.queued()).length).toBe(queued);
+  });
+
+  describe("an entry recorded in another time zone", () => {
+    /** A zone that isn't the device's. */
+    const AWAY = localTimeZone() === "Asia/Tokyo" ? "Europe/Lisbon" : "Asia/Tokyo";
+    const AWAY_KNEE = fx.symptom({
+      id: KNEE.id,
+      name: "Sore knee",
+      severity: 2,
+      body: "Left side",
+      occurredAt: WHEN,
+      timeZone: AWAY,
+    });
+    const AWAY_PULSE = fx.vital({
+      readings: [{ type: "heartRate", value: 72 }],
+      occurredAt: WHEN,
+      timeZone: AWAY,
+    });
+
+    const openAway = async (entry: typeof AWAY_KNEE) => {
+      const device = await openTimeline({
+        role: "caretaker",
+        url: `${TIMELINE_URL}/${entry.id}/edit`,
+        fixtures: [entry],
+      });
+      await found(SUBMIT);
+      return device;
+    };
+
+    const zoneOf = async (device: Device, id: string) => {
+      const [row] = await device.query<{ time_zone: string }>(
+        "SELECT time_zone FROM timeline_entry WHERE id = ?",
+        [id],
+      );
+      return row?.time_zone;
+    };
+
+    test("a symptom saved with nothing changed records nothing", async () => {
+      const device = await openAway(AWAY_KNEE);
+      await save({});
+      await device.settle();
+      expect(labels()).toEqual([]);
+      expect(document.querySelector("[role=alertdialog]")).toBeNull();
+    });
+
+    test("a vital saved with nothing changed records nothing", async () => {
+      const device = await openAway(AWAY_PULSE);
+      await save({});
+      await device.settle();
+      expect(labels()).toEqual([]);
+      expect(document.querySelector("[role=alertdialog]")).toBeNull();
+    });
+
+    test("a real change still offers Undo, which puts back the name and the zone", async () => {
+      const device = await openAway(AWAY_KNEE);
+      await save({ name: "Sore knee, worse" });
+      await expect.element(undo(savedAs("Sore knee, worse"))).toBeVisible();
+      expect(labels()).toEqual([savedAs("Sore knee, worse")]);
+      await userEvent.click(undo(savedAs("Sore knee, worse")));
+      await expect.poll(() => stored(device)).toEqual({ name: "Sore knee", body: "Left side" });
+      expect(await zoneOf(device, AWAY_KNEE.id)).toBe(AWAY);
+    });
   });
 });
