@@ -33,6 +33,7 @@ import {
   pruneCardState,
   savedText,
   withPassNotices,
+  withPassPlans,
   withSymptomGates,
 } from "./quickEntryCards";
 
@@ -777,5 +778,29 @@ describe("withPassNotices", () => {
     expect(passOpenAt(counted, new Date(at), null, now)).toBe(7);
     expect(passOpenAt(counted, new Date(at), due(), now)).toBe(1);
     expect(passOpenAt(counted, new Date("2026-11-17T16:00:00.000Z"), due(), now)).toBeUndefined();
+  });
+
+  test("a med time after a dose of its own counts without it, as Save writes, near now too", () => {
+    const counted = { id: PASS, open: 7 };
+    const dose = { occurredAt: at, details: { medicationId: MED, status: "given" as const } };
+    expect(passOpenAt(counted, new Date(at), due(), now, [dose])).toBe(0);
+    expect(passOpenAt(counted, now, due(), now, [dose])).toBe(0);
+    expect(passOpenAt(counted, now, null, now, [dose])).toBe(7);
+  });
+
+  test("withPassPlans gives each med time the doses the line plans before it", () => {
+    const plansOf = (cards: QuickEntryCard[]) => withPassPlans(cards, due()).map((c) => c.planned);
+    const dose = { occurredAt: at, details: { medicationId: MED, status: "given" } };
+    expect(plansOf([log(), give()])).toEqual([undefined, [dose]]);
+    // An earlier med time's doses are planned too.
+    expect(plansOf([give(), give()])).toEqual([
+      undefined,
+      [{ occurredAt: at, details: expect.objectContaining({ medicationId: MED }) as unknown }],
+    ]);
+    // The draft card isn't in the batch.
+    expect(plansOf([{ ...log(), opensDraft: true }, give()])).toEqual([undefined, undefined]);
+    for (const cards of [[], [give()], [give(), log()]]) expect(withPassPlans(cards, due())).toBe(cards);
+    const cards = [log(), give()];
+    expect(withPassPlans(cards, null)).toBe(cards);
   });
 });
