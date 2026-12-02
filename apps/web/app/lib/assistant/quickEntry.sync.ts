@@ -9,8 +9,10 @@ import { isLoggerRole, isWriterRole } from "@caretook/data/permissions";
 import { eq } from "drizzle-orm";
 import {
   actionDocument,
+  asNeededGivenThen,
   assistantActionZSchema,
   entryProviderId,
+  isIntervalTiming,
   isSymptomDetails,
   nothingAtThatTime,
   nothingLeftToday,
@@ -339,7 +341,9 @@ export const runActions = async (
  * already started). Refused when the pass is gone or has no medications, or
  * there's nothing to give: the round is done (or this batch has given it already), there's none today or tomorrow,
  * or on an interval none is near or a dose wouldn't answer it. Nothing to give
- * says "at that time" on an interval or at a `typed` time, as the card does.
+ * says "at that time" on an interval or at a `typed` time, as the card does. An
+ * as-needed one gives each of its current medications at that moment, whatever
+ * the time, refused only when that minute's round is given already.
  */
 const passDoses = async (
   db: SyncDb,
@@ -369,7 +373,12 @@ const passDoses = async (
   if (!given.length && !round && !hasMedications())
     return { ok: false, error: `${name} has no medications.`, issues: [] };
   if (!given.length) {
-    const error = pass?.timing || typed ? nothingAtThatTime(name) : nothingLeftToday(name);
+    const error =
+      pass?.timing?.type === "asNeeded"
+        ? asNeededGivenThen(name)
+        : isIntervalTiming(pass?.timing) || typed
+          ? nothingAtThatTime(name)
+          : nothingLeftToday(name);
     return { ok: false, error, issues: [] };
   }
   return doseRows(

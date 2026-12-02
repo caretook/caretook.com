@@ -39,8 +39,11 @@ import {
   isDoseDetails,
   isSymptomDetails,
   medicationsInPass,
+  asNeededGivenThen,
+  isIntervalTiming,
   nothingAtThatTime,
   nothingLeftToday,
+  passHasNoMedications,
   normalizeSchedule,
   passKeyOf,
   passRoundId,
@@ -266,8 +269,10 @@ const currentMedication = async (ctx: ServiceContext, tx: Tx, groupId: string, i
 /**
  * A pass given by name at `occurredAt` (`givenInBatch`): one dose per open slot
  * of the round that moment is for, given then, as one round (joining one
- * already started), as the device plans it. Refused with nothing to give: the
- * round is done (or this batch has given it already), or on an interval none is near or a dose wouldn't answer it.
+ * already started), as the device plans it. An as-needed one: a dose of each
+ * of its current medications at that moment, in one round, whatever the time.
+ * Refused with nothing to give: the round is done (or this batch has given it
+ * already), or on an interval none is near or a dose wouldn't answer it.
  */
 const passDoses = async (
   ctx: ServiceContext,
@@ -323,7 +328,12 @@ const passDoses = async (
   const nothingLeft = () =>
     newError({
       code: "assistantActionService:nothingLeft",
-      message: pass.timing ? nothingAtThatTime(pass.name) : nothingLeftToday(pass.name),
+      message:
+        pass.timing?.type === "asNeeded"
+          ? asNeededGivenThen(pass.name)
+          : isIntervalTiming(pass.timing)
+            ? nothingAtThatTime(pass.name)
+            : nothingLeftToday(pass.name),
     });
   // Writes first: one from due can have doses to give with no round today or tomorrow.
   if (!writes.length && !round) {
@@ -336,12 +346,16 @@ const passDoses = async (
     if (medicationsInPass(scheduled, pass.id).length) return nothingLeft();
     return newError({
       code: "assistantActionService:passEmpty",
-      message: `${pass.name} has no medications.`,
+      message: passHasNoMedications(pass.name),
     });
   }
   if (!writes.length) return nothingLeft();
   const seen = new Set(doses.map((dose) => dose.id));
-  const ids = await slotDoseIds(tx, setting, writes, pass.time, seen);
+  // Each medication's slot ids as its schedule reads through its med time: as needed, none (random ids).
+  const reach = new Map(
+    dueMedications.map((m) => [m.id, slotIdReach(scheduleWithPasses(m.schedule, passes.data))]),
+  );
+  const ids = await slotDoseIds(tx, setting, writes, pass.time, seen, (dose) => reach.get(dose.medicationId));
   if (isError(ids)) return ids;
   const rows: EntryPlan[] = [];
   for (const [i, { occurredAt, slotAt: _, ...details }] of writes.entries()) {
@@ -359,7 +373,7 @@ const passDoses = async (
 
 /**
  * The ids a Given all's doses take, in `doses`' order: each its slot's
- * (`doseSlotIdFor`), unless a row in Postgres has it, live or deleted, or this
+ * (`doseSlotIdFor`; none for one `reachOf` says has no slot), unless a row in Postgres has it, live or deleted, or this
  * batch already used it (an earlier dose in `doses` included); then a random
  * one, so a dose logged again after an Undo is a new row. Null when another run
  * or upload logged this slot's dose after this plan read the doses (`seen`): it
@@ -374,9 +388,12 @@ const slotDoseIds = async (
   doses: readonly Parameters<typeof doseSlotIdFor>[0][],
   passTime: string,
   seen: ReadonlySet<string>,
+  reachOf: (dose: Parameters<typeof doseSlotIdFor>[0]) => { noSlot?: boolean } | undefined = () => undefined,
 ): Promise<(string | null)[] | AppError> => {
-  // Only an interval slot's dose has its moment: its id keys by it.
-  const slotIds = doses.map((dose) => doseSlotIdFor(dose, { timeZone, passTime, byMoment: !!dose.slotAt }));
+  // Only an interval slot's dose has its moment: its id keys by it. An as-needed one has no slot.
+  const slotIds = doses.map((dose) =>
+    doseSlotIdFor(dose, { timeZone, passTime, byMoment: !!dose.slotAt, noSlot: reachOf(dose)?.noSlot }),
+  );
   const wanted = [...new Set(slotIds.filter((id): id is string => !!id && !usedDoseIds.has(id)))];
   if (!wanted.length) return slotIds.map(() => crypto.randomUUID());
   const locked = await timelineEntryModel.lockIds(wanted, tx);

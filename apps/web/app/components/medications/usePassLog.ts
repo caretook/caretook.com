@@ -1,4 +1,4 @@
-import type { DoseStatus, DoseSlot, DuePass } from "@caretook/data/schema";
+import type { AsNeededRound, DoseStatus, DoseSlot, DuePass } from "@caretook/data/schema";
 
 import { createContext, useCallback, useContext, useState } from "react";
 import { dismissToast, toast } from "~/components/ui";
@@ -20,6 +20,7 @@ import { loadDueDoses, toDueDosesInput } from "~/lib/medications/dueDoses.sync";
 import { logDose, logDoses } from "~/lib/medications/medications.sync";
 import {
   givenAllByName,
+  isAsNeededRound,
   nothingAtThatTime,
   passLoggedLabel,
   passTitle,
@@ -86,6 +87,10 @@ export function offerUndoToast(
  *   not a time, so it reads right for whichever round is written. In one
  *   transaction; then Undo is offered for about 20 s for the doses written
  *   (the `PassUndoStatus` for that `place` shows it).
+ *   An as-needed Med time's round (`AsNeededRound`) is one dose of each of its
+ *   medications, given now (`givenAllWrites`, read from the device's rows at
+ *   that moment), in one transaction, with its Undo; it only warns, so the
+ *   caller asks first (`round.warnings`).
  * - `logSlot(slot, status, { note, passLogId })`: one medication of a pass
  *   (or a time of its own), now (`slotDose`); in a pass it joins the pass's
  *   round, so the round stays one log.
@@ -112,16 +117,17 @@ export function usePassLog(groupId: string) {
   }, []);
 
   const givenAll = useCallback(
-    (pass: DuePass, { place = null }: { place?: string | null } = {}) =>
+    (pass: DuePass | AsNeededRound, { place = null }: { place?: string | null } = {}) =>
       run(async () => {
         const db = getSync();
         const now = new Date();
         const input = toDueDosesInput(await loadDueDoses(db, groupId, now), now);
         const writes = givenAllByName(input, input.passes, pass);
-        if (!writes.length) return { ok: false, error: nothingAtThatTime(passTitle(pass)) };
+        const named = isAsNeededRound(pass) ? { name: pass.name, slots: [] } : pass;
+        if (!writes.length) return { ok: false, error: nothingAtThatTime(passTitle(named)) };
         const result = await logDoses(db, groupId, writes);
         if (!result.ok) return result;
-        const label = passLoggedLabel(pass, activeWords());
+        const label = passLoggedLabel(named, activeWords());
         if (asToast) offerUndoToast(groupId, label, result.ids);
         else offerUndo({ groupId, label, doseIds: result.ids, place });
         return result;

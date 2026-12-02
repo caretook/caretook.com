@@ -1,6 +1,7 @@
 import type { DueDose, DueMedication } from "./dueDoses";
 import type { PassTiming } from "./medication";
 import type { PassLike } from "./medicationPass";
+import type { BatchDose } from "./duePasses";
 import type { ScheduleChange } from "./scheduleHistory";
 
 import { describe, expect, it } from "vitest";
@@ -18,6 +19,7 @@ import {
   givenAllByName,
   givenAllWrites,
   givenByName,
+  givenInBatch,
   isNamedPass,
   isPassDueNow,
   passKeyOf,
@@ -1272,6 +1274,24 @@ describe("as-needed Med times", () => {
     ]);
     const none = givenByName(inputAt(typed, [], [MEDS_IN[2]!]), PASS_LIST, passId);
     expect(none.writes).toEqual([]);
+  });
+
+  it("gives a round named twice at one minute in a batch once, and none already given", () => {
+    const typed = at("15:00");
+    const planned: BatchDose[] = [];
+    const first = givenInBatch(inputAt(typed), PASS_LIST, KIT, planned);
+    expect(first.writes.map((w) => w.medicationId)).toEqual(["a", "b"]);
+    expect(givenInBatch(inputAt(typed), PASS_LIST, KIT, planned).writes).toEqual([]);
+    // Stored: the round's doses, one of them only.
+    const stored = first.writes
+      .slice(0, 1)
+      .map((w, i): DueDose => ({ id: `stored:${i}`, occurredAt: w.occurredAt, details: w }));
+    const again = givenByName(inputAt(typed, stored), PASS_LIST, KIT);
+    expect(again.writes.map((w) => [w.medicationId, w.passLogId])).toEqual([
+      ["b", first.writes[1]!.passLogId],
+    ]);
+    // A minute later is a new round.
+    expect(givenByName(inputAt(at("15:01"), stored), PASS_LIST, KIT).writes).toHaveLength(2);
   });
 
   it("leaves a clock Med time given by name as it was", () => {

@@ -421,6 +421,7 @@ export default {
       noMedications: "{{name}} no tiene medicamentos.",
       nothingLeftToday: "Hoy ya no queda nada por dar en {{name}}.",
       nothingAtThatTime: "No se puede dar nada de {{name}} a esa hora.",
+      asNeededGivenThen: "{{name}} ya se dio a esa hora.",
       vitalWhole: "{{vital}}: escribe un número entero de {{min}} a {{max}}.",
       vitalNumber: "{{vital}}: escribe un número de {{min}} a {{max}}.",
       vitalUnusual: "{{vital}}: es un valor poco común. Revísalo antes de guardar.",
