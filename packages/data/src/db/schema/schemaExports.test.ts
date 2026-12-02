@@ -402,6 +402,7 @@ const SCHEMA_EXPORTS = [
   "isDoseDetails",
   "isDueNow",
   "isIntervalPassSlot",
+  "isIntervalTiming",
   "isKnownReading",
   "isMedicationChangeDetails",
   "isNamedPass",
