@@ -6,6 +6,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fixClock, waitUntil } from "../../../../../test/found";
 import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
+import { passRepeatText } from "~/components/quick-entry/quickEntryCards";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as newDose from "./new-dose/route";
@@ -14,7 +15,7 @@ import { TIMELINE_URL } from "./timelineWorld";
 
 // One line naming a med time twice on the device's runner (B-1400): a later
 // give is planned with the doses the line has planned, so a round is never
-// given twice. Offline throughout; all data is fictional.
+// given twice. Typed, the second card counts nothing and Save leaves it out. Offline throughout; all data is fictional.
 
 const ROUTES: DeviceRoute[] = [
   {
@@ -128,7 +129,7 @@ describe("a typed line naming it twice", () => {
   const save = () => document.querySelector<HTMLButtonElement>("[data-quick-entry] button[type=submit]")!;
 
   test.each(["gave comfort meds, comfort meds given", "gave comfort meds at 10:05 and gave meds"])(
-    "'%s' shows two cards, and Save refuses the second",
+    "'%s' shows two cards, the second counting nothing, and Save gives Comfort once",
     async (line) => {
       const w = await open(null);
       await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), line);
@@ -136,14 +137,15 @@ describe("a typed line naming it twice", () => {
         () => cards().length === 2 && cards().every((c) => c.textContent?.includes("Comfort medications")),
         "two Comfort cards",
       );
+      await waitUntil(
+        () => cards()[1]?.textContent?.includes(passRepeatText("Comfort")),
+        "the second card's repeat notice",
+      );
       expect(save().disabled).toBe(false);
       await userEvent.click(save());
-      await waitUntil(
-        () => cards()[1]?.textContent?.includes("Nothing is left to give in Comfort."),
-        "the second card's refusal",
-      );
-      expect(cards()[0]?.textContent).not.toContain("Nothing is left");
-      expect(await w.doses()).toEqual([]);
+      await expect.poll(async () => (await w.doses()).length).toBe(2);
+      expect((await w.doses()).map((d) => d.split(" ")[0])).toEqual(["Morphine", "Senna"]);
+      expect(document.body.textContent).not.toContain("Nothing is left");
     },
   );
 });
