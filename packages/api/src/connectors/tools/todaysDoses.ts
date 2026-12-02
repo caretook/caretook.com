@@ -21,7 +21,7 @@ import { zonedIso } from "../time";
 import { entriesBetween } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import { doseIds } from "./textIds";
-import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
+import { dayInZone, dueFeedWindow, isDueFeedMedication } from "@caretook/data/domain";
 
 /** One slot as the assistant sees it, in the recipient's zone. */
 const toSlot = (
@@ -78,23 +78,23 @@ export const todaysDoses = defineTool({
     });
     if (isError(passes)) return passes;
 
-    // Doses since yesterday began in the recipient's zone: what the core reads.
-    const from = startOfDay(addDays(dayInZone(ctx.now, timeZone), -1), timeZone).toISOString();
+    // The due feed in the recipient's zone (`dueFeedWindow`), as the device reads it:
+    // doses since yesterday began, the answers before then and the schedule changes.
+    const feed = dueFeedWindow(dayInZone(ctx.now, timeZone), timeZone);
+    const from = feed.answersBefore.toISOString();
     const entries = await entriesBetween(ctx, { kinds: ["dose"], from });
     if (isError(entries)) return entries;
-    // The schedule each day had, from the first day the matching reaches.
-    const changesFrom = startOfDay(addDays(dayInZone(ctx.now, timeZone), -2), timeZone);
     const changes = await timelineEntryService.scheduleChanges(asMember(ctx), {
       groupId: ctx.groupId,
-      from: changesFrom.toISOString(),
+      from: feed.changesFrom.toISOString(),
     });
     if (isError(changes)) return changes;
 
-    // Read through their med times. Ones stopped since then too, as the device takes them
-    // (`dueMedicationsQuery`): their doses answered an interval med time's rounds.
-    const medications = meds.data.flatMap((m): DueMedication[] => {
+    // Read through their med times. Stopped ones too, as the device takes them
+    // (`isDueFeedMedication`): their doses answered an interval med time's rounds.
+    const medications = meds.data.filter(isDueFeedMedication).flatMap((m): DueMedication[] => {
       const schedule = normalizeSchedule(m.schedule);
-      if (!schedule || (m.status !== "current" && new Date(m.updatedAt) < changesFrom)) return [];
+      if (!schedule) return [];
       return [
         {
           id: m.id,
@@ -118,11 +118,12 @@ export const todaysDoses = defineTool({
       return [{ id: e.id, occurredAt, details, createdBy: e.createdBy }];
     });
 
-    // Each interval medication's latest answer before then: a from-given one goes on from it.
+    // Each interval medication's answers before then, with the feed's days of doses: a from-given one goes on from them.
     const lastAnswers = await timelineEntryService.lastAnswers(asMember(ctx), {
       groupId: ctx.groupId,
       medications,
       before: from,
+      dosesFrom: feed.dosesFrom.toISOString(),
     });
     if (isError(lastAnswers)) return lastAnswers;
 
