@@ -133,18 +133,11 @@ describe("assistantActionService.run: a med time named twice in one batch", () =
     expect(new Set(res.ids).size).toBe(4);
   });
 
-  // Today's behaviour, not as it should be: a pass isn't planned with a
-  // `logDose` of its batch, so Morphine is written twice. What it must hold is
-  // the ids: both doses are for one slot id, and only the first may take it.
-  it("after a logDose for one of its slots, the ids of the batch never collide", async () => {
+  it("after a logDose for one of its slots, gives the rest, and the ids of the batch never collide", async () => {
     const w = await world(null);
     const res = ok(await w.logThenGive(at("10:05")));
-    expect(res.byAction.map((ids) => ids.length)).toEqual([1, 2]);
-    expect(new Set(res.ids).size).toBe(3);
-    expect(await w.doses()).toEqual([
-      "Morphine 10:00 at 10:05",
-      "Morphine 10:00 at 10:05",
-      "Senna 10:00 at 10:05",
-    ]);
+    expect(res.byAction.map((ids) => ids.length)).toEqual([1, 1]);
+    expect(new Set(res.ids).size).toBe(2);
+    expect(await w.doses()).toEqual(["Morphine 10:00 at 10:05", "Senna 10:00 at 10:05"]);
   });
 });

@@ -664,6 +664,7 @@ const SCHEMA_EXPORTS = [
   "waitlistJoinZSchema",
   "waitlistSourceZSchema",
   "whenText",
+  "withBatchDoses",
   "withManagersChange",
   "withTagParam",
   "withUnit",

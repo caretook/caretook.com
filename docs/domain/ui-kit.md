@@ -24,7 +24,8 @@ Rules, tests: [components](components.md).
 - `ChoiceDialog` (`title`, `message`, up to 3 `choices` `{ id, label, tone }`, `onChoose(id)`): `ConfirmDialog`'s rules; stacked, then Cancel.
 - `PageHeader` `icon`, `accent`: a soft title chip. `add`: a `label` and `to`, `onPress` or `items` (`menuLabel`); a primary `sm` icon-only `+`, last, after `actions`.
 - `Chevron` (`open`, `closed` `right`|`down`). `Collapse` (`open`, `id`, `axis` `block`|`inline`): closed is inert, hidden, mounted; the toggle keeps `aria-expanded`/`aria-controls`.
-- `Sheet` is full screen below `sm`, a centred modal from it, above the tab bar (`placement="center"`: a card below the top inset, above the keyboard); title (or `titleButton`) and Close in a 44px top band; `SHEET_BLEED` passes a centred one's padding; focus returns to its opener (a `Menu` item's button). Close, Escape, an outside tap play the exit (`useSheetExit`). The topmost sheet holds a path change for the exit (not search, hash, a submission, reduced motion, `isSamePage`); a save plays it on its caller's navigation. `guardChanges`: a changed form asks "Discard changes?" on those or Back (the user's own edits; a save skips it).
+- `ScrollFade` (in a capped `flex flex-col` box): fades edges with more past them.
+- `Sheet` is full screen below `sm`, a centred modal from it, above the tab bar (`placement="center"`: a card below the top inset, above the keyboard); title (or `titleButton`) and Close in a 44px top band; `SHEET_BLEED` passes a centred one's padding; focus returns to its opener (a `Menu` item's button). Dismissals play the exit (`useSheetExit`). The topmost sheet holds a path change for the exit (not search, hash, a submission, reduced motion, `isSamePage`); a save plays it on its caller's navigation. `guardChanges`: a form the user changed asks "Discard changes?" on those or Back, not on a save.
 - **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip` is hidden from assistive tech unless labelled.
 - `UserAvatar` `look` beats `image`.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`).
@@ -50,7 +51,7 @@ Rules, tests: [components](components.md).
 
 - `Page` is a page's one `main` (`max-w-2xl`; `width="wide"` `max-w-4xl`), passes `data-*`, `id`, `className`. Every `/app` page but print, the error screen, first sync.
 - **Every section page starts with a `PageHeader`** (`h1`, actions; `description`: a line).
-- **Heading scale** (`ui/styles.ts`): `TITLE_PAGE` `text-xl`, `TITLE_SECTION` `text-base` (sections, cards), `TITLE_SUB` `text-sm`; all semibold.
+- **Heading scale** (`ui/styles.ts`): `TITLE_PAGE`, `TITLE_SECTION` (sections, cards), `TITLE_SUB`.
 - **Tokens:** `text-muted` (70%), `text-faint` (62%) in `app.css`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG` (`size-3.5`, `4`, `5`), `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.
 
 ## Bands
