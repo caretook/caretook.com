@@ -2,7 +2,7 @@ import type { RolePeople } from "./peopleList";
 
 import { customRole } from "@caretook/data/domain";
 import { describe, expect, test } from "vitest";
-import { heldRoles, roleChanges } from "./roleChanges";
+import { heldRoles, roleChanges, rolesOffered, rolesPicked } from "./roleChanges";
 
 const PEOPLE: RolePeople[] = [
   {
@@ -75,5 +75,43 @@ describe("a group's own role", () => {
       link: [INTERPRETER, "going"],
       unlink: [],
     });
+  });
+});
+
+describe("a role hidden in the group", () => {
+  const COOK_ID = "5f2d8c14-7a3b-4e69-9d01-c4b7e2a86f36";
+  const COOK = customRole(COOK_ID);
+  const event = { kind: "event", details: null };
+  const people = {
+    groupRoles: [{ id: COOK_ID, name: "Cook" }],
+    onEntry: [],
+    hiddenRoles: new Set([COOK, "driver"] as const),
+  };
+
+  test("not named, stays out and isn't picked", () => {
+    const offered = rolesOffered(event, people, [], new Map([["going", true]]));
+    expect(offered).toEqual(["going", "phoneSupport"]);
+    expect(rolesPicked(offered, new Map([["going", true]]), new Map())).toEqual(["going"]);
+  });
+  test("named, a built-in or the group's own, is offered in its place and picked", () => {
+    const pressed = new Map([
+      ["going", true],
+      ["driver", true],
+      [COOK, true],
+    ] as const);
+    const offered = rolesOffered(event, people, [], pressed);
+    expect(offered).toEqual(["going", "driver", "phoneSupport", COOK]);
+    expect(rolesPicked(offered, pressed, new Map())).toEqual(["going", "driver", COOK]);
+    expect(roleChanges(new Map(), rolesPicked(offered, pressed, new Map())).link).toEqual([
+      "going",
+      "driver",
+      COOK,
+    ]);
+  });
+  test("named then unpressed, stays offered and isn't picked", () => {
+    const pressed = new Map([["driver", false]] as const);
+    const offered = rolesOffered(event, people, [], pressed);
+    expect(offered).toEqual(["going", "driver", "phoneSupport"]);
+    expect(rolesPicked(offered, pressed, new Map())).toEqual([]);
   });
 });
