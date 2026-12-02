@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { EntryOfPeople, useEntryPeople } from "~/components/members/people/useEntryPeople";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { PendingProviderRow } from "~/lib/timeline/entryPage.sync";
@@ -7,7 +7,7 @@ import type { PendingProviders } from "./useSheetRemovals";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { X } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { MemberAvatar } from "~/components/members";
 import { isLost } from "~/components/members/people/isLost";
 import { ProviderTypeIcon } from "~/components/providers";
@@ -111,11 +111,19 @@ export function PeopleTab({
   };
 
   // Focus waits on the search's place with its list closed; a typed character or ArrowDown
-  // there goes into the box (the character too), which opens its list.
-  const toBox = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === "ArrowDown" || e.key.length === 1) e.currentTarget.querySelector("input")?.focus();
-  };
+  // there goes into the box (the character too), which opens its list. A listener of its own:
+  // the place is a group, not a control, so it takes no key handler as a prop.
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const at = place.current;
+    if (!at) return;
+    const toBox = (e: KeyboardEvent) => {
+      if (e.target !== at || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowDown" || e.key.length === 1) at.querySelector("input")?.focus();
+    };
+    at.addEventListener("keydown", toBox);
+    return () => at.removeEventListener("keydown", toBox);
+  }, []);
 
   const removeButton = (name: string, onPress: () => void) => (
     <IconButton
@@ -135,7 +143,7 @@ export function PeopleTab({
         tabIndex={-1}
         className="outline-none"
         data-people-search=""
-        onKeyDown={toBox}
+        ref={place}
       >
         <PeopleSearch
           entryId={entry.id}
