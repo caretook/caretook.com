@@ -169,6 +169,20 @@ describe("quick entry adds todos", () => {
     await waitUntil(() => !!rowWith("called the office"), "the note on the timeline");
   });
 
+  test("Edit opens the add-todo sheet filled in", async () => {
+    const device = await open();
+    await type("t: pick up the walker tomorrow 3pm @sam", ["todo"], samNamed);
+    await userEvent.click(page.getByRole("button", { name: 'Edit "pick up the walker tomorrow 3pm @sam"' }));
+    const dialog = page.getByRole("dialog", { name: "Add a todo" });
+    await expect.element(dialog).toBeVisible();
+    expect(device.location()).toBe(`/app/groups/${TEST_GROUP.id}/todos/new`);
+    await expect.element(dialog.getByRole("textbox", { name: "Todo" })).toHaveValue("Pick up the walker");
+    await expect.element(dialog.getByText("Sam Okafor")).toBeVisible();
+    expect(dialog.getByLabelText("Due", { exact: true }).element()).toHaveProperty("value", tomorrow);
+    expect(document.querySelector('[role=dialog] input[name="dueTime"]')).toHaveProperty("value", "15:00");
+    expect(await device.query("SELECT id FROM todo")).toEqual([]);
+  });
+
   test("choosing Note on a line ahead saves a note dated now, with the whole line", async () => {
     const device = await open();
     const before = Date.now();

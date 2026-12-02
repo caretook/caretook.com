@@ -755,6 +755,25 @@ describe("go to a day", () => {
 describe("the card's reading is a button that saves (B-676)", () => {
   const cardButton = (card: HTMLElement) => card.querySelector<HTMLButtonElement>("[data-quick-save-card]")!;
 
+  test("clicking a card's reading saves the whole line as Enter does, and its name says what it adds", async () => {
+    const device = await open();
+    await type("bp 130/85, gave metformin", ["vital", "dose"]);
+    const dose = page.getByRole("button", { name: "Add all 2, with Dose: Metformin 500 mg", exact: true });
+    await expect.element(dose).toBeEnabled();
+    await expect
+      .element(page.getByRole("button", { name: "Add all 2, with Vital: BP 130/85 mmHg", exact: true }))
+      .toBeVisible();
+
+    await userEvent.click(dose);
+    await expect.poll(status).toBe("Saved 2 entries");
+    expect(cards()).toEqual([]);
+    const kinds = await device.query<{ kind: string }>(
+      "SELECT kind FROM timeline_entry WHERE kind IN ('vital', 'dose') ORDER BY kind",
+    );
+    expect(kinds.map((k) => k.kind)).toEqual(["dose", "vital"]);
+    expect(device.location()).toBe(TIMELINE_URL);
+  });
+
   test("a blocked card's button is disabled; Remove, Edit and the chips sit outside it and still work", async () => {
     const device = await open();
     await type("bp 1300/85, dizzy", ["vital", "symptom"]);
