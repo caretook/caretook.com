@@ -4,24 +4,33 @@ import type { PassTimingChoice } from "./passActions";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 
 import { useState } from "react";
-import { IntervalFields } from "~/components/medications";
+import { AsNeededFields, IntervalFields } from "~/components/medications";
+import { isIntervalTiming } from "@caretook/data/schema";
 import { ChoiceGroup, TimeSelect } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
 import { PASS_FIELD, PASS_TIMINGS } from "./passActions";
 
-const TIMING_LABEL: Record<PassTimingChoice, string> = { clock: "At a time", interval: "Every few hours" };
+const TIMING_LABEL: Record<PassTimingChoice, string> = {
+  clock: "At a time",
+  interval: "Every few hours",
+  asNeeded: "As needed",
+};
 
 const INTERVAL_PATHS = ["timing.everyMinutes", "timing.from", "timing.startsAt"];
 
+const AS_NEEDED_PATHS = ["timing.maxPerDay", "timing.minMinutes"];
+
 /** The issues `PassWhen` shows on a field of its own. */
-export const WHEN_PATHS = ["time", ...INTERVAL_PATHS];
+export const WHEN_PATHS = ["time", ...INTERVAL_PATHS, ...AS_NEEDED_PATHS];
 
 /**
- * When a pass is given: at a time or every few hours. Both stay mounted, so
+ * When a pass is given: at a time, every few hours or as needed (with its
+ * most in a day and least hours apart; its time stays the one in At a time).
+ * All stay mounted, so
  * switching keeps what was typed in each, and a time posts with its choice: a
  * save never sends one without saying which it is (an edit that changed neither
- * sends neither: `changedForm`). An edit starts on the pass's own; an interval
+ * sends neither: `changedForm`). An edit starts on the pass's own kind; an interval
  * one's time starts empty, as its stored one is stale.
  */
 export function PassWhen({
@@ -37,9 +46,9 @@ export function PassWhen({
 }) {
   // A pass's time is the recipient's, so a new one starts at their current hour.
   const timeZone = useGroup().recipient?.timeZone ?? undefined;
-  const [choice, setChoice] = useState<PassTimingChoice>(pass?.timing ? "interval" : "clock");
   const timing = pass?.timing ?? null;
-  const rule = timing?.type === "interval" ? timing : null;
+  const [choice, setChoice] = useState<PassTimingChoice>(timing?.type ?? "clock");
+  const rule = isIntervalTiming(timing) ? timing : null;
   return (
     <>
       <ChoiceGroup
@@ -75,6 +84,13 @@ export function PassWhen({
           anchors={anchors}
           zone={timeZone ?? localTimeZone()}
           zoneNote={zoneNote}
+          issues={issues}
+        />
+      </div>
+      <div hidden={choice !== "asNeeded"}>
+        <AsNeededFields
+          initial={timing?.type === "asNeeded" ? timing : null}
+          issuePath="timing"
           issues={issues}
         />
       </div>

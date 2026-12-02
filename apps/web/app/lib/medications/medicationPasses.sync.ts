@@ -156,7 +156,10 @@ const timingText = (timing: PassTiming | undefined) => (timing ? JSON.stringify(
 
 const sameTiming = (a: PassTiming, b: PassTiming) => (a && b ? sameSchedule(a, b) : !a && !b);
 
-/** What a new pass is made of: a name, and a time or an interval (whose `time` is its first dose's). */
+/**
+ * What a new pass is made of: a name, and a time, an interval (whose `time` is
+ * its first dose's) or as needed (with its typed time).
+ */
 export type NewPassInput = Pick<MedicationPassContentInput, "name" | "timing"> &
   Partial<Pick<MedicationPassContentInput, "time">>;
 
@@ -214,8 +217,9 @@ export const createPass = async (
  * Rename or retime a pass: its time, or its timing (null: at a clock time). A
  * new time or timing moves every medication in it (they name the pass) and
  * writes one `passMoved` entry on the timeline, in the same transaction, with
- * the id the server derives for the same save. A change to an interval is
- * refused while a medication in the pass, of any status, has another slot.
+ * the id the server derives for the same save. A change to an interval or as
+ * needed is refused while a medication in the pass, of any status, has
+ * another slot, worded for the timing's kind as the service words it.
  * Only what changed is written; a save that changes nothing writes nothing.
  */
 export const updatePass = async (
@@ -236,7 +240,7 @@ export const updatePass = async (
   const meds = toMedications(await readRows<MedicationRow>(db, groupMedicationsQuery(existing.groupId)));
   const timing = merged.data.timing ?? null;
   const retimed = !sameTiming(existing.timing, timing);
-  const mixed = retimed && timing ? passOtherSlotsIssue(meds, id) : null;
+  const mixed = retimed && timing ? passOtherSlotsIssue(meds, id, timing) : null;
   if (mixed) return refuse(mixed.message, [mixed]);
 
   // An unchanged timing keeps its stored text, one this build can't read too.

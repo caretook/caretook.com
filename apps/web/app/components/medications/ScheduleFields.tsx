@@ -5,8 +5,8 @@ import type { MedicationSchedule, ScheduleSlot } from "@caretook/data/schema";
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { medications } from "@caretook/data/i18n";
-import { INTERVAL_LIMITS, MEDICATION_LIMITS, scheduleText, withoutPass } from "@caretook/data/schema";
-import { Button, ChoiceGroup, Field, TITLE_SECTION } from "~/components/ui";
+import { scheduleText, withoutPass } from "@caretook/data/schema";
+import { Button, ChoiceGroup, TITLE_SECTION } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
 import { useMessageText } from "~/lib/i18n/errorText";
@@ -14,6 +14,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FIELD, passAmountField } from "~/lib/medications/medicationFormData";
 import { initialSlots } from "~/lib/medications/scheduleSlots";
+import { AsNeededFields } from "./AsNeededFields";
 import { IntervalFields } from "./IntervalFields";
 import { SetTimesFields } from "./SetTimesFields";
 
@@ -204,48 +205,11 @@ export function ScheduleFields({
           issues={issues}
         />
       ) : (
-        <>
-          <Field
-            label={t("schedule.most")}
-            help={t("schedule.mostHelp")}
-            error={issueFor(issues, "schedule.maxPerDay")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="number"
-                inputMode="numeric"
-                name={FIELD.maxPerDay}
-                min={1}
-                max={MEDICATION_LIMITS.maxPerDay}
-                step={1}
-                className="input w-32"
-                defaultValue={initial?.type === "asNeeded" ? (initial.maxPerDay ?? "") : ""}
-              />
-            )}
-          </Field>
-          <Field
-            label={t("schedule.least")}
-            help={t("schedule.leastHelp")}
-            error={issueFor(issues, "schedule.minMinutes")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="number"
-                inputMode="numeric"
-                name={FIELD.minHours}
-                min={INTERVAL_LIMITS.minMinutes / 60}
-                max={INTERVAL_LIMITS.maxMinutes / 60}
-                step={1}
-                className="input w-32"
-                defaultValue={
-                  initial?.type === "asNeeded" && initial.minMinutes ? initial.minMinutes / 60 : ""
-                }
-              />
-            )}
-          </Field>
-        </>
+        <AsNeededFields
+          initial={initial?.type === "asNeeded" ? initial : null}
+          issuePath="schedule"
+          issues={issues}
+        />
       )}
     </div>
   );

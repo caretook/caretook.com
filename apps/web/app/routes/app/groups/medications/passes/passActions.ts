@@ -15,8 +15,8 @@ export const PASS_FIELD = {
   timing: "timing",
 } as const;
 
-/** The "When" choices: at a clock time, or every few hours. */
-export const PASS_TIMINGS = ["clock", "interval"] as const;
+/** The "When" choices: at a clock time, every few hours, or as needed. */
+export const PASS_TIMINGS = ["clock", "interval", "asNeeded"] as const;
 export type PassTimingChoice = (typeof PASS_TIMINGS)[number];
 
 /** What the form says of when a pass is given; a key it has no field for is left out. */
@@ -27,13 +27,36 @@ export type PassAction =
   | ({ intent: "update"; passId: string; name?: string } & PassWhen)
   | { intent: "remove"; passId: string };
 
+/** A number field as typed: null when empty, NaN when not a number (the schema refuses it). */
+const numberIn = (form: FormData, field: string) => {
+  const typed = formString(form, field).trim();
+  return typed ? Number(typed) : null;
+};
+
 /**
  * The posted time, and the timing chosen (null at a clock time). An interval
  * comes without a time, and a post with no choice without a timing, so a save
- * keeps the one stored; so it does a time, or an edit's name, left out (`changedForm`). Nothing is refused here: the shared schema judges it.
+ * keeps the one stored; so it does a time, or an edit's name, left out (`changedForm`).
+ * As needed keeps a typed time (its place in the day) and leaves an empty one
+ * out, so a change from an interval keeps the stored one. Nothing is refused
+ * here: the shared schema judges it.
  */
 const whenFromForm = (form: FormData): PassWhen => {
   const choice = formString(form, PASS_FIELD.timing);
+  if (choice === "asNeeded") {
+    const time = formString(form, PASS_FIELD.time).trim();
+    const maxPerDay = numberIn(form, FIELD.maxPerDay);
+    const minHours = numberIn(form, FIELD.minHours);
+    return {
+      ...(time && { time }),
+      timing: {
+        type: "asNeeded",
+        ...(maxPerDay !== null && { maxPerDay }),
+        // A fraction of an hour is the schema's to refuse.
+        ...(minHours !== null && { minMinutes: minHours * 60 }),
+      },
+    };
+  }
   if (choice === "interval") {
     const hours = formString(form, FIELD.everyHours).trim();
     return {
@@ -80,7 +103,9 @@ export const shownInForm = (form: FormData, timeZone: string) => {
           read(FIELD.intervalFrom),
           instantFromInput(read(FIELD.nextDoseAt), timeZone),
         ]
-      : [read(PASS_FIELD.time)];
+      : choice === "asNeeded"
+        ? [read(FIELD.maxPerDay), read(FIELD.minHours)]
+        : [read(PASS_FIELD.time)];
   return { name: read(PASS_FIELD.name), when: [choice, ...when].join() };
 };
 
