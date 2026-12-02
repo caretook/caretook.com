@@ -1,0 +1,144 @@
+import type { QuickEntryContext, QuickEntryReading } from "./quickEntry";
+
+import { describe, expect, test } from "vitest";
+import { parseQuickEntry } from "./quickEntry";
+
+// A run-on line, with no comma or "and", is cut where a new log begins: a
+// vital's label with its value, or a dose said of a known medication. Then
+// the pieces read as soft pieces do: all clear, each its own part; else the
+// logs lift out and the rest is one note. Cued and whole lines, prose, and
+// doses inside a clause or planned never cut. The clock is fixed in
+// America/Los_Angeles.
+
+const MET = "11111111-1111-4111-8111-111111111111";
+const LIS = "22222222-2222-4222-8222-222222222222";
+const APAP = "33333333-3333-4333-8333-333333333333";
+const LEE = "55555555-5555-4555-8555-555555555555";
+
+/** Thursday, Nov 19, 2026, 8:00 in Los Angeles (16:00 UTC). */
+const NOW = new Date("2026-11-19T16:00:00Z");
+
+const context: QuickEntryContext = {
+  now: NOW,
+  timeZone: "America/Los_Angeles",
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  medications: [
+    { id: MET, name: "Metformin", strength: "500 mg", dose: "1 tablet" },
+    { id: LIS, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },
+    {
+      id: APAP,
+      name: "Acetaminophen",
+      strength: "500 mg",
+      dose: "2 tablets",
+      directions: "Tylenol, for pain",
+    },
+  ],
+  providers: [{ id: LEE, name: "Dr. Sandra Lee", type: "clinician" }],
+};
+
+const parse = (line: string) => parseQuickEntry(line, context).parts;
+const action = (r: QuickEntryReading) => r.actions[0]!;
+/** Each part's best kind and text. */
+const read = (line: string) => parse(line).map((p) => [p.readings[0]!.kind, p.text]);
+
+describe("a vital then a dose split", () => {
+  test.each([
+    ["bp 130/85 gave metformin", "bp 130/85", "gave metformin", "given"],
+    ["bp 130/85 metformin given", "bp 130/85", "metformin given", "given"],
+    ["hr 72 refused metformin", "hr 72", "refused metformin", "refused"],
+    // "didn't take" reads as a refusal, as it does on its own.
+    ["bp 130/85 didn't take metformin", "bp 130/85", "didn't take metformin", "refused"],
+    ["bp 130/85 after lunch gave metformin", "bp 130/85 after lunch", "gave metformin", "given"],
+  ])("%s", (line, vital, dose, status) => {
+    const parts = parse(line);
+    expect(parts.map((p) => [p.readings[0]!.kind, p.text])).toEqual([
+      ["vital", vital],
+      ["dose", dose],
+    ]);
+    expect(action(parts[1]!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET, status });
+  });
+
+  test("vitals in a row stay one vital", () => {
+    const parts = parse("bp 130/85 hr 72 gave metformin");
+    expect(parts.map((p) => [p.readings[0]!.kind, p.text])).toEqual([
+      ["vital", "bp 130/85 hr 72"],
+      ["dose", "gave metformin"],
+    ]);
+    const vital = action(parts[0]!.readings[0]!);
+    expect(vital.type === "logVital" && vital.readings.map((r) => r.type)).toEqual([
+      "bloodPressure",
+      "heartRate",
+    ]);
+  });
+
+  test.each(["this morning gave metformin", "gave tylenol for fever 101"])(
+    "%s stays one part: a time leads into the dose, a reason belongs to it",
+    (line) => {
+      expect(parse(line).map((p) => p.text)).toEqual([line]);
+    },
+  );
+
+  test("a dose naming two medications reads as before", () => {
+    expect(read("gave metformin lisinopril")).toEqual([["dose", "gave metformin lisinopril"]]);
+  });
+});
+
+describe("a dose in a clause or planned is no cut", () => {
+  test.each([
+    ["bp 130/85 after metformin was given", "after metformin was given"],
+    ["bp 130/85 after she took tylenol", "after she took tylenol"],
+  ])("%s is one vital, the words in its note", (line, words) => {
+    const parts = parse(line);
+    expect(parts).toHaveLength(1);
+    const top = parts[0]!.readings[0]!;
+    expect(top.kind).toBe("vital");
+    const vital = action(top);
+    expect(vital.type === "logVital" && vital.note).toContain(words);
+  });
+
+  test("a future dose after a vital is one vital", () => {
+    expect(read("bp 130/85 will take metformin later").map(([kind]) => kind)).toEqual(["vital"]);
+  });
+
+  test.each(["dr lee said to hold metformin", "remind me to give metformin at 8pm"])(
+    "%s splits no dose off",
+    (line) => {
+      const parts = parse(line);
+      expect(parts).toHaveLength(1);
+      expect(parts[0]!.text).toBe(line);
+    },
+  );
+});
+
+describe("cued and whole lines are never cut", () => {
+  test.each([
+    ["todo give metformin at 8pm", "todo"],
+    ["t: give metformin at 8pm", "todo"],
+    ["n: bp 130/85 gave metformin", "note"],
+    ["e: dr lee 2pm gave metformin", "event"],
+  ])("%s is one %s", (line, kind) => {
+    expect(read(line).map(([k]) => k)).toEqual([kind]);
+  });
+
+  test("a new medication keeps its line", () => {
+    const parts = parse("new med aspirin 81 mg, take with metformin");
+    expect(parts).toHaveLength(1);
+    expect(parts[0]!.readings[0]!.newItem).toMatchObject({ kind: "medication" });
+  });
+});
+
+describe("prose stays whole", () => {
+  test.each(["gave her a bath and she slept", "took a walk after lunch", "she ate well gave her a bath"])(
+    "%s is one note",
+    (line) => {
+      expect(read(line)).toEqual([["note", line]]);
+    },
+  );
+
+  test("prose before a said dose stays a note, the dose lifted", () => {
+    expect(read("she ate well gave metformin")).toEqual([
+      ["note", "she ate well"],
+      ["dose", "gave metformin"],
+    ]);
+  });
+});
