@@ -8,6 +8,7 @@ import { redirect } from "react-router";
 import { MedicationStatusActions } from "~/components/medications";
 import { Sheet } from "~/components/ui";
 import { getGroup } from "~/lib/app-shell/group";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { editMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
@@ -39,6 +40,7 @@ import { medicationTitle, scheduleZoneNote } from "@caretook/data/schema";
 // medication's page, over the list, which it goes back to), with its Tags,
 // the status actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
 // medication that's missing, deleted or in another group, land on the tab.
+// A save offers Undo (`recordEdit`).
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -100,7 +102,24 @@ export async function clientAction({
     requireType: true,
   });
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
-  return setMedicationConditions(db, params.medicationId, conditionIds);
+  const linked = await setMedicationConditions(db, params.medicationId, conditionIds);
+  const before = row && toMedication(row);
+  const [savedRow] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
+  const saved = savedRow && toMedication(savedRow);
+  if (linked.ok && before && saved)
+    recordEdit({
+      groupId: group.id,
+      name: saved.name,
+      key: `medication:${params.medicationId}`,
+      before,
+      // The form's fields as stored (the schedule as checked, a provider added with it by its id).
+      after: Object.fromEntries(
+        Object.keys(input).map((key) => [key, saved[key as keyof typeof input]]),
+      ) as typeof input,
+      // An ordinary edit, with its change entry; an old medication's missing type may come back.
+      write: (prior) => updateMedication(db, params.medicationId, prior),
+    });
+  return linked;
 }
 
 /**

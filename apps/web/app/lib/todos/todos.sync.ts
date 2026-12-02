@@ -550,7 +550,7 @@ const linkableEntries = async (db: SyncDb, groupId: string, ids: readonly (strin
 };
 
 /** The notes and events a todo links that are live (what the sheet shows and may unlink). */
-const linkedLiveEntries = async (db: SyncDb, todoId: string) =>
+export const linkedLiveEntries = async (db: SyncDb, todoId: string) =>
   (
     await readRows<Filled<DeviceRow<typeof timelineEntryTodos, "entry_id">, "entry_id">>(db, {
       sql: `SELECT l.entry_id FROM timeline_entry_todo l

@@ -6,10 +6,11 @@ import { useEffect } from "react";
 import { redirect } from "react-router";
 import { QuickTags } from "~/components/tags";
 import { Sheet } from "~/components/ui";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
-import { subtasksQuery, todoQuery, toTodo, updateTodo } from "~/lib/todos/todos.sync";
+import { linkedLiveEntries, subtasksQuery, todoQuery, toTodo, updateTodo } from "~/lib/todos/todos.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TodoForm } from "../TodoForm";
 import { todoFromForm } from "../todoFormData";
@@ -28,7 +29,7 @@ const NO_ROWS: TodoRow[] = [];
 // Shared by web + native. `todos/:todoId/edit`: the edit sheet, over the
 // list. A viewer, and a todo that's missing, deleted or in another group,
 // land on the list. Its tags (`QuickTags`) sit under the form: each
-// tap is its own local write, never part of Save.
+// tap is its own local write, never part of Save. A save offers Undo (`recordEdit`).
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -56,10 +57,35 @@ export async function clientAction({
   params,
   context,
 }: Route.ClientActionArgs): Promise<ActionResult> {
-  getGroup(context);
+  const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const result = await updateTodo(db, params.todoId, todoFromForm(await request.formData()));
-  return result.ok ? { ok: true } : result;
+  const id = params.todoId;
+  const input = todoFromForm(await request.formData());
+  const [row] = await readRows<TodoRow>(db, todoQuery(id));
+  const linkedBefore = await linkedLiveEntries(db, id);
+  const result = await updateTodo(db, id, input);
+  const before = result.ok && row ? toTodo(row) : null;
+  if (!before) return result.ok ? { ok: true } : result;
+  // Undo writes the changed fields back through the same save; its links as a whole list.
+  const [savedRow] = await readRows<TodoRow>(db, todoQuery(id));
+  const { addEntryIds: _add, removeEntryIds: _remove, entryIds: _entries, ...fields } = input;
+  recordEdit({
+    groupId: group.id,
+    name: (savedRow && toTodo(savedRow)?.title) || input.title,
+    key: `todo:${id}`,
+    before: { ...before, entryIds: [...linkedBefore].sort() },
+    after: { ...fields, entryIds: [...(await linkedLiveEntries(db, id))].sort() },
+    write: async ({ entryIds, ...prior }) => {
+      if (!entryIds) return updateTodo(db, id, prior);
+      const now = await linkedLiveEntries(db, id);
+      return updateTodo(db, id, {
+        ...prior,
+        addEntryIds: entryIds.filter((entryId) => !now.includes(entryId)),
+        removeEntryIds: now.filter((entryId) => !entryIds.includes(entryId)),
+      });
+    },
+  });
+  return { ok: true };
 }
 
 export { shouldRevalidate } from "~/lib/core/revalidate";
