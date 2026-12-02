@@ -12,7 +12,8 @@ import { sessionContext } from "~/lib/auth/session";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
 import { loadDueDoses } from "~/lib/medications/dueDoses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
-import { createPass, removePass, updatePass } from "~/lib/medications/medicationPasses.sync";
+import { deletePass } from "~/lib/medications/deletePass";
+import { createPass, updatePass } from "~/lib/medications/medicationPasses.sync";
 import { passActionFromForm } from "./passActions";
 import { PassForm } from "./PassForm";
 import { PassList } from "./PassList";
@@ -23,7 +24,8 @@ import { byRound, loadPasses, usePasses, usePassZoneNote, useTodayPasses } from 
 // passes (Morning, Evening…) in the day's order, with the medications in
 // each and today's state of each, read from the device's local copy (live,
 // so it works offline and follows other members' changes). Writers log a
-// pass (Given all, as on Schedule), rename, retime and delete them here (local writes; see lib/medications/medicationPasses.sync.ts)
+// pass (Given all, as on Schedule), rename, retime and delete them here (a
+// delete at once, with Undo; local writes; see lib/medications/medicationPasses.sync.ts)
 // and add one in the add-pass sheet (`new`, a child route, opened from the
 // header's `+`). Viewers read only.
 
@@ -47,7 +49,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     case "update":
       return updatePass(db, action.passId, { name: action.name, time: action.time, timing: action.timing });
     case "remove":
-      return removePass(db, action.passId);
+      return deletePass(db, action.passId);
   }
 }
 
