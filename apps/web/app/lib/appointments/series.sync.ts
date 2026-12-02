@@ -440,7 +440,7 @@ export const applySeriesEdit = async (
   if (change.action === "delete")
     for (const id of deletes) {
       const prepared = await prepareRemoval(db, id);
-      if (!prepared.ok) return prepared as SeriesEditResult;
+      if (!prepared.ok) return prepared;
       if (prepared.removal) removals.push(prepared.removal);
     }
   const kept: KeptSeriesLater | undefined =
