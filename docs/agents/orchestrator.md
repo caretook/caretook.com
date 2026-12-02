@@ -1,10 +1,10 @@
-- **Waiting on another PRD:** ask its orchestrator (ListAgents, SendMessage) to message you when the work lands in `dev`; set a background check on `pnpm log dev` or `risa backlog list`; then `risa sync --force`. **Unsure, or a choice past your topic:** ask the backlog session (SendMessage).
+- **Waiting on another PRD:** ask its orchestrator (ListAgents, SendMessage) to message you when it lands in `dev`; watch `pnpm log dev` or `risa backlog list` in the background; then `risa sync --force`. **Unsure, or a choice past your topic:** ask the backlog session (SendMessage).
 - **Run-through sessions never ask in the terminal:** `risa ask` (a question, or a report at each landing). A fresh Opus [skeptic](machinery.md#the-skeptic) reads each question first. A recommended one takes `--defaults` (the tool takes it after 30 minutes) or `--waits` (never list (`risa backlog prefs show`, _Planning and slices_)). Then a PushNotification with its line and `risa ask --wait <id>` in the background; carry on. **Only a question's line is pushed.**
 
 ## Branches and protection
 
 - `main` (live) and `staging` change only by PR merge on GitHub (`staging` from an `rc/*` candidate, `main` from `staging`). `dev` takes landings, `risa backlog` commits and small direct changes; `prd/<topic>` its slices' merges and `dev` syncs; others their session's commits.
-- **Hooks** (`.githooks/`; `pnpm hooks:install` sets `core.hooksPath` for every worktree, and `new.sh` runs it): on `main` and `staging`, no commits, merges or pushes, and no local moves but a fast-forward to `origin`'s copy (`git fetch && git branch -f main origin/main`). The dev keeper overrides with `CARETOOK_ALLOW_PROTECTED=1`; agents never set it. `dev` isn't restricted. `commit-msg` checks Conventional Commits on every branch.
+- **Hooks** (`.githooks/`; `pnpm hooks:install`, run by `new.sh`, sets `core.hooksPath`): on `main` and `staging`, no commits, merges or pushes, and no local moves but a fast-forward to `origin`'s copy (`git fetch && git branch -f main origin/main`). The dev keeper overrides with `CARETOOK_ALLOW_PROTECTED=1`; agents never set it. `dev` isn't restricted. `commit-msg` checks Conventional Commits on every branch.
 - `risa sync`, `risa land` and `risa backlog` write their own commit subjects; backlog writes don't push `dev`.
 
 ## Running a wave
@@ -13,8 +13,8 @@ At every wave boundary: `risa backlog ingest`, `doctor` and `list`; propose new 
 
 1. A slice is **ready** when every slice it's blocked by is merged into `prd/<topic>`. Start only what the user (or landing mode) allows; `claim` its items.
 2. `risa slice <topic> <n>` for each.
-3. Spawn one background agent per slice (not `isolation: worktree`: it is one) with `risa prompt slice <topic> <n>`, plus what the plan doesn't say. Ask for no extra run of a test file it edits: the slice check runs every unit test and its added or edited integration and component files, whatever `Check:` names (no `commands.testFile` here).
-4. On each hand-off, mark it, then review `git diff prd/<topic>...slice/<topic>/<n>`, the hand-off, the acceptance criteria.
+3. Spawn one background agent per slice (not `isolation: worktree`: it is one) with `risa prompt slice <topic> <n>`, plus what the plan doesn't say. Ask for no extra run of a file it edits: its slice check runs those, whatever `Check:` names.
+4. On each hand-off, mark it, then review `git diff prd/<topic>...slice/<topic>/<n>`, the hand-off, the acceptance criteria. Tests beyond the plan's list go back like scope creep.
 5. Merge **in plan order** in your worktree: `git merge --no-ff -m "feat(<topic>): <what it adds> (slice <n>, B-<n>)" slice/<topic>/<n>`. Resolve shared-file conflicts. No local quick check.
 6. Record the merge SHA, `risa backlog done B-<n>`; start what it unblocked. **The slice keeps its worktree and branch** until the wave is green; then `risa rm <topic>-<n>`.
 7. **The wave's run:** `risa ci run <tier> --wait` in the background, at the [proposed tier](#the-check-gate) unless you have reason. On `file` or `brake`, `risa ci blame` (0 all dev's, 2 some the branch's, 5 unknown), then SendMessage each of the branch's failures to its slice's agent, with the tests and run link. A failure no slice explains gets a fresh fix agent in a slice's worktree. After its fix (`prd doc loop`), merge it again.
@@ -39,8 +39,8 @@ At every wave boundary: `risa backlog ingest`, `doctor` and `list`; propose new 
 ### Docs at landing
 
 - Fold the wave's lasting decisions into the matching area doc (a new area: a doc and an _Area index_ entry), process changes into the role doc, and only rules every session needs into AGENTS.md. Keep in-flight status in your plan; loops never edit AGENTS.md or `docs/`.
-- **Byte budgets** (`scripts/project/doc-budget.config.mjs`): the core 8 KB, each role 15 KB (a split one's two halves share it), each `docs/domain/*.md` and `docs/layout.md` 10 KB. `pnpm check` warns. `risa land` refuses any branch (even `--force`) that makes an over-budget doc bigger than on `dev`: **trim at least what you fold in.**
-- A done PRD's decisions go to the area docs; mark it done.
+- **Byte budgets** (`scripts/project/doc-budget.config.mjs`; `pnpm check` warns). `risa land` refuses any branch (even `--force`) that makes an over-budget doc bigger than on `dev`: **trim at least what you fold in.**
+- A done PRD's decisions go to the area docs; mark it done. One that added component files runs `shards.mjs refresh`, so growth inside files reaches the ceiling.
 
 ## The check gate
 
@@ -49,7 +49,7 @@ Here `risa land` waits for a **CI verdict of its declared tier** (`gate.mjs`), a
 - **The tier:** `--tier <t>` (`pr` takes it too); the default is the minimum `check-plan.mjs` proposes. `full`: a migration, seeds, `sync-config.yaml`, the lockfile, a `package.json` beyond `scripts`, the Vitest config, the workflow, `scripts/ci/`, or a file no rule covers. `components`: `apps/`. `integration`: `packages/`, the browser harness. `none`: Markdown and tooling (still run `pnpm test:tooling`). Below the proposal needs `--why "<reason>"`, named in PR and report. `--tier none` over a real proposal is refused even with `--why`; only `--force` skips the gate.
 - **What counts:** a whole-tier verdict that ran this tier or higher, on the tip or on a first-parent ancestor with only docs, tooling or CI's two lists changed since; an ancestor's verdict carries only when green or a flake outside the branch's files (else rerun on the tip). Never a narrowed run. A browser-harness change or scripts-only `package.json` commit voids it.
 - **Behind a dev sync:** a recheck newer than it at the tier of what dev brought (`syncTier`: the harness counts as tooling unless the branch touched it), carrying the pre-sync one if it lands without blame; both runs' flakes are filed. Bringing the wave's tier or more needs it.
-- **How each kind lands:** a flake in a file the branch touched refuses, whatever the kind. `green` lands. `flake` lands, filed after the merge. `file` and `brake` go through blame against dev's tip, which files dev's failures even if refused: they land only when every failure is dev's and filed, and a dev brake needs `--fixes B-<n>` naming its item. The branch's failures refuse, named; `infra` and unknown refuse, with how to retry. `time` refuses, exit 6, unblamed.
+- **How each kind lands:** a flake in a file the branch touched refuses, whatever the kind. `green` lands. `flake` lands, filed after the merge. `file` and `brake` go through blame against dev's tip, which files dev's failures even if refused: they land only when every failure is dev's and filed, and a dev brake needs `--fixes B-<n>` naming its item. The branch's failures refuse, named; `infra` and unknown refuse, with how to retry. `time` refuses, exit 6, unblamed; a ceiling breach (`components (ceiling <N> s)`, on the run's summary) is trimmed, never raised.
 
 ## Rules across PRDs
 
