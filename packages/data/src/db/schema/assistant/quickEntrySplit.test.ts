@@ -261,3 +261,93 @@ test("a rest ahead is a note dated now, with no blocking warning", () => {
   expect(action(note)).toMatchObject({ type: "addNote", occurredAt: NOW.toISOString() });
   expect(note.warnings.filter((w) => w.blocking)).toEqual([]);
 });
+
+describe("a line that opens with an event is one event", () => {
+  const KIM = "66666666-6666-4666-8666-666666666666";
+  const providers = [
+    { id: LEE, name: "Dr. Sandra Lee", type: "clinician" as const },
+    { id: KIM, name: "Dr. Amy Kim", type: "clinician" as const },
+  ];
+  /** An event part's whole event text, title and body. */
+  const eventText = (r: QuickEntryReading) => {
+    const a = action(r);
+    return a.type === "addEvent" ? [a.title, a.text].filter(Boolean).join(" ") : null;
+  };
+
+  test("a visit ahead keeps what to bring, and offers its note after the event", () => {
+    const parts = parse("Dr Lee tomorrow 2pm, bring the insurance card");
+    expect(parts).toHaveLength(1);
+    const [event, ...others] = parts[0]!.readings;
+    expect(event!.kind).toBe("event");
+    expect(action(event!)).toMatchObject({
+      type: "addEvent",
+      occurredAt: "2026-11-20T22:00:00.000Z",
+      allDay: false,
+      providerIds: [LEE],
+    });
+    expect(eventText(event!)).toContain("bring the insurance card");
+    expect(others[0]!.kind).toBe("note");
+    expect(parts[0]!.text).toBe("Dr Lee tomorrow 2pm, bring the insurance card");
+  });
+
+  test.each(["Saw Dr Lee, she was tired", "Saw Dr Lee, all fine"])("%s", (line) => {
+    const parts = parse(line);
+    expect(parts).toHaveLength(1);
+    const event = parts[0]!.readings[0]!;
+    expect(event.kind).toBe("event");
+    expect(action(event)).toMatchObject({ type: "addEvent", providerIds: [LEE] });
+    expect(eventText(event)).toContain(line.split(", ")[1]);
+  });
+
+  test("a vital before it is lifted; the event keeps the rest", () => {
+    const parts = parse("bp 130/85, Dr Lee friday 2pm, bring the card");
+    expect(parts.map((p) => [p.readings[0]!.kind, p.text])).toEqual([
+      ["vital", "bp 130/85"],
+      ["event", "Dr Lee friday 2pm, bring the card"],
+    ]);
+    expect(eventText(parts[1]!.readings[0]!)).toContain("bring the card");
+  });
+
+  test.each([
+    [
+      "Saw Dr Lee, pain 4 left knee",
+      [
+        ["event", "Saw Dr Lee"],
+        ["symptom", "pain 4 left knee"],
+      ],
+    ],
+    [
+      "Dr Lee friday 2pm, gave metformin",
+      [
+        ["event", "Dr Lee friday 2pm"],
+        ["dose", "gave metformin"],
+      ],
+    ],
+    [
+      "Dr Lee friday 2pm, Dr Kim monday 3pm",
+      [
+        ["event", "Dr Lee friday 2pm"],
+        ["event", "Dr Kim monday 3pm"],
+      ],
+    ],
+    [
+      "Dr Lee friday 2pm, bring the card, Dr Kim monday 3pm",
+      [
+        ["event", "Dr Lee friday 2pm, bring the card"],
+        ["event", "Dr Kim monday 3pm"],
+      ],
+    ],
+  ])("still splits: %s", (line, parts) => {
+    expect(read(line, { providers })).toEqual(parts);
+  });
+
+  test("the next event begins its own, with its own provider", () => {
+    const parts = parse("Dr Lee friday 2pm, bring the card, Dr Kim monday 3pm", { providers });
+    expect(action(parts[0]!.readings[0]!)).toMatchObject({ providerIds: [LEE], text: "bring the card" });
+    expect(action(parts[1]!.readings[0]!)).toMatchObject({ providerIds: [KIM] });
+  });
+
+  test("a visit with no provider stays a note", () => {
+    expect(read("Visited Mom, she was tired")).toEqual([["note", "Visited Mom, she was tired"]]);
+  });
+});

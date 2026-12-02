@@ -2708,14 +2708,82 @@ const isLifted = (c: ReadCandidate) => {
   return false;
 };
 
+/** A candidate that opens an event's group: cue-less, read as an event at `EVENT_FIRST` or more. */
+const opensEvent = (c: ReadCandidate) => {
+  const top = best(c.part);
+  return !c.cued && top.kind === "event" && top.confidence >= EVENT_FIRST;
+};
+
+/** A candidate the event before it takes in: a cue-less note, or a bare symptom (no severity, not an incident). */
+const joinsEvent = (c: ReadCandidate) => {
+  const top = best(c.part);
+  const action = top.actions[0];
+  return (
+    !c.cued &&
+    (top.kind === "note" ||
+      (action?.type === "logSymptom" && action.severity === null && top.confidence <= BARE_SYMPTOM))
+  );
+};
+
+/** The most a bare symptom ("she was tired") reads as; an incident reads higher. */
+const BARE_SYMPTOM = 0.6;
+
+/**
+ * The text of some of a chunk's candidates: neighbouring ones with the text
+ * between them as typed, others joined by ", ".
+ */
+const textOf = (chunk: string, group: readonly ReadCandidate[], reads: readonly ReadCandidate[]) => {
+  const runs: { start: number; end: number; last: number }[] = [];
+  for (const r of group) {
+    const i = reads.indexOf(r);
+    const run = runs.at(-1);
+    if (run?.last === i - 1) Object.assign(run, { end: r.end, last: i });
+    else runs.push({ start: r.start, end: r.end, last: i });
+  }
+  return runs.map((g) => unmask(chunk.slice(g.start, g.end)).trim()).join(", ");
+};
+
+/**
+ * A group that opens with an event, as one event: the first candidate's
+ * event, the later candidates' words added to its text, then the whole
+ * group's other readings, the note first. Alone, the event as it reads.
+ */
+const eventPart = (
+  chunk: string,
+  group: readonly ReadCandidate[],
+  reads: readonly ReadCandidate[],
+  context: QuickEntryContext,
+): QuickEntryPart => {
+  const [head, ...after] = group;
+  const event = best(head!.part);
+  const action = event.actions[0];
+  if (!after.length || action?.type !== "addEvent") return head!.part;
+  const more = textOf(chunk, after, reads);
+  const text = textOf(chunk, group, reads);
+  const others = parsePart(text, context, null, { keepNote: true }).part.readings.filter(
+    (r) => r.kind !== "event",
+  );
+  const words = [action.text, more].filter(Boolean).join(", ");
+  return {
+    text,
+    readings: [
+      { ...event, actions: [{ ...action, text: truncate(words, TIMELINE_LIMITS.body) }] },
+      ...others,
+    ],
+  };
+};
+
 /**
  * Read a hard chunk: each candidate left to right (a bare name after a dose
- * is a dose too, as ever). Every candidate reading clearly (its best reading
- * isn't a note, or it has a cue) keeps them split. Otherwise the lifted ones
- * keep their parts and the rest is one note, at the first rest piece's place:
- * neighbouring pieces with the text between them as typed, others joined by
- * ", ". The dose state for the next chunk is the last candidate's, when all
- * split or when it was said.
+ * is a dose too, as ever). A first candidate that is an event, with only
+ * notes and bare symptoms after it, makes the chunk one event. Else every
+ * candidate reading clearly (its best reading isn't a note, or it has a cue)
+ * keeps them split. Otherwise the lifted ones keep their parts and the rest
+ * is one note, at the first rest piece's place: neighbouring pieces with the
+ * text between them as typed, others joined by ", ". A rest that opens with
+ * an event is one event instead, up to the next event, which begins another.
+ * The dose state for the next chunk is the last candidate's, when all split
+ * or when it was said.
  */
 const readChunk = (
   { chunk, candidates: pieces }: { chunk: string; candidates: Candidate[] },
@@ -2736,25 +2804,29 @@ const readChunk = (
   }
   const last = reads.at(-1);
   if (!last) return { parts: [], dose: previousDose };
+  if (reads.length > 1 && opensEvent(reads[0]!) && reads.slice(1).every(joinsEvent))
+    return { parts: [eventPart(chunk, reads, reads, context)], dose: null };
   const allClear = reads.every((r) => r.cued || best(r.part).kind !== "note");
   if (reads.length === 1 || allClear)
     return { parts: reads.map((r) => r.part), dose: doseStatusOf(last.part) };
 
-  const parts: QuickEntryPart[] = [];
-  const groups: { start: number; end: number; last: number }[] = [];
-  let restAt = -1;
-  for (const [i, r] of reads.entries()) {
-    if (isLifted(r)) {
-      parts.push(r.part);
-      continue;
-    }
-    if (restAt < 0) restAt = parts.length;
-    const group = groups.at(-1);
-    if (group?.last === i - 1) Object.assign(group, { end: r.end, last: i });
-    else groups.push({ start: r.start, end: r.end, last: i });
+  // Each lifted part, and each group of the rest where its part goes.
+  const slots: (QuickEntryPart | ReadCandidate[])[] = [];
+  const firstRest = reads.find((r) => !isLifted(r));
+  const byEvents = !!firstRest && opensEvent(firstRest);
+  let group: ReadCandidate[] | null = null;
+  for (const r of reads) {
+    if (isLifted(r)) slots.push(r.part);
+    else if (group && !(byEvents && opensEvent(r))) group.push(r);
+    else slots.push((group = [r]));
   }
-  const rest = groups.map((g) => unmask(chunk.slice(g.start, g.end)).trim()).join(", ");
-  parts.splice(restAt, 0, parsePart(rest, context, null, { keepNote: true }).part);
+  const parts = slots.map((slot) =>
+    !Array.isArray(slot)
+      ? slot
+      : byEvents
+        ? eventPart(chunk, slot, reads, context)
+        : parsePart(textOf(chunk, slot, reads), context, null, { keepNote: true }).part,
+  );
   return { parts, dose: last.said ? doseStatusOf(last.part) : null };
 };
 
