@@ -37,6 +37,7 @@ import {
   passOpenAt,
   pruneCardState,
   savedText,
+  withDoseWarnings,
   withPassNotices,
   withPassPlans,
   withSymptomGates,
@@ -167,10 +168,13 @@ export function useQuickEntry({
       isCommand || reader
         ? []
         : withPassPlans(
-            withPassNotices(
-              markDraft(
-                withSymptomGates(buildCards(parts, { chosen, removed }, titleOf), symptoms, symptomChoices),
-                { stay },
+            withDoseWarnings(
+              withPassNotices(
+                markDraft(
+                  withSymptomGates(buildCards(parts, { chosen, removed }, titleOf), symptoms, symptomChoices),
+                  { stay },
+                ),
+                dueAt,
               ),
               dueAt,
             ),
