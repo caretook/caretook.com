@@ -10,7 +10,7 @@ import { isError, newError } from "../errors";
 import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel, userModel } from "../models";
 import { rejectError } from "../permissions";
 import * as entryNeedService from "./entryNeedService";
-import { fitsEntry } from "./entryRole";
+import { fitsEntry, storedRole } from "./entryRole";
 import { invalid } from "./invalid";
 
 // The people on an entry: a member or a typed name, in a role. Write through
@@ -53,6 +53,8 @@ export const listForEntry = (ctx: ServiceContext, entryId: string) =>
 /**
  * Put someone on an entry. Writers only. The entry must be live and in
  * `groupId`, the role one that fits it (a group's own, one of its group's), and a member currently in the group.
+ * A group's own role made offline under a name it was renamed onto is stored
+ * as that role (`storedRole`), a member's row under that role's id.
  * A row already there (a replay) is returned as it is, before the role and
  * the membership are checked: either may have changed since it was written.
  *
@@ -68,10 +70,9 @@ export const link = (
   withTransaction(async (tx) => {
     const parsed = entryMemberLinkZSchema.safeParse(input);
     if (!parsed.success) return invalid("entryMemberService:invalid", parsed.error);
-    const { groupId, entryId, role } = parsed.data;
+    const { groupId, entryId } = parsed.data;
     const userId = parsed.data.userId?.toLowerCase() ?? null;
     const name = parsed.data.name ?? null;
-    const id = userId ? entryMemberId(entryId, role, userId) : (parsed.data.id ?? randomUUID());
 
     const seen = await visibleEntry(ctx, tx, entryId);
     if (isError(seen)) return seen;
@@ -82,6 +83,9 @@ export const link = (
     const entry = await visibleEntry(ctx, tx, entryId);
     if (isError(entry)) return entry;
     if (entry.groupId !== groupId) return immutable();
+    const role = await storedRole({ ...ctx, tx }, groupId, parsed.data.role);
+    if (isError(role)) return role;
+    const id = userId ? entryMemberId(entryId, role, userId) : (parsed.data.id ?? randomUUID());
 
     // A typed name's id is the device's own: never hand back a row it can't see, or another's.
     const existing = await timelineEntryMemberModel.getById(id, system(tx));
@@ -167,8 +171,7 @@ export const claim = (
       userId: actor,
     });
     if (!parsed.success) return invalid("entryMemberService:invalid", parsed.error);
-    const { groupId, entryId, role } = parsed.data;
-    const id = entryMemberId(entryId, role, actor);
+    const { groupId, entryId } = parsed.data;
 
     const entry = await visibleEntry(ctx, tx, entryId);
     if (isError(entry)) return entry;
@@ -176,6 +179,9 @@ export const claim = (
     if (isError(live)) return live;
     if (!live) return entryNotFound();
     if (entry.groupId !== groupId.toLowerCase()) return immutable();
+    const role = await storedRole({ ...ctx, tx }, entry.groupId, parsed.data.role);
+    if (isError(role)) return role;
+    const id = entryMemberId(entryId, role, actor);
 
     const members = await careGroupMemberModel.list({
       ...system(tx),

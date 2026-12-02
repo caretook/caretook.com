@@ -56,6 +56,25 @@ const holderOf = async (tx: Tx, groupId: string, name: string, except?: string) 
 };
 
 /**
+ * The group's own role that a device offline from its rename made again under
+ * `id`: no row has `id`, and it's the id a name one of the group's roles now
+ * has would derive (`groupRoleId`); `add` returned that role for it. Null
+ * when a row has `id` (a built-in's row too), or no role's name derives it.
+ */
+export const renamedOnto = async (ctx: ServiceContext, groupId: string, id: string) => {
+  const own = await groupRoleModel.getById(id, ctx);
+  if (isError(own) || own) return isError(own) ? own : null;
+  const rows = await groupRoleModel.list({ ...ctx, filter: { groupId: { type: "eq", value: groupId } } });
+  if (isError(rows)) return rows;
+  const wanted = id.toLowerCase();
+  return (
+    rows.data.find(
+      (row) => row.builtin === null && groupRoleId(groupId, row.name).toLowerCase() === wanted,
+    ) ?? null
+  );
+};
+
+/**
  * Waits for any other transaction holding `id` (a role's derived id, while
  * adding or renaming to its name; a built-in's row id, while hiding it): an
  * advisory lock, released at commit.
