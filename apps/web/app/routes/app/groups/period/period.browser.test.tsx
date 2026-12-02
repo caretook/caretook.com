@@ -1,10 +1,12 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
-import { describe, expect, onTestFinished, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { buildNoteDoc, noteText } from "@caretook/data/domain";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
+import { clearRecentActions } from "../../../../lib/app-shell/recentActions";
 import { at, fx, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import {
   daysAgo,
@@ -28,7 +30,8 @@ import {
 // removed-place steps): its details, the place with every contact action,
 // the periods before and after, the notes document made on the first change
 // (read-only for a viewer, who gets no Edit or Delete), the edit sheet from
-// the page and back, Delete behind its confirm, a period deleted elsewhere,
+// the page and back, Delete at once with its toast's Undo (the label, place
+// and notes back), a period deleted elsewhere,
 // a place deleted from the directory, and the 404s. Two browsers writing
 // one document together, and an offline edit reaching another, are
 // live-notes.mjs's; a period's row reaching another device is roundtrip.mjs's
@@ -266,25 +269,93 @@ const watchNotice = () => {
   return () => was;
 };
 
+/** The toast of a period's delete, and its Undo. */
+const TOAST = (id: string) => document.querySelector<HTMLElement>(`[data-period-removed="${id}"]`);
+const undo = async (id: string) =>
+  userEvent.click(
+    await found(() =>
+      [...(TOAST(id)?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Undo"),
+    ),
+  );
+const deleteFromMenu = async () => {
+  await userEvent.click(getByCss('main header button[aria-label^="Actions for"]'));
+  await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+};
+
 describe("deleting", () => {
-  test("Delete asks first, saying the period before runs on; then the list, without it, and the delete is queued", async () => {
+  afterEach(() => clearRecentActions());
+
+  test("⋯ Delete asks nothing: the list, without it, and one delete queued", async () => {
     const device = await open(periodUrl(GONE_STAY.id));
     await waitUntil(onPage(GONE_STAY.id), "the page");
-    const end = pageState().end;
-    await userEvent.click(getByCss('main header button[aria-label^="Actions for"]'));
-    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    const dialog = () => document.querySelector<HTMLDialogElement>("dialog[open]");
-    await waitUntil(() => !!dialog(), "the confirm");
-    await expect
-      .poll(() => dialog()?.querySelector("p")?.textContent?.trim())
-      .toBe(`Notes stay will continue until ${end}.`);
-    await userEvent.click(await found(() => dialog()?.querySelector(".btn-error")));
+    await deleteFromMenu();
     await expect.poll(device.location).toBe(PERIODS_URL);
+    expect(document.querySelector("dialog[open]")).toBeNull();
     await device.settle();
     expect(listRows().map((r) => r.id)).not.toContain(GONE_STAY.id);
-    const [op] = await device.queued();
-    expect(op).toMatchObject({ op: "PATCH", type: "care_period", id: GONE_STAY.id });
-    expect(op?.data?.deleted_at).toBeTruthy();
+    const queued = await device.queued();
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({ op: "PATCH", type: "care_period", id: GONE_STAY.id });
+    expect(queued[0]?.data?.deleted_at).toBeTruthy();
+    expect((await found(() => TOAST(GONE_STAY.id))).textContent).toContain("Deleted: Hospital · Gone stay");
+  });
+
+  test("the toast's Undo brings it back with its label, place and notes", async () => {
+    const notes = fx.document({ ownerId: HOSPITAL.id, subject: "carePeriod", text: "Visiting 2-8pm" });
+    const device = await open(periodUrl(HOSPITAL.id), { fixtures: [...fixtures(), notes] });
+    await waitUntil(onPage(HOSPITAL.id), "the page");
+    await deleteFromMenu();
+    await expect.poll(device.location).toBe(PERIODS_URL);
+    await device.settle();
+    expect(listRows().map((r) => r.id)).not.toContain(HOSPITAL.id);
+    const stored = () =>
+      device.query<{
+        label: string | null;
+        place_provider_id: string | null;
+        place_detail: string | null;
+        deleted_at: string | null;
+      }>("SELECT label, place_provider_id, place_detail, deleted_at FROM care_period WHERE id = ?", [
+        HOSPITAL.id,
+      ]);
+    // Scrubbed here as the server scrubs it.
+    expect((await stored())[0]).toMatchObject({ label: null, place_provider_id: null, place_detail: null });
+
+    await undo(HOSPITAL.id);
+    await expect
+      .poll(() => listRows().find((r) => r.id === HOSPITAL.id)?.title)
+      .toBe("Hospital · Cardiac unit (4 West)");
+    expect(listRows().find((r) => r.id === HOSPITAL.id)?.place).toContain("Riverside General Hospital");
+    expect((await stored())[0]).toEqual({
+      label: "Cardiac unit (4 West)",
+      place_provider_id: RIVERSIDE.id,
+      place_detail: "Room 412, bed B",
+      deleted_at: null,
+    });
+    const updates = await device.query<{ data: string }>(
+      "SELECT data FROM note_update WHERE document_id = ? AND created_by = ?",
+      [HOSPITAL.id, TEST_USER.id],
+    );
+    expect(
+      noteText(
+        buildNoteDoc(
+          null,
+          updates.map((u) => u.data),
+        ),
+      ),
+    ).toBe("Visiting 2-8pm");
+    // The restore uploads its words, then the document's update.
+    const queued = await device.queued();
+    const restore = queued.findIndex(
+      (w) => w.id === HOSPITAL.id && w.op === "PATCH" && w.data?.deleted_at === null,
+    );
+    expect(restore).toBeGreaterThan(-1);
+    expect(queued[restore]?.data).toMatchObject({
+      label: "Cardiac unit (4 West)",
+      place_provider_id: RIVERSIDE.id,
+      place_detail: "Room 412, bed B",
+    });
+    const update = queued.findIndex((w) => w.type === "note_update" && w.data?.document_id === HOSPITAL.id);
+    expect(update).toBeGreaterThan(restore);
   });
 
   test("the list still opens when the page learns of the delete before the action answers", async () => {
@@ -305,9 +376,8 @@ describe("deleting", () => {
     const device = await open(periodUrl(GONE_STAY.id), { route: [list!, slow] });
     await waitUntil(onPage(GONE_STAY.id), "the page");
     await userEvent.click(getByCss('main header button[aria-label^="Actions for"]'));
-    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
     const noticed = watchNotice();
-    await userEvent.click(await found(() => document.querySelector("dialog[open] .btn-error")));
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
     await expect.element(page.getByCss("[data-period-deleted]")).toBeVisible();
     expect(device.location()).toBe(periodUrl(GONE_STAY.id));
     await focusSettles(device);
@@ -347,14 +417,6 @@ describe("deleting", () => {
       async () => {
         await userEvent.click(await found(menu));
         await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
-      },
-    ],
-    [
-      "its Delete dialog open",
-      async () => {
-        await userEvent.click(await found(menu));
-        await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-        await waitUntil(() => document.activeElement?.closest("dialog[open]"), "focus in the dialog");
       },
     ],
     [
