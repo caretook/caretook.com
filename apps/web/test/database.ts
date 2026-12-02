@@ -211,6 +211,8 @@ export const queuedWrites = async (db: SyncDb) => {
         type: string;
         id: string;
         data?: Record<string, unknown>;
+        /** The op's `_metadata`, on a table that tracks it. */
+        metadata?: string;
       },
   );
 };

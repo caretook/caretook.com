@@ -4,6 +4,7 @@ import type {
   ConditionStatus,
   RecipientConditionContentInput,
 } from "@caretook/data/schema";
+import type { KeptSummary } from "@caretook/data/domain";
 import type { ActionResult, Refusal } from "../core/api";
 import type { ConditionLike, ConditionState } from "./conditions";
 import type { Filled } from "../sync/deviceRow";
@@ -19,7 +20,8 @@ import {
   recipientConditionContentZSchema,
   recipientConditionUpdateZSchema,
 } from "@caretook/data/schema";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { keptSummariesMetadata, scrubbedColumns } from "@caretook/data/domain";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { invalid, refuse } from "../core/api";
 import { conditionState } from "./conditions";
@@ -48,7 +50,9 @@ import { canWrite, forbidden, nowTimestamp, readRows } from "../timeline/timelin
 // `conditionChange` timeline entry in the same transaction, after it (so it
 // uploads after it), with the id the service derives for the same save
 // (`conditionChangeId` of the condition and its new `updated_at`): the two
-// are one row. Deleting writes none.
+// are one row. Deleting writes none: the server strips the wording of the
+// condition's entries, and its Undo (`restoreCondition`) sends back the
+// wording this device kept, in the PATCH's `_metadata` (`keptSummaries`).
 //
 // Who diagnosed it (`diagnosed_by_id`) and who manages it (`condition_manager`
 // links) are written in the same transaction, after any provider
@@ -555,17 +559,116 @@ export const resolveCondition = (db: SyncDb, id: string) => updateCondition(db, 
 /** Mark a resolved condition active again (writers). */
 export const reactivateCondition = (db: SyncDb, id: string) => updateCondition(db, id, { status: "active" });
 
-/** Soft delete (writers), for a mistake. A condition already gone is fine. */
-export const removeCondition = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const existing = await liveCondition(db, id);
-  if (!existing) return { ok: true };
-  if (!(await canWrite(db, existing.groupId))) return forbidden;
+/** The columns a delete clears (`SCRUB_SPECS.recipient_condition`), as the server's trigger leaves them. */
+const SCRUBBED_CONDITION_COLUMNS = Object.entries(scrubbedColumns("recipient_condition"));
+const camel = (column: string) => column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase());
+const SCRUBBED_CONDITION = Object.fromEntries(
+  SCRUBBED_CONDITION_COLUMNS.map(([column, value]) => [camel(column), value]),
+) as Partial<typeof recipientConditions.$inferInsert>;
+
+/**
+ * What a condition's delete took away (`removeCondition`), as it was on this
+ * device, for its Undo (`restoreCondition`): the columns the delete scrubbed
+ * (by column name) and its live change entries, newest first, whose wording
+ * the server strips. Memory only, like the Undo that holds it.
+ */
+export type KeptCondition = {
+  id: string;
+  groupId: string;
+  name: string;
+  content: Record<string, unknown>;
+  entries: KeptSummary[];
+};
+
+export type ConditionRemoval = { ok: true; kept: KeptCondition | null } | Refusal;
+
+const objectOrNull = (text: string | null): Record<string, unknown> | null => {
+  if (!text) return null;
+  try {
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+/** A condition's live change entries on this device, newest first. */
+const changeEntriesOf = async (db: SyncDb, conditionId: string): Promise<KeptSummary[]> => {
+  const rows = await readRows<DeviceRow<typeof timelineEntries, "id" | "details">>(db, {
+    sql: `SELECT id, details FROM timeline_entry
+          WHERE kind = 'conditionChange' AND deleted_at IS NULL
+            AND json_extract(details, '$.conditionId') = ?
+          ORDER BY occurred_at DESC, id DESC`,
+    params: [conditionId],
+  });
+  return rows.flatMap((r) => {
+    const details = objectOrNull(r.details);
+    return details ? [{ id: r.id, details }] : [];
+  });
+};
+
+/**
+ * Soft delete (writers), for a mistake. This device's copy is scrubbed as
+ * the server's trigger scrubs it, and what that clears is returned (`kept`)
+ * for `restoreCondition`, with the wording of its change entries (the
+ * server strips them; this device's copies change when that syncs). A
+ * condition already gone is fine (`kept` null).
+ */
+export const removeCondition = async (db: SyncDb, id: string): Promise<ConditionRemoval> => {
+  const [row] = await readRows<ConditionRow>(db, {
+    sql: "SELECT * FROM recipient_condition WHERE id = ?",
+    params: [id],
+  });
+  const existing = row ? toCondition(row) : null;
+  if (!row || !existing) return { ok: true, kept: null };
+  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
+  const content = Object.fromEntries(
+    SCRUBBED_CONDITION_COLUMNS.map(([column]) => [column, row[column as keyof ConditionRow] ?? null]),
+  );
+  const entries = await changeEntriesOf(db, id);
   const now = nowTimestamp();
+  await db.drizzle
+    .update(recipientConditions)
+    .set({ ...SCRUBBED_CONDITION, deletedAt: now, updatedAt: now, updatedBy: db.userId })
+    .where(and(eq(recipientConditions.id, id), isNull(recipientConditions.deletedAt)));
+  return { ok: true, kept: { id, groupId: existing.groupId, name: existing.name, content, entries } };
+};
+
+/**
+ * Undo a delete (`removeCondition`'s `kept`; writers): the condition comes
+ * back with the columns the delete scrubbed, and clears "No known
+ * conditions" (recorded since), in one local transaction, as adding one
+ * does. The PATCH carries the kept change entries as its `_metadata`
+ * (`keptSummariesMetadata`: newest first, what fits), so the server puts
+ * their wording back; this device writes no entry. Nothing happens unless it
+ * is still deleted, by this member; the server's `restoreOwn` decides again,
+ * and a condition it keeps deleted comes back deleted by sync.
+ */
+export const restoreCondition = async (db: SyncDb, kept: KeptCondition): Promise<ActionResult> => {
+  const [row] = await readRows<ConditionRow>(db, {
+    sql: "SELECT * FROM recipient_condition WHERE id = ?",
+    params: [kept.id],
+  });
+  if (!row?.deleted_at || row.updated_by !== db.userId) return { ok: true };
+  if (!(await canWrite(db, kept.groupId))) return forbidden;
+  const now = nowTimestamp();
+  const set = Object.entries(kept.content).map(
+    ([column, value]) => sql`${sql.identifier(column)} = ${value}`,
+  );
   await db.drizzle.transaction(async (tx) => {
-    await tx
-      .update(recipientConditions)
-      .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
-      .where(eq(recipientConditions.id, id));
+    // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
+    await tx.run(
+      sql`UPDATE ${recipientConditions} SET ${sql.join(set, sql`, `)}, deleted_at = NULL,
+            updated_at = ${now}, updated_by = ${db.userId}, _metadata = ${keptSummariesMetadata(kept.entries)}
+          WHERE id = ${kept.id} AND deleted_at IS NOT NULL`,
+    );
+    if (row.recipient_id)
+      await tx
+        .update(careRecipients)
+        .set({ noKnownConditionsAt: null })
+        .where(and(eq(careRecipients.id, row.recipient_id), isNotNull(careRecipients.noKnownConditionsAt)));
   });
   return { ok: true };
 };
