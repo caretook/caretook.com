@@ -282,18 +282,36 @@ describe("/mcp", () => {
       await mcpPost(handler, tokens.access_token, toolRequest("group_overview")),
     );
     expect(result.structuredContent).toEqual({
-      group: { name: "Test Family" },
+      group: { id: w.group.id, name: "Test Family" },
       recipient: { preferredName: "Pat Example" },
       timeZone: "America/Los_Angeles",
       you: { role: "viewer", canAddEntries: false, groupReadOnly: false },
       units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
       members: [
-        { name: "owner", role: "owner" },
-        { name: "caretaker", role: "caretaker" },
-        { name: "viewer", role: "viewer" },
+        { id: w.owner.user.id, name: "owner", role: "owner" },
+        { id: w.caretaker.user.id, name: "caretaker", role: "caretaker" },
+        { id: w.viewer.user.id, name: "viewer", role: "viewer" },
       ],
     });
     expect(result.content[0]?.text).toMatch(/Time zone: America\/Los_Angeles/);
+  });
+
+  it("group_overview: the text says the group's id and each member's, after their names", async () => {
+    const handler = handlerWith();
+    const w = await world();
+    const { tokens } = await connectAssistant({
+      email: w.viewer.user.email,
+      groupId: w.group.id,
+      scope: "read",
+    });
+    const text = (
+      await toolResultOf(await mcpPost(handler, tokens.access_token, toolRequest("group_overview")))
+    ).content[0]?.text;
+    const lines = text?.split("\n") ?? [];
+    expect(lines[0]).toBe(`Test Family for Pat Example (id ${w.group.id}). Time zone: America/Los_Angeles.`);
+    expect(lines.find((l) => l.startsWith("Members: "))).toBe(
+      `Members: owner (owner) (id ${w.owner.user.id}); caretaker (caretaker) (id ${w.caretaker.user.id}); viewer (viewer) (id ${w.viewer.user.id}).`,
+    );
   });
 
   it("group_overview: the owner's text reads 'an owner'", async () => {
