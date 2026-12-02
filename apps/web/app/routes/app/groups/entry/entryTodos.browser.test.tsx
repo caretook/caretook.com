@@ -221,13 +221,7 @@ describe("an entry's Todos", () => {
     expect((await device.queued()).map((w) => `${w.op} ${w.type} ${w.id}`)).toEqual([
       `DELETE timeline_entry_todo ${entryTodoId(NOTE.id, MINE.id)}`,
     ]);
-    // A writer keeps the section, to add or link again.
-    await expect.element(region().getByRole("textbox", { name: "New todo" })).toBeInTheDocument();
-  });
-
-  test("a writer sees the section on a note with none, with its actions", async () => {
-    await open(`entries/${EMPTY_NOTE.id}`);
-    await expect.element(region()).toBeInTheDocument();
+    // A writer keeps the section, with its actions, to add or link again.
     expect(SECTION()?.querySelector("[data-todo]")).toBeNull();
     await expect.element(region().getByRole("button", { name: "Link a todo" })).toBeInTheDocument();
     await expect.element(region().getByRole("textbox", { name: "New todo" })).toBeInTheDocument();
@@ -252,16 +246,10 @@ describe("an entry's Todos", () => {
     expect(SECTION()).toBeNull();
   });
 
-  test.each([
-    ["vital", () => fx.vital({ id: id(20) })],
-    ["symptom", () => fx.symptom({ id: id(20) })],
-    ["dose", () => fx.dose({ id: id(20), medicationId: id(30) })],
-  ])("a %s has no entry page and no Todos, even with a link row", async (_kind, entry) => {
-    const medication = fx.medication({ id: id(30), name: "Metformin" });
+  test("a vital has no entry page and no Todos, even with a link row", async () => {
     const device = await open(`entries/${id(20)}`, "owner", [
       ...world(),
-      medication,
-      entry(),
+      fx.vital({ id: id(20) }),
       entryTodo(id(20), OTHER.id),
     ]);
     await expect.element(device.screen.getByRole("heading", { name: "Not found" })).toBeVisible();

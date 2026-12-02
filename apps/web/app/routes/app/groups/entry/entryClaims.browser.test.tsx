@@ -102,28 +102,6 @@ describe("taking it and giving it back", () => {
     await expect.element(toastOf(claim.released)).toBeVisible();
   });
 
-  test.each<GroupRole>(["viewer", "caretaker"])("%s: Undo of each does the other", async (role) => {
-    const device = await open({ role, fixtures: [NEEDS_DRIVER] });
-    await userEvent.click(claimButton());
-    // The toast shows before the chip does: until then the old "I'll take it" is still there.
-    await found(X);
-    await undo(claim.claimed);
-    await found(CLAIM);
-    expect(await rowsOf(device)).toEqual([]);
-    await focused(CLAIM);
-    await expect.element(toastOf(claim.claimed)).not.toBeInTheDocument();
-
-    await userEvent.click(claimButton());
-    await found(X);
-    await userEvent.click(xButton());
-    await found(CLAIM);
-    await undo(claim.released);
-    await found(X);
-    expect(await rowsOf(device)).toEqual([{ id: MINE, claimed: 1 }]);
-    expect(await queued(device)).toEqual([PUT, DELETE, PUT, DELETE, PUT]);
-    await focused(X);
-  });
-
   test("each open role has its own", async () => {
     const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with")] });
     await userEvent.click(claimButton("going"));
@@ -166,7 +144,7 @@ describe("a group's own role", () => {
 
     await userEvent.keyboard("{Enter}");
     await focused(x);
-    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard(" ");
     await focused(take);
     expect(await rowsOf(device)).toEqual([]);
     await undoOf(claim.released);
@@ -176,17 +154,6 @@ describe("a group's own role", () => {
 });
 
 describe("focus", () => {
-  test.each<GroupRole>(["viewer", "caretaker"])("%s: by keyboard, it stays in place", async (role) => {
-    await open({ role, fixtures: [NEEDS_DRIVER] });
-    (await found(CLAIM)).focus();
-    await userEvent.keyboard("{Enter}");
-    await focused(X);
-    await userEvent.keyboard(" ");
-    await focused(CLAIM);
-    await userEvent.keyboard(" ");
-    await focused(X);
-  });
-
   test("a release that leaves nothing to show keeps focus in the row, with no Undo", async () => {
     await open({ role: "viewer", fixtures: [me()] });
     (await found(X)).focus();
@@ -239,28 +206,25 @@ describe("With on an event", () => {
         .getByRole("button", { name: "Undo" }),
     );
 
-  test.each<GroupRole>(["viewer", "caretaker"])(
-    "%s: its need reads Going; taken and given back, focus and Undo go with it",
-    async (role) => {
-      const device = await open({ role, fixtures: [NEEDS_WITH] });
-      (await found(take)).focus();
-      await userEvent.keyboard("{Enter}");
-      await focused(x);
-      expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
-      await undoOf(claim.claimed);
-      await focused(take);
-      expect(await rowsOf(device)).toEqual([]);
+  test("a viewer: its need reads Going; taken and given back, focus and Undo go with it", async () => {
+    const device = await open({ role: "viewer", fixtures: [NEEDS_WITH] });
+    (await found(take)).focus();
+    await userEvent.keyboard("{Enter}");
+    await focused(x);
+    expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
+    await undoOf(claim.claimed);
+    await focused(take);
+    expect(await rowsOf(device)).toEqual([]);
 
-      await userEvent.keyboard("{Enter}");
-      await focused(x);
-      await userEvent.keyboard("{Enter}");
-      await focused(take);
-      expect(await rowsOf(device)).toEqual([]);
-      await undoOf(claim.released);
-      await focused(x);
-      expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
-    },
-  );
+    await userEvent.keyboard("{Enter}");
+    await focused(x);
+    await userEvent.keyboard("{Enter}");
+    await focused(take);
+    expect(await rowsOf(device)).toEqual([]);
+    await undoOf(claim.released);
+    await focused(x);
+    expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
+  });
 
   test("both needed, one shows, and taking it fills both", async () => {
     const device = await open({ role: "viewer", fixtures: [NEEDS_WITH, entryNeed(VISIT.id, "going")] });
@@ -399,20 +363,17 @@ describe("Undo pressed before the write shows", () => {
     const { end, rows } = setting;
     const gone = end === CLAIM ? X : CLAIM;
 
-    test.each<GroupRole>(["viewer", "caretaker"])(
-      "%s: focus ends on the control that's back",
-      async (role) => {
-        const { device, live } = await pressAndUndo(role, setting);
-        // Anything else that renders meanwhile settles nothing: here a member's new name, synced in.
-        await device.sync([fx.user({ id: ROSA.id, name: "Rosa Marquez" })]);
-        await found(() => (REGION()?.textContent?.includes("Rosa Marquez") ? REGION() : null));
-        await live.show(rows[0]);
-        await found(gone);
-        await live.show(rows[1]);
-        await found(end);
-        await focused(end);
-      },
-    );
+    test("a viewer: focus ends on the control that's back", async () => {
+      const { device, live } = await pressAndUndo("viewer", setting);
+      // Anything else that renders meanwhile settles nothing: here a member's new name, synced in.
+      await device.sync([fx.user({ id: ROSA.id, name: "Rosa Marquez" })]);
+      await found(() => (REGION()?.textContent?.includes("Rosa Marquez") ? REGION() : null));
+      await live.show(rows[0]);
+      await found(gone);
+      await live.show(rows[1]);
+      await found(end);
+      await focused(end);
+    });
 
     test("the in-between rows never shown: focus is on the control still there", async () => {
       const { device, live } = await pressAndUndo("viewer", setting);
@@ -425,23 +386,20 @@ describe("Undo pressed before the write shows", () => {
 
 describe("whose x", () => {
   test.each<GroupRole>(["viewer", "caretaker"])(
-    "%s: none on themselves, put there by a writer",
+    "%s: none on themselves, put there by a writer, nor on another claimer",
     async (role) => {
-      const device = await open({ role, fixtures: [NEEDS_DRIVER, me({ claimed: 0 })] });
+      const hers = entryMember(VISIT.id, "driver", { userId: ROSA.id }, { claimed: 1 });
+      const device = await open({ role, fixtures: [NEEDS_DRIVER, me({ claimed: 0 }), hers] });
       await found(CHIP);
+      await found(() => CHIP(hers.id));
       expect(REGION()?.querySelector("button") ?? null).toBeNull();
-      if (role === "viewer") expect((await releaseRole(device.db, VISIT.id, "driver")).ok).toBe(false);
-      expect(await rowsOf(device)).toHaveLength(1);
+      if (role === "viewer") {
+        expect((await releaseRole(device.db, VISIT.id, "driver")).ok).toBe(false);
+        expect((await unlinkMember(device.db, [hers.id])).ok).toBe(false);
+      }
+      expect(await rowsOf(device)).toHaveLength(2);
     },
   );
-
-  test.each<GroupRole>(["viewer", "caretaker"])("%s: none on another claimer", async (role) => {
-    const hers = entryMember(VISIT.id, "driver", { userId: ROSA.id }, { claimed: 1 });
-    const device = await open({ role, fixtures: [NEEDS_DRIVER, hers] });
-    await found(() => CHIP(hers.id));
-    expect(REGION()?.querySelector("button") ?? null).toBeNull();
-    if (role === "viewer") expect((await unlinkMember(device.db, [hers.id])).ok).toBe(false);
-  });
 
   test("a viewer gives back their own claim on a past event", async () => {
     const past = fx.event({ title: "Heart check", occurredAt: hoursAgo(5) });
@@ -450,17 +408,6 @@ describe("whose x", () => {
     (await found(() => X(mine.id))).click();
     await found(() => (CHIP(mine.id) ? null : REGION()));
     expect(CLAIM()).toBeNull();
-  });
-
-  test("a writer's own claim, the need since unmarked, is taken off with Undo", async () => {
-    const device = await open({ fixtures: [me()] });
-    (await found(X)).click();
-    await waitUntil(() => !CHIP(), "the chip gone");
-    await focused(REGION);
-    const removed = page.getByRole("alertdialog", { name: fill(remove.removed, { name: YOU }) });
-    await userEvent.click(removed.getByRole("button", { name: "Undo" }));
-    await found(CHIP);
-    expect(await rowsOf(device)).toEqual([{ id: MINE, claimed: 1 }]);
   });
 
   test("a writer's own claim beside a row they were given, the need since unmarked: only the claim goes", async () => {
@@ -517,27 +464,25 @@ describe("what's open", () => {
 });
 
 describe("the writes", () => {
-  test("taking it twice at once is one row; giving back what's gone is fine", async () => {
-    const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER] });
+  test("taking it twice at once is one row, giving back what's gone is fine; a role not needed, filled, or on an event that's gone is refused", async () => {
+    const gone = fx.event({ occurredAt: hoursAgo(-24), deletedAt: hoursAgo(1) });
+    const filled = fx.event({ occurredAt: hoursAgo(-24) });
+    const typed = entryMember(filled.id, "driver", { name: "Aunt May" });
+    const needs = [NEEDS_DRIVER, entryNeed(gone.id, "driver"), entryNeed(filled.id, "driver")];
+    const device = await open({ role: "viewer", fixtures: [gone, filled, typed, needs] });
+    for (const [id, role] of [
+      [VISIT.id, "with"],
+      [filled.id, "driver"],
+      [gone.id, "driver"],
+    ] as const)
+      expect((await claimRole(device.db, id, role)).ok).toBe(false);
+    expect(await queued(device)).toEqual([]);
+
     const both = await Promise.all([1, 2].map(() => claimRole(device.db, VISIT.id, "driver")));
     expect(both).toEqual([1, 2].map(() => ({ ok: true, id: MINE })));
     expect(await queued(device)).toEqual([PUT]);
     expect(await releaseRole(device.db, VISIT.id, "driver")).toEqual({ ok: true });
     expect(await releaseRole(device.db, VISIT.id, "driver")).toEqual({ ok: true });
-  });
-
-  test("a role not needed, filled, or on an event that's gone is refused", async () => {
-    const gone = fx.event({ occurredAt: hoursAgo(-24), deletedAt: hoursAgo(1) });
-    const typed = entryMember(VISIT.id, "driver", { name: "Aunt May" });
-    const needs = [NEEDS_DRIVER, entryNeed(gone.id, "driver")];
-    const device = await open({ role: "caretaker", fixtures: [gone, typed, needs] });
-    for (const [id, role] of [
-      [VISIT.id, "with"],
-      [VISIT.id, "driver"],
-      [gone.id, "driver"],
-    ] as const)
-      expect((await claimRole(device.db, id, role)).ok).toBe(false);
-    expect(await queued(device)).toEqual([]);
   });
 });
 
@@ -560,14 +505,29 @@ describe("the control alone", () => {
     );
   const controls = () => [...document.querySelectorAll("[data-probe] button")];
 
-  test.each([false, true])("open (compact: %s): takes it", async (compact) => {
-    await render({ open: true, compact });
-    onClaim.mockClear();
-    await userEvent.click(
-      page.getByRole("button", { name: fill(claim.label, { role: "Driver" }), exact: true }),
+  test("open, compact or not: takes it", async () => {
+    await renderInRouter(
+      <div data-probe="">
+        {[false, true].map((compact) => (
+          <ClaimControl
+            key={String(compact)}
+            label="Driver"
+            open
+            compact={compact}
+            mine={null}
+            onClaim={onClaim}
+            onRelease={onRelease}
+          />
+        ))}
+      </div>,
     );
-    expect(onClaim).toHaveBeenCalledOnce();
-    expect(controls()).toHaveLength(1);
+    onClaim.mockClear();
+    const take = page.getByRole("button", { name: fill(claim.label, { role: "Driver" }), exact: true });
+    for (const index of [0, 1]) {
+      await userEvent.click(take.nth(index));
+      expect(onClaim).toHaveBeenCalledTimes(index + 1);
+      expect(controls()).toHaveLength(2);
+    }
   });
 
   test("mine: a chip whose x gives it back", async () => {

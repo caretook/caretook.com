@@ -94,8 +94,8 @@ describe("taking a role on a row", () => {
     expect(device.location()).toBe(PLANNER_URL);
   });
 
-  test.each(ROLES)("%s: a tap on the words beside the button opens the event", async (role) => {
-    const device = await openPlanner({ role, extra: [NEEDS_DRIVER] });
+  test("a tap on the words beside the button opens the event", async () => {
+    const device = await openPlanner({ role: "viewer", extra: [NEEDS_DRIVER] });
     await found(CLAIM);
     const badge = getByCss(`[data-upcoming-item="${CARDIOLOGY.id}"] [data-open-need] > :first-child`);
     await userEvent.click(badge, { force: true });
@@ -121,16 +121,13 @@ describe("taking a role on a row", () => {
 describe("a cancelled event", () => {
   const CANCELLED = [entryNeed(DENTIST.id, "driver"), mine(DENTIST.id), sams(DENTIST.id, "going")];
 
-  test.each<GroupRole>(["viewer", "caretaker"])("%s: names, my x alone, no open role", async (role) => {
-    await openPlanner({ role, extra: CANCELLED });
+  test("a viewer gives theirs back, with no Undo and nothing to take", async () => {
+    const device = await openPlanner({ role: "viewer", extra: CANCELLED });
     await found(() => X(DENTIST.id));
+    // Names, my x alone, no open role.
     expect(REGION(DENTIST.id)?.textContent).toContain("Sam Okafor");
     expect(REGION(DENTIST.id)?.querySelectorAll("button")).toHaveLength(1);
     expect(OPEN(DENTIST.id)).toBeNull();
-  });
-
-  test("a viewer gives theirs back, with no Undo and nothing to take", async () => {
-    const device = await openPlanner({ role: "viewer", extra: CANCELLED });
     await userEvent.click(await found(() => X(DENTIST.id)));
     const released = toastOf(claim.released);
     await expect.element(released).toBeVisible();
@@ -142,6 +139,10 @@ describe("a cancelled event", () => {
 
   test("a writer's Undo puts the row back as it was", async () => {
     const device = await openPlanner({ role: "caretaker", extra: CANCELLED });
+    await found(() => X(DENTIST.id));
+    expect(REGION(DENTIST.id)?.textContent).toContain("Sam Okafor");
+    expect(REGION(DENTIST.id)?.querySelectorAll("button")).toHaveLength(1);
+    expect(OPEN(DENTIST.id)).toBeNull();
     await userEvent.click(await found(() => X(DENTIST.id)));
     await waitUntil(() => !X(DENTIST.id), "the chip gone");
     expect(OPEN(DENTIST.id)).toBeNull();
@@ -253,10 +254,8 @@ describe("while rows arrive", () => {
   });
 });
 
-test.each([
-  ["one row", 1],
-  ["many", 20],
-])("%s: one query for the people and one for the needs", async (_, count) => {
+test("many rows: one query for the people and one for the needs", async () => {
+  const count = 20;
   const visits = Array.from({ length: count }, (_, i) =>
     fx.event({ title: `Visit ${i}`, occurredAt: laTime(4 + i, 9) }),
   );

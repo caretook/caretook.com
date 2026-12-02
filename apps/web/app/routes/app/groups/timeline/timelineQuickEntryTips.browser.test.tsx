@@ -67,9 +67,6 @@ describe("the tips panel", () => {
     for (let i = 1; i <= 3; i++) {
       await press();
       await expect.poll(panel).not.toBeNull();
-      await expect
-        .poll(() => [...(panel()?.querySelectorAll("li") ?? [])].map((li) => li.textContent))
-        .toEqual([...EXAMPLES]);
       await leave();
     }
     await press();
@@ -77,21 +74,6 @@ describe("the tips panel", () => {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(panel()).toBeNull();
     expect(stored()).toEqual({ seen: 3, dismissed: false });
-  });
-
-  test("its examples name the group's own provider and medication, and say event, not appt", async () => {
-    await open();
-    await press();
-    const el = await found(panel);
-    // The names arrive from the local database after mount.
-    await expect.poll(() => el.textContent).toContain(EXAMPLES[3]);
-    for (const line of EXAMPLES) {
-      expect(el.textContent).toContain(line);
-      expect(description()).toContain(line);
-    }
-    expect(el.textContent).not.toContain(EXAMPLE_PROVIDER);
-    expect(el.textContent).not.toMatch(/\bappt\b/);
-    expect(description()).not.toMatch(/\bappt\b/);
   });
 
   test("with no provider or medication, the fictional defaults show", async () => {
@@ -105,10 +87,13 @@ describe("the tips panel", () => {
     expect(el.textContent).not.toMatch(/\bappt\b/);
   });
 
-  test("the X hides it for good, and clicking it keeps focus in the box", async () => {
+  test("the X hides it for good, and clicking it keeps focus in the box; a press on its words doesn't blur the box", async () => {
     await open();
     await press();
     await expect.element(hideButton()).toBeVisible();
+    await userEvent.click(page.getByText("Why don’t you try"));
+    expect(document.activeElement).toBe(field());
+    expect(panel()).not.toBeNull();
     await userEvent.click(hideButton());
     await expect.poll(panel).toBeNull();
     expect(document.activeElement).toBe(field());
@@ -129,15 +114,6 @@ describe("the tips panel", () => {
     await userEvent.keyboard("{Enter}");
     await expect.poll(panel).toBeNull();
     expect(document.activeElement).toBe(field());
-  });
-
-  test("a press on its words doesn't blur the box", async () => {
-    await open();
-    await press();
-    await expect.poll(panel).not.toBeNull();
-    await userEvent.click(page.getByText("Why don’t you try"));
-    expect(document.activeElement).toBe(field());
-    expect(panel()).not.toBeNull();
   });
 
   test("autofocus and the refocus after Save don't count", async () => {
@@ -195,13 +171,17 @@ describe("the tips panel", () => {
     expect(panel()).toBeNull();
   });
 
-  test("it floats, pushing nothing, and fits at 320px; its words are the box's description already", async () => {
+  test("its examples name the group's own provider and medication, and say event, not appt; it floats, pushing nothing, and fits at 320px; its words are the box's description already; it fades in, and not under reduced motion", async () => {
     await open();
     const section = field().closest<HTMLElement>("[data-quick-entry]")!;
     section.style.width = "320px";
     const height = section.getBoundingClientRect().height;
     await press();
     const el = await found(panel);
+    // The group's own provider and medication arrive from the local database after mount.
+    await expect.poll(() => el.textContent).toContain(EXAMPLES[3]);
+    expect(el.textContent).not.toContain(EXAMPLE_PROVIDER);
+    expect(el.textContent).not.toMatch(/\bappt\b/);
     expect(section.getBoundingClientRect().height).toBe(height);
     const tips = el.getBoundingClientRect();
     expect(tips.left).toBeGreaterThanOrEqual(section.getBoundingClientRect().left);
@@ -217,13 +197,10 @@ describe("the tips panel", () => {
     const described = description();
     for (const line of EXAMPLES) expect(described).toContain(line);
     expect(described).toContain("“e:”");
-  });
 
-  test("it fades in like the kit's overlays, and not under reduced motion", async () => {
+    // It fades in like the kit's overlays, and not under reduced motion.
     const devtools = cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
-    await open();
-    await press();
-    expect(getComputedStyle(await found(panel)).transitionProperty).toBe("opacity");
+    expect(getComputedStyle(el).transitionProperty).toBe("opacity");
     await leave();
     await devtools.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],

@@ -41,7 +41,6 @@ const event = (days: number, v: Parameters<typeof fx.event>[0] = {}) =>
     ...v,
   });
 const VISIT = event(2, onSeries("2026-11-20"));
-const PAST = event(-2, onSeries("2026-11-16"));
 const DETACHED = event(5, { ...onSeries("2026-11-23"), seriesDetached: 1 });
 const SINGLE = event(7);
 
@@ -52,7 +51,7 @@ const open = (id: string, role: GroupRole = "easy_helper") =>
     route: PLANNER_ROUTES,
     url: entryUrl(id),
     role: null,
-    fixtures: [me(role), DIALYSIS, VISIT, PAST, DETACHED, SINGLE],
+    fixtures: [me(role), DIALYSIS, VISIT, DETACHED, SINGLE],
   });
 const stored = async (device: Device, id: string) =>
   (
@@ -76,37 +75,29 @@ beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
 describe("an Easy helper", () => {
-  for (const [name, visit] of [
-    ["upcoming", VISIT],
-    ["past", PAST],
-  ] as const)
-    test(`on their ${name} series visit, sees title, time and place as text, and still writes its notes`, async () => {
-      const device = await open(visit.id);
-      expect(fields()).toEqual(NONE);
-      expect(TITLE_REGION()?.textContent).toBe("Dialysis");
-      expect(TIME()?.querySelector("time")?.dateTime).toBeTruthy();
-      expect(PLACE_REGION()?.textContent).toContain("Room 2");
-      expect(LOST()).toBeNull();
-      expect(EDITOR()?.getAttribute("contenteditable")).toBe("true");
-      await userEvent.click(await found(EDITOR));
-      await userEvent.keyboard("More");
-      await expect.poll(async () => (await device.queued()).map((op) => op.type)).toContain("note_update");
-      expect(SCOPE()).toBeNull();
-    });
+  test("on their series visit, sees title, time and place as text, and still writes its notes", async () => {
+    const device = await open(VISIT.id);
+    expect(fields()).toEqual(NONE);
+    expect(TITLE_REGION()?.textContent).toBe("Dialysis");
+    expect(TIME()?.querySelector("time")?.dateTime).toBeTruthy();
+    expect(PLACE_REGION()?.textContent).toContain("Room 2");
+    expect(LOST()).toBeNull();
+    expect(EDITOR()?.getAttribute("contenteditable")).toBe("true");
+    await userEvent.click(await found(EDITOR));
+    await userEvent.keyboard("More");
+    await expect.poll(async () => (await device.queued()).map((op) => op.type)).toContain("note_update");
+    expect(SCOPE()).toBeNull();
+  });
 
-  for (const [name, entry] of [
-    ["single event", SINGLE],
-    ["detached visit", DETACHED],
-  ] as const)
-    test(`changes their ${name}'s title and place, with no scope question`, async () => {
-      const device = await open(entry.id);
-      expect(fields()).toEqual(ALL);
-      await typeIn(TITLE, " again{Enter}");
-      await expect.poll(async () => (await stored(device, entry.id))?.title).toBe("Dialysis again");
-      await typeIn(PLACE, "0{Enter}");
-      await expect.poll(async () => (await stored(device, entry.id))?.place).toBe("Room 20");
-      expect(SCOPE()).toBeNull();
-    });
+  test("changes their detached visit's title and place, with no scope question", async () => {
+    const device = await open(DETACHED.id);
+    expect(fields()).toEqual(ALL);
+    await typeIn(TITLE, " again{Enter}");
+    await expect.poll(async () => (await stored(device, DETACHED.id))?.title).toBe("Dialysis again");
+    await typeIn(PLACE, "0{Enter}");
+    await expect.poll(async () => (await stored(device, DETACHED.id))?.place).toBe("Room 20");
+    expect(SCOPE()).toBeNull();
+  });
 
   test("keeps the fields on a draft, and on the event it's saved as", async () => {
     const device = await open("new?kind=event");

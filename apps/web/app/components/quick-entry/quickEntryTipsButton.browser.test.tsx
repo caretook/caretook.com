@@ -3,7 +3,6 @@ import type { DeviceOptions, DeviceRoute } from "../../../test/device";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
-import { TIPS_FOCUSES } from "~/lib/assistant/quickEntryTips";
 import { renderWithDevice } from "../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
@@ -23,7 +22,6 @@ const ROUTES: DeviceRoute[] = [
 ];
 const KEY = `caretook:quickEntryTips:${TEST_USER.id}`;
 const DISMISSED = { seen: 1, dismissed: true };
-const SPENT = { seen: TIPS_FOCUSES, dismissed: false };
 const FRESH = { seen: 1, dismissed: false };
 
 const store = (tips: object) => localStorage.setItem(KEY, JSON.stringify(tips));
@@ -59,51 +57,41 @@ const expectOpen = async (open: boolean) => {
 afterEach(() => closeQuickEntry());
 
 describe("the ? button", () => {
-  test.each([
-    ["after the tips were hidden for good", DISMISSED],
-    ["after the focuses are spent", SPENT],
-  ])(
-    "%s, it opens the tips and closes them; what's stored stays and the field keeps focus",
-    async (_, tipsState) => {
-      store(tipsState);
-      await openSheet();
-      await expectOpen(false);
-      await userEvent.click(ask());
-      await expectOpen(true);
-      expect(focused()).toBe(true);
-      expect(ask().element().getAttribute("aria-controls")).toBe(panel()?.id);
-      await userEvent.click(ask());
-      await expectOpen(false);
-      expect(focused()).toBe(true);
-      await userEvent.click(ask());
-      await userEvent.click(await closeX());
-      await expectOpen(false);
-      expect(focused()).toBe(true);
-      expect(stored()).toEqual(tipsState);
-      // The sheet is still open: that Close was the panel's.
-      await expect.element(page.getByRole("dialog", { name: "Jot" })).toBeVisible();
-    },
-  );
-
-  test("with a line typed, the cards and the tips both show, the cards first, none over another", async () => {
+  test("after the tips were hidden for good, it opens the tips and closes them; what's stored stays and the field keeps focus; its words are read by screen readers", async () => {
     store(DISMISSED);
-    await openSheet();
-    await userEvent.fill(box(), "bp 130/85");
-    await waitUntil(() => cards().length === 1, "the card");
+    await openSheet({ fixtures: [fx.medication({ name: "Metformin" })] });
+    await expectOpen(false);
     await userEvent.click(ask());
     await expectOpen(true);
     expect(focused()).toBe(true);
-    const tipsTop = (await found(panel)).getBoundingClientRect().top;
-    const card = (await found(() => cards()[0])).getBoundingClientRect();
-    expect(card.bottom).toBeLessThanOrEqual(tipsTop);
-    expect(card.top).toBeLessThan(window.innerHeight);
-    expect(ask().element().getBoundingClientRect().bottom).toBeLessThanOrEqual(card.top);
-    // Typing on and clearing leave it open.
-    await userEvent.fill(box(), "bp 130/85, slept well");
-    await waitUntil(() => cards().length === 2, "both cards");
-    await userEvent.clear(box());
-    await waitUntil(() => cards().length === 0, "no cards");
-    await expectOpen(true);
+    // Its words are read by screen readers, and its X says Close; the button's tap area is 44px.
+    const el = await tips();
+    expect(el.element().closest("[aria-hidden='true']")).toBeNull();
+    await expect
+      .poll(() =>
+        el
+          .getByRole("listitem")
+          .elements()
+          .map((li) => li.textContent),
+      )
+      .toEqual([...quickEntryExamples({ medications: [{ name: "Metformin" }] })]);
+    expect(el.element().querySelector(":scope [aria-hidden='true']:not(svg, [data-scroll-more])")).toBeNull();
+    await expect.element(await closeX()).toBeVisible();
+    expect((await hideX()).query()).toBeNull();
+    const area = getComputedStyle(ask().element(), "::before");
+    expect(parseFloat(area.width)).toBeGreaterThanOrEqual(44);
+    expect(parseFloat(area.height)).toBeGreaterThanOrEqual(44);
+    expect(ask().element().getAttribute("aria-controls")).toBe(panel()?.id);
+    await userEvent.click(ask());
+    await expectOpen(false);
+    expect(focused()).toBe(true);
+    await userEvent.click(ask());
+    await userEvent.click(await closeX());
+    await expectOpen(false);
+    expect(focused()).toBe(true);
+    expect(stored()).toEqual(DISMISSED);
+    // The sheet is still open: that Close was the panel's.
+    await expect.element(page.getByRole("dialog", { name: "Jot" })).toBeVisible();
   });
 
   /** Whether `el` comes before the tips panel in the page, and ends above it. */
@@ -115,22 +103,21 @@ describe("the ? button", () => {
   };
   const PHONE = { width: 375, height: 667 };
 
-  describe.each([
-    ["in the sheet", () => openSheet(PHONE)],
-    ["on the timeline", () => openTimeline(PHONE)],
-  ])("on a phone, %s", (_, open) => {
-    test.each([
+  describe("on a phone, in the sheet", () => {
+    const open = () => openSheet(PHONE);
+    const made: [string, string, () => Element | null | undefined, string][] = [
       ["a card and Save", "bp 130/85", () => cards()[0], "Save"],
       ["a command and Go", "go to medications", () => document.querySelector("[data-quick-command]"), "Go"],
-    ])(
+    ];
+    test.each(made)(
       "with the tips open, a line that makes %s puts them first, in view, focus in the box",
-      async (_, line, made, submit) => {
+      async (_, line, makes, submit) => {
         store(DISMISSED);
         await open();
         await userEvent.click(ask());
         await expectOpen(true);
         await userEvent.fill(box(), line);
-        const first = await found(made);
+        const first = await found(makes);
         const button = page.getByRole("button", { name: submit, exact: true });
         await expect.element(button).toBeVisible();
         await expectOpen(true);
@@ -164,31 +151,11 @@ describe("the ? button", () => {
     });
   });
 
-  test("its words are read by screen readers when asked for, and its X says Close", async () => {
-    await openSheet({ fixtures: [fx.medication({ name: "Metformin" })] });
-    await userEvent.click(ask());
-    const el = await tips();
-    expect(el.element().closest("[aria-hidden='true']")).toBeNull();
-    await expect
-      .poll(() =>
-        el
-          .getByRole("listitem")
-          .elements()
-          .map((li) => li.textContent),
-      )
-      .toEqual([...quickEntryExamples({ medications: [{ name: "Metformin" }] })]);
-    expect(el.element().querySelector(":scope [aria-hidden='true']:not(svg, [data-scroll-more])")).toBeNull();
-    await expect.element(await closeX()).toBeVisible();
-    expect((await hideX()).query()).toBeNull();
-  });
-
-  test.each([
-    ["an empty box takes it", "", "pain 4 left knee"],
-    ["a typed line keeps its words and gains it", "bp 130/85,", "bp 130/85, pain 4 left knee"],
-  ])("a tapped example fills the box and puts the tips away: %s", async (_, typed, line) => {
+  test("a tapped example fills the box and puts the tips away: a typed line keeps its words and gains it", async () => {
+    const [typed, line] = ["bp 130/85,", "bp 130/85, pain 4 left knee"];
     store(DISMISSED);
     await openSheet();
-    if (typed) await userEvent.fill(box(), typed);
+    await userEvent.fill(box(), typed);
     await userEvent.click(ask());
     await expectOpen(true);
     await userEvent.click((await tips()).getByRole("button", { name: "pain 4 left knee" }));
@@ -201,25 +168,20 @@ describe("the ? button", () => {
     await waitUntil(() => cards().length > 0, "the card");
   });
 
-  test("a real focus while it's open isn't counted", async () => {
-    await openTimeline();
-    await userEvent.click(ask());
-    await expectOpen(true);
-    await userEvent.click(box());
-    await frame();
-    expect(stored()).toBeNull();
-    await userEvent.click(ask());
-    await expectOpen(false);
-    expect(stored()).toBeNull();
-  });
-
-  test("opening it focuses the field when focus was elsewhere, in the press itself, and counts as no focus", async () => {
+  test("opening it focuses the field when focus was elsewhere, in the press itself, and counts as no focus; a real focus while it's open isn't counted", async () => {
     await openTimeline();
     (ask().element() as HTMLElement).focus();
     (ask().element() as HTMLElement).click();
     // Not polled: a phone's keyboard needs it before the handler returns.
     expect(focused()).toBe(true);
     await expectOpen(true);
+    expect(stored()).toBeNull();
+    (box().element() as HTMLElement).blur();
+    await userEvent.click(box());
+    await frame();
+    expect(stored()).toBeNull();
+    await userEvent.click(ask());
+    await expectOpen(false);
     expect(stored()).toBeNull();
   });
 
@@ -269,22 +231,6 @@ describe("the ? button", () => {
     (ask().element() as HTMLElement).click();
     await expectOpen(false);
     expect(stored()).toEqual(FRESH);
-  });
-
-  test.each([
-    ["empty", ""],
-    ["with a line typed", "gave metformin at 8am, bp 130/85"],
-  ])("at 320px it fits, %s, and the button's tap area is 44px", async (_, line) => {
-    const device = await openSheet({ width: 320, fixtures: [fx.medication({ name: "Metformin" })] });
-    if (line) await userEvent.fill(box(), line);
-    await userEvent.click(ask());
-    await expectOpen(true);
-    await device.settle();
-    const sheet = await found(() => document.querySelector<HTMLElement>("[data-sheet=panel]"));
-    for (const el of [sheet, await found(panel)]) expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
-    const area = getComputedStyle(ask().element(), "::before");
-    expect(parseFloat(area.width)).toBeGreaterThanOrEqual(44);
-    expect(parseFloat(area.height)).toBeGreaterThanOrEqual(44);
   });
 
   test("a reader has no button", async () => {

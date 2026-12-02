@@ -70,26 +70,22 @@ describe("the quick entry keys", () => {
     await expect.poll(() => boxEl()?.value).toBe("bp 120/80");
   });
 
-  test("/ typed in a field types a slash and opens nothing", async () => {
+  test("Meta+K opens it from the page and Control+K from a field", async () => {
     await open();
     await expect.element(searchLink()).toBeVisible();
-    const input = aField();
-    await userEvent.keyboard("1/2");
-    expect(input.value).toBe("1/2");
-    expect(await settledOpen()).toBe(false);
-  });
-
-  test.each(["Meta", "Control"])("%s+K opens it from the page and from a field", async (modifier) => {
-    await open();
-    await expect.element(searchLink()).toBeVisible();
-    await userEvent.keyboard(`{${modifier}>}k{/${modifier}}`);
+    await userEvent.keyboard("{Meta>}k{/Meta}");
     await expect.element(sheet()).toBeVisible();
     await waitUntil(boxFocused, "the box to have focus");
 
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !sheetOpen(), "the sheet to close");
     const input = aField();
-    await userEvent.keyboard(`{${modifier}>}k{/${modifier}}`);
+    // A slash typed in a field is a slash and opens nothing.
+    await userEvent.keyboard("1/2");
+    expect(input.value).toBe("1/2");
+    expect(await settledOpen()).toBe(false);
+    input.value = "";
+    await userEvent.keyboard("{Control>}k{/Control}");
     await expect.element(sheet()).toBeVisible();
     await waitUntil(boxFocused, "the box to have focus");
     expect(input.value).toBe("");

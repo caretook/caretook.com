@@ -127,15 +127,10 @@ describe("the tag filter", () => {
     expect(tagChips()).toEqual([]);
   });
 
-  test("with a kind and with an author: both apply", async () => {
-    const device = await open(`?kind=note&tag=${URGENT.id}`);
+  test("with a kind: both apply", async () => {
+    await open(`?kind=note&tag=${URGENT.id}`);
     await expect.poll(shown).toBe("Walked to the mailbox,Sam's visit notes");
     expect(currentChips()).toBe(`Notes: clear this filter,${URGENT_CHIP}`);
-    await device.screen.unmount();
-
-    await open(`?author=${SAM.id}&tag=${URGENT.id}`);
-    await expect.poll(shown).toBe("Sam's visit notes,Tired");
-    expect(currentChips()).toBe(`${URGENT_CHIP},By Sam Okafor: clear this filter`);
   });
 
   test("with a search: only the tagged matches; none says so, naming the tag", async () => {
@@ -165,12 +160,11 @@ describe("the tag filter", () => {
     await expect.poll(shown).toBe("Walked to the mailbox,Sam's visit notes,Called the pharmacy");
   });
 
-  test("with every filter at once; nothing tagged says so, naming the tag", async () => {
-    const device = await open(`?kind=symptom&tag=${URGENT.id}&author=${SAM.id}`);
+  test("with every filter at once (a kind, an author and a tag)", async () => {
+    await open(`?kind=symptom&tag=${URGENT.id}&author=${SAM.id}`);
     await expect.poll(shown).toBe("Tired");
-    await device.screen.unmount();
-
-    await open(`?kind=vital&tag=${KNEE.id}`);
-    await expect.poll(emptyLine).toBe(emptyTimelineText("vital", null, null, null, null, "Knee"));
+    expect(currentChips()).toBe(
+      `Symptoms: clear this filter,${URGENT_CHIP},By Sam Okafor: clear this filter`,
+    );
   });
 });

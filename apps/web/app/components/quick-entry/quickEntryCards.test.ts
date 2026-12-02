@@ -124,7 +124,7 @@ describe("pruneCardState", () => {
     expect([kept.chosen.size, kept.removed.size, kept.errors.size]).toEqual([0, 0, 0]);
   });
 
-  test("returns the same maps when nothing changed, so rendering can't loop", () => {
+  test("returns the same maps when nothing changed, so rendering can't loop; only a map with something to drop is replaced", () => {
     const state = {
       chosen: new Map([[first, 1]]),
       removed: new Set([second]),
@@ -134,18 +134,16 @@ describe("pruneCardState", () => {
     expect(kept.chosen).toBe(state.chosen);
     expect(kept.removed).toBe(state.removed);
     expect(kept.errors).toBe(state.errors);
-  });
 
-  test("only the map with something to drop is replaced", () => {
-    const state = {
+    const stale = {
       chosen: new Map([[first, 1]]),
       removed: new Set(["9:gone"]),
       errors: new Map<string, string>(),
     };
-    const kept = pruneCardState(parts, state);
-    expect(kept.chosen).toBe(state.chosen);
-    expect(kept.removed).not.toBe(state.removed);
-    expect(kept.errors).toBe(state.errors);
+    const pruned = pruneCardState(parts, stale);
+    expect(pruned.chosen).toBe(stale.chosen);
+    expect(pruned.removed).not.toBe(stale.removed);
+    expect(pruned.errors).toBe(stale.errors);
   });
 });
 
@@ -226,12 +224,11 @@ describe("withSymptomGates (symptom-catalog)", () => {
     expect(added[0]!.symptomDefault).toBeUndefined();
     expect(names(added)).toEqual(["Knee pian", "Nausea", "Itchy", null]);
     expect(canSaveCards(added)).toBe(true);
-  });
 
-  test("an answer for another name falls back to the default", () => {
-    const cards = gated(new Map([[key, { key: "knee pan", use: null }]]));
-    expect(cards[0]!.symptomDefault?.typed).toBe("Knee pian");
-    expect(names(cards)[0]).toBe("Knee pain");
+    // An answer for another name falls back to the default.
+    const other = gated(new Map([[key, { key: "knee pan", use: null }]]));
+    expect(other[0]!.symptomDefault?.typed).toBe("Knee pian");
+    expect(names(other)[0]).toBe("Knee pain");
   });
 
   test("pruneCardState drops answers for gone cards", () => {
@@ -297,7 +294,7 @@ describe("buildCards", () => {
     expect(second!.kindChoices.map((c) => c.label)).toEqual(["Make it a symptom", "Make it an event"]);
   });
 
-  test("a chosen reading, and removed parts", () => {
+  test("a chosen reading, removed parts, and a choice past the readings", () => {
     const cards = buildCards(
       parts,
       { chosen: new Map([[partKey(1, parts[1]!), 2]]), removed: new Set([partKey(0, parts[0]!)]) },
@@ -308,14 +305,9 @@ describe("buildCards", () => {
     expect(cards[0]!.alternatives).toEqual([]);
     expect(canSaveCards(cards)).toBe(true);
     expect(cardActions(cards)).toEqual([{ action: note("gave met").actions[0], key: "1:gave met" }]);
-  });
-
-  test("a choice past the readings falls back to the best", () => {
-    const cards = buildCards(parts, { ...none, chosen: new Map([["0:hr 999", 9]]) }, titleOf);
-    expect(cards[0]!.index).toBe(0);
-  });
-
-  test("no cards, nothing to save", () => {
+    // A choice past the readings falls back to the best; no cards, nothing to save.
+    const past = buildCards(parts, { ...none, chosen: new Map([["0:hr 999", 9]]) }, titleOf);
+    expect(past[0]!.index).toBe(0);
     expect(canSaveCards([])).toBe(false);
   });
 });
@@ -434,11 +426,9 @@ test("drafts are read only from quick entry's history state", () => {
 });
 
 describe("openAfterSave", () => {
-  test("a lone note or event opens its page", () => {
+  test("a lone note or event opens its page; anything else stays", () => {
     expect(openAfterSave([{ type: "addNote", ids: ["n1"] }])).toBe("n1");
     expect(openAfterSave([{ type: "addEvent", ids: ["e1"] }])).toBe("e1");
-  });
-  test("a note plus a vital, or two notes, stays", () => {
     expect(
       openAfterSave([
         { type: "logVital", ids: ["v1"] },
@@ -451,8 +441,6 @@ describe("openAfterSave", () => {
         { type: "addNote", ids: ["n2"] },
       ]),
     ).toBeNull();
-  });
-  test("a lone dose, vital or todo stays, and so does nothing saved", () => {
     expect(openAfterSave([{ type: "logDose", ids: ["d1"] }])).toBeNull();
     expect(openAfterSave([{ type: "addTodo", ids: ["t1"] }])).toBeNull();
     expect(openAfterSave([])).toBeNull();
@@ -505,6 +493,15 @@ describe("the event draft (quick-entry slice 3)", () => {
     const { draft, rest } = draftCardOf(cards);
     expect(draft?.text).toBe("Dr. Lee friday 2pm");
     expect(rest.map((c) => c.text)).toEqual(["bp 130/85"]);
+
+    // A second provider event in the line is written directly.
+    const twice: QuickEntryPart[] = [
+      { text: "Alvarez on the 25th", readings: [event("Dr. Elena Alvarez", [ALV])] },
+      { text: "Dr. Lee friday", readings: [event("Dr. Lee", [LEE])] },
+    ];
+    const second = draftCardOf(cardsOf(twice));
+    expect(second.draft?.text).toBe("Alvarez on the 25th");
+    expect(second.rest.map((c) => c.text)).toEqual(["Dr. Lee friday"]);
   });
 
   test("with stay, a provider event is written too, and a new item still opens", () => {
@@ -524,16 +521,6 @@ describe("the event draft (quick-entry slice 3)", () => {
     };
     const cards = stay([...parts, { text: "new med metoprolol", readings: [newItem] }]);
     expect(cards.map((c) => c.opensDraft)).toEqual([false, true]);
-  });
-
-  test("a second provider event in the line is written directly", () => {
-    const parts: QuickEntryPart[] = [
-      { text: "Alvarez on the 25th", readings: [event("Dr. Elena Alvarez", [ALV])] },
-      { text: "Dr. Lee friday", readings: [event("Dr. Lee", [LEE])] },
-    ];
-    const { draft, rest } = draftCardOf(cardsOf(parts));
-    expect(draft?.text).toBe("Alvarez on the 25th");
-    expect(rest.map((c) => c.text)).toEqual(["Dr. Lee friday"]);
   });
 
   test("none: an event without a provider, a note, or the provider event switched to a note", () => {
@@ -560,9 +547,8 @@ describe("the event draft (quick-entry slice 3)", () => {
     // The draft is the first provider event without one.
     const both = cardsOf([...parts, { text: "Alvarez friday", readings: [event("Dr. Alvarez", [ALV])] }]);
     expect(both.map((c) => c.opensDraft)).toEqual([false, true]);
-  });
 
-  test("an empty or null text is none: the provider event still opens as the draft", () => {
+    // An empty or null text is none: the provider event still opens as the draft.
     for (const text of [undefined, null, ""]) {
       const reading = event("Dr. Lee", [LEE], text);
       expect(isDraftReading(reading)).toBe(true);

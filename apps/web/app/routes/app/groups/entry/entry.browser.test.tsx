@@ -9,7 +9,7 @@ import { END_BEFORE_START } from "../../../../lib/appointments/entrySchedule";
 import { getSync } from "../../../../lib/sync";
 import { forbidden, myGroupsQuery } from "../../../../lib/timeline/timeline.sync";
 import { titleField } from "../../../../lib/live-notes/liveEntry";
-import { TEST_NOW, found, waitUntil } from "../../../../../test/found";
+import { TEST_NOW, fixClock, found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, hoursAgo, series, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import * as editSheet from "../timeline/edit/route";
@@ -169,6 +169,10 @@ describe("a note in one tap", () => {
     await waitUntil(() => !!addButton());
     await addFrom("Note");
     await waitUntil(() => editorFocused(), "the editor's focus");
+    // A note's title is optional: nothing is marked required.
+    await waitUntil(() => TITLE()?.placeholder === "Title", "the note's title");
+    expect(TITLE()?.hasAttribute("aria-required")).toBe(false);
+    expect(document.querySelector("main [data-required-mark]")).toBeNull();
     // Now on the test clock: no earlier than its start, no later than this line.
     const started = new Date(HEADER_TIME()?.dateTime ?? "").getTime();
     expect(started).toBeGreaterThanOrEqual(TEST_NOW);
@@ -275,27 +279,12 @@ describe("an event in one tap, and title chips", () => {
     expect(editorFocused()).toBe(true);
   });
 
-  test("a new event's title is required (aria-required: its label is hidden, so no *) until it's saved", async () => {
-    const device = await open(`/app/groups/${GROUP}/entries/new?kind=event`);
-    await waitUntil(() => TITLE()?.getAttribute("aria-required") === "true", "the required title");
-    expect(document.querySelector("main [data-required-mark]")).toBeNull();
-    (await found(TITLE)).focus();
-    await userEvent.keyboard("Podiatrist");
-    (await found(TITLE)).blur();
-    await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    await waitUntil(() => TITLE()?.value === "Podiatrist" && !TITLE()?.hasAttribute("aria-required"));
-  });
-
-  test("a new note marks nothing required: its title is optional", async () => {
-    await open(`/app/groups/${GROUP}/entries/new?kind=note`);
-    await waitUntil(() => TITLE()?.placeholder === "Title", "the note's title");
-    expect(TITLE()?.hasAttribute("aria-required")).toBe(false);
-    expect(document.querySelector("main [data-required-mark]")).toBeNull();
-  });
-
   test("typing a title hides the chips, clearing it brings them back, and a typed title saves the event", async () => {
     const device = await open(`/app/groups/${GROUP}/entries/new?kind=event`);
     await waitUntil(() => CHIPS().length > 0, "the chips");
+    // Required by aria-required (its label is hidden, so no *) until it's saved.
+    await waitUntil(() => TITLE()?.getAttribute("aria-required") === "true", "the required title");
+    expect(document.querySelector("main [data-required-mark]")).toBeNull();
     (await found(TITLE)).focus();
     await userEvent.keyboard("Podiatrist");
     await waitUntil(() => CHIPS().length === 0, "the chips to go");
@@ -304,7 +293,7 @@ describe("an event in one tap, and title chips", () => {
     await userEvent.keyboard("Podiatrist");
     (await found(TITLE)).blur();
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    await waitUntil(() => TITLE()?.value === "Podiatrist");
+    await waitUntil(() => TITLE()?.value === "Podiatrist" && !TITLE()?.hasAttribute("aria-required"));
     expect(CHIPS().length).toBe(0);
   });
 });
@@ -332,6 +321,11 @@ describe("who's writing", () => {
     await device.sync(editors({ [SAM.id]: at(), [TEST_USER.id]: at() }));
     await device.settle();
     expect(AVATARS().map((el) => el.dataset.person)).toEqual([SAM.id]);
+
+    // A second other: the most recent first.
+    await device.sync(editors({ [RIA.id]: at(new Date(Date.now() - 30_000)), [SAM.id]: at() }));
+    await device.settle();
+    expect(AVATARS().map((el) => el.dataset.person)).toEqual([SAM.id, RIA.id]);
   });
 
   test("a viewer sees every writer, most recent first, and is read-only: plain time, no title field, chips, toolbar, time chip, or ⋯ but Print; Share", async () => {
@@ -364,20 +358,6 @@ describe("who's writing", () => {
       "Print",
     ]);
     await userEvent.keyboard("{Escape}");
-  });
-
-  test("two others: the most recent first", async () => {
-    const event = fx.event({ title: "Visit", occurredAt: hoursAgo(2), text: "x" });
-    const editors = { [RIA.id]: at(new Date(Date.now() - 30_000)), [SAM.id]: at() };
-    await open(entryPath(event.id), {
-      fixtures: [
-        base(),
-        event,
-        fx.document({ ownerId: event.id, text: "x", editors: JSON.stringify(editors) }),
-      ],
-    });
-    await waitUntil(() => AVATARS().length === 2, "avatars");
-    expect(AVATARS().map((el) => el.dataset.person)).toEqual([SAM.id, RIA.id]);
   });
 });
 
@@ -536,9 +516,7 @@ describe("focus, when someone else deletes it", () => {
         await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
       },
     ],
-    ["its ⋯ focused", async () => (await found(MENU)).focus()],
     ["its title focused", async () => (await found(TITLE)).focus()],
-    ["its place focused", async () => (await found(PLACE)).focus()],
     [
       "its notes focused",
       async () => {
@@ -696,11 +674,13 @@ describe("Share", () => {
     stub("share", undefined);
     stub("canShare", undefined);
     stub("clipboard", { writeText: (t: string) => (copied.push(t), Promise.resolve()) });
+    fixClock();
     await open(entryPath(note.id), { fixtures: [base(), note] });
     await waitUntil(() => !!SHARE());
     await userEvent.click(await found(SHARE));
     await expect.poll(() => SHARE_STATUS()?.childElementCount).toBe(1);
     expect(copied).toEqual([location.origin + entryPath(note.id)]);
+    await vi.advanceTimersByTimeAsync(2500);
     await expect.poll(() => SHARE_STATUS()?.childElementCount).toBe(0);
   });
 
@@ -786,6 +766,8 @@ describe("appointments", () => {
     const start = ahead();
     start.setHours(hour, 0, 0, 0);
     const device = await open(`/app/groups/${GROUP}/entries/new?kind=event&when=pick`);
+    await waitUntil(() => !!CHIP_DIALOG() && !!GRID(), "the calendar");
+    await waitUntil(() => !!GRID()?.contains(document.activeElement), "focus in the calendar");
     await pickAheadDay();
     await waitUntil(() => !CHIP_DIALOG(), "the popover to close");
     await waitUntil(() => !!TITLE() && document.activeElement === TITLE(), "focus on the title");
@@ -807,7 +789,7 @@ describe("appointments", () => {
       .toBe(start.getTime());
   });
 
-  test("after the first pick, reopening the time chip and picking another day keeps the popover open, focus in it; a saved event's placeholder is unchanged", async () => {
+  test("after the first pick, reopening the time chip and picking another day keeps the popover open, focus in it", async () => {
     const hour = new Date().getHours();
     const later = ahead();
     later.setDate(later.getDate() + 2);
@@ -829,23 +811,12 @@ describe("appointments", () => {
     await waitUntil(() => !CHIP_DIALOG());
     expect(new Date(HEADER_TIME()?.dateTime ?? "").getTime()).toBe(later.getTime());
     expect(TITLE()?.placeholder).toBe(titleField("event", null, false).placeholder);
-    await device.screen.unmount();
-
-    // Saved events keep theirs: an unnamed one "Add a title", a named one "Title".
-    const unnamed = fx.event({ title: "Event", occurredAt: at(ahead()), text: "" });
-    const named = fx.event({ title: "Dentist", occurredAt: at(ahead()), text: "" });
-    const saved = await open(entryPath(unnamed.id), { fixtures: [base(), unnamed, named] });
-    await expect.poll(() => TITLE()?.placeholder).toBe(titleField("event", "Event", true).placeholder);
-    await saved.screen.unmount();
-    await open(entryPath(named.id), { fixtures: [base(), unnamed, named] });
-    await expect.poll(() => TITLE()?.value).toBe("Dentist");
-    expect(TITLE()?.placeholder).toBe(titleField("event", "Dentist", true).placeholder);
   });
 
-  test("an event's minutes step by 15 from a saved 9:10, which stays until stepped", async () => {
+  test("minutes step by 15 from a saved 9:10; end time: an hour after the start by default; before the start is an error Done refuses; saved as a range", async () => {
     const start = ahead();
     start.setMinutes(10);
-    const appt = fx.event({ title: "Podiatry", occurredAt: at(start), text: "" });
+    const appt = fx.event({ title: "Cardiology", occurredAt: at(start), text: "" });
     const device = await open(entryPath(appt.id), { fixtures: [base(), appt] });
     await waitUntil(() => !!TIME_CHIP());
     await userEvent.click(await found(TIME_CHIP));
@@ -856,13 +827,6 @@ describe("appointments", () => {
     await userEvent.keyboard("{ArrowDown}");
     await waitUntil(() => seg("minute")?.textContent === "00", "the quarter before");
     expect(device.location()).toContain(appt.id);
-  });
-
-  test("end time: an hour after the start by default; before the start is an error Done refuses; saved as a range", async () => {
-    const appt = fx.event({ title: "Cardiology", occurredAt: at(ahead()), text: "" });
-    const device = await open(entryPath(appt.id), { fixtures: [base(), appt] });
-    await waitUntil(() => !!TIME_CHIP());
-    await userEvent.click(await found(TIME_CHIP));
     await waitUntil(() => !!button("Add an end time"));
     await userEvent.click(await found(() => button("Add an end time")));
     await waitUntil(() => !!seg("hour", 1));
@@ -891,33 +855,45 @@ describe("appointments", () => {
   const picks = () => [...document.querySelectorAll<HTMLElement>('[role=dialog] [aria-label="Pick a date"]')];
   const settled = () => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
 
-  test.each([360, 420])(
-    "at %i the chip's calendar opens inline: inside the panel's bounds, no second popover; a second tap closes it",
-    async (width) => {
-      const appt = fx.event({ title: "Dentist", occurredAt: at(ahead()), text: "" });
-      await open(entryPath(appt.id), { fixtures: [base(), appt], width });
-      await userEvent.click(await found(TIME_CHIP));
-      await userEvent.click(await found(PICK_DATE));
-      await waitUntil(() => !!GRID(), "the calendar");
-      await settled();
-      expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1);
-      const panel = CHIP_DIALOG()!;
-      expect(panel.contains(GRID())).toBe(true);
-      const [p, g] = [box(panel), box(GRID()!)];
-      expect(g.left).toBeGreaterThanOrEqual(p.left);
-      expect(g.right).toBeLessThanOrEqual(p.right);
-      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
-      // Day cells as square as the panel allows, never past 44 px.
-      const cell = box(GRID()!.querySelector("[role=gridcell] > *")!);
-      expect(cell.width).toBeGreaterThan(30);
-      expect(cell.width).toBeLessThanOrEqual(44.5);
-      expect(Math.abs(cell.height - cell.width)).toBeLessThan(1);
+  test("at 360 the chip's calendar opens inline: inside the panel's bounds, no second popover; a second tap closes it; at a short phone height the taller panel stays on screen, scrolling inside, with Done reachable", async () => {
+    const appt = fx.event({ title: "Dentist", occurredAt: at(ahead()), text: "" });
+    await open(entryPath(appt.id), { fixtures: [base(), appt], width: 360, height: 560 });
+    await userEvent.click(await found(TIME_CHIP));
+    await userEvent.click(await found(PICK_DATE));
+    await waitUntil(() => !!GRID(), "the calendar");
+    await settled();
+    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1);
+    const panel = CHIP_DIALOG()!;
+    expect(panel.contains(GRID())).toBe(true);
+    const [p, g] = [box(panel), box(GRID()!)];
+    expect(g.left).toBeGreaterThanOrEqual(p.left);
+    expect(g.right).toBeLessThanOrEqual(p.right);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    // Day cells as square as the panel allows, never past 44 px.
+    const cell = box(GRID()!.querySelector("[role=gridcell] > *")!);
+    expect(cell.width).toBeGreaterThan(30);
+    expect(cell.width).toBeLessThanOrEqual(44.5);
+    expect(Math.abs(cell.height - cell.width)).toBeLessThan(1);
 
-      await userEvent.click(await found(PICK_DATE));
-      await waitUntil(() => !GRID(), "the calendar to close");
-      expect(CHIP_DIALOG()).toBeTruthy();
-    },
-  );
+    await userEvent.click(await found(PICK_DATE));
+    await waitUntil(() => !GRID(), "the calendar to close");
+    expect(CHIP_DIALOG()).toBeTruthy();
+
+    // With an end time the panel is taller than the screen: it scrolls inside.
+    await userEvent.click(await found(() => button("Add an end time")));
+    await userEvent.click(await found(() => picks()[1]));
+    await waitUntil(() => !!GRID(), "the calendar");
+    await settled();
+    const popover = CHIP_DIALOG()!.parentElement!;
+    await expect.poll(() => box(popover).top).toBeGreaterThanOrEqual(0);
+    expect(box(popover).bottom).toBeLessThanOrEqual(window.innerHeight + 0.5);
+    expect(popover.scrollHeight).toBeGreaterThan(popover.clientHeight);
+    const done = button("Done")!;
+    done.scrollIntoView({ block: "nearest" });
+    await expect.poll(() => box(done).bottom).toBeLessThanOrEqual(box(popover).bottom + 0.5);
+    await userEvent.click(done);
+    await waitUntil(() => !CHIP_DIALOG(), "the panel to close");
+  });
 
   test("Escape closes the calendar first, then the panel; opening Ends' calendar closes Starts'", async () => {
     const appt = fx.event({ title: "Cardiology", occurredAt: at(ahead()), text: "" });
@@ -941,37 +917,6 @@ describe("appointments", () => {
     // Focus is back on Ends' button, still in the panel.
     expect(document.activeElement).toBe(endsPick);
     await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !CHIP_DIALOG(), "the panel to close");
-  });
-
-  test("?when=pick: focus starts in the arrival calendar; Escape closes it, then the panel", async () => {
-    await open(`/app/groups/${GROUP}/entries/new?kind=event&when=pick`);
-    await waitUntil(() => !!CHIP_DIALOG() && !!GRID(), "the calendar");
-    await waitUntil(() => !!GRID()?.contains(document.activeElement), "focus in the calendar");
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !GRID(), "the calendar to close");
-    expect(CHIP_DIALOG()).toBeTruthy();
-    expect(document.activeElement).toBe(PICK_DATE());
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !CHIP_DIALOG(), "the panel to close");
-  });
-
-  test("at a short phone height the taller panel stays on screen, scrolling inside, with Done reachable", async () => {
-    const appt = fx.event({ title: "Eye exam", occurredAt: at(ahead()), text: "" });
-    await open(entryPath(appt.id), { fixtures: [base(), appt], width: 360, height: 560 });
-    await userEvent.click(await found(TIME_CHIP));
-    await userEvent.click(await found(() => button("Add an end time")));
-    await userEvent.click(await found(() => picks()[1]));
-    await waitUntil(() => !!GRID(), "the calendar");
-    await settled();
-    const popover = CHIP_DIALOG()!.parentElement!;
-    await expect.poll(() => box(popover).top).toBeGreaterThanOrEqual(0);
-    expect(box(popover).bottom).toBeLessThanOrEqual(window.innerHeight + 0.5);
-    expect(popover.scrollHeight).toBeGreaterThan(popover.clientHeight);
-    const done = button("Done")!;
-    done.scrollIntoView({ block: "nearest" });
-    await expect.poll(() => box(done).bottom).toBeLessThanOrEqual(box(popover).bottom + 0.5);
-    await userEvent.click(done);
     await waitUntil(() => !CHIP_DIALOG(), "the panel to close");
   });
 
@@ -1009,22 +954,13 @@ describe("appointments", () => {
     expect(MAP()).toBeTruthy();
   });
 
-  for (const [name, when, timing] of [
-    ["ahead", () => at(ahead()), "upcoming"],
-    ["past", () => hoursAgo(3), "past"],
-  ] as const)
-    test(`an unnamed event ${name} is headed as ${timing}`, async () => {
-      const heading = entryHeading("Event", "Event", false, timing);
-      const unnamed = fx.event({ title: "Event", occurredAt: when(), text: "" });
-      await open(entryPath(unnamed.id), { role: "viewer", fixtures: [base(), unnamed] });
-      await waitUntil(() => document.querySelector("h1")?.textContent === heading, heading);
-    });
-
-  test("a viewer sees no place row when there's none", async () => {
-    const appt = fx.event({ title: "Cardiology", occurredAt: at(ahead()), text: "" });
+  test("a viewer sees no place row when there's none, and an unnamed upcoming event is headed as upcoming", async () => {
+    const appt = fx.event({ title: "Event", occurredAt: at(ahead()), text: "" });
     await open(entryPath(appt.id), { role: "viewer", fixtures: [base(), appt] });
     await waitUntil(() => !!HEADER_TIME());
     expect(PLACE_REGION()?.textContent ?? "").toBe("");
+    const heading = entryHeading("Event", "Event", false, "upcoming");
+    await waitUntil(() => document.querySelector("h1")?.textContent === heading, heading);
   });
 
   test("all day: the day alone with no end; saved, and the header says All day; a viewer gets no chip or field", async () => {

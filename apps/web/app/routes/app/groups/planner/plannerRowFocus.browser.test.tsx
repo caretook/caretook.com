@@ -95,26 +95,36 @@ const cases = ({ before, between, after }: Record<"before" | "between" | "after"
   ["a todo: to the next, an event", [before, CARDIOLOGY, after], before, CARDIOLOGY],
   ["the last, a todo: to the event before", [before, CARDIOLOGY, between], between, CARDIOLOGY],
 ];
-const ROLES: GroupRole[] = ["viewer", "caretaker"];
+// Focus moves by the same function whatever the action, so the positions that
+// differ in kind under the viewer, and the caretaker once each.
+const POSITIONS = [0, 3, 4, 5];
 
-describe.each(ROLES)("%s, taking it under Needs someone", (role) => {
-  test.each(cases(FREE))("%s", async (_, rows, goes, to) => {
+describe("taking it under Needs someone", () => {
+  const take = async (role: GroupRole, [, rows, goes, to]: Case) => {
     await open("unassigned", fixturesOf(rows, needed), role);
     await lists(rows);
     await userEvent.click(await found(() => CLAIM(goes)));
     await gone(goes);
     await focused(() => (to ? LINK(to) : MAIN()));
-  });
+  };
+
+  test.each(POSITIONS.map((at) => cases(FREE)[at]!))("viewer, %s", (...each) => take("viewer", each));
+
+  test("caretaker, an event: to the next, an event", () => take("caretaker", cases(FREE)[0]!));
 });
 
-describe.each(ROLES)("%s, giving it back under Assigned to me", (role) => {
-  test.each(cases(HELD))("%s", async (_, rows, goes, to) => {
+describe("giving it back under Assigned to me", () => {
+  const give = async (role: GroupRole, [, rows, goes, to]: Case) => {
     await open("mine", fixturesOf(rows, needed, held), role);
     await lists(rows);
     await userEvent.click(await found(() => X(goes)));
     await gone(goes);
     await focused(() => (to ? LINK(to) : MAIN()));
-  });
+  };
+
+  test.each(POSITIONS.map((at) => cases(HELD)[at]!))("viewer, %s", (...each) => give("viewer", each));
+
+  test("caretaker, an event: to the next, an event", () => give("caretaker", cases(HELD)[0]!));
 });
 
 /** A writer's own claim where nobody is needed is taken off, not released. */

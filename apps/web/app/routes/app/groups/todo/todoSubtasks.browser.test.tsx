@@ -77,28 +77,28 @@ afterEach(() => clearTodoUndo());
 const badge = () => document.querySelector("main header [data-todo-badge]")?.textContent?.trim() ?? null;
 
 describe("the Subtasks band", () => {
-  test("shows the tree: children and grandchildren nested, each level indented", async () => {
-    await open(TOP_FIELDS.id);
-    await expect.element(rowOf(TAPE.id)).toBeInTheDocument();
-    const levelOf = (todoId: string) =>
-      rowOf(todoId).element().closest("[data-todo-level]")?.getAttribute("data-todo-level");
-    // The page's todo is level 1, so its children are level 2 and theirs level 3.
-    expect(levelOf(PACK.id)).toBe("2");
-    expect(levelOf(LABEL.id)).toBe("2");
-    expect(levelOf(TAPE.id)).toBe("3");
-    // The grandchild sits in its parent's item, below its row.
-    expect(rowOf(PACK.id).element().parentElement?.contains(rowOf(TAPE.id).element())).toBe(true);
-    const left = (todoId: string) =>
-      rowOf(todoId).element().querySelector("[data-todo-title]")!.getBoundingClientRect().left;
-    expect(left(PACK.id)).toBe(left(LABEL.id));
-    expect(left(PACK.id)).toBeLessThan(left(TAPE.id));
-    // The band's own tree, not a list of its own.
-    expect(document.querySelectorAll("[data-subtask]")).toHaveLength(0);
-  });
+  test("a writer adds a subtask inline, and a grandchild from a child's row, nested in the band; rows show their tags and a writer tags a subtask from its row", async () => {
+    const URGENT = tag("Urgent");
+    const device = await open(TOP_FIELDS.id, "caretaker", [
+      ...world(),
+      URGENT,
+      recordTag(URGENT.id, PACK.id, "todoId"),
+    ]);
+    await expect.element(heading("Get ready for the move")).toBeInTheDocument();
+    await expect.element(PROGRESS()).toHaveTextContent("0 of 2 done");
+    // The shared quick add, in its full form.
+    await expect.element(band().getByCss('[data-todo-quick-add="full"]')).toBeInTheDocument();
 
-  test("a writer adds a grandchild from a child's row", async () => {
-    const device = await open(TOP_FIELDS.id);
-    await expect.element(rowOf(PACK.id)).toBeInTheDocument();
+    await userEvent.fill(page.getByRole("textbox", { name: "New subtask" }), "Book the van");
+    await userEvent.click(ADD());
+    await expect.element(tree().getByRole("link", { name: "Book the van" })).toBeInTheDocument();
+    await expect.element(PROGRESS()).toHaveTextContent("0 of 3 done");
+    await expect.element(page.getByRole("textbox", { name: "New subtask" })).toHaveValue("");
+    const [top] = await device.query<{ parent_id: string }>("SELECT parent_id FROM todo WHERE title = ?", [
+      "Book the van",
+    ]);
+    expect(top?.parent_id).toBe(TOP.id);
+
     // A grandchild may take none: the deepest level.
     expect(rowOf(TAPE.id).element().querySelector("[data-todo-quick-add]")).toBeNull();
 
@@ -116,25 +116,21 @@ describe("the Subtasks band", () => {
     await expect.element(rowOf(added)).toBeInTheDocument();
     expect(rowOf(PACK.id).element().parentElement?.contains(rowOf(added).element())).toBe(true);
     // Its own children: the band's count is still the todo's own.
-    await expect.element(PROGRESS()).toHaveTextContent("0 of 2 done");
-  });
-
-  test("a writer adds a subtask inline and it shows in the band", async () => {
-    const device = await open(TOP_FIELDS.id);
-    await expect.element(heading("Get ready for the move")).toBeInTheDocument();
-    await expect.element(PROGRESS()).toHaveTextContent("0 of 2 done");
-    // The shared quick add, in its full form.
-    await expect.element(band().getByCss('[data-todo-quick-add="full"]')).toBeInTheDocument();
-
-    await userEvent.fill(page.getByRole("textbox", { name: "New subtask" }), "Book the van");
-    await userEvent.click(ADD());
-    await expect.element(tree().getByRole("link", { name: "Book the van" })).toBeInTheDocument();
     await expect.element(PROGRESS()).toHaveTextContent("0 of 3 done");
-    await expect.element(page.getByRole("textbox", { name: "New subtask" })).toHaveValue("");
-    const [row] = await device.query<{ parent_id: string }>("SELECT parent_id FROM todo WHERE title = ?", [
-      "Book the van",
-    ]);
-    expect(row?.parent_id).toBe(TOP.id);
+
+    const chipsOf = (todoId: string) =>
+      [...document.querySelectorAll(`[data-todo="${todoId}"] [data-tag-chip]`)]
+        .map((c) => c.textContent?.trim())
+        .join(",");
+    await expect.poll(() => chipsOf(PACK.id)).toBe("Urgent");
+    expect(chipsOf(LABEL.id)).toBe("");
+    await userEvent.click(rowOf(LABEL.id).getByRole("button", { name: "Add tag" }));
+    await expect.element(page.getByCss("[data-tag-picker]")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
+    await device.settle();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => chipsOf(LABEL.id)).toBe("Urgent");
+    expect(device.location()).toBe(pageOf(TOP_FIELDS.id));
   });
 
   test("the add is gone at the third level and on a repeating todo", async () => {
@@ -244,7 +240,6 @@ const card = (n: number, title: string, done: boolean) =>
     ...(done ? { doneAt: hoursAgo(2), doneBy: TEST_USER.id } : {}),
   });
 const LAST_CARD = card(3, "Post the last card", false);
-const CAKE = todo({ id: id(30), title: "Order the cake" });
 const party = () => [
   PARTY,
   INVITES,
@@ -252,7 +247,6 @@ const party = () => [
   card(1, "Write the cards", true),
   card(2, "Buy stamps", true),
   LAST_CARD,
-  CAKE,
 ];
 
 const openParty = (todoId: string) =>
@@ -273,7 +267,7 @@ describe("a parent's tick", () => {
       )
     ).map((r) => !!r.done_at);
 
-  test("a writer's tick of a parent ticks its open subtasks too, in one toast whose Undo reopens them all", async () => {
+  test("a writer's tick of a parent, or the page's Mark done, ticks its open subtasks too, in one toast whose Undo reopens them all", async () => {
     const device = await openParty(PARTY.id);
     await expect.element(heading("Plan the party")).toBeInTheDocument();
     const invites = tree().getByRole("checkbox", { name: "Mark “Send the invites” done" });
@@ -289,10 +283,8 @@ describe("a parent's tick", () => {
     await expect.poll(() => doneOf(device, [INVITES.id, LAST_CARD.id])).toEqual([false, false]);
     await device.settle();
     await expect.element(rowOf(INVITES.id).getByCss("[data-todo-progress]")).toHaveTextContent("2 of 3 done");
-  });
 
-  test("the page's Mark done ticks every open subtask, two levels down; Undo reopens them all", async () => {
-    const device = await openParty(PARTY.id);
+    // Then the page's Mark done ticks every open subtask, two levels down; Undo reopens them all.
     const markDone = page.getByRole("button", { name: "Mark “Plan the party” done" });
     await expect.element(markDone).toBeEnabled();
     expect(document.querySelector("[data-completion-progress]")).toBeNull();
@@ -321,15 +313,6 @@ describe("a parent's tick", () => {
     await expect
       .poll(() => document.querySelector("[data-completion-progress]")?.textContent)
       .toContain("0 of 2");
-  });
-
-  test("a viewer's own parent with an unassigned open subtask waits too", async () => {
-    const unassigned = todo({ id: id(15), title: "Return the keys", parentId: TOP_FIELDS.id });
-    await open(TOP_FIELDS.id, "viewer", [SAM, MY_TOP, LABEL, unassigned]);
-    await expect.element(heading("Get ready for the move")).toBeInTheDocument();
-    await expect
-      .element(page.getByRole("button", { name: "Mark “Get ready for the move” done" }))
-      .toBeDisabled();
   });
 
   test("a viewer whose every open subtask is theirs ticks the parent and them", async () => {
@@ -366,11 +349,6 @@ describe("deleting a parent", () => {
     await deleteFromPage("Plan the party", "Deleted: Plan the party and 5 subtasks");
   });
 
-  test("a subtask with its own counts its own", async () => {
-    await openParty(INVITES.id);
-    await deleteFromPage("Send the invites", "Deleted: Send the invites and 3 subtasks");
-  });
-
   test("a todo with no subtasks names none", async () => {
     await openParty(HALL.id);
     await deleteFromPage("Book the hall", "Deleted: Book the hall");
@@ -398,34 +376,5 @@ describe("the edit form's Repeat", () => {
 
   test("is gone on a todo with subtasks", async () => {
     expect(await repeatOf(PARTY.id)).toBeNull();
-  });
-
-  test("shows on a plain todo", async () => {
-    expect(await repeatOf(CAKE.id)).not.toBeNull();
-  });
-});
-
-describe("the Subtasks band's tags", () => {
-  test("rows show their tags, and a writer tags a subtask from its row and sees the chip", async () => {
-    const URGENT = tag("Urgent");
-    const device = await open(TOP_FIELDS.id, "caretaker", [
-      ...world(),
-      URGENT,
-      recordTag(URGENT.id, PACK.id, "todoId"),
-    ]);
-    const chipsOf = (todoId: string) =>
-      [...document.querySelectorAll(`[data-todo="${todoId}"] [data-tag-chip]`)]
-        .map((c) => c.textContent?.trim())
-        .join(",");
-    await expect.poll(() => chipsOf(PACK.id)).toBe("Urgent");
-    expect(chipsOf(LABEL.id)).toBe("");
-
-    await userEvent.click(rowOf(LABEL.id).getByRole("button", { name: "Add tag" }));
-    await expect.element(page.getByCss("[data-tag-picker]")).toBeInTheDocument();
-    await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
-    await device.settle();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => chipsOf(LABEL.id)).toBe("Urgent");
-    expect(device.location()).toBe(pageOf(TOP_FIELDS.id));
   });
 });

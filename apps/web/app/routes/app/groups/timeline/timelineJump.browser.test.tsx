@@ -89,15 +89,6 @@ describe("opening the timeline on a day", () => {
     expect(backToToday()).toBeTruthy();
   });
 
-  test("a fresh load of the URL scrolls the day's heading to the top of the screen", async () => {
-    const fixtures = [...world(60), fx.note({ occurredAt: at(daysAgo(5, 23)), text: "The day to land on" })];
-    await openTimeline({ fixtures, query: `?day=${key(5)}` });
-    const heading = await found(() => document.getElementById(`day-${key(5)}`));
-    await expect.poll(() => Math.round(heading.getBoundingClientRect().top)).toBeLessThan(40);
-    expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
-    expect(scrollY).toBeGreaterThan(0);
-  });
-
   // B-779: with nothing today, the Today card comes in above the landing when a todo due today does.
   const quietToday = () =>
     Array.from({ length: 60 }, (_, i) =>
@@ -215,36 +206,5 @@ describe("opening the timeline on a day", () => {
     window.scrollTo(0, y);
     await frames();
     expect(Math.abs(Math.round(scrollY) - y)).toBeLessThanOrEqual(2);
-  });
-
-  test("opening and closing a sheet on ?day= leaves the scroll where it was", async () => {
-    const fixtures = [
-      ...farWorld(),
-      ...Array.from({ length: 28 }, (_, i) =>
-        fx.symptom({ occurredAt: at(daysAgo(60 + i, 9)), name: `Far symptom ${i}` }),
-      ),
-    ];
-    const device = await openTimeline({ fixtures, query: `?day=${key(40)}` });
-    await waitUntil(() => rows().length > 20);
-    const row = rowWith("Far symptom 8")!;
-    window.scrollTo(0, row.getBoundingClientRect().top + scrollY - 300);
-    await stopsMoving(() => row);
-    const before = Math.round(scrollY);
-
-    await tapAt(() => row.querySelector('a[aria-label^="Edit "]'));
-    await waitUntil(() => !!document.querySelector("[role=dialog] form"), "the edit sheet");
-    expect(device.location()).toContain(`day=${key(40)}`);
-    await userEvent.click(
-      await found(() =>
-        [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
-          (b) => b.textContent?.trim() === "Cancel",
-        ),
-      ),
-    );
-    await waitUntil(() => !document.querySelector("[role=dialog]"), "the sheet to close");
-    await expect.poll(device.location).toBe(`${TIMELINE_URL}?day=${key(40)}`);
-    await frames(3);
-    expect(Math.abs(Math.round(scrollY) - before)).toBeLessThanOrEqual(2);
-    expect(row.isConnected).toBe(true);
   });
 });

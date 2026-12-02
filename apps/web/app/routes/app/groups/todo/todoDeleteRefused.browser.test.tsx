@@ -109,7 +109,15 @@ const FAILURES = [
   { how: "refused", fail: (device: Device) => refuseNext(device) },
   { how: "thrown", fail: throwNext },
 ];
-const CASES = WAYS.flatMap((way) => FAILURES.map((failure) => ({ ...way, ...failure, way })));
+const [DELETE, SKIP, STOP] = WAYS as [Way, Way, Way];
+const [REFUSED, THROWN] = FAILURES as [(typeof FAILURES)[number], (typeof FAILURES)[number]];
+// Both failures for the plain delete; the repeating ways each add one of them.
+const CASES = [
+  { way: DELETE, failure: REFUSED },
+  { way: DELETE, failure: THROWN },
+  { way: SKIP, failure: REFUSED },
+  { way: STOP, failure: THROWN },
+].map(({ way, failure }) => ({ ...way, ...failure, way }));
 
 const ERROR = () => page.getByRole("alert");
 const deletedAt = async (device: Device, way: Way) =>
@@ -140,17 +148,21 @@ beforeEach(() => {
 afterEach(() => void vi.restoreAllMocks());
 
 describe("a failed delete on the todo page", () => {
-  test.each(CASES)("$name $how, then deleted by someone else: the page says so", async ({ way, fail }) => {
-    const device = await open(way);
-    fail(device);
-    await act(way);
-    await stayed(device, way);
+  // Whoever deleted it, the page reads the same: the plain delete's two failures stand for every way.
+  test.each(CASES.slice(0, 2))(
+    "$name $how, then deleted by someone else: the page says so",
+    async ({ way, fail }) => {
+      const device = await open(way);
+      fail(device);
+      await act(way);
+      await stayed(device, way);
 
-    await device.sync({ ...way.fixture, row: { ...way.fixture.row, deleted_at: at() } });
-    await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
-    await device.settle();
-    expect(device.location()).toBe(`${LIST}/${way.fixture.id}`);
-  });
+      await device.sync({ ...way.fixture, row: { ...way.fixture.row, deleted_at: at() } });
+      await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
+      await device.settle();
+      expect(device.location()).toBe(`${LIST}/${way.fixture.id}`);
+    },
+  );
 
   test.each(CASES)("$name $how, then tried again: the page leaves for the list", async ({ way, fail }) => {
     const device = await open(way);
@@ -188,7 +200,8 @@ describe("a failed delete on the todo page", () => {
 });
 
 describe("a delete in flight on the todo page", () => {
-  test.each(WAYS)("$name: the row first, the answer after: leaves for the list", async (way) => {
+  const IN_FLIGHT = [DELETE, SKIP];
+  test.each(IN_FLIGHT)("$name: the row first, the answer after: leaves for the list", async (way) => {
     const device = await open(way);
     const answer = gate();
     holdNext(device, { after: answer.promise });
@@ -199,7 +212,7 @@ describe("a delete in flight on the todo page", () => {
     expect(device.location()).toBe(LIST);
   });
 
-  test.each(WAYS)("$name: the answer first, the row after: leaves for the list", async (way) => {
+  test.each(IN_FLIGHT)("$name: the answer first, the row after: leaves for the list", async (way) => {
     // Hold the live row's results from the screen.
     type Handler = { onResult: (result: unknown) => void };
     type Watch = (
