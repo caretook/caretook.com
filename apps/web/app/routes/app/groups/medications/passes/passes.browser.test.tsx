@@ -17,6 +17,7 @@ import {
   clockMoment,
   DOSES_SQL,
   EVENING,
+  LIST,
   MEDICATION_ROUTES,
   menuItem,
   MORNING,
@@ -492,6 +493,48 @@ describe("every few hours", () => {
   });
 });
 
+describe("as needed", () => {
+  const kit = { type: "asNeeded" as const, maxPerDay: 4, minMinutes: 240 };
+
+  test('a writer makes "Comfort kit" as needed, up to 4 a day, 4 hours apart, and its row reads so', async () => {
+    const device = await open({ url: NEW_PASS });
+    await choose("asNeeded");
+    expect(input("time").closest("[hidden]")).toBeTruthy();
+    expect(input(FIELD.everyHours).closest("[hidden]")).toBeTruthy();
+    await userEvent.fill(input("name"), "Comfort kit");
+    await userEvent.fill(input(FIELD.maxPerDay), "4");
+    await userEvent.fill(input(FIELD.minHours), "4");
+    await submit();
+    await expect
+      .poll(() => row("Comfort kit")?.querySelector("[data-pass-timing]")?.textContent)
+      .toBe(passTimingText(kit));
+    await expect.poll(() => !FORM() && device.location()).toBe(PASSES);
+    const [kitRow] = await passRows(device, "Comfort kit");
+    expect(JSON.parse(kitRow?.timing ?? "null")).toEqual(kit);
+    expect(kitRow?.time).toMatch(/^\d\d:00$/);
+  });
+
+  test("a medication in an as-needed Med time gets the list's as-needed Log", async () => {
+    const KIT = medicationPass({
+      name: "Comfort kit",
+      time: "09:00",
+      timing: JSON.stringify(kit),
+      sortOrder: 2,
+    });
+    const IN_KIT = fx.medication({
+      name: "Lorazepam",
+      dose: "1 tablet",
+      schedule: { type: "scheduled", slots: [{ passId: KIT.id }] },
+    });
+    await open({ url: LIST, extra: [KIT, IN_KIT] });
+    const listRow = (id: string) =>
+      document.querySelector<HTMLElement>(`main li[data-medication-id="${id}"]`);
+    await found(() => listRow(IN_KIT.id)?.querySelector("[data-log-as-needed]"));
+    expect(listRow(IN_KIT.id)?.querySelector("[data-log-dose]")).toBeNull();
+    expect(listRow(LISINOPRIL.id)?.querySelector("[data-log-dose]")).toBeTruthy();
+  });
+});
+
 describe("today on the tab, on a fixed clock", () => {
   const SAM = fx.person({ name: "Sam Okafor", role: "caretaker" });
   /** Rounds, 7 minutes back, with two medications; Late, 4 minutes back, already given by Sam. */
@@ -929,6 +972,75 @@ describe("editing when a pass is given", () => {
     await fillForm({ time: "09:00" });
     await expect.poll(FORM).toBeNull();
     expect(await storedTiming(device, "Morning")).toEqual({ time: "09:00", timing: null });
+  });
+
+  describe("as needed", () => {
+    const kit = { type: "asNeeded" as const, maxPerDay: 4, minMinutes: 240 };
+
+    test("every 4 hours to as needed and back is one save each, an entry each; the edit opens on As needed", async () => {
+      const device = await openComfort();
+      await edit("Comfort");
+      await choose("asNeeded");
+      await userEvent.fill(input(FIELD.maxPerDay), "4");
+      await userEvent.fill(input(FIELD.minHours), "4");
+      await submit();
+      await expect.poll(FORM).toBeNull();
+      expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: kit });
+      await expect
+        .poll(() => row("Comfort")?.querySelector("[data-pass-timing]")?.textContent)
+        .toBe(passTimingText(kit));
+      expect(await entries(device)).toHaveLength(1);
+
+      await edit("Comfort");
+      expect(chosen()).toBe("asNeeded");
+      expect(input(FIELD.maxPerDay).closest("[hidden]")).toBeNull();
+      expect(input(FIELD.maxPerDay).value).toBe("4");
+      expect(input(FIELD.minHours).value).toBe("4");
+      await choose("interval");
+      await userEvent.fill(input(FIELD.everyHours), "4");
+      await userEvent.click(await found(() => radio(FIELD.intervalFrom, "given")));
+      await userEvent.fill(input(FIELD.nextDoseAt), shownAt(60));
+      await submit();
+      await expect.poll(FORM).toBeNull();
+      expect((await storedTiming(device, "Comfort")).timing).toEqual({
+        ...every4,
+        startsAt: new Date(clockMoment(60)).toISOString(),
+      });
+      expect(await entries(device)).toHaveLength(2);
+    });
+
+    test("saved untouched, an as-needed one writes nothing", async () => {
+      const KIT = medicationPass({ name: "Kit", time: "09:00", timing: JSON.stringify(kit), sortOrder: 3 });
+      const device = await openWith(KIT, timed(KIT.id, "Rc"));
+      await edit("Kit");
+      await submit();
+      await expect.poll(FORM).toBeNull();
+      expect(await storedTiming(device, "Kit")).toEqual({ time: "09:00", timing: kit });
+      expect(await device.queued()).toEqual([]);
+    });
+
+    test("with a medication on another slot too, the change is refused with the message, and nothing changes", async () => {
+      const device = await openWith();
+      await edit("Morning");
+      await choose("asNeeded");
+      await submit();
+      const alert = await found(() => FORM()?.querySelector("[role=alert]"));
+      const issue = passOtherSlotsIssue(
+        [
+          {
+            name: "Metformin",
+            schedule: { type: "scheduled", slots: [{ passId: MORNING.id }, { passId: EVENING.id }] },
+          },
+        ],
+        MORNING.id,
+        { type: "asNeeded" },
+      );
+      expect(issue?.message).toContain("as needed");
+      expect(alert.textContent).toBe(issue?.message);
+      expect(await storedTiming(device, "Morning")).toEqual({ time: "08:00", timing: null });
+      expect(await entries(device)).toEqual([]);
+      expect(await device.queued()).toEqual([]);
+    });
   });
 
   describe("a sheet opened before another device's change", () => {
