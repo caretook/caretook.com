@@ -313,6 +313,20 @@ describe("sync.upload: tag and record_tag", () => {
     expect(await tagOf(mine.id)).toMatchObject({ color: "rose", created_by: u.easy_helper.user.id });
   });
 
+  it("a null color PATCH clears a tag's color for whoever may recolor it; a viewer's is refused", async () => {
+    const { tagPut, tagOf, recolor, caretaker, easyHelper, viewer } = await setup();
+    const tag = tagPut("Urgent", 0, { color: "sky" });
+    expect(await outcomes(caretaker, [tag])).toEqual(["applied"]);
+    expect(await outcomes(viewer, [recolor(tag.id, null)])).toEqual(["permissions:unauthorized"]);
+    expect(await outcomes(easyHelper, [recolor(tag.id, null)])).toEqual(["permissions:unauthorized"]);
+    expect(await tagOf(tag.id)).toMatchObject({ color: "sky" });
+    expect(await outcomes(caretaker, [recolor(tag.id, null)])).toEqual(["applied"]);
+    expect(await tagOf(tag.id)).toMatchObject({ color: null });
+    // Undo of a recolor puts a palette color back on the cleared tag.
+    expect(await outcomes(caretaker, [recolor(tag.id, "rose")])).toEqual(["applied"]);
+    expect(await tagOf(tag.id)).toMatchObject({ color: "rose" });
+  });
+
   it("only an owner's DELETE removes a tag and its links; a replay is fine, and a later link is not saved", async () => {
     const { u, entry, tagPut, linkPut, links, tagOf, owner, admin, caretaker, easyHelper } = await setup();
     const tag = tagPut("Urgent");

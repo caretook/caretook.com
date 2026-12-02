@@ -476,6 +476,13 @@ describe("tag colors (tags-2)", () => {
       "permissions:unauthorized",
     );
     expect(await colorOf(theirs.id)).toBe(before);
+    // Null clears it (the neutral chip), under the same rule.
+    expect(codeOf(await tagService.recolor(u.easy_helper.ctx, theirs.id, null))).toBe(
+      "permissions:unauthorized",
+    );
+    expect(await colorOf(theirs.id)).toBe(before);
+    expect(ok(await tagService.recolor(u.caretaker.ctx, theirs.id, null))).toMatchObject({ color: null });
+    expect(await colorOf(theirs.id)).toBeNull();
   });
 
   it("recolor refuses viewers, Easy viewers, non-members and an unknown color; a missing tag is notFound", async () => {
