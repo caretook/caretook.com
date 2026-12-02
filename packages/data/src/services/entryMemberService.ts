@@ -1,4 +1,5 @@
 import type { EntryMemberLinkInput, TimelineEntryMember, Tx } from "../db";
+import type { CustomRole } from "../domain";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
@@ -208,26 +209,61 @@ export const claim = (
   }, ctx);
 
 /**
+ * The member a device put on an entry offline from its role's rename, stored
+ * under the role's own id (`link`, `claim`), found by the id the device gave
+ * it: a row the actor can see, on the entry, in the renamed role and naming
+ * the member that id derives from. Null when there's none. A typed name's id
+ * is the device's own, so it's never looked for here.
+ */
+const storedUnder = async (ctx: ServiceContext, tx: Tx, id: string) => {
+  const renamed = await entryNeedService.renamedRoles(ctx, tx);
+  if (isError(renamed) || !renamed.size) return isError(renamed) ? renamed : null;
+  const rows = await timelineEntryMemberModel.list({
+    ...ctx,
+    tx,
+    filter: { role: { type: "inArray", value: [...renamed.keys()] } },
+  });
+  if (isError(rows)) return rows;
+  const wanted = id.toLowerCase();
+  const offline = (row: TimelineEntryMember) => renamed.get(row.role as CustomRole) ?? row.role;
+  const found = rows.data.find(
+    (row) => row.userId !== null && entryMemberId(row.entryId, offline(row), row.userId) === wanted,
+  );
+  return found?.id ?? null;
+};
+
+/** Remove row `id`: its ids, a refusal, or null when no row has `id`. */
+const remove = async (ctx: ServiceContext, tx: Tx, id: string) => {
+  const res = await timelineEntryMemberModel.remove({
+    ...ctx,
+    tx,
+    filter: { id: { type: "eq", value: id } },
+  });
+  if (!isError(res)) return res;
+  if (res.code !== "baseModel:remove:nothingRemoved") return res;
+  if (ctx.authUser) {
+    const released = await timelineEntryMemberModel.removeOwnClaim(id, ctx.authUser.id, tx);
+    if (isError(released) || released.ids.length) return released;
+  }
+  const any = await timelineEntryMemberModel.getById(id, system(tx));
+  if (isError(any)) return any;
+  return any ? rejectError(ctx.authUser) : null;
+};
+
+/**
  * Take someone off an entry (a hard delete). Writers anyone; any other member
  * only themselves, off a role they claimed. Removing a row that's already gone
- * is fine (a replay); one the actor can see but not remove is refused.
+ * is fine (a replay); one the actor can see but not remove is refused. An id
+ * no row has may be a device's for a member it put on offline from their
+ * role's rename: the row stored for it (`storedUnder`) is the one removed.
  */
 export const unlink = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
-    const res = await timelineEntryMemberModel.remove({
-      ...ctx,
-      tx,
-      filter: { id: { type: "eq", value: id } },
-    });
-    if (!isError(res)) return res;
-    if (res.code !== "baseModel:remove:nothingRemoved") return res;
-    if (ctx.authUser) {
-      const released = await timelineEntryMemberModel.removeOwnClaim(id, ctx.authUser.id, tx);
-      if (isError(released) || released.ids.length) return released;
-    }
-    const any = await timelineEntryMemberModel.getById(id, system(tx));
-    if (isError(any)) return any;
-    return any ? rejectError(ctx.authUser) : { ids: [] as string[] };
+    const removed = await remove(ctx, tx, id);
+    if (removed) return removed;
+    const stored = await storedUnder(ctx, tx, id);
+    if (isError(stored)) return stored;
+    return (stored ? await remove(ctx, tx, stored) : null) ?? { ids: [] as string[] };
   }, ctx);
 
 /**
