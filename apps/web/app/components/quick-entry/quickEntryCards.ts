@@ -378,7 +378,13 @@ export const pruneCardState = (
  */
 export const cardActions = (cards: readonly QuickEntryCard[]) =>
   cards.flatMap((card) =>
-    card.givenEarlier ? [] : card.reading.actions.map((action) => ({ action, key: card.key })),
+    card.givenEarlier
+      ? []
+      : card.reading.actions.map((action) => ({
+          action,
+          key: card.key,
+          ...(card.reading.typedTime && { typedTime: true as const }),
+        })),
   );
 
 /** Whether a card waits on something: a blocking message (a symptom's default doesn't wait). */

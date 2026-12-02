@@ -142,6 +142,8 @@ export type QuickEntryReading = {
   amountChoice?: string;
   /** A medication or provider to add ("new med lisinopril 10 mg"): no actions; Save opens its Add sheet with this. */
   newItem?: NewItemDraft;
+  /** A med time's reading dated by the line's own time ("at 10:05"): Save refuses it as its card warns. */
+  typedTime?: true;
 };
 
 export type QuickEntryPart = { text: string; readings: QuickEntryReading[] };
@@ -1615,12 +1617,13 @@ const passReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
             : `Nothing is left to give in ${pass.name} today.`,
         blocking: true,
       });
-    return reading(
+    const given = reading(
       "dose",
       { type: "givePass", passId: pass.id, occurredAt: at.toISOString() },
       base - rank * 0.05,
       warnings,
     );
+    return s.time.spec ? { ...given, typedTime: true as const } : given;
   });
 };
 

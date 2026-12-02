@@ -832,4 +832,10 @@ describe("withPassNotices", () => {
     ]);
     expect(cardActions(planned)).toHaveLength(2);
   });
+
+  test("a med time at a typed time tells Save so, for its refusal's words", () => {
+    const typed = give();
+    const cards = [{ ...typed, reading: { ...typed.reading, typedTime: true as const } }, log()];
+    expect(cardActions(cards).map((a) => a.typedTime)).toEqual([true, undefined]);
+  });
 });

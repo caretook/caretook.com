@@ -1258,9 +1258,13 @@ describe("passes", () => {
     const r = top("gave evening meds at 7am", { passes, openAt });
     expect(blocking(r)).toEqual(["Nothing in Evening can be given at that time."]);
     expect(asked).toEqual([[EVENING, when(r)]]);
+    // It says its time was typed, so Save refuses with the same words.
+    expect(r.typedTime).toBe(true);
     // Without a typed time, now's count decides and the round's isn't asked.
     asked.length = 0;
-    expect(blocking(top("gave evening meds", { passes, openAt }))).toEqual([]);
+    const untyped = top("gave evening meds", { passes, openAt });
+    expect(blocking(untyped)).toEqual([]);
+    expect(untyped.typedTime).toBeUndefined();
     expect(asked).toEqual([]);
   });
 
