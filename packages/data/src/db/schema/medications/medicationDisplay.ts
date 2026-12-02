@@ -162,12 +162,7 @@ export const scheduleText = (
     const amount = shownAmount(schedule, dose);
     return amount ? t("schedule.withAmount", { schedule: label, amount }) : label;
   }
-  const { maxPerDay: max, minMinutes } = schedule;
-  if (minMinutes) {
-    const count = minMinutes / 60;
-    return max ? t("schedule.asNeededMaxGap", { max, count }) : t("schedule.asNeededGap", { count });
-  }
-  return max ? t("schedule.asNeededMax", { max }) : t("schedule.asNeeded");
+  return passTimingText(schedule, words) ?? t("schedule.asNeeded");
 };
 
 /** The name with its strength: "Lisinopril 10 mg". */

@@ -1,6 +1,12 @@
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
-import type { MedicationSchedule, PassMovedDetails, PassTiming, ScheduleSlot } from "./medication";
+import type {
+  AsNeededTiming,
+  MedicationSchedule,
+  PassMovedDetails,
+  PassTiming,
+  ScheduleSlot,
+} from "./medication";
 
 import { sql } from "drizzle-orm";
 import {
@@ -15,6 +21,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import { medicationText } from "../../../i18n/en/medicationText";
 import { passText } from "../../../i18n/en/passText";
 import { ENGLISH, type Words } from "../../../i18n/words";
 import { careGroupSchema } from "../care-groups/careGroup";
@@ -22,6 +29,7 @@ import { careRecipientSchema } from "../profiles/careRecipient";
 import { audits, id, timestamps } from "../core/columns";
 import { intervalText } from "./intervalText";
 import {
+  isIntervalTiming,
   isPassSlot,
   medicationScheduleZSchema,
   passTimingZSchema,
@@ -57,7 +65,7 @@ export const medicationPassSchema = pgTable(
     name: text("name").notNull(),
     // "HH:MM", in the recipient's time zone.
     time: text("time").notNull(),
-    // Null: at its clock `time`. Else every few hours; `time` is its last clock time.
+    // Null: at its clock `time`. Else every few hours or as needed; `time` is its last clock time.
     timing: jsonb("timing").$type<PassTiming>(),
     // Where it sits in the day's list; ties fall back to the time.
     sortOrder: integer("sort_order").notNull().default(0),
@@ -205,9 +213,28 @@ export const nextSortOrder = (passes: readonly PassLike[]) =>
     passes.filter(isLive).reduce((max, p) => Math.max(max, p.sortOrder + 1), 0),
   );
 
-/** A timing as it reads ("every 4 hours, from when given"), or null at a clock time. */
-export const passTimingText = (timing: PassTiming, words: Words = ENGLISH) =>
-  timing ? intervalText(timing, words) : null;
+/**
+ * As needed with its limits, as it reads: "As needed, up to 4 a day, at least
+ * 4 hours apart", "As needed, at least 1 hour apart", "As needed, up to 4 a
+ * day", "As needed". An as-needed schedule reads the same (`scheduleText`).
+ */
+const asNeededText = ({ maxPerDay: max, minMinutes }: AsNeededTiming, words: Words) => {
+  const t = words.of(medicationText);
+  if (minMinutes) {
+    const count = minMinutes / 60;
+    return max ? t("schedule.asNeededMaxGap", { max, count }) : t("schedule.asNeededGap", { count });
+  }
+  return max ? t("schedule.asNeededMax", { max }) : t("schedule.asNeeded");
+};
+
+/**
+ * A timing as it reads ("every 4 hours, from when given", "As needed, up to 4
+ * a day, at least 4 hours apart"), or null at a clock time.
+ */
+export const passTimingText = (timing: PassTiming, words: Words = ENGLISH) => {
+  if (!timing) return null;
+  return timing.type === "asNeeded" ? asNeededText(timing, words) : intervalText(timing, words);
+};
 
 /** Whether a schedule has a slot in this pass. */
 export const scheduleHasPass = (schedule: MedicationSchedule, passId: string) =>
@@ -215,20 +242,38 @@ export const scheduleHasPass = (schedule: MedicationSchedule, passId: string) =>
 
 type ScheduledSchedule = Extract<MedicationSchedule, { type: "scheduled" }>;
 
-/** A scheduled medication's slot in an interval pass, as the interval it reads as. */
-const asInterval = (schedule: ScheduledSchedule, passId: string, timing: NonNullable<PassTiming>) => {
+/** A pass's timing as the schedule it gives a medication: its interval, or as needed with its limits. */
+const timingSchedule = (timing: NonNullable<PassTiming>): Exclude<MedicationSchedule, ScheduledSchedule> => {
+  if (isIntervalTiming(timing)) {
+    const { everyMinutes, from, startsAt } = timing;
+    return { type: "interval", everyMinutes, from, startsAt };
+  }
+  const { maxPerDay, minMinutes } = timing;
+  return {
+    type: "asNeeded",
+    ...(maxPerDay !== undefined ? { maxPerDay } : {}),
+    ...(minMinutes !== undefined ? { minMinutes } : {}),
+  };
+};
+
+/** A scheduled medication's slot in a timed pass, as the schedule it reads as (`passId` and the slot's amount set). */
+const asPassSchedule = (
+  schedule: ScheduledSchedule,
+  passId: string,
+  timing: NonNullable<PassTiming>,
+): Exclude<MedicationSchedule, ScheduledSchedule> => {
   const slot = schedule.slots.find((s) => isPassSlot(s) && s.passId === passId);
-  const { everyMinutes, from, startsAt } = timing;
-  const rule = { type: "interval" as const, everyMinutes, from, startsAt };
+  const rule = timingSchedule(timing);
   return slot?.amount ? { ...rule, amount: slot.amount, passId } : { ...rule, passId };
 };
 
 /**
- * A schedule as its passes make it read: one with a slot in an interval pass
- * is that pass's interval (`passId` set, the slot's amount), whatever its
- * other slots; with several, the first in stored order. Anything else is
- * unchanged (the same object). A deleted pass keeps its last timing. Every
- * reader that branches on the schedule's kind reads through this.
+ * A schedule as its passes make it read: one with a slot in a timed pass
+ * (every few hours or as needed) is that pass's interval or as needed
+ * (`passId` set, the slot's amount), whatever its other slots; with several,
+ * the first in stored order. Anything else is unchanged (the same object). A
+ * deleted pass keeps its last timing. Every reader that branches on the
+ * schedule's kind reads through this.
  */
 export const scheduleWithPasses = (
   schedule: MedicationSchedule,
@@ -238,7 +283,7 @@ export const scheduleWithPasses = (
   const timings = new Map(passes.map((p) => [p.id, p.timing]));
   for (const slot of schedule.slots) {
     const timing = isPassSlot(slot) ? timings.get(slot.passId) : null;
-    if (isPassSlot(slot) && timing) return asInterval(schedule, slot.passId, timing);
+    if (isPassSlot(slot) && timing) return asPassSchedule(schedule, slot.passId, timing);
   }
   return schedule;
 };
@@ -247,9 +292,11 @@ export const scheduleWithPasses = (
  * A schedule with one pass taken out: its slot becomes a time of its own at
  * the pass's time, the amount kept. When the schedule already has a slot at
  * that time, that one stays (keeping its amount, else taking the pass's).
- * An interval pass's slot becomes the medication's own interval schedule
- * instead, with the pass's rule (it's what the schedule read as, whatever its
- * other slots). Unchanged (the same object) when the schedule isn't in the pass.
+ * A timed pass's slot becomes the medication's own interval schedule instead,
+ * with the pass's rule, or its own as-needed one with the pass's limits (no
+ * amount: an as-needed schedule stores none). It's what the schedule read as,
+ * whatever its other slots. Unchanged (the same object) when the schedule
+ * isn't in the pass.
  */
 export const withoutPass = (
   schedule: MedicationSchedule,
@@ -257,7 +304,8 @@ export const withoutPass = (
 ): MedicationSchedule => {
   if (!scheduleHasPass(schedule, pass.id) || schedule.type !== "scheduled") return schedule;
   if (pass.timing) {
-    const { passId: _passId, ...own } = asInterval(schedule, pass.id, pass.timing);
+    if (!isIntervalTiming(pass.timing)) return medicationScheduleZSchema.parse(timingSchedule(pass.timing));
+    const { passId: _passId, ...own } = asPassSchedule(schedule, pass.id, pass.timing);
     return medicationScheduleZSchema.parse(own);
   }
   const own = schedule.slots.find((slot) => !isPassSlot(slot) && slot.time === pass.time);
@@ -291,7 +339,8 @@ export type TimedSlot = {
 /**
  * When a schedule's slots fall: each slot with its time (a pass slot at its
  * pass's time; a deleted pass keeps its last time), sorted by time. A slot
- * whose pass isn't known, or is an interval (it has no clock time), is left
+ * whose pass isn't known, or is timed (every few hours or as needed: it has
+ * no clock time), is left
  * out. Empty for as needed.
  */
 export const slotTimes = (
@@ -332,7 +381,7 @@ export const passMovedId = (passId: string, changedAt: string | Date) => {
   return uuidV5(`${passId.toLowerCase()}:${time}`, PASS_MOVED_NAMESPACE);
 };
 
-/** Whether two timings are the same: both a clock time, or the same interval rule. */
+/** Whether two timings are the same: both a clock time, the same interval rule, or as needed with the same limits. */
 const sameTiming = (a: PassTiming, b: PassTiming) => (a && b ? sameSchedule(a, b) : !a && !b);
 
 /**
