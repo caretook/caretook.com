@@ -864,6 +864,55 @@ describe("givenByName", () => {
     expect(give(w, "11:05")).toBe("a@11:00 b@11:00");
   });
 
+  describe("a clock time near midnight", () => {
+    const clockAt = (time: string, doses: DueDose[] = []) => world(null, doses, { pass: passOf(null, time) });
+    const asToday = (w: World, now: Date) => {
+      const input = inputAt(w, now);
+      const round = currentRound(dueDoses(input), [w.pass], COMFORT)!;
+      return { round, writes: givenAllWrites(round, now) };
+    };
+
+    it.each(["00:10", "01:00"])("23:30 given at %s answers last night's round, and again nothing", (time) => {
+      const w = clockAt("23:30");
+      const writes = writesAt(w, at(time, NEXT));
+      expect(writes.map((x) => x.passLogId)).toEqual(
+        ["a", "b"].map(() => passRoundId(`pass:${COMFORT}`, "2026-11-19")),
+      );
+      expect(give(w, time, NEXT)).toBe("a@23:30 b@23:30");
+      const { matched } = dueDoses(inputAt(w, at(time, NEXT)));
+      const answered = matched.filter((s) => s.dose);
+      expect(answered.map((s) => s.at)).toEqual([at("23:30").toISOString(), at("23:30").toISOString()]);
+      // Today's 23:30 stays open.
+      const today = matched.filter((s) => s.day === NEXT);
+      expect(today.map((s) => s.state)).toEqual(["upcoming", "upcoming"]);
+    });
+
+    it("23:30 given at 00:10 with last night's already given writes nothing", () => {
+      expect(give(clockAt("23:30", both("23:35", "23:30")), "00:10", NEXT)).toBe("");
+      expect(give(clockAt("23:30", [gave("a", "23:35", "23:30")]), "00:10", NEXT)).toBe("b@23:30");
+    });
+
+    it("00:00 given at 23:45 keeps today's round, and again nothing", () => {
+      const w = clockAt("00:00");
+      const now = at("23:45");
+      const today = asToday(w, now);
+      expect(today.writes).toHaveLength(2);
+      expect(givenByName(inputAt(w, now), [w.pass], COMFORT)).toEqual(today);
+      expect(give(w, "23:45")).toBe("a@00:00 b@00:00");
+    });
+
+    it.each(["22:00", "23:30", "23:40"])(
+      "23:30 given at %s, in its window before midnight, is unchanged",
+      (time) => {
+        const w = clockAt("23:30");
+        const now = at(time);
+        const today = asToday(w, now);
+        expect(today.writes).toHaveLength(2);
+        expect(givenByName(inputAt(w, now), [w.pass], COMFORT)).toEqual(today);
+      },
+    );
+  });
+
   it("has no round without medications", () => {
     const pass = passOf(four);
     expect(givenByName(inputAt(world(four, [], { medications: [] }), at("10:00")), [pass], COMFORT)).toEqual({
