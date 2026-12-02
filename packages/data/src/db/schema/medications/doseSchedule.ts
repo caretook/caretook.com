@@ -34,8 +34,11 @@ export type ScheduledDay = {
 
 export type DoseSchedule = {
   days: ScheduledDay[];
-  /** Current as-needed medications, by name, with their daily maximum (null without one). */
-  asNeeded: { medication: DueMedication; max: number | null }[];
+  /**
+   * Current as-needed medications, by name, with their daily maximum and
+   * least gap between doses in minutes (each null without one).
+   */
+  asNeeded: { medication: DueMedication; max: number | null; minMinutes: number | null }[];
 };
 
 export type DoseScheduleInput = {
@@ -96,9 +99,13 @@ export function doseSchedule({
     asNeeded: live
       .filter((m) => m.schedule.type === "asNeeded")
       .sort(byName)
-      .map((medication) => ({
-        medication,
-        max: medication.schedule.type === "asNeeded" ? (medication.schedule.maxPerDay ?? null) : null,
-      })),
+      .map((medication) => {
+        const schedule = medication.schedule.type === "asNeeded" ? medication.schedule : null;
+        return {
+          medication,
+          max: schedule?.maxPerDay ?? null,
+          minMinutes: schedule?.minMinutes ?? null,
+        };
+      }),
   };
 }

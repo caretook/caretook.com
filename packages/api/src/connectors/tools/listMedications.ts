@@ -28,7 +28,7 @@ const input = z.object({
 export const listMedications = defineTool({
   name: "list_medications",
   title: "List medications",
-  description: `The care recipient's medications by name: strength, form, type (prescription, otc, supplement, other, or null when not set), dose, directions, why, the schedule as it reads ("Morning and Evening", "Every 4 hours, from when given", "As needed, up to 4 a day"; maxPerDay is only an as-needed one's), prescriber, pharmacy and tags. Current ones by default; includePast adds completed and discontinued. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
+  description: `The care recipient's medications by name: strength, form, type (prescription, otc, supplement, other, or null when not set), dose, directions, why, the schedule as it reads ("Morning and Evening", "Every 4 hours, from when given", "As needed, up to 4 a day, at least 4 hours apart"; maxPerDay and minHoursBetween, the least hours between doses, are only an as-needed one's, else null), prescriber, pharmacy and tags. Current ones by default; includePast adds completed and discontinued. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -79,6 +79,8 @@ export const listMedications = defineTool({
         schedule: schedule ? scheduleText(schedule, passes.data, m.dose) : null,
         asNeeded: schedule?.type === "asNeeded",
         maxPerDay: schedule?.type === "asNeeded" ? (schedule.maxPerDay ?? null) : null,
+        minHoursBetween:
+          schedule?.type === "asNeeded" && schedule.minMinutes ? schedule.minMinutes / 60 : null,
         status: m.status,
         startedOn: m.startedOn,
         stoppedOn: m.stoppedOn,
