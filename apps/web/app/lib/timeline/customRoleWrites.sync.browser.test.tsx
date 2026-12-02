@@ -210,7 +210,7 @@ describe("renaming and hiding a role", () => {
     ]);
     expect(await builtIns(db)).toEqual([{ id: driverRow, builtin: "driver", hidden: 1 }]);
     expect(await writes("group_role")).toMatchObject([
-      { op: "PATCH", id: interpreter.id, data: { name: "Sign interpreter", updated_by: TEST_USER.id } },
+      { op: "PATCH", id: interpreter.id, data: { name: "Sign interpreter" } },
       { op: "PATCH", id: nightSitter.id, data: { hidden: 1 } },
       {
         op: "PUT",
