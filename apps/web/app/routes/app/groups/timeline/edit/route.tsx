@@ -10,7 +10,7 @@ import { QuickTags } from "~/components/tags";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
-import { recordEdit } from "~/lib/app-shell/editUndo";
+import { changedPrior, recordEdit } from "~/lib/app-shell/editUndo";
 import { sessionContext } from "~/lib/auth/session";
 import { medicationIdOf, medicationLabel } from "~/lib/medications/medicationEntries";
 import { useLiveQuery } from "~/lib/sync";
@@ -89,6 +89,10 @@ export async function clientAction({
   const result = await updateEntry(db, params.entryId, patch);
   const before = result.ok && row ? toTimelineEntry(row) : null;
   if (!before) return result;
+  // Save writes the device's zone; on an entry from another zone that alone is
+  // no change of the writer's, so a save changing nothing else records nothing.
+  // With a real change, Undo puts the zone back too.
+  if (Object.keys(changedPrior(before, patch)).every((field) => field === "timeZone")) return result;
   // Undo writes the changed fields back through the same save (a visit stays as it is in its series).
   const [savedRow] = await readRows<EntryRow>(db, entryByIdQuery(params.entryId));
   const saved = (savedRow && toTimelineEntry(savedRow)) ?? before;
