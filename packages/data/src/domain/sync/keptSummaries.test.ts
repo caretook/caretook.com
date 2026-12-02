@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { KEPT_SUMMARIES_MAX, keptSummariesMetadata, parseKeptSummaries } from "./keptSummaries";
+import {
+  KEPT_SUMMARIES_MAX,
+  keptSchedulesMetadata,
+  keptSummariesMetadata,
+  parseKeptSchedules,
+  parseKeptSummaries,
+} from "./keptSummaries";
 
 const ID = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 const entry = (conditionName: string) => ({
@@ -43,5 +49,28 @@ describe("keptSummariesMetadata", () => {
     expect(text.length).toBeLessThanOrEqual(KEPT_SUMMARIES_MAX);
     expect(parseKeptSummaries(text)).toEqual([big(1), big(2)]);
     expect(keptSummariesMetadata([])).toBeNull();
+  });
+});
+
+describe("parseKeptSchedules", () => {
+  const kept = { medicationId: ID, schedule: { type: "scheduled", slots: [{ passId: ID }] } };
+
+  it("reads what keptSchedulesMetadata writes", () => {
+    expect(parseKeptSchedules(keptSchedulesMetadata([kept]))).toEqual([kept]);
+    expect(keptSchedulesMetadata([])).toBeNull();
+  });
+
+  it("takes anything else as malformed", () => {
+    for (const metadata of [
+      null,
+      "{not json",
+      JSON.stringify([kept]),
+      JSON.stringify({ schedules: [kept], extra: 1 }),
+      JSON.stringify({ schedules: [{ ...kept, medicationId: "not-a-uuid" }] }),
+      JSON.stringify({ schedules: [{ ...kept, schedule: "scheduled" }] }),
+      JSON.stringify({ schedules: [{ ...kept, schedule: { type: "x\u0000" } }] }),
+      keptSummariesMetadata([entry("Gout")]),
+    ])
+      expect(parseKeptSchedules(metadata)).toBeNull();
   });
 });

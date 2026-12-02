@@ -2,6 +2,8 @@ import { defineNamespace } from "../namespace";
 
 // The medications pages.
 export const medicationPages = defineNamespace("medicationPages", {
+  // A medication's delete, on Recent actions and its toast with Undo.
+  deleted: "Deleted: {{name}}",
   // A medication's delete confirm: what it takes, and what to do instead.
   deleteWarning: {
     current:

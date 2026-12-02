@@ -5,6 +5,7 @@ import type {
   MedicationPassUpsertInput,
   Tx,
 } from "../db";
+import type { KeptSchedule } from "../domain";
 import type { IncludeDeleted } from "../models/medicationPass";
 import type { ChangeTimes } from "../db/schema";
 import type { ServiceContext } from "./types";
@@ -14,6 +15,9 @@ import { withTransaction } from "../db";
 import {
   canAddPass,
   DEFAULT_PASSES,
+  intervalPassMixIssue,
+  medicationContentOf,
+  medicationContentZSchema,
   medicationPassContentZSchema,
   medicationPassCreateZSchema,
   medicationPassUpdateZSchema,
@@ -24,6 +28,7 @@ import {
   PASS_NAME_TAKEN_ISSUE,
   passMoved,
   scheduleHasPass,
+  schedulePassIds,
   passMovedId,
   passNameTaken,
   passOtherSlotsIssue,
@@ -313,6 +318,103 @@ export const remove = (ctx: ServiceContext, id: string) =>
       if (isError(rewritten)) return rewritten;
     }
     return res;
+  }, ctx);
+
+/**
+ * Put back one medication's schedule as a pass's delete found it (`kept`,
+ * from the device): only on a live medication of the pass's group whose
+ * schedule is still the delete's rewrite (`kept` with the pass taken out, read
+ * normalized), so one edited since keeps its edit and a kept schedule can add
+ * nothing but the pass. The schedule must pass the medication's own checks
+ * (a valid schedule, live passes of the group, no interval pass beside other
+ * slots). No change entry, as the delete's rewrite. Says whether it wrote.
+ */
+const restoreSchedule = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  { pass, passes, kept }: { pass: MedicationPass; passes: MedicationPass[]; kept: KeptSchedule },
+) => {
+  const schedule = normalizeSchedule(kept.schedule);
+  if (!schedule || !scheduleHasPass(schedule, pass.id)) return false;
+  const locked = await medicationModel.lockForRestore(kept.medicationId, tx);
+  if (locked) return locked;
+  const medication = await medicationModel.getById(kept.medicationId, system(tx));
+  if (isError(medication)) return medication;
+  if (!medication || medication.groupId !== pass.groupId) return false;
+  const current = normalizeSchedule(medication.schedule);
+  if (!current || !sameSchedule(withoutPass(schedule, pass), current)) return false;
+
+  const live = new Set(passes.map((p) => p.id));
+  if (!schedulePassIds(schedule).every((id) => live.has(id))) return false;
+  if (intervalPassMixIssue(schedule, passes, current)) return false;
+  const content = medicationContentZSchema.safeParse({ ...medicationContentOf(medication), schedule });
+  if (!content.success) return false;
+
+  const rewritten = await medicationModel.update({
+    ...ctx,
+    tx,
+    filter: { id: { type: "eq", value: medication.id } },
+    data: { schedule: content.data.schedule },
+  });
+  if (isError(rewritten) && rewritten.code === "baseModel:update:nothingUpdated") return false;
+  return isError(rewritten) ? rewritten : true;
+};
+
+/**
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
+ * pass comes back with `input`'s name, which the device kept because the
+ * delete scrubbed it here (time, timing and order stay as stored). Only the
+ * member who deleted it, while they may still delete it (`restoreOwnDelete`,
+ * in SQL); the name must be free and the group under its cap. Then, in the
+ * same transaction, each kept schedule (`schedules`, from the op's metadata)
+ * goes back on its medication where it still fits (`restoreSchedule`); the
+ * others are skipped. No change entries. Null, with nothing written, when it
+ * isn't theirs to bring back.
+ */
+export const restoreOwn = (
+  ctx: ServiceContext,
+  id: string,
+  input: MedicationPassUpdateInput,
+  { schedules }: { schedules?: readonly KeptSchedule[] | null } = {},
+) =>
+  withTransaction(async (tx) => {
+    const parsed = medicationPassUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("medicationPassService:invalid", parsed.error);
+    const locked = await medicationPassModel.lockForRestore(id, tx);
+    if (locked) return locked;
+    const visible = await medicationPassModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
+
+    // Only the scrubbed name comes back from the device; the rest stays as stored.
+    const merged = medicationPassContentZSchema.safeParse({
+      ...visible,
+      ...(parsed.data.name === undefined ? {} : { name: parsed.data.name }),
+    });
+    if (!merged.success) return invalid("medicationPassService:invalid", merged.error);
+
+    const grouped = await medicationPassModel.lockGroup(visible.groupId, tx);
+    if (isError(grouped)) return grouped;
+    const others = await groupPasses(tx, visible.groupId);
+    if (isError(others)) return others;
+    if (passNameTaken(others, merged.data.name, id)) return nameTaken();
+    if (!canAddPass(others)) return tooMany();
+
+    const restored = await medicationPassModel.restoreOwnDelete(
+      id,
+      { name: merged.data.name },
+      { ...ctx, tx },
+    );
+    if (isError(restored) || !restored) return restored;
+
+    const passes = await groupPasses(tx, restored.groupId);
+    if (isError(passes)) return passes;
+    for (const kept of schedules ?? []) {
+      const res = await restoreSchedule(ctx, tx, { pass: restored, passes, kept });
+      if (isError(res)) return res;
+    }
+    return restored;
   }, ctx);
 
 /**

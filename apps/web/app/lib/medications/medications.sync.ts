@@ -9,6 +9,7 @@ import type {
   MedicationUpdateInput,
   PassLike,
 } from "@caretook/data/schema";
+import type { KeptSummary } from "@caretook/data/domain";
 import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { Filled } from "../sync/deviceRow";
@@ -31,6 +32,7 @@ import {
   medicationChangeId,
   medicationContentOf,
   medicationContentZSchema,
+  medicationTitle,
   medicationFormContentZSchema,
   medicationUpdateZSchema,
   parseMedicationSchedule,
@@ -40,11 +42,17 @@ import {
   timelineEntryContentZSchema,
   withoutPass,
 } from "@caretook/data/schema";
-import { MEDICATION_TYPES, dayInZone, scrubEntryDetails, scrubbedColumns } from "@caretook/data/domain";
-import { eq } from "drizzle-orm";
+import {
+  MEDICATION_TYPES,
+  dayInZone,
+  keptSummariesMetadata,
+  scrubEntryDetails,
+  scrubbedColumns,
+} from "@caretook/data/domain";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { changedColumns } from "../core/changedColumns";
 import { newProviderRow } from "../providers/providers.sync";
-import { medications, noteDocuments, providers, timelineEntries } from "../sync/schema";
+import { medications, noteDocuments, noteUpdates, providers, timelineEntries } from "../sync/schema";
 import { refuse, invalid } from "../core/api";
 import { blankNames } from "../timeline/entryMemberNames.sync";
 import { toPassTiming } from "./passTiming";
@@ -656,19 +664,142 @@ export const changeMedicationStatus = async (
   });
 };
 
+/** The columns a delete clears (`SCRUB_SPECS.medication`), as the server's trigger leaves them. */
+const SCRUBBED_MEDICATION_COLUMNS = Object.entries(scrubbedColumns("medication"));
+const SCRUBBED_MEDICATION = Object.fromEntries(
+  SCRUBBED_MEDICATION_COLUMNS.map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    value && typeof value === "object" ? JSON.stringify(value) : value,
+  ]),
+) as Partial<typeof medications.$inferInsert>;
+
+/**
+ * What a medication's delete took away (`removeMedication`), as it was on
+ * this device, for its Undo (`restoreMedication`): the columns the delete
+ * scrubbed (by column name, the schedule as its JSON), its live change
+ * entries, newest first, whose wording the server strips, and its notes
+ * document's whole state (base64), or null when it has none. Memory only,
+ * like the Undo that holds it.
+ */
+export type KeptMedication = {
+  id: string;
+  groupId: string;
+  name: string;
+  content: Record<string, unknown>;
+  entries: KeptSummary[];
+  document: string | null;
+};
+
+export type MedicationRemoval = { ok: true; kept: KeptMedication | null } | Refusal;
+
+const objectOrNull = (value: unknown): Record<string, unknown> | null => {
+  const parsed = parseJson(typeof value === "string" ? value : null);
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : null;
+};
+
+/** A medication's live change entries on this device, newest first. */
+const changeEntriesOf = async (db: SyncDb, medicationId: string): Promise<KeptSummary[]> => {
+  const rows = await readRows<DeviceRow<typeof timelineEntries, "id" | "details">>(db, {
+    sql: `SELECT id, details FROM timeline_entry
+          WHERE kind = 'medicationChange' AND deleted_at IS NULL
+            AND json_extract(details, '$.medicationId') = ?
+          ORDER BY occurred_at DESC, id DESC`,
+    params: [medicationId],
+  });
+  return rows.flatMap((r) => {
+    const details = objectOrNull(r.details);
+    return details ? [{ id: r.id, details }] : [];
+  });
+};
+
 /**
  * Soft delete (a medication added by mistake), so the deletion syncs and its
- * doses and changes keep its name. No change entry.
+ * doses keep their link. No change entry. This device's copy is scrubbed as
+ * the server's trigger scrubs it, and what that clears is returned (`kept`)
+ * for `restoreMedication`, with the wording of its change entries (the
+ * server strips them; this device's copies change when that syncs) and its
+ * notes. A medication already gone is fine (`kept` null).
  */
-export const removeMedication = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const existing = await liveMedication(db, id);
-  if (!existing) return { ok: true };
-  if (!(await canWrite(db, existing.groupId))) return forbidden;
+export const removeMedication = async (db: SyncDb, id: string): Promise<MedicationRemoval> => {
+  const [row] = await readRows<MedicationRow>(db, medicationQuery(id));
+  const existing = row ? toMedication(row) : null;
+  if (!row || !existing || existing.deletedAt) return { ok: true, kept: null };
+  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
+  const content = Object.fromEntries(
+    SCRUBBED_MEDICATION_COLUMNS.map(([column]) => [column, row[column as keyof MedicationRow] ?? null]),
+  );
+  const kept: KeptMedication = {
+    id,
+    groupId: existing.groupId,
+    name: medicationTitle(existing),
+    content,
+    entries: await changeEntriesOf(db, id),
+    // Loaded here, not with this module: yjs stays out of the /app shell.
+    document: await (await import("../live-notes/notes.sync")).documentState(db, id),
+  };
   const now = nowTimestamp();
   await db.drizzle
     .update(medications)
-    .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
-    .where(eq(medications.id, id));
+    .set({ ...SCRUBBED_MEDICATION, deletedAt: now, updatedAt: now, updatedBy: db.userId })
+    .where(and(eq(medications.id, id), isNull(medications.deletedAt)));
+  return { ok: true, kept };
+};
+
+/** The kept schedule with any Med time deleted since made a time of its own (as the server does), or as kept. */
+const restoredSchedule = async (db: SyncDb, groupId: string, kept: unknown) => {
+  const schedule = typeof kept === "string" ? parseMedicationSchedule(kept) : null;
+  if (!schedule) return kept;
+  const checked = await checkPasses(db, groupId, schedule, schedule);
+  return "ok" in checked || checked === schedule ? kept : JSON.stringify(checked);
+};
+
+/**
+ * Undo a delete (`removeMedication`'s `kept`; writers), in one local
+ * transaction: the medication comes back with the columns the delete
+ * scrubbed (a prescriber or pharmacy no longer live here dropped, a Med time
+ * deleted since a time of its own, as the server does), then its notes as an
+ * ordinary `note_update` (after the row, so the server has a live owner for
+ * it). The PATCH carries the kept change entries as its `_metadata`
+ * (`keptSummariesMetadata`: newest first, what fits), so the server puts
+ * their wording back; this device writes no entry. Nothing happens unless it
+ * is still deleted, by this member; the server's `restoreOwn` decides again,
+ * and a medication it keeps deleted comes back deleted by sync.
+ */
+export const restoreMedication = async (db: SyncDb, kept: KeptMedication): Promise<ActionResult> => {
+  const [row] = await readRows<MedicationRow>(db, medicationQuery(kept.id));
+  if (!row?.deleted_at || row.updated_by !== db.userId) return { ok: true };
+  if (!(await canWrite(db, kept.groupId))) return forbidden;
+  const linked = async (column: string, allowed: (type: string) => boolean) => {
+    const id = kept.content[column];
+    return typeof id === "string" && (await providerOk(db, kept.groupId, id, allowed)) ? id : null;
+  };
+  const content = {
+    ...kept.content,
+    prescriber_id: await linked("prescriber_id", isPrescriberType),
+    pharmacy_id: await linked("pharmacy_id", isPharmacyType),
+    schedule: await restoredSchedule(db, kept.groupId, kept.content.schedule),
+  };
+  const set = Object.entries(content).map(([column, value]) => sql`${sql.identifier(column)} = ${value}`);
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    // `_metadata` is PowerSync's, outside the Drizzle table (as a condition's Undo).
+    await tx.run(
+      sql`UPDATE ${medications} SET ${sql.join(set, sql`, `)}, deleted_at = NULL,
+            updated_at = ${now}, updated_by = ${db.userId}, _metadata = ${keptSummariesMetadata(kept.entries)}
+          WHERE id = ${kept.id} AND deleted_at IS NOT NULL`,
+    );
+    if (kept.document)
+      await tx.insert(noteUpdates).values({
+        id: crypto.randomUUID(),
+        groupId: kept.groupId,
+        documentId: kept.id,
+        data: kept.document,
+        createdAt: now,
+        createdBy: db.userId,
+      });
+  });
   return { ok: true };
 };
 
