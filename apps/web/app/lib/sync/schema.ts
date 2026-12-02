@@ -666,7 +666,8 @@ export const timelineEntryNeeds = sqliteTable(
 /**
  * A care group's own roles, beside the built-in ones. The id comes from the
  * group and the folded name (`groupRoleId`); a person or need in one stores
- * `customRole(id)`. Rows are only ever added.
+ * `customRole(id)`. A row with `builtin` set stands for that built-in and
+ * only carries whether it's hidden (`builtInRoleRowId`). Rows are never removed.
  */
 export const groupRoles = sqliteTable(
   "group_role",
@@ -674,6 +675,8 @@ export const groupRoles = sqliteTable(
     id: text("id").primaryKey(),
     groupId: text("group_id"),
     name: text("name"),
+    hidden: integer("hidden"),
+    builtin: text("builtin"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),
     createdBy: text("created_by"),
