@@ -571,7 +571,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
       const db = getSync();
       const res = await updateEntry(db, draft.id, patch, { detach: true });
       // A new entry made on this page says only "Event saved" (or "Note saved"): no edit Undo.
-      if (res.ok && was && !isNew) await recordFieldEdit(was, patch);
+      // The write stands even if its Undo can't be read back (the database closed, as at sign-out).
+      if (res.ok && was && !isNew) await recordFieldEdit(was, patch).catch(() => undefined);
       return res;
     };
     if (live && !onlyRef.current && asksScopeOnEdit(live, new Date())) setScopeAsk({ change, only });
