@@ -2,35 +2,30 @@ import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
-import { common, providers as providersText } from "@caretook/data/i18n";
-import { useEffect, useMemo, useState } from "react";
+import { providers as providersText } from "@caretook/data/i18n";
+import { useEffect, useMemo } from "react";
 import { redirect, useFetcher } from "react-router";
 import { isPracticeType } from "@caretook/data/schema";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
-import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { sessionContext } from "~/lib/auth/session";
-import {
-  deleteBlockedNote,
-  providerQuery,
-  removeProvider,
-  toProvider,
-  updateProvider,
-} from "~/lib/providers/providers.sync";
+import { deleteProvider } from "~/lib/providers/deleteProvider";
+import { providerQuery, toProvider, updateProvider } from "~/lib/providers/providers.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { QuickTags } from "~/components/tags";
-import { ConfirmDialog, Message, Sheet } from "~/components/ui";
+import { Message, Sheet } from "~/components/ui";
 import { ProviderForm } from "~/components/providers";
 import { issuesForRows, providerFromForm } from "~/lib/providers/providerFormData";
 import { useCloseProviderSheet, useProvidersOutlet } from "../providerSheet";
 import { editProviderGuard } from "../providerSheetGuard";
 
 // Shared by web + native. `providers/:providerId/edit`: the edit sheet, over
-// the directory, with Delete (soft, after a confirm). A viewer, and a
-// provider that's missing, deleted or in another group, land on the list.
-// Its tags (`QuickTags`) sit under the form: each tap is its own
-// local write, never part of Save.
+// the directory, with Delete (soft, at once, with the toast's Undo). A
+// practice that providers still name is refused, said in the sheet. A
+// viewer, and a provider that's missing, deleted or in another group, land
+// on the list. Its tags (`QuickTags`) sit under the form: each tap is its
+// own local write, never part of Save.
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -55,7 +50,7 @@ export async function clientAction({
   getGroup(context);
   const { db } = context.get(sessionContext);
   const form = await request.formData();
-  if (formString(form, "intent") === "remove") return removeProvider(db, params.providerId);
+  if (formString(form, "intent") === "remove") return deleteProvider(db, params.providerId);
   const { input, phoneRows } = providerFromForm(form);
   const result = await updateProvider(db, params.providerId, input);
   if (!result.ok) return { ...result, issues: issuesForRows(result.issues, phoneRows) };
@@ -66,19 +61,11 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditProviderSheet({ loaderData }: Route.ComponentProps) {
   const t = useText(providersText);
-  const shared = useText(common);
-  const said = useMessageText();
   const { provider } = loaderData;
   const { providers } = useProvidersOutlet();
   const close = useCloseProviderSheet();
   const remover = useFetcher<ActionResult>();
-  const [confirming, setConfirming] = useState(false);
   const practices = useMemo(() => providers.filter((p) => isPracticeType(p.type)), [providers]);
-  // A practice that live providers name can't be deleted (the device and the server refuse it).
-  const blocked = deleteBlockedNote(
-    provider.type,
-    providers.filter((p) => p.practiceId === provider.id).length,
-  );
 
   // Deleted: the list no longer has it, so close the sheet.
   useEffect(() => {
@@ -99,9 +86,13 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
         practices={practices}
         onDone={close}
         onCancel={close}
-        onDelete={() => setConfirming(true)}
+        onDelete={() => void remover.submit({ intent: "remove" }, { method: "post" })}
       />
-      {refusal && <Message tone="error">{refusal}</Message>}
+      {refusal && (
+        <Message tone="error" data-provider-delete-refusal="">
+          {refusal}
+        </Message>
+      )}
       <div className="border-base-300 mt-4 border-t pt-4" data-provider-edit-tags="">
         <QuickTags
           target="provider"
@@ -111,18 +102,6 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
           max={null}
         />
       </div>
-      <ConfirmDialog
-        open={confirming}
-        title={t("sheets.delete", { name: provider.name })}
-        confirmLabel={shared("actions.delete")}
-        message={said(blocked)}
-        confirmDisabled={!!blocked}
-        onConfirm={() => {
-          setConfirming(false);
-          void remover.submit({ intent: "remove" }, { method: "post" });
-        }}
-        onClose={() => setConfirming(false)}
-      />
     </Sheet>
   );
 }

@@ -458,11 +458,14 @@ export const scheduleChanges = async (
 };
 
 /**
- * The interval ones of `medications`' live doses (given, skipped or refused)
- * before `before`, from each one's latest sure answer on (its own or its
- * chain's, the earlier), as the due-doses core reads them (`dueDoses`'
- * `lastAnswers`). Those of one from-given interval pass share its chain; any
- * other is its own. No read when none is an interval.
+ * `dueDoses`' `lastAnswers`: the interval ones of `medications`' live doses
+ * (given, skipped or refused) before `before`, from each one's latest sure
+ * answer on (its own or its chain's, the earlier), together with, given
+ * `dosesFrom` (`dueFeedWindow`), every not-deleted medication's live doses
+ * from then to `before`, whatever its status or schedule now; one dose once,
+ * oldest first. Those of one from-given interval pass share its chain; any
+ * other is its own. The wider doses read a chain the same as the full record
+ * once a dose came late, a medication was stopped or one left its Med time.
  */
 export const lastAnswers = async (
   ctx: ServiceContext,
@@ -470,32 +473,42 @@ export const lastAnswers = async (
     groupId,
     medications,
     before,
-  }: { groupId: string; medications: readonly Pick<DueMedication, "id" | "schedule">[]; before: string },
+    dosesFrom,
+  }: {
+    groupId: string;
+    medications: readonly Pick<DueMedication, "id" | "schedule">[];
+    /** ISO 8601, exclusive: where `dueDoses`' own doses begin. */
+    before: string;
+    /** ISO 8601: where every medication's doses begin (`dueFeedWindow`'s `dosesFrom`). */
+    dosesFrom?: string;
+  },
 ): Promise<(DueDose & { details: DoseDetails })[] | AppError> => {
   const intervals = medications.flatMap(({ id, schedule }) => {
     if (schedule.type !== "interval") return [];
     const chainId = (schedule.from === "given" && schedule.passId) || id;
     return [{ medicationId: id, chainId, gapMinutes: intervalAnswerGapMinutes(schedule.everyMinutes) }];
   });
-  if (!intervals.length) return [];
-  const rows = await timelineEntryModel.answerRuns({
-    ...ctx,
-    filter: { groupId: { type: "eq", value: groupId } },
-    medications: intervals,
-    before,
-  });
-  if (isError(rows)) return rows;
-  return rows.flatMap((entry) =>
-    isDoseDetails(entry.details)
-      ? [
-          {
-            id: entry.id,
-            occurredAt: new Date(entry.occurredAt).toISOString(),
-            details: entry.details,
-            createdBy: entry.createdBy,
-          },
-        ]
-      : [],
+  const filter = { groupId: { type: "eq" as const, value: groupId } };
+  // One after the other: both may run on the caller's transaction.
+  const runs = intervals.length
+    ? await timelineEntryModel.answerRuns({ ...ctx, filter, medications: intervals, before })
+    : [];
+  if (isError(runs)) return runs;
+  const window = dosesFrom
+    ? await timelineEntryModel.dosesBetween({ ...ctx, filter, from: dosesFrom, before })
+    : [];
+  if (isError(window)) return window;
+  const byId = new Map<string, DueDose & { details: DoseDetails }>();
+  for (const entry of [...runs, ...window])
+    if (!byId.has(entry.id) && isDoseDetails(entry.details))
+      byId.set(entry.id, {
+        id: entry.id,
+        occurredAt: new Date(entry.occurredAt).toISOString(),
+        details: entry.details,
+        createdBy: entry.createdBy,
+      });
+  return [...byId.values()].sort(
+    (a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id),
   );
 };
 

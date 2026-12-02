@@ -26,10 +26,11 @@ import {
   providerContentZSchema,
   providerUpdateZSchema,
 } from "@caretook/data/schema";
+import { scrubbedColumns } from "@caretook/data/domain";
 import { eq } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
-import { noteDocuments, providers, timelineEntryProviders } from "../sync/schema";
+import { noteDocuments, noteUpdates, providers, timelineEntryProviders } from "../sync/schema";
 import {
   canWrite,
   forbidden,
@@ -219,12 +220,6 @@ export const practiceInUseRefusal = (from: ProviderType, to: ProviderType, depen
 export const practiceHasProvidersRefusal = (dependents: number) =>
   dependents > 0 ? refuse(PRACTICE_HAS_PROVIDERS_MESSAGE) : null;
 
-/** What the delete dialog says instead of letting you delete it, or null when it can go. */
-export const deleteBlockedNote = (type: ProviderType, dependents: number) =>
-  isPracticeType(type) && dependents > 0
-    ? `${dependents} ${dependents === 1 ? "provider is" : "providers are"} linked to this ${type}. Move them to another practice, or delete them, first.`
-    : null;
-
 /** How many live providers in the group name this one as their practice. */
 export const practiceDependentsQuery = (groupId: string, practiceId: string): LocalQuery => ({
   sql: `SELECT COUNT(*) AS n FROM provider WHERE group_id = ? AND practice_id = ? AND deleted_at IS NULL`,
@@ -352,22 +347,118 @@ export const updateProvider = async (
 };
 
 /**
- * Soft delete, so the deletion syncs and linked entries keep the name. A
- * practice that live providers name is refused here, not left for the upload
- * to reject (which would bring it back on the next sync with no reason given).
+ * What a delete clears, kept on this device (in memory) so its Undo can
+ * bring the same provider back: its words as stored here, and its live
+ * notes (snapshot and pending updates) as one Yjs update, or null when it
+ * has none.
  */
-export const removeProvider = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const existing = await liveProvider(db, id);
-  if (!existing) return { ok: true };
-  if (!(await canWrite(db, existing.groupId))) return forbidden;
+export type KeptProvider = {
+  id: string;
+  groupId: string;
+  name: string;
+  content: Pick<
+    ProviderRow,
+    "name" | "specialty" | "practice_id" | "phones" | "email" | "address" | "website"
+  >;
+  /** The document's whole state (base64), or null. */
+  document: string | null;
+};
+
+export type RemoveProviderResult = { ok: true; kept: KeptProvider | null } | Refusal;
+
+/** The columns a delete clears (`SCRUB_SPECS.provider`), as the server's trigger leaves them. */
+const SCRUBBED_PROVIDER = Object.fromEntries(
+  Object.entries(scrubbedColumns("provider")).map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    Array.isArray(value) ? JSON.stringify(value) : value,
+  ]),
+) as Partial<typeof providers.$inferInsert>;
+
+/**
+ * Soft delete, so the deletion syncs and linked entries keep their link.
+ * This device's copy is scrubbed as the server's trigger scrubs it, and what
+ * that clears is returned (`kept`) for `restoreProvider`. A practice that
+ * live providers name is refused here, not left for the upload to reject
+ * (which would bring it back on the next sync with no reason given).
+ */
+export const removeProvider = async (db: SyncDb, id: string): Promise<RemoveProviderResult> => {
+  const [row] = await readRows<ProviderRow>(db, providerQuery(id));
+  const existing = row ? toProvider(row) : null;
+  if (!row || !existing || existing.deletedAt) return { ok: true, kept: null };
+  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
   const [count] = await readRows<Computed<{ n: number }>>(db, practiceDependentsQuery(existing.groupId, id));
   const inUse = practiceHasProvidersRefusal(count?.n ?? 0);
   if (inUse) return inUse;
+  const kept: KeptProvider = {
+    id,
+    groupId: existing.groupId,
+    name: existing.name,
+    content: {
+      name: row.name,
+      specialty: row.specialty ?? null,
+      practice_id: row.practice_id ?? null,
+      phones: row.phones,
+      email: row.email ?? null,
+      address: row.address ?? null,
+      website: row.website ?? null,
+    },
+    // Loaded here, not with this module: yjs stays out of the /app shell.
+    document: await (await import("../live-notes/notes.sync")).documentState(db, id),
+  };
   const now = nowTimestamp();
   await db.drizzle
     .update(providers)
-    .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
+    .set({ ...SCRUBBED_PROVIDER, deletedAt: now, updatedAt: now, updatedBy: db.userId })
     .where(eq(providers.id, id));
+  return { ok: true, kept };
+};
+
+/**
+ * Undo a delete on this device (`removeProvider`'s `kept`), in one local
+ * transaction: the same row live again with the words it had (they upload
+ * with it: the server's `restoreOwn` takes them back, for the member who
+ * deleted it), then its notes as an ordinary `note_update` (after the row,
+ * so the server has a live owner for it). A practice that is no longer a
+ * live practice or pharmacy here comes back as none, as the server does.
+ * Refused as `removeProvider` refuses; a provider live again, or deleted
+ * since by someone else, is left alone.
+ */
+export const restoreProvider = async (db: SyncDb, kept: KeptProvider): Promise<ActionResult> => {
+  const [row] = await readRows<ProviderRow>(db, providerQuery(kept.id));
+  if (!row) return providerMissing;
+  if (!(await canWrite(db, kept.groupId))) return forbidden;
+  if (!row.deleted_at || row.updated_by !== db.userId) return { ok: true };
+
+  const practiceId = (await practiceOk(db, kept.groupId, kept.id, kept.content.practice_id ?? null))
+    ? (kept.content.practice_id ?? null)
+    : null;
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    await tx
+      .update(providers)
+      .set({
+        name: kept.content.name,
+        specialty: kept.content.specialty ?? null,
+        practiceId,
+        phones: kept.content.phones,
+        email: kept.content.email ?? null,
+        address: kept.content.address ?? null,
+        website: kept.content.website ?? null,
+        deletedAt: null,
+        updatedAt: now,
+        updatedBy: db.userId,
+      })
+      .where(eq(providers.id, kept.id));
+    if (kept.document)
+      await tx.insert(noteUpdates).values({
+        id: crypto.randomUUID(),
+        groupId: kept.groupId,
+        documentId: kept.id,
+        data: kept.document,
+        createdAt: now,
+        createdBy: db.userId,
+      });
+  });
   return { ok: true };
 };
 

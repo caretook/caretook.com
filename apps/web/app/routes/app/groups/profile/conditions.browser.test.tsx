@@ -3,7 +3,14 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
-import { at, condition, fx, TEST_RECIPIENT } from "../../../../../test/fixtures";
+import {
+  at,
+  condition,
+  conditionChangeEntry,
+  fx,
+  hoursAgo,
+  TEST_RECIPIENT,
+} from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { conditionSuggestions } from "~/lib/profiles/conditionSuggestions";
@@ -12,7 +19,8 @@ import { JUNE, openProfile, PROFILE_URL } from "./profileWorld";
 // The recipient's conditions on the profile: the card
 // for each role and state (active and Past, No known conditions, not
 // recorded), the add sheet with a suggestion and with free text, the since
-// rules, Resolve and Reactivate, Delete behind a confirm, an edit made
+// rules, Resolve and Reactivate, Delete behind a confirm with its warning
+// and its Undo (with the kept history in the PATCH's metadata), an edit made
 // offline and then synced, and a viewer with no actions. Every write is
 // local (the device is offline unless a test connects it). What the server
 // decides is recipientCondition.int.test.ts's and syncConditions.int.test.ts's;
@@ -266,12 +274,19 @@ describe("a condition's sheet", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
   });
 
-  test("deletes only after the confirm: the sheet closes and it's gone (a soft delete)", async () => {
+  test("deletes only after the confirm and its warning: the sheet closes and it's gone, scrubbed (a soft delete)", async () => {
     const device = await open("owner", { fixtures: recorded, url: conditionUrl(HBP.id) });
     await userEvent.click(
       await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-delete-condition]")),
     );
     await expect.element(dialogButton("Delete")).toBeEnabled();
+    const dialog = document.querySelector("dialog[open]");
+    // The one-line consequence describes the dialog; the big warning sits under it.
+    const described = document.getElementById(dialog?.getAttribute("aria-describedby") ?? "");
+    expect(described?.textContent).toContain("If it's over, mark it resolved instead.");
+    const warning = dialog?.querySelector("[data-condition-delete-warning]");
+    expect(warning?.textContent).toContain("Its history's wording is erased for everyone.");
+    expect(warning?.textContent).toContain("only on this device, and only until the app reloads");
     await userEvent.click(dialogButton("Cancel"));
     await expect.poll(() => document.querySelector("dialog[open]")).toBeNull();
     expect(card().active).toContain("High blood pressure · Since 2012");
@@ -282,11 +297,105 @@ describe("a condition's sheet", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
     // The card's live query can rerun after the sheet has closed.
     await expect.poll(() => card().active).toEqual(["Type 2 diabetes · Since March 2016"]);
-    const [row] = await device.query<{ deleted_at: string | null }>(
-      "SELECT deleted_at FROM recipient_condition WHERE id = ?",
+    const [row] = await device.query<{ name: string; since_year: number | null; deleted_at: string | null }>(
+      "SELECT name, since_year, deleted_at FROM recipient_condition WHERE id = ?",
       [HBP.id],
     );
+    // Scrubbed here as the server scrubs it.
+    expect(row).toMatchObject({ name: "", since_year: null });
     expect(row?.deleted_at).toBeTruthy();
+  });
+
+  test("a resolved one's confirm keeps the warning without the resolve hint", async () => {
+    await open("owner", { fixtures: recorded, url: conditionUrl(PNEUMONIA.id) });
+    await userEvent.click(
+      await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-delete-condition]")),
+    );
+    await expect.element(dialogButton("Delete")).toBeEnabled();
+    const dialog = document.querySelector("dialog[open]");
+    expect(dialog?.textContent).not.toContain("mark it resolved");
+    expect(dialog?.querySelector("[data-condition-delete-warning]")).not.toBeNull();
+  });
+
+  test("the toast's Undo brings it back with its note and status; the PATCH carries the kept history, newest first", async () => {
+    const added = conditionChangeEntry({
+      conditionId: DIABETES.id,
+      conditionName: "Type 2 diabetes",
+      occurredAt: hoursAgo(48),
+    });
+    const resolved = conditionChangeEntry({
+      conditionId: DIABETES.id,
+      conditionName: "Type 2 diabetes",
+      change: "resolved",
+      occurredAt: hoursAgo(24),
+    });
+    const reactivated = conditionChangeEntry({
+      conditionId: DIABETES.id,
+      conditionName: "Type 2 diabetes",
+      change: "reactivated",
+      occurredAt: hoursAgo(12),
+    });
+    const other = conditionChangeEntry({ conditionId: HBP.id, occurredAt: hoursAgo(6) });
+    const gone = conditionChangeEntry({
+      conditionId: DIABETES.id,
+      conditionName: "Type 2 diabetes",
+      change: "resolved",
+      occurredAt: hoursAgo(3),
+      deletedAt: hoursAgo(2),
+    });
+    const device = await open("caretaker", {
+      fixtures: [...recorded, added, resolved, reactivated, other, gone],
+      url: conditionUrl(DIABETES.id),
+    });
+    await userEvent.click(
+      await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-delete-condition]")),
+    );
+    await userEvent.click(dialogButton("Delete"));
+    await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
+    await expect.poll(() => card().active).toEqual(["High blood pressure · Since 2012"]);
+
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Deleted: Type 2 diabetes" })
+        .getByRole("button", { name: "Undo" }),
+    );
+    await expect
+      .poll(() => card().active)
+      .toEqual(["Type 2 diabetes · Since March 2016", "High blood pressure · Since 2012"]);
+    expect(
+      await device.query(
+        "SELECT name, status, since_year, since_month, note, deleted_at FROM recipient_condition WHERE id = ?",
+        [DIABETES.id],
+      ),
+    ).toEqual([
+      {
+        name: "Type 2 diabetes",
+        status: "active",
+        since_year: 2016,
+        since_month: 3,
+        note: "Diet-controlled",
+        deleted_at: null,
+      },
+    ]);
+
+    const writes = (await device.queued()).filter((w) => w.type === "recipient_condition");
+    expect(writes.map((w) => [w.op, w.id])).toEqual([
+      ["PATCH", DIABETES.id],
+      ["PATCH", DIABETES.id],
+    ]);
+    expect(writes[0]?.metadata).toBeUndefined();
+    expect(writes[1]?.data).toMatchObject({
+      deleted_at: null,
+      name: "Type 2 diabetes",
+      note: "Diet-controlled",
+    });
+    const kept = JSON.parse(writes[1]?.metadata ?? "null") as { entries: { id: string; details: unknown }[] };
+    expect(kept.entries.map((e) => e.id)).toEqual([reactivated.id, resolved.id, added.id]);
+    expect(kept.entries[2]?.details).toEqual({
+      conditionId: DIABETES.id,
+      conditionName: "Type 2 diabetes",
+      change: "added",
+    });
   });
 
   test("an edit made offline queues only what changed, and stays once the server's copy syncs", async () => {

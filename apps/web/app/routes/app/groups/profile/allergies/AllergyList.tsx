@@ -3,16 +3,15 @@ import type { ActionResult } from "~/lib/core/api";
 import type { LocalAllergy } from "~/lib/medications/allergies.sync";
 
 import { Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
 import { useFetcher } from "react-router";
-import { Button, ConfirmDialog, IconButton, List, ListRow, Message } from "~/components/ui";
+import { Button, IconButton, List, ListRow, Message } from "~/components/ui";
 import { allergyText, NO_KNOWN_ALLERGIES } from "~/lib/medications/allergies";
 import { ALLERGY_FIELD } from "~/lib/medications/allergyActions";
 
 /**
- * What's on file: each allergy with Edit and Remove (after a confirm), or,
- * while there are none, "No known allergies" to record (or clear). The
- * writes are local, so they work offline.
+ * What's on file: each allergy with Edit and Remove (at once, with Undo in
+ * the toast), or, while there are none, "No known allergies" to record (or
+ * clear). The writes are local, so they work offline.
  */
 export function AllergyList({
   state,
@@ -22,7 +21,6 @@ export function AllergyList({
   onEdit: (allergy: LocalAllergy) => void;
 }) {
   const fetcher = useFetcher<ActionResult>();
-  const [removing, setRemoving] = useState<LocalAllergy | null>(null);
   const post = (fields: Record<string, string>) => void fetcher.submit(fields, { method: "post" });
   const refusal = fetcher.state === "idle" && fetcher.data && !fetcher.data.ok ? fetcher.data.error : null;
 
@@ -44,7 +42,9 @@ export function AllergyList({
                   <IconButton
                     label={`Remove ${allergy.substance}`}
                     icon={Trash2}
-                    onPress={() => setRemoving(allergy)}
+                    onPress={() =>
+                      post({ [ALLERGY_FIELD.intent]: "remove", [ALLERGY_FIELD.allergyId]: allergy.id })
+                    }
                   />
                 </>
               }
@@ -78,17 +78,6 @@ export function AllergyList({
         </div>
       )}
       {refusal && <Message tone="error">{refusal}</Message>}
-      <ConfirmDialog
-        open={!!removing}
-        title={removing ? `Remove ${removing.substance}?` : "Remove allergy?"}
-        message="It comes off the profile, the medication list and the printed sheets."
-        confirmLabel="Remove"
-        onConfirm={() => {
-          if (removing) post({ [ALLERGY_FIELD.intent]: "remove", [ALLERGY_FIELD.allergyId]: removing.id });
-          setRemoving(null);
-        }}
-        onClose={() => setRemoving(null)}
-      />
     </div>
   );
 }

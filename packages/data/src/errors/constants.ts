@@ -214,6 +214,9 @@ export const MODEL_ERRORS = {
   "recipientAllergyModel:restore": {
     message: "Failed to restore the allergy",
   },
+  "recipientConditionModel:restore": {
+    message: "Failed to restore the condition",
+  },
   "userModel:notFound": {
     message: "User not found",
     statusCode: 404,

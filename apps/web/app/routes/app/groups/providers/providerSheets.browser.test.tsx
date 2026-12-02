@@ -3,26 +3,27 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { useLayoutEffect } from "react";
 import { useNavigate } from "react-router";
-import { describe, expect, test } from "vitest";
+import { providers as providersText } from "@caretook/data/i18n";
+import { buildNoteDoc, noteText } from "@caretook/data/domain";
+import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import {
   createAndLinkProvider,
   createProvider,
-  deleteBlockedNote,
   linkProvider,
   practiceHasProvidersRefusal,
   removeProvider,
   updateProvider,
 } from "~/lib/providers/providers.sync";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { textOf } from "~/lib/i18n/text";
 import { SPECIALTY_SUGGESTIONS } from "~/lib/providers/specialties";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx } from "../../../../../test/fixtures";
+import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import {
   ADD_PROVIDER,
-  CONFIRM,
-  confirmButton,
   CORNERSTONE,
   directory,
   field,
@@ -46,13 +47,15 @@ import * as providers from "./route";
 // The directory's add and edit sheets on the test device (providers.mjs's
 // sheet, practice-delete and device steps): Add over the list, validation on
 // the fields (at most six phones, a seventh forced in refused), a clinician
-// with two phones and a practice saved and queued whole, opening its page with Back to the list,
-// edit by deep link, primary and past, delete after a confirm, a practice
-// that providers name refusing to go, and the device module's own refusals
-// (a viewer's writes, a symptom link, a bad practice). The device is offline
-// throughout, so every save here is an offline write; uploading it and
-// another device receiving it are roundtrip.mjs's sync matrix (6b); the
-// server's rules are provider.int.test.ts's and syncProviders.int.test.ts's.
+// with two phones and a practice saved and queued whole, opening its page
+// with Back to the list, edit by deep link, primary and past, delete at once
+// with the toast's Undo (its phones and notes back), a practice that
+// providers name refusing to go (said in the sheet), and the device module's
+// own refusals (a viewer's writes, a symptom link, a bad practice). The
+// device is offline throughout, so every save here is an offline write;
+// uploading it and another device receiving it are roundtrip.mjs's sync
+// matrix (6b); the server's rules are provider.int.test.ts's and
+// syncProviders.int.test.ts's.
 
 /** Back (history −1), as the browser's button does. */
 let back = () => {};
@@ -98,6 +101,30 @@ const storedNamed = async (device: Awaited<ReturnType<typeof open>>, name: strin
   (await device.query<StoredProvider>("SELECT * FROM provider WHERE name = ?", [name]))[0];
 const stored = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
   (await device.query<StoredProvider>("SELECT * FROM provider WHERE id = ?", [id]))[0];
+
+/** A delete's toast, and its Undo. */
+const TOAST = (id: string) => document.querySelector<HTMLElement>(`[data-provider-deleted="${id}"]`);
+const undoButton = (id: string) =>
+  [...(TOAST(id)?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Undo");
+/** The sheet's refusal of a delete. */
+const REFUSAL = () => document.querySelector<HTMLElement>("[role=dialog] [data-provider-delete-refusal]");
+/** The text of the updates this device wrote to a provider's notes, merged. */
+const writtenText = async (device: Awaited<ReturnType<typeof open>>, id: string) => {
+  const updates = await device.query<{ data: string }>(
+    "SELECT data FROM note_update WHERE document_id = ? AND created_by = ?",
+    [id, TEST_USER.id],
+  );
+  return updates.length
+    ? noteText(
+        buildNoteDoc(
+          null,
+          updates.map((u) => u.data),
+        ),
+      )
+    : null;
+};
+
+afterEach(() => clearRecentActions());
 
 /** The form's tabs (Essentials, More); a tab's name also carries its markers, so match the start. */
 const formTab = (name: "Essentials" | "More") =>
@@ -316,14 +343,15 @@ describe("required fields (B-801)", () => {
 });
 
 describe("editing a provider", () => {
+  const BROOKS_PHONES = [
+    { label: "Office", number: "(555) 010-7700" },
+    { label: "After hours", number: "(555) 010-7701" },
+  ];
   const BROOKS = fx.provider({
     name: "Dr. Nadia Brooks",
     specialty: "Neurology",
     practiceId: WESTSIDE.id,
-    phones: [
-      { label: "Office", number: "(555) 010-7700" },
-      { label: "After hours", number: "(555) 010-7701" },
-    ],
+    phones: BROOKS_PHONES,
     address: "9 Elm Lane\nSpringfield",
   });
 
@@ -381,41 +409,52 @@ describe("editing a provider", () => {
     expect(JSON.parse(saved?.phones ?? "null")).toEqual(phones);
   });
 
-  test("Delete asks first: Escape and Cancel close only the confirm; Delete closes the sheet and soft-deletes it; its edit URL is then the list", async () => {
-    const device = await open({ url: `${PROVIDERS_URL}/${BROOKS.id}/edit`, fixtures: [directory(), BROOKS] });
+  const BROOKS_NOTES = fx.document({
+    ownerId: BROOKS.id,
+    subject: "provider",
+    text: "Bring the seizure diary to every visit.",
+  });
+
+  test("Delete goes at once: no dialog, the sheet closes, it leaves the list scrubbed here; the toast's Undo brings it back with its phones and notes", async () => {
+    const device = await open({
+      url: `${PROVIDERS_URL}/${BROOKS.id}/edit`,
+      fixtures: [directory(), BROOKS, BROOKS_NOTES],
+    });
     await waitUntil(() => !!FORM());
     await userEvent.click(await found(() => formButton("Delete provider")));
-    await waitUntil(() => !!CONFIRM()?.open, "the confirm");
-    await expect.poll(() => CONFIRM()?.querySelector("h2")?.textContent).toContain("Dr. Nadia Brooks");
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !CONFIRM()?.open, "the confirm to close");
-    expect(FORM()).not.toBeNull();
-
-    await userEvent.click(await found(() => formButton("Delete provider")));
-    await waitUntil(() => !!CONFIRM()?.open);
-    await userEvent.click(await found(() => confirmButton("Cancel")));
-    await waitUntil(() => !CONFIRM()?.open);
-    expect(FORM()).not.toBeNull();
-    expect((await stored(device, BROOKS.id))?.deleted_at).toBeNull();
-
-    await userEvent.click(await found(() => formButton("Delete provider")));
-    await waitUntil(() => !!CONFIRM()?.open);
-    await userEvent.click(await found(() => confirmButton("Delete")));
     await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
+    expect(document.querySelector("dialog[open]")).toBeNull();
     await expect.poll(async () => (await stored(device, BROOKS.id))?.deleted_at).not.toBeNull();
+    // Scrubbed here as the server scrubs it.
+    expect(await stored(device, BROOKS.id)).toMatchObject({ name: "", phones: "[]", practice_id: null });
     await device.settle();
     expect(listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
     expect(await device.queued()).toEqual([
       expect.objectContaining({ op: "PATCH", type: "provider", id: BROOKS.id }),
     ]);
-    await device.screen.unmount();
+    expect((await found(() => TOAST(BROOKS.id))).textContent).toContain(
+      textOf(providersText)("sheets.deleted", { name: "Dr. Nadia Brooks" }),
+    );
 
-    const again = await open({ url: `${PROVIDERS_URL}/${BROOKS.id}/edit`, fixtures: [] });
-    await expect.poll(() => again.location()).toBe(PROVIDERS_URL);
-    expect(FORM()).toBeNull();
+    await userEvent.click(await found(() => undoButton(BROOKS.id)));
+    await expect.poll(() => listNames("Current providers")).toContain("Dr. Nadia Brooks");
+    const back = await stored(device, BROOKS.id);
+    expect(back).toMatchObject({ name: "Dr. Nadia Brooks", practice_id: WESTSIDE.id, deleted_at: null });
+    expect(JSON.parse(back?.phones ?? "null")).toEqual(BROOKS_PHONES);
+    expect(await writtenText(device, BROOKS.id)).toBe("Bring the seizure diary to every visit.");
+    // The restore uploads its words, then the notes' update.
+    const queued = await device.queued();
+    const restore = queued.findIndex(
+      (w) => w.id === BROOKS.id && w.op === "PATCH" && w.data?.deleted_at === null,
+    );
+    expect(restore).toBeGreaterThan(-1);
+    expect(queued[restore]?.data?.name).toBe("Dr. Nadia Brooks");
+    const update = queued.findIndex((w) => w.type === "note_update" && w.data?.document_id === BROOKS.id);
+    expect(update).toBeGreaterThan(restore);
+    await expect.poll(() => TOAST(BROOKS.id)).toBeNull();
   });
 
-  test("a practice a live clinician names: the device refuses to delete it, and the confirm says why with Delete disabled; once the clinician moves, it deletes", async () => {
+  test("a practice a live clinician names: Delete is refused in the sheet, nothing deleted and no Undo; once the clinician moves, it deletes", async () => {
     const PRACTICE = fx.provider({ type: "practice", name: "Lakeview Clinic", specialty: null });
     const LINKED = fx.provider({ name: "Dr. Ivo Lang", practiceId: PRACTICE.id });
     const device = await open({
@@ -427,23 +466,18 @@ describe("editing a provider", () => {
 
     await waitUntil(() => !!FORM());
     await userEvent.click(await found(() => formButton("Delete provider")));
-    await waitUntil(() => !!CONFIRM()?.open);
-    await expect
-      .poll(() => CONFIRM()?.querySelector("p")?.textContent)
-      .toBe(deleteBlockedNote("practice", 1));
-    expect(confirmButton("Delete")?.disabled).toBe(true);
-    await userEvent.click(await found(() => confirmButton("Cancel")));
-    await waitUntil(() => !CONFIRM()?.open);
+    await expect.poll(() => REFUSAL()?.textContent).toBe(practiceHasProvidersRefusal(1)?.error);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(FORM()).not.toBeNull();
     expect((await stored(device, PRACTICE.id))?.deleted_at).toBeNull();
+    expect(TOAST(PRACTICE.id)).toBeNull();
+    expect(await device.queued()).toEqual([]);
 
     expect((await updateProvider(device.db, LINKED.id, { practiceId: null })).ok).toBe(true);
     await device.settle();
     await userEvent.click(await found(() => formButton("Delete provider")));
-    await waitUntil(() => !!CONFIRM()?.open);
-    await expect.poll(() => CONFIRM()?.querySelector("p")).toBeNull();
-    expect(confirmButton("Delete")?.disabled).toBe(false);
-    await userEvent.click(await found(() => confirmButton("Delete")));
     await expect.poll(async () => (await stored(device, PRACTICE.id))?.deleted_at).not.toBeNull();
+    await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
   });
 });
 

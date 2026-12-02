@@ -211,6 +211,18 @@ const PASS_MOVE_KEPT = [
 const CONDITION_CHANGE_KEPT = ["conditionId", "change"] as const;
 
 /**
+ * The keys of a change entry's `details` that its scrub keeps as they were
+ * (not those it blanks or drops), for a record that is deleted: a restore of
+ * the entry's wording never changes these.
+ */
+export const scrubKeptKeys = (kind: string, details: unknown): readonly string[] => {
+  if (kind === "conditionChange") return CONDITION_CHANGE_KEPT;
+  if (kind === "medicationChange")
+    return record(details)?.change === "passMoved" ? PASS_MOVE_KEPT : CHANGE_KEPT;
+  return [];
+};
+
+/**
  * A timeline entry's `details` once scrubbed, by kind (`timeline_entry`'s
  * `details` rule; the database's `scrub_entry_details` is its twin):
  * - symptoms, vitals, notes, events: null;

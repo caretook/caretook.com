@@ -227,11 +227,6 @@ export const fill = async (name: string, value: string, n = 0) => {
   await userEvent.clear(el);
   if (value) await userEvent.type(el, value);
 };
-export const CONFIRM = () => document.querySelector<HTMLDialogElement>("dialog.modal");
-export const confirmButton = (text: string) =>
-  [...(CONFIRM()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (b) => b.textContent?.trim() === text,
-  );
 
 /** The provider page's editor (its live notes). */
 export const NOTES = () => document.querySelector<HTMLElement>(".ProseMirror");
