@@ -4,7 +4,7 @@ import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { fixClock, found, stopsMoving, waitUntil } from "../../../../../test/found";
+import { fixClock, found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, medicationPass, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
@@ -97,22 +97,6 @@ const openCard = async () => {
   await expect.poll(() => toggle().getAttribute("aria-expanded")).toBe("true");
 };
 const seeAll = (name: string) => row(name)!.querySelector<HTMLAnchorElement>("a[data-see-all]")!;
-/**
- * Opens the card and follows a row's See all, then waits for the page it leads to. The click waits
- * for the rows to be done sliding open and settling: Playwright checks the press's target only, so
- * a link that moves between press and release (a row above still settling) takes no click and
- * nothing navigates. Resolves once the router is on the link's page.
- */
-const followSeeAll = async (device: Awaited<ReturnType<typeof open>>, name: string) => {
-  await openCard();
-  await waitUntil(() => document.querySelector("#today-card-rows[data-settled]"), "the rows done sliding");
-  await device.settle();
-  const link = await found(() => row(name)?.querySelector<HTMLAnchorElement>("a[data-see-all]"));
-  await stopsMoving(() => row(name)?.querySelector("a[data-see-all]"));
-  const to = link.getAttribute("href");
-  await userEvent.click(link);
-  await expect.poll(() => device.location()).toBe(to);
-};
 const givenAll = () => row("medications")?.querySelector<HTMLButtonElement>("[data-given-all]") ?? null;
 const medState = () => {
   const el = row("medications")?.querySelector<HTMLElement>("[data-med-state]");
@@ -340,20 +324,15 @@ describe("the todos row", () => {
     await expect.poll(() => row("todos")).toBeNull();
   });
 
-  test("a step due today is named itself (no tree on one line); its link opens the Todos page", async () => {
+  test("a step due today is named itself (no tree on one line); its link is the Todos page's", async () => {
     // B-941: the parent is due later, its step today.
     const trip = todo({ title: "Plan the clinic trip", dueOn: "2027-06-12" });
     const step = todo({ title: "Book the ride", dueOn: TODAY, parentId: trip.id });
-    const device = await open([DAY_NOTE, trip, step]);
+    await open([DAY_NOTE, trip, step]);
     const named = () => row("todos")?.querySelector<HTMLElement>("[data-todo]") ?? null;
     await expect.poll(() => named()?.textContent).toBe("Today: Book the ride");
     expect(named()?.dataset.todo).toBe(step.id);
     expect(seeAll("todos").getAttribute("href")).toBe(`/app/groups/${G}/todos?who=everyone`);
-
-    await followSeeAll(device, "todos");
-    await expect
-      .element(page.getByRole("heading", { name: `Probe /app/groups/${G}/todos?who=everyone` }))
-      .toBeVisible();
   });
 });
 

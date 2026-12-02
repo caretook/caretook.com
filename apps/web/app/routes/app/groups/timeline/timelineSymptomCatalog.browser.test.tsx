@@ -11,7 +11,7 @@ import { chooseEasyMode, rowWith, TIMELINE_URL as T, openTimeline } from "./time
 // a native `datalist` read from the local copy, so it works
 // offline and follows what sync brings. Any other name can still be typed.
 // An archived name leaves the suggestions and the
-// similar-name check, but its exact name still saves to its row; a tombstone
+// similar-name check (that one is symptomCatalog.test.ts's), but its exact name still saves to its row; a tombstone
 // (merged away) is gone from both. A deleted name (a tombstone) typed in the
 // sheet or quick entry saves as its replacement, and the
 // timeline shows that name at once.
@@ -95,16 +95,6 @@ describe("archived symptoms", () => {
       { name: "Knee pain", symptom_type_id: typeId("Knee pain") },
     ]);
     expect(await queuedTypes(device)).toEqual([]);
-  });
-
-  test("a name only like an archived one asks nothing", async () => {
-    const device = await openAdd(CATALOG());
-    await typeAndSave("Pain knee");
-    await expect.poll(SHEET).toBeNull();
-    expect(GATE()).toBeNull();
-    expect(await savedSymptoms(device)).toEqual([
-      { name: "Pain knee", symptom_type_id: typeId("Pain knee") },
-    ]);
   });
 });
 
