@@ -9,9 +9,10 @@ import { openTimeline, rowWith, TIMELINE_URL } from "../timelineWorld";
 
 // An entry edit's Undo (`recordEdit` after the edit sheet's save): "Saved:
 // <name>" with Undo, which writes back only the fields the save changed, at
-// their values before it (last write wins); saves to one entry while its toast
-// is up join one action; a save that changes nothing records nothing; and an
-// Undo after the entry was deleted fails and writes nothing. A symptom's name
+// their values before it (last write wins); a save that changes nothing
+// records nothing; and an Undo after the entry was deleted fails and writes
+// nothing. Joining saves and the rest of `recordEdit` are unit-tested
+// (`editUndo.test.ts`). A symptom's name
 // is its title. An entry recorded in another time zone, saved unchanged,
 // records nothing either: the device's zone the save writes isn't a change of
 // the writer's. Every name is made up.
@@ -48,14 +49,6 @@ const stored = async (device: Device) => {
   return row;
 };
 
-/** The edit sheet, opened from the entry's row. */
-const openEdit = async (name: string) => {
-  await userEvent.click(await found(() => rowWith(name)?.querySelector('a[aria-label^="Edit "]')), {
-    force: true,
-  });
-  await found(NAME);
-};
-
 /** Change what's given and Save; the sheet closes. */
 const save = async ({ name, notes }: { name?: string; notes?: string }) => {
   if (name !== undefined) await userEvent.fill(await found(NAME), name);
@@ -89,45 +82,13 @@ describe("an entry edit's Undo", () => {
     expect(labels()).toEqual([]);
   });
 
-  test("leaves a field another write changed since, when the edit didn't change it", async () => {
+  test("Undo writes back only the fields the edit changed, over another write's (last write wins)", async () => {
     const device = await open();
     await save({ name: "Sore knee, worse" });
     await expect.element(undo(savedAs("Sore knee, worse"))).toBeVisible();
-    await device.sync([kneeAs({ name: "Sore knee, worse", body: "Both sides now" })]);
+    await device.sync([kneeAs({ name: "Sore knee, swollen", body: "Both sides now" })]);
     await userEvent.click(undo(savedAs("Sore knee, worse")));
     await expect.poll(() => stored(device)).toEqual({ name: "Sore knee", body: "Both sides now" });
-  });
-
-  test("overwrites a field the edit changed, though another write changed it since (last write wins)", async () => {
-    const device = await open();
-    await save({ notes: "Right side" });
-    await expect.element(undo(savedAs("Sore knee"))).toBeVisible();
-    await device.sync([kneeAs({ name: "Sore knee", body: "Right side, swollen" })]);
-    await userEvent.click(undo(savedAs("Sore knee")));
-    await expect.poll(() => stored(device)).toEqual({ name: "Sore knee", body: "Left side" });
-  });
-
-  test("a save that changes nothing records nothing", async () => {
-    const device = await open();
-    await save({});
-    await device.settle();
-    expect(labels()).toEqual([]);
-    expect(document.querySelector("[role=alertdialog]")).toBeNull();
-  });
-
-  test("two saves while the toast is up are one action, whose Undo puts back the values before the first", async () => {
-    const device = await open();
-    await save({ name: "Sore knee, worse" });
-    await expect.element(undo(savedAs("Sore knee, worse"))).toBeVisible();
-    await openEdit("Sore knee, worse");
-    // A name unlike the first, so the similar-symptom check doesn't ask.
-    await save({ name: "Swollen ankle", notes: "Both sides" });
-    await expect.element(undo(savedAs("Swollen ankle"))).toBeVisible();
-    expect(await stored(device)).toEqual({ name: "Swollen ankle", body: "Both sides" });
-    expect(labels()).toEqual([savedAs("Swollen ankle")]);
-    expect(document.querySelectorAll("[role=alertdialog]")).toHaveLength(1);
-    await userEvent.click(undo(savedAs("Swollen ankle")));
-    await expect.poll(() => stored(device)).toEqual({ name: "Sore knee", body: "Left side" });
   });
 
   test("Undo after the entry was deleted fails and writes nothing", async () => {
