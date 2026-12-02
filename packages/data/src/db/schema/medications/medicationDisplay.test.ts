@@ -29,6 +29,15 @@ import {
   passTitle,
 } from "./medicationDisplay";
 import { REMOVED_PASS } from "./medicationPass";
+import {
+  medicationChange,
+  medicationScheduleZSchema,
+  sameSchedule,
+  type MedicationContent,
+  type MedicationSchedule,
+} from "./medication";
+import { serverText } from "../../../i18n/server";
+import { wordsOf } from "../../../i18n/words";
 
 const MED = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 const MORNING = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d1001";
@@ -91,6 +100,68 @@ describe("schedule wording", () => {
   it("says as needed, with the maximum when there is one", () => {
     expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 a day");
     expect(scheduleText({ type: "asNeeded" })).toBe("As needed");
+  });
+  it("says as needed with a gap, alone or after the maximum, in English and Spanish", () => {
+    const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+    const both = (schedule: MedicationSchedule) => [
+      scheduleText(schedule),
+      scheduleText(schedule, [], null, SPANISH),
+    ];
+    expect(both({ type: "asNeeded" })).toEqual(["As needed", "Según se necesite"]);
+    expect(both({ type: "asNeeded", maxPerDay: 4 })).toEqual([
+      "As needed, up to 4 a day",
+      "Según se necesite, hasta 4 al día",
+    ]);
+    expect(both({ type: "asNeeded", minMinutes: 240 })).toEqual([
+      "As needed, at least 4 hours apart",
+      "Según se necesite, con al menos 4 horas entre dosis",
+    ]);
+    expect(both({ type: "asNeeded", minMinutes: 60 })).toEqual([
+      "As needed, at least 1 hour apart",
+      "Según se necesite, con al menos 1 hora entre dosis",
+    ]);
+    expect(both({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 })).toEqual([
+      "As needed, up to 4 a day, at least 4 hours apart",
+      "Según se necesite, hasta 4 al día, con al menos 4 horas entre dosis",
+    ]);
+    expect(both({ type: "asNeeded", maxPerDay: 1, minMinutes: 60 })).toEqual([
+      "As needed, up to 1 a day, at least 1 hour apart",
+      "Según se necesite, hasta 1 al día, con al menos 1 hora entre dosis",
+    ]);
+  });
+  it("stores an as-needed gap in whole hours, 1 to 24, and leaves a missing one missing", () => {
+    expect(medicationScheduleZSchema.parse({ type: "asNeeded", minMinutes: 240 })).toEqual({
+      type: "asNeeded",
+      minMinutes: 240,
+    });
+    expect(medicationScheduleZSchema.parse({ type: "asNeeded", maxPerDay: 3 })).not.toHaveProperty(
+      "minMinutes",
+    );
+    const refusal = (minMinutes: number) =>
+      medicationScheduleZSchema
+        .safeParse({ type: "asNeeded", minMinutes })
+        .error?.issues.map((i) => i.message);
+    expect(refusal(0)).toEqual(["At least every hour"]);
+    expect(refusal(90)).toEqual(["Use whole hours"]);
+    expect(refusal(1500)).toEqual(["At most every 24 hours"]);
+  });
+  it("tells as-needed schedules apart by their gap, and records a change of gap", () => {
+    const gap = (minMinutes?: number): MedicationSchedule =>
+      minMinutes ? { type: "asNeeded", maxPerDay: 4, minMinutes } : { type: "asNeeded", maxPerDay: 4 };
+    expect(sameSchedule(gap(240), gap(240))).toBe(true);
+    expect(sameSchedule(gap(), gap())).toBe(true);
+    expect(sameSchedule(gap(240), gap(360))).toBe(false);
+    expect(sameSchedule(gap(240), gap())).toBe(false);
+    expect(sameSchedule(gap(), gap(240))).toBe(false);
+    const med = (schedule: MedicationSchedule) =>
+      ({ name: "Ibuprofen", schedule, status: "current" }) as unknown as MedicationContent;
+    expect(medicationChange(med(gap(240)), med(gap(360)))).toEqual({
+      change: "changed",
+      fields: ["schedule"],
+      before: { schedule: gap(240) },
+      after: { schedule: gap(360) },
+    });
+    expect(medicationChange(med(gap(240)), med(gap(240)))).toBeNull();
   });
   it("reads an interval with its anchor, and its amount when it differs from the usual dose", () => {
     const every = (from: "due" | "given", everyMinutes: number, amount?: string) => ({
