@@ -215,8 +215,11 @@ describe("the Todos tab with subtasks on their own", () => {
     // The parent keeps its progress and its waiting tick.
     expect(rowOf(PARENT)?.querySelector("[data-todo-progress]")?.textContent).toBe("1 of 3 done");
 
-    // Done lists the done step of the open tree too, with its Part of.
-    expect(titles('[data-todo-section="done"]')).toEqual(["Print the medication list", "Book the eye exam"]);
+    // Done lists the done step of the open tree too, with its Part of; its own
+    // query reruns after the switch, so wait for it.
+    await expect
+      .poll(() => titles('[data-todo-section="done"]'))
+      .toEqual(["Print the medication list", "Book the eye exam"]);
     expect(rowOf(id(4))?.querySelector("[data-todo-part-of]")?.textContent).toBe(
       "Part of Get ready for the hospital stay",
     );
