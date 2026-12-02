@@ -1,9 +1,10 @@
-import type { EntryMemberLinkInput, TimelineEntryCreateInput } from "../db";
+import type { EntryMemberLinkInput, TimelineEntryCreateInput, Tx } from "../db";
 
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createWorld, ok, system } from "../../test/fixtures";
+import { racing } from "../../test/racing";
 import { getDb } from "../db";
 import {
   careGroupMemberSchema,
@@ -14,10 +15,12 @@ import {
 } from "../db/schema";
 import { customRole, ENTRY_CHILD_SCRUBS, peopleOf } from "../domain";
 import { isError } from "../errors";
+import { timelineEntryMemberModel } from "../models";
 import {
   accountDeletionService,
   careGroupMemberService,
   entryMemberService,
+  entryNeedService,
   groupRoleService,
   timelineEntryService,
 } from ".";
@@ -311,6 +314,57 @@ describe("someone who left", () => {
     expect(peopleOf(dose, [row], await w.memberIds())).toEqual([
       { role: "gave", people: [{ type: "former", userId, linkIds: [row.id] }] },
     ]);
+  });
+});
+
+// A person is written only held (`HeldMember`): their removal under way
+// first makes a link of them, or their claim, wait for it and be refused.
+describe("a member being removed", () => {
+  const removing = async () => {
+    const w = await setup();
+    const entry = await w.add("event");
+    const membership = await w.membershipOf(w.u.viewer);
+    const remove = (tx: Tx) => careGroupMemberService.remove({ ...w.u.owner.ctx, tx }, membership.id);
+    return { w, entry, remove };
+  };
+
+  it("makes a link of them wait, then refuses it and writes nothing", async () => {
+    const { w, entry, remove } = await removing();
+    const userId = w.u.viewer.user.id;
+    const { first, second } = await racing(remove, () =>
+      w.link(w.u.caretaker, { entryId: entry.id, role: "going", userId }),
+    );
+    expect([codeOf(first), codeOf(second)]).toEqual(["ok", "entryMemberService:notMember"]);
+    expect(await w.rowsOf(entry.id)).toEqual([]);
+  });
+
+  it("makes their claim wait, then refuses it and writes nothing", async () => {
+    const { w, entry, remove } = await removing();
+    ok(
+      await entryNeedService.need(w.u.caretaker.ctx, {
+        groupId: w.groupId,
+        entryId: entry.id,
+        role: "driver",
+      }),
+    );
+    const id = entryMemberId(entry.id, "driver", w.u.viewer.user.id);
+    const { first, second } = await racing(remove, () =>
+      entryMemberService.claim(w.u.viewer.ctx, { groupId: w.groupId, entryId: entry.id, role: "driver", id }),
+    );
+    expect([codeOf(first), codeOf(second)]).toEqual(["ok", UNAUTHORIZED]);
+    expect(await w.rowsOf(entry.id)).toEqual([]);
+  });
+
+  it("takes no plain string as the member to write", () => {
+    const userId: string = randomUUID();
+    const write = (tx: Tx) =>
+      timelineEntryMemberModel.create({
+        ...system,
+        tx,
+        // @ts-expect-error: a member is written only as a HeldMember
+        data: { groupId: randomUUID(), entryId: randomUUID(), role: "with", userId },
+      });
+    expect(write).toBeTypeOf("function");
   });
 });
 
