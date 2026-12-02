@@ -718,7 +718,7 @@ export const restoreDues = async (db: SyncDb, dues: readonly TodoDue[]): Promise
     await Promise.all(dues.map(async (due) => ({ due, todo: await liveTodo(db, due.id) })))
   ).filter((r): r is { due: TodoDue; todo: LocalTodo } => !!r.todo);
   for (const groupId of new Set(rows.map((r) => r.todo.groupId))) {
-    if (!isTodoWriter((await groupFor(db, groupId))?.role)) return forbidden as Refusal;
+    if (!isTodoWriter((await groupFor(db, groupId))?.role)) return forbidden;
   }
   const now = nowTimestamp();
   await db.drizzle.transaction(async (tx) => {
