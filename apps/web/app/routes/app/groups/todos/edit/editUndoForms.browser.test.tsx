@@ -69,6 +69,53 @@ describe("a todo's edit", () => {
     expect(labels()).toEqual([]);
   });
 
+  test("a due day moved earlier clamps a later subtask; Undo puts back both days", async () => {
+    const REPOT = todo({
+      title: "Repot the fern",
+      parentId: FERNS.id,
+      dueOn: "2026-12-10",
+      dueTime: "15:00",
+    });
+    const MIST = todo({ title: "Mist the fern", parentId: FERNS.id, dueOn: "2026-12-06" });
+    const device = await renderWithDevice({
+      route: PLANNER_ROUTES,
+      url: `${TODOS_URL}/${FERNS.id}/edit`,
+      role: "caretaker",
+      fixtures: [FERNS, REPOT, MIST],
+    });
+    const dues = async () =>
+      Object.fromEntries(
+        (
+          await device.query<{ id: string; due_on: string | null; due_time: string | null }>(
+            "SELECT id, due_on, due_time FROM todo WHERE id IN (?, ?, ?)",
+            [FERNS.id, REPOT.id, MIST.id],
+          )
+        ).map((r) => [r.id, [r.due_on, r.due_time]]),
+      );
+    await userEvent.fill(
+      await found(() => document.querySelector<HTMLInputElement>('[name="dueOn"]')),
+      "2026-12-08",
+    );
+    await userEvent.click(
+      page.getByRole("dialog", { name: "Edit todo" }).getByRole("button", { name: "Save" }),
+    );
+    await closed();
+    await expect.element(undo(savedAs("Water the ferns"))).toBeVisible();
+    expect(await dues()).toEqual({
+      [FERNS.id]: ["2026-12-08", null],
+      [REPOT.id]: ["2026-12-08", null],
+      [MIST.id]: ["2026-12-06", null],
+    });
+
+    await userEvent.click(undo(savedAs("Water the ferns")));
+    await expect.poll(dues).toEqual({
+      [FERNS.id]: ["2026-12-10", null],
+      [REPOT.id]: ["2026-12-10", "15:00"],
+      [MIST.id]: ["2026-12-06", null],
+    });
+    expect(labels()).toEqual([]);
+  });
+
   test("a save that changes nothing records nothing", async () => {
     const device = await renderWithDevice({
       route: PLANNER_ROUTES,
