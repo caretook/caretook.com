@@ -38,6 +38,17 @@ export const intervalRuleZSchema = z.strictObject({
 export type IntervalRuleInput = z.input<typeof intervalRuleZSchema>;
 
 /**
+ * An as-needed medication's least gap between doses, in minutes: the
+ * interval's limits, worded as a gap ("At least 1 hour", not "every hour").
+ */
+export const asNeededGapZSchema = z
+  .number({ error: "Enter how many hours" })
+  .int({ error: "Use whole hours" })
+  .min(INTERVAL_LIMITS.minMinutes, { error: "At least 1 hour" })
+  .max(INTERVAL_LIMITS.maxMinutes, { error: "At most 24 hours" })
+  .multipleOf(INTERVAL_LIMITS.stepMinutes, { error: "Use whole hours" });
+
+/**
  * How far a dose reaches for an interval dose's due time, in minutes: the
  * smaller of 120 and half the interval, so it never reaches the neighbour.
  */

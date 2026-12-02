@@ -289,6 +289,8 @@ export const errors = defineNamespace("errors", {
     wholeHours: "Use whole hours",
     atLeastHourly: "At least every hour",
     atMost24Hours: "At most every 24 hours",
+    gapAtLeastHour: "At least 1 hour",
+    gapAtMost24Hours: "At most 24 hours",
     intervalFrom: "Choose from due or from given",
     nextDose: "Enter when the next dose is",
     validDate: "Enter a valid date",

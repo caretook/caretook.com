@@ -21,7 +21,7 @@ import { providerSchema } from "../providers/provider";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { MEDICATION_TYPES } from "../../../domain/medications/medicationTypeDisplay";
 import type { IntervalRule, IntervalRuleInput } from "./intervalRule";
-import { intervalRuleZSchema } from "./intervalRule";
+import { asNeededGapZSchema, intervalRuleZSchema } from "./intervalRule";
 
 // A care group's medication list: what the recipient takes, how and when,
 // who prescribed it and which pharmacy fills it. Each belongs to one group.
@@ -68,7 +68,7 @@ export type ScheduleSlot = { passId: string; amount?: string } | { time: string;
  * time zone), every few hours (an `IntervalRule`, with an optional amount
  * for each dose), or as needed with an optional maximum per day and an
  * optional least gap between doses (`minMinutes`: whole hours, 1 to 24, as
- * an interval's `everyMinutes`).
+ * an interval's `everyMinutes`, with its own messages: `asNeededGapZSchema`).
  *
  * An interval's `passId` is the med time it comes from: `scheduleWithPasses`
  * sets it (medicationPass.ts). It's never stored; the Zod schema refuses it.
@@ -311,7 +311,7 @@ export const medicationScheduleZSchema = z.preprocess(
           .min(1, { error: "At least 1 a day" })
           .max(MEDICATION_LIMITS.maxPerDay, { error: `At most ${MEDICATION_LIMITS.maxPerDay} a day` })
           .optional(),
-        minMinutes: intervalRuleZSchema.shape.everyMinutes.optional(),
+        minMinutes: asNeededGapZSchema.optional(),
       }),
     ])
     .transform(dropEmptyAmount),
