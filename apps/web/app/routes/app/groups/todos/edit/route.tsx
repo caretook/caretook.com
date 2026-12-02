@@ -83,6 +83,7 @@ export async function clientAction({
   // Undo writes the changed fields back through the same save; its links as a whole list;
   // then each subtask the new day clamped (now at the todo's new due) to its due before.
   const [savedRow] = await readRows<TodoRow>(db, todoQuery(id));
+  const clamped = result.clamped ?? [];
   const saved = savedRow ? toTodo(savedRow) : null;
   const { addEntryIds: _add, removeEntryIds: _remove, entryIds: _entries, ...fields } = input;
   recordEdit<Record<string, unknown>>({
@@ -92,12 +93,12 @@ export async function clientAction({
     before: {
       ...before,
       entryIds: [...linkedBefore].sort(),
-      ...dueFields(result.clamped, ({ dueOn, dueTime }) => ({ dueOn, dueTime })),
+      ...dueFields(clamped, ({ dueOn, dueTime }) => ({ dueOn, dueTime })),
     },
     after: {
       ...fields,
       entryIds: [...(await linkedLiveEntries(db, id))].sort(),
-      ...dueFields(result.clamped, () => ({ dueOn: saved?.dueOn ?? null, dueTime: saved?.dueTime ?? null })),
+      ...dueFields(clamped, () => ({ dueOn: saved?.dueOn ?? null, dueTime: saved?.dueTime ?? null })),
     },
     write: async (changed) => {
       const { entryIds, ...rest } = changed as { entryIds?: string[] } & Record<string, unknown>;
