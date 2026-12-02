@@ -236,6 +236,7 @@ export function useQuickEntry({
       getSync(),
       groupId,
       planned.map((p) => p.action),
+      { typedTimes: new Set(planned.flatMap((p, i) => (p.typedTime ? [i] : []))) },
     );
     if (result.ok) {
       const todos = planned.reduce(

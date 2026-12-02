@@ -105,7 +105,7 @@ describe("a med time's card counts what Save writes", () => {
       )
         .filter((row) => !before.some((b) => b.id === row.id))
         .map((row) => JSON.parse(row.details) as Record<string, unknown>);
-    return { medications, given };
+    return { medications, given, db: device.db };
   };
 
   afterEach(() => clearUndo());
@@ -283,6 +283,43 @@ describe("a med time's card counts what Save writes", () => {
       const given = (await w.given()).map((d) => d.medicationId);
       expect(given.sort()).toEqual(w.medications.map((m) => m.id).sort());
       expect(document.body.textContent).not.toContain("Nothing is left to give");
+    });
+  });
+
+  describe("a clock med time with nothing left", () => {
+    /** Comfort at 10:00, its round given at 10:00. */
+    const given = async () => {
+      fixClock(at("14:15"));
+      const pass = medicationPass({ name: "Comfort", time: "10:00" });
+      const w = await open(pass, (ids) =>
+        ids.map((medicationId) =>
+          fx.dose({ medicationId, scheduledFor: "10:00", occurredAt: at("10:00").toISOString() }),
+        ),
+      );
+      const refusal = (occurredAt: string, typedTimes?: ReadonlySet<number>) =>
+        runActions(w.db, TEST_GROUP.id, [{ type: "givePass", passId: pass.id, occurredAt }], {
+          ...(typedTimes && { typedTimes }),
+        });
+      return { ...w, refusal };
+    };
+
+    test("at a typed time: Save refuses with the card's words", async () => {
+      const w = await given();
+      await typeUntil("gave comfort meds at 10:05", nothingAtThatTime("Comfort"));
+      const card = cards()[0]!;
+      expect(card.querySelector("[data-quick-blocking]")?.textContent).toBe(nothingAtThatTime("Comfort"));
+      expect(saveButton().disabled).toBe(true);
+      // Save's runner, given the card's line: the same text.
+      const result = await w.refusal(at("10:05").toISOString(), new Set([0]));
+      expect(result).toMatchObject({ ok: false, error: nothingAtThatTime("Comfort"), index: 0 });
+      expect(await w.given()).toEqual([]);
+    });
+
+    test("with no typed time: Save says nothing is left", async () => {
+      const w = await given();
+      const result = await w.refusal(new Date().toISOString());
+      expect(result).toMatchObject({ ok: false, error: "Nothing is left to give in Comfort.", index: 0 });
+      expect(await w.given()).toEqual([]);
     });
   });
 
