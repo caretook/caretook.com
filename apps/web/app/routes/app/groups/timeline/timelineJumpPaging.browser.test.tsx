@@ -262,10 +262,19 @@ describe("scrolling newer from a day", () => {
       await waitUntil(() => !!document.querySelector("[role=dialog] form"), "the edit sheet");
     };
 
-    test("a repeated jump's reset survives the sheet: the window and scroll stay put", async () => {
+    test("without a repeat, the sheet keeps the window paged newer; a repeated jump's reset survives the sheet: the window and scroll stay put", async () => {
       const device = await openTimeline({ fixtures: withSymptom(), query: `?day=${key(20)}` });
       await stopsMoving(() => document.getElementById(`day-${key(20)}`));
       await loadNewer();
+      await device.settle();
+      const first = headingIds()[0];
+      const paged = rows().length;
+      await openSheet();
+      await device.settle();
+      expect(headingIds()[0]).toBe(first);
+      expect(rows()).toHaveLength(paged);
+      await userEvent.keyboard("{Escape}");
+      await waitUntil(() => !document.querySelector("[role=dialog]"), "the sheet to close");
       await device.settle();
 
       // The same day again, from the picker (it opens on the current day).
@@ -289,20 +298,6 @@ describe("scrolling newer from a day", () => {
       expect(headingIds()[0]).toBe(`day-${key(20)}`);
       expect(rows()).toHaveLength(count);
       expect(Math.abs(Math.round(scrollY) - y)).toBeLessThanOrEqual(2);
-    });
-
-    test("without a repeat, the sheet keeps the window paged newer", async () => {
-      const device = await openTimeline({ fixtures: withSymptom(), query: `?day=${key(20)}` });
-      await stopsMoving(() => document.getElementById(`day-${key(20)}`));
-      await loadNewer();
-      await device.settle();
-      const first = headingIds()[0];
-      const count = rows().length;
-
-      await openSheet();
-      await device.settle();
-      expect(headingIds()[0]).toBe(first);
-      expect(rows()).toHaveLength(count);
     });
   });
 });
