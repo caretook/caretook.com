@@ -10,6 +10,7 @@ import { Detail, Details, SettingsCard, SettingsPage } from "~/components/settin
 import { EmptyState, LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formString } from "~/lib/core/form";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
@@ -39,7 +40,9 @@ import { errorText } from "~/lib/i18n/errorText";
 // (`appUrls.profile`), linked from here. Easy mode's tiles card is the
 // group's too (`careGroup.update`'s `easyTiles`). Owners also get the
 // "Details outside Caretook" switch (calendars), read from the device, and
-// the "Delete care group" card, last.
+// the "Delete care group" card, last. Saving the name or the time zone
+// offers Undo (`recordEdit`), which sends the old value back through the
+// same call, as the same user.
 
 export const meta = () => [{ title: "Details · Group settings · Caretook" }];
 
@@ -68,13 +71,33 @@ export async function clientAction({ request, params, context }: Route.ClientAct
     if (intent === "renameGroup") {
       const parsed = parseGroupName({ name: formString(form, "name") });
       if (!parsed.ok) return parsed;
+      const group = getGroup(context);
       await rpc.careGroup.update({ groupId, ...parsed.data }, asShownTo);
+      recordEdit({
+        groupId,
+        name: parsed.data.name,
+        key: `careGroup:${groupId}`,
+        before: { name: group.name },
+        after: parsed.data,
+        write: (prior) => undoWith(() => rpc.careGroup.update({ groupId, ...prior }, asShownTo)),
+      });
       return { ok: true };
     }
     if (intent === "updateRecipient") {
       const parsed = parseRecipientTimeZone({ timeZone: formString(form, "timeZone") });
       if (!parsed.ok) return parsed;
+      const { recipient } = getGroup(context);
       await rpc.careGroup.updateRecipient({ groupId, ...parsed.data }, asShownTo);
+      // A zone not yet known can't be put back (the API sets a zone, never clears one).
+      if (recipient?.timeZone)
+        recordEdit({
+          groupId,
+          name: recipient.displayName,
+          key: `careRecipient:${recipient.id}`,
+          before: { timeZone: recipient.timeZone },
+          after: parsed.data,
+          write: (prior) => undoWith(() => rpc.careGroup.updateRecipient({ groupId, ...prior }, asShownTo)),
+        });
       return { ok: true };
     }
     if (intent === "easyTiles") {
@@ -104,6 +127,16 @@ export async function clientAction({ request, params, context }: Route.ClientAct
     return failedSaveFor(e, forUser, groupRefusal);
   }
 }
+
+/** An Undo's write through the API: a refusal or no connection fails the Undo. */
+const undoWith = async (send: () => Promise<unknown>): Promise<{ ok: boolean }> => {
+  try {
+    await send();
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+};
 
 /** A refused delete's reason: the care group rules' messages are written for people. */
 const groupRefusal = (e: unknown): string | null => {
