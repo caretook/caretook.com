@@ -125,7 +125,8 @@ function OpenSheet({
           everyone
         )}
       </div>
-      {who && name && (
+      {/* Mounted once all is read: it presses its first roles as it mounts. */}
+      {who && name && people.ready && (
         <RoleStep
           key={key}
           entry={entry}
