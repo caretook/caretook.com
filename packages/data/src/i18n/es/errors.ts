@@ -309,6 +309,8 @@ export default {
       wholeHours: "Usa horas enteras",
       atLeastHourly: "Cada hora como mínimo",
       atMost24Hours: "Cada 24 horas como máximo",
+      gapAtLeastHour: "Al menos 1 hora",
+      gapAtMost24Hours: "24 horas como máximo",
       intervalFrom: "Elige desde la hora prevista o desde que se dio",
       nextDose: "Escribe cuándo es la próxima dosis",
       validDate: "Escribe una fecha válida",

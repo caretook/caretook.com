@@ -284,7 +284,7 @@ describe("a pass every few hours", () => {
         medications.map(() => [pass.id, "14:00", passRoundId(`pass:${pass.id}@${TWO}`, DAY)]),
       );
 
-      await typeUntil("gave comfort meds", "Nothing is left to give in Comfort today.");
+      await typeUntil("gave comfort meds", NOTHING_LEFT);
       expect(saveButton().disabled).toBe(true);
       const again = await runActions(device.db, TEST_GROUP.id, [
         { type: "givePass", passId: pass.id, occurredAt: new Date().toISOString() },

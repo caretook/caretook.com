@@ -157,7 +157,11 @@ describe("add_medication", () => {
     expect(stored?.schedule).toEqual({ type: "asNeeded" });
   });
 
-  it.each([0, 25, 1.5])("refuses a least gap of %s hours, writing nothing", async (minHoursBetween) => {
+  it.each([
+    [0, "At least 1 hour"],
+    [25, "At most 24 hours"],
+    [1.5, "Use whole hours"],
+  ])("refuses a least gap of %s hours, writing nothing", async (minHoursBetween, message) => {
     const w = await world();
     const token = await w.connect();
     const refused = await callTool(handler, token, "add_medication", {
@@ -167,7 +171,7 @@ describe("add_medication", () => {
     });
     expect(refused.isError).toBe(true);
     expect(refused.structuredContent).toMatchObject({
-      error: { code: "connectorTool:invalid", issues: [{ path: "schedule.minHoursBetween" }] },
+      error: { code: "connectorTool:invalid", issues: [{ path: "schedule.minHoursBetween", message }] },
     });
     expect(await w.medications()).toHaveLength(0);
   });

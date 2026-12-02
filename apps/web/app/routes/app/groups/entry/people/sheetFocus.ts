@@ -6,7 +6,8 @@ export const hasRow = (within: HTMLElement, key: string) => !!rowOf(within, key)
 
 /**
  * Focus a control of one row of the sheet's list (`key`'s `data-sheet-row`),
- * else its ×, else the search's place.
+ * else its ×, else the search's place (not its box, which would open its list:
+ * typing or ArrowDown there moves into the box).
  */
 export const focusRow = (within: HTMLElement, key: string | undefined, control: string) => {
   const row = rowOf(within, key);
@@ -14,7 +15,6 @@ export const focusRow = (within: HTMLElement, key: string | undefined, control: 
   const to =
     row?.querySelector<HTMLElement>(control) ??
     row?.querySelector<HTMLElement>("[data-sheet-remove]") ??
-    search?.querySelector("input") ??
     search;
   to?.focus();
 };

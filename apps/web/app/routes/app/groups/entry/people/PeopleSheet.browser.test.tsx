@@ -71,7 +71,9 @@ const module: RouteModule = {
 
 const OPEN = () => document.querySelector<HTMLElement>("[data-open]");
 const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
-const SEARCH = () => document.querySelector<HTMLElement>("[data-people-search] input");
+const PLACE = () => document.querySelector<HTMLElement>("[data-people-search]");
+const SEARCH = () => document.querySelector<HTMLInputElement>("[data-people-search] input");
+const LIST = () => document.querySelector<HTMLElement>('[role="listbox"]');
 const DIALOG = () => SHEET()?.querySelector<HTMLDialogElement>("dialog[open]") ?? null;
 const TOAST = () => document.querySelector<HTMLElement>("[data-person-removed], [data-provider-removed]");
 /** The rows, each as its name and what's under it. */
@@ -291,8 +293,42 @@ describe("focus after a removal", () => {
     await focusedOn(REMOVE("Aunt May"));
     await userEvent.keyboard("{Enter}");
     await shows([]);
-    await focusedOn(SEARCH);
+    await focusedOn(PLACE);
   });
+
+  test("the last person, then the last provider: the search's list stays shut, and one Escape closes the sheet", async () => {
+    await open(MAY, fx.link(VISIT.id, LEE.id));
+    await pressRemove("Dr. Sandra Lee");
+    await focusedOn(REMOVE("Aunt May"));
+    await userEvent.keyboard("{Enter}");
+    await shows([]);
+    await focusedOn(PLACE);
+    expect(LIST()).toBeNull();
+    await undo("Dr. Sandra Lee");
+    await shows([LEE_ROW]);
+    await pressRemove("Dr. Sandra Lee");
+    await shows([]);
+    await focusedOn(PLACE);
+    expect(LIST()).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(SHEET).toBeNull();
+  });
+
+  for (const { key, text } of [
+    { key: "r", text: "r" },
+    { key: "{ArrowDown}", text: "" },
+  ])
+    test(`after the last row, ${key} in the search's place opens its list`, async () => {
+      await open(MAY);
+      await pressRemove("Aunt May");
+      await shows([]);
+      await focusedOn(PLACE);
+      await userEvent.keyboard(key);
+      await focusedOn(SEARCH);
+      await found(LIST);
+      expect(SEARCH()?.value).toBe(text);
+      expect(SHEET()).not.toBeNull();
+    });
 
   test("the last row's goes to the one before it", async () => {
     await open(GOING, MAY);

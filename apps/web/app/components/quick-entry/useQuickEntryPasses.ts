@@ -44,6 +44,7 @@ export function useQuickEntryPasses(groupId: string): {
         time: pass.timing && round ? round.time : pass.time,
         due: !!round && isPassDueNow(round),
         open: round && canGiveRound(round, new Date(now)) ? round.open.length : 0,
+        interval: !!pass.timing,
       };
     });
     return { passes: quick, dueNow: today.filter(isPassDueNow), dueAt: (at) => toDueDosesInput(rows, at) };
