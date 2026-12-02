@@ -138,7 +138,7 @@ describe("a tick", () => {
     const shown = await device([bins(daily)]);
     const theirs = { ...daily, doneAt: hoursAgo(1), doneBy: JUDY_ID };
     arrivesBeforeTheWrite(shown, bins(theirs), next());
-    expect(await completeTodo(shown.db, ID)).toEqual({ ok: true, id: ID, parentReady: null });
+    expect(await completeTodo(shown.db, ID)).toEqual({ ok: true, id: ID, parentReady: null, ticked: [] });
     expect(await read(shown.db)).toMatchObject({ doneBy: JUDY_ID });
     expect(await flags(shown.db)).toEqual([]);
   });

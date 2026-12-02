@@ -12,7 +12,8 @@ import { addDays, localDate } from "@caretook/data/domain";
 
 // The Todos tab shows trees: a subtask only inside
 // its tree, indented, a done one struck in place (and not in Done); a parent
-// with "n of m done" and a tick that waits on its subtasks, its last
+// with "n of m done" and a tick that ticks its subtasks too (or waits, for one
+// who may not tick them all), its last
 // subtask's toast offering Mark done (to those who may); a filter's match
 // under its parent as a context row; a writer's quick add on every row, a
 // viewer's none; no "Part of" row. Done is trees too (B-1016), paged by tree. The seed's "Get ready for the hospital
@@ -83,10 +84,9 @@ describe("the Todos tab's trees", () => {
     expect(document.querySelector("[data-todo-part-of]")).toBeNull();
 
     expect(rowOf(PARENT)?.querySelector("[data-todo-progress]")?.textContent).toBe("1 of 3 done");
-    const parentTick = page.getByRole("checkbox", {
-      name: "“Get ready for the hospital stay”: 1 of 3 subtasks done",
-    });
-    await expect.element(parentTick).toBeDisabled();
+    // A writer's parent tick ticks its open subtasks too, so it doesn't wait on them.
+    const parentTick = page.getByRole("checkbox", { name: "Mark “Get ready for the hospital stay” done" });
+    await expect.element(parentTick).toBeEnabled();
     // The row's mark says it; the tick shows no second count.
     expect(rowOf(PARENT)?.querySelector("[data-tick-progress]")).toBeNull();
 
