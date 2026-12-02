@@ -31,6 +31,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+import { TIER_JOBS } from "./tiers.mjs";
+
 export const DURATIONS_FILE = new URL("./component-durations.json", import.meta.url);
 /** The tiers' ceilings in seconds, `{ "<project>": seconds }` (read by verdict.mjs too). */
 export const CEILINGS_FILE = new URL("./ceilings.json", import.meta.url);
@@ -181,6 +183,24 @@ export function shardJobs(json) {
 }
 
 /**
+ * What a run's jobs (`gh run view --json jobs`) lack of the whole component tier:
+ * each component shard job (tiers.json's) that is missing or didn't succeed, as
+ * "<name> <conclusion>". Empty when every shard ran to a pass, so its logs hold the
+ * whole tier; a unit-only, narrowed (one components job) or failed run lacks some.
+ * @param {string} json @returns {string[]}
+ */
+export function tierShortfall(json) {
+  const jobs =
+    /** @type {{ jobs?: { name: string, conclusion?: string | null }[] }} */ (JSON.parse(json)).jobs ?? [];
+  return /** @type {string[]} */ (TIER_JOBS.components).flatMap((name) => {
+    const job = jobs.find((j) => j.name === name);
+    return job?.conclusion === "success"
+      ? []
+      : [`${name} ${job ? job.conclusion || "unfinished" : "missing"}`];
+  });
+}
+
+/**
  * Each file's median seconds over several runs' rows (a file a run lacks counts the
  * runs it was in), so no one runner's pace sets a file's entry.
  * @param {{ project: string, file: string, seconds: number }[][]} runs
@@ -268,16 +288,19 @@ function checkRunIds(/** @type {string} */ cmd, /** @type {string | string[]} */
 }
 
 /**
- * A run's shard jobs' logs, through gh.
- * @param {string} cmd @param {string} runId @param {GhIo} io @returns {{ name: string, text: string }[]}
+ * A run's shard jobs' logs, through gh, and what it lacks of the component tier.
+ * @param {string} cmd @param {string} runId @param {GhIo} io
+ * @returns {{ logs: { name: string, text: string }[], shortfall: string[] }}
  */
 function shardLogs(cmd, runId, io) {
-  const jobs = shardJobs(io.gh(["run", "view", runId, "--json", "jobs"]));
+  const json = io.gh(["run", "view", runId, "--json", "jobs"]);
+  const jobs = shardJobs(json);
   if (!jobs.length) throw new Error(`shards ${cmd}: run ${runId} has no unit-N or components-N jobs`);
-  return jobs.map((j) => ({
+  const logs = jobs.map((j) => ({
     name: j.name,
     text: io.gh(["api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${j.id}/logs`]),
   }));
+  return { logs, shortfall: tierShortfall(json) };
 }
 
 /**
@@ -292,14 +315,18 @@ function shardLogs(cmd, runId, io) {
 /**
  * Refresh the table from runs' shard jobs: each file's median over the runs. With
  * `io.ceiling`, it then ratchets the tier's ceiling (ratchetCeiling) and files the
- * prune item it asks for.
+ * prune item it asks for, but only when every run ran the whole component tier
+ * (tierShortfall): a partial run's low total would lower the ceiling for good.
  * @param {string | string[]} runIds
  * @param {GhIo & { write: (text: string) => void, ceiling?: CeilingIo }} io
  */
 export function refresh(runIds, io) {
   const ids = checkRunIds("refresh", runIds);
+  /** @type {string[]} */ const partial = [];
   const runs = ids.map((runId) => {
-    const rows = shardLogs("refresh", runId, io).flatMap((j) => {
+    const { logs, shortfall } = shardLogs("refresh", runId, io);
+    if (shortfall.length) partial.push(`${runId} (${shortfall.join(", ")})`);
+    const rows = logs.flatMap((j) => {
       const found = parseShardLog(j.text);
       io.log(
         `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all`,
@@ -316,7 +343,11 @@ export function refresh(runIds, io) {
   io.log(
     `wrote ${rows.length} files' median seconds over ${ids.length} run(s) to scripts/ci/component-durations.json`,
   );
-  if (io.ceiling) ratchet(table, /** @type {Durations} */ (previous), io.ceiling, io.log);
+  if (io.ceiling && partial.length)
+    io.log(
+      `the ${CEILING_TIER} ceiling is left alone: not every run ran the whole component tier: ${partial.join("; ")}`,
+    );
+  else if (io.ceiling) ratchet(table, /** @type {Durations} */ (previous), io.ceiling, io.log);
 }
 
 /** The refresh's ceiling step: lower the ceiling, file the prune item it asks for. */
@@ -441,7 +472,7 @@ function jobLines(/** @type {string} */ text) {
  */
 export function census(runIds, io) {
   return checkRunIds("census", runIds).map((runId) => {
-    const logs = shardLogs("census", runId, io).map((j) => j.text);
+    const logs = shardLogs("census", runId, io).logs.map((j) => j.text);
     const projects = censusRows(logs);
     if (!projects.length) throw new Error(`shards census: no file lines in run ${runId}'s shard logs`);
     const jobs = jobLines(
