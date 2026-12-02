@@ -45,7 +45,10 @@ import { canWrite, forbidden, nowTimestamp, readRows } from "./timeline.sync";
 export type GroupRoleRow = Filled<DeviceRow<typeof groupRoles, "id" | "name" | "hidden">, "name" | "hidden">;
 
 /** A built-in's row in the group: whether that built-in is hidden there. */
-export type BuiltInRoleRow = { id: string; builtin: string; hidden: number };
+export type BuiltInRoleRow = Filled<
+  DeviceRow<typeof groupRoles, "id" | "builtin" | "hidden">,
+  "builtin" | "hidden"
+>;
 
 /** The group's own roles, A to Z, hidden ones too (`hidden` 1); never a built-in's row. */
 export const groupRolesQuery = (groupId: string): LocalQuery => ({
