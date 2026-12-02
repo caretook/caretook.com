@@ -22,12 +22,14 @@ export const DEFAULT_ORDER = [
 // Soft-deleted series are hidden unless a read asks for them, and can't be
 // edited; `remove` sets `deletedAt`. Writes go through
 // appointmentSeriesService, which validates the rule and the template, checks
-// the providers and writes the visits.
-export const { get, getById, list, create, update, remove } = softDeleteFunctions({
-  schemaName,
-  dbToModel,
-  defaultOrder: DEFAULT_ORDER,
-});
+// the providers and writes the visits. `restoreOwnDelete` is the Undo of the
+// actor's own delete (`appointmentSeriesService.restoreOwn`).
+export const { get, getById, list, create, update, remove, restoreOwnDelete, lockForRestore } =
+  softDeleteFunctions({
+    schemaName,
+    dbToModel,
+    defaultOrder: DEFAULT_ORDER,
+  });
 
 // ---------------------------------------------------------------------------
 // The top-up's reads (appointmentSeriesService.topUp, as the system): plain
