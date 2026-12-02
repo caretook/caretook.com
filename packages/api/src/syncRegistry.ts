@@ -640,9 +640,10 @@ const entryNeed = linkTable("timeline_entry_need", "entry_id role", {
 // group_role: a group's own roles. A device adds one (PUT) under the id
 // derived from the group and the name, so a replay, or another device's PUT
 // of the name in any case or spacing, lands on the one row. Writers only.
-// Rows are never changed or removed from a device.
+// Rows are never changed or removed from a device; a PUT's `hidden` and
+// `builtin` are ignored.
 const groupRole: UploadEntry = {
-  columns: columnsOf({ fixed: ["group_id", "name"] }),
+  columns: columnsOf({ fixed: ["group_id", "name", "hidden", "builtin"] }),
   handle: async (ctx, op) => {
     if (op.op !== "PUT") return readOnly("group_role", op.op);
     const of = (column: string) => text(op.data?.[column]) ?? "";
