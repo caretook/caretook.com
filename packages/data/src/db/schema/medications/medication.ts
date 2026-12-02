@@ -21,7 +21,7 @@ import { providerSchema } from "../providers/provider";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { MEDICATION_TYPES } from "../../../domain/medications/medicationTypeDisplay";
 import type { IntervalRule, IntervalRuleInput } from "./intervalRule";
-import { asNeededGapZSchema, intervalRuleZSchema } from "./intervalRule";
+import { INTERVAL_LIMITS, intervalRuleZSchema } from "./intervalRule";
 
 // A care group's medication list: what the recipient takes, how and when,
 // who prescribed it and which pharmacy fills it. Each belongs to one group.
@@ -280,6 +280,17 @@ const dropEmptyAmount = (schedule: MedicationSchedule): MedicationSchedule => {
   const { amount: _amount, ...rest } = schedule;
   return rest;
 };
+
+/**
+ * An as-needed medication's least gap between doses, in minutes: the
+ * interval's limits, worded as a gap ("At least 1 hour", not "every hour").
+ */
+const asNeededGapZSchema = z
+  .number({ error: "Enter how many hours" })
+  .int({ error: "Use whole hours" })
+  .min(INTERVAL_LIMITS.minMinutes, { error: "At least 1 hour" })
+  .max(INTERVAL_LIMITS.maxMinutes, { error: "At most 24 hours" })
+  .multipleOf(INTERVAL_LIMITS.stepMinutes, { error: "Use whole hours" });
 
 /**
  * A medication's schedule: 1–8 slots, no pass or time twice, stored in
