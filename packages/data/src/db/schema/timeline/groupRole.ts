@@ -86,3 +86,28 @@ export const groupRoleAddZSchema = z
     error: "The id must be the one derived from the group and the name",
   });
 export type GroupRoleAddInput = z.input<typeof groupRoleAddZSchema>;
+
+/** Rename one of a group's own roles: its id stays, the name is stored as `roleName` gives it. */
+export const groupRoleRenameZSchema = z.strictObject({
+  id: z.uuid(),
+  groupId: z.uuid(),
+  name: z.string().transform(roleName).pipe(z.string().min(1).max(GROUP_ROLE_LIMITS.name)),
+});
+export type GroupRoleRenameInput = z.input<typeof groupRoleRenameZSchema>;
+
+/**
+ * Hide or show a role in a group: one of its own (no `builtin`), or a
+ * built-in, whose row's id must be `builtInRoleRowId(groupId, builtin)`.
+ */
+export const groupRoleSetHiddenZSchema = z
+  .strictObject({
+    id: z.uuid(),
+    groupId: z.uuid(),
+    builtin: z.enum(HIDEABLE_BUILT_IN_ROLES).nullish(),
+    hidden: z.boolean(),
+  })
+  .refine((v) => !v.builtin || v.id.toLowerCase() === builtInRoleRowId(v.groupId, v.builtin), {
+    path: ["id"],
+    error: "The id must be the built-in's row id in the group",
+  });
+export type GroupRoleSetHiddenInput = z.input<typeof groupRoleSetHiddenZSchema>;

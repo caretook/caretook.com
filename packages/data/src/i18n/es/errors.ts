@@ -284,6 +284,7 @@ export default {
       },
       groupRoleService: {
         invalid: "El nombre del papel no es válido",
+        notFound: "Ese papel no está en este grupo de cuidado",
       },
     },
     validation: {
@@ -344,6 +345,7 @@ export default {
       ownPractice: "Un profesional de salud no puede ser su propio consultorio",
       timeZone: "Zona horaria desconocida",
       passNameTaken: "Otra ronda ya tiene ese nombre",
+      roleNameTaken: "Otro papel ya tiene ese nombre",
       sayWhat: "Di qué es",
       choosePlace: "Elige un lugar de este grupo de cuidado",
       startOfDay: "Un inicio sin hora es al comienzo del día",
