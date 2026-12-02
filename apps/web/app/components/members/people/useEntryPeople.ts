@@ -48,6 +48,7 @@ export type { OpenNeed } from "@caretook/data/domain";
  * never flashes as open). `roleNames` are the group's own roles' names
  * (`roleText`): no one shows, and nothing open, until they're read too, so
  * a group's own role never flashes as "Role".
+ * `groupRoles` are those roles' rows, A to Z.
  * `read` is all of it in one, for `PeopleSummary`.
  */
 export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, withNeeds = false) {
@@ -86,5 +87,17 @@ export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, 
     [found, fresh, openKnown],
   );
   const { roles, open, needed } = read;
-  return { read, rows, roles, needed, open, roleNames, members, meId, nameOf, nameOfMember };
+  return {
+    read,
+    rows,
+    roles,
+    needed,
+    open,
+    roleNames,
+    groupRoles: groupRoles.rows,
+    members,
+    meId,
+    nameOf,
+    nameOfMember,
+  };
 }

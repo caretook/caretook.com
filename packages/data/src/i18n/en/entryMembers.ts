@@ -89,6 +89,15 @@ export const entryMembers = defineNamespace("entryMembers", {
       save: "Save",
       back: "Back",
     },
+    // Naming a role in someone's step: the pill, its form, and what it says when the name can't be added.
+    newRole: {
+      button: "New role",
+      title: "New role",
+      name: "Name",
+      add: "Add role",
+      unfitting: "“{{name}}” doesn't fit here.",
+      tooLong: "Use {{max}} characters or fewer.",
+    },
     // The roles an event needs someone in: ticked, and filled on the spot.
     needs: {
       title: "Roles needed",

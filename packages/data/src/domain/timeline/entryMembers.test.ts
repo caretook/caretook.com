@@ -84,6 +84,65 @@ describe("offeredRoles", () => {
   it("has no Gave for a dose not given", () => {
     expect(offeredRoles(dose("skipped"))).toEqual(["assisted", "with"]);
   });
+
+  describe("with the group's own roles", () => {
+    const COOK_ID = COOK.slice("custom-".length);
+    const WALKER_ID = WALKER.slice("custom-".length);
+    const READER = customRole("1c2d3e4f-5a6b-5c7d-8e9f-0a1b2c3d4e5f");
+    const NEW = customRole("2d3e4f5a-6b7c-5d8e-9f0a-1b2c3d4e5f6a");
+    const listed = [
+      { id: WALKER_ID, name: "walker" },
+      { id: COOK_ID, name: "Cook" },
+    ];
+    const note = { kind: "note", details: null };
+
+    it("offers the built-ins, then the group's roles by name, then the entry's own not listed, then the pending", () => {
+      expect(offeredRoles(event, listed, [{ role: READER }, { role: "driver" }], [NEW])).toEqual([
+        "going",
+        "driver",
+        "phoneSupport",
+        COOK,
+        WALKER,
+        READER,
+        NEW,
+      ]);
+      expect(offeredRoles(note, listed, [{ role: READER }], [NEW])).toEqual([
+        "with",
+        "phoneSupport",
+        COOK,
+        WALKER,
+        READER,
+        NEW,
+      ]);
+    });
+
+    it("offers each role once: one held or pending that's listed stays in its place", () => {
+      expect(offeredRoles(note, listed, [{ role: WALKER }, { role: WALKER }], [COOK])).toEqual([
+        "with",
+        "phoneSupport",
+        COOK,
+        WALKER,
+      ]);
+    });
+
+    it("skips a stored role it doesn't know", () => {
+      expect(offeredRoles(note, [], [{ role: "custom-nope" }, { role: "chef" }])).toEqual([
+        "with",
+        "phoneSupport",
+      ]);
+    });
+
+    it("offers only the built-ins on a dose, a vital or a symptom", () => {
+      for (const entry of [dose("given"), vital, { kind: "symptom", details: null }])
+        expect(offeredRoles(entry, listed, [{ role: READER }], [NEW]), entry.kind).toEqual(
+          offeredRoles(entry),
+        );
+    });
+
+    it("offers as before given none", () => {
+      expect(offeredRoles(event, [], [], [])).toEqual(["going", "driver", "phoneSupport"]);
+    });
+  });
 });
 
 describe("peopleOf", () => {

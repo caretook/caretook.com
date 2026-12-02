@@ -3,12 +3,12 @@ import type {
   ConditionChangeDetails,
   ConditionChangeType,
   DoseStatus,
-  EntryMemberRole,
   MedicationChangeType,
   MedicationSchedule,
   SymptomDetails,
   VitalReading,
 } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
 
 import {
   conditionManagerId,
@@ -744,10 +744,10 @@ export const recordTag = (
 
 // --- The people on an entry --------------------------------------------------
 
-/** Someone on an entry, in a role: a member (its derived id) or a typed name (a random one). */
+/** Someone on an entry, in a role (a built-in or the group's own): a member (its derived id) or a typed name (a random one). */
 export const entryMember = (
   entryId: string,
-  role: EntryMemberRole,
+  role: EntryRole,
   person: { userId: string } | { name: string },
   v: Partial<Values<"timelineEntryMembers">> = {},
 ) => {
@@ -769,10 +769,10 @@ export const entryMember = (
   });
 };
 
-/** A role an event needs someone in (its derived id). */
+/** A role an event needs someone in, a built-in or the group's own (its derived id). */
 export const entryNeed = (
   entryId: string,
-  role: EntryMemberRole,
+  role: EntryRole,
   v: Partial<Values<"timelineEntryNeeds">> = {},
 ) => {
   const created = hoursAgo(1);
