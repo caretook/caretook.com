@@ -5,6 +5,7 @@ export {
   HONORIFICS,
   KIND_LABELS,
   nothingAtThatTime,
+  nothingLeftToday,
   parseQuickEntry,
   REPEATING_EVENT_MESSAGE,
   splitQuickEntry,

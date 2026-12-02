@@ -13,6 +13,7 @@ import {
   entryProviderId,
   isSymptomDetails,
   nothingAtThatTime,
+  nothingLeftToday,
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
 import { refuse } from "../core/api";
@@ -368,7 +369,7 @@ const passDoses = async (
   if (!given.length && !round && !hasMedications())
     return { ok: false, error: `${name} has no medications.`, issues: [] };
   if (!given.length) {
-    const error = pass?.timing || typed ? nothingAtThatTime(name) : `Nothing is left to give in ${name}.`;
+    const error = pass?.timing || typed ? nothingAtThatTime(name) : nothingLeftToday(name);
     return { ok: false, error, issues: [] };
   }
   return doseRows(

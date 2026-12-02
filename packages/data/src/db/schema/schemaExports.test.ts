@@ -478,6 +478,7 @@ const SCHEMA_EXPORTS = [
   "noteUpdateCreateZSchema",
   "noteUpdateSchema",
   "nothingAtThatTime",
+  "nothingLeftToday",
   "notificationOutboxSchema",
   "oauthAccessTokenSchema",
   "oauthClientAssertionSchema",

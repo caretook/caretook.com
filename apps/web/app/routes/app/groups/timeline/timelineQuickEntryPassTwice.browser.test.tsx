@@ -76,7 +76,7 @@ const RULES: [string, Rule][] = [
   ["every 4 hours from given", "given"],
 ];
 const errorFor = (rule: Rule) =>
-  rule ? "Nothing in Comfort can be given at that time." : "Nothing is left to give in Comfort.";
+  rule ? "Nothing in Comfort can be given at that time." : "Nothing is left to give in Comfort today.";
 
 afterEach(() => clearUndo());
 

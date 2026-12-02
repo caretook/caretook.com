@@ -392,7 +392,6 @@ export const errors = defineNamespace("errors", {
     notCurrent: "{{name}} isn't current. Restart it in the app to log doses of it.",
     noMedications: "{{name}} has no medications.",
     nothingLeftToday: "Nothing is left to give in {{name}} today.",
-    nothingLeft: "Nothing is left to give in {{name}}.",
     nothingAtThatTime: "Nothing in {{name}} can be given at that time.",
     vitalWhole: "{{vital}}: enter a whole number from {{min}} to {{max}}.",
     vitalNumber: "{{vital}}: enter a number from {{min}} to {{max}}.",
@@ -438,7 +437,7 @@ export const errors = defineNamespace("errors", {
     tagMany: "This group has too many tags with that name.",
     tagMerge: "Choose another tag to merge into.",
     unnamedEmpty: "This med time has no medications.",
-    unnamedDone: "Nothing is left to give in This med time.",
+    unnamedDone: "Nothing is left to give in This med time today.",
     unnamedNotThen: "Nothing in This med time can be given at that time.",
     practiceLinkedOne:
       "{{total}} provider is linked to this practice. Move them to another practice, or delete them, first.",
