@@ -4,7 +4,8 @@ import { tags as tagText } from "@caretook/data/i18n";
 import { canTagRecord } from "@caretook/data/schema";
 import { TagPlus } from "lucide-react";
 import { useState } from "react";
-import { Button, Message, toast } from "~/components/ui";
+import { Button, Message } from "~/components/ui";
+import { recordAction } from "~/lib/app-shell/recentActions";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
@@ -37,8 +38,8 @@ type QuickTagsProps = {
 /**
  * The one tag control on rows, pages and edit sheets: the record's
  * chips in color, and, for whoever may tag it (`canTagRecord`), an × on
- * each chip that untags it at once ("Removed <name>" with Undo, which
- * re-tags it with the same derived link id) and an icon-only "Add tag"
+ * each chip that untags it at once (recorded on Recent actions, "Removed
+ * tag: <name>" with Undo, which re-tags it with the same derived link id) and an icon-only "Add tag"
  * (lucide `TagPlus`), the chips' last item (`TagChips`' `add`),
  * opening the picker (`useTagPicker`; its
  * Add-new only for `canCreateTag`). Every tap is its own local write, never
@@ -83,11 +84,11 @@ function QuickTagsView({
       setError(res.error);
       return;
     }
-    toast({
-      message: t("chips.removed", { name: tag.name }),
-      undo: () =>
-        void tagRecord(db, tag.id, target, recordId).then((back) => setError(back.ok ? null : back.error)),
-      data: { "data-tag-removed": tag.id },
+    recordAction({
+      groupId: group.id,
+      label: t("chips.removed", { name: tag.name }),
+      undo: () => tagRecord(db, tag.id, target, recordId),
+      toastData: { "data-tag-removed": tag.id },
     });
   };
   return (

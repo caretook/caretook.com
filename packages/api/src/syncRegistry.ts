@@ -371,11 +371,20 @@ const medication = softDelete({
   content: MEDICATION_CONTENT,
   // A pass delete's rewrite (B-1006): the pass's delete already rewrote the
   // schedule here, onto any edit made meanwhile, so the device's copy is dropped.
+  // An Undo of one's own delete (a PATCH clearing `deleted_at`, never flagged
+  // as a rewrite) restores it with the content the device kept, and the
+  // history's wording from the op's metadata (`parseKeptSummaries`; malformed
+  // is ignored, and the medication still comes back).
   patch: async (ctx, op, { remove, update }) => {
     const data = { ...op.data };
-    if (op.metadata === PASS_REWRITE_METADATA) delete data.schedule;
+    const passRewrite = op.metadata === PASS_REWRITE_METADATA;
+    if (passRewrite) delete data.schedule;
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(MEDICATION_CONTENT, data);
+    if (!passRewrite && "deleted_at" in data)
+      return outcome(
+        await medicationService.restoreOwn(ctx, op.id, content, { kept: parseKeptSummaries(op.metadata) }),
+      );
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });
