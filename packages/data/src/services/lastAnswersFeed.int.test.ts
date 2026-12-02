@@ -3,7 +3,7 @@ import type { DueDose, DueMedication } from "../db/schema";
 import { beforeAll, describe, expect, it } from "vitest";
 import { dueDoses, scheduleWithPasses } from "../db/schema";
 import { dueFeedWindow, isDueFeedMedication } from "../domain/medications/dueFeed";
-import { DUE_FEED_EXPECTED, DUE_FEED_WORLD } from "../../test/dueFeedWorld";
+import { dueFeedWorld } from "../../test/dueFeedWorld";
 import { createGroup, createUser, ok } from "../../test/fixtures";
 import { medicationPassService, medicationService, timelineEntryService } from ".";
 
@@ -12,7 +12,8 @@ import { medicationPassService, medicationService, timelineEntryService } from "
 // medication's doses of the 7 days before yesterday, so a from-given chain
 // reads as the full record does.
 
-const W = DUE_FEED_WORLD;
+const W = dueFeedWorld();
+const EXPECTED = W.expected;
 const NOW = new Date(W.now);
 const WINDOW = dueFeedWindow(W.day, W.timeZone);
 const BEFORE = WINDOW.answersBefore.toISOString();
@@ -117,7 +118,7 @@ describe("lastAnswers with the 7 days' doses", () => {
 
   it("returns the runs with every live medication's doses from dosesFrom to before, oldest first", async () => {
     const answers = await world.lastAnswers(DOSES_FROM);
-    expect(answers.map((d) => d.id)).toEqual(DUE_FEED_EXPECTED.lastAnswerIds);
+    expect(answers.map((d) => d.id)).toEqual(EXPECTED.lastAnswerIds);
     expect(new Set(answers.map((d) => d.id)).size).toBe(answers.length);
     expect(answers.every((d) => d.occurredAt >= DOSES_FROM && d.occurredAt < BEFORE)).toBe(true);
   });
@@ -145,12 +146,12 @@ describe("lastAnswers with the 7 days' doses", () => {
   it("returns only the runs without dosesFrom", async () => {
     const answers = await world.lastAnswers();
     expect(answers.some((d) => nameOf.get(d.details.medicationId) === "Haloperidol")).toBe(false);
-    expect(answers.map((d) => d.id)).not.toContain(DUE_FEED_EXPECTED.lastAnswerIds[0]);
+    expect(answers.map((d) => d.id)).not.toContain(EXPECTED.lastAnswerIds[0]);
   });
 
   // Every 8 hours from given: A 08:00, B 08:00, A 19:00, B next day 02:00 (both naming 16:00).
   it("reads the next round at 03:00 two days on", async () => {
-    const at = DUE_FEED_EXPECTED.nextRoundAt;
+    const at = EXPECTED.nextRoundAt;
     expect(world.openRounds(await world.lastAnswers(DOSES_FROM))).toEqual([
       `Acetaminophen ${at} overdue`,
       `Lorazepam ${at} overdue`,
@@ -158,7 +159,7 @@ describe("lastAnswers with the 7 days' doses", () => {
   });
 
   it("read 10:00 from the sure-answer runs of current medications alone", async () => {
-    const at = DUE_FEED_EXPECTED.runsNextRoundAt;
+    const at = EXPECTED.runsNextRoundAt;
     const current = feedMedications.filter((m) => m.status === "current");
     expect(world.openRounds(await world.lastAnswers(undefined, current))).toEqual([
       `Acetaminophen ${at} overdue`,
