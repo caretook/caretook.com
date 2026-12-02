@@ -10,6 +10,7 @@ import { QuickTags } from "~/components/tags";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { sessionContext } from "~/lib/auth/session";
 import { medicationIdOf, medicationLabel } from "~/lib/medications/medicationEntries";
 import { useLiveQuery } from "~/lib/sync";
@@ -30,13 +31,14 @@ import { Sheet } from "~/components/ui";
 import { useCloseSheet, useTimelineOutlet } from "../sheet";
 import { editSheetGuard } from "../sheetGuard";
 import { canChangeEntry } from "@caretook/data/domain";
+import { isSymptomDetails } from "@caretook/data/schema";
 
 // Shared by web + native. `timeline/:entryId/edit`: a symptom's, vital's or
 // dose's edit sheet, over the timeline. A note or event goes to its page; a
 // medication change, a missing, deleted or other group's entry, or a viewer,
 // lands on the timeline. A dose's or vital's people (`EntryPeople`) and the
 // tags (`QuickTags`) sit under the form: each tap is its own local write,
-// never part of Save.
+// never part of Save. A symptom's or vital's save offers Undo (`recordEdit`).
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -72,7 +74,7 @@ export async function clientAction({
   params,
   context,
 }: Route.ClientActionArgs): Promise<ActionResult> {
-  getGroup(context);
+  const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const form = await request.formData();
   // A dose is written through the medications module (its medication is fixed).
@@ -83,7 +85,23 @@ export async function clientAction({
   }
   // The units the form displayed, so vitals convert back the way they were typed.
   const units = parseUnits(formString(form, "units"));
-  return updateEntry(db, params.entryId, entryUpdateFromForm(form, units));
+  const patch = entryUpdateFromForm(form, units);
+  const result = await updateEntry(db, params.entryId, patch);
+  const before = result.ok && row ? toTimelineEntry(row) : null;
+  if (!before) return result;
+  // Undo writes the changed fields back through the same save (a visit stays as it is in its series).
+  const [savedRow] = await readRows<EntryRow>(db, entryByIdQuery(params.entryId));
+  const saved = (savedRow && toTimelineEntry(savedRow)) ?? before;
+  recordEdit({
+    groupId: group.id,
+    // A symptom by its name; anything else by its label ("vital at 9:30 AM").
+    name: (isSymptomDetails(saved.details) && saved.details.name) || entryLabel(saved),
+    key: `timeline_entry:${params.entryId}`,
+    before,
+    after: patch,
+    write: (prior) => updateEntry(db, params.entryId, prior),
+  });
+  return result;
 }
 
 export default function EditEntrySheet({ loaderData, params }: Route.ComponentProps) {
