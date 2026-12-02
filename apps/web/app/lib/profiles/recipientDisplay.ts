@@ -7,8 +7,8 @@ import { activeLanguage } from "../i18n/text";
 import { activeWords } from "../i18n/useWords";
 import { codeStatus } from "@caretook/data/labels/profiles";
 
-// How a care recipient's profile reads (profiles): the age, the birthday, and
-// the labels for the medical basics. Pure, so web:unit tests it; the profile
+// How a care recipient's profile reads (profiles): the age, the birthday, the
+// labels for the medical basics, and the daily routine's lines. Pure, so web:unit tests it; the profile
 // page, its sheets and the timeline's recipient card all use it.
 
 /** What a viewer sees in place of the writers' details. English: a screen says `profile`'s `viewerDetails`. */
@@ -121,3 +121,38 @@ export const basicLines = (recipient: BasicsInput, words: Words = activeWords())
   if (pronouns) lines.push({ id: "pronouns", label: t("basics.pronouns"), value: pronouns });
   return lines;
 };
+
+/** The daily routine's fields, in the order every screen shows them. */
+export const ROUTINE_FIELD_IDS = [
+  "routineMeals",
+  "routineMobility",
+  "routineSleep",
+  "likes",
+  "dislikes",
+] as const;
+export type RoutineFieldId = (typeof ROUTINE_FIELD_IDS)[number];
+
+export type RoutineInput = Partial<Record<RoutineFieldId, string | null>>;
+
+export type RoutineLine = { id: RoutineFieldId; label: string; value: string };
+
+/** The daily routine's fields with their labels, in order: what the form asks. */
+export const routineFields = (words: Words = activeWords()): { id: RoutineFieldId; label: string }[] => {
+  const t = words.of(profile);
+  return ROUTINE_FIELD_IDS.map((id) => ({ id, label: t(`routine.${id}`) }));
+};
+
+/** The fields' ids and labels in English, in order. A screen says `routineFields()`, in the reader's language. */
+export const ROUTINE_FIELDS: readonly { id: RoutineFieldId; label: string }[] = ROUTINE_FIELD_IDS.map(
+  (id) => ({
+    id,
+    label: profile.text.routine[id],
+  }),
+);
+
+/** The daily routine's lines, in order, each only when filled in. */
+export const routineLines = (recipient: RoutineInput, words: Words = activeWords()): RoutineLine[] =>
+  routineFields(words).flatMap(({ id, label }) => {
+    const value = recipient[id]?.trim();
+    return value ? [{ id, label, value }] : [];
+  });
