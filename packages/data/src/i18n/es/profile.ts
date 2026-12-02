@@ -27,6 +27,7 @@ export default {
     print: { title: "Hoja de emergencia", back: "Perfil" },
     routine: {
       title: "Rutina diaria",
+      empty: "Aún no hay rutina. Añade cómo come, se desplaza y duerme, y lo que le gusta y no le gusta.",
       routineMeals: "Comidas",
       routineMobility: "Movilidad",
       routineSleep: "Sueño",
