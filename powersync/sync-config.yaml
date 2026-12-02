@@ -47,10 +47,12 @@ streams:
       # The medical basics and `notes` (the note for helpers): every member sees them.
       # `no_known_allergies_at`: "No known allergies" was recorded (medications-2).
       # `no_known_conditions_at`: "No known conditions" was recorded (conditions).
+      # The daily routine (meals, mobility, sleep) and likes and dislikes: every member sees them.
       - >-
         SELECT id, group_id, name, preferred_name, time_zone, date_of_birth,
         code_status, blood_type, primary_language, pronouns, notes, no_known_allergies_at,
-        created_at, updated_at, created_by, updated_by, no_known_conditions_at
+        created_at, updated_at, created_by, updated_by, no_known_conditions_at,
+        routine_meals, routine_mobility, routine_sleep, likes, dislikes
         FROM care_recipient WHERE group_id IN my_groups
       # `ends_at`, `all_day`, `place`, the cancel fields and `rescheduled_to`:
       # appointments and reminders (future events and notes).
