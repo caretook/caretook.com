@@ -12,11 +12,14 @@ import {
   durationsTable,
   medianRows,
   parseShardLog,
+  pruneFiler,
   queueWait,
+  ratchetCeiling,
   readDurations,
   refresh,
   shardJobs,
   shardKey,
+  tierTotal,
 } from "./shards.mjs";
 
 /** The unit and components tiers' shard jobs, as CI plans them. */
@@ -464,5 +467,94 @@ describe("the census", () => {
     ]);
     expect(() => census([], { gh: () => "", log: () => {} })).toThrow(/census: at least one/);
     expect(() => census("x", { gh: () => "", log: () => {} })).toThrow(/census: a run id/);
+  });
+});
+
+describe("the ceiling's ratchet", () => {
+  it("lowers the ceiling to the total plus 3%, rounded up to 10 s, and never raises it", () => {
+    // 3000 × 1.03 = 3090; 3001 × 1.03 = 3091.03, up to 3100.
+    expect(ratchetCeiling({ total: 3000, previousTotal: 3100, ceiling: 3670 })).toEqual({
+      ceiling: 3090,
+      lowered: true,
+      prune: false,
+    });
+    expect(ratchetCeiling({ total: 3001, previousTotal: 3100, ceiling: 3670 }).ceiling).toBe(3100);
+    expect(ratchetCeiling({ total: 3560, previousTotal: 3600, ceiling: 3670 })).toMatchObject({
+      ceiling: 3670,
+      lowered: false,
+    });
+    expect(ratchetCeiling({ total: 4000, previousTotal: 4100, ceiling: 3670 })).toMatchObject({
+      ceiling: 3670,
+      lowered: false,
+    });
+  });
+
+  it.each([
+    // [total, previousTotal, prune]: a rise to within 1% of 3670 (3633.3) or over it.
+    [3640, 3600, true],
+    [3700, 3600, true],
+    [3640, 3640, false],
+    [3640, 3650, false],
+    [3630, 3500, false],
+    [3640, null, false],
+  ])("a total of %d after %s asks for a prune item: %s", (total, previousTotal, prune) => {
+    expect(ratchetCeiling({ total, previousTotal, ceiling: 3670 }).prune).toBe(prune);
+  });
+
+  it("sums only the web:components tier", () => {
+    expect(
+      tierTotal({
+        "web:components": { a: 10.25, b: 2.1 },
+        "web:components:ny": { a: 31.5 },
+        "data:unit": { c: 1 },
+      }),
+    ).toBe(12.4);
+    expect(tierTotal({})).toBe(0);
+  });
+
+  it("files a prune item only while no test-budget or test-prune item is open", () => {
+    /** @type {Record<string, { status: string }[]>} */
+    const open = { "test-budget": [{ status: "landed" }], "test-prune": [] };
+    /** @type {string[][]} */ const adds = [];
+    const file = pruneFiler((args) => {
+      if (args[1] === "list") return JSON.stringify(open[args[3]]);
+      adds.push(args);
+      return "";
+    });
+    expect(file({ total: 3700, ceiling: 3670 })).toBe(true);
+    expect(adds).toHaveLength(1);
+    expect(adds[0].slice(0, 3)).toEqual(["backlog", "add", "change"]);
+    expect(adds[0]).toContain("test-prune");
+    open["test-prune"] = [{ status: "triaged" }];
+    expect(file({ total: 3700, ceiling: 3670 })).toBe(false);
+    open["test-prune"] = [];
+    open["test-budget"] = [{ status: "in-progress" }];
+    expect(file({ total: 3700, ceiling: 3670 })).toBe(false);
+    expect(adds).toHaveLength(1);
+  });
+
+  it("a refresh lowers the ceilings file and files the prune item it asks for", () => {
+    const log = (/** @type {number} */ ms) =>
+      `##[group]Run node scripts/ci/test-job.mjs --shard=1/1\n ✓  web:components (chromium)  app/m.browser.test.tsx (1 test) ${ms}ms`;
+    const run = (/** @type {number} */ ms, /** @type {number} */ before, /** @type {number} */ ceiling) => {
+      /** @type {string[]} */ const ceilings = [];
+      /** @type {{ total: number, ceiling: number }[]} */ const pruned = [];
+      refresh("1", {
+        gh: (args) =>
+          args[0] === "run" ? JSON.stringify({ jobs: [{ name: "components-1", databaseId: 2 }] }) : log(ms),
+        write: () => {},
+        log: () => {},
+        ceiling: {
+          previous: () => ({ "web:components": { "app/m.browser.test.tsx": before } }),
+          read: () => ({ "web:components": ceiling }),
+          write: (text) => ceilings.push(text),
+          filePrune: (at) => (pruned.push(at), true),
+        },
+      });
+      return { ceilings: ceilings.map((t) => JSON.parse(t)), pruned };
+    };
+    expect(run(100_000, 120, 200)).toEqual({ ceilings: [{ "web:components": 110 }], pruned: [] });
+    expect(run(199_000, 150, 200)).toEqual({ ceilings: [], pruned: [{ total: 199, ceiling: 200 }] });
+    expect(run(199_000, 199, 200)).toEqual({ ceilings: [], pruned: [] });
   });
 });
