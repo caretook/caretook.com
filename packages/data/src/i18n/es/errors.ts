@@ -413,7 +413,6 @@ export default {
         "{{name}} no está entre los medicamentos actuales. Reanúdalo en la aplicación para registrar sus dosis.",
       noMedications: "{{name}} no tiene medicamentos.",
       nothingLeftToday: "Hoy ya no queda nada por dar en {{name}}.",
-      nothingLeft: "Ya no queda nada por dar en {{name}}.",
       nothingAtThatTime: "No se puede dar nada de {{name}} a esa hora.",
       vitalWhole: "{{vital}}: escribe un número entero de {{min}} a {{max}}.",
       vitalNumber: "{{vital}}: escribe un número de {{min}} a {{max}}.",
@@ -459,7 +458,7 @@ export default {
       tagMany: "Este grupo tiene demasiadas etiquetas con ese nombre.",
       tagMerge: "Elige otra etiqueta con la cual combinarla.",
       unnamedEmpty: "Esta ronda no tiene medicamentos.",
-      unnamedDone: "Ya no queda nada por dar en esta ronda.",
+      unnamedDone: "Hoy ya no queda nada por dar en esta ronda.",
       unnamedNotThen: "No se puede dar nada de esta ronda a esa hora.",
       practiceLinkedOne:
         "{{total}} profesional de salud tiene un vínculo con este consultorio. Primero pásalo a otro consultorio o elimínalo.",

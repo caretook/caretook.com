@@ -93,6 +93,9 @@ export type QuickEntryPass = {
 /** Why an interval pass refuses a give: none of its doses is allowed at that time. */
 export const nothingAtThatTime = (name: string) => `Nothing in ${name} can be given at that time.`;
 
+/** Why a clock pass refuses a give with no typed time: all of today's round is given. */
+export const nothingLeftToday = (name: string) => `Nothing is left to give in ${name} today.`;
+
 export type QuickEntryContext = {
   now: Date;
   /** The recipient's IANA zone: time phrases are read in it. */
@@ -1611,10 +1614,7 @@ const passReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
     const open = s.time.spec ? s.context.openAt?.(pass.id, at) : pass.open;
     if (open === 0 && !warnings.some((w) => w.blocking))
       warnings.push({
-        message:
-          pass.interval || s.time.spec
-            ? nothingAtThatTime(pass.name)
-            : `Nothing is left to give in ${pass.name} today.`,
+        message: pass.interval || s.time.spec ? nothingAtThatTime(pass.name) : nothingLeftToday(pass.name),
         blocking: true,
       });
     const given = reading(

@@ -7,7 +7,7 @@ import { fixClock, waitUntil } from "../../../test/found";
 import type { Fixture } from "../../../test/fixtures";
 import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../test/fixtures";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
-import { nothingAtThatTime, passRoundId } from "@caretook/data/schema";
+import { nothingAtThatTime, nothingLeftToday, passRoundId } from "@caretook/data/schema";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as timeline from "~/routes/app/groups/timeline/timelineWithBox";
@@ -315,10 +315,17 @@ describe("a med time's card counts what Save writes", () => {
       expect(await w.given()).toEqual([]);
     });
 
-    test("with no typed time: Save says nothing is left", async () => {
+    test("with no typed time: Save refuses with the card's words, nothing left today", async () => {
       const w = await given();
+      await typeUntil("gave comfort meds", nothingLeftToday("Comfort"));
+      const card = cards()[0]!;
+      expect(card.querySelector("[data-quick-blocking]")?.textContent).toBe(
+        "Nothing is left to give in Comfort today.",
+      );
+      expect(saveButton().disabled).toBe(true);
+      // Save's runner, given the card's line: the same text.
       const result = await w.refusal(new Date().toISOString());
-      expect(result).toMatchObject({ ok: false, error: "Nothing is left to give in Comfort.", index: 0 });
+      expect(result).toMatchObject({ ok: false, error: nothingLeftToday("Comfort"), index: 0 });
       expect(await w.given()).toEqual([]);
     });
   });
