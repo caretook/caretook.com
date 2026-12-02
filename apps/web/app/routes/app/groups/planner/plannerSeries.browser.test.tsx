@@ -6,10 +6,12 @@ import type { Locator } from "vitest/browser";
 import { page, userEvent } from "vitest/browser";
 import { fixClock, found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
-import { fx, series } from "../../../../../test/fixtures";
+import { fx, series, TEST_GROUP } from "../../../../../test/fixtures";
+import { clearRecentActions, recentActions } from "../../../../lib/app-shell/recentActions";
 import {
   dialogButton,
   entryUrl,
+  fromNow,
   itemEl,
   laTime,
   menuItem,
@@ -18,6 +20,7 @@ import {
   openPlanner,
   rowActions,
   TIMELINE_URL,
+  TRAN,
 } from "./plannerWorld";
 import { pickTime } from "../../../../../test/timeSelect";
 import { deviceTime } from "../../../../../test/zone";
@@ -28,7 +31,8 @@ import { deviceTime } from "../../../../../test/zone";
 // typed on a visit's page; both choices of each; the series sheet for "This
 // and later". Every write is local. The plans themselves are
 // seriesEdit.test.ts's; the upload of a split is syncSeriesEdit.int.test.ts's.
-// The clock is Upcoming's: Wed 2026-11-18, 10:00 AM in Los Angeles.
+// A This and later delete's Undo (`restoreSeriesLater`) brings back what
+// the delete took. The clock is Upcoming's: Wed 2026-11-18, 10:00 AM in Los Angeles.
 
 const ENTRY_MENU = 'main header [data-region="actions"] button[aria-label^="Actions for"]';
 const SCOPE = () => document.querySelector<HTMLDialogElement>("dialog[open][data-series-scope]");
@@ -100,7 +104,10 @@ const confirmReason = async (reason: string) => {
 };
 
 beforeEach(() => fixClock(NOW));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  clearRecentActions();
+});
 
 describe("a monthly repeat on the last day", () => {
   test("from the last day of a month, writes a visit on each month's last day in the 90 days", async () => {
@@ -427,5 +434,201 @@ describe("on a visit's page", () => {
   test("a viewer's page asks nothing and offers no Edit", async () => {
     await openPlanner({ url: entryUrl(FRI_20.id), extra: SERIES, role: "viewer" });
     expect(await openMenu(getByCss(ENTRY_MENU))).toEqual(["Remind me", "Print"]);
+  });
+});
+
+/** Speech therapy, Mon Wed Fri at the clinic with Dr. Tran, from Fri 20 Nov: every visit still ahead. */
+const SPEECH = series({
+  startsOn: "2026-11-20",
+  title: "Speech therapy",
+  place: "Harbor Clinic, room 3",
+  providerIds: JSON.stringify([TRAN.id]),
+});
+const speech = (days: number, day: string, text = "") =>
+  fx.event({
+    title: "Speech therapy",
+    place: "Harbor Clinic, room 3",
+    occurredAt: laTime(days, 6),
+    endsAt: laTime(days, 10),
+    seriesId: SPEECH.id,
+    seriesDay: day,
+    text,
+  });
+const S_FRI_20 = speech(2, "2026-11-20");
+const S_MON_23 = speech(5, "2026-11-23");
+// Notes on it: a delete detaches it instead.
+const S_WED_25 = speech(7, "2026-11-25", "Bring the word cards.");
+const S_FRI_27 = speech(9, "2026-11-27");
+const S_VISITS = [S_FRI_20, S_MON_23, S_WED_25, S_FRI_27];
+/** A one-off session that was rescheduled to Mon 23's visit. */
+const S_MOVED = fx.event({
+  title: "Speech therapy",
+  occurredAt: laTime(1, 6),
+  endsAt: laTime(1, 10),
+  cancelledAt: fromNow(-60 * 60_000),
+  rescheduledTo: S_MON_23.id,
+});
+const SPEECH_WORLD = [SPEECH, ...S_VISITS, ...S_VISITS.map((v) => fx.link(v.id, TRAN.id)), S_MOVED];
+
+type Stored = Row & { place: string | null; rescheduled_to: string | null };
+const stored = async (device: Device, id: string) =>
+  (await device.query<Stored>("SELECT * FROM timeline_entry WHERE id = ?", [id]))[0]!;
+const seriesRow = async (device: Device, id: string) =>
+  (
+    await device.query<{
+      rule: string;
+      title: string | null;
+      place: string | null;
+      provider_ids: string | null;
+      deleted_at: string | null;
+    }>("SELECT * FROM appointment_series WHERE id = ?", [id])
+  )[0]!;
+/** Series days with more than one live visit. */
+const doubledDays = async (device: Device, seriesId: string) =>
+  device.query<{ series_day: string }>(
+    `SELECT series_day FROM timeline_entry WHERE series_id = ? AND deleted_at IS NULL
+      GROUP BY series_day HAVING COUNT(*) > 1`,
+    [seriesId],
+  );
+const linked = async (device: Device, entryId: string) =>
+  (
+    await device.query<{ provider_id: string }>(
+      "SELECT provider_id FROM timeline_entry_provider WHERE entry_id = ?",
+      [entryId],
+    )
+  ).map((l) => l.provider_id);
+const toastUndo = async (selector: string) =>
+  userEvent.click(
+    await found(() =>
+      [...(document.querySelector(selector)?.querySelectorAll("button") ?? [])].find(
+        (b) => b.textContent?.trim() === "Undo",
+      ),
+    ),
+  );
+const LABEL = "Deleted: Speech therapy and later visits";
+
+describe("Undo of a This and later delete", () => {
+  test("from a middle visit: the toast, the visits scrubbed; Undo brings them, the rule and the detached visit back", async () => {
+    const device = await openPlanner({ extra: SPEECH_WORLD });
+    await rowMenu(S_MON_23.id);
+    await pick("Delete", "This and later visits");
+    await device.settle();
+    const toast = await found(() =>
+      document.querySelector<HTMLElement>(`[data-series-removed="${SPEECH.id}"]`),
+    );
+    expect(toast.textContent).toContain(LABEL);
+    expect(recentActions(TEST_GROUP.id).map((a) => a.label)).toContain(LABEL);
+    await expect
+      .poll(async () => (await seriesRow(device, SPEECH.id)).rule)
+      .toBe("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20261122");
+    // Deleted and scrubbed here as the server scrubs them; the visit with notes detached instead.
+    for (const v of [S_MON_23, S_FRI_27])
+      expect(await stored(device, v.id)).toMatchObject({ title: null, place: null });
+    expect((await stored(device, S_MON_23.id)).deleted_at).not.toBeNull();
+    expect(await stored(device, S_WED_25.id)).toMatchObject({ deleted_at: null, series_detached: 1 });
+    expect((await stored(device, S_MOVED.id)).rescheduled_to).toBeNull();
+    expect((await stored(device, S_FRI_20.id)).deleted_at).toBeNull();
+
+    await toastUndo(`[data-series-removed="${SPEECH.id}"]`);
+    await expect.poll(() => itemEl(S_FRI_27.id)).not.toBeNull();
+    await device.settle();
+    expect((await seriesRow(device, SPEECH.id)).rule).toBe("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR");
+    for (const v of [S_MON_23, S_FRI_27]) {
+      expect(await stored(device, v.id)).toMatchObject({
+        title: "Speech therapy",
+        place: "Harbor Clinic, room 3",
+        deleted_at: null,
+      });
+      expect(await linked(device, v.id)).toEqual([TRAN.id]);
+    }
+    expect((await stored(device, S_MOVED.id)).rescheduled_to).toBe(S_MON_23.id);
+    expect((await stored(device, S_WED_25.id)).series_detached).toBe(0);
+    expect(await doubledDays(device, SPEECH.id)).toEqual([]);
+    expect(recentActions(TEST_GROUP.id).map((a) => a.label)).not.toContain(LABEL);
+  });
+
+  test("from the first visit: Undo brings the series back, its restore uploading its title, place and providers", async () => {
+    const device = await openPlanner({ extra: SPEECH_WORLD });
+    await rowMenu(S_FRI_20.id);
+    await pick("Delete", "This and later visits");
+    await device.settle();
+    // The series is deleted and cleared here, as the server clears it.
+    await expect
+      .poll(async () => seriesRow(device, SPEECH.id))
+      .toMatchObject({ title: null, place: null, provider_ids: "[]" });
+    expect((await seriesRow(device, SPEECH.id)).deleted_at).not.toBeNull();
+    expect((await stored(device, S_FRI_20.id)).title).toBeNull();
+
+    await toastUndo(`[data-series-removed="${SPEECH.id}"]`);
+    await expect.poll(() => itemEl(S_FRI_20.id)).not.toBeNull();
+    await device.settle();
+    expect(await seriesRow(device, SPEECH.id)).toMatchObject({
+      title: "Speech therapy",
+      place: "Harbor Clinic, room 3",
+      deleted_at: null,
+    });
+    for (const v of [S_FRI_20, S_MON_23, S_FRI_27])
+      expect(await stored(device, v.id)).toMatchObject({ title: "Speech therapy", deleted_at: null });
+    expect((await stored(device, S_WED_25.id)).series_detached).toBe(0);
+
+    const queued = await device.queued();
+    const restore = queued.filter(
+      (w) =>
+        w.type === "appointment_series" &&
+        w.id === SPEECH.id &&
+        w.op === "PATCH" &&
+        w.data?.deleted_at === null,
+    );
+    expect(restore).toHaveLength(1);
+    expect(restore[0]?.data).toMatchObject({
+      title: "Speech therapy",
+      place: "Harbor Clinic, room 3",
+      provider_ids: JSON.stringify([TRAN.id]),
+    });
+    // The series uploads before its visits.
+    const at = (id: string) =>
+      queued.findIndex((w) => w.id === id && w.op === "PATCH" && w.data?.deleted_at === null);
+    expect(at(S_FRI_20.id)).toBeGreaterThan(queued.indexOf(restore[0]!));
+    expect(await doubledDays(device, SPEECH.id)).toEqual([]);
+  });
+
+  test("Undo skips a visit whose series day has a live visit again", async () => {
+    const device = await openPlanner({ extra: SPEECH_WORLD });
+    await rowMenu(S_MON_23.id);
+    await pick("Delete", "This and later visits");
+    await device.settle();
+    await found(() => document.querySelector(`[data-series-removed="${SPEECH.id}"]`));
+    // Another visit on Fri 27's day, live meanwhile.
+    const other = crypto.randomUUID();
+    await device.db.powersync.execute(
+      `INSERT INTO timeline_entry (id, group_id, recipient_id, kind, title, occurred_at, ends_at, time_zone,
+          all_day, series_id, series_day, series_detached, created_at, updated_at, created_by, updated_by)
+        SELECT ?, group_id, recipient_id, kind, 'Speech therapy, moved', occurred_at, ends_at, time_zone,
+          all_day, series_id, series_day, 0, created_at, updated_at, created_by, updated_by
+        FROM timeline_entry WHERE id = ?`,
+      [other, S_FRI_27.id],
+    );
+    await toastUndo(`[data-series-removed="${SPEECH.id}"]`);
+    await expect.poll(async () => (await stored(device, S_MON_23.id)).deleted_at).toBeNull();
+    expect((await stored(device, S_FRI_27.id)).deleted_at).not.toBeNull();
+    expect((await stored(device, other)).deleted_at).toBeNull();
+    expect(await doubledDays(device, SPEECH.id)).toEqual([]);
+  });
+
+  test("a single visit's delete still has its own Undo", async () => {
+    const device = await openPlanner({ extra: SPEECH_WORLD });
+    await rowMenu(S_FRI_27.id);
+    await pick("Delete", "Only this visit");
+    await device.settle();
+    await expect.poll(() => itemEl(S_FRI_27.id)).toBeNull();
+    expect((await stored(device, S_FRI_27.id)).title).toBeNull();
+    await toastUndo(`[data-entry-removed="${S_FRI_27.id}"]`);
+    await expect.poll(() => itemEl(S_FRI_27.id)).not.toBeNull();
+    expect(await stored(device, S_FRI_27.id)).toMatchObject({
+      title: "Speech therapy",
+      place: "Harbor Clinic, room 3",
+      deleted_at: null,
+    });
+    expect((await seriesRow(device, SPEECH.id)).rule).toBe("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR");
   });
 });
