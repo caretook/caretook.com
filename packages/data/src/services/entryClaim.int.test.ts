@@ -160,6 +160,7 @@ describe("who may claim", () => {
       (tx) => careGroupMemberService.remove({ ...other.u.owner.ctx, tx }, membership.id),
     );
     expect(codeOf(res)).toBe(UNAUTHORIZED);
+    expect((await other.rowsOf(entry.id)).map((row) => row.userId)).not.toContain(other.u.viewer.user.id);
   });
 });
 

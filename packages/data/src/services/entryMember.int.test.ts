@@ -318,7 +318,8 @@ describe("someone who left", () => {
 });
 
 // A person is written only held (`HeldMember`): their removal under way
-// first makes a link of them, or their claim, wait for it and be refused.
+// first makes a link of them (held before the event lock), or their claim
+// (held after it), wait for it and be refused.
 describe("a member being removed", () => {
   const removing = async () => {
     const w = await setup();
