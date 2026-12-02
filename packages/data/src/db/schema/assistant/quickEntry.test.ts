@@ -1249,6 +1249,28 @@ describe("passes", () => {
     ]);
   });
 
+  test("a typed time with nothing to give then can't be saved, though the pass has some now", () => {
+    const asked: [string, string][] = [];
+    const openAt = (passId: string, moment: Date) => {
+      asked.push([passId, moment.toISOString()]);
+      return 0;
+    };
+    const r = top("gave evening meds at 7am", { passes, openAt });
+    expect(blocking(r)).toEqual(["Nothing in Evening can be given at that time."]);
+    expect(asked).toEqual([[EVENING, when(r)]]);
+    // Without a typed time, now's count decides and the round's isn't asked.
+    asked.length = 0;
+    expect(blocking(top("gave evening meds", { passes, openAt }))).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  test("a typed time with a round to give, or an unknown count, has no blocking warning", () => {
+    const done = passes.map((p) => (p.id === EVENING ? { ...p, open: 0 } : p));
+    expect(blocking(top("gave evening meds at 7am", { passes: done, openAt: () => 2 }))).toEqual([]);
+    expect(blocking(top("gave evening meds at 7am", { passes: done, openAt: () => undefined }))).toEqual([]);
+    expect(blocking(top("gave evening meds at 7am", { passes: done }))).toEqual([]);
+  });
+
   test("a name and the pass are both offered; skipping a pass, or another word, isn't Given all", () => {
     expect(action(top("gave metformin", withPasses))).toMatchObject({ type: "logDose", medicationId: MET });
     expect(top("skipped evening meds", withPasses).kind).toBe("note");
