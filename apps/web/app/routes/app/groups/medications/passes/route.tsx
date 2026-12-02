@@ -1,19 +1,22 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
-import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { LocalPass, PassRow } from "~/lib/medications/medicationPasses.sync";
+import type { SyncDb } from "~/lib/sync";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
 import { useState } from "react";
 import { Outlet } from "react-router";
 import { Sheet } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { sessionContext } from "~/lib/auth/session";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
 import { loadDueDoses } from "~/lib/medications/dueDoses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
 import { deletePass } from "~/lib/medications/deletePass";
-import { createPass, updatePass } from "~/lib/medications/medicationPasses.sync";
+import { createPass, passQuery, toPass, updatePass } from "~/lib/medications/medicationPasses.sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
 import { passActionFromForm } from "./passActions";
 import { PassForm } from "./PassForm";
 import { PassList } from "./PassList";
@@ -25,7 +28,8 @@ import { byRound, loadPasses, usePasses, usePassZoneNote, useTodayPasses } from 
 // each and today's state of each, read from the device's local copy (live,
 // so it works offline and follows other members' changes). Writers log a
 // pass (Given all, as on Schedule), rename, retime and delete them here (a
-// delete at once, with Undo; local writes; see lib/medications/medicationPasses.sync.ts)
+// delete at once, with Undo, and an edit's save offers Undo too (`recordEdit`); local
+// writes; see lib/medications/medicationPasses.sync.ts)
 // and add one in the add-pass sheet (`new`, a child route, opened from the
 // header's `+`). Viewers read only.
 
@@ -47,11 +51,46 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     case "create":
       return createPass(db, group.id, { name: action.name, time: action.time, timing: action.timing });
     case "update":
-      return updatePass(db, action.passId, { name: action.name, time: action.time, timing: action.timing });
+      return updateWithUndo(db, group.id, action.passId, {
+        name: action.name,
+        time: action.time,
+        timing: action.timing,
+      });
     case "remove":
       return deletePass(db, action.passId);
   }
 }
+
+/**
+ * A Med time's edit, then "Saved: <name>" with Undo for the fields it
+ * changed (the form posts only those), at their values as stored.
+ */
+const updateWithUndo = async (
+  db: SyncDb,
+  groupId: string,
+  passId: string,
+  patch: Parameters<typeof updatePass>[2],
+): Promise<ActionResult> => {
+  const [row] = await readRows<PassRow>(db, passQuery(passId));
+  const result = await updatePass(db, passId, patch);
+  const before = result.ok && row ? toPass(row) : null;
+  const [savedRow] = await readRows<PassRow>(db, passQuery(passId));
+  const saved = savedRow && toPass(savedRow);
+  if (!before || !saved) return result;
+  // A timing moves the time with it (an interval's is its first dose's), so Undo puts both back.
+  const posted = (["name", "time", "timing"] as const).filter(
+    (key) => patch[key] !== undefined || (key === "time" && patch.timing !== undefined),
+  );
+  recordEdit({
+    groupId,
+    name: saved.name,
+    key: `medication_pass:${passId}`,
+    before,
+    after: Object.fromEntries(posted.map((key) => [key, saved[key]])),
+    write: (prior) => updatePass(db, passId, prior),
+  });
+  return result;
+};
 
 /** Live queries keep the screen current, the add-pass sheet's opening and closing too: only another group reruns the loader. */
 export function shouldRevalidate({

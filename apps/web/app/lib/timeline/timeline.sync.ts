@@ -772,21 +772,27 @@ const SCRUBBED_ENTRY = Object.fromEntries(
   ]),
 ) as Partial<typeof timelineEntries.$inferInsert>;
 
+/** A transaction's writes (`db.drizzle.transaction`'s `tx`). */
+export type DeviceTx = Pick<SyncDb["drizzle"], "update" | "insert">;
+
+/** An entry about to be deleted: what it keeps, and the details its scrub leaves. */
+export type EntryRemoval = { kept: KeptEntry; details: string | null };
+
 /**
- * Soft delete, so the deletion syncs to everyone's devices. This device's
- * copy is scrubbed as the server's trigger scrubs it, and what that clears
- * is returned (`kept`) for `restoreEntry`. Deleting an event that others
- * were rescheduled to leaves them cancelled, with no link (in the same local
- * transaction). Its todos keep their link rows, which readers skip while the
- * entry is deleted.
+ * The reads before a delete (`removeEntry`, a series' This and later): the
+ * live entry's `KeptEntry` and its scrubbed details, checked as a delete is
+ * checked. Null when it's gone already.
  */
-export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryResult> => {
+export const prepareRemoval = async (
+  db: SyncDb,
+  id: string,
+): Promise<{ ok: true; removal: EntryRemoval | null } | Refusal> => {
   const [row] = await readRows<EntryRow>(db, {
     sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
     params: [id],
   });
   const entry = row ? toTimelineEntry(row) : null;
-  if (!row || !entry) return { ok: true, kept: null };
+  if (!row || !entry) return { ok: true, removal: null };
   const group = await groupFor(db, entry.groupId);
   if (!canChangeEntry({ role: group?.role, userId: db.userId, entry })) return forbidden;
 
@@ -817,46 +823,110 @@ export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryRe
   const details = scrubEntryDetails(entry.kind, entry.details, {
     medicationLive: await medicationLive(db, entry.details),
   });
+  return { ok: true, removal: { kept, details: details ? JSON.stringify(details) : null } };
+};
 
-  const now = nowTimestamp();
-  await db.drizzle.transaction(async (tx) => {
+/**
+ * A delete's writes, inside the caller's transaction: the row scrubbed as
+ * the server's trigger scrubs it, its typed names blanked, and (an event)
+ * the visits rescheduled to it left with no link.
+ */
+export const scrubEntry = async (
+  tx: DeviceTx,
+  userId: string,
+  { kept, details }: EntryRemoval,
+  now: string,
+) => {
+  await tx
+    .update(timelineEntries)
+    .set({ ...SCRUBBED_ENTRY, details, deletedAt: now, updatedAt: now, updatedBy: userId })
+    .where(eq(timelineEntries.id, kept.id));
+  await blankNames(tx, [kept.id]);
+  if (kept.kind === "event") {
     await tx
       .update(timelineEntries)
-      .set({
-        ...SCRUBBED_ENTRY,
-        details: details ? JSON.stringify(details) : null,
-        deletedAt: now,
-        updatedAt: now,
-        updatedBy: db.userId,
-      })
-      .where(eq(timelineEntries.id, id));
-    await blankNames(tx, [id]);
-    if (entry.kind === "event") {
-      await tx
-        .update(timelineEntries)
-        .set({ rescheduledTo: null, updatedAt: now, updatedBy: db.userId })
-        .where(
-          and(
-            eq(timelineEntries.groupId, entry.groupId),
-            eq(timelineEntries.rescheduledTo, id),
-            isNull(timelineEntries.deletedAt),
-          ),
-        );
-      // Its todos stay, and so do their link rows: readers join
-      // live entries, so the link just stops showing.
-    }
-  });
-  return { ok: true, kept };
+      .set({ rescheduledTo: null, updatedAt: now, updatedBy: userId })
+      .where(
+        and(
+          eq(timelineEntries.groupId, kept.groupId),
+          eq(timelineEntries.rescheduledTo, kept.id),
+          isNull(timelineEntries.deletedAt),
+        ),
+      );
+    // Its todos stay, and so do their link rows: readers join
+    // live entries, so the link just stops showing.
+  }
+};
+
+/**
+ * Soft delete, so the deletion syncs to everyone's devices. This device's
+ * copy is scrubbed as the server's trigger scrubs it, and what that clears
+ * is returned (`kept`) for `restoreEntry`. Deleting an event that others
+ * were rescheduled to leaves them cancelled, with no link (in the same local
+ * transaction). Its todos keep their link rows, which readers skip while the
+ * entry is deleted.
+ */
+export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryResult> => {
+  const prepared = await prepareRemoval(db, id);
+  if (!prepared.ok) return prepared;
+  const { removal } = prepared;
+  if (!removal) return { ok: true, kept: null };
+  const now = nowTimestamp();
+  await db.drizzle.transaction((tx) => scrubEntry(tx, db.userId, removal, now));
+  return { ok: true, kept: removal.kept };
+};
+
+/**
+ * An Undo's writes, inside the caller's transaction: the row live again
+ * with the words it had, its typed names, the "rescheduled to" links on
+ * visits still live and unlinked, then the document as an ordinary
+ * `note_update` (after the row, so the server has a live owner for it).
+ */
+export const writeBackEntry = async (tx: DeviceTx, userId: string, kept: KeptEntry, now: string) => {
+  await tx
+    .update(timelineEntries)
+    .set({
+      title: kept.content.title,
+      body: kept.content.body,
+      details: kept.content.details,
+      place: kept.content.place ?? null,
+      cancelReason: kept.content.cancel_reason ?? null,
+      deletedAt: null,
+      updatedAt: now,
+      updatedBy: userId,
+    })
+    .where(eq(timelineEntries.id, kept.id));
+  await restoreNames(tx, kept.names);
+  for (const visit of kept.rescheduled)
+    await tx
+      .update(timelineEntries)
+      .set({ rescheduledTo: kept.id, updatedAt: now, updatedBy: userId })
+      .where(
+        and(
+          eq(timelineEntries.id, visit),
+          eq(timelineEntries.groupId, kept.groupId),
+          isNull(timelineEntries.rescheduledTo),
+          isNull(timelineEntries.deletedAt),
+        ),
+      );
+  if (kept.document)
+    await tx.insert(noteUpdates).values({
+      id: crypto.randomUUID(),
+      groupId: kept.groupId,
+      documentId: kept.id,
+      data: kept.document,
+      createdAt: now,
+      createdBy: userId,
+    });
 };
 
 /**
  * Undo a delete on this device (`removeEntry`'s `kept`), in one local
- * transaction: the same row live again with the words it had (they upload
- * with it: the server's `restoreOwn` takes them back, for the member who
- * deleted it), the typed names of the people on it, the "rescheduled to"
- * links on visits still live and unlinked, then the document as an ordinary `note_update` (after the row, so the
- * server has a live owner for it). Refused as `removeEntry` refuses; an entry
- * live again, or deleted since by someone else, is left alone.
+ * transaction (`writeBackEntry`): the same row live again with the words it
+ * had (they upload with it: the server's `restoreOwn` takes them back, for
+ * the member who deleted it), its names, links and document. Refused as
+ * `removeEntry` refuses; an entry live again, or deleted since by someone
+ * else, is left alone.
  */
 export const restoreEntry = async (db: SyncDb, kept: KeptEntry): Promise<ActionResult> => {
   const [row] = await readRows<EntryRow>(db, {
@@ -870,42 +940,6 @@ export const restoreEntry = async (db: SyncDb, kept: KeptEntry): Promise<ActionR
   if (!row.deleted_at || row.updated_by !== db.userId) return { ok: true };
 
   const now = nowTimestamp();
-  await db.drizzle.transaction(async (tx) => {
-    await tx
-      .update(timelineEntries)
-      .set({
-        title: kept.content.title,
-        body: kept.content.body,
-        details: kept.content.details,
-        place: kept.content.place ?? null,
-        cancelReason: kept.content.cancel_reason ?? null,
-        deletedAt: null,
-        updatedAt: now,
-        updatedBy: db.userId,
-      })
-      .where(eq(timelineEntries.id, kept.id));
-    await restoreNames(tx, kept.names);
-    for (const visit of kept.rescheduled)
-      await tx
-        .update(timelineEntries)
-        .set({ rescheduledTo: kept.id, updatedAt: now, updatedBy: db.userId })
-        .where(
-          and(
-            eq(timelineEntries.id, visit),
-            eq(timelineEntries.groupId, kept.groupId),
-            isNull(timelineEntries.rescheduledTo),
-            isNull(timelineEntries.deletedAt),
-          ),
-        );
-    if (kept.document)
-      await tx.insert(noteUpdates).values({
-        id: crypto.randomUUID(),
-        groupId: kept.groupId,
-        documentId: kept.id,
-        data: kept.document,
-        createdAt: now,
-        createdBy: db.userId,
-      });
-  });
+  await db.drizzle.transaction((tx) => writeBackEntry(tx, db.userId, kept, now));
   return { ok: true };
 };
