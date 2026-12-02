@@ -165,8 +165,6 @@ export default {
       delete: "Eliminar",
       deleteLong: "Eliminar medicamento",
       deleteTitle: "¿Eliminar {{medication}}?",
-      deleteMessage:
-        "Solo para un medicamento agregado por error: sale de la lista. Sus dosis y cambios siguen en la cronología. Para registrar que se dejó de dar, suspéndelo.",
     },
   },
 } satisfies Translation<typeof medications>;
