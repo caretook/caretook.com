@@ -13,14 +13,14 @@ import {
   toRecipientProfile,
   waitForRecipientProfile,
 } from "~/lib/profiles/profile.sync";
-import { basicsValues, parseBasics } from "../basicsFormData";
+import { basicsValues, changedRoutineOnly, parseBasics } from "../basicsFormData";
 import { BasicsForm } from "../BasicsForm";
 import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../profileSheet";
 import { canEditRecipient } from "@caretook/data/domain";
 
 // Shared by web + native. `…/profile/basics`: the sheet over the profile
-// where writers edit the name, preferred name, birthday, the medical basics
-// and the note for helpers. It starts from the device's copy, and saves
+// where writers edit the name, preferred name, birthday, the medical basics,
+// the note for helpers and the daily routine. It starts from the device's copy, and saves
 // online through `careGroup.updateRecipient`. A viewer, or a group with no
 // recipient, lands on the profile.
 
@@ -45,16 +45,15 @@ export async function clientAction({
   const forUser = formString(form, FOR_USER_FIELD);
   const parsed = parseBasics(basicsValues(form));
   if (!parsed.ok) return parsed;
+  const [row] = await loadRecipientProfileRows(db, params.groupId);
+  const change = changedRoutineOnly(parsed.data, row && toRecipientProfile(row));
   try {
-    await rpc.careGroup.updateRecipient(
-      { groupId: params.groupId, ...parsed.data },
-      { context: { forUser } },
-    );
+    await rpc.careGroup.updateRecipient({ groupId: params.groupId, ...change }, { context: { forUser } });
   } catch (e) {
     return failedProfileSave(e, forUser);
   }
   // The page reads the device's copy: wait for the change to sync back, so it shows when the sheet closes.
-  await waitForRecipientProfile(db, params.groupId, parsed.data);
+  await waitForRecipientProfile(db, params.groupId, change);
   return { ok: true };
 }
 
