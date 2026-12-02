@@ -101,24 +101,29 @@ export function useQuickEntry({
   // The provider's or medication's page the box is on (none on the timeline): what a line naming none is about.
   const params = useParams();
   const page = useMemo(() => pageContextFor(params), [params]);
-  const parts = useMemo(
-    () =>
-      partsForRole(
-        parseQuickEntry(text, {
-          now: new Date(),
-          timeZone,
-          units,
-          medications,
-          providers,
-          passes,
-          members,
-          symptoms,
-          page,
-        }).parts,
-        group.canWrite,
-      ),
-    [text, timeZone, units, medications, providers, passes, members, symptoms, page, group.canWrite],
-  );
+  const parts = useMemo(() => {
+    const now = new Date();
+    // A typed time's med time counts what Save writes then, so its card refuses what Save would.
+    const openAt = (passId: string, at: Date) => {
+      const pass = passes.find((p) => p.id === passId);
+      return pass && dueAt ? passOpenAt(pass, at, dueAt, now) : undefined;
+    };
+    return partsForRole(
+      parseQuickEntry(text, {
+        now,
+        timeZone,
+        units,
+        medications,
+        providers,
+        passes,
+        openAt,
+        members,
+        symptoms,
+        page,
+      }).parts,
+      group.canWrite,
+    );
+  }, [text, timeZone, units, medications, providers, passes, dueAt, members, symptoms, page, group.canWrite]);
 
   // A whole line opening a page or a day is a command: it has no save cards, so nothing can reach the runner.
   const command = readCommand(text, { now: new Date(), timeZone: localTimeZone() });
