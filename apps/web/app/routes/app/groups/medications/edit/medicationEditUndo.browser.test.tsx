@@ -4,7 +4,8 @@ import { page, userEvent } from "vitest/browser";
 import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
 import { fromLocalTimestamp } from "~/lib/timeline/timeline.sync";
 import { renderWithDevice } from "../../../../../../test/device";
-import { found } from "../../../../../../test/found";
+import { condition, medicationCondition } from "../../../../../../test/fixtures";
+import { found, waitUntil } from "../../../../../../test/found";
 import { pickTime } from "../../../../../../test/timeSelect";
 import {
   CHANGES_SQL,
@@ -20,8 +21,10 @@ import {
   MEDICATION_SQL,
   menuItem,
   MORNING,
+  option,
   PASSES,
   SHEET,
+  showFormTab,
   submit,
   world,
 } from "../medicationWorld";
@@ -104,6 +107,95 @@ describe("a medication's edit Undo", () => {
 
   test("a save that changes nothing records nothing", async () => {
     const device = await openMedication();
+    const queued = (await device.queued()).length;
+    await userEvent.click(submit());
+    await expect.poll(SHEET).toBeNull();
+    await device.settle();
+    expect(labels()).toEqual([]);
+    expect(document.querySelector("[role=alertdialog]")).toBeNull();
+    expect((await device.queued()).length).toBe(queued);
+  });
+});
+
+describe("a medication's edit Undo of what it's for", () => {
+  const HBP = condition({ name: "High blood pressure", sinceYear: 2012 });
+  const GLAUCOMA = condition({ name: "Glaucoma", sinceYear: 2019 });
+  const fixtures = () => [...world(), HBP, GLAUCOMA, medicationCondition(LISINOPRIL.id, HBP.id)];
+  const open = async () => {
+    const device = await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/${LISINOPRIL.id}/edit`,
+      role: "caretaker",
+      fixtures: fixtures(),
+    });
+    await found(() => field("strength"));
+    await showFormTab("Details");
+    await waitUntil(() => chips().length > 0, "the For chips");
+    return device;
+  };
+  const picker = () => FORM()?.querySelector<HTMLElement>("[data-conditions-picker]") ?? null;
+  const chips = () =>
+    [...(picker()?.querySelectorAll("li[data-chip]") ?? [])].map((li) => li.textContent?.trim() ?? "");
+  const pick = async (name: string) => {
+    if (!option(name))
+      await userEvent.click(
+        await found(() => picker()?.querySelector<HTMLInputElement>('input[role="combobox"]')),
+      );
+    await waitUntil(() => !!option(name), `the option ${name}`);
+    await userEvent.click(await found(() => option(name)));
+  };
+  const remove = async (name: string) =>
+    userEvent.click(
+      await found(() => picker()?.querySelector<HTMLElement>(`button[aria-label="Remove ${name}"]`)),
+    );
+  const linked = async (device: Device) =>
+    (
+      await device.query<{ name: string }>(
+        `SELECT c.name FROM medication_condition mc JOIN recipient_condition c ON c.id = mc.condition_id
+         WHERE mc.medication_id = ? ORDER BY c.name`,
+        [LISINOPRIL.id],
+      )
+    ).map((r) => r.name);
+
+  test("a save that only adds a condition offers Undo, which unlinks it", async () => {
+    const device = await open();
+    const original = await medication(device);
+    await pick("Glaucoma");
+    await expect.poll(chips).toEqual(["High blood pressure", "Glaucoma"]);
+    await userEvent.click(submit());
+    await expect.poll(SHEET).toBeNull();
+    await expect.poll(() => linked(device)).toEqual(["Glaucoma", "High blood pressure"]);
+
+    await expect.element(undo(savedAs("Lisinopril"))).toBeVisible();
+    expect(labels()).toEqual([savedAs("Lisinopril")]);
+    await userEvent.click(undo(savedAs("Lisinopril")));
+    await expect.poll(() => linked(device)).toEqual(["High blood pressure"]);
+    expect(await medication(device)).toEqual(original);
+    expect(labels()).toEqual([]);
+  });
+
+  test("a save that removes a condition and changes the strength is one Undo for both", async () => {
+    const device = await open();
+    const original = await medication(device);
+    await remove("High blood pressure");
+    await expect.poll(chips).toEqual([]);
+    await showFormTab("Essentials");
+    await userEvent.fill(await found(() => field("strength")), "20 mg");
+    await userEvent.click(submit());
+    await expect.poll(SHEET).toBeNull();
+    await expect.poll(() => linked(device)).toEqual([]);
+    expect((await medication(device)).strength).toBe("20 mg");
+
+    await expect.element(undo(savedAs("Lisinopril"))).toBeVisible();
+    expect(labels()).toEqual([savedAs("Lisinopril")]);
+    await userEvent.click(undo(savedAs("Lisinopril")));
+    await expect.poll(() => linked(device)).toEqual(["High blood pressure"]);
+    await expect.poll(() => medication(device)).toEqual(original);
+    expect(labels()).toEqual([]);
+  });
+
+  test("a save that changes nothing, with conditions linked, records nothing", async () => {
+    const device = await open();
     const queued = (await device.queued()).length;
     await userEvent.click(submit());
     await expect.poll(SHEET).toBeNull();

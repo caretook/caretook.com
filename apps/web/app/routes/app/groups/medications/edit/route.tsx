@@ -73,6 +73,9 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   };
 }
 
+/** What a medication's edit Undo puts back: the form's fields and the conditions it's for. */
+type MedicationEditFields = Parameters<typeof updateMedication>[2] & { conditionIds: string[] };
+
 /**
  * Local writes: the edit (with its change entry, when a tracked field
  * changed) and the conditions it's for (checked first, so a refusal saves
@@ -98,6 +101,8 @@ export async function clientAction({
   );
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
+  // What it was for before the save, for Undo (by id, sorted: the order chosen doesn't matter).
+  const priorConditionIds = (await loadMedicationConditions(db, params.medicationId)).map((c) => c.id).sort();
   const result = await updateMedication(db, params.medicationId, input, newProviders, {
     requireType: true,
   });
@@ -107,17 +112,28 @@ export async function clientAction({
   const [savedRow] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
   const saved = savedRow && toMedication(savedRow);
   if (linked.ok && before && saved)
-    recordEdit({
+    recordEdit<MedicationEditFields>({
       groupId: group.id,
       name: saved.name,
       key: `medication:${params.medicationId}`,
-      before,
-      // The form's fields as stored (the schedule as checked, a provider added with it by its id).
-      after: Object.fromEntries(
-        Object.keys(input).map((key) => [key, saved[key as keyof typeof input]]),
-      ) as typeof input,
-      // An ordinary edit, with its change entry; an old medication's missing type may come back.
-      write: (prior) => updateMedication(db, params.medicationId, prior),
+      before: { ...before, conditionIds: priorConditionIds },
+      // The form's fields as stored (the schedule as checked, a provider added with it by its id),
+      // and the conditions it's for, which Undo puts back with them.
+      after: {
+        ...(Object.fromEntries(
+          Object.keys(input).map((key) => [key, saved[key as keyof typeof input]]),
+        ) as typeof input),
+        conditionIds: [...new Set(conditionIds.filter(Boolean))].sort(),
+      },
+      // An ordinary edit, with its change entry (an old medication's missing type may come back),
+      // then the condition links, each only when the save changed it.
+      write: async ({ conditionIds: priorIds, ...prior }) => {
+        if (Object.keys(prior).length) {
+          const reverted = await updateMedication(db, params.medicationId, prior);
+          if (!reverted.ok) return reverted;
+        }
+        return priorIds ? setMedicationConditions(db, params.medicationId, priorIds) : { ok: true };
+      },
     });
   return linked;
 }
