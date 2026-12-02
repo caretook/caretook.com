@@ -1,37 +1,67 @@
 import type { EntryRole, PeopledEntry } from "@caretook/data/domain";
-import type { EntryMemberRole } from "@caretook/data/schema";
-import type { CreateResult, Refusal } from "../core/api";
+import type { EntryMemberRole, HideableBuiltInRole } from "@caretook/data/schema";
+import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
 import type { RoleNames } from "./entryMembersText";
 import type { LocalQuery } from "./timeline.sync";
 
-import { customRoleId, offeredRoles, readRole, rolesForEntry, takesCustomRoles } from "@caretook/data/domain";
+import {
+  customRole,
+  customRoleId,
+  offeredRoles,
+  readRole,
+  rolesForEntry,
+  takesCustomRoles,
+} from "@caretook/data/domain";
+import { isManagerRole } from "@caretook/data/permissions";
 import {
   ENTRY_MEMBER_ROLES,
+  GROUP_ROLE_LIMITS,
+  HIDEABLE_BUILT_IN_ROLES,
+  builtInRoleRowId,
   groupRoleAddZSchema,
   groupRoleId,
   roleKey,
   roleName,
 } from "@caretook/data/schema";
-import { and, eq } from "drizzle-orm";
-import { invalid } from "../core/api";
+import { and, eq, isNull } from "drizzle-orm";
+import { useMemo } from "react";
+import { invalid, refuse } from "../core/api";
 import { useLiveQuery } from "../sync/index";
 import { groupRoles } from "../sync/schema";
-import { canWrite, forbidden, nowTimestamp } from "./timeline.sync";
+import { roleText } from "./entryMembersText";
+import { canWrite, forbidden, nowTimestamp, readRows } from "./timeline.sync";
 
 // A care group's own roles on this device (`group_role`), so they're offered
 // and added offline. Writes queue for upload, where groupRoleService checks
-// them again (PUT adds; nothing changes or removes a row). A row's id is
-// derived (`groupRoleId`), so two devices adding one name offline make one row.
+// them again (PUT adds, or stands for a hidden built-in; PATCH renames or hides;
+// nothing removes a row). A row's id is derived (`groupRoleId`), so two devices
+// adding one name offline make one row; a rename keeps it. A row with
+// `builtin` set isn't a role: it only says whether that built-in is hidden in
+// the group, so every role reader here skips it.
 
-export type GroupRoleRow = Filled<DeviceRow<typeof groupRoles, "id" | "name">, "name">;
+export type GroupRoleRow = Filled<DeviceRow<typeof groupRoles, "id" | "name" | "hidden">, "name" | "hidden">;
 
-/** The group's own roles, A to Z. */
+/** A built-in's row in the group: whether that built-in is hidden there. */
+export type BuiltInRoleRow = Filled<
+  DeviceRow<typeof groupRoles, "id" | "builtin" | "hidden">,
+  "builtin" | "hidden"
+>;
+
+/** The group's own roles, A to Z, hidden ones too (`hidden` 1); never a built-in's row. */
 export const groupRolesQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT id, name FROM group_role WHERE group_id = ? AND name IS NOT NULL
+  sql: `SELECT id, name, IFNULL(hidden, 0) AS hidden FROM group_role
+        WHERE group_id = ? AND name IS NOT NULL AND builtin IS NULL
         ORDER BY name COLLATE NOCASE, id`,
+  params: [groupId],
+});
+
+/** The group's built-ins' rows (one per built-in ever hidden there), shown again ones too. */
+export const hiddenBuiltInsQuery = (groupId: string): LocalQuery => ({
+  sql: `SELECT id, builtin, IFNULL(hidden, 0) AS hidden FROM group_role
+        WHERE group_id = ? AND builtin IS NOT NULL ORDER BY builtin`,
   params: [groupId],
 });
 
@@ -42,6 +72,34 @@ const NO_ROWS: GroupRoleRow[] = [];
 export function useGroupRoles(groupId: string): GroupRoleRow[] {
   const query = groupRolesQuery(groupId);
   return useLiveQuery<GroupRoleRow>(query.sql, query.params, NO_ROWS);
+}
+
+const NO_BUILT_INS: BuiltInRoleRow[] = [];
+
+const isHideable = (word: string): word is HideableBuiltInRole =>
+  HIDEABLE_BUILT_IN_ROLES.some((one) => one === word);
+
+/**
+ * The roles hidden in the group (pure): `customRole(id)` for its own, the
+ * word for a built-in. A word this build doesn't know is left out.
+ */
+export const hiddenRolesOf = (
+  customRows: readonly Pick<GroupRoleRow, "id" | "hidden">[],
+  builtInRows: readonly BuiltInRoleRow[],
+): ReadonlySet<EntryRole> => {
+  const hidden = new Set<EntryRole>();
+  for (const row of customRows) if (row.hidden) hidden.add(customRole(row.id));
+  for (const row of builtInRows) if (row.hidden && isHideable(row.builtin)) hidden.add(row.builtin);
+  return hidden;
+};
+
+/** The roles hidden in the group, live (none until they have synced). */
+export function useHiddenRoles(groupId: string): ReadonlySet<EntryRole> {
+  const own = groupRolesQuery(groupId);
+  const builtIns = hiddenBuiltInsQuery(groupId);
+  const customRows = useLiveQuery<GroupRoleRow>(own.sql, own.params, NO_ROWS);
+  const builtInRows = useLiveQuery<BuiltInRoleRow>(builtIns.sql, builtIns.params, NO_BUILT_INS);
+  return useMemo(() => hiddenRolesOf(customRows, builtInRows), [customRows, builtInRows]);
 }
 
 /** The group's own roles' names, by their row's id: what a role's words take (`roleText`). */
@@ -66,30 +124,38 @@ export const fitsEntry = async (
   const rows = await db
     .select({ id: groupRoles.id })
     .from(groupRoles)
-    .where(and(eq(groupRoles.id, id), eq(groupRoles.groupId, entry.groupId.toLowerCase())));
+    .where(
+      and(
+        eq(groupRoles.id, id),
+        eq(groupRoles.groupId, entry.groupId.toLowerCase()),
+        isNull(groupRoles.builtin),
+      ),
+    );
   return rows.length > 0;
 };
 
 /** What a typed role name is: a role to pick, a built-in that doesn't fit the entry, or a new role. */
-export type TypedRole =
+export type TypedRole<Row = GroupRoleRow> =
   | { type: "builtIn"; role: EntryRole }
   | { type: "unfitting" }
-  | { type: "group"; row: GroupRoleRow }
+  | { type: "group"; row: Row }
   | { type: "new"; name: string };
 
 /**
  * What a name typed on an entry of `kind` is (pure). A built-in's label, in
  * the reader's language (`labelOf`), is that built-in as the kind reads it (an
  * event's With is Going), or doesn't fit when the kind doesn't offer it; then
- * one of the group's `roles`; else a new one, its name as it would be stored.
- * Case and spaces don't matter.
+ * one of the group's `roles` (a hidden one too) by its name; then, given the
+ * group, the renamed role the name first made (its derived id is taken);
+ * else a new one, its name as it would be stored. Case and spaces don't matter.
  */
-export const groupRoleFor = (
+export const groupRoleFor = <Row extends Pick<GroupRoleRow, "id" | "name">>(
   kind: string,
   name: string,
-  roles: readonly GroupRoleRow[],
+  roles: readonly Row[],
   labelOf: (role: EntryMemberRole) => string,
-): TypedRole => {
+  groupId?: string,
+): TypedRole<Row> => {
   const key = roleKey(name);
   const builtIn = ENTRY_MEMBER_ROLES.find((role) => roleKey(labelOf(role)) === key);
   if (builtIn) {
@@ -97,7 +163,9 @@ export const groupRoleFor = (
     const offered = offeredRoles({ kind }).some((one) => one === role);
     return offered ? { type: "builtIn", role } : { type: "unfitting" };
   }
-  const row = roles.find((one) => roleKey(one.name) === key);
+  const derived = groupId === undefined ? undefined : groupRoleId(groupId, name);
+  const row =
+    roles.find((one) => roleKey(one.name) === key) ?? roles.find((one) => one.id.toLowerCase() === derived);
   return row ? { type: "group", row } : { type: "new", name: roleName(name) };
 };
 
@@ -124,4 +192,110 @@ export const addGroupRole = async (
     if (!there.length) await tx.insert(groupRoles).values({ id, groupId, name, ...audit });
   });
   return { ok: true, id };
+};
+
+/** Whose role in a group a write goes by: the screen's group (`useGroup()`). */
+export type RoleGroup = { id: string; role: string | null };
+
+const roleGone = refuse("That role isn't on this device.");
+const nameIssue = (message: string) => refuse(message, [{ path: "name", message }]);
+
+/**
+ * Rename one of the group's own roles (owners and admins; anyone else's call
+ * writes nothing). The id stays, so every entry with it reads the new name.
+ * Refused, with the reason a form shows: a blank or too long name, or one
+ * another role of the group has (case and spaces don't matter), a built-in's
+ * label in the reader's language (`labelOf`) included. A built-in's row can't
+ * be renamed.
+ */
+export const renameGroupRole = async (
+  db: SyncDb,
+  group: RoleGroup,
+  id: string,
+  name: string,
+  labelOf: (role: EntryMemberRole) => string,
+): Promise<ActionResult> => {
+  if (!isManagerRole(group.role)) return forbidden;
+  const next = roleName(name);
+  if (!next) return nameIssue("Give the role a name.");
+  if (next.length > GROUP_ROLE_LIMITS.name)
+    return nameIssue(`A role's name is at most ${GROUP_ROLE_LIMITS.name} characters.`);
+  const key = roleKey(next);
+  if (ENTRY_MEMBER_ROLES.some((role) => roleKey(labelOf(role)) === key))
+    return nameIssue("That's the name of a built-in role.");
+
+  const groupId = group.id.toLowerCase();
+  const rows = await readRows<GroupRoleRow>(db, groupRolesQuery(groupId));
+  const row = rows.find((one) => one.id.toLowerCase() === id.toLowerCase());
+  if (!row) return roleGone;
+  if (rows.some((one) => one !== row && roleKey(one.name) === key))
+    return nameIssue("The group already has a role with that name.");
+  if (row.name === next) return { ok: true };
+  await db.drizzle
+    .update(groupRoles)
+    .set({ name: next, updatedAt: nowTimestamp(), updatedBy: db.userId })
+    .where(and(eq(groupRoles.id, row.id), eq(groupRoles.groupId, groupId), isNull(groupRoles.builtin)));
+  return { ok: true };
+};
+
+/**
+ * Hide or show a role in the group (owners and admins; anyone else's call
+ * writes nothing): one of its own (`customRole(id)`), or a hideable built-in
+ * by its word, whose row is added the first time it's hidden
+ * (`builtInRoleRowId`, read and written together, so hiding twice makes one
+ * row). A hidden role stays on the entries that have it.
+ */
+export const setRoleHidden = async (
+  db: SyncDb,
+  group: RoleGroup,
+  role: EntryRole,
+  hidden: boolean,
+): Promise<ActionResult> => {
+  if (!isManagerRole(group.role)) return forbidden;
+  const groupId = group.id.toLowerCase();
+  const flag = hidden ? 1 : 0;
+  const now = nowTimestamp();
+  const custom = customRoleId(role);
+  if (custom !== null) {
+    const rows = await readRows<GroupRoleRow>(db, groupRolesQuery(groupId));
+    const row = rows.find((one) => one.id.toLowerCase() === custom.toLowerCase());
+    if (!row) return roleGone;
+    if (row.hidden === flag) return { ok: true };
+    await db.drizzle
+      .update(groupRoles)
+      .set({ hidden: flag, updatedAt: now, updatedBy: db.userId })
+      .where(and(eq(groupRoles.id, row.id), eq(groupRoles.groupId, groupId), isNull(groupRoles.builtin)));
+    return { ok: true };
+  }
+  if (!isHideable(role)) return refuse("That role can't be hidden.");
+
+  const id = builtInRoleRowId(groupId, role);
+  await db.drizzle.transaction(async (tx) => {
+    const [there] = await tx
+      .select({ hidden: groupRoles.hidden })
+      .from(groupRoles)
+      .where(and(eq(groupRoles.id, id), eq(groupRoles.groupId, groupId)));
+    if (there) {
+      if ((there.hidden ?? 0) !== flag)
+        await tx
+          .update(groupRoles)
+          .set({ hidden: flag, updatedAt: now, updatedBy: db.userId })
+          .where(eq(groupRoles.id, id));
+      return;
+    }
+    // Shown with no row is how every built-in starts: nothing to write.
+    if (!hidden) return;
+    await tx.insert(groupRoles).values({
+      id,
+      groupId,
+      name: roleText(role, undefined),
+      hidden: flag,
+      builtin: role,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: db.userId,
+      updatedBy: db.userId,
+    });
+  });
+  return { ok: true };
 };
