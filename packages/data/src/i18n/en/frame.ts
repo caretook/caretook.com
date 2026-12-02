@@ -84,6 +84,10 @@ export const frame = defineNamespace("frame", {
     back: "Back to Caretook",
   },
   undoFailed: "Couldn't undo that. Try again.",
+  /** An edit's Undo toast, for every kind of record. */
+  saved: "Saved: {{name}}",
+  /** A series' "This and later" delete's Undo toast. */
+  deletedLater: "Deleted: {{title}} and later visits",
   nudge: {
     help: {
       providers: "Add the providers who help with {{name}}'s care?",
