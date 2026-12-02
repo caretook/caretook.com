@@ -1,14 +1,25 @@
+import type { SyncDb } from "~/lib/sync";
 import type { DeviceRoute } from "../../../../../test/device";
 
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { openTestDatabase, syncDown } from "../../../../../test/database";
 import { renderWithDevice } from "../../../../../test/device";
 import { fixClock, waitUntil } from "../../../../../test/found";
-import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import {
+  flattenFixtures,
+  fx,
+  medicationPass,
+  pgJson,
+  TEST_GROUP,
+  TEST_TIME_ZONE,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
+import { installTestDatabase } from "~/lib/sync";
 import { timelineEntries } from "~/lib/sync/schema";
 import * as newDose from "./new-dose/route";
 import * as timeline from "./timelineWithBox";
@@ -16,7 +27,10 @@ import { TIMELINE_URL } from "./timelineWorld";
 
 // One batch logging doses and then giving their med time, on the device's
 // runner: it writes the doses the same actions write saved one after the
-// other. Offline throughout; all data is fictional.
+// other. Offline throughout; all data is fictional. The batch tests run the
+// actions on the device's database alone, with no screen: a rendered timeline
+// adds nothing they read and reruns its live queries on every write (about
+// three times the time). The typed lines render the timeline.
 
 const ROUTES: DeviceRoute[] = [
   {
@@ -34,8 +48,32 @@ type Mark = { name: string; when: string; status?: string; amount?: string; note
 /** A med time given at a moment, or a dose logged. */
 type Step = { give: string } | Mark;
 
-/** Comfort (Morphine, Senna, Zofran) every 4 hours from 10:00 three days ago, or at 10:00 by the clock (null). */
-const open = async (rule: Rule) => {
+/** Databases opened without a screen, closed after each test. */
+const bare = new Set<SyncDb>();
+
+/** The device's database with `fixtures` and the signed-in owner's group, installed as the app's, and no screen. */
+const openBare = async (fixtures: Parameters<typeof flattenFixtures>[0]) => {
+  const db = await openTestDatabase(TEST_USER.id);
+  bare.add(db);
+  await syncDown(
+    db,
+    flattenFixtures([
+      fx.user({ id: TEST_USER.id, name: TEST_USER.name }),
+      fx.group(),
+      fx.recipient(),
+      fx.member({ userId: TEST_USER.id, role: "owner" }),
+      fixtures,
+    ]),
+  );
+  await installTestDatabase(db);
+  return { db, query: <T,>(sql: string, params: unknown[] = []) => db.powersync.getAll<T>(sql, params) };
+};
+
+/**
+ * Comfort (Morphine, Senna, Zofran) every 4 hours from 10:00 three days ago,
+ * or at 10:00 by the clock (null); on the timeline with `screen`, else on the database alone.
+ */
+const open = async (rule: Rule, { screen = false } = {}) => {
   fixClock(new Date(at("14:15")));
   const comfort = medicationPass({
     name: "Comfort",
@@ -56,11 +94,10 @@ const open = async (rule: Rule) => {
     fx.medication({ name: "Zofran", schedule: rule ? slots(comfort) : slots(comfort, bedtime) }),
     fx.medication({ name: "Tylenol", schedule: { type: "asNeeded", maxPerDay: 4 } }),
   ];
-  const device = await renderWithDevice({
-    route: ROUTES,
-    url: TIMELINE_URL,
-    fixtures: [comfort, bedtime, ...medications],
-  });
+  const fixtures = [comfort, bedtime, ...medications];
+  const device = screen
+    ? await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, fixtures })
+    : await openBare(fixtures);
   const nameOf = (id: unknown) => medications.find((m) => m.id === id)?.row.name as string;
   const passName = (id: unknown) => [comfort, bedtime].find((p) => p.id === id)?.row.name as string;
   const run = (...steps: Step[]) =>
@@ -134,7 +171,13 @@ const RULES: [string, Rule][] = [
   ["every 4 hours from given", "given"],
 ];
 
-afterEach(() => clearUndo());
+afterEach(async () => {
+  clearUndo();
+  if (bare.size === 0) return;
+  await installTestDatabase(null);
+  for (const db of bare) await db.powersync.close();
+  bare.clear();
+});
 
 describe.each(RULES)("a dose, then its med time, in one batch, %s", (_, rule) => {
   // For an interval med time, yesterday's last round given: what today's go on from.
@@ -193,7 +236,7 @@ describe("a typed line", () => {
     "gave morphine at 10:05 and gave comfort meds at 10:05",
     "morphine given at 10:05, comfort meds at 10:05",
   ])("'%s' is a dose and its med time, the dose written once", async (line) => {
-    const w = await open(null);
+    const w = await open(null, { screen: true });
     await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), line);
     await waitUntil(
       () =>
