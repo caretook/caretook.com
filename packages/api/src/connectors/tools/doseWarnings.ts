@@ -1,4 +1,4 @@
-import type { AppError, DueDose, DueMedication } from "@caretook/data";
+import type { AppError, DueDose, DueDosesInput, DueMedication } from "@caretook/data";
 import type { ToolContext } from "../registry";
 
 import {
@@ -13,6 +13,7 @@ import {
 import {
   doseWarnings,
   doseWarningText,
+  intervalSlotFor,
   isIntervalPassSlot,
   type DoseSlot,
   type DueDoses,
@@ -25,7 +26,7 @@ import { asMember } from "./shared";
 /**
  * The group's due doses now in the recipient's zone, as the device reads them
  * (`dueFeedWindow`): doses since yesterday began, each interval medication's
- * answers before then, and the schedule changes.
+ * answers before then, and the schedule changes; with what they're read from.
  */
 const loadDue = async (ctx: ToolContext, timeZone: string) => {
   const meds = await medicationService.list(asMember(ctx), { groupId: ctx.groupId });
@@ -78,21 +79,44 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
   });
   if (isError(lastAnswers)) return lastAnswers;
 
-  return dueDoses({ medications, passes: passes.data, doses, lastAnswers, changes, now: ctx.now, timeZone });
+  const input: DueDosesInput = {
+    medications,
+    passes: passes.data,
+    doses,
+    lastAnswers,
+    changes,
+    now: ctx.now,
+    timeZone,
+  };
+  return { due: dueDoses(input), input };
 };
 
 /**
- * The clock slot a dose at `at` is written against, as the write finds it
- * (`assistantActionService`'s `scheduledDose`): the medication's nearest slot
- * within the window, answered or not, a round of an interval med time aside.
- * Null for none (as needed, an interval, or off schedule).
+ * The slot a dose of `dose.medicationId` at `at` is written against, as the
+ * write finds it (`assistantActionService`'s `scheduledDose`): on an interval
+ * schedule, an interval med time's too, the instance the dose answers
+ * (`intervalSlotFor`, read from what's due at `at`); else the medication's
+ * nearest clock slot within the window, answered or not, a round of an
+ * interval med time aside. Null for none (as needed, or off schedule).
  */
-const slotWrittenFor = (due: DueDoses, medicationId: string, at: Date): DoseSlot | null => {
+const slotWrittenFor = (
+  { due, input }: { due: DueDoses; input: DueDosesInput },
+  dose: Pick<PlannedDose, "medicationId" | "status">,
+  at: Date,
+): DoseSlot | null => {
+  const rule = input.medications.find((m) => m.id === dose.medicationId)?.schedule;
+  if (rule?.type === "interval") {
+    const slotsWith = (doses: readonly DueDose[]) => {
+      const then = dueDoses({ ...input, doses, now: at });
+      return { ...then, matched: then.matched.filter((s) => s.medication.id === dose.medicationId) };
+    };
+    return intervalSlotFor(slotsWith, input.doses, rule, dose, at);
+  }
   const off = (s: DoseSlot) => Math.abs(new Date(s.at).getTime() - at.getTime());
   return due.matched
     .filter(
       (s) =>
-        s.medication.id === medicationId &&
+        s.medication.id === dose.medicationId &&
         s.medication.schedule.type !== "interval" &&
         !isIntervalPassSlot(s) &&
         off(s) <= due.windowMinutes * 60_000,
@@ -117,9 +141,9 @@ export const doseWarningNotices = async (
   if (planned.status !== "given") return [];
   const at = planned.occurredAt ? new Date(planned.occurredAt) : ctx.now;
   if (dayInZone(at, timeZone) < addDays(dayInZone(ctx.now, timeZone), -1)) return [];
-  const due = await loadDue(ctx, timeZone);
-  if (isError(due)) return due;
-  const slot = planned.passId || planned.scheduledFor ? null : slotWrittenFor(due, planned.medicationId, at);
+  const loaded = await loadDue(ctx, timeZone);
+  if (isError(loaded)) return loaded;
+  const slot = planned.passId || planned.scheduledFor ? null : slotWrittenFor(loaded, planned, at);
   const named = slot ? { ...planned, passId: slot.passId, scheduledFor: slot.time } : planned;
-  return doseWarnings(due, named, ctx.now).map((w) => doseWarningText(w, timeZone));
+  return doseWarnings(loaded.due, named, ctx.now).map((w) => doseWarningText(w, timeZone));
 };
