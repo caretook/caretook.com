@@ -1,12 +1,7 @@
 import type { KeptSummary } from "@caretook/data/domain";
+import type { World } from "../../data/test/fixtures";
 
-import {
-  careRecipientService,
-  getDb,
-  providerService,
-  recipientConditionService,
-  timelineEntryService,
-} from "@caretook/data";
+import { careRecipientService, getDb, providerService, recipientConditionService } from "@caretook/data";
 import { keptSummariesMetadata } from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -23,8 +18,6 @@ const CHANGED_AT = "2026-11-17T11:00:00.000Z";
 const RESOLVED_AT = "2026-11-17T12:00:00.000Z";
 
 const query = async (text: string, params: unknown[] = []) => getDb().$client.query(text, params);
-
-type World = Awaited<ReturnType<typeof createWorld>>;
 
 /** A condition with three change entries (added, changed, resolved), written by the admin. */
 const conditionWithHistory = async (w: World, name: string) => {
@@ -150,7 +143,7 @@ describe("sync.upload: an Undo of one's own condition delete", () => {
   it("puts the kept history back only on the condition's stripped entries", async () => {
     const w = await createWorld();
     const other = await createWorld();
-    const { u, group } = w;
+    const { u } = w;
     const caretaker = clientFor(u.caretaker.ctx.authUser);
     const admin = clientFor(u.admin.ctx.authUser);
 
