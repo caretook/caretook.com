@@ -289,6 +289,14 @@ const passDoses = async (
   const pass = await medicationPassModel.getById(action.passId, { ...ctx, tx });
   if (isError(pass)) return pass;
   if (!pass || pass.groupId !== groupId) return newError({ code: "assistantActionService:passGone" });
+  // An as-needed round's dose ids are random, so no slot id locks it: hold its Med time and
+  // minute to the transaction's end before reading the doses, so a simultaneous run giving
+  // it waits, then reads this round and gives nothing more.
+  if (pass.timing?.type === "asNeeded") {
+    const minute = new Date(Math.floor(when.getTime() / 60_000) * 60_000).toISOString();
+    const locked = await timelineEntryModel.lockId(`pass:${pass.id}@${minute}`, tx);
+    if (isError(locked)) return locked;
+  }
 
   const [medications, passes] = await Promise.all([
     // Every row: a page stops at 100 (B-986).
