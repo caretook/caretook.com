@@ -76,9 +76,7 @@ const world = async ({
   const created = ok(await medicationPassService.create(owner.ctx, { groupId, ...pass }))!;
   const ids: string[] = [];
   for (const m of medications(created.id)) {
-    const row = ok(
-      await medicationService.create(owner.ctx, { groupId, ...m }, { changedAt: ADDED }),
-    )!;
+    const row = ok(await medicationService.create(owner.ctx, { groupId, ...m }, { changedAt: ADDED }))!;
     // The row's own times too: the due-dose core gives no slots before the day it was added.
     await getDb().$client.query(`UPDATE medication SET created_at = $1, updated_at = $1 WHERE id = $2`, [
       ADDED,
