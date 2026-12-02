@@ -1,4 +1,5 @@
-import type { Todo, TodoCreateInput } from "../db";
+import type { TodoCreateInput } from "../db";
+import type { TodoUpdateData } from "../models/todo";
 
 import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
@@ -6,7 +7,8 @@ import { racing } from "../../test/racing";
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { nextTodoId } from "../db/schema/appointments/series";
-import { todoModel } from "../models";
+import { isError } from "../errors";
+import { careGroupMemberModel, todoModel } from "../models";
 import { careGroupMemberService, todoService } from ".";
 
 // What a todo's `claimed` (its assignee took it themselves) changes in the
@@ -21,7 +23,7 @@ const MONDAY_NOON = "2026-11-16T20:00:00.000Z";
 const setup = async () => {
   const world = await createWorld();
   const { u, group } = world;
-  const set = async (id: string, data: Partial<Todo>) =>
+  const set = async (id: string, data: TodoUpdateData) =>
     ok(
       await todoModel.update({
         authUser: SYSTEM_USER,
@@ -29,7 +31,24 @@ const setup = async () => {
         data,
       }),
     );
-  const claim = (id: string) => set(id, { assigneeId: u.viewer.user.id, claimed: true });
+  /** The viewer as an assignee, held in `tx` as the service holds one. */
+  const viewerIn = async (tx: Parameters<typeof careGroupMemberModel.holdCurrentMember>[2]) => {
+    const held = ok(await careGroupMemberModel.holdCurrentMember(group.id, u.viewer.user.id, tx));
+    if (!held) throw new Error("the viewer isn't a member");
+    return held;
+  };
+  /** Claimed for the viewer, written directly. */
+  const claim = async (id: string) =>
+    ok(
+      await withTransaction(async (tx) =>
+        todoModel.update({
+          authUser: SYSTEM_USER,
+          tx,
+          filter: { id: { type: "eq", value: id } },
+          data: { assigneeId: await viewerIn(tx), claimed: true },
+        }),
+      ),
+    );
   const addTodo = async (overrides: Partial<TodoCreateInput> = {}) => {
     const todo = ok(
       await todoService.create(u.caretaker.ctx, {
@@ -50,7 +69,7 @@ const setup = async () => {
   };
   const row = async (id: string) =>
     ok(await todoModel.getById(id, { authUser: SYSTEM_USER, includeDeleted: true }));
-  return { ...world, set, claim, addTodo, addClaimedRepeat, row };
+  return { ...world, set, viewerIn, claim, addTodo, addClaimedRepeat, row };
 };
 
 describe("editing a claimed todo", () => {
@@ -80,15 +99,15 @@ describe("editing a claimed todo", () => {
   });
 
   it("a title edit that starts while a change of assignee is open keeps the new assignee", async () => {
-    const { u, addTodo, row } = await setup();
+    const { u, addTodo, viewerIn, row } = await setup();
     const todo = await addTodo();
     const { first, second } = await racing(
-      (tx) =>
+      async (tx) =>
         todoModel.update({
           authUser: SYSTEM_USER,
           tx,
           filter: { id: { type: "eq", value: todo.id } },
-          data: { assigneeId: u.viewer.user.id, claimed: true },
+          data: { assigneeId: await viewerIn(tx), claimed: true },
         }),
       () => todoService.update(u.caretaker.ctx, todo.id, { title: "Water and mist the ferns" }),
     );
@@ -98,6 +117,56 @@ describe("editing a claimed todo", () => {
       title: "Water and mist the ferns",
       assigneeId: u.viewer.user.id,
       claimed: true,
+    });
+  });
+});
+
+describe("an assignee written", () => {
+  it("is only a held member: the model refuses a plain id", async () => {
+    const { u, group, recipient, viewerIn, row } = await setup();
+    const data = { groupId: group.id, recipientId: recipient.id, title: "Repot the fern" };
+    const plain = { ...data, assigneeId: u.viewer.user.id };
+    const unheld = () => [
+      // @ts-expect-error: a plain user id isn't a HeldMember
+      todoModel.create({ authUser: SYSTEM_USER, data: plain }),
+      // @ts-expect-error: nor on an edit
+      todoModel.update({ authUser: SYSTEM_USER, filter: {}, data: { assigneeId: u.viewer.user.id } }),
+    ];
+    expect(unheld).toBeTypeOf("function");
+    const created = ok(
+      await withTransaction(async (tx) =>
+        todoModel.create({ authUser: SYSTEM_USER, tx, data: { ...data, assigneeId: await viewerIn(tx) } }),
+      ),
+    );
+    expect(await row(created?.id ?? "")).toMatchObject({ assigneeId: u.viewer.user.id });
+  });
+
+  it("unchanged, isn't checked again: a done todo whose assignee has left is still edited", async () => {
+    const { u, addTodo, membershipOf, row } = await setup();
+    const todo = await addTodo({ assigneeId: u.viewer.user.id });
+    ok(await todoService.complete(u.viewer.ctx, todo.id));
+    ok(await careGroupMemberService.remove(u.owner.ctx, (await membershipOf(u.viewer)).id));
+    ok(await todoService.update(u.caretaker.ctx, todo.id, { title: "Water and mist the ferns" }));
+    expect(await row(todo.id)).toMatchObject({
+      title: "Water and mist the ferns",
+      assigneeId: u.viewer.user.id,
+    });
+  });
+
+  it("by a claim waits for the claimer's removal under way, then is refused and writes nothing", async () => {
+    const { u, addTodo, membershipOf, row } = await setup();
+    const todo = await addTodo();
+    const membership = await membershipOf(u.viewer);
+    const { first, second } = await racing(
+      (tx) => careGroupMemberService.remove({ ...u.owner.ctx, tx }, membership.id),
+      () => todoService.claim(u.viewer.ctx, todo.id),
+    );
+    ok(first);
+    expect(isError(second) && second.code).toBe("todoService:notFound");
+    expect(await row(todo.id)).toMatchObject({
+      assigneeId: null,
+      claimed: false,
+      updatedAt: todo.updatedAt,
     });
   });
 });

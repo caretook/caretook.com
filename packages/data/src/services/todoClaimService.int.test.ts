@@ -1,11 +1,13 @@
-import type { Todo, TodoCreateInput } from "../db";
+import type { TodoCreateInput } from "../db";
+import type { TodoUpdateData } from "../models/todo";
 
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok, system } from "../../test/fixtures";
 import { racing } from "../../test/racing";
+import { withTransaction } from "../db";
 import { nextTodoId } from "../db/schema/appointments/series";
-import { todoModel } from "../models";
+import { careGroupMemberModel, todoModel } from "../models";
 import { careGroupMemberService, todoService } from ".";
 
 // Claiming and releasing a todo, and the Undo of a claimed repeat's tick. The
@@ -40,9 +42,24 @@ const setup = async () => {
     return todo;
   };
   const row = async (id: string) => ok(await todoModel.getById(id, { ...system, includeDeleted: true }));
-  /** Written directly, as the system. */
-  const set = async (id: string, data: Partial<Todo>) =>
-    ok(await todoModel.update({ ...system, filter: { id: { type: "eq", value: id } }, data }));
+  /** Written directly, as the system; an assignee held first, as the service holds one. */
+  const set = async (
+    id: string,
+    { assigneeId, ...data }: Omit<TodoUpdateData, "assigneeId"> & { assigneeId?: string | null },
+  ) =>
+    ok(
+      await withTransaction(async (tx) => {
+        const held = assigneeId && ok(await careGroupMemberModel.holdCurrentMember(group.id, assigneeId, tx));
+        if (assigneeId && !held) throw new Error("not a member");
+        const assignee = assigneeId === undefined ? {} : { assigneeId: held || null };
+        return todoModel.update({
+          ...system,
+          tx,
+          filter: { id: { type: "eq", value: id } },
+          data: { ...data, ...assignee },
+        });
+      }),
+    );
   /** A weekly todo the viewer claimed and ticked, and the next its tick made. */
   const tickedClaim = async () => {
     const todo = await addTodo({ repeatRule: WEEKLY_MO });
