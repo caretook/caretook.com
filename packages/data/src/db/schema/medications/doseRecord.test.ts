@@ -724,6 +724,56 @@ describe("sheetDosePlan", () => {
     ]);
   });
 
+  it.each(["given", "due"] as const)(
+    "fills each round of an unanswered every-6-hours chain from %s, one sheet",
+    (from) => {
+      const w = world({
+        medications: [med("A", every(6, from, t("00:00"))), med("B", IN)],
+        doses: [inRound("B", "10:20")],
+        now: new Date(t("12:00", "2026-11-20")),
+      });
+      const marks = ["00:00", "06:00", "12:00"].map((time) => marked("A", time));
+      const plan = planned(w, marks);
+      expect(told(plan)).toEqual(["add 00:00", "add 06:00", "add 12:00"]);
+      const after = written(w, marks, plan);
+      expect(moved(readAll(w), readAll(after))).toEqual([]);
+      expect(moved(readDue(w), readDue(after))).toEqual([]);
+      // Each in its own round.
+      for (const [i, o] of plan.entries())
+        expect(readAll(after).find((s) => s.dose?.id === `sheet-${i}`)).toMatchObject({
+          medication: { id: "A" },
+          at: o.outcome === "add" ? o.slot.at : null,
+        });
+      expect(told(planned(after, marks))).toEqual(["alreadyLogged", "alreadyLogged", "alreadyLogged"]);
+    },
+  );
+
+  it("fills an unanswered chain marked out of order, and repeats none", () => {
+    const w = world({
+      medications: [med("A", every(6, "given", t("00:00")))],
+      now: new Date(t("12:00", "2026-11-20")),
+    });
+    const marks = ["12:00", "06:00", "00:00", "06:00"].map((time) => marked("A", time));
+    expect(told(planned(w, marks))).toEqual(["add 12:00", "add 06:00", "add 00:00", "repeated"]);
+  });
+
+  it("refuses an answered mark of a clock medication retimed in the range, never adding it again", () => {
+    // A was in the Rest Med time at 12:00 until Thursday 17:00, then at 12:00 of its own.
+    const REST_PASS: Pass = { id: REST, name: "Rest", time: "12:00", timing: null };
+    const own = slots({ time: "12:00" });
+    const w = world({
+      medications: [med("A", own)],
+      passes: [comfort(), REST_PASS],
+      changes: [changed("A", t("17:00"), slots({ passId: REST }), own)],
+      now: new Date(t("09:00", "2026-11-20")),
+    });
+    const marks = [marked("A", "12:00")];
+    // The dose a sheet once added at the slot's time, which the history names Rest's.
+    const once = { ...w, doses: [dose("A", t("12:00"), "given", { scheduledFor: "12:00" })] };
+    expect(told(planned(once, marks))).toEqual(["cantPlace"]);
+    expect(told(planned(w, marks))).toEqual(["cantPlace"]);
+  });
+
   it.each(["due", "given"] as const)(
     "switched from a missed clock slot to its own interval from %s",
     (from) => {
