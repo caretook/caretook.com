@@ -14,4 +14,6 @@ export type EntryChildScrub = {
 export const ENTRY_CHILD_SCRUBS = {
   // Typed names only: a member's row has none.
   timeline_entry_member: { entryColumn: "entry_id", columns: { name: "empty" } },
+  // An entry's here-only roles: a catalog row has no entry.
+  group_role: { entryColumn: "entry_id", columns: { name: "empty" } },
 } as const satisfies Record<string, EntryChildScrub>;

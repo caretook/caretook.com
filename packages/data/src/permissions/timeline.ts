@@ -58,14 +58,18 @@ export const TIMELINE_PERMISSIONS = {
   // The group's own roles, beside the built-in ones, and the built-ins'
   // hidden state: every member reads them, writers add one, owners and admins
   // rename and hide (groupRoleService adds a built-in's row for them). A row
-  // never moves group or stands for another built-in; nothing removes one
-  // (but with its group).
+  // never moves group or entry or stands for another built-in; nothing
+  // removes one (but with its group, or a here-only one with its entry). An
+  // Undo puts a here-only name back past this map (`restoreName`).
   groupRoleSchema: {
     groupField: "groupId",
     read: groupEntry(ANY_GROUP_ROLE),
     list: groupEntry(ANY_GROUP_ROLE),
     create: groupEntry(WRITERS),
-    update: { ...groupEntry(MANAGERS), fields: { groupId: SYSTEM_ONLY, builtin: SYSTEM_ONLY } },
+    update: {
+      ...groupEntry(MANAGERS),
+      fields: { groupId: SYSTEM_ONLY, builtin: SYSTEM_ONLY, entryId: SYSTEM_ONLY },
+    },
     delete: SYSTEM_ONLY_ENTRY,
   },
 
