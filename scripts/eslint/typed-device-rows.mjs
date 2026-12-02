@@ -97,7 +97,7 @@ const unite = (/** @type {Kind[]} */ kinds) => {
   return real.every((k) => k === "built") ? "built" : "unknown";
 };
 
-/** The judge of one call: its checker and program, and the aliases on the way (no loops). */
+/** The judge of one call: its checker and program, and the aliases on the current path (no loops). */
 class Judge {
   /** @param {ts.Program} program */
   constructor(program) {
@@ -135,8 +135,13 @@ class Judge {
     const alias = own.find(ts.isTypeAliasDeclaration);
     if (alias) {
       if (this.seen.has(alias)) return "unknown";
+      // Only the aliases on the path so far: a sibling branch may reach the same one again.
       this.seen.add(alias);
-      return this.node(alias.type);
+      try {
+        return this.node(alias.type);
+      } finally {
+        this.seen.delete(alias);
+      }
     }
     return own.some((d) => ts.isInterfaceDeclaration(d) || ts.isClassDeclaration(d)) ? "hand" : "unknown";
   }
