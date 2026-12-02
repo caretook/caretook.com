@@ -1,20 +1,25 @@
-import type { EntryPerson, EntryRole } from "@caretook/data/domain";
+import type { CustomRole, EntryPerson, EntryRole } from "@caretook/data/domain";
 import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { ActionResult } from "~/lib/core/api";
 import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
 
-import { offeredRoles, readRole, toEntryRole } from "@caretook/data/domain";
+import { customRole, offeredRoles, readRole, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { groupRoleId } from "@caretook/data/schema";
 import { useState } from "react";
 import { useClaimMoves } from "~/components/members/claim";
 import { isLost } from "~/components/members/people/isLost";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { toast } from "~/components/ui";
+import { useGroup } from "~/lib/app-shell/group";
 import { refuse } from "~/lib/core/api";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { linkMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { roleText } from "~/lib/timeline/entryMembersText";
 import { addNeed, needsQuery, removeNeed } from "~/lib/timeline/entryNeeds.sync";
+import { addGroupRole, groupRoleFor } from "~/lib/timeline/groupRoles.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
 /** What a change of who's in a role is about: the role and one of their rows (none yet for a new person). */
@@ -23,12 +28,18 @@ type MoveKey = `${EntryRole}:${string}`;
 /** A question before someone is taken out of a role for good. */
 type Confirming = { role: EntryRole; name: string; person: EntryPerson };
 
+/** A role named here whose row is being written: its role as it will be, and its name. */
+type Pending = { role: CustomRole; id: string; name: string };
+
 /**
- * The roles an event could need, each with whether it's needed, whether that
- * is still open, and who holds it, all by the role read (an event's With is
- * Going); and the writes: marking and unmarking one, putting someone in it,
- * and taking them out of it alone, with Undo. Taking a lost person out asks
- * first (`confirming`) and has no Undo: the server wouldn't take them again.
+ * The roles an event could need (the built-ins, the group's own, and any
+ * needed here whose row isn't on the device), each with whether it's needed,
+ * whether that is still open, and who holds it, all by the role read (an
+ * event's With is Going); and the writes: marking and unmarking one, putting
+ * someone in it, and taking them out of it alone, with Undo. Taking a lost
+ * person out asks first (`confirming`) and has no Undo: the server wouldn't
+ * take them again. `name` marks the role a typed name is, storing a new one
+ * with the group first.
  *
  * Focus follows each write (`useClaimMoves`): to the chip's × once someone is
  * in, and once they're out to "Fill it", another's ×, or the checkbox.
@@ -40,10 +51,12 @@ export function useRolesNeeded(
   onUndoRefused?: (error: string) => void,
 ) {
   const t = useText(entryMembersText);
-  const { rows, roles, needed, open, roleNames, members, meId, nameOf, nameOfMember } = useEntryPeople(
-    entry,
-    true,
-  );
+  const words = useWords();
+  const { id: groupId } = useGroup();
+  const { rows, roles, needed, open, groupRoles, roleNames, members, meId, nameOf, nameOfMember } =
+    useEntryPeople(entry, true);
+  const [pending, setPending] = useState<readonly Pending[]>([]);
+  const names = new Map([...roleNames, ...pending.map(({ id, name }) => [id, name] as const)]);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -91,6 +104,35 @@ export function useRolesNeeded(
     // None left to take away is unmarked too.
     setError(null);
   };
+  /**
+   * Marks the role a typed name is: a built-in offered here, one of the
+   * group's, or a new one, stored with the group first (a draft before that).
+   * Null, writing nothing, when it names a built-in that doesn't fit an event.
+   */
+  const name = (typed: string): EntryRole | null => {
+    const found = groupRoleFor(entry.kind, typed, [...groupRoles, ...pending], (role) =>
+      roleText(role, undefined, words),
+    );
+    if (found.type === "unfitting") return null;
+    if (found.type !== "new") {
+      const role = found.type === "builtIn" ? found.role : customRole(found.row.id);
+      void mark(role, true);
+      return role;
+    }
+    const id = groupRoleId(groupId, found.name);
+    const named: Pending = { role: customRole(id), id, name: found.name };
+    setPending((was) => [...was, named]);
+    void (async () => {
+      const stored = await ensureStored();
+      const res = stored ? await addGroupRole(getSync(), { groupId, name: named.name }) : null;
+      if (res?.ok) return mark(named.role, true);
+      // Refused, its row goes. Stored, it stays (the group's row too), so the
+      // row never blinks out before the group's rows are read again.
+      setError(res ? res.error : t("need.notSaved"));
+      setPending((was) => was.filter((one) => one !== named));
+    })();
+    return named.role;
+  };
   const fill = (role: EntryRole, person: { userId: string } | { name: string }) =>
     void move(`${role}:`, true, async () => {
       if (!(await ensureStored())) return report(refuse(t("add.notSaved")));
@@ -122,19 +164,26 @@ export function useRolesNeeded(
 
   return {
     region,
-    roles: offeredRoles(entry).map((role) => ({
+    roles: offeredRoles(
+      entry,
+      groupRoles,
+      [...needed.stored].map((role) => ({ role })),
+      pending.map(({ role }) => role),
+    ).map((role) => ({
       role,
       needed: needed.read.has(role),
       open: isOpen(role),
       people: peopleIn(role),
     })),
-    roleNames,
+    /** A role's words, one being named here too. */
+    roleWord: (role: EntryRole) => roleText(role, names, words),
     members,
     meId,
     nameOf,
     nameOfMember,
     error,
     mark,
+    name,
     fill,
     remove,
     confirming,
