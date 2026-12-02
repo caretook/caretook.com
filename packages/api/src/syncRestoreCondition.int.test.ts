@@ -1,5 +1,4 @@
 import type { KeptSummary } from "@caretook/data/domain";
-import type { World } from "../../data/test/fixtures";
 
 import { careRecipientService, getDb, providerService, recipientConditionService } from "@caretook/data";
 import { keptSummariesMetadata } from "@caretook/data/domain";
@@ -20,7 +19,10 @@ const RESOLVED_AT = "2026-11-17T12:00:00.000Z";
 const query = async (text: string, params: unknown[] = []) => getDb().$client.query(text, params);
 
 /** A condition with three change entries (added, changed, resolved), written by the admin. */
-const conditionWithHistory = async (w: World, name: string) => {
+const conditionWithHistory = async (
+  w: { u: { admin: { ctx: Parameters<typeof recipientConditionService.create>[0] } }; group: { id: string } },
+  name: string,
+) => {
   const ctx = w.u.admin.ctx;
   const condition = ok(
     await recipientConditionService.create(
