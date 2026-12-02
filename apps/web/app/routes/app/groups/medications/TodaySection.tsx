@@ -5,8 +5,17 @@ import { useMemo, useState } from "react";
 import { List, TITLE_SECTION, TITLE_SUB } from "~/components/ui";
 import { DoseSlotRow, MarkDoseDialog, PassCard, UndoToastProvider } from "~/components/medications";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
+import { AsNeededPassGroup } from "./AsNeededPassGroup";
 import { AsNeededRow } from "./AsNeededRow";
-import { duePasses, isNamedPass, clockTime, missedText, scheduleZoneNote } from "@caretook/data/schema";
+import {
+  asNeededRounds,
+  duePasses,
+  isNamedPass,
+  clockTime,
+  missedText,
+  scheduleZoneNote,
+  sortPasses,
+} from "@caretook/data/schema";
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -30,8 +39,9 @@ const blocksOf = (passes: readonly DuePass[]): Block[] => {
  * Today, at the top of the medication list, by pass (in the recipient's
  * zone): each pass with its state, who logged what, Given all for writers
  * and an expand with each medication; times of their own as
- * before, each medication with its state; the as-needed medications with
- * today's count; and yesterday's missed doses on one line. Viewers see it
+ * before, each medication with its state; under As needed, each as-needed
+ * Med time as one group (`AsNeededPassGroup`, in the passes' order), then the
+ * as-needed medications in none, each with today's count; and yesterday's missed doses on one line. Viewers see it
  * all without logging controls. Hidden when there's nothing scheduled or as
  * needed. Every dose logged here offers Undo as a toast ("Tylenol logged ·
  * Undo", `UndoToastProvider`), not an inline line.
@@ -44,8 +54,8 @@ export function TodaySection({
   canWrite,
 }: {
   due: DueDoses;
-  /** The group's passes (deleted ones too), for their names. */
-  passes: readonly Pick<PassLike, "id" | "name" | "sortOrder">[];
+  /** The group's passes (deleted ones too), for their names and as-needed Med times. */
+  passes: readonly PassLike[];
   groupId: string;
   userId: string;
   canWrite: boolean;
@@ -53,6 +63,9 @@ export function TodaySection({
   const [marking, setMarking] = useState<Marking | null>(null);
   const nameOf = useMemberNames(groupId, userId);
   const blocks = useMemo(() => blocksOf(duePasses(due, passes)), [due, passes]);
+  const rounds = useMemo(() => asNeededRounds(due, sortPasses(passes)), [due, passes]);
+  const inRounds = new Set(rounds.flatMap((r) => r.medications.map((a) => a.medication.id)));
+  const ownAsNeeded = due.asNeeded.filter((a) => !inRounds.has(a.medication.id));
   const missed = missedText(due.missed);
   if (!due.slots.length && !due.asNeeded.length && !missed) return null;
   const zoneNote = scheduleZoneNote(due.timeZone, deviceZone());
@@ -106,21 +119,32 @@ export function TodaySection({
         )}
 
         {due.asNeeded.length > 0 && (
-          <section aria-labelledby="today-as-needed" className="space-y-1">
+          <section aria-labelledby="today-as-needed" className="space-y-2">
             <h3 id="today-as-needed" className={`${TITLE_SUB} text-muted`}>
               As needed
             </h3>
-            <List>
-              {due.asNeeded.map((item) => (
-                <AsNeededRow
-                  key={item.medication.id}
-                  item={item}
-                  due={due}
-                  groupId={groupId}
-                  canWrite={canWrite}
-                />
-              ))}
-            </List>
+            {rounds.map((round) => (
+              <AsNeededPassGroup
+                key={round.passId}
+                round={round}
+                due={due}
+                groupId={groupId}
+                canWrite={canWrite}
+              />
+            ))}
+            {ownAsNeeded.length > 0 && (
+              <List>
+                {ownAsNeeded.map((item) => (
+                  <AsNeededRow
+                    key={item.medication.id}
+                    item={item}
+                    due={due}
+                    groupId={groupId}
+                    canWrite={canWrite}
+                  />
+                ))}
+              </List>
+            )}
           </section>
         )}
 

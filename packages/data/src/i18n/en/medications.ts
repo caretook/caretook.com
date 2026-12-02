@@ -71,6 +71,7 @@ export const medications = defineNamespace("medications", {
   pass: {
     label: "{{pass}}, {{time}}",
     givenAll: "Given all",
+    givenAllOf: "Given all: {{pass}}",
     show: "Show each medication: {{pass}}",
     hide: "Hide each medication: {{pass}}",
   },
