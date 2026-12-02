@@ -274,17 +274,19 @@ const takesName = (before: readonly DoseSlot[], after: readonly DoseSlot[]) => {
 
 /**
  * `sheetDoseOutcomes` with where each dose to add goes, so a past dose never
- * moves the next round and a repeat of the sheet never adds it twice. A
- * medication that was ever on an interval has its dose added only when the
- * record, read again with it (and the doses added by the marks before it),
- * makes it that slot's answer and leaves every other slot as it was: through
- * the day after `now`'s, so past the marks' days too, and as `dueDoses` reads
- * it. Nor may a round it opens take the name of a slot already answered. Else
- * it's `cantPlace`.
+ * moves the next round and a repeat of the sheet never adds it twice. A dose
+ * is added only when the record, read again with it (and the doses added by
+ * the marks before it), makes it that slot's answer and leaves every other
+ * slot as it was: through the day after `now`'s, so past the marks' days too,
+ * and as `dueDoses` reads it. Nor may a round it opens take the name of a slot
+ * already answered. Else it's `cantPlace`.
+ *
+ * A mark with no slot is read again with the doses placed, until a pass places
+ * nothing more: each round of a chain nothing answered opens once the one
+ * before it is answered. A slot a mark already named is `repeated`.
  *
  * Its time is the slot's, but in a from-given interval pass's round someone
- * answered later, that earliest answer's. A medication never on an interval
- * keeps its slot's time, unchecked.
+ * answered later, that earliest answer's.
  */
 export function sheetDosePlan({
   record: input,
@@ -358,10 +360,9 @@ export function sheetDosePlan({
   const placed: DueDose[] = [...doses];
   // Each set of medications (no two overlap) as read with the doses so far.
   const read = new Map<string, Readings>();
-  return outcomes.map((outcome, i): SheetDosePlanned => {
+  const place = (outcome: SheetDoseOutcome, i: number): SheetDosePlanned => {
     if (outcome.outcome !== "add") return outcome;
     const { slot } = outcome;
-    if (!intervals.get(slot.medication.id)?.length) return { ...outcome, occurredAt: slot.at };
 
     const meds = readWith(slot);
     const readIds = new Set(meds.map((m) => m.id));
@@ -409,5 +410,35 @@ export function sheetDosePlan({
     placed.push(dose(last));
     read.set(key, after);
     return { outcome: "add", slot, occurredAt };
-  });
+  };
+
+  const plan = outcomes.map(place);
+  // A slot a mark has named, by medication and moment: a later pass's slot there is a repeat.
+  const named = new Set(plan.flatMap((o) => ("slot" in o ? [momentKey(o.slot)] : [])));
+  // The marks with no slot, read again with the doses placed: a dose answering an
+  // unanswered chain's round opens its next, so each pass may fill one round more.
+  for (let pass = 0; pass < marks.length; pass += 1) {
+    const open = plan.flatMap((o, i) => (o.outcome === "noSlot" ? [i] : []));
+    if (!open.length) break;
+    const again = sheetDoseOutcomes({
+      record: doseRecord({ ...input, doses: placed }),
+      marks: open.map((i) => marks[i]!),
+      now,
+      earliestDay,
+    });
+    let added = false;
+    for (const [n, outcome] of again.entries()) {
+      if (outcome.outcome === "noSlot") continue;
+      const i = open[n]!;
+      if ("slot" in outcome && named.has(momentKey(outcome.slot))) {
+        plan[i] = { outcome: "repeated", slot: outcome.slot };
+        continue;
+      }
+      plan[i] = place(outcome, i);
+      if ("slot" in outcome) named.add(momentKey(outcome.slot));
+      added ||= plan[i].outcome === "add";
+    }
+    if (!added) break;
+  }
+  return plan;
 }
