@@ -105,6 +105,12 @@ export type QuickEntryContext = {
   providers: readonly QuickEntryProvider[];
   /** The group's live passes, in the day's order (due ones flagged). */
   passes?: readonly QuickEntryPass[];
+  /**
+   * How many of a pass's medications its round at a typed moment has to give
+   * (the doses Save writes then): a line with a typed time reads it, not the
+   * pass's `open` (now's). Unknown when left out or undefined.
+   */
+  openAt?: (passId: string, at: Date) => number | undefined;
   /** The group's members, whom a todo's "for Sam" or "@Sam" can name. */
   members?: readonly QuickEntryMember[];
   /** The group's symptom catalog: a symptom named like one of them takes its spelling. */
@@ -1599,11 +1605,14 @@ const passReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
         ? 0.92
         : 0.55;
     const warnings = futureWarning(at, s.context);
-    if (pass.open === 0 && !s.time.spec)
+    // A typed time counts its own round, as Save does; a future one is refused already.
+    const open = s.time.spec ? s.context.openAt?.(pass.id, at) : pass.open;
+    if (open === 0 && !warnings.some((w) => w.blocking))
       warnings.push({
-        message: pass.interval
-          ? nothingAtThatTime(pass.name)
-          : `Nothing is left to give in ${pass.name} today.`,
+        message:
+          pass.interval || s.time.spec
+            ? nothingAtThatTime(pass.name)
+            : `Nothing is left to give in ${pass.name} today.`,
         blocking: true,
       });
     return reading(

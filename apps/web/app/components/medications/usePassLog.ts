@@ -18,7 +18,13 @@ import {
 import { getSync } from "~/lib/sync";
 import { loadDueDoses, toDueDosesInput } from "~/lib/medications/dueDoses.sync";
 import { logDose, logDoses } from "~/lib/medications/medications.sync";
-import { givenAllByName, passLoggedLabel, slotDose } from "@caretook/data/schema";
+import {
+  givenAllByName,
+  nothingAtThatTime,
+  passLoggedLabel,
+  passTitle,
+  slotDose,
+} from "@caretook/data/schema";
 
 // The Schedule tab's Undo (B-697): every dose logged there (one-tap Given,
 // Skipped, Refused, an as-needed Log, Given all) shows a toast, "Tylenol
@@ -74,7 +80,9 @@ export function offerUndoToast(
  *   while its round is due or overdue; a named pass's round still to come,
  *   the round giving it by name gives then (`givenAllByName`, read from the
  *   device's rows at that moment): so tonight's 23:30 at 00:10 is last
- *   night's round, and nothing once that's given. The label names the pass,
+ *   night's round. With no round in reach (given too soon, or that one
+ *   already given) it writes nothing and says so, as quick entry does
+ *   (`nothingAtThatTime`, its `error`), never a silent tap. The label names the pass,
  *   not a time, so it reads right for whichever round is written. In one
  *   transaction; then Undo is offered for about 20 s for the doses written
  *   (the `PassUndoStatus` for that `place` shows it).
@@ -110,7 +118,7 @@ export function usePassLog(groupId: string) {
         const now = new Date();
         const input = toDueDosesInput(await loadDueDoses(db, groupId, now), now);
         const writes = givenAllByName(input, input.passes, pass);
-        if (!writes.length) return { ok: true };
+        if (!writes.length) return { ok: false, error: nothingAtThatTime(passTitle(pass)) };
         const result = await logDoses(db, groupId, writes);
         if (!result.ok) return result;
         const label = passLoggedLabel(pass, activeWords());

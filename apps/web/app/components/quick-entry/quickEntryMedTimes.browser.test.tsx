@@ -286,15 +286,21 @@ describe("a med time's card counts what Save writes", () => {
     });
   });
 
-  test("a typed time between an interval's rounds offers no count, as Save gives none", async () => {
+  test("a typed time between an interval's rounds warns on the card, as Save gives none", async () => {
     // Now (14:05) 14:00's round has both; at 12:30 11:00's doses are too close.
     fixClock(at("14:05"));
     const w = await open(comfort(), lateTen);
     await typeUntil("gave comfort meds", "Given all · 2 medications");
-    await typeUntil("gave comfort meds at 12:30 pm", "12:30");
-    expect(cards()[0]?.textContent).not.toContain("Given all ·");
-    await userEvent.click(saveButton());
-    await expect.element(page.getByText(nothingAtThatTime("Comfort"))).toBeVisible();
+    await typeUntil("gave comfort meds at 12:30 pm", nothingAtThatTime("Comfort"));
+    const card = cards()[0]!;
+    expect(card.querySelector("[data-quick-blocking]")?.textContent).toContain(nothingAtThatTime("Comfort"));
+    expect(card.textContent).not.toContain("Given all ·");
+    // Neither the card nor Save offers Given all before the tap.
+    expect(card.querySelector<HTMLButtonElement>("[data-quick-save-card]")?.disabled).toBe(true);
+    expect(saveButton().disabled).toBe(true);
+    // Back to now, its round is offered again.
+    await typeUntil("gave comfort meds", "Given all · 2 medications");
+    expect(saveButton().disabled).toBe(false);
     expect(await w.given()).toEqual([]);
   });
 });

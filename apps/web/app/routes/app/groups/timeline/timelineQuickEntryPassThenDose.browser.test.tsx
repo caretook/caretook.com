@@ -6,6 +6,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fixClock, waitUntil } from "../../../../../test/found";
 import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
+import { nothingAtThatTime } from "@caretook/data/schema";
 import { passGivesText } from "~/components/quick-entry/quickEntryCards";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
@@ -249,16 +250,15 @@ describe("a med time that gives nothing here", () => {
     await expect.poll(w.doses).toEqual(["Morphine at 10:05", "Morphine at 10:05", "Senna at 10:05"]);
   });
 
-  test("refused, with nothing left, has no notice: Save names it", async () => {
+  test("with nothing left, the med time's card warns before Save, which writes nothing", async () => {
     const w = await open("due");
     await w.log("Morphine", at("10:00"));
     await w.log("Senna", at("10:00"));
     await type(w.device, LINE, COMFORT, "Morphine");
+    const blocking = () => cards().map((c) => c.querySelector("[data-quick-blocking]")?.textContent ?? null);
+    await expect.poll(blocking).toEqual([nothingAtThatTime("Comfort"), null]);
     expect(notices()).toEqual([null, null]);
-    await saveLine();
-    await waitUntil(
-      () => cards()[0]?.textContent?.includes("Nothing in Comfort can be given"),
-      "the refusal",
-    );
+    expect(save().disabled).toBe(true);
+    await expect.poll(w.doses).toEqual(["Morphine at 10:00", "Senna at 10:00"]);
   });
 });
