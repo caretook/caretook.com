@@ -7,6 +7,9 @@ import { doseSlotsBetween, doseWarnings, dueDoses, dueNow, missedDoseCounts } fr
 import { doseRecord } from "./doseRecord";
 import { duePasses, givenAllWrites, passLogIdFor, passRoundId, slotIdReach } from "./duePasses";
 import { passMoved, scheduleWithPasses } from "./medicationPass";
+import { doseWarningText, nextAllowedText } from "./medicationDisplay";
+import { serverText } from "../../../i18n/server";
+import { wordsOf } from "../../../i18n/words";
 
 const LA = "America/Los_Angeles";
 const NY = "America/New_York";
@@ -420,6 +423,130 @@ describe("doseWarnings", () => {
     // No maximum: never.
     const open = run([med({ id: "q", schedule: { type: "asNeeded" } })], [dose("q", AM)], plus(AM, 30));
     expect(doseWarnings(open, { medicationId: "q", status: "given" }, plus(AM, 30))).toEqual([]);
+  });
+});
+
+describe("an as-needed least gap between doses", () => {
+  // Times on 2026-11-19 in Los Angeles: `at(10)` is 10:00.
+  const at = (hour: number, minutes = 0) => plus(AM, (hour - 8) * 60 + minutes);
+  const iso = (hour: number, minutes = 0) => at(hour, minutes).toISOString();
+  const gapped = (minMinutes: number, maxPerDay?: number) =>
+    med({ id: "p", schedule: { type: "asNeeded", minMinutes, ...(maxPerDay ? { maxPerDay } : {}) } });
+  const item = (due: ReturnType<typeof dueDoses>) => due.asNeeded[0]!;
+  const warn = (due: ReturnType<typeof dueDoses>, now: Date, occurredAt?: string) =>
+    doseWarnings(due, { medicationId: "p", status: "given", occurredAt: occurredAt ?? null }, now);
+  const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+
+  it("allows the next dose the gap after the latest given one, then shows nothing", () => {
+    const doses = [dose("p", iso(10))];
+    const noon = item(run([gapped(240)], doses, at(12)));
+    expect(noon.minMinutes).toBe(240);
+    expect(noon.nextAt).toBe(iso(14));
+    expect(noon.recentGivenAt).toEqual([iso(10)]);
+    expect(item(run([gapped(240)], doses, at(14))).nextAt).toBeNull();
+    // A day's gap: tomorrow at the same time.
+    expect(item(run([gapped(1440)], doses, at(12))).nextAt).toBe(plus(AM, 26 * 60).toISOString());
+  });
+
+  it("counts a dose from yesterday", () => {
+    // 23:00 on the 19th, read at 0:30 on the 20th: 3:00.
+    const due = run([gapped(240)], [dose("p", iso(23))], at(24, 30));
+    expect(item(due).nextAt).toBe(iso(27));
+    expect(item(due).count).toBe(0);
+  });
+
+  it("counts a dose just after now (a screen's clock lags), not one minutes ahead or not given", () => {
+    const now = at(12);
+    expect(
+      item(run([gapped(240)], [dose("p", plus(now.toISOString(), 1 / 3).toISOString())], now)).nextAt,
+    ).toBe(plus(now.toISOString(), 240 + 1 / 3).toISOString());
+    const doses = [
+      dose("p", iso(12, 5)),
+      dose("p", iso(11), "skipped"),
+      dose("p", iso(11, 30), "refused"),
+      dose("p", iso(10)),
+    ];
+    const due = run([gapped(240)], doses, now);
+    expect(item(due).nextAt).toBe(iso(14));
+    // Every given one fed, in time order, compared as moments.
+    expect(item(due).recentGivenAt).toEqual([iso(10), iso(12, 5)]);
+  });
+
+  it("without a gap: no next dose and no warning", () => {
+    const due = run([med({ id: "p", schedule: { type: "asNeeded" } })], [dose("p", iso(10))], at(11));
+    expect(item(due)).toMatchObject({ minMinutes: null, nextAt: null, recentGivenAt: [iso(10)] });
+    expect(warn(due, at(11))).toEqual([]);
+  });
+
+  it("warns of a dose too soon, until exactly the gap has passed", () => {
+    const doses = [dose("p", iso(10))];
+    const soon = run([gapped(240)], doses, at(13, 59));
+    expect(warn(soon, at(13, 59))).toEqual([{ type: "tooSoon", givenAt: iso(10), minMinutes: 240 }]);
+    expect(warn(run([gapped(240)], doses, at(14)), at(14))).toEqual([]);
+    // Skipping or refusing early is never a warning.
+    expect(
+      doseWarnings(soon, { medicationId: "p", status: "skipped" }, at(13, 59)).concat(
+        doseWarnings(soon, { medicationId: "p", status: "refused" }, at(13, 59)),
+      ),
+    ).toEqual([]);
+  });
+
+  it("warns of a backdated dose too close to a later one", () => {
+    const due = run([gapped(240)], [dose("p", iso(10))], at(15));
+    expect(warn(due, at(15), iso(8))).toEqual([{ type: "tooSoon", givenAt: iso(10), minMinutes: 240 }]);
+    expect(warn(due, at(15), iso(6))).toEqual([]);
+  });
+
+  it("names the nearest dose, the earlier on a tie", () => {
+    const due = run([gapped(240)], [dose("p", iso(14)), dose("p", iso(10)), dose("p", iso(13))], at(15));
+    expect(warn(due, at(15), iso(12, 45))).toEqual([{ type: "tooSoon", givenAt: iso(13), minMinutes: 240 }]);
+    const tie = run([gapped(240)], [dose("p", iso(14)), dose("p", iso(10))], at(15));
+    expect(warn(tie, at(15), iso(12))).toEqual([{ type: "tooSoon", givenAt: iso(10), minMinutes: 240 }]);
+  });
+
+  it("past the maximum and too soon: both, in that order", () => {
+    const due = run([gapped(240, 1)], [dose("p", iso(10))], at(11));
+    expect(warn(due, at(11))).toEqual([
+      { type: "overMax", count: 1, max: 1 },
+      { type: "tooSoon", givenAt: iso(10), minMinutes: 240 },
+    ]);
+  });
+
+  it("counts elapsed hours over a New York fall-back night", () => {
+    // 0:30 EDT; the clocks go back at 2:00, so 4 hours on is 3:30 EST.
+    const given = "2026-11-01T04:30:00.000Z";
+    const now = new Date("2026-11-01T07:00:00Z"); // 2:00 EST
+    const due = run([gapped(240)], [dose("p", given)], now, NY);
+    expect(item(due).nextAt).toBe("2026-11-01T08:30:00.000Z");
+    expect(nextAllowedText(item(due), due)).toBe("Next dose from 3:30");
+    // 1:15 EST is 3¾ hours after: still too soon, though the clock says 45 minutes.
+    expect(warn(due, now, "2026-11-01T06:15:00.000Z")).toEqual([
+      { type: "tooSoon", givenAt: given, minMinutes: 240 },
+    ]);
+  });
+
+  it("words the next dose, today and tomorrow, in English and Spanish", () => {
+    const today = run([gapped(240)], [dose("p", iso(10))], at(12));
+    expect(nextAllowedText(item(today), today)).toBe("Next dose from 14:00");
+    expect(nextAllowedText(item(today), today, SPANISH)).toBe("Próxima dosis desde: 14:00");
+    const late = run([gapped(240)], [dose("p", iso(22))], at(23));
+    expect(nextAllowedText(item(late), late)).toBe("Next dose from 2:00 tomorrow");
+    expect(nextAllowedText(item(late), late, SPANISH)).toBe("Próxima dosis desde: mañana, 2:00");
+    const passed = run([gapped(240)], [dose("p", iso(10))], at(14));
+    expect(nextAllowedText(item(passed), passed)).toBeNull();
+  });
+
+  it("words a dose too soon, one hour and several, in English and Spanish", () => {
+    const hours = { type: "tooSoon", givenAt: iso(23), minMinutes: 240 } as const;
+    const hour = { ...hours, minMinutes: 60 };
+    expect(doseWarningText(hours, LA)).toBe("Given at 23:00. At least 4 hours between doses.");
+    expect(doseWarningText(hour, LA)).toBe("Given at 23:00. At least 1 hour between doses.");
+    expect(doseWarningText(hours, LA, SPANISH)).toBe(
+      "Se dio (23:00). Deben pasar al menos 4 horas entre dosis.",
+    );
+    expect(doseWarningText(hour, LA, SPANISH)).toBe(
+      "Se dio (23:00). Debe pasar al menos 1 hora entre dosis.",
+    );
   });
 });
 
