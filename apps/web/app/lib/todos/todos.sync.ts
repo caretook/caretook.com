@@ -244,8 +244,8 @@ export type TodoWriteResult = { ok: true; id: string } | Refusal;
 /** A todo's due, by id. */
 export type TodoDue = { id: string; dueOn: string | null; dueTime: string | null };
 
-/** An edit's result: on success, the subtasks its new day clamped, at their dues before it. */
-export type TodoUpdateResult = { ok: true; id: string; clamped: TodoDue[] } | Refusal;
+/** An edit's result: on success, the subtasks its new day clamped (when any), at their dues before it. */
+export type TodoUpdateResult = { ok: true; id: string; clamped?: TodoDue[] } | Refusal;
 
 const TODO_INVALID = "The todo is invalid";
 export const todoMissing = refuse("That todo is gone. It may have been deleted.");
@@ -620,7 +620,7 @@ const editedContent = (existing: LocalTodo, changes: Partial<TodoContent>, paren
  * is decided inside the write, so a change synced meanwhile (a claim) stays
  * unless the edit names that field; a changed assignee is no longer a claim.
  * A new day clamps open subtasks past it; the result names them at their
- * dues before (`clamped`), for an Undo (`restoreDues`).
+ * dues before (`clamped`, left off when none), for an Undo (`restoreDues`).
  */
 export const updateTodo = async (
   db: SyncDb,
@@ -704,6 +704,7 @@ export const updateTodo = async (
     for (const entryId of entryLinks?.unlink ?? []) {
       await tx.delete(timelineEntryTodos).where(eq(timelineEntryTodos.id, entryTodoId(entryId, id)));
     }
+    if (!clamps.length) return { ok: true, id };
     return { ok: true, id, clamped: clamps.map((clamp) => ({ id: clamp.id, ...clamp.from })) };
   });
 };
