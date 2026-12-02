@@ -19,6 +19,7 @@ import {
   useFormProviders,
 } from "~/lib/profiles/conditionProviders.sync";
 import {
+  conditionManagerIds,
   loadConditionNames,
   loadConditionRows,
   toCondition,
@@ -28,7 +29,6 @@ import {
 } from "~/lib/profiles/conditions.sync";
 import { useCloseProfileSheet } from "../../profileSheet";
 import { conditionActionFromForm } from "~/lib/profiles/conditionActions";
-import { readRows } from "~/lib/timeline/timeline.sync";
 import { ConditionForm } from "../ConditionForm";
 import { ConditionGone } from "../ConditionGone";
 
@@ -100,11 +100,7 @@ const editable = async (db: SyncDb, groupId: string, conditionId: string) => {
   const [row] = await loadConditionRows(db, groupId, conditionId);
   const condition = row ? toCondition(row) : null;
   if (!condition) return null;
-  const managers = await readRows<{ provider_id: string }>(db, {
-    sql: "SELECT provider_id FROM condition_manager WHERE condition_id = ? ORDER BY provider_id",
-    params: [conditionId],
-  });
-  return { ...condition, managerIds: managers.map((m) => m.provider_id) };
+  return { ...condition, managerIds: await conditionManagerIds(db, conditionId) };
 };
 
 export { shouldRevalidate } from "~/lib/core/revalidate";
