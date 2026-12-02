@@ -177,7 +177,9 @@ describe.each(RULES)("a dose, then its med time, in one batch, %s", (_, rule) =>
     expect(await w.sameAsApart([...all, give])).toMatchObject({
       ok: false,
       index: 3,
-      error: rule ? "Nothing in Comfort can be given at that time." : "Nothing is left to give in Comfort.",
+      error: rule
+        ? "Nothing in Comfort can be given at that time."
+        : "Nothing is left to give in Comfort today.",
     });
     expect(await w.doses()).toEqual([]);
   });

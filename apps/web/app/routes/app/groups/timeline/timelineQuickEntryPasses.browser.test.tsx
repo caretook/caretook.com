@@ -221,7 +221,7 @@ describe("the runner", () => {
       { type: "addNote", text: "Round done", occurredAt: now },
       { type: "givePass", passId: EVENING.id, occurredAt: now },
     ]);
-    expect(again).toMatchObject({ ok: false, index: 1, error: "Nothing is left to give in Evening." });
+    expect(again).toMatchObject({ ok: false, index: 1, error: "Nothing is left to give in Evening today." });
     const empty = await runActions(device.db, TEST_GROUP.id, [
       { type: "givePass", passId: NOON.id, occurredAt: now },
     ]);

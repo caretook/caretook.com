@@ -40,6 +40,7 @@ import {
   isSymptomDetails,
   medicationsInPass,
   nothingAtThatTime,
+  nothingLeftToday,
   normalizeSchedule,
   passKeyOf,
   passRoundId,
@@ -322,7 +323,7 @@ const passDoses = async (
   const nothingLeft = () =>
     newError({
       code: "assistantActionService:nothingLeft",
-      message: pass.timing ? nothingAtThatTime(pass.name) : `Nothing is left to give in ${pass.name} today.`,
+      message: pass.timing ? nothingAtThatTime(pass.name) : nothingLeftToday(pass.name),
     });
   // Writes first: one from due can have doses to give with no round today or tomorrow.
   if (!writes.length && !round) {
