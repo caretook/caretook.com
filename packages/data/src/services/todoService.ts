@@ -1,5 +1,5 @@
 import type { Todo, TodoCreateInput, TodoOccurrenceInput, TodoUpdateInput, TodoUpsertInput, Tx } from "../db";
-import type { IncludeDeleted } from "../models/todo";
+import type { IncludeDeleted, TodoUpdateData } from "../models/todo";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
@@ -99,25 +99,23 @@ const resolveRecipient = async (ctx: ServiceContext, tx: Tx, groupId: string, re
 };
 
 /**
- * The assignee must be a member of the group. Checked when set or changed,
- * with their membership held (`holdMember`) by the caller or `checkNewAssignee`.
+ * The assignee must be a member of the group. Checked when set or changed:
+ * their membership is held (`holdCurrentMember`), so their removal waits for
+ * the todo or is waited for, and the held id is what the todo is written
+ * with. Null when there's no assignee. A caller that held them already
+ * (`lockAssigning`) re-takes the same locks.
  */
-const checkAssignee = async (tx: Tx, groupId: string, assigneeId: string | null) => {
+const checkAssignee = async (tx: Tx, groupId: string, assigneeId: string | null | undefined) => {
   if (!assigneeId) return null;
-  const role = await careGroupMemberModel.getRole(groupId, assigneeId, { tx });
-  if (isError(role)) return role;
-  return role
-    ? null
-    : newError({
-        code: "todoService:assigneeNotMember",
-        meta: { issues: [{ ...ASSIGNEE_NOT_MEMBER_ISSUE }] },
-      });
-};
-
-/** A new todo's assignee: held, so their removal waits for the todo or is waited for, then checked. */
-const checkNewAssignee = async (tx: Tx, groupId: string, assigneeId: string | null) => {
-  const held = assigneeId ? await careGroupMemberModel.holdMember(groupId, assigneeId, tx) : null;
-  return held ?? checkAssignee(tx, groupId, assigneeId);
+  const held = await careGroupMemberModel.holdCurrentMember(groupId, assigneeId, tx);
+  if (isError(held)) return held;
+  return (
+    held ??
+    newError({
+      code: "todoService:assigneeNotMember",
+      meta: { issues: [{ ...ASSIGNEE_NOT_MEMBER_ISSUE }] },
+    })
+  );
 };
 
 const badLink = (field: keyof typeof BAD_TODO_LINK_ISSUES) =>
@@ -147,7 +145,7 @@ const checkLinks = async (ctx: ServiceContext, tx: Tx, groupId: string, links: L
 const changed = <T>(after: T, before: T) => (after !== before ? after : null);
 
 /** Write `data` to the todo, as the actor. A refusal by RBAC means a viewer on a writer's field, or a non-member. */
-const write = async (ctx: ServiceContext, tx: Tx, id: string, data: Partial<Todo>) => {
+const write = async (ctx: ServiceContext, tx: Tx, id: string, data: TodoUpdateData) => {
   const updated = await todoModel.update({ ...ctx, tx, filter: { id: { type: "eq", value: id } }, data });
   if (isError(updated) && updated.code === "baseModel:update:nothingUpdated")
     return rejectError(ctx.authUser);
@@ -155,6 +153,13 @@ const write = async (ctx: ServiceContext, tx: Tx, id: string, data: Partial<Todo
   // Todos with a due day reach members' Google calendars.
   const queued = await enqueueCalendarPush(tx, { todoId: id }, "todo");
   return queued ?? updated[0] ?? null;
+};
+
+/** What a leaver's todo is named for them: their name, else "Former member". */
+const leaverName = async (tx: Tx, userId: string) => {
+  const user = await userModel.getById(userId, { authUser: SYSTEM_USER, tx });
+  if (isError(user)) return user;
+  return (user?.name?.trim() || "Former member").slice(0, TODO_LIMITS.assigneeName);
 };
 
 /**
@@ -169,9 +174,8 @@ const letGo = async (
   { groupId, userId, todoId }: { groupId: string; userId: string; todoId?: string },
 ) => {
   const system = { authUser: SYSTEM_USER, tx };
-  const user = await userModel.getById(userId, system);
-  if (isError(user)) return user;
-  const name = (user?.name?.trim() || "Former member").slice(0, TODO_LIMITS.assigneeName);
+  const name = await leaverName(tx, userId);
+  if (isError(name)) return name;
 
   const theirs = {
     groupId: { type: "eq", value: groupId },
@@ -218,7 +222,12 @@ const letGoIfLeft = async (tx: Tx, todo: Todo) => {
 };
 
 /** `write` to bring a todo back open: one whose member has left is let go (`letGoIfLeft`). */
-const writeOpen = async (ctx: ServiceContext, tx: Tx, id: string, data: Partial<Todo> = {}) => {
+const writeOpen = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  id: string,
+  data: Omit<TodoUpdateData, "assigneeId"> = {},
+) => {
   const written = await write(ctx, tx, id, { ...data, doneAt: null, doneBy: null });
   if (isError(written) || !written) return written;
   return letGoIfLeft(tx, written);
@@ -260,17 +269,21 @@ const insertNext = async (tx: Tx, todo: Todo, today: string) => {
   if (!next) return null;
   if (isError(existing)) return existing;
   if (existing && !existing.deletedAt) return next.id;
-  const { id, ...content } = next;
+  const { id, assigneeId, ...content } = next;
+  // Made from a done `todo` (a skip of one ticked meanwhile), it may name
+  // someone who has left: it's written let go, as `letGo` names them.
+  const held = assigneeId ? await careGroupMemberModel.holdCurrentMember(todo.groupId, assigneeId, tx) : null;
+  if (isError(held)) return held;
+  const left = assigneeId && !held ? await leaverName(tx, assigneeId) : null;
+  if (isError(left)) return left;
+  const assignee = left === null ? { assigneeId: held } : { assigneeId: null, assigneeName: left };
   const written = existing
-    ? await todoModel.restore(id, { ...content, claimed: false }, tx)
-    : await todoModel.create({ ...system(tx), data: next });
+    ? await todoModel.restore(id, { ...content, ...assignee, claimed: false }, tx)
+    : await todoModel.create({ ...system(tx), data: { ...content, ...assignee, id } });
   if (isError(written)) return written;
   // Made after `todo`, even in the transaction that made `todo` (`laterInChain`).
   const stamped = await todoModel.stampMadeAfter(id, todo.id, tx);
   if (stamped) return stamped;
-  // Made from a done `todo` (a skip of one ticked meanwhile), it may name someone who has left.
-  const kept = written ? await letGoIfLeft(tx, written) : null;
-  if (isError(kept)) return kept;
   // Its tags come along, with the ids the device's twin writes.
   const tagged = await copyLinks(tx, "todo", todo.id, id);
   if (tagged) return tagged;
@@ -671,8 +684,8 @@ export const create = (ctx: ServiceContext, input: TodoCreateInput, opts: TodoWr
     if (isError(role)) return role;
     if (!isTodoWriter(role)) return rejectError(ctx.authUser);
 
-    const assignee = await checkNewAssignee(tx, data.groupId, data.assigneeId);
-    if (assignee) return assignee;
+    const assignee = await checkAssignee(tx, data.groupId, data.assigneeId);
+    if (isError(assignee)) return assignee;
     const links = await checkLinks(ctx, tx, data.groupId, data);
     if (links) return links;
     const parent = await checkParent(ctx, tx, data.groupId, data.parentId);
@@ -689,6 +702,7 @@ export const create = (ctx: ServiceContext, input: TodoCreateInput, opts: TodoWr
       tx,
       data: {
         ...data,
+        assigneeId: assignee,
         ...(due ? { dueOn: due.dueOn, dueTime: due.dueTime } : {}),
         id,
         recipientId: recipient.id,
@@ -739,12 +753,11 @@ export const update = (ctx: ServiceContext, id: string, input: TodoUpdateInput) 
       if (!own || !completionOnly(existing, merged.data)) return completionRefused();
     } else if (!isTodoWriter(role)) return rejectError(ctx.authUser);
 
-    const assignee = await checkAssignee(
-      tx,
-      existing.groupId,
-      changed(merged.data.assigneeId, existing.assigneeId),
-    );
-    if (assignee) return assignee;
+    // An unchanged assignee is left as stored (the row is locked), so a done
+    // todo whose member has left is still edited.
+    const reassigning = (merged.data.assigneeId ?? null) !== existing.assigneeId;
+    const assignee = reassigning ? await checkAssignee(tx, existing.groupId, merged.data.assigneeId) : null;
+    if (isError(assignee)) return assignee;
     const links = await checkLinks(ctx, tx, existing.groupId, {
       providerId: changed(merged.data.providerId, existing.providerId),
       medicationId: changed(merged.data.medicationId, existing.medicationId),
@@ -755,18 +768,24 @@ export const update = (ctx: ServiceContext, id: string, input: TodoUpdateInput) 
       if (tree) return tree;
     }
 
-    const { doneAt: _doneAt, doneBy: _doneBy, eventId: _event, ...edited } = merged.data;
+    const {
+      doneAt: _doneAt,
+      doneBy: _doneBy,
+      eventId: _event,
+      assigneeId: _assigneeId,
+      ...edited
+    } = merged.data;
     // A writer's edit keeps a subtask's due on or before its parent's day (clamped,
     // never refused). Not a completer's: theirs changes no due (`completionOnly`).
     const writer = isTodoWriter(role);
     const parent = writer ? await liveParentOf(tx, existing.parentId) : null;
     if (isError(parent)) return parent;
     const content = parent ? { ...edited, ...clampDue(edited, parent) } : edited;
-    const reassigned =
-      content.assigneeId !== existing.assigneeId || content.assigneeName !== existing.assigneeName;
+    const reassigned = reassigning || content.assigneeName !== existing.assigneeName;
     // A new rule or due day moves the anchor; no rule clears all three.
     const written = await write(ctx, tx, id, {
       ...content,
+      ...(reassigning ? { assigneeId: assignee } : {}),
       ...repeatColumnsFor(id, existing, content),
       ...(reassigned ? { claimed: false } : {}),
     });
@@ -793,23 +812,27 @@ const taken = async (ctx: ServiceContext, tx: Tx, todo: Todo) => {
 };
 
 /**
- * Lock the todo for its claim or release: the row and the actor's id. Only a
- * present member (any role) may, never the system or staff outside the group.
- * A `taking` one holds their membership, when the todo is there to be taken.
+ * Lock the todo for its claim or release (null: not found). A `taking` one
+ * holds the actor's membership first, for any open todo, so `takingMember`
+ * after the row lock re-takes it.
  */
 const lockForMember = async (ctx: ServiceContext, tx: Tx, id: string, { taking = false } = {}) => {
   const userId = ctx.authUser?.id;
-  const existing =
-    taking && userId
-      ? await lockAssigning(ctx, tx, id, (todo) =>
-          !todo.doneAt && assigneeOf(todo).type === "none" ? userId : null,
-        )
-      : await lockVisible(ctx, tx, id);
-  if (isError(existing)) return existing;
-  if (!existing) return notFound();
-  const role = userId ? await careGroupMemberModel.getRole(existing.groupId, userId, { tx }) : null;
-  if (isError(role)) return role;
-  return userId && role ? { existing, userId } : rejectError(ctx.authUser);
+  return taking && userId
+    ? lockAssigning(ctx, tx, id, (todo) => (todo.doneAt ? null : userId))
+    : lockVisible(ctx, tx, id);
+};
+
+/**
+ * The actor taking a todo in `groupId`, held (`holdCurrentMember`) to be
+ * written as its assignee. Only a present member (any role) may, never the
+ * system or staff outside the group.
+ */
+const takingMember = async (ctx: ServiceContext, tx: Tx, groupId: string) => {
+  const userId = ctx.authUser?.id;
+  const held = userId ? await careGroupMemberModel.holdCurrentMember(groupId, userId, tx) : null;
+  if (isError(held)) return held;
+  return held ?? rejectError(ctx.authUser);
 };
 
 /**
@@ -820,9 +843,11 @@ const lockForMember = async (ctx: ServiceContext, tx: Tx, id: string, { taking =
  */
 export const claim = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
-    const locked = await lockForMember(ctx, tx, id, { taking: true });
-    if (isError(locked)) return locked;
-    const { existing, userId } = locked;
+    const existing = await lockForMember(ctx, tx, id, { taking: true });
+    if (isError(existing)) return existing;
+    if (!existing) return notFound();
+    const userId = await takingMember(ctx, tx, existing.groupId);
+    if (isError(userId)) return userId;
     if (existing.assigneeId === userId) return existing;
     if (assigneeOf(existing).type !== "none") return taken(ctx, tx, existing);
     if (existing.doneAt) return newError({ code: "todoService:claimDone" });
@@ -836,9 +861,14 @@ export const claim = (ctx: ServiceContext, id: string) =>
  */
 export const release = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
-    const locked = await lockForMember(ctx, tx, id);
-    if (isError(locked)) return locked;
-    const { existing, userId } = locked;
+    const existing = await lockForMember(ctx, tx, id);
+    if (isError(existing)) return existing;
+    if (!existing) return notFound();
+    // Only a present member (any role) may, never the system or staff outside the group.
+    const userId = ctx.authUser?.id;
+    const role = userId ? await careGroupMemberModel.getRole(existing.groupId, userId, { tx }) : null;
+    if (isError(role)) return role;
+    if (!userId || !role) return rejectError(ctx.authUser);
     if (existing.assigneeId !== userId || existing.doneAt) return existing;
     if (!isOwnTodoClaim(existing, userId)) return newError({ code: "todoService:notClaimed" });
     return write(ctx, tx, id, { assigneeId: null, claimed: false });
@@ -1089,9 +1119,10 @@ export const restoreOccurrence = (
     const patch = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
     const merged = todoContentZSchema.safeParse({ ...todoContentOf(visible), ...patch });
     if (!merged.success) return invalid("todoService:invalid", merged.error);
-    const assignee = await checkAssignee(tx, visible.groupId, merged.data.assigneeId ?? null);
-    if (assignee) return assignee;
-    const restored = await todoModel.restore(id, { ...patch, claimed: false }, tx);
+    const assignee = await checkAssignee(tx, visible.groupId, merged.data.assigneeId);
+    if (isError(assignee)) return assignee;
+    const { assigneeId: _assigneeId, ...columns } = patch;
+    const restored = await todoModel.restore(id, { ...columns, assigneeId: assignee, claimed: false }, tx);
     if (isError(restored)) return restored;
     if (!restored) return visible;
     return (await enqueueCalendarPush(tx, { todoId: id }, "todo")) ?? restored;
@@ -1234,14 +1265,22 @@ export const upsertOccurrence = (
         if (!isTodoWriter(role)) return rejectError(ctx.authUser);
         const recipient = await resolveRecipient(ctx, tx, groupId, recipientId);
         if (isError(recipient)) return recipient;
-        const assignee = await checkNewAssignee(tx, groupId, content.assigneeId);
-        if (assignee) return assignee;
+        const assignee = await checkAssignee(tx, groupId, content.assigneeId);
+        if (isError(assignee)) return assignee;
         // Links are carried from the chain as they are (a provider deleted
         // since stays linked, greyed), so they aren't checked again.
         const created = await todoModel.create({
           ...ctx,
           tx,
-          data: { ...content, id, groupId, recipientId: recipient.id, repeatStartsOn, repeatId },
+          data: {
+            ...content,
+            assigneeId: assignee,
+            id,
+            groupId,
+            recipientId: recipient.id,
+            repeatStartsOn,
+            repeatId,
+          },
         });
         if (isError(created)) return created;
         if (!created) return WROTE_NOTHING;
