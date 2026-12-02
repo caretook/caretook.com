@@ -145,16 +145,17 @@ const writeMoved = async (
 };
 
 /**
- * Refuse an interval timing while a live medication in the pass has another
- * slot. Only a change to one is refused: a save that leaves the timing alone
- * never is, whatever schedules were saved since.
+ * Refuse a timed pass (every few hours or as needed) while a live medication
+ * in it has another slot, worded for the timing's kind. Only a change of
+ * timing is refused: a save that leaves it alone never is, whatever schedules
+ * were saved since.
  */
 const refuseOtherSlots = async (tx: Tx, before: MedicationPass, after: MedicationPass) => {
   if (!after.timing) return null;
   if (before.timing && sameSchedule(before.timing, after.timing)) return null;
   const medications = await medicationsWithPass(tx, after.groupId, after.id);
   if (isError(medications)) return medications;
-  const issue = passOtherSlotsIssue(medications, after.id);
+  const issue = passOtherSlotsIssue(medications, after.id, after.timing);
   return issue && newError({ code: "medicationPassService:otherSlots", meta: { issues: [issue] } });
 };
 
@@ -177,7 +178,8 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 /**
  * Add a pass. `id` may come from an offline device; without a sort order it
  * goes last. Writers only; the name must be free and the group under its cap.
- * An interval pass's `time` is its first dose's, in the recipient's zone.
+ * An interval pass's `time` is its first dose's, in the recipient's zone; a
+ * clock or as-needed one keeps the `time` given.
  */
 export const create = (ctx: ServiceContext, input: MedicationPassCreateInput) =>
   withTransaction(async (tx) => {
@@ -209,8 +211,9 @@ export const create = (ctx: ServiceContext, input: MedicationPassCreateInput) =>
 /**
  * Rename, retime or reorder a pass. A new time or timing moves every
  * medication in it (they name the pass, not its time) and writes one
- * `passMoved` entry on the timeline; a rename or reorder writes none. A change
- * to an interval is refused while a medication in the pass has another slot.
+ * `passMoved` entry on the timeline (a change of kind or of as-needed limits
+ * too); a rename or reorder writes none. A change to an interval or to as
+ * needed is refused while a medication in the pass has another slot.
  */
 export const update = (
   ctx: ServiceContext,

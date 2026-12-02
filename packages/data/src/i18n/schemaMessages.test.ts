@@ -65,6 +65,7 @@ const UNSEEN: Record<string, string> = {
 /** Messages put together from words: their catalog entries hold the result, so they're made and read below. */
 const COMPOSED = [
   "${} ${} also given at other times. Take out those times first.",
+  "${} ${} also given at set times, so this med time can't be as needed. Take out those times first.",
   "Only one plan can be ${}",
 ];
 
@@ -159,14 +160,20 @@ const medication = (name: string) => ({
 });
 const otherSlots = (...names: string[]) =>
   schema.passOtherSlotsIssue(names.map(medication), "00000000-0000-4000-8000-000000000001")?.message ?? "";
-const passMix = (name: string) => {
+const otherSlotsAsNeeded = (...names: string[]) =>
+  schema.passOtherSlotsIssue(names.map(medication), "00000000-0000-4000-8000-000000000001", {
+    type: "asNeeded",
+  })?.message ?? "";
+const passMix = (name: string, asNeeded = false) => {
   const id = "00000000-0000-4000-8000-000000000001";
-  const timing = {
-    type: "interval",
-    everyMinutes: 240,
-    from: "given",
-    startsAt: "2026-11-19T16:00:00Z",
-  } as const;
+  const timing = asNeeded
+    ? ({ type: "asNeeded", maxPerDay: 4 } as const)
+    : ({
+        type: "interval",
+        everyMinutes: 240,
+        from: "given",
+        startsAt: "2026-11-19T16:00:00Z",
+      } as const);
   return (
     schema.intervalPassMixIssue(medication("Lisinopril").schedule, [{ id, name, timing }])?.message ?? ""
   );
@@ -228,6 +235,22 @@ describe("the messages put together from words", () => {
   it("names the every-few-hours med time that can't have other times", () => {
     expect(inSpanish(passMix("Comfort"))).toBe(
       "Comfort es cada ciertas horas, así que no puede tener también otras horas.",
+    );
+  });
+
+  it("names the medications given at set times when a med time would be as needed", () => {
+    expect(inSpanish(otherSlotsAsNeeded("Lisinopril"))).toBe(
+      "Lisinopril también se da a horas fijas, así que esta ronda no puede ser según se necesite. Primero quita esas horas.",
+    );
+    expect(inSpanish(otherSlotsAsNeeded("Metformin", "Lisinopril"))).toBe(
+      "Lisinopril y Metformin también se dan a horas fijas, así que esta ronda no puede ser según se necesite. Primero quita esas horas.",
+    );
+  });
+
+  it("names the as-needed med time that can't have other times", () => {
+    expect(passMix("Comfort kit", true)).toBe("Comfort kit is as needed, so it can't have other times too.");
+    expect(inSpanish(passMix("Comfort kit", true))).toBe(
+      "Comfort kit se da según se necesite, así que no puede tener también otras horas.",
     );
   });
 

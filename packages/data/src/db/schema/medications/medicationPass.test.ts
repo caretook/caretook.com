@@ -23,7 +23,7 @@ import { medicationScheduleZSchema } from "./medication";
 import { passMovedText, scheduleText } from "./medicationDisplay";
 import { timelineEntryContentZSchema } from "../timeline/timelineEntry";
 import { serverText } from "../../../i18n/server";
-import { wordsOf } from "../../../i18n/words";
+import { ENGLISH, wordsOf } from "../../../i18n/words";
 
 const MORNING = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d1001";
 const EVENING = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d1002";
@@ -505,6 +505,24 @@ describe("an as-needed pass", () => {
       [prn, { type: "asNeeded" }],
     ] as [PassTiming, PassTiming][])
       expect(moved(before, after)).toMatchObject({ beforeTiming: before, afterTiming: after });
+  });
+
+  it("reads a change to or from as needed mid-sentence, in English and Spanish", () => {
+    const text = (before: PassTiming, after: PassTiming, words = ENGLISH) =>
+      passMovedText(passMoved({ time: "08:00", timing: before }, { ...kit, timing: after }, [])!, words);
+    expect(text(every4, prn)).toBe(
+      "Comfort kit: from every 4 hours, from when given to as needed (up to 4 a day, at least 4 hours apart)",
+    );
+    expect(text(null, { type: "asNeeded" })).toBe("Comfort kit: from 8:00 to as needed");
+    expect(text({ type: "asNeeded", maxPerDay: 2 }, { type: "asNeeded", minMinutes: 60 })).toBe(
+      "Comfort kit: from as needed (up to 2 a day) to as needed (at least 1 hour apart)",
+    );
+    expect(text(prn, null)).toBe(
+      "Comfort kit: from as needed (up to 4 a day, at least 4 hours apart) to 8:00",
+    );
+    expect(text(every4, prn, SPANISH)).toBe(
+      "Comfort kit: antes, cada 4 horas, desde que se dio; ahora, según se necesite (hasta 4 al día, con al menos 4 horas entre dosis)",
+    );
   });
 
   it("keeps its timings in a valid medication change entry", () => {
