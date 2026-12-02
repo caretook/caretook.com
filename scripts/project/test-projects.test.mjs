@@ -9,6 +9,7 @@ import { join, matchesGlob, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configDefaults } from "vitest/config";
+import { ciEnv } from "../ci/env.mjs";
 import { TOOLING_PROJECTS, misplaced } from "./test-projects.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -151,7 +152,7 @@ describe("scratch tests", () => {
       ).toEqual([project]);
   });
 
-  it("nothing that runs the tests sets VITEST_SCRATCH", () => {
+  it("nothing that runs the tests turns VITEST_SCRATCH on", () => {
     const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
     expect(Object.values(scripts).filter((cmd) => String(cmd).includes("VITEST_SCRATCH"))).toEqual([]);
     const workflows = join(ROOT, ".github/workflows");
@@ -161,6 +162,7 @@ describe("scratch tests", () => {
     ];
     for (const file of runners)
       expect(readFileSync(join(ROOT, file), "utf8"), file).not.toContain("VITEST_SCRATCH");
+    expect(ciEnv().VITEST_SCRATCH).toBe("0");
   });
 
   it("git tracks no scratch file", () => {
