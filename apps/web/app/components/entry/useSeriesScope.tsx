@@ -2,10 +2,17 @@ import type { PlanSeries, SeriesEditChange } from "@caretook/data/series";
 import type { SeriesEditResult } from "~/lib/appointments/series.sync";
 import type { ScopedEntry, SeriesAction } from "~/lib/appointments/seriesScope";
 
-import { entries } from "@caretook/data/i18n";
+import { entries, frame } from "@caretook/data/i18n";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { applySeriesEdit, fullSeriesQuery, toPlanSeries } from "~/lib/appointments/series.sync";
+import { recordAction } from "~/lib/app-shell/recentActions";
+import {
+  applySeriesEdit,
+  fullSeriesQuery,
+  restoreSeriesLater,
+  toPlanSeries,
+} from "~/lib/appointments/series.sync";
 import { asksScope } from "~/lib/appointments/seriesScope";
+import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -36,7 +43,8 @@ export type ScopeAsk = {
  * `only` at once for a one-off or a visit that has started, and otherwise
  * opens `SeriesScopeDialog`. This and later: Delete ends the series here,
  * Cancel asks a reason and ends it, and Edit and Reschedule open the series
- * sheet. `element` is where the dialogs render; `error` is the last
+ * sheet. A This and later delete records "Deleted: <title> and later
+ * visits" with Undo (`restoreSeriesLater`), wherever it was asked. `element` is where the dialogs render; `error` is the last
  * refusal's message. `enabled` (writers) fetches the sheet's code at once.
  */
 export function useSeriesScope(enabled: boolean) {
@@ -55,8 +63,17 @@ export function useSeriesScope(enabled: boolean) {
   }, [enabled]);
 
   const run = async (entry: Visit, change: SeriesEditChange, ask: ScopeAsk) => {
-    const res = await applySeriesEdit(getSync(), { visitId: entry.id, scope: "later", change });
+    const db = getSync();
+    const res = await applySeriesEdit(db, { visitId: entry.id, scope: "later", change });
     setError(res.ok ? null : res.error);
+    const kept = res.ok ? res.kept : undefined;
+    if (kept)
+      recordAction({
+        groupId: kept.groupId,
+        label: textOf(frame)("deletedLater", { title: kept.title }),
+        undo: () => restoreSeriesLater(db, kept),
+        toastData: { "data-series-removed": kept.seriesId },
+      });
     if (res.ok) ask.done?.(res);
     return res;
   };

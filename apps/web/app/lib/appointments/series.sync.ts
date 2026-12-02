@@ -5,7 +5,7 @@ import type { ActionResult } from "../core/api";
 import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
-import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
+import type { EntryRemoval, EntryRow, KeptEntry, LocalQuery } from "../timeline/timeline.sync";
 
 import {
   appointmentSeriesCreateZSchema,
@@ -23,13 +23,16 @@ import {
   invalid,
   missing,
   nowTimestamp,
+  prepareRemoval,
   readRows,
   removeEntry,
+  scrubEntry,
   toTimelineEntry,
   updateEntry,
+  writeBackEntry,
   WRITER_ROLES,
 } from "../timeline/timeline.sync";
-import { addDays, dayInZone, SERIES_AHEAD_DAYS, seriesVisitId } from "@caretook/data/domain";
+import { addDays, dayInZone, scrubbedColumns, SERIES_AHEAD_DAYS, seriesVisitId } from "@caretook/data/domain";
 
 // Repeating appointments on the device.
 // `createSeries` writes a series and its visits in one local transaction;
@@ -282,8 +285,35 @@ const toPlanVisit = (row: VisitRow): PlanVisit | null => {
   };
 };
 
+/**
+ * What a "This and later" delete took, kept on this device (in memory) for
+ * its Undo (`restoreSeriesLater`): each deleted visit's `KeptEntry`, the
+ * visits it newly detached, and the series' rule before it, or the series'
+ * template when the delete removed the series (from its first visit).
+ */
+export type KeptSeriesLater = {
+  seriesId: string;
+  groupId: string;
+  /** The visit the delete was asked on, for the toast. */
+  title: string;
+  visits: KeptEntry[];
+  detached: string[];
+  series:
+    | { deleted: false; rule: string }
+    | { deleted: true; title: string | null; place: string | null; providerIds: string[] };
+};
+
 export type SeriesEditResult =
-  { ok: true; seriesId: string | null; visitId: string } | Extract<ActionResult, { ok: false }>;
+  | { ok: true; seriesId: string | null; visitId: string; kept?: KeptSeriesLater }
+  | Extract<ActionResult, { ok: false }>;
+
+/** The columns a series' delete clears (`SCRUB_SPECS.appointment_series`), as the server's trigger leaves them. */
+const SCRUBBED_SERIES = Object.fromEntries(
+  Object.entries(scrubbedColumns("appointment_series")).map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    Array.isArray(value) ? JSON.stringify(value) : value,
+  ]),
+) as Partial<typeof appointmentSeries.$inferInsert>;
 
 const failed = (error: string): SeriesEditResult => ({ ok: false, error, issues: [] });
 
@@ -405,6 +435,29 @@ export const applySeriesEdit = async (
     }
   }
   const deletes = plan.entries.filter((w) => w.op === "delete").map((w) => w.id);
+  // A delete scrubs each visit here as a single delete does, keeping what it clears for Undo.
+  const removals: EntryRemoval[] = [];
+  if (change.action === "delete")
+    for (const id of deletes) {
+      const prepared = await prepareRemoval(db, id);
+      if (!prepared.ok) return prepared as SeriesEditResult;
+      if (prepared.removal) removals.push(prepared.removal);
+    }
+  const kept: KeptSeriesLater | undefined =
+    change.action === "delete"
+      ? {
+          seriesId: series.id,
+          groupId: series.groupId,
+          title: visit.title ?? series.title ?? "",
+          visits: removals.map((r) => r.kept),
+          detached: plan.entries
+            .filter((w) => w.op === "update" && w.patch.seriesDetached === true)
+            .map((w) => w.id),
+          series: plan.deleteSeries
+            ? { deleted: true, title: series.title, place: series.place, providerIds: series.providerIds }
+            : { deleted: false, rule: series.rule },
+        }
+      : undefined;
 
   const at = nowTimestamp();
   const audit = { createdAt: at, updatedAt: at, createdBy: db.userId, updatedBy: db.userId };
@@ -439,7 +492,7 @@ export const applySeriesEdit = async (
     if (plan.deleteSeries) {
       await tx
         .update(appointmentSeries)
-        .set({ deletedAt: at, ...changed })
+        .set({ ...SCRUBBED_SERIES, deletedAt: at, ...changed })
         .where(eq(appointmentSeries.id, plan.deleteSeries));
     }
     for (const { id, columns, cancelled } of updates) {
@@ -450,7 +503,8 @@ export const applySeriesEdit = async (
         .set({ ...columns, cancelledBy, ...changed })
         .where(eq(timelineEntries.id, id));
     }
-    for (const id of deletes) {
+    for (const removal of removals) await scrubEntry(tx, db.userId, removal, at);
+    for (const id of change.action === "delete" ? [] : deletes) {
       await tx
         .update(timelineEntries)
         .set({ deletedAt: at, ...changed })
@@ -494,7 +548,86 @@ export const applySeriesEdit = async (
       }
     }
   });
-  return { ok: true, seriesId: next?.id ?? null, visitId };
+  return { ok: true, seriesId: next?.id ?? null, visitId, ...(kept && { kept }) };
+};
+
+/**
+ * Undo a "This and later" delete on this device (`applySeriesEdit`'s
+ * `kept`), in one local transaction, series first: the series live again
+ * with its template (the server's `restoreOwn`, for the member who deleted
+ * it, while it's still deleted) or its rule as it was (last write wins);
+ * then each visit as a single delete's Undo brings it back (only your own
+ * delete, still deleted, on a series day no live visit has taken); then
+ * the visits it detached attached again, if still live and detached.
+ * Writers only.
+ */
+export const restoreSeriesLater = async (db: SyncDb, kept: KeptSeriesLater): Promise<ActionResult> => {
+  const group = await groupFor(db, kept.groupId);
+  if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden;
+  const [seriesRow] = await readRows<FullSeriesRow>(db, {
+    sql: "SELECT * FROM appointment_series WHERE id = ?",
+    params: [kept.seriesId],
+  });
+  if (!seriesRow) return missing;
+  const ids = kept.visits.map((v) => v.id);
+  const rows = ids.length
+    ? await readRows<EntryRow>(db, {
+        sql: `SELECT * FROM timeline_entry WHERE id IN (${ids.map(() => "?").join(", ")})`,
+        params: ids,
+      })
+    : [];
+  const takenDays = new Set(
+    (
+      await readRows<{ series_day: string }>(db, {
+        sql: "SELECT series_day FROM timeline_entry WHERE series_id = ? AND deleted_at IS NULL AND series_day IS NOT NULL",
+        params: [kept.seriesId],
+      })
+    ).map((r) => r.series_day),
+  );
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const visits = kept.visits.filter((v) => {
+    const row = byId.get(v.id);
+    if (!row?.deleted_at || row.updated_by !== db.userId) return false;
+    if (row.series_day && takenDays.has(row.series_day)) return false;
+    if (row.series_day) takenDays.add(row.series_day);
+    return true;
+  });
+
+  const now = nowTimestamp();
+  const changed = { updatedAt: now, updatedBy: db.userId };
+  await db.drizzle.transaction(async (tx) => {
+    if (kept.series.deleted) {
+      if (seriesRow.deleted_at && seriesRow.updated_by === db.userId)
+        await tx
+          .update(appointmentSeries)
+          .set({
+            title: kept.series.title,
+            place: kept.series.place,
+            providerIds: JSON.stringify(kept.series.providerIds),
+            deletedAt: null,
+            ...changed,
+          })
+          .where(eq(appointmentSeries.id, kept.seriesId));
+    } else if (!seriesRow.deleted_at) {
+      await tx
+        .update(appointmentSeries)
+        .set({ rule: kept.series.rule, ...changed })
+        .where(eq(appointmentSeries.id, kept.seriesId));
+    }
+    for (const visit of visits) await writeBackEntry(tx, db.userId, visit, now);
+    for (const id of kept.detached)
+      await tx
+        .update(timelineEntries)
+        .set({ seriesDetached: 0, ...changed })
+        .where(
+          and(
+            eq(timelineEntries.id, id),
+            eq(timelineEntries.seriesDetached, 1),
+            isNull(timelineEntries.deletedAt),
+          ),
+        );
+  });
+  return { ok: true };
 };
 
 // ---------------------------------------------------------------------------
