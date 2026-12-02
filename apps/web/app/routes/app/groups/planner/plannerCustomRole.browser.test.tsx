@@ -87,7 +87,7 @@ test.each([
   const reads = recordReads("FROM group_role ");
   await openPlanner({
     role: "viewer",
-    extra: [INTERPRETER, visits.flatMap((visit) => [visit, entryNeed(visit.id, AS_ROW)])],
+    extra: [INTERPRETER, ...visits.flatMap((visit) => [visit, entryNeed(visit.id, AS_ROW)])],
   });
   await waitUntil(
     () => document.querySelectorAll(`[data-open-need="${ROLE}"] [data-claim]`).length === count,
