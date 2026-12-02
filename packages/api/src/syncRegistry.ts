@@ -486,6 +486,7 @@ const appointmentSeries = softDelete({
     duration_minutes: int,
     provider_ids: jsonList,
   },
+  restore: appointmentSeriesService.restoreOwn,
 });
 
 // todo: the done fields map to complete and reopen, so a viewer's offline

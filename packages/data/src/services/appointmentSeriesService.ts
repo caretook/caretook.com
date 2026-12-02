@@ -60,6 +60,11 @@ export const schemaName = appointmentSeriesModel.schemaName;
 
 const notFound = () => newError({ code: "appointmentSeriesService:notFound" });
 const immutable = () => newError({ code: "appointmentSeriesService:immutable" });
+const providerNotInGroup = () =>
+  newError({
+    code: "appointmentSeriesService:providerNotInGroup",
+    meta: { issues: [{ path: "providerIds", message: "Choose providers in this care group" }] },
+  });
 
 /** The actor's role in the group, or null. The system acts as an owner. */
 const roleIn = async (ctx: ServiceContext, tx: Tx, groupId: string) => {
@@ -99,11 +104,7 @@ const checkProviders = async (ctx: ServiceContext, tx: Tx, groupId: string, ids:
   for (const id of ids) {
     const provider = await providerModel.getById(id, { ...ctx, tx });
     if (isError(provider)) return provider;
-    if (provider?.groupId !== groupId)
-      return newError({
-        code: "appointmentSeriesService:providerNotInGroup",
-        meta: { issues: [{ path: "providerIds", message: "Choose providers in this care group" }] },
-      });
+    if (provider?.groupId !== groupId) return providerNotInGroup();
   }
   return null;
 };
@@ -360,6 +361,53 @@ export const upsert = (
           ? immutable()
           : undefined,
     });
+  }, ctx);
+
+/**
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
+ * series comes back, its id, author, creation time and rule, with `input`'s
+ * template, which the device kept because the delete scrubbed it here
+ * (title, place, providers; the rest stays as stored). Only the member who
+ * deleted it, while they may still delete it (`restoreOwnDelete`, in SQL);
+ * the merged series must be valid, and each provider in the group: one
+ * deleted since is dropped, so it never blocks the Undo. No visits are
+ * written: the device restores its own. Null, with nothing written, when it
+ * isn't theirs to bring back.
+ */
+export const restoreOwn = (ctx: ServiceContext, id: string, input: AppointmentSeriesUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = appointmentSeriesUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("appointmentSeriesService:invalid", parsed.error);
+    const locked = await appointmentSeriesModel.lockForRestore(id, tx);
+    if (locked) return locked;
+    const visible = await appointmentSeriesModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
+
+    // Only the scrubbed columns come back from the device; the rest stay as stored.
+    const { title, place, providerIds } = parsed.data;
+    const given = { title, place, providerIds };
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    const merged = appointmentSeriesContentZSchema.safeParse({
+      ...appointmentSeriesContentOf(visible),
+      ...patch,
+    });
+    if (!merged.success) return invalid("appointmentSeriesService:invalid", merged.error);
+
+    const live: string[] = [];
+    for (const providerId of merged.data.providerIds) {
+      const provider = await providerModel.getById(providerId, { ...ctx, tx, includeDeleted: true });
+      if (isError(provider)) return provider;
+      if (provider?.groupId !== visible.groupId) return providerNotInGroup();
+      if (!provider.deletedAt) live.push(providerId);
+    }
+
+    return appointmentSeriesModel.restoreOwnDelete(
+      id,
+      { title: merged.data.title, place: merged.data.place, providerIds: live },
+      { ...ctx, tx },
+    );
   }, ctx);
 
 /**
