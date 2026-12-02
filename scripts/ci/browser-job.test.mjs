@@ -80,6 +80,7 @@ const verdictOf = (/** @type {object} */ summary, result = "success") =>
       "components-6": ok,
       "components-7": ok,
       "components-8": ok,
+      "components-9": ok,
       build: ok,
       browser: { result, outputs: { started: "true", failures: JSON.stringify(summary) } },
     },
