@@ -12,6 +12,7 @@ import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as timeline from "~/routes/app/groups/timeline/timelineWithBox";
 import { TIMELINE_URL } from "~/routes/app/groups/timeline/timelineWorld";
+import { passRepeatText } from "./quickEntryCards";
 import { QuickEntrySuggestButton } from "./QuickEntrySuggestButton";
 import type { DuePass } from "@caretook/data/schema";
 
@@ -260,6 +261,28 @@ describe("a med time's card counts what Save writes", () => {
       await expect.poll(async () => (await w.given()).length).toBe(2);
       const given = (await w.given()).map((d) => d.medicationId);
       expect(given.sort()).toEqual(w.medications.map((m) => m.id).sort());
+    });
+  });
+
+  describe("the same med time twice on one line", () => {
+    const counts = () => cards().map((c) => /Given all · (\d+)/.exec(c.textContent ?? "")?.[1] ?? null);
+
+    test.each([
+      ["now", "10:05", "gave comfort meds and gave comfort meds"],
+      ["at typed times", "14:15", "gave comfort meds at 10:05 and gave comfort meds at 10:05"],
+    ])("%s: the second counts nothing, and Save gives the med time once", async (_, clock, line) => {
+      fixClock(at(clock));
+      const w = await open(medicationPass({ name: "Comfort", time: "10:00" }));
+      await userEvent.fill(box(), line);
+      await waitUntil(() => cards().length === 2 && !!counts()[0], "two med time cards, the first counted");
+      expect(counts()).toEqual(["2", null]);
+      expect(cards()[1]?.textContent).toContain(passRepeatText("Comfort"));
+      expect(saveButton().disabled).toBe(false);
+      await userEvent.click(saveButton());
+      await expect.poll(async () => (await w.given()).length).toBe(2);
+      const given = (await w.given()).map((d) => d.medicationId);
+      expect(given.sort()).toEqual(w.medications.map((m) => m.id).sort());
+      expect(document.body.textContent).not.toContain("Nothing is left to give");
     });
   });
 

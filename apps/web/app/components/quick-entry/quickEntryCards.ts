@@ -60,6 +60,12 @@ export type QuickEntryCard = {
    * (`withPassPlans`), which it counts without. None when there are none.
    */
   planned?: readonly BatchDose[];
+  /**
+   * A med time card whose med time an earlier card on the line already
+   * gives, leaving it nothing (`withPassPlans`): Save leaves it out
+   * (`cardActions`), so the line saves the earlier card's doses.
+   */
+  givenEarlier?: true;
 };
 
 /**
@@ -201,21 +207,30 @@ export const passOpenAt = (
   return givenInBatch(input, input.passes, pass.id, [...planned]).writes.length;
 };
 
+/** A med time card's notice when an earlier card on the line gives it: Save gives it once. */
+export const passRepeatText = (passName: string) =>
+  `${passName.trim() || "This med time"} is already on this line. Save gives it once.`;
+
 /**
  * The cards with each med time's `planned`: the doses Save's runner plans
  * before it, in the line's order (each logged dose, and each earlier med
  * time's `givenInBatch` at its moment), so its count leaves out a dose the
- * line logs first. The card that opens as the draft isn't in the batch. The
- * same cards when no med time follows a planned dose, or before the rows
- * are read (`dueAt` null). Pure.
+ * line logs first. A med time an earlier card already gave, left with
+ * nothing to give, is `givenEarlier` (with a notice): Save leaves it out
+ * rather than refuse the line. The card that opens as the draft isn't in
+ * the batch. The same cards when no med time follows a planned dose, or
+ * before the rows are read (`dueAt` null). Pure.
  */
 export const withPassPlans = (cards: QuickEntryCard[], dueAt: DueAt | null): QuickEntryCard[] => {
   if (!dueAt) return cards;
   const planned: BatchDose[] = [];
+  /** The med times an earlier card gives doses of. */
+  const given = new Set<string>();
   let changed = false;
   const next = cards.map((card) => {
     if (card.opensDraft) return card;
     let before: BatchDose[] | null = null;
+    let repeats: string | null = null;
     for (const action of card.reading.actions) {
       if (action.type === "logDose") {
         const { medicationId, status } = action;
@@ -226,11 +241,16 @@ export const withPassPlans = (cards: QuickEntryCard[], dueAt: DueAt | null): Qui
       if (planned.length) before ??= [...planned];
       const input = dueAt(new Date(action.occurredAt));
       const pass = input.passes.find((p) => p.id === action.passId);
-      if (pass && !pass.deletedAt) givenInBatch(input, input.passes, pass.id, planned);
+      if (!pass || pass.deletedAt) continue;
+      const { writes } = givenInBatch(input, input.passes, pass.id, planned);
+      if (writes.length) given.add(pass.id);
+      else if (given.has(pass.id) && card.reading.actions.length === 1) repeats = pass.name;
     }
     if (!before) return card;
     changed = true;
-    return { ...card, planned: before };
+    if (repeats === null) return { ...card, planned: before };
+    const notices = [...card.notices, passRepeatText(repeats)];
+    return { ...card, planned: before, notices, givenEarlier: true as const };
   });
   return changed ? next : cards;
 };
@@ -344,9 +364,15 @@ export const pruneCardState = (
   };
 };
 
-/** Every card's actions, in order, with the card each came from (for a refusal's message). */
+/**
+ * Every card's actions, in order, with the card each came from (for a
+ * refusal's message). A med time an earlier card already gives
+ * (`givenEarlier`) writes nothing, so it's left out.
+ */
 export const cardActions = (cards: readonly QuickEntryCard[]) =>
-  cards.flatMap((card) => card.reading.actions.map((action) => ({ action, key: card.key })));
+  cards.flatMap((card) =>
+    card.givenEarlier ? [] : card.reading.actions.map((action) => ({ action, key: card.key })),
+  );
 
 /** Whether a card waits on something: a blocking message (a symptom's default doesn't wait). */
 const waits = (card: QuickEntryCard) => card.blocking.length > 0;

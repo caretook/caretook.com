@@ -30,6 +30,7 @@ import {
   partKey,
   passGivesText,
   passOpenAt,
+  passRepeatText,
   pruneCardState,
   savedText,
   withPassNotices,
@@ -802,5 +803,21 @@ describe("withPassNotices", () => {
     for (const cards of [[], [give()], [give(), log()]]) expect(withPassPlans(cards, due())).toBe(cards);
     const cards = [log(), give()];
     expect(withPassPlans(cards, null)).toBe(cards);
+  });
+
+  test("a med time an earlier card already gives counts nothing, and Save leaves it out", () => {
+    const repeated = withPassPlans([give(), { ...give(), key: "again" }], due());
+    expect(repeated.map((c) => [c.givenEarlier, c.notices])).toEqual([
+      [undefined, []],
+      [true, [passRepeatText("Comfort")]],
+    ]);
+    expect(passOpenAt({ id: PASS }, new Date(at), due(), now, repeated[1]!.planned)).toBe(0);
+    expect(canSaveCards(repeated)).toBe(true);
+    expect(cardActions(repeated)).toEqual([{ action: give().reading.actions[0], key: "givePass" }]);
+    // Its round's doses logged first leave it nothing too, but no earlier card gives it: Save refuses as before.
+    expect(withPassPlans([log(), give()], due())[1]?.givenEarlier).toBeUndefined();
+    // Another day's round has doses of its own to give.
+    const other = withPassPlans([give(), give("2026-11-18T16:00:00.000Z")], due());
+    expect(other[1]?.givenEarlier).toBeUndefined();
   });
 });
