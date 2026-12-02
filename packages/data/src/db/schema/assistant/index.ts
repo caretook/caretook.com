@@ -4,6 +4,7 @@ export {
   editDistance,
   HONORIFICS,
   KIND_LABELS,
+  nothingAtThatTime,
   parseQuickEntry,
   REPEATING_EVENT_MESSAGE,
   splitQuickEntry,

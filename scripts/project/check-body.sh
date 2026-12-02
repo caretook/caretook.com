@@ -69,8 +69,8 @@ static() {
   # --no-reporter-hide-prefix names each line's package (exec hides it by default).
   pnpm --filter './apps/*' --filter './packages/*' --no-bail --no-sort --no-reporter-hide-prefix \
     exec tsc > "$work/typecheck.log" 2>&1 & pids+=($!)
-  # Type-aware ESLint sits at Node's default heap limit (about 4 GB), as in ci.yml.
-  NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=6144" \
+  # Type-aware ESLint outgrew 6 GB (about 6.7 GB at its peak), as in ci.yml.
+  NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=8192" \
     pnpm exec eslint . > "$work/lint.log" 2>&1 & pids+=($!)
   # --cache: Prettier's cache in this worktree's node_modules/.cache (about 26 s cold, 2.5 s warm).
   pnpm exec prettier --check --cache . > "$work/format.log" 2>&1 & pids+=($!)

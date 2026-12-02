@@ -86,7 +86,12 @@ export type QuickEntryPass = {
   due?: boolean;
   /** How many of its medications are still to give today (unknown when left out). */
   open?: number;
+  /** Its doses run on an interval: one may be allowed later today though none is now. */
+  interval?: boolean;
 };
+
+/** Why an interval pass refuses a give: none of its doses is allowed at that time. */
+export const nothingAtThatTime = (name: string) => `Nothing in ${name} can be given at that time.`;
 
 export type QuickEntryContext = {
   now: Date;
@@ -1595,7 +1600,12 @@ const passReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
         : 0.55;
     const warnings = futureWarning(at, s.context);
     if (pass.open === 0 && !s.time.spec)
-      warnings.push({ message: `Nothing is left to give in ${pass.name} today.`, blocking: true });
+      warnings.push({
+        message: pass.interval
+          ? nothingAtThatTime(pass.name)
+          : `Nothing is left to give in ${pass.name} today.`,
+        blocking: true,
+      });
     return reading(
       "dose",
       { type: "givePass", passId: pass.id, occurredAt: at.toISOString() },

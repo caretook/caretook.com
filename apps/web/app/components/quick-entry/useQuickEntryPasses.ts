@@ -49,6 +49,7 @@ export function useQuickEntryPasses(groupId: string): {
         time: first?.scheduledFor ?? (pass.timing && round ? round.time : pass.time),
         due: !!first && !!round && (isPassDueNow(round) || first.passLogId !== passLogIdFor(round)),
         open: writes.length,
+        interval: !!pass.timing,
       };
     });
     const dueNow = duePasses(due, passes)
