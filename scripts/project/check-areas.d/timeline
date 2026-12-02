@@ -41,6 +41,9 @@ apps/web/app/lib/core/format.ts -
 # The Symptoms page in group settings (symptom-catalog-2): its query and screen
 # are component tests (groups/settings/symptomCatalog.browser.test.tsx); no browser check reads them.
 apps/web/app/lib/timeline/symptomCatalogPage.sync.ts -
+# The Roles page in group settings: its query is a component test
+# (lib/timeline/rolesPage.sync.browser.test.tsx); no browser check reads it.
+apps/web/app/lib/timeline/rolesPage.sync.ts -
 apps/web/app/routes/app/groups/settings/symptoms/  -
 # Directory defaults: a new file here needs no rule.
 apps/web/app/lib/timeline/               -
