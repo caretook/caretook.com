@@ -6,10 +6,12 @@ import { useCallback, useState } from "react";
 import { redirect } from "react-router";
 import { Button, Sheet, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import {
   addAllergy,
+  liveAllergy,
   loadAllergies,
   setNoKnownAllergies,
   updateAllergy,
@@ -26,7 +28,8 @@ import { AllergyList } from "./AllergyList";
 // Medications summary's Manage link, or the old `medications/<tab>/allergies`
 // URL). Writers add, edit and remove allergies, and record "No known
 // allergies" while there are none; adding one clears it. Remove is at once,
-// with Undo in the toast (lib/medications/deleteAllergy.ts). Local writes
+// with Undo in the toast (lib/medications/deleteAllergy.ts); an edit's save
+// offers Undo too (`recordEdit`). Local writes
 // (lib/medications/allergies.sync.ts), so it works offline. A viewer lands
 // on the profile.
 
@@ -43,12 +46,26 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const action = allergyActionFromForm(await request.formData());
   if (!action) return { ok: false, error: "Nothing to do", issues: [] };
   switch (action.intent) {
-    case "create":
-    case "update": {
+    case "create": {
       const { substance, reaction, severity } = action;
-      return action.intent === "create"
-        ? addAllergy(db, group.id, { substance, reaction, severity })
-        : updateAllergy(db, action.allergyId, { substance, reaction, severity });
+      return addAllergy(db, group.id, { substance, reaction, severity });
+    }
+    case "update": {
+      const { allergyId, substance, reaction, severity } = action;
+      const before = await liveAllergy(db, allergyId);
+      const result = await updateAllergy(db, allergyId, { substance, reaction, severity });
+      if (!result.ok || !before) return result;
+      // Undo writes the changed fields back through the same save.
+      const saved = (await liveAllergy(db, allergyId)) ?? before;
+      recordEdit({
+        groupId: group.id,
+        name: saved.substance,
+        key: `recipient_allergy:${allergyId}`,
+        before,
+        after: { substance: saved.substance, reaction: saved.reaction, severity: saved.severity },
+        write: (prior) => updateAllergy(db, allergyId, prior),
+      });
+      return result;
     }
     case "remove":
       return deleteAllergy(db, action.allergyId);

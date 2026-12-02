@@ -116,7 +116,8 @@ const recipientOf = async (db: SyncDb, groupId: string) => {
   return row ?? null;
 };
 
-const liveAllergy = async (db: SyncDb, id: string) => {
+/** One live allergy on this device, or null when it's missing or deleted. */
+export const liveAllergy = async (db: SyncDb, id: string) => {
   const [row] = await readRows<AllergyRow>(db, {
     sql: "SELECT * FROM recipient_allergy WHERE id = ?",
     params: [id],
