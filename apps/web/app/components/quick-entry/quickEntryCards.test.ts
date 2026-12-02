@@ -327,7 +327,9 @@ test("savedText and cardsAnnouncement", () => {
   expect(savedText(3, 1)).toBe("Saved 2 entries and 1 todo");
   expect(savedText(3, 2)).toBe("Saved 1 entry and 2 todos");
   const cards = buildCards([{ text: "hr 999", readings: [blocked] }], none, titleOf);
-  expect(cardsAnnouncement(cards, titleOf)).toBe("1 card: Vital, Vital, can't be saved yet");
+  expect(cardsAnnouncement(cards, titleOf)).toBe(
+    "1 card: Vital, Vital, Something to check, can't be saved yet",
+  );
   expect(cardsAnnouncement([], titleOf)).toBe("");
 });
 
