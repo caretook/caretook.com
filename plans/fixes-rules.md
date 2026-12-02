@@ -15,6 +15,16 @@ Shared by the five fix topics (`fixes-ui`, `fixes-tooling`, `fixes-perf`, `fixes
 - An end-to-end step only for a flow across the server and sync (sign-in and the session, first sync, sign-out, two devices, offline then reconnect, uploads refused, invites and email, the CSP), in the lean check that owns it. A fix in an unmoved area (`e2e no`: providers, medications, search, …) updates that area's check only if it already asserts the changed behaviour.
 - Acceptance criteria name the tests ("component test: …"), not "`<check>` passes".
 
+### The scratch trial (fixes-bug only)
+
+For fixes-bug's next 10 slices, counted from the first slice that runs after this rule lands. Spend about a fifth of the slice's work on it, no more.
+
+- **Write scratch tests first**, aimed at the bug's kind (a former member, a late offline replay, interval-dose edges, role checks): `*.scratch.test.ts` (Node) or `*.scratch.browser.test.tsx` (the component device), beside the code. They are git-ignored and run only by `VITEST_SCRATCH=1 pnpm exec vitest run --project 'scratch*' <file>`.
+- **Keep one:** the test that answers "what real bug makes this fail that no other test catches?", renamed to a normal test file; break the behaviour and see it fail.
+- **Count, then delete** every scratch file before any check (git-ignored files still reach typecheck and lint).
+- **Hand-off:** "wrote N, kept M, found K" (K: bugs the scratch tests found) and what scratch covered; what it couldn't settle goes to `to-test/TO-TRY.md`.
+- **The end:** after fixes-bug's 10th trial slice, its orchestrator files one item to judge the trial against `scripts/ci/suite-baseline.json`.
+
 ## Checks
 
 - **Before hand-off:** `pnpm prd check --quick "slice hand-off"`, then `pnpm prd browser --changed` once; its ■ lines and table go in the hand-off. Never the suite.

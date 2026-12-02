@@ -17,5 +17,6 @@ export { MedicationCard } from "./MedicationCard";
 export { MEDICATION_GLYPH, MedicationIcon } from "./MedicationIcon";
 // The add and edit form (the list's sheets, the setup pages).
 export { MedicationForm } from "./MedicationForm";
-// Every few hours, on the medication form and the Med time form.
+// Every few hours and as needed, on the medication form and the Med time form.
 export { IntervalFields } from "./IntervalFields";
+export { AsNeededFields } from "./AsNeededFields";

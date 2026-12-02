@@ -40,6 +40,8 @@ export function ciEnv(
     // The runner's 4 cores less one, as before the unit cap (vitest.config.ts):
     // a CI job has its runner to itself.
     CARETOOK_UNIT_WORKERS: "3",
+    // Off: CI never defines the scratch test projects (vitest.config.ts).
+    VITEST_SCRATCH: "0",
     UV_THREADPOOL_SIZE: "8",
     APP_URL: "http://localhost:5173",
     BETTER_AUTH_URL: "http://localhost:5173",
