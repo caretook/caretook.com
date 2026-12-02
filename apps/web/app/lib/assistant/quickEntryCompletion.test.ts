@@ -69,6 +69,13 @@ describe("completeName", () => {
     expect(offered("pain 4; met")).toEqual(["Metformin", "Metoprolol"]);
   });
 
+  it("completes a name after and or &", () => {
+    const names: CompletionName[] = [...NAMES, { id: "m6", name: "Vancomycin", kind: "medication" }];
+    const texts = (text: string) => completeName(text, names).map((c) => c.text);
+    expect(texts("gave metformin and van")).toEqual(["gave metformin and Vancomycin "]);
+    expect(texts("gave metformin & van")).toEqual(["gave metformin & Vancomycin "]);
+  });
+
   it("offers each name once, at most four", () => {
     const many: CompletionName[] = [
       ...NAMES,

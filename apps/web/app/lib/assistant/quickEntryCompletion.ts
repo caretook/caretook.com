@@ -43,7 +43,8 @@ export function completeName(
   limit = COMPLETION_LIMIT,
 ): Completion[] {
   if (!text || /\s$/.test(text)) return [];
-  // Only the part being typed: after the last comma, semicolon or line break.
+  // How far back a name's words are looked for: after the last comma, semicolon or
+  // line break. A comma may or may not split the line, so this is only a lookback limit.
   const partStart = Math.max(text.lastIndexOf(","), text.lastIndexOf(";"), text.lastIndexOf("\n")) + 1;
   const tokens = [...text.slice(partStart).matchAll(/\S+/g)].map((m) => ({
     word: core(m[0]),
