@@ -36,14 +36,17 @@ type ParentOffer = { prompt: string; action: ToastAction };
  * pharmacy · Undo"; a tick while that toast is up joins it ("Done: 3
  * to-dos"), its Undo reopening them all. A toast closed while it's still the
  * entry's own (its x, its time up) ends the joining, so the next tick starts
- * afresh. `own`: a tick of its own, joining nothing (a parent's Mark done
- * from a toast). `offer`: the parent the tick left ready.
+ * afresh. `ticks`: every todo the tick ticked (a parent's open subtasks, then
+ * the parent), all in the one action. `own`: a tick of its own, joining
+ * nothing (a parent's Mark done from a toast). `offer`: the parent the tick
+ * left ready.
  */
 function recordTick(
   groupId: string,
-  tick: TodoTicked,
+  ticks: readonly TodoTicked[],
   { own = false, offer }: { own?: boolean; offer?: ParentOffer },
 ) {
+  const ids = new Set(ticks.map((t) => t.todoId));
   const fields = (ticks: readonly TodoTicked[]) => ({
     label: todoUndoLabel(ticks, activeWords()),
     data: ticks,
@@ -51,15 +54,14 @@ function recordTick(
   });
   recordAction<readonly TodoTicked[]>({
     groupId,
-    ...fields([tick]),
+    ...fields(ticks),
     toastData: TOAST_DATA,
     ...offer,
     join: own
       ? undefined
       : {
           key: TICK_JOIN,
-          merge: (previous) =>
-            fields([...(previous.data ?? []).filter((t) => t.todoId !== tick.todoId), tick]),
+          merge: (previous) => fields([...(previous.data ?? []).filter((t) => !ids.has(t.todoId)), ...ticks]),
         },
   });
 }
@@ -69,7 +71,9 @@ function recordTick(
  * (the list, the page, Upcoming, the easy card, `LinkedTodos`). Local
  * writes, so they work offline. Each tick offers Undo in the shared toast
  * for about 20 s; ticks close together share one toast whose Undo reopens
- * them all (`lib/app-shell/recentActions.ts`). A subtask's tick that left
+ * them all (`lib/app-shell/recentActions.ts`). A parent's tick ticks its
+ * open subtasks too (`completeTodo`): one action, its toast counting them
+ * all, its Undo reopening the parent first. A subtask's tick that left
  * its parent ready (`parentReady`: every live subtask done, and this member
  * may tick it) asks "Mark “…” done too?": its Mark done ticks the parent
  * through this same complete, as an action of its own, while the toast's
@@ -97,11 +101,12 @@ export function useTodoTick(groupId: string) {
       const tick = (target: { id: string; title: string }, own: boolean): Promise<boolean> =>
         run(async () => {
           const result = await completeTodo(getSync(), target.id);
-          if (result.ok) {
+          // Already done (ticked elsewhere): nothing of this member's to undo.
+          if (result.ok && result.ticked.length) {
             const ready = result.parentReady;
             recordTick(
               groupId,
-              { todoId: target.id, title: target.title },
+              result.ticked.map((t) => ({ todoId: t.id, title: t.title })),
               { own, offer: ready ? offerFor(ready, () => void tick(ready, true)) : undefined },
             );
           }

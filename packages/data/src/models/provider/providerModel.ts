@@ -25,11 +25,12 @@ export const DISPLAY_ORDER = [
 // Soft-deleted providers are hidden unless a read asks for them, and can't be
 // edited; `remove` sets `deletedAt`, so linked entries can still show the
 // provider's name. Writes go through providerService, which validates content.
-export const { get, getById, list, create, update, remove } = softDeleteFunctions({
-  schemaName,
-  dbToModel,
-  defaultOrder: DISPLAY_ORDER,
-});
+export const { get, getById, list, create, update, remove, restoreOwnDelete, lockForRestore } =
+  softDeleteFunctions({
+    schemaName,
+    dbToModel,
+    defaultOrder: DISPLAY_ORDER,
+  });
 
 /**
  * Lock a live provider's row for the rest of `tx` and return it, or null if

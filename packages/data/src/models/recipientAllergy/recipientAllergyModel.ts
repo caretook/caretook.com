@@ -19,8 +19,9 @@ export const SUBSTANCE_ORDER = [
 // Soft-deleted allergies are hidden unless a read asks for them, and can't be
 // edited; `remove` sets `deletedAt`. Writes go through recipientAllergyService,
 // which validates content.
-export const { get, getById, list, create, update, remove } = softDeleteFunctions({
-  schemaName,
-  dbToModel,
-  defaultOrder: SUBSTANCE_ORDER,
-});
+export const { get, getById, list, create, update, remove, restoreOwnDelete, lockForRestore } =
+  softDeleteFunctions({
+    schemaName,
+    dbToModel,
+    defaultOrder: SUBSTANCE_ORDER,
+  });

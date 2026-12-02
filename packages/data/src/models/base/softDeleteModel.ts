@@ -1,5 +1,5 @@
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
-import type { DbFieldKey, DbSchemaName, DbSelect } from "../../db";
+import type { DbFieldKey, DbSchemaName, DbSelect, Tx } from "../../db";
 import type { ErrorCode } from "../../errors";
 import type { BaseModelArgs } from "./baseModel";
 import type { Filter, OrderBy, QuerySelectArgs } from "./queryHelpers";
@@ -133,5 +133,28 @@ export const softDeleteFunctions = <K extends SoftDeleteSchemaName, TModel, TRow
     return res.length ? getById(id, args) : null;
   };
 
-  return { live, get, getById, list, create: base.create, update, remove, restoreOwnDelete };
+  /**
+   * Lock row `id`, live or deleted, until `tx` ends, so a restore reads and
+   * writes it with no other write in between. Internal: no permission scope.
+   */
+  const lockForRestore = async (id: string, tx: Tx) => {
+    const t = getSchema(schemaName) as unknown as SoftDeleteTable;
+    const res = await dbMayFail(
+      () => tx.select({ id: t.id }).from(t).where(eq(t.id, id)).for("update"),
+      restoreCode,
+    );
+    return isError(res) ? res : null;
+  };
+
+  return {
+    live,
+    get,
+    getById,
+    list,
+    create: base.create,
+    update,
+    remove,
+    restoreOwnDelete,
+    lockForRestore,
+  };
 };

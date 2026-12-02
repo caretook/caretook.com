@@ -9,8 +9,10 @@ import { RichText } from "~/lib/i18n/RichText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
 
 /** A parent's subtasks done: "2 of 3 done". */
-export const progressText = ({ done, total }: TodoTickProgress, words: Words = activeWords()) =>
-  words.of(todoText)("row.progress", { done, count: total });
+export const progressText = (
+  { done, total }: Pick<TodoTickProgress, "done" | "total">,
+  words: Words = activeWords(),
+) => words.of(todoText)("row.progress", { done, count: total });
 
 /**
  * The marks a list row shows for the todo tree, beside its

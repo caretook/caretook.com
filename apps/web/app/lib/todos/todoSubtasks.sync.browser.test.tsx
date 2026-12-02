@@ -39,12 +39,15 @@ const tree = [
   todo({ id: SUB_SUB, title: "Find the charger", parentId: SUB }),
 ];
 
-const device = (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"] = tree) =>
+const device = (
+  fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"] = tree,
+  role: Parameters<typeof renderWithDevice>[0]["role"] = "caretaker",
+) =>
   renderWithDevice({
     element: <p>Device</p>,
     url: `/app/groups/${TEST_GROUP.id}/todos`,
     fixtures,
-    role: "caretaker",
+    role,
   });
 
 type Db = Awaited<ReturnType<typeof device>>["db"];
@@ -188,7 +191,7 @@ describe("restoreTodo", () => {
 });
 
 describe("subtaskProgressQuery", () => {
-  test("counts each parent's live subtasks and the done ones, in one query", async () => {
+  test("counts each parent's live subtasks and the done ones, and names its open descendants' assignees, in one query", async () => {
     const OTHER_PARENT = id(40);
     const { db } = await device([
       ...tree,
@@ -201,16 +204,84 @@ describe("subtaskProgressQuery", () => {
       }),
       todo({ id: id(42), title: "Gone step", parentId: TOP, deletedAt: hoursAgo(1) }),
       todo({ id: OTHER_PARENT, title: "Plan the birthday" }),
-      todo({ id: id(43), title: "Order the cake", parentId: OTHER_PARENT }),
+      todo({ id: id(43), title: "Order the cake", parentId: OTHER_PARENT, assigneeId: TEST_USER.id }),
+      todo({ id: id(44), title: "Send the invites", parentId: OTHER_PARENT, assigneeId: TEST_USER.id }),
+      todo({ id: id(45), title: "Book the hall", parentId: OTHER_PARENT, assigneeName: "Aunt Rosa" }),
+      todo({
+        id: id(46),
+        title: "Pick up the balloons",
+        parentId: OTHER_PARENT,
+        assigneeId: id(47),
+        doneAt: hoursAgo(1),
+        doneBy: TEST_USER.id,
+      }),
     ]);
     const progress = progressByParent(
       await readRows<SubtaskProgressRow>(db, subtaskProgressQuery(TEST_GROUP.id)),
     );
+    // Every level's open ones, each assignee once; unassigned (or a name only) is null; done ones aren't there.
     expect(Object.fromEntries(progress)).toEqual({
-      [TOP]: { done: 1, total: 2 },
-      [SUB]: { done: 0, total: 1 },
-      [OTHER_PARENT]: { done: 0, total: 1 },
+      [TOP]: { done: 1, total: 2, openAssignees: [null] },
+      [SUB]: { done: 0, total: 1, openAssignees: [null] },
+      [OTHER_PARENT]: { done: 1, total: 4, openAssignees: [null, TEST_USER.id] },
     });
+  });
+});
+
+describe("a parent's tick", () => {
+  const ok = <T extends { ok: boolean }>(res: T) => {
+    if (!res.ok) throw new Error(JSON.stringify(res));
+    return res as Extract<T, { ok: true }>;
+  };
+  const doneAt = async (db: Db, todoId: string) => (await read(db, todoId))?.doneAt ?? null;
+
+  test("ticks its open subtasks at every level too, deepest first, in one transaction with one time; done ones stay", async () => {
+    const DONE = id(60);
+    const earlier = hoursAgo(3);
+    const { db } = await device([
+      ...tree,
+      todo({ id: DONE, title: "Print the medication list", parentId: TOP, doneAt: earlier, doneBy: id(61) }),
+    ]);
+    expect(ok(await completeTodo(db, TOP)).ticked).toEqual([
+      { id: SUB_SUB, title: "Find the charger" },
+      { id: SUB, title: "Pack a bag" },
+      { id: TOP, title: "Get ready for the hospital stay" },
+    ]);
+    const times = await Promise.all([SUB_SUB, SUB, TOP].map((t) => doneAt(db, t)));
+    expect(times[0]).not.toBeNull();
+    expect(new Set(times).size).toBe(1);
+    expect((await read(db, DONE))?.doneBy).toBe(id(61));
+    const ops = await queued(db);
+    expect(ops.map((o) => `${o.op} ${o.id}`)).toEqual([`PATCH ${SUB_SUB}`, `PATCH ${SUB}`, `PATCH ${TOP}`]);
+    for (const o of ops) expect(Object.keys(o.data).sort()).toEqual(["done_at", "done_by"]);
+    expect(new Set(ops.map((o) => o.tx)).size).toBe(1);
+
+    // Ticked again: nothing more.
+    expect(ok(await completeTodo(db, TOP)).ticked).toEqual([]);
+    expect(await queued(db)).toHaveLength(3);
+  });
+
+  const mine = { assigneeId: TEST_USER.id };
+  const viewersTree = (subSub: Partial<Parameters<typeof todo>[0]>) =>
+    device(
+      [
+        todo({ id: TOP, title: "Get ready for the hospital stay", ...mine }),
+        todo({ id: SUB, title: "Pack a bag", parentId: TOP, ...mine }),
+        todo({ id: SUB_SUB, title: "Find the charger", parentId: SUB, ...subSub }),
+      ],
+      "viewer",
+    );
+
+  test("a viewer ticks their own parent when every open subtask is theirs", async () => {
+    const { db } = await viewersTree(mine);
+    expect(ok(await completeTodo(db, TOP)).ticked.map((t) => t.id)).toEqual([SUB_SUB, SUB, TOP]);
+  });
+
+  test("a viewer's parent with an open subtask that isn't theirs refuses the whole tick", async () => {
+    const { db } = await viewersTree({});
+    expect(await completeTodo(db, TOP)).toMatchObject({ ok: false });
+    for (const t of [TOP, SUB, SUB_SUB]) expect(await doneAt(db, t)).toBeNull();
+    expect(await queued(db)).toEqual([]);
   });
 });
 

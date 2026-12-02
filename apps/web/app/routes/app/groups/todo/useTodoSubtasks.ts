@@ -1,4 +1,4 @@
-import type { QuickAddParent } from "~/components/todos";
+import type { QuickAddParent, TodoTickProgress } from "~/components/todos";
 import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 import type { loadTodo } from "./loadTodo";
 
@@ -39,9 +39,10 @@ export function useTodoSubtasks(todo: LocalTodo, initial: Awaited<ReturnType<typ
   }, [descendants]);
   const subtasks = useMemo(() => childrenOf.get(todo.id) ?? [], [childrenOf, todo.id]);
   const progressOf = useMemo(
-    () => new Map([...childrenOf].map(([id, children]) => [id, subtaskProgress(children)])),
+    () => new Map([...childrenOf.keys()].map((id) => [id, progressBelow(childrenOf, id)])),
     [childrenOf],
   );
+  const progress = useMemo(() => progressBelow(childrenOf, todo.id), [childrenOf, todo.id]);
 
   // Its ancestors as far as depth needs: its parent, and the parent's parent.
   const ancestors = [todo.parentId, parentRow?.parentId].filter(Boolean);
@@ -54,9 +55,30 @@ export function useTodoSubtasks(todo: LocalTodo, initial: Awaited<ReturnType<typ
     parent,
     subtasks,
     descendants,
-    progress: subtaskProgress(subtasks),
+    progress,
     progressOf,
     ancestors,
     chain,
   };
 }
+
+/**
+ * A todo's tick progress from the page's tree (as `progressByParent` reads it from the
+ * query): its children's counts, and its open descendants' assignees at every level, each
+ * once (null: unassigned or a name).
+ */
+const progressBelow = (
+  childrenOf: ReadonlyMap<string, readonly LocalTodo[]>,
+  id: string,
+): TodoTickProgress => {
+  const assignees = new Set<string | null>();
+  const visit = (list: readonly LocalTodo[]) => {
+    for (const child of list) {
+      if (child.deletedAt) continue;
+      if (!child.doneAt) assignees.add(child.assigneeId);
+      visit(childrenOf.get(child.id) ?? []);
+    }
+  };
+  visit(childrenOf.get(id) ?? []);
+  return { ...subtaskProgress(childrenOf.get(id) ?? []), openAssignees: [...assignees] };
+};
