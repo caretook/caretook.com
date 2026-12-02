@@ -24,7 +24,7 @@
 // plus 3%, rounded up to 10 s, when that is lower, and never raises it (raising it is
 // the user's word, by hand). When the total rose since the previous table and sits
 // within 1% of the ceiling or over it, it files one prune item, unless an open item
-// with prd=test-budget or prd=test-prune already stands.
+// in either blocking backlog topic (PRUNE_BLOCKERS) already stands.
 //
 // Node's own modules only (and `gh` for the refresh and census).
 import { execFileSync } from "node:child_process";
@@ -227,7 +227,7 @@ export function ratchetCeiling({ total, previousTotal = null, ceiling }) {
 
 /**
  * The prune item's filer: through `risa`, it lists the open items of each blocking
- * topic and files one item under prd=test-prune only when none is open.
+ * topic and files one item under the prune topic only when none is open.
  * @param {(args: string[]) => string} risa runs `risa <args>`, returns its stdout
  * @returns {(at: { total: number, ceiling: number }) => boolean} whether it filed
  */
