@@ -26,3 +26,7 @@ to-test/
 
 # CI test steps' reports and progress files (scripts/ci/test-job.mjs, verdict.mjs)
 ci-results/
+
+# Scratch tests: throwaway, never committed (vitest.config.ts, VITEST_SCRATCH=1)
+*.scratch.test.ts
+*.scratch.browser.test.tsx
