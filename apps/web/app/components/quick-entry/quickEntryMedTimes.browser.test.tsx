@@ -219,7 +219,10 @@ describe("a med time's card counts what Save writes", () => {
       const doses = async () =>
         (await device.query<{ details: string }>("SELECT details FROM timeline_entry WHERE kind = 'dose'"))
           .map((row) => JSON.parse(row.details) as { medicationId: string; scheduledFor: string })
-          .map((d) => `${medications.find((m) => m.id === d.medicationId)?.row.name} for ${d.scheduledFor}`)
+          .map(
+            (d) =>
+              `${String(medications.find((m) => m.id === d.medicationId)?.row.name)} for ${d.scheduledFor}`,
+          )
           .sort();
       return { doses };
     };
