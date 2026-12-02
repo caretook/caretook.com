@@ -8,6 +8,7 @@ import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain
 import { intervalWindowMinutes } from "./intervalRule";
 import { intervalRounds, intervalSlots } from "./intervalSlots";
 import { slotAmount } from "./medication";
+import { scheduleWithPasses } from "./medicationPass";
 import { scheduleHistory, unreadSchedule } from "./scheduleHistory";
 
 // What's due today: a plain function of `now`, so a timer re-evaluates it
@@ -80,7 +81,10 @@ export type DoseSlot = {
 };
 
 export type AsNeededToday = {
+  /** Its schedule as it reads: as needed of its own, or its as-needed Med time's (`scheduleWithPasses`). */
   medication: DueMedication;
+  /** The as-needed Med time it's taken in, or null for as needed of its own. */
+  passId: string | null;
   /** Doses given today (skipped and refused ones don't count). */
   count: number;
   max: number | null;
@@ -733,7 +737,12 @@ export function dueDoses({
   });
   const slots = [...settle(working, { now, today: day, overdueAfterMinutes }), ...interval].sort(bySlotTime);
 
+  // As they read: a medication in an as-needed Med time is stored as a slot in it.
   const asNeeded = active
+    .map((m) => {
+      const schedule = scheduleWithPasses(m.schedule, passes);
+      return schedule === m.schedule ? m : { ...m, schedule };
+    })
     .filter((m) => m.schedule.type === "asNeeded")
     .map((medication): AsNeededToday => {
       const given = doses
@@ -758,6 +767,7 @@ export function dueDoses({
       const nextMs = minMinutes && latest ? latest.ms + minMinutes * MINUTE : null;
       return {
         medication,
+        passId: schedule?.passId ?? null,
         count,
         max,
         left: max === null ? null : Math.max(0, max - count),
