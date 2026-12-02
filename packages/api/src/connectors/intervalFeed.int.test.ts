@@ -16,7 +16,7 @@ import {
 } from "@caretook/data";
 import { doseSlotIdFor } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
-import { DUE_FEED_EXPECTED, DUE_FEED_WORLD } from "../../../data/test/dueFeedWorld";
+import { dueFeedWorld } from "../../../data/test/dueFeedWorld";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler } from "./testing";
 
@@ -147,7 +147,7 @@ const roundIds = (round: Round, passId: string, passTime: string, now: string) =
 
 describe("the connector's due feed", { timeout: 120_000 }, () => {
   it("reads the B-1391 repro's next round two days on as the full record does, and give_pass gives it", async () => {
-    const W = DUE_FEED_WORLD;
+    const W = dueFeedWorld();
     const w = await world({
       now: W.now,
       pass: W.pass,
@@ -165,7 +165,7 @@ describe("the connector's due feed", { timeout: 120_000 }, () => {
     for (const m of W.medications) if (m.deleted) ok(await medicationService.remove(w.owner.ctx, m.id));
 
     const today = await w.call<Today>("todays_doses");
-    const at = DUE_FEED_EXPECTED.nextRoundAt;
+    const at = W.expected.nextRoundAt;
     const [acetaminophen, lorazepam] = W.medications;
     expect(openIn(today.passes, W.pass.id)).toEqual([
       `${acetaminophen.id} ${at} overdue`,
