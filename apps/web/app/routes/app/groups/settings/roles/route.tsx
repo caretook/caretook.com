@@ -11,13 +11,17 @@ import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { rolesPageQuery, useRolesPage } from "~/lib/timeline/rolesPage.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { AddRole } from "./AddRole";
 import { RoleSettingsRow } from "./RoleSettingsRow";
+import { useRoleControls } from "./useRoleControls";
 
 // `…/settings/roles`. Shared by web + native. The roles people take on an
 // event, from the device's copy (live, so a hide, a rename or a new role
 // arriving by sync moves its row): Going, Driver and Phone support, then the
 // group's own A to Z, each saying whether it's built in or who added it,
-// whether it's hidden, and how many live events and notes use it.
+// whether it's hidden, and how many live events and notes use it. Owners and
+// admins hide, show and rename; writers add with + New role. These are local
+// writes like the People sheet's, so they work offline (`useRoleControls`).
 
 export const meta = () => {
   const t = textOf(groupSettings);
@@ -34,6 +38,7 @@ export default function GroupRoles({ loaderData }: Route.ComponentProps) {
   const t = useText(groupSettings);
   const group = useGroup();
   const rows = useRolesPage(group.id, loaderData.rows);
+  const controls = useRoleControls();
 
   return (
     <SettingsPage title={t("roles.title")}>
@@ -41,9 +46,10 @@ export default function GroupRoles({ loaderData }: Route.ComponentProps) {
         <p className="text-muted text-sm">{t("roles.about")}</p>
         <List label={t("roles.list")} data-role-list="">
           {rows.map((row) => (
-            <RoleSettingsRow key={row.id} row={row} />
+            <RoleSettingsRow key={row.id} row={row} controls={controls} />
           ))}
         </List>
+        {controls.add && <AddRole onName={(name) => controls.addRole(name, rows)} />}
       </SettingsCard>
     </SettingsPage>
   );
