@@ -197,7 +197,7 @@ describe("shardSpecs (the sequencer's shard step)", () => {
     expect(readDurations(new URL("./no-such-durations.json", import.meta.url))).toEqual({});
   });
 
-  it("CI's eight component shards split the committed table within its largest file", () => {
+  it("CI's nine component shards split the committed table within its largest file", () => {
     expect(COMPONENT_JOBS).toEqual([
       "components-1",
       "components-2",
@@ -207,6 +207,7 @@ describe("shardSpecs (the sequencer's shard step)", () => {
       "components-6",
       "components-7",
       "components-8",
+      "components-9",
     ]);
     const items = tableItems(isComponents);
     const seconds = Object.fromEntries(items.map((i) => [i.key, i.seconds]));

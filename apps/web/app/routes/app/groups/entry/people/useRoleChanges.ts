@@ -2,8 +2,9 @@ import type { CustomRole, EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
 import type { EntryOfPeople, useEntryPeople } from "~/components/members/people/useEntryPeople";
 import type { Someone } from "./peopleList";
+import type { Pressed } from "./roleChanges";
 
-import { customRole, offeredRoles } from "@caretook/data/domain";
+import { customRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { groupRoleId } from "@caretook/data/schema";
 import { useState } from "react";
@@ -14,9 +15,12 @@ import { getSync } from "~/lib/sync";
 import { linkMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
 import { roleText } from "~/lib/timeline/entryMembersText";
 import { addGroupRole, groupRoleFor } from "~/lib/timeline/groupRoles.sync";
-import { heldRoles, roleChanges } from "./roleChanges";
+import { heldRoles, roleChanges, rolesOffered, rolesPicked } from "./roleChanges";
 
-type People = Pick<ReturnType<typeof useEntryPeople>, "roles" | "needed" | "groupRoles" | "roleNames">;
+type People = Pick<
+  ReturnType<typeof useEntryPeople>,
+  "roles" | "needed" | "groupRoles" | "hiddenRoles" | "roleNames"
+>;
 
 /** A role named here and not stored yet: its role as it will be, and its name. */
 type Pending = { role: CustomRole; id: string; name: string };
@@ -28,9 +32,10 @@ type Pending = { role: CustomRole; id: string; name: string };
  * write stops there, stays (`error`), and what was written stays: the next
  * save writes what is left. Someone new starts with the first role picked.
  *
- * The group's own roles are offered too, and any held or needed here. `name`
- * presses the role a typed name is, or a new one, stored by `save` (with the
- * group) only if it's still pressed then.
+ * The group's own roles are offered too, and any held or needed here; one
+ * hidden in the group only if held, needed, or pressed or named here. `name`
+ * presses the role a typed name is (a hidden one too), or a new one, stored by
+ * `save` (with the group) only if it's still pressed then.
  *
  * Only what was pressed here is kept over the roles as they are now, so a role
  * given or taken elsewhere meanwhile shows, and isn't undone by the save.
@@ -38,7 +43,7 @@ type Pending = { role: CustomRole; id: string; name: string };
 export function useRoleChanges({
   entry,
   who,
-  people: { roles: byRole, needed, groupRoles, roleNames },
+  people: { roles: byRole, needed, groupRoles, hiddenRoles, roleNames },
   ensureStored,
   onSaved,
 }: {
@@ -54,19 +59,28 @@ export function useRoleChanges({
   const { id: groupId } = useGroup();
   const [pending, setPending] = useState<readonly Pending[]>([]);
   const onEntry = [...byRole, ...[...needed.stored].map((role) => ({ role }))];
-  const offered = offeredRoles(
-    entry,
-    groupRoles,
-    onEntry,
-    pending.map(({ role }) => role),
-  );
+  const offeredWith = (pressed: Pressed) =>
+    rolesOffered(
+      entry,
+      { groupRoles, onEntry, hiddenRoles },
+      pending.map(({ role }) => role),
+      pressed,
+    );
   const held = heldRoles(byRole, who);
-  const [pressed, setPressed] = useState<ReadonlyMap<EntryRole, boolean>>(
-    () => new Map(held.size ? [] : offered.slice(0, 1).map((role) => [role, true])),
+  const [pressed, setPressed] = useState<Pressed>(
+    () =>
+      new Map(
+        held.size
+          ? []
+          : offeredWith(new Map())
+              .slice(0, 1)
+              .map((role) => [role, true]),
+      ),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const picked = offered.filter((role) => pressed.get(role) ?? held.has(role));
+  const offered = offeredWith(pressed);
+  const picked = rolesPicked(offered, pressed, held);
   const names = new Map([...roleNames, ...pending.map(({ id, name }) => [id, name] as const)]);
 
   const write = async (): Promise<ActionResult> => {
@@ -104,7 +118,13 @@ export function useRoleChanges({
      */
     name: (typed: string): EntryRole | null => {
       const rows = [...groupRoles, ...pending];
-      const found = groupRoleFor(entry.kind, typed, rows, (role) => roleText(role, undefined, words));
+      const found = groupRoleFor(
+        entry.kind,
+        typed,
+        rows,
+        (role) => roleText(role, undefined, words),
+        groupId,
+      );
       if (found.type === "unfitting") return null;
       let role: EntryRole;
       if (found.type === "builtIn") role = found.role;

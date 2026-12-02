@@ -103,7 +103,7 @@ export const tryJotLines = ({
 
 /** The full rules, for the box's accessible description. */
 export const quickEntryRules = (examples: readonly string[]) =>
-  `Commas separate entries. Start a part with “n:” for a note or “e:” for an event. Examples: ${examples.join("; ")}.`;
+  `Commas separate logs: a line with words of its own stays one note. Start a part with “n:” for a note or “e:” for an event. Examples: ${examples.join("; ")}.`;
 
 /** A Go to line for a day after today. */
 export const GO_TO_AHEAD = "The timeline ends today.";

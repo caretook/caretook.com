@@ -115,7 +115,7 @@ describe("the plan job's outputs", () => {
     expect(planOutputs("ci/release/x", ["scripts/ci/tiers.test.mjs"])).toContain("release=false");
   });
 
-  it("plan all eight component shards on a components run, and only the first on a narrowed one", () => {
+  it("plan all nine component shards on a components run, and only the first on a narrowed one", () => {
     const shards = [
       "components-1",
       "components-2",
@@ -125,10 +125,11 @@ describe("the plan job's outputs", () => {
       "components-6",
       "components-7",
       "components-8",
+      "components-9",
     ];
     expect(tiers.TIER_JOBS.components).toEqual(shards);
     expect(tiers.jobsFor("components").jobs).toEqual(expect.arrayContaining(shards));
-    // The first shard has its own switch; the other seven share components2.
+    // The first shard has its own switch; the other eight share components2.
     expect(planOutputs("ci/components/x")).toEqual(
       expect.arrayContaining(["components=true", "components2=true"]),
     );

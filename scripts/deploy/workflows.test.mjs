@@ -137,6 +137,7 @@ describe("the deploy workflows", () => {
       "components-6": "components",
       "components-7": "components",
       "components-8": "components",
+      "components-9": "components",
       build: "static",
       browser: "candidate",
       "browser-2": "release",
@@ -158,6 +159,7 @@ describe("the deploy workflows", () => {
       "components-6": "components2",
       "components-7": "components2",
       "components-8": "components2",
+      "components-9": "components2",
     };
     for (const name of tierJobs)
       expect(jobs[name].if).toBe(`\${{ needs.plan.outputs.${switchOf[name]} == 'true' }}`);
@@ -178,12 +180,12 @@ describe("the deploy workflows", () => {
     expect(run("report")).toContain(`ci-results/unit-${n}.json`);
   });
 
-  it.each([1, 2, 3, 4, 5, 6, 7, 8])("runs CI's component shard %i in Chromium and reports it", (n) => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9])("runs CI's component shard %i in Chromium and reports it", (n) => {
     const job = parseYaml(read(".github/workflows/ci.yml")).jobs[`components-${n}`];
     const run = (id) => job.steps.find((s) => s.id === id).run;
     expect(run("chromium")).toBe(INSTALL_CHROMIUM);
     // Both zones' component projects: the second zone every day for its screens (B-372).
-    expect(run("test")).toContain(`--project web:components --project web:components:ny --shard=${n}/8`);
+    expect(run("test")).toContain(`--project web:components --project web:components:ny --shard=${n}/9`);
     expect(run("test")).toContain(`--outputFile.json=ci-results/components-${n}.json`);
     expect(run("report")).toContain(`ci-results/components-${n}.json`);
   });
@@ -328,6 +330,7 @@ describe("the deploy workflows", () => {
       "components-6",
       "components-7",
       "components-8",
+      "components-9",
     ])
       expect(jobs[name].steps.find((s) => s.id === "test").run).toMatch(/^node scripts\/ci\/test-job\.mjs /);
     for (const [name, id] of [
@@ -350,6 +353,7 @@ describe("the deploy workflows", () => {
       "components-6",
       "components-7",
       "components-8",
+      "components-9",
     ])
       expect(jobs[name].steps.some((s) => s.id === "quarantine")).toBe(false);
     for (const name of ["static", "build", "browser"])
