@@ -232,9 +232,8 @@ export const runActions = async (
         return refuseAt("That medication is gone. It may have been deleted.", index);
       // A scheduled dose names the slot it's written against, as the server's quick entry names it.
       const named = medication.schedule.type === "asNeeded" ? null : await slotNamed(db, groupId, action);
-      const details = { ...(data.details as DoseDetails), ...named };
-      if (named) data = { ...data, details };
-      plannedDoses.push({ occurredAt: data.occurredAt, details });
+      if (named && data.kind === "dose") data = { ...data, details: { ...data.details, ...named } };
+      plannedDoses.push({ occurredAt: data.occurredAt, details: data.details as DoseDetails });
     }
     const providerIds =
       action.type === "addEvent" || action.type === "addNote" ? [...new Set(action.providerIds)] : [];
