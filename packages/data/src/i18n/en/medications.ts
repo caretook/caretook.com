@@ -130,6 +130,8 @@ export const medications = defineNamespace("medications", {
     done: "Done",
     most: "Most in a day",
     mostHelp: "Logging past it shows a warning, never a block.",
+    least: "Least hours between doses",
+    leastHelp: "Logging sooner shows a warning, never a block.",
     hours: "Hours between doses",
     counted: "Next dose counted",
     from: { due: "From the due time", given: "From when given" },

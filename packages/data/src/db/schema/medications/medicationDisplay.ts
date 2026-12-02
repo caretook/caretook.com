@@ -11,9 +11,9 @@ import type {
   ScheduleSlot,
 } from "./medication";
 import type { PassLike } from "./medicationPass";
-import type { DoseSlot, DoseWarning } from "./dueDoses";
+import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
-import { timeInZone } from "../../../domain/core/zonedDay";
+import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isPassSlot, slotKey } from "./medication";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
@@ -489,13 +489,39 @@ export const missedText = (
 };
 
 /** Why a dose about to be logged may be a mistake, in words. */
-export const doseWarningText = (warning: DoseWarning, timeZone: string, words: Words = ENGLISH): string =>
-  warning.type === "alreadyGiven"
-    ? say(words)("dose.alreadyGiven", {
+export const doseWarningText = (warning: DoseWarning, timeZone: string, words: Words = ENGLISH): string => {
+  const t = say(words);
+  switch (warning.type) {
+    case "alreadyGiven":
+      return t("dose.alreadyGiven", {
         time: clockTime(warning.time),
         givenAt: clockAt(warning.givenAt, timeZone),
-      })
-    : say(words)("dose.most", { given: warning.count, max: warning.max });
+      });
+    case "overMax":
+      return t("dose.most", { given: warning.count, max: warning.max });
+    case "tooSoon":
+      return t("dose.tooSoon", {
+        givenAt: clockAt(warning.givenAt, timeZone),
+        count: warning.minMinutes / 60,
+      });
+  }
+};
+
+/**
+ * When an as-needed medication's next dose is allowed, in words, while its
+ * gap since the latest dose hasn't passed: "Next dose from 14:00", "Next dose
+ * from 2:00 tomorrow" when it falls after the recipient's today. Else null.
+ */
+export const nextAllowedText = (
+  item: Pick<AsNeededToday, "nextAt">,
+  due: Pick<DueDoses, "day" | "timeZone">,
+  words: Words = ENGLISH,
+): string | null => {
+  if (!item.nextAt) return null;
+  const time = clockAt(item.nextAt, due.timeZone);
+  const later = dayInZone(new Date(item.nextAt), due.timeZone) > due.day;
+  return say(words)(later ? "dose.nextFromTomorrow" : "dose.nextFrom", { time });
+};
 
 /**
  * A slot given more than once, in words, or null when it was given once:
