@@ -9,6 +9,7 @@ import {
   entryNeedId,
   entryProviderId,
   entryTodoId,
+  groupRoleId,
   recordTagId,
   tagId,
   getDb,
@@ -316,6 +317,15 @@ const UPLOAD_CASES: Record<string, (ids: Ids) => CrudOp[]> = {
       role: "driver",
     }),
     deleteOp("timeline_entry_need", entryNeedId(ids.event, "going")),
+  ],
+  // A new role of the group's own (rows are only ever added).
+  group_role: (ids) => [
+    putOp("group_role", groupRoleId(ids.groupId, "Interpreter"), {
+      group_id: ids.groupId,
+      name: "Interpreter",
+      created_at: LATER,
+      updated_at: LATER,
+    }),
   ],
 };
 

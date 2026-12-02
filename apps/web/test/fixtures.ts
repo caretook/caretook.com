@@ -3,12 +3,12 @@ import type {
   ConditionChangeDetails,
   ConditionChangeType,
   DoseStatus,
-  EntryMemberRole,
   MedicationChangeType,
   MedicationSchedule,
   SymptomDetails,
   VitalReading,
 } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
 
 import {
   conditionManagerId,
@@ -16,6 +16,7 @@ import {
   entryNeedId,
   entryProviderId,
   entryTodoId,
+  groupRoleId,
   recordTagId,
   tagId,
   tagKey,
@@ -743,10 +744,10 @@ export const recordTag = (
 
 // --- The people on an entry --------------------------------------------------
 
-/** Someone on an entry, in a role: a member (its derived id) or a typed name (a random one). */
+/** Someone on an entry, in a role (a built-in or the group's own): a member (its derived id) or a typed name (a random one). */
 export const entryMember = (
   entryId: string,
-  role: EntryMemberRole,
+  role: EntryRole,
   person: { userId: string } | { name: string },
   v: Partial<Values<"timelineEntryMembers">> = {},
 ) => {
@@ -768,10 +769,10 @@ export const entryMember = (
   });
 };
 
-/** A role an event needs someone in (its derived id). */
+/** A role an event needs someone in, a built-in or the group's own (its derived id). */
 export const entryNeed = (
   entryId: string,
-  role: EntryMemberRole,
+  role: EntryRole,
   v: Partial<Values<"timelineEntryNeeds">> = {},
 ) => {
   const created = hoursAgo(1);
@@ -780,6 +781,21 @@ export const entryNeed = (
     groupId,
     entryId,
     role,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+/** One of the group's own roles (its derived id). */
+export const groupRole = (name = "Interpreter", v: Partial<Values<"groupRoles">> = {}) => {
+  const created = hoursAgo(24);
+  return row("groupRoles", {
+    id: groupRoleId(v.groupId ?? groupId, name),
+    groupId,
+    name,
     createdAt: created,
     updatedAt: created,
     createdBy: TEST_USER.id,

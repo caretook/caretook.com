@@ -1,9 +1,9 @@
-import type { EntryPerson } from "@caretook/data/domain";
+import type { EntryPerson, EntryRole } from "@caretook/data/domain";
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { ListChip } from "~/components/ui";
 import type { EntryOfPeople } from "./useEntryPeople";
 
-import { ENTRY_DEFAULT_ROLES, offeredRoles } from "@caretook/data/domain";
+import { isDefaultRole, offeredRoles } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, listWords } from "@caretook/data/i18n";
 import { UserPlus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { linkMember, replaceMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { roleText } from "~/lib/timeline/entryMembersText";
 import { isLost } from "./isLost";
 import { personChip } from "./personChip";
 import { PeopleSummary } from "./PeopleSummary";
@@ -25,10 +26,7 @@ import { useEntryPeople } from "./useEntryPeople";
 type Adding = null | "roles" | EntryMemberRole;
 
 /** A question before someone is taken off for good: who, from which role, and what a yes does. */
-type Confirming = { role: EntryMemberRole; people: readonly EntryPerson[]; onConfirm: () => void };
-
-/** A role that holds one person, whom the logger stands in for until someone is chosen. */
-const isSole = (role: EntryMemberRole): role is "gave" | "measured" => ENTRY_DEFAULT_ROLES.includes(role);
+type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: () => void };
 
 /**
  * The people on an entry: chips grouped by role (a person in two roles is
@@ -66,15 +64,16 @@ export function EntryPeople({
 }
 
 function EntrySummary({ entry, needs }: { entry: EntryOfPeople; needs: boolean }) {
-  const { read, members } = useEntryPeople(entry, needs);
-  return <PeopleSummary entryId={entry.id} read={read} members={members} />;
+  const { read, members, roleNames } = useEntryPeople(entry, needs);
+  return <PeopleSummary entryId={entry.id} read={read} members={members} roleNames={roleNames} />;
 }
 
 function EditablePeople({ entry }: { entry: EntryOfPeople }) {
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
   const words = useWords();
-  const { rows, roles, members, meId, nameOf, nameOfMember } = useEntryPeople(entry);
+  const { rows, roles, roleNames, members, meId, nameOf, nameOfMember } = useEntryPeople(entry);
+  const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
   const [adding, setAdding] = useState<Adding>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
@@ -94,7 +93,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
   }, [adding]);
 
   const fitting = offeredRoles(entry);
-  const addable = fitting.filter((role) => !isSole(role));
+  const addable = fitting.filter((role) => !isDefaultRole(role));
   const [first] = addable;
   if (!fitting.length || (!canWrite && !roles.length && !error)) return null;
 
@@ -103,7 +102,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
     setAdding(null);
   };
   const add = async (role: EntryMemberRole, person: { userId: string } | { name: string }) => {
-    const write = isSole(role) ? replaceMember : linkMember;
+    const write = isDefaultRole(role) ? replaceMember : linkMember;
     report(await write(getSync(), entry.id, role, person));
   };
   const namesOf = (people: readonly EntryPerson[]) => listWords(people.map(nameOf), words);
@@ -124,7 +123,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
     setConfirming(question);
     setConfirmOpen(true);
   };
-  const askRemove = (role: EntryMemberRole, people: readonly EntryPerson[]) => {
+  const askRemove = (role: EntryRole, people: readonly EntryPerson[]) => {
     if (!people.some(isLost)) return void remove(people, true);
     ask({ role, people, onConfirm: () => void remove(people, false) });
   };
@@ -138,13 +137,13 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
     ask({ role, people: lost, onConfirm: () => void add(role, person) });
   };
 
-  const chipOf = (role: EntryMemberRole, person: EntryPerson): ListChip => {
+  const chipOf = (role: EntryRole, person: EntryPerson): ListChip => {
     const label = nameOf(person);
     const removable = canWrite && person.linkIds.length > 0;
     return {
       ...personChip(person, label, members),
       ...(removable && {
-        removeLabel: t("remove.label", { name: label, role: t(`roles.${role}`) }),
+        removeLabel: t("remove.label", { name: label, role: roleWord(role) }),
         onRemove: () => askRemove(role, [person]),
       }),
     };
@@ -154,7 +153,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
   return (
     <div className="flex max-w-full flex-wrap items-center gap-1.5" data-entry-people="">
       {roles.map(({ role, people }) =>
-        isSole(role) ? (
+        isDefaultRole(role) ? (
           <SoleRole
             key={role}
             role={role}
@@ -170,8 +169,8 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
           />
         ) : (
           <div key={role} className="flex flex-wrap items-center gap-1.5" data-people-role={role}>
-            <span className="text-muted text-sm">{t(`roles.${role}`)}</span>
-            <ChipList label={t(`roles.${role}`)} chips={people.map((person) => chipOf(role, person))} />
+            <span className="text-muted text-sm">{roleWord(role)}</span>
+            <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
           </div>
         ),
       )}
@@ -193,7 +192,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
       {canWrite && pickingRole && (
         <div className="w-80 max-w-full" data-person-picker={pickingRole}>
           <PersonPicker
-            roleName={t(`roles.${pickingRole}`)}
+            roleName={roleWord(pickingRole)}
             members={members}
             meId={meId}
             there={roles.find(({ role }) => role === pickingRole)?.people ?? []}
@@ -212,7 +211,7 @@ function EditablePeople({ entry }: { entry: EntryOfPeople }) {
           open={confirmOpen}
           title={t("remove.confirmTitle", {
             name: namesOf(confirming.people),
-            role: t(`roles.${confirming.role}`),
+            role: roleWord(confirming.role),
           })}
           message={t("remove.confirmMessage")}
           confirmLabel={t("remove.confirm")}

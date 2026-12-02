@@ -1,11 +1,14 @@
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
+import type { EntryRole } from "../../../domain/timeline/groupRoles";
 import type { ProtectedField } from "../core/columns";
 
 import { sql } from "drizzle-orm";
 import { boolean, check, foreignKey, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { uuidV5 } from "../../../domain/core/uuidV5";
-import { audits, enumCheck, timestamps } from "../core/columns";
+import { toEntryRole } from "../../../domain/timeline/groupRoles";
+import { audits, timestamps } from "../core/columns";
 import { timelineEntrySchema } from "./timelineEntry";
 
 // Who an entry was with, and as what: one row per (entry, role, person). A
@@ -19,7 +22,7 @@ import { timelineEntrySchema } from "./timelineEntry";
 // member leaves or deletes their account. Soft-deleting the entry keeps its
 // rows and blanks the typed names (`ENTRY_CHILD_SCRUBS`), so a name may be ''.
 
-/** Every role, in display order. Which fit an entry: `rolesFor` (`/domain`). */
+/** Every built-in role, in display order. Which fit an entry: `rolesFor` (`/domain`). */
 export const ENTRY_MEMBER_ROLES = [
   "going",
   "driver",
@@ -31,13 +34,25 @@ export const ENTRY_MEMBER_ROLES = [
 ] as const;
 export type EntryMemberRole = (typeof ENTRY_MEMBER_ROLES)[number];
 
+/** A role as stored: a built-in, or `custom-` and a `group_role` row's id in lowercase (`toEntryRole`). */
+export const entryRoleZSchema = z.custom<EntryRole>(
+  (stored) => typeof stored === "string" && toEntryRole(stored) !== null,
+);
+
+/** The CHECK that says the same as `entryRoleZSchema`, in the database. */
+export const entryRoleCheck = (name: string, column: AnyPgColumn) =>
+  check(
+    name,
+    sql`${column} IN (${sql.raw(ENTRY_MEMBER_ROLES.map((role) => `'${role}'`).join(", "))}) OR ${column} ~ '^custom-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,
+  );
+
 export const ENTRY_MEMBER_LIMITS = { name: 120 } as const;
 
 /** The namespace for a member's row ids (a fixed, random UUID; never change it). */
 export const ENTRY_MEMBER_NAMESPACE = "438c7e68-25bc-41ac-b19c-38e8f617a750";
 
 /** A member's row id: the version 5 UUID of its entry, role and user. Case-insensitive in the ids. */
-export const entryMemberId = (entryId: string, role: EntryMemberRole, userId: string) =>
+export const entryMemberId = (entryId: string, role: EntryRole, userId: string) =>
   uuidV5(`${entryId.toLowerCase()}:${role}:${userId.toLowerCase()}`, ENTRY_MEMBER_NAMESPACE);
 
 export const timelineEntryMemberSchema = pgTable(
@@ -47,7 +62,7 @@ export const timelineEntryMemberSchema = pgTable(
     id: uuid("id").primaryKey(),
     groupId: uuid("group_id").notNull(),
     entryId: uuid("entry_id").notNull(),
-    role: text("role", { enum: ENTRY_MEMBER_ROLES }).notNull(),
+    role: text("role").$type<EntryRole>().notNull(),
     userId: uuid("user_id"),
     // '' once its entry was deleted.
     name: text("name"),
@@ -63,7 +78,7 @@ export const timelineEntryMemberSchema = pgTable(
       columns: [t.groupId, t.entryId],
       foreignColumns: [timelineEntrySchema.groupId, timelineEntrySchema.id],
     }).onDelete("cascade"),
-    enumCheck("timeline_entry_member_role_check", t.role, ENTRY_MEMBER_ROLES),
+    entryRoleCheck("timeline_entry_member_role_check", t.role),
     check("timeline_entry_member_one_person", sql`num_nonnulls(${t.userId}, ${t.name}) = 1`),
     // Also an entry's rows, and the FK's cascade. Typed names (a null user) may repeat.
     unique("timeline_entry_member_entry_role_user_unique").on(t.entryId, t.role, t.userId),
@@ -85,7 +100,7 @@ export const entryMemberLinkZSchema = z
     id: z.uuid().optional(),
     groupId: z.uuid(),
     entryId: z.uuid(),
-    role: z.enum(ENTRY_MEMBER_ROLES),
+    role: entryRoleZSchema,
     userId: z.uuid().nullish(),
     name: z.string().trim().min(1).max(ENTRY_MEMBER_LIMITS.name).nullish(),
     claimed: z.boolean().optional(),

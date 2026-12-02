@@ -1,0 +1,162 @@
+import type { GroupRoleRow } from "./groupRoles.sync";
+
+import { ENGLISH, createText, entryMembers, wordsOf } from "@caretook/data/i18n";
+import { GROUP_ROLE_LIMITS, groupRoleId } from "@caretook/data/schema";
+import { describe, expect, test } from "vitest";
+import spanish from "../../../../../packages/data/src/i18n/es/entryMembers";
+import { renderWithDevice } from "../../../test/device";
+import { groupRole, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { roleText } from "./entryMembersText";
+import { addGroupRole, groupRoleFor, groupRolesQuery, useGroupRoles } from "./groupRoles.sync";
+import { readRows } from "./timeline.sync";
+
+// A group's own roles, on the device: what adding one writes and refuses, what
+// a screen reads, and what a typed name is. Every name is made up.
+
+const groupId = TEST_GROUP.id;
+const open = async (options: Pick<Parameters<typeof renderWithDevice>[0], "fixtures" | "role"> = {}) => {
+  const device = await renderWithDevice({ element: <Roles />, ...options });
+  const roles = () => readRows<GroupRoleRow>(device.db, groupRolesQuery(groupId));
+  const queued = async () => (await device.queued()).filter((w) => w.type === "group_role");
+  return { ...device, roles, queued };
+};
+
+const Roles = () => (
+  <ul aria-label="Roles">
+    {useGroupRoles(groupId).map(({ id, name }) => (
+      <li key={id}>{name}</li>
+    ))}
+  </ul>
+);
+
+describe("addGroupRole", () => {
+  test("a new name is one row with the derived id, shown at once; again, in any case or spacing, adds none", async () => {
+    const { db, roles, queued, screen } = await open();
+    const id = groupRoleId(groupId, "Night sitter");
+    expect(await addGroupRole(db, { groupId, name: "  Night   sitter " })).toEqual({ ok: true, id });
+    await expect.element(screen.getByText("Night sitter")).toBeVisible();
+    for (const name of ["Night sitter", "NIGHT  SITTER"])
+      expect(await addGroupRole(db, { groupId, name })).toEqual({ ok: true, id });
+    expect(await roles()).toEqual([{ id, name: "Night sitter" }]);
+    const writes = await queued();
+    expect(writes).toMatchObject([
+      {
+        op: "PUT",
+        id,
+        data: {
+          group_id: groupId,
+          name: "Night sitter",
+          created_by: TEST_USER.id,
+          updated_by: TEST_USER.id,
+        },
+      },
+    ]);
+  });
+
+  test("two adds at once make one row", async () => {
+    const { db, roles, queued } = await open();
+    await Promise.all(["Cook", "cook"].map((name) => addGroupRole(db, { groupId, name })));
+    expect(await roles()).toHaveLength(1);
+    expect(await queued()).toHaveLength(1);
+  });
+
+  test("a name another device added adds none, and keeps its spelling", async () => {
+    const synced = groupRole("Interpreter");
+    const { db, roles, queued } = await open({ fixtures: [synced] });
+    expect(await addGroupRole(db, { groupId, name: "interpreter" })).toEqual({ ok: true, id: synced.id });
+    expect(await roles()).toEqual([{ id: synced.id, name: "Interpreter" }]);
+    expect(await queued()).toEqual([]);
+  });
+
+  test("refuses a blank name, one over the limit, and a group the person isn't in", async () => {
+    const { db, queued } = await open();
+    const longest = "x".repeat(GROUP_ROLE_LIMITS.name);
+    for (const name of ["", "   ", `${longest}x`])
+      expect(await addGroupRole(db, { groupId, name }), name).toMatchObject({ ok: false });
+    expect(await addGroupRole(db, { groupId: newId(), name: "Cook" })).toMatchObject({ ok: false });
+    expect(await queued()).toEqual([]);
+    expect(await addGroupRole(db, { groupId, name: longest })).toMatchObject({ ok: true });
+  });
+
+  test.each(["viewer", "easy_helper", "easy_viewer"] as const)(
+    "refuses a %s, a new name and one already there",
+    async (role) => {
+      const { db, roles, queued } = await open({ role, fixtures: [groupRole("Cook")] });
+      for (const name of ["Greeter", "Cook"])
+        expect(await addGroupRole(db, { groupId, name }), name).toMatchObject({ ok: false });
+      expect(await roles()).toHaveLength(1);
+      expect(await queued()).toEqual([]);
+    },
+  );
+});
+
+test("a screen reads the group's own roles A to Z in any case, and no other group's", async () => {
+  const { screen } = await open({
+    fixtures: [
+      groupRole("Interpreter"),
+      groupRole("cook"),
+      groupRole("Greeter"),
+      groupRole("Elsewhere", { groupId: newId() }),
+    ],
+  });
+  await expect.element(screen.getByText("Interpreter")).toBeVisible();
+  expect(
+    screen
+      .getByRole("listitem")
+      .elements()
+      .map((li) => li.textContent),
+  ).toEqual(["cook", "Greeter", "Interpreter"]);
+});
+
+describe("groupRoleFor", () => {
+  const text = createText({ language: "es", english: [entryMembers] });
+  text.addResourceBundle("es", spanish.ns, spanish.text);
+  const SPANISH = wordsOf(text, "es");
+  const cook: GroupRoleRow = { id: groupRoleId(groupId, "Cook"), name: "Cook" };
+
+  // Each language's own words for the built-ins.
+  describe.each([
+    ["English", ENGLISH],
+    ["Spanish", SPANISH],
+  ] as const)("in %s", (_, words) => {
+    const label = (role: Parameters<typeof roleText>[0]) => roleText(role, undefined, words);
+    const typed = (kind: "note" | "event", name: string) => groupRoleFor(kind, name, [cook], label);
+    const loosely = (name: string) => `  ${name.toUpperCase().replaceAll(" ", "   ")} `;
+
+    test("an event: a built-in it offers is picked, With is Going, and any other doesn't fit", () => {
+      for (const role of ["going", "driver", "phoneSupport"] as const)
+        for (const name of [label(role), loosely(label(role))])
+          expect(typed("event", name), name).toEqual({ type: "builtIn", role });
+      expect(typed("event", label("with"))).toEqual({ type: "builtIn", role: "going" });
+      for (const role of ["gave", "assisted", "measured"] as const)
+        expect(typed("event", loosely(label(role))), role).toEqual({ type: "unfitting" });
+    });
+
+    test("a note: a built-in it offers is picked, With is With, and any other doesn't fit", () => {
+      for (const role of ["with", "phoneSupport"] as const)
+        for (const name of [label(role), loosely(label(role))])
+          expect(typed("note", name), name).toEqual({ type: "builtIn", role });
+      for (const role of ["going", "driver", "gave", "assisted", "measured"] as const)
+        expect(typed("note", label(role)), role).toEqual({ type: "unfitting" });
+    });
+
+    test.each(["note", "event"] as const)(
+      "%s: a role of the group is picked; any other name is a new role",
+      (kind) => {
+        expect(typed(kind, "  COOK ")).toEqual({ type: "group", row: cook });
+        expect(typed(kind, "  Night   Sitter ")).toEqual({ type: "new", name: "Night Sitter" });
+        expect(typed(kind, "Cooks")).toEqual({ type: "new", name: "Cooks" });
+      },
+    );
+
+    test("a built-in comes before a role of the group with its name", () => {
+      const named = { id: newId(), name: label("driver") };
+      expect(groupRoleFor("event", named.name, [named], label)).toEqual({ type: "builtIn", role: "driver" });
+    });
+  });
+
+  test("a label in another language than the reader's is a new role", () => {
+    const label = (role: Parameters<typeof roleText>[0]) => roleText(role, undefined, SPANISH);
+    expect(groupRoleFor("event", "Driver", [], label)).toEqual({ type: "new", name: "Driver" });
+  });
+});

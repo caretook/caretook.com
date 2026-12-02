@@ -658,6 +658,25 @@ export const timelineEntryNeeds = sqliteTable(
 );
 
 /**
+ * A care group's own roles, beside the built-in ones. The id comes from the
+ * group and the folded name (`groupRoleId`); a person or need in one stores
+ * `customRole(id)`. Rows are only ever added.
+ */
+export const groupRoles = sqliteTable(
+  "group_role",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    name: text("name"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("group_role_group").on(t.groupId)],
+);
+
+/**
  * Local only (never synced, never uploaded; cleared with the local copy): one
  * row per change the server didn't save (B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
@@ -719,6 +738,7 @@ export const drizzleSchema = {
   recordTags,
   timelineEntryMembers,
   timelineEntryNeeds,
+  groupRoles,
   unsavedChanges,
 };
 

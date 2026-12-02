@@ -13,6 +13,7 @@ import {
   entryNeed,
   entryTodo,
   fx,
+  groupRole,
   medicationCondition,
   medicationPass,
   newId,
@@ -76,6 +77,7 @@ const DEFAULTS: Record<string, Fixture[]> = {
     entryMember(entryId, "with", { userId: TEST_USER.id }, { claimed: 1 }),
   ],
   timeline_entry_need: [entryNeed(entryId, "driver")],
+  group_role: [groupRole()],
 };
 
 /** Synced tables with a server schema but no builder, each with why. */

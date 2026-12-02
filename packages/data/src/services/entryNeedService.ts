@@ -4,10 +4,10 @@ import type { ServiceContext } from "./types";
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { entryNeedId, entryNeedZSchema } from "../db/schema";
-import { rolesForEntry } from "../domain";
 import { isError, newError } from "../errors";
 import { timelineEntryMemberModel, timelineEntryModel, timelineEntryNeedModel } from "../models";
 import { rejectError } from "../permissions";
+import { fitsEntry } from "./entryRole";
 import { invalid } from "./invalid";
 
 // The roles an event needs someone in. Write through here: this is where the
@@ -45,8 +45,8 @@ export const listForEntry = (ctx: ServiceContext, entryId: string) =>
 
 /**
  * Mark a role as needed on an event. Writers only. The event must be live and
- * in `groupId`, the role one of an event's. A need already there (a replay) is
- * returned as it is.
+ * in `groupId`, the role one of an event's, or one of its group's own. A need
+ * already there (a replay) is returned as it is.
  */
 export const need = (ctx: ServiceContext, input: EntryNeedInput) =>
   withTransaction(async (tx) => {
@@ -66,8 +66,9 @@ export const need = (ctx: ServiceContext, input: EntryNeedInput) =>
     const existing = await timelineEntryNeedModel.getById(id, { ...ctx, tx });
     if (isError(existing) || existing) return existing;
 
-    if (entry.kind !== "event" || !rolesForEntry(entry).includes(role))
-      return newError({ code: "entryNeedService:wrongRole" });
+    const fits = entry.kind === "event" && (await fitsEntry({ ...ctx, tx }, entry, role));
+    if (isError(fits)) return fits;
+    if (!fits) return newError({ code: "entryNeedService:wrongRole" });
     return timelineEntryNeedModel.create({ ...ctx, tx, data: { id, groupId, entryId, role } });
   }, ctx);
 

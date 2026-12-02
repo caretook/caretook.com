@@ -1,5 +1,6 @@
 import type { AppError, AuthUser, ErrorCode, Tx, Upserted } from "@caretook/data";
-import type { EntryMemberRole, TagColor } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
+import type { TagColor } from "@caretook/data/schema";
 import type { CrudOp } from "./sync";
 
 import {
@@ -9,6 +10,7 @@ import {
   entryNeedService,
   entryProviderService,
   entryTodoService,
+  groupRoleService,
   isError,
   medicationConditionService,
   medicationPassService,
@@ -583,6 +585,19 @@ const entryNeed = linkTable("timeline_entry_need", "entry_id role", {
   unlink: entryNeedService.unneed,
 });
 
+// group_role: a group's own roles. A device adds one (PUT) under the id
+// derived from the group and the name, so a replay, or another device's PUT
+// of the name in any case or spacing, lands on the one row. Writers only.
+// Rows are never changed or removed from a device.
+const groupRole: UploadEntry = {
+  columns: columnsOf({ fixed: ["group_id", "name"] }),
+  handle: async (ctx, op) => {
+    if (op.op !== "PUT") return readOnly("group_role", op.op);
+    const of = (column: string) => text(op.data?.[column]) ?? "";
+    return outcome(await groupRoleService.add(ctx, { id: op.id, groupId: of("group_id"), name: of("name") }));
+  },
+};
+
 // Live documents. Devices create a document (its id is the entry's) and
 // append Yjs updates; nothing else. Snapshots and text are the server's.
 const noteDocument: UploadEntry = {
@@ -729,7 +744,7 @@ const entryMember: UploadEntry = {
       groupId: of("group_id") ?? "",
       entryId: of("entry_id") ?? "",
       // Any text: the service refuses one that isn't a role (`entryMemberService:invalid`).
-      role: of("role") as EntryMemberRole,
+      role: of("role") as EntryRole,
     };
     if (op.metadata === ENTRY_MEMBER_CLAIM_METADATA)
       return outcome(await entryMemberService.claim(ctx, place));
@@ -833,6 +848,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["record_tag", recordTag],
   ["timeline_entry_member", entryMember],
   ["timeline_entry_need", entryNeed],
+  ["group_role", groupRole],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */

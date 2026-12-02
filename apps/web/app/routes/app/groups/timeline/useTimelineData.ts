@@ -7,6 +7,7 @@ import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { EntryFilters, EntryRow, MemberRow, ReadingRow } from "~/lib/timeline/timeline.sync";
 import type { EntryMemberLink } from "@caretook/data/domain";
 import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
+import type { GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
 import type { TimelineRows } from "./timelineRows";
 import type { TimelineDay } from "~/lib/timeline/timelineDays";
 import type { PeriodMarker } from "~/lib/care-periods/periodMarkers";
@@ -30,6 +31,7 @@ import { cachedRichText, toPreviews, windowDocumentsQuery } from "~/lib/live-not
 import { timelineLinksQuery } from "~/lib/providers/providers.sync";
 import { timelineMembersQuery, toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
 import { passPeopleLine, peopleLine } from "~/lib/timeline/entryMembersText";
+import { groupRolesQuery, roleNamesOf } from "~/lib/timeline/groupRoles.sync";
 import { useWords } from "~/lib/i18n/useWords";
 import {
   fromLocalTimestamp,
@@ -238,6 +240,10 @@ export function useTimelineData({
     restored?.peopleRows ?? initial.peopleRows,
   );
   const peopleRows = people.rows;
+  // The group's own roles, whose names the people line reads (the group's, not the window's).
+  const rolesSql = groupRolesQuery(groupId);
+  const roleRows = useLiveQuery<GroupRoleRow>(rolesSql.sql, rolesSql.params, initial.roleRows);
+  const roleNames = useMemo(() => roleNamesOf(roleRows), [roleRows]);
   const words = useWords();
   // What's ahead of the history: the Today card's appointment.
   const ahead = aheadQueries(groupId, filters, cutoff);
@@ -298,7 +304,11 @@ export function useTimelineData({
   const passes = useSchedulePasses(groupId);
 
   const members = memberRows.map(toMember);
-  const reader = { members: new Map(memberRows.map((m) => [m.user_id, m.name])), meId: userId };
+  const reader = {
+    members: new Map(memberRows.map((m) => [m.user_id, m.name])),
+    meId: userId,
+    roleNames,
+  };
   const nameOf = (id: string) => members.find((m) => m.userId === id)?.name ?? "Former member";
 
   const liveDocuments = useLiveDocuments(groupId, userId, liveTitle);

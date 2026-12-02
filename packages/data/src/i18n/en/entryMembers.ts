@@ -2,7 +2,7 @@ import { defineNamespace } from "../namespace";
 
 // The people on an entry.
 export const entryMembers = defineNamespace("entryMembers", {
-  // A role's name, on its chips and in the role choice.
+  // A role's name, on its chips and in the role choice. "unknown" is a group's own role whose name isn't here yet.
   roles: {
     going: "Going",
     driver: "Driver",
@@ -11,6 +11,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     gave: "Gave",
     assisted: "Assisted",
     measured: "Measured",
+    unknown: "Role",
   },
   // Who someone is, when they aren't simply a member by name.
   person: {
@@ -87,6 +88,15 @@ export const entryMembers = defineNamespace("entryMembers", {
       add: "Add",
       save: "Save",
       back: "Back",
+    },
+    // Naming a role in someone's step: the pill, its form, and what it says when the name can't be added.
+    newRole: {
+      button: "New role",
+      title: "New role",
+      name: "Name",
+      add: "Add role",
+      unfitting: "“{{name}}” doesn't fit here.",
+      tooLong: "Use {{max}} characters or fewer.",
     },
     // The roles an event needs someone in: ticked, and filled on the spot.
     needs: {

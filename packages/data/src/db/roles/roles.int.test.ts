@@ -239,6 +239,8 @@ describe("applyRoles", () => {
     expect(
       await failsWith(replication, `SELECT id, group_id, name, name_key, created_by FROM symptom_type`),
     ).toBeNull();
+    // The group's own roles.
+    expect(await failsWith(replication, `SELECT id, group_id, name, created_by FROM group_role`)).toBeNull();
     expect(await failsWith(replication, `SELECT password FROM account`)).toBe(INSUFFICIENT_PRIVILEGE);
     expect(await failsWith(replication, `SELECT id FROM session`)).toBe(INSUFFICIENT_PRIVILEGE);
     expect(await failsWith(replication, `SELECT id FROM admin_audit_log`)).toBe(INSUFFICIENT_PRIVILEGE);

@@ -1,5 +1,8 @@
 import type { EntryMemberRole } from "../../db/schema/timeline/entryMember";
 import type { TimelineEntryKind } from "../../db/schema/timeline/timelineEntry";
+import type { CustomRole, EntryRole } from "./groupRoles";
+
+import { customRole, customRoleId, isDefaultRole, toEntryRole } from "./groupRoles";
 
 // The people on an entry: which roles fit it, and who holds each. Pure and
 // client-safe: the service, the device's writes and the screens all ask these.
@@ -42,6 +45,17 @@ export const rolesFor = (
   return kind === "dose" && !doseGiven ? roles.filter((role) => role !== "gave") : roles;
 };
 
+/** Whether a group's own roles fit a kind: notes and events only. */
+export const takesCustomRoles = (kind: string): boolean => kind === "note" || kind === "event";
+
+/** The group's own roles among some stored ones, each once, as they come; none on a kind that takes none. */
+const customRolesIn = (kind: string, rows: readonly { role: string }[]): CustomRole[] => {
+  if (!takesCustomRoles(kind)) return [];
+  return [...new Set(rows.map(({ role }) => toEntryRole(role)))].filter(
+    (role): role is CustomRole => role !== null && customRoleId(role) !== null,
+  );
+};
+
 /** An entry, as these rules read it (`details` parsed, never JSON text). */
 export type PeopledEntry = { kind: string; details?: unknown; createdBy: string };
 
@@ -56,9 +70,38 @@ export const rolesForEntry = ({ kind, details }: Omit<PeopledEntry, "createdBy">
 export const readRole = <Role extends string>(kind: string, role: Role): Role | "going" =>
   kind === "event" && role === "with" ? "going" : role;
 
-/** The roles offered for a new choice: those that fit the entry, less any that reads as another. */
-export const offeredRoles = (entry: Omit<PeopledEntry, "createdBy">): readonly EntryMemberRole[] =>
-  rolesForEntry(entry).filter((role) => readRole(entry.kind, role) === role);
+/** One of the group's own roles, as offered: its row's id and name. */
+export type OfferedGroupRole = { id: string; name: string };
+
+/**
+ * The roles offered for a new choice: those that fit the entry, less any that
+ * reads as another; then, on a note or an event, the group's own `groupRoles`
+ * by name, any of its own held or needed `onEntry` that the list hasn't (its
+ * row not on the device yet), and the `pending` new ones, each once.
+ */
+export function offeredRoles(entry: Omit<PeopledEntry, "createdBy">): readonly EntryMemberRole[];
+export function offeredRoles(
+  entry: Omit<PeopledEntry, "createdBy">,
+  groupRoles: readonly OfferedGroupRole[],
+  onEntry?: readonly { role: string }[],
+  pending?: readonly CustomRole[],
+): readonly EntryRole[];
+export function offeredRoles(
+  entry: Omit<PeopledEntry, "createdBy">,
+  groupRoles: readonly OfferedGroupRole[] = [],
+  onEntry: readonly { role: string }[] = [],
+  pending: readonly CustomRole[] = [],
+): readonly EntryRole[] {
+  const builtIn = rolesForEntry(entry).filter((role) => readRole(entry.kind, role) === role);
+  if (!takesCustomRoles(entry.kind)) return builtIn;
+  const listed = [...groupRoles]
+    .sort(
+      (a, b) => a.name.localeCompare(b.name, "en-US", { sensitivity: "base" }) || a.id.localeCompare(b.id),
+    )
+    .map(({ id }) => customRole(id));
+  const own = pending.filter((role) => customRoleId(role) !== null);
+  return [...new Set<EntryRole>([...builtIn, ...listed, ...customRolesIn(entry.kind, onEntry), ...own])];
+}
 
 /** A row naming someone on an entry, as these rules read it. */
 export type EntryMemberLink = {
@@ -77,16 +120,16 @@ export type EntryPerson = { linkIds: string[] } & (
   { type: "member" | "former"; userId: string } | { type: "name"; name: string } | { type: "someone" }
 );
 
-export type EntryPeople = { role: EntryMemberRole; people: EntryPerson[] };
+export type EntryPeople = { role: EntryRole; people: EntryPerson[] };
 
 const keyOf = ({ userId, name }: Pick<EntryMemberLink, "userId" | "name">) =>
   userId ? `user:${userId.toLowerCase()}` : `name:${(name ?? "").trim().toLowerCase()}`;
 
 /**
  * An entry's people by the role their rows read as (`readRole`), in display
- * order, each once with every row of theirs. Roles nobody holds are left out,
- * and so is a row whose role doesn't fit the entry (a Gave on a dose no longer
- * given). Gave and Measured are the logger's until a row names someone.
+ * order (then the group's own roles, as their rows come), each once with every
+ * row of theirs. Roles nobody holds are left out, and so is a row whose role
+ * doesn't fit the entry (a Gave on a dose no longer given). Gave and Measured are the logger's until a row names someone.
  * `memberIds` are the group's current members; leave it out until they're
  * known, and no one reads as a former member.
  */
@@ -103,7 +146,8 @@ export const peopleOf = (
     const typed = name?.trim();
     return typed ? { type: "name" as const, name: typed, linkIds } : { type: "someone" as const, linkIds };
   };
-  return offeredRoles(entry).flatMap((role) => {
+  const roles: EntryRole[] = [...offeredRoles(entry), ...customRolesIn(entry.kind, links)];
+  return roles.flatMap((role) => {
     const people = new Map<string, EntryPerson>();
     for (const link of links) {
       if (readRole(entry.kind, link.role) !== role) continue;
@@ -112,7 +156,7 @@ export const peopleOf = (
       if (seen) seen.linkIds.push(link.id);
       else people.set(key, personOf(link, [link.id]));
     }
-    if (!people.size && ENTRY_DEFAULT_ROLES.includes(role))
+    if (!people.size && isDefaultRole(role))
       people.set("logger", personOf({ userId: entry.createdBy, name: null }, []));
     return people.size ? [{ role, people: [...people.values()] }] : [];
   });
@@ -123,7 +167,7 @@ export type EntryNeed = { role: string };
 
 /**
  * The needed roles nobody holds yet, as stored (a claim names a stored need),
- * in display order. A current member or a typed name fills one, in any role
+ * in display order (then the group's own, as their needs come). A current member or a typed name fills one, in any role
  * that reads the same; a former member and a name blanked by a delete don't.
  * Until the members are known (`memberIds`), any member's row fills one.
  */
@@ -132,13 +176,14 @@ export const openRoles = (
   needs: readonly EntryNeed[],
   links: readonly EntryMemberLink[],
   memberIds?: ReadonlySet<string>,
-): EntryMemberRole[] => {
+): EntryRole[] => {
   const filled = new Set(
     peopleOf(entry, links, memberIds)
       .filter(({ people }) => people.some(({ type }) => type === "member" || type === "name"))
       .map(({ role }) => role),
   );
-  return rolesForEntry(entry).filter(
+  const roles: EntryRole[] = [...rolesForEntry(entry), ...customRolesIn(entry.kind, needs)];
+  return roles.filter(
     (role) => needs.some((need) => need.role === role) && !filled.has(readRole(entry.kind, role)),
   );
 };

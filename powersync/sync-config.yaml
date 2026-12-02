@@ -173,6 +173,11 @@ streams:
       - >-
         SELECT id, group_id, entry_id, role, created_at, updated_at, created_by, updated_by
         FROM timeline_entry_need WHERE group_id IN my_groups
+      # The group's own roles, beside the built-in ones: every member, every
+      # role. Rows are added, never removed (but with the group).
+      - >-
+        SELECT id, group_id, name, created_at, updated_at, created_by, updated_by
+        FROM group_role WHERE group_id IN my_groups
 
   # The recipient's sensitive details (phones, email, address, insurance,
   # outside contacts) for owners, admins and caretakers only (WRITER_ROLES in

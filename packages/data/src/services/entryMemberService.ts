@@ -5,11 +5,12 @@ import { randomUUID } from "node:crypto";
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
 import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema } from "../db/schema";
-import { openRoles, peopleOf, readRole, rolesForEntry } from "../domain";
+import { openRoles, peopleOf, readRole } from "../domain";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel, userModel } from "../models";
 import { rejectError } from "../permissions";
 import * as entryNeedService from "./entryNeedService";
+import { fitsEntry } from "./entryRole";
 import { invalid } from "./invalid";
 
 // The people on an entry: a member or a typed name, in a role. Write through
@@ -51,7 +52,7 @@ export const listForEntry = (ctx: ServiceContext, entryId: string) =>
 
 /**
  * Put someone on an entry. Writers only. The entry must be live and in
- * `groupId`, the role one that fits it, and a member currently in the group.
+ * `groupId`, the role one that fits it (a group's own, one of its group's), and a member currently in the group.
  * A row already there (a replay) is returned as it is, before the role and
  * the membership are checked: either may have changed since it was written.
  *
@@ -94,7 +95,9 @@ export const link = (
       return same ? visible : immutable();
     }
 
-    if (!rolesForEntry(entry).includes(role)) return newError({ code: "entryMemberService:wrongRole" });
+    const fits = await fitsEntry({ ...ctx, tx }, entry, role);
+    if (isError(fits)) return fits;
+    if (!fits) return newError({ code: "entryMemberService:wrongRole" });
     if (userId) {
       const membership = await careGroupMemberModel.getRole(groupId, userId, { tx });
       if (isError(membership)) return membership;
@@ -193,7 +196,7 @@ export const claim = (
       return newError({ code: "entryMemberService:notNeeded" });
     const links = await listForEntry({ ...ctx, tx }, entryId);
     if (isError(links)) return links;
-    if (!openRoles(entry, needs.data, links.data, memberIds).includes(role))
+    if (!openRoles(entry, needs.data, links.data, memberIds).some((one) => one === role))
       return taken(ctx, tx, entry, role, links.data, memberIds);
     return timelineEntryMemberModel.claimRow({ id, groupId, entryId, role }, actor, tx);
   }, ctx);
