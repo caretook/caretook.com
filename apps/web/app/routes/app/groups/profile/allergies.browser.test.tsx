@@ -5,7 +5,6 @@ import { page, userEvent } from "vitest/browser";
 import { reactionSuggestions, substanceSuggestions } from "~/lib/medications/allergySuggestions";
 import { found, waitUntil } from "../../../../../test/found";
 import { allergy, at, fx, TEST_RECIPIENT } from "../../../../../test/fixtures";
-import { getByCss } from "../../../../../test/locators";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { JUNE, openProfile, PROFILE_URL, sections } from "./profileWorld";
 
@@ -13,8 +12,10 @@ import { JUNE, openProfile, PROFILE_URL, sections } from "./profileWorld";
 // medications sheet): the section for each role and state (on file, most
 // severe first and a severe one marked; No known allergies; not recorded),
 // No known allergies recorded and cleared from the section, the sheet over
-// the profile (add, which clears No known allergies; edit; remove behind a
-// confirm, soft; Done back to the profile), both text fields suggesting only
+// the profile (add, which clears No known allergies; edit; remove at once,
+// soft and scrubbed, whose toast's Undo brings the allergy back as it was and
+// clears No known allergies recorded since; Done back to the profile), both
+// text fields suggesting only
 // once typed (the group's own first) with free text still saved, and a viewer with no controls
 // whose sheet URL shows the profile. The device is offline throughout, so
 // every write is a local one. The Medications summary and the old URL are
@@ -42,10 +43,8 @@ const sheetRows = () =>
   [...(SHEET()?.querySelectorAll("[data-allergy-row]") ?? [])].map((li) => li.textContent?.trim());
 const sheetButton = (label: string) =>
   SHEET()!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
-const dialogButton = (text: string) =>
-  getByCss("dialog[open] button")
-    .filter({ hasText: new RegExp(`^${text}$`) })
-    .first();
+const undoIn = (substance: string) =>
+  page.getByRole("alertdialog", { name: `Deleted: ${substance}` }).getByRole("button", { name: "Undo" });
 
 /** Fill one of the sheet's forms and save it (Tab after each text field closes its suggestions). */
 const save = async (
@@ -69,6 +68,8 @@ const save = async (
 };
 const ALLERGY_SQL =
   "SELECT substance, reaction, severity, deleted_at FROM recipient_allergy WHERE substance = ? ORDER BY created_at DESC";
+const ALLERGY_BY_ID_SQL =
+  "SELECT substance, reaction, severity, deleted_at FROM recipient_allergy WHERE id = ?";
 const NO_KNOWN_SQL = "SELECT no_known_allergies_at AS at FROM care_recipient WHERE id = ?";
 
 const PENICILLIN = allergy({ substance: "Penicillin", reaction: "hives", severity: "severe" });
@@ -124,7 +125,7 @@ describe("the section", () => {
 });
 
 describe("the sheet", () => {
-  test("offline: add (clearing No known allergies), edit and remove behind a confirm (soft); Done closes back to the profile", async () => {
+  test("offline: add (clearing No known allergies), edit and remove at once (soft, no dialog); Done closes back to the profile", async () => {
     const device = await open("owner");
     await waitUntil(() => section().state === "notRecorded", "the section");
     await userEvent.click(await found(() => SECTION()?.querySelector("[data-record-no-known]")));
@@ -152,13 +153,18 @@ describe("the sheet", () => {
       { reaction: "rash", severity: "unknown" },
     ]);
 
+    const [sulfa] = await device.query<{ id: string }>(
+      "SELECT id FROM recipient_allergy WHERE substance = ?",
+      ["Sulfa"],
+    );
     await userEvent.click(sheetButton("Remove Sulfa"));
-    await expect.element(dialogButton("Remove")).toBeEnabled();
-    await userEvent.click(dialogButton("Remove"));
     await expect.poll(() => sheetRows().some((t) => t?.includes("Sulfa"))).toBe(false);
-    expect(
-      (await device.query<{ deleted_at: string | null }>(ALLERGY_SQL, ["Sulfa"]))[0]?.deleted_at,
-    ).toBeTruthy();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await expect.element(undoIn("Sulfa")).toBeVisible();
+    // Scrubbed here as the server scrubs it.
+    const [removed] = await device.query<{ deleted_at: string | null }>(ALLERGY_BY_ID_SQL, [sulfa?.id]);
+    expect(removed).toMatchObject({ substance: "", reaction: null, severity: "unknown" });
+    expect(removed?.deleted_at).toBeTruthy();
 
     await userEvent.click(await found(() => SHEET()?.querySelector("[data-allergies-done]")));
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
@@ -168,6 +174,29 @@ describe("the sheet", () => {
       severe: ["Penicillin (hives, severe)"],
       edit: "Edit allergies",
     });
+  });
+
+  test("Undo of a remove brings the allergy back with its reaction and severity, clearing No known allergies recorded since", async () => {
+    const device = await open("caretaker", { fixtures: [PENICILLIN], url: `${PROFILE_URL}/allergies` });
+    await waitUntil(() => !!SHEET()?.querySelector('button[aria-label="Remove Penicillin"]'), "the row");
+    await userEvent.click(sheetButton("Remove Penicillin"));
+    await expect.poll(sheetRows).toEqual([]);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+
+    // Nothing left, so No known allergies can be recorded before the Undo.
+    await userEvent.click(await found(() => SHEET()?.querySelector("[data-record-no-known]")));
+    await waitUntil(() => !!SHEET()?.querySelector("[data-no-known-allergies]"), "No known allergies");
+    expect(
+      (await device.query<{ at: string | null }>(NO_KNOWN_SQL, [TEST_RECIPIENT.id]))[0]?.at,
+    ).toBeTruthy();
+
+    await userEvent.click(undoIn("Penicillin"));
+    await expect.poll(sheetRows).toEqual(["Penicillin (hives, severe)"]);
+    expect(await device.query(ALLERGY_BY_ID_SQL, [PENICILLIN.id])).toEqual([
+      { substance: "Penicillin", reaction: "hives", severity: "severe", deleted_at: null },
+    ]);
+    expect((await device.query<{ at: string | null }>(NO_KNOWN_SQL, [TEST_RECIPIENT.id]))[0]?.at).toBeNull();
+    expect(SHEET()?.querySelector("[data-no-known-allergies]")).toBeNull();
   });
 });
 
