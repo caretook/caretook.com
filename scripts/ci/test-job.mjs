@@ -19,6 +19,10 @@
 // reads it), prints the gate's lines in the log and the job summary, and fails the
 // step on an armed `fail` even when every test passed: the verdict reads that as
 // its own kind, `time`. A narrowed run isn't timed: it runs a few files, never a gate.
+// The step is judged at its runner's pace (pace.mjs: its files' measured seconds over
+// the durations table's, at most MAX_PACE): a step past the cutoff whose seconds over
+// the pace fall under it is a warn naming the pace, not a fail. A pace of 1 (a runner
+// at table pace, or no tabled files) judges the raw seconds.
 //
 // Every Vitest run also gets progress-reporter.mjs: <report>.progress.json records
 // the files it started and finished, and a file past its limit stops the run, so a
@@ -28,10 +32,12 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { timeGate } from "risa/loops/time-gate.mjs";
+import { clock, timeGate } from "risa/loops/time-gate.mjs";
 import { tierData } from "risa/ci/tier-data.mjs";
 import { parseQuarantine } from "./lists.mjs";
+import { shardPace } from "./pace.mjs";
 import { progressFileOf } from "./progress-reporter.mjs";
+import { readDurations } from "./shards.mjs";
 import { NARROWED_FILE, fileGroup } from "./tiers.mjs";
 
 export const MAX_RERUN_FILES = 20;
@@ -42,13 +48,19 @@ export const TIME_GATE_FLAG = "--time-gate";
 /**
  * @typedef {{ run: (args: string[], env: Record<string, string>) => number, readText: (path: string) => string | null, log: (line: string) => void, root: string,
  *   now?: () => number, gates?: () => Readonly<import("risa/ci/tier-data.mjs").Gates>,
+ *   durations?: () => import("./shards.mjs").Durations,
  *   write?: (path: string, text: string) => void, summary?: (text: string) => void }} JobIo
- *   now: milliseconds; gates: the time gates' data; write: a file; summary: the job summary
+ *   now: milliseconds; gates: the time gates' data; durations: the shard durations table;
+ *   write: a file; summary: the job summary
  */
+
+/** The step's --project names. */
+const projectsOf = (/** @type {string[]} */ args) =>
+  args.flatMap((a, i) => (args[i - 1] === "--project" ? [a] : []));
 
 /** Which group of test files a step's --project flags own. */
 export function stepGroup(/** @type {string[]} */ args) {
-  const projects = args.flatMap((a, i) => (args[i - 1] === "--project" ? [a] : []));
+  const projects = projectsOf(args);
   if (projects.includes("web:components")) return "components";
   if (projects.includes("tooling:browser")) return "browser-tooling";
   if (projects.includes("integration")) return "integration";
@@ -119,14 +131,51 @@ export function fileTimes(/** @type {string | null} */ text, /** @type {string} 
   }
 }
 
+/**
+ * The table seconds of each file the step ran, keyed by its repo-relative name: the
+ * table's files are relative to their project's root, so a name's longest tail that
+ * one of the step's projects books is its entry.
+ * @param {{ name: string }[]} times @param {import("./shards.mjs").Durations} durations
+ * @param {string[]} projects @returns {Record<string, number>}
+ */
+export function stepTable(times, durations, projects) {
+  const tables = projects.flatMap((p) => (durations[p] ? [durations[p]] : []));
+  /** @type {Record<string, number>} */ const out = {};
+  for (const { name } of times) {
+    const parts = name.split("/");
+    find: for (let i = 0; i < parts.length; i++) {
+      const tail = parts.slice(i).join("/");
+      for (const table of tables)
+        if (Number.isFinite(table[tail])) {
+          out[name] = Number(table[tail]);
+          break find;
+        }
+    }
+  }
+  return out;
+}
+
 /** Where a step's time gate result goes: beside its report. */
 export const timeFileOf = (/** @type {string} */ out) => out.replace(/\.json$/, ".time.json");
 
+/** The runner's pace on a step's files, 1 when the table can't be read. */
+function paceOf(
+  /** @type {{ name: string, seconds: number }[]} */ times,
+  /** @type {string[]} */ projects,
+  /** @type {JobIo} */ io,
+) {
+  try {
+    return shardPace(times, stepTable(times, io.durations?.() ?? {}, projects));
+  } catch {
+    return 1;
+  }
+}
+
 /**
  * Judge a timed first run and write its result; true on an armed fail.
- * @param {{ group: string, seconds: number, out: string }} step @param {JobIo} io
+ * @param {{ group: string, seconds: number, out: string, projects: string[] }} step @param {JobIo} io
  */
-function judgeTime({ group, seconds, out }, io) {
+function judgeTime({ group, seconds, out, projects }, io) {
   let gates;
   try {
     gates = /** @type {NonNullable<JobIo["gates"]>} */ (io.gates)();
@@ -136,16 +185,27 @@ function judgeTime({ group, seconds, out }, io) {
   }
   const limits = gates.measures[group];
   if (!limits) return false;
-  const r = timeGate({
-    measure: group,
-    seconds,
-    limits,
-    slowest: fileTimes(io.readText(out), io.root),
-  });
+  const times = fileTimes(io.readText(out), io.root);
+  const r = timeGate({ measure: group, seconds, limits, slowest: times });
+  const pace = Math.round(paceOf(times, projects, io) * 1000) / 1000;
+  const atPace = seconds / pace;
+  if (r.verdict === "fail" && atPace <= limits.cutoff) {
+    r.verdict = "warn";
+    r.lines[0] =
+      `Time gate ${group}: ${clock(seconds)} (${Math.round(seconds)} s); aim ${clock(limits.aim)}, ` +
+      `cutoff ${clock(limits.cutoff)}: WARN, ${Math.round(seconds - limits.cutoff)} s past the cutoff ` +
+      `at runner pace ${pace}; ${Math.round(atPace)} s at table pace, under it.`;
+  } else if (r.verdict === "fail" && pace > 1)
+    r.lines.splice(
+      1,
+      0,
+      `  runner pace ${pace}: ${Math.round(atPace)} s at table pace, still past the cutoff`,
+    );
   const result = {
     measure: group,
     seconds: Math.round(seconds),
     ...limits,
+    pace,
     verdict: r.verdict,
     lines: r.lines,
   };
@@ -182,7 +242,7 @@ export function runStep(argv, io) {
     timed &&
     !narrowed &&
     TIMED_GROUPS.includes(group) &&
-    judgeTime({ group, seconds, out: outputOf(args) }, io);
+    judgeTime({ group, seconds, out: outputOf(args), projects: projectsOf(args) }, io);
   const tests = testsCode(args, code, io);
   return tests === 0 && late ? 1 : tests;
 }
@@ -235,6 +295,7 @@ const realIo = () => ({
   root: process.cwd(),
   now: Date.now,
   gates: () => tierData().GATES,
+  durations: () => readDurations(),
   write: (path, text) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
