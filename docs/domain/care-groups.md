@@ -25,8 +25,7 @@ A recipient's caretakers' shared space: never "care circle".
   - `todo`: as above, but update also for viewers (`todoService` limits a viewer and both easy roles to ticking a todo assigned to them, `todoService:completionOnly`; [todos](todos.md)). `appointment_series`: as above (writers).
   - `member_calendar_setting`, `reminder_override`: the member's own rows; the feed hash is `system`. `google_*`, `calendar_sync_job`: `system` ([calendars](calendars.md)).
   - `note_document`: read any member; create loggers (snapshot, text: `system`); update, delete `system`. `note_update`: the same, without the snapshot.
-  - `timeline_entry_provider`, `timeline_entry_todo`: read any member; create and delete writers; update `system`.
-  - `group_role`: read any member; create writers; update and delete `system` (renaming and hiding are entry-people-3's).
+  - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create and delete writers (`group_role`: create); update `system`.
   - `care_recipient_details`: read, create, update writers (outside contacts: owner, admin); delete `system`.
   - `user_contact`: yourself only (not staff). `member_contact_share`: read any member; `system` writes.
 - `system` has `all`; only it changes an id pointing at the group.
@@ -47,8 +46,8 @@ A recipient's caretakers' shared space: never "care circle".
   - `joinRequestService`: `requestWithLink`, `approve` (membership with `invitedBy` = the link's maker), `decline`, `withdraw`; as `system`. Emails (`JoinMailer`): no health details.
   - `accessCodeService` (staff `list`, `getById`, `create`, `revoke`; public `preview`; `redeem(tx, …)` as `system`, code locked) and `staffGroupService.createWithOwnerInvite` (a memberless group, then an owner invite via `createEmail`; `ownerInvite` mail). `careGroupModel.createWithoutOwner` is staff and system only.
   - The `groupInvite` email (no health details): `InviteMailer`, in its transaction.
-- **Seeds:** "Dev Family": member@ owner, caretaker@, viewer@, an Easy helper and viewer; access code `CARE-DEMO-0001`.
+- **Seeds:** "Dev Family": member@ owner, caretaker@, viewer@, Easy roles; code `CARE-DEMO-0001`.
 - **Easy mode:** `care_group.easy_tiles` jsonb (`easyTilesZSchema`, `app-shell/easyMode.ts`: `{ mode: learned | fixed | custom, tiles? }`, custom exactly 4; null: learned), synced, set online by `careGroup.update`. Easy roles: no connectors.
 - **Assistants settings** (owners, via `careGroup.update`): `connectors_enabled` (default off, Dev Family on; off revokes all grants, leaving that member's; synced, not uploaded) and `connectors_read_only` (default off; revokes nothing) ([connectors](connectors.md)).
-- **Member looks:** only the pure `lib/care-groups/memberLooks.ts` assigns default colors (never stored): chosen ones reserved, then by join order; past ten, repeats.
+- **Member looks:** only the pure `memberLooks.ts` assigns default colors (never stored): chosen ones reserved, then by join order; past ten, repeats.
 - **UI:** the role picker (`settings/members/RoleOptions.tsx`): regular roles, then "Easier to use" (optgroups). `RoleHelp` sits by Role in the invite sheets and Manage members. Member cards (`MemberItem.tsx`): managers see email status and last sign-in (`memberStatuses`, online); your own card's "What this group sees": a closed disclosure. `EasyTilesCard` saves via `parseEasyTilesChoice` (no repeats or unknowns). **Symptoms** subpage: the catalog with entry counts, then Archived; writers archive, owners delete.
