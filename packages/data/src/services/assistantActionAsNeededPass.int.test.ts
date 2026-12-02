@@ -153,6 +153,22 @@ describe("assistantActionService.run: an as-needed Med time by name", () => {
     expect(await w.doses()).toEqual([]);
   });
 
+  it("given by name in two runs at once at one minute makes one round, the other refused as a repeat (B-1477)", async () => {
+    const w = await world();
+    const results = await Promise.all([w.give(w.kit.id, at("15:00")), w.give(w.kit.id, at("15:00"))]);
+
+    expect(results.filter((res) => !isError(res))).toHaveLength(1);
+    expect(results.filter((res) => isError(res)).map(refusal)).toEqual([
+      ["assistantActionService:nothingLeft", 0, asNeededGivenThen("Comfort kit")],
+    ]);
+    const given = await w.doses();
+    expect(given.map((d) => [d.name, d.at])).toEqual([
+      ["Morphine", "15:00"],
+      ["Senna", "15:00"],
+    ]);
+    expect(new Set(given.map((d) => d.passLogId)).size).toBe(1);
+  });
+
   it("with no current medication is refused without speaking of an interval", async () => {
     const w = await world();
     const [code, index, message] = refusal(await w.give(w.empty.id, at("15:00")));
