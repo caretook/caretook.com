@@ -578,7 +578,7 @@ export const restoreSeriesLater = async (db: SyncDb, kept: KeptSeriesLater): Pro
     : [];
   const takenDays = new Set(
     (
-      await readRows<{ series_day: string }>(db, {
+      await readRows<Filled<DeviceRow<typeof timelineEntries, "series_day">, "series_day">>(db, {
         sql: "SELECT series_day FROM timeline_entry WHERE series_id = ? AND deleted_at IS NULL AND series_day IS NOT NULL",
         params: [kept.seriesId],
       })
