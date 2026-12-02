@@ -32,6 +32,7 @@ import {
   passMovedId,
   passNameTaken,
   passOtherSlotsIssue,
+  isIntervalTiming,
   sameSchedule,
   timelineEntryContentZSchema,
   withoutPass,
@@ -195,7 +196,9 @@ export const create = (ctx: ServiceContext, input: MedicationPassCreateInput) =>
     if (!canAddPass(passes)) return tooMany();
 
     const sortOrder = input.sortOrder === undefined ? nextSortOrder(passes) : data.sortOrder;
-    const time = data.timing ? timeInZone(new Date(data.timing.startsAt), recipient.timeZone) : data.time;
+    const time = isIntervalTiming(data.timing)
+      ? timeInZone(new Date(data.timing.startsAt), recipient.timeZone)
+      : data.time;
     return medicationPassModel.create({
       ...ctx,
       tx,

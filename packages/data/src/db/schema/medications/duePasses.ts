@@ -487,7 +487,7 @@ const roundByName = (
         blocks(doseMs, gapBetween(everyOf(slot), everyOf(picked.slots[0]!))),
     );
 
-  if (timing?.from === "due") {
+  if (timing?.type === "interval" && timing.from === "due") {
     const off = (p: Pick<DuePass, "at">) => Math.abs(msOf(p.at) - nowMs);
     const inReach = own.filter(
       (s) =>

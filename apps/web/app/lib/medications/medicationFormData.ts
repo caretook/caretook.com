@@ -278,7 +278,7 @@ const sameRound = (
       ? doseSlotDay({ occurredAt, time: scheduledFor, timeZone })
       : dayInZone(new Date(occurredAt), timeZone);
   const near = (d: DueDose) =>
-    timing
+    timing?.type === "interval"
       ? Math.abs(Date.parse(d.occurredAt) - Date.parse(dose.occurredAt)) <=
         intervalWindowMinutes(timing.everyMinutes) * MINUTE
       : dayOf(d) === dayOf(dose);

@@ -38,7 +38,8 @@ export function PassWhen({
   // A pass's time is the recipient's, so a new one starts at their current hour.
   const timeZone = useGroup().recipient?.timeZone ?? undefined;
   const [choice, setChoice] = useState<PassTimingChoice>(pass?.timing ? "interval" : "clock");
-  const rule = pass?.timing ?? null;
+  const timing = pass?.timing ?? null;
+  const rule = timing?.type === "interval" ? timing : null;
   return (
     <>
       <ChoiceGroup
