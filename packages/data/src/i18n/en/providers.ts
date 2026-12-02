@@ -37,7 +37,7 @@ export const providers = defineNamespace("providers", {
   sheets: {
     add: "Add a provider",
     edit: "Edit {{name}}",
-    delete: "Delete {{name}}?",
+    deleted: "Deleted: {{name}}",
   },
   import: {
     from: "Import from",
