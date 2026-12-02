@@ -7,7 +7,7 @@ import { fixClock, waitUntil } from "../../../test/found";
 import type { Fixture } from "../../../test/fixtures";
 import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../test/fixtures";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
-import { passRoundId } from "@caretook/data/schema";
+import { nothingAtThatTime, passRoundId } from "@caretook/data/schema";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as timeline from "~/routes/app/groups/timeline/timelineWithBox";
@@ -130,7 +130,8 @@ describe("a med time's card counts what Save writes", () => {
     // 14:00's round is in reach, but 11:00's doses are too close before it.
     fixClock(at("12:30"));
     const w = await open(comfort(), lateTen);
-    await typeUntil("gave comfort meds", "Nothing is left to give in Comfort today.");
+    // An interval Med time says when none of its doses is allowed now (B-1401).
+    await typeUntil("gave comfort meds", nothingAtThatTime("Comfort"));
     expect(cards()[0]?.textContent).not.toContain("Given all ·");
     expect(saveButton().disabled).toBe(true);
     await userEvent.fill(box(), "");
