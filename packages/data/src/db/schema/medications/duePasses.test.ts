@@ -27,7 +27,7 @@ import {
   slotIdReach,
 } from "./duePasses";
 import { intervalAnswerGapMinutes } from "./intervalRule";
-import { REMOVED_PASS } from "./medicationPass";
+import { REMOVED_PASS, scheduleWithPasses } from "./medicationPass";
 import { scheduleHistory } from "./scheduleHistory";
 
 const LA = "America/Los_Angeles";
@@ -1255,8 +1255,10 @@ describe("as-needed Med times", () => {
     const replay = givenAllWrites(round, new Date(at("09:00").getTime() + 30_000));
     expect(replay[0]!.passLogId).toBe(first[0]!.passLogId);
     expect(givenAllWrites(round, at("09:01"))[0]!.passLogId).not.toBe(first[0]!.passLogId);
-    // No slot: a dose naming no time keys by its pass, so writers give it a random id when taken.
     expect(givenAllByName(inputAt(at("09:00")), PASS_LIST, round)).toEqual(first);
+    // No slot: as needed, read through its Med time, each dose's id is random.
+    const read = scheduleWithPasses(MEDS_IN[0]!.schedule, PASS_LIST);
+    expect(doseSlotIdFor(first[0]!, { timeZone: LA, ...slotIdReach(read) })).toBeNull();
   });
 
   it("givenByName gives the Comfort kit at the typed time, even too soon, with no round", () => {

@@ -279,6 +279,7 @@ export const doseSlotIdFor = (
     passTime,
     windowMinutes,
     byMoment,
+    noSlot,
   }: {
     /** The recipient's zone. */
     timeZone: string;
@@ -287,8 +288,11 @@ export const doseSlotIdFor = (
     windowMinutes?: number;
     /** An interval dose's (`slotIdReach`): keyed by its instance's moment, not its day and time. */
     byMoment?: boolean;
+    /** An as-needed dose's (`slotIdReach`): it names no slot, so a round in an as-needed Med time is a new row. */
+    noSlot?: boolean;
   },
 ) => {
+  if (noSlot) return null;
   // To the minute, as its clock time names it: the id a writer finding the moment from the time gives.
   const known = dose.slotAt ? Math.floor(new Date(dose.slotAt).getTime() / MINUTE) * MINUTE : Number.NaN;
   if (byMoment && !Number.isNaN(known)) {
@@ -315,13 +319,17 @@ export const doseSlotIdFor = (
 
 /**
  * What `doseSlotIdFor` needs of a dose's medication: for an interval, its
- * window (`intervalWindowMinutes`) and ids keyed by the instance's moment;
+ * window (`intervalWindowMinutes`) and ids keyed by the instance's moment; for
+ * as needed (of its own or its Med time's), no slot id (a random one);
  * nothing for a schedule of clock slots. Every dose writer passes it.
  */
-export const slotIdReach = (schedule: MedicationSchedule): { windowMinutes?: number; byMoment?: boolean } =>
-  schedule.type === "interval"
-    ? { windowMinutes: intervalWindowMinutes(schedule.everyMinutes), byMoment: true }
-    : {};
+export const slotIdReach = (
+  schedule: MedicationSchedule,
+): { windowMinutes?: number; byMoment?: boolean; noSlot?: boolean } => {
+  if (schedule.type === "interval")
+    return { windowMinutes: intervalWindowMinutes(schedule.everyMinutes), byMoment: true };
+  return schedule.type === "asNeeded" ? { noSlot: true } : {};
+};
 
 /** The round a new dose in this pass joins: the pass's, else the one its key and day derive. */
 export const passLogIdFor = (pass: Pick<DuePass, "passLogId" | "key" | "slots">) => {
@@ -451,7 +459,7 @@ export function asNeededRounds(
  * The doses an as-needed round given at `at` writes: one given dose per
  * medication, with its amount, its pass and one round (`passRoundId` of the
  * pass at that minute), so a replay at the same minute is the same round.
- * No time and no slot: each dose's id is random.
+ * No time and no slot: each dose's id is random (`slotIdReach`'s `noSlot`).
  */
 const asNeededWrites = (round: AsNeededRound, at: Date): GivenAllWrite[] => {
   const minute = new Date(Math.floor(at.getTime() / MINUTE) * MINUTE);
