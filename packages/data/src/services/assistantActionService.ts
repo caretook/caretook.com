@@ -79,6 +79,7 @@ import {
   addDays,
 } from "../domain/core/entryTiming";
 import { dayInZone, startOfDay } from "../domain/core/zonedDay";
+import { dueFeedWindow, isDueFeedMedication } from "../domain/medications/dueFeed";
 import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs";
 
 // Carrying out assistant actions on the server: the twin of
@@ -237,17 +238,14 @@ const future = (kind: string, occurredAt: string, now: Date) =>
 const toIso = (value: string) => new Date(value).toISOString();
 
 /**
- * The medications `dueDoses` and `lastAnswers` read: the current ones, and any
- * changed since `changesFrom` (one stopped since then has doses that answered
+ * The medications `dueDoses` and `lastAnswers` read: every one not deleted,
+ * whatever its status (`isDueFeedMedication`: a stopped one's doses answered
  * the rounds of an interval med time). The device's `dueMedicationsQuery`
  * takes the same ones, so both find the same rounds and slot ids.
  */
-const dueMedicationsOf = (
-  medications: readonly (DueMedication & { updatedAt: string })[],
-  changesFrom: Date,
-): DueMedication[] =>
+const dueMedicationsOf = (medications: readonly DueMedication[]): DueMedication[] =>
   medications
-    .filter((m) => m.status === "current" || new Date(m.updatedAt) >= changesFrom)
+    .filter(isDueFeedMedication)
     .map((m) => ({ ...m, createdAt: m.createdAt ? toIso(m.createdAt) : null }));
 
 /** A medication the member can see in the group, live and current, or why not. */
@@ -293,23 +291,17 @@ const passDoses = async (
   ]);
   if (isError(medications)) return medications;
   if (isError(passes)) return passes;
-  // From the start of the day before (yesterday's slots answer as today's do).
-  const from = startOfDay(addDays(dayInZone(when, timeZone), -1), timeZone).toISOString();
-  const doses = await dosesSince(ctx, tx, groupId, from);
+  // The due feed (`dueFeedWindow`): doses from the start of the day before (yesterday's
+  // slots answer as today's do), the answers before then and the schedule changes.
+  const feed = dueFeedWindow(dayInZone(when, timeZone), timeZone);
+  const doses = await dosesSince(ctx, tx, groupId, feed.answersBefore.toISOString());
   if (isError(doses)) return doses;
-  const dueMedications = dueMedicationsOf(
-    medications.data,
-    startOfDay(addDays(dayInZone(when, timeZone), -2), timeZone),
-  );
-  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, from);
+  const dueMedications = dueMedicationsOf(medications.data);
+  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, feed);
   if (isError(lastAnswers)) return lastAnswers;
-  // From two days back, the first day the matching reaches.
   const changes = await timelineEntryService.scheduleChanges(
     { ...ctx, tx },
-    {
-      groupId,
-      from: startOfDay(addDays(dayInZone(when, timeZone), -2), timeZone).toISOString(),
-    },
+    { groupId, from: feed.changesFrom.toISOString() },
   );
   if (isError(changes)) return changes;
 
@@ -334,9 +326,10 @@ const passDoses = async (
     });
   // Writes first: one from due can have doses to give with no round today or tomorrow.
   if (!writes.length && !round) {
+    // Only current ones: a stopped medication fed for its doses leaves its med time empty.
     const scheduled = dueMedications.flatMap((m) => {
       const schedule = normalizeSchedule(m.schedule);
-      return schedule ? [{ ...m, schedule }] : [];
+      return schedule && m.status === "current" ? [{ ...m, schedule }] : [];
     });
     // Medications but no round today or tomorrow: not an empty pass.
     if (medicationsInPass(scheduled, pass.id).length) return nothingLeft();
@@ -456,20 +449,20 @@ const scheduledDose = async (
   if (isError(passes)) return passes;
   const schedule = scheduleWithPasses(medication.schedule, passes.data);
   const today = dayInZone(when, timeZone);
+  const feed = dueFeedWindow(today, timeZone);
   let dueMedications: DueMedication[] = [medication];
   // A round is read over every medication in its med time.
   if (passes.data.some((p) => p.timing)) {
     const medications = await medicationModel.list({ ...ctx, tx, filter });
     if (isError(medications)) return medications;
-    dueMedications = dueMedicationsOf(medications.data, startOfDay(addDays(today, -2), timeZone));
+    dueMedications = dueMedicationsOf(medications.data);
   }
   const changes = await timelineEntryService.scheduleChanges(
     { ...ctx, tx },
-    { groupId, from: startOfDay(addDays(today, -2), timeZone).toISOString() },
+    { groupId, from: feed.changesFrom.toISOString() },
   );
   if (isError(changes)) return changes;
-  const answersFrom = startOfDay(addDays(today, -1), timeZone).toISOString();
-  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, answersFrom);
+  const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, feed);
   if (isError(lastAnswers)) return lastAnswers;
   const slotsWith = (doses: readonly DueDose[]) => {
     const due = dueDoses({
@@ -580,9 +573,10 @@ const intervalSlotFor = (
 };
 
 /**
- * `dueDoses`' `lastAnswers` for these medications: each interval one's doses
- * before `before` (ISO 8601) from its latest sure answer on, one in an interval
- * med time by that med time's rule. No read when none is an interval.
+ * `dueDoses`' `lastAnswers` for these medications over the due feed's window
+ * (`dueFeedWindow`): before `answersBefore`, each interval one's doses from its
+ * latest sure answer on (one in an interval med time by that med time's rule),
+ * with every not-deleted medication's doses from `dosesFrom`.
  */
 const lastAnswersOf = (
   ctx: ServiceContext,
@@ -590,14 +584,15 @@ const lastAnswersOf = (
   groupId: string,
   medications: readonly DueMedication[],
   passes: readonly Pick<HistoryPass, "id" | "timing">[],
-  before: string,
+  { answersBefore, dosesFrom }: Pick<ReturnType<typeof dueFeedWindow>, "answersBefore" | "dosesFrom">,
 ): Promise<DueDose[] | AppError> =>
   timelineEntryService.lastAnswers(
     { ...ctx, tx },
     {
       groupId,
       medications: medications.map((m) => ({ ...m, schedule: scheduleWithPasses(m.schedule, passes) })),
-      before,
+      before: answersBefore.toISOString(),
+      dosesFrom: dosesFrom.toISOString(),
     },
   );
 
@@ -1101,14 +1096,16 @@ export const logPastDoses = (
       ]);
       if (isError(medications)) return medications;
       if (isError(passes)) return passes;
+      // The due feed for the sheet's first day (`dueFeedWindow`), as `past_doses` reads it.
+      const feed = dueFeedWindow(from, timeZone);
       const changes = await timelineEntryService.scheduleChanges(inTx, {
         groupId,
-        from: startOfDay(addDays(from, -2), timeZone).toISOString(),
+        from: feed.changesFrom.toISOString(),
       });
       if (isError(changes)) return changes;
       const live = new Map(passes.data.filter((p) => !p.deletedAt).map((p) => [p.id, p.time]));
       passTimeOf = (passId) => (passId ? live.get(passId) : undefined);
-      const scheduled = medications.data.flatMap((m): DueMedication[] => {
+      const scheduled = medications.data.filter(isDueFeedMedication).flatMap((m): DueMedication[] => {
         const schedule = normalizeSchedule(m.schedule);
         return schedule ? [{ ...m, schedule, createdAt: m.createdAt ? toIso(m.createdAt) : null }] : [];
       });
@@ -1162,12 +1159,11 @@ export const logPastDoses = (
         if (isError(locked)) return locked;
       }
 
-      const readFrom = startOfDay(addDays(from, -1), timeZone).toISOString();
-      const read = await dosesSince(ctx, tx, groupId, readFrom);
+      const read = await dosesSince(ctx, tx, groupId, feed.answersBefore.toISOString());
       if (isError(read)) return read;
       doses = read;
       // The same as `past_doses` reads on from, so both list one chain.
-      const lastAnswers = await lastAnswersOf(ctx, tx, groupId, scheduled, passes.data, readFrom);
+      const lastAnswers = await lastAnswersOf(ctx, tx, groupId, scheduled, passes.data, feed);
       if (isError(lastAnswers)) return lastAnswers;
       recordInput = { ...recordInput, lastAnswers };
     }
