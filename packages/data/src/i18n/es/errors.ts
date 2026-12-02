@@ -284,6 +284,7 @@ export default {
       },
       groupRoleService: {
         invalid: "El nombre del papel no es válido",
+        notFound: "Ese papel no está en este grupo de cuidado",
       },
     },
     validation: {
