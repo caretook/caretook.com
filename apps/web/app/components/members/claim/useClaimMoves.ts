@@ -1,5 +1,15 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 
+/**
+ * Whether focus is free to follow a move out of `region`: on nothing, in the
+ * region, or in a toast (the Undo that made the move, or the toast focus went
+ * on to as that one closed). Anywhere else on the page it's the user's.
+ */
+const isFree = (region: HTMLElement) => {
+  const at = document.activeElement;
+  return !at || at === document.body || region.contains(at) || at.closest("[data-toast-region]") !== null;
+};
+
 /** A write of this device's user taking what `key` names (`claimed`) or giving it back. */
 type Move<Key extends string> = { key: Key; claimed: boolean };
 
@@ -51,9 +61,7 @@ export function useClaimMoves<Key extends string>({
   /** Focus what stands for the move now, unless the user has moved focus elsewhere. */
   const focus = ({ key }: Move<Key>) => {
     const within = region.current;
-    const at = document.activeElement;
-    const free = !at || at === document.body || within?.contains(at) || at.closest("[data-toast-region]");
-    if (!within || !free) {
+    if (!within || !isFree(within)) {
       moves.current = [];
       return;
     }
@@ -86,9 +94,16 @@ export function useClaimMoves<Key extends string>({
   useLayoutEffect(() => {
     gone.current = () => {
       const within = region.current;
-      const at = document.activeElement;
-      const free = !at || at === document.body || within?.contains(at);
-      if (within && free && moves.current.length) onGone?.(within);
+      if (!within || !isFree(within) || !moves.current.length || !onGone) return;
+      // Focus in a toast is let go of, so `onGone` finds it free. Queued first, this
+      // runs before what `onGone` queues, and after the toasts' own moves in this commit.
+      if (document.activeElement?.closest("[data-toast-region]")) {
+        queueMicrotask(() => {
+          const at = document.activeElement;
+          if (at instanceof HTMLElement && at.closest("[data-toast-region]")) at.blur();
+        });
+      }
+      onGone(within);
     };
   });
   useLayoutEffect(() => () => gone.current(), []);

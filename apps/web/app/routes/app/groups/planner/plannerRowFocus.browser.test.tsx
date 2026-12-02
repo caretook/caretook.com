@@ -141,6 +141,47 @@ test("pressed by key, the same; its Undo brings the row back and focus stays", a
   await focused(() => LINK(RIDE));
 });
 
+describe("an Undo that takes the row out", () => {
+  const CLAIM_OF = (row: Row, role: "driver" | "going") =>
+    ROW(row)?.querySelector<HTMLElement>(`[data-open-need=${role}] [data-claim]`) ?? null;
+  /** Two open roles: take the driver, give it back, take going. Undoing the giving back fills both. */
+  const leaveOneToUndo = async () => {
+    const rows = [FREE.before, CARDIOLOGY, RIDE];
+    const device = await open("unassigned", [...fixturesOf(rows, needed), entryNeed(CARDIOLOGY.id, "going")]);
+    await lists(rows);
+    await userEvent.click(await found(() => CLAIM_OF(CARDIOLOGY, "driver")));
+    await userEvent.click(await found(() => X(CARDIOLOGY)));
+    await userEvent.click(await found(() => CLAIM_OF(CARDIOLOGY, "going")));
+    await waitUntil(() => !CLAIM_OF(CARDIOLOGY, "going") && CLAIM_OF(CARDIOLOGY, "driver"), "going taken");
+    await device.settle();
+    const undo = page
+      .getByRole("alertdialog", { name: fill(claim.released, { role: roles.driver }), exact: true })
+      .getByRole("button", { name: "Undo" });
+    await expect.element(undo).toBeVisible();
+    return { device, undo: undo.element() as HTMLElement };
+  };
+
+  test("by key, focus goes on from the toasts to the next row", async () => {
+    const { undo } = await leaveOneToUndo();
+    // Reached from nothing focused, the closing toast hands focus to the next toast.
+    (document.activeElement as HTMLElement | null)?.blur();
+    undo.focus();
+    await userEvent.keyboard("{Enter}");
+    await gone(CARDIOLOGY);
+    await focused(() => LINK(RIDE));
+  });
+
+  test("focus the user moved elsewhere on the page stays", async () => {
+    const { device, undo } = await leaveOneToUndo();
+    const elsewhere = await found(() => LINK(FREE.before));
+    undo.click();
+    elsewhere.focus();
+    await gone(CARDIOLOGY);
+    await device.settle();
+    await focused(() => elsewhere);
+  });
+});
+
 describe("focus the user moved elsewhere stays", () => {
   const stays = async (device: Device, press: () => HTMLElement | null, goes: Row, at: Row) => {
     const control = await found(press);
