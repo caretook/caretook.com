@@ -33,7 +33,8 @@ type Pending = { role: CustomRole; id: string; name: string };
 
 /**
  * The roles an event could need (the built-ins, the group's own, and any
- * needed here whose row isn't on the device), each with whether it's needed,
+ * needed here whose row isn't on the device; a hidden one only while it's
+ * needed or held), each with whether it's needed,
  * whether that is still open, and who holds it, all by the role read (an
  * event's With is Going); and the writes: marking and unmarking one, putting
  * someone in it, and taking them out of it alone, with Undo. Taking a lost
@@ -182,7 +183,8 @@ export function useRolesNeeded(
     roles: offeredRoles(
       entry,
       groupRoles,
-      [...needed.stored].map((role) => ({ role })),
+      // A hidden role stays offered while someone holds it or it's needed.
+      [...roles, ...[...needed.stored].map((role) => ({ role }))],
       pending.map(({ role }) => role),
       hiddenRoles,
     ).map((role) => ({
