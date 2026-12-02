@@ -694,7 +694,7 @@ describe("assistantActionService.run: dose ids", () => {
       expect(await log(lorazepam.id, minutesAgo(1))).toBe(idAt(lorazepam.id, after(earlier, 4 * HOUR)));
     });
 
-    it("counts a medication stopped in the last two days, not one stopped before, as the device does", async () => {
+    it("counts a stopped medication's doses, not a deleted one's, as the device does", async () => {
       const startsAt = minutesAgo(5 * 24 * HOUR);
       const { u, recipient, morphine, lorazepam, log, idAt } = await inInterval(startsAt);
       const earlier = after(startsAt, HOUR);
@@ -711,12 +711,20 @@ describe("assistantActionService.run: dose ids", () => {
       const joined = await log(lorazepam.id, minutesAgo(2));
       expect(joined).toBe(idAt(lorazepam.id, round));
 
-      // Stopped a week ago, its doses answer nothing.
+      // Stopped a week ago, it still counts: the due feed takes every medication not deleted.
       ok(await timelineEntryService.remove(u.caretaker.ctx, joined));
       await getDb()
         .update(medicationSchema)
         .set({ updatedAt: minutesAgo(7 * 24 * HOUR) })
         .where(eq(medicationSchema.id, morphine.id));
+      const again = await log(lorazepam.id, minutesAgo(1));
+      // The round after its dose (its id taken by the removed dose's row), not the first one.
+      expect(again).not.toBe(joined);
+      expect(again).not.toBe(idAt(lorazepam.id, startsAt));
+
+      // Deleted, its doses answer nothing.
+      ok(await timelineEntryService.remove(u.caretaker.ctx, again));
+      ok(await medicationService.remove(u.caretaker.ctx, morphine.id));
       expect(await log(lorazepam.id, minutesAgo(1))).toBe(idAt(lorazepam.id, startsAt));
     });
 
