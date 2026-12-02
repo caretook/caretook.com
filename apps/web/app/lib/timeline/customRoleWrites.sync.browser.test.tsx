@@ -129,11 +129,12 @@ describe("a need for a group's own role", () => {
     expect(await writes("timeline_entry_need")).toEqual([]);
   });
 
-  test("a claim of a need whose role isn't the group's is refused", async () => {
-    const stray = customRole(elsewhere.id);
-    const { db, people } = await open([entryNeedFor(event.id, stray)]);
-    expect(await claimRole(db, event.id, stray)).toEqual(refused);
-    expect(await people(event.id)).toEqual([]);
+  test("a need proves its role: a claim of one whose row isn't on the device yet is taken", async () => {
+    const unsynced = customRole(newId());
+    const { db, people } = await open([entryNeedFor(event.id, unsynced)]);
+    const claim = entryMemberId(event.id, unsynced, TEST_USER.id);
+    expect(await claimRole(db, event.id, unsynced)).toEqual({ ok: true, id: claim });
+    expect(await people(event.id)).toMatchObject([{ id: claim, role: unsynced, claimed: 1 }]);
   });
 });
 

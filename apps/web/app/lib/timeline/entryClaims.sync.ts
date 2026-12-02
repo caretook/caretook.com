@@ -9,7 +9,6 @@ import { and, eq, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
 import { careGroupMembers, timelineEntryMembers, timelineEntryNeeds } from "../sync/schema";
 import { entryMemberRow } from "./entryMembers.sync";
-import { fitsEntry } from "./groupRoles.sync";
 import { forbidden, missing, readRows, toTimelineEntry } from "./timeline.sync";
 
 // Taking an open role on an event yourself, and giving it back, on this
@@ -19,7 +18,6 @@ import { forbidden, missing, readRows, toTimelineEntry } from "./timeline.sync";
 // the first claim to reach the server wins.
 
 const notNeeded = refuse("Nobody is needed for this anymore");
-const wrongRole = refuse("That role doesn't fit this kind of entry");
 const taken = refuse("Someone else already has this");
 
 /**
@@ -60,7 +58,6 @@ export const claimRole = async (db: SyncDb, entryId: string, role: EntryRole): P
       .where(eq(timelineEntryNeeds.entryId, entryId));
     const needs = marked.map((need) => ({ role: need.role ?? "" }));
     if (!needs.some((need) => need.role === role)) return notNeeded;
-    if (!(await fitsEntry(tx, entry, role))) return wrongRole;
     const held = links.map((link) => ({ ...link, role: link.role ?? "" }));
     if (!openRoles(entry, needs, held, memberIds).some((one) => one === role)) return taken;
 
