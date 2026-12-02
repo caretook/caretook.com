@@ -5,6 +5,7 @@ import { matchesText, textTokens } from "../core/textFilter";
 import { windowMembersQuery } from "../timeline/entryMembers.sync";
 import { windowNeedsQuery } from "../timeline/entryNeeds.sync";
 import { windowDocumentsQuery } from "../live-notes/notes.sync";
+import { groupRolesQuery } from "../timeline/groupRoles.sync";
 import {
   pastEventsFrom,
   pastEventsWindow,
@@ -49,13 +50,15 @@ export const contactsQuery = (window: LocalQuery): LocalQuery => ({
 
 /**
  * The Planner tab's entries, their linked providers, their documents (the
- * previews), the people on them and the roles they need, for one window.
+ * previews), the people on them and the roles they need, for one window,
+ * and the group's own roles, whose names the people read as (one query for
+ * the list, never one per row).
  */
 export const upcomingQueries = (
   groupId: string,
   filters: EntryFilters,
   now: Date | number,
-): Record<"entries" | "contacts" | "documents" | "people" | "needs", LocalQuery> => {
+): Record<"entries" | "contacts" | "documents" | "people" | "needs" | "roles", LocalQuery> => {
   const window = upcomingWindow(groupId, filters, windowStart(now), UPCOMING_HORIZON_DAYS + 1);
   return {
     entries: { sql: `SELECT * ${window.sql}`, params: window.params },
@@ -63,6 +66,7 @@ export const upcomingQueries = (
     documents: windowDocumentsQuery(groupId, window),
     people: windowMembersQuery(window),
     needs: windowNeedsQuery(window),
+    roles: groupRolesQuery(groupId),
   };
 };
 

@@ -19,7 +19,7 @@ export function RoleStep({
   entry,
   who,
   name,
-  people: { roles, open },
+  people: { roles, open, roleNames },
   ensureStored,
   onDone,
 }: {
@@ -28,7 +28,7 @@ export function RoleStep({
   /** Their name, as the lines say it. */
   name: string;
   /** The entry's people, read with its needs where those show. */
-  people: Pick<ReturnType<typeof useEntryPeople>, "roles" | "open">;
+  people: Pick<ReturnType<typeof useEntryPeople>, "roles" | "open" | "roleNames">;
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
   /** Back, or saved. */
@@ -36,7 +36,7 @@ export function RoleStep({
 }) {
   const t = useText(entryMembersText);
   const words = useWords();
-  const roleWord = (role: EntryRole) => roleText(role, undefined, words);
+  const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
   const changes = useRoleChanges({ entry, who, roles, ensureStored, onSaved: onDone });
   const { offered, held, picked, busy } = changes;
   const chipsId = useId();

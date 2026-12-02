@@ -90,7 +90,7 @@ export function PeopleTab({
 }) {
   const t = useText(entryMembersText);
   const words = useWords();
-  const { rows, roles, members, nameOf } = entryPeople;
+  const { rows, roles, roleNames, members, nameOf } = entryPeople;
   const providers = useSheetProviders(entry.id, pending.ids);
   const people = personRows(roles);
   const providerRows = providers.map((provider) => ({ key: `provider:${provider.id}`, provider }));
@@ -189,7 +189,7 @@ export function PeopleTab({
                 <RowText
                   icon={<MemberAvatar userId={userId} name={member?.name ?? name} image={member?.image} />}
                   name={name}
-                  detail={theirs.map((role) => roleText(role, undefined, words)).join(" · ")}
+                  detail={theirs.map((role) => roleText(role, roleNames, words)).join(" · ")}
                   muted={person.type === "former" || person.type === "someone"}
                 />
               </ListRow>

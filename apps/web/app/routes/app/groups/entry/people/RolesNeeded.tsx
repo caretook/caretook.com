@@ -38,8 +38,8 @@ export function RolesNeeded(props: RolesNeededProps) {
 function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
   const t = useText(entryMembersText);
   const words = useWords();
-  const roleWord = (role: EntryRole) => roleText(role, undefined, words);
   const needs = useRolesNeeded(entry, ensureStored, onUndoRefused);
+  const roleWord = (role: EntryRole) => roleText(role, needs.roleNames, words);
   const { region, members, meId, nameOf, nameOfMember, confirming } = needs;
   const [picking, setPicking] = useState<EntryRole | null>(null);
   // Unmarked meanwhile (on another device): marked again, it isn't open.

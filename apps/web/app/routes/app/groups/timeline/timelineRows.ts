@@ -4,10 +4,12 @@ import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { EntryFilters, EntryRow, MemberRow, ReadingRow } from "~/lib/timeline/timeline.sync";
 import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { CarePeriodRow } from "~/lib/care-periods/carePeriods.sync";
+import type { GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
 
 import { windowDocumentsQuery } from "~/lib/live-notes/notes.sync";
 import { timelineLinksQuery } from "~/lib/providers/providers.sync";
 import { timelineMembersQuery } from "~/lib/timeline/entryMembers.sync";
+import { groupRolesQuery } from "~/lib/timeline/groupRoles.sync";
 import {
   fromLocalTimestamp,
   historyQuery,
@@ -37,22 +39,33 @@ export const loadTimelineRows = async (
   cutoff = historyCutoff(new Date()),
 ) => {
   const ahead = aheadQueries(groupId, filters, cutoff);
-  const [entryRows, memberRows, readingRows, documentRows, linkRows, peopleRows, nextRows, periodRows] =
-    await Promise.all([
-      readRows<EntryRow>(db, historyQuery(groupId, filters, PAGE_SIZE, cutoff, before)),
-      readRows<MemberRow>(db, membersQuery(groupId)),
-      readRows<ReadingRow>(db, readingsQuery(groupId)),
-      // Only the shown entries' documents (their previews), over the same window.
-      readRows<NoteDocRow>(
-        db,
-        windowDocumentsQuery(groupId, historyWindow(groupId, filters, PAGE_SIZE, cutoff, before)),
-      ),
-      readRows<EntryProviderLinkRow>(db, timelineLinksQuery(groupId, filters, PAGE_SIZE, cutoff, before)),
-      readRows<EntryMemberRow>(db, timelineMembersQuery(groupId, filters, PAGE_SIZE, cutoff, before)),
-      readRows<EntryRow>(db, ahead.next),
-      // The care periods' track (the current-period line and the markers).
-      readRows<CarePeriodRow>(db, carePeriodsQuery(groupId)),
-    ]);
+  const [
+    entryRows,
+    memberRows,
+    readingRows,
+    documentRows,
+    linkRows,
+    peopleRows,
+    nextRows,
+    periodRows,
+    roleRows,
+  ] = await Promise.all([
+    readRows<EntryRow>(db, historyQuery(groupId, filters, PAGE_SIZE, cutoff, before)),
+    readRows<MemberRow>(db, membersQuery(groupId)),
+    readRows<ReadingRow>(db, readingsQuery(groupId)),
+    // Only the shown entries' documents (their previews), over the same window.
+    readRows<NoteDocRow>(
+      db,
+      windowDocumentsQuery(groupId, historyWindow(groupId, filters, PAGE_SIZE, cutoff, before)),
+    ),
+    readRows<EntryProviderLinkRow>(db, timelineLinksQuery(groupId, filters, PAGE_SIZE, cutoff, before)),
+    readRows<EntryMemberRow>(db, timelineMembersQuery(groupId, filters, PAGE_SIZE, cutoff, before)),
+    readRows<EntryRow>(db, ahead.next),
+    // The care periods' track (the current-period line and the markers).
+    readRows<CarePeriodRow>(db, carePeriodsQuery(groupId)),
+    // The group's own roles, whose names the people line reads.
+    readRows<GroupRoleRow>(db, groupRolesQuery(groupId)),
+  ]);
   const oldest = entryRows.at(-1)?.occurred_at;
   // The day summaries: whole days from the oldest loaded one's baseline (none while filtered).
   const since = summarySince(oldest ? fromLocalTimestamp(oldest) : null, cutoff, localTimeZone());
@@ -71,6 +84,7 @@ export const loadTimelineRows = async (
     peopleRows,
     nextRows,
     periodRows,
+    roleRows,
     summaryRows,
   };
 };

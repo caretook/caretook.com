@@ -183,6 +183,12 @@ describe("a role's words", () => {
     expect(lineOf(held, ME, { ...reader, roleNames })).toBe("Going Mark · Interpreter Judy");
     expect(lineOf(held, ME, reader)).toBe("Going Mark · Role Judy");
   });
+
+  it("an event's line names its people in the group's own role", () => {
+    const links = [named("going", "Mark"), { id: "l-custom", role, userId: null, name: "Judy" }];
+    expect(peopleLine(event, links, { ...reader, roleNames })).toBe("Going Mark · Interpreter Judy");
+    expect(peopleLine(event, links, reader)).toBe("Going Mark · Role Judy");
+  });
 });
 
 describe("names", () => {

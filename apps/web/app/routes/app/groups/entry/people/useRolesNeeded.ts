@@ -40,7 +40,10 @@ export function useRolesNeeded(
   onUndoRefused?: (error: string) => void,
 ) {
   const t = useText(entryMembersText);
-  const { rows, roles, needed, open, members, meId, nameOf, nameOfMember } = useEntryPeople(entry, true);
+  const { rows, roles, needed, open, roleNames, members, meId, nameOf, nameOfMember } = useEntryPeople(
+    entry,
+    true,
+  );
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -125,6 +128,7 @@ export function useRolesNeeded(
       open: isOpen(role),
       people: peopleIn(role),
     })),
+    roleNames,
     members,
     meId,
     nameOf,

@@ -64,16 +64,16 @@ export function EntryPeople({
 }
 
 function EntrySummary({ entry, needs }: { entry: EntryOfPeople; needs: boolean }) {
-  const { read, members } = useEntryPeople(entry, needs);
-  return <PeopleSummary entryId={entry.id} read={read} members={members} />;
+  const { read, members, roleNames } = useEntryPeople(entry, needs);
+  return <PeopleSummary entryId={entry.id} read={read} members={members} roleNames={roleNames} />;
 }
 
 function EditablePeople({ entry }: { entry: EntryOfPeople }) {
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
   const words = useWords();
-  const roleWord = (role: EntryRole) => roleText(role, undefined, words);
-  const { rows, roles, members, meId, nameOf, nameOfMember } = useEntryPeople(entry);
+  const { rows, roles, roleNames, members, meId, nameOf, nameOfMember } = useEntryPeople(entry);
+  const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
   const [adding, setAdding] = useState<Adding>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);

@@ -1,8 +1,10 @@
+import type { EntryMemberRole } from "@caretook/data/schema";
 import type { Fixture } from "../../../../../test/fixtures";
 
+import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
-import { at, entryMember, fx, newId, TEST_USER } from "../../../../../test/fixtures";
+import { at, entryMember, fx, groupRole, newId, TEST_USER } from "../../../../../test/fixtures";
 import { waitUntil } from "../../../../../test/found";
 import { chooseEasyMode, openTimeline, rows, rowWith, SAM, setView } from "./timelineWorld";
 
@@ -74,6 +76,20 @@ describe("the people line", () => {
   test("someone who left reads Former member", async () => {
     await open([entryMember(VISIT.id, "going", { userId: newId() })]);
     await shows("Eye exam", part("going", person.former));
+  });
+
+  test("a group's own role by its name, once its name is on the device", async () => {
+    const INTERPRETER = groupRole("Interpreter");
+    // Built-ins alone are typed on a fixture's row.
+    const role = customRole(INTERPRETER.row.id) as string as EntryMemberRole;
+    const going = entryMember(VISIT.id, "going", { name: "Mark Vale" });
+    const device = await open([going, entryMember(VISIT.id, role, { name: "Judy Lark" })]);
+    const named = (name: string) =>
+      `${part("going", "Mark Vale")} · ${fill(line.role, { role: name, names: "Judy Lark" })}`;
+    await shows("Eye exam", named(roles.unknown));
+    await device.sync(INTERPRETER);
+    await device.settle();
+    await shows("Eye exam", named("Interpreter"));
   });
 
   test("a viewer and easy mode see it too", async () => {
