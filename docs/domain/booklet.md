@@ -1,13 +1,13 @@
 # Booklet
 
-PRDs: `care-booklet`, `care-booklet-3`. ✅ Built: the printable care booklet, `…/booklet`, every page a member may see, picked by a checklist (`?pages=`; one Unselect all / Select all button, Select all only with none ticked), each on a new sheet of paper.
+PRDs: `care-booklet`, `care-booklet-3`, `care-booklet-4`. ✅ Built: the printable care booklet, `…/booklet`, every page a member may see, picked by a checklist (`?pages=`; one Unselect all / Select all button, Select all only with none ticked), each on a new sheet of paper.
 
 ## The page contract
 
 - `apps/web/app/lib/booklet/booklet.ts` (pure): `BookletPage<T>` (`id`, `order`, `title`, `purpose`, `marks`, `orientation`, `visible(role)`, `load(db, groupId, now)`, `Sheet`), `collectPages` (sorts by order; throws on a duplicate id or order), `bookletSelection`. `BookletSheetProps<T>.pages` (optional): the ticked pages' `BookletPageSummary` (`id`, `title`, `purpose`, `marks`) in print order, the page itself included; the route passes it to every `Sheet`, only the cover reads it.
 - Pages hold no SQL (`libLayout.test.ts`): they read through existing `lib/` queries and loaders.
 - `lib/booklet/urls.ts`: `bookletUrls.booklet(groupId, pages?)`, in `appUrls`. It never imports `booklet.ts` (`packages/api` typechecks what `appUrls` reaches).
-- **Order numbers:** cover 0, front 10, medication list 20, weekly 30, emergency 40, providers 50, contacts 60, todos 70, schedule 75, Timeline 80, visit notes 100, medication changes 110; reserved for `care-booklet-4`: routine 15, as-needed log 90.
+- **Order numbers:** cover 0, front 10, routine 15, medication list 20, weekly 30, emergency 40, providers 50, contacts 60, todos 70, schedule 75, Timeline 80, as-needed log 90, visit notes 100, medication changes 110.
 
 ## The route
 
@@ -23,6 +23,8 @@ PRDs: `care-booklet`, `care-booklet-3`. ✅ Built: the printable care booklet, `
 - **Cover** (`cover`, `marks: null`): a `data-cover-page="<id>"` line per other printed page (title, purpose, its marks or "Read only"), the list left out when the cover prints alone; then "Bringing sheets back" (`data-cover-photos`), always. It prints first, so every other page breaks before it.
 - **Schedule** (`scheduleSheet`, read only): live Med times in order with their medications and amounts, own clock times, then "Every few hours" (interval Med times' too) and "As needed" in `scheduleText`'s words; non-cancelled Events from now to 14 days by day in the recipient's zone, through `upcomingQueries` (`upcomingOrderIn`, `timeRange`), or "No Events in the next 14 days."
 - **Timeline** (landscape, write-in): a key (active symptom names A to Z, live; the 0–10 scale; temperature in the account's unit, read at open), 10 `data-timeline-row` rows of eight `data-timeline-cell` columns, then the Shift handoff box (`data-timeline-handoff`).
+- **Daily routine** (`routine`, portrait, `marks: null`): the device's recipient profile, live; a `data-routine="<id>"` block per `routineLines` entry (label, then the text with its line breaks), or "Nothing recorded yet."
+- **As-needed log** (`as-needed-log`, landscape, write-in): a key (`data-as-needed-key`; pure `asNeededKey`: current, not deleted `asNeeded` medications by name, a `data-as-needed-med` line each with `medicationTitle`, dose and `scheduleText`'s gap and daily limit; or "No as-needed medications"), then `AS_NEEDED_LOG_ROWS = 12` rows (`data-as-needed-row`, a `data-as-needed-cell` each: Date, Time given, Medicine, Dose, Reason, Helped? with Yes / A little / No `TickBox`es, Initials). With none, the rows still print.
 - **Visit notes** (write-in, read once at open): a `data-visit-notes="<entryId>"` section per non-cancelled Event in the next 14 days, soonest first, each on its own sheet: the Event; "Since your last visit" (`visitPrepSection` through the shared `components/visitPrep/VisitPrepLines.tsx`, the visit prep sheet's own display) only with a filled subsection besides Current medications; Questions (open linked todos with answer lines, then blank pairs); change rows; Follow-ups. No Events: one blank section.
 - **Medication changes** (write-in): the marks line (a member confirms each change in Caretook) and 10 change rows.
 - **Shared write-in parts** (`routes/app/groups/booklet/WriteIn.tsx`, every write-in page uses them, none builds its own): `MarksLine` (`data-booklet-marks`), `TickBox`, `WriteInLines` (`data-booklet-write-lines`), `MedicationChangeRows` (`data-med-change-row`: Date, New / Changed / Stopped boxes, Medicine and strength, Dose and when, Who ordered it, Initials). The todo sheet uses `MarksLine` and `TickBox`; its blank rows keep `data-booklet-write-in`.
