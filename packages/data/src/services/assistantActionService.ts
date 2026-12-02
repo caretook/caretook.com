@@ -5,10 +5,8 @@ import type {
   DoseRecordInput,
   DoseSlot,
   DueDose,
-  DueDoses,
   DueMedication,
   HistoryPass,
-  IntervalRule,
   EntryEditAction,
   BatchDose,
   SheetDosePlanned,
@@ -31,7 +29,7 @@ import {
   doseRecord,
   doseSlotIdFor,
   dueDoses,
-  intervalSlotAt,
+  intervalSlotFor,
   isIntervalPassSlot,
   slotIdReach,
   FALLBACK_TIME_ZONE,
@@ -289,6 +287,14 @@ const passDoses = async (
   const pass = await medicationPassModel.getById(action.passId, { ...ctx, tx });
   if (isError(pass)) return pass;
   if (!pass || pass.groupId !== groupId) return newError({ code: "assistantActionService:passGone" });
+  // An as-needed round's dose ids are random, so no slot id locks it: hold its Med time and
+  // minute to the transaction's end before reading the doses, so a simultaneous run giving
+  // it waits, then reads this round and gives nothing more.
+  if (pass.timing?.type === "asNeeded") {
+    const minute = new Date(Math.floor(when.getTime() / 60_000) * 60_000).toISOString();
+    const locked = await timelineEntryModel.lockId(`pass:${pass.id}@${minute}`, tx);
+    if (isError(locked)) return locked;
+  }
 
   const [medications, passes] = await Promise.all([
     // Every row: a page stops at 100 (B-986).
@@ -551,43 +557,6 @@ const scheduledDose = async (
   if (taken) return { id: crypto.randomUUID(), named };
   usedDoseIds.add(slotId);
   return { id: slotId, named };
-};
-
-/** An id no stored dose has (not a UUID), for the dose being planned. */
-const PLANNED_DOSE_ID = "planned";
-
-/**
- * The interval instance a `logDose` at `when` is for: the one it answers when
- * added to the doses there are, else the answered one it comes after
- * (`intervalSlotAt`), or null.
- */
-const intervalSlotFor = (
-  slotsWith: (doses: readonly DueDose[]) => DueDoses,
-  doses: readonly DueDose[],
-  rule: IntervalRule & { passId?: string | null },
-  action: Extract<AssistantAction, { type: "logDose" }>,
-  when: Date,
-): DoseSlot | null => {
-  const planned: DueDose = {
-    id: PLANNED_DOSE_ID,
-    occurredAt: when.toISOString(),
-    details: {
-      medicationId: action.medicationId,
-      status: action.status,
-      scheduledFor: null,
-      // As it'll be written: in an interval med time, for its rounds, not a clock slot from before.
-      passId: rule.passId ?? null,
-    },
-  };
-  const matched = slotsWith([...doses, planned]).matched;
-  return (
-    matched.find((s) => s.dose?.id === PLANNED_DOSE_ID) ??
-    intervalSlotAt(
-      matched.filter((s) => s.dose && isIntervalPassSlot(s) === !!rule.passId),
-      rule,
-      when.getTime(),
-    )
-  );
 };
 
 /**

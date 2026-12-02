@@ -11,6 +11,7 @@ import {
   runQuarantine,
   runStep,
   stepGroup,
+  stepTable,
   withProgress,
 } from "./test-job.mjs";
 
@@ -37,6 +38,7 @@ function fake({
   texts = /** @type {Record<string, string>} */ ({}),
   seconds = /** @type {number[]} */ ([]),
   gates = gatesWith(undefined),
+  durations = /** @type {Record<string, Record<string, number>>} */ ({}),
 } = {}) {
   /** @type {{ args: string[], env: Record<string, string> }[]} */ const runs = [];
   /** @type {string[]} */ const lines = [];
@@ -54,6 +56,7 @@ function fake({
     root: "/w",
     now: () => clock,
     gates: () => gates,
+    durations: () => durations,
     write: (/** @type {string} */ p, /** @type {string} */ t) => void (written[p] = t),
     summary: (/** @type {string} */ t) => void summary.push(t),
   };
@@ -279,6 +282,64 @@ describe("a timed step", () => {
     expect(runStep(TIMED, f.io)).toBe(0);
     expect(f.written).toEqual({});
     expect(f.lines[0]).toMatch(/not judged \(broken\)/);
+  });
+
+  describe("at runner pace", () => {
+    const armed = gatesWith({ measures: { components: { armed: true } } });
+    /** A table booking the report's one 1 s file at 1 / pace, or another file only. */
+    const tableAt = (/** @type {number} */ pace, file = "app/fictional-0.browser.test.tsx") => ({
+      "web:components": { [file]: 1 / pace },
+    });
+    const step = (
+      /** @type {number} */ seconds,
+      /** @type {Record<string, Record<string, number>>} */ durations,
+    ) => fake({ seconds: [seconds], texts: { [COMP]: timedReport(1) }, gates: armed, durations });
+
+    it("warns, naming the pace, for a 380 s step at pace 1.2", () => {
+      const f = step(380, tableAt(1.2));
+      expect(runStep(TIMED, f.io)).toBe(0);
+      const r = result(f.written);
+      expect(r).toMatchObject({ seconds: 380, pace: 1.2, verdict: "warn" });
+      expect(r.lines[0]).toMatch(/WARN, 20 s past the cutoff at runner pace 1\.2; 317 s at table pace/);
+      expect(f.summary.join("")).toContain("components, 380 s, warn");
+    });
+
+    it("fails the same step at pace 1", () => {
+      const f = step(380, tableAt(1));
+      expect(runStep(TIMED, f.io)).toBe(1);
+      expect(result(f.written)).toMatchObject({ pace: 1, verdict: "fail" });
+    });
+
+    it("judges a measured pace of 1.6 at 1.35, failing a step still past the cutoff", () => {
+      const f = step(500, tableAt(1.6));
+      expect(runStep(TIMED, f.io)).toBe(1);
+      const r = result(f.written);
+      expect(r).toMatchObject({ pace: 1.35, verdict: "fail" });
+      expect(r.lines[1]).toBe("  runner pace 1.35: 370 s at table pace, still past the cutoff");
+    });
+
+    it("judges a step with no tabled files at its raw seconds", () => {
+      const f = step(380, tableAt(1.2, "app/another.browser.test.tsx"));
+      expect(runStep(TIMED, f.io)).toBe(1);
+      expect(result(f.written)).toMatchObject({ pace: 1, verdict: "fail" });
+    });
+
+    it("books a file by the longest tail one of the step's projects has", () => {
+      const times = [
+        { name: "packages/fictional/src/a.test.ts", seconds: 1 },
+        { name: "apps/web/app/b.test.ts", seconds: 1 },
+        { name: "scripts/c.test.mjs", seconds: 1 },
+      ];
+      const durations = {
+        "fictional:unit": { "src/a.test.ts": 2, "a.test.ts": 9 },
+        "web:unit": { "app/b.test.ts": 3 },
+        "other:unit": { "c.test.mjs": 4 },
+      };
+      expect(stepTable(times, durations, ["fictional:unit", "web:unit"])).toEqual({
+        "packages/fictional/src/a.test.ts": 2,
+        "apps/web/app/b.test.ts": 3,
+      });
+    });
   });
 
   it("reads each file's seconds from a report, skipping one with no times", () => {

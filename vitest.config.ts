@@ -58,6 +58,7 @@ const PROJECT_UNIT = [
   "check-plan-rules",
   "checks",
   "browser-job",
+  "chromium-image",
   "env",
   "lists",
   "release-jobs",

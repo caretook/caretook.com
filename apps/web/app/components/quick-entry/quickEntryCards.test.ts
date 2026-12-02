@@ -941,6 +941,24 @@ describe("withDoseWarnings", () => {
     expect(noticesOf([card(CLOCK, "2026-11-17T08:30:00.000Z")])).toEqual([[]]);
   });
 
+  test("a dose between a given slot and an open one warns by the slot it's written against", () => {
+    const TWICE = "66666666-6666-4666-8666-666666666666";
+    const twice: DueAt = (when) => ({
+      ...due(when),
+      medications: [
+        medication(TWICE, "Metformin", { type: "scheduled", slots: [{ time: "08:00" }, { time: "10:00" }] }),
+      ],
+      doses: [saved("d3", TWICE, "2026-11-19T08:00:00.000Z")],
+    });
+    const eight = doseWarningText(
+      { type: "alreadyGiven", time: "08:00", givenAt: "2026-11-19T08:00:00.000Z" },
+      "UTC",
+    );
+    // 08:30 is written against 08:00 (given); 09:50 against 10:00 (open).
+    expect(noticesOf([card(TWICE, "2026-11-19T08:30:00.000Z")], twice)).toEqual([[eight]]);
+    expect(noticesOf([card(TWICE, "2026-11-19T09:50:00.000Z")], twice)).toEqual([[]]);
+  });
+
   test("keeps the same cards before the rows are read", () => {
     const cards = [card(CLOCK, "2026-11-19T08:30:00.000Z")];
     expect(withDoseWarnings(cards, null, now)).toBe(cards);

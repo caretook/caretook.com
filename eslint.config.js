@@ -6,7 +6,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import tseslint from "typescript-eslint";
-import caretook, { kitGuard, roleGuard, textGuard } from "./scripts/eslint/plugin.mjs";
+import caretook, { ceilingRules, kitGuard, roleGuard, textGuard } from "./scripts/eslint/plugin.mjs";
 
 export default defineConfig(
   globalIgnores([
@@ -28,8 +28,11 @@ export default defineConfig(
   {
     languageOptions: {
       globals: globals.node,
+      // One program for the whole repo (tsconfig.eslint.json), not the project service's program per
+      // tsconfig: each package's program re-checked @caretook/data's source, and the five held 7.7 GB
+      // at once against 3.2 GB for one (B-1423). `pnpm typecheck` still checks each package on its own.
       parserOptions: {
-        projectService: { allowDefaultProject: ["vitest.config.ts"] },
+        project: ["./tsconfig.eslint.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -87,6 +90,18 @@ export default defineConfig(
 
   // The text guard: no words written in the JSX of a translated file (list: scripts/eslint/text-guard.mjs).
   ...textGuard,
+
+  // Rules held to per-file ceilings: an old file may not add more, a new one starts at 0 (scripts/eslint/ceiling.mjs).
+  ...ceilingRules,
+
+  // Vitest's config doesn't type-check under the strict base (it imports .mjs and .ts paths), so it
+  // keeps TypeScript's default project, as before.
+  {
+    files: ["vitest.config.ts"],
+    languageOptions: {
+      parserOptions: { project: false, projectService: { allowDefaultProject: ["vitest.config.ts"] } },
+    },
+  },
 
   // Plain JS config files aren't in any tsconfig.
   { files: ["**/*.{js,mjs,cjs}"], extends: [tseslint.configs.disableTypeChecked] },
