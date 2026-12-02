@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 
 import { useState } from "react";
-import { Button, ConfirmDialog, Message } from "~/components/ui";
+import { Button, ConfirmDialog, Message, Notice } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { CONDITION_STATUS_LABELS, sinceDate } from "~/lib/profiles/conditions";
 import { PROFILE_SHEET_STATE } from "../profileSheet";
@@ -12,7 +12,9 @@ export type ConditionIntent = "resolve" | "reactivate" | "remove";
 /**
  * One condition's view: its status, since and note, for every member.
  * Writers get Edit, Resolve (or Reactivate, for a past one) and Delete,
- * which asks first: deleting is for a mistake, resolving keeps it as history.
+ * which asks first, with a big warning: deleting is for a mistake and erases
+ * its history's wording for everyone, resolving keeps it as history. Its
+ * Undo (the toast's) is this device's only, until a reload.
  */
 export function ConditionDetails({
   groupId,
@@ -111,7 +113,15 @@ export function ConditionDetails({
             onAction("remove");
           }}
           onClose={() => setConfirming(false)}
-        />
+        >
+          <Notice tone="warning" data-condition-delete-warning="">
+            <p className="font-semibold">Its history&apos;s wording is erased for everyone.</p>
+            <p className="mt-1">
+              Every change on the timeline loses what it said. Undo brings it all back, but only on this
+              device, and only until the app reloads.
+            </p>
+          </Notice>
+        </ConfirmDialog>
       )}
     </div>
   );
