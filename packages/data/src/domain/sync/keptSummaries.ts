@@ -11,7 +11,7 @@ import { z } from "zod";
 export const KEPT_SUMMARIES_MAX = 64 * 1024;
 
 /** The device tables whose restore PATCH may carry kept summaries (others keep the 64-character cap). */
-export const KEPT_SUMMARIES_TABLES: readonly string[] = ["recipient_condition"];
+export const KEPT_SUMMARIES_TABLES: readonly string[] = ["recipient_condition", "medication"];
 
 const keptSummaryZSchema = z.strictObject({
   id: z.uuid(),
