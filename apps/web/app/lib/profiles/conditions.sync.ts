@@ -342,6 +342,10 @@ const currentManagers = (db: SyncDb, conditionId: string) =>
     params: [conditionId],
   });
 
+/** Who manages a condition on this device: their provider ids, in id order. */
+export const conditionManagerIds = async (db: SyncDb, conditionId: string) =>
+  (await currentManagers(db, conditionId)).map((m) => m.provider_id).sort();
+
 const refsOf = (known: Map<string, ConditionProviderRef>, ids: readonly string[]) =>
   ids.map((id) => known.get(id) ?? { id, name: "" });
 
