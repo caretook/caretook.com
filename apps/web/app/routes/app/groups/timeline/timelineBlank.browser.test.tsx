@@ -102,21 +102,7 @@ describe("several filter categories at once", () => {
 describe("back to Today from another page of the group", () => {
   const ROUTES = [...TIMELINE_ROUTES, { path: "/app", id: "home", module: home }];
 
-  test("the logo (home, then the group's timeline) lists its entries", async () => {
-    const device = await openTimeline({ route: ROUTES, frame: true });
-    await expect.poll(() => rows().length).toBeGreaterThan(0);
-    const before = rows().length;
-
-    // An entry's page, then the logo.
-    await tapAt(() => rowWith("Picked up the refill.")?.querySelector("a[aria-label^='Open ']"));
-    await expect.poll(() => device.location()).toMatch(/\/entries\//);
-    await userEvent.click(await found(logo));
-    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
-    await expect.poll(() => rows().length).toBe(before);
-    expect(rowWith("Picked up the refill.")).toBeTruthy();
-  });
-
-  test("the logo on the timeline itself keeps listing its entries", async () => {
+  test("the logo on the timeline itself, then from an entry's page, lists its entries", async () => {
     const device = await openTimeline({ route: ROUTES, frame: true });
     await expect.poll(() => rows().length).toBeGreaterThan(0);
     const before = rows().length;
@@ -125,6 +111,14 @@ describe("back to Today from another page of the group", () => {
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await device.settle();
     await expect.poll(() => rows().length).toBe(before);
+
+    // An entry's page, then the logo.
+    await tapAt(() => rowWith("Picked up the refill.")?.querySelector("a[aria-label^='Open ']"));
+    await expect.poll(() => device.location()).toMatch(/\/entries\//);
+    await userEvent.click(await found(logo));
+    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
+    await expect.poll(() => rows().length).toBe(before);
+    expect(rowWith("Picked up the refill.")).toBeTruthy();
   });
 
   test("three pages down, the logo: Today's rows never skip rendering (`offscreenRows`), and are drawn on screen", async () => {

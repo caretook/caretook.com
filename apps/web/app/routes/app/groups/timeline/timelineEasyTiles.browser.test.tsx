@@ -78,24 +78,22 @@ const queuedEntries = async (device: Awaited<ReturnType<typeof open>>) =>
 
 const FIXED = ["How she feels", "Blood pressure", "Her medicines", "A note about her day"];
 
-describe("the row", () => {
-  test("two by two at phone width, each a 44 px target at least", async () => {
-    await open();
-    await ready();
-    const tops = tiles().map((t) => t.getBoundingClientRect().top);
-    expect(new Set(tops).size).toBe(2);
-    expect(tops.filter((top) => top === tops[0])).toHaveLength(2);
-    for (const t of tiles()) expect(t.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-  });
-});
-
 describe("which tiles", () => {
-  test("a new group's are learned: the fixed set until something is logged, and a member sees no hint or link", async () => {
+  test("a new group's are learned: the fixed set until something is logged, two by two, and a member sees no hint or link", async () => {
     await open();
     await ready();
     expect(tileLabels()).toEqual(FIXED);
     expect(hint()).toBeNull();
     expect(page.getByRole("link", { name: "Choose the tiles" }).elements()).toHaveLength(0);
+    // Two by two at phone width, each a 44 px target at least.
+    const tops = tiles().map((t) => t.getBoundingClientRect().top);
+    expect(new Set(tops).size).toBe(2);
+    expect(tops.filter((top) => top === tops[0])).toHaveLength(2);
+    for (const t of tiles()) expect(t.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    // The note tile opens a new note's page.
+    expect(page.getByRole("link", { name: "A note about her day" }).element().getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/entries/new?kind=note`,
+    );
   });
 
   test("learned from the last 30 days: the most-logged first, padded with the fixed set", async () => {
@@ -209,8 +207,14 @@ describe("each tile's sheet saves an entry, offline", () => {
       return { radio, tile, other };
     };
 
-    test("a checked face is filled, its text 4.5:1 on the fill, at rest, focused, hovered and pressed", async () => {
+    test("a checked face is filled, its text 4.5:1 on the fill, at rest, focused, hovered and pressed; an unchecked one stays outlined", async () => {
       const { radio, tile, other } = await openScale();
+      // Unchecked: no fill, its edge and text the page's text colour.
+      expect(fill(other)[3]).toBe(0);
+      expect(edge(other)).toEqual(token("base-content"));
+      expect(ink(other)).toEqual(token("base-content"));
+      expect(textContrast(other), `unchecked, ${theme}`).toBeGreaterThanOrEqual(4.5);
+
       const look = () => ({ fill: fill(tile), ink: ink(tile), contrast: textContrast(tile) });
 
       const rest = look();
@@ -239,14 +243,6 @@ describe("each tile's sheet saves an entry, offline", () => {
       }
       const face = tile.querySelector("svg");
       expect(face && rgba(getComputedStyle(face).stroke), "the face").toEqual(token("primary-content"));
-    });
-
-    test("an unchecked face stays outlined: no fill, its edge and text the page's text colour", async () => {
-      const { other } = await openScale();
-      expect(fill(other)[3]).toBe(0);
-      expect(edge(other)).toEqual(token("base-content"));
-      expect(ink(other)).toEqual(token("base-content"));
-      expect(textContrast(other), `unchecked, ${theme}`).toBeGreaterThanOrEqual(4.5);
     });
   });
 
@@ -279,13 +275,5 @@ describe("each tile's sheet saves an entry, offline", () => {
     const [saved] = await queuedEntries(device);
     expect(saved?.data).toMatchObject({ kind: "dose" });
     expect(JSON.parse(saved?.data?.details as string)).toMatchObject({ medicationId: METFORMIN.id });
-  });
-
-  test("a note: opens a new note's page", async () => {
-    await open();
-    await ready();
-    await expect
-      .element(page.getByRole("link", { name: "A note about her day" }))
-      .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/entries/new?kind=note`);
   });
 });

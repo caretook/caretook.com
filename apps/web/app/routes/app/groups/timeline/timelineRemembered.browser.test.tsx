@@ -119,6 +119,8 @@ describe("the header tiles remember", () => {
       return typeof s === "object" && !s.stale && s.text.includes("Refill");
     }, "the live answer");
     page.stop();
+    // Opened before, the card is collapsed again on this mount.
+    expect(document.querySelector("main [data-today-toggle]")?.getAttribute("aria-expanded")).toBe("false");
 
     const shown = page.states.filter((s) => s !== "none");
     // Never a skeleton: the remembered answer, dimmed, came first.

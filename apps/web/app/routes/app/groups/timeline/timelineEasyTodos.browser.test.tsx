@@ -17,7 +17,8 @@ import { addDays, localDate } from "@caretook/data/domain";
 // overdue and today first, at most five with "See all",
 // big ticks with Undo, for writers and viewers; a step of mine under its
 // dimmed parent; nothing when I have none; the easy view's other regions as
-// they were.
+// they were. The trees and the cap are easyTodoTrees.test.ts's; a grouped
+// Undo toast is the todos screens'.
 
 const ROUTES: DeviceRoute[] = [{ path: "/app/groups/:groupId/timeline", module: timeline }];
 const URL = `/app/groups/${TEST_GROUP.id}/timeline`;
@@ -72,9 +73,11 @@ afterEach(() => clearTodoUndo());
 
 describe("My todos in easy mode", () => {
   test("a writer: mine only, overdue and today first, five at most, See all to Mine; between Upcoming and the tiles", async () => {
-    await open("caretaker", MANY);
+    await open("caretaker", MANY, "light");
     await waitUntil(() => titles().length === 5, "the card's todos");
     await expect.element(page.getByRole("region", { name: "My todos" })).toBeVisible();
+    // The heading's icon reads at 3:1 on what it sits on (dark: the tick test below).
+    expect(textContrast(await found(() => card()?.querySelector("h2 svg")))).toBeGreaterThanOrEqual(3);
     expect(titles()).toEqual([
       "Call the pharmacy",
       "Water the plants",
@@ -112,9 +115,11 @@ describe("My todos in easy mode", () => {
   });
 
   test("a writer: a tick completes it with Undo in the toast, even for the last one; Undo brings it back", async () => {
-    const device = await open("owner", [mine("Pick up the walker", { dueOn: today })]);
+    const device = await open("owner", [mine("Pick up the walker", { dueOn: today })], "dark");
     const tick = page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" });
     await expect.element(tick).toBeInTheDocument();
+    // The heading's icon reads at 3:1 on what it sits on, in the dark theme too.
+    expect(textContrast(await found(() => card()?.querySelector("h2 svg")))).toBeGreaterThanOrEqual(3);
     expect(seeAll()?.textContent).toBe("See all");
     await userEvent.click(tick);
 
@@ -128,30 +133,6 @@ describe("My todos in easy mode", () => {
     await userEvent.click(toast.getByRole("button", { name: "Undo" }));
     await expect.poll(() => titles()).toEqual(["Pick up the walker"]);
     await expect.element(toast).not.toBeInTheDocument();
-  });
-
-  test("two quick ticks share one toast whose Undo reopens both", async () => {
-    const device = await open("caretaker", [
-      mine("Pick up the walker", { dueOn: today }),
-      mine("Water the plants", { dueOn: day(-1) }),
-    ]);
-    await waitUntil(() => titles().length === 2, "the card's todos");
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Water the plants” done" }));
-    await expect.poll(() => titles()).toEqual(["Pick up the walker"]);
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
-    await expect.poll(() => titles()).toEqual([]);
-
-    const toast = page.getByRole("alertdialog", { name: "Done: 2 to-dos" });
-    await expect.element(toast).toBeInTheDocument();
-    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
-    await expect.poll(() => titles()).toEqual(["Water the plants", "Pick up the walker"]);
-    const rows = await device.query<{ title: string; done: number }>(
-      "SELECT title, done_at IS NOT NULL AS done FROM todo ORDER BY title",
-    );
-    expect(rows).toEqual([
-      { title: "Pick up the walker", done: 0 },
-      { title: "Water the plants", done: 0 },
-    ]);
   });
 
   test.each(["viewer", "easy_viewer", "easy_helper"] as const)(
@@ -261,26 +242,6 @@ describe("My todos in easy mode", () => {
     await device.settle();
   });
 
-  test("the cap counts my todos, not rows, and never cuts a tree", async () => {
-    const TRIP = "5b2e8c10-4d7a-4f1e-9c3b-1a6f0e2e0003";
-    await open("caretaker", [
-      mine("Plan the trip", { id: TRIP, dueOn: day(-1) }),
-      mine("Book the van", { parentId: TRIP }),
-      mine("Pack the meds", { parentId: TRIP }),
-      mine("Call the pharmacy", { dueOn: today }),
-      mine("Fax the form", { dueOn: day(1) }),
-      mine("Drive to physio", { dueOn: day(2) }),
-    ]);
-    // The trip's three, then two more: five of mine; the last waits for See all.
-    await waitUntil(() => titles().length === 5, "the card's todos");
-    // (The steps' own order is siblingOrder's, not this test's.)
-    const shown = titles();
-    expect(shown[0]).toBe("Plan the trip");
-    expect(shown.slice(1, 3).sort()).toEqual(["Book the van", "Pack the meds"]);
-    expect(shown.slice(3)).toEqual(["Call the pharmacy", "Fax the form"]);
-    expect(seeAll()?.textContent).toBe("See all 6 todos");
-  });
-
   test("none of mine open: no card, and the rest of the view as before", async () => {
     await open("caretaker", [
       SAM,
@@ -296,13 +257,3 @@ describe("My todos in easy mode", () => {
     expect(document.querySelector("[data-remove-last]")).not.toBeNull();
   });
 });
-
-test.each(["light", "dark"] as const)(
-  "the heading's icon reads at 3:1 on what it sits on (%s)",
-  async (theme) => {
-    await open("caretaker", MANY, theme);
-    const icon = await found(() => card()?.querySelector("h2 svg"));
-    const contrast = textContrast(icon);
-    expect(contrast).toBeGreaterThanOrEqual(3);
-  },
-);

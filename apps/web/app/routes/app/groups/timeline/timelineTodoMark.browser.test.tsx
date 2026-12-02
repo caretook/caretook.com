@@ -38,7 +38,7 @@ const fixtures = [
 const markOf = (text: string) => rowWith(text)?.querySelector<HTMLElement>("[data-open-todos]") ?? null;
 
 describe("the open-todo mark", () => {
-  test("rows: on a note and an event with open todos, as text; not on others; gone once ticked", async () => {
+  test("rows and cards: on a note and an event with open todos, as text; not on others; gone once ticked", async () => {
     const device = await openTimeline({ fixtures });
     await waitUntil(() => rows().length === 4, "four rows");
     await waitUntil(() => !!markOf("Pharmacy said"), "the note's mark");
@@ -50,6 +50,11 @@ describe("the open-todo mark", () => {
     // Text, not an icon's label: the icon is hidden from screen readers.
     expect(markOf("Eye exam")?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 
+    // Cards carry the mark too.
+    await setView("Full");
+    await waitUntil(() => markOf("Eye exam")?.textContent === "1 todo", "the card's mark");
+    expect(markOf("Pharmacy said")?.textContent).toBe("2 todos");
+
     // Ticked on another device: the event's mark goes, the note's counts down.
     await device.sync(todo({ ...DROPS_FIELDS, doneAt: minutesAgo(1), doneBy: TEST_USER.id }));
     await device.settle();
@@ -57,14 +62,6 @@ describe("the open-todo mark", () => {
     await device.sync(todo({ ...CALL_FIELDS, doneAt: minutesAgo(1), doneBy: TEST_USER.id }));
     await device.settle();
     await waitUntil(() => markOf("Pharmacy said")?.textContent === "1 todo", "the note's mark at 1");
-  });
-
-  test("cards: the mark too", async () => {
-    await openTimeline({ fixtures });
-    await waitUntil(() => rows().length === 4, "four rows");
-    await setView("Full");
-    await waitUntil(() => markOf("Eye exam")?.textContent === "1 todo", "the card's mark");
-    expect(markOf("Pharmacy said")?.textContent).toBe("2 todos");
   });
 
   test("easy mode: no mark", async () => {

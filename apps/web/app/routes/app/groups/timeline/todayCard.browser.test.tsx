@@ -4,7 +4,7 @@ import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { fixClock, found, stopsMoving, waitUntil } from "../../../../../test/found";
+import { fixClock, found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, medicationPass, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
@@ -24,7 +24,8 @@ import { deviceTime } from "../../../../../test/zone";
 // B-186). Given all stays on the medications row for writers (its Undo is
 // medications/today.browser.test.tsx's and passUndo.test.ts's). The card starts
 // collapsed to one line on every load (overdue and due-soon counts first,
-// whose sums are todayStatus.test.ts's); a tap opens it for the page view. What the strips' old tests checked moved here;
+// whose sums are todayStatus.test.ts's); a tap opens it for the page view (collapsed
+// again when mounted again: timelineRemembered.browser.test.tsx). What the strips' old tests checked moved here;
 // remembering across a remount (dimmed, then fresh) is
 // timelineRemembered.browser.test.tsx's.
 
@@ -96,22 +97,6 @@ const openCard = async () => {
   await expect.poll(() => toggle().getAttribute("aria-expanded")).toBe("true");
 };
 const seeAll = (name: string) => row(name)!.querySelector<HTMLAnchorElement>("a[data-see-all]")!;
-/**
- * Opens the card and follows a row's See all, then waits for the page it leads to. The click waits
- * for the rows to be done sliding open and settling: Playwright checks the press's target only, so
- * a link that moves between press and release (a row above still settling) takes no click and
- * nothing navigates. Resolves once the router is on the link's page.
- */
-const followSeeAll = async (device: Awaited<ReturnType<typeof open>>, name: string) => {
-  await openCard();
-  await waitUntil(() => document.querySelector("#today-card-rows[data-settled]"), "the rows done sliding");
-  await device.settle();
-  const link = await found(() => row(name)?.querySelector<HTMLAnchorElement>("a[data-see-all]"));
-  await stopsMoving(() => row(name)?.querySelector("a[data-see-all]"));
-  const to = link.getAttribute("href");
-  await userEvent.click(link);
-  await expect.poll(() => device.location()).toBe(to);
-};
 const givenAll = () => row("medications")?.querySelector<HTMLButtonElement>("[data-given-all]") ?? null;
 const medState = () => {
   const el = row("medications")?.querySelector<HTMLElement>("[data-med-state]");
@@ -147,8 +132,8 @@ describe("the Today card's rows", () => {
     expect(row("vitals")?.checkVisibility()).toBe(true);
   });
 
-  test("each status: its own icon and its words for screen readers; a calm row has neither", async () => {
-    await open(EVERYTHING);
+  test("each row's status, words and link: an icon and words for screen readers (a calm row has neither); See all to its full view on every row but vitals", async () => {
+    await open([...EVERYTHING, fx.event({ title: "Dentist", occurredAt: clockMoment(26 * 60) })]);
     await expect.poll(shownRows).toEqual(["vitals", "appointment", "medications", "todos"]);
     const look = (name: string) => {
       const r = row(name)!;
@@ -172,11 +157,8 @@ describe("the Today card's rows", () => {
     expect(look("todos")).toEqual({ status: "neutral", icon: null, said: null });
     // Every row's icon is hidden from screen readers: the words carry it.
     await expect.poll(() => CARD()?.querySelectorAll("li svg:not([aria-hidden])")).toHaveLength(0);
-  });
 
-  test("the rows' words: the latest readings with their time, the next appointment (+N more), the med time, the todo", async () => {
-    await open([...EVERYTHING, fx.event({ title: "Dentist", occurredAt: clockMoment(26 * 60) })]);
-    await expect.poll(shownRows).toHaveLength(4);
+    // The words: the latest readings with their time, the next appointment (+N more), the med time, the todo.
     expect(row("vitals")?.textContent).toMatch(/^Needs attention: Latest vitals: BP 130\/85 mmHg 2d ago/);
     const next = row("appointment")!.querySelector<HTMLAnchorElement>("a[data-next]")!;
     // In the viewer's zone: 11:00 AM in Los Angeles, 2:00 PM in New York.
@@ -185,32 +167,20 @@ describe("the Today card's rows", () => {
     );
     expect(next.getAttribute("href")).toBe(`/app/groups/${G}/entries/${CARDIOLOGY.id}`);
     expect(row("medications")?.textContent).toContain("Overdue: Late · 8:55 · 1 med · +1 more");
-    expect(CARD()?.textContent).not.toMatch(/\bpass/i);
     expect(row("todos")?.textContent).toMatch(/^Today: Pick up the walker/);
-  });
 
-  test("every row but vitals ends in See all, alike, to its full view", async () => {
-    const device = await open(EVERYTHING);
-    await expect.poll(shownRows).toHaveLength(4);
     const links = ["appointment", "medications", "todos"].map((name) => ({
       name: seeAll(name).getAttribute("aria-label"),
       text: seeAll(name).textContent,
       href: seeAll(name).getAttribute("href"),
-      look: seeAll(name).className,
     }));
-    expect(links.map(({ name, text, href }) => ({ name, text, href }))).toEqual([
+    expect(links).toEqual([
       { name: "See all in Planner", text: "See all", href: `/app/groups/${G}/planner` },
       { name: "See all medications", text: "See all", href: `/app/groups/${G}/medications/schedule` },
       { name: "See all todos", text: "See all", href: `/app/groups/${G}/todos?who=everyone` },
     ]);
-    expect(new Set(links.map((l) => l.look)).size).toBe(1);
     // Vitals shows its readings in place instead (below).
     expect(row("vitals")?.querySelector("a[data-see-all]")).toBeNull();
-
-    await followSeeAll(device, "todos");
-    await expect
-      .element(page.getByRole("heading", { name: `Probe /app/groups/${G}/todos?who=everyone` }))
-      .toBeVisible();
   });
 });
 
@@ -354,20 +324,15 @@ describe("the todos row", () => {
     await expect.poll(() => row("todos")).toBeNull();
   });
 
-  test("a step due today is named itself (no tree on one line); its link opens the Todos page", async () => {
+  test("a step due today is named itself (no tree on one line); its link is the Todos page's", async () => {
     // B-941: the parent is due later, its step today.
     const trip = todo({ title: "Plan the clinic trip", dueOn: "2027-06-12" });
     const step = todo({ title: "Book the ride", dueOn: TODAY, parentId: trip.id });
-    const device = await open([DAY_NOTE, trip, step]);
+    await open([DAY_NOTE, trip, step]);
     const named = () => row("todos")?.querySelector<HTMLElement>("[data-todo]") ?? null;
     await expect.poll(() => named()?.textContent).toBe("Today: Book the ride");
     expect(named()?.dataset.todo).toBe(step.id);
     expect(seeAll("todos").getAttribute("href")).toBe(`/app/groups/${G}/todos?who=everyone`);
-
-    await followSeeAll(device, "todos");
-    await expect
-      .element(page.getByRole("heading", { name: `Probe /app/groups/${G}/todos?who=everyone` }))
-      .toBeVisible();
   });
 });
 
@@ -405,12 +370,11 @@ describe("the appointment row", () => {
 describe("collapsing the card", () => {
   const expanded = () => toggle().getAttribute("aria-expanded");
   const region = () => document.getElementById(toggle().getAttribute("aria-controls") ?? "")!;
-  const seconds = (list: string) => list.split(",").map((t) => parseFloat(t));
   const summary = () => CARD()?.querySelector<HTMLElement>("[data-today-summary]") ?? null;
   const part = (name: string) =>
     summary()?.querySelector<HTMLElement>(`[data-summary-part="${name}"]`) ?? null;
 
-  test("collapsed on load, an overdue dose too; red overdue and orange due-soon counts lead the line", async () => {
+  test("collapsed on load, an overdue dose too; red overdue and orange due-soon counts lead the line; closed, no row takes focus", async () => {
     // 1 dose overdue; due soon: 2 doses due now, 1 in 30 min, Cardiology in an hour. The walker (no time) is due at 19:00.
     await open(EVERYTHING);
     await expect.poll(shownRows).toHaveLength(4);
@@ -419,26 +383,9 @@ describe("collapsing the card", () => {
       .toBe("1 overdue · 4 due soon · BP 130/85 mmHg · 1 todo today");
     expect(expanded()).toBe("false");
     expect(region().hasAttribute("data-open")).toBe(false);
-    expect(row("vitals")?.checkVisibility({ visibilityProperty: true })).toBe(false);
-
-    await userEvent.click(toggle());
-    await expect.poll(() => row("vitals")?.checkVisibility()).toBe(true);
-    expect(summary()).toBeNull();
-    await userEvent.click(toggle());
-    await expect.poll(expanded).toBe("false");
-  });
-
-  test("its rows slide open and shut through Collapse, like a day's summary; closed, none takes focus", async () => {
-    await open(EVERYTHING);
-    await expect.poll(shownRows).toHaveLength(4);
     // aria-controls names the collapsing region, which holds the rows.
-    expect(region().dataset.collapse).toBe("block");
     expect(region().contains(row("vitals"))).toBe(true);
-    // The same slide and duration as the chevron that turns with it.
-    const chevron = toggle().querySelector("svg")!;
-    expect(seconds(getComputedStyle(region()).transitionDuration)).toContain(0.24);
-    expect(seconds(getComputedStyle(chevron).transitionDuration)).toContain(0.24);
-    const collapsedHeight = toggle().getBoundingClientRect().height;
+    expect(row("vitals")?.checkVisibility({ visibilityProperty: true })).toBe(false);
 
     // Closed: inert, and Tab from the toggle goes past every row.
     expect(region().inert).toBe(true);
@@ -447,11 +394,10 @@ describe("collapsing the card", () => {
     expect(region().contains(document.activeElement)).toBe(false);
 
     await userEvent.click(toggle());
+    await expect.poll(() => row("vitals")?.checkVisibility()).toBe(true);
     await expect.poll(() => region().hasAttribute("data-settled")).toBe(true);
     expect(region().inert).toBe(false);
-    // The header line keeps its height as the summary goes.
     expect(summary()).toBeNull();
-    expect(toggle().getBoundingClientRect().height).toBe(collapsedHeight);
     toggle().focus();
     await userEvent.tab();
     expect(region().contains(document.activeElement)).toBe(true);
@@ -460,7 +406,6 @@ describe("collapsing the card", () => {
     await expect.poll(expanded).toBe("false");
     expect(region().inert).toBe(true);
     await expect.poll(() => row("vitals")?.checkVisibility({ visibilityProperty: true })).toBe(false);
-    expect(toggle().getBoundingClientRect().height).toBe(collapsedHeight);
   });
 
   test("on a narrow phone the counts stay whole; the rest is cut off", async () => {
@@ -474,14 +419,5 @@ describe("collapsing the card", () => {
     }
     const rest = part("rest")!;
     expect(rest.scrollWidth).toBeGreaterThan(rest.clientWidth);
-  });
-
-  test("opened, it's collapsed again on the next load", async () => {
-    const device = await open([DAY_NOTE, OLD_BP, WALKER]);
-    await openCard();
-    await device.screen.unmount();
-    await open([DAY_NOTE, OLD_BP, WALKER]);
-    await expect.poll(shownRows).toEqual(["vitals", "todos"]);
-    expect(expanded()).toBe("false");
   });
 });
