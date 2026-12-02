@@ -423,7 +423,7 @@ const asNeededInChange = ({ maxPerDay: max, minMinutes }: AsNeededTiming, words:
 /** A pass's timing (or its clock `time`) as a pass-moved entry words it, mid-sentence. */
 const timingInChange = (timing: PassTiming, time: string, words: Words) => {
   if (!timing) return clockTime(time);
-  return timing.type === "asNeeded" ? asNeededInChange(timing, words) : passTimingText(timing, words);
+  return timing.type === "asNeeded" ? asNeededInChange(timing, words) : intervalText(timing, words);
 };
 
 /**
