@@ -45,6 +45,8 @@ export const FIELD = {
   /** A time row's amount, beside its `time` (one each per row, so they line up). */
   timeAmount: "timeAmount",
   maxPerDay: "maxPerDay",
+  /** As needed: the least hours between doses (1–24). */
+  minHours: "minHours",
   /** Every few hours: the hours between doses (1–24). */
   everyHours: "everyHours",
   /** Every few hours: counted from the due time or from when given. */
@@ -118,7 +120,7 @@ const isType = (value: string): value is MedicationType =>
  * The medication in a submitted form. A scheduled medication's slots are the
  * ticked passes (each with its amount, if typed), then the time rows with a
  * time (each with its amount); blank time rows are dropped. An as-needed
- * one's maximum, or an interval's hours, anchor and next dose (`startsAt`,
+ * one's maximum and least gap, or an interval's hours, anchor and next dose (`startsAt`,
  * already a moment), is read instead, by the chosen schedule type. A new
  * prescriber's or pharmacy's name replaces a chosen one. The form has no
  * field for an interval's own amount, so an edit passes the stored schedule
@@ -146,11 +148,15 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
   const maxPerDay = number(form, FIELD.maxPerDay);
   const scheduleType = formString(form, FIELD.scheduleType);
   const everyHours = number(form, FIELD.everyHours);
+  const minHours = number(form, FIELD.minHours);
   const schedule: MedicationSchedule =
     scheduleType === "asNeeded"
-      ? maxPerDay === null
-        ? { type: "asNeeded" }
-        : { type: "asNeeded", maxPerDay }
+      ? {
+          type: "asNeeded",
+          ...(maxPerDay !== null && { maxPerDay }),
+          // A fraction of an hour is the schema's to refuse.
+          ...(minHours !== null && { minMinutes: minHours * 60 }),
+        }
       : scheduleType === "interval"
         ? {
             type: "interval",
@@ -408,6 +414,7 @@ const SHOWN = new Set([
   "schedule.times",
   "schedule.passes",
   "schedule.maxPerDay",
+  "schedule.minMinutes",
   "schedule.everyMinutes",
   "schedule.from",
   "schedule.startsAt",
