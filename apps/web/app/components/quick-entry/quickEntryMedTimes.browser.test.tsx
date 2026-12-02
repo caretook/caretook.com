@@ -12,6 +12,7 @@ import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as timeline from "~/routes/app/groups/timeline/timelineWithBox";
 import { TIMELINE_URL } from "~/routes/app/groups/timeline/timelineWorld";
+import { passRepeatText } from "./quickEntryCards";
 import { QuickEntrySuggestButton } from "./QuickEntrySuggestButton";
 import type { DuePass } from "@caretook/data/schema";
 
@@ -275,6 +276,7 @@ describe("a med time's card counts what Save writes", () => {
       await userEvent.fill(box(), line);
       await waitUntil(() => cards().length === 2 && !!counts()[0], "two med time cards, the first counted");
       expect(counts()).toEqual(["2", null]);
+      expect(cards()[1]?.textContent).toContain(passRepeatText("Comfort"));
       expect(saveButton().disabled).toBe(false);
       await userEvent.click(saveButton());
       await expect.poll(async () => (await w.given()).length).toBe(2);
