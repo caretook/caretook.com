@@ -7,6 +7,7 @@ import type {
   MedicationUpsertInput,
   Tx,
 } from "../db";
+import type { KeptSummary } from "../domain";
 import type { IncludeDeleted } from "../models/medication";
 import type { ChangeTimes } from "../db/schema";
 import type { ServiceContext } from "./types";
@@ -40,6 +41,7 @@ import {
   timelineEntryModel,
 } from "../models";
 import { rejectError } from "../permissions";
+import { restoreChangeSummaries } from "./changeSummaries";
 import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 
@@ -128,6 +130,25 @@ const checkProviders = async (
     if (!pharmacy || pharmacy.groupId !== groupId || !isPharmacyType(pharmacy.type)) return badPharmacy();
   }
   return null;
+};
+
+/**
+ * A restore's kept prescriber or pharmacy: itself while live, null once
+ * deleted (the restore drops it). One not the group's, or of the wrong type,
+ * is refused, as on any save.
+ */
+const keptProvider = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  groupId: string,
+  id: string | null,
+  { fits, refuse }: { fits: (type: string) => boolean; refuse: () => ReturnType<typeof badPrescriber> },
+) => {
+  if (!id) return null;
+  const provider = await providerModel.getById(id, { ...ctx, tx, includeDeleted: true });
+  if (isError(provider)) return provider;
+  if (!provider || provider.groupId !== groupId || !fits(provider.type)) return refuse();
+  return provider.deletedAt ? null : id;
 };
 
 const badPass = () =>
@@ -392,4 +413,88 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const visible = await medicationModel.getById(id, { ...ctx, tx });
     if (isError(visible)) return visible;
     return visible ? rejectError(ctx.authUser) : notFound();
+  }, ctx);
+
+/**
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
+ * row comes back, its id, author and creation time, with `input`'s content,
+ * which the device kept because the delete scrubbed it here (status and its
+ * dates stay as stored). Only the member who deleted it, while they may still
+ * delete it (`restoreOwnDelete`, in SQL); the merged medication must be
+ * valid. A prescriber or pharmacy deleted since is dropped, and a Med time
+ * deleted since becomes a time of its own (`checkPasses`), so a related
+ * record's change never blocks the Undo. `kept` (the change entries the
+ * device kept, from the op's metadata) puts its history's wording back
+ * (`restoreChangeSummaries`). No change entry of its own. Null, with nothing
+ * written, when it isn't theirs to bring back.
+ */
+export const restoreOwn = (
+  ctx: ServiceContext,
+  id: string,
+  input: MedicationUpdateInput,
+  { kept }: { kept?: readonly KeptSummary[] | null } = {},
+) =>
+  withTransaction(async (tx) => {
+    const parsed = medicationUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("medicationService:invalid", parsed.error);
+    const locked = await medicationModel.lockForRestore(id, tx);
+    if (locked) return locked;
+    const visible = await medicationModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
+
+    // Only the scrubbed columns come back from the device; the rest stay as stored.
+    const {
+      status: _status,
+      startedOn: _started,
+      stoppedOn: _stopped,
+      lastFilledOn: _filled,
+      ...given
+    } = parsed.data;
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    const merged = medicationContentZSchema.safeParse({ ...medicationContentOf(visible), ...patch });
+    if (!merged.success) return invalid("medicationService:invalid", merged.error);
+
+    const prescriberId = await keptProvider(ctx, tx, visible.groupId, merged.data.prescriberId, {
+      fits: isPrescriberType,
+      refuse: badPrescriber,
+    });
+    if (isError(prescriberId)) return prescriberId;
+    const pharmacyId = await keptProvider(ctx, tx, visible.groupId, merged.data.pharmacyId, {
+      fits: isPharmacyType,
+      refuse: badPharmacy,
+    });
+    if (isError(pharmacyId)) return pharmacyId;
+    const schedule = await checkPasses(tx, visible.groupId, merged.data.schedule);
+    if (isError(schedule)) return schedule;
+
+    const m = merged.data;
+    const restored = await medicationModel.restoreOwnDelete(
+      id,
+      {
+        name: m.name,
+        strength: m.strength,
+        form: m.form,
+        dose: m.dose,
+        directions: m.directions,
+        reason: m.reason,
+        schedule,
+        stopReason: m.stopReason,
+        stopNote: m.stopNote,
+        prescriberId,
+        pharmacyId,
+        quantity: m.quantity,
+        refillsLeft: m.refillsLeft,
+        rxNumber: m.rxNumber,
+        type: m.type,
+      },
+      { ...ctx, tx },
+    );
+    if (isError(restored) || !restored) return restored;
+    if (kept?.length) {
+      const history = await restoreChangeSummaries(ctx, tx, { table: "medication", restored, kept });
+      if (isError(history)) return history;
+    }
+    return restored;
   }, ctx);

@@ -20,9 +20,11 @@ export const NAME_ORDER = [
 // edited; `remove` sets `deletedAt`, so the doses and changes already on the
 // timeline can still show the medication's name. Writes go through
 // medicationService, which validates content, checks the prescriber and
-// pharmacy, and writes the timeline's change entry.
-export const { get, getById, list, create, update, remove } = softDeleteFunctions({
-  schemaName,
-  dbToModel,
-  defaultOrder: NAME_ORDER,
-});
+// pharmacy, and writes the timeline's change entry. `restoreOwnDelete` is the
+// Undo of the actor's own delete (`medicationService.restoreOwn`).
+export const { get, getById, list, create, update, remove, restoreOwnDelete, lockForRestore } =
+  softDeleteFunctions({
+    schemaName,
+    dbToModel,
+    defaultOrder: NAME_ORDER,
+  });
