@@ -88,6 +88,8 @@ export type QuickEntryPass = {
   open?: number;
   /** Its doses run on an interval: one may be allowed later today though none is now. */
   interval?: boolean;
+  /** As needed: given whenever it's named, never refused for the time; `open` is how many medications it has. */
+  asNeeded?: boolean;
 };
 
 /** Why an interval pass refuses a give: none of its doses is allowed at that time. */
@@ -95,6 +97,12 @@ export const nothingAtThatTime = (name: string) => `Nothing in ${name} can be gi
 
 /** Why a clock pass refuses a give with no typed time: all of today's round is given. */
 export const nothingLeftToday = (name: string) => `Nothing is left to give in ${name} today.`;
+
+/** Why a med time refuses a give: no current medication is in it. */
+export const passHasNoMedications = (name: string) => `${name} has no medications.`;
+
+/** Why an as-needed med time refuses a give: its round at that minute is given already. */
+export const asNeededGivenThen = (name: string) => `${name} was already given at that time.`;
 
 export type QuickEntryContext = {
   now: Date;
@@ -1589,15 +1597,18 @@ const passReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
     const d = Math.abs(minutes(pass.time) - clock(at));
     return Math.min(d, 24 * 60 - d);
   };
-  // Without a name: with a time phrase, the pass nearest it; otherwise due passes first.
+  // Without a name: with a time phrase, the pass nearest it; otherwise due passes first. Never one
+  // given only as needed: its stored time names no round.
   const ranked = named
     ? [named.pass]
-    : [...passes].sort(
-        (a, b) =>
-          Number(a.open === 0) - Number(b.open === 0) ||
-          (s.time.spec ? 0 : Number(!a.due) - Number(!b.due)) ||
-          distance(a) - distance(b),
-      );
+    : passes
+        .filter((p) => !p.asNeeded)
+        .sort(
+          (a, b) =>
+            Number(a.open === 0) - Number(b.open === 0) ||
+            (s.time.spec ? 0 : Number(!a.due) - Number(!b.due)) ||
+            distance(a) - distance(b),
+        );
   for (const i of [...(verb >= 0 ? [verb] : []), ...(named?.used ?? []), ...others]) s.claimed.add(i);
   return ranked.slice(0, 3).map((pass, rank) => {
     const base = named
@@ -1614,7 +1625,13 @@ const passReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
     const open = s.time.spec ? s.context.openAt?.(pass.id, at) : pass.open;
     if (open === 0 && !warnings.some((w) => w.blocking))
       warnings.push({
-        message: pass.interval || s.time.spec ? nothingAtThatTime(pass.name) : nothingLeftToday(pass.name),
+        message: pass.asNeeded
+          ? pass.open === 0
+            ? passHasNoMedications(pass.name)
+            : asNeededGivenThen(pass.name)
+          : pass.interval || s.time.spec
+            ? nothingAtThatTime(pass.name)
+            : nothingLeftToday(pass.name),
         blocking: true,
       });
     const given = reading(

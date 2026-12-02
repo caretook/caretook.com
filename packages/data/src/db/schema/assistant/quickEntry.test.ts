@@ -1249,6 +1249,22 @@ describe("passes", () => {
     ]);
   });
 
+  test("an as-needed pass is given by name at any typed time, never by 'gave meds', and refused only as it is", () => {
+    const kit = passes.map((p) => (p.id === EVENING ? { ...p, open: 2, due: false, asNeeded: true } : p));
+    const typed = top("gave evening meds at 3pm", { passes: kit, openAt: () => 2 });
+    expect(passOf(typed)).toBe(EVENING);
+    expect(blocking(typed)).toEqual([]);
+    expect(passOf(top("gave meds at 8pm", { now: new Date("2026-11-20T05:00:00Z"), passes: kit }))).not.toBe(
+      EVENING,
+    );
+    // That minute's round given already; no medications in it.
+    expect(blocking(top("gave evening meds at 3pm", { passes: kit, openAt: () => 0 }))).toEqual([
+      "Evening was already given at that time.",
+    ]);
+    const empty = kit.map((p) => (p.id === EVENING ? { ...p, open: 0 } : p));
+    expect(blocking(top("gave evening meds", { passes: empty }))).toEqual(["Evening has no medications."]);
+  });
+
   test("a typed time with nothing to give then can't be saved, though the pass has some now", () => {
     const asked: [string, string][] = [];
     const openAt = (passId: string, moment: Date) => {

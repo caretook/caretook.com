@@ -622,7 +622,7 @@ const roundByName = (
  * A pass given by name at `input.now` (the moment the doses are given). An
  * as-needed Med time has no round (null): a dose of each of its current
  * medications at that moment (`asNeededRounds`), however soon or many (they
- * only warn). Any other: its
+ * only warn), but one already given in that minute's round (its `passLogId`). Any other: its
  * `currentRound` (null for a pass with no medications due) and the doses to write, of
  * the round that moment is for:
  *
@@ -656,7 +656,19 @@ export function givenByName(
   const pass = passes.find((p) => p.id === passId);
   if (pass?.timing?.type === "asNeeded") {
     const asNeeded = asNeededRounds(due, passes).find((r) => r.passId === passId);
-    return { round: null, writes: asNeeded ? asNeededWrites(asNeeded, now) : [] };
+    // A medication already given in this round (logged, or planned before it in a batch) isn't given again.
+    const inRound = new Set(
+      [...input.doses, ...input.lastAnswers].flatMap(({ details }) =>
+        details.status === "given" && details.passLogId
+          ? [`${details.medicationId} ${details.passLogId}`]
+          : [],
+      ),
+    );
+    const writes = asNeeded ? asNeededWrites(asNeeded, now) : [];
+    return {
+      round: null,
+      writes: writes.filter((w) => !inRound.has(`${w.medicationId} ${w.passLogId}`)),
+    };
   }
   const round = currentRound(due, passes, passId);
   // On an interval now, or on one as far back as the changes go.
