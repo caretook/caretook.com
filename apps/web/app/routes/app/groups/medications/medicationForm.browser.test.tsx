@@ -1166,7 +1166,8 @@ describe("as needed, the least hours between doses", () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!field("minHours"), "the least hours");
     await userEvent.fill(await found(() => field("name")), name);
-    for (const [key, value] of Object.entries(typed)) await userEvent.fill(field(key)!, value);
+    for (const [key, value] of Object.entries(typed))
+      await userEvent.fill(await found(() => field(key)), value);
     await userEvent.click(submit());
     return schedule(device, await savedOpens(device, name));
   };
@@ -1205,7 +1206,7 @@ describe("as needed, the least hours between doses", () => {
     await waitUntil(() => !!field("minHours"), "the edit sheet's least hours");
     expect(field("minHours")?.value).toBe("4");
     expect(field("maxPerDay")?.value).toBe("4");
-    await userEvent.clear(field("minHours")!);
+    await userEvent.clear(await found(() => field("minHours")));
     await userEvent.click(submit());
     await expect.poll(() => !!SHEET()).toBe(false);
     await device.settle();
