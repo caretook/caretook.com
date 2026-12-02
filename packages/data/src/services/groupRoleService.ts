@@ -29,7 +29,8 @@ export const schemaName = groupRoleModel.schemaName;
 
 /**
  * The role `id` when it's one of `groupId`'s, as any of its members; null for
- * another group's, a missing one, or someone outside the group.
+ * another group's, a missing one, a built-in's row (never a role), or
+ * someone outside the group.
  */
 export const getInGroup = async (id: string, groupId: string, ctx: ServiceContext) => {
   const row = await groupRoleModel.getById(id, ctx);
@@ -134,7 +135,9 @@ export const rename = (ctx: ServiceContext, input: GroupRoleRenameInput) =>
     const holder = await holderOf(tx, groupId, name, row.id);
     if (isError(holder)) return holder;
     if (holder)
-      return invalid("groupRoleService:invalid", [{ path: ["name"], message: "Another role has that name" }]);
+      return invalid("groupRoleService:invalid", [
+        { path: ["name"], message: "Another role already has that name" },
+      ]);
 
     const renamed = await groupRoleModel.update({
       ...ctx,

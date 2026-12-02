@@ -325,6 +325,7 @@ export const errors = defineNamespace("errors", {
     ownPractice: "A provider can't be its own practice",
     timeZone: "Unknown time zone",
     passNameTaken: "Another med time already has that name",
+    roleNameTaken: "Another role already has that name",
     sayWhat: "Say what this is",
     choosePlace: "Choose a place in this care group",
     startOfDay: "A start without a time is at the start of its day",
