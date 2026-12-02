@@ -630,6 +630,21 @@ export function givenByName(
   return { round, writes: kept.map((k) => k.write) };
 }
 
+/**
+ * The doses a pass's Given all writes at `input.now`: for a named pass, giving
+ * it by name (`givenByName`), whichever of its rounds the card shows, so a
+ * 23:30 one given at 00:10 is last night's round, and the Schedule tab and
+ * quick entry write the same doses at the same moment; for a time of its own,
+ * its open slots (`givenAllWrites`).
+ */
+export function givenAllByName(
+  input: DueDosesInput,
+  passes: Parameters<typeof givenByName>[1],
+  pass: Pick<DuePass, "passId" | "open" | "passLogId" | "key" | "slots">,
+): GivenAllWrite[] {
+  return pass.passId ? givenByName(input, passes, pass.passId).writes : givenAllWrites(pass, input.now);
+}
+
 /** A dose a batch has planned and not yet written, as its row will have it. */
 export type BatchDose = Pick<DueDose, "occurredAt" | "details">;
 

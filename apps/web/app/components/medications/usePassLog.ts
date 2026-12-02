@@ -16,8 +16,9 @@ import {
   UNDO_TOAST_PLACE,
 } from "~/lib/medications/passUndo";
 import { getSync } from "~/lib/sync";
+import { loadDueDoses, toDueDosesInput } from "~/lib/medications/dueDoses.sync";
 import { logDose, logDoses } from "~/lib/medications/medications.sync";
-import { givenAllWrites, passLoggedLabel, slotDose } from "@caretook/data/schema";
+import { givenAllByName, passLoggedLabel, slotDose } from "@caretook/data/schema";
 
 // The Schedule tab's Undo (B-697): every dose logged there (one-tap Given,
 // Skipped, Refused, an as-needed Log, Given all) shows a toast, "Tylenol
@@ -69,9 +70,12 @@ export function offerUndoToast(
 /**
  * Logging doses by pass, the one path for Today, the Dose sheet and the
  * timeline's medication strip. Local writes, so they work offline.
- * - `givenAll(pass, { place })`: every open medication in the pass, given
- *   now (`givenAllWrites`), in one transaction; then Undo is offered for
- *   about 20 s (the `PassUndoStatus` for that `place` shows it).
+ * - `givenAll(pass, { place })`: a named pass given now as giving it by name
+ *   gives it (`givenAllByName`, read from the device's rows at that moment):
+ *   so a 23:30 one at 00:10 is last night's round, and one already given
+ *   writes nothing; a time of its own, its open medications. In one
+ *   transaction; then Undo is offered for about 20 s for the doses written
+ *   (the `PassUndoStatus` for that `place` shows it).
  * - `logSlot(slot, status, { note, passLogId })`: one medication of a pass
  *   (or a time of its own), now (`slotDose`); in a pass it joins the pass's
  *   round, so the round stays one log.
@@ -100,9 +104,12 @@ export function usePassLog(groupId: string) {
   const givenAll = useCallback(
     (pass: DuePass, { place = null }: { place?: string | null } = {}) =>
       run(async () => {
-        const writes = givenAllWrites(pass, new Date());
+        const db = getSync();
+        const now = new Date();
+        const input = toDueDosesInput(await loadDueDoses(db, groupId, now), now);
+        const writes = givenAllByName(input, input.passes, pass);
         if (!writes.length) return { ok: true };
-        const result = await logDoses(getSync(), groupId, writes);
+        const result = await logDoses(db, groupId, writes);
         if (!result.ok) return result;
         const label = passLoggedLabel(pass, activeWords());
         if (asToast) offerUndoToast(groupId, label, result.ids);

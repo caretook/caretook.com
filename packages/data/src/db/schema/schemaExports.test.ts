@@ -363,6 +363,7 @@ const SCHEMA_EXPORTS = [
   "fromDisplay",
   "givePassActionZSchema",
   "givePassText",
+  "givenAllByName",
   "givenAllLabel",
   "givenAllWrites",
   "givenByName",
