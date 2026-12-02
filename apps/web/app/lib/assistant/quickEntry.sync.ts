@@ -161,13 +161,17 @@ const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTod
  * first refusal with the index of the action refused (null when the whole
  * batch is: a viewer, a group with no recipient). Nothing is written unless
  * every action passes. Entries are dated in the device's zone, as the forms
- * date them; an event carries its own.
+ * date them; an event carries its own. `typedTimes`: the indexes of med times
+ * dated by a typed time, refused with nothing to give as their cards warn.
  */
 export const runActions = async (
   db: SyncDb,
   groupId: string,
   actions: readonly unknown[],
-  { timeZone = deviceTimeZone() }: { timeZone?: string } = {},
+  {
+    timeZone = deviceTimeZone(),
+    typedTimes = new Set(),
+  }: { timeZone?: string; typedTimes?: ReadonlySet<number> } = {},
 ): Promise<RunActionsResult> => {
   const group = await groupFor(db, groupId);
   // Loggers: writers, and an Easy helper (who logs, but adds no todos and
@@ -190,7 +194,7 @@ export const runActions = async (
     }
     const action = parsed.data;
     if (action.type === "givePass") {
-      const doses = await passDoses(db, groupId, action, timeZone, plannedDoses);
+      const doses = await passDoses(db, groupId, action, timeZone, plannedDoses, typedTimes.has(index));
       if (!doses.ok) return refuseAt(doses.error, index, doses.issues);
       const [first, ...more] = doses.rows;
       planned.push({ entry: first!, more });
@@ -333,7 +337,8 @@ export const runActions = async (
  * of the round that moment is for, given then, in one round (joining one
  * already started). Refused when the pass is gone or has no medications, or
  * there's nothing to give: the round is done (or this batch has given it already), there's none today or tomorrow,
- * or on an interval none is near or a dose wouldn't answer it.
+ * or on an interval none is near or a dose wouldn't answer it. Nothing to give
+ * says "at that time" on an interval or at a `typed` time, as the card does.
  */
 const passDoses = async (
   db: SyncDb,
@@ -341,6 +346,7 @@ const passDoses = async (
   action: Extract<AssistantAction, { type: "givePass" }>,
   timeZone: string,
   plannedDoses: BatchDose[],
+  typed: boolean,
 ): Promise<{ ok: true; rows: EntryInsert[] } | { ok: false; error: string; issues: FieldIssue[] }> => {
   const at = new Date(action.occurredAt);
   const future = futureRefusal("dose", action.occurredAt);
@@ -362,7 +368,7 @@ const passDoses = async (
   if (!given.length && !round && !hasMedications())
     return { ok: false, error: `${name} has no medications.`, issues: [] };
   if (!given.length) {
-    const error = pass?.timing ? nothingAtThatTime(name) : `Nothing is left to give in ${name}.`;
+    const error = pass?.timing || typed ? nothingAtThatTime(name) : `Nothing is left to give in ${name}.`;
     return { ok: false, error, issues: [] };
   }
   return doseRows(
