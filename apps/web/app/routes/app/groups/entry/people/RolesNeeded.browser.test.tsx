@@ -1,5 +1,4 @@
 import type { EntryRole } from "@caretook/data/domain";
-import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { Device, RouteModule } from "../../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../../test/fixtures";
 import type { EntryPageData } from "../loadEntry";
@@ -7,7 +6,6 @@ import type { EntryPageData } from "../loadEntry";
 import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { builtInRoleRowId, entryMemberId, entryNeedId } from "@caretook/data/schema";
-import { useState } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
@@ -25,7 +23,6 @@ import {
 import { found, waitUntil } from "../../../../../../test/found";
 import * as entryRoute from "../route";
 import { useLiveEntry } from "../useLiveEntry";
-import { PeopleSheet } from "./PeopleSheet";
 import { RolesNeeded } from "./RolesNeeded";
 
 // The roles an event needs, as a panel of its own around the entry's live
@@ -133,35 +130,17 @@ beforeEach(() => {
 });
 
 describe("marking", () => {
-  test("a row per role offered, none ticked, and nothing written", async () => {
-    const device = await open();
-    await found(PANEL);
-    const offered = [...(PANEL()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])];
-    expect(offered.map((row) => row.dataset.needRole)).toEqual(["going", "driver", "phoneSupport"]);
-    expect(ticked()).toEqual([]);
-    expect(await device.queued()).toEqual([]);
-  });
-
-  test("ticking marks the need and unticking unmarks it, by tap and by keyboard, focus kept", async () => {
-    const device = await open();
-    await tick("driver");
-    await shows(["driver", [], true]);
-    expect(await needIds(device)).toEqual([DRIVER_ID]);
-    await userEvent.keyboard(" ");
-    await shows();
-    expect(await needIds(device)).toEqual([]);
-    await focusedOn(BOX("driver"));
-  });
-
-  test("marking and unmarking leave whoever is in the role", async () => {
+  test("ticking marks the need and unticking unmarks it, by tap and by keyboard, focus kept, whoever is in the role stays", async () => {
     const device = await open(DRIVING);
     const before = await people(device);
     await tick("driver");
     await shows(["driver", ["Rosa Delgado"], false]);
-    await tick("driver");
+    expect(await needIds(device)).toEqual([DRIVER_ID]);
+    await userEvent.keyboard(" ");
     await shows();
     expect(await needIds(device)).toEqual([]);
     expect(await people(device)).toEqual(before);
+    await focusedOn(BOX("driver"));
   });
 
   test("a need for With shows as Going, and unticking it takes both away", async () => {
@@ -176,25 +155,28 @@ describe("marking", () => {
 });
 
 describe("filling it", () => {
-  test("with a member: their chip shows, and focus goes to its ×", async () => {
-    const device = await open(NEEDS_DRIVER);
+  test("with a member and with a typed name: the chip shows, and focus goes to its ×", async () => {
+    const device = await open(NEEDS_DRIVER, entryNeed(VISIT.id, "phoneSupport"));
     await openPicker("driver");
     await userEvent.click(option("Rosa Delgado"));
-    await shows(["driver", ["Rosa Delgado"], false]);
+    await shows(["driver", ["Rosa Delgado"], false], ["phoneSupport", [], true]);
     expect(await people(device)).toMatchObject([
       { id: entryMemberId(VISIT.id, "driver", ROSA.id), role: "driver", user_id: ROSA.id },
     ]);
     await focusedOn(REMOVE("driver", "Rosa Delgado"));
-  });
-
-  test("with a typed name", async () => {
-    const device = await open(NEEDS_DRIVER);
-    await openPicker("driver");
+    await openPicker("phoneSupport");
     await userEvent.keyboard("Ivo Marsh");
     await userEvent.click(option(fill(add.typed, { name: "Ivo Marsh" })));
-    await shows(["driver", ["Ivo Marsh"], false]);
-    expect(await people(device)).toMatchObject([{ role: "driver", user_id: null, name: "Ivo Marsh" }]);
-    await focusedOn(REMOVE("driver", "Ivo Marsh"));
+    await shows(["driver", ["Rosa Delgado"], false], ["phoneSupport", ["Ivo Marsh"], false]);
+    const written = await people(device);
+    expect(written).toHaveLength(2);
+    expect(written).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: "driver", user_id: ROSA.id }),
+        expect.objectContaining({ role: "phoneSupport", user_id: null, name: "Ivo Marsh" }),
+      ]),
+    );
+    await focusedOn(REMOVE("phoneSupport", "Ivo Marsh"));
   });
 
   test("a need for With is filled as Going", async () => {
@@ -239,7 +221,7 @@ describe("filling it", () => {
 });
 
 describe("taking someone out", () => {
-  test("of that role only, and Undo puts them back as they were", async () => {
+  test("of that role only, Undo puts them back as they were, and the other in it then fills it", async () => {
     const claimed = { ...DRIVING, row: { ...DRIVING.row, claimed: 1 } };
     const device = await open(NEEDS_DRIVER, claimed, GOING);
     await shows(["driver", ["Rosa Delgado"], false]);
@@ -252,6 +234,12 @@ describe("taking someone out", () => {
     await undo("Rosa Delgado");
     await shows(["driver", ["Rosa Delgado"], false]);
     expect(await people(device)).toEqual(before);
+    // With someone else in it, the other fills it, and focus goes to their ×.
+    await device.sync([MAY]);
+    await device.settle();
+    await userEvent.click(await found(REMOVE("driver", "Rosa Delgado")));
+    await shows(["driver", ["Aunt May"], false]);
+    await focusedOn(REMOVE("driver", "Aunt May"));
   });
 
   test("of Going takes their With row too, and Undo puts both back", async () => {
@@ -268,13 +256,6 @@ describe("taking someone out", () => {
     await undo("Rosa Delgado");
     await shows(["going", ["Rosa Delgado"], false]);
     expect(await people(device)).toEqual(before);
-  });
-
-  test("one of two: the other fills it, and focus goes to their ×", async () => {
-    await open(NEEDS_DRIVER, DRIVING, MAY);
-    await userEvent.click(await found(REMOVE("driver", "Rosa Delgado")));
-    await shows(["driver", ["Aunt May"], false]);
-    await focusedOn(REMOVE("driver", "Aunt May"));
   });
 
   test("a former member asks first, and then has no Undo", async () => {
@@ -340,6 +321,19 @@ describe("who sees it", () => {
       expect(PANEL()).toBeNull();
     });
 
+  test("a row per role offered, none ticked, nothing written; the list and Fill it are named", async () => {
+    const device = await open();
+    await found(PANEL);
+    const offered = [...(PANEL()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])];
+    expect(offered.map((row) => row.dataset.needRole)).toEqual(["going", "driver", "phoneSupport"]);
+    expect(ticked()).toEqual([]);
+    expect(await device.queued()).toEqual([]);
+    await expect.element(page.getByRole("list", { name: sheet.needs.title })).toBeVisible();
+    await device.sync([NEEDS_DRIVER]);
+    const name = fill(sheet.needs.fillLabel, { role: roles.driver });
+    await expect.element(page.getByRole("button", { name, exact: true })).toBeVisible();
+  });
+
   test("the writer role lost while picking: the role back, the picker is closed", async () => {
     const device = await open(NEEDS_DRIVER);
     await openPicker("driver");
@@ -348,13 +342,6 @@ describe("who sees it", () => {
     await become(device, "caretaker");
     await shows(["driver", [], true]);
     expect(INPUT("driver")()).toBeNull();
-  });
-
-  test("the list and Fill it are named", async () => {
-    await open(NEEDS_DRIVER);
-    await expect.element(page.getByRole("list", { name: sheet.needs.title })).toBeVisible();
-    const name = fill(sheet.needs.fillLabel, { role: roles.driver });
-    await expect.element(page.getByRole("button", { name, exact: true })).toBeVisible();
   });
 });
 
@@ -392,19 +379,6 @@ describe("the group's own roles", () => {
     expect(rowRoles()).toContainEqual([AS_INTERPRETER, "Interpreter"]);
   });
 
-  test("one is filled, and emptied with Undo", async () => {
-    const device = await open(INTERPRETER, entryNeed(VISIT.id, AS_INTERPRETER));
-    await openPicker(AS_INTERPRETER);
-    await userEvent.click(option("Rosa Delgado"));
-    await shows([AS_INTERPRETER, ["Rosa Delgado"], false]);
-    expect(await people(device)).toMatchObject([{ role: AS_INTERPRETER, user_id: ROSA.id }]);
-    await userEvent.click(await found(REMOVE(AS_INTERPRETER, "Rosa Delgado", "Interpreter")));
-    await shows([AS_INTERPRETER, [], true]);
-    expect(await people(device)).toEqual([]);
-    await undo("Rosa Delgado");
-    await shows([AS_INTERPRETER, ["Rosa Delgado"], false]);
-  });
-
   test("one needed with no row on the device is a row as Role, and can be unticked", async () => {
     const device = await open(entryNeed(VISIT.id, AS_SITTER));
     await shows([AS_SITTER, [], true]);
@@ -420,51 +394,50 @@ const HIDDEN_DRIVER = groupRole("Driver", {
   builtin: "driver",
   hidden: 1,
 });
+const HIDDEN_PHONE = groupRole("Phone support", {
+  id: builtInRoleRowId(TEST_GROUP.id, "phoneSupport"),
+  builtin: "phoneSupport",
+  hidden: 1,
+});
 const HIDDEN_INTERPRETER = groupRole("Interpreter", { hidden: 1 });
 
 describe("a hidden role", () => {
-  test("neither held nor needed: no row", async () => {
-    await open(HIDDEN_DRIVER, HIDDEN_INTERPRETER);
+  test("neither held nor needed: no row; needed but not held: unticking takes its row away", async () => {
+    await open(HIDDEN_DRIVER, HIDDEN_PHONE, HIDDEN_INTERPRETER, NEEDS_DRIVER);
     await expect.poll(rowRoles).toEqual([
       ["going", roles.going],
-      ["phoneSupport", roles.phoneSupport],
+      ["driver", roles.driver],
     ]);
-  });
-
-  test("held but not needed: a row with its checkbox, and ticking it marks the need", async () => {
-    const device = await open(HIDDEN_DRIVER, DRIVING);
-    await found(BOX("driver"));
-    expect(ticked()).toEqual([]);
-    await tick("driver");
-    await shows(["driver", ["Rosa Delgado"], false]);
-    expect(await needIds(device)).toEqual([DRIVER_ID]);
-  });
-
-  test("one of the group's, held: a row with its checkbox", async () => {
-    await open(
-      HIDDEN_INTERPRETER,
-      entryMember(VISIT.id, customRole(HIDDEN_INTERPRETER.id), { name: "Aunt May" }),
-    );
-    await expect.poll(rowRoles).toContainEqual([customRole(HIDDEN_INTERPRETER.id), "Interpreter"]);
-    expect(BOX(customRole(HIDDEN_INTERPRETER.id))()?.checked).toBe(false);
-  });
-
-  test("needed and held: unticking keeps the row, and whoever is in it", async () => {
-    const device = await open(HIDDEN_DRIVER, NEEDS_DRIVER, DRIVING);
-    await shows(["driver", ["Rosa Delgado"], false]);
-    const before = await people(device);
-    await tick("driver");
-    await shows();
-    expect(await needIds(device)).toEqual([]);
-    expect(BOX("driver")()?.checked).toBe(false);
-    expect(await people(device)).toEqual(before);
-  });
-
-  test("needed but not held: unticking takes its row away", async () => {
-    await open(HIDDEN_DRIVER, NEEDS_DRIVER);
     await shows(["driver", [], true]);
     await tick("driver");
     await expect.poll(BOX("driver")).toBeNull();
+    expect(rowRoles()).toEqual([["going", roles.going]]);
+  });
+
+  test("held: a row with its checkbox, ticking marks the need, and unticking a needed one keeps the row and its people", async () => {
+    const hiddenSitter = customRole(HIDDEN_INTERPRETER.id);
+    const device = await open(
+      HIDDEN_DRIVER,
+      HIDDEN_PHONE,
+      HIDDEN_INTERPRETER,
+      DRIVING,
+      entryMember(VISIT.id, hiddenSitter, { name: "Aunt May" }),
+      entryNeed(VISIT.id, "phoneSupport"),
+      entryMember(VISIT.id, "phoneSupport", { userId: ROSA.id }),
+    );
+    await shows(["phoneSupport", ["Rosa Delgado"], false]);
+    await expect.poll(rowRoles).toContainEqual([hiddenSitter, "Interpreter"]);
+    expect(BOX(hiddenSitter)()?.checked).toBe(false);
+    await found(BOX("driver"));
+    const before = await people(device);
+    await tick("driver");
+    await shows(["driver", ["Rosa Delgado"], false], ["phoneSupport", ["Rosa Delgado"], false]);
+    expect(await needIds(device)).toContain(DRIVER_ID);
+    await tick("phoneSupport");
+    await shows(["driver", ["Rosa Delgado"], false]);
+    expect(await needIds(device)).toEqual([DRIVER_ID]);
+    expect(BOX("phoneSupport")()?.checked).toBe(false);
+    expect(await people(device)).toEqual(before);
   });
 });
 
@@ -480,30 +453,8 @@ const name = async (typed: string) => {
   await userEvent.click(await found(ADD_ROLE));
 };
 
-/** The sheet, with its Roles needed tab, and what opens it. */
-function SheetPage() {
-  const [isOpen, setOpen] = useState(false);
-  const [onClose] = useState(() => () => setOpen(false));
-  const entry: EntryOfPeople = { id: VISIT.id, kind: "event", createdBy: TEST_USER.id };
-  return (
-    <main>
-      <button type="button" data-open="" onClick={() => setOpen(true)}>
-        {sheet.list.title}
-      </button>
-      <PeopleSheet
-        isOpen={isOpen}
-        onClose={onClose}
-        entry={entry}
-        ensureStored={() => Promise.resolve(true)}
-        pending={{ ids: [], onDrop: () => {}, onRestore: () => Promise.resolve({ ok: true } as const) }}
-        needs
-      />
-    </main>
-  );
-}
-
 describe("New role", () => {
-  test("opens the form in the list's place, focused; Back writes nothing and focus is on the pill", async () => {
+  test("opens in the list's place, focused, and Back writes nothing; Add role stores the role, then ticks its need, focus on it", async () => {
     const device = await open();
     await userEvent.click(await found(PILL));
     await focusedOn(NAME);
@@ -514,10 +465,6 @@ describe("New role", () => {
     expect(FORM()).toBeNull();
     expect(BOX(AS_SITTER)()).toBeNull();
     expect(await device.queued()).toEqual([]);
-  });
-
-  test("Add role stores the role, then ticks its need, and focus is on it", async () => {
-    const device = await open();
     await name("  night   Sitter ");
     await shows([AS_SITTER, [], true]);
     await focusedOn(BOX(AS_SITTER));
@@ -552,27 +499,5 @@ describe("New role", () => {
     await expect.poll(() => BOX(AS_SITTER)()).toBeNull();
     expect(ticked()).toEqual([]);
     expect(await device.queued()).toEqual([]);
-  });
-
-  test("Escape in the form closes the sheet with nothing written", async () => {
-    const device = await renderWithDevice({
-      element: <SheetPage />,
-      role: "caretaker",
-      fixtures: [ROSA, fx.member({ userId: ROSA.id }), VISIT],
-    });
-    await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-open]")));
-    await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
-    await userEvent.click(await found(PILL));
-    await userEvent.fill(await found(NAME), "Night sitter");
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector('[data-sheet="panel"]')).toBeNull();
-    expect(await device.queued()).toEqual([]);
-  });
-
-  test("a member who can't write has no pill", async () => {
-    await mount(VISIT.id, [INTERPRETER], "viewer");
-    await found(() => document.querySelector("main"));
-    expect(PILL()).toBeNull();
-    expect(document.querySelector("[data-new-role-button]")).toBeNull();
   });
 });

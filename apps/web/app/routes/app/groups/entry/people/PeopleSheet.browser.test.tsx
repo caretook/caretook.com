@@ -128,17 +128,23 @@ beforeEach(() => {
 });
 
 describe("the list", () => {
-  test("a provider, a member in two roles (once), a typed name and a former member each have a row", async () => {
-    const device = await open(GOING, DRIVING, MAY, FORMER, fx.link(VISIT.id, LEE.id));
-    await shows([LEE_ROW, ROSA_ROW, MAY_ROW, [person.former, roles.phoneSupport]]);
+  test("a provider, a deleted provider (unnamed), a member in two roles (once), a typed name and a former member each have a row", async () => {
+    const device = await open(
+      GOING,
+      DRIVING,
+      MAY,
+      FORMER,
+      fx.link(VISIT.id, LEE.id),
+      fx.link(VISIT.id, GONE.id),
+    );
+    const gone = [REMOVED_PROVIDER, sheet.list.provider];
+    await expect
+      .poll(() => rows().filter((row) => row[0] !== REMOVED_PROVIDER))
+      .toEqual([LEE_ROW, ROSA_ROW, MAY_ROW, [person.former, roles.phoneSupport]]);
+    expect(rows()).toContainEqual(gone);
     expect(page.getByRole("dialog", { name: sheet.list.title }).query()).not.toBeNull();
-    expect(document.querySelectorAll("[data-sheet-remove]")).toHaveLength(4);
+    expect(document.querySelectorAll("[data-sheet-remove]")).toHaveLength(5);
     expect(await device.queued()).toEqual([]);
-  });
-
-  test("a deleted provider's row doesn't name it", async () => {
-    await open(fx.link(VISIT.id, GONE.id));
-    await shows([[REMOVED_PROVIDER, sheet.list.provider]]);
   });
 
   test("a draft's provider is listed, and nothing is stored", async () => {
@@ -170,14 +176,11 @@ describe("taking someone off", () => {
     await shows([ROSA_ROW, MAY_ROW]);
     expect(await people(device)).toEqual(before);
     expect(SHEET()).not.toBeNull();
-  });
-
-  test("a typed name goes, and Undo puts it back", async () => {
-    await open(MAY);
+    // A typed name goes the same way, and Undo puts it back.
     await pressRemove("Aunt May");
-    await shows([]);
+    await shows([ROSA_ROW]);
     await undo("Aunt May");
-    await shows([MAY_ROW]);
+    await shows([ROSA_ROW, MAY_ROW]);
   });
 
   test("a provider goes, and Undo links it again", async () => {
@@ -200,28 +203,31 @@ describe("taking someone off", () => {
     expect(await linked(device)).toEqual([]);
   });
 
-  for (const { what, fixture, name } of [
-    { what: "a former member", fixture: FORMER, name: person.former },
-    { what: "a deleted provider", fixture: fx.link(VISIT.id, GONE.id), name: REMOVED_PROVIDER },
-  ])
-    test(`${what} asks first, and then has no Undo`, async () => {
-      const device = await open(MAY, fixture);
+  test("a former member and a deleted provider ask first, and then have no Undo", async () => {
+    const device = await open(MAY, FORMER, fx.link(VISIT.id, GONE.id));
+    for (const [name, left] of [
+      [person.former, 2],
+      [REMOVED_PROVIDER, 1],
+    ] as const) {
+      const queued = await device.queued();
       await pressRemove(name);
       const dialog = await found(DIALOG);
       expect(dialog.textContent).toContain(fill(sheet.list.confirmTitle, name));
-      expect(await device.queued()).toEqual([]);
+      expect(await device.queued()).toEqual(queued);
 
       await userEvent.keyboard("{Escape}");
       await expect.poll(DIALOG).toBeNull();
-      expect(rows()).toHaveLength(2);
+      expect(rows()).toHaveLength(left + 1);
 
       await pressRemove(name);
       await found(DIALOG);
       await confirm();
-      await shows([MAY_ROW]);
+      await expect.poll(() => rows().length).toBe(left);
       expect((await found(TOAST)).querySelector("[data-toast-action]")).toBeNull();
       await focusedOn(REMOVE("Aunt May"));
-    });
+    }
+    await shows([MAY_ROW]);
+  });
 });
 
 describe("a draft's provider", () => {
@@ -294,15 +300,7 @@ describe("focus after a removal", () => {
     await userEvent.keyboard("{Enter}");
     await shows([]);
     await focusedOn(PLACE);
-  });
-
-  test("the last person, then the last provider: the search's list stays shut, and one Escape closes the sheet", async () => {
-    await open(MAY, fx.link(VISIT.id, LEE.id));
-    await pressRemove("Dr. Sandra Lee");
-    await focusedOn(REMOVE("Aunt May"));
-    await userEvent.keyboard("{Enter}");
-    await shows([]);
-    await focusedOn(PLACE);
+    // The search's list stays shut, and after the last provider one Escape closes the sheet.
     expect(LIST()).toBeNull();
     await undo("Dr. Sandra Lee");
     await shows([LEE_ROW]);
@@ -314,26 +312,26 @@ describe("focus after a removal", () => {
     await expect.poll(SHEET).toBeNull();
   });
 
-  for (const { key, text } of [
-    { key: "r", text: "r" },
-    { key: "{ArrowDown}", text: "" },
-  ])
-    test(`after the last row, ${key} in the search's place opens its list`, async () => {
-      await open(MAY);
-      await pressRemove("Aunt May");
-      await shows([]);
-      await focusedOn(PLACE);
-      await userEvent.keyboard(key);
-      await focusedOn(SEARCH);
-      await found(LIST);
-      expect(SEARCH()?.value).toBe(text);
-      expect(SHEET()).not.toBeNull();
-    });
-
-  test("the last row's goes to the one before it", async () => {
+  test("the last row's goes to the one before it; after the last row, ArrowDown and a letter in the search's place open its list", async () => {
     await open(GOING, MAY);
     await pressRemove("Aunt May");
     await focusedOn(REMOVE("Rosa Delgado"));
+    await userEvent.keyboard("{Enter}");
+    await shows([]);
+    await focusedOn(PLACE);
+    await userEvent.keyboard("{ArrowDown}");
+    await focusedOn(SEARCH);
+    await found(LIST);
+    expect(SEARCH()?.value).toBe("");
+    expect(SHEET()).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(LIST).toBeNull();
+    PLACE()?.focus();
+    await userEvent.keyboard("r");
+    await focusedOn(SEARCH);
+    await found(LIST);
+    expect(SEARCH()?.value).toBe("r");
+    expect(SHEET()).not.toBeNull();
   });
 
   test("a row taken off elsewhere leaves focus where it is", async () => {

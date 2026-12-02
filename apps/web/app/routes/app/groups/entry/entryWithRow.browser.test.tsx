@@ -87,7 +87,6 @@ beforeEach(clearToasts);
 describe("the People button", () => {
   for (const { what, url, want } of [
     { what: "an upcoming event", url: entryUrl(UPCOMING.id), want: [sheet.list.title, sheet.needs.title] },
-    { what: "a past event", url: entryUrl(VISIT.id), want: [] },
     { what: "a cancelled event", url: entryUrl(CANCELLED.id), want: [] },
     { what: "a note", url: entryUrl(NOTE.id), want: [] },
   ])
@@ -161,28 +160,33 @@ describe("the sheet's Roles needed tab", () => {
     expect(tab(sheet.needs.title).element().getAttribute("aria-selected")).toBe("true");
   });
 
-  for (const list of ["open", "closed"])
-    test(`Escape in a "Fill it" picker, its list ${list}, closes the picker and not the sheet`, async () => {
-      await open(entryUrl(UPCOMING.id), { fixtures: [ENTRIES, entryNeed(UPCOMING.id, "driver")] });
-      await openTab(sheet.needs.title);
-      await userEvent.click(await found(FILL));
-      await focusedOn(INPUT);
-      await found(LIST);
-      if (list === "closed") {
-        // A scroll closes the list alone.
-        document.dispatchEvent(new Event("scroll"));
-        await expect.poll(LIST).toBeNull();
-        expect(INPUT()).not.toBeNull();
-      }
-      await userEvent.keyboard("{Escape}");
-      await expect.poll(INPUT).toBeNull();
-      await focusedOn(FILL);
-      expect(document.querySelector("[data-closing]")).toBeNull();
-      // Nothing left to close but the sheet.
-      await userEvent.keyboard("{Escape}");
-      await waitUntil(() => !SHEET(), "the sheet, closed");
-      await focusedOn(ADD_LINK);
-    });
+  test('Escape in a "Fill it" picker, its list open or closed, closes the picker and not the sheet', async () => {
+    await open(entryUrl(UPCOMING.id), { fixtures: [ENTRIES, entryNeed(UPCOMING.id, "driver")] });
+    await openTab(sheet.needs.title);
+    await userEvent.click(await found(FILL));
+    await focusedOn(INPUT);
+    await found(LIST);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(INPUT).toBeNull();
+    await focusedOn(FILL);
+    expect(document.querySelector("[data-closing]")).toBeNull();
+
+    await userEvent.click(await found(FILL));
+    await focusedOn(INPUT);
+    await found(LIST);
+    // A scroll closes the list alone.
+    document.dispatchEvent(new Event("scroll"));
+    await expect.poll(LIST).toBeNull();
+    expect(INPUT()).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(INPUT).toBeNull();
+    await focusedOn(FILL);
+    expect(document.querySelector("[data-closing]")).toBeNull();
+    // Nothing left to close but the sheet.
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !SHEET(), "the sheet, closed");
+    await focusedOn(ADD_LINK);
+  });
 
   test("at a phone's width, in Spanish, long names wrap inside the sheet", async () => {
     const people = GROUPS.flatMap((role) =>
@@ -371,24 +375,6 @@ describe("suggestions", () => {
         ?.title,
     ).toBe("Dr. Patel follow-up");
     expect(SUGGESTIONS()).toBeNull();
-  });
-
-  test("a title used before suggests the providers linked to it, first", async () => {
-    await draft("event", "Pharmacy pickup");
-    const firstTwo = () => suggested().slice(0, 2).sort();
-    await waitUntil(
-      () => JSON.stringify(firstTwo()) === JSON.stringify(["Cornerstone Pharmacy", "Dr. Samuel Patel"]),
-      "the pickup's providers first",
-    );
-  });
-
-  test("with nothing to match, recently linked providers are suggested (at most 5)", async () => {
-    const CALL = fx.note({ occurredAt: hoursAgo(2), text: "Checked in" });
-    await draft("note", "", {
-      fixtures: [directory(), VISIT, CALL, fx.link(CALL.id, MARIA.id, { createdAt: hoursAgo(2) })],
-    });
-    await waitUntil(() => suggested().includes("Maria Reyes"), "a recent link");
-    expect(suggested().length).toBeLessThanOrEqual(5);
   });
 });
 

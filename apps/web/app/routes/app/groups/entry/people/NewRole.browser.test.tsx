@@ -173,7 +173,7 @@ describe("the group's own roles in the step", () => {
 });
 
 describe("New role", () => {
-  test("opens the form with focus in the name; Back changes nothing and focus is on the pill", async () => {
+  test("opens the form with focus in the name; Back changes nothing; Add role presses the new chip", async () => {
     const device = await openRoles([rosa("going")]);
     await userEvent.click(await found(PILL));
     await focusedOn(NAME);
@@ -185,10 +185,7 @@ describe("New role", () => {
     expect(pressed()).toEqual(["going"]);
     expect(CHIP(AS_SITTER)()).toBeNull();
     expect(await device.queued()).toEqual([]);
-  });
 
-  test("Add role presses the new chip, focused, and writes nothing", async () => {
-    const device = await openRoles([rosa("going")]);
     await name("  night   Sitter ");
     await focusedOn(CHIP(AS_SITTER));
     expect(FORM()).toBeNull();
@@ -220,7 +217,7 @@ describe("New role", () => {
     expect(await people(device)).toEqual([["going", "Ivo Marsh"]]);
   });
 
-  test("a built-in's name or a role of the group presses that one and adds none", async () => {
+  test("a built-in's name or a role of the group presses that one, one that doesn't fit says so, and none is added", async () => {
     const device = await openNew([INTERPRETER]);
     await expect.poll(pressed).toEqual(["going"]);
     await name(roles.driver.toUpperCase());
@@ -233,17 +230,15 @@ describe("New role", () => {
     await expect.poll(pressed).toEqual(["going", "driver", AS_INTERPRETER]);
     expect(chips()).toHaveLength(4);
     expect(await device.queued()).toEqual([]);
-  });
 
-  test("a built-in that doesn't fit the entry says so and adds nothing", async () => {
-    const device = await openNew();
+    // A built-in that doesn't fit the entry says so and adds nothing.
     await name(roles.gave);
     const error = await found(() => FORM()?.querySelector('[id$="-error"]') ?? null);
     expect(error.textContent).toBe(fill(sheet.newRole.unfitting, { name: roles.gave }));
     expect(STEP()?.hidden).toBe(true);
     await userEvent.click(page.getByRole("button", { name: sheet.roles.back, exact: true }));
-    await expect.poll(pressed).toEqual(["going"]);
-    expect(chips()).toHaveLength(3);
+    await expect.poll(pressed).toEqual(["going", "driver", AS_INTERPRETER]);
+    expect(chips()).toHaveLength(4);
     expect(await device.queued()).toEqual([]);
   });
 

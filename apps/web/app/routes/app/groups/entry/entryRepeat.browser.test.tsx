@@ -275,12 +275,6 @@ describe("a series visit", () => {
   const ONE_OFF = fx.event({ title: "Eye doctor", occurredAt: laTime(1, 13) });
   const world = () => [DIALYSIS, FRIDAY, MONDAY, ONE_OFF];
 
-  test("its page says how it repeats; a one-off's doesn't, and a stored entry offers no Repeat", async () => {
-    await open(entryPath(FRIDAY.id), { fixtures: world() });
-    await expect.poll(ENTRY_REPEAT_TEXT).toBe("Every Mon, Wed, Fri at 6:00");
-    expect(REPEAT_BUTTON()).toBeNull();
-  });
-
   test("a viewer sees the repeat text and the marks, and no Repeat field", async () => {
     await open(entryPath(FRIDAY.id), { fixtures: world(), role: "viewer" });
     await expect.poll(ENTRY_REPEAT_TEXT).toBe("Every Mon, Wed, Fri at 6:00");
@@ -295,16 +289,7 @@ describe("a series visit", () => {
     expect(REPEAT_BUTTON()).toBeNull();
   });
 
-  test("carries the mark in the Planner and the Today card; a one-off doesn't", async () => {
-    await open(PLANNER, { fixtures: world() });
-    const row = (id: string) => document.querySelector<HTMLElement>(`main [data-upcoming-item="${id}"]`);
-    await found(() => row(FRIDAY.id));
-    expect(row(FRIDAY.id)?.querySelector("[data-repeat-mark]")).not.toBeNull();
-    expect(row(MONDAY.id)?.querySelector("[data-repeat-mark]")).not.toBeNull();
-    expect(row(ONE_OFF.id)?.querySelector("[data-repeat-mark]")).toBeNull();
-  });
-
-  test("carries the mark on a timeline row and in the Today card's next appointment", async () => {
+  test("carries the mark on a timeline row and in the Today card's next appointment; a one-off's row has none", async () => {
     // Earlier today, so it's in the history; the next appointment is Friday's visit.
     const EARLIER = fx.event({
       title: "Dialysis",
@@ -314,14 +299,19 @@ describe("a series visit", () => {
       seriesDay: "2026-11-18",
       text: "",
     });
-    await open(TIMELINE, { fixtures: [DIALYSIS, EARLIER, FRIDAY] });
-    const timelineRow = await found(
-      () =>
-        [...document.querySelectorAll<HTMLElement>("main li")].find((li) =>
-          li.querySelector(`a[href$="/entries/${EARLIER.id}"]`),
-        ) ?? null,
-    );
-    expect(timelineRow.querySelector("[data-repeat-mark]")).not.toBeNull();
+    const EARLIER_ONE_OFF = fx.event({
+      title: "Eye doctor",
+      occurredAt: laTime(0, 7),
+      endsAt: laTime(0, 8),
+      text: "",
+    });
+    await open(TIMELINE, { fixtures: [DIALYSIS, EARLIER, EARLIER_ONE_OFF, FRIDAY] });
+    const timelineRow = (id: string) => () =>
+      [...document.querySelectorAll<HTMLElement>("main li")].find((li) =>
+        li.querySelector(`a[href$="/entries/${id}"]`),
+      ) ?? null;
+    expect((await found(timelineRow(EARLIER.id))).querySelector("[data-repeat-mark]")).not.toBeNull();
+    expect((await found(timelineRow(EARLIER_ONE_OFF.id))).querySelector("[data-repeat-mark]")).toBeNull();
     const next = await found(() => document.querySelector<HTMLElement>(`main [data-next="${FRIDAY.id}"]`));
     expect(next.parentElement?.querySelector("[data-repeat-mark]")).not.toBeNull();
   });

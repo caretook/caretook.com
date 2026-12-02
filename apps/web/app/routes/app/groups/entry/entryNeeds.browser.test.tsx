@@ -1,10 +1,13 @@
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { Device } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
+import type { Route } from "./+types/route";
 
 import { entryMembers as words } from "@caretook/data/i18n";
 import { entryNeedId } from "@caretook/data/schema";
+import { Link } from "react-router";
 import { describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { EntryPeople } from "~/components/members/people";
 import { addNeed, removeNeed } from "~/lib/timeline/entryNeeds.sync";
 import { renderWithDevice } from "../../../../../test/device";
@@ -71,20 +74,23 @@ test("a need for With shows as Going, once beside Going's own", async () => {
 });
 
 describe("what fills a need", () => {
-  test.each([
-    ["a member", entryMember(VISIT.id, "driver", { userId: ROSA.id })],
-    ["a typed name", entryMember(VISIT.id, "driver", { name: "Aunt May" })],
-  ])("%s in the role: nothing shows, and it stays marked", async (_, person) => {
-    const device = await open({ fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with"), person] });
-    // The other need has been read, so the filled one isn't just late.
+  test("a member or a typed name in the role: nothing shows, and it stays marked; a former member doesn't fill", async () => {
+    const device = await open({
+      fixtures: [
+        NEEDS_DRIVER,
+        entryNeed(VISIT.id, "phoneSupport"),
+        entryNeed(VISIT.id, "going"),
+        entryMember(VISIT.id, "driver", { userId: ROSA.id }),
+        entryMember(VISIT.id, "phoneSupport", { name: "Aunt May" }),
+        entryMember(VISIT.id, "going", { userId: newId() }),
+      ],
+    });
+    await expect.element(getByCss("[data-people-role=going]")).toBeVisible();
+    // Only the former member's role is still open.
     await shows("going");
-    expect(await needIds(device)).toContain(DRIVER_ID);
-  });
-
-  test("a former member doesn't", async () => {
-    await open({ fixtures: [NEEDS_DRIVER, entryMember(VISIT.id, "driver", { userId: newId() })] });
-    await expect.element(getByCss("[data-people-role=driver]")).toBeVisible();
-    await shows("driver");
+    expect(await needIds(device)).toEqual(
+      [DRIVER_ID, entryNeedId(VISIT.id, "phoneSupport"), entryNeedId(VISIT.id, "going")].sort(),
+    );
   });
 });
 
@@ -139,17 +145,39 @@ describe("the writes", () => {
 });
 
 describe("where none show", () => {
-  const past = fx.event({ title: "Heart check", occurredAt: hoursAgo(5) });
-  const cancelled = fx.event({
-    title: "Eye check",
-    occurredAt: hoursAhead(24),
-    cancelledAt: hoursAgo(1),
-  });
-  test.each([
-    ["past", past],
-    ["cancelled", cancelled],
-  ])("a %s event: no need", async (_, event) => {
-    const device = await open({ fixtures: [event, entryNeed(event.id, "driver")] }, event.id);
+  test("a past event and a cancelled one: no need", async () => {
+    const past = fx.event({ title: "Heart check", occurredAt: hoursAgo(5) });
+    const cancelled = fx.event({
+      title: "Eye check",
+      occurredAt: hoursAhead(24),
+      cancelledAt: hoursAgo(1),
+    });
+    const fixtures = [past, cancelled].flatMap((e) => [e, entryNeed(e.id, "driver")]);
+    const Page = entryRoute.default;
+    const device = await open(
+      {
+        route: {
+          path: "/app/groups/:groupId/entries/:entryId",
+          module: {
+            ...entryRoute,
+            default: (props: Route.ComponentProps) => (
+              <>
+                <Page {...props} />
+                <Link to={`/app/groups/${TEST_GROUP.id}/entries/${cancelled.id}`}>Eye check</Link>
+              </>
+            ),
+          },
+        },
+        fixtures,
+      },
+      past.id,
+    );
+    await title();
+    await device.settle();
+    await shows();
+    await userEvent.click(
+      await found(() => [...document.querySelectorAll("a")].find((a) => a.textContent === "Eye check")),
+    );
     await title();
     await device.settle();
     await shows();
