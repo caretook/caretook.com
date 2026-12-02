@@ -46,7 +46,7 @@ import { isBrake, isQuarantined, readLists } from "./lists.mjs";
 import { shardPace } from "./pace.mjs";
 import { hungFiles, progressFileOf } from "./progress-reporter.mjs";
 import { BROWSER_RUNS, ZONE_JOBS, combineRepeats, summarizeZone } from "./release-jobs.mjs";
-import { readDurations } from "./shards.mjs";
+import { CEILINGS_FILE, readDurations } from "./shards.mjs";
 import { FORCED_FLAKE_FILE, NARROWED_FILE, TIER_JOBS, jobsFor, narrowedJobs } from "./tiers.mjs";
 import { SECOND_ZONE, SECOND_ZONE_MODE } from "./zones.mjs";
 
@@ -233,7 +233,6 @@ export const CEILING_TIER = "web:components";
 const SECOND_ZONE_PROJECT = "web:components:ny";
 /** The tier's project root, from the repo's: the table's files are relative to it. */
 const TIER_ROOT = "apps/web/";
-export const CEILINGS_FILE = new URL("./ceilings.json", import.meta.url);
 
 const tenths = (/** @type {number} */ n) => Math.round(n * 10) / 10;
 

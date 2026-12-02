@@ -54,6 +54,7 @@ jobs:
       components2: ${{ steps.tier.outputs.components2 }}
       unit2: ${{ steps.tier.outputs.unit2 }}
       pg_password: ${{ steps.password.outputs.pg_password }}
+      chromium_image: ${{ steps.chromium-image.outputs.image }}
     steps:
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,6 +75,14 @@ jobs:
       - id: password
         name: Generate the database password
         run: echo "pg_password=fictional-$(openssl rand -hex 16)" >> "$GITHUB_OUTPUT"
+      # The component jobs run in the Chromium image (.github/chromium-image/, built by
+      # chromium-image.yml) when anyone can pull it, and skip the install; an image not
+      # built yet (a Playwright bump's first run) gives an empty name, and they run on
+      # the runner and install as before. The browser jobs stay on the runner: their
+      # Docker stack's ports are the runner's localhost.
+      - id: chromium-image
+        name: Find the Chromium image
+        run: node scripts/ci/chromium-image.mjs available | tee -a "$GITHUB_OUTPUT"
 
   static:
     needs:
@@ -297,6 +306,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.components == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -313,6 +323,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 1 of 9)
@@ -336,6 +347,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -352,6 +364,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 2 of 9)
@@ -368,6 +381,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -384,6 +398,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 3 of 9)
@@ -400,6 +415,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -416,6 +432,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 4 of 9)
@@ -432,6 +449,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -448,6 +466,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 5 of 9)
@@ -464,6 +483,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -480,6 +500,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 6 of 9)
@@ -496,6 +517,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -512,6 +534,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 7 of 9)
@@ -528,6 +551,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -544,6 +568,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 8 of 9)
@@ -560,6 +585,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -576,6 +602,7 @@ jobs:
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests (shard 9 of 9)
@@ -927,6 +954,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.release == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -945,6 +973,7 @@ jobs:
           node scripts/ci/env.mjs zone >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests in the second zone (shard 1 of 2)
@@ -961,6 +990,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.release == 'true' }}
     runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -979,6 +1009,7 @@ jobs:
           node scripts/ci/env.mjs zone >> "$GITHUB_ENV"
       - id: chromium
         name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
         run: bash scripts/ci/install-chromium.sh
       - id: test
         name: Component tests in the second zone (shard 2 of 2)

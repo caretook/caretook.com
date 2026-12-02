@@ -12,11 +12,15 @@ import {
   durationsTable,
   medianRows,
   parseShardLog,
+  pruneFiler,
   queueWait,
+  ratchetCeiling,
   readDurations,
   refresh,
   shardJobs,
   shardKey,
+  tierShortfall,
+  tierTotal,
 } from "./shards.mjs";
 
 /** The unit and components tiers' shard jobs, as CI plans them. */
@@ -464,5 +468,161 @@ describe("the census", () => {
     ]);
     expect(() => census([], { gh: () => "", log: () => {} })).toThrow(/census: at least one/);
     expect(() => census("x", { gh: () => "", log: () => {} })).toThrow(/census: a run id/);
+  });
+});
+
+describe("the ceiling's ratchet", () => {
+  it("lowers the ceiling to the total plus 3%, rounded up to 10 s, and never raises it", () => {
+    // 3000 × 1.03 = 3090; 3001 × 1.03 = 3091.03, up to 3100.
+    expect(ratchetCeiling({ total: 3000, previousTotal: 3100, ceiling: 3670 })).toEqual({
+      ceiling: 3090,
+      lowered: true,
+      prune: false,
+    });
+    expect(ratchetCeiling({ total: 3001, previousTotal: 3100, ceiling: 3670 }).ceiling).toBe(3100);
+    expect(ratchetCeiling({ total: 3560, previousTotal: 3600, ceiling: 3670 })).toMatchObject({
+      ceiling: 3670,
+      lowered: false,
+    });
+    expect(ratchetCeiling({ total: 4000, previousTotal: 4100, ceiling: 3670 })).toMatchObject({
+      ceiling: 3670,
+      lowered: false,
+    });
+  });
+
+  it.each([
+    // [total, previousTotal, prune]: a rise to within 1% of 3670 (3633.3) or over it.
+    [3640, 3600, true],
+    [3700, 3600, true],
+    [3640, 3640, false],
+    [3640, 3650, false],
+    [3630, 3500, false],
+    [3640, null, false],
+  ])("a total of %d after %s asks for a prune item: %s", (total, previousTotal, prune) => {
+    expect(ratchetCeiling({ total, previousTotal, ceiling: 3670 }).prune).toBe(prune);
+  });
+
+  it("sums only the web:components tier", () => {
+    expect(
+      tierTotal({
+        "web:components": { a: 10.25, b: 2.1 },
+        "web:components:ny": { a: 31.5 },
+        "data:unit": { c: 1 },
+      }),
+    ).toBe(12.4);
+    expect(tierTotal({})).toBe(0);
+  });
+
+  it("files a prune item only while no test-budget or test-prune item is open", () => {
+    /** @type {Record<string, { status: string }[]>} */
+    const open = { "test-budget": [{ status: "landed" }], "test-prune": [] };
+    /** @type {string[][]} */ const adds = [];
+    const file = pruneFiler((args) => {
+      if (args[1] === "list") return JSON.stringify(open[args[3]]);
+      adds.push(args);
+      return "";
+    });
+    expect(file({ total: 3700, ceiling: 3670 })).toBe(true);
+    expect(adds).toHaveLength(1);
+    expect(adds[0].slice(0, 3)).toEqual(["backlog", "add", "change"]);
+    expect(adds[0]).toContain("test-prune");
+    open["test-prune"] = [{ status: "triaged" }];
+    expect(file({ total: 3700, ceiling: 3670 })).toBe(false);
+    open["test-prune"] = [];
+    open["test-budget"] = [{ status: "in-progress" }];
+    expect(file({ total: 3700, ceiling: 3670 })).toBe(false);
+    expect(adds).toHaveLength(1);
+  });
+
+  /** A run's jobs: each `[name, conclusion]` gets the id of its place in the list. */
+  const runOf = (/** @type {[string, string][]} */ jobs) => ({
+    json: JSON.stringify({
+      jobs: jobs.map(([name, conclusion], i) => ({ name, conclusion, databaseId: i })),
+    }),
+    // components-1 runs the one component file, the unit shards a unit file, the rest nothing.
+    log: (/** @type {number} */ id, /** @type {number} */ ms) =>
+      jobs[id][0] === "components-1"
+        ? `##[group]Run node scripts/ci/test-job.mjs --shard=1/9\n ✓  web:components (chromium)  app/m.browser.test.tsx (1 test) ${ms}ms`
+        : jobs[id][0].startsWith("unit-")
+          ? `##[group]Run node scripts/ci/test-job.mjs --shard=1/2\n ✓  data:unit  src/u.test.ts (1 test) 5ms`
+          : "",
+  });
+  const ok = (/** @type {string[]} */ names) =>
+    names.map((n) => /** @type {[string, string]} */ ([n, "success"]));
+  const COMPLETE = runOf([...ok(UNIT_JOBS), ...ok(COMPONENT_JOBS)]);
+  const refreshWith = (
+    /** @type {ReturnType<typeof runOf>} */ run,
+    /** @type {number} */ ms,
+    /** @type {number} */ before,
+    /** @type {number} */ ceiling,
+  ) => {
+    /** @type {string[]} */ const ceilings = [];
+    /** @type {{ total: number, ceiling: number }[]} */ const pruned = [];
+    /** @type {string[]} */ const lines = [];
+    refresh("1", {
+      gh: (args) => (args[0] === "run" ? run.json : run.log(Number(/jobs\/(\d+)\//.exec(args[2])?.[1]), ms)),
+      write: () => {},
+      log: (line) => lines.push(line),
+      ceiling: {
+        previous: () => ({ "web:components": { "app/m.browser.test.tsx": before } }),
+        read: () => ({ "web:components": ceiling }),
+        write: (text) => ceilings.push(text),
+        filePrune: (at) => (pruned.push(at), true),
+      },
+    });
+    return { ceilings: ceilings.map((t) => JSON.parse(t)), pruned, lines };
+  };
+
+  it("a refresh of a whole run lowers the ceilings file and files the prune item it asks for", () => {
+    expect(refreshWith(COMPLETE, 100_000, 120, 200)).toMatchObject({
+      ceilings: [{ "web:components": 110 }],
+      pruned: [],
+    });
+    expect(refreshWith(COMPLETE, 199_000, 150, 200)).toMatchObject({
+      ceilings: [],
+      pruned: [{ total: 199, ceiling: 200 }],
+    });
+    expect(refreshWith(COMPLETE, 199_000, 199, 200)).toMatchObject({ ceilings: [], pruned: [] });
+  });
+
+  it.each([
+    ["a unit-only run", runOf(ok(UNIT_JOBS)), "components-1 missing"],
+    [
+      "a narrowed run",
+      runOf([
+        ["unit-1", "success"],
+        ["components-1", "success"],
+        ...COMPONENT_JOBS.slice(1).map((n) => /** @type {[string, string]} */ ([n, "skipped"])),
+      ]),
+      "components-2 skipped",
+    ],
+    [
+      "a run with an unfinished shard",
+      runOf([...ok(COMPONENT_JOBS.slice(0, -1)), [COMPONENT_JOBS.at(-1) ?? "", ""]]),
+      `${COMPONENT_JOBS.at(-1)} unfinished`,
+    ],
+  ])("a refresh of %s leaves the ceiling alone, and says why", (_, run, why) => {
+    // Its low total would otherwise lower the ceiling (to 110) and could ask for a prune item.
+    const out = refreshWith(run, 100_000, 50, 200);
+    expect(out.ceilings).toEqual([]);
+    expect(out.pruned).toEqual([]);
+    expect(out.lines.find((l) => l.includes("ceiling is left alone"))).toContain(why);
+  });
+
+  it("names what a run lacks of the component tier", () => {
+    expect(tierShortfall(COMPLETE.json)).toEqual([]);
+    expect(tierShortfall(JSON.stringify({ jobs: [] }))).toEqual(COMPONENT_JOBS.map((n) => `${n} missing`));
+    expect(
+      tierShortfall(
+        JSON.stringify({
+          jobs: [
+            ...ok(COMPONENT_JOBS)
+              .slice(1)
+              .map(([name]) => ({ name, conclusion: "success" })),
+            { name: "components-1", conclusion: "failure" },
+          ],
+        }),
+      ),
+    ).toEqual(["components-1 failure"]);
   });
 });

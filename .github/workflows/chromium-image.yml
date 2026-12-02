@@ -1,0 +1,105 @@
+# The Chromium image (.github/chromium-image/Dockerfile): Ubuntu, Node and the pinned
+# Playwright's Chromium with its fonts, which CI's component jobs run in. Built and
+# pushed to the GitHub container registry by hand, or on a CI push that touches what
+# goes into it (the Playwright pin, .nvmrc, the Dockerfile). The tag
+# (scripts/ci/chromium-image.mjs) names its contents, so an image already pushed is
+# never rebuilt: the run checks and stops. CI's jobs pull it anonymously, so the
+# package must be public (the repo is).
+#
+# Secrets: none. The job's own token pushes the image.
+name: Chromium image
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "ci/**"
+    paths:
+      - package.json
+      - .nvmrc
+      - .github/chromium-image/**
+      - .github/workflows/chromium-image.yml
+      - scripts/ci/chromium-image.mjs
+
+permissions:
+  contents: read
+  packages: write
+
+# One build at a time; a second push of the same contents finds the image there.
+concurrency:
+  group: chromium-image
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - id: ref
+        name: The image's tag
+        run: node scripts/ci/chromium-image.mjs ref | tee -a "$GITHUB_OUTPUT"
+      - id: login
+        name: Log in to the registry
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - id: exists
+        name: Already pushed?
+        env:
+          IMAGE: ${{ steps.ref.outputs.ref }}
+        run: |
+          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$IMAGE is already pushed: nothing to build." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - id: build
+        name: Build
+        if: ${{ steps.exists.outputs.exists != 'true' }}
+        env:
+          IMAGE: ${{ steps.ref.outputs.ref }}
+          NODE_VERSION: ${{ steps.ref.outputs.node }}
+          PLAYWRIGHT_VERSION: ${{ steps.ref.outputs.playwright }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          start=$(date +%s)
+          docker build .github/chromium-image \
+            --build-arg "NODE_VERSION=$NODE_VERSION" \
+            --build-arg "PLAYWRIGHT_VERSION=$PLAYWRIGHT_VERSION" \
+            --label "org.opencontainers.image.source=$SOURCE" \
+            --label "org.opencontainers.image.description=Chromium $PLAYWRIGHT_VERSION for CI's component jobs" \
+            --tag "$IMAGE"
+          echo "Built $IMAGE in $(( $(date +%s) - start )) s." | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: push
+        name: Push
+        if: ${{ steps.exists.outputs.exists != 'true' }}
+        env:
+          IMAGE: ${{ steps.ref.outputs.ref }}
+        run: |
+          start=$(date +%s)
+          docker push "$IMAGE"
+          echo "Pushed in $(( $(date +%s) - start )) s." | tee -a "$GITHUB_STEP_SUMMARY"
+          size=$(docker image inspect "$IMAGE" --format '{{.Size}}')
+          echo "Size: $(( size / 1000000 )) MB unpacked." | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: public
+        name: Pullable anonymously?
+        run: |
+          docker logout ghcr.io
+          if [ "$(node scripts/ci/chromium-image.mjs available)" = "image=" ]; then
+            echo "::warning::The image isn't pullable anonymously: make the package public in its settings, or CI's jobs keep installing Chromium."
+          fi

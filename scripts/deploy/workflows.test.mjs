@@ -25,6 +25,10 @@ const ACTIONS = [".github/actions/setup/action.yml"];
 
 /** Every Chromium install's command: the script bounds apt's stalls, then installs (again, unbounded, if that fails). */
 const INSTALL_CHROMIUM = "bash scripts/ci/install-chromium.sh";
+/** A component job's container: the Chromium image, or none (an empty name) when it can't be pulled. */
+const IN_IMAGE = "${{ needs.plan.outputs.chromium_image }}";
+/** The install runs only when the job isn't in the image. */
+const NO_IMAGE = "${{ needs.plan.outputs.chromium_image == '' }}";
 
 /** Secrets only the Actions hold: never a Vercel or server variable. */
 const CI_ONLY_SECRETS = ["VERCEL_TOKEN", "POWERSYNC_ADMIN_TOKEN", "MIGRATIONS_DATABASE_URL"];
@@ -40,6 +44,7 @@ describe("the deploy workflows", () => {
   it("are all here", () => {
     expect(WORKFLOWS.sort()).toEqual([
       ".github/workflows/admin-grant.yml",
+      ".github/workflows/chromium-image.yml",
       ".github/workflows/ci.yml",
       ".github/workflows/db-access.yml",
       ".github/workflows/deploy.yml",
@@ -70,8 +75,33 @@ describe("the deploy workflows", () => {
     expect(deploy.jobs.deploy.environment).toMatch(/main.*production.*staging/);
   });
 
-  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci)\.yml$/.test(p)))("%s runs only by hand", (path) => {
-    expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
+  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|chromium-image)\.yml$/.test(p)))(
+    "%s runs only by hand",
+    (path) => {
+      expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
+    },
+  );
+
+  it("builds the Chromium image by hand or on a CI push that changes what goes into it", () => {
+    const text = read(".github/workflows/chromium-image.yml");
+    const doc = parseYaml(text);
+    expect(Object.keys(doc.on).sort()).toEqual(["push", "workflow_dispatch"]);
+    expect(doc.on.push.branches).toEqual(["ci/**"]);
+    expect(doc.on.push.paths).toEqual(
+      expect.arrayContaining([
+        "package.json",
+        ".nvmrc",
+        ".github/chromium-image/**",
+        "scripts/ci/chromium-image.mjs",
+      ]),
+    );
+    expect(doc.permissions).toEqual({ contents: "read", packages: "write" });
+    expect(secretsIn(text)).toEqual([]);
+    const steps = doc.jobs.image.steps;
+    // Tagged by the same script CI's plan job asks, and never pushed over.
+    expect(steps.find((s) => s.id === "ref").run).toContain("scripts/ci/chromium-image.mjs ref");
+    for (const id of ["build", "push"])
+      expect(steps.find((s) => s.id === id).if).toBe("${{ steps.exists.outputs.exists != 'true' }}");
   });
 
   it("runs CI only on a push to a ci/ ref, reading no secret", () => {
@@ -184,6 +214,7 @@ describe("the deploy workflows", () => {
     const job = parseYaml(read(".github/workflows/ci.yml")).jobs[`components-${n}`];
     const run = (id) => job.steps.find((s) => s.id === id).run;
     expect(run("chromium")).toBe(INSTALL_CHROMIUM);
+    expect(job.container).toBe(IN_IMAGE);
     // Both zones' component projects: the second zone every day for its screens (B-372).
     expect(run("test")).toContain(`--project web:components --project web:components:ny --shard=${n}/9`);
     expect(run("test")).toContain(`--outputFile.json=ci-results/components-${n}.json`);
@@ -196,15 +227,32 @@ describe("the deploy workflows", () => {
     const doc = parseYaml(text);
     const steps = path.includes("/workflows/") ? stepsOf(doc) : doc.runs.steps;
     const installs = steps.filter((s) => s.id === "chromium" || s.run?.includes("install-chromium"));
-    // Exactly these keys: no `if` or `continue-on-error` that would hide a failed install.
+    // Exactly these keys: no `continue-on-error` that would hide a failed install, and an `if`
+    // only to skip it in the Chromium image.
     for (const step of installs)
-      expect(step).toEqual({ id: "chromium", name: "Install Chromium", run: INSTALL_CHROMIUM });
+      expect(step).toEqual({
+        id: "chromium",
+        name: "Install Chromium",
+        ...(step.if && { if: NO_IMAGE }),
+        run: INSTALL_CHROMIUM,
+      });
     if (!path.endsWith("/ci.yml")) return;
     const { jobs } = doc;
     const withBrowser = Object.keys(jobs).filter((name) => /^(components|browser|zone)-?/.test(name));
     expect(withBrowser.length).toBeGreaterThan(8);
-    for (const name of withBrowser)
-      expect(jobs[name].steps.filter((s) => s.id === "chromium")).toHaveLength(1);
+    for (const name of withBrowser) {
+      const chromium = jobs[name].steps.filter((s) => s.id === "chromium");
+      expect(chromium).toHaveLength(1);
+      // The component jobs run in the image when there is one; the browser jobs' Docker
+      // stack needs the runner's own network, so they always install.
+      const inImage = /^(zone-)?components-\d$/.test(name);
+      expect(jobs[name].container, name).toBe(inImage ? IN_IMAGE : undefined);
+      expect(chromium[0].if, name).toBe(inImage ? NO_IMAGE : undefined);
+    }
+    expect(jobs.plan.outputs.chromium_image).toBe("${{ steps.chromium-image.outputs.image }}");
+    expect(jobs.plan.steps.find((s) => s.id === "chromium-image").run).toBe(
+      'node scripts/ci/chromium-image.mjs available | tee -a "$GITHUB_OUTPUT"',
+    );
   });
 
   describe("the Chromium install script", () => {
