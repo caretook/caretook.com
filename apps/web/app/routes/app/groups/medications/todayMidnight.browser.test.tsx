@@ -90,7 +90,9 @@ describe("a 23:30 med time at 00:10", () => {
     // Tonight's round is still to come.
     expect(cards(bedtime.id)[0]?.dataset.passState).toBe("upcoming");
     await expect.element(undoToast("Bedtime logged")).toBeVisible();
-    expect(card!.querySelector('[role="alert"]')?.textContent ?? "").toBe("");
+    await expect
+      .element(page.getByRole("alert").filter({ hasText: nothingAtThatTime("Bedtime") }))
+      .not.toBeInTheDocument();
     await userEvent.click(undoToast("Bedtime logged").getByRole("button", { name: "Undo" }));
     await expect.poll(async () => (await w.given()).length).toBe(0);
   });
