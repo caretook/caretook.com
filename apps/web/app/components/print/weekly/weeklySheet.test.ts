@@ -424,6 +424,24 @@ describe("as-needed rows", () => {
   });
 });
 
+describe("as-needed limits", () => {
+  const limit = (schedule: { type: "asNeeded"; maxPerDay?: number; minMinutes?: number }) =>
+    sheet([med({ name: "Pain", schedule })]).asNeeded[0]?.limit;
+
+  it("read as the count, the gap, both or nothing", () => {
+    expect(limit({ type: "asNeeded", maxPerDay: 4 })).toBe("Up to 4 a day");
+    expect(limit({ type: "asNeeded", minMinutes: 240 })).toBe("At least 4 hours apart");
+    expect(limit({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 })).toBe(
+      "Up to 4 a day, at least 4 hours apart",
+    );
+    expect(limit({ type: "asNeeded" })).toBeNull();
+  });
+
+  it("says one hour in the singular", () => {
+    expect(limit({ type: "asNeeded", minMinutes: 60 })).toBe("At least 1 hour apart");
+  });
+});
+
 describe("the header", () => {
   it("reads as the medication list's", () => {
     const s = sheet([]);

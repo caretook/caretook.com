@@ -127,6 +127,8 @@ export default {
       done: "Listo",
       most: "Máximo al día",
       mostHelp: "Registrar más muestra una advertencia, pero nunca lo impide.",
+      least: "Mínimo de horas entre dosis",
+      leastHelp: "Registrar antes muestra una advertencia, pero nunca lo impide.",
       hours: "Horas entre dosis",
       counted: "La próxima dosis se cuenta",
       from: { due: "Desde la hora prevista", given: "Desde que se dio" },

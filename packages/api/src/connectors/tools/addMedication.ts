@@ -30,7 +30,8 @@ import { foldSearchText } from "@caretook/data/domain";
 // schemas and service (`medicationService.create` as the member, with the
 // client's name as `via` on its "started" entry). Med times come by name and
 // become the group's passes; the schedule's own rules (1 to 8 distinct
-// slots; every 1 to 24 whole hours) are `medicationScheduleZSchema`'s. Every
+// slots; every 1 to 24 whole hours; an as-needed least gap of 1 to 24 whole
+// hours) are `medicationScheduleZSchema`'s. Every
 // few hours comes in hours with its first dose's moment (now by default). A
 // current medication of the same
 // name and strength is answered, not added again. No refills or Rx number:
@@ -72,6 +73,12 @@ const scheduleInput = z
         .max(MEDICATION_LIMITS.maxPerDay)
         .optional()
         .describe("At most this many a day, when the prescriber set a limit."),
+      minHoursBetween: z
+        .number()
+        .optional()
+        .describe(
+          "The least hours between doses, when the label sets one: a whole number from 1 to 24 (at least 4 hours apart is 4).",
+        ),
     }),
     z.object({
       type: z.literal("interval"),
@@ -106,11 +113,26 @@ const scheduleInput = z
     }),
   ])
   .describe(
-    'Required. { "type": "asNeeded", "maxPerDay"? }, { "type": "scheduled", "slots": [...] } or { "type": "interval", "everyHours", "from", "nextDoseAt"?, "amount"? } (every few hours).',
+    'Required. { "type": "asNeeded", "maxPerDay"?, "minHoursBetween"? }, { "type": "scheduled", "slots": [...] } or { "type": "interval", "everyHours", "from", "nextDoseAt"?, "amount"? } (every few hours).',
   );
 
-/** The tool's names for the interval rule's fields, in its issues. */
-const INTERVAL_PATHS: Record<string, string> = { everyMinutes: "everyHours", startsAt: "nextDoseAt" };
+/** The tool's names for the stored schedule's fields, in its issues. */
+const SCHEDULE_PATHS: Record<string, string> = {
+  everyMinutes: "everyHours",
+  startsAt: "nextDoseAt",
+  minMinutes: "minHoursBetween",
+};
+
+/** The shared schema's limits and wording, under the tool's own field names. */
+const scheduleIssues = (schedule: MedicationScheduleInput) => {
+  const parsed = medicationScheduleZSchema.safeParse(schedule);
+  if (parsed.success) return null;
+  const issues = parsed.error.issues.map((issue) => {
+    const field = String(issue.path[0] ?? "");
+    return { path: `schedule.${SCHEDULE_PATHS[field] ?? field}`, message: issue.message };
+  });
+  return newError({ code: "connectorTool:invalid", meta: { issues } });
+};
 
 const input = z.object({
   name: z
@@ -146,7 +168,7 @@ export const addMedication = defineTool({
   name: "add_medication",
   title: "Add a medication",
   description:
-    "Add a current medication to the care recipient's medication list. type and schedule are required: ask the member for them, never guess. A schedule is as needed (with an optional most a day); scheduled, each slot either one of the group's med times by name (as todays_doses and dose_schedule name them) or a time of its own (HH:MM); or every few hours (interval: every 1 to 24 hours, counted from the due time or from when given, with when the next dose is due, now by default). prescriberId and pharmacyId are ids from list_providers. One already on the list with the same name and strength isn't added twice. Ask the member before calling.",
+    "Add a current medication to the care recipient's medication list. type and schedule are required: ask the member for them, never guess. A schedule is as needed (with an optional most a day and least hours between doses); scheduled, each slot either one of the group's med times by name (as todays_doses and dose_schedule name them) or a time of its own (HH:MM); or every few hours (interval: every 1 to 24 hours, counted from the due time or from when given, with when the next dose is due, now by default). prescriberId and pharmacyId are ids from list_providers. One already on the list with the same name and strength isn't added twice. Ask the member before calling.",
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,
@@ -189,18 +211,20 @@ export const addMedication = defineTool({
         startsAt: nextDoseAt ?? ctx.now.toISOString(),
         ...(amount ? { amount } : {}),
       };
-      // The shared schema's limits and wording, under the tool's own field names.
-      const parsed = medicationScheduleZSchema.safeParse(interval);
-      if (!parsed.success) {
-        const issues = parsed.error.issues.map((issue) => {
-          const field = String(issue.path[0] ?? "");
-          return { path: `schedule.${INTERVAL_PATHS[field] ?? field}`, message: issue.message };
-        });
-        return newError({ code: "connectorTool:invalid", meta: { issues } });
-      }
+      const refused = scheduleIssues(interval);
+      if (refused) return refused;
       schedule = interval;
     } else {
-      schedule = args.schedule;
+      // Mapped field by field: the stored schema is strict.
+      const { maxPerDay, minHoursBetween } = args.schedule;
+      const asNeeded: MedicationScheduleInput = {
+        type: "asNeeded",
+        ...(maxPerDay !== undefined ? { maxPerDay } : {}),
+        ...(minHoursBetween !== undefined ? { minMinutes: minHoursBetween * 60 } : {}),
+      };
+      const refused = scheduleIssues(asNeeded);
+      if (refused) return refused;
+      schedule = asNeeded;
     }
 
     const medicationUrl = (id: string) => linkTo(ctx.origin, medicationPath(ctx.groupId, id));

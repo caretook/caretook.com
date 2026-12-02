@@ -90,6 +90,17 @@ export type AsNeededToday = {
   extra: DueDose[];
   /** When today's given doses were given (ISO 8601), in time order. */
   givenAt: string[];
+  /** The least gap between doses, in minutes, or null without one. */
+  minMinutes: number | null;
+  /**
+   * When the gap since the latest given dose ends (ISO 8601), while that is
+   * still ahead; else null (no gap, no dose, or the gap has passed). A dose up
+   * to a minute after `now` counts as given: a screen's `now` lags a dose just
+   * logged.
+   */
+  nextAt: string | null;
+  /** Every given dose fed (from yesterday's start on), when it was given, in time order. */
+  recentGivenAt: string[];
 };
 
 export type DueDoses = {
@@ -151,6 +162,9 @@ export type DueDosesInput = {
 };
 
 const MINUTE = 60_000;
+
+/** How far after `now` a given dose still counts toward the next allowed one. */
+const NEXT_DOSE_GRACE_MS = MINUTE;
 
 const byTime = (a: DueDose, b: DueDose) =>
   a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id);
@@ -731,7 +745,17 @@ export function dueDoses({
         )
         .sort(byTime);
       const count = given.length;
-      const max = medication.schedule.type === "asNeeded" ? (medication.schedule.maxPerDay ?? null) : null;
+      const schedule = medication.schedule.type === "asNeeded" ? medication.schedule : null;
+      const max = schedule?.maxPerDay ?? null;
+      const minMinutes = schedule?.minMinutes ?? null;
+      // Moments compare as numbers: the server may feed Postgres text.
+      const recent = doses
+        .filter((d) => d.details.medicationId === medication.id && d.details.status === "given")
+        .map((d) => ({ iso: d.occurredAt, ms: msOf(d.occurredAt) }))
+        .filter((d) => !Number.isNaN(d.ms))
+        .sort((a, b) => a.ms - b.ms);
+      const latest = recent.filter((d) => d.ms <= now.getTime() + NEXT_DOSE_GRACE_MS).at(-1);
+      const nextMs = minMinutes && latest ? latest.ms + minMinutes * MINUTE : null;
       return {
         medication,
         count,
@@ -739,6 +763,9 @@ export function dueDoses({
         left: max === null ? null : Math.max(0, max - count),
         extra: max === null ? [] : given.slice(max),
         givenAt: given.map((d) => d.occurredAt),
+        minMinutes,
+        nextAt: nextMs !== null && nextMs > now.getTime() ? new Date(nextMs).toISOString() : null,
+        recentGivenAt: recent.map((d) => d.iso),
       };
     });
 
@@ -890,7 +917,9 @@ export const isOpen = (slot: DoseSlot) =>
 export const dueNow = (due: DueDoses) => due.slots.filter(isDueNow);
 
 export type DoseWarning =
-  { type: "alreadyGiven"; time: string; givenAt: string } | { type: "overMax"; count: number; max: number };
+  | { type: "alreadyGiven"; time: string; givenAt: string }
+  | { type: "overMax"; count: number; max: number }
+  | { type: "tooSoon"; givenAt: string; minMinutes: number };
 
 /** A dose about to be logged. */
 export type PlannedDose = {
@@ -906,8 +935,11 @@ export type PlannedDose = {
 /**
  * Why logging this dose might be a mistake, before it's saved: it would
  * answer nothing because its slot was already given (a double dose; the same
- * lookup as the matching), or an as-needed medication is at its maximum for
- * today. Only a dose that's given can be either.
+ * lookup as the matching), an as-needed medication is at its maximum for
+ * today, or a given dose of one with a least gap is closer to it than the gap,
+ * before or after (`tooSoon`, the nearest, the earlier on a tie; only doses
+ * fed are checked, so from yesterday's start on). Only a dose that's given can
+ * be any of them.
  */
 export function doseWarnings(due: DueDoses, planned: PlannedDose, now: Date): DoseWarning[] {
   if (planned.status !== "given") return [];
@@ -949,5 +981,16 @@ export function doseWarnings(due: DueDoses, planned: PlannedDose, now: Date): Do
     dayInZone(new Date(ms), due.timeZone) === due.day
   )
     warnings.push({ type: "overMax", count: asNeeded.count, max: asNeeded.max });
+
+  // Any day: a backdated dose is checked against the doses on either side.
+  const gap = asNeeded?.minMinutes;
+  if (asNeeded && gap) {
+    let close: { iso: string; apart: number } | null = null;
+    for (const iso of asNeeded.recentGivenAt) {
+      const apart = Math.abs(msOf(iso) - ms);
+      if (apart < gap * MINUTE && (!close || apart < close.apart)) close = { iso, apart };
+    }
+    if (close) warnings.push({ type: "tooSoon", givenAt: close.iso, minMinutes: gap });
+  }
   return warnings;
 }

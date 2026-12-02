@@ -41,6 +41,9 @@ const input = z.object({
     .describe(`How many days (at most ${DOSE_SCHEDULE_MAX_DAYS}; default ${DOSE_SCHEDULE_DEFAULT_DAYS}).`),
 });
 
+/** "1 hour", "4 hours". */
+const hoursText = (hours: number) => `${hours} hour${hours === 1 ? "" : "s"}`;
+
 /** "Friday", for a "YYYY-MM-DD" day. */
 const weekdayOf = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
@@ -54,7 +57,7 @@ const weekdayOf = (day: string) =>
 export const doseSchedule = defineTool({
   name: "dose_schedule",
   title: "Dose schedule",
-  description: `The medication plan from today on, in the care recipient's day: for each day, each med time (such as Morning) or medication's own time, with its time and the medications and amounts given then, and the as-needed medications with their daily maximum. A medication every few hours (interval) is at its own times: counted from the due time, each of its doses; counted from when given, only a next dose already set, since each one after is due an interval after the last is given (todays_doses has the next once one is given). It is the plan, not what was given: for today's given, due and missed doses use todays_doses. From today by default, ${DOSE_SCHEDULE_DEFAULT_DAYS} days, at most ${DOSE_SCHEDULE_MAX_DAYS}.`,
+  description: `The medication plan from today on, in the care recipient's day: for each day, each med time (such as Morning) or medication's own time, with its time and the medications and amounts given then, and the as-needed medications with their daily maximum (maxPerDay) and least hours between doses (minHoursBetween), each null without one. A medication every few hours (interval) is at its own times: counted from the due time, each of its doses; counted from when given, only a next dose already set, since each one after is due an interval after the last is given (todays_doses has the next once one is given). It is the plan, not what was given: for today's given, due and missed doses use todays_doses. From today by default, ${DOSE_SCHEDULE_DEFAULT_DAYS} days, at most ${DOSE_SCHEDULE_MAX_DAYS}.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -133,6 +136,7 @@ export const doseSchedule = defineTool({
       medicationId: a.medication.id,
       medication: medicationTitle(a.medication),
       maxPerDay: a.max,
+      minHoursBetween: a.minMinutes ? a.minMinutes / 60 : null,
     }));
 
     const medicationIds = (items: readonly { medicationId: string; medication: string }[]) =>
@@ -172,7 +176,13 @@ export const doseSchedule = defineTool({
       ...(asNeeded.length
         ? [
             `As needed: ${asNeeded
-              .map((a) => `${a.medication}${a.maxPerDay ? ` (at most ${a.maxPerDay} a day)` : ""}`)
+              .map((a) => {
+                const limits = [
+                  a.maxPerDay ? `at most ${a.maxPerDay} a day` : null,
+                  a.minHoursBetween ? `at least ${hoursText(a.minHoursBetween)} apart` : null,
+                ].filter(Boolean);
+                return `${a.medication}${limits.length ? ` (${limits.join(", ")})` : ""}`;
+              })
               .join("; ")}.${medicationIds(asNeeded)}`,
           ]
         : []),
