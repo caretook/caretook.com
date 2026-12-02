@@ -52,7 +52,8 @@ import {
 } from "../timeline/timeline.sync";
 import type { NoteMention } from "@caretook/data/domain";
 import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
-import { givenInBatch, scheduleHasPass } from "@caretook/data/schema";
+import { dueDoses, givenInBatch, scheduleHasPass } from "@caretook/data/schema";
+import { slotNameFor } from "./doseSlotWritten";
 
 // Carrying out assistant actions (quick entry's cards) on this device: every
 // action in ONE local transaction, so a line is saved whole or not at all,
@@ -60,7 +61,9 @@ import { givenInBatch, scheduleHasPass } from "@caretook/data/schema";
 // row is checked as the forms' own writes check it (`createEntry`,
 // `logDose`, `materializeLiveEntry`, `linkProvider`): the shared content
 // schemas, the writer role, no future time on a past-only kind, a live
-// medication or provider in the group. A pass (`givePass`) is the medication
+// medication or provider in the group. A scheduled dose names the slot it's
+// written against (`slotNameFor`: the nearest, given or not), as the server's
+// quick entry names it. A pass (`givePass`) is the medication
 // strip's Given all by name: the doses `givenInBatch` plans for the open slots
 // of the round its moment is for, as one round. A todo (`addTodo`) is checked as
 // `createTodo` checks it (`plannedTodo`) and written in the same transaction;
@@ -220,16 +223,18 @@ export const runActions = async (
     }
     const future = futureRefusal(content.data.kind, content.data.occurredAt);
     if (future && !future.ok) return refuseAt(future.error, index, future.issues);
+    let data: TimelineEntryContent = content.data;
 
     if (action.type === "logDose") {
       const [row] = await readRows<MedicationRow>(db, medicationQuery(action.medicationId));
       const medication = row ? toMedication(row) : null;
       if (!medication || medication.deletedAt || medication.groupId !== groupId)
         return refuseAt("That medication is gone. It may have been deleted.", index);
-      plannedDoses.push({
-        occurredAt: content.data.occurredAt,
-        details: content.data.details as DoseDetails,
-      });
+      // A scheduled dose names the slot it's written against, as the server's quick entry names it.
+      const named = medication.schedule.type === "asNeeded" ? null : await slotNamed(db, groupId, action);
+      const details = { ...(data.details as DoseDetails), ...named };
+      if (named) data = { ...data, details };
+      plannedDoses.push({ occurredAt: data.occurredAt, details });
     }
     const providerIds =
       action.type === "addEvent" || action.type === "addNote" ? [...new Set(action.providerIds)] : [];
@@ -248,9 +253,9 @@ export const runActions = async (
         id,
         groupId,
         recipientId: group.recipient.id,
-        kind: content.data.kind,
-        ...contentColumns(content.data),
-        ...symptomTypeColumn(groupId, content.data),
+        kind: data.kind,
+        ...contentColumns(data),
+        ...symptomTypeColumn(groupId, data),
         cancelledBy: null,
         deletedAt: null,
         ...audit,
@@ -261,8 +266,7 @@ export const runActions = async (
       }),
       // An Easy helper's note keeps its mentions in the text, unlinked.
       providerIds: writer ? providerIds : [],
-      ...(content.data.kind === "symptom" &&
-        isSymptomDetails(content.data.details) && { symptom: content.data }),
+      ...(data.kind === "symptom" && isSymptomDetails(data.details) && { symptom: data }),
     });
   }
 
@@ -333,6 +337,21 @@ export const runActions = async (
     "todo" in p ? [p.todo.id] : [p.entry.id, ...(p.more ?? []).map((r) => r.id)],
   );
   return { ok: true, ids: byAction.flat(), byAction };
+};
+
+/**
+ * The slot a scheduled dose logged at its moment is written against
+ * (`slotNameFor`, on what was due then, as `loadDueDoses` reads it): its med
+ * time and time, or null for none (off schedule, or an interval).
+ */
+const slotNamed = async (
+  db: SyncDb,
+  groupId: string,
+  action: { medicationId: string; occurredAt: string },
+) => {
+  const at = new Date(action.occurredAt);
+  const due = dueDoses(toDueDosesInput(await loadDueDoses(db, groupId, at), at));
+  return slotNameFor(due, action.medicationId, at);
 };
 
 /**
