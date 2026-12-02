@@ -5,6 +5,7 @@
 // `// eslint-disable-next-line caretook/<rule> -- <reason>`. Tests: rules.test.mjs.
 // The kit's guard (`no-kit-classes`, `kitGuard`) runs on the web app's source; its lists: kit-guard.mjs.
 // The role guard (`no-role-names`, `roleGuard`) runs on every source file; its lists: role-guard.mjs.
+// Rules held to per-file ceilings (`ceilingRules`) wrap with ceiling.mjs's `withCeiling`.
 
 import i18next from "eslint-plugin-i18next";
 import { isKitClassExempt } from "./kit-guard.mjs";
@@ -493,5 +494,12 @@ export const textGuard = [
     },
   },
 ];
+
+/**
+ * Rules whose kind is already in the code, each wrapped by `withCeiling(rule, loadCeilings(name))`
+ * (ceiling.mjs) under its own plugin entry, with the files it runs on. For eslint.config.js.
+ * @type {import("eslint").Linter.Config[]}
+ */
+export const ceilingRules = [];
 
 export default plugin;

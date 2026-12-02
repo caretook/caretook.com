@@ -6,7 +6,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import tseslint from "typescript-eslint";
-import caretook, { kitGuard, roleGuard, textGuard } from "./scripts/eslint/plugin.mjs";
+import caretook, { ceilingRules, kitGuard, roleGuard, textGuard } from "./scripts/eslint/plugin.mjs";
 
 export default defineConfig(
   globalIgnores([
@@ -87,6 +87,9 @@ export default defineConfig(
 
   // The text guard: no words written in the JSX of a translated file (list: scripts/eslint/text-guard.mjs).
   ...textGuard,
+
+  // Rules held to per-file ceilings: an old file may not add more, a new one starts at 0 (scripts/eslint/ceiling.mjs).
+  ...ceilingRules,
 
   // Plain JS config files aren't in any tsconfig.
   { files: ["**/*.{js,mjs,cjs}"], extends: [tseslint.configs.disableTypeChecked] },
