@@ -465,7 +465,7 @@ describe("sheetDosePlan", () => {
   const comfort = (timing: PassTiming = every(4, "given", t("10:00"))): Pass => ({
     id: COMFORT,
     name: "Comfort",
-    time: timing ? timeInZone(new Date(timing.startsAt), LA) : "10:00",
+    time: timing?.type === "interval" ? timeInZone(new Date(timing.startsAt), LA) : "10:00",
     timing,
   });
   let changeId = 0;

@@ -16,6 +16,7 @@ import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses"
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isPassSlot, slotKey } from "./medication";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
+import { asNeededText } from "./asNeededText";
 import { intervalText } from "./intervalText";
 import {
   doseStatus,
@@ -162,12 +163,7 @@ export const scheduleText = (
     const amount = shownAmount(schedule, dose);
     return amount ? t("schedule.withAmount", { schedule: label, amount }) : label;
   }
-  const { maxPerDay: max, minMinutes } = schedule;
-  if (minMinutes) {
-    const count = minMinutes / 60;
-    return max ? t("schedule.asNeededMaxGap", { max, count }) : t("schedule.asNeededGap", { count });
-  }
-  return max ? t("schedule.asNeededMax", { max }) : t("schedule.asNeeded");
+  return asNeededText(schedule, words);
 };
 
 /** The name with its strength: "Lisinopril 10 mg". */

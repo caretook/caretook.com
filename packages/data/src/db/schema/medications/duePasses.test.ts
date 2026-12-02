@@ -1051,7 +1051,8 @@ describe("givenByName", () => {
         next() < clock
           ? null
           : every(pick([1, 2, 3, 4, 4, 5, 6, 8, 12, 24]), near(ms), pick(["due", "given"]));
-      const timeOf = (t: PassTiming, ms: number) => timeInZone(t ? new Date(t.startsAt) : near(ms), LA);
+      const timeOf = (t: PassTiming, ms: number) =>
+        timeInZone(t?.type === "interval" ? new Date(t.startsAt) : near(ms), LA);
       const first = timing(start, 0);
       const w = world(first, [], {
         pass: passOf(first, timeOf(first, start)),

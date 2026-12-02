@@ -12,6 +12,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
   canAddPass,
+  isIntervalTiming,
   medicationPassContentZSchema,
   medicationsInPass,
   medicationUpdateZSchema,
@@ -166,7 +167,7 @@ export type NewPassInput = Pick<MedicationPassContentInput, "name" | "timing"> &
  */
 const firstDoseTime = (timing: unknown, timeZone: string) => {
   const read = passTimingZSchema.safeParse(timing);
-  return read.data ? timeInZone(new Date(read.data.startsAt), timeZone) : "00:00";
+  return isIntervalTiming(read.data) ? timeInZone(new Date(read.data.startsAt), timeZone) : "00:00";
 };
 
 /** Add a pass (a name, and a time or an interval) at the end of the list. Writers only; the name must be free. */
@@ -179,7 +180,10 @@ export const createPass = async (
   const [recipient] = await readRows<RecipientRow>(db, recipientQuery(groupId));
   if (!recipient) return refuse("This care group has no care recipient yet");
   const passes = await groupPasses(db, groupId);
-  const time = input.timing ? firstDoseTime(input.timing, recipient.time_zone ?? "UTC") : input.time;
+  const time =
+    input.timing?.type === "interval"
+      ? firstDoseTime(input.timing, recipient.time_zone ?? "UTC")
+      : input.time;
   const parsed = medicationPassContentZSchema.safeParse({
     ...input,
     time,
