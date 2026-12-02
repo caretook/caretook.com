@@ -5,6 +5,7 @@ export default {
   ns: "medicationPages",
   reviewed: false,
   text: {
+    deleted: "Se eliminó: {{name}}",
     deleteWarning: {
       current:
         "Solo para un medicamento agregado por error: sale de la lista de medicamentos y de Hoy para todos. Si ya terminó, márcalo como completado o suspéndelo.",

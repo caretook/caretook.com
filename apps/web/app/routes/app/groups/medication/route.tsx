@@ -15,6 +15,7 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useRecordView } from "~/lib/core/recentlyViewed";
 import { medicationOriginFromState } from "~/lib/medications/medicationOrigin";
 import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
+import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync, useLiveQuery } from "~/lib/sync";
@@ -22,12 +23,7 @@ import { useAllergies } from "~/lib/medications/allergies.sync";
 import { useMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
-import {
-  changeMedicationStatus,
-  medicationQuery,
-  removeMedication,
-  toMedication,
-} from "~/lib/medications/medications.sync";
+import { changeMedicationStatus, medicationQuery, toMedication } from "~/lib/medications/medications.sync";
 import { loadMedication } from "./loadMedication";
 import { MedicationDetails, MedicationRefills } from "./MedicationDetails";
 import { MedicationExtraDoses } from "./MedicationExtraDoses";
@@ -67,7 +63,7 @@ export async function clientAction({
   const { db } = context.get(sessionContext);
   const status = statusRequestFromForm(await request.formData());
   if (!status) return { ok: false, error: "Nothing to do", issues: [] };
-  if (status.intent === "remove") return removeMedication(db, params.medicationId);
+  if (status.intent === "remove") return deleteMedication(db, params.medicationId);
   return changeMedicationStatus(db, params.medicationId, status.change);
 }
 

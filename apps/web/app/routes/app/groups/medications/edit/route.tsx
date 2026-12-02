@@ -9,6 +9,7 @@ import { MedicationStatusActions } from "~/components/medications";
 import { Sheet } from "~/components/ui";
 import { getGroup } from "~/lib/app-shell/group";
 import { editMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
+import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
@@ -16,7 +17,6 @@ import {
   changeMedicationStatus,
   medicationQuery,
   recipientQuery,
-  removeMedication,
   toMedication,
   updateMedication,
 } from "~/lib/medications/medications.sync";
@@ -86,7 +86,7 @@ export async function clientAction({
   const { db } = context.get(sessionContext);
   const form = await request.formData();
   const status = statusRequestFromForm(form);
-  if (status?.intent === "remove") return removeMedication(db, params.medicationId);
+  if (status?.intent === "remove") return deleteMedication(db, params.medicationId);
   if (status) return changeMedicationStatus(db, params.medicationId, status.change);
   // The stored schedule: an interval's own amount has no field and is kept.
   const [row] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
