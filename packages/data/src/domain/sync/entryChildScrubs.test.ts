@@ -1,10 +1,10 @@
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
-import { timelineEntryMemberSchema } from "../../db/schema";
+import { groupRoleSchema, timelineEntryMemberSchema } from "../../db/schema";
 import { ENTRY_CHILD_SCRUBS } from "./entryChildScrubs";
 import { SCRUB_TABLES } from "./scrub";
 
-const TABLES = { timeline_entry_member: timelineEntryMemberSchema };
+const TABLES = { timeline_entry_member: timelineEntryMemberSchema, group_role: groupRoleSchema };
 
 describe("ENTRY_CHILD_SCRUBS", () => {
   it("names real columns of tables with no deleted_at, none of them in SCRUB_SPECS", () => {

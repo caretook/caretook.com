@@ -265,6 +265,8 @@ export const errors = defineNamespace("errors", {
     groupRoleService: {
       invalid: "The role's name is invalid",
       notFound: "That role isn't in this care group",
+      entryNotFound: "That entry is gone. It may have been deleted.",
+      wrongEntry: "Only a note or an event in the role's care group takes a role of its own",
     },
   },
   validation: {

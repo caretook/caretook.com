@@ -285,6 +285,8 @@ export default {
       groupRoleService: {
         invalid: "El nombre del papel no es válido",
         notFound: "Ese papel no está en este grupo de cuidado",
+        entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
+        wrongEntry: "Solo una nota o un evento del grupo de cuidado del papel admite un papel propio",
       },
     },
     validation: {

@@ -143,4 +143,16 @@ export const TIMELINE_ERRORS = {
     message: "A role's group and built-in can't change",
     statusCode: 400,
   },
+  "groupRoleService:entryNotFound": {
+    message: "That entry is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "groupRoleService:wrongEntry": {
+    message: "Only a note or an event in the role's care group takes a role of its own",
+    statusCode: 400,
+  },
+  "groupRoleModel:restoreName": {
+    message: "Couldn't put the role's name back",
+    statusCode: 500,
+  },
 } as const;
