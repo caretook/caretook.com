@@ -1,7 +1,8 @@
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";
 import {
@@ -26,6 +27,8 @@ import { addDays, localDate } from "@caretook/data/domain";
 // `upcomingFilters`, `lib/tags/tagFilter`).
 
 const GROUP = TEST_GROUP.id;
+
+afterEach(() => clearRecentActions());
 const TODOS = `/app/groups/${GROUP}/todos`;
 const PLANNER = `/app/groups/${GROUP}/planner`;
 const today = localDate(new Date(), TEST_TIME_ZONE);
@@ -223,7 +226,7 @@ describe("?tag= on the Planner", () => {
     await userEvent.click(page.getByCss(card).getByRole("button", { name: "Remove tag Care home move" }));
     await device.settle();
     await expect.poll(() => chipsIn(document.querySelector(card))).toBe("");
-    const toast = page.getByRole("alertdialog", { name: "Removed Care home move" });
+    const toast = page.getByRole("alertdialog", { name: "Removed tag: Care home move" });
     await userEvent.click(toast.getByRole("button", { name: "Undo" }));
     await device.settle();
     await expect.poll(() => chipsIn(document.querySelector(card))).toBe("Care home move");
