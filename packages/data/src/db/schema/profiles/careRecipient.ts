@@ -21,6 +21,11 @@ export const RECIPIENT_LIMITS = {
   primaryLanguage: 60,
   pronouns: 40,
   notes: 1000,
+  routineMeals: 500,
+  routineMobility: 500,
+  routineSleep: 500,
+  likes: 500,
+  dislikes: 500,
 } as const;
 
 // The person a care group looks after: a profile, not an account. Exactly
@@ -39,6 +44,13 @@ export const careRecipientSchema = pgTable(
     dateOfBirth: date("date_of_birth", { mode: "string" }),
     // The note for helpers ("hard of hearing on the left; uses a walker").
     notes: text("notes"),
+    // The daily routine, free text like the note: meals, getting around,
+    // sleep, and what they like and dislike.
+    routineMeals: text("routine_meals"),
+    routineMobility: text("routine_mobility"),
+    routineSleep: text("routine_sleep"),
+    likes: text("likes"),
+    dislikes: text("dislikes"),
     // The recipient's IANA time zone: where they live. A medication's schedule
     // times are in it, so "8:00" is the same moment for a caretaker elsewhere.
     timeZone: text("time_zone").notNull(),
@@ -105,6 +117,11 @@ const bloodType = z
 const primaryLanguage = optionalText(RECIPIENT_LIMITS.primaryLanguage);
 const pronouns = optionalText(RECIPIENT_LIMITS.pronouns);
 const notes = optionalText(RECIPIENT_LIMITS.notes);
+const routineMeals = optionalText(RECIPIENT_LIMITS.routineMeals);
+const routineMobility = optionalText(RECIPIENT_LIMITS.routineMobility);
+const routineSleep = optionalText(RECIPIENT_LIMITS.routineSleep);
+const likes = optionalText(RECIPIENT_LIMITS.likes);
+const dislikes = optionalText(RECIPIENT_LIMITS.dislikes);
 
 export const careRecipientSelectZSchema = /* @__PURE__ */ createSelectSchema(careRecipientSchema);
 export const careRecipientInsertZSchema = /* @__PURE__ */ createInsertSchema(careRecipientSchema, {
@@ -117,6 +134,11 @@ export const careRecipientInsertZSchema = /* @__PURE__ */ createInsertSchema(car
   primaryLanguage,
   pronouns,
   notes,
+  routineMeals,
+  routineMobility,
+  routineSleep,
+  likes,
+  dislikes,
 });
 export const careRecipientUpdateZSchema = /* @__PURE__ */ createUpdateSchema(careRecipientSchema, {
   name,
@@ -128,12 +150,17 @@ export const careRecipientUpdateZSchema = /* @__PURE__ */ createUpdateSchema(car
   primaryLanguage,
   pronouns,
   notes,
+  routineMeals,
+  routineMobility,
+  routineSleep,
+  likes,
+  dislikes,
 });
 
 /**
  * The profile fields every member sees and writers edit: the name, preferred
- * name and birthday, the medical basics, the note for helpers and the time
- * zone (edited in group settings). Each is optional: what's left out keeps
+ * name and birthday, the medical basics, the note for helpers, the daily
+ * routine and the time zone (edited in group settings). Each is optional: what's left out keeps
  * its value, and an empty text clears it.
  * Plain zod, not a pick of `careRecipientUpdateZSchema`: the web app parses
  * with it, and drizzle-zod keeps all of zod (its locales, JSON Schema) in the
@@ -149,6 +176,11 @@ export const careRecipientProfileZSchema = z
     primaryLanguage,
     pronouns,
     notes,
+    routineMeals,
+    routineMobility,
+    routineSleep,
+    likes,
+    dislikes,
     timeZone,
   })
   .partial();
