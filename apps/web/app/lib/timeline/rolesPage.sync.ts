@@ -1,5 +1,6 @@
 import type { EntryRole } from "@caretook/data/domain";
 import type { HideableBuiltInRole } from "@caretook/data/schema";
+import type { DeviceRow, groupRoles } from "../sync/schema";
 import type { LocalQuery } from "./timeline.sync";
 
 import { builtInRoleRowId, HIDEABLE_BUILT_IN_ROLES } from "@caretook/data/schema";
@@ -11,15 +12,16 @@ import { useLiveQuery } from "../sync/index";
 // how many live events and notes hold or need it. A built-in's `group_role`
 // row only carries its hidden state, so it is never listed as a role itself.
 
-export type RolesPageRow = {
-  /** The role's `group_role` row id: a built-in's derived one (`builtInRoleRowId`), whether or not its row exists. */
-  id: string;
+/**
+ * A role on the page. `id` is its `group_role` row's id: a built-in's derived
+ * one (`builtInRoleRowId`), whether or not its row exists. `name` is a group's
+ * own role's name; null on a built-in (its label is translated).
+ */
+export type RolesPageRow = DeviceRow<typeof groupRoles, "id" | "name"> & {
   /** The role as entries store it: a built-in's word, or `custom-` and the row's id. */
   role: EntryRole;
   /** The built-in's word; null on the group's own roles. */
   builtin: HideableBuiltInRole | null;
-  /** A group's own role's name; null on a built-in (its label is translated). */
-  name: string | null;
   /** Who added a group's own role, by their profile's name; null on a built-in or an unknown member. */
   creator: string | null;
   /** 1: not offered when picking a role. */
