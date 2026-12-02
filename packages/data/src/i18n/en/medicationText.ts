@@ -67,6 +67,12 @@ export const medicationText = defineNamespace("medicationText", {
     moved: "{{pass}} moved {{before}} → {{after}}",
     timing: "{{pass}}: from {{before}} to {{after}}",
     nextDose: "{{pass}}: next dose time changed",
+    asNeeded: "as needed",
+    asNeededMax: "as needed (up to {{max}} a day)",
+    asNeededGap_one: "as needed (at least 1 hour apart)",
+    asNeededGap_other: "as needed (at least {{count}} hours apart)",
+    asNeededMaxGap_one: "as needed (up to {{max}} a day, at least 1 hour apart)",
+    asNeededMaxGap_other: "as needed (up to {{max}} a day, at least {{count}} hours apart)",
   },
   pass: {
     left_one: "{{state}} · {{count}} left",

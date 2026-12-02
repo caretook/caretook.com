@@ -1,4 +1,5 @@
 import type {
+  AsNeededTiming,
   DoseDetails,
   MedicationChangeDetails,
   MedicationForm,
@@ -8,13 +9,14 @@ import type {
   MedicationSummary,
   MedicationTrackedField,
   PassMovedDetails,
+  PassTiming,
   ScheduleSlot,
 } from "./medication";
 import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
-import { isPassSlot, slotKey } from "./medication";
+import { isIntervalTiming, isPassSlot, slotKey } from "./medication";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
 import {
@@ -48,13 +50,15 @@ export const clockTime = (time: string) => time.replace(/^0(\d:)/, "$1");
 export const listText = listWords;
 
 /**
- * Why a pass can't become an interval: medications in it that have another
- * slot (one medication can't be on two rhythms), named. Null when none does.
- * The field issue is the same on the device and the server.
+ * Why a pass can't become timed (every few hours or as needed, by `timing`'s
+ * kind): medications in it that have another slot (one medication can't be on
+ * two rhythms), named. Null when none does. The field issue is the same on the
+ * device and the server.
  */
 export const passOtherSlotsIssue = (
   medications: readonly { name: string; schedule: MedicationSchedule }[],
   passId: string,
+  timing?: PassTiming,
 ) => {
   const names = medications
     .filter(
@@ -64,19 +68,23 @@ export const passOtherSlotsIssue = (
     .map((m) => m.name)
     .sort((a, b) => a.localeCompare(b));
   if (names.length === 0) return null;
+  const verb = names.length === 1 ? "is" : "are";
   return {
     path: "timing",
     // A refusal's message, so English: a screen finds its words by it (`translatedMessage`).
-    message: `${listText(names)} ${names.length === 1 ? "is" : "are"} also given at other times. Take out those times first.`,
+    message:
+      timing?.type === "asNeeded"
+        ? `${listText(names)} ${verb} also given at set times, so this med time can't be as needed. Take out those times first.`
+        : `${listText(names)} ${verb} also given at other times. Take out those times first.`,
   };
 };
 
 /**
- * Why a medication can't take this schedule: it names a live interval pass
- * beside another slot (one medication can't be on two rhythms). A pass the
- * `stored` schedule already had beside another slot is let through, whatever
- * the order or amounts of either's slots, so such a medication can still be
- * edited. Null when there's nothing to refuse.
+ * Why a medication can't take this schedule: it names a live timed pass
+ * (every few hours or as needed) beside another slot (one medication can't be
+ * on two rhythms). A pass the `stored` schedule already had beside another
+ * slot is let through, whatever the order or amounts of either's slots, so
+ * such a medication can still be edited. Null when there's nothing to refuse.
  */
 export const intervalPassMixIssue = (
   schedule: MedicationSchedule,
@@ -85,11 +93,15 @@ export const intervalPassMixIssue = (
 ) => {
   const mixes = (s: MedicationSchedule | null, passId: string) =>
     s?.type === "scheduled" && s.slots.length > 1 && scheduleHasPass(s, passId);
-  const mixed = passes.find((p) => p.timing && !p.deletedAt && mixes(schedule, p.id) && !mixes(stored, p.id));
+  const mixed = passes.find(
+    (p) => p.timing != null && !p.deletedAt && mixes(schedule, p.id) && !mixes(stored, p.id),
+  );
   if (!mixed) return null;
   return {
     path: "schedule.passes",
-    message: `${mixed.name} is every few hours, so it can't have other times too.`,
+    message: isIntervalTiming(mixed.timing)
+      ? `${mixed.name} is every few hours, so it can't have other times too.`
+      : `${mixed.name} is as needed, so it can't have other times too.`,
   };
 };
 
@@ -398,10 +410,27 @@ export const changeText = (
   return parts.length ? capitalized(parts.join("; ")) : say(words)("change.changed");
 };
 
+/** As needed with its limits, inside a sentence: "as needed (up to 4 a day, at least 4 hours apart)". */
+const asNeededInChange = ({ maxPerDay: max, minMinutes }: AsNeededTiming, words: Words) => {
+  const t = say(words);
+  if (minMinutes) {
+    const count = minMinutes / 60;
+    return max ? t("change.asNeededMaxGap", { max, count }) : t("change.asNeededGap", { count });
+  }
+  return max ? t("change.asNeededMax", { max }) : t("change.asNeeded");
+};
+
+/** A pass's timing (or its clock `time`) as a pass-moved entry words it, mid-sentence. */
+const timingInChange = (timing: PassTiming, time: string, words: Words) => {
+  if (!timing) return clockTime(time);
+  return timing.type === "asNeeded" ? asNeededInChange(timing, words) : intervalText(timing, words);
+};
+
 /**
  * What a pass-moved entry says: "Morning moved 8:00 → 8:30"; for a change of
- * timing, "Comfort: from 8:00 to every 4 hours, from when given"; and when only
- * an interval's first dose moved, "Comfort: next dose time changed".
+ * timing, "Comfort: from 8:00 to every 4 hours, from when given" or "Comfort:
+ * from every 4 hours, from when given to as needed (up to 4 a day)"; and when
+ * only an interval's first dose moved, "Comfort: next dose time changed".
  */
 export const passMovedText = (
   { passName, beforeTime, afterTime, beforeTiming = null, afterTiming = null }: PassMovedDetails,
@@ -411,8 +440,8 @@ export const passMovedText = (
   const pass = passName;
   if (!beforeTiming && !afterTiming)
     return t("change.moved", { pass, before: clockTime(beforeTime), after: clockTime(afterTime) });
-  const before = passTimingText(beforeTiming, words) ?? clockTime(beforeTime);
-  const after = passTimingText(afterTiming, words) ?? clockTime(afterTime);
+  const before = timingInChange(beforeTiming, beforeTime, words);
+  const after = timingInChange(afterTiming, afterTime, words);
   return before === after ? t("change.nextDose", { pass }) : t("change.timing", { pass, before, after });
 };
 
