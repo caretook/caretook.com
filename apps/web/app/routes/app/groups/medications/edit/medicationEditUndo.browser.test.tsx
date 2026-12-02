@@ -88,10 +88,12 @@ describe("a medication's edit Undo", () => {
     expect(labels()).toEqual([savedAs("Lisinopril")]);
     const edited = await medication(device);
     expect(edited.strength).toBe("20 mg");
-    expect(edited.schedule).toMatchObject({
+    // Stored pass slots are sorted by pass id (the schema's order), and fixture ids are random.
+    expect(edited.schedule).toEqual({
       type: "scheduled",
-      slots: [{ passId: MORNING.id }, { passId: EVENING.id }],
+      slots: expect.arrayContaining([{ passId: MORNING.id }, { passId: EVENING.id }]) as unknown,
     });
+    expect((edited.schedule as { slots: unknown[] }).slots).toHaveLength(2);
     expect(await changes(device)).toEqual([...history, "changed"]);
 
     await userEvent.click(undo(savedAs("Lisinopril")));
