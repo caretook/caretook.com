@@ -264,6 +264,7 @@ export const errors = defineNamespace("errors", {
     },
     groupRoleService: {
       invalid: "The role's name is invalid",
+      notFound: "That role isn't in this care group",
     },
   },
   validation: {
@@ -324,6 +325,7 @@ export const errors = defineNamespace("errors", {
     ownPractice: "A provider can't be its own practice",
     timeZone: "Unknown time zone",
     passNameTaken: "Another med time already has that name",
+    roleNameTaken: "Another role already has that name",
     sayWhat: "Say what this is",
     choosePlace: "Choose a place in this care group",
     startOfDay: "A start without a time is at the start of its day",
@@ -436,6 +438,12 @@ export const errors = defineNamespace("errors", {
     tagTaken: "The group already has a tag with that name.",
     tagMany: "This group has too many tags with that name.",
     tagMerge: "Choose another tag to merge into.",
+    roleNotHere: "That role isn't on this device.",
+    roleName: "Give the role a name.",
+    roleNameLong: "A role's name is at most {{max}} characters.",
+    roleBuiltInName: "That's the name of a built-in role.",
+    roleTaken: "The group already has a role with that name.",
+    roleNotHideable: "That role can't be hidden.",
     unnamedEmpty: "This med time has no medications.",
     unnamedDone: "Nothing is left to give in This med time today.",
     unnamedNotThen: "Nothing in This med time can be given at that time.",

@@ -1,6 +1,6 @@
 import type { AppError, AuthUser, ErrorCode, Tx, Upserted } from "@caretook/data";
 import type { EntryRole } from "@caretook/data/domain";
-import type { TagColor } from "@caretook/data/schema";
+import type { HideableBuiltInRole, TagColor } from "@caretook/data/schema";
 import type { CrudOp } from "./sync";
 
 import {
@@ -637,16 +637,61 @@ const entryNeed = linkTable("timeline_entry_need", "entry_id role", {
   unlink: entryNeedService.unneed,
 });
 
-// group_role: a group's own roles. A device adds one (PUT) under the id
-// derived from the group and the name, so a replay, or another device's PUT
-// of the name in any case or spacing, lands on the one row. Writers only.
-// Rows are never changed or removed from a device.
+// group_role: a group's own roles, and the built-ins' hidden state. A device
+// adds a role (PUT) under the id derived from the group and the name, so a
+// replay, or another device's PUT of the name in any case or spacing, or of
+// a name the role was renamed from, lands on the one row (writers); a PUT's
+// `hidden` is ignored. A PUT with `builtin` is a built-in's first hide or
+// show (`setHidden`, under its row's id). A PATCH carries only what changed:
+// `name` is a rename, `hidden` a hide or show (owners and admins), both in
+// one transaction; the group and the built-in come from the stored row, and
+// a PATCH of either is `groupRoleService:immutable`. Never removed.
+const groupRoleColumns = columnsOf({ fixed: ["group_id", "builtin"], content: ["name", "hidden"] });
+const groupRoleKnown = new Set(Object.values(groupRoleColumns).flat());
+/** A built-in's word as the device sent it: one of `HIDEABLE_BUILT_IN_ROLES`, else for the service to refuse. */
+const builtInOf = (value: unknown) => text(value) as HideableBuiltInRole | null;
+
 const groupRole: UploadEntry = {
-  columns: columnsOf({ fixed: ["group_id", "name"] }),
+  columns: groupRoleColumns,
   handle: async (ctx, op) => {
-    if (op.op !== "PUT") return readOnly("group_role", op.op);
-    const of = (column: string) => text(op.data?.[column]) ?? "";
-    return outcome(await groupRoleService.add(ctx, { id: op.id, groupId: of("group_id"), name: of("name") }));
+    if (op.op === "DELETE") return readOnly("group_role", op.op);
+    const data = op.data ?? {};
+    const of = (column: string) => text(data[column]) ?? "";
+    if (op.op === "PUT") {
+      if (data.builtin == null)
+        return outcome(
+          await groupRoleService.add(ctx, { id: op.id, groupId: of("group_id"), name: of("name") }),
+        );
+      const builtin = builtInOf(data.builtin);
+      // Any other text: `setHidden` refuses it (`groupRoleService:invalid`).
+      const hidden = bool(data.hidden) as boolean;
+      return outcome(
+        await groupRoleService.setHidden(ctx, { id: op.id, groupId: of("group_id"), builtin, hidden }),
+      );
+    }
+
+    const unknown = Object.keys(data).filter((c) => !groupRoleKnown.has(c));
+    if (unknown.length > 0)
+      return newError({ code: "sync:unknownColumn", meta: { table: op.table, columns: unknown } });
+    if ("group_id" in data || "builtin" in data) return newError({ code: "groupRoleService:immutable" });
+    const renaming = "name" in data;
+    const hiding = "hidden" in data;
+    if (!renaming && !hiding) return applied;
+    return outcome(
+      await withTransaction(async (tx) => {
+        const within = { ...ctx, tx };
+        const row = await groupRoleService.getById(within, op.id);
+        if (isError(row)) return row;
+        if (!row) return newError({ code: "groupRoleService:notFound" });
+        const { groupId } = row;
+        const renamed = renaming
+          ? await groupRoleService.rename(within, { id: op.id, groupId, name: of("name") })
+          : applied;
+        if (isError(renamed) || !hiding) return renamed;
+        const hidden = bool(data.hidden) as boolean;
+        return groupRoleService.setHidden(within, { id: op.id, groupId, builtin: row.builtin, hidden });
+      }, ctx),
+    );
   },
 };
 
