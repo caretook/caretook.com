@@ -260,8 +260,8 @@ describe("the box and its cards", () => {
   test("a note saves with its text as its document; an event with a provider opens as a draft", async () => {
     const device = await open();
     await type("Ann visited and brought soup");
-    // "and" splits it: two cards, both notes.
-    expect(cardKinds()).toEqual(["note", "note"]);
+    // Prose with "and" stays one note.
+    expect(cardKinds()).toEqual(["note"]);
     await userEvent.fill(box(), "n: Ann visited and brought soup, appt dr lee tomorrow 2pm");
     await waitUntil(() => cards().length === 1);
     expect(cardKinds()).toEqual(["note"]);

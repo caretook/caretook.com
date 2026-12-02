@@ -128,9 +128,11 @@ export const QUICK_ENTRY_CHEAT_SHEET: readonly GuideSection[] = [
     examples: [
       {
         line: "gave metformin at 8am, bp 130/85, slept well",
-        says: "Put commas between things",
+        says: "Each clear log splits off; the rest stays one note",
         reads: ["dose", "vital", "note"],
       },
+      { line: "bp 130/85 & gave metformin", says: "“&”, “and” and “+” split too", reads: ["vital", "dose"] },
+      { line: "had soup, crackers and tea", says: "Commas in a note keep it whole", reads: ["note"] },
     ],
   },
   {
