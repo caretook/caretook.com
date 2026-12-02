@@ -67,12 +67,15 @@ describe("pageContextFor", () => {
 describe("on a provider's page", () => {
   test("a note that names no provider links the page's", () => {
     const read = parts("called back, refill sent", LEE_PAGE);
-    expect(read).toHaveLength(2);
-    for (const part of read) {
-      const r = part.readings[0]!;
-      expect(r.kind).toBe("note");
-      expect(action(r)).toMatchObject({ type: "addNote", providerIds: [LEE], title: part.text, text: "" });
-    }
+    expect(read).toHaveLength(1);
+    const r = read[0]!.readings[0]!;
+    expect(r.kind).toBe("note");
+    expect(action(r)).toMatchObject({
+      type: "addNote",
+      providerIds: [LEE],
+      title: "called back, refill sent",
+      text: "",
+    });
   });
 
   test("an event that names no provider links the page's", () => {

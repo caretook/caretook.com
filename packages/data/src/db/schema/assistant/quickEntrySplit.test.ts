@@ -1,0 +1,263 @@
+import type { QuickEntryContext, QuickEntryReading } from "./quickEntry";
+
+import { describe, expect, test } from "vitest";
+import { parseQuickEntry } from "./quickEntry";
+
+// When a line splits at its soft separators (comma, "and", "then", "&", "+"):
+// only when every piece reads clearly as its own log. A mixed line lifts its
+// vitals, said doses and passes, symptoms with a severity, cued pieces and
+// asked-for todos out, and keeps the rest together as one note. Semicolons
+// and new lines always split. The clock is fixed in America/Los_Angeles.
+
+const MET = "11111111-1111-4111-8111-111111111111";
+const LIS = "22222222-2222-4222-8222-222222222222";
+const APAP = "33333333-3333-4333-8333-333333333333";
+const LEE = "55555555-5555-4555-8555-555555555555";
+const EVENING = "88888888-8888-4888-8888-888888888888";
+
+/** Thursday, Nov 19, 2026, 8:00 in Los Angeles (16:00 UTC). */
+const NOW = new Date("2026-11-19T16:00:00Z");
+
+const context = (over: Partial<QuickEntryContext> = {}): QuickEntryContext => ({
+  now: NOW,
+  timeZone: "America/Los_Angeles",
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  medications: [
+    { id: MET, name: "Metformin", strength: "500 mg", dose: "1 tablet" },
+    { id: LIS, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },
+    {
+      id: APAP,
+      name: "Acetaminophen",
+      strength: "500 mg",
+      dose: "2 tablets",
+      directions: "Tylenol, for pain",
+    },
+  ],
+  providers: [{ id: LEE, name: "Dr. Sandra Lee", type: "clinician" }],
+  ...over,
+});
+
+const parse = (line: string, over?: Partial<QuickEntryContext>) => parseQuickEntry(line, context(over)).parts;
+const action = (r: QuickEntryReading) => r.actions[0]!;
+/** Each part's best kind and text. */
+const read = (line: string, over?: Partial<QuickEntryContext>) =>
+  parse(line, over).map((p) => [p.readings[0]!.kind, p.text]);
+/** A note part's whole note text, title and body. */
+const noteText = (r: QuickEntryReading) => {
+  const a = action(r);
+  return a.type === "addNote" ? [a.title, a.text].filter(Boolean).join("") : null;
+};
+
+describe("prose stays one note", () => {
+  test.each([
+    "Called Dr Lee, left a message, no answer",
+    "Had soup, crackers and tea for lunch",
+    "After lunch, she took a nap",
+    "Visited Mom, she was tired, but happy",
+    "He ate and slept well and then watched tv",
+    "soup & crackers for lunch",
+    "1 + 1",
+    "candy, sandwich",
+    "dizzy, she ate well",
+    "fell, resting",
+    "gave a bath, tylenol",
+  ])("%s", (line) => {
+    const parts = parse(line);
+    expect(parts).toHaveLength(1);
+    const readings = parts[0]!.readings;
+    expect(readings[0]!.kind).toBe("note");
+    expect(noteText(readings[0]!)).toBe(line);
+    // No dose or vital leads the other readings either.
+    const others = readings.slice(1).map((r) => r.kind);
+    const firstLog = others.findIndex((k) => k === "dose" || k === "vital");
+    if (firstLog >= 0) expect(others.slice(firstLog).every((k) => k === "dose" || k === "vital")).toBe(true);
+  });
+});
+
+describe("clear logs split", () => {
+  test.each([
+    [
+      "bp 130/85 hr 72, gave metformin, pain 4 left knee",
+      [
+        ["vital", "bp 130/85 hr 72"],
+        ["dose", "gave metformin"],
+        ["symptom", "pain 4 left knee"],
+      ],
+    ],
+    [
+      "gave metformin and lisinopril",
+      [
+        ["dose", "gave metformin"],
+        ["dose", "lisinopril"],
+      ],
+    ],
+    [
+      "gave metformin + lisinopril",
+      [
+        ["dose", "gave metformin"],
+        ["dose", "lisinopril"],
+      ],
+    ],
+    [
+      "bp 130/85 & gave metformin",
+      [
+        ["vital", "bp 130/85"],
+        ["dose", "gave metformin"],
+      ],
+    ],
+    [
+      "dizzy and nauseous",
+      [
+        ["symptom", "dizzy"],
+        ["symptom", "nauseous"],
+      ],
+    ],
+    [
+      "todo call pharmacy, gave metformin",
+      [
+        ["todo", "call pharmacy"],
+        ["dose", "gave metformin"],
+      ],
+    ],
+    [
+      "bp 120/80, pain 4 left knee, n: tired",
+      [
+        ["vital", "bp 120/80"],
+        ["symptom", "pain 4 left knee"],
+        ["note", "tired"],
+      ],
+    ],
+  ])("%s", (line, parts) => {
+    expect(read(line)).toEqual(parts);
+  });
+
+  test("a bare name after a said dose is a dose of it", () => {
+    const [, second] = parse("gave metformin and lisinopril");
+    expect(action(second!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: LIS,
+      status: "given",
+    });
+  });
+});
+
+describe("a mixed line lifts its logs and keeps the rest one note", () => {
+  test.each([
+    [
+      "bp 130/85, gave metformin, she ate well",
+      [
+        ["vital", "bp 130/85"],
+        ["dose", "gave metformin"],
+        ["note", "she ate well"],
+      ],
+    ],
+    [
+      "bp 130/85, dizzy, she ate well",
+      [
+        ["vital", "bp 130/85"],
+        ["note", "dizzy, she ate well"],
+      ],
+    ],
+    [
+      "she ate well, gave metformin and then slept",
+      [
+        ["note", "she ate well, slept"],
+        ["dose", "gave metformin"],
+      ],
+    ],
+    [
+      "she ate well, todo call pharmacy",
+      [
+        ["note", "she ate well"],
+        ["todo", "call pharmacy"],
+      ],
+    ],
+    [
+      "pain 4 left knee, rested after lunch",
+      [
+        ["symptom", "pain 4 left knee"],
+        ["note", "rested after lunch"],
+      ],
+    ],
+    ["she was tired, rested after lunch", [["note", "she was tired, rested after lunch"]]],
+  ])("%s", (line, parts) => {
+    expect(read(line)).toEqual(parts);
+  });
+
+  test("a symptom with a severity keeps it", () => {
+    const [symptom] = parse("pain 4 left knee, rested after lunch");
+    expect(action(symptom!.readings[0]!)).toMatchObject({ type: "logSymptom", name: "Pain", severity: 4 });
+  });
+
+  test("a pass said in a mixed line is its own card", () => {
+    const passes = [{ id: EVENING, name: "Evening", time: "20:00", due: true, open: 4 }];
+    const parts = parse("bp 130/85, gave meds and she slept", { passes });
+    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["vital", "dose", "note"]);
+    expect(action(parts[1]!.readings[0]!)).toMatchObject({ type: "givePass", passId: EVENING });
+    expect(parts[2]!.text).toBe("she slept");
+  });
+
+  test("an event in the rest is a chip on its note", () => {
+    const parts = parse("she ate well, Dr Lee friday 2pm");
+    expect(parts).toHaveLength(1);
+    const [note, ...others] = parts[0]!.readings;
+    expect(note!.kind).toBe("note");
+    expect(noteText(note!)).toBe("she ate well, Dr Lee friday 2pm");
+    expect(others.map((r) => r.kind)).toContain("event");
+  });
+});
+
+describe("unsaid lists stay one note, with no dose", () => {
+  test.each([
+    ["Picked up metformin, lisinopril and milk", ["Picked up metformin, lisinopril and milk"]],
+    ["Bought soap, metformin, lisinopril and milk", ["Bought soap, metformin, lisinopril and milk"]],
+    ["metformin, lisinopril and milk", ["metformin, lisinopril and milk"]],
+    ["Bought soap, metformin, milk; she slept", ["Bought soap, metformin, milk", "she slept"]],
+  ])("%s", (line, notes) => {
+    const parts = parse(line);
+    expect(parts.map((p) => p.text)).toEqual(notes);
+    for (const part of parts) {
+      expect(part.readings[0]!.kind).toBe("note");
+      expect(part.readings.some((r) => r.kind === "dose")).toBe(false);
+    }
+  });
+});
+
+describe("semicolons and new lines always split", () => {
+  test.each([
+    ["she ate well; slept", ["she ate well", "slept"]],
+    ["she ate well\nslept", ["she ate well", "slept"]],
+  ])("%s", (line, texts) => {
+    expect(parse(line).map((p) => p.text)).toEqual(texts);
+  });
+
+  test("a bare name after a said dose's semicolon is a dose", () => {
+    const parts = parse("gave metformin; lisinopril");
+    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["dose", "dose"]);
+    expect(action(parts[1]!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: LIS,
+      status: "given",
+    });
+  });
+
+  test("a chunk that ends in a note passes no dose on", () => {
+    const parts = parse("she ate, gave metformin, slept; lisinopril");
+    expect(parts.map((p) => [p.readings[0]!.kind, p.text])).toEqual([
+      ["note", "she ate, slept"],
+      ["dose", "gave metformin"],
+      [parse("lisinopril")[0]!.readings[0]!.kind, "lisinopril"],
+    ]);
+    // Read as it is alone: nothing inherited.
+    expect(parts[2]).toEqual(parse("lisinopril")[0]);
+  });
+});
+
+test("a rest ahead is a note dated now, with no blocking warning", () => {
+  const parts = parse("dinner tomorrow, she ate well");
+  expect(parts).toHaveLength(1);
+  const note = parts[0]!.readings[0]!;
+  expect(note.kind).toBe("note");
+  expect(action(note)).toMatchObject({ type: "addNote", occurredAt: NOW.toISOString() });
+  expect(note.warnings.filter((w) => w.blocking)).toEqual([]);
+});
