@@ -4,6 +4,7 @@ import type { EntryFilters, EntryRow, LocalQuery, MemberRow } from "~/lib/timeli
 import type { ContactRow, PastTextRow, RescheduledTargetRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { WindowNeedRow } from "~/lib/timeline/entryNeeds.sync";
+import type { GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
 import type { SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
 import type { GroupTagRow, TagRow } from "~/lib/tags/tags.sync";
 
@@ -62,6 +63,7 @@ export const loadUpcoming = async (db: SyncDb, groupId: string, asked: EntryFilt
     todoRows,
     peopleRows,
     needRows,
+    roleRows,
   ] = await Promise.all([
     readRows<EntryRow>(db, queries.entries),
     readRows<ContactRow>(db, queries.contacts),
@@ -74,6 +76,7 @@ export const loadUpcoming = async (db: SyncDb, groupId: string, asked: EntryFilt
     readRows<TodoRow>(db, todoTreesQuery(groupId)),
     readRows<EntryMemberRow>(db, queries.people),
     readRows<WindowNeedRow>(db, queries.needs),
+    readRows<GroupRoleRow>(db, queries.roles),
   ]);
   return {
     entryRows,
@@ -86,6 +89,7 @@ export const loadUpcoming = async (db: SyncDb, groupId: string, asked: EntryFilt
     progressRows,
     peopleRows,
     needRows,
+    roleRows,
     tagRows,
     entryTagRows,
     todoTagRows,

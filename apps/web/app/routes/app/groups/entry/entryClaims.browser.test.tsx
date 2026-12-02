@@ -3,7 +3,7 @@ import type { Device } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import { entryMembers as words } from "@caretook/data/i18n";
-import { ENTRY_MEMBER_CLAIM_METADATA } from "@caretook/data/domain";
+import { customRole, ENTRY_MEMBER_CLAIM_METADATA } from "@caretook/data/domain";
 import { entryMemberId } from "@caretook/data/schema";
 import { PowerSyncDatabase } from "@powersync/web";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
@@ -16,6 +16,7 @@ import {
   entryMember,
   entryNeed,
   fx,
+  groupRole,
   hoursAgo,
   newId,
   TEST_GROUP,
@@ -130,6 +131,47 @@ describe("taking it and giving it back", () => {
     await found(() => REGION()?.querySelector(`[data-people-role=going] [data-chip="${id}"] button`));
     await expect.element(claimButton("driver")).toBeVisible();
     expect(await rowsOf(device)).toEqual([{ id, claimed: 1 }]);
+  });
+});
+
+describe("a group's own role", () => {
+  const INTERPRETER = groupRole("Interpreter");
+  const ROLE = customRole(INTERPRETER.row.id);
+  // Built-ins alone are typed on a fixture's row.
+  const NEEDS = entryNeed(VISIT.id, ROLE as string as EntryMemberRole);
+  const ID = entryMemberId(VISIT.id, ROLE, TEST_USER.id);
+  const NAMED = { role: "Interpreter" };
+  const take = () => REGION()?.querySelector<HTMLElement>(`[data-open-need="${ROLE}"] [data-claim]`) ?? null;
+  const x = () => REGION()?.querySelector<HTMLElement>(`[data-chip="${ID}"] button`) ?? null;
+  const undoOf = (text: string) =>
+    userEvent.click(
+      page.getByRole("alertdialog", { name: fill(text, NAMED) }).getByRole("button", { name: "Undo" }),
+    );
+
+  test("its need reads its name; a viewer takes it and gives it back, focus and Undo going with it", async () => {
+    const device = await open({ role: "viewer", fixtures: [INTERPRETER, NEEDS] });
+    const button = await found(take);
+    expect(button.getAttribute("aria-label")).toBe(fill(claim.label, NAMED));
+    expect(REGION()?.querySelector("[data-open-need]")?.firstElementChild?.textContent).toBe(
+      fill(words.text.need.open, NAMED),
+    );
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    await focused(x);
+    expect(x()?.getAttribute("aria-label")).toBe(fill(remove.label, { name: YOU, ...NAMED }));
+    expect(await rowsOf(device)).toEqual([{ id: ID, claimed: 1 }]);
+    await undoOf(claim.claimed);
+    await focused(take);
+    expect(await rowsOf(device)).toEqual([]);
+
+    await userEvent.keyboard("{Enter}");
+    await focused(x);
+    await userEvent.keyboard("{Enter}");
+    await focused(take);
+    expect(await rowsOf(device)).toEqual([]);
+    await undoOf(claim.released);
+    await focused(x);
+    expect(await rowsOf(device)).toEqual([{ id: ID, claimed: 1 }]);
   });
 });
 

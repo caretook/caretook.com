@@ -4,6 +4,7 @@ import type { CreateResult, Refusal } from "../core/api";
 import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
+import type { RoleNames } from "./entryMembersText";
 import type { LocalQuery } from "./timeline.sync";
 
 import { offeredRoles, readRole } from "@caretook/data/domain";
@@ -42,6 +43,10 @@ export function useGroupRoles(groupId: string): GroupRoleRow[] {
   const query = groupRolesQuery(groupId);
   return useLiveQuery<GroupRoleRow>(query.sql, query.params, NO_ROWS);
 }
+
+/** The group's own roles' names, by their row's id: what a role's words take (`roleText`). */
+export const roleNamesOf = (rows: readonly GroupRoleRow[]): RoleNames =>
+  new Map(rows.map((row) => [row.id.toLowerCase(), row.name]));
 
 /** What a typed role name is: a role to pick, a built-in that doesn't fit the entry, or a new role. */
 export type TypedRole =
