@@ -11,7 +11,11 @@ import { ErrorBoundary } from "./root";
 const show = (error: unknown) => renderInRouter(<ErrorBoundary {...{ error, params: {} }} />);
 const notFound = { status: 404, statusText: "Not Found", internal: true, data: null };
 
-test("a missing page says so in Spanish with only the signed-out text loaded", async () => {
+// Rule 2: one test, English first (the default language), then Spanish with only the signed-out text loaded.
+test("a missing page says so in English, then in Spanish with only the signed-out text loaded", async () => {
+  const english = await show(notFound);
+  await expect.element(page.getByText("Page not found.")).toBeVisible();
+  await english.screen.unmount();
   await applyLanguage("es", ["public"]);
   expect(deviceText.hasResourceBundle("es", "common")).toBe(true);
   expect(deviceText.hasResourceBundle("es", "frame")).toBe(false);
@@ -21,9 +25,4 @@ test("a missing page says so in Spanish with only the signed-out text loaded", a
   await screen.unmount();
   await show({ ...notFound, status: 500, statusText: "" });
   await expect.element(page.getByText("Ocurrió un error inesperado.")).toBeVisible();
-});
-
-test("in English it says what it always has", async () => {
-  await show(notFound);
-  await expect.element(page.getByText("Page not found.")).toBeVisible();
 });

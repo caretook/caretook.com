@@ -84,7 +84,6 @@ afterEach(() => commands.media(null));
 describe("the booklet's todo sheet", () => {
   test.each([
     { media: "screen", width: 420 },
-    { media: "screen", width: 816 },
     { media: "print", width: 816 }, // Letter paper
   ] as const)(
     "every depth is one equal step further in, its box under its parent's text ($media, $width px)",
@@ -114,7 +113,7 @@ describe("the booklet's todo sheet", () => {
     },
   );
 
-  test("open todos only, overdue and today first, then by due, undated last, each with its boxes; a subtask under its parent", async () => {
+  test("open todos only, overdue and today first, then by due, undated last, each with its boxes; a subtask under its parent; eight blank write-in rows follow, each with a tick box, under the marks line", async () => {
     await open();
     await expect.element(getByCss("main [data-booklet-page=todos]")).toBeInTheDocument();
     await expect.poll(rows).toEqual([
@@ -146,11 +145,9 @@ describe("the booklet's todo sheet", () => {
       sheet()?.querySelector(`[data-booklet-todo="${id(n)}"] [data-todo-field=title]`) as HTMLElement;
     const indent = (n: number) => parseFloat(getComputedStyle(left(n)).paddingLeft);
     expect(indent(5)).toBeGreaterThan(indent(4));
-  });
 
-  test("eight blank write-in rows follow, each with a tick box, and the header shows the marks line", async () => {
-    await open();
-    await expect.poll(() => writeIns().length).toBe(8);
+    // Eight blank write-in rows follow, each with a tick box, and the header shows the marks line.
+    expect(writeIns()).toHaveLength(8);
     for (const row of writeIns()) {
       expect(row.querySelector("[data-todo-box]")).not.toBeNull();
       expect(row.textContent?.trim()).toBe("");

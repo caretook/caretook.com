@@ -105,7 +105,7 @@ const ready = async () => {
 };
 
 describe("the booklet's visit notes", () => {
-  test("a sheet per upcoming Event, soonest first, each with its title, day and time, place and providers; cancelled and far-off ones get none", async () => {
+  test("a sheet per upcoming Event, soonest first, each with its title, day and time, place and providers; cancelled and far-off ones get none; open linked todos as questions, blank ones after, what's changed since a past visit, the shared medication change rows and follow-up lines", async () => {
     await open(world());
     await ready();
     expect(sections().map((s) => s.dataset.visitNotes)).toEqual([SOON.id, LATER.id]);
@@ -144,11 +144,8 @@ describe("the booklet's visit notes", () => {
       expect(s.querySelector("[data-booklet-field=title]")?.textContent?.trim()).toBe(visitNotesPage.title);
       expect(s.querySelector("[data-booklet-marks]")?.textContent?.trim()).toBe(visitNotesPage.marks);
     }
-  });
 
-  test("an open linked todo is a question with answer lines, a done one isn't printed, and blank questions follow", async () => {
-    await open(world());
-    await ready();
+    // An open linked todo is a question with answer lines, a done one isn't printed, and blank questions follow.
     const questions = [...(section(SOON.id)?.querySelectorAll<HTMLElement>("[data-visit-question]") ?? [])];
     expect(questions.map((q) => q.dataset.visitQuestion)).toEqual([
       OPEN_TODO.id,
@@ -166,28 +163,14 @@ describe("the booklet's visit notes", () => {
         (q) => q.dataset.visitQuestion,
       ),
     ).toEqual(Array<string>(BLANK_QUESTIONS).fill(""));
-  });
 
-  test("an Event whose provider had a past visit shows what's changed since; one with nothing to summarise leaves it out", async () => {
-    await open(world());
-    await ready();
+    // An Event whose provider had a past visit shows what's changed since.
     const summary = () => section(SOON.id)?.querySelector("[data-visit-summary]")?.textContent ?? "";
     await expect.poll(summary).toContain(VISIT_PREP_HEADING);
     expect(summary()).toContain("Medication changes");
     expect(summary()).toContain("Lisinopril");
-  });
 
-  test("with nothing logged, an Event's sheet has no summary", async () => {
-    const quiet = fx.event({ title: "Quiet visit", occurredAt: at(ahead(3 * 24)) });
-    await open([quiet]);
-    await ready();
-    expect(sections().map((s) => s.dataset.visitNotes)).toEqual([quiet.id]);
-    expect(section(quiet.id)?.querySelector("[data-visit-summary]")).toBeNull();
-  });
-
-  test("each sheet has the shared medication change rows and follow-up lines", async () => {
-    await open(world());
-    await ready();
+    // Each sheet has the shared medication change rows and follow-up lines.
     for (const s of sections()) {
       expect(s.querySelectorAll("[data-visit-med-changes] [data-med-change-row]")).toHaveLength(
         VISIT_MED_CHANGE_ROWS,
@@ -196,6 +179,14 @@ describe("the booklet's visit notes", () => {
         0,
       );
     }
+  });
+
+  test("with nothing logged, an Event's sheet has no summary", async () => {
+    const quiet = fx.event({ title: "Quiet visit", occurredAt: at(ahead(3 * 24)) });
+    await open([quiet]);
+    await ready();
+    expect(sections().map((s) => s.dataset.visitNotes)).toEqual([quiet.id]);
+    expect(section(quiet.id)?.querySelector("[data-visit-summary]")).toBeNull();
   });
 
   test("with no upcoming Events, one blank sheet prints, with lines for the Event and the shared rows", async () => {

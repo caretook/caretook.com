@@ -32,7 +32,7 @@ const changeRows = () => [...(sheet()?.querySelectorAll<HTMLElement>("[data-med-
 const pick = () => document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${changesPage.id}"]`);
 
 describe("the booklet's medication changes sheet", () => {
-  test("its header and marks line, then blank change rows, each with the three boxes and every column", async () => {
+  test("its header and marks line, then blank change rows, each with the three boxes and every column; ticked alone, it is the only page that prints", async () => {
     await open();
     await expect.element(getByCss(`main [data-booklet-page="${changesPage.id}"]`)).toBeInTheDocument();
     expect(sheet()?.querySelector("[data-booklet-field=title]")?.textContent?.trim()).toBe(changesPage.title);
@@ -63,16 +63,8 @@ describe("the booklet's medication changes sheet", () => {
       th.textContent?.trim(),
     );
     expect(heads.filter((_, i) => i !== 1)).toEqual(MED_CHANGE_FIELDS.map((f) => f.label));
-  });
 
-  test.each(ROLES)("a %s gets it in the checklist", async (role) => {
-    await open(role, BASE);
-    await expect.poll(() => pick()?.checked).toBe(true);
-  });
-
-  test("ticked alone, it is the only page that prints", async () => {
-    await open();
-    await expect.poll(changeRows).toHaveLength(MED_CHANGE_ROWS);
+    // Ticked alone, it is the only page that prints.
     expect(
       [...document.querySelectorAll<HTMLElement>("main [data-booklet-page]")].map(
         (p) => p.dataset.bookletPage,
@@ -83,5 +75,10 @@ describe("the booklet's medication changes sheet", () => {
         .filter((box) => box.checked)
         .map((box) => box.dataset.bookletPick),
     ).toEqual([changesPage.id]);
+  });
+
+  test.each(ROLES)("a %s gets it in the checklist", async (role) => {
+    await open(role, BASE);
+    await expect.poll(() => pick()?.checked).toBe(true);
   });
 });

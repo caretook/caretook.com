@@ -81,7 +81,7 @@ const idsOn =
     (await searchEntryIds(device.db, groupId, parseSearch(text))).sort();
 
 describe("the index on the device", () => {
-  test("it's ready on open, with every entry of the group, and finds an entry by every field", async () => {
+  test("it's ready on open and finds an entry by every field; word forms, prefixes, case and accents, phrases and exclusions; each group finds only its own rows", async () => {
     const device = await open();
     const ids = idsOn(device);
     expect(searchIndexStats().status).toBe("ready");
@@ -97,11 +97,8 @@ describe("the index on the device", () => {
     expect(await ids("lisinopril")).toEqual([dose.id]); // a dose's medication
     expect(await ids("lark")).toEqual([visit.id]); // a linked provider
     expect(await ids('"sam okafor"')).toEqual([dizzy.id]); // the author
-  });
 
-  test("word forms, a prefix past the stem, case and accents, every word, phrases and exclusions", async () => {
-    const device = await open();
-    const ids = idsOn(device);
+    // Word forms, a prefix past the stem, case and accents, every word, phrases and exclusions.
     expect(await ids("walked")).toEqual([walk.id]);
     expect(await ids("walki")).toEqual([walk.id]);
     expect(await ids("JOSE")).toEqual([walk.id]);
@@ -111,11 +108,8 @@ describe("the index on the device", () => {
     expect(await ids('"mailbox the to"')).toEqual([]);
     expect(await ids("rested -mailbox")).toEqual([rest.id]);
     expect(await ids("-mailbox")).toEqual([]);
-  });
 
-  test("each group finds only its own rows: entries, medications and doses", async () => {
-    const device = await open();
-    const ids = idsOn(device);
+    // Each group finds only its own rows: entries, medications and doses.
     expect(await ids("mailbox")).toEqual([walk.id]);
     expect(await ids("mailbox", OTHER.group)).toEqual([theirs.id]);
     const theirsFor = await searchGroup(device.db, OTHER.group, parseSearch("lisinopril"));

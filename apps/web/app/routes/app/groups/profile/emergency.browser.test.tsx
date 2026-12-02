@@ -84,20 +84,15 @@ describe("the card", () => {
 });
 
 describe("the owner's sheet", () => {
-  test("lists everyone sharing a phone in order, and names the member without one instead of offering them", async () => {
-    const device = await openProfile();
-    await userEvent.click(page.getByRole("link", { name: "Edit emergency contacts" }));
-    await expect.poll(device.location).toBe(sheetUrl("emergency"));
+  test("the sheet lists everyone sharing a phone and names the member without one; marks required labels; builds the list: a member removed and added back, moved up by keyboard, an outside contact refused then added, a new primary; one save", async () => {
+    const device = await openProfile({ url: sheetUrl("emergency") });
     await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example"]);
     await expect.poll(() => form()?.querySelector("[data-add-member]")).toBeNull();
     await expect
       .poll(() => form()?.querySelector("[data-without-phone]")?.textContent?.trim())
       .toBe(`${RITA.name} doesn't share a phone number with the group, so they can't be added.`);
-  });
-
-  test("builds the list: a member removed and added back, moved up by keyboard, an outside contact refused then added, a new primary; one save", async () => {
-    const device = await openProfile({ url: sheetUrl("emergency") });
-    await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example"]);
+    expect(requiredLabels(form())).toEqual(["Name", "Phone"]);
+    expect(saysOptional(form())).toBe(false);
 
     // Remove Sam, then add them back from the menu: both announced.
     await userEvent.click(button(`Remove ${SAM.name} from the list`));
@@ -125,6 +120,7 @@ describe("the owner's sheet", () => {
     // An outside contact: focus on its name; with no phone it's refused on that field, nothing sent.
     await userEvent.click(getByCss(`${FORM} [data-add-outside]`));
     await expect.poll(focusedName).toBe("name");
+    await expect.poll(() => requiredLabels(form())).toEqual(["Name", "Phone", "Name", "Phone"]);
     const outside = (f: string) =>
       getByCss(`${FORM} li[data-draft-entry]:last-child [data-outside-field="${f}"]`);
     await userEvent.fill(outside("name"), "Theo Example");
@@ -164,18 +160,6 @@ describe("the owner's sheet", () => {
     expect(device.calls.of("careGroup.setPrimaryContact")).toEqual([
       { groupId: TEST_GROUP.id, userId: SAM.id },
     ]);
-  });
-});
-
-describe("required fields (B-801)", () => {
-  test("an outside contact marks its name and phone, not its relationship; no label says optional", async () => {
-    await openProfile({ url: sheetUrl("emergency") });
-    await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example"]);
-    expect(requiredLabels(form())).toEqual(["Name", "Phone"]);
-    expect(saysOptional(form())).toBe(false);
-
-    await userEvent.click(getByCss(`${FORM} [data-add-outside]`));
-    await expect.poll(() => requiredLabels(form())).toEqual(["Name", "Phone", "Name", "Phone"]);
   });
 });
 

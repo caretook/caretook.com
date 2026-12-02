@@ -153,8 +153,9 @@ describe("adding", () => {
     expect((await device.query<{ at: string | null }>(NO_KNOWN_SQL, [TEST_RECIPIENT.id]))[0]?.at).toBeNull();
   });
 
-  test("the name suggests only once typed: nothing on focus, the first letter filters, clearing closes it", async () => {
-    await open("caretaker", { url: `${PROFILE_URL}/conditions/new` });
+  test("the name suggests only once typed (nothing on focus, the first letter filters, clearing closes it), a provider picker still opens on focus, free text saves as past with the group's own names first", async () => {
+    const lee = fx.provider({ name: "Dr. Mei Lee", specialty: "Cardiology" });
+    const device = await open("caretaker", { fixtures: [HBP, lee], url: `${PROFILE_URL}/conditions/new` });
     const listed = () =>
       [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) => o.textContent?.trim());
     await userEvent.click(await found(nameInput));
@@ -162,19 +163,15 @@ describe("adding", () => {
     expect(document.querySelector('[role="listbox"]')).toBeNull();
 
     await userEvent.keyboard("d");
-    const expected = conditionSuggestions("d", []);
+    const expected = conditionSuggestions("d", [HBP.name]);
     expect(expected.length).toBeGreaterThan(0);
-    expect(expected).not.toEqual(conditionSuggestions("", []));
+    expect(expected).not.toEqual(conditionSuggestions("", [HBP.name]));
     await expect.poll(listed).toEqual(expected);
 
     await userEvent.keyboard("{Backspace}");
     await expect.poll(() => document.querySelector('[role="listbox"]')).toBeNull();
     expect(nameInput()?.getAttribute("aria-expanded")).toBe("false");
-  });
 
-  test("a provider picker on the same form still opens its list on focus", async () => {
-    const lee = fx.provider({ name: "Dr. Mei Lee", specialty: "Cardiology" });
-    await open("caretaker", { fixtures: [lee], url: `${PROFILE_URL}/conditions/new` });
     await userEvent.click(
       await found(() =>
         FORM()?.querySelector<HTMLInputElement>('[data-provider-picker=diagnosedBy] input[role="combobox"]'),
@@ -187,10 +184,7 @@ describe("adding", () => {
         ),
       )
       .toContain("Dr. Mei Lee");
-  });
 
-  test("with free text, as past, and the group's own names suggested first", async () => {
-    const device = await open("caretaker", { fixtures: [HBP], url: `${PROFILE_URL}/conditions/new` });
     await userEvent.click(await found(nameInput));
     await userEvent.keyboard("high");
     await expect
@@ -210,26 +204,11 @@ describe("adding", () => {
       status: "resolved",
     });
   });
-
-  test("refuses a month without a year and an empty name, on their fields", async () => {
-    const device = await open("owner", { url: `${PROFILE_URL}/conditions/new` });
-    await userEvent.selectOptions(await found(() => field("sinceMonth") as HTMLSelectElement), "June");
-    await userEvent.click(page.getByRole("button", { name: "Add condition" }));
-    await expect.poll(() => nameInput()?.getAttribute("aria-invalid")).toBe("true");
-    await expect.poll(() => document.activeElement).toBe(nameInput());
-
-    await userEvent.fill(await found(nameInput), "Asthma");
-    // Leaving the field closes its list.
-    await userEvent.keyboard("{Tab}");
-    await userEvent.click(page.getByRole("button", { name: "Add condition" }));
-    await expect.poll(() => field("sinceYear")?.getAttribute("aria-invalid")).toBe("true");
-    expect(await device.query(ROWS_SQL)).toEqual([]);
-  });
 });
 
 describe("required fields (B-801)", () => {
-  test("the add form marks the name, and the year only while a month is chosen; no label says optional", async () => {
-    await open("owner", { url: `${PROFILE_URL}/conditions/new` });
+  test("the add form marks the name, and the year only while a month is chosen; no label says optional; a month without a year and an empty name are refused on their fields", async () => {
+    const device = await open("owner", { url: `${PROFILE_URL}/conditions/new` });
     await found(FORM);
     expect(requiredLabels(FORM())).toEqual(["Condition"]);
     expect(saysOptional(FORM())).toBe(false);
@@ -242,6 +221,18 @@ describe("required fields (B-801)", () => {
 
     await userEvent.selectOptions(field("sinceMonth") as HTMLSelectElement, "No month");
     await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition"]);
+
+    await userEvent.selectOptions(field("sinceMonth") as HTMLSelectElement, "June");
+    await userEvent.click(page.getByRole("button", { name: "Add condition" }));
+    await expect.poll(() => nameInput()?.getAttribute("aria-invalid")).toBe("true");
+    await expect.poll(() => document.activeElement).toBe(nameInput());
+
+    await userEvent.fill(await found(nameInput), "Asthma");
+    // Leaving the field closes its list.
+    await userEvent.keyboard("{Tab}");
+    await userEvent.click(page.getByRole("button", { name: "Add condition" }));
+    await expect.poll(() => field("sinceYear")?.getAttribute("aria-invalid")).toBe("true");
+    expect(await device.query(ROWS_SQL)).toEqual([]);
   });
 
   test("editing one with a month starts with the year marked", async () => {

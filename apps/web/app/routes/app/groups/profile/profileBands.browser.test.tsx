@@ -12,10 +12,17 @@ import { openProfile } from "./profileWorld";
 // band's Edit (or Add) still opens its sheet, and focus comes back to it.
 
 const PULSE = fx.vital({ occurredAt: hoursAgo(2), readings: [{ type: "heartRate", value: 72 }] });
+const OPENERS = [
+  ["Edit profile", "Edit profile"],
+  ["Add a condition", /^Add a condition/],
+  ["Edit contact", "Edit contact"],
+  ["Edit insurance", "Edit insurance"],
+  ["Edit emergency contacts", "Emergency contacts"],
+] as const;
 const onPage = () => !!document.querySelector("main[data-bands] [data-profile-header] h1");
 
 describe("the profile's bands", () => {
-  test("an owner's bands in order, with no cards", async () => {
+  test("an owner's bands in order, with no cards; each band's Edit (or Add) opens its sheet over the bands and focus returns to it", async () => {
     await openProfile({ fixtures: [PULSE] });
     await expect.poll(() => onPage() && bandNames().includes("Emergency contacts")).toBe(true);
     expect(bandNames()).toEqual([
@@ -32,6 +39,16 @@ describe("the profile's bands", () => {
     ]);
     expect(bandsAlternate()).toBe(true);
     expect(document.querySelector("main .card, main [class~=card]")).toBeNull();
+
+    for (const [opener, sheet] of OPENERS) {
+      const link = page.getByRole("link", { name: opener });
+      await expect.element(link).toBeVisible();
+      await userEvent.click(link);
+      await expect.element(page.getByRole("dialog", { name: sheet })).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect.element(getByCss("[role=dialog]")).not.toBeInTheDocument();
+      await expect.poll(() => document.activeElement).toBe(link.element());
+    }
   });
 
   test.each(["light", "dark"] as const)(
@@ -51,21 +68,4 @@ describe("the profile's bands", () => {
       expect(bandsAlternate()).toBe(true);
     },
   );
-
-  test.each([
-    ["Edit profile", "Edit profile"],
-    ["Add a condition", /^Add a condition/],
-    ["Edit contact", "Edit contact"],
-    ["Edit insurance", "Edit insurance"],
-    ["Edit emergency contacts", "Emergency contacts"],
-  ] as const)("%s opens its sheet over the bands and focus returns to it", async (opener, sheet) => {
-    await openProfile({});
-    const link = page.getByRole("link", { name: opener });
-    await expect.element(link).toBeVisible();
-    await userEvent.click(link);
-    await expect.element(page.getByRole("dialog", { name: sheet })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(getByCss("[role=dialog]")).not.toBeInTheDocument();
-    await expect.poll(() => document.activeElement).toBe(link.element());
-  });
 });

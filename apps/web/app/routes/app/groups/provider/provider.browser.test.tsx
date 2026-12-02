@@ -133,12 +133,16 @@ describe("the page", () => {
       .toBeVisible();
   });
 
-  test('a clinician whose practice is deleted (and scrubbed) elsewhere: it reads "Removed provider", greyed, not a link', async () => {
+  test('a clinician with no links shows an empty line and no rows; whose practice is deleted (and scrubbed) elsewhere it reads "Removed provider", greyed, not a link', async () => {
     const device = await open(providerUrl(ALVAREZ.id));
     await waitUntil(
       () => !!document.querySelector<HTMLElement>("main header a[data-practice]"),
       "the practice link",
     );
+    // With no links: the section's empty line and no rows.
+    const linked = () => document.querySelector<HTMLElement>("main [data-linked-entries]");
+    await found(() => linked()?.querySelector(":scope > div > div > p"));
+    expect(linked()?.querySelector("li")).toBeNull();
     await device.sync(
       fx.provider({ id: WESTSIDE.id, type: "practice", name: "", specialty: null, deletedAt: at() }),
     );
@@ -177,8 +181,24 @@ describe("the page", () => {
     expect(map?.rel).toBe("noopener noreferrer");
   });
 
-  test("Edit opens the directory's sheet, filled in; Cancel goes back to the page", async () => {
+  test("others writing (synced from their devices) show as avatars, never yourself; Edit opens the directory's sheet, filled in; Cancel goes back to the page", async () => {
     const device = await open(providerUrl(WESTSIDE.id));
+    const avatars = () =>
+      [...document.querySelectorAll<HTMLElement>('main header [data-region="editors"] [data-person]')].map(
+        (el) => el.dataset.person,
+      );
+    await waitUntil(() => !!NOTES()?.textContent?.includes("level 2"));
+    expect(avatars()).toEqual([]);
+    await device.sync(
+      fx.document({
+        ownerId: WESTSIDE.id,
+        subject: "provider",
+        text: "Park on level 2 of the garage; ask for Rosa at the front desk.",
+        editors: JSON.stringify({ [SAM.id]: at(), [TEST_USER.id]: at() }),
+      }),
+    );
+    await device.settle();
+    expect(avatars()).toEqual([SAM.id]);
     await userEvent.click(getByCss("main header a[data-edit-provider]"));
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(device.location()).toBe(`${providerUrl(WESTSIDE.id)}/edit`);
@@ -211,14 +231,6 @@ describe("the page", () => {
     await userEvent.click(getByCss(`main [data-linked-entries] li a[href="${entryUrl(PICKUP.id)}"]`));
     await expect.poll(() => device.location()).toBe(entryUrl(PICKUP.id));
   });
-
-  test("with no links: an empty line, and no rows", async () => {
-    await open(providerUrl(ALVAREZ.id));
-    const linked = () => document.querySelector<HTMLElement>("main [data-linked-entries]");
-    // The section's empty state (`EmptyState`'s line), under its heading.
-    await found(() => linked()?.querySelector(":scope > div > div > p"));
-    expect(linked()?.querySelector("li")).toBeNull();
-  });
 });
 
 describe("the notes", () => {
@@ -242,26 +254,6 @@ describe("the notes", () => {
     await expect
       .poll(async () => (await device.queued()).map((w) => w.type))
       .toEqual(expect.arrayContaining(["note_document", "note_update"]));
-  });
-
-  test("others writing (synced from their devices) show as avatars, never yourself", async () => {
-    const device = await open(providerUrl(WESTSIDE.id));
-    const avatars = () =>
-      [...document.querySelectorAll<HTMLElement>('main header [data-region="editors"] [data-person]')].map(
-        (el) => el.dataset.person,
-      );
-    await waitUntil(() => !!NOTES()?.textContent?.includes("level 2"));
-    expect(avatars()).toEqual([]);
-    await device.sync(
-      fx.document({
-        ownerId: WESTSIDE.id,
-        subject: "provider",
-        text: "Park on level 2 of the garage; ask for Rosa at the front desk.",
-        editors: JSON.stringify({ [SAM.id]: at(), [TEST_USER.id]: at() }),
-      }),
-    );
-    await device.settle();
-    expect(avatars()).toEqual([SAM.id]);
   });
 
   test("a viewer reads them, read-only: not editable, no toolbar, and no Edit", async () => {
@@ -296,7 +288,7 @@ describe("mentions in the notes", () => {
     queued: (await device.queued()).filter((w) => w.type === "timeline_entry_provider"),
   });
 
-  test("@ picks a provider: a chip linking to their page, and no entry link", async () => {
+  test("@ picks a provider (a chip linking to their page); the add row adds a clinician in this group and mentions it; neither links an entry", async () => {
     const device = await open(providerUrl(WESTSIDE.id), { fixtures: [directory(), SAM] });
     await typeInNotes(" Ask @alva");
     await waitUntil(() => shown().length === 2, "the match and the add row");
@@ -310,23 +302,20 @@ describe("mentions in the notes", () => {
       .poll(async () => (await device.queued()).map((w) => w.type))
       .toEqual(expect.arrayContaining(["note_update"]));
     expect(await entryLinks(device)).toEqual({ rows: PICKUP_LINKS.length, queued: [] });
-  });
-
-  test("the add row adds a clinician in this group and mentions it, linking nothing", async () => {
-    const device = await open(providerUrl(WESTSIDE.id), { fixtures: [directory(), SAM] });
-    await typeInNotes(" Front desk: @Rosa Lind");
+    await userEvent.keyboard(" Front desk: @Rosa Lind");
     await waitUntil(() => shown().includes('Add "Rosa Lind" as a provider'), "the add row");
     expect(shown()).toEqual(['Add "Rosa Lind" as a provider']);
     await userEvent.keyboard("{Enter}");
-    await waitUntil(() => mentionChips().length === 1, "the chip");
+    await waitUntil(() => mentionChips().length === 2, "the second chip");
     const [made] = await device.query<{ id: string; type: string; group_id: string }>(
       "SELECT id, type, group_id FROM provider WHERE name = ?",
       ["Rosa Lind"],
     );
     expect(made).toMatchObject({ type: "clinician", group_id: WESTSIDE.row.group_id });
-    await expect
-      .poll(mentionChips)
-      .toEqual([{ id: made!.id, text: "Rosa Lind", href: providerUrl(made!.id) }]);
+    await expect.poll(mentionChips).toEqual([
+      { id: ALVAREZ.id, text: "Dr. Elena Alvarez", href: providerUrl(ALVAREZ.id) },
+      { id: made!.id, text: "Rosa Lind", href: providerUrl(made!.id) },
+    ]);
     expect((await device.queued()).some((w) => w.type === "provider" && w.id === made!.id)).toBe(true);
     expect(await entryLinks(device)).toEqual({ rows: PICKUP_LINKS.length, queued: [] });
   });
@@ -383,8 +372,16 @@ describe("Copy to another group", () => {
       .map((p) => p.name)
       .sort();
 
-  test("a writer who writes in another group sees it; the dialog names the rule and the group, and copying adds the provider there, with its practice", async () => {
+  test("Cancel copies nothing; a writer who writes in another group sees it; the dialog names the rule and the group, and copying adds the provider there, with its practice", async () => {
     const device = await open(providerUrl(ALVAREZ.id), { role: "caretaker" });
+    await openActions();
+    await userEvent.click(COPY());
+    await waitUntil(() => !!DIALOG(), "the dialog");
+    // Cancel copies nothing.
+    await userEvent.click(await found(() => dialogButton("Cancel")));
+    await waitUntil(() => !DIALOG(), "the dialog closing");
+    expect(STATUS()).toBe("");
+    expect(await secondNames(device.db)).toEqual(["Dr. Grace Lindqvist"]);
     await openActions();
     await userEvent.click(COPY());
     await waitUntil(() => !!DIALOG(), "the dialog");
@@ -416,17 +413,6 @@ describe("Copy to another group", () => {
     await expect.poll(STATUS).toBe(alreadyIn("Lou Lindqvist"));
     await device.settle();
     expect(await secondNames(device.db)).toEqual(["dr. samuel  patel", "Dr. Grace Lindqvist"].sort());
-  });
-
-  test("Cancel copies nothing", async () => {
-    const device = await open(providerUrl(PATEL.id), { role: "caretaker" });
-    await openActions();
-    await userEvent.click(COPY());
-    await waitUntil(() => !!DIALOG(), "the dialog");
-    await userEvent.click(await found(() => dialogButton("Cancel")));
-    await waitUntil(() => !DIALOG(), "the dialog closing");
-    expect(STATUS()).toBe("");
-    expect(await secondNames(device.db)).toEqual(["Dr. Grace Lindqvist"]);
   });
 
   test("hidden for a viewer here, with no other group, and when every other group is a viewer role", async () => {
@@ -469,21 +455,15 @@ describe("recently viewed (B-947)", () => {
     await open(providerUrl(WESTSIDE.id));
     await expect.poll(() => recentlyViewed(TEST_USER.id).map((r) => r.id)).toEqual([WESTSIDE.id, ALVAREZ.id]);
   });
-
-  test("a deleted provider isn't recorded", async () => {
-    const GONE = fx.provider({ name: "Dr. Gone Away", deletedAt: at() });
-    await open(providerUrl(GONE.id), { fixtures: [directory(), GONE] });
-    await expect.element(notFound()).toBeVisible();
-    expect(recentlyViewed(TEST_USER.id)).toEqual([]);
-  });
 });
 
 describe("Not found", () => {
-  test("a deleted provider's URL is the 404, naming no one", async () => {
+  test("a deleted provider's URL is the 404, naming no one, and isn't recorded as recently viewed", async () => {
     const GONE = fx.provider({ name: "Dr. Gone Away", deletedAt: at() });
     await open(providerUrl(GONE.id), { fixtures: [directory(), GONE] });
     await expect.element(notFound()).toBeVisible();
     expect(mainText()).not.toContain("Gone Away");
+    expect(recentlyViewed(TEST_USER.id)).toEqual([]);
   });
 
   test("another group's provider under this group's URL is the 404 with no names; under its own group it opens", async () => {

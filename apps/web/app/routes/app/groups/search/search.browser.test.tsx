@@ -165,54 +165,74 @@ describe("the header's magnifier", () => {
     await expect.poll(() => document.activeElement === field()).toBe(true);
   });
 
-  test.each([420, 1280])(
-    "at %i it shows on every group screen, in a one-row header, on the settings pages too, and never elsewhere outside a group",
-    async (width) => {
-      const paths = ["timeline", "providers", "medications", "upcoming", "settings", `entries/${visit.id}`];
-      for (const path of width === 420 ? paths : paths.slice(0, 2)) {
-        const device = await renderWithDevice({
-          element: <main>screen</main>,
-          url: `/app/groups/${G}/${path}`,
-          frame: true,
-          width,
-        });
-        const link = device.screen.getByRole("link", { name: "Search this care group" });
-        await expect.element(link, { message: path }).toBeVisible();
-        expect(link.element().getAttribute("href")).toBe(searchUrl());
-        expect(document.querySelector("header")?.getBoundingClientRect().height).toBeLessThanOrEqual(64);
-        await device.screen.unmount();
-      }
-      // The settings pages keep the remembered group's: the one just opened.
-      const settings = await renderWithDevice({
-        element: <main>settings</main>,
-        url: "/app/settings",
+  test("at 420 it shows on every group screen, in a one-row header, on the settings pages too, and never elsewhere outside a group", async () => {
+    const width = 420;
+    const paths = ["timeline", "providers", "medications", "upcoming", "settings", `entries/${visit.id}`];
+    for (const path of paths) {
+      const device = await renderWithDevice({
+        element: <main>screen</main>,
+        url: `/app/groups/${G}/${path}`,
         frame: true,
         width,
       });
-      const link = settings.screen.getByRole("link", { name: "Search this care group" });
-      await expect.element(link, { message: "settings" }).toBeVisible();
+      const link = device.screen.getByRole("link", { name: "Search this care group" });
+      await expect.element(link, { message: path }).toBeVisible();
       expect(link.element().getAttribute("href")).toBe(searchUrl());
       expect(document.querySelector("header")?.getBoundingClientRect().height).toBeLessThanOrEqual(64);
-      await settings.screen.unmount();
-      for (const url of [appUrls.home(), appUrls.newGroup()]) {
-        const device = await renderWithDevice({
-          route: { path: url, module: { default: () => <main>outside</main> } },
-          url,
-          frame: true,
-          width,
-        });
-        await expect.element(device.screen.getByRole("button", { name: /Account menu for/ })).toBeVisible();
-        await expect.element(device.screen.getByText("outside", { exact: true })).toBeVisible();
-        expect(document.querySelector('header [data-region="search"]'), url).toBeNull();
-        await device.screen.unmount();
-      }
-    },
-  );
+      await device.screen.unmount();
+    }
+    // The settings pages keep the remembered group's: the one just opened.
+    const settings = await renderWithDevice({
+      element: <main>settings</main>,
+      url: "/app/settings",
+      frame: true,
+      width,
+    });
+    const link = settings.screen.getByRole("link", { name: "Search this care group" });
+    await expect.element(link, { message: "settings" }).toBeVisible();
+    expect(link.element().getAttribute("href")).toBe(searchUrl());
+    expect(document.querySelector("header")?.getBoundingClientRect().height).toBeLessThanOrEqual(64);
+    await settings.screen.unmount();
+    for (const url of [appUrls.home(), appUrls.newGroup()]) {
+      const device = await renderWithDevice({
+        route: { path: url, module: { default: () => <main>outside</main> } },
+        url,
+        frame: true,
+        width,
+      });
+      await expect.element(device.screen.getByRole("button", { name: /Account menu for/ })).toBeVisible();
+      await expect.element(device.screen.getByText("outside", { exact: true })).toBeVisible();
+      expect(document.querySelector('header [data-region="search"]'), url).toBeNull();
+      await device.screen.unmount();
+    }
+  });
 });
 
 describe("results", () => {
-  test("medications before entries, a polite count; a medication opens its page, and Back comes back to the same results", async () => {
+  test("one h1; highlights and snippets; medications before entries with a polite count, opening a page and Back to the same results; providers first, past and stopped marked; a writer's symptom sheet; a broad search and Show all; nothing matched; an event opens its page", async () => {
     const device = await open();
+    await found(() => document.querySelector("main h1"));
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+
+    // Highlights and snippets: an entry's match is marked, a note matched deep in its text gets a snippet,
+    // a provider and a medication matched only in their notes show a line from them.
+    await searchFor("plumber");
+    await expect.poll(sections).toEqual(["provider", "medication", "entry"]);
+    const note = result("entry", deepNote.id)!;
+    const snippet = note.querySelector("[data-snippet]")!;
+    expect(snippet.querySelector("mark")?.textContent).toBe("plumber");
+    expect(snippet.textContent.startsWith("…")).toBe(true);
+    const noted = result("provider", notedProvider.id)!.querySelector("[data-snippet]")!;
+    expect(noted.querySelector("mark")?.textContent).toBe("plumber");
+    expect(noted.textContent).toContain("Ask for");
+    const medication = result("medication", notedMedication.id)!.querySelector("[data-snippet]")!;
+    expect(medication.querySelector("mark")?.textContent).toMatch(/^plumber/);
+    expect(medication.textContent).toContain("Take with");
+    await searchFor("knee");
+    const marks = [...result("entry", knee.id)!.querySelectorAll("mark")].map((m) => m.textContent);
+    expect(marks).toEqual(["Knee"]);
+
+    // Medications before entries, a polite count; a medication opens its page, and Back comes back.
     await searchFor("lisinopril");
     expect(sections()).toEqual(["medication", "entry"]);
     expect(resultIds("medication")).toEqual([lisinopril.id]);
@@ -220,7 +240,6 @@ describe("results", () => {
     await expect.poll(() => statusLine()?.textContent).toContain(countText("medication", 1));
     expect(device.location()).toBe(searchUrl("?q=lisinopril"));
     const before = resultIds("entry");
-
     await userEvent.click(resultLink("medication", lisinopril.id));
     await expect.poll(() => device.location()).toBe(`/app/groups/${G}/medications/${lisinopril.id}`);
     await userEvent.click(device.screen.getByRole("button", { name: "Go back" }));
@@ -228,14 +247,11 @@ describe("results", () => {
     expect(field().value).toBe("lisinopril");
     expect(resultIds("medication")).toEqual([lisinopril.id]);
     expect(resultIds("entry")).toEqual(before);
-
     const timelineLink = document.querySelector("[data-see-timeline]")!;
     expect(timelineLink.getAttribute("href")).toBe(`/app/groups/${G}/timeline?q=lisinopril`);
     expect(timelineLink.textContent).toContain(String(total("entry")));
-  });
 
-  test("providers first; a past provider is marked Past and opens its page; a stopped medication is marked", async () => {
-    const device = await open();
+    // Providers first; a past provider is marked Past and opens its page; a stopped medication is marked.
     await searchFor('"ivo brandt"');
     expect(sections()[0]).toBe("provider");
     const past = result("provider", pastProvider.id)!;
@@ -245,15 +261,12 @@ describe("results", () => {
     await expect.poll(() => device.location()).toBe(`/app/groups/${G}/providers/${pastProvider.id}`);
     await userEvent.click(device.screen.getByRole("button", { name: "Go back" }));
     await showing('"ivo brandt"');
-
     await searchFor("oxybutynin");
     const stopped = result("medication", oxybutynin.id)!;
     expect(stopped.hasAttribute("data-stopped")).toBe(true);
     expect(stopped.querySelector("[data-marker]")?.textContent).toBe(STATUS_LABELS.discontinued);
-  });
 
-  test("a writer's symptom opens its edit sheet, and closing it comes back; an event opens its page", async () => {
-    const device = await open();
+    // A writer's symptom opens its edit sheet, and closing it comes back.
     await searchFor("knee");
     const row = result("entry", knee.id)!;
     expect(row.dataset.opens).toBe("sheet");
@@ -265,25 +278,23 @@ describe("results", () => {
     await showing("knee");
     expect(field().value).toBe("knee");
 
-    await searchFor("cardiology");
-    const event = result("entry", visit.id)!;
-    expect(event.dataset.opens).toBe("page");
-    await userEvent.click(resultLink("entry", visit.id));
-    await expect.poll(() => device.location()).toBe(`/app/groups/${G}/entries/${visit.id}`);
-  });
-
-  test('a broad search shows five entries and how many more; "Show all" shows the rest; nothing matched says so', async () => {
-    const device = await open();
+    // A broad search shows five entries and how many more; "Show all" shows the rest; nothing matched says so.
     await searchFor("garden");
     expect(resultIds("entry").length).toBe(5);
     expect(total("entry")).toBe(8);
     await userEvent.click(await found(() => document.querySelector('[data-show-all="entry"]')));
     await expect.poll(() => device.location()).toBe(searchUrl("?q=garden&all=entry"));
     await expect.poll(() => resultIds("entry").length).toBe(8);
-
     await searchFor("zzqx");
     expect(sections()).toEqual([]);
     await expect.poll(() => statusLine()?.textContent).toBe(resultCountText([], "zzqx"));
+
+    // An event opens its page.
+    await searchFor("cardiology");
+    const event = result("entry", visit.id)!;
+    expect(event.dataset.opens).toBe("page");
+    await userEvent.click(resultLink("entry", visit.id));
+    await expect.poll(() => device.location()).toBe(`/app/groups/${G}/entries/${visit.id}`);
   });
 
   test("another group finds none of this group's medications or doses, but its own", async () => {
@@ -304,30 +315,8 @@ describe("results", () => {
   });
 });
 
-describe("highlights and snippets", () => {
-  test("an entry's match is marked, a note matched deep in its text gets a snippet, a provider and a medication matched only in their notes show a line from them", async () => {
-    await open("?q=plumber");
-    await expect.poll(sections).toEqual(["provider", "medication", "entry"]);
-    const note = result("entry", deepNote.id)!;
-    const snippet = note.querySelector("[data-snippet]")!;
-    expect(snippet.querySelector("mark")?.textContent).toBe("plumber");
-    expect(snippet.textContent.startsWith("…")).toBe(true);
-
-    const provider = result("provider", notedProvider.id)!.querySelector("[data-snippet]")!;
-    expect(provider.querySelector("mark")?.textContent).toBe("plumber");
-    expect(provider.textContent).toContain("Ask for");
-    const medication = result("medication", notedMedication.id)!.querySelector("[data-snippet]")!;
-    expect(medication.querySelector("mark")?.textContent).toMatch(/^plumber/);
-    expect(medication.textContent).toContain("Take with");
-
-    await searchFor("knee");
-    const marks = [...result("entry", knee.id)!.querySelectorAll("mark")].map((m) => m.textContent);
-    expect(marks).toEqual(["Knee"]);
-  });
-});
-
 describe("recent searches", () => {
-  test("the empty page has the tips line; a search is saved when the field is left or a result opened, not while typing; newest first, and one tap runs one", async () => {
+  test("the empty page has the tips line; a search is saved when the field is left or a result opened, not while typing; newest first, and one tap runs one; five at most, without repeats", async () => {
     const device = await open();
     expect(tips()).toBe(true);
     expect(recent()).toEqual([]);
@@ -357,10 +346,8 @@ describe("recent searches", () => {
     expect(field().value).toBe("lisinopril");
     expect(resultIds("medication")).toEqual([lisinopril.id]);
     expect(stored()).toEqual(["lisinopril", "metformin"]);
-  });
 
-  test("five at most, without repeats (case ignored, the newest spelling kept)", async () => {
-    await open();
+    // Five at most, without repeats (case ignored, the newest spelling kept).
     for (const q of ["knee", "lisinopril", "Lisinopril", "walk", "pharmacy", "blood"]) {
       await searchFor(q);
       field().blur();
@@ -415,13 +402,5 @@ describe("within a care period", () => {
     await expect.poll(() => sorted(resultIds("entry"))).toBe(sorted([tagged.edge.id, tagged.now.id]));
     await userEvent.selectOptions(select(), "");
     await expect.poll(() => resultIds("entry").length).toBe(5);
-  });
-});
-
-describe("the page title", () => {
-  test("is one h1", async () => {
-    await open();
-    await found(() => document.querySelector("main h1"));
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 });

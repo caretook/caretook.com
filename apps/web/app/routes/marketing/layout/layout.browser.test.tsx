@@ -139,16 +139,13 @@ describe("the phone menu's motion", () => {
     return document.activeElement;
   };
 
-  test("loaded, it is closed and still: no motion, no height, no link to Tab to", async () => {
+  // Rule 2: the loaded state and the open/close motion share one render.
+  test("loaded, it is closed and still; it slides and fades open, then shut to no height, and the content ends where it was", async () => {
     const { button } = await openHome();
     expect(moving()).toEqual([]);
     expect(menuShown()).toBe(false);
     expect(menuHeight()).toBe(0);
     expect(menuPanel()?.contains(await tabFromButton(button))).toBe(false);
-  });
-
-  test("it slides and fades open, then shut to no height, and the content ends where it was", async () => {
-    const { button } = await openHome();
     const mainTop = () => document.querySelector("main")?.getBoundingClientRect().top;
     const before = mainTop();
     slowMotion();

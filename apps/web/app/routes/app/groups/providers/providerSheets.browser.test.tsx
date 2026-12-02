@@ -7,6 +7,7 @@ import { providers as providersText } from "@caretook/data/i18n";
 import { buildNoteDoc, noteText } from "@caretook/data/domain";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { openTestDatabase, queuedWrites, syncDown } from "../../../../../test/database";
 import { found, waitUntil } from "../../../../../test/found";
 import {
   createAndLinkProvider,
@@ -17,10 +18,11 @@ import {
   updateProvider,
 } from "~/lib/providers/providers.sync";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { installTestDatabase, type SyncDb } from "~/lib/sync";
 import { textOf } from "~/lib/i18n/text";
 import { SPECIALTY_SUGGESTIONS } from "~/lib/providers/specialties";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_USER } from "../../../../../test/fixtures";
+import { flattenFixtures, fx, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import {
   ADD_PROVIDER,
@@ -124,7 +126,37 @@ const writtenText = async (device: Awaited<ReturnType<typeof open>>, id: string)
     : null;
 };
 
-afterEach(() => clearRecentActions());
+/** Databases opened without a screen, closed after each test. */
+const bare = new Set<SyncDb>();
+/** The device's database for a member with `role` and `fixtures`, installed as the app's, and no screen. */
+const openBare = async (role: "owner" | "viewer", fixtures: Parameters<typeof flattenFixtures>[0]) => {
+  const db = await openTestDatabase(TEST_USER.id);
+  bare.add(db);
+  await syncDown(
+    db,
+    flattenFixtures([
+      fx.user({ id: TEST_USER.id, name: TEST_USER.name }),
+      fx.group(),
+      fx.recipient(),
+      fx.member({ userId: TEST_USER.id, role }),
+      fixtures,
+    ]),
+  );
+  await installTestDatabase(db);
+  return {
+    db,
+    query: <T,>(sql: string, params: unknown[] = []) => db.powersync.getAll<T>(sql, params),
+    queued: () => queuedWrites(db),
+  };
+};
+
+afterEach(async () => {
+  clearRecentActions();
+  if (bare.size === 0) return;
+  await installTestDatabase(null);
+  for (const db of bare) await db.powersync.close();
+  bare.clear();
+});
 
 /** The form's tabs (Essentials, More); a tab's name also carries its markers, so match the start. */
 const formTab = (name: "Essentials" | "More") =>
@@ -140,6 +172,7 @@ const showTab = async (name: "Essentials" | "More") => {
 /** An error message is there; its words are the schema's. */
 const SAYS = expect.stringMatching(/\S/) as unknown as string;
 
+const sheetButton = (name: string) => page.getByRole("dialog").getByRole("button", { name, exact: true });
 const addPhone = async () => userEvent.click(await found(() => formButton("Add a phone number")));
 const openAdd = async () => {
   await userEvent.click(await found(ADD_PROVIDER));
@@ -147,7 +180,7 @@ const openAdd = async () => {
 };
 
 describe("adding a provider", () => {
-  test("Add provider opens the sheet over the list (…/providers/new), as a clinician", async () => {
+  test("Add provider opens the sheet over the list (…/providers/new), as a clinician; its footer keeps its names: Add provider, and Cancel and Escape close onto the list, adding nothing", async () => {
     const device = await open({ role: "caretaker" });
     await openAdd();
     expect(device.location()).toBe(`${PROVIDERS_URL}/new`);
@@ -155,14 +188,6 @@ describe("adding a provider", () => {
     await expect
       .poll(() => FORM()?.querySelector<HTMLInputElement>('[name="type"]:checked')?.value)
       .toBe("clinician");
-    expect(listNames("Current providers").length).toBe(6);
-  });
-
-  const sheetButton = (name: string) => page.getByRole("dialog").getByRole("button", { name, exact: true });
-
-  test("the add sheet's footer keeps its names: Add provider, and Cancel and Escape close onto the list, adding nothing", async () => {
-    const device = await open({ role: "caretaker" });
-    await openAdd();
     await expect.element(sheetButton("Add provider")).toHaveAttribute("type", "submit");
     await userEvent.click(sheetButton("Cancel"));
     await expect.poll(() => !FORM() && device.location()).toBe(PROVIDERS_URL);
@@ -172,13 +197,6 @@ describe("adding a provider", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
     expect(listNames("Current providers").length).toBe(6);
     expect(await device.queued()).toEqual([]);
-  });
-
-  test("the edit sheet's footer keeps its names: Delete provider, Cancel and Save", async () => {
-    await open({ url: `${PROVIDERS_URL}/${PATEL.id}/edit` });
-    await expect.element(sheetButton("Save")).toHaveAttribute("type", "submit");
-    await expect.element(sheetButton("Cancel")).toBeVisible();
-    await expect.element(sheetButton("Delete provider")).toBeVisible();
   });
 
   test("validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first", async () => {
@@ -367,6 +385,10 @@ describe("editing a provider", () => {
     ).toEqual(["(555) 010-7700", "(555) 010-7701"]);
     expect(field<HTMLSelectElement>("practiceId")?.value).toBe(WESTSIDE.id);
     expect(field<HTMLTextAreaElement>("address")?.value).toBe("9 Elm Lane\nSpringfield");
+    // The edit sheet's footer keeps its names: Save, Cancel and Delete provider.
+    await expect.element(sheetButton("Save")).toHaveAttribute("type", "submit");
+    await expect.element(sheetButton("Cancel")).toBeVisible();
+    await expect.element(sheetButton("Delete provider")).toBeVisible();
 
     await showTab("More");
     await userEvent.click(await found(() => field("isPrimary")));
@@ -532,17 +554,12 @@ describe("the form's two tabs, Essentials and More (B-694)", () => {
     });
   });
 
-  test("editing a provider with an email opens on Essentials with More marked filled in", async () => {
-    await open({ url: `${PROVIDERS_URL}/${KIM.id}/edit`, fixtures: [directory(), KIM] });
+  test("editing a provider with an email opens on Essentials with More marked filled in; an invalid email saved from Essentials switches to More, marks it and focuses the email; nothing is written", async () => {
+    const device = await open({ url: `${PROVIDERS_URL}/${KIM.id}/edit`, fixtures: [directory(), KIM] });
     await waitUntil(() => !!FORM(), "the edit sheet");
     await expect.element(formTab("Essentials")).toHaveAttribute("aria-selected", "true");
     expect(tabName("More")).toBe("More, filled in");
     expect(tabName("Essentials")).toBe("Essentials");
-  });
-
-  test("an invalid email saved from Essentials switches to More, marks it and focuses the email; nothing is written", async () => {
-    const device = await open({ url: `${PROVIDERS_URL}/${KIM.id}/edit`, fixtures: [directory(), KIM] });
-    await waitUntil(() => !!FORM(), "the edit sheet");
     await showTab("More");
     await fill("email", "not-an-email");
     await showTab("Essentials");
@@ -582,19 +599,16 @@ describe("specialty suggestions (B-923)", () => {
       await found(() => FORM()?.querySelector<HTMLInputElement>(`[name="type"][value="${type}"]`)),
     );
 
-  test("the specialty input is linked to a datalist of its type's suggestions, which follow the type", async () => {
-    await open({ role: "caretaker" });
+  test("the specialty input is linked to a datalist of its type's suggestions, which follow the type; a value not in the list saves as typed", async () => {
+    const device = await open({ role: "caretaker" });
     await openAdd();
     await expect.poll(suggestions).toEqual([...SPECIALTY_SUGGESTIONS.clinician]);
     for (const type of ["pharmacy", "practice", "other", "clinician"] as const) {
       await pickType(type);
       await expect.poll(suggestions).toEqual([...SPECIALTY_SUGGESTIONS[type]]);
     }
-  });
 
-  test("a value not in the list saves as typed", async () => {
-    const device = await open({ role: "caretaker" });
-    await openAdd();
+    // A value not in the list saves as typed.
     await fill("name", "Dr. Iris Fenwick");
     await fill("specialty", "Sleep medicine (pediatric)");
     expect(suggestions()).not.toContain("Sleep medicine (pediatric)");
@@ -608,7 +622,7 @@ describe("specialty suggestions (B-923)", () => {
 describe("the device module's refusals", () => {
   test("local writes refuse a symptom link and a practice with a practice of its own; linking a pair twice writes one row", async () => {
     const SYMPTOM = fx.symptom({ name: "Dizziness" });
-    const device = await open({ fixtures: [directory(), SYMPTOM] });
+    const device = await openBare("owner", [directory(), SYMPTOM]);
     expect((await linkProvider(device.db, SYMPTOM.id, CORNERSTONE.id)).ok).toBe(false);
     const bad = await createProvider(device.db, GROUP, {
       type: "practice",
@@ -628,7 +642,7 @@ describe("the device module's refusals", () => {
   });
 
   test("a viewer's device refuses to add, edit, delete, link or create-and-link, and queues nothing", async () => {
-    const device = await open({ role: "viewer" });
+    const device = await openBare("viewer", directory());
     expect((await createProvider(device.db, GROUP, { type: "other", name: "Neighbor" })).ok).toBe(false);
     expect((await updateProvider(device.db, PATEL.id, { specialty: "Heart" })).ok).toBe(false);
     expect((await removeProvider(device.db, PATEL.id)).ok).toBe(false);

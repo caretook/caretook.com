@@ -1,12 +1,13 @@
 import type { Fixture } from "../../../test/fixtures";
 
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import * as Y from "yjs";
+import { openTestDatabase, syncDown } from "../../../test/database";
 import { renderWithDevice } from "../../../test/device";
-import { at, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { at, flattenFixtures, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import * as entryRoute from "../../routes/app/groups/entry/route";
 import * as providerRoute from "../../routes/app/groups/provider/route";
 import * as plannerRoute from "../../routes/app/groups/planner/route";
@@ -165,12 +166,24 @@ describe("the loader", () => {
       change: "changed",
       occurredAt: hoursAgo(40 * DAY_H),
     });
-    const device = await open(entryPath(APPT.id), {
-      role: "caretaker",
-      fixtures: [...world(), inWindow, deleted, longBefore],
-    });
+    // The loader reads the device database alone, so no screen is rendered.
+    const db = await openTestDatabase(TEST_USER.id);
+    onTestFinished(() => db.powersync.close());
+    await syncDown(
+      db,
+      flattenFixtures([
+        fx.user({ id: TEST_USER.id, name: TEST_USER.name }),
+        fx.group(),
+        fx.recipient(),
+        fx.member({ userId: TEST_USER.id, role: "caretaker" }),
+        ...world(),
+        inWindow,
+        deleted,
+        longBefore,
+      ]),
+    );
     const now = new Date();
-    const data = await loadVisitPrepData(device.db, {
+    const data = await loadVisitPrepData(db, {
       groupId: GROUP,
       appointmentId: APPT.id,
       window: {
@@ -190,7 +203,7 @@ describe("the loader", () => {
 });
 
 describe("on the appointment's page", () => {
-  test("Prepare opens the sheet from the last visit; the preview leaves out empty sections; Insert (offline) puts it on top and queues it", async () => {
+  test("Prepare opens the sheet from the last visit; the preview leaves out empty sections; Insert (offline) puts it on top and queues it; a rerun goes above, dated as updated, keeping what anyone typed, here or on another device at the same time", async () => {
     const device = await open(entryPath(APPT.id), { role: "caretaker" });
     await waitUntil(() => EDITOR()?.textContent?.includes("Bring the pill box"));
     await userEvent.click(PREPARE());
@@ -226,16 +239,8 @@ describe("on the appointment's page", () => {
     // Offline: it waits in the upload queue, like typing.
     const queued = await device.queued();
     expect(queued.filter((w) => w.type === "note_update" && w.data?.document_id === APPT.id).length).toBe(1);
-  });
 
-  test("a rerun goes above, dated as updated; what anyone typed, here or on another device at the same time, is kept", async () => {
-    const device = await open(entryPath(APPT.id), { role: "caretaker" });
-    await waitUntil(() => EDITOR()?.textContent?.includes("Bring the pill box"));
-    await userEvent.click(PREPARE());
-    await previewReady();
-    await insert();
-    await waitUntil(() => editorLines()[0]?.startsWith(VISIT_PREP_HEADING));
-
+    // A rerun goes above, dated as updated; what anyone typed, here or on another device at the same time, is kept.
     // Sam's device typed into the notes as they were before the first insert.
     const stored = (
       await device.query<{ snapshot: string }>("SELECT snapshot FROM note_document WHERE id = ?", [APPT.id])
@@ -304,28 +309,24 @@ describe("on the appointment's page", () => {
       await expect.poll(() => month.element().textContent).not.toBe(before);
     };
     const openPrep = async () => {
-      await open(entryPath(APPT.id), { role: "caretaker" });
       await userEvent.click(PREPARE());
       await previewReady();
     };
 
-    test("a moved start asks, and Discard closes", async () => {
+    test("an unchanged start closes without asking; a moved start asks and Discard closes; Insert after moving closes without asking", async () => {
+      await open(entryPath(APPT.id), { role: "caretaker" });
+      await openPrep();
+      await close();
+      await expect.poll(SHEET).toBeNull();
+      expect(asked()).toBe(false);
+
       await openPrep();
       await moveStart();
       await close();
       await expect.poll(asked).toBe(true);
       await userEvent.click(page.getByRole("button", { name: "Discard" }));
       await expect.poll(SHEET).toBeNull();
-    });
 
-    test("an unchanged start closes without asking", async () => {
-      await openPrep();
-      await close();
-      await expect.poll(SHEET).toBeNull();
-      expect(asked()).toBe(false);
-    });
-
-    test("Insert after moving the start closes without asking", async () => {
       await openPrep();
       await moveStart();
       await waitUntil(() => PREVIEW().includes(VISIT_PREP_HEADING), "the moved preview");

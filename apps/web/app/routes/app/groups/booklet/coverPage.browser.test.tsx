@@ -51,18 +51,15 @@ const line = (p: typeof medicationsPage | typeof todosPage) => ({
 });
 
 describe("the booklet's cover", () => {
-  test("with the medication list and the todo sheet ticked, it lists exactly those, in print order: the todos with their marks, the medication list read only", async () => {
+  test("with the medication list and the todo sheet ticked, it lists exactly those, in print order: the todos with their marks, the medication list read only; unticking them removes their lines, and the photo section stays", async () => {
     await open("cover,todos,medications");
     await expect.element(getByCss("main [data-booklet-page=cover]")).toBeInTheDocument();
     expect(medicationsPage.marks).toBeNull();
     await expect.poll(coverLines).toEqual([line(medicationsPage), line(todosPage)]);
     expect(cover()?.querySelector("[data-booklet-field=title]")?.textContent?.trim()).toBe(coverPage.title);
     expect(photoSteps()).toEqual([...COVER_PHOTO_STEPS]);
-  });
 
-  test("unticking the todo sheet removes its line; the cover never lists itself; the photo section stays", async () => {
-    await open("cover,todos,medications");
-    await expect.poll(() => coverLines().map((l) => l.id)).toEqual(["medications", "todos"]);
+    // Unticking the todo sheet removes its line; the cover never lists itself; the photo section stays.
     document.querySelector<HTMLInputElement>('main [data-booklet-pick="todos"]')?.click();
     await expect.poll(() => coverLines().map((l) => l.id)).toEqual(["medications"]);
     expect(photoSteps()).toEqual([...COVER_PHOTO_STEPS]);

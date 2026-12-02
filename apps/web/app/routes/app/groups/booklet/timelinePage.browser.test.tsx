@@ -50,14 +50,10 @@ afterEach(async () => {
 });
 
 describe("the booklet's Timeline sheet", () => {
-  test("its key lists the group's active symptom names A to Z, not an archived or merged one", async () => {
+  test("its key lists the group's active symptom names A to Z, not an archived or merged one; its header, marks line, rows of the eight columns and the handoff box; printed, it is a landscape page", async () => {
     await open();
     await expect.poll(symptoms).toEqual(["dizziness", "Headache", "Nausea"]);
     expect(sheet()?.querySelector("[data-timeline-scale]")?.textContent).toMatch(/0.*10/);
-  });
-
-  test("its header, marks line, rows of the eight columns and the handoff box", async () => {
-    await open();
     await expect.element(getByCss(`main [data-booklet-page="${timelinePage.id}"]`)).toBeInTheDocument();
     expect(sheet()?.querySelector("[data-booklet-field=title]")?.textContent?.trim()).toBe(
       timelinePage.title,
@@ -88,6 +84,13 @@ describe("the booklet's Timeline sheet", () => {
       ),
     ).toEqual(HANDOFF_FIELDS.map((f) => f.id));
     expect(handoff?.querySelectorAll("[data-booklet-write-line]").length).toBeGreaterThan(0);
+
+    expect(timelinePage.orientation).toBe("landscape");
+    await commands.media("print");
+    const wrapper = sheet() as HTMLElement | null;
+    await expect
+      .poll(() => (wrapper ? getComputedStyle(wrapper).getPropertyValue("page") : null))
+      .toBe("weekly");
   });
 
   test("temperature reads in the account's unit", async () => {
@@ -98,17 +101,6 @@ describe("the booklet's Timeline sheet", () => {
       .toBe("c");
     expect(sheet()?.querySelector("[data-timeline-unit]")?.textContent).toContain("°C");
     expect(sheet()?.querySelector("[data-timeline-table] thead")?.textContent).toContain("Temperature (°C)");
-  });
-
-  test("printed, it is a landscape page", async () => {
-    expect(timelinePage.orientation).toBe("landscape");
-    await open();
-    await expect.poll(() => rows().length).toBe(TIMELINE_ROWS);
-    await commands.media("print");
-    const wrapper = sheet() as HTMLElement | null;
-    await expect
-      .poll(() => (wrapper ? getComputedStyle(wrapper).getPropertyValue("page") : null))
-      .toBe("weekly");
   });
 
   test.each(ROLES)("a %s gets it in the checklist", async (role) => {

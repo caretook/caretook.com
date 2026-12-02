@@ -63,8 +63,8 @@ const ready = () =>
   !!document.querySelector<HTMLElement>("main [data-provider-conditions] a[data-condition-id]");
 
 describe("the provider page's conditions", () => {
-  test("lists what they diagnosed or manage, active first, saying which; a deleted one is left out", async () => {
-    await open(ALVAREZ.id);
+  test("lists what they diagnosed or manage, active first, saying which; a deleted one is left out; each opens its sheet over the profile", async () => {
+    const device = await open(ALVAREZ.id);
     await waitUntil(ready, "the region");
     expect(region()).toEqual([
       "Atrial fibrillation · Manages",
@@ -76,14 +76,8 @@ describe("the provider page's conditions", () => {
         `main [data-provider-conditions] a[data-condition-id="${PNEUMONIA.id}"]`,
       )?.textContent,
     ).toContain(CONDITION_STATUS_LABELS.resolved);
-  });
-
-  test("each opens its sheet over the profile", async () => {
-    const device = await open(PATEL.id);
-    await waitUntil(ready, "the region");
-    expect(region()).toEqual(["Atrial fibrillation · Diagnosed"]);
-    await userEvent.click(getByCss(`main [data-provider-conditions] a[data-condition-id="${AFIB.id}"]`));
-    await expect.poll(device.location).toBe(`/app/groups/${GROUP}/profile/conditions/${AFIB.id}`);
+    await userEvent.click(getByCss(`main [data-provider-conditions] a[data-condition-id="${HBP.id}"]`));
+    await expect.poll(device.location).toBe(`/app/groups/${GROUP}/profile/conditions/${HBP.id}`);
   });
 
   test("a provider with none has no region; it goes once their last condition is deleted", async () => {

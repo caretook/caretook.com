@@ -95,8 +95,8 @@ afterEach(async () => {
 });
 
 describe("the care booklet", () => {
-  test("an owner sees the checklist, all ticked, and the front page: the profile, allergies and conditions, the header in her zone", async () => {
-    await open();
+  test("an owner sees the checklist, all ticked, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
+    const device = await open();
     await expect.poll(() => ticked().front).toBe(true);
     expect(picks().every((p) => p.endsWith("+"))).toBe(true);
     await expect.element(page.getByRole("checkbox", { name: /Profile/ })).toBeChecked();
@@ -124,10 +124,7 @@ describe("the care booklet", () => {
     expect(field("recipient")).toBe("Grandma June");
     expect(field("group")).toBe(TEST_GROUP.name);
     expect(field("printed")).toMatch(/\bJun 10, 2027$/);
-  });
 
-  test("unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
-    const device = await open();
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     await userEvent.click(printButton());
     expect(print).toHaveBeenCalledTimes(1);

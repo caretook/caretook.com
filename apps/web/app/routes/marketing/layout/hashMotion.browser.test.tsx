@@ -55,23 +55,34 @@ const atBand = async () => {
 };
 
 describe.each([420, 1280])("Join the waitlist at %i", (width) => {
-  test.each(["header", "main"])("on home, the %s's link scrolls smoothly to the form", async (place) => {
+  // Rule 2: the header and main links, a repeat choice and the next Tab share one render.
+  test("on home, the header's and the main's links scroll smoothly to the form, again when chosen twice, and Tab goes on into it", async () => {
     await openMarketing("/", { width, scrolls: true });
-    // Where the page is at each scroll event, to see it on the way.
-    const seen: number[] = [];
-    const note = () => seen.push(window.scrollY);
-    window.addEventListener("scroll", note);
-    await choose(place);
-    await expect.poll(() => calls).toEqual(["smooth"]);
-    await atBand();
-    window.removeEventListener("scroll", note);
-    expect(
-      seen.filter((y) => y > 0 && y < window.scrollY - 1),
-      "seen on the way",
-    ).not.toEqual([]);
+    for (const place of ["header", "main"]) {
+      // Where the page is at each scroll event, to see it on the way.
+      const seen: number[] = [];
+      const note = () => seen.push(window.scrollY);
+      window.addEventListener("scroll", note);
+      await choose(place);
+      await expect.poll(() => calls).toEqual(["smooth"]);
+      await atBand();
+      window.removeEventListener("scroll", note);
+      expect(
+        seen.filter((y) => y > 0 && y < window.scrollY - 1),
+        `seen on the way from the ${place}`,
+      ).not.toEqual([]);
+      if (place === "header") {
+        await expect.poll(() => document.activeElement).toBe(band());
+        await userEvent.tab();
+        expect(band()?.contains(document.activeElement)).toBe(true);
+        expect(document.activeElement).not.toBe(band());
+      }
+      window.scrollTo(0, 0);
+    }
   });
 
-  test("under reduced motion it is instant", async () => {
+  // Rule 2: the reduced-motion case at one width says the same as at both.
+  test.runIf(width === 1280)("under reduced motion it is instant", async () => {
     await motion("reduce");
     await openMarketing("/", { width, scrolls: true });
     await choose("header");
@@ -79,34 +90,22 @@ describe.each([420, 1280])("Join the waitlist at %i", (width) => {
     await atBand();
   });
 
-  test("from another page it arrives at the form with nothing animated, and Tab goes on into it", async () => {
+  test("from another page it arrives at the form with nothing animated, and Tab goes on into it; a jump link scrolls smoothly", async () => {
     await openMarketing("/features", { width, scrolls: true });
+    const jump = await found(() =>
+      document.querySelector<HTMLElement>('nav[aria-labelledby="jump-heading"] a'),
+    );
+    calls = [];
+    await userEvent.click(jump);
+    await expect.poll(() => calls).toEqual(["smooth"]);
+    await expect.poll(behavior).toBe("auto");
+    window.scrollTo(0, 0);
     await choose("header");
     await found(band);
     await atBand();
     expect(calls).not.toContain("smooth");
     await expect.poll(() => document.activeElement).toBe(band());
   });
-});
-
-test("the next Tab lands in the form's band, without moving the page first", async () => {
-  await openMarketing("/", { scrolls: true });
-  await choose("header");
-  await expect.poll(() => document.activeElement).toBe(band());
-  await atBand();
-  await userEvent.tab();
-  expect(band()?.contains(document.activeElement)).toBe(true);
-  expect(document.activeElement).not.toBe(band());
-});
-
-test("chosen twice in a row, it scrolls again", async () => {
-  await openMarketing("/", { scrolls: true });
-  await choose("header");
-  await atBand();
-  window.scrollTo(0, 0);
-  await choose("header");
-  await expect.poll(() => calls).toEqual(["smooth"]);
-  await atBand();
 });
 
 test("Back returns to where the page was, with nothing animated", async () => {
@@ -125,17 +124,6 @@ test("Back returns to where the page was, with nothing animated", async () => {
   await expect.poll(() => window.scrollY).toBe(120);
   expect(new Set(restores)).toEqual(new Set(["auto"]));
   expect(calls).toEqual([]);
-});
-
-test("a jump link scrolls the same way", async () => {
-  await openMarketing("/features", { scrolls: true });
-  const jump = await found(() =>
-    document.querySelector<HTMLElement>('nav[aria-labelledby="jump-heading"] a'),
-  );
-  calls = [];
-  await userEvent.click(jump);
-  await expect.poll(() => calls).toEqual(["smooth"]);
-  await expect.poll(behavior).toBe("auto");
 });
 
 describe.each(["light", "dark"] as const)("the header's current page link in %s", (theme) => {
