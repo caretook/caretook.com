@@ -19,7 +19,7 @@ import { zonedIso } from "../time";
 import { DAY_MS, entriesBetween, LIST_PAGE_MAX } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import { doseIds, idSuffix } from "./textIds";
-import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
+import { addDays, dayInZone, dueFeedWindow, isDueFeedMedication, startOfDay } from "@caretook/data/domain";
 
 /** `past_doses` reads this many days by default (ending today), and at most MAX. */
 export const PAST_DOSES_DEFAULT_DAYS = 7;
@@ -125,7 +125,8 @@ export const pastDoses = defineTool({
     if (isError(passes)) return passes;
     // Doses from the day before `from` to the day after `to`, so one near
     // either midnight keeps its own slot, and only the window is read.
-    const readFrom = startOfDay(addDays(from, -1), timeZone).toISOString();
+    const feed = dueFeedWindow(from, timeZone);
+    const readFrom = feed.answersBefore.toISOString();
     const entries = await entriesBetween(
       ctx,
       {
@@ -142,14 +143,14 @@ export const pastDoses = defineTool({
         code: "connectorTool:invalid",
         meta: { issues: [{ path: "days", message: TOO_BUSY_REFUSAL }] },
       });
-    // The schedule each day had, from the first day the matching reaches.
+    // The schedule each day had, from the due feed's first change day.
     const changes = await timelineEntryService.scheduleChanges(asMember(ctx), {
       groupId: ctx.groupId,
-      from: startOfDay(addDays(from, -2), timeZone).toISOString(),
+      from: feed.changesFrom.toISOString(),
     });
     if (isError(changes)) return changes;
 
-    const medications = meds.data.flatMap((m): DueMedication[] => {
+    const medications = meds.data.filter(isDueFeedMedication).flatMap((m): DueMedication[] => {
       const schedule = normalizeSchedule(m.schedule);
       if (!schedule) return [];
       return [
@@ -180,6 +181,7 @@ export const pastDoses = defineTool({
       groupId: ctx.groupId,
       medications: medications.map((m) => ({ ...m, schedule: scheduleWithPasses(m.schedule, passes.data) })),
       before: readFrom,
+      dosesFrom: feed.dosesFrom.toISOString(),
     });
     if (isError(lastAnswers)) return lastAnswers;
 
