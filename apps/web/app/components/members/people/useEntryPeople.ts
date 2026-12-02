@@ -10,7 +10,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { entryMembersQuery, toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
 import { needsQuery } from "~/lib/timeline/entryNeeds.sync";
-import { groupRolesQuery, roleNamesOf } from "~/lib/timeline/groupRoles.sync";
+import { groupRolesQuery, roleNamesOf, useHiddenRoles } from "~/lib/timeline/groupRoles.sync";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import { usePeopleNames } from "./usePeopleNames";
 
@@ -48,7 +48,8 @@ export type { OpenNeed } from "@caretook/data/domain";
  * never flashes as open). `roleNames` are the group's own roles' names
  * (`roleText`): no one shows, and nothing open, until they're read too, so
  * a group's own role never flashes as "Role".
- * `groupRoles` are those roles' rows, A to Z.
+ * `groupRoles` are those roles' rows, A to Z, hidden ones too; `hiddenRoles`
+ * are the roles hidden in the group (`offeredRoles` leaves them out).
  * `read` is all of it in one, for `PeopleSummary`.
  */
 export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, withNeeds = false) {
@@ -57,6 +58,7 @@ export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, 
   const rq = groupRolesQuery(groupId);
   const groupRoles = useLiveRows<GroupRoleRow>(rq.sql, rq.params, NO_GROUP_ROLES);
   const roleNames = useMemo(() => roleNamesOf(groupRoles.rows), [groupRoles.rows]);
+  const hiddenRoles = useHiddenRoles(groupId);
   const fresh = membersRead && groupRoles.fresh;
   const query = entryMembersQuery(id);
   const { rows, fresh: peopleRead } = useLiveRows<EntryMemberRow>(query.sql, query.params, NO_ROWS);
@@ -95,6 +97,7 @@ export function useEntryPeople({ id, kind, details, createdBy }: EntryOfPeople, 
     open,
     roleNames,
     groupRoles: groupRoles.rows,
+    hiddenRoles,
     members,
     meId,
     nameOf,

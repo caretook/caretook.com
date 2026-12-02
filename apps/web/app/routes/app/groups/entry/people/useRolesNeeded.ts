@@ -53,8 +53,19 @@ export function useRolesNeeded(
   const t = useText(entryMembersText);
   const words = useWords();
   const { id: groupId } = useGroup();
-  const { rows, roles, needed, open, groupRoles, roleNames, members, meId, nameOf, nameOfMember } =
-    useEntryPeople(entry, true);
+  const {
+    rows,
+    roles,
+    needed,
+    open,
+    groupRoles,
+    hiddenRoles,
+    roleNames,
+    members,
+    meId,
+    nameOf,
+    nameOfMember,
+  } = useEntryPeople(entry, true);
   const [pending, setPending] = useState<readonly Pending[]>([]);
   const names = new Map([...roleNames, ...pending.map(({ id, name }) => [id, name] as const)]);
   const [error, setError] = useState<string | null>(null);
@@ -110,8 +121,12 @@ export function useRolesNeeded(
    * Null, writing nothing, when it names a built-in that doesn't fit an event.
    */
   const name = (typed: string): EntryRole | null => {
-    const found = groupRoleFor(entry.kind, typed, [...groupRoles, ...pending], (role) =>
-      roleText(role, undefined, words),
+    const found = groupRoleFor(
+      entry.kind,
+      typed,
+      [...groupRoles, ...pending],
+      (role) => roleText(role, undefined, words),
+      groupId,
     );
     if (found.type === "unfitting") return null;
     if (found.type !== "new") {
@@ -169,6 +184,7 @@ export function useRolesNeeded(
       groupRoles,
       [...needed.stored].map((role) => ({ role })),
       pending.map(({ role }) => role),
+      hiddenRoles,
     ).map((role) => ({
       role,
       needed: needed.read.has(role),
