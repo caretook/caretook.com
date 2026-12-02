@@ -148,8 +148,6 @@ export const changedRoutineOnly = (
   Object.fromEntries(
     Object.entries(change).filter(
       ([field, value]) =>
-        !opened ||
-        !isRoutine(field) ||
-        comparable(value as string | null) !== comparable(opened[field as RoutineFieldId]),
+        !opened || !isRoutine(field) || comparable(value) !== comparable(opened[field as RoutineFieldId]),
     ),
   ) as BasicsChange;
