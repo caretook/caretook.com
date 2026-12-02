@@ -195,6 +195,51 @@ describe("a med time's card counts what Save writes", () => {
     ]);
   });
 
+  describe("two med times sharing a medication on one line", () => {
+    /** Comfort at 10:00 (Morphine, Zofran) and Bedtime at 11:30 (Zofran, Ativan); now 14:15. */
+    const both = async () => {
+      fixClock(at("14:15"));
+      const comfort = medicationPass({ name: "Comfort", time: "10:00" });
+      const bedtime = medicationPass({ name: "Bedtime", time: "11:30" });
+      const slots = (...passes: Fixture[]) => ({
+        type: "scheduled" as const,
+        slots: passes.map((p) => ({ passId: p.id })),
+      });
+      const medications = [
+        fx.medication({ name: "Morphine", schedule: slots(comfort) }),
+        fx.medication({ name: "Zofran", schedule: slots(comfort, bedtime) }),
+        fx.medication({ name: "Ativan", schedule: slots(bedtime) }),
+      ];
+      const device = await renderWithDevice({
+        route: ROUTES,
+        url: TIMELINE_URL,
+        fixtures: [comfort, bedtime, ...medications],
+      });
+      /** Each live dose as "Medication for its slot's time". */
+      const doses = async () =>
+        (await device.query<{ details: string }>("SELECT details FROM timeline_entry WHERE kind = 'dose'"))
+          .map((row) => JSON.parse(row.details) as { medicationId: string; scheduledFor: string })
+          .map((d) => `${medications.find((m) => m.id === d.medicationId)?.row.name} for ${d.scheduledFor}`)
+          .sort();
+      return { doses };
+    };
+    const counts = () => cards().map((c) => /Given all · (\d+)/.exec(c.textContent ?? "")?.[1] ?? null);
+
+    test.each([
+      ["now", "gave comfort meds and gave bedtime meds"],
+      ["at typed times", "gave comfort meds at 10:05 and gave bedtime meds at 11:25"],
+    ])("%s: each card counts the doses Save writes for it", async (_, line) => {
+      const w = await both();
+      await userEvent.fill(box(), line);
+      await waitUntil(() => cards().length === 2 && counts().every(Boolean), "two counted med time cards");
+      expect(counts()).toEqual(["2", "2"]);
+      await userEvent.click(saveButton());
+      await expect
+        .poll(w.doses)
+        .toEqual(["Ativan for 11:30", "Morphine for 10:00", "Zofran for 10:00", "Zofran for 11:30"]);
+    });
+  });
+
   test("a typed time between an interval's rounds offers no count, as Save gives none", async () => {
     // Now (14:05) 14:00's round has both; at 12:30 11:00's doses are too close.
     fixClock(at("14:05"));
