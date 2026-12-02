@@ -9,3 +9,4 @@ export * from "./intervalRule";
 export * from "./intervalText";
 export * from "./intervalSlots";
 export * from "./medicationDisplay";
+export * from "./dueFeed";

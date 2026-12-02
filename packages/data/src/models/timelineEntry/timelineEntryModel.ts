@@ -6,7 +6,7 @@ import { and, desc, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, SYSTEM_USER } from "../../constants";
 import { dbMayFail, txOrDb } from "../../db";
-import { timelineEntrySchema } from "../../db/schema";
+import { medicationSchema, timelineEntrySchema } from "../../db/schema";
 import { isError, newError } from "../../errors";
 import { isSystemUser, rejectError } from "../../permissions";
 import * as baseModel from "../base";
@@ -209,6 +209,49 @@ export const answerRuns = async (
                   sql`(${medicationId} = ${s.medicationId} AND ${t.occurredAt} >= ${s.runFrom}::timestamptz)`,
               ),
             ),
+          ),
+        )
+        .orderBy(t.occurredAt, t.id),
+    "timelineEntryModel:list",
+  );
+  if (isError(rows)) return rows;
+  return rows.map(dbToModel);
+};
+
+/**
+ * The live doses from `from` (inclusive) to `before` (exclusive), oldest
+ * first, of every medication not deleted (any status) in the entry's group,
+ * scoped like `listPage`: what the due feed reads beside `answerRuns`. A
+ * deleted medication's doses stay on the timeline but are left out.
+ */
+export const dosesBetween = async (
+  args: Omit<QuerySelectArgs<K>, "orderBy" | "paginate" | "with"> & {
+    /** ISO 8601, inclusive. */
+    from: string;
+    /** ISO 8601, exclusive. */
+    before: string;
+  },
+) => {
+  const where = generateQueryWhere(schemaName, "list", {
+    ...args,
+    filter: live({ ...args.filter, kind: { type: "eq", value: "dose" } }),
+  });
+  if (isError(where)) return where;
+
+  const t = timelineEntrySchema;
+  const m = medicationSchema;
+  const rows = await dbMayFail(
+    () =>
+      txOrDb(args.tx)
+        .select()
+        .from(t)
+        .where(
+          and(
+            where,
+            sql`${t.occurredAt} >= ${args.from}::timestamptz`,
+            sql`${t.occurredAt} < ${args.before}::timestamptz`,
+            sql`EXISTS (SELECT 1 FROM ${m} WHERE ${m.id}::text = ${t.details}->>'medicationId'
+                  AND ${m.groupId} = ${t.groupId} AND ${m.deletedAt} IS NULL)`,
           ),
         )
         .orderBy(t.occurredAt, t.id),
