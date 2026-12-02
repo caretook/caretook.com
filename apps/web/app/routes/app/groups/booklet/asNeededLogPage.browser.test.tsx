@@ -76,7 +76,7 @@ describe("the booklet's as-needed dose log", () => {
     await expect.poll(() => keyLines().map((line) => line.dataset.asNeededMed)).toEqual([ONDANSETRON.id]);
     const line = keyLines()[0];
     const field = (name: string) =>
-      line.querySelector(`[data-as-needed-field="${name}"]`)?.textContent?.replace(/^ · /, "");
+      line?.querySelector(`[data-as-needed-field="${name}"]`)?.textContent?.replace(/^ · /, "");
     expect(field("medication")).toBe("Ondansetron 4 mg");
     expect(field("amount")).toBe("1 tablet");
     expect(field("schedule")).toContain("at least 4 hours apart");
