@@ -179,7 +179,7 @@ streams:
       # hidden state (`builtin` set): every member, every role. Rows are never
       # removed (but with the group).
       - >-
-        SELECT id, group_id, name, hidden, builtin, created_at, updated_at, created_by, updated_by
+        SELECT id, group_id, name, hidden, builtin, entry_id, created_at, updated_at, created_by, updated_by
         FROM group_role WHERE group_id IN my_groups
 
   # The recipient's sensitive details (phones, email, address, insurance,

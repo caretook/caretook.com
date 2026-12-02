@@ -121,7 +121,7 @@ export const groupRoleAddZSchema = z
       !v.id ||
       v.id.toLowerCase() ===
         (v.entryId ? hereOnlyRoleId(v.groupId, v.entryId, v.name) : groupRoleId(v.groupId, v.name)),
-    { path: ["id"], error: "The id must be the one derived from the group, the entry and the name" },
+    { path: ["id"], error: "The id must be the one derived from the group and the name" },
   );
 export type GroupRoleAddInput = z.input<typeof groupRoleAddZSchema>;
 
