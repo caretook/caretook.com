@@ -13,7 +13,7 @@ import {
   toRecipientProfile,
   waitForRecipientProfile,
 } from "~/lib/profiles/profile.sync";
-import { basicsValues, changedRoutineOnly, parseBasics } from "../basicsFormData";
+import { basicsValues, changedRoutineOnly, parseBasics, routineOpened } from "../basicsFormData";
 import { BasicsForm } from "../BasicsForm";
 import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../profileSheet";
 import { canEditRecipient } from "@caretook/data/domain";
@@ -45,8 +45,9 @@ export async function clientAction({
   const forUser = formString(form, FOR_USER_FIELD);
   const parsed = parseBasics(basicsValues(form));
   if (!parsed.ok) return parsed;
-  const [row] = await loadRecipientProfileRows(db, params.groupId);
-  const change = changedRoutineOnly(parsed.data, row && toRecipientProfile(row));
+  // Compared with what the form opened with, not the device's copy now: a routine field another member
+  // changed while the sheet was open, and this writer left alone, isn't sent back over theirs.
+  const change = changedRoutineOnly(parsed.data, routineOpened(form));
   try {
     await rpc.careGroup.updateRecipient({ groupId: params.groupId, ...change }, { context: { forUser } });
   } catch (e) {
