@@ -44,6 +44,7 @@ import {
 import { z } from "zod";
 import { entryPath, linkTo, passLogPath, profilePath, todoPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { doseWarningNotices } from "./doseWarnings";
 import { loadGroup, loadMembers } from "./shared";
 import type { Weekday } from "@caretook/data/domain";
 import {
@@ -105,12 +106,15 @@ type Made =
 
 /**
  * Run one action, then answer in quick entry's words with a link. `names`
- * fills the preview's names (a medication, a pass, providers, members).
+ * fills the preview's names (a medication, a pass, providers, members);
+ * `warnings`, read before the action runs, follow the first line unless
+ * nothing was added.
  */
 const carryOut = async (
   ctx: ToolContext,
   action: AssistantAction,
   names: (ids: string[]) => Promise<Partial<PreviewContext> | AppError> = () => Promise.resolve({}),
+  warnings?: readonly string[],
 ): Promise<ToolOutput | AppError> => {
   const loaded = await loadGroup(ctx);
   if (isError(loaded)) return loaded;
@@ -171,10 +175,14 @@ const carryOut = async (
         : made.length > 1
           ? `Logged ${made.length} entries`
           : "Logged";
+  const notices = res.alreadyLogged.length ? [] : (warnings ?? []);
   return {
-    text: [`${what}: ${line}`, ...(url ? [url] : []), `Shown as "via ${ctx.clientName}".`].join("\n"),
+    text: [`${what}: ${line}`, ...notices, ...(url ? [url] : []), `Shown as "via ${ctx.clientName}".`].join(
+      "\n",
+    ),
     structured: {
       preview,
+      ...(warnings ? { warnings: notices } : {}),
       ...(action.type === "addTodo"
         ? {
             todoId: first?.id ?? null,
@@ -253,7 +261,7 @@ const medicationNames = (ctx: ToolContext, medicationId: string) => async () => 
 export const logDose = defineTool({
   name: "log_dose",
   title: "Log a medication dose",
-  description: `Record one dose of a current medication as ${DOSE_STATUSES.join(", ")}, with an optional amount ("1 tablet") and note. Use a medication's id from the medication list. A dose near a scheduled time counts for that slot: repeating the same status, amount and note adds nothing, while a different amount or note records a separate dose. To mark a whole med time given, use give_pass instead. Ask the member before calling.`,
+  description: `Record one dose of a current medication as ${DOSE_STATUSES.join(", ")}, with an optional amount ("1 tablet") and note. Use a medication's id from the medication list. A dose near a scheduled time counts for that slot: repeating the same status, amount and note adds nothing, while a different amount or note records a separate dose. A given dose is still logged when its slot was already given, its as-needed maximum for the day is reached or its least gap hasn't passed; the answer says so on the line after the first (and in warnings): tell the member. To mark a whole med time given, use give_pass instead. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     ...shapeOf(logDoseActionZSchema),
@@ -261,12 +269,24 @@ export const logDose = defineTool({
     occurredAt: when,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: (input, ctx) =>
-    carryOut(
+  handler: async (input, ctx) => {
+    const loaded = await loadGroup(ctx);
+    if (isError(loaded)) return loaded;
+    const occurredAt = input.occurredAt ?? ctx.now.toISOString();
+    // Read before the dose is saved, as the Dose sheet warns before it saves.
+    const warnings = await doseWarningNotices(ctx, loaded.timeZone, {
+      medicationId: input.medicationId,
+      status: input.status,
+      occurredAt,
+    });
+    if (isError(warnings)) return warnings;
+    return carryOut(
       ctx,
-      { type: "logDose", ...input, occurredAt: input.occurredAt ?? ctx.now.toISOString() },
+      { type: "logDose", ...input, occurredAt },
       medicationNames(ctx, input.medicationId),
-    ),
+      warnings,
+    );
+  },
 });
 
 export const givePass = defineTool({
