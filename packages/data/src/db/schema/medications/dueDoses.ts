@@ -444,6 +444,46 @@ export const intervalSlotAt = (own: readonly DoseSlot[], rule: IntervalRule, ms:
     );
 };
 
+/** An id no stored dose has (not a UUID), for the dose being planned. */
+const PLANNED_DOSE_ID = "planned";
+
+/**
+ * The interval instance a dose of `dose.medicationId` at `when` is for, by the
+ * rule every quick entry writer names it with: the one it answers when added
+ * to the doses there are (`slotsWith` reads what's due with those doses, the
+ * medication's slots only), else the answered one it comes after
+ * (`intervalSlotAt`), or null. `rule` is its schedule as its passes make it
+ * read (`scheduleWithPasses`).
+ */
+export const intervalSlotFor = (
+  slotsWith: (doses: readonly DueDose[]) => DueDoses,
+  doses: readonly DueDose[],
+  rule: IntervalRule & { passId?: string | null },
+  dose: Pick<DoseDetails, "medicationId" | "status">,
+  when: Date,
+): DoseSlot | null => {
+  const planned: DueDose = {
+    id: PLANNED_DOSE_ID,
+    occurredAt: when.toISOString(),
+    details: {
+      medicationId: dose.medicationId,
+      status: dose.status,
+      scheduledFor: null,
+      // As it'll be written: in an interval med time, for its rounds, not a clock slot from before.
+      passId: rule.passId ?? null,
+    },
+  };
+  const matched = slotsWith([...doses, planned]).matched;
+  return (
+    matched.find((s) => s.dose?.id === PLANNED_DOSE_ID) ??
+    intervalSlotAt(
+      matched.filter((s) => s.dose && isIntervalPassSlot(s) === !!rule.passId),
+      rule,
+      when.getTime(),
+    )
+  );
+};
+
 type IntervalInput = {
   doses: readonly DueDose[];
   lastAnswers: readonly DueDose[];

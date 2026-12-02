@@ -390,6 +390,7 @@ const SCHEMA_EXPORTS = [
   "intervalRounds",
   "intervalRuleZSchema",
   "intervalSlotAt",
+  "intervalSlotFor",
   "intervalSlots",
   "intervalText",
   "intervalWindowMinutes",

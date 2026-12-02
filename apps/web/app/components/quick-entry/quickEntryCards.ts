@@ -22,6 +22,7 @@ import {
   withBatchDoses,
 } from "@caretook/data/schema";
 import { appUrls } from "../../lib/app-shell/appUrls";
+import { slotNameFor } from "../../lib/assistant/doseSlotWritten";
 import { draftState, todoDraftFor } from "../../lib/assistant/quickEntryDraft";
 import { MEDICATION_SHEET_STATE } from "../../lib/medications/medicationSheets";
 import { PROVIDER_SHEET_STATE } from "../../lib/providers/providerSheetLink";
@@ -346,7 +347,9 @@ export const withPassNotices = (
  * The cards with the Dose sheet's warnings (`doseWarnings`, in its words) on
  * each given dose: its slot already given by a saved dose, an as-needed day
  * at its maximum, a least gap not yet passed. A notice, not a refusal: a second
- * dose can be meant. Only doses from yesterday on, whose rows are all here
+ * dose can be meant. Each is checked against the slot Save writes it against
+ * (`slotNameFor`), so one between a given slot and an open one warns when
+ * it's written against the given one. Only doses from yesterday on, whose rows are all here
  * (`dueAt`, null until they're read: the same cards). Pure.
  */
 export const withDoseWarnings = (
@@ -366,7 +369,9 @@ export const withDoseWarnings = (
       if (dayInZone(new Date(action.occurredAt), input.timeZone) < yesterday) continue;
       due ??= dueDoses(input);
       const { medicationId, status, occurredAt } = action;
-      for (const warning of doseWarnings(due, { medicationId, status, occurredAt }, now))
+      // Checked as the slot Save's runner writes it against (`slotNameFor`).
+      const named = slotNameFor(due, medicationId, new Date(occurredAt));
+      for (const warning of doseWarnings(due, { medicationId, status, occurredAt, ...named }, now))
         notices.push(doseWarningText(warning, input.timeZone));
     }
     return notices.length ? { ...card, notices: [...card.notices, ...notices] } : card;
