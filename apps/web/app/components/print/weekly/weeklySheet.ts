@@ -85,12 +85,22 @@ export type WeeklyIntervalRow = {
 };
 
 /** An as-needed medication: blank rows to write the time and initials in. */
+const asNeededLimit = (maxPerDay?: number, minMinutes?: number): string | null => {
+  const parts = [
+    maxPerDay ? `Up to ${maxPerDay} a day` : null,
+    minMinutes
+      ? `${maxPerDay ? "at" : "At"} least ${minMinutes / 60} ${minMinutes === 60 ? "hour" : "hours"} apart`
+      : null,
+  ].filter((part) => part !== null);
+  return parts.length ? parts.join(", ") : null;
+};
+
 export type WeeklyAsNeeded = {
   medicationId: string;
   title: string;
   form: string | null;
   amount: string | null;
-  /** "Up to 4 a day", or null without a limit. */
+  /** "Up to 4 a day", "At least 4 hours apart", both joined by a comma, or null without a limit. */
   limit: string | null;
   lines: number;
 };
@@ -393,7 +403,7 @@ export const weeklySheet = ({
             title: medicationTitle(m),
             form: m.form ? FORM_LABELS[m.form] : null,
             amount: blank(m.dose),
-            limit: m.schedule.maxPerDay ? `Up to ${m.schedule.maxPerDay} a day` : null,
+            limit: asNeededLimit(m.schedule.maxPerDay, m.schedule.minMinutes),
             lines: AS_NEEDED_LINES,
           },
         ]
