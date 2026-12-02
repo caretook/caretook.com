@@ -83,16 +83,16 @@ export function TagSettingsRow({
     const res = await recolorTag(db, tag.id, color);
     if (!res.ok) return setError(res.error);
     // Undo puts the old color back (picks while its toast is up join one action). A tag
-    // with no palette color yet (older than colors) has none to put back: no Undo.
-    const before = tag.color;
-    if (!isTagColor(before)) return;
-    recordEdit({
+    // with no palette color (older than colors, or an unknown id) gets null back: the
+    // neutral chip.
+    const before = isTagColor(tag.color) ? tag.color : null;
+    recordEdit<{ color: string | null }>({
       groupId: tag.group_id,
       name: tag.name,
       key: `tag:${tag.id}`,
       before: { color: before },
       after: { color },
-      write: (prior) => recolorTag(db, tag.id, prior.color ?? before),
+      write: (prior) => recolorTag(db, tag.id, prior.color ?? null),
     });
   };
 

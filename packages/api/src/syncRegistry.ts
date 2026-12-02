@@ -754,7 +754,7 @@ const symptomType: UploadEntry = {
 // helper's of a tag someone else created is `permissions:unauthorized`, as
 // `softDelete`'s refused own-row update. `color` is content: a PUT
 // passes it to `create` (none: the server picks one no group tag has), a
-// PATCH of it is `recolor` under rename's rule, and a PATCH of both runs
+// PATCH of it is `recolor` under rename's rule (null clears it), and a PATCH of both runs
 // them in one transaction. A DELETE is an owner's hard delete (links
 // cascade); a deleted tag's is a replay.
 const tagColumns = columnsOf({ fixed: ["group_id"], content: ["name", "color"], serverSet: ["name_key"] });
@@ -781,7 +781,7 @@ const tag: UploadEntry = {
           const within = { ...ctx, tx };
           const renamed = renaming ? await tagService.rename(within, op.id, text(data.name) ?? "") : applied;
           if (isError(renamed) || !recoloring) return renamed;
-          return tagService.recolor(within, op.id, text(data.color) ?? "");
+          return tagService.recolor(within, op.id, text(data.color));
         }, ctx),
       );
     }
