@@ -6,7 +6,7 @@ import type { EntryPageData } from "../loadEntry";
 
 import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
-import { entryMemberId, entryNeedId } from "@caretook/data/schema";
+import { builtInRoleRowId, entryMemberId, entryNeedId } from "@caretook/data/schema";
 import { useState } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -412,6 +412,59 @@ describe("the group's own roles", () => {
     await tick(AS_SITTER);
     await shows();
     expect(await needIds(device)).toEqual([]);
+  });
+});
+
+const HIDDEN_DRIVER = groupRole("Driver", {
+  id: builtInRoleRowId(TEST_GROUP.id, "driver"),
+  builtin: "driver",
+  hidden: 1,
+});
+const HIDDEN_INTERPRETER = groupRole("Interpreter", { hidden: 1 });
+
+describe("a hidden role", () => {
+  test("neither held nor needed: no row", async () => {
+    await open(HIDDEN_DRIVER, HIDDEN_INTERPRETER);
+    await expect.poll(rowRoles).toEqual([
+      ["going", roles.going],
+      ["phoneSupport", roles.phoneSupport],
+    ]);
+  });
+
+  test("held but not needed: a row with its checkbox, and ticking it marks the need", async () => {
+    const device = await open(HIDDEN_DRIVER, DRIVING);
+    await found(BOX("driver"));
+    expect(ticked()).toEqual([]);
+    await tick("driver");
+    await shows(["driver", ["Rosa Delgado"], false]);
+    expect(await needIds(device)).toEqual([DRIVER_ID]);
+  });
+
+  test("one of the group's, held: a row with its checkbox", async () => {
+    await open(
+      HIDDEN_INTERPRETER,
+      entryMember(VISIT.id, customRole(HIDDEN_INTERPRETER.id), { name: "Aunt May" }),
+    );
+    await expect.poll(rowRoles).toContainEqual([customRole(HIDDEN_INTERPRETER.id), "Interpreter"]);
+    expect(BOX(customRole(HIDDEN_INTERPRETER.id))()?.checked).toBe(false);
+  });
+
+  test("needed and held: unticking keeps the row, and whoever is in it", async () => {
+    const device = await open(HIDDEN_DRIVER, NEEDS_DRIVER, DRIVING);
+    await shows(["driver", ["Rosa Delgado"], false]);
+    const before = await people(device);
+    await tick("driver");
+    await shows();
+    expect(await needIds(device)).toEqual([]);
+    expect(BOX("driver")()?.checked).toBe(false);
+    expect(await people(device)).toEqual(before);
+  });
+
+  test("needed but not held: unticking takes its row away", async () => {
+    await open(HIDDEN_DRIVER, NEEDS_DRIVER);
+    await shows(["driver", [], true]);
+    await tick("driver");
+    await expect.poll(BOX("driver")).toBeNull();
   });
 });
 

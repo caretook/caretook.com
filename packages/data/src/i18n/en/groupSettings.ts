@@ -19,6 +19,15 @@ export const groupSettings = defineNamespace("groupSettings", {
     hidden: "Hidden",
     used_one: "used {{count}} time",
     used_other: "used {{count}} times",
+    hide: "Hide {{name}}",
+    show: "Show {{name}}",
+    rename: "Rename {{name}}",
+    // The toast after a hide, with Undo.
+    hiddenToast: "Hidden: {{name}}",
+    renameTitle: "Rename role",
+    save: "Save",
+    // A new role named like a built-in one.
+    builtInName: "That's the name of a built-in role.",
   },
   recent: {
     title: "Recent actions",

@@ -7,7 +7,7 @@ import { entryNeedId, entryNeedZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import { timelineEntryMemberModel, timelineEntryModel, timelineEntryNeedModel } from "../models";
 import { rejectError } from "../permissions";
-import { fitsEntry } from "./entryRole";
+import { fitsEntry, storedRole } from "./entryRole";
 import { invalid } from "./invalid";
 
 // The roles an event needs someone in. Write through here: this is where the
@@ -45,15 +45,15 @@ export const listForEntry = (ctx: ServiceContext, entryId: string) =>
 
 /**
  * Mark a role as needed on an event. Writers only. The event must be live and
- * in `groupId`, the role one of an event's, or one of its group's own. A need
- * already there (a replay) is returned as it is.
+ * in `groupId`, the role one of an event's, or one of its group's own (made
+ * offline under a name it was renamed onto, it's stored as that role:
+ * `storedRole`). A need already there (a replay) is returned as it is.
  */
 export const need = (ctx: ServiceContext, input: EntryNeedInput) =>
   withTransaction(async (tx) => {
     const parsed = entryNeedZSchema.safeParse(input);
     if (!parsed.success) return invalid("entryNeedService:invalid", parsed.error);
-    const { groupId, entryId, role } = parsed.data;
-    const id = entryNeedId(entryId, role);
+    const { groupId, entryId } = parsed.data;
 
     const entry = await visibleEntry(ctx, tx, entryId);
     if (isError(entry)) return entry;
@@ -62,6 +62,9 @@ export const need = (ctx: ServiceContext, input: EntryNeedInput) =>
     if (isError(live)) return live;
     if (!live) return entryNotFound();
     if (entry.groupId !== groupId) return newError({ code: "entryNeedService:immutable" });
+    const role = await storedRole({ ...ctx, tx }, groupId, parsed.data.role);
+    if (isError(role)) return role;
+    const id = entryNeedId(entryId, role);
 
     const existing = await timelineEntryNeedModel.getById(id, { ...ctx, tx });
     if (isError(existing) || existing) return existing;

@@ -250,4 +250,80 @@ describe("sync.upload: renaming and hiding a group_role", () => {
     );
     expect(added).toMatchObject({ id, name: "Interpreter" });
   });
+
+  it("keeps a person and a need put offline in a role added by the name it was renamed onto, as that role", async () => {
+    const id = groupRoleId(w.groupId, "Translater");
+    const offline = customRole(groupRoleId(w.groupId, "Translator"));
+    const stored = customRole(id);
+    expect(await outcomes(api("caretaker"), [put("Translater")])).toEqual(["applied"]);
+    expect(await outcomes(api("owner"), [rename(id, "Translator")])).toEqual(["applied"]);
+
+    const audit = { created_at: sqliteTime(), updated_at: sqliteTime() };
+    const entry = (role: string) => ({ group_id: w.groupId, entry_id: w.event.id, role });
+    const person = (role: typeof offline) =>
+      putOp("timeline_entry_member", entryMemberId(w.event.id, role, w.u.viewer.user.id), {
+        ...entry(role),
+        user_id: w.u.viewer.user.id,
+        name: null,
+        ...audit,
+      });
+    const typed = randomUUID();
+    const ops = [
+      put("Translator"),
+      person(offline),
+      putOp("timeline_entry_member", typed, {
+        ...entry(offline),
+        user_id: null,
+        name: "Pat Example",
+        ...audit,
+      }),
+      putOp("timeline_entry_need", entryNeedId(w.event.id, offline), { ...entry(offline), ...audit }),
+    ];
+    expect(await outcomes(api("caretaker"), ops)).toEqual(Array(4).fill("applied"));
+    // A replay lands on the same rows.
+    expect(await outcomes(api("caretaker"), ops)).toEqual(Array(4).fill("applied"));
+
+    const { rows: roles } = await getDb().$client.query<{ id: string; name: string }>(
+      "SELECT id, name FROM group_role WHERE group_id = $1 AND name ILIKE 'transla%'",
+      [w.groupId],
+    );
+    expect(roles).toEqual([{ id, name: "Translator" }]);
+    const { rows: people } = await getDb().$client.query(
+      "SELECT id, role, user_id, name FROM timeline_entry_member WHERE entry_id = $1 AND role IN ($2, $3) ORDER BY name",
+      [w.event.id, stored, offline],
+    );
+    expect(people).toEqual([
+      { id: typed, role: stored, user_id: null, name: "Pat Example" },
+      {
+        id: entryMemberId(w.event.id, stored, w.u.viewer.user.id),
+        role: stored,
+        user_id: w.u.viewer.user.id,
+        name: null,
+      },
+    ]);
+    const { rows: needs } = await getDb().$client.query(
+      "SELECT id, role FROM timeline_entry_need WHERE entry_id = $1 AND role IN ($2, $3)",
+      [w.event.id, stored, offline],
+    );
+    expect(needs).toEqual([{ id: entryNeedId(w.event.id, stored), role: stored }]);
+  });
+
+  it("still refuses a person or a need in a role no row has and no role's name derives", async () => {
+    const role = customRole(randomUUID());
+    const audit = { created_at: sqliteTime(), updated_at: sqliteTime() };
+    const entry = { group_id: w.groupId, entry_id: w.event.id, role };
+    const ops = [
+      putOp("timeline_entry_member", entryMemberId(w.event.id, role, w.u.viewer.user.id), {
+        ...entry,
+        user_id: w.u.viewer.user.id,
+        name: null,
+        ...audit,
+      }),
+      putOp("timeline_entry_need", entryNeedId(w.event.id, role), { ...entry, ...audit }),
+    ];
+    expect(await outcomes(api("owner"), ops)).toEqual([
+      "entryMemberService:wrongRole",
+      "entryNeedService:wrongRole",
+    ]);
+  });
 });
