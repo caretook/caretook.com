@@ -739,7 +739,9 @@ describe("doses", () => {
     });
 
     test("a vital's number beside a medication isn't its count", () => {
-      const r = parse("rr 16 metformin given")[0]!.readings.find((x) => x.kind === "dose")!;
+      const parts = parse("rr 16 metformin given");
+      expect(parts.map((p) => p.text)).toEqual(["rr 16", "metformin given"]);
+      const r = parts[1]!.readings.find((x) => x.kind === "dose")!;
       expect(action(r)).toMatchObject({ medicationId: MET, amount: "1 tablet" });
     });
   });
