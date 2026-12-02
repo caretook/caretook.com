@@ -1,16 +1,39 @@
-import type { CustomRole } from "@caretook/data/domain";
+import type { CustomRole, EntryRole } from "@caretook/data/domain";
+import type { EntryMemberRole } from "@caretook/data/schema";
 import type { EntryMemberRow } from "./entryMembers.sync";
 import type { EntryNeedRow } from "./entryNeeds.sync";
+import type { BuiltInRoleRow, GroupRoleRow } from "./groupRoles.sync";
 
 import { customRole } from "@caretook/data/domain";
-import { entryMemberId, entryNeedId } from "@caretook/data/schema";
+import { builtInRoleRowId, entryMemberId, entryNeedId, groupRoleId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../test/device";
-import { entryMember, entryNeed, fx, groupRole, hoursAgo, newId, TEST_USER } from "../../../test/fixtures";
+import {
+  entryMember,
+  entryNeed,
+  fx,
+  groupRole,
+  hoursAgo,
+  newId,
+  TEST_GROUP,
+  TEST_USER,
+} from "../../../test/fixtures";
 import { rescheduleEvent } from "../appointments/appointments.sync";
 import { claimRole } from "./entryClaims.sync";
+import { roleText } from "./entryMembersText";
 import { entryMembersQuery, linkMember, restoreMember, unlinkMember } from "./entryMembers.sync";
 import { addNeed, needsQuery } from "./entryNeeds.sync";
+import {
+  fitsEntry,
+  groupRoleFor,
+  groupRolesQuery,
+  hiddenBuiltInsQuery,
+  hiddenRolesOf,
+  renameGroupRole,
+  setRoleHidden,
+  useGroupRoles,
+  useHiddenRoles,
+} from "./groupRoles.sync";
 import { readRows } from "./timeline.sync";
 
 // A group's own role, written on the device: a person in one, a claim of one
@@ -29,15 +52,21 @@ const dose = fx.dose({ medicationId: newId(), status: "given" });
 const entryNeedFor = (entryId: string, role: string) =>
   entryNeed(entryId, "going", { id: entryNeedId(entryId, role as CustomRole), role });
 
-const open = async (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"] = []) => {
-  const { db, queued } = await renderWithDevice({
+type DeviceOptions = Parameters<typeof renderWithDevice>[0];
+
+const open = async (
+  fixtures: DeviceOptions["fixtures"] = [],
+  options: Pick<DeviceOptions, "element" | "role"> = {},
+) => {
+  const { db, queued, screen } = await renderWithDevice({
     element: <p>Device</p>,
+    ...options,
     fixtures: [interpreter, elsewhere, event, note, dose, fixtures],
   });
   const people = (id: string) => readRows<EntryMemberRow>(db, entryMembersQuery(id));
   const needs = (id: string) => readRows<EntryNeedRow>(db, needsQuery(id));
   const writes = async (type: string) => (await queued()).filter((w) => w.type === type);
-  return { db, people, needs, writes };
+  return { db, people, needs, writes, screen };
 };
 
 const aboutRole: unknown = expect.stringMatching(/role/);
@@ -155,4 +184,154 @@ test("rescheduling copies a person and a need in the group's own role, and leave
   if (!res.ok) throw new Error(res.error);
   expect(await people(res.id)).toMatchObject([{ role: INTERPRETER, name: "Ines Varga" }]);
   expect(await needs(res.id)).toEqual([{ id: entryNeedId(res.id, INTERPRETER), role: INTERPRETER }]);
+});
+
+describe("renaming and hiding a role", () => {
+  const groupId = TEST_GROUP.id;
+  const owner = { id: groupId, role: "owner" };
+  const label = (role: EntryMemberRole) => roleText(role, undefined);
+  const driverRow = builtInRoleRowId(groupId, "driver");
+  const nightSitter = groupRole("Night sitter");
+  const roles = (db: Awaited<ReturnType<typeof open>>["db"]) =>
+    readRows<GroupRoleRow>(db, groupRolesQuery(groupId));
+  const builtIns = (db: Awaited<ReturnType<typeof open>>["db"]) =>
+    readRows<BuiltInRoleRow>(db, hiddenBuiltInsQuery(groupId));
+
+  test("an owner renames a role under its id, and hides one of the group's and a built-in", async () => {
+    const { db, writes } = await open([nightSitter]);
+    expect(await renameGroupRole(db, owner, interpreter.id, "  Sign   interpreter ", label)).toEqual({
+      ok: true,
+    });
+    expect(await setRoleHidden(db, owner, customRole(nightSitter.id), true)).toEqual({ ok: true });
+    expect(await setRoleHidden(db, owner, "driver", true)).toEqual({ ok: true });
+    expect(await roles(db)).toEqual([
+      { id: nightSitter.id, name: "Night sitter", hidden: 1 },
+      { id: interpreter.id, name: "Sign interpreter", hidden: 0 },
+    ]);
+    expect(await builtIns(db)).toEqual([{ id: driverRow, builtin: "driver", hidden: 1 }]);
+    expect(await writes("group_role")).toMatchObject([
+      { op: "PATCH", id: interpreter.id, data: { name: "Sign interpreter", updated_by: TEST_USER.id } },
+      { op: "PATCH", id: nightSitter.id, data: { hidden: 1 } },
+      {
+        op: "PUT",
+        id: driverRow,
+        data: { group_id: groupId, builtin: "driver", hidden: 1, name: "Driver", created_by: TEST_USER.id },
+      },
+    ]);
+  });
+
+  test("an admin may too", async () => {
+    const { db } = await open([], { role: "admin" });
+    const admin = { id: groupId, role: "admin" };
+    expect(await renameGroupRole(db, admin, interpreter.id, "Sign interpreter", label)).toEqual({ ok: true });
+    expect(await setRoleHidden(db, admin, "going", true)).toEqual({ ok: true });
+  });
+
+  test.each(["caretaker", "viewer"] as const)("a %s's call writes nothing", async (role) => {
+    const { db, writes } = await open([], { role });
+    const group = { id: groupId, role };
+    expect(await renameGroupRole(db, group, interpreter.id, "Sign interpreter", label)).toMatchObject({
+      ok: false,
+    });
+    for (const one of [INTERPRETER, "driver"] as const)
+      expect(await setRoleHidden(db, group, one, true), one).toMatchObject({ ok: false });
+    expect(await roles(db)).toEqual([{ id: interpreter.id, name: "Interpreter", hidden: 0 }]);
+    expect(await builtIns(db)).toEqual([]);
+    expect(await writes("group_role")).toEqual([]);
+  });
+
+  test("hiding Going twice, or twice at once, leaves one row; showing it again keeps it", async () => {
+    const { db, writes } = await open();
+    expect(await setRoleHidden(db, owner, "going", true)).toEqual({ ok: true });
+    expect(await setRoleHidden(db, owner, "going", true)).toEqual({ ok: true });
+    await Promise.all([setRoleHidden(db, owner, "driver", true), setRoleHidden(db, owner, "driver", true)]);
+    const going = builtInRoleRowId(groupId, "going");
+    expect(await builtIns(db)).toEqual([
+      { id: driverRow, builtin: "driver", hidden: 1 },
+      { id: going, builtin: "going", hidden: 1 },
+    ]);
+    expect((await writes("group_role")).map((w) => [w.op, w.id])).toEqual([
+      ["PUT", going],
+      ["PUT", driverRow],
+    ]);
+    expect(await setRoleHidden(db, owner, "going", false)).toEqual({ ok: true });
+    expect(await builtIns(db)).toContainEqual({ id: going, builtin: "going", hidden: 0 });
+  });
+
+  test("showing a built-in that was never hidden writes nothing; one that can't be hidden is refused", async () => {
+    const { db, writes } = await open();
+    expect(await setRoleHidden(db, owner, "phoneSupport", false)).toEqual({ ok: true });
+    expect(await setRoleHidden(db, owner, "gave", true)).toMatchObject({ ok: false });
+    expect(await setRoleHidden(db, owner, customRole(newId()), true)).toMatchObject({ ok: false });
+    expect(await writes("group_role")).toEqual([]);
+  });
+
+  test("a clashing rename is refused with a reason, and writes nothing", async () => {
+    const { db, writes } = await open([nightSitter]);
+    for (const name of ["NIGHT  sitter", "driver", label("phoneSupport"), label("with"), "", "x".repeat(41)])
+      expect(await renameGroupRole(db, owner, interpreter.id, name, label), name).toEqual({
+        ok: false,
+        error: expect.any(String) as unknown,
+        issues: [{ path: "name", message: expect.any(String) as unknown }],
+      });
+    expect(await renameGroupRole(db, owner, driverRow, "Chauffeur", label)).toMatchObject({ ok: false });
+    expect(await writes("group_role")).toEqual([]);
+    // Its own name in another case is no clash.
+    expect(await renameGroupRole(db, owner, interpreter.id, "INTERPRETER", label)).toEqual({ ok: true });
+  });
+
+  test("typing a hidden role's name or a renamed role's first name picks that role", async () => {
+    const { db } = await open([nightSitter]);
+    await setRoleHidden(db, owner, customRole(nightSitter.id), true);
+    await renameGroupRole(db, owner, interpreter.id, "Sign interpreter", label);
+    const rows = await roles(db);
+    const typed = (name: string) => groupRoleFor("event", name, rows, label, groupId);
+    expect(typed("night sitter")).toMatchObject({ type: "group", row: { id: nightSitter.id, hidden: 1 } });
+    expect(typed(" interpreter ")).toMatchObject({ type: "group", row: { id: interpreter.id } });
+    expect(typed("sign interpreter")).toMatchObject({ type: "group", row: { id: interpreter.id } });
+    expect(typed("Cook")).toEqual({ type: "new", name: "Cook" });
+    expect(groupRoleId(groupId, "Interpreter")).toBe(interpreter.id);
+  });
+
+  test("a hidden then shown Driver is no role: none listed, none hidden, and it fits no entry", async () => {
+    const Roles = () => {
+      const hidden = useHiddenRoles(groupId);
+      return (
+        <>
+          <ul aria-label="Roles">
+            {useGroupRoles(groupId).map(({ id, name }) => (
+              <li key={id}>{name}</li>
+            ))}
+          </ul>
+          <p>Hidden: {[...hidden].join(", ") || "none"}</p>
+        </>
+      );
+    };
+    const { db, screen, people } = await open([], { element: <Roles /> });
+    await setRoleHidden(db, owner, "driver", true);
+    await expect.element(screen.getByText("Hidden: driver")).toBeVisible();
+    await setRoleHidden(db, owner, "driver", false);
+    await expect.element(screen.getByText("Hidden: none")).toBeVisible();
+    expect(
+      screen
+        .getByRole("listitem")
+        .elements()
+        .map((li) => li.textContent),
+    ).toEqual(["Interpreter"]);
+    const asRole = customRole(driverRow);
+    expect(await fitsEntry(db.drizzle, { kind: "event", groupId }, asRole)).toBe(false);
+    expect(await linkMember(db, event.id, asRole, { name: "Judy Lark" })).toEqual(refused);
+    expect(await people(event.id)).toEqual([]);
+  });
+
+  test("hiddenRolesOf: the hidden ones, a built-in by its word", () => {
+    const own = (id: string, hidden: number) => ({ id, hidden });
+    const builtIn = (builtin: string, hidden: number): BuiltInRoleRow => ({ id: newId(), builtin, hidden });
+    const hidden = hiddenRolesOf(
+      [own(interpreter.id, 1), own(nightSitter.id, 0)],
+      [builtIn("driver", 1), builtIn("going", 0), builtIn("someday", 1)],
+    );
+    expect([...hidden].sort()).toEqual(([INTERPRETER, "driver"] as EntryRole[]).sort());
+    expect(hiddenRolesOf([], [])).toEqual(new Set());
+  });
 });

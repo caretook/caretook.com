@@ -37,7 +37,7 @@ describe("addGroupRole", () => {
     await expect.element(screen.getByText("Night sitter")).toBeVisible();
     for (const name of ["Night sitter", "NIGHT  SITTER"])
       expect(await addGroupRole(db, { groupId, name })).toEqual({ ok: true, id });
-    expect(await roles()).toEqual([{ id, name: "Night sitter" }]);
+    expect(await roles()).toEqual([{ id, name: "Night sitter", hidden: 0 }]);
     const writes = await queued();
     expect(writes).toMatchObject([
       {
@@ -64,7 +64,7 @@ describe("addGroupRole", () => {
     const synced = groupRole("Interpreter");
     const { db, roles, queued } = await open({ fixtures: [synced] });
     expect(await addGroupRole(db, { groupId, name: "interpreter" })).toEqual({ ok: true, id: synced.id });
-    expect(await roles()).toEqual([{ id: synced.id, name: "Interpreter" }]);
+    expect(await roles()).toEqual([{ id: synced.id, name: "Interpreter", hidden: 0 }]);
     expect(await queued()).toEqual([]);
   });
 
@@ -112,7 +112,7 @@ describe("groupRoleFor", () => {
   const text = createText({ language: "es", english: [entryMembers] });
   text.addResourceBundle("es", spanish.ns, spanish.text);
   const SPANISH = wordsOf(text, "es");
-  const cook: GroupRoleRow = { id: groupRoleId(groupId, "Cook"), name: "Cook" };
+  const cook: GroupRoleRow = { id: groupRoleId(groupId, "Cook"), name: "Cook", hidden: 0 };
 
   // Each language's own words for the built-ins.
   describe.each([
