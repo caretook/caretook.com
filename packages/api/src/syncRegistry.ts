@@ -36,6 +36,7 @@ import {
   TICK_NEXT_METADATA,
   TODO_CLAIM_METADATA,
   TODO_RELEASE_METADATA,
+  parseKeptSchedules,
   parseKeptSummaries,
   undoNextOf,
 } from "@caretook/data/domain";
@@ -391,13 +392,30 @@ const medication = softDelete({
 
 // A retime writes its `passMoved` entry (id from the pass and the device's
 // `updated_at`), and a delete rewrites every schedule naming the pass, so the
-// device's own copies of both, uploaded next, change nothing.
+// device's own copies of both, uploaded next, change nothing. An Undo of
+// one's own delete restores it with the name the device kept, and puts back
+// the schedules its delete rewrote from the op's metadata
+// (`parseKeptSchedules`; malformed is ignored, and the pass still comes back).
+const PASS_CONTENT: ColumnMap = { ...each("name time", text), timing: json, sort_order: int };
+
 const medicationPass = softDelete({
   service: medicationPassService,
   errors: "medicationPassService",
   fixed: GROUP_RECIPIENT,
   changedAt: true,
-  content: { ...each("name time", text), timing: json, sort_order: int },
+  content: PASS_CONTENT,
+  patch: async (ctx, op, { remove, update }) => {
+    const data = op.data ?? {};
+    if (data.deleted_at) return remove(ctx, op.id);
+    const content = mapped(PASS_CONTENT, data);
+    if ("deleted_at" in data)
+      return outcome(
+        await medicationPassService.restoreOwn(ctx, op.id, content, {
+          schedules: parseKeptSchedules(op.metadata),
+        }),
+      );
+    return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
+  },
 });
 
 const recipientAllergy = softDelete({
