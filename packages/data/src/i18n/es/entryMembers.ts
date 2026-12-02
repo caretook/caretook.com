@@ -83,6 +83,14 @@ export default {
         save: "Guardar",
         back: "Volver",
       },
+      newRole: {
+        button: "Nuevo rol",
+        title: "Nuevo rol",
+        name: "Nombre",
+        add: "Agregar rol",
+        unfitting: "“{{name}}” no corresponde aquí.",
+        tooLong: "Usa {{max}} caracteres o menos.",
+      },
       needs: {
         title: "Roles necesarios",
         fill: "Asignar",

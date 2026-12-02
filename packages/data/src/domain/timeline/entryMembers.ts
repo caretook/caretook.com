@@ -2,7 +2,7 @@ import type { EntryMemberRole } from "../../db/schema/timeline/entryMember";
 import type { TimelineEntryKind } from "../../db/schema/timeline/timelineEntry";
 import type { CustomRole, EntryRole } from "./groupRoles";
 
-import { customRoleId, isDefaultRole, toEntryRole } from "./groupRoles";
+import { customRole, customRoleId, isDefaultRole, toEntryRole } from "./groupRoles";
 
 // The people on an entry: which roles fit it, and who holds each. Pure and
 // client-safe: the service, the device's writes and the screens all ask these.
@@ -70,9 +70,38 @@ export const rolesForEntry = ({ kind, details }: Omit<PeopledEntry, "createdBy">
 export const readRole = <Role extends string>(kind: string, role: Role): Role | "going" =>
   kind === "event" && role === "with" ? "going" : role;
 
-/** The roles offered for a new choice: those that fit the entry, less any that reads as another. */
-export const offeredRoles = (entry: Omit<PeopledEntry, "createdBy">): readonly EntryMemberRole[] =>
-  rolesForEntry(entry).filter((role) => readRole(entry.kind, role) === role);
+/** One of the group's own roles, as offered: its row's id and name. */
+export type OfferedGroupRole = { id: string; name: string };
+
+/**
+ * The roles offered for a new choice: those that fit the entry, less any that
+ * reads as another; then, on a note or an event, the group's own `groupRoles`
+ * by name, any of its own held or needed `onEntry` that the list hasn't (its
+ * row not on the device yet), and the `pending` new ones, each once.
+ */
+export function offeredRoles(entry: Omit<PeopledEntry, "createdBy">): readonly EntryMemberRole[];
+export function offeredRoles(
+  entry: Omit<PeopledEntry, "createdBy">,
+  groupRoles: readonly OfferedGroupRole[],
+  onEntry?: readonly { role: string }[],
+  pending?: readonly CustomRole[],
+): readonly EntryRole[];
+export function offeredRoles(
+  entry: Omit<PeopledEntry, "createdBy">,
+  groupRoles: readonly OfferedGroupRole[] = [],
+  onEntry: readonly { role: string }[] = [],
+  pending: readonly CustomRole[] = [],
+): readonly EntryRole[] {
+  const builtIn = rolesForEntry(entry).filter((role) => readRole(entry.kind, role) === role);
+  if (!takesCustomRoles(entry.kind)) return builtIn;
+  const listed = [...groupRoles]
+    .sort(
+      (a, b) => a.name.localeCompare(b.name, "en-US", { sensitivity: "base" }) || a.id.localeCompare(b.id),
+    )
+    .map(({ id }) => customRole(id));
+  const own = pending.filter((role) => customRoleId(role) !== null);
+  return [...new Set<EntryRole>([...builtIn, ...listed, ...customRolesIn(entry.kind, onEntry), ...own])];
+}
 
 /** A row naming someone on an entry, as these rules read it. */
 export type EntryMemberLink = {
