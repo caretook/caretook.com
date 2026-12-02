@@ -17,6 +17,7 @@ const minutesAgo = (minutes: number) => {
   const ms = Date.now() - minutes * 60_000;
   return new Date(ms - (ms % 60_000)).toISOString();
 };
+const msOf = (iso: string) => new Date(iso).getTime();
 /** The "HH:MM" in Los Angeles of an ISO time, a slot's time. */
 const clockOf = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", {
@@ -129,6 +130,47 @@ describe("log_dose: the Dose sheet's warnings", () => {
     const late = await logDose({ medicationId: med.id, status: "given", amount: "1 tablet" });
     expect(late.isError).toBeUndefined();
     expect(warningsOf(late)).toEqual([]);
+  });
+
+  it("a dose between two slots warns for the given slot it's recorded against", async () => {
+    // Slots two hours apart ("08:00" and "10:00"); the dose at "08:30" is within both windows.
+    const eight = minutesAgo(30);
+    const ten = new Date(msOf(eight) + 120 * 60_000).toISOString();
+    const med = await medication("Levothyroxine", {
+      type: "scheduled",
+      slots: [{ time: clockOf(eight) }, { time: clockOf(ten) }],
+    });
+
+    const first = await logDose({
+      medicationId: med.id,
+      status: "given",
+      amount: "1 tablet",
+      occurredAt: eight,
+    });
+    expect(warningsOf(first)).toEqual([]);
+
+    const between = await logDose({ medicationId: med.id, status: "given", amount: "2 tablets" });
+    expect(between.isError).toBeUndefined();
+    const warning = doseWarningText({ type: "alreadyGiven", time: clockOf(eight), givenAt: eight }, LA);
+    expect(warningsOf(between)).toEqual([warning]);
+    expect(entryIdsOf(between)).toHaveLength(1);
+    expect(entryIdsOf(between)).not.toEqual(entryIdsOf(first));
+  });
+
+  it("a dose nearer an open slot than the given one answers it with no warning", async () => {
+    // Slots "08:00" and "10:00"; the dose at "09:50" answers "10:00".
+    const eight = minutesAgo(110);
+    const ten = new Date(msOf(eight) + 120 * 60_000).toISOString();
+    const med = await medication("Furosemide", {
+      type: "scheduled",
+      slots: [{ time: clockOf(eight) }, { time: clockOf(ten) }],
+    });
+
+    await logDose({ medicationId: med.id, status: "given", amount: "1 tablet", occurredAt: eight });
+    const late = await logDose({ medicationId: med.id, status: "given", amount: "2 tablets" });
+    expect(late.isError).toBeUndefined();
+    expect(warningsOf(late)).toEqual([]);
+    expect(textOf(late).split("\n")).toHaveLength(3);
   });
 
   it("a dose before yesterday isn't checked", async () => {
