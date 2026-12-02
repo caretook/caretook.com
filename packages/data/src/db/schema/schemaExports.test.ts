@@ -458,6 +458,7 @@ const SCHEMA_EXPORTS = [
   "missedText",
   "newCareGroupZSchema",
   "newItemPreview",
+  "nextAllowedText",
   "nextSortOrder",
   "nextTagId",
   "normalizeAccessCode",
