@@ -1,4 +1,5 @@
 import type { CareGroupMember, Tx } from "../../db";
+import type { HeldMember } from "./types";
 
 import { and, eq, exists, inArray, max, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -197,6 +198,27 @@ export const holdMember = async (groupId: string, userId: string, tx: Tx) => {
     "careGroupMemberModel:holdMember",
   );
   return isError(res) ? res : null;
+};
+
+/**
+ * Hold `userId`'s membership of `groupId` as `holdMember` does (the join locks,
+ * then the row `FOR KEY SHARE`) and return their id as a `HeldMember` when the
+ * row is there, null when they aren't a member. The one maker of the brand.
+ */
+export const holdCurrentMember = async (groupId: string, userId: string, tx: Tx) => {
+  const held = await lockForJoin({ userIds: [userId], groupId }, tx);
+  if (isError(held)) return held;
+  const res = await dbMayFail(
+    () =>
+      tx
+        .select({ id: m.id })
+        .from(m)
+        .where(and(eq(m.groupId, groupId), eq(m.userId, userId)))
+        .for("key share"),
+    "careGroupMemberModel:holdMember",
+  );
+  if (isError(res)) return res;
+  return res.length ? (userId as HeldMember) : null;
 };
 
 /** Every membership of `userId`. Unscoped: for keeping their own shares in step. */

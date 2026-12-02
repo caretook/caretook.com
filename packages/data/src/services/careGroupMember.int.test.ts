@@ -1,12 +1,13 @@
 import type { GroupRoleName } from "../constants";
 import type { Tx } from "../db";
+import type { HeldMember } from "../models";
 
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser, createWorld, ok, system } from "../../test/fixtures";
 import { GROUP_ROLE_NAMES } from "../constants";
-import { getDb, withTransaction } from "../db";
+import { afterCommit, getDb, withTransaction } from "../db";
 import {
   careGroupInviteSchema,
   connectorGrantSchema,
@@ -601,5 +602,49 @@ describe("careGroupMemberModel: one lock order", () => {
     const after = ok(await emergencyContactService.setPrimary(system, w.groupId, w.u.viewer.user.id));
     expect(after.contacts).toEqual(lists[1]);
     expect(after.primaryUserId).toBe(w.u.viewer.user.id);
+  });
+});
+
+// The one maker of a held member's id: the membership row is held FOR KEY
+// SHARE, so a removal waits until the holder commits.
+describe("careGroupMemberModel.holdCurrentMember", () => {
+  it("answers a member's id, and null once they've left", async () => {
+    const w = await matrixWorld();
+    const id = w.u.caretaker.user.id;
+    expect(ok(await withTransaction((tx) => careGroupMemberModel.holdCurrentMember(w.groupId, id, tx)))).toBe(
+      id,
+    );
+    ok(await careGroupMemberService.leave(w.u.caretaker.ctx, w.groupId));
+    expect(
+      ok(await withTransaction((tx) => careGroupMemberModel.holdCurrentMember(w.groupId, id, tx))),
+    ).toBeNull();
+  });
+
+  it("makes a removal of the held member wait for the holder's commit", async () => {
+    const w = await matrixWorld();
+    const id = w.u.caretaker.user.id;
+    const order: string[] = [];
+    const { first, second } = await racing(
+      async (tx) => {
+        const held = await careGroupMemberModel.holdCurrentMember(w.groupId, id, tx);
+        if (!isError(held)) afterCommit(tx, () => order.push("holder committed"));
+        return held;
+      },
+      async () => {
+        const res = await careGroupMemberService.remove(w.u.admin.ctx, w.ids.caretaker);
+        order.push("removed");
+        return res;
+      },
+    );
+    expect(first).toBe(id);
+    expect(codeOf(second)).toBe("ok");
+    expect(order).toEqual(["holder committed", "removed"]);
+    expect((await w.roles()).caretaker).toBeNull();
+  });
+
+  it("takes no plain string as a held member", () => {
+    // @ts-expect-error: only holdCurrentMember makes a HeldMember
+    const held: HeldMember = "00000000-0000-4000-8000-000000000000";
+    expect(held).toBeTypeOf("string");
   });
 });
