@@ -14,7 +14,13 @@ import { passesQuery, passesWithMedications, toPasses } from "~/lib/medications/
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import type { DuePass } from "@caretook/data/schema";
-import { currentRound, scheduleHasPass, scheduleZoneNote, sortPasses } from "@caretook/data/schema";
+import {
+  currentRound,
+  isIntervalTiming,
+  scheduleHasPass,
+  scheduleZoneNote,
+  sortPasses,
+} from "@caretook/data/schema";
 
 // The Passes screen's data: the group's live passes in the day's order, each
 // with the current medications in it and every medication's id, read locally (so it works offline) and
@@ -62,7 +68,7 @@ export function byRound<Row extends { pass: LocalPass }>(
   return sortPasses(
     rows.map(({ pass }) => ({
       ...pass,
-      time: (pass.timing && today.get(pass.id)?.time) ?? pass.time,
+      time: (isIntervalTiming(pass.timing) ? today.get(pass.id)?.time : undefined) ?? pass.time,
     })),
   ).flatMap(({ id }) => byId.get(id) ?? []);
 }

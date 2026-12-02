@@ -28,6 +28,25 @@ describe("passActionFromForm", () => {
     });
   });
 
+  it("reads as needed's limits, keeping a typed time and leaving out an empty one", () => {
+    const asNeeded = { intent: "create", name: "Kit", timing: "asNeeded", time: "09:00" };
+    expect(passActionFromForm(form({ ...asNeeded, maxPerDay: "4", minHours: "4" }))).toEqual({
+      intent: "create",
+      name: "Kit",
+      time: "09:00",
+      timing: { type: "asNeeded", maxPerDay: 4, minMinutes: 240 },
+    });
+    expect(passActionFromForm(form({ ...asNeeded, time: "", maxPerDay: "", minHours: "" }))).toEqual({
+      intent: "create",
+      name: "Kit",
+      timing: { type: "asNeeded" },
+    });
+    expect(passActionFromForm(form({ ...asNeeded, maxPerDay: "lots" }))).toHaveProperty(
+      "timing.maxPerDay",
+      Number.NaN,
+    );
+  });
+
   it("refuses anything else", () => {
     expect(passActionFromForm(form({ intent: "remove" }))).toBeNull();
     expect(passActionFromForm(form({ intent: "move", passId: "p", direction: "up" }))).toBeNull();
@@ -61,6 +80,17 @@ describe("changedForm", () => {
     ["the shown next dose typed again", interval, { startsAt: "2027-06-09T19:10:00.000Z" }],
   ])("sends neither name nor timing: %s", (_, opened, now) => {
     expect(asked(opened, now)).toEqual(nothing);
+  });
+
+  it("compares as needed by its limits, not its hidden time", () => {
+    const asNeeded = { ...clock, timing: "asNeeded", maxPerDay: "4", minHours: "" };
+    expect(asked(asNeeded, { time: "13:00", everyHours: "6" })).toEqual(nothing);
+    expect(asked(asNeeded, { minHours: "4" })).toHaveProperty("timing", {
+      type: "asNeeded",
+      maxPerDay: 4,
+      minMinutes: 240,
+    });
+    expect(asked(clock, { timing: "asNeeded" })).toHaveProperty("timing", { type: "asNeeded" });
   });
 
   it("reads the next dose as a moment, whatever the zone", () => {
