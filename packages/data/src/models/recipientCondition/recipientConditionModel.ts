@@ -19,8 +19,9 @@ export const NAME_ORDER = [
 // Soft-deleted conditions are hidden unless a read asks for them, and can't be
 // edited; `remove` sets `deletedAt`. Writes go through recipientConditionService,
 // which validates content.
-export const { get, getById, list, create, update, remove } = softDeleteFunctions({
-  schemaName,
-  dbToModel,
-  defaultOrder: NAME_ORDER,
-});
+export const { get, getById, list, create, update, remove, restoreOwnDelete, lockForRestore } =
+  softDeleteFunctions({
+    schemaName,
+    dbToModel,
+    defaultOrder: NAME_ORDER,
+  });

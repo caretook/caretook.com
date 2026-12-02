@@ -39,7 +39,7 @@ export default {
     sheets: {
       add: "Agregar un profesional de salud",
       edit: "Editar {{name}}",
-      delete: "¿Eliminar {{name}}?",
+      deleted: "Se eliminó: {{name}}",
     },
     import: {
       from: "Importar de",

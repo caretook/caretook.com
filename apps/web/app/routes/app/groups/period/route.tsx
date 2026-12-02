@@ -15,7 +15,8 @@ import { carePeriods } from "@caretook/data/i18n";
 import { periodTitle } from "~/lib/care-periods/periodDisplay";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync, useLiveQuery } from "~/lib/sync";
-import { carePeriodsQuery, removeCarePeriod, toPeriodSpans } from "~/lib/care-periods/carePeriods.sync";
+import { carePeriodsQuery, toPeriodSpans } from "~/lib/care-periods/carePeriods.sync";
+import { deletePeriod } from "~/lib/care-periods/deletePeriod";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
@@ -24,7 +25,6 @@ import { PeriodActions } from "./PeriodActions";
 import { PeriodDates } from "./PeriodDates";
 import { PeriodHeader } from "./PeriodHeader";
 import { PeriodNeighbours } from "./PeriodNeighbours";
-import { deleteConfirmText } from "./periodPage";
 import { PeriodPlace } from "./PeriodPlace";
 import { useCarePeriodNotes } from "./useCarePeriodNotes";
 import { DELETE_INTENT, useDeletePeriod } from "./useDeletePeriod";
@@ -47,7 +47,7 @@ export async function clientLoader({ params, context }: Route.ClientLoaderArgs) 
   return loadPeriod(db, params.groupId, params.periodId);
 }
 
-/** Delete (soft): a local write; the period before it runs on, and PowerSync uploads it. */
+/** Delete (soft), at once with Undo: a local write; the period before it runs on, and PowerSync uploads it. */
 export async function clientAction({
   request,
   params,
@@ -58,7 +58,7 @@ export async function clientAction({
   const form = await request.formData();
   if (form.get("intent") !== DELETE_INTENT)
     return { ok: false, error: textOf(carePeriods)("page.nothingToDo"), issues: [] };
-  return removeCarePeriod(db, params.periodId);
+  return deletePeriod(db, params.periodId);
 }
 
 export { shouldRevalidate } from "~/lib/core/revalidate";
@@ -123,7 +123,6 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
                 groupId={groupId}
                 periodId={periodId}
                 title={title}
-                deleteMessage={deleteConfirmText({ previous, next }, timeZone, now, language)}
                 onDelete={remove}
                 error={removeError}
               />
