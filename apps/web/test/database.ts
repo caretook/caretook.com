@@ -2,7 +2,7 @@ import type { SyncDb } from "~/lib/sync";
 import type { Fixture } from "./fixtures";
 
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
-import { PowerSyncDatabase } from "@powersync/web";
+import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger } from "@powersync/web";
 import { drizzleSchema, powerSyncSchema } from "~/lib/sync/schema";
 import { WAIT_TIMEOUT } from "./found";
 
@@ -13,10 +13,25 @@ import { WAIT_TIMEOUT } from "./found";
 
 const AppSchema = new DrizzleAppSchema(powerSyncSchema);
 
+/**
+ * PowerSync's own console logger, less its two notices that multiple tabs
+ * are off: the test device turns them off on purpose (below), and PowerSync
+ * would print them on every database it opens. Every other message, warning
+ * and error still prints.
+ */
+const MULTI_TABS_OFF = /^Multiple tab(s| support) (are|is) not enabled\b/;
+const consoleLogger = createConsoleLogger();
+const testLogger: PowerSyncLogger = {
+  log: (record) => {
+    if (!MULTI_TABS_OFF.test(record.message)) consoleLogger.log(record);
+  },
+};
+
 /** A fresh, empty local-only database for `userId`. Close it with `db.powersync.close()`. */
 export const openTestDatabase = async (userId: string): Promise<SyncDb> => {
   const powersync = new PowerSyncDatabase({
     schema: AppSchema,
+    logger: testLogger,
     database: {
       // Its own file per test: nothing carries over between tests.
       dbFilename: `test-device-${crypto.randomUUID()}.sqlite`,

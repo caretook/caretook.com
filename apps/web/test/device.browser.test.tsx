@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { Form, useActionData, useLoaderData, useLocation } from "react-router";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 import { searchEntryIds, searchIndexStatus } from "~/lib/search/search.sync";
@@ -12,6 +12,7 @@ import { getByCss } from "./locators";
 import { fx, TEST_GROUP } from "./fixtures";
 import { PROBE } from "./probe";
 import { parseSearch } from "@caretook/data/domain";
+import { LogLevels } from "@powersync/web";
 
 // The test device's own tests: what every component test leans on, on the
 // probe route (test/probe.tsx), never a real screen.
@@ -120,6 +121,18 @@ describe("the test device", () => {
     expect(document.documentElement.clientWidth).toBe(420);
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(getComputedStyle(document.body).backgroundColor).not.toBe(lightBg);
+  });
+
+  test("opening a device prints no multiple-tabs notice; PowerSync's other warnings still print", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const { db } = await open();
+      expect(warn.mock.calls.flat().join("\n")).not.toMatch(/multiple tab/i);
+      db.powersync.logger.log({ level: LogLevels.warn, message: "Sync aborted" });
+      expect(warn).toHaveBeenCalledWith("[PowerSync]: Sync aborted");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
