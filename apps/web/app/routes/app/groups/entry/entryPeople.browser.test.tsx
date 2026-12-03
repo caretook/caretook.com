@@ -45,7 +45,8 @@ const ADD = () => REGION()?.querySelector<HTMLButtonElement>("[data-add-person]"
 /** The chips, by role: { driver: ["Rosa Delgado"] }. Avatars' initials are left out. */
 const chips = (): Record<string, string[]> =>
   Object.fromEntries(
-    [...(REGION()?.querySelectorAll<HTMLElement>("[data-people-role]") ?? [])].map((group) => [
+    // Every part of the people: the sheets' one region, or the page's sections.
+    [...document.querySelectorAll<HTMLElement>("[data-entry-people] [data-people-role]")].map((group) => [
       group.dataset.peopleRole ?? "",
       [...group.querySelectorAll<HTMLElement>("li")].map((li) => {
         const copy = li.cloneNode(true) as HTMLElement;
@@ -132,7 +133,7 @@ describe("the page's summary", () => {
       driver: ["Rosa Delgado"],
       phoneSupport: [person.former],
     });
-    expect(REGION()?.querySelector("button, input")).toBeNull();
+    expect(document.querySelector("[data-entry-people] :is(button, input)")).toBeNull();
     expect(document.querySelectorAll("[data-people-button]")).toHaveLength(caretaker ? 1 : 0);
   };
 

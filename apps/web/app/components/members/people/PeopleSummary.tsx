@@ -16,6 +16,8 @@ import { useClaims } from "./useClaims";
 import { usePeopleNames } from "./usePeopleNames";
 import { ClaimControl } from "../claim";
 
+const NONE_BARE: readonly EntryRole[] = [];
+
 /**
  * The people on a note or event, as everyone reads them: chips grouped by
  * role, no Add, and no × but on one's own claim, since writers change the
@@ -31,6 +33,9 @@ import { ClaimControl } from "../claim";
  * none open until those are read.
  *
  * A list imports it from here, not the folder's index, which has the adder.
+ * The entry page shows it in parts, one per section (`part`, given only the
+ * roles of that section), with the section's own role unnamed (`bare`): its
+ * heading says it.
  */
 export function PeopleSummary({
   entryId,
@@ -38,6 +43,8 @@ export function PeopleSummary({
   members,
   roleNames,
   compact = false,
+  part,
+  bare = NONE_BARE,
   onGone,
 }: {
   entryId: string;
@@ -47,6 +54,10 @@ export function PeopleSummary({
   roleNames?: RoleNames;
   /** A list row's size. */
   compact?: boolean;
+  /** Which part of the entry page's people this is (`data-entry-people`). */
+  part?: string;
+  /** Roles whose chips show without the role's name before them. */
+  bare?: readonly EntryRole[];
   /** It goes with the focus in it, after a claim or giving one back: a list whose filter drops the row moves focus on. */
   onGone?: (region: HTMLElement) => void;
 }) {
@@ -108,11 +119,11 @@ export function PeopleSummary({
       ref={region}
       tabIndex={-1}
       className="flex max-w-full flex-wrap items-center gap-1.5 outline-none"
-      data-entry-people=""
+      data-entry-people={part ?? ""}
     >
       {roles.map(({ role, people }) => (
         <div key={role} className="flex flex-wrap items-center gap-1.5" data-people-role={role}>
-          <span className="text-muted text-sm">{roleWord(role)}</span>
+          {!bare.includes(role) && <span className="text-muted text-sm">{roleWord(role)}</span>}
           <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
         </div>
       ))}
