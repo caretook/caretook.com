@@ -6,6 +6,7 @@ import { renderWithDevice } from "../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { JOT } from "./quickEntryCopy";
+import { IDLE_TIMEOUT_MS } from "./useQuickEntryWarm";
 
 // The quick entry sheet opens on the tap: its window and field are in the
 // first render, before the device's rows (held here) or the suggestions
@@ -127,8 +128,10 @@ describe("the quick entry sheet's first open", () => {
   test("the box's reads open while the page is idle, so its rows are there on the tap", async () => {
     const device = await render();
     await expect.element(quickButton()).toBeVisible();
-    // The page's idle moment: the sheet's own idle callback (asked for on mount) runs first.
-    await new Promise((resolve) => window.requestIdleCallback(resolve));
+    // The page's idle moment, as the sheet takes it: its own idle callback, asked
+    // for on mount with the same cap, runs first. Uncapped, a page kept busy (a
+    // loaded machine) can go the whole test without an idle period.
+    await new Promise((resolve) => window.requestIdleCallback(resolve, { timeout: IDLE_TIMEOUT_MS }));
     await device.settle();
     await completesWithReadsHeld(device);
   });
