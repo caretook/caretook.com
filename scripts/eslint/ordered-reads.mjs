@@ -8,9 +8,10 @@
 // two or more items or another such read. A one-row array, `expect.arrayContaining` or a sorted
 // copy is fine.
 // In a device-query file (`*.sync.ts`): a SQL string that starts with SELECT or WITH and has no
-// ORDER BY of its own (outside parentheses; a string opening with one is a subquery), unless it has `LIMIT 1`, has no FROM, selects only
-// aggregates with no GROUP BY, picks one row by a top-level `WHERE id = ?` (one table, no OR,
-// JOIN or CTE), or is read by a one-row reader (`getOptional`, `get`); and a
+// ORDER BY of its own (outside parentheses; a string opening with one is a subquery), unless it
+// has `LIMIT 1`, has no FROM, selects only aggregates of its own (not a subquery's) with no
+// GROUP BY, picks one row by a top-level `WHERE id = ?` (one table, no OR, JOIN or CTE), or is
+// read by a one-row reader (`getOptional`, `get`); and a
 // Drizzle select chain with no `.orderBy`, unless it has `.limit(1)` or `.get()`, or is a
 // subquery.
 // Held to per-file ceilings (ceiling.mjs). Tests: orderedReads.test.mjs.
@@ -257,8 +258,46 @@ function topLevel(/** @type {string} */ sql) {
   return out;
 }
 
-/** Whether a statement's top-level SELECTs pick only aggregates (`COUNT(*)`, `MAX(x)`, …). */
+/**
+ * A SQL string with each parenthesized subquery (`(SELECT …)`, `(WITH …)`) and each quoted string
+ * blanked, the same length: what's left of an item is its own expression, function calls included.
+ */
+function withoutSubqueries(/** @type {string} */ sql) {
+  let out = "";
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (ch === "'" || ch === '"') {
+      const close = sql.indexOf(ch, i + 1);
+      const end = close < 0 ? sql.length - 1 : close;
+      out += " ".repeat(end - i + 1);
+      i = end;
+    } else if (ch === "(" && /^\s*(SELECT|WITH)\b/i.test(sql.slice(i + 1))) {
+      let depth = 0;
+      let j = i;
+      /** @type {string | null} */
+      let quote = null;
+      for (; j < sql.length; j++) {
+        const c = sql[j];
+        if (quote) {
+          if (c === quote) quote = null;
+        } else if (c === "'" || c === '"') quote = c;
+        else if (c === "(") depth++;
+        else if (c === ")" && --depth === 0) break;
+      }
+      const end = Math.min(j, sql.length - 1);
+      out += " ".repeat(end - i + 1);
+      i = end;
+    } else out += ch;
+  }
+  return out;
+}
+
+/**
+ * Whether a statement's top-level SELECTs pick only aggregates (`COUNT(*)`, `MAX(x)`, …) of their
+ * own: an aggregate inside a subquery in the select list doesn't count.
+ */
 function aggregatesOnly(/** @type {string} */ sql, /** @type {string} */ top) {
+  const own = withoutSubqueries(sql);
   const select = /\bSELECT\b/gi;
   let match;
   let any = false;
@@ -270,7 +309,7 @@ function aggregatesOnly(/** @type {string} */ sql, /** @type {string} */ top) {
     let itemStart = start;
     for (let i = start; i <= end; i++) {
       if (i < end && top[i] !== ",") continue;
-      const item = sql.slice(itemStart, i).replace(/^\s*DISTINCT\b/i, "");
+      const item = own.slice(itemStart, i).replace(/^\s*DISTINCT\b/i, "");
       if (!AGGREGATE.test(item) || /\bOVER\b/i.test(item)) return false;
       itemStart = i + 1;
     }

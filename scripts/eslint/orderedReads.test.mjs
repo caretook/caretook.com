@@ -102,6 +102,11 @@ tester.run("ordered-reads", orderedReads, {
     badSql("const q = 'SELECT id, ROW_NUMBER() OVER (ORDER BY id) AS n FROM todo';"),
     badSql("const q = 'WITH open AS (SELECT id FROM todo ORDER BY id) SELECT id FROM open';"),
     badSql("const q = 'SELECT group_id, COUNT(*) FROM todo GROUP BY group_id';"),
+    // A subquery's aggregate isn't the outer list's: in the select list, or in FROM.
+    badSql(
+      "const q = 'SELECT (SELECT COUNT(*) FROM todo t WHERE t.group_id = g.id) AS n FROM care_group g';",
+    ),
+    badSql("const q = 'SELECT n FROM (SELECT group_id, COUNT(*) AS n FROM todo GROUP BY group_id)';"),
     badSql("const rows = await db.getAll('SELECT id FROM todo LIMIT 10');"),
     // An id that doesn't pin one row: OR, a join, a list, another column, a subquery's.
     badSql("const q = 'SELECT id FROM todo WHERE id = ? OR parent_id = ?';"),
