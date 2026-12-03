@@ -424,6 +424,49 @@ describe("plannedSlotId (the device's dose ids)", () => {
       );
     });
 
+    it("names no slot for a backdated dose of a past interval round once the Med time is on a clock time, as the server's quick entry", () => {
+      // Every 4 hours until the 18th, at 08:00 since.
+      const before = { ...clock, timing: interval };
+      const now = { ...clock, time: "08:00" };
+      const moved = {
+        id: "moved",
+        occurredAt: "2026-11-18T18:00:00.000Z",
+        details: passMoved(before, { ...now, name: "Night" }, [MEDICATION_ID]),
+      };
+      const occurredAt = "2026-11-17T08:20:00.000Z";
+      const then: DueDosesInput = {
+        medications: [
+          {
+            id: MEDICATION_ID,
+            name: "Lisinopril",
+            strength: null,
+            dose: null,
+            schedule,
+            status: "current",
+            deletedAt: null,
+          },
+        ],
+        passes: [now],
+        doses: [],
+        lastAnswers: [],
+        changes: [moved],
+        now: new Date(occurredAt),
+        timeZone: ZONE,
+      };
+      // The server's quick entry skips the round: the dose takes a random id.
+      expect(doseSlotWritten(then, { medicationId: MEDICATION_ID, status: "given", occurredAt })).toBeNull();
+      const details = {
+        medicationId: MEDICATION_ID,
+        status: "given",
+        passId: PASS,
+        scheduledFor: "23:30",
+      } as const;
+      const slotAt = "2026-11-17T07:30:00.000Z";
+      const sheet = { timeZone: ZONE, passes: [now], schedule };
+      expect(plannedSlotId({ occurredAt, details, slotAt }, sheet, then)).toBeNull();
+      expect(plannedSlotId({ occurredAt, details }, sheet, then)).toBeNull();
+    });
+
     it("keeps a clock Med time's id, by its pass and day", () => {
       const id = doseSlotId(MEDICATION_ID, "2026-11-16", PASS, "given");
       expect(inPass(clock, {})).toBe(id);
