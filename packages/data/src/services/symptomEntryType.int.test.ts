@@ -211,16 +211,13 @@ describe("the backfill's pointers", () => {
     return { groupId: group!.id, entry };
   };
 
-  // The backfill reads every group and live symptom entry in the worker's
-  // database, which other files have filled, and this runs it twice: its own
-  // timeout, with room for a loaded runner.
   it("fills live entries' pointers, joining case variants, with wording and updated_at as they were", async () => {
     const g = await oldGroup();
     const lower = await g.entry({ name: "knee pain", severity: 3 });
     const upper = await g.entry({ name: "Knee Pain", severity: 5 });
     const other = await g.entry({ name: "knee ache" });
 
-    const summary = ok(await symptomTypeService.backfill());
+    const summary = ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     expect(summary.pointers).toBeGreaterThanOrEqual(3);
 
     const knee = symptomTypeId(g.groupId, "knee pain");
@@ -235,27 +232,26 @@ describe("the backfill's pointers", () => {
     expect((await typeKeys(g.groupId)).filter((k) => k === "knee pain")).toHaveLength(1);
 
     // A rerun changes nothing.
-    const again = ok(await symptomTypeService.backfill());
+    const again = ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     expect(again).toMatchObject({ defaults: 0, history: 0, pointers: 0 });
     expect((await rowOf(lower.id)).updatedAt).toBe(lower.updatedAt);
-  }, 30_000);
+  });
 
-  // Two whole-database backfills too: the same timeout as above.
   it("points a deleted name's entry at its replacement, wording as it was", async () => {
     const g = await oldGroup();
-    ok(await symptomTypeService.backfill());
+    ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     await tombstone(g.groupId);
     const old = await g.entry({ name: "nauseous", severity: 4 });
-    ok(await symptomTypeService.backfill());
+    ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     expect(await rowOf(old.id)).toEqual({ ...old, symptomTypeId: symptomTypeId(g.groupId, "Nausea") });
-  }, 30_000);
+  });
 
   it("leaves a soft-deleted entry, an unreadable name and other kinds without a pointer", async () => {
     const g = await oldGroup();
     const deleted = await g.entry({ name: "Ghost ache" }, { deletedAt: "2026-11-21T10:00:00.000Z" });
     const blank = await g.entry({ name: "   " });
     const note = await g.entry(null, { kind: "note" });
-    ok(await symptomTypeService.backfill());
+    ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     for (const row of [deleted, blank, note]) expect((await rowOf(row.id)).symptomTypeId).toBeNull();
   });
 });

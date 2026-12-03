@@ -445,6 +445,9 @@ export type BackfillSummary = {
   unreadable: string[];
 };
 
+/** Which groups `backfill` reads: every group, or just these. */
+export type BackfillScope = { groupIds?: string[] };
+
 /**
  * Fill in the catalog of every group made before it, or since its defaults
  * changed: the missing `DEFAULT_SYMPTOMS`, and one row per distinct key
@@ -455,28 +458,47 @@ export type BackfillSummary = {
  * `updated_at` and `updated_by` as they were. Idempotent: a rerun changes
  * nothing. A group deleted while it runs is skipped (`onLiveGroups`). Writes as
  * the system, in batches.
+ *
+ * Only what's missing is written: a group that has every default's key is
+ * skipped, and only entries with no pointer are read (every write sets an
+ * entry's pointer from its name, so a pointed entry's name has its row). So a
+ * rerun reads the groups and the unpointed entries, and writes nothing.
+ * `scope.groupIds` limits it to those groups.
  */
-export const backfill = async () => {
+export const backfill = async (scope: BackfillScope = {}) => {
   const db = getDb();
   const summary: BackfillSummary = { groups: 0, defaults: 0, history: 0, pointers: 0, unreadable: [] };
+  const ids = scope.groupIds?.map((id) => id.toLowerCase());
+  if (ids && !ids.length) return summary;
 
-  // Every group's defaults.
+  // Every group's defaults, for the groups missing any.
+  const g = careGroupSchema;
+  const defaultKeys = DEFAULT_SYMPTOMS.map(symptomKey);
+  const keys = sql.join(
+    defaultKeys.map((key) => sql`${key}`),
+    sql`, `,
+  );
+  // Whether the group has every default's key. Raw names: Drizzle leaves a
+  // one-table select's columns unqualified, so `care_group.id` is spelled out.
+  const complete = sql<boolean>`(SELECT count(*) FROM symptom_type t WHERE t.group_id = care_group.id AND t.name_key IN (${keys})) = ${defaultKeys.length}`;
   let afterGroup: string | null = null;
   for (;;) {
     const groups = await dbMayFail(
       () =>
         db
-          .select({ id: careGroupSchema.id })
-          .from(careGroupSchema)
-          .where(afterGroup ? gt(careGroupSchema.id, afterGroup) : undefined)
-          .orderBy(asc(careGroupSchema.id))
+          .select({ id: g.id, complete })
+          .from(g)
+          .where(and(afterGroup ? gt(g.id, afterGroup) : undefined, ids ? inArray(g.id, ids) : undefined))
+          .orderBy(asc(g.id))
           .limit(BATCH),
       "symptomTypeService:backfill",
     );
     if (isError(groups)) return groups;
     if (!groups.length) break;
     const added = await insertLiveRows(
-      groups.flatMap((g) => DEFAULT_SYMPTOMS.map((name) => symptomTypeRow(g.id, name))),
+      groups.flatMap((row) =>
+        row.complete ? [] : DEFAULT_SYMPTOMS.map((name) => symptomTypeRow(row.id, name)),
+      ),
     );
     if (isError(added)) return added;
     summary.groups += groups.length;
@@ -484,10 +506,10 @@ export const backfill = async () => {
     afterGroup = groups.at(-1)!.id;
   }
 
-  // Names on live symptom entries, oldest first, so the first spelling wins.
+  // Names on live symptom entries with no pointer yet, oldest first, so the first spelling wins.
   const e = timelineEntrySchema;
   type Cursor = { createdAt: string; id: string };
-  type EntryName = Cursor & { groupId: string; name: unknown; symptomTypeId: string | null };
+  type EntryName = Cursor & { groupId: string; name: unknown };
   let after: Cursor | null = null;
   for (;;) {
     const cursor: Cursor | null = after;
@@ -499,13 +521,14 @@ export const backfill = async () => {
             groupId: e.groupId,
             createdAt: e.createdAt,
             name: sql<unknown>`${e.details}->'name'`,
-            symptomTypeId: e.symptomTypeId,
           })
           .from(e)
           .where(
             and(
               eq(e.kind, "symptom"),
               isNull(e.deletedAt),
+              isNull(e.symptomTypeId),
+              ids ? inArray(e.groupId, ids) : undefined,
               cursor
                 ? or(
                     gt(e.createdAt, cursor.createdAt),
@@ -531,7 +554,7 @@ export const backfill = async () => {
       }
       const row = symptomTypeRow(entry.groupId, name);
       if (!rows.has(row.id)) rows.set(row.id, row);
-      if (!entry.symptomTypeId) pointers.push({ entryId: entry.id, groupId: entry.groupId, typeId: row.id });
+      pointers.push({ entryId: entry.id, groupId: entry.groupId, typeId: row.id });
     }
     const added = await insertLiveRows([...rows.values()]);
     if (isError(added)) return added;
