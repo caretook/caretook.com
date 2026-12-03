@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 // Comments say what the code does. A comment naming a slice ("slice 3"), a
 // PRD ("the tags PRD") or a topic ("tags-2") points at a plan instead, and goes
 // stale when the plan does. The topic names are read when the guard runs: the
-// hyphenated first-column names of the PRD table in plans/backlog.md and the
-// topics of plans/<topic>-prd.md, -plan.md and -history.md, leaving out the
-// area docs' names (docs/domain/<area>.md) and "quick-entry", the feature's
+// topics of the plan files in plans/ (<topic>-prd.md, -plan.md and -history.md:
+// a worktree's copies of its topic's plan from the planning store), leaving out
+// the area docs' names (docs/domain/<area>.md) and "quick-entry", the feature's
 // name. A comment line holds one only as a whole word (not next to a letter,
 // digit, "-", "/" or ".", so a branch or a path passes), and a failure names
 // the row or file the name came from.
@@ -73,32 +73,20 @@ const namesPlan = (line) => {
 const NOT_TOPIC_NAMES = ["quick-entry"];
 const HYPHENATED = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
 const PLAN_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)+)-(?:prd|plan|history)\.md$/;
-const BACKLOG_ROW = "the PRD table in plans/backlog.md";
 
 /**
- * The topic names, each with where it came from: the hyphenated first-column
- * names of the PRD table (the table headed `| PRD |` under `## PRDs`) and the
- * topics of the plan files' names, less the area names and NOT_TOPIC_NAMES.
- * @param {string} backlogText plans/backlog.md
+ * The topic names, each with the plan file it came from: the hyphenated topics
+ * of the plan files' names, less the area names and NOT_TOPIC_NAMES.
  * @param {string[]} planFiles the file names in plans/
  * @param {string[]} areas the area docs' names (docs/domain/<area>.md basenames, no extension)
  * @returns {Map<string, string>}
  */
-const topicNames = (backlogText, planFiles, areas) => {
+const topicNames = (planFiles, areas) => {
   const skip = new Set([...areas, ...NOT_TOPIC_NAMES]);
   const names = new Map();
   const add = (name, from) => {
     if (HYPHENATED.test(name) && !skip.has(name) && !names.has(name)) names.set(name, from);
   };
-  let section = "";
-  let inTable = false;
-  for (const line of backlogText.split("\n")) {
-    if (line.startsWith("## ")) section = line.slice(3).trim();
-    const cells = line.startsWith("|") ? line.split("|").map((cell) => cell.trim()) : null;
-    if (!cells) inTable = false;
-    else if (!inTable) inTable = section === "PRDs" && cells[1] === "PRD";
-    else if (!/^-+$/.test(cells[1] ?? "")) add((cells[1] ?? "").replace(/`/g, ""), BACKLOG_ROW);
-  }
   for (const file of [...planFiles].sort()) {
     const topic = PLAN_FILE.exec(file)?.[1];
     if (topic) add(topic, `plans/${file}`);
@@ -245,11 +233,10 @@ const repositorySources = () => {
   return sourcesCache;
 };
 
-/** The repository's topic names: none when the tracker and the plans are kept outside it. */
+/** The checkout's topic names: a worktree's copied plan's topic, none in a checkout without one. */
 let namesCache = null;
 const repositoryNames = () => {
   namesCache ??= topicNames(
-    existsSync(`${root}plans/backlog.md`) ? readFileSync(`${root}plans/backlog.md`, "utf8") : "",
     existsSync(`${root}plans`) ? readdirSync(`${root}plans`) : [],
     readdirSync(`${root}docs/domain`)
       .filter((file) => file.endsWith(".md"))
@@ -328,47 +315,27 @@ describe("comments naming a slice or a PRD", () => {
     expect(staleLeft(found, left)).toEqual(["scripts/gone.mjs"]);
   });
 
-  const backlog = [
-    "## PRDs",
-    "",
-    "| PRD | Flags | After | Hot files | Doc and notes |",
-    "| --- | ----- | ----- | --------- | ------------- |",
-    "| `jot` | done | — | — | — |",
-    "| `tags-2` | done | `tags` | — | — |",
-    "| `app-shell` | done | — | — | — |",
-    "| `quick-entry` | done | — | — | — |",
-    "| `quick-entry-2` | — | — | — | — |",
-    "",
-    "## Summary",
-    "",
-    "| Id | Type | Status | PRD | Owner | Title |",
-    "| -- | ---- | ------ | --- | ----- | ----- |",
-    "| B-1117 | chore | open | code-health-13 | — | Comments that name a topic |",
-    "",
-    "## Items",
-    "",
-    "| Step | What |",
-    "| ---- | ---- |",
-    "| sync-safety | not a PRD row |",
-  ].join("\n");
   const planFiles = [
     "appointments-2-prd.md",
     "appointments-2-plan.md",
     "tags-2-plan.md",
+    "quick-entry-plan.md",
+    "quick-entry-2-prd.md",
+    "app-shell-plan.md",
     "admin-prd.md",
     "care-periods-plan.md",
     "fixes-bug-history.md",
     "fixes-rules.md",
     "backlog.md",
   ];
-  const names = topicNames(backlog, planFiles, ["app-shell", "care-periods", "tags"]);
+  const names = topicNames(planFiles, ["app-shell", "care-periods", "tags"]);
 
-  it("reads the hyphenated topic names from the PRD table and the plan files, not area names", () => {
+  it("reads the hyphenated topic names from the plan files, not area names", () => {
     expect([...names]).toEqual([
-      ["tags-2", "the PRD table in plans/backlog.md"],
-      ["quick-entry-2", "the PRD table in plans/backlog.md"],
       ["appointments-2", "plans/appointments-2-plan.md"],
       ["fixes-bug", "plans/fixes-bug-history.md"],
+      ["quick-entry-2", "plans/quick-entry-2-prd.md"],
+      ["tags-2", "plans/tags-2-plan.md"],
     ]);
   });
 
@@ -399,7 +366,7 @@ describe("comments naming a slice or a PRD", () => {
       { prefixes: ["scripts/", "apps/web/app/c.ts"], match: eitherMatcher(names) },
     ];
     expect(sweptFailures(sources, lists, {})).toEqual([
-      "scripts/a.mjs:1 names a plan (a slice, a PRD or a topic) (the topic `tags-2`, from the PRD table in plans/backlog.md) in a swept folder: describe what the code does instead",
+      "scripts/a.mjs:1 names a plan (a slice, a PRD or a topic) (the topic `tags-2`, from plans/tags-2-plan.md) in a swept folder: describe what the code does instead",
       "scripts/a.mjs:2 names a plan (a slice, a PRD or a topic) in a swept folder: describe what the code does instead",
       "apps/web/app/b.ts:2 names a plan (a slice, a PRD or a topic) in a swept folder: describe what the code does instead",
       "apps/web/app/c.ts:1 names a plan (a slice, a PRD or a topic) (the topic `appointments-2`, from plans/appointments-2-plan.md) in a swept folder: describe what the code does instead",
