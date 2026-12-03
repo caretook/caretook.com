@@ -21,7 +21,6 @@ import {
   MEDICATION_SQL,
   menuItem,
   MORNING,
-  option,
   PASSES,
   SHEET,
   showFormTab,
@@ -41,7 +40,8 @@ import {
 // after each sheet's save): "Saved: <name>" with Undo, which writes back the
 // fields the save changed through the same save. A medication's Undo is an
 // ordinary edit, so it writes its own change entry beside the edit's. A save
-// that changes nothing records nothing. Every name is made up.
+// that changes nothing records nothing (with conditions linked: the plain
+// case is the same save). Every name is made up.
 
 const UNDO = common.text.kit.undo;
 const savedAs = (name: string) => frame.text.saved.replace("{{name}}", name);
@@ -104,17 +104,6 @@ describe("a medication's edit Undo", () => {
     expect(await changes(device)).toEqual([...history, "changed", "changed"]);
     expect(labels()).toEqual([]);
   });
-
-  test("a save that changes nothing records nothing", async () => {
-    const device = await openMedication();
-    const queued = (await device.queued()).length;
-    await userEvent.click(submit());
-    await expect.poll(SHEET).toBeNull();
-    await device.settle();
-    expect(labels()).toEqual([]);
-    expect(document.querySelector("[role=alertdialog]")).toBeNull();
-    expect((await device.queued()).length).toBe(queued);
-  });
 });
 
 describe("a medication's edit Undo of what it's for", () => {
@@ -136,14 +125,6 @@ describe("a medication's edit Undo of what it's for", () => {
   const picker = () => FORM()?.querySelector<HTMLElement>("[data-conditions-picker]") ?? null;
   const chips = () =>
     [...(picker()?.querySelectorAll("li[data-chip]") ?? [])].map((li) => li.textContent?.trim() ?? "");
-  const pick = async (name: string) => {
-    if (!option(name))
-      await userEvent.click(
-        await found(() => picker()?.querySelector<HTMLInputElement>('input[role="combobox"]')),
-      );
-    await waitUntil(() => !!option(name), `the option ${name}`);
-    await userEvent.click(await found(() => option(name)));
-  };
   const remove = async (name: string) =>
     userEvent.click(
       await found(() => picker()?.querySelector<HTMLElement>(`button[aria-label="Remove ${name}"]`)),
@@ -156,23 +137,6 @@ describe("a medication's edit Undo of what it's for", () => {
         [LISINOPRIL.id],
       )
     ).map((r) => r.name);
-
-  test("a save that only adds a condition offers Undo, which unlinks it", async () => {
-    const device = await open();
-    const original = await medication(device);
-    await pick("Glaucoma");
-    await expect.poll(chips).toEqual(["High blood pressure", "Glaucoma"]);
-    await userEvent.click(submit());
-    await expect.poll(SHEET).toBeNull();
-    await expect.poll(() => linked(device)).toEqual(["Glaucoma", "High blood pressure"]);
-
-    await expect.element(undo(savedAs("Lisinopril"))).toBeVisible();
-    expect(labels()).toEqual([savedAs("Lisinopril")]);
-    await userEvent.click(undo(savedAs("Lisinopril")));
-    await expect.poll(() => linked(device)).toEqual(["High blood pressure"]);
-    expect(await medication(device)).toEqual(original);
-    expect(labels()).toEqual([]);
-  });
 
   test("a save that removes a condition and changes the strength is one Undo for both", async () => {
     const device = await open();

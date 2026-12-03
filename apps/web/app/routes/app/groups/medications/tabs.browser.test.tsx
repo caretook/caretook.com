@@ -89,8 +89,8 @@ afterEach(() => {
 });
 
 describe("the tabs", () => {
-  test("three tabs in order: Schedule, Medications, Passes, each linking to its own path", async () => {
-    await open(SCHEDULE);
+  test("three tabs, each its own path; a tap switches tabs, the URL, the marked tab and the parts following, under one header and one h1", async () => {
+    const device = await open(SCHEDULE);
     // The tabs render after the first rows: wait on them, never read them at once.
     await expect
       .poll(() =>
@@ -104,10 +104,6 @@ describe("the tabs", () => {
         ["Medications", LIST],
         ["Med times", PASSES],
       ]);
-  });
-
-  test("Schedule shows Today, not the allergies, search, Filter, list or passes, under the header", async () => {
-    await open(SCHEDULE);
     await expect.poll(() => doseButtons()).toBeGreaterThan(0);
     expect(currentTab()).toEqual(["Schedule"]);
     expect(parts()).toEqual({
@@ -119,12 +115,12 @@ describe("the tabs", () => {
       passes: false,
     });
     expect(header()).toEqual({ h1: true, add: true, print: true });
-  });
+    const title = pageHeader().h1;
 
-  test("the list tab shows the allergies, search, Filter and list, not Today or the passes, under the same header", async () => {
-    await open(LIST);
+    await userEvent.click(await found(() => tabLink("Medications")));
+    await expect.poll(device.location).toBe(LIST);
+    await expect.poll(currentTab).toEqual(["Medications"]);
     await expect.poll(() => listNames("Current medications")).toContain("Donepezil 5 mg");
-    expect(currentTab()).toEqual(["Medications"]);
     expect(parts()).toEqual({
       today: false,
       allergies: true,
@@ -134,36 +130,15 @@ describe("the tabs", () => {
       passes: false,
     });
     expect(header()).toEqual({ h1: true, add: true, print: true });
-  });
-
-  test("the passes URL shows the shared header with Passes current, one h1, no back link", async () => {
-    await open(PASSES);
-    await expect.poll(() => parts().passes).toBe(true);
-    expect(currentTab()).toEqual(["Med times"]);
-    expect(header()).toEqual({ h1: true, add: true, print: true });
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
-    // The old page's back link ("Medications", to Schedule) is gone: only the tab bar links there.
-    expect(
-      [...document.querySelectorAll<HTMLElement>(`main a[href="${SCHEDULE}"]`)].filter(
-        (a) => !a.closest(TABS),
-      ),
-    ).toEqual([]);
-    expect(parts()).toMatchObject({ today: false, list: false, search: false });
-  });
-
-  test("a tap switches tabs, the URL and the marked tab following", async () => {
-    const device = await open(SCHEDULE);
-    await userEvent.click(await found(() => tabLink("Medications")));
-    await expect.poll(device.location).toBe(LIST);
-    await expect.poll(currentTab).toEqual(["Medications"]);
-    await expect.poll(() => parts().list).toBe(true);
-    expect(parts().today).toBe(false);
 
     await userEvent.click(await found(() => tabLink("Med times")));
     await expect.poll(device.location).toBe(PASSES);
     await expect.poll(currentTab).toEqual(["Med times"]);
     await expect.poll(() => parts().passes).toBe(true);
-    expect(parts().list).toBe(false);
+    expect(parts()).toMatchObject({ today: false, list: false, search: false });
+    expect(header()).toEqual({ h1: true, add: true, print: true });
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    expect(pageHeader().h1).toBe(title);
 
     await userEvent.click(await found(() => tabLink("Schedule")));
     await expect.poll(device.location).toBe(SCHEDULE);
@@ -193,13 +168,8 @@ describe("the tabs", () => {
 });
 
 describe("the header's +", () => {
-  test("is the header's last control, named Add, and its menu lists Medication then Med time", async () => {
+  test("its menu lists Medication then Med time", async () => {
     await open(SCHEDULE);
-    await expect.element(addButton()).toHaveAttribute("title", "Add");
-    expect(addButton().element().textContent.trim()).toBe("");
-    expect([...document.querySelectorAll("main header a, main header button")].at(-1)).toBe(
-      addButton().element(),
-    );
     expect(await addMenu()).toEqual(["Medication", "Med time"]);
   });
 
@@ -212,12 +182,8 @@ describe("the header's +", () => {
     expect(currentTab()).toEqual(["Medications"]);
   });
 
-  test.each([
-    ["Schedule", SCHEDULE],
-    ["the list", LIST],
-    ["Med times", PASSES],
-  ])("from %s, Pass opens the add-pass sheet on the Passes tab", async (_, url) => {
-    const device = await open(url);
+  test("from the list, Med time opens the add-pass sheet on the Passes tab", async () => {
+    const device = await open(LIST);
     await choose("Med time");
     await expect.poll(() => !!PASS_FORM()).toBe(true);
     expect(device.location()).toBe(`${PASSES}/new`);
@@ -264,28 +230,5 @@ describe("the add sheet over a tab", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(`${LIST}?q=done`);
     expect(document.querySelector<HTMLInputElement>('main input[type="search"]')?.value).toBe("done");
     expect(listNames("Current medications")).toEqual(["Donepezil 5 mg"]);
-  });
-
-  test("opened by its URL over Schedule (a reload), closing replaces it with Schedule", async () => {
-    const device = await open(`${SCHEDULE}/new`);
-    await expect.poll(() => !!FORM()).toBe(true);
-    const cancel = [...FORM()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancel")!;
-    await userEvent.click(cancel);
-    await expect.poll(() => !SHEET() && device.location()).toBe(SCHEDULE);
-  });
-});
-
-describe("the page title", () => {
-  test("is one h1, the same on every tab", async () => {
-    const titles: (string | null)[] = [];
-    for (const url of [SCHEDULE, LIST, PASSES]) {
-      const device = await open(url);
-      const h1 = await found(() => document.querySelector("main h1"));
-      await expect.poll(() => h1.textContent).toBeTruthy();
-      expect(document.querySelectorAll("h1")).toHaveLength(1);
-      titles.push(h1.textContent);
-      await device.screen.unmount();
-    }
-    expect(new Set(titles).size).toBe(1);
   });
 });

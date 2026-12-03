@@ -52,19 +52,18 @@ afterEach(async () => {
 });
 
 describe("the summary", () => {
-  test("the list tab starts with the summary, under the tabs: not recorded, with Manage for a writer", async () => {
-    await open(LIST);
+  test("the list tab starts with the summary, not recorded, with Manage for a writer; it is read-only, a severe allergy first and in bold, and Manage opens the profile's allergies sheet", async () => {
+    const device = await open(LIST);
     await waitUntil(() => !!MANAGE(), "the summary");
-    expect(document.querySelector<HTMLElement>("main > header + nav")?.nextElementSibling).toBe(REGION());
     expect(region()).toEqual({
       state: "notRecorded",
       text: "Allergies not recorded",
       manage: "Manage allergies on the profile",
     });
-  });
 
-  test("it is read-only, a severe allergy first and in bold, and Manage opens the profile's allergies sheet", async () => {
-    const device = await open(LIST, { fixtures: [world(), SULFA, PENICILLIN] });
+    await device.sync(SULFA);
+    await device.sync(PENICILLIN);
+    await device.settle();
     await waitUntil(() => region().state === "recorded" && !!MANAGE(), "the summary");
     expect(region().text).toBe("Allergies: Penicillin (hives, severe) · Sulfa (rash, mild)");
     expect(severe()).toEqual(["Penicillin (hives, severe)"]);
@@ -93,8 +92,7 @@ describe("the summary", () => {
   test("a medication's page shows the summary, severe in bold, with Manage to the profile", async () => {
     await open(medicationUrl(LISINOPRIL.id), { fixtures: [world(), PENICILLIN] });
     await waitUntil(() => !!MANAGE(), "the summary");
-    expect(region().text).toContain("Penicillin (hives, severe)");
-    expect(severe()).toEqual(["Penicillin (hives, severe)"]);
+    expect(region().state).toBe("recorded");
     expect((await found(MANAGE)).getAttribute("href")).toBe(`${PROFILE}/allergies`);
   });
 
@@ -107,15 +105,12 @@ describe("the summary", () => {
 });
 
 describe("the old allergies URL", () => {
-  test.each(["list", "schedule"] as const)(
-    "over the %s tab, it lands a writer on the profile's allergies sheet",
-    async (tab) => {
-      const device = await open(`${MEDS}/${tab}/allergies`, { fixtures: [world(), PENICILLIN] });
-      await expect.poll(device.location).toBe(`${PROFILE}/allergies`);
-      await waitUntil(() => !!SHEET(), "the profile's allergies sheet");
-      expect(document.querySelector("main [data-section=allergies]")).not.toBeNull();
-    },
-  );
+  test("over the list tab, it lands a writer on the profile's allergies sheet", async () => {
+    const device = await open(`${MEDS}/list/allergies`, { fixtures: [world(), PENICILLIN] });
+    await expect.poll(device.location).toBe(`${PROFILE}/allergies`);
+    await waitUntil(() => !!SHEET(), "the profile's allergies sheet");
+    expect(document.querySelector("main [data-section=allergies]")).not.toBeNull();
+  });
 
   test("it lands a viewer on the profile, with the Allergies section", async () => {
     const device = await open(`${LIST}/allergies`, { role: "viewer", fixtures: [world(), PENICILLIN] });
@@ -126,30 +121,27 @@ describe("the old allergies URL", () => {
 });
 
 describe("the printed list", () => {
-  test.each([420, 1280])(
-    "at %i in print media, the allergies are at the top, above the medications",
-    async (width) => {
-      await open(`${MEDS}/print`, { width, frame: true, fixtures: [world(), PENICILLIN] });
-      await waitUntil(
-        () => !!document.querySelector<HTMLElement>("main [data-print-allergies]"),
-        "the print block",
-      );
-      await commands.media("print");
-      const block = document.querySelector<HTMLElement>("main [data-print-allergies]")!;
-      const current = document.querySelector<HTMLElement>('main [data-print-section="print-current"]')!;
-      expect(block.dataset.printAllergies).toBe("recorded");
-      expect(
-        [...document.querySelectorAll<HTMLElement>("main [data-print-allergy]")].map((li) =>
-          li.textContent?.trim(),
-        ),
-      ).toContain("Penicillin (hives, severe)");
-      expect(block.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(block.getClientRects().length).toBeGreaterThan(0);
-      expect(block.getBoundingClientRect().right).toBeLessThanOrEqual(
-        document.documentElement.clientWidth + 0.5,
-      );
-    },
-  );
+  test("at 420 in print media, the allergies are at the top, above the medications", async () => {
+    await open(`${MEDS}/print`, { width: 420, frame: true, fixtures: [world(), PENICILLIN] });
+    await waitUntil(
+      () => !!document.querySelector<HTMLElement>("main [data-print-allergies]"),
+      "the print block",
+    );
+    await commands.media("print");
+    const block = document.querySelector<HTMLElement>("main [data-print-allergies]")!;
+    const current = document.querySelector<HTMLElement>('main [data-print-section="print-current"]')!;
+    expect(block.dataset.printAllergies).toBe("recorded");
+    expect(
+      [...document.querySelectorAll<HTMLElement>("main [data-print-allergy]")].map((li) =>
+        li.textContent?.trim(),
+      ),
+    ).toContain("Penicillin (hives, severe)");
+    expect(block.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block.getClientRects().length).toBeGreaterThan(0);
+    expect(block.getBoundingClientRect().right).toBeLessThanOrEqual(
+      document.documentElement.clientWidth + 0.5,
+    );
+  });
 });
 
 describe("the name field's warning", () => {

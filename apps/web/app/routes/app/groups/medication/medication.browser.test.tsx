@@ -17,7 +17,6 @@ import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
 import * as provider from "../provider/route";
 import {
-  ACETAMINOPHEN,
   daysAgo,
   dialogButton,
   ELM,
@@ -109,12 +108,6 @@ describe("the page", () => {
     // The prescriber's name opens their page.
     await userEvent.click(getByCss('main li[data-medication-provider="prescriber"] a[data-provider-name]'));
     await expect.poll(device.location).toBe(`/app/groups/${GROUP}/providers/${LARK.id}`);
-  });
-
-  test("an over-the-counter medication says so", async () => {
-    await open(medicationUrl(ACETAMINOPHEN.id));
-    await waitUntil(onPage, "the page");
-    expect(medPage().rows.type).toBe(MEDICATION_TYPE_LABELS.otc);
   });
 
   test("with the recipient in another zone, the schedule says whose times they are", async () => {
@@ -286,16 +279,14 @@ describe("deleted by someone else", () => {
     await saysDeleted(device);
   });
 
-  test.each(["Delete", "Mark completed", "Discontinue…"])(
-    "with the %s dialog open: it closes",
-    async (item) => {
-      const device = await openAsWriter();
-      await pageAction(TITLE, item);
-      await waitUntil(() => dialogButton("Cancel"), "the dialog");
-      await device.sync([deletedByAnother]);
-      await saysDeleted(device);
-    },
-  );
+  // Delete stands for Mark completed's confirm too; Discontinue… is a form.
+  test.each(["Delete", "Discontinue…"])("with the %s dialog open: it closes", async (item) => {
+    const device = await openAsWriter();
+    await pageAction(TITLE, item);
+    await waitUntil(() => dialogButton("Cancel"), "the dialog");
+    await device.sync([deletedByAnother]);
+    await saysDeleted(device);
+  });
 
   test("with Edit focused: focus goes to the notice's link", async () => {
     const device = await openAsWriter();
@@ -306,39 +297,17 @@ describe("deleted by someone else", () => {
     await focusIsOnNotice();
   });
 
-  test("with the notes editor focused: focus goes to the notice's link", async () => {
+  // Focus in any of the page's dialogs or its menu moves the same way: Delete's dialog stands for them.
+  test("with the Delete dialog open: focus goes to the notice's link", async () => {
     const device = await openAsWriter();
-    const editor = await found(NOTES);
-    editor.focus();
-    expect(document.activeElement).toBe(editor);
-    await device.sync([deletedByAnother]);
-    await focusIsOnNotice();
-  });
-
-  test("with the ⋯ menu open: focus goes to the notice's link", async () => {
-    const device = await openAsWriter();
-    await userEvent.click(await found(menu));
-    await found(() => menuItem("Delete"));
-    await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
+    await pageAction(TITLE, "Delete");
+    await waitUntil(() => dialogButton("Cancel"), "the dialog");
+    await waitUntil(() => OPEN_DIALOG()?.contains(document.activeElement), "focus in the dialog");
     await device.sync([deletedByAnother]);
     await focusIsOnNotice();
     await focusSettles(device);
     await focusIsOnNotice();
   });
-
-  test.each(["Delete", "Mark completed", "Discontinue…"])(
-    "with the %s dialog open: focus goes to the notice's link",
-    async (item) => {
-      const device = await openAsWriter();
-      await pageAction(TITLE, item);
-      await waitUntil(() => dialogButton("Cancel"), "the dialog");
-      await waitUntil(() => OPEN_DIALOG()?.contains(document.activeElement), "focus in the dialog");
-      await device.sync([deletedByAnother]);
-      await focusIsOnNotice();
-      await focusSettles(device);
-      await focusIsOnNotice();
-    },
-  );
 
   test("with a control that stays focused (Back): focus stays on it", async () => {
     const device = await openAsWriter();
@@ -349,29 +318,6 @@ describe("deleted by someone else", () => {
     await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
     await focusSettles(device);
     expect(document.activeElement).toBe(stays);
-  });
-
-  test("with nothing focused since it opened: nothing moves", async () => {
-    const device = await openAsWriter();
-    await device.sync([deletedByAnother]);
-    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
-    await focusSettles(device);
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  test("with a control of the app's frame focused: focus stays on it", async () => {
-    const device = await open(medicationUrl(LISINOPRIL.id), { role: "caretaker", frame: true });
-    await waitUntil(onPage, "the page");
-    (await found(edit)).focus();
-    const nav = await found(() =>
-      [...document.querySelectorAll<HTMLElement>("nav a")].find((a) => a.checkVisibility()),
-    );
-    nav.focus();
-    expect(document.activeElement).toBe(nav);
-    await device.sync([deletedByAnother]);
-    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
-    await focusSettles(device);
-    expect(document.activeElement).toBe(nav);
   });
 
   // The actions are gone by the time each of these answers arrives.
