@@ -9,7 +9,8 @@
 // copy is fine.
 // In a device-query file (`*.sync.ts`): a SQL string that starts with SELECT or WITH and has no
 // ORDER BY of its own (outside parentheses; a string opening with one is a subquery), unless it has `LIMIT 1`, has no FROM, selects only
-// aggregates with no GROUP BY, or is read by a one-row reader (`getOptional`, `get`); and a
+// aggregates with no GROUP BY, picks one row by a top-level `WHERE id = ?` (one table, no OR,
+// JOIN or CTE), or is read by a one-row reader (`getOptional`, `get`); and a
 // Drizzle select chain with no `.orderBy`, unless it has `.limit(1)` or `.get()`, or is a
 // subquery.
 // Held to per-file ceilings (ceiling.mjs). Tests: orderedReads.test.mjs.
@@ -278,6 +279,23 @@ function aggregatesOnly(/** @type {string} */ sql, /** @type {string} */ top) {
   return any;
 }
 
+/**
+ * Whether a plain SELECT (no CTE) picks one row at most by its id: one table in FROM (no JOIN,
+ * comma or subquery), no OR or set operator, and a top-level WHERE conjunct `id = ?` or
+ * `<table>.id = ?`.
+ */
+function oneRowById(/** @type {string} */ top) {
+  if (!/^SELECT\b/i.test(top)) return false;
+  if (/\b(JOIN|OR|UNION|INTERSECT|EXCEPT)\b/i.test(top)) return false;
+  const from = top.search(/\bFROM\b/i);
+  const where = top.search(/\bWHERE\b/i);
+  if (from < 0 || where < from || /[,(]/.test(top.slice(from, where))) return false;
+  const rest = top.slice(where + "WHERE".length);
+  const end = rest.search(/\b(GROUP\s+BY|HAVING|WINDOW|LIMIT)\b/i);
+  const clause = end < 0 ? rest : rest.slice(0, end);
+  return /(?:^|\bAND)\s+(\w+\.)?id\s*=\s*\?(?=\s*(\bAND\b|$))/i.test(clause);
+}
+
 /** Whether a SQL string is a list read with no order of its own. */
 export function unorderedSql(/** @type {string} */ sql) {
   // A string that opens with a parenthesis is a subquery, read in its outer query's order.
@@ -292,6 +310,7 @@ export function unorderedSql(/** @type {string} */ sql) {
   if (main < 0) return false;
   if (!/\bFROM\b/i.test(top.slice(main))) return false;
   if (!/\bGROUP\s+BY\b/i.test(top) && aggregatesOnly(text.slice(main), top.slice(main))) return false;
+  if (oneRowById(top)) return false;
   return true;
 }
 

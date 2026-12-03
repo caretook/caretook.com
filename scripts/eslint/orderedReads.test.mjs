@@ -60,6 +60,11 @@ tester.run("ordered-reads", orderedReads, {
     inDevice("const row = await db.powersync.getOptional('SELECT id FROM todo WHERE id = ?', [id]);"),
     inDevice("const row = await tx.get(`SELECT title FROM todo WHERE id = ?`, [id]);"),
     inDevice("const ONE = 'SELECT id FROM todo WHERE id = ?';\nconst row = await db.getOptional(ONE, [id]);"),
+    // One row by a top-level id, whatever reads it.
+    inDevice(
+      "const [row] = await readRows(db, { sql: 'SELECT title FROM todo WHERE id = ? AND deleted_at IS NULL' });",
+    ),
+    inDevice("const q = `SELECT t.title FROM todo t WHERE t.group_id = ? AND t.id = ?`;"),
     inDevice(
       "const q = `WITH RECURSIVE up(id) AS (SELECT id FROM todo WHERE id = ?) SELECT t.id FROM todo t JOIN up USING (id) ORDER BY t.id`;",
     ),
@@ -98,6 +103,12 @@ tester.run("ordered-reads", orderedReads, {
     badSql("const q = 'WITH open AS (SELECT id FROM todo ORDER BY id) SELECT id FROM open';"),
     badSql("const q = 'SELECT group_id, COUNT(*) FROM todo GROUP BY group_id';"),
     badSql("const rows = await db.getAll('SELECT id FROM todo LIMIT 10');"),
+    // An id that doesn't pin one row: OR, a join, a list, another column, a subquery's.
+    badSql("const q = 'SELECT id FROM todo WHERE id = ? OR parent_id = ?';"),
+    badSql("const q = 'SELECT t.id FROM todo t JOIN todo_tag l ON l.todo_id = t.id WHERE t.id = ?';"),
+    badSql("const q = 'SELECT id FROM todo WHERE id IN (?, ?)';"),
+    badSql("const q = 'SELECT id FROM todo WHERE parent_id = ?';"),
+    badSql("const q = 'SELECT id FROM todo WHERE group_id IN (SELECT group_id FROM todo WHERE id = ?)';"),
     // A Drizzle select chain with no orderBy.
     badSelect("const rows = await tx.select().from(todos).where(eq(todos.groupId, id));"),
     badSelect("const rows = await tx.select().from(todos).limit(5);"),
