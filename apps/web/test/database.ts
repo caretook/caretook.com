@@ -190,6 +190,18 @@ const trackWatches = (powersync: PowerSyncDatabase): Tracker => {
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
+ * One task later: behind a React render the frame's callbacks scheduled (its
+ * scheduler posts tasks through a MessageChannel too). Not `setTimeout`, which a
+ * test's fake timers hold.
+ */
+const nextTask = () =>
+  new Promise<void>((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => (channel.port1.close(), resolve());
+    channel.port2.postMessage(null);
+  });
+
+/**
  * Wait until the screen has caught up with the database: every live query
  * whose tables changed has rerun and reported, and the DOM then stays
  * unchanged for a whole frame. Use it after a stored write, `sync()` or
@@ -207,16 +219,17 @@ export const settle = async (db: SyncDb, { timeout = WAIT_TIMEOUT }: { timeout?:
   const observer = new MutationObserver(() => (mutated = true));
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
   try {
-    // Quiet frames in a row: no pending query, no DOM change, no watch activity.
-    let quiet = 0;
+    // One quiet frame and the task after it: no pending query, no DOM change,
+    // no watch activity. A result's render commits in a task of its own, so a
+    // frame that saw it isn't quiet; waiting for a second quiet frame cost a
+    // frame per settle and caught nothing more.
     for (;;) {
       const before = tracker.lastActivity();
       mutated = false;
       await nextFrame();
+      await nextTask();
       const still = tracker.pending();
-      quiet = still.length === 0 && !mutated && tracker.lastActivity() === before ? quiet + 1 : 0;
-      // Two: one frame for React to commit what the last result set, one unchanged.
-      if (quiet >= 2) return;
+      if (still.length === 0 && !mutated && tracker.lastActivity() === before) return;
       if (performance.now() - start > timeout) {
         const why = still.length
           ? `${still.length} live ${still.length === 1 ? "query" : "queries"} still owed a result (${still
