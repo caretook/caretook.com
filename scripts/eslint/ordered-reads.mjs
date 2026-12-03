@@ -253,6 +253,37 @@ function createTests(/** @type {RuleContext} */ context) {
 }
 
 /**
+ * A SQL string with its comments (`-- …` to the line's end, and block comments) blanked, the same
+ * length; a `--` or `/*` inside a quoted string is the string's own text and stays.
+ */
+function withoutComments(/** @type {string} */ sql) {
+  let out = "";
+  /** @type {string | null} */
+  let quote = null;
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      out += ch;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      out += ch;
+    } else if (ch === "-" && sql[i + 1] === "-") {
+      const newline = sql.indexOf("\n", i);
+      const end = newline < 0 ? sql.length : newline;
+      out += " ".repeat(end - i);
+      i = end - 1;
+    } else if (ch === "/" && sql[i + 1] === "*") {
+      const close = sql.indexOf("*/", i + 2);
+      const end = close < 0 ? sql.length : close + 2;
+      out += sql.slice(i, end).replace(/[^\n]/g, " ");
+      i = end - 1;
+    } else out += ch;
+  }
+  return out;
+}
+
+/**
  * A SQL string's text with what's inside parentheses and quotes blanked, the same length: what's
  * left is the statement's own clauses.
  */
@@ -359,7 +390,7 @@ function oneRowById(/** @type {string} */ top) {
 /** Whether a SQL string is a list read with no order of its own. */
 export function unorderedSql(/** @type {string} */ sql) {
   // A string that opens with a parenthesis is a subquery, read in its outer query's order.
-  const text = sql.replace(/^(\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*/, "");
+  const text = withoutComments(sql).trimStart();
   const isWith = /^WITH\s+(RECURSIVE\s+)?\w+(\s*\([^)]*\))?\s+AS\s*\(/i.test(text);
   if (!isWith && !/^SELECT\b/i.test(text)) return false;
   const top = topLevel(text);

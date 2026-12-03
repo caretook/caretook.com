@@ -136,6 +136,17 @@ describe("unorderedSql", () => {
     expect(unorderedSql("UPDATE todo SET title = ? WHERE id = ?")).toBe(false);
     expect(unorderedSql("(SELECT done_at FROM todo WHERE id = parent_id)")).toBe(false);
   });
+
+  test("reads past comments, but not a comment's marks inside a string", () => {
+    // An apostrophe in a block comment doesn't open a string that hides the ORDER BY.
+    expect(unorderedSql("SELECT id FROM todo /* the group's own */ ORDER BY id")).toBe(false);
+    // A commented-out ORDER BY doesn't order the read.
+    expect(unorderedSql("SELECT id FROM todo\n-- ORDER BY id\n")).toBe(true);
+    expect(unorderedSql("SELECT id FROM todo /* ORDER BY id */")).toBe(true);
+    // Inside a string, `--` and `/*` are text: what follows the string still counts.
+    expect(unorderedSql("SELECT id FROM todo WHERE title <> '--' ORDER BY id")).toBe(false);
+    expect(unorderedSql("SELECT id FROM todo WHERE title <> '/*' ORDER BY id")).toBe(false);
+  });
 });
 
 describe("ordered-reads' ceiling", () => {
