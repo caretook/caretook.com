@@ -8,8 +8,9 @@
 // (apps/web/app/lib/sync/schema.ts), adjusted by `Filled` or `Loose` (over a built row), or be `Computed<{ … }>`
 // (lib/sync/deviceRow.ts): through aliases (a generic one's type parameters judged as their
 // arguments), imports, `Pick` and `Omit`, indexed access (`Rows["current"]`) and `typeof row`
-// (judged as the type they resolve to); in `&` beside object
-// literals (aliased and computed columns); in `|` with other built rows. A hand-written interface
+// (judged as the type they resolve to); an inferred row as written on its initial value's `as X[]`
+// or declared `X[]` (so an inferred `Computed<{ … }>`, whose alias TypeScript erases, passes); in
+// `&` beside object literals (aliased and computed columns); in `|` with other built rows. A hand-written interface
 // or object type, `any` or `unknown` drifts from the schema unseen. A type parameter passes (its
 // caller is checked), and so does a type from outside the app (a package's, or one it can't
 // resolve). Raw SQL itself stays allowed.
@@ -269,6 +270,42 @@ function resolvedRowType(checker, call, reader) {
   return type;
 }
 
+/**
+ * The type written for the rows where a call's row type was inferred from an argument (an initial
+ * value's `as X[]`, or its variable's declared `X[]`): the written element type that resolves to
+ * the row type itself. TypeScript erases an identity alias such as `Computed<{ … }>`, so the
+ * resolved type alone reads as an object literal.
+ * @param {ts.TypeChecker} checker
+ * @param {ts.CallExpression} call
+ * @param {ts.Type} row
+ * @returns {ts.TypeNode | undefined}
+ */
+function writtenRowType(checker, call, row) {
+  for (let arg of call.arguments) {
+    while (ts.isParenthesizedExpression(arg)) arg = arg.expression;
+    /** @type {ts.TypeNode | undefined} */
+    let written;
+    if (ts.isAsExpression(arg) || ts.isTypeAssertionExpression(arg)) written = arg.type;
+    else if (ts.isIdentifier(arg)) {
+      const decl = checker.getSymbolAtLocation(arg)?.valueDeclaration;
+      if (decl && (ts.isVariableDeclaration(decl) || ts.isParameter(decl))) written = decl.type;
+    }
+    while (written && ts.isParenthesizedTypeNode(written)) written = written.type;
+    if (!written) continue;
+    /** @type {ts.TypeNode | undefined} */
+    let element;
+    if (ts.isArrayTypeNode(written)) element = written.elementType;
+    else if (
+      ts.isTypeReferenceNode(written) &&
+      ts.isIdentifier(written.typeName) &&
+      (written.typeName.text === "Array" || written.typeName.text === "ReadonlyArray")
+    )
+      element = written.typeArguments?.[0];
+    if (element && checker.getTypeFromTypeNode(element) === row) return element;
+  }
+  return undefined;
+}
+
 /** @type {RuleModule} */
 export const typedDeviceRows = {
   meta: {
@@ -315,7 +352,13 @@ export const typedDeviceRows = {
           return;
         const judge = new Judge(program);
         const resolved = written ? null : resolvedRowType(checker, call, reader);
-        const kind = written ? judge.node(written) : judge.type(/** @type {ts.Type} */ (resolved));
+        let kind = written ? judge.node(written) : judge.type(/** @type {ts.Type} */ (resolved));
+        // An inferred row that reads as typed by hand: judged as written on the initial value.
+        const recovered =
+          resolved && (kind === "hand" || kind === "literal")
+            ? writtenRowType(checker, call, resolved)
+            : undefined;
+        if (recovered) kind = new Judge(program).node(recovered);
         if (kind !== "hand" && kind !== "literal") return;
         const rowType = written ? written.getText() : checker.typeToString(/** @type {ts.Type} */ (resolved));
         context.report({
