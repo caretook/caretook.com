@@ -1,10 +1,4 @@
-import type {
-  AssistantAction,
-  DoseDetails,
-  BatchDose,
-  MedicationSchedule,
-  TimelineEntryContent,
-} from "@caretook/data/schema";
+import type { AssistantAction, DoseDetails, BatchDose, TimelineEntryContent } from "@caretook/data/schema";
 import type { ActionResult, FieldIssue } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
@@ -30,7 +24,6 @@ import {
   claimDoseIds,
   doseRows,
   medicationQuery,
-  plannedSlotId,
   toMedication,
   toMedications,
 } from "../medications/medications.sync";
@@ -60,7 +53,7 @@ import {
 import type { NoteMention } from "@caretook/data/domain";
 import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
 import { givenInBatch, scheduleHasPass } from "@caretook/data/schema";
-import { doseSlotFor, repeatsDose } from "./doseSlotWritten";
+import { doseSlotWritten, repeatsDose } from "./doseSlotWritten";
 
 // Carrying out assistant actions (quick entry's cards) on this device: every
 // action in ONE local transaction, so a line is saved whole or not at all,
@@ -69,11 +62,11 @@ import { doseSlotFor, repeatsDose } from "./doseSlotWritten";
 // `logDose`, `materializeLiveEntry`, `linkProvider`): the shared content
 // schemas, the writer role, no future time on a past-only kind, a live
 // medication or provider in the group. A scheduled dose names the slot it's
-// written against (`doseSlotFor`: the nearest, given or not; an interval's
-// instance), as the server's quick entry names it, and takes the slot's id, as the Dose sheet gives it
-// (`plannedSlotId`): random when a row has it, unless that row is the same
-// dose saying nothing different (`repeatsDose`), which the line then answers
-// with, writing nothing. A pass (`givePass`) is the medication
+// written against (`doseSlotWritten`: the nearest, given or not; an interval's
+// instance, after the batch's earlier doses), as the server's quick entry names
+// it, and takes the slot's id as the server gives it: random when a row has it,
+// unless that row is the same answer for the same slot saying nothing different
+// (`repeatsDose`), which the line then answers with, writing nothing. A pass (`givePass`) is the medication
 // strip's Given all by name: the doses `givenInBatch` plans for the open slots
 // of the round its moment is for, as one round. A todo (`addTodo`) is checked as
 // `createTodo` checks it (`plannedTodo`) and written in the same transaction;
@@ -246,7 +239,7 @@ export const runActions = async (
         return refuseAt("That medication is gone. It may have been deleted.", index);
       // A scheduled dose names the slot it's written against, as the server's quick entry names it.
       const slot =
-        medication.schedule.type === "asNeeded" ? null : await slotNamed(db, groupId, action, medication);
+        medication.schedule.type === "asNeeded" ? null : await slotNamed(db, groupId, action, plannedDoses);
       if (slot && data.kind === "dose") data = { ...data, details: { ...data.details, ...slot.named } };
       const details = data.details as DoseDetails;
       const taken = slot?.id ? await slotTaken(db, slot.id) : null;
@@ -363,33 +356,20 @@ export const runActions = async (
 };
 
 /**
- * The slot a scheduled dose logged at its moment is written against
- * (`doseSlotFor`, on what was due then, as `loadDueDoses` reads it; an
- * interval's instance too): its med time and time, with the id the Dose sheet
- * gives a dose naming it (`plannedSlotId`, in the recipient's zone, an
- * interval's keyed by its instance's moment; null for none), or null for no
- * slot (off schedule).
+ * The slot a scheduled dose logged at its moment is written against, on what
+ * was due then (as `loadDueDoses` reads it) with the doses the batch planned
+ * before it (`doseSlotWritten`): its med time and time, with the slot's id
+ * (null for none), or null for no slot (off schedule).
  */
 const slotNamed = async (
   db: SyncDb,
   groupId: string,
   action: { medicationId: string; occurredAt: string; status: DoseDetails["status"] },
-  medication: { schedule: MedicationSchedule },
+  batch: readonly BatchDose[],
 ) => {
   const at = new Date(action.occurredAt);
   const input = toDueDosesInput(await loadDueDoses(db, groupId, at), at);
-  const slot = doseSlotFor(input, action, at);
-  if (!slot) return null;
-  const named = { passId: slot.passId, scheduledFor: slot.time };
-  const id = plannedSlotId(
-    {
-      occurredAt: action.occurredAt,
-      details: { medicationId: action.medicationId, status: action.status, ...named },
-      slotAt: slot.at,
-    },
-    { timeZone: input.timeZone, passes: input.passes ?? [], schedule: medication.schedule },
-  );
-  return { named, id };
+  return doseSlotWritten(input, action, batch);
 };
 
 /** The row on a dose's slot id, live or deleted, with what its dose says; null for none. */
@@ -399,7 +379,9 @@ const slotTaken = async (db: SyncDb, id: string) => {
     params: [id],
   });
   if (!row) return null;
-  const details = (row.details ? JSON.parse(row.details) : {}) as Pick<DoseDetails, "amount" | "note">;
+  const details = (row.details ? JSON.parse(row.details) : {}) as Partial<
+    Pick<DoseDetails, "status" | "amount" | "note" | "passId" | "scheduledFor">
+  >;
   return { id: row.id, live: !row.deleted_at, details };
 };
 
