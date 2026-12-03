@@ -31,11 +31,12 @@ import type { Computed, Filled, Loose } from "./sync/deviceRow";
 import type { DeviceRow } from "./sync/schema";
 import type { LocalQuery, SqlRunner, SyncDb } from "./sync/client";
 import { members, providers } from "./sync/schema";
-import { readRows, useLiveQuery } from "./sync/client";
+import { readRows, useLiveQuery, useLiveRows, useRememberedQuery } from "./sync/client";
 import type { FilledRow, HandInterface, HandRow, LooseRow, MemberRow, ProviderRow } from "./rows";
 declare const db: SyncDb;
 declare const tx: SqlRunner & { executeBatch(sql: string): Promise<void> };
 declare const query: LocalQuery;
+declare const key: { groupId: string; name: string };
 `;
 
 const code = (/** @type {string} */ body) => ({ code: HEADER + body, filename });
@@ -85,6 +86,11 @@ tester.run("typed-device-rows", typedDeviceRows, {
     code(
       "declare const initial: FilledRow[];\nconst rows = useLiveQuery('SELECT id FROM member', [], initial);",
     ),
+    // useLiveRows and useRememberedQuery: inferred off `.rows` and `.value`, or written.
+    code("const { rows } = useLiveRows('SELECT id FROM member', [], [] as MemberRow[]);"),
+    code("const { value } = useRememberedQuery(key, query, [] as MemberRow[]);"),
+    code("const { rows } = useLiveRows<MemberRow>('SELECT id FROM member', [], []);"),
+    code("const { value } = useRememberedQuery<MemberRow>(key, query);"),
     // Not a device read: a Map's get, any other getAll, watch with no row type.
     code("const byId = new Map<string, HandRow>();\nconst one = byId.get('a');"),
     code("declare const form: { getAll(name: string): string[] };\nconst ids = form.getAll('id');"),
@@ -116,6 +122,12 @@ tester.run("typed-device-rows", typedDeviceRows, {
     invalid("const row = await db.powersync.getOptional('SELECT id FROM member');"),
     // Inferred from a hand-written initial value.
     invalid("const rows = useLiveQuery('SELECT id, display_name FROM member', [], [] as HandRow[]);"),
+    // useLiveRows and useRememberedQuery: inferred from a hand row, nothing at all, or written.
+    invalid("const { rows } = useLiveRows('SELECT id FROM member', [], [] as HandRow[]);"),
+    invalid("const { value } = useRememberedQuery(key, query, [] as HandRow[]);"),
+    invalid("const { value } = useRememberedQuery(key, query);"),
+    invalid("const { rows } = useLiveRows<HandRow>('SELECT id FROM member', [], []);"),
+    invalid("const { value } = useRememberedQuery<HandRow>(key, query);"),
     // A union with a hand-written member, and literals with no row in an intersection.
     invalid("const rows = await readRows<MemberRow | HandRow>(db, query);"),
     invalid("const rows = await readRows<{ a: string } & { b: string }>(db, query);"),
