@@ -144,8 +144,8 @@ const shiftDay = async (steps: number) => {
   await waitUntil(() => !DAY());
 };
 
-describe("a draft", () => {
-  test("has the time chip and no Share or ⋯ yet; leaving without typing writes nothing", async () => {
+describe("a note in one tap", () => {
+  test("a draft has the time chip and no Share or ⋯ yet, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
     const device = await open(TIMELINE);
     await waitUntil(() => !!addButton());
     const before = await counts(device);
@@ -160,13 +160,7 @@ describe("a draft", () => {
     await expect.poll(() => device.location()).toBe(TIMELINE);
     await device.settle();
     expect(await counts(device)).toBe(before);
-  });
-});
 
-describe("a note in one tap", () => {
-  test("Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
-    const device = await open(TIMELINE);
-    await waitUntil(() => !!addButton());
     await addFrom("Note");
     await waitUntil(() => editorFocused(), "the editor's focus");
     // A note's title is optional: nothing is marked required.
@@ -447,22 +441,6 @@ describe("the header: time and Delete", () => {
     expect(Date.parse((await stored(device, note.id))?.occurred_at ?? "")).toBe(was);
   });
 
-  test("Delete goes back to the timeline at once, soft-deleted, without its row", async () => {
-    const note = fx.note({ text: "To delete", occurredAt: hoursAgo(1) });
-    const device = await open(entryPath(note.id), { fixtures: [base(), note] });
-    await waitUntil(() => !!MENU());
-    await userEvent.click(await found(MENU));
-    await waitUntil(() => !!menuItem("Delete"));
-    const noticed = watchNotice();
-    await userEvent.click(await found(() => menuItem("Delete")));
-    await expect.poll(() => device.location()).toBe(TIMELINE);
-    expect(noticed()).toBe(false);
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    expect((await stored(device, note.id))?.deleted_at).not.toBeNull();
-    await waitUntil(() => !!document.querySelector("ol > li"));
-    expect(document.body.textContent).not.toContain("To delete");
-  });
-
   test("deleted on another device while open: the page says so", async () => {
     const note = fx.note({ text: "Gone soon", occurredAt: hoursAgo(1) });
     const device = await open(entryPath(note.id), { role: "viewer", fixtures: [base(), note] });
@@ -628,6 +606,13 @@ describe("focus, when it's deleted here", () => {
       await expect.poll(() => device.location()).toBe(TIMELINE);
       expect(early).toBe(false);
       expect(noticed()).toBe(false);
+      if (id === NOTE.id) {
+        // A note's Delete asks nothing: back on the timeline, soft-deleted, without its row.
+        expect(document.querySelector("dialog[open]")).toBeNull();
+        expect((await stored(device, id))?.deleted_at).not.toBeNull();
+        await waitUntil(() => !!document.querySelector("ol > li"));
+        expect(document.body.textContent).not.toContain("To delete");
+      }
     },
   );
 
@@ -761,10 +746,13 @@ describe("appointments", () => {
   };
 
   // B-692: on Add event, the first day picked closes the picker and asks for the title.
-  test('?when=pick opens the calendar on arrival; the first day picked starts at the current hour, closes the popover and focuses the title ("Enter a title to save"); leaving saves nothing; a title saves it then', async () => {
+  test('?when=pick opens the calendar on arrival; the first day picked starts at the current hour, closes the popover and focuses the title ("Enter a title to save"); leaving saves nothing; reopening the time chip and picking another day keeps the popover open, focus in it; a title saves it then', async () => {
     const hour = new Date().getHours();
     const start = ahead();
     start.setHours(hour, 0, 0, 0);
+    const later = ahead();
+    later.setDate(later.getDate() + 2);
+    later.setHours(hour, 0, 0, 0);
     const device = await open(`/app/groups/${GROUP}/entries/new?kind=event&when=pick`);
     await waitUntil(() => !!CHIP_DIALOG() && !!GRID(), "the calendar");
     await waitUntil(() => !!GRID()?.contains(document.activeElement), "focus in the calendar");
@@ -781,23 +769,7 @@ describe("appointments", () => {
     expect(device.location()).toMatch(/\/entries\/new/);
     expect((await device.queued()).length).toBe(0);
 
-    await userEvent.keyboard("Eye appointment");
-    (await found(TITLE)).blur();
-    await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    await expect
-      .poll(async () => Date.parse((await stored(device, idOf(device.location())))!.occurred_at))
-      .toBe(start.getTime());
-  });
-
-  test("after the first pick, reopening the time chip and picking another day keeps the popover open, focus in it", async () => {
-    const hour = new Date().getHours();
-    const later = ahead();
-    later.setDate(later.getDate() + 2);
-    later.setHours(hour, 0, 0, 0);
-    const device = await open(`/app/groups/${GROUP}/entries/new?kind=event&when=pick`);
-    await pickAheadDay();
-    await waitUntil(() => !CHIP_DIALOG() && document.activeElement === TITLE(), "focus on the title");
-
+    // After the first pick, another day keeps the popover open, focus in it.
     await userEvent.click(await found(TIME_CHIP));
     await userEvent.click(await found(PICK_DATE));
     await pickAheadDay(5);
@@ -811,6 +783,15 @@ describe("appointments", () => {
     await waitUntil(() => !CHIP_DIALOG());
     expect(new Date(HEADER_TIME()?.dateTime ?? "").getTime()).toBe(later.getTime());
     expect(TITLE()?.placeholder).toBe(titleField("event", null, false).placeholder);
+    expect((await device.queued()).length).toBe(0);
+
+    (await found(TITLE)).focus();
+    await userEvent.keyboard("Eye appointment");
+    (await found(TITLE)).blur();
+    await expect.poll(() => device.location()).toMatch(ON_ENTRY);
+    await expect
+      .poll(async () => Date.parse((await stored(device, idOf(device.location())))!.occurred_at))
+      .toBe(later.getTime());
   });
 
   test("minutes step by 15 from a saved 9:10; end time: an hour after the start by default; before the start is an error Done refuses; saved as a range", async () => {

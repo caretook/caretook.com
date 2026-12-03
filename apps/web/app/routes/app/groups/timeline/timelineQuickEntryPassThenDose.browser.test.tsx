@@ -153,14 +153,17 @@ describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => 
     await expect.poll(notices).toEqual([null, alreadyGiven(at("10:05"))]);
   });
 
-  test.each([
-    ["skipped", "skipped morphine at 10:05", "Morphine"],
-    ["as needed", "gave tylenol at 10:05", "Tylenol"],
-    ["in another med time", "gave ativan at 10:05", "Ativan"],
-  ])("a dose %s has none", async (_name, dose, name) => {
+  // One screen, each line typed in place of the last: the cards are the line's alone.
+  test("a dose skipped, as needed or in another med time has none", async () => {
     const w = await open(rule);
-    await type(w.device, `gave comfort meds at 10:05 and ${dose}`, COMFORT, name);
-    expect(notices()).toEqual([null, null]);
+    for (const [dose, name] of [
+      ["skipped morphine at 10:05", "Morphine"],
+      ["gave tylenol at 10:05", "Tylenol"],
+      ["gave ativan at 10:05", "Ativan"],
+    ] as const) {
+      await type(w.device, `gave comfort meds at 10:05 and ${dose}`, COMFORT, name);
+      expect(notices(), dose).toEqual([null, null]);
+    }
   });
 
   test("follows the cards removed, the reading chosen and the line", async () => {

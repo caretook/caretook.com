@@ -164,15 +164,7 @@ describe("the scope dialog in Upcoming", () => {
     expect(SCOPE()).toBeNull();
   });
 
-  test("Cancel in the dialog changes nothing", async () => {
-    const device = await openPlanner({ extra: SERIES });
-    await rowMenu(FRI_20.id);
-    await pick("Delete", "Cancel");
-    expect((await entry(device, FRI_20.id)).deleted_at).toBeNull();
-    expect(await device.queued()).toEqual([]);
-  });
-
-  test("the question is a ChoiceDialog: a delete shows the danger tones, an edit the plain ones", async () => {
+  test("the question is a ChoiceDialog: a delete shows the danger tones, an edit the plain ones; Cancel changes nothing", async () => {
     /** A theme colour read off a probe with this class. */
     const token = (cls: string, prop: "backgroundColor" | "color") => {
       const probe = document.createElement("div");
@@ -186,7 +178,7 @@ describe("the scope dialog in Upcoming", () => {
       const style = getComputedStyle(dialogButton(text).element());
       return { background: style.backgroundColor, color: style.color };
     };
-    await openPlanner({ extra: SERIES });
+    const device = await openPlanner({ extra: SERIES });
     await rowMenu(FRI_20.id);
     await userEvent.click(menuItem("Delete"));
     const dialog = page.getByRole("dialog", { name: "Delete a repeating event" });
@@ -196,6 +188,8 @@ describe("the scope dialog in Upcoming", () => {
     expect(look("This and later visits").color).toBe(token("text-error-ink", "color"));
     await userEvent.click(dialogButton("Cancel"));
     await expect.poll(SCOPE).toBeNull();
+    expect((await entry(device, FRI_20.id)).deleted_at).toBeNull();
+    expect(await device.queued()).toEqual([]);
 
     await rowMenu(FRI_20.id);
     await userEvent.click(menuItem("Edit"));
@@ -206,30 +200,7 @@ describe("the scope dialog in Upcoming", () => {
     expect(look("This and later visits").color).not.toBe(token("text-error-ink", "color"));
   });
 
-  test("Delete, only this visit: that visit goes at once (the dialog was the confirm), the rest stay", async () => {
-    const device = await openPlanner({ extra: SERIES });
-    await rowMenu(FRI_20.id);
-    await pick("Delete", "Only this visit");
-    await device.settle();
-    await expect.poll(() => itemEl(FRI_20.id)).toBeNull();
-    expect(itemEl(MON_23.id)).not.toBeNull();
-    expect((await ruleOf(device, DIALYSIS.id)).rule).toBe("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR");
-    expect(document.querySelector("dialog[open]")).toBeNull();
-  });
-
-  test("Delete, this and later: the series ends the day before, and this and later visits go", async () => {
-    const device = await openPlanner({ extra: SERIES });
-    await rowMenu(MON_23.id);
-    await pick("Delete", "This and later visits");
-    await device.settle();
-    await expect
-      .poll(async () => (await ruleOf(device, DIALYSIS.id)).rule)
-      .toBe("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20261122");
-    for (const v of [MON_23, WED_25, FRI_27]) expect((await entry(device, v.id)).deleted_at).not.toBeNull();
-    expect((await entry(device, FRI_20.id)).deleted_at).toBeNull();
-    await expect.poll(() => itemEl(WED_25.id)).toBeNull();
-    expect(itemEl(FRI_20.id)).not.toBeNull();
-  });
+  // Delete, only this visit and this and later: "Undo of a This and later delete"'s first and last tests.
 
   test("Cancel, only this visit: the reason, then that visit cancelled and detached", async () => {
     const device = await openPlanner({ extra: SERIES });
@@ -264,20 +235,7 @@ describe("the scope dialog in Upcoming", () => {
     expect((await entry(device, MON_23.id)).cancelled_at).toBeNull();
   });
 
-  test("Reschedule: only this visit opens the reschedule sheet, this and later the series sheet", async () => {
-    await openPlanner({ extra: SERIES });
-    await rowMenu(FRI_20.id);
-    await pick("Reschedule", "Only this visit");
-    await expect.element(getByCss("[data-reschedule-sheet]")).toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector("[data-reschedule-sheet]")).toBeNull();
-
-    await rowMenu(FRI_20.id);
-    await pick("Reschedule", "This and later visits");
-    await found(SHEET);
-  });
-
-  test("Reschedule, only this visit, just moving it: that visit moves a day and is detached; the rest stay", async () => {
+  test("Reschedule, only this visit, just moving it: that visit moves a day and is detached; the rest stay; this and later opens the series sheet", async () => {
     const device = await openPlanner({ extra: SERIES });
     await rowMenu(FRI_20.id);
     await pick("Reschedule", "Only this visit");
@@ -293,6 +251,10 @@ describe("the scope dialog in Upcoming", () => {
     expect(moved).toMatchObject({ series_id: DIALYSIS.id, series_day: "2026-11-20", series_detached: 1 });
     expect(moved.occurred_at).toMatch(/^2026-11-21/);
     expect((await entry(device, MON_23.id)).series_detached).not.toBe(1);
+
+    await rowMenu(MON_23.id);
+    await pick("Reschedule", "This and later visits");
+    await found(SHEET);
   });
 
   test("Edit, this and later: the sheet prefilled; a new time moves this and later visits onto a new series", async () => {
@@ -530,6 +492,8 @@ describe("Undo of a This and later delete", () => {
     expect(await stored(device, S_WED_25.id)).toMatchObject({ deleted_at: null, series_detached: 1 });
     expect((await stored(device, S_MOVED.id)).rescheduled_to).toBeNull();
     expect((await stored(device, S_FRI_20.id)).deleted_at).toBeNull();
+    expect((await stored(device, S_FRI_27.id)).deleted_at).not.toBeNull();
+    expect(itemEl(S_FRI_20.id)).not.toBeNull();
 
     // Off the screen first, so the row coming back below is the Undo's write.
     await expect.poll(() => itemEl(S_FRI_27.id)).toBeNull();
@@ -627,6 +591,10 @@ describe("Undo of a This and later delete", () => {
     await device.settle();
     await expect.poll(() => itemEl(S_FRI_27.id)).toBeNull();
     expect((await stored(device, S_FRI_27.id)).title).toBeNull();
+    // At once: the dialog was the confirm; the rest stay.
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(itemEl(S_FRI_20.id)).not.toBeNull();
+    expect((await seriesRow(device, SPEECH.id)).rule).toBe("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR");
     await toastUndo(`[data-entry-removed="${S_FRI_27.id}"]`);
     await expect.poll(() => itemEl(S_FRI_27.id)).not.toBeNull();
     expect(await stored(device, S_FRI_27.id)).toMatchObject({

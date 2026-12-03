@@ -124,24 +124,21 @@ const stored = async (device: { query: <T>(sql: string, p?: unknown[]) => Promis
     )
   )[0];
 
-/** Add "Noon" at 12:00 with a medication in it; returns its id. */
-const addNoon = async (device: Awaited<ReturnType<typeof open>>) => {
-  await addPass();
-  await fillForm({ name: "Noon", time: "12:00" });
-  await expect.poll(() => row("Noon")).toBeTruthy();
-  await expect.poll(FORM).toBeNull();
-  const [noon] = await device.query<{ id: string }>("SELECT id FROM medication_pass WHERE name = 'Noon'");
-  return noon!.id;
-};
+/** "Noon" at 12:00, as synced: adding one through the sheet is "adds a pass"'s. */
+const NOON = medicationPass({ name: "Noon", time: "12:00", sortOrder: 2 });
 
 describe("the tab", () => {
-  test("lists the group's passes, Morning 08:00 then Evening 20:00, each with its medications, under its one line", async () => {
-    await open();
+  test("lists the group's passes, Morning 08:00 then Evening 20:00, each with its medications, under its one line; a retime from another device shows without a reload", async () => {
+    const device = await open();
     await expect.poll(passList).toEqual(["Morning 08:00", "Evening 20:00"]);
     expect(medsIn("Morning")).toEqual(["Lisinopril 10 mg", "Metformin 500 mg"]);
     expect(medsIn("Evening")).toEqual(["Metformin 500 mg"]);
     expect(description()).toBeTruthy();
     expect(description()).not.toContain("You can view");
+
+    await device.sync({ ...MORNING, row: { ...MORNING.row, time: "07:30" } });
+    await device.settle();
+    expect(passList()).toEqual(["Morning 07:30", "Evening 20:00"]);
   });
 
   test("passes show by time, then name, whatever their sort orders say; the menu has no Move up or Move down", async () => {
@@ -159,20 +156,6 @@ describe("the tab", () => {
     expect(items).toEqual(["Edit", "Delete"]);
   });
 
-  test("a viewer reads the passes and their medications, told so, with no controls", async () => {
-    await open({ role: "viewer" });
-    await expect.poll(passList).toEqual(["Morning 08:00", "Evening 20:00"]);
-    expect(document.querySelector<HTMLElement>("main header [data-add-medication]")).toBeNull();
-    expect([...document.querySelectorAll<HTMLElement>("main [data-passes] button")]).toHaveLength(0);
-    expect(description()).toContain("You can view the med times");
-  });
-
-  test("a new pass starts at the current hour in the recipient's zone, not the device's", async () => {
-    await open({ url: NEW_PASS, extra: [fx.recipient({ timeZone: "Asia/Tokyo" })] });
-    await expect.poll(() => FORM()).toBeTruthy();
-    expect(input("time").value).toBe(currentHourTime("Asia/Tokyo"));
-  });
-
   test("a saved 08:10 pass keeps its time through a rename", async () => {
     const offGrid = medicationPass({ name: "Breakfast", time: "08:10", sortOrder: 5 });
     const device = await open({ extra: [offGrid] });
@@ -183,43 +166,42 @@ describe("the tab", () => {
     await expect.poll(() => row("First thing")).toBeTruthy();
     expect((await stored(device, offGrid.row.id))?.time).toBe("08:10");
   });
-
-  test("a retime from another device shows without a reload", async () => {
-    const device = await open();
-    await device.sync({ ...MORNING, row: { ...MORNING.row, time: "07:30" } });
-    await device.settle();
-    expect(passList()).toEqual(["Morning 07:30", "Evening 20:00"]);
-  });
 });
 
-describe("required fields (B-801)", () => {
-  test("the add-pass sheet marks its name and its time, and the name isn't natively required", async () => {
-    await open({ url: NEW_PASS });
+describe("the add-pass sheet's URL", () => {
+  test.each([
+    [
+      "a viewer",
+      { role: "viewer" as const },
+      // Who reads the passes and their medications there, told so, with no controls.
+      () => {
+        expect(passList()).toEqual(["Morning 08:00", "Evening 20:00"]);
+        expect(medsIn("Morning")).toEqual(["Lisinopril 10 mg", "Metformin 500 mg"]);
+        expect(document.querySelector<HTMLElement>("main header [data-add-medication]")).toBeNull();
+        expect([...document.querySelectorAll<HTMLElement>("main [data-passes] button")]).toHaveLength(0);
+        expect(description()).toContain("You can view the med times");
+      },
+    ],
+    ["a writer in a group with 8 passes", { extra: SIX_MORE }, () => {}],
+  ])("sends %s to the Passes tab, with no sheet", async (_, options, then) => {
+    const device = await open({ ...options, url: NEW_PASS });
+    await expect.poll(() => device.location()).toBe(PASSES);
+    await expect.poll(() => rows().length).toBeGreaterThan(0);
+    expect(document.querySelector<HTMLElement>("[role=dialog]")).toBeNull();
+    then();
+  });
+
+  test("opened directly by a writer, it shows over the tab, marks its name and time (B-801), starts at the current hour in the recipient's zone, not the device's, and Cancel replaces it with the tab", async () => {
+    const device = await open({ url: NEW_PASS, extra: [fx.recipient({ timeZone: "Asia/Tokyo" })] });
     await expect.poll(FORM).toBeTruthy();
-    // Every few hours' own fields stay hidden until it's chosen.
+    expect(passList()).toEqual(["Morning 08:00", "Evening 20:00"]);
+    // Every few hours' own fields stay hidden until it's chosen; the name isn't natively required.
     const hidden = requiredLabels(FORM()?.querySelector("[hidden]"));
     expect(hidden).toHaveLength(3);
     expect(requiredLabels(FORM())).toEqual(["Name", "When", "Time", ...hidden]);
     expect(input("name").getAttribute("aria-required")).toBe("true");
     expect(input("name").required).toBe(false);
-  });
-});
-
-describe("the add-pass sheet's URL", () => {
-  test.each([
-    ["a viewer", { role: "viewer" as const }],
-    ["a writer in a group with 8 passes", { extra: SIX_MORE }],
-  ])("sends %s to the Passes tab, with no sheet", async (_, options) => {
-    const device = await open({ ...options, url: NEW_PASS });
-    await expect.poll(() => device.location()).toBe(PASSES);
-    await expect.poll(() => rows().length).toBeGreaterThan(0);
-    expect(document.querySelector<HTMLElement>("[role=dialog]")).toBeNull();
-  });
-
-  test("opened directly by a writer, it shows over the tab and Cancel replaces it with the tab", async () => {
-    const device = await open({ url: NEW_PASS });
-    await expect.poll(FORM).toBeTruthy();
-    expect(passList()).toEqual(["Morning 08:00", "Evening 20:00"]);
+    expect(input("time").value).toBe(currentHourTime("Asia/Tokyo"));
     const cancel = [...FORM()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancel");
     await userEvent.click(await found(() => cancel));
     await expect.poll(() => !FORM() && device.location()).toBe(PASSES);
@@ -251,16 +233,14 @@ describe("a writer", () => {
   });
 
   test("a retime moves its medications with it and writes one passMoved entry naming them; the list stays by time; a rename saves", async () => {
-    const device = await open();
-    const noon = await addNoon(device);
+    const noon = NOON.id;
     const PASS_MED = fx.medication({
       name: "Pass med",
       strength: "5 mg",
       schedule: { type: "scheduled", slots: [{ passId: noon, amount: "2 tablets" }] },
     });
-    await device.sync(PASS_MED);
-    await device.settle();
-    expect(medsIn("Noon")).toEqual(["Pass med 5 mg"]);
+    const device = await open({ extra: [NOON, PASS_MED] });
+    await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 5 mg"]);
 
     await action("Noon", "Edit");
     await fillForm({ time: "12:30" });
@@ -291,14 +271,12 @@ describe("a writer", () => {
   describe("Delete", () => {
     /** Noon added, with a medication in it at 2 tablets. */
     const openNoon = async () => {
-      const device = await open();
-      const noon = await addNoon(device);
+      const noon = NOON.id;
       const PASS_MED = fx.medication({
         name: "Pass med",
         schedule: { type: "scheduled", slots: [{ passId: noon, amount: "2 tablets" }] },
       });
-      await device.sync(PASS_MED);
-      await device.settle();
+      const device = await open({ extra: [NOON, PASS_MED] });
       await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 10 mg"]);
       return { device, noon, PASS_MED };
     };
@@ -313,8 +291,10 @@ describe("a writer", () => {
         [id],
       );
 
-    test("removes the Med time at once with Deleted: and Undo; its medications keep the time, with their amount and no change entry", async () => {
+    test("removes the Med time at once with Deleted: and Undo; its medications keep the time, with their amount and no change entry; Undo brings it back with its medications on it; the upload carries the kept schedules and the write-backs are flagged", async () => {
       const { device, noon, PASS_MED } = await openNoon();
+      const before = await scheduleOf(device, PASS_MED.id);
+      const queuedBefore = (await device.queued()).length;
       await action("Noon", "Delete");
       await expect.poll(() => row("Noon")).toBeUndefined();
       expect(OPEN_DIALOG()).toBeFalsy();
@@ -327,14 +307,7 @@ describe("a writer", () => {
         slots: [{ time: "12:00", amount: "2 tablets" }],
       });
       expect(await changesOf(device, PASS_MED.id)).toHaveLength(0);
-    });
 
-    test("Undo brings it back with its medications on it; the upload carries the kept schedules and the write-backs are flagged", async () => {
-      const { device, noon, PASS_MED } = await openNoon();
-      const before = await scheduleOf(device, PASS_MED.id);
-      const queuedBefore = (await device.queued()).length;
-      await action("Noon", "Delete");
-      await expect.poll(() => row("Noon")).toBeUndefined();
       await userEvent.click(undoIn("Noon"));
       await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 10 mg"]);
       expect(await stored(device, noon)).toMatchObject({ name: "Noon", deleted_at: null });
@@ -601,8 +574,13 @@ describe("today on the tab, on a fixed clock", () => {
     vi.useRealTimers();
   });
 
-  test("a writer's Given all logs every open medication in that pass and offers Undo here; Undo removes them", async () => {
+  test("a done pass shows its state and who logged it, with no Given all, and a single dose no double-dose warning; a writer's Given all logs every open medication in that pass and offers Undo here; Undo removes them", async () => {
     const device = await openToday();
+    await expect.poll(() => badge(LATE.id)).toBe("Done");
+    expect(state(LATE.id)?.dataset.passState).toBe("done");
+    expect(state(LATE.id)?.querySelector("[data-pass-logged]")?.textContent).toBe("Sam Okafor logged 1 of 1");
+    expect(givenAll(LATE.id)).toBeNull();
+    expect(document.querySelector("main [data-extra-dose]")).toBeNull();
     await expect.poll(() => badge(ROUNDS.id)).toBe("Due");
     expect(givenAll(ROUNDS.id)?.getAttribute("aria-label")).toContain("Given all: Rounds, ");
     await userEvent.click(await found(() => givenAll(ROUNDS.id)));
@@ -624,23 +602,6 @@ describe("today on the tab, on a fixed clock", () => {
     expect(givenAll(ROUNDS.id)).toBeTruthy();
   });
 
-  test("a done pass shows its state and who logged it, with no Given all", async () => {
-    await openToday();
-    await expect.poll(() => badge(LATE.id)).toBe("Done");
-    expect(state(LATE.id)?.dataset.passState).toBe("done");
-    expect(state(LATE.id)?.querySelector("[data-pass-logged]")?.textContent).toBe("Sam Okafor logged 1 of 1");
-    expect(givenAll(LATE.id)).toBeNull();
-  });
-
-  test("a viewer sees each pass's state with no Given all and no Undo", async () => {
-    await openToday("viewer");
-    await expect.poll(() => badge(ROUNDS.id)).toBe("Due");
-    expect(badge(LATE.id)).toBe("Done");
-    expect(document.querySelector("main [data-given-all]")).toBeNull();
-    expect(document.querySelector("[data-pass-undo]")).toBeNull();
-    expect([...document.querySelectorAll<HTMLElement>("main [data-passes] button")]).toHaveLength(0);
-  });
-
   test.each(["caretaker", "viewer"] as const)(
     "a medication given twice in a pass today shows the double-dose badge and both times on its card (%s)",
     async (role) => {
@@ -650,14 +611,16 @@ describe("today on the tab, on a fixed clock", () => {
         .toEqual([`Zc 5 mg: Given twice: ${clockTime(clockAt(-2))} and ${clockTime(clockAt(-1))}`]);
       expect(state(LATE.id)?.querySelector("[data-extra-dose-badge]")?.textContent).toBe("Double dose");
       expect(state(ROUNDS.id)?.querySelector("[data-extra-dose]")).toBeNull();
+      if (role === "viewer") {
+        // A viewer sees each pass's state with no Given all and no Undo.
+        expect(badge(ROUNDS.id)).toBe("Due");
+        expect(badge(LATE.id)).toBe("Done");
+        expect(document.querySelector("main [data-given-all]")).toBeNull();
+        expect(document.querySelector("[data-pass-undo]")).toBeNull();
+        expect([...document.querySelectorAll<HTMLElement>("main [data-passes] button")]).toHaveLength(0);
+      }
     },
   );
-
-  test("a single dose in a pass shows no double-dose warning", async () => {
-    await openToday();
-    await expect.poll(() => badge(LATE.id)).toBe("Done");
-    expect(document.querySelector("main [data-extra-dose]")).toBeNull();
-  });
 
   describe("an interval med time", () => {
     const COMFORT_ID = "0b6f3c52-5a1c-4d0e-9a37-6f1d2c8e4b15";
@@ -1064,18 +1027,9 @@ describe("editing when a pass is given", () => {
     const openEvery4 = () => openWith(COMFORT, PA, QB, ...FIRST, ...SECOND);
     const atNine = () => openWith(NINE, IN_NINE);
 
-    test.each([
-      ["hours", every3],
-      ["anchor", { ...every4, from: "due" as const }],
-      ["start", { ...every4, startsAt: iso(-300) }],
-    ])("a rename keeps an interval's newer %s", async (_, timing) => {
-      const device = await openEvery4();
-      await edit("Comfort");
-      await elsewhere(device, COMFORT, { timing: JSON.stringify(timing) });
-      await fillForm({ name: "Ease" });
-      await keeps(device, "Ease", { time: clockAt(-360), timing });
-    });
-
+    // A rename keeping an interval's newer hours, anchor or start: "the recipient's zone changing under
+    // the sheet…" below (a rename after newer hours), and passActions.test.ts's changedForm (a rename
+    // sends the name alone, never the timing).
     test("a rename keeps a newer clock time", async () => {
       const device = await atNine();
       await edit("Nine");
