@@ -66,6 +66,7 @@ describe("inviteView", () => {
 describe("wording", () => {
   it("names the group and the inviter", () => {
     expect(inviteTitle(usable)).toBe("Join Grandma Example's care group");
+    expect(inviteTitle({ ...usable, groupName: null })).toBe("Join a care group");
     expect(invitedLine(usable)).toBe("Sam invited you to join as a caretaker.");
     expect(invitedLine({ ...usable, inviterName: null, role: "admin" })).toBe(
       "Someone invited you to join as an admin.",

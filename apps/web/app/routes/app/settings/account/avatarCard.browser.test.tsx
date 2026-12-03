@@ -258,39 +258,34 @@ describe("the cookie someone else's now, in a tab that hasn't checked", () => {
 });
 
 describe("UserAvatar's looks", () => {
-  const shown = async (look?: { color?: string | null; icon?: string | null }) => {
-    await renderInRouter(<UserAvatar data-testid="who" name="Rosa Delgado" look={look} />);
-    return page.getByTestId("who").element();
-  };
-
-  test("neither: initials on the primary color", async () => {
-    const el = await shown();
-    expect(el.textContent).toBe("RD");
-    expect(el.className).toContain("bg-primary");
-  });
-
-  test("color only: initials on that color", async () => {
-    const el = await shown({ color: "jade" });
-    expect(el.textContent).toBe("RD");
-    expect(el.className).toContain("bg-avatar-jade");
-  });
-
-  test("icon only: the icon on the default color", async () => {
-    const el = await shown({ icon: "bird" });
-    expect(el.textContent).toBe("");
-    expect(el.querySelector("svg")).not.toBeNull();
-    expect(el.className).toContain("bg-primary");
-  });
-
-  test("both: the icon on that color", async () => {
-    const el = await shown({ color: "violet", icon: "moon" });
-    expect(el.querySelector("svg")).not.toBeNull();
-    expect(el.className).toContain("bg-avatar-violet");
-  });
-
-  test("an unknown id reads as unset", async () => {
-    const el = await shown({ color: "ultraviolet", icon: "unicorn" });
-    expect(el.textContent).toBe("RD");
-    expect(el.className).toContain("bg-primary");
+  test("initials or the icon, on the chosen color or the primary one; an unknown id reads as unset", async () => {
+    const LOOKS = {
+      neither: undefined,
+      color: { color: "jade" },
+      icon: { icon: "bird" },
+      both: { color: "violet", icon: "moon" },
+      unknown: { color: "ultraviolet", icon: "unicorn" },
+    };
+    await renderInRouter(
+      <>
+        {Object.entries(LOOKS).map(([id, look]) => (
+          <UserAvatar key={id} data-testid={id} name="Rosa Delgado" look={look} />
+        ))}
+      </>,
+    );
+    const shown = (id: keyof typeof LOOKS) => page.getByTestId(id).element();
+    const seen = (id: keyof typeof LOOKS) => {
+      const el = shown(id);
+      return [
+        el.textContent,
+        el.querySelector("svg") !== null,
+        /bg-(primary|avatar-\w+)/.exec(el.className)?.[0],
+      ];
+    };
+    expect(seen("neither")).toEqual(["RD", false, "bg-primary"]);
+    expect(seen("color")).toEqual(["RD", false, "bg-avatar-jade"]);
+    expect(seen("icon")).toEqual(["", true, "bg-primary"]);
+    expect(seen("both")).toEqual(["", true, "bg-avatar-violet"]);
+    expect(seen("unknown")).toEqual(["RD", false, "bg-primary"]);
   });
 });

@@ -54,16 +54,19 @@ describe("the Email card", () => {
     await expect.element(card().getByText(TEST_USER.email, { exact: true })).toBeVisible();
   });
 
-  test.each([
-    ["the current address", TEST_USER.email, SAME_EMAIL],
-    ["the current address in capitals", ` ${TEST_USER.email.toUpperCase()} `, SAME_EMAIL],
-    ["an empty address", "  ", EMAIL_REQUIRED],
-    ["something that isn't an address", "robin", EMAIL_REQUIRED],
-  ])("%s is refused without a call", async (_, typed, message) => {
+  test("the current address (in capitals too), an empty one, and something that isn't an address are refused without a call", async () => {
     const calls = await open();
-    await submit(typed);
-    await expect.element(field()).toHaveAttribute("aria-invalid", "true");
-    await expect.element(card().getByText(message)).toBeVisible();
+    for (const [typed, message] of [
+      // Each message in turn, so each row shows its own.
+      [TEST_USER.email, SAME_EMAIL],
+      ["  ", EMAIL_REQUIRED],
+      [` ${TEST_USER.email.toUpperCase()} `, SAME_EMAIL],
+      ["robin", EMAIL_REQUIRED],
+    ] as const) {
+      await submit(typed);
+      await expect.element(field()).toHaveAttribute("aria-invalid", "true");
+      await expect.element(card().getByText(message)).toBeVisible();
+    }
     expect(calls.of(CHANGE)).toEqual([]);
   });
 

@@ -265,14 +265,16 @@ describe("the Devices page", () => {
     expect(document.body.textContent).not.toMatch(/Signed out/);
   });
 
-  test("offline: a notice and no list; back online, the list returns", async () => {
-    const server = authServer([THIS, PHONE], THIS.id);
+  test("offline: a notice and no list, no assistants and no guide; back online, the list returns", async () => {
+    const server = authServer([THIS, PHONE], THIS.id, [CLAUDE]);
     server.online = false;
-    await open(server);
+    await open(server, { assistantsOn: true });
     const notice = page.getByText(OFFLINE_DEVICES);
     await expect.element(notice).toBeVisible();
     expect(document.querySelector("ul[data-devices]")).toBeNull();
     expect(rows()).toEqual([]);
+    expect(document.querySelector('section[data-section="connected-assistants"]')).toBeNull();
+    expect(guide()).toBeNull();
 
     server.online = true;
     window.dispatchEvent(new Event("online"));
@@ -411,14 +413,6 @@ describe("the Devices page's connected assistants", () => {
       expect(assistantsStatus()).toBe("");
     },
   );
-
-  test("offline: neither list, only the notice", async () => {
-    const server = authServer([THIS], THIS.id, [CLAUDE]);
-    server.online = false;
-    await open(server);
-    await expect.element(page.getByText(OFFLINE_DEVICES)).toBeVisible();
-    expect(document.querySelector('section[data-section="connected-assistants"]')).toBeNull();
-  });
 });
 
 // The connect guide, after the connected assistants,
@@ -463,14 +457,6 @@ describe("the Devices page's connect guide", () => {
     await open(authServer([THIS], THIS.id), { role: "viewer", assistantsOn: true });
     await expect.poll(() => guideNote("viewer")).toBe(VIEWER_NOTE.account);
     expect(guideUrl()?.value).toBe(MCP_URL);
-  });
-
-  test("offline: no guide, only the notice", async () => {
-    const server = authServer([THIS], THIS.id);
-    server.online = false;
-    await open(server, { assistantsOn: true });
-    await expect.element(page.getByText(OFFLINE_DEVICES)).toBeVisible();
-    expect(guide()).toBeNull();
   });
 });
 

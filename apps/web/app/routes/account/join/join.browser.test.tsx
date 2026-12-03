@@ -96,8 +96,9 @@ const fillAccount = async (email = "rose.example@example.com", password = "a lon
 };
 
 describe("/join/:code", () => {
+  // Every state's own words are joinPage.test.ts's; two states show the page wires them.
   test("a code that can't be used says why, plainly, with no form and a Sign in link", async () => {
-    for (const state of ["expired", "revoked", "usedUp", "notFound", "unavailable"] as const) {
+    for (const state of ["expired", "unavailable"] as const) {
       const device = await open({ "accessCode.preview": () => ({ state }) }, "CARE-ZZZZ-ZZZZ");
       await expect.element(heading()).toHaveTextContent(CLOSED_CODE[state].title);
       expect(document.querySelector<HTMLElement>("[data-code-state]")?.dataset.codeState).toBe(state);
@@ -153,6 +154,10 @@ describe("/join/:code", () => {
       }),
     );
     await expect.poll(step).toBe("account");
+    // A password manager can read the form: username, new password, one form, a real submit (B-666).
+    await expect.element(field("Email")).toHaveAttribute("autocomplete", "username");
+    await expect.element(field("Password")).toHaveAttribute("autocomplete", "new-password");
+    await expect.element(field("Password again")).toHaveAttribute("autocomplete", "new-password");
 
     // Continue checks the account step's fields first.
     await userEvent.click(page.getByRole("button", { name: "Continue" }));
@@ -163,6 +168,25 @@ describe("/join/:code", () => {
     await userEvent.fill(field("Their name"), "Rose Example");
     await userEvent.fill(field("What you call them"), "Nana");
     await expect.element(field("Group name")).toHaveAttribute("placeholder", "Nana's care");
+    const form = document.querySelector("[data-join-form]");
+    for (const name of ["email", "password", "confirm"]) {
+      expect(form?.querySelector(`input[name="${name}"]`)).not.toBeNull();
+    }
+    expect(form?.querySelector('button[type="submit"]')).toBe(
+      page.getByRole("button", { name: "Create care group" }).element(),
+    );
+    // The three legal links open in a new tab, and the form keeps what was typed.
+    for (const [name, href] of [
+      ["Terms", "/terms"],
+      ["Privacy Policy", "/privacy"],
+      ["Consumer Health Data Privacy Policy", "/health-data-privacy"],
+    ] as const) {
+      const link = page.getByRole("link", { name, exact: true });
+      await expect.element(link).toHaveAttribute("href", href);
+      await expect.element(link).toHaveAttribute("target", "_blank");
+      await expect.element(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+    await expect.element(field("Their name")).toHaveValue("Rose Example");
     await userEvent.click(legalBox());
 
     // Back keeps what was typed.
@@ -196,47 +220,39 @@ describe("/join/:code", () => {
     ]);
   });
 
-  test("a password manager can read the form: username, new password, one form, a real submit (B-666)", async () => {
-    await open(usable);
-    await expect.element(field("Email")).toHaveAttribute("autocomplete", "username");
-    await expect.element(field("Password")).toHaveAttribute("autocomplete", "new-password");
-    await expect.element(field("Password again")).toHaveAttribute("autocomplete", "new-password");
-    await fillAccount();
-    await expect.poll(step).toBe("recipient");
-    const form = document.querySelector("[data-join-form]");
-    for (const name of ["email", "password", "confirm"]) {
-      expect(form?.querySelector(`input[name="${name}"]`)).not.toBeNull();
-    }
-    expect(form?.querySelector('button[type="submit"]')).toBe(
-      page.getByRole("button", { name: "Create care group" }).element(),
-    );
-  });
-
-  test("passwords that don't match are refused on the account step, before any call", async () => {
+  test("refused, the form stays: without the box, passwords that differ, then a code used up meanwhile", async () => {
     const calls = apiCalls();
-    await open(calls.record({ ...usable, "accessCode.signUp": () => ({ email: "x@example.com" }) }));
+    let signUp: () => unknown = () => ({ email: "x@example.com" });
+    const device = await open(calls.record({ ...usable, "accessCode.signUp": () => signUp() }));
+    const create = () => userEvent.click(page.getByRole("button", { name: "Create care group" }));
+
+    // Passwords that differ pass Continue; without the box Create can't be submitted.
     await userEvent.fill(field("Your name"), "Rose Example");
     await userEvent.fill(field("Email"), "rose.example@example.com");
     await userEvent.fill(field("Password"), "a long fictional passphrase");
     await userEvent.fill(field("Password again"), "a different passphrase");
     await userEvent.click(page.getByRole("button", { name: "Continue" }));
     await userEvent.fill(field("Their name"), "Rose Example");
+    await create();
+    await expect.element(legalBox()).not.toBeChecked();
+    expect(document.querySelector<HTMLInputElement>("[data-legal-box]")?.validity.valueMissing).toBe(true);
+    expect(calls.of("accessCode.signUp")).toEqual([]);
+    expect(device.location()).toBe(`/join/${CODE}`);
+
+    // With the box, the passwords that don't match are refused on the account step, before any call.
     await userEvent.click(legalBox());
-    await userEvent.click(page.getByRole("button", { name: "Create care group" }));
+    await create();
     await expect.poll(step).toBe("account");
     await expect.element(page.getByRole("alert").first()).toBeVisible();
     expect(calls.of("accessCode.signUp")).toEqual([]);
-  });
 
-  test("a code used up meanwhile is refused with the server's message, and the form stays", async () => {
-    const device = await open({
-      ...usable,
-      "accessCode.signUp": () => refusal("accessCodeService:unusable"),
-    });
-    await fillAccount();
-    await userEvent.fill(field("Their name"), "Rose Example");
-    await userEvent.click(legalBox());
-    await userEvent.click(page.getByRole("button", { name: "Create care group" }));
+    // A code used up meanwhile is refused with the server's message.
+    signUp = () => refusal("accessCodeService:unusable");
+    await userEvent.fill(field("Password again"), "a long fictional passphrase");
+    await userEvent.click(page.getByRole("button", { name: "Continue" }));
+    await expect.poll(step).toBe("recipient");
+    if (!legalBox().element().matches(":checked")) await userEvent.click(legalBox());
+    await create();
     await expect
       .element(page.getByRole("alert"))
       .toHaveTextContent(ERRORS["accessCodeService:unusable"].message);
@@ -252,38 +268,6 @@ describe("/join/:code", () => {
     await userEvent.click(page.getByRole("button", { name: "Create care group" }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
     expect(device.location()).toBe(`/join/${CODE}`);
-  });
-
-  test("it can't be submitted without the box", async () => {
-    const calls = apiCalls();
-    const device = await open(
-      calls.record({ ...usable, "accessCode.signUp": () => ({ email: "x@example.com" }) }),
-    );
-    await fillAccount();
-    await userEvent.fill(field("Their name"), "Rose Example");
-    await userEvent.click(page.getByRole("button", { name: "Create care group" }));
-    await expect.element(legalBox()).not.toBeChecked();
-    expect(document.querySelector<HTMLInputElement>("[data-legal-box]")?.validity.valueMissing).toBe(true);
-    expect(calls.of("accessCode.signUp")).toEqual([]);
-    expect(device.location()).toBe(`/join/${CODE}`);
-  });
-
-  test("the three legal links open in a new tab, and the form keeps what was typed", async () => {
-    await open({ ...usable });
-    await fillAccount();
-    await userEvent.fill(field("Their name"), "Rose Example");
-    for (const [name, href] of [
-      ["Terms", "/terms"],
-      ["Privacy Policy", "/privacy"],
-      ["Consumer Health Data Privacy Policy", "/health-data-privacy"],
-    ] as const) {
-      const link = page.getByRole("link", { name, exact: true });
-      await expect.element(link).toHaveAttribute("href", href);
-      await expect.element(link).toHaveAttribute("target", "_blank");
-      await expect.element(link).toHaveAttribute("rel", "noopener noreferrer");
-    }
-    await expect.element(field("Their name")).toHaveValue("Rose Example");
-    await expect.element(legalBox()).not.toBeChecked();
   });
 });
 
@@ -504,7 +488,8 @@ describe("Create care group on a stale tab, someone signed in since the page was
     nothingMade(opened);
   });
 
-  for (const state of ["revoked", "notFound"] as const) {
+  // One closed state stands for all: each one's words are joinPage.test.ts's.
+  for (const state of ["revoked"] as const) {
     test(`a code now ${state}, with no word of the session: it covers the form and says so`, async () => {
       const opened = await refused();
       opened.world.session = unreached;

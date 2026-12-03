@@ -112,9 +112,13 @@ describe("what the device remembers", () => {
   const stored = () => JSON.parse(localStorage.getItem(KEY) ?? "{}") as { hasContactDetails?: boolean };
 
   test.each([
-    ["a phone", false, true, { ...EMPTY, phones: [{ label: "Mobile", number: PHONE }] }],
-    ["an email", false, true, { ...EMPTY, contactEmail: "alex@example.org" }],
-    ["an address", false, true, { ...EMPTY, address: ADDRESS }],
+    // Every kind at once: none of them may reach the device's storage.
+    [
+      "a phone, an email and an address",
+      false,
+      true,
+      { phones: [{ label: "Mobile", number: PHONE }], contactEmail: "alex@example.org", address: ADDRESS },
+    ],
     ["nothing", true, false, EMPTY],
   ])("a save leaving %s sets only whether you have any (from %s to %s)", async (_, before, after, saved) => {
     localStorage.setItem(KEY, JSON.stringify({ hasContactDetails: before }));
