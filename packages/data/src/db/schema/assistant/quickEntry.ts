@@ -2826,17 +2826,31 @@ const medTimeAt = (tokens: readonly Token[], i: number, context: QuickEntryConte
 /**
  * Where each Med time said given begins: at a giving verb followed (past
  * small words) by a Med time phrase ("gave evening meds", "gave meds"), or
- * before such a phrase followed by "given" or "taken". A negation before it,
- * a clause or a plan makes no cut: the Med time reader reads only given.
+ * before such a phrase followed by "given" or "taken". No cut where the Med
+ * time reader would read no Given all: a negation anywhere in the piece
+ * before it (since `others`' last anchor), a clause or a plan before the verb
+ * or the phrase; nor where the phrase's generic words belong to a medication
+ * or an amount just before ("metformin pills given").
  */
-const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
+const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext, others: readonly number[]) => {
   const all = tokens.map((_, i) => i);
+  const medWords = new Set(
+    matchMedications(
+      context,
+      tokens,
+      all.filter((i) => !isNegating(tokens[i]!.w) && !Object.hasOwn(DOSE_VERBS, tokens[i]!.w)),
+    ).flatMap((m) => m.used),
+  );
   const cuts: number[] = [];
   const add = (verb: number, from: number, end: number) => {
+    const start = Math.min(verb, from);
     const names = all.slice(from, end);
-    if (plannedDose(tokens, verb, names) || inClause(tokens, verb, names)) return;
+    if (plannedDose(tokens, verb, names) || plannedDose(tokens, start, names)) return;
+    if (inClause(tokens, verb, names)) return;
+    const pieceStart = Math.max(0, ...[...others, ...cuts].filter((a) => a <= start));
+    if (all.slice(pieceStart, start).some((k) => isNegating(tokens[k]!.w))) return;
     if (negationBefore(tokens, all, verb, new Set(names)) !== undefined) return;
-    cuts.push(Math.min(verb, from));
+    cuts.push(start);
   };
   for (let i = 0; i < tokens.length; i++) {
     const w = tokens[i]!.w;
@@ -2849,7 +2863,11 @@ const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext) =>
     if (w === "given" || w === "taken") {
       // The earliest start whose phrase ends right at the verb: "evening meds given" from "evening".
       const from = all.slice(0, i).find((k) => medTimeAt(tokens, k, context) === i);
-      if (from !== undefined) add(i, from, i);
+      if (from === undefined) continue;
+      const before = from - 1;
+      const owned = medWords.has(before) || /^\d/.test(tokens[before]?.w ?? "");
+      if (GENERIC_MEDS.has(tokens[from]!.w) && owned) continue;
+      add(i, from, i);
     }
   }
   return cuts;
@@ -2916,13 +2934,10 @@ const segments = (candidate: Candidate, context: QuickEntryContext): Candidate[]
     (m) => m.used[0] === 0 && (m.entry.role === "requestVerb" || m.entry.role === "requestLead"),
   );
   if (opensWithRequest) return [candidate];
-  const anchors = [
-    ...new Set([
-      ...vitalAnchors(tokens, context),
-      ...doseAnchors(tokens, context),
-      ...medTimeAnchors(tokens, context),
-    ]),
-  ].sort((a, b) => a - b);
+  const logAnchors = [...vitalAnchors(tokens, context), ...doseAnchors(tokens, context)];
+  const anchors = [...new Set([...logAnchors, ...medTimeAnchors(tokens, context, logAnchors)])].sort(
+    (a, b) => a - b,
+  );
   const cuts: number[] = [];
   for (const at of anchors) if (at > 0 && !leadsIn(tokens.slice(cuts.at(-1) ?? 0, at))) cuts.push(at);
   if (!cuts.length) return [candidate];
