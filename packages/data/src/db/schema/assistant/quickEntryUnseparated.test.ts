@@ -142,3 +142,56 @@ describe("prose stays whole", () => {
     ]);
   });
 });
+
+describe("a vital then a Med time split", () => {
+  const MORNING = "77777777-7777-4777-8777-777777777777";
+  const EVENING = "88888888-8888-4888-8888-888888888888";
+  const BEDTIME = "99999999-9999-4999-8999-999999999999";
+  // 8:00 in Los Angeles: Morning is due.
+  const withPasses: QuickEntryContext = {
+    ...context,
+    passes: [
+      { id: MORNING, name: "Morning", time: "08:00", due: true, open: 3 },
+      { id: EVENING, name: "Evening", time: "20:00", open: 4 },
+      { id: BEDTIME, name: "Bedtime", time: "22:00", open: 1 },
+    ],
+  };
+  const parts = (line: string) => parseQuickEntry(line, withPasses).parts;
+
+  test.each(["bp 130/85 gave evening meds", "bp 130/85 evening meds given"])("%s", (line) => {
+    const [vital, dose, ...rest] = parts(line);
+    expect(rest).toEqual([]);
+    expect(vital!.text).toBe("bp 130/85");
+    expect(vital!.readings[0]!.kind).toBe("vital");
+    expect(action(dose!.readings[0]!)).toMatchObject({ type: "givePass", passId: EVENING });
+  });
+
+  test("a Med time with no name reads as it does alone", () => {
+    const [vital, dose, ...rest] = parts("hr 72 gave meds");
+    expect(rest).toEqual([]);
+    expect([vital!.readings[0]!.kind, vital!.text]).toEqual(["vital", "hr 72"]);
+    const alone = parts("gave meds")[0]!.readings[0]!;
+    expect(dose!.text).toBe("gave meds");
+    expect(action(alone)).toMatchObject({ type: "givePass", passId: MORNING });
+    expect(action(dose!.readings[0]!)).toEqual(action(alone));
+  });
+
+  test.each([
+    ["bp 130/85 after evening meds were given", "after evening meds were given"],
+    ["bp 130/85 will give evening meds later", "will give evening meds later"],
+    ["bp 130/85 skipped evening meds", "skipped evening meds"],
+    ["bp 130/85 didn't take evening meds", "didn't take evening meds"],
+    ["bp 130/85 no evening meds given", "no evening meds given"],
+  ])("%s is one vital, the words in its note", (line, words) => {
+    const [part, ...rest] = parts(line);
+    expect(rest).toEqual([]);
+    const top = part!.readings[0]!;
+    expect(top.kind).toBe("vital");
+    const vital = action(top);
+    expect(vital.type === "logVital" && vital.note).toContain(words);
+  });
+
+  test("a cued note is never cut", () => {
+    expect(parts("n: bp 130/85 gave evening meds").map((p) => p.readings[0]!.kind)).toEqual(["note"]);
+  });
+});
