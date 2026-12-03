@@ -34,10 +34,5 @@
   "apps/web/app/lib/todos/entryTodos.sync.ts": 2,
   "apps/web/app/lib/todos/linkSearch.sync.ts": 5,
   "apps/web/app/lib/todos/todoClaims.sync.ts": 1,
-  "apps/web/app/lib/todos/todos.sync.ts": 10,
-  "packages/auth/src/emailChangeVerify.int.test.ts": 1,
-  "packages/data/src/services/accountDelete.int.test.ts": 1,
-  "packages/data/src/services/accountDeleteRaces.int.test.ts": 1,
-  "packages/data/src/services/careGroupInvite.int.test.ts": 2,
-  "packages/data/src/services/googleConnectFailure.int.test.ts": 1
+  "apps/web/app/lib/todos/todos.sync.ts": 10
 }
