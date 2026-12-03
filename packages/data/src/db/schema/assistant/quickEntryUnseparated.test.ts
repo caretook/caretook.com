@@ -34,6 +34,7 @@ const context: QuickEntryContext = {
     },
   ],
   providers: [{ id: LEE, name: "Dr. Sandra Lee", type: "clinician" }],
+  symptoms: [{ name: "Hiccups" }, { name: "Knee pain" }],
 };
 
 const parse = (line: string) => parseQuickEntry(line, context).parts;
@@ -248,5 +249,76 @@ describe("a vital then a Med time split", () => {
 
   test("a cued note is never cut", () => {
     expect(parts("n: bp 130/85 gave evening meds").map((p) => p.readings[0]!.kind)).toEqual(["note"]);
+  });
+});
+
+describe("a rated symptom after another log split", () => {
+  /** Each part's best reading's symptom name and severity, or its kind. */
+  const shape = (line: string) =>
+    parse(line).map((p) => {
+      const top = action(p.readings[0]!);
+      return top.type === "logSymptom" ? [top.name, top.severity, p.text] : [p.readings[0]!.kind, p.text];
+    });
+
+  test("a vital, a dose and a symptom", () => {
+    expect(shape("bp 130/85 hr 72 gave metformin pain 4 left knee")).toEqual([
+      ["vital", "bp 130/85 hr 72"],
+      ["dose", "gave metformin"],
+      ["Pain", 4, "pain 4 left knee"],
+    ]);
+  });
+
+  test.each([
+    ["gave metformin pain 4 left knee", ["dose", "gave metformin"], ["Pain", 4, "pain 4 left knee"]],
+    ["bp 130/85 nausea 3", ["vital", "bp 130/85"], ["Nausea", 3, "nausea 3"]],
+    ["bp 130/85 pain 4/10 left knee", ["vital", "bp 130/85"], ["Pain", 4, "pain 4/10 left knee"]],
+    ["hr 72 hiccups 5", ["vital", "hr 72"], ["Hiccups", 5, "hiccups 5"]],
+    ["gave metformin knee pain 4", ["dose", "gave metformin"], ["Knee pain", 4, "knee pain 4"]],
+    ["bp 130/85 pain level 6", ["vital", "bp 130/85"], ["Pain", 6, "pain level 6"]],
+    ["bp 130/85 pain 4 nausea 3", ["vital", "bp 130/85"], ["Pain", 4, "pain 4"], ["Nausea", 3, "nausea 3"]],
+  ])("%s", (line, ...expected) => {
+    expect(shape(line)).toEqual(expected);
+  });
+
+  test.each([
+    "gave tylenol for pain 6",
+    "gave tylenol for back pain 6",
+    "gave tylenol because of pain 6",
+    "gave tylenol due to pain 6",
+    "bp 130/85 ate 2 eggs",
+    "gave metformin drank 3 glasses of water",
+    "she was in pain all day",
+    "pain 4 left knee",
+    "c/o back pain 8",
+    "back pain 8",
+    "bad headache 7",
+    "knee pain 4",
+    "she ate well pain 4 left knee",
+  ])("%s is one part, as before", (line) => {
+    expect(parse(line).map((p) => p.text)).toEqual([line]);
+  });
+
+  test("a count after a dose verb is its amount, no symptom", () => {
+    const parts = parse("hr 72 gave 2 tylenol");
+    expect(parts.map((p) => p.text)).toEqual(["hr 72", "gave 2 tylenol"]);
+    expect(action(parts[1]!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: APAP,
+      amount: "2 tablets",
+    });
+  });
+
+  // The words before the symptom must read as their log, whole: a note, a
+  // time, a negation or a plan there keeps the symptom with them.
+  test.each([
+    "bp 130/85 she said no pain 4",
+    "bp 130/85 no pain 4",
+    "bp 130/85 yesterday pain 4",
+    "bp 130/85 will check pain 4",
+    "bp 130/85 after lunch pain 4",
+    "gave metformin with food pain 4",
+  ])("%s makes no symptom part", (line) => {
+    const symptoms = parse(line).filter((p) => p.readings[0]!.kind === "symptom");
+    expect(symptoms).toEqual([]);
   });
 });
