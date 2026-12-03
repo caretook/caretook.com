@@ -1066,10 +1066,6 @@ describe("as needed, the least hours between doses", () => {
     return schedule(device, await savedOpens(device, name));
   };
 
-  test("a new one with 4 hours stores 240 minutes", async () => {
-    expect(await added("Albuterol", { minHours: "4" })).toEqual({ type: "asNeeded", minMinutes: 240 });
-  });
-
   test("a new one with a maximum and a gap stores both", async () => {
     expect(await added("Albuterol", { maxPerDay: "4", minHours: "6" })).toEqual({
       type: "asNeeded",
@@ -1078,22 +1074,27 @@ describe("as needed, the least hours between doses", () => {
     });
   });
 
-  test("left empty, it stores neither", async () => {
-    expect(await added("Albuterol", {})).toEqual({ type: "asNeeded" });
-  });
-
-  test.each([
-    ["30", "At most 24 hours"],
-    ["0", "At least 1 hour"],
-  ])("%s hours shows the gap's message on the field and saves nothing", async (hours, message) => {
+  // Left empty, it stores neither: "a new medication starts on As needed, …".
+  test("30 or 0 hours shows the gap's message on the field and saves nothing; then 4 hours stores 240 minutes", async () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!field("minHours"), "the least hours");
     await userEvent.fill(await found(() => field("name")), "Albuterol");
-    await userEvent.fill(await found(() => field("minHours")), hours);
+    for (const [hours, message] of [
+      ["30", "At most 24 hours"],
+      ["0", "At least 1 hour"],
+    ] as const) {
+      await userEvent.fill(await found(() => field("minHours")), hours);
+      await userEvent.click(submit());
+      await expect.poll(() => errorOf("minHours")).toBe(message);
+      expect(SHEET()).not.toBeNull();
+      expect(await device.query("SELECT id FROM medication WHERE name = ?", ["Albuterol"])).toEqual([]);
+    }
+    await userEvent.fill(await found(() => field("minHours")), "4");
     await userEvent.click(submit());
-    await expect.poll(() => errorOf("minHours")).toBe(message);
-    expect(SHEET()).not.toBeNull();
-    expect(await device.query("SELECT id FROM medication WHERE name = ?", ["Albuterol"])).toEqual([]);
+    expect(await schedule(device, await savedOpens(device, "Albuterol"))).toEqual({
+      type: "asNeeded",
+      minMinutes: 240,
+    });
   });
 
   test("editing shows 4 in the field; clearing it removes the gap and keeps the maximum", async () => {

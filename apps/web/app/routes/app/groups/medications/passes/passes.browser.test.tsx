@@ -124,15 +124,8 @@ const stored = async (device: { query: <T>(sql: string, p?: unknown[]) => Promis
     )
   )[0];
 
-/** Add "Noon" at 12:00 with a medication in it; returns its id. */
-const addNoon = async (device: Awaited<ReturnType<typeof open>>) => {
-  await addPass();
-  await fillForm({ name: "Noon", time: "12:00" });
-  await expect.poll(() => row("Noon")).toBeTruthy();
-  await expect.poll(FORM).toBeNull();
-  const [noon] = await device.query<{ id: string }>("SELECT id FROM medication_pass WHERE name = 'Noon'");
-  return noon!.id;
-};
+/** "Noon" at 12:00, as synced: adding one through the sheet is "adds a pass"'s. */
+const NOON = medicationPass({ name: "Noon", time: "12:00", sortOrder: 2 });
 
 describe("the tab", () => {
   test("lists the group's passes, Morning 08:00 then Evening 20:00, each with its medications, under its one line", async () => {
@@ -251,16 +244,14 @@ describe("a writer", () => {
   });
 
   test("a retime moves its medications with it and writes one passMoved entry naming them; the list stays by time; a rename saves", async () => {
-    const device = await open();
-    const noon = await addNoon(device);
+    const noon = NOON.id;
     const PASS_MED = fx.medication({
       name: "Pass med",
       strength: "5 mg",
       schedule: { type: "scheduled", slots: [{ passId: noon, amount: "2 tablets" }] },
     });
-    await device.sync(PASS_MED);
-    await device.settle();
-    expect(medsIn("Noon")).toEqual(["Pass med 5 mg"]);
+    const device = await open({ extra: [NOON, PASS_MED] });
+    await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 5 mg"]);
 
     await action("Noon", "Edit");
     await fillForm({ time: "12:30" });
@@ -291,14 +282,12 @@ describe("a writer", () => {
   describe("Delete", () => {
     /** Noon added, with a medication in it at 2 tablets. */
     const openNoon = async () => {
-      const device = await open();
-      const noon = await addNoon(device);
+      const noon = NOON.id;
       const PASS_MED = fx.medication({
         name: "Pass med",
         schedule: { type: "scheduled", slots: [{ passId: noon, amount: "2 tablets" }] },
       });
-      await device.sync(PASS_MED);
-      await device.settle();
+      const device = await open({ extra: [NOON, PASS_MED] });
       await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 10 mg"]);
       return { device, noon, PASS_MED };
     };
@@ -313,8 +302,10 @@ describe("a writer", () => {
         [id],
       );
 
-    test("removes the Med time at once with Deleted: and Undo; its medications keep the time, with their amount and no change entry", async () => {
+    test("removes the Med time at once with Deleted: and Undo; its medications keep the time, with their amount and no change entry; Undo brings it back with its medications on it; the upload carries the kept schedules and the write-backs are flagged", async () => {
       const { device, noon, PASS_MED } = await openNoon();
+      const before = await scheduleOf(device, PASS_MED.id);
+      const queuedBefore = (await device.queued()).length;
       await action("Noon", "Delete");
       await expect.poll(() => row("Noon")).toBeUndefined();
       expect(OPEN_DIALOG()).toBeFalsy();
@@ -327,14 +318,7 @@ describe("a writer", () => {
         slots: [{ time: "12:00", amount: "2 tablets" }],
       });
       expect(await changesOf(device, PASS_MED.id)).toHaveLength(0);
-    });
 
-    test("Undo brings it back with its medications on it; the upload carries the kept schedules and the write-backs are flagged", async () => {
-      const { device, noon, PASS_MED } = await openNoon();
-      const before = await scheduleOf(device, PASS_MED.id);
-      const queuedBefore = (await device.queued()).length;
-      await action("Noon", "Delete");
-      await expect.poll(() => row("Noon")).toBeUndefined();
       await userEvent.click(undoIn("Noon"));
       await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 10 mg"]);
       expect(await stored(device, noon)).toMatchObject({ name: "Noon", deleted_at: null });
