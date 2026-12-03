@@ -67,7 +67,7 @@ describe("features content", () => {
     }
   });
 
-  // Everything built is a main block (plans/marketing-2-prd.md, US 3 and 4).
+  // Everything built is a main block.
   it("has a block for every part of the app that exists today", () => {
     const ids = content.showcases.map((s) => s.id);
     for (const id of [

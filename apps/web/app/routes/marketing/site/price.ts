@@ -5,7 +5,7 @@
  *
  * "Free" is tied to the essentials, never to every feature: don't write
  * "free forever" unqualified, and don't promise future features free
- * (plans/marketing-prd.md, _Messaging update_).
+ * (docs/domain/marketing.md, _Claims rule_).
  */
 export const PRICE_HEADLINE = "Free for families";
 

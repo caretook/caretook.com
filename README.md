@@ -9,9 +9,9 @@ It's a mobile-first web app (and later a native app through Capacitor), built as
 | Read this                                      | For                                                                                                                        |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | [docs/orchestration.md](docs/orchestration.md) | **How work gets done:** branches, the inbox and tracker, running several PRDs in parallel, landing work. Start here.       |
-| [plans/inbox.md](plans/inbox.md)               | **Your list.** Add bugs, changes, features and questions as plain lines.                                                   |
-| [plans/backlog.md](plans/backlog.md)           | The tracker agents keep from the inbox: ids, status, which PRD, notes. Review it.                                          |
-| [plans/](plans/)                               | PRDs (`<topic>-prd.md`) and their slice plans (`<topic>-plan.md`).                                                         |
+| `risa backlog inbox add`                       | **Your list**, kept in the private inbox store: add bugs, changes, features and questions as plain lines.                  |
+| `risa backlog list`                            | The tracker agents keep from the inbox (also in the store): ids, status, which PRD, notes. Review it.                      |
+| [plans/](plans/)                               | Two tracked files (`fixes-rules.md`, `security-review.md`); PRDs and slice plans live in the store.                        |
 | [AGENTS.md](AGENTS.md)                         | The project record's core for agents and developers: rules, stack, architecture, and an index of the area docs in `docs/`. |
 
 ## Stack
@@ -27,7 +27,7 @@ packages/api/      oRPC procedures and the sync upload
 packages/auth/     Better Auth setup
 packages/data/     schema, permissions, models, services, migrations, seeds
 powersync/         sync service config (Sync Streams)
-plans/             the inbox, the tracker, PRDs and plans
+plans/             fixes-rules.md, security-review.md (the rest is in the inbox store)
 scripts/project/   Caretook's hooks and checks for risa, the orchestration tool (interrobangc/risa)
 .githooks/         branch protection and commit message checks
 ```
@@ -69,7 +69,7 @@ Small changes need none of this: ask an agent in the main checkout and commit st
 
 | Command                                           | What it does                                                     |
 | ------------------------------------------------- | ---------------------------------------------------------------- |
-| edit [plans/inbox.md](plans/inbox.md)             | add a bug, change, feature or question as a plain line           |
+| `risa backlog inbox add <type> <text>`            | add a bug, change, feature or question as a plain line           |
 | `risa backlog ingest`                             | file new inbox lines into the tracker (each gets an id, `B-12`)  |
 | `risa backlog list`                               | open items; filter with `--prd <topic>`, `--status <s>`, `--all` |
 | `risa backlog show B-12`                          | one item, with its notes                                         |
