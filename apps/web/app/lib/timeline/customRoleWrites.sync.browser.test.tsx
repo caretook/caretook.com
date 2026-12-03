@@ -75,6 +75,9 @@ const open = async (
   return { db, people, needs, writes, queued, screen };
 };
 
+/** A reschedule's new time. */
+const twoDaysOn = new Date(Date.now() + 48 * 3_600_000).toISOString();
+
 const aboutRole: unknown = expect.stringMatching(/role/);
 const refused: unknown = expect.objectContaining({ ok: false, error: aboutRole });
 
@@ -182,7 +185,7 @@ test("rescheduling copies a person and a need in the group's own role, and leave
     entryNeedFor(event.id, stray),
   ]);
   const res = await rescheduleEvent(db, event.id, {
-    occurredAt: new Date(Date.now() + 48 * 3_600_000).toISOString(),
+    occurredAt: twoDaysOn,
     endsAt: null,
     allDay: false,
     keepOldAsCancelled: true,
@@ -206,7 +209,7 @@ test("rescheduling gives the new event its own rows for the old one's here-only 
     entryNeedFor(event.id, READER),
   ]);
   const res = await rescheduleEvent(db, event.id, {
-    occurredAt: new Date(Date.now() + 48 * 3_600_000).toISOString(),
+    occurredAt: twoDaysOn,
     endsAt: null,
     allDay: false,
     keepOldAsCancelled: true,

@@ -200,9 +200,10 @@ export const rescheduleEvent = async (
   // The old event's own (here-only) roles: each becomes the new event's own
   // role of that name, by its old id.
   const hereOnly = new Map<string, { id: string; name: string }>();
-  for (const one of await readRows<{ id: string; name: string }>(db, {
+  for (const one of await readRows<Filled<DeviceRow<typeof groupRoles, "id" | "name">, "name">>(db, {
     sql: `SELECT id, name FROM group_role
-          WHERE group_id = ? AND lower(entry_id) = lower(?) AND builtin IS NULL AND name <> ''`,
+          WHERE group_id = ? AND lower(entry_id) = lower(?) AND builtin IS NULL AND name <> ''
+          ORDER BY id`,
     params: [old.groupId, id],
   }))
     hereOnly.set(one.id.toLowerCase(), { id: hereOnlyRoleId(old.groupId, newId, one.name), name: one.name });
