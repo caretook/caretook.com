@@ -7,18 +7,12 @@ import { AvatarStack } from "~/components/ui";
 import { useMemberLookOf } from "~/lib/care-groups/useMemberLooks";
 import { formatList } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
+import { distinctPeople } from "~/lib/timeline/entryMembersText";
 import { usePeopleNames } from "./usePeopleNames";
 
-/** Each person once, whatever roles they hold. */
-const peopleOf = (read: Pick<EntryPeopleRead, "roles">): EntryPerson[] => {
-  const seen = new Map<string, EntryPerson>();
-  for (const { people } of read.roles)
-    for (const person of people) {
-      const key = "userId" in person ? `user:${person.userId}` : (person.linkIds[0] ?? person.type);
-      if (!seen.has(key)) seen.set(key, person);
-    }
-  return [...seen.values()];
-};
+/** Each person once, whatever roles they hold: a member by id, a typed name in any case. */
+const peopleOf = (read: Pick<EntryPeopleRead, "roles">): EntryPerson[] =>
+  distinctPeople(read.roles.flatMap(({ people }) => people));
 
 /**
  * Who's on an entry at a glance: their stacked avatars (a few, then "+N",
