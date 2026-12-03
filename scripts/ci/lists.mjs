@@ -4,8 +4,9 @@
 // parsers are pure and browser-safe, since the Vitest setup shares isQuarantined;
 // only readLists touches the disk, and it loads node:fs on demand. Imports nothing
 // else: the verdict job runs with no install.
-// A file named in RISA_QUARANTINE_RUN (space-separated, repo-relative; ignored in CI
-// and under CARETOOK_QUARANTINE=run) runs its quarantined tests as ordinary ones.
+// A file named in RISA_QUARANTINE_RUN (space-separated, repo-relative), or by a local
+// Vitest run's file filters (quarantine-filters.mjs), runs its quarantined tests as
+// ordinary ones; neither in CI, nor under CARETOOK_QUARANTINE=run.
 
 const COMMENT = /^\s*(#|$)/;
 
@@ -85,9 +86,14 @@ export const skipsTest = (entries, file, name, mode, runFiles = []) =>
 /** The quarantine mode of this run: "run" in a CI quarantine step, else "". CI's env leaves it unset. */
 export const quarantineMode = (env = process.env) => env.CARETOOK_QUARANTINE ?? "";
 
-/** The files whose quarantined tests run as ordinary ones (RISA_QUARANTINE_RUN); none in CI. */
-export const quarantineRunFiles = (env = process.env) =>
-  env.CI ? [] : (env.RISA_QUARANTINE_RUN ?? "").split(/\s+/).filter(Boolean);
+/**
+ * The files whose quarantined tests run as ordinary ones: RISA_QUARANTINE_RUN's and
+ * those the run's file filters name; none in CI.
+ * @param {Record<string, string | undefined>} [env]
+ * @param {string[]} [filtered] filteredRunFiles' (quarantine-filters.mjs)
+ */
+export const quarantineRunFiles = (env = process.env, filtered = []) =>
+  env.CI ? [] : [...new Set([...(env.RISA_QUARANTINE_RUN ?? "").split(/\s+/).filter(Boolean), ...filtered])];
 
 /**
  * The test titles a file declares (`describe`, `it`, `test`, with any modifiers),

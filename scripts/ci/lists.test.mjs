@@ -1,6 +1,7 @@
 // The brake list and the quarantine, and the real Vitest setup that skips what
 // the quarantine names: by default, and the other way round under
-// CARETOOK_QUARANTINE=run. A file in RISA_QUARANTINE_RUN runs its listed tests.
+// CARETOOK_QUARANTINE=run. A file in RISA_QUARANTINE_RUN, or named by a local run's
+// file filters, runs its listed tests.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +22,7 @@ import {
   skipsTest,
   staleEntries,
 } from "./lists.mjs";
+import { cliFilters, filteredRunFiles } from "./quarantine-filters.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -121,8 +123,50 @@ describe("the quarantine", () => {
     expect(quarantineRunFiles({})).toEqual([]);
   });
 
-  it("ignores RISA_QUARANTINE_RUN in CI", () => {
-    expect(quarantineRunFiles({ RISA_QUARANTINE_RUN: "a/b.test.ts", CI: "true" })).toEqual([]);
+  it("ignores RISA_QUARANTINE_RUN and the filtered files in CI", () => {
+    expect(quarantineRunFiles({ RISA_QUARANTINE_RUN: "a/b.test.ts", CI: "true" }, ["a/c.test.ts"])).toEqual(
+      [],
+    );
+    expect(
+      quarantineRunFiles({ RISA_QUARANTINE_RUN: "a/b.test.ts" }, ["a/c.test.ts", "a/b.test.ts"]),
+    ).toEqual(["a/b.test.ts", "a/c.test.ts"]);
+  });
+});
+
+describe("the command line's file filters", () => {
+  const vitest = (/** @type {string[]} */ ...args) => [
+    "/usr/bin/node",
+    "/r/node_modules/vitest/vitest.mjs",
+    ...args,
+  ];
+
+  it("are a Vitest run's positional filters, not option values, without a line suffix", () => {
+    expect(
+      cliFilters(vitest("run", "--project", "web:unit", "a/b.test.ts:12", "--reporter=json", "-t", "name")),
+    ).toEqual(["a/b.test.ts"]);
+    expect(cliFilters(vitest("run", "--project", "web:unit"))).toEqual([]);
+    expect(cliFilters(vitest("list", "--filesOnly"))).toEqual([]);
+    // A worker or a script importing the config: not a command line to read.
+    expect(
+      cliFilters(["/usr/bin/node", "/r/node_modules/vitest/dist/workers/forks.js", "a/b.test.ts"]),
+    ).toEqual([]);
+  });
+
+  it("select the quarantined files Vitest would run: substrings, from the cwd, absolute, any case", () => {
+    const entries = [
+      { file: "apps/web/app/x.browser.test.tsx" },
+      { file: "scripts/ci/y.test.mjs" },
+      { file: "scripts/ci/y.test.mjs" },
+    ];
+    const run = (/** @type {string[]} */ filters, cwd = "/r") =>
+      filteredRunFiles(entries, filters, "/r", cwd);
+    expect(run([])).toEqual([]);
+    expect(run(["x.browser"])).toEqual(["apps/web/app/x.browser.test.tsx"]);
+    expect(run(["./scripts/ci/Y.test.mjs"])).toEqual(["scripts/ci/y.test.mjs"]);
+    expect(run(["app/x.browser.test.tsx"], "/r/apps/web")).toEqual(["apps/web/app/x.browser.test.tsx"]);
+    expect(run(["/r/scripts/ci/y.test.mjs"])).toEqual(["scripts/ci/y.test.mjs"]);
+    expect(run(["scripts/"])).toEqual(["scripts/ci/y.test.mjs"]);
+    expect(run(["z.test.mjs", "/elsewhere/y.test.mjs"])).toEqual([]);
   });
 });
 
@@ -183,6 +227,7 @@ describe("the Vitest setup", () => {
     join(dir, "fixture.test.mjs"),
     `describe("suite", () => {
   it("listed", () => { throw new Error("a quarantined test ran"); });
+  it("listed too", () => { throw new Error("a quarantined test ran"); });
   it("other", () => {});
 });
 `,
@@ -190,19 +235,28 @@ describe("the Vitest setup", () => {
   writeFileSync(
     join(dir, "vitest.config.mjs"),
     `import { quarantineRunFiles } from ${JSON.stringify(join(root, "scripts/ci/lists.mjs"))};
+import { cliFilters, filteredRunFiles } from ${JSON.stringify(join(root, "scripts/ci/quarantine-filters.mjs"))};
+const entries = [
+  { file: "fixture.test.mjs", name: "suite listed", item: "B-1" },
+  { file: "fixture.test.mjs", name: "suite listed too", item: "B-1" },
+];
 export default { test: {
   root: ${JSON.stringify(dir)},
   globals: true,
   include: ["fixture.test.mjs"],
   setupFiles: [${JSON.stringify(join(root, "scripts/ci/quarantine-setup.mjs"))}],
-  provide: { caretookQuarantine: { entries: [{ file: "fixture.test.mjs", name: "suite listed", item: "B-1" }], mode: process.env.CARETOOK_QUARANTINE ?? "", runFiles: quarantineRunFiles() } },
+  provide: { caretookQuarantine: { entries, mode: process.env.CARETOOK_QUARANTINE ?? "", runFiles: quarantineRunFiles(process.env, filteredRunFiles(entries, cliFilters(), ${JSON.stringify(dir)})), notify: !process.env.CI } },
 } };
 `,
   );
 
   let runs = 0;
   // CI unset and no named files unless `env` says so, wherever this file itself runs.
-  const run = (/** @type {string} */ mode, /** @type {Record<string, string>} */ env = {}) => {
+  const run = (
+    /** @type {string} */ mode,
+    /** @type {Record<string, string>} */ env = {},
+    /** @type {string[]} */ filters = [],
+  ) => {
     const out = join(dir, `out-${++runs}.json`);
     const r = spawnSync(
       "pnpm",
@@ -214,6 +268,7 @@ export default { test: {
         join(dir, "vitest.config.mjs"),
         "--reporter=json",
         `--outputFile=${out}`,
+        ...filters,
       ],
       {
         cwd: root,
@@ -225,14 +280,28 @@ export default { test: {
     const statuses = Object.fromEntries(
       report.testResults[0].assertionResults.map((/** @type {any} */ a) => [a.fullName, a.status]),
     );
-    return { code: r.status, statuses };
+    // The skip notices: lines naming the list.
+    const told = r.stderr.split("\n").filter((line) => line.includes("scripts/ci/quarantine.txt")).length;
+    return { code: r.status, statuses, told };
   };
 
-  it("skips a listed test by default", () => {
-    const { code, statuses } = run("");
+  it("skips a listed test by default, saying so once per file, and silently in CI", () => {
+    const { code, statuses, told } = run("");
     expect(code).toBe(0);
     expect(statuses["suite other"]).toBe("passed");
     expect(statuses["suite listed"]).not.toBe("failed");
+    expect(told).toBe(1);
+    expect(run("", { CI: "true" }).told).toBe(0);
+  }, 60_000);
+
+  it("runs a listed test of a file the command line names, but not in CI", () => {
+    const local = run("", {}, ["fixture.test"]);
+    expect(local.code).not.toBe(0);
+    expect(local.statuses["suite listed"]).toBe("failed");
+    expect(local.statuses["suite other"]).toBe("passed");
+    const ci = run("", { CI: "true" }, ["fixture.test"]);
+    expect(ci.code).toBe(0);
+    expect(ci.statuses["suite listed"]).not.toBe("failed");
   }, 60_000);
 
   it("runs only the listed test under CARETOOK_QUARANTINE=run", () => {

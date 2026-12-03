@@ -7,6 +7,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 import { deviceCommands } from "./apps/web/test/commands.ts";
 import { intWorkers } from "./packages/data/src/db/testDatabase.ts";
 import { parseQuarantine, quarantineMode, quarantineRunFiles } from "./scripts/ci/lists.mjs";
+import { cliFilters, filteredRunFiles } from "./scripts/ci/quarantine-filters.mjs";
 import { DurationSequencer } from "./scripts/ci/shard-sequencer.mjs";
 import { PRIMARY_ZONE, SECOND_ZONE, testZone } from "./scripts/ci/zones.mjs";
 
@@ -113,13 +114,22 @@ const unit = { maxWorkers: unitWorkerCount };
 const tooling = { sequence: { groupOrder: 3 } };
 
 // Quarantined tests are skipped in every project (scripts/ci/quarantine.txt), or
-// alone are run under CARETOOK_QUARANTINE=run. Handed over by `provide` so the
-// setup also works in the browser project, which can't read the disk.
+// alone are run under CARETOOK_QUARANTINE=run. Outside CI, a file RISA_QUARANTINE_RUN
+// or the command line's file filters name runs them, and a skip says so (`notify`).
+// Handed over by `provide` so the setup also works in the browser project, which
+// can't read the disk.
 const quarantineSetup = fileURLToPath(new URL("./scripts/ci/quarantine-setup.mjs", import.meta.url));
+const quarantineEntries = parseQuarantine(
+  readFileSync(new URL("./scripts/ci/quarantine.txt", import.meta.url), "utf8"),
+);
 const caretookQuarantine = {
-  entries: parseQuarantine(readFileSync(new URL("./scripts/ci/quarantine.txt", import.meta.url), "utf8")),
+  entries: quarantineEntries,
   mode: quarantineMode(),
-  runFiles: quarantineRunFiles(),
+  runFiles: quarantineRunFiles(
+    process.env,
+    filteredRunFiles(quarantineEntries, cliFilters(), fileURLToPath(new URL(".", import.meta.url))),
+  ),
+  notify: !process.env.CI,
 };
 const withQuarantine = <P extends { test: { setupFiles?: string[] } }>(project: P) => ({
   ...project,
