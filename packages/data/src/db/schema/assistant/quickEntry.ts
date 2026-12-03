@@ -716,6 +716,20 @@ const readValueBefore = (
   return null;
 };
 
+/**
+ * "fever 3": a bare number after "fever" that no body temperature has in
+ * either unit is how bad the fever is, a rated symptom rather than a reading.
+ */
+const isFeverRating = (words: readonly string[], tokens: readonly Token[], value: Omit<FoundVital, "type">) =>
+  words.join(" ") === "fever" &&
+  value.used.length === 1 &&
+  !!numberToken(tokens[value.used[0]!]?.w)?.bare &&
+  (["c", "f"] as const).every((temperature) =>
+    toReading({ type: "temperature", ...value, units: { ...value.units, temperature } }).warnings.some(
+      (w) => w.blocking,
+    ),
+  );
+
 type LabelledVital = FoundVital & { label: number[]; value: number[] };
 
 /**
@@ -756,6 +770,7 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
       if (!words.every((word, k) => free(i + k) && tokens[i + k]?.w === word)) continue;
       const label = words.map((_, k) => i + k);
       const value = readVitalValue(type, tokens, i + words.length, free, units);
+      if (value && isFeverRating(words, tokens, value)) continue;
       if (!value || !value.used.length) {
         orphan ??= { type, label, ...(value && { blank: value }) };
         continue;
