@@ -91,6 +91,9 @@ tester.run("typed-device-rows", typedDeviceRows, {
     code("const { value } = useRememberedQuery(key, query, [] as MemberRow[]);"),
     code("const { rows } = useLiveRows<MemberRow>('SELECT id FROM member', [], []);"),
     code("const { value } = useRememberedQuery<MemberRow>(key, query);"),
+    // Indexed access and typeof, over a built row.
+    code("type Rows = { current: MemberRow };\nconst rows = await readRows<Rows['current']>(db, query);"),
+    code("declare const row: MemberRow;\nconst rows = await readRows<typeof row>(db, query);"),
     // Not a device read: a Map's get, any other getAll, watch with no row type.
     code("const byId = new Map<string, HandRow>();\nconst one = byId.get('a');"),
     code("declare const form: { getAll(name: string): string[] };\nconst ids = form.getAll('id');"),
@@ -131,6 +134,10 @@ tester.run("typed-device-rows", typedDeviceRows, {
     // A union with a hand-written member, and literals with no row in an intersection.
     invalid("const rows = await readRows<MemberRow | HandRow>(db, query);"),
     invalid("const rows = await readRows<{ a: string } & { b: string }>(db, query);"),
+    // Indexed access and typeof, over a hand row or a value's object literal.
+    invalid("type Rows = { current: HandRow };\nconst rows = await readRows<Rows['current']>(db, query);"),
+    invalid("declare const row: HandRow;\nconst rows = await readRows<typeof row>(db, query);"),
+    invalid("const row = { id: 'a' };\nconst rows = await readRows<typeof row>(db, query);"),
     // Another type of the same name as a row helper.
     invalid("type Computed2<T> = { a: T };\nconst rows = await readRows<Computed2<string>>(db, query);"),
   ],

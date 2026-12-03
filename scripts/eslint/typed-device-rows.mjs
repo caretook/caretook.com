@@ -7,7 +7,8 @@
 // (useRememberedQuery)) must be built from `DeviceRow`
 // (apps/web/app/lib/sync/schema.ts), adjusted by `Filled` or `Loose` (over a built row), or be `Computed<{ … }>`
 // (lib/sync/deviceRow.ts): through aliases (a generic one's type parameters judged as their
-// arguments), imports, `Pick` and `Omit`; in `&` beside object
+// arguments), imports, `Pick` and `Omit`, indexed access (`Rows["current"]`) and `typeof row`
+// (judged as the type they resolve to); in `&` beside object
 // literals (aliased and computed columns); in `|` with other built rows. A hand-written interface
 // or object type, `any` or `unknown` drifts from the schema unseen. A type parameter passes (its
 // caller is checked), and so does a type from outside the app (a package's, or one it can't
@@ -214,6 +215,9 @@ class Judge {
         (node.typeArguments ?? []).map((arg) => () => this.node(arg)),
       );
     }
+    // `Rows["current"]` and `typeof row`: the type they resolve to.
+    if (ts.isIndexedAccessTypeNode(node) || ts.isTypeQueryNode(node))
+      return this.type(this.checker.getTypeFromTypeNode(node));
     return "unknown";
   }
 
@@ -237,7 +241,9 @@ class Judge {
     if (type.isUnion()) return unite(type.types.map((t) => this.type(t)));
     const symbol = type.getSymbol();
     const decl = symbol?.declarations?.[0];
-    if (decl && ts.isTypeLiteralNode(decl)) return this.ownDeclaration(decl) ? "literal" : "unknown";
+    // An object type written out, or a value's object literal (as `typeof row` reaches it).
+    if (decl && (ts.isTypeLiteralNode(decl) || ts.isObjectLiteralExpression(decl)))
+      return this.ownDeclaration(decl) ? "literal" : "unknown";
     return this.symbol(symbol, []);
   }
 }
