@@ -1,28 +1,11 @@
 // The doc budget guard (doc-budget.mjs): measuring, warn mode and land mode,
 // against a throwaway git repo.
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  budgetFor,
-  docSizes,
-  isLandExempt,
-  longStatuses,
-  measure,
-  registryRows,
-  run,
-} from "./doc-budget.mjs";
+import { budgetFor, docSizes, isLandExempt, longStatuses, measure, run } from "./doc-budget.mjs";
 
 const KB = 1024;
 let repo;
@@ -139,53 +122,35 @@ describe("plan status warnings", () => {
     writeFileSync(join(dir, p), text);
   };
   const status = (bytes) => `# Plan\n\n## Status\n\n${"x".repeat(bytes)}\n\n## Slice 1: a\n`;
-  it("warns for a running topic's long _Status_, not a done one's or a short one", () => {
+  it("warns for a long _Status_ in the plans folder risa.json names, not a short one", () => {
     const dir = mkdtempSync(join(tmpdir(), "doc-budget-status-"));
     try {
+      // The hint names the tool's command as this repo's config calls it.
       write(
         dir,
-        "plans/backlog.md",
-        [
-          "# Backlog",
-          "",
-          "## PRDs",
-          "",
-          "| PRD | Flags | After | Hot files | Doc and notes |",
-          "| --- | ----- | ----- | --------- | ------------- |",
-          "| `long` | standing | — | — | — |",
-          "| `short` | — | — | — | — |",
-          "| `old` | done | — | — | — |",
-          "| `noplan` | — | — | — | — |",
-          "",
-        ].join("\n"),
+        "risa.json",
+        JSON.stringify({ tool: { prd: "risa", backlog: "risa backlog" }, paths: { plans: "store" } }),
       );
-      // The hint names the tool's command as this repo's config calls it.
-      write(dir, "risa.json", JSON.stringify({ tool: { prd: "risa", backlog: "risa backlog" } }));
-      write(dir, "plans/long-plan.md", status(7 * KB));
-      write(dir, "plans/short-plan.md", status(5 * KB));
-      write(dir, "plans/old-plan.md", status(9 * KB));
+      write(dir, "store/long-plan.md", status(7 * KB));
+      write(dir, "store/short-plan.md", status(5 * KB));
+      write(dir, "store/long-prd.md", status(9 * KB));
+      write(dir, "plans/other-plan.md", status(9 * KB));
       expect(longStatuses(dir).map((r) => r.topic)).toEqual(["long"]);
       const out = [];
       expect(run(["warn", "--repo", dir], { out: (s) => out.push(s), err: () => {} })).toBe(0);
-      expect(out.join("\n")).toContain("plans/long-plan.md's _Status_ is 7.0 KB, over 6.0 KB");
+      expect(out.join("\n")).toContain("store/long-plan.md's _Status_ is 7.0 KB, over 6.0 KB");
       expect(out.join("\n")).toContain("risa status-trim long");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-  it("says nothing without a backlog", () => {
-    expect(longStatuses(tmpdir())).toEqual([]);
-  });
-  // The registry's header is the core's (it writes the table); this file keeps a
-  // copy. Reading this checkout's own backlog ties the two: a column the core adds
-  // fails here instead of warn mode printing 'plan status: skipped'.
-  // Skipped when the tracker is kept outside this repository (the planning store).
-  const ownBacklog = new URL("../../plans/backlog.md", import.meta.url);
-  it.skipIf(!existsSync(ownBacklog))("reads this checkout's own registry table", () => {
-    const backlog = readFileSync(ownBacklog, "utf8");
-    const rows = registryRows(backlog);
-    expect(rows).not.toBeNull();
-    expect(rows?.length).toBeGreaterThan(0);
+  it("says nothing without a plans folder", () => {
+    const dir = mkdtempSync(join(tmpdir(), "doc-budget-status-"));
+    try {
+      expect(longStatuses(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

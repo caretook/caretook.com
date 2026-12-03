@@ -10,7 +10,7 @@ import * as meta from "./meta";
 import { MARKETING_PAGES } from "./pages";
 import * as price from "./price";
 
-// Claims discipline (plans/marketing-prd.md, _Messaging update_): the words the
+// Claims discipline (docs/domain/marketing.md, _Claims rule_): the words the
 // non-legal pages never say, and the price promise said once. The legal pages
 // (privacy, terms, the health data notice) are out of this test on purpose.
 
@@ -22,9 +22,9 @@ function strings(value: unknown): string[] {
   return [];
 }
 
-// Never name a competitor (plans/marketing-prd.md, _Messaging update_): show
-// the difference instead. A short list of the care apps a family might know;
-// any spacing or hyphen between a name's words still matches.
+// Never name a competitor: show the difference instead. A short list of the
+// care apps a family might know; any spacing or hyphen between a name's words
+// still matches.
 const COMPETITORS = [
   "Caring Village",
   "CaringBridge",

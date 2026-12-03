@@ -4,8 +4,9 @@
 //   node scripts/project/doc-budget.mjs [warn]
 //       Lists the docs over budget with their sizes. Always exits 0, even if
 //       the measuring itself fails (it runs inside `pnpm check`). Then, for
-//       each topic in plans/backlog.md's registry not flagged done, warns when
-//       its plan's _Status_ passes 6 KB (trim it: the tool's `status-trim`).
+//       each plan in the checkout's plans folder (a PRD worktree's copy of its
+//       topic's plan), warns when its _Status_ passes 6 KB (trim it: the
+//       tool's `status-trim`).
 //   node scripts/project/doc-budget.mjs land <base> [--head <ref>] [--repo <dir>]
 //       Exits 1 if any doc is over budget AND bigger than at <base>, naming
 //       each with its size, budget and base size; 2 when it can't measure. --head measures that ref
@@ -17,7 +18,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { readRisa, toolCommand } from "./risa.mjs";
 import { STATUS_WARN_BYTES, statusBytes } from "./status-trim.mjs";
 
@@ -113,78 +113,24 @@ export function docSizes(repo, ref = null) {
   return sizes;
 }
 
-// The backlog's registry table, read as the core's registry does (Caretook's
-// copy of the part this needs, so the budget runs with no core present): its
-// section heading is risa.json's backlog.prdsHeading in this checkout.
-const REGISTRY_HEADER = ["PRD", "Flags", "After", "Hot files", "Doc and notes"];
-const NONE = "—";
-const prdsHeading = () =>
-  readRisa(fileURLToPath(new URL("../..", import.meta.url)))?.backlog?.prdsHeading ?? "## PRDs";
-/** "| a | b \\| c |" → ["a", "b | c"]. */
-const cells = (line) =>
-  line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/(?<!\\)\|$/, "")
-    .split(/(?<!\\)\|/)
-    .map((c) => c.trim().replace(/\\\|/g, "|"));
-const unquote = (s) =>
-  s
-    .trim()
-    .replace(/^`+|`+$/g, "")
-    .trim();
+// A running topic's plan is a copy in its worktree's plans folder (risa.json's
+// paths.plans), written there from the planning store; a done topic's isn't.
+const PLAN_FILE = /^(.+)-plan\.md$/;
 
 /**
- * The registry's rows as { topic, flags }, or null when the backlog has no
- * table or one in the old format; a header this doesn't know throws.
- */
-export function registryRows(text) {
-  const heading = prdsHeading();
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
-  const start = lines.findIndex((l) => l.trim() === heading);
-  if (start < 0) return null;
-  let end = lines.findIndex((l, i) => i > start && /^##? /.test(l));
-  if (end < 0) end = lines.length;
-  let at = lines.findIndex((l, i) => i > start && i < end && l.trim().startsWith("|"));
-  if (at < 0) return null;
-  const table = [];
-  while (at < end && lines[at].trim().startsWith("|")) table.push(lines[at++]);
-  const [head = "", ...body] = table;
-  const header = cells(head);
-  if (header.join("|") !== REGISTRY_HEADER.join("|")) {
-    if (header[0] === "PRD" && header[1] === "Doc") return null;
-    throw new Error(`the "${heading}" table's header isn't one this tool knows: ${head.trim()}`);
-  }
-  return body
-    .filter((l) => !/^\|(\s*:?-+:?\s*\|)+\s*$/.test(l.trim()))
-    .map(cells)
-    .map(([topic = "", flags = ""]) => ({
-      topic: unquote(topic),
-      flags:
-        !flags.trim() || flags.trim() === NONE || flags.trim() === "-"
-          ? []
-          : flags
-              .split(",")
-              .map(unquote)
-              .filter((f) => f && f !== NONE),
-    }));
-}
-
-/**
- * The running topics' plans whose _Status_ is over `limit` bytes, as
- * { topic, size }: every registry row not flagged done that has a plan.
+ * The plans in the checkout's plans folder whose _Status_ is over `limit` bytes,
+ * as { topic, path, size }: the running topic's copy in its worktree, none in a
+ * checkout without one.
  */
 export function longStatuses(repo, limit = STATUS_WARN_BYTES) {
-  const backlog = join(repo, "plans", "backlog.md");
-  if (!existsSync(backlog)) return [];
-  const rows = registryRows(readFileSync(backlog, "utf8"));
-  if (!rows) return [];
+  const dir = readRisa(repo)?.paths?.plans ?? "plans";
+  if (!existsSync(join(repo, dir))) return [];
   const out = [];
-  for (const row of rows) {
-    const plan = join(repo, "plans", `${row.topic}-plan.md`);
-    if (row.flags.includes("done") || !existsSync(plan)) continue;
-    const size = statusBytes(readFileSync(plan, "utf8"));
-    if (size > limit) out.push({ topic: row.topic, size });
+  for (const name of readdirSync(join(repo, dir)).sort()) {
+    const topic = PLAN_FILE.exec(name)?.[1];
+    if (!topic) continue;
+    const size = statusBytes(readFileSync(join(repo, dir, name), "utf8"));
+    if (size > limit) out.push({ topic, path: `${dir}/${name}`, size });
   }
   return out;
 }
@@ -225,7 +171,7 @@ export function run(argv, { out = console.log, err = console.error } = {}) {
     try {
       for (const r of head ? [] : longStatuses(repo))
         out(
-          `plan status: plans/${r.topic}-plan.md's _Status_ is ${kb(r.size)}, over ${kb(STATUS_WARN_BYTES)} (a warning): ${toolCommand(repo, "prd")} status-trim ${r.topic}`,
+          `plan status: ${r.path}'s _Status_ is ${kb(r.size)}, over ${kb(STATUS_WARN_BYTES)} (a warning): ${toolCommand(repo, "prd")} status-trim ${r.topic}`,
         );
     } catch (e) {
       out(`plan status: skipped (${e.message.split("\n")[0]})`);
