@@ -5,7 +5,7 @@ import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
 
 import { customRole, offeredRoles, readRole, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { groupRoleId } from "@caretook/data/schema";
+import { groupRoleId, hereOnlyRoleId } from "@caretook/data/schema";
 import { useState } from "react";
 import { useClaimMoves } from "~/components/members/claim";
 import { isLost } from "~/components/members/people/isLost";
@@ -28,8 +28,11 @@ type MoveKey = `${EntryRole}:${string}`;
 /** A question before someone is taken out of a role for good. */
 type Confirming = { role: EntryRole; name: string; person: EntryPerson };
 
-/** A role named here whose row is being written: its role as it will be, and its name. */
-type Pending = { role: CustomRole; id: string; name: string };
+/**
+ * A role named here whose row is being written: its role as it will be, its
+ * name, and its entry when it's this entry's alone (null when it joins the group's roles).
+ */
+type Pending = { role: CustomRole; id: string; name: string; entry_id: string | null };
 
 /**
  * The roles an event could need (the built-ins, the group's own, and any
@@ -40,7 +43,8 @@ type Pending = { role: CustomRole; id: string; name: string };
  * someone in it, and taking them out of it alone, with Undo. Taking a lost
  * person out asks first (`confirming`) and has no Undo: the server wouldn't
  * take them again. `name` marks the role a typed name is, storing a new one
- * with the group first.
+ * with the group (or for this event alone) first. The group's roles are
+ * `useEntryPeople`'s, already narrowed to this event's (`rolesOnEntry`).
  *
  * Focus follows each write (`useClaimMoves`): to the chip's × once someone is
  * in, and once they're out to "Fill it", another's ×, or the checkbox.
@@ -118,16 +122,19 @@ export function useRolesNeeded(
   };
   /**
    * Marks the role a typed name is: a built-in offered here, one of the
-   * group's, or a new one, stored with the group first (a draft before that).
-   * Null, writing nothing, when it names a built-in that doesn't fit an event.
+   * group's, this event's own, or a new one, stored first (a draft before
+   * that): with the group when `common`, else for this event alone. A name
+   * the group or the event has is that role whatever `common` says. Null,
+   * writing nothing, when it names a built-in that doesn't fit an event.
    */
-  const name = (typed: string): EntryRole | null => {
+  const name = (typed: string, common = true): EntryRole | null => {
     const found = groupRoleFor(
       entry.kind,
       typed,
       [...groupRoles, ...pending],
       (role) => roleText(role, undefined, words),
       groupId,
+      entry.id,
     );
     if (found.type === "unfitting") return null;
     if (found.type !== "new") {
@@ -135,12 +142,18 @@ export function useRolesNeeded(
       void mark(role, true);
       return role;
     }
-    const id = groupRoleId(groupId, found.name);
-    const named: Pending = { role: customRole(id), id, name: found.name };
+    const id = common ? groupRoleId(groupId, found.name) : hereOnlyRoleId(groupId, entry.id, found.name);
+    const named: Pending = { role: customRole(id), id, name: found.name, entry_id: common ? null : entry.id };
     setPending((was) => [...was, named]);
     void (async () => {
       const stored = await ensureStored();
-      const res = stored ? await addGroupRole(getSync(), { groupId, name: named.name }) : null;
+      const res = stored
+        ? await addGroupRole(getSync(), {
+            groupId,
+            name: named.name,
+            ...(named.entry_id && { entryId: named.entry_id }),
+          })
+        : null;
       if (res?.ok) return mark(named.role, true);
       // Refused, its row goes. Stored, it stays (the group's row too), so the
       // row never blinks out before the group's rows are read again.

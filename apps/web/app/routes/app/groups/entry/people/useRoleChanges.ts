@@ -6,7 +6,7 @@ import type { Pressed } from "./roleChanges";
 
 import { customRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { groupRoleId } from "@caretook/data/schema";
+import { groupRoleId, hereOnlyRoleId } from "@caretook/data/schema";
 import { useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -22,8 +22,11 @@ type People = Pick<
   "roles" | "needed" | "groupRoles" | "hiddenRoles" | "roleNames"
 >;
 
-/** A role named here and not stored yet: its role as it will be, and its name. */
-type Pending = { role: CustomRole; id: string; name: string };
+/**
+ * A role named here and not stored yet: its role as it will be, its name, and
+ * its entry when it's this entry's alone (null when it joins the group's roles).
+ */
+type Pending = { role: CustomRole; id: string; name: string; entry_id: string | null };
 
 /**
  * Picking what someone does on an entry, written only by `save`: the new roles
@@ -34,8 +37,11 @@ type Pending = { role: CustomRole; id: string; name: string };
  *
  * The group's own roles are offered too, and any held or needed here; one
  * hidden in the group only if held, needed, or pressed or named here. `name`
- * presses the role a typed name is (a hidden one too), or a new one, stored by
- * `save` (with the group) only if it's still pressed then.
+ * presses the role a typed name is (a hidden one too, or this entry's own), or
+ * a new one, stored by `save` (with the group, or for this entry alone when
+ * not kept in the common roles) only if it's still pressed then. The group's
+ * roles come from `useEntryPeople`, already narrowed to this entry's
+ * (`rolesOnEntry`).
  *
  * Only what was pressed here is kept over the roles as they are now, so a role
  * given or taken elsewhere meanwhile shows, and isn't undone by the save.
@@ -91,7 +97,11 @@ export function useRoleChanges({
     for (const role of link) {
       const named = pending.find((one) => one.role === role);
       if (named && !groupRoles.some(({ id }) => id === named.id)) {
-        const res = await addGroupRole(db, { groupId, name: named.name });
+        const res = await addGroupRole(db, {
+          groupId,
+          name: named.name,
+          ...(named.entry_id && { entryId: named.entry_id }),
+        });
         if (!res.ok) return res;
       }
       const res = await linkMember(db, entry.id, role, who);
@@ -113,10 +123,12 @@ export function useRoleChanges({
     },
     /**
      * Presses the role a typed name is: a built-in offered here, one of the
-     * group's, or a new one (nothing written). Null when it names a built-in
+     * group's, this entry's own, or a new one (nothing written): the group's
+     * when `common`, else this entry's alone. A name the group or the entry
+     * has is that role whatever `common` says. Null when it names a built-in
      * that doesn't fit the entry. A blank name is the caller's to refuse.
      */
-    name: (typed: string): EntryRole | null => {
+    name: (typed: string, common = true): EntryRole | null => {
       const rows = [...groupRoles, ...pending];
       const found = groupRoleFor(
         entry.kind,
@@ -124,15 +136,16 @@ export function useRoleChanges({
         rows,
         (role) => roleText(role, undefined, words),
         groupId,
+        entry.id,
       );
       if (found.type === "unfitting") return null;
       let role: EntryRole;
       if (found.type === "builtIn") role = found.role;
       else if (found.type === "group") role = customRole(found.row.id);
       else {
-        const id = groupRoleId(groupId, found.name);
+        const id = common ? groupRoleId(groupId, found.name) : hereOnlyRoleId(groupId, entry.id, found.name);
         role = customRole(id);
-        setPending([...pending, { role, id, name: found.name }]);
+        setPending([...pending, { role, id, name: found.name, entry_id: common ? null : entry.id }]);
       }
       setPressed(new Map(pressed).set(role, true));
       return role;
