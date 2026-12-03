@@ -1129,6 +1129,14 @@ describe("doses", () => {
   test("a symptom word in a medication's notes doesn't make a symptom a dose", () => {
     expect(parse("pain 4 left knee")[0]!.readings.some((r) => r.kind === "dose")).toBe(false);
   });
+
+  test.each([
+    ["given pain 4", "Tylenol, for pain"],
+    ["given nausea 2", "Tylenol, take with food if nausea"],
+  ])("%s isn't a dose of the medication whose directions read '%s'", (line, directions) => {
+    const medications = [{ id: APAP, name: "Acetaminophen", dose: "2 tablets", directions }];
+    expect(parse(line, { medications })[0]!.readings.some((r) => r.kind === "dose")).toBe(false);
+  });
 });
 
 describe("passes", () => {
