@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/timeline/timelineQuickEntryRepeatDose.browser.test.tsx	a Jot line repeating a dose already logged with something new beside it, offers Undo for the new entry only	B-1542
