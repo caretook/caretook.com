@@ -68,8 +68,8 @@ const phones = (id: string) =>
   [...(row(id)?.querySelectorAll("[data-providers-phone]") ?? [])].map((el) => el.textContent?.trim());
 
 describe("the booklet's providers list", () => {
-  test("grouped clinicians, practices, pharmacies, other, by name; each with specialty, labelled phones and address", async () => {
-    await open();
+  test("grouped clinicians, practices, pharmacies, other, by name; each with specialty, labelled phones and address; a provider added on another device shows live", async () => {
+    const device = await open();
     await expect.poll(groups).toEqual([
       { title: PLURALS[0], names: ["Dr. Ana Alvarez", "Dr. Mira Lark"] },
       { title: PLURALS[1], names: ["Maple Street Clinic"] },
@@ -87,11 +87,8 @@ describe("the booklet's providers list", () => {
     // The deleted provider is left out.
     expect(row(gone.id)).toBeNull();
     expect(sheet()?.textContent).not.toContain("Gone Away");
-  });
 
-  test("it stays live: a provider added on another device shows before printing", async () => {
-    const device = await open();
-    await expect.poll(() => groups()[0]?.names).toEqual(["Dr. Ana Alvarez", "Dr. Mira Lark"]);
+    // It stays live: a provider added on another device shows before printing.
     await device.sync([fx.provider({ name: "Dr. Ben Okafor", specialty: "Neurology" })]);
     await device.settle();
     await expect

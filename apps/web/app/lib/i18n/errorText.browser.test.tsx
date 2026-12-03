@@ -30,15 +30,11 @@ describe("a form's validation error", () => {
   const field = () => page.getByRole("textbox", { name: "Zone" });
   const save = () => userEvent.click(page.getByRole("button", { name: "Save" }));
 
-  test("is English in English", async () => {
+  test("is English in English, Spanish in Spanish (the form's message too), and follows a switch", async () => {
     await render(<Form />);
     await save();
     await expect.element(field()).toHaveAccessibleDescription("Unknown time zone");
-  });
-
-  test("is Spanish in Spanish, the form's message too, and follows a switch", async () => {
     await applyLanguage("es");
-    await render(<Form />);
     await save();
     await expect.element(field()).toHaveAccessibleDescription("Zona horaria desconocida");
     await expect.element(page.getByRole("alert")).toHaveTextContent("Zona horaria desconocida");

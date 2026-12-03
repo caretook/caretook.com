@@ -153,7 +153,7 @@ const escapeWhileRunning = async () => {
 };
 
 describe("an account's page", () => {
-  test("its account, how it signs in, sessions by device, groups (to the group's staff page), mail and audit entries", async () => {
+  test("its account, how it signs in, sessions by device, groups (to the group's staff page, with the limit count), mail and audit entries, and for an admin two-factor off with no Reset two-factor", async () => {
     const { device } = await openUser();
     const { screen } = device;
     await expect.element(screen.getByRole("heading", { name: "Pat Lindqvist", level: 1 })).toBeVisible();
@@ -176,11 +176,27 @@ describe("an account's page", () => {
 
     const history = await found(() => section("history"));
     expect(history.querySelector('[data-action="user.view"]')).not.toBeNull();
+
+    // The Groups section's limit count (default said), and for an admin two-factor off with no reset.
+    expect(section("groups")?.querySelector("[data-group-limit-count]")?.textContent).toBe(
+      "Started 2 of 3 (default)",
+    );
+    await expect.element(screen.getByRole("button", { name: "Disable account" })).toBeVisible();
+    expect(section("account")?.querySelector("[data-two-factor]")?.getAttribute("data-two-factor")).toBe(
+      "off",
+    );
+    expect(document.querySelector('[data-help-action="resetTwoFactor"]')).toBeNull();
   });
 
-  test("signing one session out takes a reason, posts that session, and the page loses it", async () => {
+  test("signing one session out takes a reason, posts that session, and the page loses it; admin: Disable takes a reason and says how many sessions it signed out", async () => {
     const { device, posts } = await openUser({
-      answer: () => ({ ok: true, message: helpDoneMessage("revokeSession") }),
+      answer: (form) => ({
+        ok: true,
+        message:
+          form.get("intent") === "disable"
+            ? accountActionDoneMessage("disable", { revoked: 2 })
+            : helpDoneMessage("revokeSession"),
+      }),
     });
     await confirmWithReason(
       device.screen.getByRole("button", { name: /^Sign out Safari on iPhone/ }),
@@ -190,6 +206,16 @@ describe("an account's page", () => {
     await expect.poll(() => document.querySelector(`[data-session="${phone.id}"]`)).toBeNull();
     expect(document.querySelector(`[data-session="${laptop.id}"]`)).not.toBeNull();
     expect(posts).toEqual([{ intent: "revokeSession", reason: "Lost phone", sessionId: phone.id }]);
+
+    await confirmWithReason(
+      device.screen.getByRole("button", { name: "Disable account" }),
+      "Disable",
+      "Compromised",
+    );
+    await expect
+      .element(device.screen.getByRole("status"))
+      .toHaveTextContent(accountActionDoneMessage("disable", { revoked: 2 }));
+    expect(posts.at(-1)).toEqual({ intent: "disable", reason: "Compromised" });
   });
 
   test("a password reset: the dialog closes with a status; a refusal stays in the dialog", async () => {
@@ -259,21 +285,6 @@ describe("an account's page", () => {
       .not.toBeNull();
   });
 
-  test("admin: Disable takes a reason and says how many sessions it signed out", async () => {
-    const { device, posts } = await openUser({
-      answer: () => ({ ok: true, message: accountActionDoneMessage("disable", { revoked: 2 }) }),
-    });
-    await confirmWithReason(
-      device.screen.getByRole("button", { name: "Disable account" }),
-      "Disable",
-      "Compromised",
-    );
-    await expect
-      .element(device.screen.getByRole("status"))
-      .toHaveTextContent(accountActionDoneMessage("disable", { revoked: 2 }));
-    expect(posts).toEqual([{ intent: "disable", reason: "Compromised" }]);
-  });
-
   test("a disabled account: who, when and why, the Disabled badge, Re-enable, and no emails to send", async () => {
     const { device, posts } = await openUser({
       page: (p) => ({
@@ -331,12 +342,6 @@ describe("an account's page", () => {
     expect(admin.querySelectorAll("button, select")).toHaveLength(0);
   });
 
-  test("the Groups section: how many it started of its limit, the default said", async () => {
-    await openUser();
-    const groups = await found(() => section("groups"));
-    expect(groups.querySelector("[data-group-limit-count]")?.textContent).toBe("Started 2 of 3 (default)");
-  });
-
   test("staff without users.limits see the limit but no form", async () => {
     await openUser({ staff: "support", canDisable: false, canSetRole: false, canSetLimit: false });
     const groups = await found(() => section("groups"));
@@ -372,16 +377,7 @@ describe("an account's page", () => {
       .toBe("Started 2 of 5");
   });
 
-  test("admin: two-factor off in the sign-in methods, and no Reset two-factor", async () => {
-    const { device } = await openUser();
-    await expect.element(device.screen.getByRole("button", { name: "Disable account" })).toBeVisible();
-    expect(section("account")?.querySelector("[data-two-factor]")?.getAttribute("data-two-factor")).toBe(
-      "off",
-    );
-    expect(document.querySelector('[data-help-action="resetTwoFactor"]')).toBeNull();
-  });
-
-  test("support: two-factor on in the sign-in methods, but never Reset two-factor", async () => {
+  test("support: two-factor on in the sign-in methods, but never Reset two-factor, the help actions, and no Access card", async () => {
     const { device } = await openUser({
       page: (p) => ({ ...p, signIn: { ...p.signIn, twoFactor: true } }),
       staff: "support",
@@ -393,6 +389,8 @@ describe("an account's page", () => {
       "on",
     );
     expect(document.querySelector('[data-help-action="resetTwoFactor"]')).toBeNull();
+    await expect.element(device.screen.getByRole("button", { name: "Sign out everywhere" })).toBeVisible();
+    expect(section("admin")).toBeNull();
   });
 
   test("admin: Reset two-factor takes a reason, posts it and says what it did; a refusal stays in the dialog", async () => {
@@ -419,13 +417,6 @@ describe("an account's page", () => {
       .toHaveTextContent("Two-factor is already off.");
     expect(openDialog()).not.toBeNull();
   });
-
-  test("support: the help actions, but no Access card", async () => {
-    const { device } = await openUser({ staff: "support", canDisable: false, canSetRole: false });
-    await expect.element(device.screen.getByRole("button", { name: "Send password reset" })).toBeVisible();
-    await expect.element(device.screen.getByRole("button", { name: "Sign out everywhere" })).toBeVisible();
-    expect(section("admin")).toBeNull();
-  });
 });
 
 describe("Delete account", () => {
@@ -449,12 +440,25 @@ describe("Delete account", () => {
     await expect.poll(openDialog).not.toBeNull();
   };
 
-  test("the account alone: says what goes and stays, waits for the reason and the email, then the users list says it's done", async () => {
+  test("the account alone: says what goes and stays, unticking takes it back, each opening starts over, waits for the reason and the email, then the users list says it's done", async () => {
     const { device, posts } = await openUser({
       answer: () => redirect(adminUrls.users(deletedSearch(null))),
     });
     await open();
     await expect.element(box()).not.toBeChecked();
+    await expectTerms(false);
+    await userEvent.click(box());
+    await expectTerms(true);
+    await userEvent.click(box());
+    await expectTerms(false);
+    await userEvent.click(box());
+    await userEvent.fill(email(), EMAIL);
+    await userEvent.click(dialogButton("Cancel"));
+    await expect.poll(openDialog).toBeNull();
+
+    await open();
+    await expect.element(box()).not.toBeChecked();
+    await expect.element(email()).toHaveValue("");
     await expectTerms(false);
 
     await userEvent.fill(email(), EMAIL);
@@ -491,44 +495,11 @@ describe("Delete account", () => {
     ]);
   });
 
-  test("unticking takes it back, and each opening starts over", async () => {
-    await openUser();
-    await open();
-    await userEvent.click(box());
-    await expectTerms(true);
-    await userEvent.click(box());
-    await expectTerms(false);
-    await userEvent.click(box());
-    await userEvent.fill(email(), EMAIL);
-    await userEvent.click(dialogButton("Cancel"));
-    await expect.poll(openDialog).toBeNull();
-
-    await open();
-    await expect.element(box()).not.toBeChecked();
-    await expect.element(email()).toHaveValue("");
-    await expectTerms(false);
-  });
-
-  test("a shared group's last owner: the refusal stays in the dialog, each group linking to its page", async () => {
+  test("Escape and Cancel while it runs leave it open, and the last-owner refusal that arrives keeps what was typed and links each group to its page", async () => {
     const groups = [
       { id: group.groupId, name: "Grandma June" },
       { id: "5a7d0c00-cccc-4000-8000-000000000002", name: "Uncle Theo" },
     ];
-    await openUser({
-      answer: () => ({ ok: false, error: LAST_OWNER_MESSAGE, issues: [], groups }),
-    });
-    await open();
-    await userEvent.fill(reason(), "Wrote in");
-    await userEvent.fill(email(), EMAIL);
-    await userEvent.click(confirm());
-
-    await expect.element(dialog().getByRole("alert")).toHaveTextContent(LAST_OWNER_MESSAGE);
-    for (const { id, name } of groups)
-      await expect.element(dialog().getByRole("link", { name })).toHaveAttribute("href", adminUrls.group(id));
-    await expect.element(confirm()).toBeEnabled();
-  });
-
-  test("Escape and Cancel while it runs leave it open, and the refusal that arrives keeps what was typed", async () => {
     let refuse: (value: unknown) => void = () => undefined;
     const answer = new Promise((resolve) => (refuse = resolve));
     await openUser({ answer: () => answer });
@@ -539,8 +510,10 @@ describe("Delete account", () => {
     await userEvent.click(confirm());
     await escapeWhileRunning();
 
-    refuse({ ok: false, error: LAST_OWNER_MESSAGE, issues: [] });
+    refuse({ ok: false, error: LAST_OWNER_MESSAGE, issues: [], groups });
     await expect.element(dialog().getByRole("alert")).toHaveTextContent(LAST_OWNER_MESSAGE);
+    for (const { id, name } of groups)
+      await expect.element(dialog().getByRole("link", { name })).toHaveAttribute("href", adminUrls.group(id));
     await expect.element(reason()).toHaveValue("Wrote in");
     await expect.element(email()).toHaveValue(EMAIL);
     await expect.element(box()).toBeChecked();

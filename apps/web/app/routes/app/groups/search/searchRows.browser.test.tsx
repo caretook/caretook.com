@@ -66,9 +66,21 @@ const open = (q: string, role: GroupRole = "owner") =>
 const row = (id: string) => document.querySelector<HTMLLIElement>(`[data-result-id="${id}"]`);
 const openLink = (id: string) => row(id)?.querySelector<HTMLAnchorElement>("a[aria-label]");
 
-describe("search's entry rows are the timeline's", () => {
-  test("kind icon, day over time, the author's avatar, no filter links; the ⋯ has Copy link and no Delete", async () => {
-    await open("wrist");
+/** Type `text` into the page's field and wait for its results. */
+const searchFor = async (text: string) => {
+  const field = await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"));
+  await userEvent.fill(field, text);
+  await expect
+    .poll(() => {
+      const status = document.querySelector<HTMLElement>("[data-search-status]");
+      return status?.dataset.for === text && !status.textContent.startsWith("Preparing");
+    })
+    .toBe(true);
+};
+
+describe("search's rows are the shared ones", () => {
+  test("an entry: kind icon, day over time, the author's avatar, no filter links, a ⋯ with Copy link and no Delete; a todo: due line, assignee chip, repeat mark, its match marked and a line from its notes, no tick; a writer's symptom opens its edit sheet", async () => {
+    const device = await open("wrist");
     const wrist = await found(() => row(WRIST.id));
     expect(wrist.dataset.result).toBe("entry");
     expect(wrist.querySelector("[data-icon-chip]")).not.toBeNull();
@@ -85,12 +97,30 @@ describe("search's entry rows are the timeline's", () => {
     const items = [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
     expect(items).not.toContain("Delete");
     expect(items).not.toContain("Edit");
-  });
+    await userEvent.keyboard("{Escape}");
 
-  test("a writer's symptom opens its edit sheet", async () => {
-    const device = await open("wrist");
-    const wrist = await found(() => row(WRIST.id));
-    expect(wrist.dataset.opens).toBe("sheet");
+    await searchFor("insurance");
+    const form = await found(() => row(FORM.id));
+    expect(form.dataset.result).toBe("todo");
+    expect(form.querySelector("[data-todo-look]")?.getAttribute("data-todo-look")).toBe("list");
+    expect(form.querySelector("[data-todo-due]")?.textContent).toBe("Due tomorrow");
+    expect(form.querySelector("[data-todo-assignee]")?.textContent).toContain("Sam Okafor");
+    expect(form.querySelector("[data-repeat-mark]")).not.toBeNull();
+    expect(form.querySelector("[data-todo-title] mark")?.textContent).toBe("Insurance");
+    expect(form.querySelector("[data-snippet]")).toBeNull();
+    expect(form.querySelector("input, [role=checkbox]")).toBeNull();
+
+    // A match only in its notes shows a line from them, under the due line.
+    await searchFor("claim");
+    const snippet = await found(() => row(FORM.id)?.querySelector("[data-snippet]"));
+    expect(snippet.querySelector("mark")?.textContent).toBe("claim");
+    const due = row(FORM.id)?.querySelector("[data-todo-due]");
+    expect(
+      due && snippet && due.compareDocumentPosition(snippet) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await searchFor("wrist");
+    expect((await found(() => row(WRIST.id))).dataset.opens).toBe("sheet");
     await userEvent.click(await found(() => openLink(WRIST.id)));
     await expect.poll(() => device.location()).toMatch(new RegExp(`/timeline/${WRIST.id}/edit`));
     await expect.element(device.screen.getByRole("dialog")).toBeVisible();
@@ -104,31 +134,5 @@ describe("search's entry rows are the timeline's", () => {
     expect(row(BRACE.id)?.dataset.opens).toBe("page");
     await userEvent.click(await found(() => openLink(BRACE.id)));
     await expect.poll(() => device.location()).toBe(`/app/groups/${G}/entries/${BRACE.id}`);
-  });
-});
-
-describe("search's todo rows are the Todos page's", () => {
-  test("due line, assignee chip, repeat mark, its title's match marked, and no tick", async () => {
-    await open("insurance");
-    const form = await found(() => row(FORM.id));
-    expect(form.dataset.result).toBe("todo");
-    expect(form.querySelector("[data-todo-look]")?.getAttribute("data-todo-look")).toBe("list");
-    expect(form.querySelector("[data-todo-due]")?.textContent).toBe("Due tomorrow");
-    expect(form.querySelector("[data-todo-assignee]")?.textContent).toContain("Sam Okafor");
-    expect(form.querySelector("[data-repeat-mark]")).not.toBeNull();
-    expect(form.querySelector("[data-todo-title] mark")?.textContent).toBe("Insurance");
-    expect(form.querySelector("[data-snippet]")).toBeNull();
-    expect(form.querySelector("input, [role=checkbox]")).toBeNull();
-  });
-
-  test("a match only in its notes shows a line from them, under the due line", async () => {
-    await open("claim");
-    const form = await found(() => row(FORM.id));
-    const snippet = form.querySelector("[data-snippet]");
-    expect(snippet?.querySelector("mark")?.textContent).toBe("claim");
-    const due = form.querySelector("[data-todo-due]");
-    expect(
-      due && snippet && due.compareDocumentPosition(snippet) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
 });

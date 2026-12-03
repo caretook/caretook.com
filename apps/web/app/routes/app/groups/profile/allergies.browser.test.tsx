@@ -200,9 +200,17 @@ describe("the sheet", () => {
   });
 });
 
-describe("required fields (B-801)", () => {
-  test("the add form marks only what they're allergic to, and no label says optional", async () => {
-    await open("owner", { url: `${PROFILE_URL}/allergies` });
+describe("suggestions", () => {
+  const input = (field: string) =>
+    ADD()?.querySelector<HTMLInputElement>(`[data-allergy-field=${field}] input[role="combobox"]`);
+  const listed = () =>
+    [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) => o.textContent?.trim());
+  const PECANS = allergy({ substance: "Pecans", reaction: "Swelling of the lips", severity: "moderate" });
+
+  test("the add form marks only what they're allergic to, no label says optional; nothing suggested on focus; a letter lists the filtered names, the group's own first; a pick fills the field; free text with no suggestion still saves", async () => {
+    const device = await open("caretaker", { fixtures: [PECANS], url: `${PROFILE_URL}/allergies` });
+    const group = [{ substance: "Pecans", reaction: "Swelling of the lips" }];
+
     await waitUntil(() => !!ADD(), "the sheet");
     expect(requiredLabels(ADD())).toEqual(["Allergic to"]);
     expect(saysOptional(ADD())).toBe(false);
@@ -212,19 +220,6 @@ describe("required fields (B-801)", () => {
     await expect
       .poll(() => ADD()?.querySelector('[name="reaction"]')?.hasAttribute("aria-required"))
       .toBe(false);
-  });
-});
-
-describe("suggestions", () => {
-  const input = (field: string) =>
-    ADD()?.querySelector<HTMLInputElement>(`[data-allergy-field=${field}] input[role="combobox"]`);
-  const listed = () =>
-    [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) => o.textContent?.trim());
-  const PECANS = allergy({ substance: "Pecans", reaction: "Swelling of the lips", severity: "moderate" });
-
-  test("nothing on focus; a letter lists the filtered names, the group's own first; a pick fills the field", async () => {
-    const device = await open("caretaker", { fixtures: [PECANS], url: `${PROFILE_URL}/allergies` });
-    const group = [{ substance: "Pecans", reaction: "Swelling of the lips" }];
 
     await userEvent.click(await found(() => input("substance")));
     await expect.poll(() => input("substance")?.getAttribute("aria-expanded")).toBe("false");
@@ -255,10 +250,7 @@ describe("suggestions", () => {
     await expect
       .poll(() => device.query(ALLERGY_SQL, ["Penicillin"]))
       .toEqual([{ substance: "Penicillin", reaction: "Hives", severity: "unknown", deleted_at: null }]);
-  });
 
-  test("free text with no suggestion still saves", async () => {
-    const device = await open("owner", { url: `${PROFILE_URL}/allergies` });
     await save(ADD, { substance: "Zqx paint thinner", reaction: "Burning eyes" });
     await expect
       .poll(() => device.query(ALLERGY_SQL, ["Zqx paint thinner"]))

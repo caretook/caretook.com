@@ -134,17 +134,14 @@ describe("a tag's rename and color", () => {
     await waitUntil(() => !document.querySelector("[data-tag-editor]"), "the editor to close");
   };
 
-  test("Saved: <name> with Undo, which puts the old name back", async () => {
+  test("Saved: <name> with Undo, which puts the old name back; a rename's Undo fails when another tag took the old name since", async () => {
     const device = await open();
     await rename("Pressing");
     await expect.element(undo(savedAs("Pressing"))).toBeVisible();
     expect(await stored(device)).toEqual({ name: "Pressing", color: "coral" });
     await userEvent.click(undo(savedAs("Pressing")));
     await expect.poll(() => stored(device)).toEqual({ name: "Urgent", color: "coral" });
-  });
 
-  test("a rename's Undo fails when another tag took the old name since", async () => {
-    const device = await open();
     await rename("Pressing");
     await expect.element(undo(savedAs("Pressing"))).toBeVisible();
     await device.sync([tag("Urgent", { id: "6f0b3c1e-7d2a-4e8b-9c51-2a4d6e8f0b13", color: "sky" })]);

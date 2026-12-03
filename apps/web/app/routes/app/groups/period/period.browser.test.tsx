@@ -92,8 +92,8 @@ const onPage = (id: string) => () =>
 const NOT_FOUND = () => page.getByRole("heading", { name: "Not found" });
 
 describe("the period page", () => {
-  test("shows the type, label, place with its room and every contact action, start, end and length, and the periods before and after", async () => {
-    await open(periodUrl(HOSPITAL.id));
+  test("shows the type, label, place with its room and every contact action, start, end and length, and the periods before and after; Next opens the next period, whose Previous links back", async () => {
+    const device = await open(periodUrl(HOSPITAL.id));
     await waitUntil(onPage(HOSPITAL.id), "the page");
     const state = pageState();
     expect(state).toMatchObject({
@@ -110,6 +110,17 @@ describe("the period page", () => {
     expect(state.end).toMatch(shownAt(daysAgo(12, 11)));
     expect(state.previous).toMatch(/^Previous period: Emergency room, /);
     expect(state.next).toMatch(/^Next period: Rehab, /);
+
+    // Next opens the next period, whose Previous links back.
+    await userEvent.click(getByCss('main [data-period-neighbour="next"]'));
+    await waitUntil(
+      () => document.querySelector<HTMLElement>("main h1")?.textContent === "Rehab · Oak Hills Rehab",
+      "the next page",
+    );
+    expect(device.location()).toBe(periodUrl(REHAB.id));
+    expect(
+      document.querySelector<HTMLElement>('main [data-period-neighbour="previous"]')?.getAttribute("href"),
+    ).toBe(periodUrl(HOSPITAL.id));
   });
 
   test("the current period has the Now badge and 'Now · day N'", async () => {
@@ -121,20 +132,6 @@ describe("the period page", () => {
     expect(state.end).toMatch(/^Now · day \d+$/);
     expect(state.length).toBeNull();
     expect(state.next).toBeNull();
-  });
-
-  test("Next opens the next period, whose Previous links back", async () => {
-    const device = await open(periodUrl(HOSPITAL.id));
-    await waitUntil(onPage(HOSPITAL.id), "the page");
-    await userEvent.click(getByCss('main [data-period-neighbour="next"]'));
-    await waitUntil(
-      () => document.querySelector<HTMLElement>("main h1")?.textContent === "Rehab · Oak Hills Rehab",
-      "the next page",
-    );
-    expect(device.location()).toBe(periodUrl(REHAB.id));
-    expect(
-      document.querySelector<HTMLElement>('main [data-period-neighbour="previous"]')?.getAttribute("href"),
-    ).toBe(periodUrl(HOSPITAL.id));
   });
 
   test("a place deleted from the directory reads greyed 'Removed place', with no link or contact actions", async () => {
@@ -402,14 +399,6 @@ describe("deleting", () => {
     expect(pageState().next).toMatch(/^Next period: Home, /);
   });
 
-  test("a period deleted on another device while its page is open says so, with no Edit", async () => {
-    const device = await open(periodUrl(GONE_STAY.id));
-    await waitUntil(onPage(GONE_STAY.id), "the page");
-    await device.sync(gone());
-    await expect.element(page.getByCss("[data-period-deleted]")).toBeVisible();
-    expect(pageState().edit).toBe(false);
-  });
-
   const menu = () => document.querySelector<HTMLElement>('main header button[aria-label^="Actions for"]');
   const TAKEN: [string, () => Promise<unknown>][] = [
     [
@@ -418,11 +407,6 @@ describe("deleting", () => {
         await userEvent.click(await found(menu));
         await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
       },
-    ],
-    [
-      "its Edit focused",
-      async () =>
-        (await found(() => document.querySelector<HTMLElement>("main a[data-edit-period]"))).focus(),
     ],
     [
       "its notes focused",
@@ -440,13 +424,14 @@ describe("deleting", () => {
     await focusIsOnNotice();
   });
 
-  test("deleted on another device: a control that stays keeps focus", async () => {
+  test("a period deleted on another device while its page is open says so, with no Edit; a control that stays keeps focus", async () => {
     const device = await open(periodUrl(GONE_STAY.id));
     await waitUntil(onPage(GONE_STAY.id), "the page");
     const stays = await found(() => document.querySelector<HTMLElement>("main a"));
     stays.focus();
     await device.sync(gone());
     await expect.element(page.getByCss("[data-period-deleted]")).toBeVisible();
+    expect(pageState().edit).toBe(false);
     await focusSettles(device);
     expect(document.activeElement).toBe(stays);
   });

@@ -70,7 +70,7 @@ afterEach(async () => {
 });
 
 describe("the medication pages in the booklet", () => {
-  test("a member's booklet has the front page, the medication list and the weekly chart in order, all ticked; the list as on its own page; the chart from this Monday with G, S and R boxes", async () => {
+  test("a member's booklet has the front page, the medication list and the weekly chart in order, all ticked; the list as on its own page; the chart from this Monday with G, S and R boxes; printed, the chart on the landscape weekly page and each on its own sheet", async () => {
     await open();
     await expect.poll(ourPicks).toEqual(["front+", "medications+", "weekly+"]);
     expect(shownPages().filter((id) => id && OURS.includes(id))).toEqual(OURS);
@@ -87,18 +87,8 @@ describe("the medication pages in the booklet", () => {
     expect(pageOf("weekly")?.querySelector("[data-week-next], input[data-week-start]")).toBeNull();
     // Allergies stay the list's alone.
     expect(pageOf("weekly")?.querySelector("[data-print-allergies]")).toBeNull();
-  });
 
-  test("a viewer gets both pages", async () => {
-    await open("viewer");
-    await expect.poll(ourPicks).toEqual(["front+", "medications+", "weekly+"]);
-    await expect.poll(() => listPage().lisinopril).toBe(true);
-    await expect.poll(() => weeklyPage().firstDay).toBe(THIS_MONDAY);
-  });
-
-  test("printed, the weekly chart is on the landscape weekly page and the list on the usual one, each on its own sheet", async () => {
-    await open();
-    await expect.poll(() => weeklyPage().firstDay).toBe(THIS_MONDAY);
+    // Printed, the weekly chart is on the landscape weekly page and the list on the usual one, each on its own sheet.
     await commands.media("print");
     const printed = () =>
       Object.fromEntries(
@@ -114,5 +104,12 @@ describe("the medication pages in the booklet", () => {
       medications: { page: "auto", breaks: true },
       weekly: { page: "weekly", breaks: true },
     });
+  });
+
+  test("a viewer gets both pages", async () => {
+    await open("viewer");
+    await expect.poll(ourPicks).toEqual(["front+", "medications+", "weekly+"]);
+    await expect.poll(() => listPage().lisinopril).toBe(true);
+    await expect.poll(() => weeklyPage().firstDay).toBe(THIS_MONDAY);
   });
 });

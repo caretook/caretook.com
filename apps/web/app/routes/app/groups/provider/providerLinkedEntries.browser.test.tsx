@@ -57,10 +57,14 @@ const open = (role: "caretaker" | "viewer" = "caretaker") =>
 const rows = () => [...document.querySelectorAll<HTMLLIElement>("main [data-linked-entries] li")];
 const rowWith = (text: string) => rows().find((li) => li.textContent?.includes(text));
 const openOf = (li: Element | undefined) => li?.querySelector<HTMLAnchorElement>('a[aria-label^="Open "]');
+const linkNamed = (name: string) =>
+  [...document.querySelectorAll<HTMLAnchorElement>("main a")].find((a) => a.textContent?.trim() === name) ??
+  null;
+const backLink = () => linkNamed("Provider");
 const timeOf = (li: Element | undefined) => li?.querySelector<HTMLTimeElement>("time");
 
 describe("linked entries as timeline rows", () => {
-  test("a note and an event: the row's open link, day and time, text; no filter links; each opens its entry", async () => {
+  test("a note and an event: the row's open link, day and time, text, live dot, cancelled badge; no filter links; each opens its entry; Back lands on the provider; a deletion elsewhere sends its notice back to the provider", async () => {
     const device = await open();
     await waitUntil(() => rows().length === 3, "the linked entries");
     const note = rowWith("Asked about the new inhaler");
@@ -86,30 +90,31 @@ describe("linked entries as timeline rows", () => {
     }
     expect(note?.querySelector("[data-entry-aside]")?.textContent).not.toContain("Former member");
 
-    await userEvent.click(await found(() => openOf(rowWith("Follow-up visit"))));
-    await expect.poll(() => device.location()).toBe(entryUrl(EVENT.id));
-    await device.screen.unmount();
-
-    const again = await open();
-    await userEvent.click(await found(() => openOf(rowWith("Asked about the new inhaler"))));
-    await expect.poll(() => again.location()).toBe(entryUrl(NOTE.id));
-  });
-
-  test("someone writing in a linked note now: the live dot, named", async () => {
-    await open();
-    await waitUntil(() => rows().length === 3, "the linked entries");
-    const dot = rowWith("Asked about the new inhaler")?.querySelector<HTMLElement>("[data-live-dot]");
-    expect(dot?.textContent).toBe(liveDotLabel(["Sam Okafor"]));
-    expect(rowWith("Follow-up visit")?.querySelector("[data-live-dot]")).toBeNull();
-  });
-
-  test("a cancelled linked event: struck through, with the cancelled badge", async () => {
-    await open();
-    await waitUntil(() => rows().length === 3, "the linked entries");
+    // Someone writing in a linked note now: the live dot, named.
+    expect(note?.querySelector<HTMLElement>("[data-live-dot]")?.textContent).toBe(
+      liveDotLabel(["Sam Okafor"]),
+    );
+    expect(event?.querySelector("[data-live-dot]")).toBeNull();
+    // A cancelled linked event: struck through, with the cancelled badge.
     const cancelled = rowWith("Allergy test");
     expect(cancelled?.hasAttribute("data-cancelled")).toBe(true);
     expect(cancelled?.querySelector("[data-cancelled-label]")).not.toBeNull();
-    expect(rowWith("Follow-up visit")?.querySelector("[data-cancelled-label]")).toBeNull();
+    expect(event?.querySelector("[data-cancelled-label]")).toBeNull();
+
+    // Opened from the note, Back reads Provider and lands on the provider.
+    await userEvent.click(await found(() => openOf(rowWith("Asked about the new inhaler"))));
+    await expect.poll(() => device.location()).toBe(entryUrl(NOTE.id));
+    expect((await found(backLink)).getAttribute("href")).toBe(providerUrl(LARK.id));
+    await userEvent.click(await found(backLink));
+    await expect.poll(() => device.location()).toBe(providerUrl(LARK.id));
+
+    // Deleted on another device while open, the event's notice goes back to the provider.
+    await userEvent.click(await found(() => openOf(rowWith("Follow-up visit"))));
+    await expect.poll(() => device.location()).toBe(entryUrl(EVENT.id));
+    await found(backLink);
+    expect((await removeEntry(device.db, EVENT.id)).ok).toBe(true);
+    const notice = await found(() => linkNamed("Back to the provider"));
+    expect(notice.getAttribute("href")).toBe(providerUrl(LARK.id));
   });
 
   test("a viewer's ⋯: Print and Copy link, no Delete", async () => {
@@ -126,46 +131,11 @@ describe("linked entries as timeline rows", () => {
   });
 });
 
-// Back from an entry opened here returns to the provider (B-936): the
-// opener rides in history state, as the Planner's does (B-690).
+// A direct link to an entry has no provider to go back to.
 describe("back from a linked entry", () => {
-  const backLink = () =>
-    [...document.querySelectorAll<HTMLAnchorElement>("main a")].find(
-      (a) => a.textContent?.trim() === "Provider",
-    ) ?? null;
-
-  test("opened from the linked entries, Back reads Provider and lands on the provider", async () => {
-    const device = await open();
-    await waitUntil(() => rows().length === 3, "the linked entries");
-    await userEvent.click(await found(() => openOf(rowWith("Follow-up visit"))));
-    await expect.poll(() => device.location()).toBe(entryUrl(EVENT.id));
-    expect((await found(backLink)).getAttribute("href")).toBe(providerUrl(LARK.id));
-    await userEvent.click(await found(backLink));
-    await expect.poll(() => device.location()).toBe(providerUrl(LARK.id));
-  });
-
-  test("deleted on another device while open, its notice goes back to the provider", async () => {
-    const device = await open();
-    await waitUntil(() => rows().length === 3, "the linked entries");
-    await userEvent.click(await found(() => openOf(rowWith("Follow-up visit"))));
-    await expect.poll(() => device.location()).toBe(entryUrl(EVENT.id));
-    await found(backLink);
-    expect((await removeEntry(device.db, EVENT.id)).ok).toBe(true);
-    const notice = await found(() =>
-      [...document.querySelectorAll<HTMLAnchorElement>("main a")].find(
-        (a) => a.textContent?.trim() === "Back to the provider",
-      ),
-    );
-    expect(notice.getAttribute("href")).toBe(providerUrl(LARK.id));
-  });
-
   test("a direct link to the entry keeps the Timeline", async () => {
     await renderWithDevice({ route: PROVIDER_ROUTES, url: entryUrl(EVENT.id), role: "caretaker", fixtures });
-    const timeline = await found(() =>
-      [...document.querySelectorAll<HTMLAnchorElement>("main a")].find(
-        (a) => a.textContent?.trim() === "Timeline",
-      ),
-    );
+    const timeline = await found(() => linkNamed("Timeline"));
     expect(timeline.getAttribute("href")).toBe(`/app/groups/${GROUP}/timeline`);
     expect(backLink()).toBeNull();
   });

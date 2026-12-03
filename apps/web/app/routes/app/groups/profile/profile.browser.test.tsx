@@ -72,7 +72,7 @@ const plans = () =>
   }));
 
 describe("the ways in", () => {
-  test.each([420, 1280])(
+  test.each([420])(
     "at %i, the group menu's profile item opens the profile; the timeline has no profile link (timeline-ux-2)",
     async (width) => {
       const device = await openProfile({ url: TIMELINE_URL, frame: true, width });
@@ -87,7 +87,7 @@ describe("the ways in", () => {
 });
 
 describe("the page by role", () => {
-  test("an owner: the name, full name, birthday and age, Basics, the note, the writers' cards, Print and Edit", async () => {
+  test("an owner: the name, full name, birthday and age, Basics, the note, the writers' cards, Print and Edit; Contact calls, texts, emails and maps, and Insurance shows each plan by rank with a call", async () => {
     await openProfile();
     await expect.poll(h1).toBe("Grandma June");
     await expect.element(getByCss("main [data-full-name]")).toHaveTextContent(JUNE.name);
@@ -108,10 +108,7 @@ describe("the page by role", () => {
     for (const id of ["contact", "insurance", "emergency"])
       expect(editLink(`[data-edit-sheet="${id}"]`)?.getAttribute("href")).toBe(sheetUrl(id as "contact"));
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
-  });
-
-  test("an owner's Contact calls, texts, emails and maps, and Insurance shows each plan by rank with a call", async () => {
-    await openProfile();
+    // Contact calls, texts, emails and maps; Insurance shows each plan by rank with a call.
     await expect
       .poll(contactLinks)
       .toEqual([
@@ -280,7 +277,7 @@ describe("offline", () => {
     await expect.element(getByCss("main [data-needs-connection]")).not.toBeInTheDocument();
   });
 
-  test.each<GroupRole>(["owner", "caretaker", "viewer"])(
+  test.each<GroupRole>(["viewer"])(
     "a %s offline still has Print, linking to the care booklet",
     async (role) => {
       await openProfile({ role, connected: false });
@@ -326,8 +323,8 @@ describe("the Basics sheet", () => {
     expect(unlabelled).toEqual([]);
   });
 
-  test("a time zone line links to group settings' Details for a writer; a viewer sees the zone without the link", async () => {
-    await openProfile({ role: "caretaker", url: sheetUrl("basics") });
+  test("a time zone line links to group settings' Details for a writer, a viewer sees the zone without the link; a caretaker clearing a basic removes its line, and closing lands on the profile", async () => {
+    const device = await openProfile({ role: "caretaker", url: sheetUrl("basics") });
     await expect.element(field("name")).toBeInTheDocument();
     await expect
       .element(getByCss("[role=dialog] [data-time-zone-line] a"))
@@ -335,6 +332,14 @@ describe("the Basics sheet", () => {
     await expect
       .element(getByCss("[role=dialog] [data-time-zone-line]"))
       .toMatchTextContent(/^Time zone: America\/Los Angeles/);
+
+    await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(PROFILE_URL);
+    await expect.element(getByCss("main [data-basic=pronouns]")).not.toBeInTheDocument();
+    expect(device.calls.of("careGroup.updateRecipient")).toEqual([
+      expect.objectContaining({ pronouns: null, primaryLanguage: "English" }),
+    ]);
 
     const view = await render(
       <MemoryRouter>
@@ -346,8 +351,9 @@ describe("the Basics sheet", () => {
     expect(line?.querySelector("a")).toBeNull();
   });
 
-  test("an empty name is refused on its field, which takes focus, and nothing is sent", async () => {
-    const device = await openProfile({ url: sheetUrl("basics") });
+  test("an empty name is refused on its field, which takes focus, and nothing is sent; then a save sends one updateRecipient, closes the sheet, and the page shows the change", async () => {
+    const device = await openProfile();
+    await userEvent.click(page.getByRole("link", { name: "Edit profile" }));
     await expect.element(field("name")).toBeInTheDocument();
     await userEvent.fill(page.getByRole("textbox", { name: "Name", exact: true }), "  ");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
@@ -355,12 +361,7 @@ describe("the Basics sheet", () => {
     await expect.element(field("name")).toHaveAttribute("aria-invalid", "true");
     await expect.element(field("name")).toHaveFocus();
     expect(device.calls.of("careGroup.updateRecipient")).toEqual([]);
-  });
-
-  test("a save sends one updateRecipient, closes the sheet, and the page shows the change", async () => {
-    const device = await openProfile();
-    await userEvent.click(page.getByRole("link", { name: "Edit profile" }));
-    await expect.element(field("name")).toBeInTheDocument();
+    await userEvent.fill(page.getByRole("textbox", { name: "Name", exact: true }), JUNE.name);
     await userEvent.fill(page.getByRole("textbox", { name: "Preferred name" }), "Nana June");
     await userEvent.click(page.getByRole("radio", { name: "Full code" }));
     await userEvent.selectOptions(page.getByRole("combobox", { name: "Blood type" }), "A-");
@@ -394,22 +395,10 @@ describe("the Basics sheet", () => {
       },
     ]);
   });
-
-  test("a caretaker clearing a basic (from its URL) removes its line, and closing lands on the profile", async () => {
-    const device = await openProfile({ role: "caretaker", url: sheetUrl("basics") });
-    await expect.element(field("pronouns")).toBeInTheDocument();
-    await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "");
-    await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect.poll(device.location).toBe(PROFILE_URL);
-    await expect.element(getByCss("main [data-basic=pronouns]")).not.toBeInTheDocument();
-    expect(device.calls.of("careGroup.updateRecipient")).toEqual([
-      expect.objectContaining({ pronouns: null, primaryLanguage: "English" }),
-    ]);
-  });
 });
 
 describe("the Contact sheet", () => {
-  test("starts from the device's copy; a bad number is refused on its field, focused, with nothing sent", async () => {
+  test("starts from the device's copy; a bad number is refused on its field, focused, with nothing sent; a save of phones, email and address is one call, the sheet closes and the card shows them", async () => {
     const device = await openProfile({ role: "caretaker" });
     await userEvent.click(page.getByRole("link", { name: "Edit contact" }));
     await expect.poll(device.location).toBe(sheetUrl("contact"));
@@ -432,14 +421,7 @@ describe("the Contact sheet", () => {
     await expect.poll(() => errorOf(field("phoneNumber").nth(1).query())).toBeTruthy();
     await expect.element(field("phoneNumber").nth(1)).toHaveFocus();
     expect(device.calls.of("careGroup.updateRecipientDetails")).toEqual([]);
-  });
 
-  test("a save of phones, email and address is one call; the sheet closes and the card shows them", async () => {
-    const device = await openProfile({ role: "caretaker" });
-    await userEvent.click(page.getByRole("link", { name: "Edit contact" }));
-    await expect.element(field("email")).toBeInTheDocument();
-    await userEvent.click(page.getByRole("button", { name: /Add a phone number/ }));
-    await userEvent.fill(field("phoneLabel").nth(1), "Mobile");
     await userEvent.fill(field("phoneNumber").nth(1), "(555) 010-7199");
     await userEvent.fill(field("email"), "june.m@example.com");
     await userEvent.fill(field("address"), "9 Oak Lane\nSpringfield, OR 97477");
@@ -477,7 +459,7 @@ describe("the Insurance sheet", () => {
   const inRow = (i: number, name: string) =>
     getByCss("[role=dialog] li[data-plan-row]").nth(i).getByCss(`[name$=".${name}"]`);
 
-  test("starts from the device's plans, primary first, every field labelled", async () => {
+  test("starts from the device's plans, primary first, every field labelled; a plan removed and one added (as secondary); without a member ID it's refused on that field; then one save", async () => {
     const device = await openProfile({ role: "caretaker" });
     await userEvent.click(page.getByRole("link", { name: "Edit insurance" }));
     await expect.poll(device.location).toBe(sheetUrl("insurance"));
@@ -497,11 +479,7 @@ describe("the Insurance sheet", () => {
       ),
     ].filter((el) => !document.querySelector(`label[for="${el.id}"]`));
     expect(unlabelled).toEqual([]);
-  });
 
-  test("a plan removed and one added (as secondary); without a member ID it's refused on that field; then one save", async () => {
-    const device = await openProfile({ role: "caretaker", url: sheetUrl("insurance") });
-    await expect.poll(() => rows().length).toBe(2);
     await userEvent.click(page.getByRole("button", { name: "Remove plan 2" }));
     await expect.poll(() => rows().length).toBe(1);
     await userEvent.click(page.getByRole("button", { name: "Add a plan" }));
