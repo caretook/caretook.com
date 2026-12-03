@@ -911,6 +911,33 @@ describe("the component tier's ceiling", () => {
     expect(text).toMatch(/new\.browser\.test\.tsx`: 5 s, 3 tests/);
   });
 
+  it("names the booked and measured totals, hinting a table refresh only when measured is well under booked", () => {
+    // Tabled 150 s ran 120: the booked total stays 150, measured is 120 (pace stays 1).
+    const fast = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 80, 1],
+          ["app/b.browser.test.tsx", 40, 1],
+        ]),
+      ),
+    );
+    expect(ceilingBreach(fast.v)?.seconds).toBe(150);
+    expect(fast.text).toMatch(/150 s booked/);
+    expect(fast.text).toMatch(/Measured[^\n]*120 s, 30 s under/);
+    expect(fast.text).toContain("shards.mjs refresh");
+    // 2% under: both totals, no hint.
+    const near = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 98, 1],
+          ["app/b.browser.test.tsx", 49, 1],
+        ]),
+      ),
+    );
+    expect(near.text).toMatch(/Measured[^\n]*147 s, 3 s under/);
+    expect(near.text).not.toContain("shards.mjs refresh");
+  });
+
   it("judges nothing with a shard missing or a test failed", () => {
     const first = passed(
       shard([
