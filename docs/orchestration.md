@@ -187,7 +187,7 @@ chore(app-shell): merge dev into prd/app-shell
 | `risa metrics [--json]`       | slice and landing times, check times, flake rate, Codex's find rate (`--since`)    |
 | `risa start <topic>`          | create or reopen a PRD's worktree; prints the orchestrator command                 |
 | `risa queue <topic>`          | wait for a free slot, then open a run-through orchestrator in this terminal        |
-| `risa plan <topic> --open`    | a planning session that writes and saves the PRD and plan (to the store) |
+| `risa plan <topic> --open`    | a planning session that writes and saves the PRD and plan (to the store)           |
 | `risa plan`                   | a backlog and inbox session in the main checkout; say "hand off" for a fresh one   |
 | `risa inbox`                  | a bare session outside the repo that only adds and edits inbox lines               |
 | `risa bye`                    | what just 'bye' runs: ends the session if nothing is open, else lists what is      |
