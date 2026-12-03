@@ -2873,6 +2873,86 @@ const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext, ot
   return cuts;
 };
 
+/**
+ * The end (exclusive) of a severity starting at token `i`: a number up to the
+ * scale's top, "N/10" or "N out of 10"; none before a unit or count word
+ * ("2 tablets", "3 days").
+ */
+const severityAt = (tokens: readonly Token[], i: number) => {
+  const m = /^(\d{1,2})(?:\/10)?$/.exec(tokens[i]?.w ?? "");
+  if (!m || Number(m[1]) > TIMELINE_LIMITS.severityMax) return undefined;
+  if (NOT_SEVERITY_AFTER.test(tokens[i + 1]?.w ?? "")) return undefined;
+  const outOf = tokens[i + 1]?.w === "out" && tokens[i + 2]?.w === "of" && tokens[i + 3]?.w === "10";
+  return outOf ? i + 4 : i + 1;
+};
+
+/** Words between a symptom's name and its severity: "pain level 6", "pain is 6". */
+const SEVERITY_LINKS = new Set(["level", "of", "is", "at"]);
+
+/** Words that make what follows a dose's or vital's reason: "gave tylenol for pain 6". */
+const REASON_WORDS = new Set(["for", "because"]);
+
+/**
+ * Where each rated symptom begins, only after another log's anchor in
+ * `others` (a vital's, dose's or Med time's), so a line holding one symptom
+ * is never cut: at a severity whose words before (past a link word) end a
+ * name in the group's symptom catalog (the whole name, longest first; the cut
+ * at its first word), else are a word a symptom stem or scale word starts
+ * (the cut at that word). Any other word ("ate 2 eggs") makes no cut. The
+ * words from the nearest earlier anchor to the cut must read as that vital,
+ * dose or rated symptom with no word left for its note and no time, and hold
+ * no reason word ("for", "because", "due to"), negation or plan.
+ */
+const symptomAnchors = (tokens: readonly Token[], context: QuickEntryContext, others: readonly number[]) => {
+  if (!others.length) return [];
+  const first = Math.min(...others);
+  const word = (k: number) => tokens[k]?.w ?? "";
+  const names = (context.symptoms ?? [])
+    .map((s) => wordsOf(s.name))
+    .filter((w) => w.length > 0)
+    .sort((a, b) => b.length - a.length);
+  const nameStart = (last: number) => {
+    for (const words of names) {
+      const from = last - words.length + 1;
+      if (from >= 0 && words.every((w, k) => wordsOf(word(from + k))[0] === w)) return from;
+    }
+    const multi = SYMPTOM_STEMS.find(
+      (stem) => stem.includes(" ") && ` ${word(last - 1)} ${word(last)} ` === ` ${stem} `,
+    );
+    if (multi) return last - 1;
+    const w = word(last);
+    return SCALE_WORDS.has(w) || SYMPTOM_STEMS.some((stem) => !stem.includes(" ") && w.startsWith(stem))
+      ? last
+      : undefined;
+  };
+  const readsWhole = (from: number, to: number) => {
+    const piece = tokens.slice(from, to);
+    if (findTime(piece.map((t) => t.w))) return false;
+    const action = best(parsePart(piece.map((t) => t.raw).join(" "), context, null).part).actions[0];
+    if (action?.type === "logSymptom") return action.severity !== null && !action.note;
+    return (action?.type === "logVital" || action?.type === "logDose") && !action.note;
+  };
+  const cuts: number[] = [];
+  for (let i = first + 1; i < tokens.length; i++) {
+    const end = severityAt(tokens, i);
+    if (end === undefined) continue;
+    let last = i - 1;
+    while (last > first && SEVERITY_LINKS.has(word(last))) last--;
+    const start = last > first ? nameStart(last) : undefined;
+    if (start === undefined || start <= first) continue;
+    const before = Math.max(...others.filter((a) => a < start), ...cuts);
+    const between = tokens.slice(before, start).map((t) => t.w);
+    const reason = between.some(
+      (w, k) => REASON_WORDS.has(w) || (w === "due" && between[k + 1] === "to") || isNegating(w),
+    );
+    if (reason || between.some((w) => FUTURE_WORDS.has(w) || PHRASE_ENDS.has(w))) continue;
+    if (!readsWhole(before, start)) continue;
+    cuts.push(start);
+    i = end - 1;
+  }
+  return cuts;
+};
+
 /** Where each vital with a value begins, but one right after another vital or a reason word ("for fever 101"). */
 const vitalAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
   const labelled = findVitals(tokens, new Set(), context.units);
@@ -2917,8 +2997,9 @@ const tokenStarts = (text: string, tokens: readonly Token[]) => {
 
 /**
  * A soft candidate cut where a new log begins: a vital's label with its
- * value, a dose said of a known medication (`doseAnchors`) or a Med time
- * said given (`medTimeAnchors`). It cuts at
+ * value, a dose said of a known medication (`doseAnchors`), a Med time
+ * said given (`medTimeAnchors`) or, after one of those, a rated symptom
+ * (`symptomAnchors`). It cuts at
  * every such anchor past its first word, but where the words before only lead
  * into it ("this morning gave …"); with none it comes back whole, as does a
  * cued candidate, one opening a new medication or provider, and one opening
@@ -2935,9 +3016,8 @@ const segments = (candidate: Candidate, context: QuickEntryContext): Candidate[]
   );
   if (opensWithRequest) return [candidate];
   const logAnchors = [...vitalAnchors(tokens, context), ...doseAnchors(tokens, context)];
-  const anchors = [...new Set([...logAnchors, ...medTimeAnchors(tokens, context, logAnchors)])].sort(
-    (a, b) => a - b,
-  );
+  const others = [...logAnchors, ...medTimeAnchors(tokens, context, logAnchors)];
+  const anchors = [...new Set([...others, ...symptomAnchors(tokens, context, others)])].sort((a, b) => a - b);
   const cuts: number[] = [];
   for (const at of anchors) if (at > 0 && !leadsIn(tokens.slice(cuts.at(-1) ?? 0, at))) cuts.push(at);
   if (!cuts.length) return [candidate];
