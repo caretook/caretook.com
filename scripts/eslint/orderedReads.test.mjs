@@ -97,6 +97,14 @@ tester.run("ordered-reads", orderedReads, {
     badTest(
       "async function listOf() {\n  return db.select().from(t);\n}\nexpect(await listOf()).toEqual([a, b]);",
     ),
+    // Same-named helpers in separate blocks: each call is judged by its own helper.
+    {
+      ...inTest(
+        "describe('a', () => {\n  const listOf = () => db.select().from(t).orderBy(t.id);\n  it('x', async () => expect(await listOf()).toEqual([a, b]));\n});\n" +
+          "describe('b', () => {\n  const listOf = () => db.select().from(t);\n  it('y', async () => expect(await listOf()).toEqual([a, b]));\n});",
+      ),
+      errors: [{ messageId: "test", line: 7 }],
+    },
     // A list SELECT with no ORDER BY; a window's or subquery's ORDER BY isn't the list's.
     badSql("const q = `SELECT id, title FROM todo WHERE group_id = ?`;"),
     badSql("const q = 'SELECT id, ROW_NUMBER() OVER (ORDER BY id) AS n FROM todo';"),

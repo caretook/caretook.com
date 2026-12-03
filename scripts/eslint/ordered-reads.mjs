@@ -6,7 +6,7 @@
 // select chain or `findMany` with no `orderBy` (directly, through a `const`, through a function in
 // the same file that returns one, or mapped or filtered from one), and `y` is an array literal of
 // two or more items or another such read. A one-row array, `expect.arrayContaining` or a sorted
-// copy is fine.
+// copy is fine. A called function is the one the call's name is bound to in its scope.
 // In a device-query file (`*.sync.ts`): a SQL string that starts with SELECT or WITH and has no
 // ORDER BY of its own (outside parentheses; a string opening with one is a subquery), unless it
 // has `LIMIT 1`, has no FROM, selects only aggregates of its own (not a subquery's) with no
@@ -125,25 +125,46 @@ function createTests(/** @type {RuleContext} */ context) {
     return found;
   }
 
-  /** The `const` an identifier names, as its initial value; null for anything else. */
-  function constValue(/** @type {any} */ id) {
+  /** The variable an identifier names in its scope, or null for a global. */
+  function variableOf(/** @type {any} */ id) {
     let scope = sourceCode.getScope(id);
     while (scope) {
       const variable = scope.set.get(id.name);
-      if (variable) {
-        const def = variable.defs[0];
-        if (
-          variable.defs.length === 1 &&
-          def.type === "Variable" &&
-          def.parent.kind === "const" &&
-          def.node.id.type === "Identifier"
-        )
-          return def.node.init;
-        return null;
-      }
+      if (variable) return variable;
       scope = scope.upper;
     }
     return null;
+  }
+
+  /** The `const` an identifier names, as its initial value; null for anything else. */
+  function constValue(/** @type {any} */ id) {
+    const variable = variableOf(id);
+    const def = variable?.defs[0];
+    if (
+      variable?.defs.length === 1 &&
+      def.type === "Variable" &&
+      def.parent.kind === "const" &&
+      def.node.id.type === "Identifier"
+    )
+      return def.node.init;
+    return null;
+  }
+
+  /**
+   * The functions a called name can be: the one its binding declares, else (a destructured name,
+   * a parameter, an import) every function in the file bound to that name.
+   */
+  function calledFunctions(/** @type {any} */ id) {
+    const variable = variableOf(id);
+    if (variable?.defs.length === 1) {
+      const [def] = variable.defs;
+      if (def.type === "FunctionName") return [def.node];
+      if (def.type === "Variable" && def.node.id.type === "Identifier") {
+        const init = unwrap(def.node.init);
+        return init && /^(ArrowFunctionExpression|FunctionExpression)$/.test(init.type) ? [init] : [];
+      }
+    }
+    return functions.get(id.name) ?? [];
   }
 
   /**
@@ -170,7 +191,7 @@ function createTests(/** @type {RuleContext} */ context) {
     if (isUnorderedSelect(links) || isUnorderedFindMany(links)) return true;
     if (links.length > 0 && KEEP_ORDER.has(links[0].name)) return unordered(node.callee.object, seen);
     if (node.callee.type === "Identifier") {
-      const fns = functions.get(node.callee.name) ?? [];
+      const fns = calledFunctions(node.callee);
       return (
         fns.length > 0 &&
         fns.every((fn) => {
