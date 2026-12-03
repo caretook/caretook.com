@@ -54,35 +54,35 @@ const atBand = async () => {
   expect(behavior()).toBe("auto");
 };
 
-describe.each([420, 1280])("Join the waitlist at %i", (width) => {
-  // Rule 2: the header and main links, a repeat choice and the next Tab share one render.
-  test("on home, the header's and the main's links scroll smoothly to the form, again when chosen twice, and Tab goes on into it", async () => {
+// One width, the phone, stands for both: the scroll code is the same at every width.
+describe("Join the waitlist", () => {
+  const width = 420;
+  test("on home, the header's and the main's links scroll smoothly to the form, and Tab goes on into it", async () => {
     await openMarketing("/", { width, scrolls: true });
-    for (const place of ["header", "main"]) {
-      // Where the page is at each scroll event, to see it on the way.
-      const seen: number[] = [];
-      const note = () => seen.push(window.scrollY);
-      window.addEventListener("scroll", note);
-      await choose(place);
-      await expect.poll(() => calls).toEqual(["smooth"]);
-      await atBand();
-      window.removeEventListener("scroll", note);
-      expect(
-        seen.filter((y) => y > 0 && y < window.scrollY - 1),
-        `seen on the way from the ${place}`,
-      ).not.toEqual([]);
-      if (place === "header") {
-        await expect.poll(() => document.activeElement).toBe(band());
-        await userEvent.tab();
-        expect(band()?.contains(document.activeElement)).toBe(true);
-        expect(document.activeElement).not.toBe(band());
-      }
-      window.scrollTo(0, 0);
-    }
+    // Where the page is at each scroll event, to see it on the way.
+    const seen: number[] = [];
+    const note = () => seen.push(window.scrollY);
+    window.addEventListener("scroll", note);
+    await choose("header");
+    await expect.poll(() => calls).toEqual(["smooth"]);
+    await atBand();
+    window.removeEventListener("scroll", note);
+    expect(
+      seen.filter((y) => y > 0 && y < window.scrollY - 1),
+      "seen on the way",
+    ).not.toEqual([]);
+    await expect.poll(() => document.activeElement).toBe(band());
+    await userEvent.tab();
+    expect(band()?.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(band());
+
+    window.scrollTo(0, 0);
+    await choose("main");
+    await expect.poll(() => calls).toEqual(["smooth"]);
+    await atBand();
   });
 
-  // Rule 2: the reduced-motion case at one width says the same as at both.
-  test.runIf(width === 1280)("under reduced motion it is instant", async () => {
+  test("under reduced motion it is instant", async () => {
     await motion("reduce");
     await openMarketing("/", { width, scrolls: true });
     await choose("header");

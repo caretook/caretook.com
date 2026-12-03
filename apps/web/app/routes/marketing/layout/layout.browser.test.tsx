@@ -139,7 +139,7 @@ describe("the phone menu's motion", () => {
     return document.activeElement;
   };
 
-  // Rule 2: the loaded state and the open/close motion share one render.
+  // The loaded state and the open/close motion share one render.
   test("loaded, it is closed and still; it slides and fades open, then shut to no height, and the content ends where it was", async () => {
     const { button } = await openHome();
     expect(moving()).toEqual([]);

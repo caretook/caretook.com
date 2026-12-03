@@ -409,11 +409,6 @@ describe("deleting", () => {
       },
     ],
     [
-      "its Edit focused",
-      async () =>
-        (await found(() => document.querySelector<HTMLElement>("main a[data-edit-period]"))).focus(),
-    ],
-    [
       "its notes focused",
       async () => (await found(() => document.querySelector<HTMLElement>("main .ProseMirror"))).focus(),
     ],

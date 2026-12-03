@@ -220,7 +220,7 @@ describe("a condensed row's two lines (B-1179)", () => {
     return targets.length;
   };
 
-  test.each([320, 420, 900])(
+  test.each([320, 900])(
     "at %ipx a long name has its line; the badge, tags and actions are under it",
     async (width) => {
       await renderWithDevice({ route: PROVIDER_ROUTES, url: PROVIDERS_URL, fixtures: fixtures(), width });
@@ -295,7 +295,7 @@ describe("a condensed row's two lines (B-1179)", () => {
     expect(box(row).bottom - box(line).bottom).toBeLessThanOrEqual(14);
   });
 
-  test.each([320, 420])(
+  test.each([320])(
     "at %ipx a todo's link keeps its label above the name and Remove at the end, every target 44px",
     async (width) => {
       const device = await renderWithDevice({

@@ -15,8 +15,6 @@ import { getByCss } from "../../../../../test/locators";
 
 const BASE = `/app/groups/${TEST_GROUP.id}/booklet`;
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
-// Every role that opens the booklet (the easy roles never reach it).
-const ROLES: GroupRole[] = ["owner", "admin", "caretaker", "viewer"];
 
 const open = (role: GroupRole = "owner", url = `${BASE}?pages=${changesPage.id}`) =>
   renderWithDevice({
@@ -29,7 +27,6 @@ const open = (role: GroupRole = "owner", url = `${BASE}?pages=${changesPage.id}`
 
 const sheet = () => document.querySelector(`main [data-booklet-page="${changesPage.id}"]`);
 const changeRows = () => [...(sheet()?.querySelectorAll<HTMLElement>("[data-med-change-row]") ?? [])];
-const pick = () => document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${changesPage.id}"]`);
 
 describe("the booklet's medication changes sheet", () => {
   test("its header and marks line, then blank change rows, each with the three boxes and every column; ticked alone, it is the only page that prints", async () => {
@@ -75,10 +72,5 @@ describe("the booklet's medication changes sheet", () => {
         .filter((box) => box.checked)
         .map((box) => box.dataset.bookletPick),
     ).toEqual([changesPage.id]);
-  });
-
-  test.each(ROLES)("a %s gets it in the checklist", async (role) => {
-    await open(role, BASE);
-    await expect.poll(() => pick()?.checked).toBe(true);
   });
 });

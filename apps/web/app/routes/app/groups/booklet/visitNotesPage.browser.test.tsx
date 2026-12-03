@@ -32,8 +32,6 @@ import { getByCss } from "../../../../../test/locators";
 
 const BASE = `/app/groups/${TEST_GROUP.id}/booklet`;
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
-// Every role that opens the booklet (the easy roles never reach it).
-const ROLES: GroupRole[] = ["owner", "admin", "caretaker", "viewer"];
 
 const H = 3_600_000;
 const ahead = (hours: number) => new Date(Date.now() + hours * H);
@@ -97,8 +95,6 @@ const sections = () => [...(sheet()?.querySelectorAll<HTMLElement>("[data-visit-
 const section = (id: string) => sheet()?.querySelector<HTMLElement>(`[data-visit-notes="${id}"]`);
 const field = (el: Element | null | undefined, name: string) =>
   el?.querySelector(`[data-visit-field="${name}"]`)?.textContent?.trim();
-const pick = () =>
-  document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${visitNotesPage.id}"]`);
 const ready = async () => {
   await expect.element(getByCss(`main [data-booklet-page="${visitNotesPage.id}"]`)).toBeInTheDocument();
   await expect.poll(() => sections().length).toBeGreaterThan(0);
@@ -198,10 +194,5 @@ describe("the booklet's visit notes", () => {
     expect(blank?.querySelector("[data-visit-summary]")).toBeNull();
     expect(blank?.querySelectorAll("[data-visit-question]")).toHaveLength(BLANK_QUESTIONS);
     expect(blank?.querySelectorAll("[data-med-change-row]")).toHaveLength(VISIT_MED_CHANGE_ROWS);
-  });
-
-  test.each(ROLES)("a %s gets it in the checklist", async (role) => {
-    await open([], role, BASE);
-    await expect.poll(() => pick()?.checked).toBe(true);
   });
 });

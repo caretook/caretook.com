@@ -5,6 +5,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import * as booklet from "./route";
 import { page as frontPage } from "./pages/front";
+import { page as asNeededLogPage } from "./pages/asNeededLog";
+import { page as medicationChangesPage } from "./pages/medicationChanges";
+import { page as routinePage } from "./pages/routine";
+import { page as timelinePage } from "./pages/timeline";
+import { page as visitNotesPage } from "./pages/visitNotes";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
@@ -244,6 +249,16 @@ describe("the care booklet", () => {
       background: "rgb(255, 255, 255)",
     });
   });
+
+  // Every role that opens the booklet (the easy roles never reach it) gets the write-in pages, ticked.
+  test.each(["owner", "admin", "caretaker", "viewer"] as const)(
+    "a %s gets the write-in pages in the checklist",
+    async (role) => {
+      await open({ role });
+      const pages = [asNeededLogPage, medicationChangesPage, routinePage, timelinePage, visitNotesPage];
+      await expect.poll(() => pages.every((p) => ticked()[p.id] === true)).toBe(true);
+    },
+  );
 
   test("a viewer gets the front page", async () => {
     await open({ role: "viewer" });

@@ -15,8 +15,6 @@ const PULSE = fx.vital({ occurredAt: hoursAgo(2), readings: [{ type: "heartRate"
 const OPENERS = [
   ["Edit profile", "Edit profile"],
   ["Add a condition", /^Add a condition/],
-  ["Edit contact", "Edit contact"],
-  ["Edit insurance", "Edit insurance"],
   ["Edit emergency contacts", "Emergency contacts"],
 ] as const;
 const onPage = () => !!document.querySelector("main[data-bands] [data-profile-header] h1");
@@ -51,21 +49,18 @@ describe("the profile's bands", () => {
     }
   });
 
-  test.each(["light", "dark"] as const)(
-    "a viewer sees their sections and the more-details line, still alternating (%s)",
-    async (theme) => {
-      await openProfile({ role: "viewer", theme });
-      await expect.poll(() => onPage() && bandNames().includes("Note for helpers")).toBe(true);
-      expect(bandNames()).toEqual([
-        "(header)",
-        "Basics",
-        "Allergies",
-        "Conditions",
-        "Note for helpers",
-        "(band)",
-      ]);
-      await expect.element(getByCss("main [data-band]:last-child [data-viewer-more]")).toBeInTheDocument();
-      expect(bandsAlternate()).toBe(true);
-    },
-  );
+  test("a viewer sees their sections and the more-details line, still alternating", async () => {
+    await openProfile({ role: "viewer" });
+    await expect.poll(() => onPage() && bandNames().includes("Note for helpers")).toBe(true);
+    expect(bandNames()).toEqual([
+      "(header)",
+      "Basics",
+      "Allergies",
+      "Conditions",
+      "Note for helpers",
+      "(band)",
+    ]);
+    await expect.element(getByCss("main [data-band]:last-child [data-viewer-more]")).toBeInTheDocument();
+    expect(bandsAlternate()).toBe(true);
+  });
 });

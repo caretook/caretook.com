@@ -20,8 +20,6 @@ import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixture
 
 const BASE = `/app/groups/${TEST_GROUP.id}/booklet`;
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
-// Every role that opens the booklet (the easy roles never reach it).
-const ROLES: GroupRole[] = ["owner", "admin", "caretaker", "viewer"];
 
 const ONDANSETRON = fx.medication({
   name: "Ondansetron",
@@ -64,7 +62,6 @@ const open = ({
 const sheet = () => document.querySelector(`main [data-booklet-page="${logPage.id}"]`);
 const keyLines = () => [...(sheet()?.querySelectorAll<HTMLElement>("[data-as-needed-med]") ?? [])];
 const rows = () => [...(sheet()?.querySelectorAll<HTMLElement>("[data-as-needed-row]") ?? [])];
-const pick = () => document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${logPage.id}"]`);
 
 afterEach(async () => {
   await commands.media(null);
@@ -129,10 +126,5 @@ describe("the booklet's as-needed dose log", () => {
       for (const cell of cells.filter((c) => c.dataset.asNeededCell !== "helped"))
         expect(cell.textContent).toBe("");
     }
-  });
-
-  test.each(ROLES)("a %s gets it in the checklist", async (role) => {
-    await open({ role, url: BASE });
-    await expect.poll(() => pick()?.checked).toBe(true);
   });
 });

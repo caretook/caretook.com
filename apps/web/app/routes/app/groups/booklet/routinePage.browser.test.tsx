@@ -14,8 +14,6 @@ import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
 const BASE = `/app/groups/${TEST_GROUP.id}/booklet`;
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
-// Every role that opens the booklet (the easy roles never reach it).
-const ROLES: GroupRole[] = ["owner", "admin", "caretaker", "viewer"];
 
 const ROUTINE = {
   routineMeals: "Porridge at 8\nSoup at noon",
@@ -38,7 +36,6 @@ const open = ({
 
 const sheet = () => document.querySelector(`main [data-booklet-page="${routinePage.id}"]`);
 const blocks = () => [...(sheet()?.querySelectorAll<HTMLElement>("[data-routine]") ?? [])];
-const pick = () => document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${routinePage.id}"]`);
 
 afterEach(async () => {
   await commands.media(null);
@@ -84,10 +81,5 @@ describe("the booklet's daily routine page", () => {
       .toBe(NOTHING_RECORDED);
     expect(NOTHING_RECORDED).toBe("Nothing recorded yet.");
     expect(blocks()).toHaveLength(0);
-  });
-
-  test.each(ROLES)("a %s gets it in the checklist", async (role) => {
-    await open({ role, url: BASE });
-    await expect.poll(() => pick()?.checked).toBe(true);
   });
 });

@@ -75,7 +75,7 @@ describe("a rate-limited session check", () => {
 });
 
 describe("the ways to sign in", () => {
-  // Rule 2: one plain sign-in page checks the message-free page, the tabs, the Email form's bare look, the kept
+  // One plain sign-in page checks the message-free page, the tabs, the Email form's bare look, the kept
   // destination across ways and the Forgot password link.
   test("a plain sign-in page shows no rate-limit message, has Password and Email tabs, keeps where to go across them, and links to Forgot password?", async () => {
     sessionAnswers(() => Response.json(null));

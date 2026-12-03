@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe("the UI gallery", () => {
-  // Rule 2: the sections, the Motion and FormTabs sections and the theme switch share one render.
+  // The sections, the Motion and FormTabs sections and the theme switch share one render.
   test("shows one named section per registry entry, in order; Motion, FormTabs and the theme switch work", async () => {
     const { screen } = await open();
     await expect.element(screen.getByRole("heading", { level: 1, name: "UI gallery" })).toBeVisible();

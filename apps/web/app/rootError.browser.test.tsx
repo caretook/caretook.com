@@ -11,7 +11,7 @@ import { ErrorBoundary } from "./root";
 const show = (error: unknown) => renderInRouter(<ErrorBoundary {...{ error, params: {} }} />);
 const notFound = { status: 404, statusText: "Not Found", internal: true, data: null };
 
-// Rule 2: one test, English first (the default language), then Spanish with only the signed-out text loaded.
+// One test, English first (the default language), then Spanish with only the signed-out text loaded.
 test("a missing page says so in English, then in Spanish with only the signed-out text loaded", async () => {
   const english = await show(notFound);
   await expect.element(page.getByText("Page not found.")).toBeVisible();

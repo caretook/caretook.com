@@ -13,7 +13,7 @@ import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
 // Every screenshot's alt text and file are site/screenshots.test.ts's; that
 // the built site serves each as SVG stays in the browser check.
 
-// Rule 2: the features page at both widths, the FAQ and About at the phone width (the other widths say the same).
+// The features page at both widths, the FAQ and About at the phone width (the other widths say the same).
 test.for<[string, number]>([
   ["/features", 420],
   ["/features", 1280],

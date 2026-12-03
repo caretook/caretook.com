@@ -151,12 +151,6 @@ describe("search: the tag filter", () => {
     );
   });
 
-  test("a tag nothing matching carries says so, naming it", async () => {
-    await open(`?q=walk&tag=${KNEE.id}`);
-    await expect.poll(statusLine).toBe(resultCountText([], "walk", "Knee"));
-    expect(results()).toEqual([]);
-  });
-
   test("the tags are colored chips: a tap filters, a second tap clears, keeping the text; an unknown tag is no filter", async () => {
     const device = await open("?q=metformin");
     await expect.poll(results).toEqual([`medication:${METFORMIN.id}`]);
@@ -209,7 +203,7 @@ describe("search: the tag filter", () => {
     await expect.poll(tagChips).toEqual(["Urgent"]);
   });
 
-  test("typing a tag's name finds what carries it, as title matches, with the tag's chip", async () => {
+  test("typing a tag's name finds what carries it, as title matches, with the tag's chip; -word still drops one; a tag nothing matching carries says so", async () => {
     const device = await open("");
     const field = await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"));
     await userEvent.type(field, "blood");
@@ -228,13 +222,19 @@ describe("search: the tag filter", () => {
     await userEvent.type(field, "bloods");
     await expect.poll(statusLine).toBe(resultCountText([], "bloods"));
     expect(results()).toEqual([]);
-  });
-
-  test("-word still drops a tag-matched item containing it", async () => {
-    await open("?q=blood%20-lunch");
+    // -word still drops a tag-matched item containing it.
+    await userEvent.clear(field);
+    await userEvent.type(field, "blood -lunch");
     await expect.poll(results).toContain(`entry:${GARDEN_NOTE.id}`);
     expect(results()).not.toContain(`entry:${LUNCH_NOTE.id}`);
     expect(results()).toContain(`todo:${BP_TODO.id}`);
+    // A tag nothing matching carries says so, naming it.
+    await userEvent.clear(field);
+    await userEvent.type(field, "walk");
+    await expect.poll(() => device.location()).toBe(`${BASE}?q=walk`);
+    await userEvent.click(await found(() => tagChip("Knee")));
+    await expect.poll(statusLine).toBe(resultCountText([], "walk", "Knee"));
+    expect(results()).toEqual([]);
   });
 
   test("a tag put on here shows in the list at once", async () => {

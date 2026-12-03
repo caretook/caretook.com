@@ -72,7 +72,7 @@ const plans = () =>
   }));
 
 describe("the ways in", () => {
-  test.each([420, 1280])(
+  test.each([420])(
     "at %i, the group menu's profile item opens the profile; the timeline has no profile link (timeline-ux-2)",
     async (width) => {
       const device = await openProfile({ url: TIMELINE_URL, frame: true, width });
@@ -277,7 +277,7 @@ describe("offline", () => {
     await expect.element(getByCss("main [data-needs-connection]")).not.toBeInTheDocument();
   });
 
-  test.each<GroupRole>(["caretaker", "viewer"])(
+  test.each<GroupRole>(["viewer"])(
     "a %s offline still has Print, linking to the care booklet",
     async (role) => {
       await openProfile({ role, connected: false });

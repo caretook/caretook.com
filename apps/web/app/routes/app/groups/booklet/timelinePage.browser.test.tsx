@@ -16,8 +16,6 @@ import { getByCss } from "../../../../../test/locators";
 
 const BASE = `/app/groups/${TEST_GROUP.id}/booklet`;
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
-// Every role that opens the booklet (the easy roles never reach it).
-const ROLES: GroupRole[] = ["owner", "admin", "caretaker", "viewer"];
 
 const open = (role: GroupRole = "owner", url = `${BASE}?pages=${timelinePage.id}`) =>
   renderWithDevice({
@@ -43,7 +41,6 @@ const symptoms = () =>
     s.textContent?.replace(/^, /, ""),
   );
 const rows = () => [...(sheet()?.querySelectorAll<HTMLElement>("[data-timeline-row]") ?? [])];
-const pick = () => document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${timelinePage.id}"]`);
 
 afterEach(async () => {
   await commands.media(null);
@@ -101,10 +98,5 @@ describe("the booklet's Timeline sheet", () => {
       .toBe("c");
     expect(sheet()?.querySelector("[data-timeline-unit]")?.textContent).toContain("°C");
     expect(sheet()?.querySelector("[data-timeline-table] thead")?.textContent).toContain("Temperature (°C)");
-  });
-
-  test.each(ROLES)("a %s gets it in the checklist", async (role) => {
-    await open(role, BASE);
-    await expect.poll(() => pick()?.checked).toBe(true);
   });
 });

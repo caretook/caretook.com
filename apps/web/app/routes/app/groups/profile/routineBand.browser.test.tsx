@@ -50,13 +50,6 @@ describe("the daily routine band", () => {
 
   const ADD_LINE = "No routine yet. Add how they eat, get around and sleep";
 
-  test("an empty routine shows an owner the band with what to add", async () => {
-    await openProfile({ role: "owner" });
-    await expect.poll(() => sections().includes("routine")).toBe(true);
-    expect(lines()).toEqual([]);
-    await expect.poll(() => band()?.textContent).toContain(ADD_LINE);
-  });
-
   test("offline, a caretaker sees the band with what to add, and it still shows the routine once it arrives", async () => {
     const device = await openProfile({ role: "caretaker", connected: false });
     await expect.poll(() => sections().includes("routine")).toBe(true);

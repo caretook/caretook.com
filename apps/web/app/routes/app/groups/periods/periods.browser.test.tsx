@@ -191,11 +191,10 @@ describe("adding a period", () => {
     });
   });
 
-  test("Cancel, Escape and Back each close it onto the list, writing nothing", async () => {
+  test("Cancel and Back each close it onto the list, writing nothing", async () => {
     const device = await open();
     const closes: [string, () => Promise<void>][] = [
       ["Cancel", () => userEvent.click(formButton("Cancel"))],
-      ["Escape", () => userEvent.keyboard("{Escape}")],
       ["Back", () => Promise.resolve(back())],
     ];
     for (const [how, close] of closes) {

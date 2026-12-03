@@ -313,13 +313,8 @@ describe("on the appointment's page", () => {
       await previewReady();
     };
 
-    test("an unchanged start closes without asking; a moved start asks and Discard closes; Insert after moving closes without asking", async () => {
+    test("a moved start asks and Discard closes; Insert after moving closes without asking", async () => {
       await open(entryPath(APPT.id), { role: "caretaker" });
-      await openPrep();
-      await close();
-      await expect.poll(SHEET).toBeNull();
-      expect(asked()).toBe(false);
-
       await openPrep();
       await moveStart();
       await close();

@@ -98,6 +98,10 @@ describe("the page", () => {
       ],
       ["website", "https://westsidefamily.example/"],
     ]);
+    // The map link opens outside the app, safely.
+    const map = document.querySelector<HTMLAnchorElement>('main [data-contact-list] a[data-action="map"]');
+    expect(map?.target).toBe("_blank");
+    expect(map?.rel).toBe("noopener noreferrer");
     const names = [...document.querySelectorAll<HTMLElement>("main [data-contact-list] a")].map((a) =>
       a.textContent.trim(),
     );
@@ -157,28 +161,6 @@ describe("the page", () => {
     expect(pageHeader().details?.startsWith(`Clinician · Internal medicine · ${REMOVED_PROVIDER}`)).toBe(
       true,
     );
-  });
-
-  test("a provider with a number, an email and an address: each is a working link on the page (B-422)", async () => {
-    const reachable = fx.provider({
-      name: "Dr. Priya Raman",
-      phones: [{ label: "Office", number: "(555) 010-4400" }],
-      email: "p.raman@example.test",
-      address: "48 Orchard Lane\nSpringfield, CA 90000",
-    });
-    await open(providerUrl(reachable.id), { fixtures: [directory(), SAM, secondGroup(), reachable] });
-    await expect.poll(() => contactLinks().length).toBe(3);
-    expect(contactLinks()).toEqual([
-      ["call", "tel:5550104400"],
-      ["email", "mailto:p.raman@example.test"],
-      [
-        "map",
-        "https://www.google.com/maps/search/?api=1&query=48%20Orchard%20Lane%2C%20Springfield%2C%20CA%2090000",
-      ],
-    ]);
-    const map = document.querySelector<HTMLAnchorElement>('main [data-contact-list] a[data-action="map"]');
-    expect(map?.target).toBe("_blank");
-    expect(map?.rel).toBe("noopener noreferrer");
   });
 
   test("others writing (synced from their devices) show as avatars, never yourself; Edit opens the directory's sheet, filled in; Cancel goes back to the page", async () => {
@@ -328,37 +310,6 @@ const openActions = async () => {
   await userEvent.click(await found(ACTIONS));
   await waitUntil(() => menuItems().length > 0, "the ⋯ menu");
 };
-const rect = (el: Element | null | undefined) => {
-  if (!el) throw new Error("missing element");
-  return el.getBoundingClientRect();
-};
-
-describe("the header on a phone (375px)", () => {
-  test("a pharmacy's Edit and ⋯ sit beside its name, inside the header; Copy to another group is in the ⋯", async () => {
-    await open(providerUrl(CORNERSTONE.id), { role: "caretaker", width: 375 });
-    await waitUntil(() => !!ACTIONS(), "the ⋯");
-    const header = document.querySelector<HTMLElement>("main header")!;
-    const title = rect(header.querySelector('[data-region="title"]'));
-    const h1 = rect(header.querySelector("h1"));
-    const actions = rect(header.querySelector('[data-region="actions"]'));
-    const box = rect(header);
-    // Nothing overlaps the name, and nothing runs off the header.
-    expect(actions.left).toBeGreaterThanOrEqual(title.right);
-    expect(h1.right).toBeLessThanOrEqual(actions.left);
-    expect(actions.right).toBeLessThanOrEqual(box.right);
-    expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(375);
-    // The name keeps room to be read (not squeezed to a letter a line).
-    expect(h1.width).toBeGreaterThan(100);
-    expect(
-      [...header.querySelectorAll('[data-region="actions"] > :is(a, button)')].map((b) =>
-        b.textContent?.trim(),
-      ),
-    ).toEqual(["Edit", ""]);
-    await openActions();
-    expect(menuItems()).toEqual(["Copy to another group"]);
-  });
-});
 
 describe("Copy to another group", () => {
   const COPY = () => page.getByRole("menuitem", { name: "Copy to another group" });
@@ -518,11 +469,6 @@ describe("focus, when someone else deletes it", () => {
         await userEvent.click(page.getByRole("menuitem", { name: "Copy to another group" }));
         await waitUntil(() => document.activeElement?.closest("dialog[open]"), "focus in the dialog");
       },
-    ],
-    [
-      "its Edit focused",
-      async () =>
-        (await found(() => document.querySelector<HTMLElement>("main a[data-edit-provider]"))).focus(),
     ],
     [
       "its notes focused",

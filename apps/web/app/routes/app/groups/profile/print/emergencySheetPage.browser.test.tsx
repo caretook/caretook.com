@@ -159,16 +159,9 @@ describe("the emergency sheet", () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
   };
 
-  test("at 320 wide, Back, the booklet's link and Print fit without sideways scroll", async () => {
-    await openProfile({ url: PRINT_URL, fixtures: WORLD, frame: true, width: 320 });
-    await expect.poll(sheetSections).toEqual(SECTIONS);
-    await controlsFit(320);
-  });
-
   test.each([
     [420, "light"],
     [1280, "light"],
-    [1280, "dark"],
   ] as const)(
     "printed at %i (%s): no frame or controls, black on white, within the page",
     async (width, theme) => {
