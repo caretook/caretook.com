@@ -1066,12 +1066,20 @@ describe("as needed, the least hours between doses", () => {
     return schedule(device, await savedOpens(device, name));
   };
 
+  test("a new one with 4 hours stores 240 minutes", async () => {
+    expect(await added("Albuterol", { minHours: "4" })).toEqual({ type: "asNeeded", minMinutes: 240 });
+  });
+
   test("a new one with a maximum and a gap stores both", async () => {
     expect(await added("Albuterol", { maxPerDay: "4", minHours: "6" })).toEqual({
       type: "asNeeded",
       maxPerDay: 4,
       minMinutes: 360,
     });
+  });
+
+  test("left empty, it stores neither", async () => {
+    expect(await added("Albuterol", {})).toEqual({ type: "asNeeded" });
   });
 
   test.each([
