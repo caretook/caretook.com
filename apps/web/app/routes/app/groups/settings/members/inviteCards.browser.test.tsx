@@ -83,7 +83,7 @@ const linkButtons = async (row: HTMLElement) => {
 };
 
 describe("at 375px", () => {
-  test("an invite link's details sit above Copy, Share and Revoke, and no text runs under them", async () => {
+  test("an invite link's details sit above Copy, Share and Revoke, no text under them; a pending invite's whole address sits above Resend and Revoke", async () => {
     await open(375);
     const row = await linkRow();
     const buttons = await linkButtons(row);
@@ -96,23 +96,19 @@ describe("at 375px", () => {
     // The status line runs the card's width, not one word per line.
     const uses = await found(() => row.querySelector("[data-link-uses]"));
     expect(new Set(textRects(uses).map((r) => Math.round(r.top))).size).toBeLessThanOrEqual(3);
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
-  });
 
-  test("a pending invite shows its whole address, with Resend and Revoke below it", async () => {
-    await open(375);
-    const row = await inviteRow();
-    const email = await found(() => row.querySelector<HTMLElement>("[data-invite-email]"));
+    // A pending invite shows its whole address, with Resend and Revoke below it.
+    const invite = await inviteRow();
+    const email = await found(() => invite.querySelector<HTMLElement>("[data-invite-email]"));
     expect(email.textContent).toBe(EMAIL);
     expect(email.scrollWidth).toBeLessThanOrEqual(email.clientWidth);
     expect(getComputedStyle(email).textOverflow).not.toBe("ellipsis");
-    const details = await found(() => row.querySelector("[data-invite-details]"));
-    const bottom = rect(details).bottom;
+    const inviteBottom = rect(await found(() => invite.querySelector("[data-invite-details]"))).bottom;
     for (const name of ["Resend", "Revoke"]) {
       const button = await found(() =>
-        row.querySelector(`button[aria-label="${name} the invitation to ${EMAIL}"]`),
+        invite.querySelector(`button[aria-label="${name} the invitation to ${EMAIL}"]`),
       );
-      expect(rect(button).top).toBeGreaterThanOrEqual(bottom);
+      expect(rect(button).top).toBeGreaterThanOrEqual(inviteBottom);
     }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   });

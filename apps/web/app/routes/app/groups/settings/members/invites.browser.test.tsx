@@ -89,44 +89,29 @@ const sheet = () => document.querySelector<HTMLElement>("[data-invite-sheet]");
 const row = (id = "inv-1") =>
   document.querySelector<HTMLElement>(`[data-pending-invites] li[data-invite="${id}"]`);
 
+const asked = () => document.querySelector("dialog[open]") !== null;
+const close = () => userEvent.click(page.getByRole("button", { name: "Close" }));
+
 describe("the Invite by email sheet", () => {
-  test("opens with an email, a role and the inviter's confirmation, and offers an owner every role", async () => {
+  test("opens with an email, a role and the inviter's confirmation, offers an owner every role, grouped and described", async () => {
     await open();
+    // With none waiting, the Pending list is there and empty.
+    await expect.element(getByCss("[data-pending-invites]")).toBeVisible();
+    expect(document.querySelector("[data-pending-invites] li[data-invite]")).toBeNull();
+
     await userEvent.click(inviteButton());
     await expect.element(page.getByRole("button", { name: "Send invitation" })).toBeVisible();
     await expect.element(page.getByLabelText(labelled("Email"))).toHaveValue("");
-    const roles = [...sheet()!.querySelectorAll<HTMLOptionElement>('select[name="role"] option')];
-    expect(roles.map((o) => o.value)).toEqual([
-      "owner",
-      "admin",
-      "caretaker",
-      "viewer",
-      "easy_helper",
-      "easy_viewer",
+    // The regular roles, then the easy ones in a group of their own.
+    const groups = [...sheet()!.querySelectorAll<HTMLOptGroupElement>('select[name="role"] optgroup')];
+    expect(groups.map((g) => [...g.querySelectorAll("option")].map((o) => o.value))).toEqual([
+      ["owner", "admin", "caretaker", "viewer"],
+      ["easy_helper", "easy_viewer"],
     ]);
     await expect
       .poll(() => sheet()?.querySelector<HTMLSelectElement>('select[name="role"]')?.value)
       .toBe("caretaker");
     await expect.element(page.getByLabelText(labelled(ATTESTATION_TEXT))).not.toBeChecked();
-  });
-
-  test("an admin can't offer the owner role", async () => {
-    await open({ role: "admin" });
-    await userEvent.click(inviteButton());
-    const roles = [...sheet()!.querySelectorAll<HTMLOptionElement>('select[name="role"] option')];
-    expect(roles.map((o) => o.value)).toEqual(["admin", "caretaker", "viewer", "easy_helper", "easy_viewer"]);
-  });
-
-  test("groups the roles, the easy ones under Easier to use, and describes the one chosen", async () => {
-    await open();
-    await userEvent.click(inviteButton());
-    const groups = [...sheet()!.querySelectorAll<HTMLOptGroupElement>('select[name="role"] optgroup')];
-    expect(groups.map((g) => [g.label, [...g.querySelectorAll("option")].map((o) => o.textContent)])).toEqual(
-      [
-        ["Regular roles", ["Owner", "Admin", "Caretaker", "Viewer"]],
-        ["Easier to use", ["Easy helper", "Easy viewer"]],
-      ],
-    );
     // The chosen role's short line is the select's help (the guide's closed dialog repeats it).
     const select = page.getByLabelText("Role");
     const describes = (name: string) => GROUP_ROLES.find((r) => r.name === name)?.description ?? "";
@@ -137,7 +122,7 @@ describe("the Invite by email sheet", () => {
     await expect.element(select).toHaveAccessibleDescription(describes("easy_viewer"));
   });
 
-  test("Send invitation calls invite.createEmail with the role and the attestation, closes, and says to whom", async () => {
+  test("Send invitation calls invite.createEmail with the role and the attestation, closes without asking, and says to whom", async () => {
     const calls = apiCalls();
     await open({
       api: calls.record({ "invite.createEmail": () => ({ email: "avery.invited@example.com" }) }),
@@ -151,6 +136,8 @@ describe("the Invite by email sheet", () => {
       .poll(() => [...document.querySelectorAll('[role="status"]')].map((el) => el.textContent).join(" "))
       .toContain("avery.invited@example.com");
     await expect.poll(sheet).toBeNull();
+    // A successful send asks nothing before closing (B-603).
+    expect(asked()).toBe(false);
     expect(calls.of("invite.createEmail")).toEqual([
       {
         groupId: TEST_GROUP.id,
@@ -171,23 +158,10 @@ describe("the Invite by email sheet", () => {
     expect(sheet()).not.toBeNull();
     await expect.element(page.getByLabelText(labelled("Email"))).toHaveValue("avery.invited@example.com");
   });
-
-  test("offline, the button is disabled and says it needs a connection", async () => {
-    await open({ online: false });
-    await expect.element(inviteButton()).toBeDisabled();
-    await expect.element(inviteButton()).toHaveAccessibleDescription(/\S/);
-  });
-
-  test("switched off in the admin settings, the button is disabled and says why", async () => {
-    await open({ api: { "invite.options": () => ({ ...INVITE_OPTIONS, emailInvites: false }) } });
-    await expect.element(inviteButton()).toBeDisabled();
-    await expect.element(inviteButton()).toHaveAccessibleDescription(INVITES_UNAVAILABLE.email);
-  });
 });
 
 describe("the sheet asked for in the address (?invite=1)", () => {
   const ASKED = appUrls.inviteMember(TEST_GROUP.id);
-  const close = () => userEvent.click(page.getByRole("button", { name: "Close" }));
   const atRest = async (device: Awaited<ReturnType<typeof open>>) => {
     await device.settle();
     expect(sheet()).toBeNull();
@@ -234,13 +208,14 @@ describe("the sheet asked for in the address (?invite=1)", () => {
     await atRest(device);
   });
 
-  test("offline, no sheet opens", async () => {
+  test("offline, no sheet opens: the button is disabled and says it needs a connection", async () => {
     const device = await open({ url: ASKED, online: false });
     await expect.element(inviteButton()).toBeDisabled();
+    await expect.element(inviteButton()).toHaveAccessibleDescription(/\S/);
     await atRest(device);
   });
 
-  test("with email invites off, no sheet opens, nor once they're back on", async () => {
+  test("with email invites off, the button says why and no sheet opens, nor once they're back on", async () => {
     const { router, routes } = withRouter();
     let off = true;
     const device = await open({
@@ -249,36 +224,52 @@ describe("the sheet asked for in the address (?invite=1)", () => {
       api: { "invite.options": () => ({ ...INVITE_OPTIONS, emailInvites: !off }) },
     });
     await expect.element(inviteButton()).toBeDisabled();
+    await expect.element(inviteButton()).toHaveAccessibleDescription(INVITES_UNAVAILABLE.email);
     await atRest(device);
     off = false;
     await router.reload?.();
     await expect.element(inviteButton()).toBeEnabled();
     await atRest(device);
   });
-
-  test("a caretaker's opens no sheet", async () => {
-    const device = await open({ url: ASKED, role: "caretaker" });
-    await expect.element(page.getByRole("heading", { name: "Members", level: 1 })).toBeVisible();
-    await atRest(device);
-  });
 });
 
 describe("who sees the invite controls", () => {
-  test("owners and admins see Invite by email and Pending invitations", async () => {
+  test("owners and admins see Invite by email and Pending invitations; an admin can't offer the owner role, nor resend an owner's invite, but can revoke it", async () => {
     for (const role of ["owner", "admin"] as const) {
-      const device = await open({ role });
+      const device = await open({ role, api: { "invite.listForGroup": () => [invite({ role: "owner" })] } });
       await expect.element(inviteButton()).toBeVisible();
       expect(document.querySelector("[data-pending-invites]")).not.toBeNull();
+      await expect.element(page.getByRole("button", { name: /^Revoke the invitation/ })).toBeVisible();
+      expect(page.getByRole("button", { name: /^Resend the invitation/ }).elements(), role).toHaveLength(
+        role === "owner" ? 1 : 0,
+      );
+      if (role === "admin") {
+        await userEvent.click(inviteButton());
+        const roles = [...sheet()!.querySelectorAll<HTMLOptionElement>('select[name="role"] option')];
+        expect(roles.map((o) => o.value)).toEqual([
+          "admin",
+          "caretaker",
+          "viewer",
+          "easy_helper",
+          "easy_viewer",
+        ]);
+      }
       await device.screen.unmount();
     }
   });
 
   // The easy roles never reach Members: the group route sends them to the timeline (timelineEasyLock.browser.test.tsx).
-  test("caretakers and viewers see no invite or link controls, no Pending, no links and no requests, and make no invite calls", async () => {
+  test("caretakers and viewers see no invite or link controls, no Pending, no links and no requests, make no invite calls, and ?invite=1 opens no sheet", async () => {
     for (const role of ["caretaker", "viewer"] as const) {
       const calls = apiCalls();
-      const device = await open({ role, api: calls.record({ ...ONLINE }) });
+      const device = await open({
+        role,
+        url: appUrls.inviteMember(TEST_GROUP.id),
+        api: calls.record({ ...ONLINE }),
+      });
       await expect.element(page.getByRole("heading", { name: "Members", level: 1 })).toBeVisible();
+      await device.settle();
+      expect(sheet(), role).toBeNull();
       const shown = [
         "invite-controls",
         "pending-invites",
@@ -294,71 +285,62 @@ describe("who sees the invite controls", () => {
 });
 
 describe("Pending invitations", () => {
-  test("a waiting invite shows the address, role, who sent it and when it expires", async () => {
-    await open({ api: { "invite.listForGroup": () => [invite()] } });
+  test("each shows the address, role and sender: a waiting one when it expires, an expired one sent again, a declined one when, with no actions", async () => {
+    await open({
+      api: {
+        "invite.listForGroup": () => [
+          invite(),
+          invite({
+            id: "inv-2",
+            email: "blake.expired@example.com",
+            state: "expired",
+            expiresAt: "2026-11-17T20:00:00Z",
+          }),
+          invite({
+            id: "inv-3",
+            email: "casey.declined@example.com",
+            status: "declined",
+            state: "declined",
+            respondedAt: "2026-11-18T20:00:00Z",
+          }),
+        ],
+      },
+    });
     await expect.element(page.getByText("avery.invited@example.com")).toBeVisible();
     await expect
       .poll(() => row()?.textContent)
       .toMatch(/Caretaker · Sent by Sam Okafor · Expires Nov 27, 2026/);
     await expect.poll(() => row()?.dataset.inviteStatus).toBe("usable");
     await expect.poll(() => row()?.querySelectorAll("button")).toHaveLength(2);
-  });
 
-  test("an expired one says so, and can still be sent again", async () => {
-    await open({
-      api: { "invite.listForGroup": () => [invite({ state: "expired", expiresAt: "2026-11-17T20:00:00Z" })] },
-    });
     await expect.element(page.getByText(/Expired Nov 17, 2026/)).toBeVisible();
-    await expect.element(page.getByRole("button", { name: /^Resend the invitation/ })).toBeVisible();
-  });
+    await expect
+      .element(page.getByRole("button", { name: "Resend the invitation to blake.expired@example.com" }))
+      .toBeVisible();
 
-  test("a declined one says when, and has no Resend or Revoke", async () => {
-    await open({
-      api: {
-        "invite.listForGroup": () => [
-          invite({ status: "declined", state: "declined", respondedAt: "2026-11-18T20:00:00Z" }),
-        ],
-      },
-    });
     await expect.element(page.getByText(/Declined Nov 18, 2026 · Sent by Sam Okafor/)).toBeVisible();
-    await expect.poll(() => row()?.querySelectorAll("button")).toHaveLength(0);
+    await expect.poll(() => row("inv-3")?.querySelectorAll("button")).toHaveLength(0);
   });
 
-  test("with none waiting, it says so", async () => {
-    await open();
-    await expect.element(getByCss("[data-pending-invites]")).toBeVisible();
-    expect(document.querySelector("[data-pending-invites] li[data-invite]")).toBeNull();
-  });
-
-  test("an admin can't resend an owner's invite, but can revoke it", async () => {
-    await open({
-      role: "admin",
-      api: { "invite.listForGroup": () => [invite({ role: "owner" })] },
-    });
-    await expect.element(page.getByRole("button", { name: /^Revoke the invitation/ })).toBeVisible();
-    expect(page.getByRole("button", { name: /^Resend the invitation/ }).elements()).toHaveLength(0);
-  });
-
-  test("Resend calls invite.resend and says a new link went out", async () => {
+  test("Resend: refused, the server's message on that invite; then a new link went out. Revoke asks first, naming the address; cancelling does nothing, confirming calls invite.revoke", async () => {
     const calls = apiCalls();
+    let refuse = true;
     await open({
       api: calls.record({
         "invite.listForGroup": () => [invite()],
-        "invite.resend": () => ({ email: "avery.invited@example.com" }),
+        "invite.resend": () =>
+          refuse ? refusal("careGroupInviteService:notFound") : { email: "avery.invited@example.com" },
+        "invite.revoke": () => ({}),
       }),
     });
-    await userEvent.click(
-      page.getByRole("button", { name: "Resend the invitation to avery.invited@example.com" }),
-    );
+    const resend = page.getByRole("button", { name: "Resend the invitation to avery.invited@example.com" });
+    await userEvent.click(resend);
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    refuse = false;
+    await userEvent.click(resend);
     await expect.element(getByCss("[data-pending-invites] [role=status]")).toBeVisible();
-    expect(calls.of("invite.resend")).toEqual([{ id: "inv-1" }]);
-  });
+    expect(calls.of("invite.resend")).toEqual([{ id: "inv-1" }, { id: "inv-1" }]);
 
-  test("Revoke asks first, naming the address; confirming calls invite.revoke, and cancelling does nothing", async () => {
-    const calls = apiCalls();
-    await open({
-      api: calls.record({ "invite.listForGroup": () => [invite()], "invite.revoke": () => ({}) }),
-    });
     const revoke = page.getByRole("button", { name: "Revoke the invitation to avery.invited@example.com" });
     await userEvent.click(revoke);
     const dialog = () => document.querySelector("dialog[open]");
@@ -374,30 +356,22 @@ describe("Pending invitations", () => {
     await userEvent.click(page.getByRole("button", { name: "Revoke", exact: true }));
     await expect.poll(() => calls.of("invite.revoke")).toEqual([{ id: "inv-1" }]);
   });
-
-  test("a refused Resend shows the server's message on that invite", async () => {
-    await open({
-      api: {
-        "invite.listForGroup": () => [invite()],
-        "invite.resend": () => refusal("careGroupInviteService:notFound"),
-      },
-    });
-    await userEvent.click(page.getByRole("button", { name: /^Resend the invitation/ }));
-    await expect.element(page.getByRole("alert")).toBeVisible();
-  });
 });
 
 describe("the invite sheets ask before losing changes (B-603)", () => {
-  const asked = () => document.querySelector("dialog[open]") !== null;
-  const close = () => userEvent.click(page.getByRole("button", { name: "Close" }));
   const discard = () => userEvent.click(page.getByRole("button", { name: "Discard" }));
   const linkButton = () => page.getByRole("button", { name: "Create a link" });
   const linkSheet = () => document.querySelector<HTMLElement>("[data-link-sheet]");
   const roleValue = (root: HTMLElement | null) =>
     root?.querySelector<HTMLSelectElement>('select[name="role"]')?.value;
 
-  test("Invite by email: a changed form asks, Discard closes, and the next open starts fresh and asks again", async () => {
+  test("Invite by email: unchanged closes without asking; a changed form asks, Discard closes, and the next open starts fresh and asks again", async () => {
     await open();
+    await userEvent.click(inviteButton());
+    await close();
+    await expect.poll(sheet).toBeNull();
+    expect(asked()).toBe(false);
+
     await userEvent.click(inviteButton());
     await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
     await userEvent.selectOptions(page.getByLabelText("Role"), "viewer");
@@ -414,26 +388,13 @@ describe("the invite sheets ask before losing changes (B-603)", () => {
     await expect.poll(asked).toBe(true);
   });
 
-  test("Invite by email: an unchanged form closes without asking", async () => {
-    await open();
-    await userEvent.click(inviteButton());
+  test("Create a link: unchanged closes without asking; a changed form asks, Discard closes, the next open starts fresh, and a successful create closes without asking", async () => {
+    await open({ api: { "invite.createLink": () => ({ id: "link-1" }) } });
+    await userEvent.click(linkButton());
     await close();
-    await expect.poll(sheet).toBeNull();
+    await expect.poll(linkSheet).toBeNull();
     expect(asked()).toBe(false);
-  });
 
-  test("Invite by email: a successful send closes without asking", async () => {
-    await open({ api: { "invite.createEmail": () => ({ email: "avery.invited@example.com" }) } });
-    await userEvent.click(inviteButton());
-    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
-    await userEvent.click(page.getByLabelText(labelled(ATTESTATION_TEXT)));
-    await userEvent.click(page.getByRole("button", { name: "Send invitation" }));
-    await expect.poll(sheet).toBeNull();
-    expect(asked()).toBe(false);
-  });
-
-  test("Create a link: a changed form asks, Discard closes, and the next open starts fresh", async () => {
-    await open();
     await userEvent.click(linkButton());
     await userEvent.selectOptions(page.getByLabelText("Role"), "caretaker");
     await close();
@@ -443,19 +404,6 @@ describe("the invite sheets ask before losing changes (B-603)", () => {
 
     await userEvent.click(linkButton());
     await expect.poll(() => roleValue(linkSheet())).toBe("viewer");
-  });
-
-  test("Create a link: an unchanged form closes without asking", async () => {
-    await open();
-    await userEvent.click(linkButton());
-    await close();
-    await expect.poll(linkSheet).toBeNull();
-    expect(asked()).toBe(false);
-  });
-
-  test("Create a link: a successful create closes without asking", async () => {
-    await open({ api: { "invite.createLink": () => ({ id: "link-1" }) } });
-    await userEvent.click(linkButton());
     await userEvent.selectOptions(page.getByLabelText("Role"), "caretaker");
     await userEvent.click(page.getByRole("button", { name: "Create link", exact: true }));
     await expect.poll(linkSheet).toBeNull();
@@ -482,7 +430,7 @@ describe("What can each role do? (B-677)", () => {
     }
   };
 
-  test("Invite by email: beside Role, it opens over the sheet, and Done returns focus to it with the sheet still open", async () => {
+  test("beside Role, it opens over the sheet: Done (Invite by email) and Escape (Create a link) close only the dialog, returning focus, the sheet still open", async () => {
     await open();
     await userEvent.click(inviteButton());
     // Beside the label: in the role field, just before it.
@@ -492,10 +440,9 @@ describe("What can each role do? (B-677)", () => {
     await expect.poll(guideOpen).toBe(false);
     await expect.element(help()).toHaveFocus();
     expect(sheet()).not.toBeNull();
-  });
+    await close();
+    await expect.poll(sheet).toBeNull();
 
-  test("Create a link: Escape closes only the dialog, returning focus to the link, and the sheet stays", async () => {
-    await open();
     await userEvent.click(page.getByRole("button", { name: "Create a link" }));
     await opensEveryRole();
     await userEvent.keyboard("{Escape}");

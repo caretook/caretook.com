@@ -45,9 +45,10 @@ const ROUTES: DeviceRoute[] = [
 
 const open = (url: string, width?: number) => renderWithDevice({ route: ROUTES, url, width });
 
-describe.each([420, 1280])("at %i", (width) => {
+// One width: what these pages hold doesn't change with it (the frame by width is settingsFrame.browser.test.tsx's).
+describe("the settings pages", () => {
   test("Units: four named choices, one unit chosen in each; an arrow key moves the choice", async () => {
-    await open("/app/settings/units", width);
+    await open("/app/settings/units");
     await expect.element(page.getByRole("heading", { name: "Units", level: 1 })).toBeVisible();
     const names = ["Temperature", "Weight", "Blood sugar", "Fluid volume"];
     expect(page.getByRole("radiogroup").elements()).toHaveLength(names.length);
@@ -67,7 +68,7 @@ describe.each([420, 1280])("at %i", (width) => {
   });
 
   test("Timeline layout: the layout, named by the page's heading (Condensed or Full), then easy mode", async () => {
-    await open("/app/settings/timeline", width);
+    await open("/app/settings/timeline");
     const group = page.getByRole("radiogroup", { name: "Timeline layout" });
     await expect.element(group).toBeVisible();
     expect(
@@ -86,8 +87,8 @@ describe.each([420, 1280])("at %i", (width) => {
     ).toEqual(["Always", "Never"]);
   });
 
-  test("Account: the name to edit, the current email, and Sign out (a POST to /sign-out)", async () => {
-    await open("/app/settings/account", width);
+  test("Account: the name to edit, the current email, Sign out (a POST to /sign-out), and the three legal pages", async () => {
+    await open("/app/settings/account");
     await expect.element(page.getByText(TEST_USER.email)).toBeVisible();
     await expect.element(page.getByRole("textbox", { name: /Your name/ })).toHaveValue(TEST_USER.name);
     expect(document.querySelector('main [data-field="email"]')?.textContent?.trim()).toBe(TEST_USER.email);
@@ -103,10 +104,7 @@ describe.each([420, 1280])("at %i", (width) => {
     const form = signOut.closest("form")!;
     expect(form.getAttribute("action")).toBe("/sign-out");
     expect(form.getAttribute("method")).toBe("post");
-  });
-
-  test("Account: the three legal pages, each opening in a new tab", async () => {
-    await open("/app/settings/account", width);
+    // The three legal pages, each opening in a new tab.
     for (const { label, href } of legalLinks(import.meta.env.VITE_API_ORIGIN)) {
       const link = page.getByRole("link", { name: label, exact: true });
       await expect.element(link).toHaveAttribute("href", href);

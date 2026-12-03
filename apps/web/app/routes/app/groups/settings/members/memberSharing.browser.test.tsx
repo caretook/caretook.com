@@ -86,8 +86,11 @@ const sharedPhone = [
 ];
 
 describe("your own row", () => {
-  test("the sharing form starts folded under what you share, and opens and closes", async () => {
-    await open({ "me.contact": () => FILLED });
+  test("folded under what you share, it opens and closes; it offers what's filled in (not the empty email), nothing ticked, names the relationship for the recipient, and sharing phones sends the choice and the relationship", async () => {
+    const calls = apiCalls();
+    const device = await open(
+      calls.record({ "me.contact": () => FILLED, "careGroup.updateMySharing": () => ({}) }),
+    );
     await ready();
     const toggle = page.getByRole("button", { name: "What this group sees" });
     await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
@@ -100,41 +103,12 @@ describe("your own row", () => {
     await userEvent.click(toggle);
     await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
     await expect.poll(() => sharing()?.closest("[inert]") ?? null).not.toBeNull();
-  });
 
-  test("with nothing entered: no choices, and a link to Contact details that opens it", async () => {
-    const device = await open({});
-    await ready();
-    await unfold();
-    await expect.poll(() => !!sharing()?.querySelector("[data-no-contact]")).toBe(true);
-    expect(boxes()).toEqual([]);
-    expect((await found(() => rowOf(TEST_USER.id))).querySelector("[data-member-contact]")).toBeNull();
-    await userEvent.click(page.getByRole("link", { name: "Add contact details" }));
-    await expect.poll(device.location).toBe("/app/settings/contact");
-    await expect.element(page.getByRole("heading", { name: "Contact details", level: 1 })).toBeVisible();
-  });
-
-  test("offers what's filled in (not the empty email), nothing ticked, and names the relationship for the recipient", async () => {
-    await open({ "me.contact": () => FILLED });
-    await ready();
     await unfold();
     await expect.poll(boxes).toEqual(["phones:false", "address:false"]);
     const labels = [...sharing()!.querySelectorAll("li")].map((l) => l.textContent ?? "");
     expect(labels[0]).toContain(PHONE);
     expect(labels[1]).toContain(ADDRESS);
-    await expect
-      .element(page.getByRole("textbox", { name: "How you're related to Grandma June" }))
-      .toBeVisible();
-  });
-
-  test("sharing phones sends the choice and the relationship; unsharing sends none", async () => {
-    const calls = apiCalls();
-    const device = await open(
-      calls.record({ "me.contact": () => FILLED, "careGroup.updateMySharing": () => ({}) }),
-    );
-    await ready();
-    await unfold();
-    await expect.poll(boxes).toEqual(["phones:false", "address:false"]);
     await userEvent.click(page.getByRole("checkbox", { name: /Phone numbers/ }));
     await userEvent.fill(
       page.getByRole("textbox", { name: "How you're related to Grandma June" }),
@@ -162,11 +136,23 @@ describe("your own row", () => {
     await device.settle();
     expect(boxes()).toEqual(["phones:true", "address:false"]);
   });
+
+  test("with nothing entered: no choices, and a link to Contact details that opens it", async () => {
+    const device = await open({});
+    await ready();
+    await unfold();
+    await expect.poll(() => !!sharing()?.querySelector("[data-no-contact]")).toBe(true);
+    expect(boxes()).toEqual([]);
+    expect((await found(() => rowOf(TEST_USER.id))).querySelector("[data-member-contact]")).toBeNull();
+    await userEvent.click(page.getByRole("link", { name: "Add contact details" }));
+    await expect.poll(device.location).toBe("/app/settings/contact");
+    await expect.element(page.getByRole("heading", { name: "Contact details", level: 1 })).toBeVisible();
+  });
 });
 
 describe("what a co-member shares", () => {
-  test("their phone (call and text) and relationship; never the unshared address, nor anyone's sign-in email", async () => {
-    await open({}, sharedPhone);
+  test("their phone (call and text) and relationship; never the unshared address, nor anyone's sign-in email; a changed number follows the sync, without a reload", async () => {
+    const device = await open({}, sharedPhone);
     await ready();
     const row = rowOf(CT.id)!;
     expect(row.querySelector("[data-member-relationship]")?.textContent?.trim()).toBe(RELATIONSHIP);
@@ -181,11 +167,7 @@ describe("what a co-member shares", () => {
     ]);
     expect(text(CT.id)).not.toContain(ADDRESS);
     expect((await found(() => document.querySelector("main"))).textContent).not.toMatch(/@example\.com/);
-  });
 
-  test("a changed number follows the sync, without a reload", async () => {
-    const device = await open({}, sharedPhone);
-    await ready();
     await expect.poll(() => text(CT.id)).toContain(PHONE);
     await device.sync(
       contactShare({
