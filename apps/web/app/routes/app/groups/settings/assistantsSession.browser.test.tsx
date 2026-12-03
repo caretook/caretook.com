@@ -18,6 +18,10 @@ import { getByCss } from "../../../../../test/locators";
 // and this tab still shows the first person (they signed in from another
 // tab): nothing is read, changed or asked as them, and nothing claims it was.
 // All names are made up.
+// Each action's changes fail through its one `failedSaveFor`, so each change
+// shows its own refusal once; whether the tab has learned of them, an
+// unanswered session check and a refusal that loads the page again run on one
+// change per action (and on each change called in place, whose call is its own).
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -90,11 +94,14 @@ type Change = Open & {
   says: () => ReturnType<typeof getByCss>;
   /** Called in place: no action, so a refusal never loads the page again. */
   inPlace?: boolean;
+  /** One change per action, and each called in place, runs every way a refusal is answered. */
+  every?: true;
 };
 const CHANGES: Change[] = [
   {
     what: "turning assistants on",
     url: ASSISTANTS,
+    every: true,
     enabled: false,
     call: "careGroup.update",
     send: () => userEvent.click(toggle()),
@@ -131,6 +138,7 @@ const CHANGES: Change[] = [
   {
     what: "asking the owners",
     url: ASSISTANTS,
+    every: true,
     role: "caretaker",
     enabled: false,
     call: "connector.requestEnable",
@@ -143,6 +151,7 @@ const CHANGES: Change[] = [
   {
     what: "archiving a symptom",
     url: SYMPTOMS,
+    every: true,
     role: "caretaker",
     call: "timeline.symptomTypes.archive",
     send: () => userEvent.click(getByCss(`[data-symptom-archive="${NAUSEA.id}"]`)),
@@ -161,6 +170,7 @@ const CHANGES: Change[] = [
   {
     what: "deleting a symptom",
     url: SYMPTOMS,
+    every: true,
     call: "timeline.symptomTypes.replace",
     prepare: openDelete,
     send: () => userEvent.click(dialog().getByRole("button", { name: "Delete symptom" })),
@@ -223,36 +233,41 @@ describe.each(CHANGES)("$what, the session someone else's", (change) => {
   });
 
   // This tab may have learned of them (a background check) or not.
-  test.each([false, true])("is never made as them (this tab has learned of them: %s)", async (learned) => {
-    const opened = await start();
-    const { refused } = switchSession();
-    if (learned) opened.learn();
-    await send();
-    await expectRefused(opened);
-    expect(refused).toContain(call);
-  });
+  test.each(change.every ? [false, true] : [false])(
+    "is never made as them (this tab has learned of them: %s)",
+    async (learned) => {
+      const opened = await start();
+      const { refused } = switchSession();
+      if (learned) opened.learn();
+      await send();
+      await expectRefused(opened);
+      expect(refused).toContain(call);
+    },
+  );
 
-  test("with no answer about whose it is, nothing loads again either", async () => {
-    const opened = await start();
-    switchSession({ answered: 0 });
-    opened.learn();
-    await send();
-    await expectRefused(opened);
-  });
-
-  test.skipIf(change.inPlace).each([
-    ["nobody's", () => null],
-    ["theirs still", () => sessionOf(TEST_USER)],
-  ])("refused with the session %s, the page loads again as after any refusal", async (_, session) => {
-    const { learn, shown } = await start({
-      [call]: () => refusal("permissions:unauthenticated"),
-      "/api/auth/get-session": session,
+  if (change.every)
+    test("with no answer about whose it is, nothing loads again either", async () => {
+      const opened = await start();
+      switchSession({ answered: 0 });
+      opened.learn();
+      await send();
+      await expectRefused(opened);
     });
-    learn();
-    await send();
-    // Whoever the load finds: on a real device, sign-in.
-    await expect.poll(userMenu).not.toBe(shown);
-  });
+
+  if (change.every && !change.inPlace)
+    test.each([
+      ["nobody's", () => null],
+      ["theirs still", () => sessionOf(TEST_USER)],
+    ])("refused with the session %s, the page loads again as after any refusal", async (_, session) => {
+      const { learn, shown } = await start({
+        [call]: () => refusal("permissions:unauthenticated"),
+        "/api/auth/get-session": session,
+      });
+      learn();
+      await send();
+      // Whoever the load finds: on a real device, sign-in.
+      await expect.poll(userMenu).not.toBe(shown);
+    });
 });
 
 test("the connections aren't read as them: the load goes to sign-in", async () => {
