@@ -80,16 +80,12 @@ describe("the New care group sheet", () => {
     expect(document.querySelector("[data-new-group-form]")).toBeNull();
   });
 
-  test("marks only their name required; what you call them and the group name say what they're for, not Optional", async () => {
-    await open();
+  test("opened from a typed URL: marks only their name required, not Optional; closing it goes to /app", async () => {
+    const device = await open();
     await expect.element(field("Their name")).toHaveAttribute("aria-required", "true");
     expect(requiredLabels(sheet().element())).toEqual(["Their name"]);
     await expect.element(field("What you call them")).not.toHaveAttribute("aria-required");
     expect(sheet().element().textContent).not.toMatch(/optional/i);
-  });
-
-  test("opened from a typed URL, closing it goes to /app", async () => {
-    const device = await open();
     await userEvent.click(sheet().getByRole("button", { name: "Close" }));
     await expect.poll(device.location).toBe("/app");
   });

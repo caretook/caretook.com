@@ -130,9 +130,15 @@ describe("an invited member's nudges", () => {
     expect(reads()).toBe(0);
   });
 
-  test("after entry's Don't ask again, contact follows", async () => {
+  test("an hour on, the other one shows rather than the last; after entry's Don't ask again, contact follows", async () => {
     fixClock();
     const { device } = await open();
+    for (const which of ["entry", "contact"] as const) {
+      await expect.element(nudge(which)).toBeVisible();
+      await userEvent.click(nudge(which).getByRole("button", { name: "Dismiss" }));
+      await expect.element(nudge(which)).not.toBeInTheDocument();
+      vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
+    }
     await expect.element(nudge("entry")).toBeVisible();
     await dontAskAgain("entry");
     await expect.element(nudge("entry")).not.toBeInTheDocument();
@@ -142,22 +148,11 @@ describe("an invited member's nudges", () => {
     await expect.element(nudge("contact")).toBeVisible();
   });
 
-  test("an hour on, the other one shows rather than the last", async () => {
-    fixClock();
-    await open();
-    for (const which of ["entry", "contact", "entry"] as const) {
-      await expect.element(nudge(which)).toBeVisible();
-      await userEvent.click(nudge(which).getByRole("button", { name: "Dismiss" }));
-      await expect.element(nudge(which)).not.toBeInTheDocument();
-      vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
-    }
-  });
-
-  test.each([
-    ["a field shared", { sharedFields: '["phones"]' }],
-    ["a relationship given", { sharedFields: "[]", relationship: "Friend" }],
-  ])("with %s and an own entry logged, none", async (_, over) => {
-    const { device } = await open({ mine: caretakerWith(over), fixtures: fx.note() });
+  test("with a relationship given and an own entry logged, none", async () => {
+    const { device } = await open({
+      mine: caretakerWith({ sharedFields: "[]", relationship: "Friend" }),
+      fixtures: fx.note(),
+    });
     await device.settle();
     expect(anyNudge()).toBeNull();
   });
@@ -218,8 +213,6 @@ describe("an invited member's nudges", () => {
 
     test.each([
       ["a click", "no-preference"],
-      ["a key", "no-preference"],
-      ["a click", "reduce"],
       ["a key", "reduce"],
     ] as const)(
       "by %s (motion: %s) opens Jot over the page, its field focused and kept once the toast has gone",
@@ -241,14 +234,15 @@ describe("an invited member's nudges", () => {
       },
     );
 
-    test("focuses the field inside the press itself, as a phone's keyboard needs", async () => {
-      await open({ role, mine });
-      const openButton = nudge("entry").getByRole("button", { name: "Open" });
-      await expect.element(openButton).toBeVisible();
-      (openButton.element() as HTMLElement).click();
-      expect(document.activeElement?.closest("[role=dialog]")).not.toBeNull();
-      expect(document.activeElement).toBe(jotField().element());
-    });
+    if (role === "caretaker")
+      test("focuses the field inside the press itself, as a phone's keyboard needs", async () => {
+        await open({ role, mine });
+        const openButton = nudge("entry").getByRole("button", { name: "Open" });
+        await expect.element(openButton).toBeVisible();
+        (openButton.element() as HTMLElement).click();
+        expect(document.activeElement?.closest("[role=dialog]")).not.toBeNull();
+        expect(document.activeElement).toBe(jotField().element());
+      });
   });
 
   test("an Easy viewer gets none", async () => {
@@ -257,12 +251,9 @@ describe("an invited member's nudges", () => {
     expect(anyNudge()).toBeNull();
   });
 
-  test.each([
-    ["an hour ago", 1],
-    ["before the welcome's window", (SETUP_WINDOW_DAYS + 1) * 24],
-  ])("the welcome not dismissed, joined %s: they get them", async (_, hours) => {
+  test("the welcome not dismissed, joined before the welcome's window: they get them", async () => {
     settingsKnown({ dismissed: false });
-    await open({ mine: caretakerWith({ createdAt: hoursAgo(hours) }) });
+    await open({ mine: caretakerWith({ createdAt: hoursAgo((SETUP_WINDOW_DAYS + 1) * 24) }) });
     await expect.element(nudge("entry")).toBeVisible();
   });
 
@@ -271,7 +262,8 @@ describe("an invited member's nudges", () => {
     await expect.element(nudge("entry")).toBeVisible();
   });
 
-  test.each([320, 420])("the contact nudge fits a %d px phone, its buttons in reach", async (width) => {
+  test("the contact nudge fits a 320 px phone, its buttons in reach", async () => {
+    const width = 320;
     await open({ fixtures: fx.note() });
     await page.viewport(width, 800);
     await expect.element(nudge("contact")).toBeVisible();

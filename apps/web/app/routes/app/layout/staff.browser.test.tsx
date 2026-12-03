@@ -67,7 +67,7 @@ const banner = () => document.querySelector('[data-region="announcement"] [data-
 const bannerText = () => banner()?.textContent?.trim() ?? null;
 
 describe("the announcement banner", () => {
-  test("shows under the header in its tone, with Dismiss; dismissed, it stays gone on the next load; new text shows", async () => {
+  test("shows under the header in its tone, with Dismiss; dismissed, it stays gone on the next load; new text shows; offline, the cached one shows after a reload", async () => {
     let answer = MAINTENANCE;
     const first = await open({ announcement: () => answer });
     await expect.poll(bannerText).toBe(MAINTENANCE.text);
@@ -86,20 +86,15 @@ describe("the announcement banner", () => {
     await again.screen.unmount();
 
     answer = SLOW;
-    await open({ announcement: () => answer });
+    const last = await open({ announcement: () => answer });
     await expect.poll(bannerText).toBe(SLOW.text);
     await expect.poll(() => banner()?.getAttribute("data-tone")).toBe("info");
-  });
+    await last.screen.unmount();
 
-  test("offline, the cached banner shows after a reload", async () => {
-    const endsAt = new Date(Date.now() + 3_600_000).toISOString();
-    const online = await open({ announcement: () => ({ ...SLOW, endsAt }) });
+    // Offline after a reload, the device's cached copy shows.
+    const offline = await open();
     await expect.poll(bannerText).toBe(SLOW.text);
-    await online.screen.unmount();
-
-    // The server can't be reached: this device's copy.
-    await open();
-    await expect.poll(bannerText).toBe(SLOW.text);
+    await offline.screen.unmount();
   });
 
   test("it goes at its end time without a reload, offline too", async () => {

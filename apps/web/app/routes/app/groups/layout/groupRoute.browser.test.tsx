@@ -81,7 +81,7 @@ describe("the group route", () => {
     expect(list?.isConnected).toBe(true);
   });
 
-  test("a role changed to viewer on another device makes the entry read-only without a reload; caretaker again brings the controls back", async () => {
+  test("a role changed to viewer on another device makes the entry read-only without a reload; caretaker again brings the controls back; lowered again then the membership removed never brings the first role's controls back, and lands on /app saying so", async () => {
     const device = await renderWithDevice({
       route: ROUTES,
       url: `${G}/entries/${NOTE.id}`,
@@ -104,16 +104,6 @@ describe("the group route", () => {
     await expect.poll(() => EDITOR()?.getAttribute("contenteditable")).toBe("true");
     expect(main?.isConnected).toBe(true);
     expect(device.location()).toBe(`${G}/entries/${NOTE.id}`);
-  });
-  test("a role lowered then the membership removed never brings the first role's controls back, and lands on /app saying so", async () => {
-    const device = await renderWithDevice({
-      route: ROUTES,
-      url: `${G}/entries/${NOTE.id}`,
-      role: "caretaker",
-      fixtures: [SAM, NOTE],
-    });
-    await expect.poll(() => EDITOR()?.getAttribute("contenteditable")).toBe("true");
-    const id = await myMembership(device);
 
     await device.sync(fx.member({ id, userId: TEST_USER.id, role: "viewer" }));
     await device.settle();

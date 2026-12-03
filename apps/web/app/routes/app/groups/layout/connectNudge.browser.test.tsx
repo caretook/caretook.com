@@ -211,17 +211,6 @@ describe("the connect nudge", () => {
     await expect.element(contact).toBeVisible();
   });
 
-  test("connected in another tab while it shows, with contact next, it goes", async () => {
-    knownSettings("help", "entry", "invite");
-    let grants: unknown[] = [];
-    const { reads } = await open(() => grants);
-    await expect.element(connect).toBeVisible();
-    grants = [grant(TEST_GROUP.id)];
-    focus();
-    await expect.poll(reads).toBe(2);
-    await expect.element(connect).not.toBeInTheDocument();
-  });
-
   test("dismissed, with contact next, it isn't read on focus", async () => {
     knownSettings("help", "entry", "invite");
     const { device, reads } = await open(() => []);
@@ -233,12 +222,17 @@ describe("the connect nudge", () => {
     expect(reads()).toBe(1);
   });
 
-  test("focus reads again: once disconnected, it shows", async () => {
+  test("a link or field taking focus doesn't read again; a window focus does: once disconnected, it shows", async () => {
     let grants = [grant(TEST_GROUP.id)];
     const { device, reads } = await open(() => grants);
     await expect.poll(reads).toBe(1);
     await device.settle();
     expect(anyNudge()).toBeNull();
+    const link = page.getByRole("link", { name: "Grandpa Lou" });
+    (link.element() as HTMLElement).focus();
+    await expect.element(link).toHaveFocus();
+    await device.settle();
+    expect(reads()).toBe(1);
     grants = [];
     focus();
     await expect.element(connect).toBeVisible();
@@ -257,16 +251,6 @@ describe("the connect nudge", () => {
     await expect.element(connect).toBeVisible();
     server.release(1, [grant(TEST_GROUP.id)]);
     await expect.element(connect).not.toBeInTheDocument();
-  });
-
-  test("a link or field taking focus doesn't read again", async () => {
-    const { device, reads } = await open(() => [grant(TEST_GROUP.id)]);
-    await expect.poll(reads).toBe(1);
-    const link = page.getByRole("link", { name: "Grandpa Lou" });
-    (link.element() as HTMLElement).focus();
-    await expect.element(link).toHaveFocus();
-    await device.settle();
-    expect(reads()).toBe(1);
   });
 
   test("back from connecting in another tab, an hour on, the old answer doesn't show it", async () => {

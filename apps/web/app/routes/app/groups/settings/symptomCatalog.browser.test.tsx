@@ -108,83 +108,24 @@ const deleteNauseousIntoNausea = async () => {
 };
 
 describe("the Symptoms page", () => {
-  test('the settings list shows "Symptoms", and it opens the page', async () => {
-    const device = await open("owner", undefined, SETTINGS);
+  const countOf = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-symptom-row="${id}"] [data-symptom-entries]`);
+
+  test("a viewer: the settings list opens the page; active symptoms A to Z with live counts, then Archived, no merged one, no controls; a count links to the timeline filtered to that symptom (plain text at 0) and following it filters", async () => {
+    const device = await open("viewer", undefined, SETTINGS);
     const item = await found(() => document.querySelector<HTMLElement>('[data-settings-item="symptoms"]'));
     expect(item.textContent).toContain("Symptoms");
     await userEvent.click(item);
     await expect.poll(device.location).toBe(SYMPTOMS);
     await expect.element(page.getByRole("heading", { level: 1, name: "Symptoms" })).toBeVisible();
-  });
-
-  test("lists the active symptoms A to Z with live counts, then Archived; no merged symptom", async () => {
-    const device = await open("viewer");
     await found(() => LIST("active"));
     expect(listed("active")).toEqual(["Nausea · 2 entries", "Sore knee · 0 entries"]);
     expect(listed("archived")).toEqual(["Dizziness · 1 entry"]);
     await expect.element(page.getByRole("heading", { name: "Archived" })).toBeVisible();
     expect(document.querySelector(`[data-symptom-row="${MERGED.id}"]`)).toBeNull();
-
-    // Another device logs one: the count follows.
-    await device.sync([fx.symptom({ occurredAt: minutesAgo(5), name: "Sore knee" })]);
-    await device.settle();
-    await expect.poll(() => listed("active")).toEqual(["Nausea · 2 entries", "Sore knee · 1 entry"]);
-  });
-
-  test("a caretaker archives one: it moves to Archived after sync, and Unarchive moves it back", async () => {
-    const calls = apiCalls();
-    const device = await open(
-      "caretaker",
-      calls.record({
-        "timeline.symptomTypes.archive": () => ({ ...NAUSEA.row, archived_at: new Date().toISOString() }),
-        "timeline.symptomTypes.unarchive": () => ({ ...NAUSEA.row, archived_at: null }),
-      }),
-    );
-    await found(() => LIST("active"));
-
-    await userEvent.click(page.getByRole("button", { name: "Archive Nausea" }));
-    await expect
-      .poll(() => calls.of("timeline.symptomTypes.archive"))
-      .toEqual([{ groupId: TEST_GROUP.id, id: NAUSEA.id }]);
-    await device.sync([symptomType("Nausea", { archivedAt: minutesAgo(0) })]);
-    await device.settle();
-    await expect.poll(() => listed("active")).toEqual(["Sore knee · 0 entries"]);
-    expect(listed("archived")).toEqual(["Dizziness · 1 entry", "Nausea · 2 entries"]);
-
-    await userEvent.click(page.getByRole("button", { name: "Unarchive Nausea" }));
-    await expect
-      .poll(() => calls.of("timeline.symptomTypes.unarchive"))
-      .toEqual([{ groupId: TEST_GROUP.id, id: NAUSEA.id }]);
-    await device.sync([symptomType("Nausea", { archivedAt: null })]);
-    await device.settle();
-    await expect.poll(() => listed("active")).toEqual(["Nausea · 2 entries", "Sore knee · 0 entries"]);
-    expect(listed("archived")).toEqual(["Dizziness · 1 entry"]);
-  });
-
-  test("a viewer sees the lists with no controls", async () => {
-    await open("viewer");
-    await found(() => LIST("active"));
     expect(buttonsIn(LIST("active"))).toBe(0);
     expect(buttonsIn(LIST("archived"))).toBe(0);
-  });
 
-  test("offline, a tap says it needs a connection and nothing moves", async () => {
-    await open("caretaker");
-    await found(() => LIST("active"));
-    await userEvent.click(page.getByRole("button", { name: "Archive Nausea" }));
-    const row = LIST("active")!.querySelector(`[data-symptom-row="${NAUSEA.id}"]`)!;
-    await expect.poll(() => row.textContent).toContain(NEEDS_CONNECTION);
-    expect(listed("active")).toEqual(["Nausea · 2 entries", "Sore knee · 0 entries"]);
-  });
-});
-
-describe("a symptom's entry count", () => {
-  const countOf = (id: string) =>
-    document.querySelector<HTMLElement>(`[data-symptom-row="${id}"] [data-symptom-entries]`);
-
-  test("links to the timeline filtered to that symptom; at 0 it's plain text", async () => {
-    await open("viewer");
-    await found(() => LIST("active"));
     const nausea = countOf(NAUSEA.id)!;
     expect(nausea.tagName).toBe("A");
     expect(nausea.getAttribute("href")).toBe(
@@ -197,11 +138,12 @@ describe("a symptom's entry count", () => {
     expect(knee.tagName).toBe("SPAN");
     expect(knee.textContent).toBe("0 entries");
     expect(LIST("active")?.querySelector(`[data-symptom-row="${KNEE.id}"] a`)).toBeNull();
-  });
 
-  test("following it opens the timeline with that symptom's filter on", async () => {
-    const device = await open("viewer");
-    await found(() => LIST("active"));
+    // Another device logs one: the count follows.
+    await device.sync([fx.symptom({ occurredAt: minutesAgo(5), name: "Sore knee" })]);
+    await device.settle();
+    await expect.poll(() => listed("active")).toEqual(["Nausea · 2 entries", "Sore knee · 1 entry"]);
+
     await userEvent.click(page.getByRole("link", { name: "2 entries of Nausea, on the timeline" }));
     await expect
       .poll(device.location)
@@ -209,6 +151,54 @@ describe("a symptom's entry count", () => {
     await expect.poll(() => rows().length).toBe(2);
     expect(rows().every((li) => /nausea/i.test(li.textContent ?? ""))).toBe(true);
     await expect.element(page.getByRole("link", { name: "Nausea: clear this filter" })).toBeVisible();
+  });
+
+  test("a caretaker archives one: it moves to Archived after sync, and Unarchive moves it back; no Delete", async () => {
+    const calls = apiCalls();
+    const device = await openWithNauseous(
+      "caretaker",
+      calls.record({
+        "timeline.symptomTypes.archive": () => ({ ...NAUSEA.row, archived_at: new Date().toISOString() }),
+        "timeline.symptomTypes.unarchive": () => ({ ...NAUSEA.row, archived_at: null }),
+      }),
+    );
+    await found(() => LIST("active"));
+    expect(document.querySelector("[data-symptom-delete]")).toBeNull();
+
+    await userEvent.click(page.getByRole("button", { name: "Archive Nausea" }));
+    await expect
+      .poll(() => calls.of("timeline.symptomTypes.archive"))
+      .toEqual([{ groupId: TEST_GROUP.id, id: NAUSEA.id }]);
+    await device.sync([symptomType("Nausea", { archivedAt: minutesAgo(0) })]);
+    await device.settle();
+    await expect.poll(() => listed("active")).toEqual(["Nauseous · 2 entries", "Sore knee · 0 entries"]);
+    expect(listed("archived")).toEqual(["Dizziness · 1 entry", "Nausea · 2 entries"]);
+
+    await userEvent.click(page.getByRole("button", { name: "Unarchive Nausea" }));
+    await expect
+      .poll(() => calls.of("timeline.symptomTypes.unarchive"))
+      .toEqual([{ groupId: TEST_GROUP.id, id: NAUSEA.id }]);
+    await device.sync([symptomType("Nausea", { archivedAt: null })]);
+    await device.settle();
+    await expect
+      .poll(() => listed("active"))
+      .toEqual(["Nausea · 2 entries", "Nauseous · 2 entries", "Sore knee · 0 entries"]);
+    expect(listed("archived")).toEqual(["Dizziness · 1 entry"]);
+  });
+
+  test("offline, a tap and the delete dialog say they need a connection and nothing moves", async () => {
+    await openWithNauseous("owner");
+    await found(() => LIST("active"));
+    await userEvent.click(page.getByRole("button", { name: "Archive Nausea" }));
+    const row = LIST("active")!.querySelector(`[data-symptom-row="${NAUSEA.id}"]`)!;
+    await expect.poll(() => row.textContent).toContain(NEEDS_CONNECTION);
+    const all = ["Nausea · 2 entries", "Nauseous · 2 entries", "Sore knee · 0 entries"];
+    expect(listed("active")).toEqual(all);
+
+    const confirm = await deleteNauseousIntoNausea();
+    await userEvent.click(confirm);
+    await expect.poll(() => DIALOG()?.textContent).toContain(NEEDS_CONNECTION);
+    expect(listed("active")).toEqual(all);
   });
 });
 
@@ -234,20 +224,5 @@ describe("deleting a symptom", () => {
     await device.sync([symptomType("Nauseous", { replacedById: NAUSEA.id }), ...nauseousEntries("Nausea")]);
     await device.settle();
     await expect.poll(() => listed("active")).toEqual(["Nausea · 4 entries", "Sore knee · 0 entries"]);
-  });
-
-  test("a caretaker sees no Delete", async () => {
-    await openWithNauseous("caretaker");
-    await found(() => LIST("active"));
-    expect(page.getByRole("button", { name: "Archive Nauseous" }).query()).not.toBeNull();
-    expect(document.querySelector("[data-symptom-delete]")).toBeNull();
-  });
-
-  test("offline, the dialog says it needs a connection and nothing moves", async () => {
-    await openWithNauseous("owner");
-    const confirm = await deleteNauseousIntoNausea();
-    await userEvent.click(confirm);
-    await expect.poll(() => DIALOG()?.textContent).toContain(NEEDS_CONNECTION);
-    expect(listed("active")).toEqual(["Nausea · 2 entries", "Nauseous · 2 entries", "Sore knee · 0 entries"]);
   });
 });

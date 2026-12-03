@@ -104,17 +104,16 @@ describe("the offline banner", () => {
     await passGrace(device);
   });
 
-  test("a reconnect within the grace never shows it", async () => {
+  test("a reconnect within the grace never shows it, nor a drop as long as PowerSync's retry cycle (5.5 s, then a reconnect)", async () => {
     const device = await openThenDrop();
     vi.advanceTimersByTime(OFFLINE_GRACE_MS - 500);
     device.connect(true);
     vi.advanceTimersByTime(OFFLINE_GRACE_MS * 2);
     await device.settle();
     expect(strip()).toBeNull();
-  });
 
-  test("a drop as long as PowerSync's retry cycle (5.5 s, then a reconnect) never shows it", async () => {
-    const device = await openThenDrop();
+    device.connect(false);
+    await device.settle();
     vi.advanceTimersByTime(7000);
     await device.settle();
     expect(strip()).toBeNull();
@@ -132,7 +131,7 @@ describe("the offline banner", () => {
     expect(UNREACHABLE_GRACE_MS).toBeGreaterThan(OFFLINE_GRACE_MS);
   });
 
-  test("online, a sync-service drop (a restart, a closed stream, a token refresh) past the offline grace never shows it", async () => {
+  test("online, a sync-service drop (a restart, a closed stream, a token refresh) past the offline grace never shows it, but a drop that holds past the unreachable grace does", async () => {
     const device = await openThenDrop({ browser: "online" });
     // A token refresh: dropped for a moment, then back.
     device.connect(true);
@@ -147,10 +146,10 @@ describe("the offline banner", () => {
     vi.advanceTimersByTime(offlineGraceMs(true) * 2);
     await device.settle();
     expect(strip()).toBeNull();
-  });
 
-  test("online, a drop that holds past the unreachable grace (the network gone unseen) still shows it", async () => {
-    const device = await openThenDrop({ browser: "online" });
+    // A drop that holds past the unreachable grace (the network gone unseen) still shows it.
+    device.connect(false);
+    await device.settle();
     vi.advanceTimersByTime(offlineGraceMs(true) - 100);
     await device.settle();
     expect(strip()).toBeNull();
@@ -196,7 +195,7 @@ describe("the offline banner", () => {
     expect(strip()).toBeNull();
   });
 
-  test("at 420: a kit Notice under the header, above the tab bar, and the page doesn't move", async () => {
+  test("at 420: a kit Notice under the header, above the tab bar, the page doesn't move, and scrolled it goes under the header, never over it", async () => {
     const device = await openThenDrop();
     const main = document.querySelector("main");
     const mainTop = main?.getBoundingClientRect().top;
@@ -224,26 +223,22 @@ describe("the offline banner", () => {
     expect(getComputedStyle(region).position).toBe("absolute");
     expect(Number(getComputedStyle(region).zIndex)).toBeLessThan(40);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
-  });
 
-  test("scrolled: it moves with the page, under the header, never over it", async () => {
-    const device = await openThenDrop();
-    const banner = await passGrace(device);
-    const header = document.querySelector("body header");
-    expect(banner).not.toBeNull();
-    expect(header).not.toBeNull();
-    if (!banner || !header) return;
+    // Scrolled, it moves with the page, under the header, never over it.
+    const headerEl = document.querySelector("body header");
+    expect(headerEl).not.toBeNull();
+    if (!headerEl) return;
     const top = banner.getBoundingClientRect().top;
     // Enough page to scroll: the banner goes up with the page, and the header stays over it.
     document.body.style.minHeight = "3000px";
     window.scrollTo(0, 60);
     await expect.poll(() => window.scrollY).toBe(60);
     expect(banner.getBoundingClientRect().top).toBeCloseTo(top - 60, 0);
-    const h = header.getBoundingClientRect();
+    const h = headerEl.getBoundingClientRect();
     const b = banner.getBoundingClientRect();
     expect(b.top, "the banner has gone up under the header").toBeLessThan(h.bottom);
     const hit = document.elementFromPoint(b.left + b.width / 2, Math.max(b.top, 0) + 1);
-    expect(!!hit && header.contains(hit), "the header paints over the banner").toBe(true);
+    expect(!!hit && headerEl.contains(hit), "the header paints over the banner").toBe(true);
     document.body.style.minHeight = "";
     window.scrollTo(0, 0);
   });

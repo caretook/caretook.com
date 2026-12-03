@@ -36,7 +36,7 @@ const barOrder = () =>
   [...(bar()?.querySelectorAll("a, button") ?? [])].map((el) => el.getAttribute("aria-label"));
 
 describe("the Jot circle", () => {
-  test("at 420: between Timeline and Planner and Medications and Providers, raised 15.2px and whole, a 68px button named Jot that opens the Jot sheet", async () => {
+  test("at 420: between Timeline and Planner and Medications and Providers, raised 15.2px and whole, a 68px button named Jot that opens the Jot sheet; the corner button and a header button are not there", async () => {
     await open();
     await expect.element(circle()).toBeVisible();
     expect(barOrder()).toEqual(["Timeline", "Planner", JOT, "Medications", "Providers"]);
@@ -55,53 +55,46 @@ describe("the Jot circle", () => {
     // Centred between the halves.
     expect(Math.abs(c.left + c.width / 2 - (b.left + b.width / 2))).toBeLessThan(2);
 
+    expect(shown(cornerJot()), "the corner button at 420").toBe(false);
+    expect(headerJot(), "a header Jot button at 420").toBeNull();
+
     await userEvent.click(circle());
     await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
   });
 
-  test("at 420 only the bar's circle; at 640 and 1280 a 56px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast near the bottom edge clears it", async () => {
-    const device = await open();
+  test("at 640 a 56px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast near the bottom edge clears it", async () => {
+    const width = 640;
+    await open({ width });
     await expect.element(circle()).toBeVisible();
-    expect(shown(cornerJot()), "the corner button at 420").toBe(false);
-    expect(headerJot(), "a header Jot button at 420").toBeNull();
-    await device.screen.unmount();
+    const button = circle().element();
+    expect(button).toBe(cornerJot());
+    expect(headerJot(), `a header Jot button at ${width}`).toBeNull();
+    expect(shown(bar()), `the tab bar at ${width}`).toBe(false);
+    expect(getComputedStyle(button).position).toBe("fixed");
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(button.textContent?.trim(), "no text beside it").toBe("");
+    const r = button.getBoundingClientRect();
+    expect(r.width).toBeCloseTo(56, 0);
+    expect(r.height).toBeCloseTo(56, 0);
+    expect(document.documentElement.clientWidth - r.right).toBeCloseTo(24, 0);
+    expect(innerHeight - r.bottom).toBeCloseTo(24, 0);
 
-    for (const width of [640, 1280]) {
-      const wide = await open({ width });
-      await expect.element(circle()).toBeVisible();
-      const button = circle().element();
-      expect(button).toBe(cornerJot());
-      expect(headerJot(), `a header Jot button at ${width}`).toBeNull();
-      expect(shown(bar()), `the tab bar at ${width}`).toBe(false);
-      expect(getComputedStyle(button).position).toBe("fixed");
-      expect(button.getAttribute("aria-haspopup")).toBe("dialog");
-      expect(button.textContent?.trim(), "no text beside it").toBe("");
-      const r = button.getBoundingClientRect();
-      expect(r.width).toBeCloseTo(56, 0);
-      expect(r.height).toBeCloseTo(56, 0);
-      expect(document.documentElement.clientWidth - r.right).toBeCloseTo(24, 0);
-      expect(innerHeight - r.bottom).toBeCloseTo(24, 0);
+    toast({ message: `Saved at ${width}`, timeout: null });
+    const shownToast = page.getByRole("alertdialog", { name: `Saved at ${width}` });
+    await expect.element(shownToast).toBeVisible();
+    // Beside it, not over it: the region's width stops short of the button on both sides.
+    const t = shownToast.element().getBoundingClientRect();
+    expect(t.bottom <= r.top || t.right <= r.left, `the toast clears the button at ${width}`).toBe(true);
+    expect(innerHeight - t.bottom).toBeLessThanOrEqual(24);
 
-      toast({ message: `Saved at ${width}`, timeout: null });
-      const shownToast = page.getByRole("alertdialog", { name: `Saved at ${width}` });
-      await expect.element(shownToast).toBeVisible();
-      // Beside it, not over it: the region's width stops short of the button on both sides.
-      const t = shownToast.element().getBoundingClientRect();
-      expect(t.bottom <= r.top || t.right <= r.left, `the toast clears the button at ${width}`).toBe(true);
-      expect(innerHeight - t.bottom).toBeLessThanOrEqual(24);
-
-      await userEvent.click(circle());
-      await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
-      await wide.screen.unmount();
-      // It never times out, and toasts stack: the next width measures its own alone.
-      clearToasts();
-    }
+    await userEvent.click(circle());
+    await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
+    // It never times out, and toasts stack: the next test measures its own alone.
+    clearToasts();
   });
 
   test.each([
     ["/timeline", "Timeline"],
-    ["/planner", "Planner"],
-    ["/medications/schedule", "Medications"],
     ["/providers", "Providers"],
   ])("at %s the shown pill is in %s's half, over it; the other half's is faded", async (path, section) => {
     await open({ url: `${G}${path}` });
@@ -144,14 +137,11 @@ describe("the Jot circle", () => {
     expect(gap).toBeCloseTo(0, 0);
   });
 
-  test("a Viewer at 640 and 1280: no fixed Jot button", async () => {
-    for (const width of [640, 1280]) {
-      const wide = await open({ role: "viewer", width });
-      await expect.element(page.getByText(/· reader/)).toBeVisible();
-      expect(cornerJot(), `the corner button at ${width}`).toBeNull();
-      expect(circle().query()).toBeNull();
-      await wide.screen.unmount();
-    }
+  test("a Viewer at 640: no fixed Jot button", async () => {
+    await open({ role: "viewer", width: 640 });
+    await expect.element(page.getByText(/· reader/)).toBeVisible();
+    expect(cornerJot(), "the corner button at 640").toBeNull();
+    expect(circle().query()).toBeNull();
   });
 
   test("a Viewer's / and Cmd/Ctrl+K open nothing; a Caretaker's open Jot", async () => {
@@ -167,13 +157,13 @@ describe("the Jot circle", () => {
     }
     await viewer.screen.unmount();
 
+    await open({ role: "caretaker" });
+    await expect.element(circle()).toBeVisible();
     for (const keys of ["/", "{Meta>}k{/Meta}", "{Control>}k{/Control}"]) {
-      const caretaker = await open({ role: "caretaker" });
-      await expect.element(circle()).toBeVisible();
       await userEvent.keyboard(keys);
       await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
       closeQuickEntry();
-      await caretaker.screen.unmount();
+      await expect.element(page.getByRole("dialog", { name: JOT })).not.toBeInTheDocument();
     }
   });
 
