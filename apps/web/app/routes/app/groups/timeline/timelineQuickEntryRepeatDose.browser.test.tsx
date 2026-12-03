@@ -74,6 +74,8 @@ describe("a Jot line repeating a dose already logged", () => {
     // That line's Undo has run out.
     clearUndo();
     await expect.poll(undoLabel).toBe("");
+    // The first save's live queries rerun before the next line: under load its save waits behind them.
+    await device.settle();
 
     await saveLine("gave metformin at 9:50am", 1);
     await expect.poll(status).toBe(ALREADY);
@@ -89,6 +91,7 @@ describe("a Jot line repeating a dose already logged", () => {
     await expect.poll(undoLabel).toBe("Saved 1 entry");
     clearUndo();
     await expect.poll(undoLabel).toBe("");
+    await device.settle();
 
     await saveLine("gave metformin at 9:50am, bp 120/80", 2);
     await expect.poll(undoLabel).toBe("Saved 1 entry");
