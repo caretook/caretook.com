@@ -22,9 +22,9 @@ function strings(value: unknown): string[] {
   return [];
 }
 
-// Never name a competitor: show
-// the difference instead. A short list of the care apps a family might know;
-// any spacing or hyphen between a name's words still matches.
+// Never name a competitor: show the difference instead. A short list of the
+// care apps a family might know; any spacing or hyphen between a name's words
+// still matches.
 const COMPETITORS = [
   "Caring Village",
   "CaringBridge",
