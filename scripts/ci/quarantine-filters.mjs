@@ -10,6 +10,7 @@ import { parseCLI } from "vitest/node";
  * The file filters of a Vitest command line (`vitest run <filters…>`), each without a
  * `:line` suffix; none when `argv` isn't Vitest's (a worker, a script importing the config).
  * @param {string[]} argv process.argv
+ * @returns {string[]}
  */
 export function cliFilters(argv = process.argv) {
   if (!/^vitest(\.m?js)?$/.test(basename(argv[1] ?? ""))) return [];
@@ -27,6 +28,7 @@ export function cliFilters(argv = process.argv) {
  * @param {string[]} filters cliFilters'
  * @param {string} root the repo's root
  * @param {string} [cwd]
+ * @returns {string[]}
  */
 export function filteredRunFiles(entries, filters, root, cwd = process.cwd()) {
   const forms = filters
