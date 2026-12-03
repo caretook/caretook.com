@@ -13,7 +13,7 @@ import { passesQuery, toPasses } from "./medicationPasses.sync";
 import { isDoseEntry, recipientQuery, toMedicationEntries, toMedications } from "./medications.sync";
 import { readRows, toLocalTimestamp, toTimelineEntries } from "../timeline/timeline.sync";
 import type { DueDoses, DueDosesInput } from "@caretook/data/schema";
-import { dueDoses } from "@caretook/data/schema";
+import { dueDoses, scheduleHasPass } from "@caretook/data/schema";
 import { dayInZone, dueFeedWindow } from "@caretook/data/domain";
 
 // What's due today on this device: the group's medications (not deleted), its
@@ -103,6 +103,14 @@ export const toDueDosesInput = (rows: DueDosesRows, now: Date) =>
     now,
     timeZone: rows.recipient[0]?.time_zone || FALLBACK_ZONE,
   }) satisfies DueDosesInput;
+
+/**
+ * Whether a med time has a current medication in it: a give of it that writes
+ * nothing, with one, is refused as already given (an as-needed one's
+ * `asNeededGivenThen`), without, as having none.
+ */
+export const passHasCurrentMedications = (medications: DueDosesInput["medications"], passId: string) =>
+  medications.some((m) => m.status === "current" && scheduleHasPass(m.schedule, passId));
 
 /** The pure part: rows in, `dueDoses` out. */
 export const toDueDoses = (rows: DueDosesRows, now: Date): DueDoses => dueDoses(toDueDosesInput(rows, now));
