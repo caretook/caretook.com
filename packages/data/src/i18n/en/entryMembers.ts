@@ -68,6 +68,14 @@ export const entryMembers = defineNamespace("entryMembers", {
     linkProvider: "Link a provider",
     addCaretaker: "Add a caretaker",
     editRoles: "Edit roles",
+    suggested_one: "{{count}} suggested",
+    suggested_other: "{{count}} suggested",
+  },
+  // Who's on an entry at a glance, by their avatars: the roles filled of those on it, and how many are still needed.
+  stack: {
+    filled: "{{filled}} of {{total}}",
+    needed_one: "{{count}} needed",
+    needed_other: "{{count}} needed",
   },
   // The sheet that lists everyone on a note or event.
   sheet: {

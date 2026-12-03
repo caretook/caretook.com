@@ -11,6 +11,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { openSection } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 
 // The people on an entry (`EntryPeople`): the entry page's summary, by role,
@@ -134,6 +135,7 @@ describe("the page's summary", () => {
       phoneSupport: [person.former],
     });
     expect(document.querySelector("[data-entry-people] :is(button, input)")).toBeNull();
+    if (caretaker) await openSection("with");
     expect(document.querySelectorAll("[data-people-button]")).toHaveLength(caretaker ? 1 : 0);
   };
 

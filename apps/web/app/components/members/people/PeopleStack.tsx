@@ -1,0 +1,79 @@
+import type { EntryPeopleRead, EntryPerson } from "@caretook/data/domain";
+import type { StackPerson } from "~/components/ui";
+import type { MemberRow } from "~/lib/timeline/timeline.sync";
+
+import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { AvatarStack } from "~/components/ui";
+import { useMemberLookOf } from "~/lib/care-groups/useMemberLooks";
+import { formatList } from "~/lib/core/format";
+import { useText } from "~/lib/i18n/useText";
+import { usePeopleNames } from "./usePeopleNames";
+
+/** Each person once, whatever roles they hold. */
+const peopleOf = (read: Pick<EntryPeopleRead, "roles">): EntryPerson[] => {
+  const seen = new Map<string, EntryPerson>();
+  for (const { people } of read.roles)
+    for (const person of people) {
+      const key = "userId" in person ? `user:${person.userId}` : (person.linkIds[0] ?? person.type);
+      if (!seen.has(key)) seen.set(key, person);
+    }
+  return [...seen.values()];
+};
+
+/**
+ * Who's on an entry at a glance: their stacked avatars (a few, then "+N",
+ * named as a list for screen readers), then a count. `count="people"` counts
+ * the people; `count="roles"` says the roles filled of those on it ("1 of 3")
+ * and, while any is open, how many are needed ("2 needed"). `compact` is a
+ * card's or row's size. It runs no query: the caller reads the people
+ * (`readEntryPeople`, for roles with `open`) and the group's members.
+ */
+export function PeopleStack({
+  read,
+  members,
+  count = "people",
+  compact = false,
+}: {
+  read: Pick<EntryPeopleRead, "roles" | "open">;
+  members: readonly MemberRow[];
+  count?: "people" | "roles";
+  compact?: boolean;
+}) {
+  const t = useText(entryMembersText);
+  const { nameOf } = usePeopleNames(members);
+  const lookOf = useMemberLookOf();
+  const people = peopleOf(read);
+  const stack = people.map((person): StackPerson => {
+    const userId = "userId" in person ? person.userId : null;
+    const member = userId ? members.find((m) => m.user_id === userId) : undefined;
+    return {
+      id: userId ?? person.linkIds[0] ?? person.type,
+      name: member?.name || nameOf(person),
+      image: member?.image,
+      look: userId ? lookOf(userId) : { neutral: true },
+    };
+  });
+  const filled = read.roles.length;
+  const needed = read.open.length;
+  const text = `${compact ? "text-xs" : "text-sm"} tabular-nums`;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5" data-people-stack={count}>
+      {stack.length > 0 && (
+        <AvatarStack
+          label={formatList(people.map(nameOf))}
+          people={stack}
+          max={3}
+          size={compact ? "xs" : "row"}
+        />
+      )}
+      <span className={`${text} font-semibold`} data-people-count>
+        {count === "roles" ? t("stack.filled", { filled, total: filled + needed }) : people.length}
+      </span>
+      {count === "roles" && needed > 0 && (
+        <span className={`${text} text-warning-ink`} data-people-needed>
+          {t("stack.needed", { count: needed })}
+        </span>
+      )}
+    </span>
+  );
+}

@@ -9,6 +9,7 @@ import { at, entryMember, entryNeed, fx, hoursAgo } from "../../../../../test/fi
 import { found, waitUntil } from "../../../../../test/found";
 import {
   ADD_LINK,
+  addLink,
   ALVAREZ,
   chips,
   closeSheet,
@@ -20,6 +21,7 @@ import {
   MARIA,
   MERCY,
   NOTES,
+  openSection,
   option,
   PATEL,
   pick,
@@ -74,7 +76,7 @@ const ENTRIES = [directory(), VISIT, UPCOMING, CANCELLED, NOTE];
 const tabs = () => [...(SHEET()?.querySelectorAll("[role=tab]") ?? [])].map((tab) => tab.textContent.trim());
 const tab = (name: string) => page.getByRole("tab", { name, exact: true });
 const openSheet = async () => {
-  await userEvent.click(await found(ADD_LINK));
+  await userEvent.click(await addLink());
   await found(PICKER);
 };
 const focusedOn = (el: () => Element | null) =>
@@ -92,7 +94,7 @@ describe("the People button", () => {
   ])
     test(`${what}: one button opens the sheet (${want.length || "no"} tabs), and Close returns focus to it`, async () => {
       const device = await open(url, { fixtures: ENTRIES });
-      await found(ADD_LINK);
+      await addLink();
       expect(WITH()?.querySelectorAll("[data-people-button]")).toHaveLength(1);
       expect(WITH()?.querySelector("input, [data-add-provider-link]")).toBeNull();
       await openSheet();
@@ -219,7 +221,8 @@ describe("the sheet's Roles needed tab", () => {
 describe("linking", () => {
   test("on a new note's draft: opening the sheet stores nothing; linking saves the note and keeps the editor (the same element)", async () => {
     const device = await open(NEW_NOTE);
-    await waitUntil(() => !!NOTES() && !!ADD_LINK(), "the draft's With row");
+    await waitUntil(() => !!NOTES(), "the draft");
+    await addLink();
     expect(chips()).toEqual([]);
     const editor = NOTES();
     await openSheet();
@@ -365,6 +368,7 @@ describe("suggestions", () => {
   test("one tap after the title saves the event with its title and links the clinician; the suggestions go once linked", async () => {
     const device = await draft("event", "Dr. Patel follow-up");
     await waitUntil(() => !!suggestion("Dr. Samuel Patel"), "the suggestion");
+    await openSection("with");
     await userEvent.click(await found(() => suggestion("Dr. Samuel Patel")));
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
     const id = idOf(device.location());

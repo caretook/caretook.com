@@ -4,6 +4,7 @@ import type { PeopleButtonProps } from "./people/PeopleButton";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { UserCog, UserPlus } from "lucide-react";
 import { useMemo } from "react";
+import { PeopleStack } from "~/components/members/people/PeopleStack";
 import { PeopleSummary } from "~/components/members/people/PeopleSummary";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { useText } from "~/lib/i18n/useText";
@@ -26,7 +27,11 @@ const partOf = (read: EntryPeopleRead, keep: (role: EntryRole) => boolean): Entr
  * a note's With) and, on events only, **Roles** (every other role held, and
  * the roles still needed, with "I'll take it"). Each role's open need is in
  * the same section as its holders, so a claim's chip lands where its button
- * was. A note has no Roles section: whatever else it holds shows under
+ * was. Closed, Caretakers shows their avatars and a count, Roles its
+ * holders' avatars, the roles filled of those on it and how many are needed
+ * (`PeopleStack`). A section starts open while a role in it is needed (an
+ * event's Going is Caretakers'), else closed, so "I'll take it" is in view.
+ * A note has no Roles section: whatever else it holds shows under
  * Caretakers, by role. Writers (`canWrite`) get each heading's button, which
  * opens the People sheet ("Add a caretaker"; "Edit roles", on its Roles needed
  * tab when it has one); others see a section only when it holds someone.
@@ -57,6 +62,8 @@ export function EntryPeopleSections({
         region="caretakers"
         title={t("sections.caretakers")}
         empty={isEmpty(caretakers)}
+        summary={!isEmpty(caretakers) && <PeopleStack read={caretakers} members={members} />}
+        defaultOpen={caretakers.open.length > 0}
         action={button(t("sections.addCaretaker"), UserPlus, "data-add-caretaker")}
       >
         <PeopleSummary
@@ -73,6 +80,8 @@ export function EntryPeopleSections({
           region="roles"
           title={t("sections.roles")}
           empty={isEmpty(roles)}
+          summary={!isEmpty(roles) && <PeopleStack read={roles} members={members} count="roles" />}
+          defaultOpen={roles.open.length > 0}
           action={button(t("sections.editRoles"), UserCog, "data-edit-roles", needs ? "needs" : undefined)}
         >
           <PeopleSummary
