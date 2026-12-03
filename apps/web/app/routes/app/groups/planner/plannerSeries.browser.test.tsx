@@ -531,6 +531,8 @@ describe("Undo of a This and later delete", () => {
     expect((await stored(device, S_MOVED.id)).rescheduled_to).toBeNull();
     expect((await stored(device, S_FRI_20.id)).deleted_at).toBeNull();
 
+    // Off the screen first, so the row coming back below is the Undo's write.
+    await expect.poll(() => itemEl(S_FRI_27.id)).toBeNull();
     await toastUndo(`[data-series-removed="${SPEECH.id}"]`);
     await expect.poll(() => itemEl(S_FRI_27.id)).not.toBeNull();
     await device.settle();
@@ -561,6 +563,7 @@ describe("Undo of a This and later delete", () => {
     expect((await seriesRow(device, SPEECH.id)).deleted_at).not.toBeNull();
     expect((await stored(device, S_FRI_20.id)).title).toBeNull();
 
+    await expect.poll(() => itemEl(S_FRI_20.id)).toBeNull();
     await toastUndo(`[data-series-removed="${SPEECH.id}"]`);
     await expect.poll(() => itemEl(S_FRI_20.id)).not.toBeNull();
     await device.settle();
