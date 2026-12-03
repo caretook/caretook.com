@@ -1,13 +1,28 @@
+import type { Fixture } from "../../../test/fixtures";
 import type { GroupRoleRow } from "./groupRoles.sync";
+import type { RolesPageRow } from "./rolesPage.sync";
 
 import { ENGLISH, createText, entryMembers, wordsOf } from "@caretook/data/i18n";
-import { GROUP_ROLE_LIMITS, groupRoleId } from "@caretook/data/schema";
+import { customRole } from "@caretook/data/domain";
+import { GROUP_ROLE_LIMITS, groupRoleId, hereOnlyRoleId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import spanish from "../../../../../packages/data/src/i18n/es/entryMembers";
 import { renderWithDevice } from "../../../test/device";
-import { groupRole, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { fx, groupRole, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { roleText } from "./entryMembersText";
-import { addGroupRole, groupRoleFor, groupRolesQuery, useGroupRoles } from "./groupRoles.sync";
+import {
+  addGroupRole,
+  fitsEntry,
+  groupRoleFor,
+  groupRolesQuery,
+  hiddenRolesOf,
+  renameGroupRole,
+  roleNamesOf,
+  rolesOnEntry,
+  setRoleHidden,
+  useGroupRoles,
+} from "./groupRoles.sync";
+import { rolesPageQuery } from "./rolesPage.sync";
 import { readRows } from "./timeline.sync";
 
 // A group's own roles, on the device: what adding one writes and refuses, what
@@ -37,7 +52,7 @@ describe("addGroupRole", () => {
     await expect.element(screen.getByText("Night sitter")).toBeVisible();
     for (const name of ["Night sitter", "NIGHT  SITTER"])
       expect(await addGroupRole(db, { groupId, name })).toEqual({ ok: true, id });
-    expect(await roles()).toEqual([{ id, name: "Night sitter", hidden: 0 }]);
+    expect(await roles()).toEqual([{ id, name: "Night sitter", hidden: 0, entry_id: null }]);
     const writes = await queued();
     expect(writes).toMatchObject([
       {
@@ -64,7 +79,7 @@ describe("addGroupRole", () => {
     const synced = groupRole("Interpreter");
     const { db, roles, queued } = await open({ fixtures: [synced] });
     expect(await addGroupRole(db, { groupId, name: "interpreter" })).toEqual({ ok: true, id: synced.id });
-    expect(await roles()).toEqual([{ id: synced.id, name: "Interpreter", hidden: 0 }]);
+    expect(await roles()).toEqual([{ id: synced.id, name: "Interpreter", hidden: 0, entry_id: null }]);
     expect(await queued()).toEqual([]);
   });
 
@@ -112,7 +127,7 @@ describe("groupRoleFor", () => {
   const text = createText({ language: "es", english: [entryMembers] });
   text.addResourceBundle("es", spanish.ns, spanish.text);
   const SPANISH = wordsOf(text, "es");
-  const cook: GroupRoleRow = { id: groupRoleId(groupId, "Cook"), name: "Cook", hidden: 0 };
+  const cook: GroupRoleRow = { id: groupRoleId(groupId, "Cook"), name: "Cook", hidden: 0, entry_id: null };
 
   // Each language's own words for the built-ins.
   describe.each([
@@ -158,5 +173,107 @@ describe("groupRoleFor", () => {
   test("a label in another language than the reader's is a new role", () => {
     const label = (role: Parameters<typeof roleText>[0]) => roleText(role, undefined, SPANISH);
     expect(groupRoleFor("event", "Driver", [], label)).toEqual({ type: "new", name: "Driver" });
+  });
+});
+
+describe("a role for one entry alone (here-only)", () => {
+  const event = fx.event({ occurredAt: "2026-03-02T15:00:00.000Z" });
+  const note = fx.note({ occurredAt: "2026-03-02T16:00:00.000Z" });
+  const hereOnly = (name: string, entryId: string, v: Parameters<typeof groupRole>[1] = {}) =>
+    groupRole(name, { id: hereOnlyRoleId(groupId, entryId, name), entryId, ...v });
+  const asRow = ({ id, row }: Fixture): GroupRoleRow => ({
+    id,
+    name: String(row.name),
+    hidden: Number(row.hidden ?? 0),
+    entry_id: typeof row.entry_id === "string" ? row.entry_id : null,
+  });
+  const label = (role: Parameters<typeof roleText>[0]) => roleText(role, undefined, ENGLISH);
+  const owner = { id: groupId, role: "owner" };
+
+  test("rolesOnEntry keeps the catalog and that entry's own, never another entry's", () => {
+    const cook = asRow(groupRole("Cook"));
+    const sitter = asRow(hereOnly("Night sitter", event.id));
+    const reader = asRow(hereOnly("Reader", note.id));
+    const rows = [cook, sitter, reader];
+    expect(rolesOnEntry(rows, event.id)).toEqual([cook, sitter]);
+    expect(rolesOnEntry(rows, event.id.toUpperCase())).toEqual([cook, sitter]);
+    expect(rolesOnEntry(rows, note.id)).toEqual([cook, reader]);
+    expect(rolesOnEntry(rows, newId())).toEqual([cook]);
+  });
+
+  test("the group's roles read it and name it, it's never hidden, and the Roles page leaves it out", async () => {
+    const cook = groupRole("Cook");
+    const sitter = hereOnly("Night sitter", event.id, { hidden: 1 });
+    const { db, roles, screen } = await open({ fixtures: [event, cook, sitter] });
+    await expect.element(screen.getByText("Night sitter")).toBeVisible();
+    const rows = await roles();
+    expect(rows).toEqual([
+      { id: cook.id, name: "Cook", hidden: 0, entry_id: null },
+      { id: sitter.id, name: "Night sitter", hidden: 1, entry_id: event.id },
+    ]);
+    expect(roleNamesOf(rows).get(sitter.id)).toBe("Night sitter");
+    expect(hiddenRolesOf(rows, [])).toEqual(new Set());
+    const page = await readRows<RolesPageRow>(db, rolesPageQuery(groupId));
+    expect(page.map((row) => row.id)).not.toContain(sitter.id);
+    expect(page.map((row) => row.name)).toContain("Cook");
+  });
+
+  test("a rename onto its name isn't refused; it can't be renamed or hidden itself", async () => {
+    const cook = groupRole("Cook");
+    const sitter = hereOnly("Night sitter", event.id);
+    const { db, roles } = await open({ fixtures: [event, cook, sitter] });
+    expect(await renameGroupRole(db, owner, cook.id, "night SITTER", label)).toEqual({ ok: true });
+    expect(await renameGroupRole(db, owner, sitter.id, "Sitter", label)).toMatchObject({ ok: false });
+    expect(await setRoleHidden(db, owner, customRole(sitter.id), true)).toMatchObject({ ok: false });
+    expect(await roles()).toEqual([
+      { id: cook.id, name: "night SITTER", hidden: 0, entry_id: null },
+      { id: sitter.id, name: "Night sitter", hidden: 0, entry_id: event.id },
+    ]);
+  });
+
+  test("groupRoleFor picks a common role (hidden too) first, then this entry's own, else a new one", () => {
+    const cook = asRow(groupRole("Cook", { hidden: 1 }));
+    const cookHere = asRow(hereOnly("Cook", event.id));
+    const sitter = asRow(hereOnly("Night sitter", event.id));
+    const rows = [cook, cookHere, sitter];
+    const typed = (name: string, entryId?: string) =>
+      groupRoleFor("event", name, rows, label, groupId, entryId);
+    expect(typed(" cook ", event.id)).toEqual({ type: "group", row: cook });
+    expect(typed("NIGHT  sitter", event.id)).toEqual({ type: "group", row: sitter });
+    expect(typed("Night sitter", newId())).toEqual({ type: "new", name: "Night sitter" });
+    expect(typed("Night sitter")).toEqual({ type: "new", name: "Night sitter" });
+  });
+
+  test("fitsEntry: it fits its own entry only", async () => {
+    const sitter = hereOnly("Night sitter", event.id);
+    const { db } = await open({ fixtures: [event, note, sitter] });
+    const role = customRole(sitter.id);
+    expect(await fitsEntry(db.drizzle, { id: event.id, kind: "event", groupId }, role)).toBe(true);
+    expect(await fitsEntry(db.drizzle, { id: note.id, kind: "note", groupId }, role)).toBe(false);
+  });
+
+  test("addGroupRole with an entry writes its row under the derived id, beside the common one", async () => {
+    const { db, roles, queued } = await open({ fixtures: [event] });
+    const id = hereOnlyRoleId(groupId, event.id, "Night sitter");
+    const common = groupRoleId(groupId, "Night sitter");
+    expect(await addGroupRole(db, { groupId, name: " Night  sitter", entryId: event.id })).toEqual({
+      ok: true,
+      id,
+    });
+    expect(await addGroupRole(db, { groupId, name: "night sitter", entryId: event.id })).toEqual({
+      ok: true,
+      id,
+    });
+    expect(await addGroupRole(db, { groupId, name: "Night sitter" })).toEqual({ ok: true, id: common });
+    expect(await roles()).toEqual(
+      expect.arrayContaining([
+        { id, name: "Night sitter", hidden: 0, entry_id: event.id },
+        { id: common, name: "Night sitter", hidden: 0, entry_id: null },
+      ]),
+    );
+    expect(await queued()).toMatchObject([
+      { op: "PUT", id, data: { group_id: groupId, entry_id: event.id, name: "Night sitter" } },
+      { op: "PUT", id: common },
+    ]);
   });
 });
