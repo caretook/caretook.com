@@ -529,6 +529,31 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
 };
 
 /**
+ * Open a test device's database with no screen: for tests that only write and
+ * read the database, where a rendered route adds nothing they read and reruns
+ * its live queries on every write. Same `user`, `role` and `fixtures`.
+ */
+export const openDevice = async (
+  options: Pick<DeviceOptions, "user" | "role" | "fixtures"> = {},
+): Promise<Omit<Device, "screen" | "location" | "connect">> => {
+  const user: SessionUser = options.user ?? { ...TEST_USER };
+  const role = options.role === undefined ? "owner" : options.role;
+  const db = await openTestDatabase(user.id);
+  open.add(db);
+  await syncDown(db, flattenFixtures([deviceBasics(user, role, false), options.fixtures]));
+  await installTestDatabase(db);
+  return {
+    db,
+    user,
+    sync: (fixtures) => syncDown(db, flattenFixtures(fixtures)),
+    unsync: (fixtures) => syncRemove(db, fixtures),
+    queued: () => queuedWrites(db),
+    query: (sql, params = []) => db.powersync.getAll(sql, params),
+    settle: (settleOptions) => settle(db, settleOptions),
+  };
+};
+
+/**
  * Render an element in a router (no database): for `ui/` primitives and
  * other pieces that only need links to work. Same `width` and `theme`.
  */
