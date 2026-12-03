@@ -4,11 +4,13 @@ import { common, frame } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
+import { forgetUserData } from "~/lib/auth/forgetUserData";
+import { cacheSessionUser } from "~/lib/auth/session";
 import * as settingsLayout from "../layout/route";
 import * as details from "./route";
 import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
-import { fx, TEST_GROUP, TEST_RECIPIENT } from "../../../../../../test/fixtures";
+import { fx, newId, TEST_GROUP, TEST_RECIPIENT } from "../../../../../../test/fixtures";
 
 // The shared edit Undo (`recordEdit`) on the group's Details: saving the
 // group's name, or the recipient's time zone, shows "Saved: <name>" with
@@ -110,6 +112,27 @@ describe("Details' Undo", () => {
     await expect.poll(() => calls.of("careGroup.update")).toHaveLength(3);
     await expect.poll(() => alertIn("group-details")).toBeTruthy();
     expect(labels()).toEqual([]);
+  });
+
+  test("another account signing in while a rename is out records no edit and shows no Saved: <name>", async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const calls = apiCalls();
+    await open({
+      api: calls.record({ "careGroup.update": () => answered.then(() => null), ...ONLINE }),
+    });
+    await userEvent.fill(NAME(), "The Morenos");
+    await userEvent.click(saveIn("group-details"));
+    await expect.poll(() => calls.of("careGroup.update")).toHaveLength(1);
+    // The switch, as another tab's sign-in makes it: the device's user changes and the last one's data is forgotten.
+    cacheSessionUser({ id: newId(), name: "Sam Rivera", email: "sam.rivera@example.com" });
+    forgetUserData();
+    const loads = calls.of("careGroup.recipient").length;
+    answer();
+    // The page loads again once the action has answered.
+    await expect.poll(() => calls.of("careGroup.recipient").length).toBeGreaterThan(loads);
+    expect(labels()).toEqual([]);
+    expect(document.querySelector("[data-edit-undo]")).toBeNull();
   });
 
   test("a caretaker, who can't edit the details, has nothing to save and no Undo", async () => {

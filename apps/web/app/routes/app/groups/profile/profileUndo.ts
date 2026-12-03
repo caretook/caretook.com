@@ -9,7 +9,9 @@ import { loadRecipientProfileRows, toRecipientProfile } from "~/lib/profiles/pro
 // the save). Its Undo sends the changed fields' old values back through the
 // sheet's own save, online like the save, as the user the sheet was shown
 // to; a refusal or no connection fails it with the store's error. It doesn't
-// wait for the change to sync back: the page shows it when it lands.
+// wait for the change to sync back: the page shows it when it lands. Nothing
+// is recorded once the user the save was made as no longer holds the device
+// (`undoable`, from `editUndoGuard` before the save).
 
 type Fields = Record<string, unknown>;
 
@@ -20,6 +22,7 @@ export async function recordProfileEdit<P extends Fields>({
   before,
   after,
   write,
+  undoable,
 }: {
   db: SyncDb;
   groupId: string;
@@ -31,8 +34,11 @@ export async function recordProfileEdit<P extends Fields>({
   after: P;
   /** The sheet's save of the old values; it throws when refused. */
   write: (prior: Partial<P>) => Promise<unknown>;
+  /** `editUndoGuard(forUser)`, taken before the save. */
+  undoable: () => boolean;
 }) {
   const [row] = await loadRecipientProfileRows(db, groupId);
+  if (!undoable()) return;
   recordEdit<P>({
     groupId,
     name: row ? toRecipientProfile(row).displayName : "",
