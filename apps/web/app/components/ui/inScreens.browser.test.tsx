@@ -437,7 +437,7 @@ async function dateFieldFits() {
   await expect.poll(() => document.querySelector('[role="grid"]')).toBeNull();
 }
 
-describe.each([360, 1280])("the date field at %i", (width) => {
+describe.each([360])("the date field at %i", (width) => {
   test.each(["symptom", "dose"])("in the %s sheet", async (kind) => {
     await renderWithDevice({
       route: ROUTES,

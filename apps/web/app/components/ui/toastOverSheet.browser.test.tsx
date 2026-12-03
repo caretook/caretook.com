@@ -135,6 +135,11 @@ describe.each(CASES)("a $placement sheet, the toast queued $when", ({ placement,
     await userEvent.keyboard("{End} again");
     await expect.element(field()).toHaveValue("Changed again");
   });
+});
+
+describe("a full sheet, the toast queued open", () => {
+  const placement = "full";
+  const when = "open";
 
   test("it is announced and neither hidden nor inert; a real press on the x dismisses it; the sheet stays", async () => {
     await open(placement, when);

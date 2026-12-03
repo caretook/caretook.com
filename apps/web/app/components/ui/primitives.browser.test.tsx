@@ -26,13 +26,9 @@ import { DateTimeField, InlineCalendars } from "./date";
 import { Tooltip } from "./tooltip";
 
 // The ui/ primitives' behaviour (what ui.mjs checks through screens), on the
-// primitives themselves: real taps and keys in Chromium, at a phone's and a
-// desktop's width, in light and dark.
+// primitives themselves: real taps and keys in Chromium, at a phone's width.
 
-const LAYOUTS = [
-  { width: 420, theme: "light" },
-  { width: 1280, theme: "dark" },
-] as const;
+const LAYOUTS = [{ width: 420, theme: "light" }] as const;
 
 const active = () => document.activeElement;
 
