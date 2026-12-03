@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
-import { DETAILS, JUNE, NORA_ID, openProfile, PROFILE_URL, SAM, sheetUrl } from "./profileWorld";
+import { DETAILS, JUNE, NORA_ID, openProfile, PROFILE_URL, rowsFor, SAM, sheetUrl } from "./profileWorld";
 
 // The shared edit Undo (`recordEdit`) on the recipient's online sheets
 // (Basics, Contact, Insurance, Emergency contacts): a save shows "Saved:
@@ -127,5 +127,37 @@ describe("Undo after a profile sheet's save", () => {
     await expect
       .poll(() => local(device, `SELECT user_id FROM care_group_member WHERE is_primary_contact = 1`))
       .toBe(TEST_USER.id);
+  });
+
+  test("Emergency contacts: Undo puts back an outside contact off the list and a primary contact off the list, as stored", async () => {
+    const device = await openProfile();
+    // As stored: Nora not on the list; Sam off the list but still the primary contact.
+    device.server.details.outsideContacts[0]!.emergencyRank = null;
+    const [me, sam] = device.server.members;
+    Object.assign(me!, { primary: false });
+    Object.assign(sam!, { rank: null, primary: true });
+    await device.sync(rowsFor(device.server, "owner"));
+    await device.settle();
+    const stored = () => ({
+      members: device.server.members.map((m) => [m.userId, m.rank, m.primary]),
+      outside: device.server.details.outsideContacts.map((c) => [c.id, c.emergencyRank]),
+    });
+    const before = stored();
+
+    // The sheet lists Nora and drops Sam as primary, so saving it as it opened changes both.
+    await userEvent.click(page.getByRole("link", { name: "Edit emergency contacts" }));
+    await expect.element(page.getByRole("dialog", { name: "Emergency contacts" })).toBeVisible();
+    const undone = await saveAndUndo(device);
+
+    await expect
+      .poll(() => undone().map((c) => c.input))
+      .toEqual([
+        { groupId: TEST_GROUP.id, contacts: [{ kind: "member", userId: TEST_USER.id }] },
+        { groupId: TEST_GROUP.id, userId: SAM.id },
+      ]);
+    await expect.poll(stored).toEqual(before);
+    await expect
+      .poll(() => local(device, `SELECT user_id FROM care_group_member WHERE is_primary_contact = 1`))
+      .toBe(SAM.id);
   });
 });
