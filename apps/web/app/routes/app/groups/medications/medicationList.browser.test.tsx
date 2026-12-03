@@ -18,11 +18,9 @@ import {
   medicationUrl,
   OXYBUTYNIN,
   rowText,
-  SCHEDULE,
   SEEDED_CURRENT,
   SEEDED_STOPPED,
   world,
-  openAddMedication,
 } from "./medicationWorld";
 
 // The medication list (medications.mjs's list, search, status, tab, viewer

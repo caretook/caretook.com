@@ -126,14 +126,6 @@ describe("a medication's edit Undo of what it's for", () => {
   const picker = () => FORM()?.querySelector<HTMLElement>("[data-conditions-picker]") ?? null;
   const chips = () =>
     [...(picker()?.querySelectorAll("li[data-chip]") ?? [])].map((li) => li.textContent?.trim() ?? "");
-  const pick = async (name: string) => {
-    if (!option(name))
-      await userEvent.click(
-        await found(() => picker()?.querySelector<HTMLInputElement>('input[role="combobox"]')),
-      );
-    await waitUntil(() => !!option(name), `the option ${name}`);
-    await userEvent.click(await found(() => option(name)));
-  };
   const remove = async (name: string) =>
     userEvent.click(
       await found(() => picker()?.querySelector<HTMLElement>(`button[aria-label="Remove ${name}"]`)),
