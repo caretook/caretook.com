@@ -71,6 +71,13 @@ tester.run("typed-device-rows", typedDeviceRows, {
     code("const rows = await readRows<Loose<MemberRow, 'display_name'>>(db, query);"),
     code("const rows = await readRows<Pick<MemberRow, 'id'>>(db, query);"),
     code("const rows = await readRows<Computed<{ n: number }>>(db, query);"),
+    // A generic alias over a built row, nested, by default, or read off the initial value.
+    code("type Identity<T> = T;\nconst rows = await readRows<Identity<MemberRow>>(db, query);"),
+    code("type Identity<T> = T;\nconst rows = await readRows<Identity<Identity<MemberRow>>>(db, query);"),
+    code("type Row<T = MemberRow> = T & { n: number };\nconst rows = await readRows<Row>(db, query);"),
+    code(
+      "type Placed<T> = T & { p: string };\nconst rows = useLiveQuery('SELECT id FROM member', [], [] as Placed<MemberRow>[]);",
+    ),
     // A type parameter: its caller is checked.
     code("const all = <T>(q: LocalQuery) => db.powersync.getAll<T>(q.sql, q.params);"),
     // Inferred from the initial value.
@@ -97,6 +104,13 @@ tester.run("typed-device-rows", typedDeviceRows, {
     invalid("const rows = await readRows<Filled<HandRow, 'id'>>(db, query);"),
     invalid("const rows = await readRows<Loose<HandRow, 'id'>>(db, query);"),
     invalid("const rows = useLiveQuery('SELECT id FROM member', [], [] as Filled<HandRow, 'id'>[]);"),
+    // A generic alias over a hand-written row: its type parameter takes the argument's verdict.
+    invalid("type Identity<T> = T;\nconst rows = await readRows<Identity<HandRow>>(db, query);"),
+    invalid("type Identity<T> = T;\nconst rows = await readRows<Identity<Identity<HandRow>>>(db, query);"),
+    invalid("type Row<T = HandRow> = T & { n: number };\nconst rows = await readRows<Row>(db, query);"),
+    invalid(
+      "type Placed<T> = T & { p: string };\nconst rows = useLiveQuery('SELECT id FROM member', [], [] as Placed<HandRow>[]);",
+    ),
     // any, and nothing written (unknown).
     invalid("const rows = useLiveQuery<any>('SELECT id FROM member', [], []);"),
     invalid("const row = await db.powersync.getOptional('SELECT id FROM member');"),
