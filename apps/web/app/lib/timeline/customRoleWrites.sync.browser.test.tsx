@@ -205,8 +205,8 @@ describe("renaming and hiding a role", () => {
     expect(await setRoleHidden(db, owner, customRole(nightSitter.id), true)).toEqual({ ok: true });
     expect(await setRoleHidden(db, owner, "driver", true)).toEqual({ ok: true });
     expect(await roles(db)).toEqual([
-      { id: nightSitter.id, name: "Night sitter", hidden: 1 },
-      { id: interpreter.id, name: "Sign interpreter", hidden: 0 },
+      { id: nightSitter.id, name: "Night sitter", hidden: 1, entry_id: null },
+      { id: interpreter.id, name: "Sign interpreter", hidden: 0, entry_id: null },
     ]);
     expect(await builtIns(db)).toEqual([{ id: driverRow, builtin: "driver", hidden: 1 }]);
     expect(await writes("group_role")).toMatchObject([
@@ -235,7 +235,7 @@ describe("renaming and hiding a role", () => {
     });
     for (const one of [INTERPRETER, "driver"] as const)
       expect(await setRoleHidden(db, group, one, true), one).toMatchObject({ ok: false });
-    expect(await roles(db)).toEqual([{ id: interpreter.id, name: "Interpreter", hidden: 0 }]);
+    expect(await roles(db)).toEqual([{ id: interpreter.id, name: "Interpreter", hidden: 0, entry_id: null }]);
     expect(await builtIns(db)).toEqual([]);
     expect(await writes("group_role")).toEqual([]);
   });
@@ -319,7 +319,7 @@ describe("renaming and hiding a role", () => {
         .map((li) => li.textContent),
     ).toEqual(["Interpreter"]);
     const asRole = customRole(driverRow);
-    expect(await fitsEntry(db.drizzle, { kind: "event", groupId }, asRole)).toBe(false);
+    expect(await fitsEntry(db.drizzle, { id: event.id, kind: "event", groupId }, asRole)).toBe(false);
     expect(await linkMember(db, event.id, asRole, { name: "Judy Lark" })).toEqual(refused);
     expect(await people(event.id)).toEqual([]);
   });
