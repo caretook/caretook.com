@@ -16,6 +16,10 @@ import { getByCss } from "../../../../../test/locators";
 // someone else's and this tab still shows the first person (they signed in
 // from another tab): nothing is read, saved, deleted or started as them,
 // nothing claims it was, and what was typed stays.
+// Details' changes all fail through its action's one `failedSaveFor`, so each
+// shows its own refusal once; whether the tab has learned of them, an
+// unanswered session check and a refusal that loads the page again run on the
+// rename alone (and on the New care group sheet, whose action is its own).
 
 const BASE = "/app/groups/:groupId/settings";
 const at = (path: string) => ({ path, module: { default: () => <main data-at={path} /> } });
@@ -62,10 +66,13 @@ const CHANGES: {
   kept?: () => Promise<void>;
   /** Where the failure's line and, wrongly, "Saved" would be. */
   says: () => ReturnType<typeof getByCss>;
+  /** One change per action that runs every way `failedSaveFor` answers. */
+  every?: true;
 }[] = [
   {
     what: "a rename",
     url: DETAILS,
+    every: true,
     call: "careGroup.update",
     prepare: () => userEvent.fill(name(), TYPED),
     send: () => saveIn("group-details"),
@@ -113,6 +120,7 @@ const CHANGES: {
   {
     what: "a new group",
     url: NEW,
+    every: true,
     call: "careGroup.create",
     prepare: () => userEvent.fill(theirName(), TYPED),
     send: () => userEvent.click(sheet().getByRole("button", { name: "Create care group" })),
@@ -161,36 +169,41 @@ describe.each(CHANGES)("$what, the session someone else's", (change) => {
   };
 
   // This tab may have learned of them (a background check) or not.
-  test.each([false, true])("is never made as them (this tab has learned of them: %s)", async (learned) => {
-    const opened = await start();
-    const { refused } = switchSession();
-    if (learned) opened.learn();
-    await send();
-    await expectRefused(opened);
-    expect(refused).toContain(call);
-  });
+  test.each(change.every ? [false, true] : [false])(
+    "is never made as them (this tab has learned of them: %s)",
+    async (learned) => {
+      const opened = await start();
+      const { refused } = switchSession();
+      if (learned) opened.learn();
+      await send();
+      await expectRefused(opened);
+      expect(refused).toContain(call);
+    },
+  );
 
-  test("with no answer about whose it is, nothing loads again either", async () => {
-    const opened = await start();
-    switchSession({ answered: 0 });
-    opened.learn();
-    await send();
-    await expectRefused(opened);
-  });
-
-  test.each([
-    ["nobody's", () => null],
-    ["theirs still", () => sessionOf(TEST_USER)],
-  ])("refused with the session %s, the page loads again as after any refusal", async (_, session) => {
-    const { learn, shown } = await start({
-      [call]: () => refusal("permissions:unauthenticated"),
-      "/api/auth/get-session": session,
+  if (change.every)
+    test("with no answer about whose it is, nothing loads again either", async () => {
+      const opened = await start();
+      switchSession({ answered: 0 });
+      opened.learn();
+      await send();
+      await expectRefused(opened);
     });
-    learn();
-    await send();
-    // Whoever the load finds: on a real device, sign-in.
-    await expect.poll(userMenu).not.toBe(shown);
-  });
+
+  if (change.every)
+    test.each([
+      ["nobody's", () => null],
+      ["theirs still", () => sessionOf(TEST_USER)],
+    ])("refused with the session %s, the page loads again as after any refusal", async (_, session) => {
+      const { learn, shown } = await start({
+        [call]: () => refusal("permissions:unauthenticated"),
+        "/api/auth/get-session": session,
+      });
+      learn();
+      await send();
+      // Whoever the load finds: on a real device, sign-in.
+      await expect.poll(userMenu).not.toBe(shown);
+    });
 });
 
 test("Details' read isn't made as them: the load goes to sign-in", async () => {
