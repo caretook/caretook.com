@@ -176,7 +176,10 @@ describe("what a link refuses", () => {
 
   it("a role that doesn't fit the entry", async () => {
     const kinds = { note: "phoneSupport", event: "gave", symptom: "phoneSupport", vital: "gave" } as const;
-    for (const [kind, role] of Object.entries(kinds) as [keyof typeof kinds, "driver"][]) {
+    for (const [kind, role] of Object.entries(kinds) as [
+      keyof typeof kinds,
+      (typeof kinds)[keyof typeof kinds],
+    ][]) {
       const entry = await w.add(kind);
       expect(codeOf(await w.link(w.u.owner, { entryId: entry.id, role, name: "Bo" })), kind).toBe(
         "entryMemberService:wrongRole",
