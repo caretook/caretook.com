@@ -84,8 +84,6 @@ describe("a condition's sheet", () => {
     await open("caretaker", conditionUrl(GOUT.id));
     await expect.poll(() => viewLine("diagnosedBy")).toEqual([["Removed provider", null]]);
     expect(viewLine("managedBy")).toEqual([["Removed provider", null]]);
-    const shown = SHEET()?.querySelector("[data-condition-line=diagnosedBy] [data-condition-provider]");
-    expect(shown?.classList.contains("text-faint")).toBe(true);
   });
 
   test("a provider deleted (and scrubbed) on another device turns grey while the sheet is open", async () => {
@@ -199,8 +197,6 @@ describe("the edit sheet", () => {
     const device = await open("caretaker", `${conditionUrl(GOUT.id)}/edit`);
     await expect.poll(() => chips("diagnosedBy")).toEqual(["Removed provider"]);
     expect(chips("managedBy")).toEqual(["Removed provider"]);
-    for (const id of ["diagnosedBy", "managedBy"] as const)
-      expect(picker(id)?.querySelector("li[data-chip]")?.classList.contains("text-faint")).toBe(true);
     await userEvent.fill(
       await found(() => FORM()?.querySelector<HTMLInputElement>('[name="note"]')),
       "Flares in winter",

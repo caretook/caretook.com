@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { replaceMembers } from "~/lib/timeline/entryMembers.sync";
 import { updateDoses } from "~/lib/medications/passLogs.sync";
-import { renderWithDevice } from "../../../../../../test/device";
+import { openDevice, renderWithDevice } from "../../../../../../test/device";
 import { at, entryMember, fx, hoursAgo, newId, TEST_USER } from "../../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../../test/found";
 import * as timeline from "../route";
@@ -16,7 +16,8 @@ import * as passSheet from "./route";
 
 // Who gave a round, in the pass sheet (`RoundGave`): one Gave over the given
 // doses. Three doses, two given and one skipped. The device is offline
-// throughout, so every write is the offline one. Every name is made up.
+// throughout, so every write is the offline one. Every name is made up. The
+// writer's tests read only the database, so they open it with no screen.
 
 const ROUTES: DeviceRoute[] = [
   {
@@ -56,7 +57,8 @@ const open = (fixtures: Fixtures = [], options: { role?: GroupRole; round?: Fixt
     ...(options.role && { role: options.role }),
     fixtures: [MEMBERS, options.round ?? ROUND, fixtures],
   });
-type Device = Awaited<ReturnType<typeof open>>;
+/** A device with or without the sheet: what the database reads need. */
+type Device = Pick<Awaited<ReturnType<typeof open>>, "db" | "query">;
 
 const { person, remove } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
@@ -310,7 +312,7 @@ describe("the writer", () => {
   const ALL = [A, B, C].map((of) => of.dose.id);
 
   test("skips a dose that isn't given, and refuses when none is", async () => {
-    const device = await open();
+    const device = await openDevice({ fixtures: [MEMBERS, ROUND] });
     const res = await replaceMembers(device.db, ALL, "gave", { name: "Judy Lark" });
     expect(res.ok && res.ids).toHaveLength(2);
     await holds(device, [A, "Judy Lark"], [B, "Judy Lark"]);
@@ -322,7 +324,7 @@ describe("the writer", () => {
   test("a person who left, or a dose that's gone, is refused and nothing is written", async () => {
     const gone = round("Elm", "given");
     const deleted = { ...gone.dose, row: { ...gone.dose.row, deleted_at: hoursAgo(1) } };
-    const device = await open([gone.medication, deleted]);
+    const device = await openDevice({ fixtures: [MEMBERS, ROUND, gone.medication, deleted] });
     const write = (ids: string[], who: { userId: string } | { name: string }) =>
       replaceMembers(device.db, ids, "gave", who);
     expect(await write(ALL, { userId: newId() })).toMatchObject({ ok: false });
@@ -333,7 +335,7 @@ describe("the writer", () => {
   });
 
   test.each(["viewer", "easy_helper"] as const)("%s can't", async (role) => {
-    const device = await renderWithDevice({ element: <p>Device</p>, role, fixtures: [MEMBERS, ROUND] });
+    const device = await openDevice({ role, fixtures: [MEMBERS, ROUND] });
     const res = await replaceMembers(device.db, ALL, "gave", { userId: ROSA.id });
     expect(res).toMatchObject({ ok: false });
     expect((await writes(device)).ops).toEqual([]);

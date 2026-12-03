@@ -43,24 +43,14 @@ const openAction = async (name: string) => {
 };
 
 describe("a medication's fixed words, in Spanish", () => {
-  test("its types and forms, its own name as written", () => {
+  test("its types and forms with its own name as written, its status and stop reasons, and completing never says discontinued", async () => {
     expect(choices(FORM, "type")).toEqual(["Con receta", "Sin receta", "Suplemento", "Otro"]);
-    expect(texts('select[name="form"] option', FORM)).toEqual([
-      "Sin indicar",
-      "Tableta",
-      "Cápsula",
-      "Líquido",
-      "Inyección",
-      "Parche",
-      "Inhalador",
-      "Gotas",
-      "Crema",
-      "Otra",
-    ]);
+    const forms = texts('select[name="form"] option', FORM);
+    expect(forms).toHaveLength(10);
+    expect(forms.slice(0, 3)).toEqual(["Sin indicar", "Tableta", "Cápsula"]);
+    expect(forms.at(-1)).toBe("Otra");
     expect(FORM()?.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe("Lisinopril");
-  });
 
-  test("its status, and the reasons it may have stopped", async () => {
     expect(document.querySelector("[data-status-now]")?.textContent).toBe("Actual: se toma ahora");
     await openAction("Suspender…");
     expect(choices(OPEN_DIALOG, "stopReason")).toEqual([
@@ -70,9 +60,9 @@ describe("a medication's fixed words, in Spanish", () => {
       "Otro motivo",
     ]);
     await expect.element(page.getByLabelText(/Se suspendió el/)).toBeVisible();
-  });
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
 
-  test("completing one never says it was discontinued", async () => {
     await openAction("Marcar como completado");
     await expect.element(page.getByLabelText(/Se terminó el/)).toBeVisible();
     expect(OPEN_DIALOG()?.textContent).not.toMatch(/suspend/i);

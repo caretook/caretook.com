@@ -72,31 +72,20 @@ describe("a rate-limited session check", () => {
     // /app asked twice (a retry after the first 429), then sign-in once.
     expect(asked).toHaveLength(3);
   });
-
-  test("a plain sign-in page shows no such message", async () => {
-    sessionAnswers(() => Response.json(null));
-    await open("/sign-in");
-    await expect.element(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-    expect(page.getByRole("status").elements()).toHaveLength(0);
-  });
-});
-
-describe("the email tab", () => {
-  test("is labelled Email, and its form has no explanation above it", async () => {
-    sessionAnswers(() => Response.json(null));
-    await open("/sign-in?with=email");
-    const tab = page.getByRole("link", { name: "Email", exact: true });
-    await expect.element(tab).toHaveAttribute("aria-current", "page");
-    await expect.element(page.getByRole("button", { name: "Send email" })).toBeVisible();
-    const form = page.getByRole("button", { name: "Send email" }).element().closest("form")!;
-    expect(form.querySelector("p")).toBeNull();
-  });
 });
 
 describe("the ways to sign in", () => {
-  test("two tabs, Password and Email, with the current one marked; Email opens its form", async () => {
+  // One plain sign-in page checks the message-free page, the tabs, the Email form's bare look, the kept
+  // destination across ways and the Forgot password link.
+  test("a plain sign-in page shows no rate-limit message, has Password and Email tabs, keeps where to go across them, and links to Forgot password?", async () => {
     sessionAnswers(() => Response.json(null));
-    await open("/sign-in");
+    const to = "/app/groups/g-1/planner";
+    await open(`/sign-in?redirectTo=${encodeURIComponent(to)}`);
+    await expect.element(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(page.getByRole("status").elements()).toHaveLength(0);
+    await expect
+      .element(page.getByRole("link", { name: "Forgot password?" }))
+      .toHaveAttribute("href", "/reset-password");
     const nav = page.getByRole("navigation", { name: "Ways to sign in" });
     await expect.element(nav.getByRole("link", { name: "Password" })).toHaveAttribute("aria-current", "page");
     await expect
@@ -107,15 +96,8 @@ describe("the ways to sign in", () => {
     await expect
       .element(nav.getByRole("link", { name: "Email", exact: true }))
       .toHaveAttribute("aria-current", "page");
-  });
-
-  test("switching ways keeps where to go after signing in", async () => {
-    sessionAnswers(() => Response.json(null));
-    const to = "/app/groups/g-1/planner";
-    await open(`/sign-in?redirectTo=${encodeURIComponent(to)}`);
-    const nav = page.getByRole("navigation", { name: "Ways to sign in" });
-    await userEvent.click(nav.getByRole("link", { name: "Email", exact: true }));
-    await expect.element(page.getByRole("button", { name: "Send email" })).toBeVisible();
+    const form = page.getByRole("button", { name: "Send email" }).element().closest("form")!;
+    expect(form.querySelector("p")).toBeNull();
     const kept = () => document.querySelector<HTMLInputElement>('input[name="redirectTo"]')?.value;
     expect(kept()).toBe(to);
     await userEvent.click(nav.getByRole("link", { name: "Password" }));
@@ -145,14 +127,6 @@ describe("the ways to sign in", () => {
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
     await expect.element(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(container.textContent).not.toContain("The app");
-  });
-
-  test("the password form links to Forgot password?", async () => {
-    sessionAnswers(() => Response.json(null));
-    await open("/sign-in");
-    await expect
-      .element(page.getByRole("link", { name: "Forgot password?" }))
-      .toHaveAttribute("href", "/reset-password");
   });
 });
 

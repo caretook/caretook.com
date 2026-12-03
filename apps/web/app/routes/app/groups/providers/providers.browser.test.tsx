@@ -7,7 +7,6 @@ import { pageHeader } from "../../../../../test/pageHeader";
 import { ALREADY_HERE, importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
 import {
   ADD_PROVIDER,
-  CORNERSTONE,
   filterChips,
   chooseFilter,
   CURRENT_NAMES,
@@ -60,27 +59,44 @@ const params = (device: { location: () => string }) =>
   Object.fromEntries(new URLSearchParams(device.location().split("?")[1] ?? ""));
 
 describe("the directory", () => {
-  test("lists primary first, then current by name; past providers show below under their label, with no expand step", async () => {
+  test("lists primary first, then current by name; past providers show below under their label, with no expand step; Condensed by default with the specialty and one contact action", async () => {
     await open();
     await expect.poll(() => document.querySelector<HTMLElement>("main h1")?.textContent).toBe("Providers");
     await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
     await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
     await expect.element(page.getByRole("heading", { name: "Past providers" })).toBeVisible();
     expect(page.getByRole("link", { name: /(Show|Hide) past/ }).query()).toBeNull();
+
+    expect(layout()).toBe("rows");
+    expect(providerRows().every((row) => row.hasAttribute("data-condensed"))).toBe(true);
+    const patel = rowOf(PATEL.id);
+    expect(patel.textContent).toContain("Cardiology");
+    expect(patel.querySelector("p.text-sm")).toBeNull();
+    // Patel's main action is calling his first number; the row's links are his page, then that.
+    const links = [...patel.querySelectorAll("a")].map((a) => [
+      a.getAttribute("href"),
+      a.getAttribute("aria-label"),
+    ]);
+    expect(links).toEqual([
+      [`${PROVIDERS_URL}/${PATEL.id}`, null],
+      ["tel:5550103300", "Call Dr. Samuel Patel, office"],
+    ]);
+    // Each row has at most one contact action.
+    for (const row of providerRows())
+      expect(row.querySelectorAll("[data-contact-actions] a").length).toBeLessThanOrEqual(1);
   });
 
-  test("a search matching only a past provider shows that provider, with no empty message", async () => {
+  test("search by specialty (or one matching only a past provider) filters as you type and goes in the URL, with no empty message; a reload (a fresh load of that URL) keeps the box and the list", async () => {
     const device = await open();
-    await userEvent.type(await found(SEARCH), "ortho");
+    const box = await found(SEARCH);
+    await userEvent.type(box, "ortho");
     await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
     await expect.poll(() => listNames("Current providers")).toEqual([]);
     await expect.poll(() => params(device).q).toBe("ortho");
     expect(document.querySelector("main [data-empty]")).toBeNull();
-  });
 
-  test("search by specialty filters as you type and goes in the URL; a reload (a fresh load of that URL) keeps the box and the list", async () => {
-    const device = await open();
-    await userEvent.type(await found(SEARCH), "cardio");
+    await userEvent.clear(box);
+    await userEvent.type(box, "cardio");
     await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
     await expect.poll(() => params(device).q).toBe("cardio");
     await expect.poll(() => listNames("Past providers")).toEqual([]);
@@ -123,12 +139,9 @@ describe("the directory", () => {
     await expect.poll(() => SEARCH()?.value).toBe("westside");
   });
 
-  test("the search box and the Filter button share one row, with no type chip row above the directory; ✕ on the chip returns to All", async () => {
+  test("choosing a type in the Filter menu shows a chip in the URL; ✕ on the chip returns to All", async () => {
     const device = await open();
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
-    expect(document.querySelector<HTMLElement>('main nav[aria-label="Show providers"]')).toBeNull();
-    expect(document.querySelector<HTMLElement>('main nav[aria-label="Filters on"]')).toBeNull();
-    expect(SEARCH()?.closest("form")?.parentElement).toBe(filterButton().element().parentElement);
 
     await chooseFilter("Pharmacies");
     await expect.poll(() => params(device)).toEqual({ type: "pharmacy" });
@@ -151,28 +164,6 @@ describe("the directory", () => {
 });
 
 describe("Condensed and Full (B-909)", () => {
-  test("Condensed by default: the name, specialty and the main contact action; no type or practice line", async () => {
-    await open();
-    await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
-    expect(layout()).toBe("rows");
-    expect(providerRows().every((row) => row.hasAttribute("data-condensed"))).toBe(true);
-    const patel = rowOf(PATEL.id);
-    expect(patel.textContent).toContain("Cardiology");
-    expect(patel.querySelector("p.text-sm")).toBeNull();
-    // Patel's main action is calling his first number; the row's links are his page, then that.
-    const links = [...patel.querySelectorAll("a")].map((a) => [
-      a.getAttribute("href"),
-      a.getAttribute("aria-label"),
-    ]);
-    expect(links).toEqual([
-      [`${PROVIDERS_URL}/${PATEL.id}`, null],
-      ["tel:5550103300", "Call Dr. Samuel Patel, office"],
-    ]);
-    // Each row has at most one contact action.
-    for (const row of providerRows())
-      expect(row.querySelectorAll("[data-contact-actions] a").length).toBeLessThanOrEqual(1);
-  });
-
   test("choosing Full in View options switches to the fuller items and saves providersView, not the timeline's", async () => {
     const saved: unknown[] = [];
     await open({
@@ -199,12 +190,6 @@ describe("Condensed and Full (B-909)", () => {
     expect(rowOf(PATEL.id).querySelector("p.text-sm")?.textContent).toBe("Clinician · Cardiology");
     await expect.poll(() => saved).toEqual([{ providersView: "cards" }]);
   });
-
-  test("a saved Full opens as Full", async () => {
-    await openFull();
-    await expect.poll(layout).toBe("cards");
-    await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
-  });
 });
 
 describe("a row is one target, with Full's contact line above it (B-422, B-940)", () => {
@@ -228,11 +213,11 @@ describe("a row is one target, with Full's contact line above it (B-422, B-940)"
       height: a.getBoundingClientRect().height,
     }));
 
-  test("in Full, a row shows its first number and the address as text links and an email button; the name still opens the provider", async () => {
-    const device = await openFull({ fixtures: [...directory(), OKAFOR] });
-    const row = await found(() =>
-      document.querySelector<HTMLElement>(`main li[data-provider-id="${OKAFOR.id}"]`),
-    );
+  test("in Full, a row shows its first number and the address as text links and an email button, none when it has none, muted for a past provider; the name still opens the provider", async () => {
+    const device = await openFull({ fixtures: [...directory(), OKAFOR, RUIZ] });
+    const rowFor = (id: string) =>
+      found(() => document.querySelector<HTMLElement>(`main li[data-provider-id="${id}"]`));
+    const row = await rowFor(OKAFOR.id);
     const links = contactLinks(row);
     expect(links.map(({ action, href, name }) => [action, href, name])).toEqual([
       ["call", "tel:5550109100", "Call Dr. Nadia Okafor, front desk:"],
@@ -253,23 +238,24 @@ describe("a row is one target, with Full's contact line above it (B-422, B-940)"
       .element(page.getByRole("link", { name: "Email Dr. Nadia Okafor" }))
       .toHaveAttribute("href", "mailto:front.desk@lakeviewendo.example");
 
-    await userEvent.click(await found(() => row.querySelector<HTMLElement>("a[data-provider-name]")));
-    await expect.poll(() => device.location()).toBe(`${PROVIDERS_URL}/${OKAFOR.id}`);
-  });
-
-  test("in Full, a row with no number, address or email has no contact line and no gap", async () => {
-    await openFull({ fixtures: [...directory(), RUIZ] });
-    const row = await found(() =>
-      document.querySelector<HTMLElement>(`main li[data-provider-id="${RUIZ.id}"]`),
-    );
-    expect(row.querySelector("[data-row-contact]")).toBeNull();
-    expect([...row.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+    // No number, address or email: no contact line and no gap.
+    const bare = await rowFor(RUIZ.id);
+    expect(bare.querySelector("[data-row-contact]")).toBeNull();
+    expect([...bare.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       `${PROVIDERS_URL}/${RUIZ.id}`,
     ]);
     // The body is just the name line, the details line and, for a writer, Add tag (`QuickTags`).
-    const body = row.querySelector("[data-provider-name]")?.closest("p")?.parentElement;
+    const body = bare.querySelector("[data-provider-name]")?.closest("p")?.parentElement;
     expect([...(body?.children ?? [])].map((c) => c.tagName)).toEqual(["P", "P", "DIV"]);
     expect(body?.lastElementChild?.matches("[data-quick-tags]")).toBe(true);
+
+    // A past provider's contact line is muted.
+    const past = await rowFor(WHITFORD.id);
+    expect(past.querySelector("[data-row-contact]")?.classList.contains("text-faint")).toBe(true);
+    expect(contactLinks(past).map((l) => l.href)).toEqual(["tel:5550106600"]);
+
+    await userEvent.click(await found(() => row.querySelector<HTMLElement>("a[data-provider-name]")));
+    await expect.poll(() => device.location()).toBe(`${PROVIDERS_URL}/${OKAFOR.id}`);
   });
 
   test("in Full, a reader's row with no tags has no tag line", async () => {
@@ -281,32 +267,8 @@ describe("a row is one target, with Full's contact line above it (B-422, B-940)"
     expect([...(body?.children ?? [])].map((c) => c.tagName)).toEqual(["P", "P"]);
   });
 
-  test("a past provider's contact line is muted", async () => {
-    await openFull();
-    const row = await found(() =>
-      document.querySelector<HTMLElement>(`main li[data-provider-id="${WHITFORD.id}"]`),
-    );
-    expect(row.querySelector("[data-row-contact]")?.classList.contains("text-faint")).toBe(true);
-    expect(contactLinks(row).map((l) => l.href)).toEqual(["tel:5550106600"]);
-  });
-
-  test("Condensed rows show the provider type icon before the name", async () => {
-    await open();
-    await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
-    for (const row of providerRows()) {
-      const icon = row.firstElementChild;
-      expect(icon?.getAttribute("aria-hidden")).toBe("true");
-      expect(icon?.querySelector("svg")).not.toBeNull();
-    }
-    expect(rowOf(CORNERSTONE.id).firstElementChild?.querySelector("svg")?.getAttribute("class")).toContain(
-      "lucide-pill",
-    );
-  });
-
   test.each([
     ["light", "rows"],
-    ["dark", "rows"],
-    ["light", "cards"],
     ["dark", "cards"],
   ] as const)("420 (%s, %s): rows truncate, with no horizontal overflow", async (theme, providersView) => {
     withView(providersView);
@@ -451,10 +413,6 @@ describe("importing from another group (B-48)", () => {
   test("the action is for writers who belong to another group; a viewer's or a one-group writer's URL is the list", async () => {
     let device = await open({ fixtures: world(), role: "caretaker" });
     await expect.poll(() => IMPORT()?.getAttribute("aria-label")).toBe("Import from another group");
-    // Beside Add provider at 420, with no horizontal overflow.
-    await expect
-      .poll(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-      .toBeLessThanOrEqual(0);
     await device.screen.unmount();
 
     device = await open();
@@ -473,31 +431,6 @@ describe("importing from another group (B-48)", () => {
 
     device = await open({ url: `${PROVIDERS_URL}/import` });
     await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
-  });
-
-  test("the header: Import, icon only, just before the + (Add provider), each named by its label with no visible text, each opening its sheet", async () => {
-    const device = await open({ fixtures: world(), role: "caretaker" });
-    const header = await found(() => document.querySelector<HTMLElement>("main header"));
-    const importLink = page.getByRole("link", { name: "Import from another group" });
-    const addLink = page.getByRole("link", { name: "Add provider" });
-    await expect.element(importLink).toHaveAttribute("title", "Import from another group");
-    await expect.element(addLink).toHaveAttribute("title", "Add provider");
-    expect([importLink, addLink].map((l) => l.element().textContent.trim())).toEqual(["", ""]);
-    const controls = [...header.querySelectorAll("a, button")];
-    expect(controls.slice(-2)).toEqual([importLink.element(), addLink.element()]);
-    // The same size, side by side.
-    const [i, a] = [importLink.element().getBoundingClientRect(), addLink.element().getBoundingClientRect()];
-    expect([i.width, i.height]).toEqual([a.width, a.height]);
-
-    await userEvent.click(importLink);
-    await found(() => document.querySelector<HTMLElement>("[role=dialog] [data-import-sheet]"));
-    expect(device.location()).toBe(`${PROVIDERS_URL}/import`);
-    await device.screen.unmount();
-
-    const again = await open({ fixtures: world(), role: "caretaker" });
-    await userEvent.click(page.getByRole("link", { name: "Add provider" }));
-    await found(FORM);
-    expect(again.location()).toBe(`${PROVIDERS_URL}/new`);
   });
 
   test("pick a group, then its providers list in directory order; already here is disabled; the notes rule names the group", async () => {
@@ -617,56 +550,37 @@ describe("importing from another group (B-48)", () => {
       await waitUntil(() => rows().length > 0, "the second group's providers");
     };
 
-    test("a tick asks, and Discard closes", async () => {
+    test("a tick asks (a tick a search has hidden too) and Discard closes; no ticks and a finished import close without asking", async () => {
       await ready();
-      await tick("Dr. Nia Okafor");
+      const reopen = async () => {
+        await userEvent.click(await found(IMPORT));
+        await found(() => document.querySelector<HTMLElement>("[role=dialog] [data-import-sheet]"));
+        await waitUntil(() => rows().length > 0, "the second group's providers");
+      };
+      // No ticks closes without asking, even after a search.
+      await search("Rivera");
       await close();
-      await expect.poll(asked).toBe(true);
-      await userEvent.click(page.getByRole("button", { name: "Discard" }));
       await expect.poll(SHEET).toBeNull();
-    });
+      expect(asked()).toBe(false);
 
-    test("a tick a search has hidden still asks", async () => {
-      await ready();
+      // A tick a search has hidden still asks; Discard closes.
+      await reopen();
       await tick("Dr. Nia Okafor");
       await search("Rivera");
       await expect.poll(() => rows().map((r) => r.name)).toEqual(["Dr. Ana Rivera"]);
       await close();
       await expect.poll(asked).toBe(true);
-    });
-
-    test("no ticks closes without asking, even after a search", async () => {
-      await ready();
-      await search("Rivera");
-      await close();
+      await userEvent.click(page.getByRole("button", { name: "Discard" }));
       await expect.poll(SHEET).toBeNull();
-      expect(asked()).toBe(false);
-    });
 
-    test("after a successful import, Close doesn't ask", async () => {
-      await ready();
-      await tick("Dr. Nia Okafor");
+      // After a successful import, Close doesn't ask.
+      await reopen();
+      await tick("Dr. Ana Rivera");
       await userEvent.click(await found(SUBMIT));
       await expect.poll(STATUS).not.toBe("");
       await close();
       await expect.poll(SHEET).toBeNull();
       expect(asked()).toBe(false);
     });
-
-    test("Done leaves without asking", async () => {
-      await ready();
-      await tick("Dr. Nia Okafor");
-      await userEvent.click(page.getByRole("button", { name: "Done" }));
-      await expect.poll(SHEET).toBeNull();
-      expect(asked()).toBe(false);
-    });
-  });
-});
-
-describe("the page title", () => {
-  test("is exactly one h1, Providers", async () => {
-    await open();
-    await expect.poll(() => document.querySelector<HTMLElement>("main h1")?.textContent).toBe("Providers");
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 });

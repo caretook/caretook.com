@@ -54,8 +54,8 @@ const open = async () => {
 const choice = (name: RegExp) => page.getByRole("link", { name });
 const row = (id: string) => document.querySelector(`[data-group-choice="${id}"]`);
 
-test("a tapped group says it's opening before its load finishes", async () => {
-  await open();
+test("a tapped group says it's opening before its load finishes, and while it opens another choice starts no navigation", async () => {
+  const device = await open();
   await userEvent.click(choice(/Rose Alvarez/));
   await expect.element(page.getByRole("status", { name: "Opening…" })).toBeVisible();
   await expect.poll(() => row(ROSE)?.hasAttribute("data-opening")).toBe(true);
@@ -63,13 +63,6 @@ test("a tapped group says it's opening before its load finishes", async () => {
   expect(row(ALBERT)?.hasAttribute("data-opening")).toBe(false);
   expect(row(ROSE)?.closest("[aria-busy]")?.getAttribute("aria-busy")).toBe("true");
   // The pending state shows before the loader is called: wait for the call.
-  await expect.poll(() => loads).toEqual([ROSE]);
-});
-
-test("while one is opening, another choice starts no navigation", async () => {
-  const device = await open();
-  await userEvent.click(choice(/Rose Alvarez/));
-  await expect.element(page.getByRole("status", { name: "Opening…" })).toBeVisible();
   await expect.poll(() => loads).toEqual([ROSE]);
 
   await userEvent.click(choice(/Albert Lindqvist/));

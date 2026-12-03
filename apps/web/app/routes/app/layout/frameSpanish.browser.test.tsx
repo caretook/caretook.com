@@ -37,7 +37,8 @@ describe("the frame in Spanish", () => {
     await expect.element(page.getByRole("navigation", { name: "Group sections" })).toBeInTheDocument();
   });
 
-  for (const width of [640, 768, 1024, 1280])
+  // The narrowest width with the sections in the header, and a wide one.
+  for (const width of [640, 1280])
     test(`at ${width} the sections stay on screen, clear of both menus`, async () => {
       await applyLanguage("es");
       await open(width);

@@ -120,29 +120,33 @@ const SCREENS: {
 ];
 
 describe.each(SCREENS)("$what, refused", ({ url, call, send, says, generic }) => {
-  const refusedWith = async (code: typeof REQUIRED | typeof OTHER) => {
+  // The screen is opened once and the same action sent again for the second refusal, when it can be sent.
+  test("for want of two-factor sign-in, it says the server's words; by any other 403, its generic line", async () => {
     const calls = apiCalls();
-    await renderWithDevice({
-      route: ROUTES,
-      url,
-      role: "owner",
-      fixtures: FIXTURES,
-      width: 1024,
-      api: calls.record({ ...ANSWERS, [call]: () => refusal(code) }),
-    });
+    let code: typeof REQUIRED | typeof OTHER = REQUIRED;
+    const render = () =>
+      renderWithDevice({
+        route: ROUTES,
+        url,
+        role: "owner",
+        fixtures: FIXTURES,
+        width: 1024,
+        api: calls.record({ ...ANSWERS, [call]: () => refusal(code) }),
+      });
+    const device = await render();
     await send?.();
-    const alert = says().getByRole("alert");
-    await expect.element(alert).toBeVisible();
+    await expect.element(says().getByRole("alert")).toHaveTextContent(WORDS);
     expect(calls.of(call)).not.toEqual([]);
-    return alert;
-  };
 
-  test("for want of two-factor sign-in, it says the server's words", async () => {
-    await expect.element(await refusedWith(REQUIRED)).toHaveTextContent(WORDS);
-  });
-
-  test("by any other 403, it says its generic line", async () => {
-    const alert = await refusedWith(OTHER);
-    await expect.element(alert).toHaveTextContent(generic ?? common.text.errors.forbidden);
+    code = OTHER;
+    if (send) await send();
+    else {
+      // Nothing to send: the refusal came with the load, so the screen is opened again.
+      await device.screen.unmount();
+      await render();
+    }
+    await expect
+      .element(says().getByRole("alert"))
+      .toHaveTextContent(generic ?? common.text.errors.forbidden);
   });
 });

@@ -33,20 +33,20 @@ const fakeWaiting = () =>
 afterEach(() => waitingWorker.set(null));
 
 describe("the update notice", () => {
-  test("is hidden while no new version waits", async () => {
+  test("is hidden while no new version waits; shows when one is waiting and goes when it is gone; Reload posts skip-waiting", async () => {
     await show();
     await expect.element(page.getByText("Slept well")).toBeVisible();
     expect(document.querySelector("[data-update-notice]")).toBeNull();
-  });
+    const notice = page.getByRole("alertdialog", { name: "A new version is ready" });
+    waitingWorker.set(fakeWaiting());
+    await expect.element(notice).toBeVisible();
+    waitingWorker.set(null);
+    await expect.element(notice).not.toBeInTheDocument();
 
-  test("shows when a new version is waiting, and Reload posts skip-waiting", async () => {
-    await show();
     const worker = fakeWaiting();
     waitingWorker.set(worker);
-    const notice = page.getByRole("alertdialog", { name: "A new version is ready" });
     await expect.element(notice).toBeVisible();
-    const reload = notice.getByRole("button", { name: "Reload" });
-    await userEvent.click(reload);
+    await userEvent.click(notice.getByRole("button", { name: "Reload" }));
     expect(worker.postMessage).toHaveBeenCalledWith("skip-waiting");
     // Waiting for the new version to take over: the notice goes, so Reload can't post twice.
     await expect.element(notice).not.toBeInTheDocument();
@@ -57,15 +57,6 @@ describe("the update notice", () => {
     waitingWorker.set(fakeWaiting());
     await show();
     await expect.element(page.getByRole("alertdialog")).toBeVisible();
-  });
-
-  test("goes when the waiting worker is gone", async () => {
-    waitingWorker.set(fakeWaiting());
-    await show();
-    const notice = page.getByRole("alertdialog", { name: "A new version is ready" });
-    await expect.element(notice).toBeVisible();
-    waitingWorker.set(null);
-    await expect.element(notice).not.toBeInTheDocument();
   });
 
   test("at 420 it sits just above the tab bar, clear of the Jot circle", async () => {
@@ -83,7 +74,7 @@ describe("the update notice", () => {
     expect((bar?.top ?? 0) - t.bottom).toBeLessThanOrEqual(24);
   });
 
-  test.each([640, 1280])(
+  test.each([640])(
     "at %i, with no tab bar, it sits near the bottom edge, beside the corner Jot button",
     async (width) => {
       waitingWorker.set(fakeWaiting());

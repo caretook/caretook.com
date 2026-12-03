@@ -5,6 +5,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import * as booklet from "./route";
 import { page as frontPage } from "./pages/front";
+import { page as asNeededLogPage } from "./pages/asNeededLog";
+import { page as medicationChangesPage } from "./pages/medicationChanges";
+import { page as routinePage } from "./pages/routine";
+import { page as timelinePage } from "./pages/timeline";
+import { page as visitNotesPage } from "./pages/visitNotes";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
@@ -95,8 +100,8 @@ afterEach(async () => {
 });
 
 describe("the care booklet", () => {
-  test("an owner sees the checklist, all ticked, and the front page: the profile, allergies and conditions, the header in her zone", async () => {
-    await open();
+  test("an owner sees the checklist, all ticked, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
+    const device = await open();
     await expect.poll(() => ticked().front).toBe(true);
     expect(picks().every((p) => p.endsWith("+"))).toBe(true);
     await expect.element(page.getByRole("checkbox", { name: /Profile/ })).toBeChecked();
@@ -124,10 +129,7 @@ describe("the care booklet", () => {
     expect(field("recipient")).toBe("Grandma June");
     expect(field("group")).toBe(TEST_GROUP.name);
     expect(field("printed")).toMatch(/\bJun 10, 2027$/);
-  });
 
-  test("unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
-    const device = await open();
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     await userEvent.click(printButton());
     expect(print).toHaveBeenCalledTimes(1);
@@ -247,6 +249,16 @@ describe("the care booklet", () => {
       background: "rgb(255, 255, 255)",
     });
   });
+
+  // Every role that opens the booklet (the easy roles never reach it) gets the write-in pages, ticked.
+  test.each(["owner", "admin", "caretaker", "viewer"] as const)(
+    "a %s gets the write-in pages in the checklist",
+    async (role) => {
+      await open({ role });
+      const pages = [asNeededLogPage, medicationChangesPage, routinePage, timelinePage, visitNotesPage];
+      await expect.poll(() => pages.every((p) => ticked()[p.id] === true)).toBe(true);
+    },
+  );
 
   test("a viewer gets the front page", async () => {
     await open({ role: "viewer" });

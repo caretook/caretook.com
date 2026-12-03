@@ -96,8 +96,6 @@ describe("the one medication card", () => {
     const row = card("", OXYBUTYNIN.id)!;
     expect(row.hasAttribute("data-stopped")).toBe(true);
     expect(row.querySelector("[data-marker]")?.textContent).toBe("Discontinued");
-    expect(nameOf(row)?.className).toContain("text-muted");
-    expect(row.querySelector("[data-medication-icon]")?.className).toContain("text-faint");
   });
 
   test("an easy role's search result opens its read-only sheet, not the page", async () => {

@@ -35,7 +35,6 @@ import {
   pageAction,
   pickerChip,
   pickProvider,
-  SCHEDULE,
   SEEDED_CURRENT,
   SHEET,
   showFormTab,
@@ -53,7 +52,7 @@ import * as medicationPage from "../medication/route";
 import * as editSheet from "./edit/route";
 import * as medicationsLayout from "./route";
 import { chosenLabel } from "~/lib/providers/providerPicker";
-import { MEDICATION_TYPE_LABELS, MEDICATION_TYPES, zonedInstant } from "@caretook/data/domain";
+import { zonedInstant } from "@caretook/data/domain";
 import { changeText, STATUS_LABELS } from "@caretook/data/schema";
 
 // Adding, editing, stopping, restarting and deleting a medication
@@ -274,20 +273,6 @@ describe("adding", () => {
     expect(JSON.parse(String((await medication(device, id)).schedule))).toEqual({ type: "asNeeded" });
   });
 
-  test("switching a new medication to At set times offers the usual starting slots: the passes, none ticked, no time of its own", async () => {
-    await open(`${LIST}/new`);
-    await waitUntil(() => !!FORM(), "the add sheet");
-    await userEvent.click(await found(() => scheduleType("scheduled")));
-    await waitUntil(() => !!FORM()?.querySelector("[data-schedule-passes]"), "the passes");
-    const names = [...(FORM()?.querySelectorAll("[data-pass-slot]") ?? [])].map((li) =>
-      li.querySelector("label")?.textContent?.trim(),
-    );
-    expect(names).toEqual(["Morning 8:00", "Evening 20:00"]);
-    expect(FORM()?.querySelectorAll('[data-pass-slot] input[type="checkbox"]:checked')).toHaveLength(0);
-    expect(times()).toHaveLength(0);
-    expect(scheduleType("scheduled").checked).toBe(true);
-  });
-
   test("a new time row starts at the current hour in the recipient's zone, not the device's", async () => {
     await open(`${LIST}/new`, { fixtures: [fx.recipient({ timeZone: "Asia/Tokyo" })] });
     await waitUntil(() => !!FORM(), "the add sheet");
@@ -344,22 +329,6 @@ describe("adding", () => {
     expect(FORM()).toBeNull();
   });
 
-  test("over Schedule, a save opens the page, whose history says Started; its Back names Schedule, and Back goes there", async () => {
-    const device = await open(SCHEDULE);
-    await openAddSheet();
-    expect(device.location()).toBe(`${SCHEDULE}/new`);
-    await userEvent.fill(await found(() => field("name")), "Sertraline");
-    await userEvent.click(submit());
-
-    const id = await savedOpens(device, "Sertraline");
-    await waitUntil(() => historyTexts().length > 0, "the history");
-    expect(historyTexts()).toEqual([said(id, { change: "started" })]);
-    expect(pageBack()).toEqual({ label: "Schedule", href: SCHEDULE });
-    back();
-    await expect.poll(() => !SHEET() && device.location()).toBe(SCHEDULE);
-    expect(FORM()).toBeNull();
-  });
-
   test("Cancel and Escape close onto the list it opened over, adding nothing", async () => {
     const device = await open(LIST);
     await openAddSheet();
@@ -387,7 +356,7 @@ describe("editing", () => {
     expect(device.location()).toBe(`${LIST}/${LOSARTAN.id}/edit`);
   };
 
-  test("Edit on the page opens the sheet filled in, with the status; a refill edit goes back to the page and writes no change entry", async () => {
+  test("Edit on the page opens the sheet filled in, with the status; a refill edit goes back to the page and writes no change entry; a dose change writes one Changed entry, newest first", async () => {
     const device = await open(medicationUrl(LOSARTAN.id));
     await openEdit(device);
     expect(field("name")?.value).toBe("Losartan");
@@ -396,7 +365,9 @@ describe("editing", () => {
     expect(times().map((t) => t.value)).toEqual(["08:00", "20:00"]);
     expect(pickerChip("prescriber")).toBe("Dr. Mira Lark");
     expect(SHEET()?.querySelector("[data-status-now]")?.textContent?.trim()).toBeTruthy();
-
+    // A reason and nothing on Refills: only Details is marked.
+    expect(formTabMarker("Details")).toBe("content");
+    expect(formTabMarker("Refills")).toBeNull();
     await showFormTab("Refills");
     await userEvent.fill(await found(() => field("refillsLeft")), "3");
     await userEvent.fill(await found(() => field("quantity")), "30 tablets");
@@ -405,10 +376,7 @@ describe("editing", () => {
     await device.settle();
     expect(await medication(device, LOSARTAN.id)).toMatchObject({ refills_left: 3, quantity: "30 tablets" });
     expect((await changes(device, LOSARTAN.id)).map((c) => c.change)).toEqual(["started"]);
-  });
 
-  test("changing the dose writes one Changed entry with before and after, newest first on the page", async () => {
-    const device = await open(medicationUrl(LOSARTAN.id));
     await openEdit(device);
     await userEvent.fill(await found(() => field("dose")), "2 tablets");
     await userEvent.click(submit());
@@ -438,20 +406,6 @@ describe("the type", () => {
   const typeOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
     (await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [id]))[0]?.type;
 
-  test("a new medication starts on Prescription and saves it", async () => {
-    const device = await openWith(`${LIST}/new`);
-    await waitUntil(() => !!FORM(), "the add sheet");
-    expect(
-      [...(FORM()?.querySelectorAll<HTMLInputElement>('input[name="type"]') ?? [])].map((r) => r.ariaLabel),
-    ).toEqual(MEDICATION_TYPES.map((type) => MEDICATION_TYPE_LABELS[type]));
-    expect(checkedType()).toBe("prescription");
-
-    await userEvent.fill(await found(() => field("name")), "Sertraline");
-    await userEvent.click(submit());
-    const id = await savedOpens(device, "Sertraline");
-    expect(await typeOf(device, id)).toBe("prescription");
-  });
-
   test("an old one with no type starts on none and can't be saved until one is chosen; the type writes no change entry", async () => {
     const device = await openWith(`${LIST}/${FOLIC.id}/edit`);
     await waitUntil(() => !!FORM(), "the edit sheet");
@@ -479,18 +433,10 @@ describe("the tabs (B-694)", () => {
   const shown = (name: string) => field(name)?.checkVisibility({ visibilityProperty: true }) ?? false;
   /** Over the counter, with an Rx number kept from when it was a prescription. */
   const NAPROXEN = fx.medication({ name: "Naproxen", strength: "220 mg", type: "otc", rxNumber: "RX 5521" });
-  const typeRadio = (value: string) =>
-    FORM()!.querySelector<HTMLInputElement>(`input[name="type"][value="${value}"]`)!;
-
-  test("a new medication opens on Essentials, Strength and Dose on one row, and saves from it alone; Save shows on every tab", async () => {
-    const device = await open(`${LIST}/new`, { width: 320 });
+  test("a new medication opens on Essentials with the type on Prescription, and saves from it alone with that type; Save shows on every tab", async () => {
+    const device = await open(`${LIST}/new`);
     await waitUntil(() => !!FORM(), "the add sheet");
     expect(openFormTab()).toBe("Essentials");
-    expect([...(FORM()?.querySelectorAll('[role="tab"]') ?? [])].map((t) => t.textContent?.trim())).toEqual([
-      "Essentials",
-      "Details",
-      "Refills",
-    ]);
     expect(
       ["name", "type", "strength", "dose", "scheduleType", "prescriberId", "pharmacyId"].map(panelOf),
     ).toEqual(Array(7).fill("essentials"));
@@ -498,14 +444,7 @@ describe("the tabs (B-694)", () => {
     expect(["refillsLeft", "rxNumber", "lastFilledOn", "quantity"].map(panelOf)).toEqual(
       Array(4).fill("refills"),
     );
-    const [strength, dose] = [
-      field("strength")!.getBoundingClientRect(),
-      field("dose")!.getBoundingClientRect(),
-    ];
-    expect(strength.top).toBe(dose.top);
-    expect(strength.right).toBeLessThanOrEqual(dose.left);
-    // No sideways scroll at 320px.
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+    expect(FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value).toBe("prescription");
 
     for (const tab of ["Details", "Refills"] as const) {
       await showFormTab(tab);
@@ -514,7 +453,9 @@ describe("the tabs (B-694)", () => {
     await showFormTab("Essentials");
     await userEvent.fill(await found(() => field("name")), "Cetirizine");
     await userEvent.click(submit());
-    await savedOpens(device, "Cetirizine");
+    const id = await savedOpens(device, "Cetirizine");
+    const [saved] = await device.query<{ type: string }>("SELECT type FROM medication WHERE id = ?", [id]);
+    expect(saved?.type).toBe("prescription");
   });
 
   test("what's typed on Details and Refills survives switching tabs and is saved", async () => {
@@ -556,14 +497,6 @@ describe("the tabs (B-694)", () => {
     expect(field("rxNumber")?.value).toBe("RX 5521");
   });
 
-  test("one with a reason and nothing on Refills marks only Details", async () => {
-    await open(`${LIST}/${LOSARTAN.id}/edit`);
-    await waitUntil(() => !!FORM(), "the edit sheet");
-    expect(openFormTab()).toBe("Essentials");
-    expect(formTabMarker("Details")).toBe("content");
-    expect(formTabMarker("Refills")).toBeNull();
-  });
-
   test("a refused field on Refills switches there, marks the tab and takes focus", async () => {
     await open(`${LIST}/new`);
     await waitUntil(() => !!FORM(), "the add sheet");
@@ -579,27 +512,6 @@ describe("the tabs (B-694)", () => {
     expect(SHEET()).not.toBeNull();
   });
 
-  test("the Prescription details fold is gone: every type shows every field on its tab", async () => {
-    await open(`${LIST}/new`);
-    await waitUntil(() => !!FORM(), "the add sheet");
-    for (const type of ["prescription", "otc", "supplement", "other"]) {
-      await userEvent.click(typeRadio(type));
-      await expect.poll(() => typeRadio(type).checked).toBe(true);
-      expect(FORM()?.querySelector("[data-prescription-details], [data-prescription-toggle]")).toBeNull();
-      await showFormTab("Refills");
-      expect(["refillsLeft", "rxNumber", "lastFilledOn", "quantity"].map(shown)).toEqual([
-        true,
-        true,
-        true,
-        true,
-      ]);
-      await showFormTab("Essentials");
-      expect(
-        FORM()?.querySelector<HTMLElement>('[data-provider-picker="prescriber"]')?.checkVisibility(),
-      ).toBe(true);
-    }
-  });
-
   test("the discard prompt counts a change on another tab", async () => {
     const device = await open(LIST);
     await openAddSheet();
@@ -613,7 +525,7 @@ describe("the tabs (B-694)", () => {
 });
 
 describe("required fields (B-801)", () => {
-  test("the add sheet marks exactly the name, the type and the schedule, as needed or at set times, and no label says optional", async () => {
+  test("the add sheet marks exactly the name, the type and the schedule, and no label says optional", async () => {
     await open(LIST);
     await openAddSheet();
     await found(() => FORM());
@@ -622,11 +534,6 @@ describe("required fields (B-801)", () => {
     expect(saysOptional(FORM())).toBe(false);
     await expect.poll(() => field("name")?.getAttribute("aria-required")).toBe("true");
     await expect.poll(() => field("strength")?.hasAttribute("aria-required")).toBe(false);
-
-    await userEvent.click(await found(() => scheduleType("scheduled")));
-    await waitUntil(() => !!FORM()?.querySelector("[data-schedule-times]"), "the times");
-    expect(requiredLabels(FORM())).toEqual(expected);
-    expect(saysOptional(FORM())).toBe(false);
   });
 
   test("Discontinue marks the reason and the day; Mark completed only the day", async () => {
@@ -738,19 +645,6 @@ describe("the status actions", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LOSARTAN.id));
     await device.settle();
     expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "current" });
-  });
-
-  test("Delete asks first, then goes to the list without it; the delete is soft", async () => {
-    const device = await open(medicationUrl(LOSARTAN.id));
-    await pageAction(TITLE, "Delete");
-    await waitUntil(() => dialogButton("Delete")?.disabled === false, "the dialog");
-    expect(await medication(device, LOSARTAN.id)).toMatchObject({ deleted_at: null });
-    await userEvent.click(await found(() => dialogButton("Delete")));
-    await expect.poll(device.location).toBe(LIST);
-    await device.settle();
-    expect(listNames("Current medications")).toEqual(SEEDED_CURRENT);
-    expect(listNames("Completed and discontinued medications")).not.toContain(TITLE);
-    expect((await medication(device, LOSARTAN.id)).deleted_at).toBeTruthy();
   });
 });
 

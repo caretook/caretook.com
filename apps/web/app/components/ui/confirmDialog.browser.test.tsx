@@ -72,9 +72,10 @@ const openIt = async () => {
 const closed = () => expect.poll(() => native()?.open).toBe(false);
 
 describe("ConfirmDialog's typed confirm", () => {
-  test("the field follows the children with its name and keyboard; the button waits for the text and gives it", async () => {
+  test("the field follows the children with its name and keyboard; the button waits for the text and gives it; Enter confirms only a match and never submits the form around it", async () => {
     const onConfirm = vi.fn();
-    await renderInRouter(<Harness onConfirm={onConfirm} />);
+    const onSubmit = vi.fn();
+    await renderInRouter(<Harness onConfirm={onConfirm} onSubmit={onSubmit} />);
     await openIt();
     await expect.element(field()).toHaveAttribute("name", "word");
     await expect.element(field()).toHaveAttribute("inputmode", "email");
@@ -84,23 +85,17 @@ describe("ConfirmDialog's typed confirm", () => {
     await expect.element(confirm()).toBeDisabled();
     await userEvent.fill(field(), "Okafor");
     await expect.element(confirm()).toBeDisabled();
+    await userEvent.keyboard("{Enter}");
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(native()?.open).toBe(true);
+
     await userEvent.fill(field(), WORD);
     await expect.element(confirm()).toBeEnabled();
     await userEvent.click(confirm());
     expect(onConfirm.mock.calls).toEqual([[WORD]]);
     await closed();
-  });
 
-  test("Enter confirms a text that matches, and neither confirms nor submits the form around it before", async () => {
-    const onConfirm = vi.fn();
-    const onSubmit = vi.fn();
-    await renderInRouter(<Harness onConfirm={onConfirm} onSubmit={onSubmit} />);
     await openIt();
-    await userEvent.fill(field(), "Okafor");
-    await userEvent.keyboard("{Enter}");
-    expect(onConfirm).not.toHaveBeenCalled();
-    expect(native()?.open).toBe(true);
-
     await userEvent.fill(field(), WORD);
     // A held key's repeat, or the Enter that ends a composition, isn't a press of its own.
     for (const init of [{ repeat: true }, { isComposing: true }])
@@ -109,9 +104,9 @@ describe("ConfirmDialog's typed confirm", () => {
         .dispatchEvent(
           new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }),
         );
-    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onConfirm).toHaveBeenCalledOnce();
     await userEvent.keyboard("{Enter}");
-    expect(onConfirm.mock.calls).toEqual([[WORD]]);
+    expect(onConfirm.mock.calls).toEqual([[WORD], [WORD]]);
     await closed();
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -127,18 +122,22 @@ describe("ConfirmDialog's typed confirm", () => {
     expect(native()?.open).toBe(true);
   });
 
-  test.each(["Cancel", "Escape", "confirm"])("the text clears when %s closes it", async (how) => {
+  test("the text clears when Cancel, Escape or confirm closes it", async () => {
     await renderInRouter(<Harness onConfirm={() => undefined} />);
-    await openIt();
-    await userEvent.fill(field(), WORD);
-    if (how === "Escape") await userEvent.keyboard("{Escape}");
-    else if (how === "confirm") await userEvent.click(confirm());
-    else await userEvent.click(dialog().getByRole("button", { name: "Cancel" }));
-    await closed();
+    for (const how of ["Cancel", "Escape", "confirm"]) {
+      await openIt();
+      await userEvent.fill(field(), WORD);
+      if (how === "Escape") await userEvent.keyboard("{Escape}");
+      else if (how === "confirm") await userEvent.click(confirm());
+      else await userEvent.click(dialog().getByRole("button", { name: "Cancel" }));
+      await closed();
 
-    await openIt();
-    await expect.element(field()).toHaveValue("");
-    await expect.element(confirm()).toBeDisabled();
+      await openIt();
+      await expect.element(field()).toHaveValue("");
+      await expect.element(confirm()).toBeDisabled();
+      await userEvent.keyboard("{Escape}");
+      await closed();
+    }
   });
 
   test("without typed there's no field and the button works at once", async () => {
@@ -208,41 +207,37 @@ describe("ConfirmDialog's busy", () => {
   ];
 
   describe.each(KINDS)("$kind", ({ typed }) => {
-    test.each(["Escape", "Cancel"])(
-      "Escape twice and Cancel leave it open; once not busy, %s closes it",
-      async (how) => {
-        const onClose = vi.fn();
-        const onKeyDown = vi.fn();
-        await renderInRouter(<Busy typed={typed} onClose={onClose} onKeyDown={onKeyDown} />);
-        await openIt();
-        await userEvent.fill(field(), WORD);
-        press("busy");
-        await expect.element(cancel()).toBeDisabled();
+    test("Escape twice and Cancel leave it open; once not busy, Escape closes it", async () => {
+      const onClose = vi.fn();
+      const onKeyDown = vi.fn();
+      await renderInRouter(<Busy typed={typed} onClose={onClose} onKeyDown={onKeyDown} />);
+      await openIt();
+      await userEvent.fill(field(), WORD);
+      press("busy");
+      await expect.element(cancel()).toBeDisabled();
 
-        const closes = vi.fn();
-        native()?.addEventListener("close", closes);
-        // From the field, then from the page (as once the pressed button is disabled).
-        for (const focused of [true, false]) {
-          if (!focused && document.activeElement instanceof HTMLElement) document.activeElement.blur();
-          await userEvent.keyboard("{Escape}");
-          await userEvent.keyboard("{Escape}");
-        }
-        expect(closes).not.toHaveBeenCalled();
-        expect(native()?.matches(":modal")).toBe(true);
-        await expect.element(field()).toHaveValue(WORD);
-        expect(onClose).not.toHaveBeenCalled();
-        expect(onKeyDown).not.toHaveBeenCalled();
+      const closes = vi.fn();
+      native()?.addEventListener("close", closes);
+      // From the field, then from the page (as once the pressed button is disabled).
+      for (const focused of [true, false]) {
+        if (!focused && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        await userEvent.keyboard("{Escape}");
+        await userEvent.keyboard("{Escape}");
+      }
+      expect(closes).not.toHaveBeenCalled();
+      expect(native()?.matches(":modal")).toBe(true);
+      await expect.element(field()).toHaveValue(WORD);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(onKeyDown).not.toHaveBeenCalled();
 
-        press("busy");
-        await expect.element(cancel()).toBeEnabled();
-        if (how === "Escape") await userEvent.keyboard("{Escape}");
-        else await userEvent.click(cancel());
-        await closed();
-        expect(onClose).toHaveBeenCalled();
-      },
-    );
+      press("busy");
+      await expect.element(cancel()).toBeEnabled();
+      await userEvent.keyboard("{Escape}");
+      await closed();
+      expect(onClose).toHaveBeenCalled();
+    });
 
-    test("if it closes anyway, it shows again, with what was typed", async () => {
+    test("if it closes anyway, it shows again, with what was typed; its owner closes it while busy, and it stays closed", async () => {
       const onClose = vi.fn();
       await renderInRouter(<Busy typed={typed} onClose={onClose} />);
       await openIt();
@@ -258,17 +253,9 @@ describe("ConfirmDialog's busy", () => {
       }
       await expect.element(field()).toHaveValue(WORD);
       expect(onClose).not.toHaveBeenCalled();
-    });
 
-    test("its owner closes it while busy, and it stays closed", async () => {
-      await renderInRouter(<Busy typed={typed} onClose={() => undefined} />);
-      await openIt();
-      press("busy");
-      await expect.element(cancel()).toBeDisabled();
-      const closes = vi.fn();
-      native()?.addEventListener("close", closes);
       press("close");
-      await expect.poll(() => closes.mock.calls.length).toBe(1);
+      await expect.poll(() => closes.mock.calls.length).toBe(3);
       await closed();
     });
   });

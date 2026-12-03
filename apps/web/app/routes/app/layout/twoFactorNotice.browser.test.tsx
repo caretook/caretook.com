@@ -58,42 +58,39 @@ const t = () => textOf(accountSettings);
 const online = () => window.dispatchEvent(new Event("online"));
 
 describe("the two-factor notice", () => {
-  test("grace names the date", async () => {
-    await open(() => GRACE);
+  // Each step starts from a notice that shows, so its absence after is the answer's doing.
+  test("grace names the date, required says manager actions wait, none or a failed call shows nothing (coming back online asks again), and turning it on hides it at once", async () => {
+    let answer: Answer | Response = GRACE;
+    const { asked } = await open(() => answer);
     await expect.poll(shown).toBe("grace");
     const date = formatDate(FROM, "weekdayYear", localTimeZone());
     expect(notice()?.textContent).toContain(date);
     expect(notice()?.textContent).toContain(t()("twoFactor.grace", { date }));
-  });
 
-  test("required says manager actions wait", async () => {
-    await open(() => REQUIRED);
+    answer = REQUIRED;
+    online();
+    await expect.poll(asked).toBe(2);
     await expect.poll(shown).toBe("required");
     expect(notice()?.textContent).toContain(t()("twoFactor.required"));
-  });
 
-  // Each starts from a notice that shows, so its absence after is the answer's doing.
-  test("none, its date set, shows nothing", async () => {
-    let answer = REQUIRED;
-    const { asked } = await open(() => answer);
-    await expect.poll(shown).toBe("required");
     answer = NONE;
     online();
-    await expect.poll(asked).toBe(2);
+    await expect.poll(asked).toBe(3);
     await expect.poll(shown).toBeNull();
-  });
 
-  test("a failed call shows nothing, and coming back online asks again", async () => {
-    let fails = false;
-    const { asked } = await open(() => (fails ? refusal("permissions:unauthenticated") : GRACE));
-    await expect.poll(shown).toBe("grace");
-    fails = true;
+    answer = GRACE;
     online();
-    await expect.poll(asked).toBe(2);
+    await expect.poll(shown).toBe("grace");
+    answer = refusal("permissions:unauthenticated");
+    online();
+    await expect.poll(asked).toBe(5);
     await expect.poll(shown).toBeNull();
-    fails = false;
+    answer = REQUIRED;
     online();
-    await expect.poll(shown).toBe("grace");
+    await expect.poll(shown).toBe("required");
+
+    updateSessionUser({ twoFactorEnabled: true });
+    await expect.poll(shown).toBeNull();
   });
 
   test("the link goes to Account settings; navigation asks at most once a minute", async () => {
@@ -111,13 +108,6 @@ describe("the two-factor notice", () => {
     vi.setSystemTime(Date.now() + ANNOUNCEMENT_REFETCH_MS);
     await userEvent.click(back);
     await expect.poll(asked).toBe(2);
-  });
-
-  test("turning it on hides it at once", async () => {
-    await open(() => REQUIRED);
-    await expect.poll(shown).toBe("required");
-    updateSessionUser({ twoFactorEnabled: true });
-    await expect.poll(shown).toBeNull();
   });
 
   test("on already, it never shows, whatever an old answer says", async () => {

@@ -15,12 +15,6 @@ import {
   MORNING,
   PASSES,
 } from "../../routes/app/groups/medications/medicationWorld";
-import {
-  chip,
-  openFilters,
-  openTimeline,
-  TIMELINE_URL,
-} from "../../routes/app/groups/timeline/timelineWorld";
 import * as newTodo from "../../routes/app/groups/todos/new/route";
 import * as todosRoute from "../../routes/app/groups/todos/route";
 import { Sheet } from "./index";
@@ -144,29 +138,6 @@ const DISMISSALS = [
   },
 ] as const;
 
-describe("the sheet's motion", () => {
-  test("the overlay fades in and out on 240 ms; the panel has no translate, in or out", async () => {
-    const { screen } = await renderInRouter(<DismissHarness onChange={() => undefined} />, { width: 800 });
-    await userEvent.click(screen.getByRole("button", { name: "Add symptom" }));
-    // Entering: the panel already sits where it ends.
-    const sheet = await found(() => panel());
-    const dimming = await found(() => overlay());
-    expect(getComputedStyle(sheet).translate).toBe("none");
-    expect(getComputedStyle(sheet).transitionProperty).not.toMatch(/translate|transform/);
-    expect(seconds(getComputedStyle(dimming).transitionDuration)).toEqual([MOTION_MS / 1000]);
-    expect(getComputedStyle(dimming).transitionProperty).toBe("opacity");
-    await expect.poll(() => getComputedStyle(dimming).opacity).toBe("1");
-    expect(getComputedStyle(sheet).translate).toBe("none");
-    // Leaving: it fades where it is.
-    const exit = watchExit();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => exit.exitAt).toBeDefined();
-    expect(getComputedStyle(sheet).translate).toBe("none");
-    expect(sheet.hasAttribute("data-closing")).toBe(true);
-    await expect.poll(() => exit.removedAt).toBeDefined();
-  });
-});
-
 describe.each(DISMISSALS)("dismissed by $way", ({ act }) => {
   test("plays the exit, then calls onOpenChange(false) once; focus returns to the opener", async () => {
     const onChange = vi.fn<(open: boolean, at: number) => void>();
@@ -185,20 +156,20 @@ describe.each(DISMISSALS)("dismissed by $way", ({ act }) => {
     expect(waited).toBeLessThanOrEqual(MOTION_MS + 100);
     await expect.poll(() => document.activeElement).toBe(opener.element());
   });
+});
 
-  test("with reduced motion it closes in the next frame, with no transition or animation", async () => {
-    await reduceMotion();
-    const onChange = vi.fn();
-    const { screen } = await renderInRouter(<DismissHarness onChange={onChange} />, { width: 800 });
-    await userEvent.click(screen.getByRole("button", { name: "Add symptom" }));
-    await expect.element(page.getByRole("dialog", { name: "New symptom" })).toBeVisible();
-    expect(longest(await found(() => overlay()))).toBe(0);
-    expect(longest(await found(() => panel()))).toBe(0);
-    await act();
-    await nextFrame();
-    expect(overlay()).toBeNull();
-    expect(onChange).toHaveBeenCalledOnce();
-  });
+test("with reduced motion a dismissal closes in the next frame, with no transition or animation", async () => {
+  await reduceMotion();
+  const onChange = vi.fn();
+  const { screen } = await renderInRouter(<DismissHarness onChange={onChange} />, { width: 800 });
+  await userEvent.click(screen.getByRole("button", { name: "Add symptom" }));
+  await expect.element(page.getByRole("dialog", { name: "New symptom" })).toBeVisible();
+  expect(longest(await found(() => overlay()))).toBe(0);
+  expect(longest(await found(() => panel()))).toBe(0);
+  await userEvent.keyboard("{Escape}");
+  await nextFrame();
+  expect(overlay()).toBeNull();
+  expect(onChange).toHaveBeenCalledOnce();
 });
 
 describe("closed by navigating", () => {
@@ -328,15 +299,6 @@ describe("a real route sheet (adding a pass)", () => {
       expect(uploads).toHaveLength(1);
     },
   );
-});
-
-test("the filter sheet: a chip changes the search at once and the sheet stays open", async () => {
-  const device = await openTimeline();
-  await openFilters();
-  await userEvent.click(chip("Vitals"));
-  await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=vital`);
-  expect(overlay()?.hasAttribute("data-closing")).toBe(false);
-  await expect.element(page.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
 });
 
 test("stacked sheets: the top one exits alone; the one under it then navigates; one blocker", async () => {

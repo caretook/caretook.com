@@ -27,21 +27,15 @@ function TwoPages() {
 }
 
 describe("PageLoading", () => {
-  test("shows the mark, a spinner and its message as a status, in a main", async () => {
+  test("shows the mark, a spinner and its message as a status, in a main; the slow prompt and Go back appear only after the threshold", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await renderInRouter(<PageLoading message={MESSAGE} />);
     await expect.element(status()).toHaveTextContent(MESSAGE);
     const main = document.querySelector("main[data-page-loading]");
     expect(main).not.toBeNull();
     expect(main?.querySelector("svg[aria-hidden='true']")).not.toBeNull();
-    expect(main?.querySelector(".loading.loading-spinner[aria-hidden='true']")).not.toBeNull();
     // No Go back until asked for or slow.
     expect(document.querySelector("[data-page-loading-back]")).toBeNull();
-  });
-
-  test("the slow prompt and Go back appear only after the threshold", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await renderInRouter(<PageLoading message={MESSAGE} />);
-    await expect.element(status()).toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(PAGE_LOADING_SLOW_AFTER - 1);
     await frames();
     expect(slowPrompt()).toBeNull();

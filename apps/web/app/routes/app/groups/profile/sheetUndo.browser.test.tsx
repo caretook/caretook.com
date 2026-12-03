@@ -10,7 +10,9 @@ import { DETAILS, JUNE, NORA_ID, openProfile, PROFILE_URL, SAM, sheetUrl } from 
 // (Basics, Contact, Insurance, Emergency contacts): a save shows "Saved:
 // <her name>" with Undo, listed in Recent actions, and Undo sends back only
 // the fields that save changed, at their old values, through the sheet's own
-// save; a save that changes nothing records nothing. Every name is made up.
+// save. A sheet's stored values and what its form sends back differ in shape
+// (phones, plans, the list): a save left as it opened must still compare equal,
+// or every save would offer a no-op Undo. Every name is made up.
 
 const UNDO = common.text.kit.undo;
 const SAVED = frame.text.saved.replace("{{name}}", TEST_RECIPIENT.preferredName);
@@ -38,11 +40,23 @@ const saveAndUndo = async (device: Device) => {
 const local = async (device: Device, sql: string) =>
   Object.values((await device.query<Record<string, unknown>>(sql))[0] ?? {})[0];
 
+/** Save the sheet as it opened: nothing changed, so nothing is recorded; then open it again from its Edit link. */
+const saveUnchangedThenReopen = async (device: Device, link: string, sheetName: string | RegExp) => {
+  await userEvent.click(page.getByRole("button", { name: "Save" }));
+  await expect.poll(device.location).toBe(PROFILE_URL);
+  await expect.poll(sheet).toBeNull();
+  await device.settle();
+  expect(labels()).toEqual([]);
+  await userEvent.click(page.getByRole("link", { name: link }));
+  await expect.element(page.getByRole("dialog", { name: sheetName })).toBeVisible();
+};
+
 afterEach(() => clearRecentActions());
 
 describe("Undo after a profile sheet's save", () => {
-  test("Basics: puts back only the fields the save changed", async () => {
+  test("Basics: a save that changes nothing records nothing; a save puts back only the fields it changed", async () => {
     const device = await openProfile({ url: sheetUrl("basics") });
+    await saveUnchangedThenReopen(device, "Edit profile", "Edit profile");
     await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "they/them");
     await userEvent.fill(page.getByRole("textbox", { name: "Primary language" }), "Spanish");
     const undone = await saveAndUndo(device);
@@ -55,8 +69,9 @@ describe("Undo after a profile sheet's save", () => {
     expect(labels()).toEqual([]);
   });
 
-  test("Contact: puts back the old email, leaving the phones and address", async () => {
+  test("Contact: a save that changes nothing records nothing; Undo puts back the old email, leaving the phones and address", async () => {
     const device = await openProfile({ url: sheetUrl("contact") });
+    await saveUnchangedThenReopen(device, "Edit contact", "Edit contact");
     await userEvent.fill(field("email"), "june.m@example.com");
     const undone = await saveAndUndo(device);
 
@@ -67,8 +82,9 @@ describe("Undo after a profile sheet's save", () => {
     await expect.poll(() => local(device, "SELECT email FROM care_recipient_details")).toBe(DETAILS.email);
   });
 
-  test("Insurance: puts a removed plan back", async () => {
+  test("Insurance: a save that changes nothing records nothing; Undo puts a removed plan back", async () => {
     const device = await openProfile({ url: sheetUrl("insurance") });
+    await saveUnchangedThenReopen(device, "Edit insurance", "Edit insurance");
     await userEvent.click(page.getByRole("button", { name: "Remove plan 2" }));
     const undone = await saveAndUndo(device);
 
@@ -79,8 +95,9 @@ describe("Undo after a profile sheet's save", () => {
       .toBe(2);
   });
 
-  test("Emergency contacts: puts back the order and the primary contact, leaving the outside contacts", async () => {
+  test("Emergency contacts: a save that changes nothing records nothing; Undo puts back the order and the primary contact, leaving the outside contacts", async () => {
     const device = await openProfile({ url: sheetUrl("emergency") });
+    await saveUnchangedThenReopen(device, "Edit emergency contacts", "Emergency contacts");
     (await getByCss(`[role=dialog] button[aria-label="Move ${SAM.name} up"]`).findElement()).focus();
     await userEvent.keyboard("{Enter}");
     await userEvent.click(page.getByRole("radio", { name: SAM.name }));
@@ -111,18 +128,4 @@ describe("Undo after a profile sheet's save", () => {
       .poll(() => local(device, `SELECT user_id FROM care_group_member WHERE is_primary_contact = 1`))
       .toBe(TEST_USER.id);
   });
-
-  // A sheet's stored values and what its form sends back differ in shape (phones, plans, the list):
-  // a save left as it opened must still compare equal, or every save would offer a no-op Undo.
-  test.each(["basics", "contact", "insurance", "emergency"] as const)(
-    "%s: a save that changes nothing records nothing",
-    async (which) => {
-      const device = await openProfile({ url: sheetUrl(which) });
-      await userEvent.click(page.getByRole("button", { name: "Save" }));
-      await expect.poll(device.location).toBe(PROFILE_URL);
-      await expect.poll(sheet).toBeNull();
-      await device.settle();
-      expect(labels()).toEqual([]);
-    },
-  );
 });

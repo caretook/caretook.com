@@ -1,25 +1,14 @@
-import type { SyncDb } from "~/lib/sync";
 import type { DeviceRoute } from "../../../../../test/device";
 
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { openTestDatabase, syncDown } from "../../../../../test/database";
-import { renderWithDevice } from "../../../../../test/device";
+import { openDevice, renderWithDevice } from "../../../../../test/device";
 import { fixClock, waitUntil } from "../../../../../test/found";
-import {
-  flattenFixtures,
-  fx,
-  medicationPass,
-  pgJson,
-  TEST_GROUP,
-  TEST_TIME_ZONE,
-  TEST_USER,
-} from "../../../../../test/fixtures";
+import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
-import { installTestDatabase } from "~/lib/sync";
 import { timelineEntries } from "~/lib/sync/schema";
 import * as newDose from "./new-dose/route";
 import * as timeline from "./timelineWithBox";
@@ -47,27 +36,6 @@ type Rule = "due" | "given" | null;
 type Mark = { name: string; when: string; status?: string; amount?: string; note?: string };
 /** A med time given at a moment, or a dose logged. */
 type Step = { give: string } | Mark;
-
-/** Databases opened without a screen, closed after each test. */
-const bare = new Set<SyncDb>();
-
-/** The device's database with `fixtures` and the signed-in owner's group, installed as the app's, and no screen. */
-const openBare = async (fixtures: Parameters<typeof flattenFixtures>[0]) => {
-  const db = await openTestDatabase(TEST_USER.id);
-  bare.add(db);
-  await syncDown(
-    db,
-    flattenFixtures([
-      fx.user({ id: TEST_USER.id, name: TEST_USER.name }),
-      fx.group(),
-      fx.recipient(),
-      fx.member({ userId: TEST_USER.id, role: "owner" }),
-      fixtures,
-    ]),
-  );
-  await installTestDatabase(db);
-  return { db, query: <T,>(sql: string, params: unknown[] = []) => db.powersync.getAll<T>(sql, params) };
-};
 
 /**
  * Comfort (Morphine, Senna, Zofran) every 4 hours from 10:00 three days ago,
@@ -97,7 +65,7 @@ const open = async (rule: Rule, { screen = false } = {}) => {
   const fixtures = [comfort, bedtime, ...medications];
   const device = screen
     ? await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, fixtures })
-    : await openBare(fixtures);
+    : await openDevice({ fixtures });
   const nameOf = (id: unknown) => medications.find((m) => m.id === id)?.row.name as string;
   const passName = (id: unknown) => [comfort, bedtime].find((p) => p.id === id)?.row.name as string;
   const run = (...steps: Step[]) =>
@@ -171,13 +139,7 @@ const RULES: [string, Rule][] = [
   ["every 4 hours from given", "given"],
 ];
 
-afterEach(async () => {
-  clearUndo();
-  if (bare.size === 0) return;
-  await installTestDatabase(null);
-  for (const db of bare) await db.powersync.close();
-  bare.clear();
-});
+afterEach(() => clearUndo());
 
 describe.each(RULES)("a dose, then its med time, in one batch, %s", (_, rule) => {
   // For an interval med time, yesterday's last round given: what today's go on from.

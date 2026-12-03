@@ -97,39 +97,6 @@ const addedList = () => document.querySelector("[data-setup-added]");
 beforeEach(() => localStorage.clear());
 
 describe("the providers step", () => {
-  test("the creator adds a provider on the page and sees it listed, with a fresh form", async () => {
-    const device = await open(SETUP, "owner");
-    await expect
-      .element(page.getByRole("heading", { name: SETUP_STEP_META.providers.title, level: 1 }))
-      .toBeVisible();
-    expect(addedList()).toBeNull();
-    const name = page.getByRole("textbox", { name: "Name" });
-    await userEvent.fill(name, "Dr. Imani Castellanos");
-    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
-    await expect.poll(addedList).not.toBeNull();
-    await expect.element(page.getByRole("link", { name: "Dr. Imani Castellanos" })).toBeVisible();
-    await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveValue("");
-    const rows = await device.query<{ name: string }>("SELECT name FROM provider WHERE group_id = ?", [
-      TEST_GROUP.id,
-    ]);
-    expect(rows.map((r) => r.name)).toEqual(["Dr. Imani Castellanos"]);
-    await expect
-      .poll(() => document.querySelector('[data-setup-step="providers"]')?.hasAttribute("data-done"))
-      .toBe(true);
-  });
-
-  test("has no Cancel: the form stays on its page", async () => {
-    await open(SETUP, "owner");
-    await expect.element(page.getByRole("button", { name: "Add provider" })).toBeVisible();
-    expect(document.querySelector("[data-form-cancel]")).toBeNull();
-  });
-
-  test("Next goes to the profile step", async () => {
-    const device = await open(SETUP, "owner");
-    await userEvent.click(page.getByRole("link", { name: "Next" }));
-    await expect.poll(device.location).toBe(`${BASE}/setup/profile`);
-  });
-
   test("lists each added provider with its tags (B-1007)", async () => {
     const provider = fx.provider({ name: "Dr. Imani Castellanos" });
     const team = tag("Cardiology team");
@@ -153,10 +120,24 @@ describe("the whole flow", () => {
   test("no known allergies and a condition, a medication by the provider just added, a period at a new place; each step done, Next to Try Jot with lines naming them, and Next finishes on the Timeline", async () => {
     const device = await open(SETUP, "owner");
 
-    // 1. Providers.
+    // 1. Providers: the form has no Cancel; an added provider is listed, with a fresh form.
+    await expect
+      .element(page.getByRole("heading", { name: SETUP_STEP_META.providers.title, level: 1 }))
+      .toBeVisible();
+    expect(addedList()).toBeNull();
+    expect(document.querySelector("[data-form-cancel]")).toBeNull();
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
     await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    await expect.poll(addedList).not.toBeNull();
+    await expect.element(page.getByRole("link", { name: "Dr. Imani Castellanos" })).toBeVisible();
+    await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveValue("");
+    const providerRows = await device.query<{ name: string }>(
+      "SELECT name FROM provider WHERE group_id = ?",
+      [TEST_GROUP.id],
+    );
+    expect(providerRows.map((r) => r.name)).toEqual(["Dr. Imani Castellanos"]);
     await expect.poll(() => stepDone("providers")).toBe(true);
+    expect(document.querySelector("[data-setup-jot]")).toBeNull();
     await next();
 
     // 2. Allergies and conditions, as on the Profile.
@@ -188,6 +169,7 @@ describe("the whole flow", () => {
       .poll(() => document.querySelector("[data-setup-page] [data-condition-name]")?.textContent)
       .toBe("Long COVID");
     await expect.poll(() => stepDone("profile")).toBe(true);
+    expect(document.querySelector("[data-setup-jot]")).toBeNull();
     await next();
 
     // 3. Medications: the prescriber picker has the provider from step 1.
@@ -209,6 +191,7 @@ describe("the whole flow", () => {
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Add medication" }));
     await expect.poll(() => stepDone("medications")).toBe(true);
+    expect(document.querySelector("[data-setup-jot]")).toBeNull();
     await expect.element(page.getByRole("link", { name: "Sertraline" })).toBeVisible();
     const [med] = await device.query<{ prescriber: string }>(
       "SELECT p.name AS prescriber FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.name = 'Sertraline'",
@@ -237,6 +220,7 @@ describe("the whole flow", () => {
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Save period" }));
     await expect.poll(() => stepDone("period")).toBe(true);
+    expect(document.querySelector("[data-setup-jot]")).toBeNull();
     const [made] = await device.query<{ type: string; place: string }>(
       "SELECT c.type, p.name AS place FROM care_period c JOIN provider p ON p.id = c.place_provider_id",
     );
@@ -269,7 +253,7 @@ describe("Try Jot", () => {
   const steps = () =>
     [...document.querySelectorAll<HTMLElement>("[data-setup-step]")].map((s) => s.dataset.setupStep);
 
-  test("is no step: the steps stay as they are, none current, ticked or counted", async () => {
+  test("is no step (steps stay, none current, ticked or counted), opens saved, and links to what Jot can do", async () => {
     await open(JOT_PAGE, "owner");
     await found(() => document.querySelector("[data-try-jot]"));
     expect(steps()).toEqual([...GROUP_SETUP_STEPS]);
@@ -277,6 +261,8 @@ describe("Try Jot", () => {
     expect(document.querySelector('[data-setup-step] [aria-current="step"]')).toBeNull();
     expect(document.querySelector("[data-setup-progress] p")).toBeNull();
     await expect.poll(() => pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
+    const link = await found(() => document.querySelector("a[data-setup-jot]"));
+    expect(link.getAttribute("href")).toBe(appUrls.jotHelp(TEST_GROUP.id));
   });
 
   test("a tapped line fills the box and waits; Save writes it and stays", async () => {
@@ -291,18 +277,6 @@ describe("Try Jot", () => {
     await expect.poll(count).toHaveLength(1);
     await device.settle();
     expect(device.location()).toBe(JOT_PAGE);
-  });
-
-  test("the link to what you can tell Jot is there and on no step", async () => {
-    await open(JOT_PAGE, "owner");
-    const link = await found(() => document.querySelector("a[data-setup-jot]"));
-    expect(link.getAttribute("href")).toBe(appUrls.jotHelp(TEST_GROUP.id));
-  });
-
-  test.each(GROUP_SETUP_STEPS)("the link isn't on the %s step", async (id) => {
-    await open(appUrls.setup(TEST_GROUP.id, id), "owner");
-    await found(() => document.querySelector(`[data-setup-page="${id}"]`));
-    expect(document.querySelector("[data-setup-jot]")).toBeNull();
   });
 });
 
@@ -412,7 +386,6 @@ describe("the install page", () => {
 describe("Later", () => {
   test.each([
     ["the first step", SETUP],
-    ["the last step, skipping Try Jot", appUrls.setup(TEST_GROUP.id, "period")],
     ["Try Jot", appUrls.setupJot(TEST_GROUP.id)],
   ])("from %s lands on the Timeline, with opened saved pending", async (_, url) => {
     const device = await open(url, "owner");

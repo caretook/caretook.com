@@ -4,11 +4,16 @@ import { renderInRouter } from "../../../test/device";
 import { Button, Card } from "./index";
 
 describe("Card", () => {
-  test("a titled card is a region named by its title, with its data-section hook and actions", async () => {
+  test("a titled card is a region named by its title, with its data-section hook and actions; an untitled one is a plain surface", async () => {
     const { screen } = await renderInRouter(
-      <Card id="reminders" title="Reminders" actions={<Button size="sm">Edit</Button>} data-extra="x">
-        <p>Email me the evening before.</p>
-      </Card>,
+      <>
+        <Card id="reminders" title="Reminders" actions={<Button size="sm">Edit</Button>} data-extra="x">
+          <p>Email me the evening before.</p>
+        </Card>
+        <Card data-plain="">
+          <p>Nothing to name.</p>
+        </Card>
+      </>,
     );
     const region = screen.getByRole("region", { name: "Reminders" });
     await expect.element(region).toBeVisible();
@@ -18,17 +23,9 @@ describe("Card", () => {
     const section = document.querySelector("section")!;
     expect(section.dataset.section).toBe("reminders");
     expect(section.dataset.extra).toBe("x");
-  });
-
-  test("an untitled card is a plain surface, not a region", async () => {
-    const { screen } = await renderInRouter(
-      <Card data-plain="">
-        <p>Nothing to name.</p>
-      </Card>,
-    );
     await expect.element(screen.getByText("Nothing to name.")).toBeVisible();
-    await expect.element(screen.getByRole("region")).not.toBeInTheDocument();
-    expect(document.querySelector("section")).toBeNull();
+    expect(screen.getByRole("region").elements()).toHaveLength(1);
+    expect(document.querySelectorAll("section")).toHaveLength(1);
     expect(document.querySelector("[data-plain]")).not.toBeNull();
   });
 });

@@ -104,12 +104,16 @@ const disconnectButton = () => page.getByRole("button", { name: "Disconnect", ex
 beforeEach(() => forgetCalendarSettings());
 
 describe("the Google Calendar card", () => {
-  test("offers Connect, a link to the web-only Connect route", async () => {
-    await open({ api: googleServer("caretaker", { connected: false, configured: true }).api });
+  test("offers Connect, a link to the web-only Connect route, and says when the sign-in at Google expired", async () => {
+    await open({
+      url: `${CALENDAR}?google=expired`,
+      api: googleServer("caretaker", { connected: false, configured: true }).api,
+    });
     const connect = page.getByRole("link", { name: "Connect Google Calendar" });
     await expect.element(connect).toBeVisible();
     expect(connect.element().getAttribute("href")).toBe(CONNECT_HREF);
     await expect.poll(() => card()?.textContent).toContain(GOOGLE_EXPLAINED);
+    await expect.element(page.getByRole("alert")).toHaveTextContent(GOOGLE_OUTCOME_TEXT.expired!.text);
   });
 
   test("says when Google isn't set up here", async () => {
@@ -138,9 +142,12 @@ describe("the Google Calendar card", () => {
     expect(reconnect.element().getAttribute("href")).toBe(CONNECT_HREF);
   });
 
-  test("disconnects after a confirm that the calendar stays in Google", async () => {
+  test("says how Connect went when Google sends the member back, and disconnects after a confirm that the calendar stays in Google", async () => {
     const server = googleServer("caretaker", CONNECTED);
-    await open({ api: server.api });
+    await open({ url: `${CALENDAR}?google=connected`, api: server.api });
+    await expect
+      .element(page.getByCss("[data-google-outcome]"))
+      .toHaveTextContent(GOOGLE_OUTCOME_TEXT.connected!.text);
     await userEvent.click(disconnectButton());
     const dialog = await found(() => document.querySelector<HTMLDialogElement>("dialog[open]"));
     expect(dialog.textContent).toContain(DISCONNECT_MESSAGE);
@@ -157,21 +164,6 @@ describe("the Google Calendar card", () => {
       .poll(() => server.calls.of("calendars.google.disconnect"))
       .toEqual([{ groupId: TEST_GROUP.id }]);
     await expect.element(page.getByRole("link", { name: "Connect Google Calendar" })).toBeVisible();
-  });
-
-  test("says how Connect went when Google sends the member back", async () => {
-    await open({ url: `${CALENDAR}?google=connected`, api: googleServer("caretaker", CONNECTED).api });
-    await expect
-      .element(page.getByCss("[data-google-outcome]"))
-      .toHaveTextContent(GOOGLE_OUTCOME_TEXT.connected!.text);
-  });
-
-  test("says when the sign-in at Google expired", async () => {
-    await open({
-      url: `${CALENDAR}?google=expired`,
-      api: googleServer("caretaker", { connected: false, configured: true }).api,
-    });
-    await expect.element(page.getByRole("alert")).toHaveTextContent(GOOGLE_OUTCOME_TEXT.expired!.text);
   });
 
   test("needs a connection", async () => {

@@ -135,23 +135,9 @@ const signedOut = () => refusal("permissions:unauthenticated");
 beforeEach(() => forgetCalendarSettings());
 
 describe("Calendar & reminders", () => {
-  test("is listed in group settings for a viewer, with four cards in order", async () => {
-    await open({ role: "viewer", api: calendarServer("viewer").api, width: 1024 });
-    await expect.element(page.getByRole("heading", { name: "Calendar & reminders", level: 1 })).toBeVisible();
-    const links = [...document.querySelectorAll("nav[data-settings-nav] a")].map((a) => a.textContent.trim());
-    // After Assistants; later subpages (Tags) follow it.
-    expect(links[links.findIndex((l) => l.startsWith("Assistants")) + 1]).toMatch(/^Calendar & reminders/);
-    await found(() => section("details-outside")?.querySelector("input"));
-    expect(cardHeadings()).toEqual([
-      "Reminders",
-      "Calendar feed",
-      "Google Calendar",
-      "Details outside Caretook",
-    ]);
-  });
-
-  test("says what leaves by default, with the consent's wording on the switch", async () => {
-    await open({ api: calendarServer("caretaker").api });
+  test("a writer sees what leaves by default, with the consent's wording on the switch, then turns details on and sees when they agreed", async () => {
+    const server = calendarServer("caretaker");
+    await open({ api: server.api });
     await expect.element(consent()).not.toBeChecked();
     expect((await found(() => section("details-outside"))).textContent).toContain(
       detailsExplained("Grandma June"),
@@ -160,11 +146,7 @@ describe("Calendar & reminders", () => {
     expect((await found(() => document.getElementById(describedBy))).textContent).toContain(
       DETAILS_CONSENT_TEXT,
     );
-  });
 
-  test("a writer turns details on, and sees when they agreed", async () => {
-    const server = calendarServer("caretaker");
-    await open({ api: server.api });
     await userEvent.click(consent());
     await expect
       .poll(() => server.calls.of("calendars.settings.update"))
@@ -176,13 +158,24 @@ describe("Calendar & reminders", () => {
       .toContain("18 Nov 2026");
   });
 
-  test("a viewer turns their own details off", async () => {
+  test("is listed in group settings for a viewer with four cards in order, who turns their own details off", async () => {
     const server = calendarServer("viewer", {
       detailsConsent: true,
       detailsConsentAt: AGREED,
       shareLevel: "details",
     });
-    await open({ role: "viewer", api: server.api });
+    await open({ role: "viewer", api: server.api, width: 1024 });
+    await expect.element(page.getByRole("heading", { name: "Calendar & reminders", level: 1 })).toBeVisible();
+    const links = [...document.querySelectorAll("nav[data-settings-nav] a")].map((a) => a.textContent.trim());
+    // After Assistants; later subpages (Tags) follow it.
+    expect(links[links.findIndex((l) => l.startsWith("Assistants")) + 1]).toMatch(/^Calendar & reminders/);
+    await found(() => section("details-outside")?.querySelector("input"));
+    expect(cardHeadings()).toEqual([
+      "Reminders",
+      "Calendar feed",
+      "Google Calendar",
+      "Details outside Caretook",
+    ]);
     await expect.element(consent()).toBeChecked();
     await userEvent.click(consent());
     await expect
@@ -211,33 +204,22 @@ describe("Calendar & reminders", () => {
     expect(document.querySelector("[data-details-forbidden]")).toBeNull();
   });
 
-  test("a refused change shows the server's reason and what's saved", async () => {
+  test("a refused change shows the server's reason and what's saved, with no reload; a newer wording offers a reload and records nothing (B-717)", async () => {
     const server = calendarServer("caretaker", { groupAllowsDetails: false });
     // The device hasn't heard yet that the owners forbade details.
     await open({ api: server.api, allowed: true });
     await userEvent.click(consent());
     await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(consent()).not.toBeChecked();
-  });
+    expect(page.getByRole("button", { name: "Reload" }).query()).toBeNull();
 
-  test("a consent refused for a newer wording offers a reload and records nothing (B-717)", async () => {
-    const server = calendarServer("caretaker");
+    server.settings = { ...server.settings, groupAllowsDetails: true };
     server.newerWording = true;
-    await open({ api: server.api });
     await userEvent.click(consent());
-    await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Reload" })).toBeVisible();
     await expect.element(consent()).not.toBeChecked();
     expect(server.settings.detailsConsent).toBe(false);
     expect(server.settings.detailsConsentAt).toBeNull();
-  });
-
-  test("another refusal offers no reload (B-717)", async () => {
-    const server = calendarServer("caretaker", { groupAllowsDetails: false });
-    await open({ api: server.api, allowed: true });
-    await userEvent.click(consent());
-    await expect.element(page.getByRole("alert")).toBeVisible();
-    expect(page.getByRole("button", { name: "Reload" }).query()).toBeNull();
   });
 
   test("offline with nothing on the device: it needs a connection", async () => {

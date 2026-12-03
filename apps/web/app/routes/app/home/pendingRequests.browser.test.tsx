@@ -59,19 +59,15 @@ afterEach(() => {
 });
 
 describe("a waiting request", () => {
-  test("offline, Withdraw is disabled and says it needs a connection; back online it's enabled", async () => {
-    await open(server().api);
+  test("offline, Withdraw is disabled and says it needs a connection; back online it's enabled, asks first naming the group; Cancel sends nothing; confirming withdraws it and the row goes", async () => {
+    const { api, withdrawn } = server();
+    await open(api);
     await expect.element(withdraw()).toBeEnabled();
     setOnline(false);
     await expect.element(withdraw()).toBeDisabled();
     await expect.element(withdraw()).toHaveAccessibleDescription("Needs a connection");
     setOnline(true);
     await expect.element(withdraw()).toBeEnabled();
-  });
-
-  test("Withdraw asks first, naming the group; Cancel sends nothing; confirming withdraws it and the row goes", async () => {
-    const { api, withdrawn } = server();
-    await open(api);
     await userEvent.click(withdraw());
     const dialog = page.getByRole("dialog", { name: "Withdraw your request to join Grandpa Lou?" });
     await expect.element(dialog).toBeVisible();

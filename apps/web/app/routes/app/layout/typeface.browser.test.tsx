@@ -36,7 +36,7 @@ async function noSidewaysScroll() {
 }
 
 describe("the typeface", () => {
-  test("the body and a button use it, its file loads, and code keeps the monospace stack", async () => {
+  test("the body and a button use it, its file loads, code keeps the monospace stack, and the page doesn't scroll sideways at 420", async () => {
     fixClock(CLOCK);
     await openMedications();
     const button = await found(() => document.querySelector("main header button"));
@@ -56,10 +56,13 @@ describe("the typeface", () => {
     (await found(() => document.querySelector("main"))).append(code);
     expect(firstFamily(code)).toBe("ui-monospace");
     code.remove();
+
+    // The wider face doesn't push the page sideways at 420 either (the 320 cases below are the narrowest).
+    await noSidewaysScroll();
   });
 });
 
-describe.each([320, 420])("at %i px nothing scrolls the page sideways", (width) => {
+describe.each([320])("at %i px nothing scrolls the page sideways", (width) => {
   test("Medications: its tab bar, its header (the title, Print and Add), the app header and the bottom bar", async () => {
     fixClock(CLOCK);
     await openMedications(width);

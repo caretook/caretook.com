@@ -105,28 +105,22 @@ describe("a settings page, with a remembered group", () => {
     await expectNoJot();
   });
 
-  test.each(["/app/settings", UNITS])(
-    "%s at 420: the tab bar, two halves of two sections, none current and no pill showing, no Jot circle",
-    async (url) => {
-      await open({ url });
-      await expect.element(groupButton()).toHaveTextContent("Grandma June");
-      expect(shown(bar())).toBe(true);
-      expect(hrefs(barLinks())).toEqual(SECTION_PATHS);
-      expect(bar()?.querySelector("[aria-current]")).toBeNull();
-      expect(bar()?.querySelector("[data-tab-bar-indicator][data-current]")).toBeNull();
-      const halves = [...(bar()?.querySelectorAll("[data-tab-bar-half]") ?? [])];
-      expect(halves.map((h) => h.querySelectorAll("a").length)).toEqual([2, 2]);
-      // No gap is left for the circle: the halves meet, equally wide.
-      const [left, right] = halves.map((h) => h.getBoundingClientRect());
-      expect(left?.right).toBeCloseTo(right?.left ?? 0, 0);
-      expect(left?.width).toBeCloseTo(right?.width ?? 0, 0);
-      await expectNoJot();
-    },
-  );
-
-  test("the last control clears the tab bar at the page's end, and a toast sits above the bar", async () => {
+  test("at 420: the tab bar, two halves of two sections, none current and no pill showing, no Jot circle; the last control clears the tab bar at the page's end, and a toast sits above the bar", async () => {
     await open({ width: 420, height: 480 });
     await expect.element(heading()).toBeVisible();
+    await expect.element(groupButton()).toHaveTextContent("Grandma June");
+    expect(shown(bar())).toBe(true);
+    expect(hrefs(barLinks())).toEqual(SECTION_PATHS);
+    expect(bar()?.querySelector("[aria-current]")).toBeNull();
+    expect(bar()?.querySelector("[data-tab-bar-indicator][data-current]")).toBeNull();
+    const halves = [...(bar()?.querySelectorAll("[data-tab-bar-half]") ?? [])];
+    expect(halves.map((h) => h.querySelectorAll("a").length)).toEqual([2, 2]);
+    // No gap is left for the circle: the halves meet, equally wide.
+    const [left, right] = halves.map((h) => h.getBoundingClientRect());
+    expect(left?.right).toBeCloseTo(right?.left ?? 0, 0);
+    expect(left?.width).toBeCloseTo(right?.width ?? 0, 0);
+    await expectNoJot();
+
     const tabBar = await found(bar);
     window.scrollTo(0, document.documentElement.scrollHeight);
     await expect.poll(() => window.scrollY).toBeGreaterThan(0);

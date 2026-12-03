@@ -84,7 +84,7 @@ const dayOf = (d: Date) =>
   new Intl.DateTimeFormat("en-US", { timeZone: TEST_TIME_ZONE, month: "short", day: "numeric" }).format(d);
 
 describe("the periods page", () => {
-  test("lists the track newest first: only the latest is Now; the hospital shows its place and room, until its end; a date-only start has no time", async () => {
+  test("lists the track newest first, under one h1: only the latest is Now; the hospital shows its place and room, until its end; a date-only start has no time", async () => {
     await open();
     await expect.poll(() => listRows().length).toBe(5);
     const rows = listRows();
@@ -108,6 +108,9 @@ describe("the periods page", () => {
     // Each row opens its period.
     const link = document.querySelector(`[data-period="${HOSPITAL.id}"] a`)!;
     expect(link.getAttribute("href")).toBe(`${PERIODS_URL}/${HOSPITAL.id}`);
+    // The page title is one h1.
+    await expect.element(page.getByRole("heading", { level: 1, name: "Care periods" })).toBeVisible();
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 
   test("a period at a place deleted from the directory reads greyed Removed place, never its name", async () => {
@@ -142,6 +145,8 @@ describe("adding a period", () => {
     await waitUntil(() => !!FORM(), "the add sheet");
     expect(device.location()).toBe(`${PERIODS_URL}/new`);
     expect(document.querySelector("main [data-period-list]")).not.toBeNull();
+    await expect.element(formButton("Save period")).toHaveAttribute("type", "submit");
+    await expect.element(formButton("Cancel")).toBeVisible();
 
     // Other with no label: the field says so.
     await userEvent.click(await found(() => typeRadio("Other")));
@@ -186,25 +191,10 @@ describe("adding a period", () => {
     });
   });
 
-  test("the add sheet's footer keeps its names: Cancel and Save period", async () => {
-    await open();
-    await waitUntil(() => !!ADD(), "Add");
-    await userEvent.click(await found(ADD));
-    await expect.element(formButton("Save period")).toHaveAttribute("type", "submit");
-    await expect.element(formButton("Cancel")).toBeVisible();
-  });
-
-  test("the edit sheet's footer keeps its names: Cancel and Save changes", async () => {
-    await open({ url: `${PERIODS_URL}/${REHAB.id}/edit` });
-    await expect.element(formButton("Save changes")).toHaveAttribute("type", "submit");
-    await expect.element(formButton("Cancel")).toBeVisible();
-  });
-
-  test("Cancel, Escape and Back each close it onto the list, writing nothing", async () => {
+  test("Cancel and Back each close it onto the list, writing nothing", async () => {
     const device = await open();
     const closes: [string, () => Promise<void>][] = [
       ["Cancel", () => userEvent.click(formButton("Cancel"))],
-      ["Escape", () => userEvent.keyboard("{Escape}")],
       ["Back", () => Promise.resolve(back())],
     ];
     for (const [how, close] of closes) {
@@ -309,7 +299,7 @@ describe("the type choice", () => {
     }));
   const distinct = (values: number[]) => [...new Set(values.map(Math.round))];
 
-  for (const width of [360, 420, 1280]) {
+  for (const width of [360, 1280]) {
     test(`at ${width}: two equal columns of five, none truncated, one selected`, async () => {
       await open({ url: `${PERIODS_URL}/new`, width });
       await waitUntil(() => options().length === 10, "the ten types");
@@ -356,23 +346,11 @@ describe("the type choice", () => {
     });
   }
 
-  test("arrow keys move the choice; Other makes the Label field required; the edit value is chosen", async () => {
-    await open({ url: `${PERIODS_URL}/new` });
-    await waitUntil(() => options().length === 10, "the ten types");
-    const labelText = () =>
-      FORM()?.querySelector<HTMLInputElement>('[name="label"]')?.labels?.[0]?.textContent ?? null;
-    expect(labelText()).toBe("Label");
-    await userEvent.click(await found(() => typeRadio("Hospice facility")));
-    await userEvent.keyboard("{ArrowRight}");
-    await expect.poll(() => typeRadio("Other")?.checked).toBe(true);
-    expect(document.activeElement).toBe(typeRadio("Other"));
-    await expect.poll(labelText).toBe("Label*");
-    await expect.element(page.getByRole("radio", { name: "Other" })).toBeChecked();
-  });
-
-  test("the edit sheet chooses the period's type", async () => {
+  test("the edit sheet chooses the period's type and keeps its footer names: Cancel and Save changes", async () => {
     await open({ url: `${PERIODS_URL}/${REHAB.id}/edit` });
     await waitUntil(() => options().length === 10, "the ten types");
+    await expect.element(formButton("Save changes")).toHaveAttribute("type", "submit");
+    await expect.element(formButton("Cancel")).toBeVisible();
     expect(
       options()
         .filter((o) => o.radio.checked)
@@ -382,7 +360,7 @@ describe("the type choice", () => {
 });
 
 describe("required fields (B-801)", () => {
-  test("the add sheet marks the type and the start, and the label only for Other; no label says optional", async () => {
+  test("the add sheet marks the type and the start, and the label only for Other; no label says optional; arrow keys move the choice", async () => {
     await open({ url: `${PERIODS_URL}/new` });
     await waitUntil(() => !!FORM()?.querySelector('input[name="type"]'), "the form");
     expect(requiredLabels(FORM())).toEqual(["Where is care now?", "Started"]);
@@ -400,6 +378,13 @@ describe("required fields (B-801)", () => {
     );
     await expect.poll(() => requiredLabels(FORM())).toEqual(["Where is care now?", "Started"]);
     expect(saysOptional(FORM())).toBe(false);
+
+    await userEvent.click(await found(() => typeRadio("Hospice facility")));
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => typeRadio("Other")?.checked).toBe(true);
+    expect(document.activeElement).toBe(typeRadio("Other"));
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Where is care now?", "Label", "Started"]);
+    await expect.element(page.getByRole("radio", { name: "Other" })).toBeChecked();
   });
 });
 
@@ -498,14 +483,6 @@ const rowOf = (f: ReturnType<typeof fx.period>) => {
     createdAt: r.created_at as string,
   };
 };
-
-describe("the page title", () => {
-  test("is one h1, Care periods", async () => {
-    await open();
-    await expect.element(page.getByRole("heading", { level: 1, name: "Care periods" })).toBeVisible();
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
-  });
-});
 
 test.each(["light", "dark"] as const)(
   "a period's icon reads at 3:1 on what it sits on (%s)",

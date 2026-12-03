@@ -55,7 +55,7 @@ const members = [
   { user_id: MARK.id, name: "Mark Delgado", role: "caretaker", image: null },
 ] satisfies MemberRow[];
 /** Given rows, and nothing of them in the database. */
-const show = (links: (typeof ME)[], needs: EntryMemberRole[] = [], sizes = [false]) => {
+const show = (links: (typeof ME)[], needs: EntryMemberRole[] = []) => {
   const read = readEntryPeople({
     entry: ENTRY,
     links: links.map(({ row }) => toEntryMemberLink(row as Parameters<typeof toEntryMemberLink>[0])),
@@ -64,15 +64,7 @@ const show = (links: (typeof ME)[], needs: EntryMemberRole[] = [], sizes = [fals
     canNeed: true,
   });
   return renderWithDevice({
-    element: sizes.map((compact) => (
-      <PeopleSummary
-        key={String(compact)}
-        entryId={VISIT.id}
-        read={read}
-        members={members}
-        compact={compact}
-      />
-    )),
+    element: <PeopleSummary entryId={VISIT.id} read={read} members={members} />,
     url: `/app/groups/${TEST_GROUP.id}/planner`,
     role: "viewer",
   });
@@ -141,16 +133,6 @@ describe("given read people", () => {
     const device = await show([]);
     await device.settle();
     expect(REGION()).toBeNull();
-  });
-
-  test("compact shrinks the button", async () => {
-    await show([], ["driver"], [false, true]);
-    await found(CLAIM);
-    const [full = 0, compact = 0] = [...document.querySelectorAll("[data-claim]")].map(
-      (button) => button.getBoundingClientRect().height,
-    );
-    expect(compact).toBeGreaterThan(0);
-    expect(compact).toBeLessThan(full);
   });
 });
 

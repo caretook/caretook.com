@@ -100,12 +100,24 @@ const linkHref = (name: string) => page.getByRole("link", { name }).element().ge
 beforeEach(() => forgetCalendarSettings());
 
 describe.each(["caretaker", "viewer"] as const)("Calendar feed card, a %s", (role) => {
-  test("offers Create, and shows the link once with Copy and the Add to… links", async () => {
+  test("a refused post shows the reason; then Create shows the link once with Copy and the Add to… links; Regenerate asks first and the old link stops being shown; Revoke offers Create again", async () => {
+    const written: string[] = [];
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(
+      (text) => (written.push(text), Promise.resolve()),
+    );
     const server = feedServer(role);
+    server.refuse = true;
     await open({ role, api: server.api });
     await expect.element(create()).toBeVisible();
     expect(feed().textContent).toContain(FEED_SAYS.generic);
 
+    // A refused post changes nothing.
+    await userEvent.click(create());
+    const alert = await found(() => feed().querySelector('[role="alert"]'));
+    expect(alert.textContent).not.toBe("");
+    expect(document.querySelector("[data-feed-link]")).toBeNull();
+
+    server.refuse = false;
     await userEvent.click(create());
     await expect.poll(() => server.calls.of("calendars.feed.create")).toEqual([{ groupId: TEST_GROUP.id }]);
     await expect.element(linkField()).toHaveValue(URL1);
@@ -120,39 +132,10 @@ describe.each(["caretaker", "viewer"] as const)("Calendar feed card, a %s", (rol
     // The feed is on now, so Create is gone for Regenerate and Revoke.
     await expect.element(regenerate()).toBeVisible();
     expect(document.querySelector("[data-feed-create]")).toBeNull();
-  });
 
-  test("Copy puts the link on the clipboard", async () => {
-    const written: string[] = [];
-    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(
-      (text) => (written.push(text), Promise.resolve()),
-    );
-    const server = feedServer(role);
-    await open({ role, api: server.api });
-    await userEvent.click(create());
     await userEvent.click(page.getByRole("button", { name: "Copy link" }));
     await expect.element(page.getByCss("[data-feed-link] [role=status]")).toBeVisible();
     expect(written).toEqual([URL1]);
-  });
-
-  test("a feed that's on but not just made says so, without the link", async () => {
-    const server = feedServer(role, { feed: { active: true, rotatedAt: MADE } });
-    await open({ role, api: server.api });
-    await expect
-      .poll(() => document.querySelector("[data-feed-active]")?.textContent)
-      .toContain("18 Nov 2026");
-    expect(document.querySelector("[data-feed-link]")).toBeNull();
-    expect(feed().querySelector("input")).toBeNull();
-    await expect.element(regenerate()).toBeVisible();
-    await expect.element(revoke()).toBeVisible();
-    expect(document.querySelector("[data-feed-create]")).toBeNull();
-  });
-
-  test("Regenerate asks first, and the old link stops being shown", async () => {
-    const server = feedServer(role);
-    await open({ role, api: server.api });
-    await userEvent.click(create());
-    await expect.element(linkField()).toHaveValue(URL1);
 
     await userEvent.click(regenerate());
     const dialog = await found(() => document.querySelector<HTMLDialogElement>("dialog[open]"));
@@ -169,40 +152,34 @@ describe.each(["caretaker", "viewer"] as const)("Calendar feed card, a %s", (rol
     await expect.poll(() => server.calls.of("calendars.feed.rotate")).toEqual([{ groupId: TEST_GROUP.id }]);
     await expect.element(linkField()).toHaveValue(URL2);
     expect(feed().textContent).not.toContain("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
-  });
 
-  test("Revoke stops the feed and offers Create again", async () => {
-    const server = feedServer(role, { feed: { active: true, rotatedAt: MADE } });
-    await open({ role, api: server.api });
     await userEvent.click(revoke());
     await expect.poll(() => server.calls.of("calendars.feed.revoke")).toEqual([{ groupId: TEST_GROUP.id }]);
     await expect.element(create()).toBeVisible();
     expect(document.querySelector("[data-feed-active]")).toBeNull();
   });
-});
 
-describe("Calendar feed card", () => {
-  test("says what the feed holds at the details level", async () => {
-    const server = feedServer("caretaker", {
+  test("a feed that's on but not just made says so, without the link, and says what it holds at the details level", async () => {
+    const server = feedServer(role, {
+      feed: { active: true, rotatedAt: MADE },
       detailsConsent: true,
       detailsConsentAt: MADE,
       shareLevel: "details",
     });
-    await open({ api: server.api });
-    await found(() => feed().querySelector("[data-feed-says]"));
-    expect(feed().textContent).toContain(FEED_SAYS.details);
-  });
-
-  test("a refused post shows the reason and changes nothing", async () => {
-    const server = feedServer("caretaker");
-    server.refuse = true;
-    await open({ api: server.api });
-    await userEvent.click(create());
-    const alert = await found(() => feed().querySelector('[role="alert"]'));
-    expect(alert.textContent).not.toBe("");
+    await open({ role, api: server.api });
+    await expect
+      .poll(() => document.querySelector("[data-feed-active]")?.textContent)
+      .toContain("18 Nov 2026");
     expect(document.querySelector("[data-feed-link]")).toBeNull();
+    expect(feed().querySelector("input")).toBeNull();
+    expect(feed().textContent).toContain(FEED_SAYS.details);
+    await expect.element(regenerate()).toBeVisible();
+    await expect.element(revoke()).toBeVisible();
+    expect(document.querySelector("[data-feed-create]")).toBeNull();
   });
+});
 
+describe("Calendar feed card", () => {
   test("offline with nothing on the device it needs a connection", async () => {
     await open({});
     await expect.element(page.getByCss("[data-feed-unknown]")).toBeVisible();

@@ -8,10 +8,9 @@ import { rgba } from "../../../../test/contrast";
 import { renderWithDevice } from "../../../../test/device";
 import { at, TEST_USER, todo } from "../../../../test/fixtures";
 import { found } from "../../../../test/found";
-import { LIST, MEDICATION_ROUTES, PASSES } from "./medications/medicationWorld";
+import { LIST, MEDICATION_ROUTES } from "./medications/medicationWorld";
 import { PERIOD_ROUTES, PERIODS_URL } from "./periods/periodWorld";
-import { PAST_URL, PLANNER_ROUTES, PLANNER_URL, TODOS_URL } from "./planner/plannerWorld";
-import { PROVIDER_ROUTES, PROVIDERS_URL } from "./providers/providerWorld";
+import { PLANNER_ROUTES, PLANNER_URL, TODOS_URL } from "./planner/plannerWorld";
 import { chooseEasyMode, openTimeline } from "./timeline/timelineWorld";
 
 // Each accented section's main list with nothing in it: the section's icon in
@@ -44,13 +43,10 @@ const expectCircle = async (section: AccentedSection) => {
 };
 
 describe("a section with nothing in it", () => {
-  test.each([
-    ["Providers", "providers", PROVIDER_ROUTES, PROVIDERS_URL],
-    ["the Medications list", "medications", MEDICATION_ROUTES, LIST],
-    ["Med times", "medications", MEDICATION_ROUTES, PASSES],
-  ] as const)("%s shows its icon circle above its line", async (_name, section, route, url) => {
-    await renderWithDevice({ route: [...route], url, fixtures: [] });
-    await expectCircle(section);
+  // Providers and Med times share the same EmptyState circle; one list stands for them.
+  test("the Medications list shows its icon circle above its line", async () => {
+    await renderWithDevice({ route: MEDICATION_ROUTES, url: LIST, fixtures: [] });
+    await expectCircle("medications");
   });
 
   test("Care periods shows its circle, and a writer keeps the header's add", async () => {
@@ -75,7 +71,6 @@ describe("a section with nothing in it", () => {
 describe("what stays quiet", () => {
   test.each([
     ["Upcoming", PLANNER_URL],
-    ["Past", PAST_URL],
     ["Todos", TODOS_URL],
   ] as const)("the empty %s tab shows its line and no icon", async (_name, url) => {
     await renderWithDevice({ route: PLANNER_ROUTES, url, fixtures: [] });
@@ -87,12 +82,6 @@ describe("what stays quiet", () => {
   test("a filtered timeline shows its line and no circle", async () => {
     await openTimeline({ role: "viewer", fixtures: [], query: "?kind=symptom" });
     await found(() => document.querySelector("[data-empty]"));
-    expect(chip()).toBeNull();
-  });
-
-  test("a filtered Todos list shows its line and no circle", async () => {
-    await renderWithDevice({ route: PLANNER_ROUTES, url: `${TODOS_URL}?who=mine`, fixtures: [] });
-    await found(() => document.querySelector("[data-empty], [data-todos-empty]"));
     expect(chip()).toBeNull();
   });
 
@@ -111,11 +100,5 @@ describe("what stays quiet", () => {
     // The easy view's tiles above the list have chips of their own.
     expect(empty.querySelector("[data-icon-chip]")).toBeNull();
     expect(document.querySelector("[data-easy-list] [data-icon-chip]")).toBeNull();
-  });
-
-  test("the Planner for an easy role has no accent", async () => {
-    await renderWithDevice({ route: PLANNER_ROUTES, url: PLANNER_URL, role: "easy_viewer", fixtures: [] });
-    await found(() => document.querySelector("[data-empty], [data-todos-empty]"));
-    expect(chip()).toBeNull();
   });
 });

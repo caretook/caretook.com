@@ -113,20 +113,20 @@ describe("a change someone else already has", () => {
     expect(told).toEqual([holder]);
   });
 
-  test.each(["permissions:unauthorized", "entryMemberService:notNeeded", "tagService:nameTaken"])(
-    "another refusal (%s) shows no toast",
-    async (code) => {
-      const device = await open();
-      const told = heard();
-      await claim(device);
-      const add = vi.spyOn(queue, "add");
-      await upload(device, refusing([code], [{ path: "holder", message: HOLDER }]));
-      expect(await device.query("SELECT code FROM unsaved_change")).toEqual([{ code }]);
-      await device.settle();
-      expect(told).toEqual([]);
-      expect(add).not.toHaveBeenCalled();
-    },
-  );
+  test("other refusals (permissions:unauthorized, entryMemberService:notNeeded, tagService:nameTaken) show no toast", async () => {
+    const device = await open();
+    const told = heard();
+    const codes = ["permissions:unauthorized", "entryMemberService:notNeeded", "tagService:nameTaken"];
+    await claim(device, ["driver", "with", "also"]);
+    const add = vi.spyOn(queue, "add");
+    await upload(device, refusing(codes, [{ path: "holder", message: HOLDER }]));
+    expect(await device.query("SELECT code FROM unsaved_change ORDER BY code")).toEqual(
+      [...codes].sort().map((code) => ({ code })),
+    );
+    await device.settle();
+    expect(told).toEqual([]);
+    expect(add).not.toHaveBeenCalled();
+  });
 });
 
 describe("its line on Changes not saved", () => {

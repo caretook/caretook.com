@@ -64,11 +64,15 @@ const ready = () => expect.poll(() => document.querySelectorAll("main li[data-me
 /** Laid out whole: nothing hidden past its edge. */
 const whole = (el: Element) => el.scrollWidth <= el.clientWidth;
 
+const below = (row: HTMLElement) =>
+  row.querySelector("[data-member-controls]")!.getBoundingClientRect().top >=
+  row.querySelector("[data-member-history]")!.getBoundingClientRect().bottom;
+
 describe.each([
   ["a phone", 360],
   ["a desktop", 1280],
 ])("on %s", (_, width) => {
-  test("a long name, relationship and history line show in full", async () => {
+  test("a long name, relationship and history line show in full; the role and Remove sit below the identity on a phone, to its right on a desktop", async () => {
     await open(width);
     await ready();
     const row = await card(LONG.id);
@@ -83,26 +87,13 @@ describe.each([
     }
     expect(whole(row)).toBe(true);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+
+    expect(below(row)).toBe(width < 640);
+    if (width >= 640) {
+      const controls = row.querySelector("[data-member-controls]")!.getBoundingClientRect();
+      expect(controls.left).toBeGreaterThan(row.querySelector("p")!.getBoundingClientRect().right - 1);
+    }
   });
-});
-
-const below = (row: HTMLElement) =>
-  row.querySelector("[data-member-controls]")!.getBoundingClientRect().top >=
-  row.querySelector("[data-member-history]")!.getBoundingClientRect().bottom;
-
-test("on a phone the role and Remove sit below the identity", async () => {
-  await open(360);
-  await ready();
-  expect(below(await card(LONG.id))).toBe(true);
-});
-
-test("on a desktop they sit to the identity's right", async () => {
-  await open(1280);
-  await ready();
-  const row = await card(LONG.id);
-  expect(below(row)).toBe(false);
-  const controls = row.querySelector("[data-member-controls]")!.getBoundingClientRect();
-  expect(controls.left).toBeGreaterThan(row.querySelector("p")!.getBoundingClientRect().right - 1);
 });
 
 test("on the new card: role change, Remove, your own sharing form opens and saves, and Leave", async () => {

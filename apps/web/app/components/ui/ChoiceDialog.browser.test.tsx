@@ -67,9 +67,11 @@ const dialog = () => page.getByRole("dialog", { name: "Delete this repeating tod
 const native = () => document.querySelector<HTMLDialogElement>("dialog[data-test-choice]")!;
 
 describe("ChoiceDialog", () => {
-  test("a modal dialog named by its title and described by its message; the choices in order, then Cancel", async () => {
-    const { screen } = await renderInRouter(<Harness onChoose={() => {}} onClose={() => {}} />);
-    await userEvent.click(screen.getByRole("button", { name: "Delete todo" }));
+  test("a modal dialog named by its title and described by its message; the choices in order, then Cancel; each calls onChoose with its id", async () => {
+    const onChoose = vi.fn();
+    const { screen } = await renderInRouter(<Harness onChoose={onChoose} onClose={() => {}} />);
+    const opener = screen.getByRole("button", { name: "Delete todo" });
+    await userEvent.click(opener);
     await expect.element(dialog()).toBeVisible();
     await expect
       .element(dialog())
@@ -82,15 +84,7 @@ describe("ChoiceDialog", () => {
     ]);
     // A choice's data-* reach its button.
     expect(native().querySelector("button[data-skip]")?.textContent).toBe("Skip this one");
-  });
 
-  test("each choice calls onChoose with its id", async () => {
-    const onChoose = vi.fn();
-    const onClose = vi.fn();
-    const { screen } = await renderInRouter(<Harness onChoose={onChoose} onClose={onClose} />);
-    const opener = screen.getByRole("button", { name: "Delete todo" });
-
-    await userEvent.click(opener);
     await userEvent.click(dialog().getByRole("button", { name: "Skip this one" }));
     expect(onChoose).toHaveBeenLastCalledWith("skip");
     await expect.poll(() => native().open).toBe(false);

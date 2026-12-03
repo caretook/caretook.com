@@ -10,8 +10,6 @@ import { PROBE } from "../../../../test/probe";
 // link, the group menu or the account menu, every link stays on screen, and a
 // long recipient name truncates in the group menu instead of pushing them.
 
-const WIDTHS = [640, 700, 768, 900, 1023, 1024, 1100, 1280];
-
 /** A second group whose recipient has a long name. */
 const LONG = {
   id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b03",
@@ -37,14 +35,16 @@ const LINKS = '[data-region="sections"] nav[aria-label="Group sections"] a';
 const intersects = (a: DOMRect, b: DOMRect) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
+// The widths that differ: the narrowest with links, both sides of the `lg`
+// break (icons only, then labelled) and a long name where it is tightest.
 const CASES = [
-  ["a short name", TEST_GROUP.id],
-  ["a long name", LONG.id],
+  ["a short name", TEST_GROUP.id, [640, 1024]],
+  ["a long name", LONG.id, [640, 1023, 1024]],
 ] as const;
 
 describe("the header at medium widths", () => {
-  for (const [label, groupId] of CASES)
-    for (const width of WIDTHS)
+  for (const [label, groupId, widths] of CASES)
+    for (const width of widths)
       test(`at ${width}, ${label}: the section links clear the group menu and the account menu`, async () => {
         await renderWithDevice({
           route: PROBE,
@@ -116,17 +116,17 @@ afterEach(() => {
 });
 
 describe("the header's tap targets", () => {
-  for (const width of [320, 375, 640])
-    for (const compact of [false, true])
-      test(`at ${width}, ${compact ? "compact" : "full height"}: search and both menus take a 44px tap, apart`, async () => {
-        await renderWithDevice({
-          route: PROBE,
-          url: `/app/groups/${TEST_GROUP.id}/timeline`,
-          frame: true,
-          width,
-          fixtures: [fx.note({ text: "Slept well" })],
-        });
-        await expect.element(userButton()).toBeVisible();
+  for (const width of [320, 640])
+    test(`at ${width}, full height then compact: search and both menus take a 44px tap, apart`, async () => {
+      await renderWithDevice({
+        route: PROBE,
+        url: `/app/groups/${TEST_GROUP.id}/timeline`,
+        frame: true,
+        width,
+        fixtures: [fx.note({ text: "Slept well" })],
+      });
+      await expect.element(userButton()).toBeVisible();
+      for (const compact of [false, true]) {
         const expected = compact ? APP_HEADER.compact : APP_HEADER.full;
         if (compact) {
           document.body.style.minHeight = "4000px";
@@ -180,5 +180,6 @@ describe("the header's tap targets", () => {
         });
         for (const top of tops)
           expect(Math.abs(top - expected / 2), "one line, centred").toBeLessThanOrEqual(2);
-      });
+      }
+    });
 });
