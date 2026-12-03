@@ -8,3 +8,4 @@ apps/web/app/routes/app/groups/entry/entryDraftNavigation.browser.test.tsx	a cha
 apps/web/app/routes/app/groups/planner/plannerSeries.browser.test.tsx	the scope dialog in Upcoming Cancel, only this visit: the reason, then that visit cancelled and detached	B-1437
 packages/data/src/services/symptomEntryType.int.test.ts	the backfill's pointers fills live entries' pointers, joining case variants, with wording and updated_at as they were	B-1443
 packages/data/src/services/symptomEntryType.int.test.ts	the backfill's pointers points a deleted name's entry at its replacement, wording as it was	B-1444
+apps/web/app/routes/app/groups/profile/conditions/edit/profileEditUndo.browser.test.tsx	a tag's rename and color Saved: <name> with Undo, which puts the old name back; a rename's Undo fails when another tag took the old name since	B-1524
