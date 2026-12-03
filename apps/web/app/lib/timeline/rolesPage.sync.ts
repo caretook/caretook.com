@@ -10,7 +10,8 @@ import { useLiveQuery } from "../sync/index";
 // page): Going, Driver and Phone support, then the group's own roles by name.
 // Each says whether it's built in or who added it, whether it's hidden, and
 // how many live events and notes hold or need it. A built-in's `group_role`
-// row only carries its hidden state, so it is never listed as a role itself.
+// row only carries its hidden state, so it is never listed as a role itself,
+// and a role for one entry alone (`entry_id` set) is that entry's, not the group's.
 
 /**
  * A role on the page. `id` is its `group_role` row's id: a built-in's derived
@@ -57,7 +58,7 @@ export const rolesPageQuery = (groupId: string): LocalQuery => {
               COALESCE(r.hidden, 0),
               (SELECT count(*) FROM used u WHERE u.role = 'custom-' || lower(r.id))
             FROM group_role r LEFT JOIN "user" p ON p.id = r.created_by
-            WHERE r.group_id = ? AND r.builtin IS NULL AND r.name IS NOT NULL
+            WHERE r.group_id = ? AND r.builtin IS NULL AND r.entry_id IS NULL AND r.name IS NOT NULL
           )
           ORDER BY place, name COLLATE NOCASE, id`,
     params: [

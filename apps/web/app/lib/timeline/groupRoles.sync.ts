@@ -23,6 +23,7 @@ import {
   builtInRoleRowId,
   groupRoleAddZSchema,
   groupRoleId,
+  hereOnlyRoleId,
   roleKey,
   roleName,
 } from "@caretook/data/schema";
@@ -40,9 +41,35 @@ import { canWrite, forbidden, nowTimestamp, readRows } from "./timeline.sync";
 // nothing removes a row). A row's id is derived (`groupRoleId`), so two devices
 // adding one name offline make one row; a rename keeps it. A row with
 // `builtin` set isn't a role: it only says whether that built-in is hidden in
-// the group, so every role reader here skips it.
+// the group, so every role reader here skips it. A row with `entry_id` set
+// is a role for that entry alone (here-only, `hereOnlyRoleId`): it names the
+// role wherever it's held, but is offered, picked and fits only on its entry,
+// and is never hidden or renamed.
 
-export type GroupRoleRow = Filled<DeviceRow<typeof groupRoles, "id" | "name" | "hidden">, "name" | "hidden">;
+/** A role of the group: the catalog's (`entry_id` null) or one entry's alone (here-only). */
+export type GroupRoleRow = Filled<
+  DeviceRow<typeof groupRoles, "id" | "name" | "hidden" | "entry_id">,
+  "name" | "hidden"
+>;
+
+/** A row as the readers below take it: no `entry_id` is the catalog's. */
+type RoleRowOf<Keys extends keyof GroupRoleRow> = Pick<GroupRoleRow, Keys> & { entry_id?: string | null };
+
+/** Whether a row is the group's catalog's, not one entry's alone. */
+const inCatalog = (row: { entry_id?: string | null }) => !row.entry_id;
+
+/** Whether a row is `entryId`'s alone. */
+const hereOnlyOn = (row: { entry_id?: string | null }, entryId: string) =>
+  !!row.entry_id && row.entry_id.toLowerCase() === entryId.toLowerCase();
+
+/**
+ * The roles an entry offers and picks from (pure): the group's catalog and
+ * that entry's here-only roles, in the order given; another entry's are left out.
+ */
+export const rolesOnEntry = <Row extends { entry_id?: string | null }>(
+  rows: readonly Row[],
+  entryId: string,
+): Row[] => rows.filter((row) => inCatalog(row) || hereOnlyOn(row, entryId));
 
 /** A built-in's row in the group: whether that built-in is hidden there. */
 export type BuiltInRoleRow = Filled<
@@ -50,9 +77,12 @@ export type BuiltInRoleRow = Filled<
   "builtin" | "hidden"
 >;
 
-/** The group's own roles, A to Z, hidden ones too (`hidden` 1); never a built-in's row. */
+/**
+ * The group's own roles, A to Z, hidden ones too (`hidden` 1), every entry's
+ * here-only ones too (so a held one is named anywhere); never a built-in's row.
+ */
 export const groupRolesQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT id, name, IFNULL(hidden, 0) AS hidden FROM group_role
+  sql: `SELECT id, name, IFNULL(hidden, 0) AS hidden, entry_id FROM group_role
         WHERE group_id = ? AND name IS NOT NULL AND builtin IS NULL
         ORDER BY name COLLATE NOCASE, id`,
   params: [groupId],
@@ -80,15 +110,16 @@ const isHideable = (word: string): word is HideableBuiltInRole =>
   HIDEABLE_BUILT_IN_ROLES.some((one) => one === word);
 
 /**
- * The roles hidden in the group (pure): `customRole(id)` for its own, the
- * word for a built-in. A word this build doesn't know is left out.
+ * The roles hidden in the group (pure): `customRole(id)` for its catalog's,
+ * the word for a built-in. A here-only role is never hidden, and a word this
+ * build doesn't know is left out.
  */
 export const hiddenRolesOf = (
-  customRows: readonly Pick<GroupRoleRow, "id" | "hidden">[],
+  customRows: readonly RoleRowOf<"id" | "hidden">[],
   builtInRows: readonly BuiltInRoleRow[],
 ): ReadonlySet<EntryRole> => {
   const hidden = new Set<EntryRole>();
-  for (const row of customRows) if (row.hidden) hidden.add(customRole(row.id));
+  for (const row of customRows) if (row.hidden && inCatalog(row)) hidden.add(customRole(row.id));
   for (const row of builtInRows) if (row.hidden && isHideable(row.builtin)) hidden.add(row.builtin);
   return hidden;
 };
@@ -109,20 +140,21 @@ export const roleNamesOf = (rows: readonly GroupRoleRow[]): RoleNames =>
 /**
  * Whether a role fits an entry, as the server decides it (entryRole's
  * `fitsEntry`): a built-in of its kind, or, on a note or an event, one of its
- * group's own whose row is on this device. Takes a transaction too, so a
- * write reads it with what it depends on. Whether a need fits is the caller's
- * (an event only).
+ * group's own whose row is on this device: the catalog's, or one for this
+ * entry alone (another entry's here-only role never fits). Takes a
+ * transaction too, so a write reads it with what it depends on. Whether a
+ * need fits is the caller's (an event only).
  */
 export const fitsEntry = async (
   db: Pick<SyncDb["drizzle"], "select">,
-  entry: Omit<PeopledEntry, "createdBy"> & { groupId: string },
+  entry: Omit<PeopledEntry, "createdBy"> & { id: string; groupId: string },
   role: EntryRole,
 ): Promise<boolean> => {
   const id = customRoleId(role);
   if (id === null) return rolesForEntry(entry).some((one) => one === role);
   if (!takesCustomRoles(entry.kind)) return false;
   const rows = await db
-    .select({ id: groupRoles.id })
+    .select({ id: groupRoles.id, entry_id: groupRoles.entryId })
     .from(groupRoles)
     .where(
       and(
@@ -131,7 +163,7 @@ export const fitsEntry = async (
         isNull(groupRoles.builtin),
       ),
     );
-  return rows.length > 0;
+  return rows.some((row) => inCatalog(row) || hereOnlyOn(row, entry.id));
 };
 
 /** What a typed role name is: a role to pick, a built-in that doesn't fit the entry, or a new role. */
@@ -145,16 +177,20 @@ export type TypedRole<Row = GroupRoleRow> =
  * What a name typed on an entry of `kind` is (pure). A built-in's label, in
  * the reader's language (`labelOf`), is that built-in as the kind reads it (an
  * event's With is Going), or doesn't fit when the kind doesn't offer it; then
- * one of the group's `roles` (a hidden one too) by its name; then, given the
- * group, the renamed role the name first made (its derived id is taken);
- * else a new one, its name as it would be stored. Case and spaces don't matter.
+ * one of the group's catalog `roles` (a hidden one too) by its name; then,
+ * given the group, the renamed role the name first made (its derived id is
+ * taken); then, given `entryId`, that entry's here-only role by its name;
+ * else a new one, its name as it would be stored. Another entry's here-only
+ * roles, and with no `entryId` every one, are never picked. Case and spaces
+ * don't matter.
  */
-export const groupRoleFor = <Row extends Pick<GroupRoleRow, "id" | "name">>(
+export const groupRoleFor = <Row extends RoleRowOf<"id" | "name">>(
   kind: string,
   name: string,
   roles: readonly Row[],
   labelOf: (role: EntryMemberRole) => string,
   groupId?: string,
+  entryId?: string,
 ): TypedRole<Row> => {
   const key = roleKey(name);
   const builtIn = ENTRY_MEMBER_ROLES.find((role) => roleKey(labelOf(role)) === key);
@@ -163,33 +199,45 @@ export const groupRoleFor = <Row extends Pick<GroupRoleRow, "id" | "name">>(
     const offered = offeredRoles({ kind }).some((one) => one === role);
     return offered ? { type: "builtIn", role } : { type: "unfitting" };
   }
+  const catalog = roles.filter(inCatalog);
   const derived = groupId === undefined ? undefined : groupRoleId(groupId, name);
   const row =
-    roles.find((one) => roleKey(one.name) === key) ?? roles.find((one) => one.id.toLowerCase() === derived);
+    catalog.find((one) => roleKey(one.name) === key) ??
+    catalog.find((one) => one.id.toLowerCase() === derived) ??
+    (entryId === undefined
+      ? undefined
+      : roles.find((one) => hereOnlyOn(one, entryId) && roleKey(one.name) === key));
   return row ? { type: "group", row } : { type: "new", name: roleName(name) };
 };
 
 /**
- * Add a role to the group (writers). Idempotent: a name the group has, in any
- * case or spacing, changes nothing. Returns the row's id. Comparing the name
- * with the built-in ones is the caller's (`groupRoleFor`).
+ * Add a role to the group (writers), or, with `entryId`, to that note or
+ * event alone (here-only, under `hereOnlyRoleId`). Idempotent: a name the
+ * group (or that entry) has, in any case or spacing, changes nothing.
+ * Returns the row's id. Comparing the name with the built-in ones and the
+ * catalog is the caller's (`groupRoleFor`).
  */
 export const addGroupRole = async (
   db: SyncDb,
-  input: { groupId: string; name: string },
+  input: { groupId: string; name: string; entryId?: string },
 ): Promise<CreateResult> => {
   if (!(await canWrite(db, input.groupId))) return forbidden as Refusal;
-  const parsed = groupRoleAddZSchema.safeParse({ groupId: input.groupId, name: input.name });
+  const parsed = groupRoleAddZSchema.safeParse({
+    groupId: input.groupId,
+    name: input.name,
+    entryId: input.entryId,
+  });
   if (!parsed.success) return invalid("The role's name is invalid", parsed.error);
   const { groupId, name } = parsed.data;
+  const entryId = parsed.data.entryId?.toLowerCase() ?? null;
 
-  const id = groupRoleId(groupId, name);
+  const id = entryId ? hereOnlyRoleId(groupId, entryId, name) : groupRoleId(groupId, name);
   const now = nowTimestamp();
   const audit = { createdAt: now, updatedAt: now, createdBy: db.userId, updatedBy: db.userId };
   // Read and written together, so two quick taps make one row.
   await db.drizzle.transaction(async (tx) => {
     const there = await tx.select({ id: groupRoles.id }).from(groupRoles).where(eq(groupRoles.id, id));
-    if (!there.length) await tx.insert(groupRoles).values({ id, groupId, name, ...audit });
+    if (!there.length) await tx.insert(groupRoles).values({ id, groupId, name, entryId, ...audit });
   });
   return { ok: true, id };
 };
@@ -205,8 +253,9 @@ const nameIssue = (message: string) => refuse(message, [{ path: "name", message 
  * writes nothing). The id stays, so every entry with it reads the new name.
  * Refused, with the reason a form shows: a blank or too long name, or one
  * another role of the group has (case and spaces don't matter), a built-in's
- * label in the reader's language (`labelOf`) included. A built-in's row can't
- * be renamed.
+ * label in the reader's language (`labelOf`) included; a here-only role's
+ * name isn't another role. A built-in's row and a here-only one can't be
+ * renamed.
  */
 export const renameGroupRole = async (
   db: SyncDb,
@@ -225,7 +274,7 @@ export const renameGroupRole = async (
     return nameIssue("That's the name of a built-in role.");
 
   const groupId = group.id.toLowerCase();
-  const rows = await readRows<GroupRoleRow>(db, groupRolesQuery(groupId));
+  const rows = (await readRows<GroupRoleRow>(db, groupRolesQuery(groupId))).filter(inCatalog);
   const row = rows.find((one) => one.id.toLowerCase() === id.toLowerCase());
   if (!row) return roleGone;
   if (rows.some((one) => one !== row && roleKey(one.name) === key))
@@ -240,7 +289,8 @@ export const renameGroupRole = async (
 
 /**
  * Hide or show a role in the group (owners and admins; anyone else's call
- * writes nothing): one of its own (`customRole(id)`), or a hideable built-in
+ * writes nothing): one of its catalog's (`customRole(id)`; a here-only one
+ * is never hidden), or a hideable built-in
  * by its word, whose row is added the first time it's hidden
  * (`builtInRoleRowId`, read and written together, so hiding twice makes one
  * row). A hidden role stays on the entries that have it.
@@ -257,7 +307,7 @@ export const setRoleHidden = async (
   const now = nowTimestamp();
   const custom = customRoleId(role);
   if (custom !== null) {
-    const rows = await readRows<GroupRoleRow>(db, groupRolesQuery(groupId));
+    const rows = (await readRows<GroupRoleRow>(db, groupRolesQuery(groupId))).filter(inCatalog);
     const row = rows.find((one) => one.id.toLowerCase() === custom.toLowerCase());
     if (!row) return roleGone;
     if (row.hidden === flag) return { ok: true };
