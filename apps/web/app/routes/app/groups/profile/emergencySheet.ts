@@ -23,14 +23,15 @@ import { sessionContext } from "~/lib/auth/session";
 import { loadMemberDetailRows, waitForEmergencyList } from "~/lib/care-groups/members.sync";
 import { loadRecipientDetailsRows } from "~/lib/profiles/recipientDetails.sync";
 import { failedProfileSave, FOR_USER_FIELD } from "./profileSheet";
-import { editUndoGuard } from "~/lib/app-shell/editUndo";
+import { editUndoGuard, sameValue } from "~/lib/app-shell/editUndo";
 import { recordProfileEdit } from "./profileUndo";
 import { canManageEmergencyContacts } from "@caretook/data/domain";
 
 // The `profile/emergency` sheet's loader and save (owners and admins only).
-// The save is three online calls, in order: the outside contacts, the whole
-// list's order, then the primary contact. Each names the user the sheet was
-// shown to, and the first one refused ends the save. Then it waits for the list
+// The save is up to three online calls, in order: the outside contacts, the
+// whole list's order, then the primary contact, each only when it differs from
+// the device's copy (a save left as it opened writes nothing). Each names the
+// user the sheet was shown to, and the first one refused ends the save. Then it waits for the list
 // to sync back, so the profile shows it when the sheet closes, and offers Undo
 // (`recordProfileEdit`): the same calls, only for the parts the save changed.
 
@@ -99,10 +100,13 @@ export async function saveEmergencySheet(
   const named = { context: { forUser } };
   const before = await storedList(db, groupId);
   const undoable = editUndoGuard(forUser);
+  const changed = (part: keyof EmergencySave) => !sameValue(before[part], save[part]);
   try {
-    await rpc.careGroup.updateOutsideContacts({ groupId, contacts: parsed.data }, named);
-    await rpc.careGroup.setEmergencyContacts({ groupId, contacts: save.order }, named);
-    await rpc.careGroup.setPrimaryContact({ groupId, userId: save.primaryUserId }, named);
+    if (changed("outside"))
+      await rpc.careGroup.updateOutsideContacts({ groupId, contacts: parsed.data }, named);
+    if (changed("order")) await rpc.careGroup.setEmergencyContacts({ groupId, contacts: save.order }, named);
+    if (changed("primaryUserId"))
+      await rpc.careGroup.setPrimaryContact({ groupId, userId: save.primaryUserId }, named);
   } catch (e) {
     return failedProfileSave(e, forUser);
   }

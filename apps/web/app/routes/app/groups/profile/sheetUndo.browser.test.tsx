@@ -129,7 +129,7 @@ describe("Undo after a profile sheet's save", () => {
       .toBe(TEST_USER.id);
   });
 
-  test("Emergency contacts: Undo puts back an outside contact off the list and a primary contact off the list, as stored", async () => {
+  test("Emergency contacts: saved as it opened, an outside contact off the list and a primary contact off the list stay as stored; Undo of a change puts them back", async () => {
     const device = await openProfile();
     // As stored: Nora not on the list; Sam off the list but still the primary contact.
     device.server.details.outsideContacts[0]!.emergencyRank = null;
@@ -144,9 +144,17 @@ describe("Undo after a profile sheet's save", () => {
     });
     const before = stored();
 
-    // The sheet lists Nora and drops Sam as primary, so saving it as it opened changes both.
+    // The sheet shows Nora after the list and no primary, but saving it as it opened writes nothing.
     await userEvent.click(page.getByRole("link", { name: "Edit emergency contacts" }));
     await expect.element(page.getByRole("dialog", { name: "Emergency contacts" })).toBeVisible();
+    await saveUnchangedThenReopen(device, "Edit emergency contacts", "Emergency contacts");
+    expect(device.calls.calls).toEqual([]);
+    expect(stored()).toEqual(before);
+
+    // Nora moved up and a primary picked: Undo takes her off the list and makes Sam primary again.
+    (await getByCss(`[role=dialog] button[aria-label="Move Nora Example up"]`).findElement()).focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(page.getByRole("radio", { name: TEST_USER.name }));
     const undone = await saveAndUndo(device);
 
     await expect
