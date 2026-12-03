@@ -68,7 +68,7 @@
     "globals": "17.14.0",
     "playwright": "1.65.1",
     "prettier": "3.10.1",
-    "risa": "github:interrobangc/risa#af773103203208831fe0dc23f82ffc0b13b8b80a",
+    "risa": "github:interrobangc/risa#1f522c62660e9d3a6780a95ae52b8475fae043bd",
     "typescript": "5.9.3",
     "typescript-eslint": "8.73.0",
     "vitest": "5.1.0",
