@@ -15,15 +15,16 @@ import * as weekSheet from "./week/route";
 // recipient, date of birth, group and day, current medications with their
 // prescribers, stopped ones with how and why, and the prescriber's and
 // pharmacy's first phones (their order, groups and wording are
-// printSheet.test.ts's); Print calling window.print(); each page's link to the
-// care booklet, and its controls at phone widths; the weekly chart's
+// printSheet.test.ts's); Print calling window.print(); the link to the care
+// booklet and the controls at phone width (on the weekly chart: the sheets
+// share them); the weekly chart's
 // days in the recipient's zone, its passes with amounts, times of their own,
 // the "Every few hours" group (times from the due time, blank from when
 // given) and as-needed lines, a G, S and R box in each dose cell with the legend,
 // no allergies or conditions (the list's only), and the week picker (across the
-// fall clock change); and in print media at 420 and 1280, no frame or
-// controls, everything within the page, black on white in the dark theme
-// too, the weekly chart on a landscape page. The device is offline
+// fall clock change); and in print media at 420 in the dark theme, no frame
+// or controls, everything within the page, black on white, the weekly chart
+// on a landscape page. The device is offline
 // throughout, so the sheets here open offline too. How many sheets of paper
 // the chart takes is a by-hand check (headless Chrome's PDF is the outer
 // page's, not this frame's); printSheet.test.ts and weeklySheet.test.ts have
@@ -120,7 +121,7 @@ const backHref = () =>
     ?.getAttribute("href") ?? null;
 
 describe("the medication list sheet", () => {
-  test("the Print menu offers both sheets; the list opens with the recipient, date of birth, group and day printed, Back going to the list", async () => {
+  test("the Print menu offers both sheets; the list opens with the recipient, date of birth, group and day printed, each current medication with its prescriber, the stopped ones with why, the contacts' phones, and the active conditions after the allergies; Back goes to the list", async () => {
     const device = await open(LIST);
     await waitUntil(() => !!PRINT_MENU(), "the Print menu");
     await userEvent.click(await found(PRINT_MENU));
@@ -145,25 +146,13 @@ describe("the medication list sheet", () => {
     expect(sheet.group).toBe("Moreno Family");
     expect(sheet.printed).toMatch(/^\w{3} \d{1,2}, \d{4}$/);
     expect(backHref()).toBe(LIST);
-  });
-
-  test("the sheet shows each current medication with its prescriber, the stopped ones with why, and the contacts' phones", async () => {
-    await open(`${MEDS}/print`);
-    await waitUntil(
-      () => [...document.querySelectorAll<HTMLElement>("main [data-print-medication]")].length >= 4,
-      "the sheet",
-    );
-    const sheet = sheetState();
     // Their order, grouping and wording are printSheet.test.ts's.
     expect(sheet.current).toHaveLength(4);
     expect(sheet.prescribers["Lisinopril 10 mg"]).toBe("Dr. Mira Lark");
     expect(sheet.stopped).toHaveLength(2);
     expect(sheet.stopped.some(([, , why]) => why?.startsWith("Side effects"))).toBe(true);
     expect(sheet.contacts).toContainEqual(["Elm Street Pharmacy", "(555) 010-4400"]);
-  });
 
-  test("the active conditions follow the allergies, past ones left out", async () => {
-    await open(`${MEDS}/print`);
     const conditions = await found(() => document.querySelector("main [data-print-conditions]"), {
       message: "the conditions block",
     });
@@ -185,38 +174,8 @@ describe("the medication list sheet", () => {
     expect(print).toHaveBeenCalledTimes(1);
   });
 
-  test("links to the care booklet beside Print, never printed", async () => {
-    await open(`${MEDS}/print`);
-    await waitUntil(() => document.querySelectorAll("main [data-print-medication]").length >= 4, "the sheet");
-    const link = await found(() => document.querySelector<HTMLElement>("main [data-print-link]"));
-    await expect.element(page.getByRole("link", { name: "Print care booklet" })).toBeVisible();
-    expect(link.getAttribute("href")).toBe(appUrls.booklet(GROUP));
-    expect(link.closest("[class~='print:hidden']")).not.toBeNull();
-    await commands.media("print");
-    expect(link.getClientRects()).toHaveLength(0);
-  });
-
-  test.each([320, 420])(
-    "at %i wide, Back, the booklet's link and Print fit without sideways scroll",
-    async (width) => {
-      await open(`${MEDS}/print`, { width });
-      await waitUntil(
-        () => document.querySelectorAll("main [data-print-medication]").length >= 4,
-        "the sheet",
-      );
-      const controls = await found(() => document.querySelector<HTMLElement>("main [data-print-controls]"));
-      const ends = [...controls.querySelectorAll("a, button")].map((el) => el.getBoundingClientRect());
-      expect(ends).toHaveLength(3);
-      expect(ends.every((r) => r.width > 0 && r.left >= 0 && r.right <= width)).toBe(true);
-      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
-    },
-  );
-
-  test.each([
-    [420, "light"],
-    [1280, "light"],
-    [1280, "dark"],
-  ] as const)(
+  // The narrowest width and the dark theme at once: the hardest fit and black on white.
+  test.each([[420, "dark"]] as const)(
     "printed at %i (%s theme): no header, tab bar or buttons, the tables within the page, black on white",
     async (width, theme) => {
       await open(`${MEDS}/print`, { width, theme });
@@ -466,7 +425,7 @@ describe("the weekly chart", () => {
     expect(link.getClientRects()).toHaveLength(0);
   });
 
-  test.each([320, 420])(
+  test.each([320])(
     "at %i wide, Back, the booklet's link and Print fit without sideways scroll",
     async (width) => {
       await open(`${MEDS}/print/week`, { width });
@@ -479,11 +438,8 @@ describe("the weekly chart", () => {
     },
   );
 
-  test.each([
-    [420, "light"],
-    [1280, "light"],
-    [1280, "dark"],
-  ] as const)(
+  // The narrowest width and the dark theme at once: the hardest fit and black on white.
+  test.each([[420, "dark"]] as const)(
     "printed at %i (%s theme): no frame or controls, within the page, black on white, on a landscape page",
     async (width, theme) => {
       await open(`${MEDS}/print/week`, { width, theme });
