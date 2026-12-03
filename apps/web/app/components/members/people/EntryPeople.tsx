@@ -16,7 +16,6 @@ import { linkMember, replaceMember, restoreMember, unlinkMember } from "~/lib/ti
 import { roleText } from "~/lib/timeline/entryMembersText";
 import { isLost } from "./isLost";
 import { personChip } from "./personChip";
-import { PeopleSummary } from "./PeopleSummary";
 import { PersonPicker } from "./PersonPicker";
 import { RoleChoice } from "./RoleChoice";
 import { SoleRole } from "./SoleRole";
@@ -33,12 +32,10 @@ type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: 
  * under both), each with the person's avatar. Every role here is the role read
  * (`readRole`): an event's With shows as Going. Nothing when there are none.
  *
- * With `summary` (a note's or event's page) it's what everyone reads, and with
- * `needs` also the roles still open (`PeopleSummary`).
- *
- * Without it (the dose and vital sheets) it's the inline control, the
- * exception to "one control per job": those sheets hold Gave, Measured and
- * Assisted, which the People sheet doesn't, and are already a sheet. Writers
+ * The inline control of the dose and vital sheets (a note's or event's page
+ * shows them with `PeopleSummary`, and changes them in its People sheet). It
+ * is the exception to "one control per job": those sheets hold Gave, Measured
+ * and Assisted, which the People sheet doesn't, and are already a sheet. Writers
  * get an × on each chip, which takes the person off at once ("Removed <name>"
  * with Undo), and an icon-only "Add a person": a role choice (skipped when the
  * entry has one role), then a picker over the group's members that also takes
@@ -49,26 +46,7 @@ type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: 
  * exception to "undone, not confirmed": the server only takes current members
  * and real names, so it couldn't be undone.
  */
-export function EntryPeople({
-  entry,
-  summary = false,
-  needs = false,
-}: {
-  entry: EntryOfPeople;
-  /** Only shows them, for the page whose People sheet changes them. */
-  summary?: boolean;
-  /** With `summary`: the roles it needs someone in (the page of an event still to come). */
-  needs?: boolean;
-}) {
-  return summary ? <EntrySummary entry={entry} needs={needs} /> : <EditablePeople entry={entry} />;
-}
-
-function EntrySummary({ entry, needs }: { entry: EntryOfPeople; needs: boolean }) {
-  const { read, members, roleNames } = useEntryPeople(entry, needs);
-  return <PeopleSummary entryId={entry.id} read={read} members={members} roleNames={roleNames} />;
-}
-
-function EditablePeople({ entry }: { entry: EntryOfPeople }) {
+export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
   const words = useWords();

@@ -1,10 +1,8 @@
+import type { LucideIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
-import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { UserPlus } from "lucide-react";
 import { lazy, Suspense, useCallback, useState } from "react";
 import { Button, Message } from "~/components/ui";
-import { useText } from "~/lib/i18n/useText";
 
 // The sheet and its search load only when it opens.
 const PeopleSheet = lazy(() => import("./PeopleSheet").then((m) => ({ default: m.PeopleSheet })));
@@ -15,12 +13,25 @@ export type PeopleButtonProps = Pick<
 >;
 
 /**
- * The one control for who is on a note or event (writers only): a "People"
- * pill that opens their sheet. An Undo refused once the sheet has closed is
- * said beside it, until the sheet opens again.
+ * An entry page section's button (writers only): an icon alone, named for
+ * what it does there (`label`: "Link a provider", "Add a caretaker", "Edit
+ * roles"), that opens the one People sheet, on its `tab` when it has tabs.
+ * An Undo refused once the sheet has closed is said beside it, until the sheet
+ * opens again.
  */
-export function PeopleButton(props: PeopleButtonProps) {
-  const t = useText(entryMembersText);
+export function PeopleButton({
+  label,
+  icon,
+  tab,
+  data,
+  ...props
+}: PeopleButtonProps & {
+  label: string;
+  icon: LucideIcon;
+  tab?: "people" | "needs";
+  /** Its data hook. */
+  data: Record<`data-${string}`, string>;
+}) {
   const [isOpen, setOpen] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -29,17 +40,15 @@ export function PeopleButton(props: PeopleButtonProps) {
       <Button
         variant="ghost"
         size="sm"
-        shape="pill"
-        icon={UserPlus}
-        className="border-base-300 border border-dashed"
+        shape="round"
+        icon={icon}
+        label={label}
         onClick={() => {
           setRefused(null);
           setOpen(true);
         }}
-        data-people-button=""
-      >
-        {t("sheet.list.title")}
-      </Button>
+        {...data}
+      />
       {refused && (
         <Message tone="error" className="w-full">
           {refused}
@@ -47,7 +56,7 @@ export function PeopleButton(props: PeopleButtonProps) {
       )}
       {isOpen && (
         <Suspense fallback={null}>
-          <PeopleSheet {...props} isOpen onClose={close} onUndoRefused={setRefused} />
+          <PeopleSheet {...props} tab={tab} isOpen onClose={close} onUndoRefused={setRefused} />
         </Suspense>
       )}
     </>

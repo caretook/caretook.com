@@ -1,18 +1,22 @@
-import type { ReactNode } from "react";
 import type { ListChip } from "~/components/ui";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { PendingProviderRow } from "~/lib/timeline/entryPage.sync";
 import type { PeopleButtonProps } from "./people/PeopleButton";
 
+import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { Link } from "lucide-react";
 import { useMemo, useState } from "react";
+import { ProviderTypeIcon } from "~/components/providers";
 import { ChipGroup, ChipList, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { entryProvidersQuery, linkProvider, toProviders } from "~/lib/providers/providers.sync";
 import { useProviderSuggestions } from "~/lib/providers/providerSuggestions.sync";
+import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { pendingProvidersQuery } from "~/lib/timeline/entryPage.sync";
+import { EntrySection } from "./EntrySection";
 import { PeopleButton } from "./people/PeopleButton";
 
 const NO_PENDING: PendingProviderRow[] = [];
@@ -21,21 +25,20 @@ const NO_PENDING: PendingProviderRow[] = [];
 const NOT_READ_YET: ProviderRow[] = [];
 
 /**
- * The entry header's With region: who a note or event was with, in short.
- * Every linked provider is a chip that opens their page (a deleted one is
- * greyed "Removed provider", and not a link), then come the members and other
- * people on it (`people`, `EntryPeople`), and for writers the one People
- * button, whose sheet adds and takes off anyone. While nothing is linked,
+ * The entry page's Providers section (`data-region="with"`): who a note or
+ * event was with. Every linked provider is a chip with their type's icon that
+ * opens their page (a deleted one is greyed "Removed provider", and not a
+ * link), and for writers the heading has "Link a provider", which opens the
+ * People sheet (it adds and takes off anyone). While nothing is linked,
  * writers also get up to 5 suggested providers (named in the title or text,
  * linked to entries with this title before, or linked recently), each linked
  * in one tap; on a draft that saves it first (`ensureStored`), and the editor
  * stays where it is. Viewers see the chips only, and nothing when there are none.
  */
-export function EntryWithRow({
+export function EntryProvidersSection({
   groupId,
   canWrite,
   title,
-  people,
   entry,
   pending,
   ensureStored,
@@ -45,9 +48,8 @@ export function EntryWithRow({
   canWrite: boolean;
   /** The title as it is now (typed or saved), for suggestions. */
   title: string | null;
-  /** The people on the entry, after the providers (nothing when there are none to show). */
-  people?: ReactNode;
 }) {
+  const t = useText(entryMembersText);
   const query = entryProvidersQuery(entry.id);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NOT_READ_YET);
   const { ids } = pending;
@@ -60,31 +62,44 @@ export function EntryWithRow({
   const { easyRole } = useGroup();
   const [error, setError] = useState<string | null>(null);
 
-  if (!canWrite && linked.length === 0) return people;
-
   const link = async (providerId: string) => {
     if (!(await ensureStored())) return setError("Couldn't save this entry, so nothing was linked.");
     const res = await linkProvider(getSync(), entry.id, providerId);
     setError(res.ok ? null : res.error);
   };
 
+  // Nothing until the links are read, so "None" never flashes before them.
+  if (rows === NOT_READ_YET && waiting.length === 0) return null;
+
   const chips: ListChip[] = linked.map((provider) => ({
     id: provider.id,
     label: chipLabel(provider),
     to: provider.deletedAt || easyRole ? null : appUrls.provider(groupId, provider.id),
     muted: !!provider.deletedAt,
+    leading: <ProviderTypeIcon type={provider.type} past={!!provider.deletedAt} className="size-6" />,
   }));
 
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {chips.length > 0 && <ChipList label="Linked providers" chips={chips} />}
-        {people}
-        {canWrite && (
-          <PeopleButton entry={entry} pending={pending} ensureStored={ensureStored} needs={needs} />
-        )}
-      </div>
-      {canWrite && rows !== NOT_READ_YET && linked.length === 0 && (
+    <EntrySection
+      region="with"
+      title={t("sections.providers")}
+      empty={chips.length === 0}
+      action={
+        canWrite && (
+          <PeopleButton
+            entry={entry}
+            pending={pending}
+            ensureStored={ensureStored}
+            needs={needs}
+            label={t("sections.linkProvider")}
+            icon={Link}
+            data={{ "data-people-button": "" }}
+          />
+        )
+      }
+    >
+      {chips.length > 0 && <ChipList label="Linked providers" chips={chips} />}
+      {canWrite && linked.length === 0 && (
         <ProviderSuggestions
           groupId={groupId}
           entryId={entry.id}
@@ -93,7 +108,7 @@ export function EntryWithRow({
         />
       )}
       {error && <Message tone="error">{error}</Message>}
-    </div>
+    </EntrySection>
   );
 }
 

@@ -8,27 +8,26 @@ import { KindIcon } from "~/components/entry";
 import { Field } from "~/components/ui";
 
 /**
- * The entry page's header, in four regions so each feature fills only its
- * own:
+ * The entry page's header, in regions so each feature fills only its own:
  *
  *   [icon] [title ............] [editors] [actions]
- *          [time] [via]
- *          [repeat .........]
- *          [tags ...........]
- *          [with ...........]
- *          [suggestion .....]
- *          [place ..........]
+ *   [time] [via]
+ *   [repeat ..........................]
+ *   [place ...........................]
+ *   [tags ............................]
+ *   [suggestion ......................]
+ *   [sections ........................]
  *
  * - `title`: `EntryTitle` (editable for writers) or plain text.
+ * - `editors`: who is typing now (avatars).
+ * - `actions`: Share, the ⋯ menu.
  * - `time`: when it happened (`EntryTimeChip` for writers, `EntryTime` otherwise).
  * - `via`: the member's AI assistant it was added through (`ViaTag`), after the time.
  * - `repeat`: how it repeats (`EntryRepeat`: a series visit's rule, a new entry's Repeat button).
- * - `editors`: who is typing now (avatars).
- * - `actions`: Share, the ⋯ menu.
- * - `tags`: its tags (chips, every role).
- * - `with`: the providers it was with (notes and events).
- * - `suggestion`: an offer drawn from the entry (an event's care period).
  * - `place`: where an event is (an appointment's address).
+ * - `tags`: its tags (chips, every role).
+ * - `suggestion`: an offer drawn from the entry (an event's care period).
+ * - `sections`: who's on it, each under its heading (Providers, Caretakers, Roles).
  *
  * Empty regions take no space.
  */
@@ -38,12 +37,12 @@ export function EntryHeader({
   time,
   editors,
   actions,
-  with: withRegion,
   suggestion,
   place,
   via,
   repeat,
   tags,
+  sections,
 }: {
   kind: TimelineEntryKind;
   title: ReactNode;
@@ -51,19 +50,34 @@ export function EntryHeader({
   via?: ReactNode;
   editors?: ReactNode;
   actions?: ReactNode;
-  with?: ReactNode;
   suggestion?: ReactNode;
   place?: ReactNode;
   /** How it repeats (a series visit's rule, or a new entry's Repeat button). */
   repeat?: ReactNode;
   /** Its tags' chips. */
   tags?: ReactNode;
+  /** Who's on it, a section each. */
+  sections?: ReactNode;
 }) {
   return (
-    <header className="flex items-start gap-3">
-      <KindIcon kind={kind} />
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <div data-region="title">{title}</div>
+    <header className="space-y-3">
+      <div className="flex items-start gap-3">
+        <KindIcon kind={kind} />
+        <div data-region="title" className="min-w-0 flex-1">
+          {title}
+        </div>
+        {editors && (
+          <div data-region="editors" className="flex shrink-0 items-center -space-x-1.5 pt-1">
+            {editors}
+          </div>
+        )}
+        {actions && (
+          <div data-region="actions" className="flex shrink-0 items-center gap-1">
+            {actions}
+          </div>
+        )}
+      </div>
+      <div className="space-y-1">
         <div data-region="time" className="text-muted text-sm">
           {time}
           {via && (
@@ -73,39 +87,29 @@ export function EntryHeader({
           )}
         </div>
         {repeat && (
-          <div data-region="repeat" className="pt-0.5 empty:hidden">
+          <div data-region="repeat" className="empty:hidden">
             {repeat}
           </div>
         )}
-        {tags && (
-          <div data-region="tags" className="pt-1 empty:hidden">
-            {tags}
-          </div>
-        )}
-        {withRegion && (
-          <div data-region="with" className="pt-1.5 empty:hidden">
-            {withRegion}
-          </div>
-        )}
-        {suggestion && (
-          <div data-region="suggestion" className="pt-1.5 empty:hidden">
-            {suggestion}
-          </div>
-        )}
         {place && (
-          <div data-region="place" className="pt-1 empty:hidden">
+          <div data-region="place" className="empty:hidden">
             {place}
           </div>
         )}
+        {tags && (
+          <div data-region="tags" className="pt-0.5 empty:hidden">
+            {tags}
+          </div>
+        )}
+        {suggestion && (
+          <div data-region="suggestion" className="pt-0.5 empty:hidden">
+            {suggestion}
+          </div>
+        )}
       </div>
-      {editors && (
-        <div data-region="editors" className="flex shrink-0 items-center -space-x-1.5 pt-1">
-          {editors}
-        </div>
-      )}
-      {actions && (
-        <div data-region="actions" className="flex shrink-0 items-center gap-1">
-          {actions}
+      {sections && (
+        <div data-region="sections" className="space-y-3 empty:hidden">
+          {sections}
         </div>
       )}
     </header>
