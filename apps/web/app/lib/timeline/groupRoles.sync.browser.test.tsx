@@ -225,10 +225,13 @@ describe("a role for one entry alone (here-only)", () => {
     expect(await renameGroupRole(db, owner, cook.id, "night SITTER", label)).toEqual({ ok: true });
     expect(await renameGroupRole(db, owner, sitter.id, "Sitter", label)).toMatchObject({ ok: false });
     expect(await setRoleHidden(db, owner, customRole(sitter.id), true)).toMatchObject({ ok: false });
-    expect(await roles()).toEqual([
+    // Both names are the same apart from case, so the query orders them by id;
+    // the here-only id comes from the event's random id, either side of Cook's.
+    const expected = [
       { id: cook.id, name: "night SITTER", hidden: 0, entry_id: null },
       { id: sitter.id, name: "Night sitter", hidden: 0, entry_id: event.id },
-    ]);
+    ].sort((a, b) => (a.id < b.id ? -1 : 1));
+    expect(await roles()).toEqual(expected);
   });
 
   test("groupRoleFor picks a common role (hidden too) first, then this entry's own, else a new one", () => {
