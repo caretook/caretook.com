@@ -5,7 +5,8 @@
 // written type argument, else the one the call resolves to, as from
 // `useLiveQuery(sql, params, [] as Row[])`) must be built from `DeviceRow`
 // (apps/web/app/lib/sync/schema.ts), adjusted by `Filled` or `Loose` (over a built row), or be `Computed<{ … }>`
-// (lib/sync/deviceRow.ts): through aliases, imports, `Pick` and `Omit`; in `&` beside object
+// (lib/sync/deviceRow.ts): through aliases (a generic one's type parameters judged as their
+// arguments), imports, `Pick` and `Omit`; in `&` beside object
 // literals (aliased and computed columns); in `|` with other built rows. A hand-written interface
 // or object type, `any` or `unknown` drifts from the schema unseen. A type parameter passes (its
 // caller is checked), and so does a type from outside the app (a package's, or one it can't
@@ -108,6 +109,32 @@ class Judge {
     this.checker = program.getTypeChecker();
     /** @type {Set<ts.Node>} */
     this.seen = new Set();
+    /**
+     * The type parameters of the aliases on the path, each judged as its argument.
+     * @type {Map<ts.Symbol, () => Kind>}
+     */
+    this.bound = new Map();
+  }
+
+  /**
+   * A judgement run with the given aliases on the path and type parameters filled, as where it
+   * was written.
+   * @param {{ seen: Set<ts.Node>, bound: Map<ts.Symbol, () => Kind> }} scope
+   * @param {() => Kind} judge
+   * @returns {() => Kind}
+   */
+  within(scope, judge) {
+    return () => {
+      const { seen, bound } = this;
+      this.seen = scope.seen;
+      this.bound = scope.bound;
+      try {
+        return judge();
+      } finally {
+        this.seen = seen;
+        this.bound = bound;
+      }
+    };
   }
 
   /** Whether a declaration is the app's own (not a package's, nor TypeScript's). */
@@ -121,16 +148,18 @@ class Judge {
   }
 
   /**
-   * A named type, with its first type argument (written or resolved) for `Pick`, `Omit`, `Filled`
-   * and `Loose`.
+   * A named type, with its type arguments (written or resolved): the first for `Pick`, `Omit`,
+   * `Filled` and `Loose`, each for the type parameter it fills in an alias of the app's.
    * @param {ts.Symbol | undefined} symbol
-   * @param {() => Kind} firstArgument
+   * @param {(() => Kind)[]} args
    * @returns {Kind}
    */
-  symbol(symbol, firstArgument) {
+  symbol(symbol, args) {
     if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
     if (!symbol) return "unknown";
-    if (symbol.flags & ts.SymbolFlags.TypeParameter) return "built";
+    // A type parameter filled on the path takes its argument's verdict; else its caller is checked.
+    if (symbol.flags & ts.SymbolFlags.TypeParameter) return this.bound.get(symbol)?.() ?? "built";
+    const firstArgument = args[0] ?? (() => "unknown");
     const decls = symbol.declarations ?? [];
     const home = ROW_TYPES.get(symbol.getName());
     if (home && decls.some((d) => d.getSourceFile().fileName.endsWith(home)))
@@ -139,14 +168,23 @@ class Judge {
     if (own.length === 0) return NARROWERS.has(symbol.getName()) ? firstArgument() : "unknown";
     const alias = own.find(ts.isTypeAliasDeclaration);
     if (alias) {
-      if (this.seen.has(alias)) return "unknown";
       // Only the aliases on the path so far: a sibling branch may reach the same one again.
-      this.seen.add(alias);
-      try {
-        return this.node(alias.type);
-      } finally {
-        this.seen.delete(alias);
+      if (this.seen.has(alias)) return "unknown";
+      // Its type parameters, each judged as its argument where the argument is written (its
+      // default inside the alias), so `Id<Id<HandRow>>` judges the inner `Id` afresh.
+      const outer = { seen: new Set(this.seen), bound: new Map(this.bound) };
+      const inner = { seen: new Set(this.seen).add(alias), bound: new Map(this.bound) };
+      for (const [i, param] of (alias.typeParameters ?? []).entries()) {
+        const paramSymbol = this.checker.getSymbolAtLocation(param.name);
+        const fallback = param.default;
+        const arg = args[i]
+          ? this.within(outer, args[i])
+          : fallback
+            ? this.within(inner, () => this.node(fallback))
+            : undefined;
+        if (paramSymbol && arg) inner.bound.set(paramSymbol, arg);
       }
+      return this.within(inner, () => this.node(alias.type))();
     }
     return own.some((d) => ts.isInterfaceDeclaration(d) || ts.isClassDeclaration(d)) ? "hand" : "unknown";
   }
@@ -165,9 +203,9 @@ class Judge {
     if (node.kind === ts.SyntaxKind.UndefinedKeyword) return "neutral";
     if (ts.isLiteralTypeNode(node) && node.literal.kind === ts.SyntaxKind.NullKeyword) return "neutral";
     if (ts.isTypeReferenceNode(node)) {
-      const first = node.typeArguments?.[0];
-      return this.symbol(this.checker.getSymbolAtLocation(node.typeName), () =>
-        first ? this.node(first) : "unknown",
+      return this.symbol(
+        this.checker.getSymbolAtLocation(node.typeName),
+        (node.typeArguments ?? []).map((arg) => () => this.node(arg)),
       );
     }
     return "unknown";
@@ -181,10 +219,12 @@ class Judge {
   type(type) {
     if (type.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) return "neutral";
     if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return "hand";
-    if (type.flags & ts.TypeFlags.TypeParameter) return "built";
+    if (type.flags & ts.TypeFlags.TypeParameter) return this.symbol(type.getSymbol(), []);
     if (type.aliasSymbol) {
-      const first = type.aliasTypeArguments?.[0];
-      const kind = this.symbol(type.aliasSymbol, () => (first ? this.type(first) : "unknown"));
+      const kind = this.symbol(
+        type.aliasSymbol,
+        (type.aliasTypeArguments ?? []).map((arg) => () => this.type(arg)),
+      );
       if (kind !== "unknown") return kind;
     }
     if (type.isIntersection()) return intersect(type.types.map((t) => this.type(t)));
@@ -192,7 +232,7 @@ class Judge {
     const symbol = type.getSymbol();
     const decl = symbol?.declarations?.[0];
     if (decl && ts.isTypeLiteralNode(decl)) return this.ownDeclaration(decl) ? "literal" : "unknown";
-    return this.symbol(symbol, () => "unknown");
+    return this.symbol(symbol, []);
   }
 }
 
