@@ -2830,18 +2830,19 @@ const medTimeAt = (tokens: readonly Token[], i: number, context: QuickEntryConte
  * meds"), or before a phrase with a pass's name or "med time" followed by
  * "given" or "taken" ("bp 130/85 evening meds given"). The words from the
  * nearest earlier anchor in `others` (a vital's or dose's) to the cut must
- * read as that vital or dose with no word left for its note, so a qualifier,
- * plan or negation before the phrase ("only half of", "will have", "no")
+ * read as that vital or dose with no word left for its note and no time
+ * (which may be the Med time's), so a qualifier, plan or negation before the
+ * phrase ("only half of", "will have", "no")
  * makes no cut; nor does a negation, clause or plan at the verb.
  */
 const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext, others: readonly number[]) => {
   const all = tokens.map((_, i) => i);
   const cuts: number[] = [];
   const readsWhole = (from: number, to: number) => {
-    const text = tokens
-      .slice(from, to)
-      .map((t) => t.raw)
-      .join(" ");
+    const piece = tokens.slice(from, to);
+    // A time there ("bp 130/85 yesterday evening meds given") may be the Med time's too: no cut.
+    if (findTime(piece.map((t) => t.w))) return false;
+    const text = piece.map((t) => t.raw).join(" ");
     const action = best(parsePart(text, context, null).part).actions[0];
     return (action?.type === "logVital" || action?.type === "logDose") && !action.note;
   };

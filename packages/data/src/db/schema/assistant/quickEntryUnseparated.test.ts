@@ -216,6 +216,19 @@ describe("a vital then a Med time split", () => {
     },
   );
 
+  test.each([
+    "bp 130/85 yesterday evening meds given",
+    "bp 130/85 yesterday gave evening meds",
+    "bp 130/85 last night gave evening meds",
+  ])("%s is one part, its time not left behind", (line) => {
+    const [part, ...rest] = parts(line);
+    expect(rest).toEqual([]);
+    const passesNow = part!.readings
+      .flatMap((r) => r.actions)
+      .filter((a) => a.type === "givePass" && Date.parse(a.occurredAt) === NOW.getTime());
+    expect(passesNow).toEqual([]);
+  });
+
   test.each(["metformin pills given", "metformin tablets given", "metformin dose given"])(
     "%s is one metformin dose, no Given all",
     (line) => {
