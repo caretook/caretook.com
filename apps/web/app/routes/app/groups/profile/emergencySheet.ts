@@ -22,6 +22,7 @@ import { sessionContext } from "~/lib/auth/session";
 import { loadMemberDetailRows, waitForEmergencyList } from "~/lib/care-groups/members.sync";
 import { loadRecipientDetailsRows } from "~/lib/profiles/recipientDetails.sync";
 import { failedProfileSave, FOR_USER_FIELD } from "./profileSheet";
+import { editUndoGuard } from "~/lib/app-shell/editUndo";
 import { recordProfileEdit } from "./profileUndo";
 import { canManageEmergencyContacts } from "@caretook/data/domain";
 
@@ -86,6 +87,7 @@ export async function saveEmergencySheet(
   const forUser = formString(form, FOR_USER_FIELD);
   const named = { context: { forUser } };
   const before = await storedList(db, groupId);
+  const undoable = editUndoGuard(forUser);
   try {
     await rpc.careGroup.updateOutsideContacts({ groupId, contacts: parsed.data }, named);
     await rpc.careGroup.setEmergencyContacts({ groupId, contacts: save.order }, named);
@@ -100,6 +102,7 @@ export async function saveEmergencySheet(
     key: `emergency_list:${groupId}`,
     before,
     after: save,
+    undoable,
     // In the save's order: outside contacts back before the order names them.
     write: async (prior) => {
       if (prior.outside)
