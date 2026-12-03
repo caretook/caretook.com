@@ -2824,50 +2824,49 @@ const medTimeAt = (tokens: readonly Token[], i: number, context: QuickEntryConte
 };
 
 /**
- * Where each Med time said given begins: at a giving verb followed (past
- * small words) by a Med time phrase ("gave evening meds", "gave meds"), or
- * before such a phrase followed by "given" or "taken". No cut where the Med
- * time reader would read no Given all: a negation anywhere in the piece
- * before it (since `others`' last anchor), a clause or a plan before the verb
- * or the phrase; nor where the phrase's generic words belong to a medication
- * or an amount just before ("metformin pills given").
+ * Where each Med time said given begins, only right after a vital or a dose
+ * read whole: at a giving verb (not "given" or "taken") followed, past small
+ * words, by a Med time phrase ("bp 130/85 gave evening meds", "hr 72 gave
+ * meds"), or before a phrase with a pass's name or "med time" followed by
+ * "given" or "taken" ("bp 130/85 evening meds given"). The words from the
+ * nearest earlier anchor in `others` (a vital's or dose's) to the cut must
+ * read as that vital or dose with no word left for its note, so a qualifier,
+ * plan or negation before the phrase ("only half of", "will have", "no")
+ * makes no cut; nor does a negation, clause or plan at the verb.
  */
 const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext, others: readonly number[]) => {
   const all = tokens.map((_, i) => i);
-  const medWords = new Set(
-    matchMedications(
-      context,
-      tokens,
-      all.filter((i) => !isNegating(tokens[i]!.w) && !Object.hasOwn(DOSE_VERBS, tokens[i]!.w)),
-    ).flatMap((m) => m.used),
-  );
   const cuts: number[] = [];
+  const readsWhole = (from: number, to: number) => {
+    const text = tokens
+      .slice(from, to)
+      .map((t) => t.raw)
+      .join(" ");
+    const action = best(parsePart(text, context, null).part).actions[0];
+    return (action?.type === "logVital" || action?.type === "logDose") && !action.note;
+  };
   const add = (verb: number, from: number, end: number) => {
     const start = Math.min(verb, from);
     const names = all.slice(from, end);
-    if (plannedDose(tokens, verb, names) || plannedDose(tokens, start, names)) return;
-    if (inClause(tokens, verb, names)) return;
-    const pieceStart = Math.max(0, ...[...others, ...cuts].filter((a) => a <= start));
-    if (all.slice(pieceStart, start).some((k) => isNegating(tokens[k]!.w))) return;
+    const before = Math.max(-1, ...others.filter((a) => a < start));
+    if (before < 0 || !readsWhole(before, start)) return;
+    if (plannedDose(tokens, verb, names) || inClause(tokens, verb, names)) return;
     if (negationBefore(tokens, all, verb, new Set(names)) !== undefined) return;
     cuts.push(start);
   };
   for (let i = 0; i < tokens.length; i++) {
     const w = tokens[i]!.w;
-    if (Object.hasOwn(DOSE_VERBS, w) && DOSE_VERBS[w] === "given") {
+    if (w === "given" || w === "taken") {
+      // The earliest start whose phrase ends right at the verb: "evening meds given" from "evening".
+      const from = all.slice(0, i).find((k) => medTimeAt(tokens, k, context) === i);
+      // Generic words alone ("pills given", "meds given") may be a medication's amount or its doses.
+      if (from !== undefined && all.slice(from, i).some((k) => !GENERIC_MEDS.has(tokens[k]!.w)))
+        add(i, from, i);
+    } else if (Object.hasOwn(DOSE_VERBS, w) && DOSE_VERBS[w] === "given") {
       let j = i + 1;
       while (j < tokens.length && FILLER.has(tokens[j]!.w)) j++;
       const end = medTimeAt(tokens, j, context);
       if (end !== undefined) add(i, j, end);
-    }
-    if (w === "given" || w === "taken") {
-      // The earliest start whose phrase ends right at the verb: "evening meds given" from "evening".
-      const from = all.slice(0, i).find((k) => medTimeAt(tokens, k, context) === i);
-      if (from === undefined) continue;
-      const before = from - 1;
-      const owned = medWords.has(before) || /^\d/.test(tokens[before]?.w ?? "");
-      if (GENERIC_MEDS.has(tokens[from]!.w) && owned) continue;
-      add(i, from, i);
     }
   }
   return cuts;
