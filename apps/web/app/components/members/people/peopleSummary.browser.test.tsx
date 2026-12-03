@@ -106,17 +106,21 @@ const failNextWrite = (device: Device) => {
 };
 
 describe("given read people", () => {
-  test("names by role, the open role with its control, and an x on my own claim only", async () => {
-    await show([MARK_GOING, ME], ["driver"]);
+  test("names by role, and the open role with its control", async () => {
+    await show([MARK_GOING], ["driver"]);
     await found(CLAIM);
-    await found(X);
     expect(ROLE("going")).toContain(roles.going);
     expect(ROLE("going")).toContain("Mark Delgado");
     const badge = REGION()?.querySelector("[data-open-need=driver]")?.firstElementChild;
     expect(badge?.textContent).toBe(fill(need.open, { role: roles.driver }));
     expect(CLAIM()?.getAttribute("aria-label")).toBe(fill(claim.label, { role: roles.driver }));
+  });
+
+  test("an x on my own claim only", async () => {
+    await show([MARK_GOING, ME], ["driver"]);
+    await found(X);
     expect(X()?.getAttribute("aria-label")).toBe(fill(remove.label, { name: YOU, role: roles.driver }));
-    expect(REGION()?.querySelectorAll("[data-chip] button")).toHaveLength(1);
+    expect(REGION()?.querySelectorAll("button")).toHaveLength(1);
   });
 
   test("none where a writer put me on it", async () => {
