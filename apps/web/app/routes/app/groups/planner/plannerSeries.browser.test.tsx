@@ -236,8 +236,8 @@ describe("the scope dialog in Upcoming", () => {
     await rowMenu(FRI_20.id);
     await pick("Cancel event", "Only this visit");
     await confirmReason("Clinic closed");
-    await device.settle();
-    expect(await entry(device, FRI_20.id)).toMatchObject({
+    // The dialog closes before the cancel's reads and write run, so settle can go quiet first: poll the row.
+    await expect.poll(() => entry(device, FRI_20.id)).toMatchObject({
       cancel_reason: "Clinic closed",
       series_detached: 1,
       series_id: DIALYSIS.id,
