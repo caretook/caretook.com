@@ -3,7 +3,8 @@
 // On calls of the device's readers (useLiveQuery, readRows, watchLiveQuery, useLiveRows,
 // useRememberedQuery, and PowerSync's getAll, getOptional, get and watch), the row type (the
 // written type argument, else the one the call resolves to, as from
-// `useLiveQuery(sql, params, [] as Row[])`) must be built from `DeviceRow`
+// `useLiveQuery(sql, params, [] as Row[])`, or its result's `.rows` (useLiveRows) or `.value`
+// (useRememberedQuery)) must be built from `DeviceRow`
 // (apps/web/app/lib/sync/schema.ts), adjusted by `Filled` or `Loose` (over a built row), or be `Computed<{ … }>`
 // (lib/sync/deviceRow.ts): through aliases (a generic one's type parameters judged as their
 // arguments), imports, `Pick` and `Omit`; in `&` beside object
@@ -37,6 +38,11 @@ const METHOD_READERS = new Set(["getAll", "getOptional", "get", "watch"]);
 /** Readers whose row type, unwritten, is read off their result: a list of rows, or one. */
 const LIST_READERS = new Set(["useLiveQuery", "readRows", "getAll"]);
 const ROW_READERS = new Set(["get", "getOptional"]);
+/** Readers whose result holds the list of rows in a field: `{ rows }` and `{ value }`. */
+const FIELD_READERS = new Map([
+  ["useLiveRows", "rows"],
+  ["useRememberedQuery", "value"],
+]);
 /**
  * Types whose reads count: PowerSync's database, transactions and lock contexts, SyncDb, and the
  * search index's `SqlRunner` (either of the first two, narrowed).
@@ -237,8 +243,8 @@ class Judge {
 }
 
 /**
- * The row type a reader's call resolves to when none is written: its result, awaited, without
- * null, and for a list reader the list's element.
+ * The row type a reader's call resolves to when none is written: its result (or the result's
+ * field holding the rows), awaited, without null, and for a list reader the list's element.
  * @param {ts.TypeChecker} checker
  * @param {ts.CallExpression} call
  * @param {string} reader
@@ -246,9 +252,12 @@ class Judge {
 function resolvedRowType(checker, call, reader) {
   let type = checker.getTypeAtLocation(call);
   type = checker.getAwaitedType(type) ?? type;
+  const field = FIELD_READERS.get(reader);
+  const holder = field ? type.getProperty(field) : undefined;
+  if (holder) type = checker.getTypeOfSymbolAtLocation(holder, call);
   // Only a union drops its null: unknown without null would be `{}`.
   if (type.isUnion()) type = checker.getNonNullableType(type);
-  if (LIST_READERS.has(reader) && checker.isArrayType(type)) {
+  if ((LIST_READERS.has(reader) || holder) && checker.isArrayType(type)) {
     type = checker.getTypeArguments(/** @type {ts.TypeReference} */ (type))[0] ?? type;
   }
   return type;
@@ -296,7 +305,8 @@ export const typedDeviceRows = {
         }
         const written = call.typeArguments?.[0];
         // Unwritten, a row type is read only off a result that holds rows (not watch's).
-        if (!written && !LIST_READERS.has(reader) && !ROW_READERS.has(reader)) return;
+        if (!written && !LIST_READERS.has(reader) && !ROW_READERS.has(reader) && !FIELD_READERS.has(reader))
+          return;
         const judge = new Judge(program);
         const resolved = written ? null : resolvedRowType(checker, call, reader);
         const kind = written ? judge.node(written) : judge.type(/** @type {ts.Type} */ (resolved));
