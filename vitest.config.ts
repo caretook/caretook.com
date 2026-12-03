@@ -6,7 +6,12 @@ import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
 import { deviceCommands } from "./apps/web/test/commands.ts";
 import { intWorkers } from "./packages/data/src/db/testDatabase.ts";
-import { parseQuarantine, quarantineMode, quarantineRunFiles } from "./scripts/ci/lists.mjs";
+import {
+  parseQuarantine,
+  quarantineMode,
+  quarantineNotices,
+  quarantineRunFiles,
+} from "./scripts/ci/lists.mjs";
 import { cliFilters, filteredRunFiles } from "./scripts/ci/quarantine-filters.mjs";
 import { DurationSequencer } from "./scripts/ci/shard-sequencer.mjs";
 import { PRIMARY_ZONE, SECOND_ZONE, testZone } from "./scripts/ci/zones.mjs";
@@ -129,7 +134,7 @@ const caretookQuarantine = {
     process.env,
     filteredRunFiles(quarantineEntries, cliFilters(), fileURLToPath(new URL(".", import.meta.url))),
   ),
-  notify: !process.env.CI,
+  notify: quarantineNotices(),
 };
 const withQuarantine = <P extends { test: { setupFiles?: string[] } }>(project: P) => ({
   ...project,

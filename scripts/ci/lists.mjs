@@ -86,6 +86,9 @@ export const skipsTest = (entries, file, name, mode, runFiles = []) =>
 /** The quarantine mode of this run: "run" in a CI quarantine step, else "". CI's env leaves it unset. */
 export const quarantineMode = (env = process.env) => env.CARETOOK_QUARANTINE ?? "";
 
+/** Whether a skipped quarantined test says so (quarantine-setup.mjs): outside CI only. */
+export const quarantineNotices = (env = process.env) => !env.CI;
+
 /**
  * The files whose quarantined tests run as ordinary ones: RISA_QUARANTINE_RUN's and
  * those the run's file filters name; none in CI.
