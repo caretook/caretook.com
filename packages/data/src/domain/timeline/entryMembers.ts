@@ -12,7 +12,7 @@ import { customRole, customRoleId, isDefaultRole, toEntryRole } from "./groupRol
 /** The roles that fit a kind, in display order. */
 const KIND_ROLES: Readonly<Partial<Record<TimelineEntryKind, readonly EntryMemberRole[]>>> = {
   event: ["going", "driver", "with", "phoneSupport"],
-  note: ["with", "phoneSupport"],
+  note: ["with"],
   symptom: ["with"],
   dose: ["gave", "assisted", "with"],
   vital: ["measured", "assisted", "with"],
@@ -45,8 +45,8 @@ export const rolesFor = (
   return kind === "dose" && !doseGiven ? roles.filter((role) => role !== "gave") : roles;
 };
 
-/** Whether a group's own roles fit a kind: notes and events only. */
-export const takesCustomRoles = (kind: string): boolean => kind === "note" || kind === "event";
+/** Whether a group's own roles fit a kind: events only. */
+export const takesCustomRoles = (kind: string): boolean => kind === "event";
 
 /** The group's own roles among some stored ones, each once, as they come; none on a kind that takes none. */
 const customRolesIn = (kind: string, rows: readonly { role: string }[]): CustomRole[] => {
@@ -64,18 +64,22 @@ export const rolesForEntry = ({ kind, details }: Omit<PeopledEntry, "createdBy">
   rolesFor(kind, { doseGiven: (details as { status?: unknown } | null | undefined)?.status === "given" });
 
 /**
- * The role a stored role reads as: an event's With is Going, any other is
- * itself. Rows and needs keep the role they were stored with.
+ * The role a stored role reads as: an event's With is Going, and any role on
+ * a note is With (a note has no other: an older row in Phone support or a
+ * group's own role reads as With); any other is itself. Rows and needs keep
+ * the role they were stored with.
  */
-export const readRole = <Role extends string>(kind: string, role: Role): Role | "going" =>
-  kind === "event" && role === "with" ? "going" : role;
+export const readRole = <Role extends string>(kind: string, role: Role): Role | "going" | "with" => {
+  if (kind === "note") return "with";
+  return kind === "event" && role === "with" ? "going" : role;
+};
 
 /** One of the group's own roles, as offered: its row's id and name. */
 export type OfferedGroupRole = { id: string; name: string };
 
 /**
  * The roles offered for a new choice: those that fit the entry, less any that
- * reads as another; then, on a note or an event, the group's own `groupRoles`
+ * reads as another; then, on an event, the group's own `groupRoles`
  * by name, any of its own held or needed `onEntry` that the list hasn't (its
  * row not on the device yet), and the `pending` new ones, each once. A role
  * `hidden` in the group is left out unless it's held or needed here (as it
@@ -174,7 +178,8 @@ export type EntryNeed = { role: string };
 
 /**
  * The needed roles nobody holds yet, as stored (a claim names a stored need),
- * in display order (then the group's own, as their needs come). A current member or a typed name fills one, in any role
+ * in display order (then the group's own, as their needs come). Only an event
+ * needs anyone: a need on any other kind is never open. A current member or a typed name fills one, in any role
  * that reads the same; a former member and a name blanked by a delete don't.
  * Until the members are known (`memberIds`), any member's row fills one.
  */
@@ -184,6 +189,7 @@ export const openRoles = (
   links: readonly EntryMemberLink[],
   memberIds?: ReadonlySet<string>,
 ): EntryRole[] => {
+  if (entry.kind !== "event") return [];
   const filled = new Set(
     peopleOf(entry, links, memberIds)
       .filter(({ people }) => people.some(({ type }) => type === "member" || type === "name"))

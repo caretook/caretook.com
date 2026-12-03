@@ -3,6 +3,7 @@ import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { Device } from "../../../../../../test/device";
 import type { Fixtures } from "../../../../../../test/fixtures";
 
+import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_LIMITS, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { useState } from "react";
@@ -10,7 +11,7 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { fromGroupHeading } from "~/lib/providers/importWording";
 import { renderWithDevice } from "../../../../../../test/device";
-import { entryMember, fx, TEST_USER } from "../../../../../../test/fixtures";
+import { entryMember, fx, groupRole, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { LINDQVIST, secondGroup } from "../../providers/providerWorld";
 import { PeopleSheet } from "./PeopleSheet";
@@ -235,17 +236,19 @@ describe("someone new", () => {
   });
 
   test("a write refused midway stays on the step with the error, and what was written stays", async () => {
-    // The entry's kind changed under it: a symptom takes With, and no phone support.
-    const symptom = { ...VISIT, row: { ...VISIT.row, kind: "symptom" } };
-    const device = await open(symptom, { entry: { ...EVENT, kind: "note" } });
+    const cook = groupRole("Cook");
+    const asCook = customRole(cook.id) as EntryMemberRole;
+    const device = await open(cook);
     await type("Ivo Marsh");
     await choose(asPerson("Ivo Marsh"));
-    await press("phoneSupport");
+    await press(asCook);
+    // The role leaves this device before the save: Going is written, the role refused.
+    await device.unsync([cook]);
     await save();
     await found(ERROR);
     expect(STEP()?.contains(ERROR())).toBe(true);
-    expect(await people(device)).toEqual([["with", "Ivo Marsh"]]);
-    expect(pressed()).toEqual(["with", "phoneSupport"]);
+    expect(await people(device)).toEqual([["going", "Ivo Marsh"]]);
+    expect(pressed()).toEqual(["going", asCook]);
   });
 });
 

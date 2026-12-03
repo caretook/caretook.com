@@ -31,7 +31,7 @@ const setup = async () => {
         timeZone: "America/Los_Angeles",
       }),
     )!.id;
-  const add = async (entryId: string, name: string, role: "with" | "phoneSupport" | "gave" = "with") =>
+  const add = async (entryId: string, name: string, role: "with" | "gave" = "with") =>
     ok(await entryMemberService.link(u.caretaker.ctx, { groupId: group.id, entryId, role, name }))!.id;
   const nameOf = async (id: string) =>
     (
@@ -88,7 +88,7 @@ describe("sync.upload: the typed names over a delete and its Undo", () => {
     const id = await note(u.owner);
     const names = [
       { id: await add(id, "Judy Lark"), name: "Judy Lark" },
-      { id: await add(id, "Mark Lark", "phoneSupport"), name: "Mark Lark" },
+      { id: await add(id, "Mark Lark"), name: "Mark Lark" },
     ];
     await applies(caretaker, deleteOps(id, names));
     for (const kept of names) expect(await nameOf(kept.id)).toMatchObject({ name: "" });
