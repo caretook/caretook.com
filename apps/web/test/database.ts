@@ -53,7 +53,8 @@ const openPowerSync = async (): Promise<PowerSyncDatabase> => {
  * about 50 ms, which every test would otherwise wait for. It is as new and
  * empty as one opened on the spot; `ready` once it has opened.
  */
-let spare: { opened: Promise<PowerSyncDatabase>; ready: boolean } | null = null;
+type Spare = { opened: Promise<PowerSyncDatabase>; ready: boolean };
+let spare: Spare | null = null;
 
 /**
  * Start opening the next test's database in the background. The test device
@@ -62,10 +63,12 @@ let spare: { opened: Promise<PowerSyncDatabase>; ready: boolean } | null = null;
  */
 export const openSpareDatabase = () => {
   if (spare) return;
-  const next: NonNullable<typeof spare> = { opened: openPowerSync(), ready: false };
-  next.opened.then(
+  const next: Spare = { opened: openPowerSync(), ready: false };
+  void next.opened.then(
     () => (next.ready = true),
-    () => spare === next && (spare = null),
+    () => {
+      if (spare === next) spare = null;
+    },
   );
   spare = next;
 };
