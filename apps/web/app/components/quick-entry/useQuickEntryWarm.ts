@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { onWarmQuickEntry } from "~/lib/assistant/quickEntryOpen";
 
 /** At most this long after the group page mounts before the box's reads open, idle or not. */
-const IDLE_TIMEOUT_MS = 2_000;
+export const IDLE_TIMEOUT_MS = 2_000;
 /** Safari has no `requestIdleCallback`: a short wait instead. */
 const NO_IDLE_WAIT_MS = 500;
 
