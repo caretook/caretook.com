@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.7.1",
+  "risaVersion": "0.8.0",
   "tool": {
     "prd": "risa",
     "backlog": "risa backlog"
@@ -9,6 +9,7 @@
     "backlog": "plans/backlog.md",
     "archive": "plans/backlog-archive.md",
     "plans": "plans",
+    "migrations": "packages/data/src/db/migrations",
     "docs": "docs",
     "agentsDoc": "AGENTS.md",
     "preferences": "docs/agents/preferences.md",
