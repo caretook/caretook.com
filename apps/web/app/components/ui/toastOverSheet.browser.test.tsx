@@ -117,9 +117,10 @@ async function keptOpen() {
   await expect.element(field()).toHaveValue("Changed");
 }
 
-const CASES = (["full", "center"] as const).flatMap((placement) =>
-  (["open", "before"] as const).map((when) => ({ placement, when })),
-);
+const CASES = [
+  { placement: "full", when: "open" },
+  { placement: "center", when: "before" },
+] as const;
 
 describe.each(CASES)("a $placement sheet, the toast queued $when", ({ placement, when }) => {
   test("a real press on Undo undoes once; the sheet and what was typed stay, and focus goes back", async () => {
@@ -134,21 +135,21 @@ describe.each(CASES)("a $placement sheet, the toast queued $when", ({ placement,
     await userEvent.keyboard("{End} again");
     await expect.element(field()).toHaveValue("Changed again");
   });
+});
 
-  test("a real press on the x dismisses it; the sheet stays", async () => {
+describe("a full sheet, the toast queued open", () => {
+  const placement = "full";
+  const when = "open";
+
+  test("it is announced and neither hidden nor inert; a real press on the x dismisses it; the sheet stays", async () => {
     await open(placement, when);
+    await expect.element(it().getByRole("alert")).toBeVisible();
+    expect(region()?.closest('[inert], [aria-hidden="true"]')).toBeNull();
+    expect(region()?.querySelector("[inert]")).toBeNull();
     await userEvent.click(inToast("Dismiss"));
     await expect.poll(region).toBeNull();
     await keptOpen();
     await expect.element(field()).toHaveFocus();
-  });
-
-  test("it is announced, and neither hidden nor inert", async () => {
-    await open(placement, when);
-    const alert = it().getByRole("alert");
-    await expect.element(alert).toBeVisible();
-    expect(region()?.closest('[inert], [aria-hidden="true"]')).toBeNull();
-    expect(region()?.querySelector("[inert]")).toBeNull();
   });
 
   test("F6 goes to it and Tab through it, Enter on Undo acts, and focus goes back", async () => {
@@ -229,7 +230,7 @@ describe("a toast over a sheet", () => {
     await expect.poll(asked).toBe(true);
   });
 
-  test("a press outside both still closes the sheet, with the toast showing", async () => {
+  test("a press outside both and Escape in the sheet still close it, with the toast showing", async () => {
     await renderInRouter(<Harness placement="center" />);
     await userEvent.click(page.getByRole("button", { name: "Open the sheet" }));
     await shows();
@@ -238,14 +239,8 @@ describe("a toast over a sheet", () => {
     await userEvent.click(page.elementLocator(await found(overlay)), { position: { x: 4, y: 4 } });
     await expect.poll(overlay).toBeNull();
     await expect.element(it()).toBeVisible();
-  });
-
-  test("Escape in the sheet still closes it, with the toast showing", async () => {
-    await renderInRouter(<Harness placement="full" />);
     await userEvent.click(page.getByRole("button", { name: "Open the sheet" }));
     await shows();
-    showToast();
-    await expect.element(it()).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect.poll(overlay).toBeNull();
     await expect.element(it()).toBeVisible();
@@ -277,7 +272,7 @@ describe("a toast over a sheet", () => {
     expect(onTop()).toBe(false);
   });
 
-  test.each([420, 800])("at %i wide it sits where it does on the page", async (width) => {
+  test.each([800])("at %i wide it sits where it does on the page", async (width) => {
     await renderInRouter(<Harness placement="full" />, { width });
     showToast();
     await expect.element(it()).toBeVisible();

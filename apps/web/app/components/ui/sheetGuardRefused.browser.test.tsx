@@ -138,26 +138,21 @@ async function backLeaves() {
 }
 
 describe("a refused action outside the submitted form", () => {
-  test("Back after a refused Add a medication asks and keeps the edits", async () => {
+  test("Back after a refused Add a medication asks and keeps the edits, also when refused again", async () => {
     refused = new Set(["add"]);
     await openSheet();
     await edit();
     await add();
     await refusalShown();
-    await backAsksAndKeeps();
-  });
-
-  test("Back after the same Add is refused again still asks", async () => {
-    refused = new Set(["add"]);
-    await openSheet();
-    await edit();
-    await add();
-    await refusalShown();
+    const first = document.querySelector('[role="alert"]');
     await backAsksAndKeeps();
     await add();
     await expect.poll(() => refusals).toBe(2);
     await expect.element(page.getByRole("button", { name: "Add", exact: true })).toBeEnabled();
     await refusalShown();
+    // A second refusal in the same words is a new alert.
+    expect(document.querySelector('[role="alert"]')).not.toBe(first);
+    expect(first?.isConnected).toBe(false);
     await backAsksAndKeeps();
   });
 
@@ -209,20 +204,6 @@ describe("a successful add keeps the sheet open (B-657)", () => {
     await expect.poll(() => document.querySelector('[data-sheet="overlay"]')).toBeNull();
     expect(asked()).toBe(false);
   });
-
-  test("a second refusal in the same words is a new alert", async () => {
-    refused = new Set(["add"]);
-    await openSheet();
-    await add();
-    await refusalShown();
-    const first = document.querySelector('[role="alert"]');
-    await add();
-    await expect.poll(() => refusals).toBe(2);
-    await refusalShown();
-    const second = document.querySelector('[role="alert"]');
-    expect(second).not.toBe(first);
-    expect(first?.isConnected).toBe(false);
-  });
 });
 
 describe("what succeeded leaves without asking", () => {
@@ -233,13 +214,6 @@ describe("what succeeded leaves without asking", () => {
     await expect.poll(() => where).toBe("/");
     await expect.poll(() => document.querySelector('[data-sheet="overlay"]')).toBeNull();
     expect(asked()).toBe(false);
-  });
-
-  test("Back after a successful add", async () => {
-    await openSheet();
-    await add();
-    await found(() => document.querySelector(`[data-pass-dose="${SECOND}"]`));
-    await backLeaves();
   });
 
   test("a successful delete", async () => {

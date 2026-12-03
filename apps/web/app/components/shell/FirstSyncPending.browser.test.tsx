@@ -16,7 +16,7 @@ afterEach(resetStartup);
 const syncing = () => page.getByRole("status", { name: STARTUP_WORDS.sync });
 
 describe("FirstSyncPending", () => {
-  test("renders through the page loader, at the syncing step", async () => {
+  test("renders through the page loader, at the syncing step, then shows the percentage as the sync advances", async () => {
     await renderInRouter(<FirstSyncPending />, { url: "/app" });
     await expect.element(syncing()).toBeInTheDocument();
     const main = document.querySelector("main[data-first-sync-pending]");
@@ -26,12 +26,9 @@ describe("FirstSyncPending", () => {
     await expect.element(page.getByRole("progressbar", { name: STARTUP_BAR_LABEL })).toBeInTheDocument();
     // No download yet: the step only, no percentage.
     expect(document.querySelector("[data-loading-detail]")).toBeNull();
-  });
 
-  test("a first sync in progress shows its percentage, the bar moving with it", async () => {
+    // A first sync in progress shows its percentage, the bar moving with it.
     advanceStartup("sync", 0.4);
-    await renderInRouter(<FirstSyncPending />, { url: "/app" });
-    await expect.element(syncing()).toBeInTheDocument();
     await expect.poll(() => document.querySelector("[data-loading-detail]")?.textContent).toBe("40%");
     const value = () => Number(document.querySelector("progress")?.getAttribute("value"));
     const before = value();

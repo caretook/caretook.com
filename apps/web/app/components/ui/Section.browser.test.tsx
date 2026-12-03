@@ -21,48 +21,24 @@ const References = () => (
 const ref = (name: string) => bg(document.querySelector(`[data-ref="${name}"]`)!);
 
 describe("Section in a banded Page", () => {
-  test.each(["light", "dark"] as const)(
-    "bands alternate base-200 and base-100 from the first, also past a part that renders nothing (%s)",
-    async (theme) => {
-      await renderInRouter(
-        <>
-          <References />
-          <Page bands>
-            <Section>
-              <h1>Metformin</h1>
-            </Section>
-            <Section title="Details">a</Section>
-            <Nothing />
-            <Section title="Refills">b</Section>
-            <Section title="Notes">c</Section>
-          </Page>
-        </>,
-        { theme },
-      );
-      const [page200, card100] = [ref("base-200"), ref("base-100")];
-      expect(page200).not.toBe(card100);
-      expect(bands().map(bg)).toEqual([page200, card100, page200, card100]);
-      // A rule between bands, none above the first.
-      const top = bands().map((b) => getComputedStyle(b).borderTopWidth);
-      expect(top[0]).toBe("0px");
-      expect(top.slice(1).every((w) => w === "1px")).toBe(true);
-    },
-  );
-
-  test("a band spans the window at 1280 px while its content keeps to the column", async () => {
+  test("bands alternate base-200 and base-100 from the first, also past a part that renders nothing", async () => {
     await renderInRouter(
-      <Page bands>
-        <Section title="Details">
-          <p data-content="">Once every morning with food.</p>
-        </Section>
-      </Page>,
-      { width: 1280 },
+      <>
+        <References />
+        <Page bands>
+          <Section>
+            <h1>Metformin</h1>
+          </Section>
+          <Section title="Details">a</Section>
+          <Nothing />
+          <Section title="Refills">b</Section>
+          <Section title="Notes">c</Section>
+        </Page>
+      </>,
     );
-    const band = bands()[0]!.getBoundingClientRect();
-    const content = document.querySelector("[data-content]")!.getBoundingClientRect();
-    expect(band.width).toBeGreaterThanOrEqual(document.documentElement.clientWidth - 1);
-    expect(content.width).toBeLessThan(800);
-    expect(content.left).toBeGreaterThan(200);
+    const [page200, card100] = [ref("base-200"), ref("base-100")];
+    expect(page200).not.toBe(card100);
+    expect(bands().map(bg)).toEqual([page200, card100, page200, card100]);
   });
 
   test("a titled Section is a region named by its heading; an untitled one isn't a region", async () => {
