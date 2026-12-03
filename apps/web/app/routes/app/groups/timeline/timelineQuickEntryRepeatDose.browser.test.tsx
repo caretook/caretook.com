@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { fixClock, found, waitUntil } from "../../../../../test/found";
+import { fixClock, found, TEST_NOW, waitUntil } from "../../../../../test/found";
 import { fx, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { dayInZone, zonedInstant } from "@caretook/data/domain";
 import { jot } from "@caretook/data/i18n";
@@ -24,7 +24,7 @@ const ROUTES: DeviceRoute[] = [
   },
 ];
 
-const DAY = dayInZone(new Date(), TEST_TIME_ZONE);
+const DAY = dayInZone(new Date(TEST_NOW), TEST_TIME_ZONE);
 const ALREADY = jot.text.alreadyLogged;
 
 const open = async () => {
