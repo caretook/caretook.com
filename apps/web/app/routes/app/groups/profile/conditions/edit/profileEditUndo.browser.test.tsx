@@ -127,8 +127,12 @@ describe("a tag's rename and color", () => {
     )[0];
   const rowButton = (attr: string) =>
     found(() => document.querySelector<HTMLButtonElement>(`[${attr}="${URGENT.id}"]`));
-  const rename = async (name: string) => {
-    await userEvent.click(await rowButton("data-tag-edit"));
+  // The row's rename button by the name it shows now: the store's write lands before the row
+  // re-renders, and a click on the button still naming the old name would wait on a label that is gone.
+  const rename = async (from: string, name: string) => {
+    await userEvent.click(
+      page.getByRole("button", { name: tagText.text.settings.rename.replace("{{name}}", from), exact: true }),
+    );
     await userEvent.fill(await found(() => document.querySelector("[data-tag-rename]")), name);
     await userEvent.click(await found(() => document.querySelector("[data-tag-save]")));
     await waitUntil(() => !document.querySelector("[data-tag-editor]"), "the editor to close");
@@ -136,13 +140,13 @@ describe("a tag's rename and color", () => {
 
   test("Saved: <name> with Undo, which puts the old name back; a rename's Undo fails when another tag took the old name since", async () => {
     const device = await open();
-    await rename("Pressing");
+    await rename("Urgent", "Pressing");
     await expect.element(undo(savedAs("Pressing"))).toBeVisible();
     expect(await stored(device)).toEqual({ name: "Pressing", color: "coral" });
     await userEvent.click(undo(savedAs("Pressing")));
     await expect.poll(() => stored(device)).toEqual({ name: "Urgent", color: "coral" });
 
-    await rename("Pressing");
+    await rename("Urgent", "Pressing");
     await expect.element(undo(savedAs("Pressing"))).toBeVisible();
     await device.sync([tag("Urgent", { id: "6f0b3c1e-7d2a-4e8b-9c51-2a4d6e8f0b13", color: "sky" })]);
     await userEvent.click(undo(savedAs("Pressing")));
