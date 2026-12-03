@@ -195,11 +195,26 @@ describe("a vital then a Med time split", () => {
     "bp 130/85 will have evening meds given",
     "bp 130/85 not all of the evening meds given",
     "bp 130/85 no doses of the evening meds given",
+    "metformin given at evening med time",
+    "metformin 500 mg tablets given",
+    "metformin two pills given",
+    "bp 130/85 will have her evening meds given",
+    "half the evening meds given",
+    "bp 130/85 only half of the evening meds given",
   ])("%s is one part with no Given all", (line) => {
     const [part, ...rest] = parts(line);
     expect(rest).toEqual([]);
     expect(part!.readings.flatMap((r) => r.actions).map((a) => a.type)).not.toContain("givePass");
   });
+
+  test.each(["yesterday all of the evening meds given", "last night all of the evening meds given"])(
+    "%s is one Given all, as before",
+    (line) => {
+      const [part, ...rest] = parts(line);
+      expect(rest).toEqual([]);
+      expect(action(part!.readings[0]!)).toMatchObject({ type: "givePass", passId: EVENING });
+    },
+  );
 
   test.each(["metformin pills given", "metformin tablets given", "metformin dose given"])(
     "%s is one metformin dose, no Given all",
