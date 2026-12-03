@@ -86,6 +86,13 @@ tester.run("typed-device-rows", typedDeviceRows, {
     code(
       "declare const initial: FilledRow[];\nconst rows = useLiveQuery('SELECT id FROM member', [], initial);",
     ),
+    // An inferred Computed row (its identity alias erased), cast or declared.
+    code(
+      "const rows = useLiveQuery('SELECT count(*) AS n FROM member', [], [] as Computed<{ n: number }>[]);",
+    ),
+    code(
+      "declare const initial: Computed<{ n: number }>[];\nconst { rows } = useLiveRows('SELECT count(*) AS n FROM member', [], initial);",
+    ),
     // useLiveRows and useRememberedQuery: inferred off `.rows` and `.value`, or written.
     code("const { rows } = useLiveRows('SELECT id FROM member', [], [] as MemberRow[]);"),
     code("const { value } = useRememberedQuery(key, query, [] as MemberRow[]);"),
@@ -125,6 +132,11 @@ tester.run("typed-device-rows", typedDeviceRows, {
     invalid("const row = await db.powersync.getOptional('SELECT id FROM member');"),
     // Inferred from a hand-written initial value.
     invalid("const rows = useLiveQuery('SELECT id, display_name FROM member', [], [] as HandRow[]);"),
+    // Inferred from a plain object literal, cast or declared.
+    invalid("const rows = useLiveQuery('SELECT count(*) AS n FROM member', [], [] as { n: number }[]);"),
+    invalid(
+      "declare const initial: { n: number }[];\nconst { rows } = useLiveRows('SELECT count(*) AS n FROM member', [], initial);",
+    ),
     // useLiveRows and useRememberedQuery: inferred from a hand row, nothing at all, or written.
     invalid("const { rows } = useLiveRows('SELECT id FROM member', [], [] as HandRow[]);"),
     invalid("const { value } = useRememberedQuery(key, query, [] as HandRow[]);"),
