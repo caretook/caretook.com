@@ -19,14 +19,8 @@ import {
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
 import { refuse } from "../core/api";
-import { loadDueDoses, toDueDosesInput } from "../medications/dueDoses.sync";
-import {
-  claimDoseIds,
-  doseRows,
-  medicationQuery,
-  toMedication,
-  toMedications,
-} from "../medications/medications.sync";
+import { loadDueDoses, passHasCurrentMedications, toDueDosesInput } from "../medications/dueDoses.sync";
+import { claimDoseIds, doseRows, medicationQuery, toMedication } from "../medications/medications.sync";
 import { providerQuery, toProvider } from "../providers/providers.sync";
 import {
   noteDocuments,
@@ -52,7 +46,7 @@ import {
 } from "../timeline/timeline.sync";
 import type { NoteMention } from "@caretook/data/domain";
 import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
-import { givenInBatch, scheduleHasPass } from "@caretook/data/schema";
+import { givenInBatch } from "@caretook/data/schema";
 import { doseSlotWritten, repeatsDose } from "./doseSlotWritten";
 
 // Carrying out assistant actions (quick entry's cards) on this device: every
@@ -415,10 +409,7 @@ const passDoses = async (
   const { round, writes: given } = givenInBatch(input, input.passes, action.passId, plannedDoses);
   const pass = input.passes.find((p) => p.id === action.passId);
   const name = passRow.name ?? "This med time";
-  const hasMedications = () =>
-    toMedications(rows.medications).some(
-      (m) => m.status === "current" && scheduleHasPass(m.schedule, action.passId),
-    );
+  const hasMedications = () => passHasCurrentMedications(input.medications, action.passId);
   // Writes first: one from due can have doses to give with no round today or tomorrow.
   if (!given.length && !round && !hasMedications())
     return { ok: false, error: `${name} has no medications.`, issues: [] };

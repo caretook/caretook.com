@@ -16,9 +16,10 @@ import {
   UNDO_TOAST_PLACE,
 } from "~/lib/medications/passUndo";
 import { getSync } from "~/lib/sync";
-import { loadDueDoses, toDueDosesInput } from "~/lib/medications/dueDoses.sync";
+import { loadDueDoses, passHasCurrentMedications, toDueDosesInput } from "~/lib/medications/dueDoses.sync";
 import { logDose, logDoses } from "~/lib/medications/medications.sync";
 import {
+  asNeededGivenThen,
   givenAllByName,
   isAsNeededRound,
   nothingAtThatTime,
@@ -83,7 +84,8 @@ export function offerUndoToast(
  *   device's rows at that moment): so tonight's 23:30 at 00:10 is last
  *   night's round. With no round in reach (given too soon, or that one
  *   already given) it writes nothing and says so, as quick entry does
- *   (`nothingAtThatTime`, its `error`), never a silent tap. The label names the pass,
+ *   (`nothingAtThatTime`, its `error`; an as-needed one's round given that
+ *   minute already, `asNeededGivenThen`), never a silent tap. The label names the pass,
  *   not a time, so it reads right for whichever round is written. In one
  *   transaction; then Undo is offered for about 20 s for the doses written
  *   (the `PassUndoStatus` for that `place` shows it).
@@ -124,7 +126,13 @@ export function usePassLog(groupId: string) {
         const input = toDueDosesInput(await loadDueDoses(db, groupId, now), now);
         const writes = givenAllByName(input, input.passes, pass);
         const named = isAsNeededRound(pass) ? { name: pass.name, slots: [] } : pass;
-        if (!writes.length) return { ok: false, error: nothingAtThatTime(passTitle(named)) };
+        if (!writes.length) {
+          // As quick entry decides: an as-needed one with medications in it gave that minute's round already.
+          const givenThen =
+            isAsNeededRound(pass) && passHasCurrentMedications(input.medications, pass.passId);
+          const name = passTitle(named);
+          return { ok: false, error: givenThen ? asNeededGivenThen(name) : nothingAtThatTime(name) };
+        }
         const result = await logDoses(db, groupId, writes);
         if (!result.ok) return result;
         const label = passLoggedLabel(named, activeWords());
