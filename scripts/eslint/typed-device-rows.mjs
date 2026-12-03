@@ -4,7 +4,7 @@
 // useRememberedQuery, and PowerSync's getAll, getOptional, get and watch), the row type (the
 // written type argument, else the one the call resolves to, as from
 // `useLiveQuery(sql, params, [] as Row[])`) must be built from `DeviceRow`
-// (apps/web/app/lib/sync/schema.ts), adjusted by `Filled` or `Loose`, or be `Computed<{ … }>`
+// (apps/web/app/lib/sync/schema.ts), adjusted by `Filled` or `Loose` (over a built row), or be `Computed<{ … }>`
 // (lib/sync/deviceRow.ts): through aliases, imports, `Pick` and `Omit`; in `&` beside object
 // literals (aliased and computed columns); in `|` with other built rows. A hand-written interface
 // or object type, `any` or `unknown` drifts from the schema unseen. A type parameter passes (its
@@ -58,6 +58,9 @@ const ROW_TYPES = new Map([
   ["Loose", "/sync/deviceRow.ts"],
   ["Computed", "/sync/deviceRow.ts"],
 ]);
+
+/** `Filled` and `Loose` adjust the row in their first type argument: built only when it is. */
+const ADJUSTERS = new Set(["Filled", "Loose"]);
 
 /** TypeScript's own `Pick` and `Omit`: a row's columns picked or left out are still its own. */
 const NARROWERS = new Set(["Pick", "Omit"]);
@@ -118,7 +121,8 @@ class Judge {
   }
 
   /**
-   * A named type, with its first type argument (written or resolved) for `Pick` and `Omit`.
+   * A named type, with its first type argument (written or resolved) for `Pick`, `Omit`, `Filled`
+   * and `Loose`.
    * @param {ts.Symbol | undefined} symbol
    * @param {() => Kind} firstArgument
    * @returns {Kind}
@@ -129,7 +133,8 @@ class Judge {
     if (symbol.flags & ts.SymbolFlags.TypeParameter) return "built";
     const decls = symbol.declarations ?? [];
     const home = ROW_TYPES.get(symbol.getName());
-    if (home && decls.some((d) => d.getSourceFile().fileName.endsWith(home))) return "built";
+    if (home && decls.some((d) => d.getSourceFile().fileName.endsWith(home)))
+      return ADJUSTERS.has(symbol.getName()) ? firstArgument() : "built";
     const own = decls.filter((d) => this.ownDeclaration(d));
     if (own.length === 0) return NARROWERS.has(symbol.getName()) ? firstArgument() : "unknown";
     const alias = own.find(ts.isTypeAliasDeclaration);

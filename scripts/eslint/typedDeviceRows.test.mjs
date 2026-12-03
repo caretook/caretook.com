@@ -27,7 +27,7 @@ const tester = new RuleTester({
 });
 
 const HEADER = `
-import type { Computed } from "./sync/deviceRow";
+import type { Computed, Filled, Loose } from "./sync/deviceRow";
 import type { DeviceRow } from "./sync/schema";
 import type { LocalQuery, SqlRunner, SyncDb } from "./sync/client";
 import { members, providers } from "./sync/schema";
@@ -67,6 +67,8 @@ tester.run("typed-device-rows", typedDeviceRows, {
     // Adjusted by Filled, Loose, Pick or Omit; computed columns only.
     code("const rows = await readRows<FilledRow>(db, query);"),
     code("const rows = await readRows<LooseRow>(db, query);"),
+    code("const rows = await readRows<Filled<MemberRow, 'display_name'>>(db, query);"),
+    code("const rows = await readRows<Loose<MemberRow, 'display_name'>>(db, query);"),
     code("const rows = await readRows<Pick<MemberRow, 'id'>>(db, query);"),
     code("const rows = await readRows<Computed<{ n: number }>>(db, query);"),
     // A type parameter: its caller is checked.
@@ -92,6 +94,9 @@ tester.run("typed-device-rows", typedDeviceRows, {
     invalid("const row = await db.powersync.get<HandInterface>('SELECT id FROM member');"),
     invalid("const rows = await tx.getAll<HandRow>('SELECT id FROM member');"),
     invalid("const rows = await readRows<Pick<HandRow, 'id'>>(db, query);"),
+    invalid("const rows = await readRows<Filled<HandRow, 'id'>>(db, query);"),
+    invalid("const rows = await readRows<Loose<HandRow, 'id'>>(db, query);"),
+    invalid("const rows = useLiveQuery('SELECT id FROM member', [], [] as Filled<HandRow, 'id'>[]);"),
     // any, and nothing written (unknown).
     invalid("const rows = useLiveQuery<any>('SELECT id FROM member', [], []);"),
     invalid("const row = await db.powersync.getOptional('SELECT id FROM member');"),
