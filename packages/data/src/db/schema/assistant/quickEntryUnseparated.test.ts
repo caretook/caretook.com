@@ -254,6 +254,8 @@ describe("a vital then a Med time split", () => {
   test.each([
     ["bp 130/85 gave evening meds pain 4", "Pain", 4, "pain 4"],
     ["bp 130/85 evening meds given nausea 3", "Nausea", 3, "nausea 3"],
+    // "for pain" in a medication's directions doesn't make "pain" its name.
+    ["bp 130/85 evening meds given pain 4", "Pain", 4, "pain 4"],
   ])("%s lifts the rated symptom after the Med time", (line, name, severity, text) => {
     const [vital, dose, symptom, ...rest] = parts(line);
     expect(rest).toEqual([]);

@@ -895,7 +895,21 @@ const toReading = (v: FoundVital): { reading: VitalReading; warnings: QuickEntry
 
 type NameMatch<T> = { item: T; score: number; used: number[] };
 
-/** How well `tokens` (by index) name a medication: 1 exact, 0.9 a prefix … 0.7 a near miss, 0 none. */
+/**
+ * The words in a medication's directions that can be a brand name ("Tylenol"
+ * in "Tylenol, for pain"): not what it is for ("for pain"), where it goes
+ * ("to left knee"), how to take it, or a symptom ("if nausea"). Its reason
+ * never names it.
+ */
+const brandWords = (med: QuickEntryMedication) =>
+  new Set(
+    wordsOf((med.directions ?? "").replace(/\bfor\b[^,;.]*/gi, " ").replace(APPLICATION_SITE, " ")).filter(
+      (w) =>
+        !DIRECTION_WORDS.has(w) && !SYMPTOM_STEMS.some((stem) => !stem.includes(" ") && w.startsWith(stem)),
+    ),
+  );
+
+/** How well `tokens` (by index) name a medication: 1 exact, 0.9 a prefix … 0.8 a brand word, 0.7 a near miss, 0 none. */
 const matchMedication = (
   med: QuickEntryMedication,
   tokens: readonly Token[],
@@ -903,7 +917,7 @@ const matchMedication = (
 ): NameMatch<QuickEntryMedication> | null => {
   const nameWords = wordsOf(med.name);
   if (!nameWords.length) return null;
-  const otherWords = new Set(wordsOf(`${med.directions ?? ""} ${med.reason ?? ""}`));
+  const otherWords = brandWords(med);
   let best = 0;
   const used = new Set<number>();
   for (const i of idx) {
@@ -1261,13 +1275,6 @@ const namesMedication = (
   if (hasSymptomWord(tokens, [i])) return false;
   const score = matchMedication(med, tokens, [i])?.score ?? 0;
   const word = wordsOf(tokens[i]!.w)[0] ?? "";
-  if (score === 0.8)
-    return (
-      !DIRECTION_WORDS.has(word) &&
-      wordsOf(
-        (med.directions ?? "").replace(/\bfor\b[^,;.]*/gi, " ").replace(APPLICATION_SITE, " "),
-      ).includes(word)
-    );
   if (score >= 0.85 && word.length < 4 && !wordsOf(med.name).includes(word)) return verb;
   return score > 0;
 };
