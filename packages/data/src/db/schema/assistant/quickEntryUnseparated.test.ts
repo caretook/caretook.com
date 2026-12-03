@@ -191,6 +191,33 @@ describe("a vital then a Med time split", () => {
     expect(vital.type === "logVital" && vital.note).toContain(words);
   });
 
+  test.each([
+    "bp 130/85 will have evening meds given",
+    "bp 130/85 not all of the evening meds given",
+    "bp 130/85 no doses of the evening meds given",
+  ])("%s is one part with no Given all", (line) => {
+    const [part, ...rest] = parts(line);
+    expect(rest).toEqual([]);
+    expect(part!.readings.flatMap((r) => r.actions).map((a) => a.type)).not.toContain("givePass");
+  });
+
+  test.each(["metformin pills given", "metformin tablets given", "metformin dose given"])(
+    "%s is one metformin dose, no Given all",
+    (line) => {
+      const [part, ...rest] = parts(line);
+      expect(rest).toEqual([]);
+      expect(action(part!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET });
+      expect(part!.readings.flatMap((r) => r.actions).map((a) => a.type)).not.toContain("givePass");
+    },
+  );
+
+  test("a medication's generic word after a vital stays with its dose", () => {
+    const [vital, dose, ...rest] = parts("bp 130/85 gave metformin pills");
+    expect(rest).toEqual([]);
+    expect(vital!.readings[0]!.kind).toBe("vital");
+    expect(action(dose!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET });
+  });
+
   test("a cued note is never cut", () => {
     expect(parts("n: bp 130/85 gave evening meds").map((p) => p.readings[0]!.kind)).toEqual(["note"]);
   });
