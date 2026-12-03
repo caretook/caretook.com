@@ -112,7 +112,7 @@ const expectFilled = async (g: Group) => {
 };
 
 /** Run the backfill, with `gone` deleted at the step `at` picks and that deletion held until the backfill waits for it. */
-const backfillDeleting = async (gone: Group, at: (statement: Statement) => boolean) => {
+const backfillDeleting = async (groups: Group[], gone: Group, at: (statement: Statement) => boolean) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   let deletion: Promise<unknown> = Promise.resolve();
@@ -150,7 +150,7 @@ const backfillDeleting = async (gone: Group, at: (statement: Statement) => boole
   };
   let waited = false;
   try {
-    const summary = await pausedBefore(at, hold, () => symptomTypeService.backfill());
+    const summary = await pausedBefore(at, hold, () => symptomTypeService.backfill(scopeOf(...groups)));
     ok(await deletion);
     expect(waited).toBe(true);
     return summary;
@@ -158,6 +158,9 @@ const backfillDeleting = async (gone: Group, at: (statement: Statement) => boole
     release();
   }
 };
+
+/** The backfill limited to `groups`, so a run reads none of other files' rows. */
+const scopeOf = (...groups: Group[]) => ({ groupIds: groups.map((g) => g.groupId) });
 
 const isInsert = ({ text }: Statement) => text.startsWith('insert into "symptom_type"');
 const readsEntries = ({ text }: Statement) => /^select .* from "timeline_entry"/.test(text);
@@ -168,15 +171,19 @@ describe("the backfill with a care group deleted while it runs", () => {
     [
       "the defaults are added",
       ({ groupId }) =>
-        ({ params }) =>
-          params.includes(groupId),
+        ({ text, params }) =>
+          text.endsWith("for key share") && params.includes(groupId),
     ],
     [
       "the entries' names are added",
       ({ groupId }) => {
         let read = false;
         return (s) => {
-          read ||= readsEntries(s);
+          // The read names the group too (the backfill's scope): pause after it.
+          if (readsEntries(s)) {
+            read = true;
+            return false;
+          }
           return read && s.params.includes(groupId);
         };
       },
@@ -200,13 +207,17 @@ describe("the backfill with a care group deleted while it runs", () => {
     const gone = await bareGroup("Sore elbow");
     const after = await bareGroup("Sore knee");
 
-    ok(await backfillDeleting(gone, at(gone)));
+    ok(await backfillDeleting([before, gone, after], gone, at(gone)));
     expect(await stored(gone)).toEqual({ types: [], entries: [] });
     await expectFilled(before);
     await expectFilled(after);
 
     const filled = await stored(before, after);
-    expect(ok(await symptomTypeService.backfill())).toMatchObject({ defaults: 0, history: 0, pointers: 0 });
+    expect(ok(await symptomTypeService.backfill(scopeOf(before, after)))).toMatchObject({
+      defaults: 0,
+      history: 0,
+      pointers: 0,
+    });
     expect(await stored(before, after)).toEqual(filled);
   });
 
@@ -216,7 +227,7 @@ describe("the backfill with a care group deleted while it runs", () => {
     const result = await pausedBefore(
       isInsert,
       () => Promise.reject(refused),
-      () => symptomTypeService.backfill(),
+      () => symptomTypeService.backfill(scopeOf(g)),
     );
     expect(isError(result) && result.code).toBe("symptomTypeService:backfill");
     expect(isError(result) && result.cause).toMatchObject({ cause: refused });

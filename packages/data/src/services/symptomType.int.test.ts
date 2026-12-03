@@ -193,7 +193,7 @@ describe("backfill", () => {
     await symptomEntry(g, { name: "knee ache" });
     await symptomEntry(g, { name: "NAUSEA" });
 
-    ok(await symptomTypeService.backfill());
+    ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     const rows = await catalogOf(g.groupId);
     expect(rows.map((r) => r.nameKey).sort()).toEqual([...sortedDefaults(), "knee ache", "knee pain"].sort());
     // The first spelling, the derived id, written by the system.
@@ -206,7 +206,7 @@ describe("backfill", () => {
     expect(rows.find((r) => r.nameKey === "nausea")?.name).toBe("Nausea");
 
     const before = await catalogOf(g.groupId);
-    const second = ok(await symptomTypeService.backfill());
+    const second = ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     expect(second).toMatchObject({ defaults: 0, history: 0 });
     expect(await catalogOf(g.groupId)).toEqual(before);
   });
@@ -214,7 +214,7 @@ describe("backfill", () => {
   it("adds no type for a name found only on a soft-deleted entry", async () => {
     const g = await bareGroup();
     await symptomEntry(g, { name: "Ghost itch" }, { deletedAt: "2026-11-21T10:00:00.000Z" });
-    ok(await symptomTypeService.backfill());
+    ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     expect(await keysOf(g.groupId)).toEqual(sortedDefaults());
   });
 
@@ -222,7 +222,7 @@ describe("backfill", () => {
     const g = await bareGroup();
     const [blank] = await symptomEntry(g, { name: "   " });
     const [missing] = await symptomEntry(g, { severity: 2 });
-    const summary = ok(await symptomTypeService.backfill());
+    const summary = ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     expect(summary.unreadable).toEqual(expect.arrayContaining([blank!.id, missing!.id]));
     expect(await keysOf(g.groupId)).toEqual(sortedDefaults());
   });
@@ -230,12 +230,54 @@ describe("backfill", () => {
   it("changes nothing on the entries it reads but their pointer (slice 2)", async () => {
     const g = await bareGroup();
     const [entry] = await symptomEntry(g, { name: "Sore wrist" });
-    ok(await symptomTypeService.backfill());
+    ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     const [after] = await getDb()
       .select()
       .from(timelineEntrySchema)
       .where(eq(timelineEntrySchema.id, entry!.id));
     expect(after).toEqual({ ...entry, symptomTypeId: symptomTypeId(g.groupId, "sore wrist") });
+  });
+
+  it("touches only the groups it's given, and a rerun adds nothing and returns zero counts", async () => {
+    const g = await bareGroup();
+    const other = await bareGroup("Other Pre-catalog Family");
+    await symptomEntry(g, { name: "Sore heel" });
+    const [untouched] = await symptomEntry(other, { name: "Sore toe" });
+
+    const first = ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
+    expect(first).toEqual({
+      groups: 1,
+      defaults: DEFAULT_SYMPTOMS.length,
+      history: 1,
+      pointers: 1,
+      unreadable: [],
+    });
+    expect(await keysOf(other.groupId)).toEqual([]);
+    const [still] = await getDb()
+      .select()
+      .from(timelineEntrySchema)
+      .where(eq(timelineEntrySchema.id, untouched!.id));
+    expect(still).toEqual(untouched);
+
+    const before = await catalogOf(g.groupId);
+    const again = ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
+    expect(again).toEqual({ groups: 1, defaults: 0, history: 0, pointers: 0, unreadable: [] });
+    expect(await catalogOf(g.groupId)).toEqual(before);
+  });
+
+  it("gives a group missing some defaults just those, leaving the rest as they were", async () => {
+    const g = await bareGroup();
+    const had = DEFAULT_SYMPTOMS.slice(3).map((name) => ({ ...symptomTypeRow(g.groupId, name), ...audits }));
+    await getDb()
+      .insert(symptomTypeSchema)
+      .values(had.map((row, i) => (i ? row : { ...row, archivedAt: "2026-11-01T10:00:00.000Z" })));
+    const kept = await catalogOf(g.groupId);
+
+    const summary = ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
+    expect(summary).toMatchObject({ groups: 1, defaults: 3, history: 0, pointers: 0 });
+    const rows = await catalogOf(g.groupId);
+    expect(rows.map((r) => r.nameKey).sort()).toEqual(sortedDefaults());
+    expect(rows.filter((r) => kept.some((k) => k.id === r.id))).toEqual(kept);
   });
 
   // No statement reaches Postgres: 500 real groups take seconds to fill and
@@ -382,7 +424,7 @@ describe("archive and unarchive (symptom-catalog-2 slice 1)", () => {
     const id = symptomTypeId(groupId, "Nausea");
     ok(await symptomTypeService.archive(u.owner.ctx, { groupId, id }));
     const archived = await rowOf(id);
-    ok(await symptomTypeService.backfill());
+    ok(await symptomTypeService.backfill({ groupIds: [groupId] }));
     expect(await rowOf(id)).toEqual(archived);
     expect((await catalogOf(groupId)).filter((r) => r.nameKey === "nausea")).toHaveLength(1);
   });
@@ -507,7 +549,7 @@ describe("replace (symptom-catalog-3 slice 2)", () => {
 describe("a group's deletion", () => {
   it("removes its catalog", async () => {
     const g = await bareGroup();
-    ok(await symptomTypeService.backfill());
+    ok(await symptomTypeService.backfill({ groupIds: [g.groupId] }));
     expect((await keysOf(g.groupId)).length).toBe(DEFAULT_SYMPTOMS.length);
     await getDb().delete(timelineEntrySchema).where(eq(timelineEntrySchema.groupId, g.groupId));
     await getDb().delete(careRecipientSchema).where(eq(careRecipientSchema.groupId, g.groupId));
