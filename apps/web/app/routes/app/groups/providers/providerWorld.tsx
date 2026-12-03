@@ -4,12 +4,15 @@ import { page, userEvent } from "vitest/browser";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { openSection } from "../entry/entrySectionsWorld";
 import * as entryRoute from "../entry/route";
 import * as providerRoute from "../provider/route";
 import * as editSheet from "./edit/route";
 import * as importSheet from "./import/route";
 import * as newSheet from "./new/route";
 import * as providers from "./route";
+
+export { openSection, sectionToggle } from "../entry/entrySectionsWorld";
 
 // The providers' component tests share one fictional directory, shaped like
 // the seeds' (providers.mjs used them): a primary practice and its clinician
@@ -256,6 +259,11 @@ export const contactLinks = () =>
 export const WITH = () => document.querySelector<HTMLElement>('main header [data-region="with"]');
 /** The People button, which opens the sheet that links providers. */
 export const ADD_LINK = () => WITH()?.querySelector<HTMLButtonElement>("[data-people-button]") ?? null;
+/** The People button, with the Providers section opened first. */
+export const addLink = async () => {
+  await openSection("with");
+  return found(ADD_LINK, { message: "the People button" });
+};
 /** The sheet's one search. */
 export const PICKER = () => SHEET()?.querySelector<HTMLInputElement>("[data-people-search] input") ?? null;
 /** Close the open sheet with its Close. */
@@ -287,7 +295,7 @@ export const ENTRY_TITLE = () => document.querySelector<HTMLInputElement>("main 
 
 /** Open the People sheet (unless it's open), type `text` in its search, and take the option `optionText`. */
 export const pick = async (text: string, optionText: string) => {
-  if (!SHEET()) await userEvent.click(await found(ADD_LINK, { message: "the People button" }));
+  if (!SHEET()) await userEvent.click(await addLink());
   await userEvent.fill(await found(PICKER, { message: "the sheet's search" }), text);
   await userEvent.click(await found(() => option(optionText), { message: `the option ${optionText}` }));
 };

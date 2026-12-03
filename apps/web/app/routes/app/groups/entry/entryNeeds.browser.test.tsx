@@ -22,6 +22,7 @@ import {
 } from "../../../../../test/fixtures";
 import { fixClock, found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { openSection } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 
 // The roles an event needs, in the entry page's summary of its people
@@ -84,6 +85,7 @@ describe("what fills a need", () => {
         entryMember(VISIT.id, "going", { userId: newId() }),
       ],
     });
+    await openSection("caretakers");
     await expect.element(getByCss("[data-people-role=going]")).toBeVisible();
     // Only the former member's role is still open.
     await shows("going");

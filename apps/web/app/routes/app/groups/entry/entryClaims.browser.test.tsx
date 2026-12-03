@@ -23,6 +23,7 @@ import {
   TEST_USER,
 } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
+import { openSection, sectionToggle } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 
 // Taking a role an event needs, and giving it back, in the entry page's Roles
@@ -37,13 +38,17 @@ const MINE = entryMemberId(VISIT.id, "driver", TEST_USER.id);
 const me = (v: Parameters<typeof entryMember>[3] = {}) =>
   entryMember(VISIT.id, "driver", { userId: TEST_USER.id }, { claimed: 1, ...v });
 
-const open = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}, id: string = VISIT.id) =>
-  renderWithDevice({
+/** The entry page, with its Caretakers and Roles sections open (each that shows). */
+const open = async (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}, id: string = VISIT.id) => {
+  const device = await renderWithDevice({
     route: { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
     url: `/app/groups/${TEST_GROUP.id}/entries/${id}`,
     ...options,
     fixtures: [MEMBERS, VISIT, options.fixtures ?? []],
   });
+  for (const region of ["caretakers", "roles"]) if (sectionToggle(region)) await openSection(region);
+  return device;
+};
 
 const { roles, person, remove, claim } = words.text;
 const fill = (text: string, values: Record<string, string>) =>

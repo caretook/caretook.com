@@ -64,6 +64,15 @@ export default {
       linkProvider: "Vincular un profesional de salud",
       addCaretaker: "Agregar un cuidador",
       editRoles: "Editar roles",
+      suggested_one: "{{count}} sugerido",
+      suggested_many: "{{count}} sugeridos",
+      suggested_other: "{{count}} sugeridos",
+    },
+    stack: {
+      filled: "{{filled}} de {{total}}",
+      needed_one: "falta {{count}}",
+      needed_many: "faltan {{count}}",
+      needed_other: "faltan {{count}}",
     },
     sheet: {
       list: {
