@@ -275,7 +275,7 @@ describe("UserAvatar's looks", () => {
     );
     const shown = (id: keyof typeof LOOKS) => page.getByTestId(id).element();
     const seen = (id: keyof typeof LOOKS) => {
-      const el = shown(id);
+      const el = shown(id) as HTMLElement;
       return [
         el.textContent,
         el.querySelector("svg") !== null,
