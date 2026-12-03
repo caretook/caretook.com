@@ -179,9 +179,10 @@ describe("the entry page's field saves", () => {
     await expect.element(undo(savedAs("Knee MRI again"))).toBeVisible();
     await typeIn(PLACE, "0{Enter}");
     await expect.poll(() => stored(device, SINGLE.id)).toEqual({ title: "Knee MRI again", place: "Room 20" });
+    // The joined save replaces the toast: the first, with the same message, fades out (inert) first.
+    await expect.poll(() => document.querySelectorAll("[role=alertdialog]").length).toBe(1);
     await expect.element(undo(savedAs("Knee MRI again"))).toBeVisible();
     expect(labels()).toEqual([savedAs("Knee MRI again")]);
-    expect(document.querySelectorAll("[role=alertdialog]")).toHaveLength(1);
 
     await userEvent.click(undo(savedAs("Knee MRI again")));
     await expect.poll(() => stored(device, SINGLE.id)).toEqual({ title: "Knee MRI", place: "Room 2" });
