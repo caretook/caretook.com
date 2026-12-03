@@ -68,29 +68,28 @@ afterEach(() => {
 });
 
 describe("Recent actions", () => {
-  test("lists the group's actions newest first, with how long ago each was", async () => {
+  test("lists the group's actions newest first with how long ago; one recorded while open joins; Undo runs once and drops its row; quick entry lines aren't listed; a failed undo keeps a row and toasts", async () => {
     record("Done: Call the pharmacy", { ago: 5 * 60_000 });
     record("Note deleted");
     record("Done: Another group's", { groupId: OTHER_GROUP });
-    await open();
+    const device = await open();
     await expect.poll(labels).toEqual(["Note deleted", "Done: Call the pharmacy"]);
     expect(ago()).toEqual([text.justNow, text.minutesAgo.replace("{{minutes}}", "5")]);
     expect(empty()).toBeNull();
-  });
 
-  test("an action recorded while it's open joins the list", async () => {
-    await open();
+    // An action recorded while it's open joins the list.
+    clearRecentActions();
     await expect.poll(empty).toBe(text.empty);
     record("Note deleted");
     await expect.poll(labels).toEqual(["Note deleted"]);
-  });
 
-  test("Undo runs that action's undo once and drops its row", async () => {
+    // Undo runs that action's undo once and drops its row.
+    clearRecentActions();
     const first = vi.fn(ok);
     const second = vi.fn(ok);
     record("Done: Call the pharmacy", { undo: first, ago: 60_000 });
     record("Note deleted", { undo: second });
-    await open();
+    await expect.poll(labels).toEqual(["Note deleted", "Done: Call the pharmacy"]);
     await undo("Done: Call the pharmacy");
     await expect.poll(labels).toEqual(["Note deleted"]);
     expect(first).toHaveBeenCalledOnce();
@@ -98,20 +97,32 @@ describe("Recent actions", () => {
     await undo("Note deleted");
     await expect.poll(empty).toBe(text.empty);
     expect(second).toHaveBeenCalledOnce();
-  });
 
-  test("a quick entry line isn't listed; an offer of doses alone is", async () => {
+    // A quick entry line isn't listed; an offer of doses alone is.
     record("Saved 3 entries", { data: { doseIds: [], entryIds: ["e1", "e2", "e3"] } });
     record("Morning logged", { data: { doseIds: ["d1"], entryIds: [] } });
     record("Tylenol logged", { data: { doseIds: ["d2"] } });
-    await open();
     await expect.poll(labels).toEqual(["Tylenol logged", "Morning logged"]);
-  });
-
-  test("only a quick entry line leaves the empty line", async () => {
+    // Only a quick entry line leaves the empty line.
+    clearRecentActions();
     record("Saved 3 entries", { data: { doseIds: [], entryIds: ["e1"] } });
-    await open();
     await expect.poll(empty).toBe(text.empty);
+
+    // A failed undo keeps a row to try again, and says so in a toast.
+    clearRecentActions();
+    const attempt = vi
+      .fn<() => Promise<UndoOutcome>>()
+      .mockResolvedValueOnce({ ok: false, error: "That to-do is gone." })
+      .mockResolvedValueOnce({ ok: true });
+    record("Done: Call the pharmacy", { undo: attempt });
+    await undo("Done: Call the pharmacy");
+    await expect.poll(() => attempt.mock.calls.length).toBe(1);
+    await expect.element(device.screen.getByText("That to-do is gone.")).toBeVisible();
+    await expect.poll(labels).toEqual(["Done: Call the pharmacy"]);
+    await undo("Done: Call the pharmacy");
+    await expect.poll(empty).toBe(text.empty);
+    expect(attempt).toHaveBeenCalledTimes(2);
+    expect(recentActions(TEST_GROUP.id)).toEqual([]);
   });
 
   test("an action goes once it's 30 minutes old, while the page is open", async () => {
@@ -123,23 +134,6 @@ describe("Recent actions", () => {
     vi.setSystemTime(TEST_NOW + 60_000);
     vi.advanceTimersByTime(15_000);
     await expect.poll(labels).toEqual(["Note deleted"]);
-  });
-
-  test("a failed undo keeps a row to try again, and says so in a toast", async () => {
-    const attempt = vi
-      .fn<() => Promise<UndoOutcome>>()
-      .mockResolvedValueOnce({ ok: false, error: "That to-do is gone." })
-      .mockResolvedValueOnce({ ok: true });
-    record("Done: Call the pharmacy", { undo: attempt });
-    const device = await open();
-    await undo("Done: Call the pharmacy");
-    await expect.poll(() => attempt.mock.calls.length).toBe(1);
-    await expect.element(device.screen.getByText("That to-do is gone.")).toBeVisible();
-    await expect.poll(labels).toEqual(["Done: Call the pharmacy"]);
-    await undo("Done: Call the pharmacy");
-    await expect.poll(empty).toBe(text.empty);
-    expect(attempt).toHaveBeenCalledTimes(2);
-    expect(recentActions(TEST_GROUP.id)).toEqual([]);
   });
 });
 

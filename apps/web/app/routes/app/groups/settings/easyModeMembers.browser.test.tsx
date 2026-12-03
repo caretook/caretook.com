@@ -50,32 +50,34 @@ const ready = () => expect.poll(() => document.querySelectorAll("main li[data-me
 const toggles = () => document.querySelectorAll("main li[data-member] input[type=checkbox]");
 
 describe("Members without easy-mode switches", () => {
-  for (const role of ["owner", "admin", "caretaker"] as const)
-    test(`a ${role} sees no Easy mode or Locked switch on any row`, async () => {
-      await open(role);
-      await ready();
-      expect(toggles()).toHaveLength(0);
-      expect(document.querySelector("[data-member-switches], [data-easy-mode-badge]")).toBeNull();
-    });
+  test("an admin sees no Easy mode or Locked switch on any row", async () => {
+    await open("admin");
+    await ready();
+    expect(toggles()).toHaveLength(0);
+    expect(document.querySelector("[data-member-switches], [data-easy-mode-badge]")).toBeNull();
+  });
 
-  test("an owner puts a caretaker in the easy view by choosing Easy helper as their role", async () => {
+  test("an owner sees no Easy mode or Locked switch on any row, and puts a caretaker in the easy view by choosing Easy helper as their role", async () => {
     const calls = apiCalls();
     await open(
       "owner",
       calls.record({ "careGroup.changeRole": () => ({ userId: SAM_ID, role: "easy_helper" }) }),
     );
     await ready();
+    expect(toggles()).toHaveLength(0);
+    expect(document.querySelector("[data-member-switches], [data-easy-mode-badge]")).toBeNull();
     await userEvent.selectOptions(page.getByRole("combobox", { name: "Role for Sam Okafor" }), "easy_helper");
     await expect
       .poll(() => calls.of("careGroup.changeRole"))
       .toEqual([{ groupId: TEST_GROUP.id, userId: SAM_ID, role: "easy_helper" }]);
   });
 
-  test("an Easy helper's row reads as their role, with no badge beside it", async () => {
+  test("a caretaker sees no Easy mode or Locked switch on any row, and an Easy helper's row reads as their role, with no badge beside it", async () => {
     await open("caretaker");
     await ready();
+    expect(toggles()).toHaveLength(0);
+    expect(document.querySelector("[data-member-switches], [data-easy-mode-badge]")).toBeNull();
     const rosa = page.getByRole("listitem").filter({ hasText: "Rosa Lind" });
     await expect.element(rosa.getByText("Easy helper", { exact: true })).toBeVisible();
-    expect(toggles()).toHaveLength(0);
   });
 });

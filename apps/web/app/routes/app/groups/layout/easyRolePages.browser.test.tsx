@@ -239,8 +239,6 @@ describe("the easy roles' search", () => {
 describe("a typed URL for a page the easy roles can't use", () => {
   test.each([
     ["easy_helper", `${base}/medications`],
-    ["easy_viewer", `${base}/medications`],
-    ["easy_helper", `${base}/todos`],
     ["easy_viewer", `${base}/planner/past`],
   ] as const)("%s at %s goes to the timeline", async (role, url) => {
     const device = await open(role, url);

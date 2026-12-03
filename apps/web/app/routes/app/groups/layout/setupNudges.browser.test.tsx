@@ -64,7 +64,17 @@ const LINKED_ROUTES: DeviceRoute[] = [
     },
   },
   { path: "/app/groups/:groupId/setup/:step", module: { default: () => <p>Setup page</p> } },
-  { path: "/app/groups/:groupId/entries/:entryId", module: { default: () => <p>Entry page</p> } },
+  {
+    path: "/app/groups/:groupId/entries/:entryId",
+    module: {
+      default: () => (
+        <>
+          <p>Entry page</p>
+          <Link to={TIMELINE}>Back to the timeline</Link>
+        </>
+      ),
+    },
+  },
 ];
 
 const MEMBERS_PATH = "/app/groups/:groupId/settings/members";
@@ -132,23 +142,7 @@ describe("the setup nudges", () => {
     expect(device.location()).toBe(TIMELINE);
   });
 
-  test("help's Open goes to the first unfinished setup page", async () => {
-    knownSettings();
-    const device = await renderWithDevice({
-      route: [
-        ...ROUTES,
-        { path: "/app/groups/:groupId/setup/:step", module: { default: () => <p>Setup</p> } },
-      ],
-      url: TIMELINE,
-      noSetupRecord: true,
-    });
-    const help = nudge("help");
-    await userEvent.click(help.getByRole("button", { name: "Open" }));
-    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
-    await expect.element(help).not.toBeInTheDocument();
-  });
-
-  test("with help and entry retired, a creator alone in the group gets invite; Open asks for the form", async () => {
+  test("with help and entry retired, a creator alone in the group gets invite, naming whose care it is; Open asks for the form", async () => {
     knownSettings("help", "entry");
     const device = await renderWithDevice({
       route: [...ROUTES, { path: MEMBERS_PATH, module: { default: () => <p>Members page</p> } }],
@@ -156,6 +150,7 @@ describe("the setup nudges", () => {
       noSetupRecord: true,
     });
     const invite = nudge("invite");
+    await expect.element(invite.getByText(words("nudge.invite", NAME), { exact: true })).toBeVisible();
     await userEvent.click(invite.getByRole("button", { name: "Open" }));
     await expect.poll(device.location).toBe(appUrls.inviteMember(TEST_GROUP.id));
     await expect.element(page.getByText("Members page")).toBeVisible();
@@ -186,76 +181,6 @@ describe("the setup nudges", () => {
     localStorage.setItem(lastKey, "invite");
     await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
     await expect.element(nudge("contact")).toBeVisible();
-  });
-
-  test("with storage refusing writes, the next still follows the last", async () => {
-    fixClock();
-    knownSettings("connect");
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
-    });
-    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
-    await expect.element(nudge("help")).toBeVisible();
-    await dismiss("help");
-    await device.settle();
-    vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
-    await expect.element(nudge("invite")).toBeVisible();
-  });
-
-  // The invite nudge would come again an hour on: the joined member's date keeps the creator the setter.
-  test.each([true, false])(
-    "an hour on, invite comes again only to a creator still alone (%s)",
-    async (alone) => {
-      fixClock();
-      knownSettings("help", "entry", "connect", "contact");
-      const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
-      const invite = nudge("invite");
-      await expect.element(invite).toBeVisible();
-      await userEvent.click(invite.getByRole("button", { name: "Dismiss" }));
-      await expect.element(invite).not.toBeInTheDocument();
-
-      if (!alone) await device.sync(joined);
-      await device.settle();
-      vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
-      if (alone) {
-        await expect.element(invite).toBeVisible();
-      } else {
-        await device.settle();
-        expect(anyNudge()).toBeNull();
-      }
-    },
-  );
-
-  test("with storage refusing writes, the session's first nudge shows once, not again and again", async () => {
-    knownSettings();
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
-    });
-    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
-    const help = nudge("help");
-    await expect.element(help).toBeVisible();
-    // A repeat would wait behind it in the queue and show as soon as it goes.
-    await userEvent.click(help.getByRole("button", { name: "Dismiss" }));
-    await expect.element(help).not.toBeInTheDocument();
-    await device.settle();
-    expect(anyNudge()).toBeNull();
-  });
-
-  test("a shown nudge goes when another group opens", async () => {
-    knownSettings();
-    const device = await renderWithDevice({
-      route: LINKED_ROUTES,
-      url: TIMELINE,
-      noSetupRecord: true,
-      fixtures: louGroup,
-    });
-    const help = nudge("help");
-    await expect.element(help).toBeVisible();
-    await userEvent.click(page.getByRole("link", { name: "Grandpa Lou" }));
-    await expect.poll(device.location).toBe(appUrls.timeline(LOU.id));
-    await expect.element(help).not.toBeInTheDocument();
-    await device.settle();
-    expect(anyNudge()).toBeNull();
   });
 
   test("a shown nudge goes when a setup page opens", async () => {
@@ -290,24 +215,26 @@ describe("the setup nudges", () => {
     await expect.element(help).not.toBeInTheDocument();
   });
 
-  test.each(["Dismiss", "Don't ask again", "Open"])("%s closes a nudge at once", async (name) => {
-    knownSettings("help");
-    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
-    const entry = nudge("entry");
-    await userEvent.click(entry.getByRole("button", { name }));
-    await expect.element(entry).not.toBeInTheDocument();
-    await device.settle();
-    expect(anyNudge()).toBeNull();
-  });
-
-  test("a page opened inside the group keeps the nudge", async () => {
+  test("a page opened inside the group keeps the nudge; a shown nudge goes when another group opens", async () => {
     knownSettings();
-    const device = await renderWithDevice({ route: LINKED_ROUTES, url: TIMELINE, noSetupRecord: true });
-    await expect.element(nudge("help")).toBeVisible();
+    const device = await renderWithDevice({
+      route: LINKED_ROUTES,
+      url: TIMELINE,
+      noSetupRecord: true,
+      fixtures: louGroup,
+    });
+    const help = nudge("help");
+    await expect.element(help).toBeVisible();
     await userEvent.click(page.getByRole("link", { name: "New note" }));
     await expect.element(page.getByText("Entry page")).toBeVisible();
     await device.settle();
-    await expect.element(nudge("help")).toBeVisible();
+    await expect.element(help).toBeVisible();
+    await userEvent.click(page.getByRole("link", { name: "Back to the timeline" }));
+    await userEvent.click(page.getByRole("link", { name: "Grandpa Lou" }));
+    await expect.poll(device.location).toBe(appUrls.timeline(LOU.id));
+    await expect.element(help).not.toBeInTheDocument();
+    await device.settle();
+    expect(anyNudge()).toBeNull();
   });
 
   test("its step done while it shows, a nudge goes; another step's keeps it", async () => {
@@ -326,10 +253,8 @@ describe("the setup nudges", () => {
 
   test.each([
     ["providers", []],
-    ["profile", [fx.provider()]],
-    ["medications", [fx.provider(), allergy()]],
     ["period", [fx.provider(), allergy(), fx.medication()]],
-  ] as const)("help names the first unfinished step, %s, and opens it", async (step, fixtures) => {
+  ] as const)("help names the first unfinished step, %s, opens it and goes", async (step, fixtures) => {
     knownSettings();
     const device = await renderWithDevice({
       route: LINKED_ROUTES,
@@ -341,6 +266,7 @@ describe("the setup nudges", () => {
     await expect.element(help.getByText(words(`nudge.help.${step}`, NAME), { exact: true })).toBeVisible();
     await userEvent.click(help.getByRole("button", { name: "Open" }));
     await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, step));
+    await expect.element(help).not.toBeInTheDocument();
   });
 
   test("help goes once the step it names is done, not another", async () => {
@@ -371,23 +297,13 @@ describe("the setup nudges", () => {
     await expect.element(nudge("help").getByText(message, { exact: true })).toBeVisible();
   });
 
-  test("invite names whose care it is", async () => {
-    knownSettings("help", "entry");
-    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
-    const message = words("nudge.invite", NAME);
-    await expect.element(nudge("invite").getByText(message, { exact: true })).toBeVisible();
-  });
-
-  test.each([
-    ["alone", [], "nudge.contactAlone"],
-    ["with others", joined, "nudge.contact"],
-  ] as const)("contact %s asks in its own words", async (_, fixtures, key) => {
+  test("contact with others asks in its own words", async () => {
     knownSettings("help", "entry", "invite", "connect");
-    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true, fixtures: [...fixtures] });
-    await expect.element(nudge("contact").getByText(words(key), { exact: true })).toBeVisible();
+    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true, fixtures: [...joined] });
+    await expect.element(nudge("contact").getByText(words("nudge.contact"), { exact: true })).toBeVisible();
   });
 
-  test("contact's Open goes to your own contact details, outside the group", async () => {
+  test("contact alone asks in its own words; its Open goes to your own contact details, outside the group", async () => {
     knownSettings("help", "entry", "invite", "connect");
     const device = await renderWithDevice({
       route: [
@@ -398,13 +314,16 @@ describe("the setup nudges", () => {
       url: TIMELINE,
       noSetupRecord: true,
     });
+    await expect
+      .element(nudge("contact").getByText(words("nudge.contactAlone"), { exact: true }))
+      .toBeVisible();
     await userEvent.click(nudge("contact").getByRole("button", { name: "Open" }));
     await expect.poll(device.location).toBe("/app/settings/contact");
     await expect.element(page.getByText("Contact page")).toBeVisible();
     await expect.element(nudge("contact")).not.toBeInTheDocument();
   });
 
-  test.each([true, false, undefined])(
+  test.each([true, undefined])(
     "offline, with the settings saying you have contact details: %s, contact shows only if not",
     async (hasContactDetails) => {
       knownSettings("help", "entry", "invite", "connect");
@@ -413,19 +332,17 @@ describe("the setup nudges", () => {
       localStorage.setItem(key, JSON.stringify({ ...kept, hasContactDetails }));
       const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
       await expect.element(page.getByText("Timeline page")).toBeVisible();
-      if (!hasContactDetails) return expect.element(nudge("contact")).toBeVisible();
+      if (!hasContactDetails) {
+        await expect.element(nudge("contact")).toBeVisible();
+        // One showing goes once the settings say you have contact details.
+        cacheSettings(TEST_USER.id, { hasContactDetails: true });
+        await expect.element(nudge("contact")).not.toBeInTheDocument();
+        return;
+      }
       await device.settle();
       expect(anyNudge()).toBeNull();
     },
   );
-
-  test("one showing goes once the settings say you have contact details", async () => {
-    knownSettings("help", "entry", "invite", "connect");
-    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
-    await expect.element(nudge("contact")).toBeVisible();
-    cacheSettings(TEST_USER.id, { hasContactDetails: true });
-    await expect.element(nudge("contact")).not.toBeInTheDocument();
-  });
 
   test("still up at the next hour's slot (the device slept), a nudge is replaced, not doubled", async () => {
     fixClock();

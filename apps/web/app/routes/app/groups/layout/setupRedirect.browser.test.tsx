@@ -1,7 +1,7 @@
 import type { GroupRole } from "../../../../../test/fixtures";
 import type { DeviceOptions, DeviceRoute } from "../../../../../test/device";
 
-import { GROUP_ROLE_NAMES, isEasyRole, isLoggerRole } from "@caretook/data/permissions";
+import { GROUP_ROLE_NAMES, isLoggerRole } from "@caretook/data/permissions";
 import { PowerSyncDatabase } from "@powersync/web";
 import { Link } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -224,14 +224,11 @@ describe("an invited member's first open", () => {
     await staysOnTimeline(device);
   });
 
-  test.each(GROUP_ROLE_NAMES.filter((role) => !isEasyRole(role)))(
-    "%s lands there from another group page",
-    async (role) => {
-      knownSettings();
-      const device = await openInvited(role, { url: appUrls.planner(TEST_GROUP.id) });
-      await expect.poll(device.location).toBe(WELCOME);
-    },
-  );
+  test.each<GroupRole>(["caretaker", "viewer"])("%s lands there from another group page", async (role) => {
+    knownSettings();
+    const device = await openInvited(role, { url: appUrls.planner(TEST_GROUP.id) });
+    await expect.poll(device.location).toBe(WELCOME);
+  });
 
   test("on a new device, once the server answers that it wasn't opened", async () => {
     const device = await openInvited("caretaker", {

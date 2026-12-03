@@ -49,7 +49,7 @@ const button = (name: string) => page.getByRole("button", { name, exact: true })
 const nameField = () => page.getByRole("textbox", { name: people("sheet.newRole.name") });
 
 describe.each<GroupRole>(["owner", "admin"])("an %s", (role) => {
-  test("hides Driver, Undo puts it back, then hides and shows it", async () => {
+  test("hides Driver, Undo puts it back, then hides and shows it; renames one of the group's own roles, refused a name another role has", async () => {
     const device = await open(role);
     await found(() => ROW(DRIVER_ROW));
     // Built-ins can't be renamed.
@@ -76,10 +76,7 @@ describe.each<GroupRole>(["owner", "admin"])("an %s", (role) => {
     await expect.poll(() => hiddenIn(device, DRIVER_ROW)).toBe(0);
     await device.settle();
     await expect.poll(() => factsOf(DRIVER_ROW)).not.toContain(t("roles.hidden"));
-  });
 
-  test("renames one of the group's own roles, and is refused a name another role has", async () => {
-    const device = await open(role);
     await found(() => ROW(interpreter.id));
     await userEvent.click(button(t("roles.rename", { name: "Interpreter" })));
     await expect.element(nameField()).toHaveValue("Interpreter");

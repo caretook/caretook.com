@@ -78,13 +78,15 @@ const updates = (server: ReturnType<typeof calendarServer>) => server.calls.of("
 beforeEach(() => forgetCalendarSettings());
 
 describe("the Reminders card", () => {
-  test("a caretaker turns reminders on, with the evening before and 1 h before picked", async () => {
+  test("a caretaker turns reminders on, with the evening before and 1 h before picked, then picks up to three lead times, holding the others back at three", async () => {
     const server = calendarServer("caretaker");
     await open({ api: server.api });
     await expect.element(onSwitch()).not.toBeChecked();
     await expect.poll(() => card()?.querySelector("[data-reminder-leads]")).toBeNull();
     await expect.element(page.getByCss("main [data-reminders-todos]")).toHaveTextContent(TODOS_NOTE);
     await expect.element(page.getByText(REMINDERS_EXPLAINED)).toBeVisible();
+    // A member who never agreed to the details wording sees no line about it.
+    expect(document.querySelector("main [data-details-stale]")).toBeNull();
 
     await userEvent.click(onSwitch());
     await expect.poll(() => updates(server)).toEqual([{ groupId: TEST_GROUP.id, remindersOn: true }]);
@@ -95,17 +97,11 @@ describe("the Reminders card", () => {
       await expect.element(lead(name)).not.toBeChecked();
     }
     await expect.element(page.getByText("Saved.")).toBeVisible();
-  });
-
-  test("picks up to three lead times, holding the others back at three", async () => {
-    const server = calendarServer("caretaker", { remindersOn: true });
-    await open({ api: server.api });
-    await expect.element(lead("30 min before")).toBeEnabled();
 
     await userEvent.click(lead("30 min before"));
     await expect
-      .poll(() => updates(server))
-      .toEqual([{ groupId: TEST_GROUP.id, reminderLeads: ["eveningBefore", 60, 30] }]);
+      .poll(() => updates(server).at(-1))
+      .toEqual({ groupId: TEST_GROUP.id, reminderLeads: ["eveningBefore", 60, 30] });
     await expect.element(lead("30 min before")).toBeChecked();
     await expect.element(lead("The morning of, at 7:00")).toBeDisabled();
     await expect.element(lead("2 h before")).toBeDisabled();
@@ -166,13 +162,6 @@ describe("the Details card's consent wording", () => {
         { groupId: TEST_GROUP.id, detailsConsent: true, detailsConsentVersion: DETAILS_CONSENT_VERSION },
       ]);
     await expect.element(detailsSwitch()).toBeChecked();
-    await expect.poll(staleLine).toBeNull();
-  });
-
-  test("a member who never agreed sees no line", async () => {
-    const server = calendarServer("caretaker");
-    await open({ api: server.api });
-    await expect.element(detailsSwitch()).not.toBeChecked();
     await expect.poll(staleLine).toBeNull();
   });
 });

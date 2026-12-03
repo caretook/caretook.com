@@ -106,117 +106,15 @@ const undoIn = (name: string) =>
 afterEach(() => clearRecentActions());
 
 describe("the Tags page", () => {
-  test('the settings list shows "Tags", and it opens the page', async () => {
+  test("an owner: the settings list opens the page; tags A to Z with live counts; Delete after a confirm naming the count, the records staying; the counts following another device", async () => {
     const device = await open("owner", SETTINGS);
     const item = await found(() => document.querySelector<HTMLElement>('[data-settings-item="tags"]'));
     expect(item.textContent).toContain("Tags");
     await userEvent.click(item);
     await expect.poll(device.location).toBe(TAGS);
     await expect.element(page.getByRole("heading", { level: 1, name: "Tags" })).toBeVisible();
-  });
-
-  test("lists the group's tags A to Z, each in its color with a live count of live records", async () => {
-    const device = await open("owner");
     await found(LIST);
     expect(listed()).toEqual(["Bills - 0 items", "Knee jade 1 item", "Urgent coral 3 items"]);
-
-    // Another device tags a record and deletes one: the counts follow.
-    await device.sync([recordTag(BILLS.id, CALL.id, "todoId")]);
-    await device.settle();
-    await expect.poll(listed).toEqual(["Bills - 1 item", "Knee jade 1 item", "Urgent coral 3 items"]);
-    await device.sync(fx.note({ id: NOTE.id, occurredAt: NOTE_AT, deletedAt: minutesAgo(0) }));
-    await device.settle();
-    await expect.poll(listed).toEqual(["Bills - 1 item", "Knee jade 0 items", "Urgent coral 2 items"]);
-  });
-
-  test("a tag's count links to search's list of what carries it; at 0 it's plain text", async () => {
-    await open("viewer");
-    await found(LIST);
-    const uses = (id: string) => rowOf(id)?.querySelector<HTMLElement>("[data-tag-uses]");
-    expect(uses(URGENT.id)?.tagName).toBe("A");
-    expect(uses(URGENT.id)?.getAttribute("href")).toBe(
-      `/app/groups/${TEST_GROUP.id}/search?tag=${URGENT.id}`,
-    );
-    await expect.element(page.getByRole("link", { name: "3 items tagged Urgent, in search" })).toBeVisible();
-    expect(uses(BILLS.id)?.tagName).toBe("SPAN");
-    expect(rowOf(BILLS.id)?.querySelector("a")).toBeNull();
-  });
-
-  test("a caretaker renames one and recolors one; no Delete", async () => {
-    const device = await open("caretaker");
-    await found(LIST);
-    expect(rowOf(URGENT.id)?.querySelector("[data-tag-delete]")).toBeNull();
-
-    await userEvent.click(page.getByRole("button", { name: "Rename Urgent" }));
-    const input = page.getByRole("textbox", { name: "Rename “Urgent”" });
-    await userEvent.clear(input);
-    await userEvent.type(input, "Today");
-    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
-    await device.settle();
-    await expect.poll(listed).toEqual(["Bills - 0 items", "Knee jade 1 item", "Today coral 3 items"]);
-
-    await userEvent.click(page.getByRole("button", { name: "Color of Knee" }));
-    const colors = page.getByRole("radiogroup", { name: "Color of “Knee”" });
-    await expect.element(colors.getByRole("radio", { name: "Jade" })).toBeChecked();
-    // The radio is visually hidden and its swatch sits over it: a tap lands on the swatch.
-    await userEvent.click(colors.getByRole("radio", { name: "Sky" }), { force: true });
-    await device.settle();
-    await expect.poll(listed).toEqual(["Bills - 0 items", "Knee sky 1 item", "Today coral 3 items"]);
-    expect(await device.query("SELECT color FROM tag WHERE id = ?", [KNEE.id])).toEqual([{ color: "sky" }]);
-    await userEvent.click(page.getByRole("button", { name: "Done" }));
-    await expect.poll(() => document.querySelector('[role="radiogroup"]')).toBeNull();
-  });
-
-  test("recoloring a tag with no color has Undo, which puts the neutral chip back", async () => {
-    const device = await open("caretaker");
-    await found(LIST);
-    await userEvent.click(page.getByRole("button", { name: "Color of Bills" }));
-    const colors = page.getByRole("radiogroup", { name: "Color of “Bills”" });
-    await userEvent.click(colors.getByRole("radio", { name: "Sky" }), { force: true });
-    await device.settle();
-    await expect.poll(listed).toEqual(["Bills sky 0 items", "Knee jade 1 item", "Urgent coral 3 items"]);
-    // A second pick while the toast is up joins the one action.
-    await userEvent.click(colors.getByRole("radio", { name: "Rose" }), { force: true });
-    await device.settle();
-    await expect.poll(listed).toEqual(["Bills rose 0 items", "Knee jade 1 item", "Urgent coral 3 items"]);
-    expect(recentActions(TEST_GROUP.id).map((a) => a.label)).toEqual(["Saved: Bills"]);
-
-    await userEvent.click(undoIn("Bills"));
-    await device.settle();
-    await expect.poll(listed).toEqual(["Bills - 0 items", "Knee jade 1 item", "Urgent coral 3 items"]);
-    expect(await device.query("SELECT color FROM tag WHERE id = ?", [BILLS.id])).toEqual([{ color: null }]);
-  });
-
-  test("a tag stored with an unknown color id comes back neutral on Undo", async () => {
-    const OLD = tag("Old", { color: "teal" });
-    const device = await renderWithDevice({ route: ROUTES, url: TAGS, role: "owner", fixtures: [OLD] });
-    await found(LIST);
-    await userEvent.click(page.getByRole("button", { name: "Color of Old" }));
-    const colors = page.getByRole("radiogroup", { name: "Color of “Old”" });
-    await userEvent.click(colors.getByRole("radio", { name: "Sky" }), { force: true });
-    await device.settle();
-    await expect.poll(listed).toEqual(["Old sky 0 items"]);
-    await userEvent.click(undoIn("Old"));
-    await device.settle();
-    await expect.poll(listed).toEqual(["Old - 0 items"]);
-    expect(await device.query("SELECT color FROM tag WHERE id = ?", [OLD.id])).toEqual([{ color: null }]);
-  });
-
-  test("recolorTag clears a color with null and refuses a color outside the palette", async () => {
-    const device = await open("caretaker");
-    await found(LIST);
-    expect(await recolorTag(device.db, KNEE.id, null)).toEqual({ ok: true });
-    expect(await device.query("SELECT color FROM tag WHERE id = ?", [KNEE.id])).toEqual([{ color: null }]);
-    for (const color of ["teal", "", "Sky"])
-      expect((await recolorTag(device.db, URGENT.id, color)).ok).toBe(false);
-    expect(await device.query("SELECT color FROM tag WHERE id = ?", [URGENT.id])).toEqual([
-      { color: "coral" },
-    ]);
-  });
-
-  test("an owner deletes one after the confirm names its count; the records stay", async () => {
-    const device = await open("owner");
-    await found(LIST);
 
     await userEvent.click(page.getByRole("button", { name: "Delete Urgent" }));
     await found(DIALOG);
@@ -234,6 +132,102 @@ describe("the Tags page", () => {
     await expect.poll(listed).toEqual(["Bills - 0 items", "Knee jade 1 item"]);
     expect(await device.query("SELECT id FROM record_tag WHERE tag_id = ?", [URGENT.id])).toEqual([]);
     expect(await device.query("SELECT id FROM timeline_entry WHERE deleted_at IS NULL")).toHaveLength(2);
+
+    // Another device tags a record and deletes one: the counts follow.
+    await device.sync([recordTag(BILLS.id, CALL.id, "todoId")]);
+    await device.settle();
+    await expect.poll(listed).toEqual(["Bills - 1 item", "Knee jade 1 item"]);
+    await device.sync(fx.note({ id: NOTE.id, occurredAt: NOTE_AT, deletedAt: minutesAgo(0) }));
+    await device.settle();
+    await expect.poll(listed).toEqual(["Bills - 1 item", "Knee jade 0 items"]);
+  });
+
+  test("a viewer sees the list with no actions; a tag's count links to search's list of what carries it, at 0 plain text", async () => {
+    await open("viewer");
+    await found(LIST);
+    expect(listed()).toEqual(["Bills - 0 items", "Knee jade 1 item", "Urgent coral 3 items"]);
+    expect(buttonsIn(LIST())).toBe(0);
+    const uses = (id: string) => rowOf(id)?.querySelector<HTMLElement>("[data-tag-uses]");
+    expect(uses(URGENT.id)?.tagName).toBe("A");
+    expect(uses(URGENT.id)?.getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/search?tag=${URGENT.id}`,
+    );
+    await expect.element(page.getByRole("link", { name: "3 items tagged Urgent, in search" })).toBeVisible();
+    expect(uses(BILLS.id)?.tagName).toBe("SPAN");
+    expect(rowOf(BILLS.id)?.querySelector("a")).toBeNull();
+  });
+
+  test("a caretaker renames one and recolors one, with Undo for a recolor and a joined pick; no Delete or Merge, and recolorTag and mergeTags refuse what they should", async () => {
+    const device = await open("caretaker");
+    await found(LIST);
+    expect(rowOf(URGENT.id)?.querySelector("[data-tag-delete]")).toBeNull();
+    expect(LIST()?.querySelector("[data-tag-merge]")).toBeNull();
+
+    await userEvent.click(page.getByRole("button", { name: "Rename Urgent" }));
+    const input = page.getByRole("textbox", { name: "Rename “Urgent”" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "Today");
+    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+    await device.settle();
+    await expect.poll(listed).toEqual(["Bills - 0 items", "Knee jade 1 item", "Today coral 3 items"]);
+
+    await userEvent.click(page.getByRole("button", { name: "Color of Knee" }));
+    const kneeColors = page.getByRole("radiogroup", { name: "Color of “Knee”" });
+    await expect.element(kneeColors.getByRole("radio", { name: "Jade" })).toBeChecked();
+    // The radio is visually hidden and its swatch sits over it: a tap lands on the swatch.
+    await userEvent.click(kneeColors.getByRole("radio", { name: "Sky" }), { force: true });
+    await device.settle();
+    await expect.poll(listed).toEqual(["Bills - 0 items", "Knee sky 1 item", "Today coral 3 items"]);
+    expect(await device.query("SELECT color FROM tag WHERE id = ?", [KNEE.id])).toEqual([{ color: "sky" }]);
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect.poll(() => document.querySelector('[role="radiogroup"]')).toBeNull();
+
+    // Recoloring a tag with no color has Undo, which puts the neutral chip back.
+    await userEvent.click(page.getByRole("button", { name: "Color of Bills" }));
+    const colors = page.getByRole("radiogroup", { name: "Color of “Bills”" });
+    await userEvent.click(colors.getByRole("radio", { name: "Sky" }), { force: true });
+    await device.settle();
+    await expect.poll(listed).toEqual(["Bills sky 0 items", "Knee sky 1 item", "Today coral 3 items"]);
+    // A second pick while the toast is up joins the one action.
+    await userEvent.click(colors.getByRole("radio", { name: "Rose" }), { force: true });
+    await device.settle();
+    await expect.poll(listed).toEqual(["Bills rose 0 items", "Knee sky 1 item", "Today coral 3 items"]);
+    expect(recentActions(TEST_GROUP.id).filter((a) => a.label === "Saved: Bills")).toHaveLength(1);
+
+    await userEvent.click(undoIn("Bills"));
+    await device.settle();
+    await expect.poll(listed).toEqual(["Bills - 0 items", "Knee sky 1 item", "Today coral 3 items"]);
+    expect(await device.query("SELECT color FROM tag WHERE id = ?", [BILLS.id])).toEqual([{ color: null }]);
+
+    // recolorTag clears a color with null and refuses a color outside the palette.
+    expect(await recolorTag(device.db, KNEE.id, null)).toEqual({ ok: true });
+    expect(await device.query("SELECT color FROM tag WHERE id = ?", [KNEE.id])).toEqual([{ color: null }]);
+    for (const color of ["teal", "", "Sky"])
+      expect((await recolorTag(device.db, URGENT.id, color)).ok).toBe(false);
+    expect(await device.query("SELECT color FROM tag WHERE id = ?", [URGENT.id])).toEqual([
+      { color: "coral" },
+    ]);
+
+    // mergeTags refuses a caretaker.
+    const res = await mergeTags(device.db, URGENT.id, KNEE.id);
+    expect(res.ok).toBe(false);
+    expect(await device.query("SELECT id FROM tag WHERE id = ?", [URGENT.id])).toHaveLength(1);
+    expect(await device.query("SELECT id FROM record_tag WHERE tag_id = ?", [URGENT.id])).toHaveLength(4);
+  });
+
+  test("a tag stored with an unknown color id comes back neutral on Undo", async () => {
+    const OLD = tag("Old", { color: "teal" });
+    const device = await renderWithDevice({ route: ROUTES, url: TAGS, role: "owner", fixtures: [OLD] });
+    await found(LIST);
+    await userEvent.click(page.getByRole("button", { name: "Color of Old" }));
+    const colors = page.getByRole("radiogroup", { name: "Color of “Old”" });
+    await userEvent.click(colors.getByRole("radio", { name: "Sky" }), { force: true });
+    await device.settle();
+    await expect.poll(listed).toEqual(["Old sky 0 items"]);
+    await userEvent.click(undoIn("Old"));
+    await device.settle();
+    await expect.poll(listed).toEqual(["Old - 0 items"]);
+    expect(await device.query("SELECT color FROM tag WHERE id = ?", [OLD.id])).toEqual([{ color: null }]);
   });
 
   test("an owner merges Urgent into Knee: each record carries Knee once, and Urgent is gone", async () => {
@@ -279,23 +273,6 @@ describe("the Tags page", () => {
     expect(
       [...picker.querySelectorAll("[data-tag-toggle]")].map((t) => t.getAttribute("data-tag-toggle")),
     ).toEqual([BILLS.id, KNEE.id]);
-  });
-
-  test("a caretaker has no Merge, and mergeTags refuses one", async () => {
-    const device = await open("caretaker");
-    await found(LIST);
-    expect(LIST()?.querySelector("[data-tag-merge]")).toBeNull();
-    const res = await mergeTags(device.db, URGENT.id, KNEE.id);
-    expect(res.ok).toBe(false);
-    expect(await device.query("SELECT id FROM tag WHERE id = ?", [URGENT.id])).toHaveLength(1);
-    expect(await device.query("SELECT id FROM record_tag WHERE tag_id = ?", [URGENT.id])).toHaveLength(4);
-  });
-
-  test("a viewer sees the list with no actions", async () => {
-    await open("viewer");
-    await found(LIST);
-    expect(listed()).toEqual(["Bills - 0 items", "Knee jade 1 item", "Urgent coral 3 items"]);
-    expect(buttonsIn(LIST())).toBe(0);
   });
 
   test("a group with no tags says so", async () => {

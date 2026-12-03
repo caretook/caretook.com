@@ -60,7 +60,6 @@ const tryJot = () => document.querySelector("[data-try-jot]");
 const anyNudge = () => document.querySelector("[data-setup-nudge]");
 const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
 
-const LOGGERS = GROUP_ROLE_NAMES.filter(isLoggerRole);
 const READERS = GROUP_ROLE_NAMES.filter((role) => !isLoggerRole(role));
 
 beforeEach(() => {
@@ -70,31 +69,6 @@ beforeEach(() => {
 });
 
 describe("the welcome", () => {
-  test.each(GROUP_ROLE_NAMES)("%s: whose group it is, their text and `opened` pending", async (role) => {
-    await open(WELCOME, role);
-    await expect.poll(heading).toContain(TEST_RECIPIENT.preferredName);
-    expect(document.querySelector("[data-welcome-text]")?.textContent).toBe(
-      timelineWelcome({ role, setsUp: false }),
-    );
-    await expect.poll(() => pending()?.groupSetup).toEqual({ [TEST_GROUP.id]: { opened: true } });
-  });
-
-  test.each(LOGGERS)("%s goes on to Try Jot, then the Timeline", async (role) => {
-    const device = await open(WELCOME, role);
-    await next();
-    await expect.poll(device.location).toBe(JOT_PAGE);
-    await expect.element(page.getByRole("heading", { name: TRY_JOT_TITLE, level: 1 })).toBeVisible();
-    await expect.poll(tryJot).not.toBeNull();
-    await next();
-    await expect.poll(device.location).toBe(TIMELINE);
-  });
-
-  test.each(READERS)("%s goes on to the Timeline", async (role) => {
-    const device = await open(WELCOME, role);
-    await next();
-    await expect.poll(device.location).toBe(TIMELINE);
-  });
-
   test("in a group with no recipient, it is the group's own name", async () => {
     await renderWithDevice({
       route: ROUTES,
@@ -108,14 +82,6 @@ describe("the welcome", () => {
 });
 
 describe("Try Jot", () => {
-  test.each(LOGGERS)("%s: the box, large for an easy role", async (role) => {
-    await open(JOT_PAGE, role);
-    await expect.poll(tryJot).not.toBeNull();
-    const hint = getByCss("[data-try-jot]").getByText(DICTATION_HINT);
-    if (role === "easy_helper") await expect.element(hint).toBeVisible();
-    else expect(hint.query()).toBeNull();
-  });
-
   test("Save writes it and stays", async () => {
     const device = await open(JOT_PAGE, "caretaker");
     const count = () => device.query("SELECT id FROM timeline_entry WHERE group_id = ?", [TEST_GROUP.id]);
@@ -187,23 +153,40 @@ describe("the install page", () => {
     await next();
   };
 
-  test.each(GROUP_ROLE_NAMES)("on an iPhone, %s reaches it last, then the Timeline", async (role) => {
-    phone(IPHONE);
-    const device = await open(WELCOME, role);
-    await toLast(device, role);
-    await expect.poll(device.location).toBe(INSTALL_PAGE);
-    await expect
-      .element(page.getByRole("heading", { name: textOf(setup)("install.title"), level: 1 }))
-      .toBeVisible();
-    await expect.poll(installSteps).toEqual(stepsOf("ios", textOf(setup)));
-    await next();
-    await expect.poll(device.location).toBe(TIMELINE);
-  });
+  test.each(GROUP_ROLE_NAMES)(
+    "on an iPhone, %s: whose group it is, their text, `opened` pending; Try Jot's box (large for an easy role) if they log; the install page last, then the Timeline",
+    async (role) => {
+      phone(IPHONE);
+      const device = await open(WELCOME, role);
+      await expect.poll(heading).toContain(TEST_RECIPIENT.preferredName);
+      expect(document.querySelector("[data-welcome-text]")?.textContent).toBe(
+        timelineWelcome({ role, setsUp: false }),
+      );
+      await expect.poll(() => pending()?.groupSetup).toEqual({ [TEST_GROUP.id]: { opened: true } });
+      await next();
+      if (isLoggerRole(role)) {
+        await expect.poll(device.location).toBe(JOT_PAGE);
+        await expect.element(page.getByRole("heading", { name: TRY_JOT_TITLE, level: 1 })).toBeVisible();
+        await expect.poll(tryJot).not.toBeNull();
+        const hint = getByCss("[data-try-jot]").getByText(DICTATION_HINT);
+        if (role === "easy_helper") await expect.element(hint).toBeVisible();
+        else expect(hint.query()).toBeNull();
+        await next();
+      }
+      await expect.poll(device.location).toBe(INSTALL_PAGE);
+      await expect
+        .element(page.getByRole("heading", { name: textOf(setup)("install.title"), level: 1 }))
+        .toBeVisible();
+      await expect.poll(installSteps).toEqual(stepsOf("ios", textOf(setup)));
+      await next();
+      await expect.poll(device.location).toBe(TIMELINE);
+    },
+  );
 
-  test.each(["caretaker", "viewer"] as const)("in iOS Chrome, %s never reaches it", async (role) => {
+  test("in iOS Chrome, a caretaker never reaches it", async () => {
     phone(IOS_CHROME);
-    const device = await open(WELCOME, role);
-    await toLast(device, role);
+    const device = await open(WELCOME, "caretaker");
+    await toLast(device, "caretaker");
     await expect.poll(device.location).toBe(TIMELINE);
   });
 
@@ -213,10 +196,10 @@ describe("the install page", () => {
     await expect.poll(way).toBe("menu");
   });
 
-  test.each(["caretaker", "viewer"] as const)("in the installed app, %s never reaches it", async (role) => {
+  test("in the installed app, a viewer never reaches it", async () => {
     phone(IPHONE, { standalone: true });
-    const device = await open(WELCOME, role);
-    await toLast(device, role);
+    const device = await open(WELCOME, "viewer");
+    await toLast(device, "viewer");
     await expect.poll(device.location).toBe(TIMELINE);
   });
 

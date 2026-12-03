@@ -178,7 +178,8 @@ describe.each(CHANGES)("$what, the session someone else's", (change) => {
     await expectRefused(opened);
   });
 
-  test.each([
+  // The tiles save through the same call as a rename, so its reload is the rename's.
+  test.skipIf(call === "careGroup.update" && change.what !== "a rename").each([
     ["nobody's", () => null],
     ["theirs still", () => sessionOf(TEST_USER)],
   ])("refused with the session %s, the page loads again as after any refusal", async (_, session) => {

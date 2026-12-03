@@ -89,8 +89,12 @@ const described = (el: Element) =>
     .join(" | ");
 
 describe("Details", () => {
-  test("the owner, online: the group's name and the recipient's zone as forms, the profile linked, no notice", async () => {
-    await open({ url: DETAILS });
+  test("the owner, online: the forms and profile link, a blank name refused unsent, a trimmed rename, the zone's options and saving, \"Use this device's\"", async () => {
+    const calls = apiCalls();
+    await open({
+      url: DETAILS,
+      api: calls.record({ "careGroup.update": () => null, "careGroup.updateRecipient": () => null }),
+    });
     await expect.element(NAME()).toHaveValue(TEST_GROUP.name);
     expect(
       [...document.querySelectorAll<HTMLElement>("main [data-section]")].map((s) => s.dataset.section),
@@ -110,38 +114,23 @@ describe("Details", () => {
       )
       .map((i) => document.querySelector(`label[for="${i.id}"]`)?.textContent?.trim());
     expect(labels).toEqual(["Name"]);
-  });
 
-  test("a blank name: the field's error, described and invalid, and nothing is sent", async () => {
-    const calls = apiCalls();
-    await open({ url: DETAILS, api: calls.record({ "careGroup.update": () => null }) });
+    // A blank name: the field's error, described and invalid, and nothing is sent.
     await userEvent.clear(NAME());
     await userEvent.type(NAME(), "   ");
     await userEvent.click(saveIn("group-details"));
     await expect.element(NAME()).toHaveAttribute("aria-invalid", "true");
     expect(described(NAME().element())).not.toBe("");
     expect(calls.of("careGroup.update")).toEqual([]);
-  });
 
-  test("the owner renames the group: one save through the API, trimmed; a synced rename shows without a reload", async () => {
-    const calls = apiCalls();
-    const device = await open({ url: DETAILS, api: calls.record({ "careGroup.update": () => null }) });
+    // One save through the API, trimmed.
     await userEvent.clear(NAME());
     await userEvent.type(NAME(), "  Moreno Family Care ");
     await userEvent.click(saveIn("group-details"));
     await expect.element(page.getByCss('[data-section="group-details"] [role="status"]')).toBeVisible();
     expect(calls.of("careGroup.update")).toEqual([{ groupId: TEST_GROUP.id, name: "Moreno Family Care" }]);
 
-    // The rename comes back through sync; the read-only view (a caretaker's) follows it live.
-    await device.screen.unmount();
-    const caretaker = await open({ url: DETAILS, role: "caretaker" });
-    await caretaker.sync(fx.group({ name: "Moreno Family Care" }));
-    await expect.element(page.getByText("Moreno Family Care")).toBeVisible();
-  });
-
-  test("the recipient's time zone: the zone, every zone, the note; a change saves; \"Use this device's\" picks this device's", async () => {
-    const calls = apiCalls();
-    await open({ url: DETAILS, api: calls.record({ "careGroup.updateRecipient": () => null }) });
+    // The recipient's time zone: the zone, every zone, the note; a change saves.
     await expect.element(ZONE()).toHaveValue("America/Los_Angeles");
     const zone = ZONE().element() as HTMLSelectElement;
     expect(zone.options.length).toBeGreaterThan(50);
@@ -166,13 +155,16 @@ describe("Details", () => {
     await expect.element(ZONE()).toHaveValue(deviceZone);
   });
 
-  test("a caretaker: the group's name is read-only, with no controls; the profile is linked", async () => {
-    await open({ url: DETAILS, role: "caretaker" });
+  test("a caretaker: the group's name is read-only, with no controls; the profile is linked; a synced rename shows without a reload", async () => {
+    const caretaker = await open({ url: DETAILS, role: "caretaker" });
     await expect.element(page.getByText(TEST_GROUP.name)).toBeVisible();
     expect(controls(section("group-details"))).toBe(0);
     expect(document.querySelector("main [data-profile-note] a")?.getAttribute("href")).toBe(
       `/app/groups/${TEST_GROUP.id}/profile`,
     );
+    // The rename comes back through sync; the read-only view follows it live.
+    await caretaker.sync(fx.group({ name: "Moreno Family Care" }));
+    await expect.element(page.getByText("Moreno Family Care")).toBeVisible();
   });
 
   test("a viewer: the time zone is read-only text", async () => {
@@ -210,11 +202,24 @@ describe("Delete care group", () => {
     expect(controls(section("delete-group"))).toBe(0);
   });
 
-  test("Delete stays disabled until the name matches; a refusal shows the server's reason", async () => {
+  test("Delete stays disabled until the name matches; a refusal shows the server's reason; a later yes takes the group from the device, then /app", async () => {
     const calls = apiCalls();
-    await open({
+    let accepted = false;
+    let device: Awaited<ReturnType<typeof open>> | null = null;
+    device = await open({
       url: DETAILS,
-      api: calls.record({ "careGroup.delete": () => refusal("careGroupService:wrongName") }),
+      api: calls.record({
+        "careGroup.delete": async () => {
+          if (!accepted) return refusal("careGroupService:wrongName");
+          // The server deletes it; the device loses it on its next sync.
+          const [mine] = await device!.query<{ id: string }>(
+            "SELECT id FROM care_group_member WHERE user_id = ?",
+            [TEST_USER.id],
+          );
+          setTimeout(() => void device!.unsync([{ table: "care_group_member", id: mine!.id }]), 100);
+          return { groupId: TEST_GROUP.id };
+        },
+      }),
     });
     await userEvent.click(DELETE());
     await expect.poll(() => dialog()?.querySelector("h2")?.textContent).toContain(TEST_GROUP.name);
@@ -236,26 +241,12 @@ describe("Delete care group", () => {
     await expect
       .poll(() => section("delete-group")?.querySelector('[role="alert"]')?.textContent)
       .toBeTruthy();
-  });
 
-  test("deleting: the group goes from the device, then /app", async () => {
-    let device: Awaited<ReturnType<typeof open>> | null = null;
-    device = await open({
-      url: DETAILS,
-      api: {
-        "careGroup.delete": async () => {
-          // The server deletes it; the device loses it on its next sync.
-          const [mine] = await device!.query<{ id: string }>(
-            "SELECT id FROM care_group_member WHERE user_id = ?",
-            [TEST_USER.id],
-          );
-          setTimeout(() => void device!.unsync([{ table: "care_group_member", id: mine!.id }]), 100);
-          return { groupId: TEST_GROUP.id };
-        },
-      },
-    });
+    // The server then says yes: the group goes from the device, then /app.
+    accepted = true;
     await userEvent.click(DELETE());
     await userEvent.type(typeName(), TEST_GROUP.name);
+    await expect.poll(() => confirmButton().disabled).toBe(false);
     await userEvent.click(confirmButton());
     await expect.poll(device.location).toBe("/app");
     await expect.element(page.getByRole("heading", { level: 1, name: "Your care groups" })).toBeVisible();
@@ -282,9 +273,39 @@ describe("Members", () => {
     )!;
   const alertOn = (name: string) => row(name)?.querySelector('[role="alert"]')?.textContent?.trim() ?? "";
   const ready = () => expect.poll(() => document.querySelectorAll("main li[data-member]").length).toBe(3);
+  /** The link above the list opens every role; closing returns focus to it. */
+  const expectRoleGuide = async () => {
+    const link = page.getByRole("button", { name: "What can each role do?" });
+    await userEvent.click(link);
+    const dialog = page.getByRole("dialog", { name: "What can each role do?" });
+    await expect.element(dialog).toBeVisible();
+    for (const known of GROUP_ROLES) {
+      await expect.element(dialog.getByText(known.label, { exact: true })).toBeVisible();
+      await expect.element(dialog.getByText(known.description, { exact: true })).toBeVisible();
+    }
+    await userEvent.click(dialog.getByRole("button", { name: "Done" }));
+    await expect
+      .poll(() => document.querySelector("dialog[data-role-guide]")?.hasAttribute("open"))
+      .toBe(false);
+    await expect.element(link).toHaveFocus();
+  };
 
-  test("the owner, online: everyone by role, a role menu each (all six roles), Leave on their row and Remove on the others", async () => {
-    await open({ url: MEMBERS });
+  test("the owner, online: everyone by role and a role menu each, the easy roles grouped, the role guide, a refused self-demotion and Leave, a role change, a removal", async () => {
+    const calls = apiCalls();
+    const device = await open({
+      url: MEMBERS,
+      api: calls.record({
+        // The only owner can't demote or remove themselves; anyone else can be changed.
+        "careGroup.changeRole": (input) =>
+          (input as { userId: string }).userId === TEST_USER.id
+            ? refusal("careGroupMemberService:lastOwner")
+            : null,
+        "careGroup.removeMember": (input) =>
+          (input as { userId: string }).userId === TEST_USER.id
+            ? refusal("careGroupMemberService:lastOwner")
+            : null,
+      }),
+    });
     await ready();
     expect(
       [...document.querySelectorAll<HTMLElement>("main [data-section]")].map((s) => s.dataset.section),
@@ -320,11 +341,8 @@ describe("Members", () => {
     ]);
     // Sign-in emails never show (only shared contact details do).
     expect(list.textContent).not.toContain("@example.com");
-  });
 
-  test("the role menu groups the easy roles under Easier to use, with no per-option descriptions", async () => {
-    await open({ url: MEMBERS });
-    await ready();
+    // The role menu groups the easy roles under Easier to use, with no per-option descriptions.
     const select = row("Rita").querySelector("select")!;
     const groups = [...select.querySelectorAll("optgroup")].map((g) => [
       g.label,
@@ -336,39 +354,68 @@ describe("Members", () => {
     ]);
     // Phones don't show an option's title: "What can each role do?" explains them instead.
     expect([...select.options].map((o) => o.title).filter(Boolean)).toEqual([]);
+    await expectRoleGuide();
+
+    // Demoting themselves shows the server's reason and the menu goes back.
+    await userEvent.selectOptions(page.getByRole("combobox", { name: "Role for Alex Moreno" }), "viewer");
+    await expect.poll(() => alertOn("Alex Moreno")).not.toBe("");
+    await expect.element(page.getByRole("combobox", { name: "Role for Alex Moreno" })).toHaveValue("owner");
+
+    // Changing another's role: it's sent, shows at once, and the synced change stays.
+    await userEvent.selectOptions(page.getByRole("combobox", { name: "Role for Sam Okafor" }), "admin");
+    await expect
+      .poll(() => calls.of("careGroup.changeRole"))
+      .toContainEqual({ groupId: TEST_GROUP.id, userId: SAM.id, role: "admin" });
+    await expect.element(page.getByRole("combobox", { name: "Role for Sam Okafor" })).toHaveValue("admin");
+    const membership = SAM.with![0]!;
+    await device.sync(fx.member({ id: membership.id, userId: SAM.id, role: "admin" }));
+    await device.settle();
+    expect(listed()).toBe(
+      "Alex Moreno (you):Owner*:Leave,Sam Okafor:Admin*:Remove,Rita Okafor:Viewer*:Remove",
+    );
+
+    // Removing a member: the confirm names them, Cancel sends nothing; Remove sends it, and the row goes when the sync does.
+    const dialog = () => document.querySelector("dialog[open]");
+    await userEvent.click(page.getByRole("button", { name: "Remove Sam Okafor" }));
+    await expect.poll(() => dialog()?.querySelector("h2")?.textContent).toContain("Sam Okafor");
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await expect.poll(dialog).toBeNull();
+    expect(calls.of("careGroup.removeMember")).toEqual([]);
+    await userEvent.click(page.getByRole("button", { name: "Remove Sam Okafor" }));
+    await userEvent.click(page.getByRole("button", { name: "Remove", exact: true }));
+    await expect
+      .poll(() => calls.of("careGroup.removeMember"))
+      .toEqual([{ groupId: TEST_GROUP.id, userId: SAM.id }]);
+    await device.unsync([membership]);
+    await expect.poll(listed).toBe("Alex Moreno (you):Owner*:Leave,Rita Okafor:Viewer*:Remove");
+
+    // Leaving asks first, Cancel sends nothing, and a refusal keeps them here.
+    await userEvent.click(page.getByRole("button", { name: "Leave this care group" }));
+    await expect.poll(() => dialog()?.querySelector("h2")).not.toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await expect.poll(dialog).toBeNull();
+    expect(calls.of("careGroup.removeMember")).toHaveLength(1);
+    await userEvent.click(page.getByRole("button", { name: "Leave this care group" }));
+    await expect.poll(dialog).not.toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Leave", exact: true }));
+    await expect
+      .poll(() => calls.of("careGroup.removeMember"))
+      .toContainEqual({ groupId: TEST_GROUP.id, userId: TEST_USER.id });
+    await expect.poll(() => alertOn("Alex Moreno")).not.toBe("");
+    expect(device.location()).toBe(MEMBERS);
   });
 
-  test("What can each role do? (B-677): owners and admins get the link above the list, opening every role; closing returns focus", async () => {
-    for (const role of ["owner", "admin"] as const) {
-      const device = await open({ url: MEMBERS, role });
-      await ready();
-      const link = page.getByRole("button", { name: "What can each role do?" });
-      await userEvent.click(link);
-      const dialog = page.getByRole("dialog", { name: "What can each role do?" });
-      await expect.element(dialog).toBeVisible();
-      for (const known of GROUP_ROLES) {
-        await expect.element(dialog.getByText(known.label, { exact: true })).toBeVisible();
-        await expect.element(dialog.getByText(known.description, { exact: true })).toBeVisible();
-      }
-      await userEvent.click(dialog.getByRole("button", { name: "Done" }));
-      await expect
-        .poll(() => document.querySelector("dialog[data-role-guide]")?.hasAttribute("open"))
-        .toBe(false);
-      await expect.element(link).toHaveFocus();
-      await device.screen.unmount();
-    }
+  test("What can each role do? (B-677): admins get the link above the list, opening every role; closing returns focus", async () => {
+    const device = await open({ url: MEMBERS, role: "admin" });
+    await ready();
+    await expectRoleGuide();
+    await device.screen.unmount();
   });
 
-  test("What can each role do? isn't offered to a caretaker, or offline", async () => {
-    for (const [role, online] of [
-      ["caretaker", true],
-      ["owner", false],
-    ] as const) {
-      const device = await open({ url: MEMBERS, role, online });
-      await ready();
-      expect(document.querySelector("[data-role-help]")).toBeNull();
-      await device.screen.unmount();
-    }
+  test("What can each role do? isn't offered offline", async () => {
+    await open({ url: MEMBERS, role: "owner", online: false });
+    await ready();
+    expect(document.querySelector("[data-role-help]")).toBeNull();
   });
 
   const EASY_HELPER_DESCRIPTION = GROUP_ROLES.find((r) => r.name === "easy_helper")?.description ?? "";
@@ -398,66 +445,7 @@ describe("Members", () => {
     }
   });
 
-  test("the last owner: demoting themselves shows the server's reason and the menu goes back; leaving asks first, Cancel sends nothing, and a refusal keeps them here", async () => {
-    const calls = apiCalls();
-    const device = await open({
-      url: MEMBERS,
-      api: calls.record({
-        "careGroup.changeRole": () => refusal("careGroupMemberService:lastOwner"),
-        "careGroup.removeMember": () => refusal("careGroupMemberService:lastOwner"),
-      }),
-    });
-    await ready();
-    await userEvent.selectOptions(page.getByRole("combobox", { name: "Role for Alex Moreno" }), "viewer");
-    await expect.poll(() => alertOn("Alex Moreno")).not.toBe("");
-    await expect.element(page.getByRole("combobox", { name: "Role for Alex Moreno" })).toHaveValue("owner");
-
-    await userEvent.click(page.getByRole("button", { name: "Leave this care group" }));
-    const dialog = () => document.querySelector("dialog[open]");
-    await expect.poll(() => dialog()?.querySelector("h2")).not.toBeNull();
-    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
-    await expect.poll(dialog).toBeNull();
-    expect(calls.of("careGroup.removeMember")).toEqual([]);
-
-    await userEvent.click(page.getByRole("button", { name: "Leave this care group" }));
-    await expect.poll(dialog).not.toBeNull();
-    await userEvent.click(page.getByRole("button", { name: "Leave", exact: true }));
-    await expect
-      .poll(() => calls.of("careGroup.removeMember"))
-      .toEqual([{ groupId: TEST_GROUP.id, userId: TEST_USER.id }]);
-    await expect.poll(() => alertOn("Alex Moreno")).not.toBe("");
-    expect(device.location()).toBe(MEMBERS);
-  });
-
-  test("leaving: the membership goes from the device, then /app, without the removed-member notice", async () => {
-    let leave = () => {};
-    const device = await open({
-      url: MEMBERS,
-      role: "caretaker",
-      api: { "careGroup.removeMember": () => leave() },
-    });
-    const [mine] = await device.query<{ id: string }>("SELECT id FROM care_group_member WHERE user_id = ?", [
-      TEST_USER.id,
-    ]);
-    // The server's answer, then the row syncing away a moment later.
-    leave = () => {
-      setTimeout(() => void device.unsync([{ table: "care_group_member", id: mine!.id }]), 200);
-    };
-    await ready();
-    await userEvent.click(page.getByRole("button", { name: "Leave this care group" }));
-    await userEvent.click(page.getByRole("button", { name: "Leave", exact: true }));
-    await expect.poll(device.location).toBe("/app");
-    await expect.element(page.getByRole("heading", { level: 1, name: "Your care groups" })).toBeVisible();
-    expect(document.querySelector("[data-lost-group]")).toBeNull();
-  });
-
-  test("a caretaker: everyone and their roles, no role menus, Leave on their own row only", async () => {
-    await open({ url: MEMBERS, role: "caretaker" });
-    await ready();
-    expect(listed()).toBe("Alex Moreno (you):Caretaker:Leave,Sam Okafor:Caretaker,Rita Okafor:Viewer");
-  });
-
-  test("made an admin on another device: role menus and Remove arrive without a reload, nothing on the owner's row, no Owner offered; a forged Owner gets the server's reason", async () => {
+  test("a caretaker: everyone and their roles, no role menus or role guide, Leave on their own row only; made an admin on another device: role menus and Remove arrive without a reload, nothing on the owner's row, no Owner offered; a forged Owner gets the server's reason", async () => {
     const owner = fx.person({
       id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a04",
       name: "Olga Moreno",
@@ -472,6 +460,8 @@ describe("Members", () => {
     });
     await ready();
     expect(listed()).toBe("Olga Moreno:Owner,Alex Moreno (you):Caretaker:Leave,Rita Okafor:Viewer");
+    // The role guide isn't offered to a caretaker.
+    expect(document.querySelector("[data-role-help]")).toBeNull();
     const [mine] = await device.query<{ id: string }>("SELECT id FROM care_group_member WHERE user_id = ?", [
       TEST_USER.id,
     ]);
@@ -495,44 +485,7 @@ describe("Members", () => {
     await expect.poll(() => rita.value).toBe("viewer");
   });
 
-  test("the owner changes a role: it's sent, shows at once, and the synced change stays", async () => {
-    const calls = apiCalls();
-    const device = await open({ url: MEMBERS, api: calls.record({ "careGroup.changeRole": () => null }) });
-    await ready();
-    await userEvent.selectOptions(page.getByRole("combobox", { name: "Role for Sam Okafor" }), "admin");
-    await expect
-      .poll(() => calls.of("careGroup.changeRole"))
-      .toEqual([{ groupId: TEST_GROUP.id, userId: SAM.id, role: "admin" }]);
-    await expect.element(page.getByRole("combobox", { name: "Role for Sam Okafor" })).toHaveValue("admin");
-    const membership = SAM.with![0]!;
-    await device.sync(fx.member({ id: membership.id, userId: SAM.id, role: "admin" }));
-    await device.settle();
-    expect(listed()).toBe(
-      "Alex Moreno (you):Owner*:Leave,Sam Okafor:Admin*:Remove,Rita Okafor:Viewer*:Remove",
-    );
-  });
-
-  test("the owner removes a member: the confirm names them, Cancel sends nothing; Remove sends it, and the row goes when the sync does", async () => {
-    const calls = apiCalls();
-    const device = await open({ url: MEMBERS, api: calls.record({ "careGroup.removeMember": () => null }) });
-    await ready();
-    await userEvent.click(page.getByRole("button", { name: "Remove Sam Okafor" }));
-    const dialog = () => document.querySelector("dialog[open]");
-    await expect.poll(() => dialog()?.querySelector("h2")?.textContent).toContain("Sam Okafor");
-    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
-    await expect.poll(dialog).toBeNull();
-    expect(calls.of("careGroup.removeMember")).toEqual([]);
-
-    await userEvent.click(page.getByRole("button", { name: "Remove Sam Okafor" }));
-    await userEvent.click(page.getByRole("button", { name: "Remove", exact: true }));
-    await expect
-      .poll(() => calls.of("careGroup.removeMember"))
-      .toEqual([{ groupId: TEST_GROUP.id, userId: SAM.id }]);
-    await device.unsync([SAM.with![0]!]);
-    await expect.poll(listed).toBe("Alex Moreno (you):Owner*:Leave,Rita Okafor:Viewer*:Remove");
-  });
-
-  test("a viewer: the only control is Leave; leaving asks, then lands on /app with no care group once the membership syncs away", async () => {
+  test("a viewer: the only control is Leave; leaving asks, then lands on /app with no care group and no removed-member notice once the membership syncs away", async () => {
     let device: Awaited<ReturnType<typeof open>> | null = null;
     const calls = apiCalls();
     device = await open({
@@ -562,6 +515,7 @@ describe("Members", () => {
     await expect.poll(device.location).toBe("/app");
     await expect.element(page.getByRole("heading", { level: 1, name: "Your care groups" })).toBeVisible();
     expect(document.querySelector("[data-group-choice]")).toBeNull();
+    expect(document.querySelector("[data-lost-group]")).toBeNull();
   });
 
   test("demoted to viewer on another device: the timeline's writer controls go without a reload", async () => {
