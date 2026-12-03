@@ -2799,6 +2799,62 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
   return cuts;
 };
 
+/**
+ * The end (exclusive) of a Med time phrase starting at token `i`: a pass's
+ * name, word for word (the longest), then the generic medicine words and
+ * "time" after a Med time lead ("evening meds", "evening med time", "meds",
+ * "all"); none without passes, or when no word matched.
+ */
+const medTimeAt = (tokens: readonly Token[], i: number, context: QuickEntryContext) => {
+  const passes = context.passes ?? [];
+  if (!passes.length) return undefined;
+  const word = (k: number) => tokens[k]?.w ?? "";
+  let end = i;
+  for (const pass of passes) {
+    const words = wordsOf(pass.name);
+    if (words.length && words.every((w, k) => wordsOf(word(i + k))[0] === w))
+      end = Math.max(end, i + words.length);
+  }
+  while (
+    GENERIC_MEDS.has(word(end)) ||
+    (end > i && MED_TIME_WORDS.has(word(end)) && MED_TIME_LEADS.has(word(end - 1)))
+  )
+    end++;
+  return end > i ? end : undefined;
+};
+
+/**
+ * Where each Med time said given begins: at a giving verb followed (past
+ * small words) by a Med time phrase ("gave evening meds", "gave meds"), or
+ * before such a phrase followed by "given" or "taken". A negation before it,
+ * a clause or a plan makes no cut: the Med time reader reads only given.
+ */
+const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
+  const all = tokens.map((_, i) => i);
+  const cuts: number[] = [];
+  const add = (verb: number, from: number, end: number) => {
+    const names = all.slice(from, end);
+    if (plannedDose(tokens, verb, names) || inClause(tokens, verb, names)) return;
+    if (negationBefore(tokens, all, verb, new Set(names)) !== undefined) return;
+    cuts.push(Math.min(verb, from));
+  };
+  for (let i = 0; i < tokens.length; i++) {
+    const w = tokens[i]!.w;
+    if (Object.hasOwn(DOSE_VERBS, w) && DOSE_VERBS[w] === "given") {
+      let j = i + 1;
+      while (j < tokens.length && FILLER.has(tokens[j]!.w)) j++;
+      const end = medTimeAt(tokens, j, context);
+      if (end !== undefined) add(i, j, end);
+    }
+    if (w === "given" || w === "taken") {
+      // The earliest start whose phrase ends right at the verb: "evening meds given" from "evening".
+      const from = all.slice(0, i).find((k) => medTimeAt(tokens, k, context) === i);
+      if (from !== undefined) add(i, from, i);
+    }
+  }
+  return cuts;
+};
+
 /** Where each vital with a value begins, but one right after another vital or a reason word ("for fever 101"). */
 const vitalAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
   const labelled = findVitals(tokens, new Set(), context.units);
@@ -2843,7 +2899,8 @@ const tokenStarts = (text: string, tokens: readonly Token[]) => {
 
 /**
  * A soft candidate cut where a new log begins: a vital's label with its
- * value, or a dose said of a known medication (`doseAnchors`). It cuts at
+ * value, a dose said of a known medication (`doseAnchors`) or a Med time
+ * said given (`medTimeAnchors`). It cuts at
  * every such anchor past its first word, but where the words before only lead
  * into it ("this morning gave …"); with none it comes back whole, as does a
  * cued candidate, one opening a new medication or provider, and one opening
@@ -2859,9 +2916,13 @@ const segments = (candidate: Candidate, context: QuickEntryContext): Candidate[]
     (m) => m.used[0] === 0 && (m.entry.role === "requestVerb" || m.entry.role === "requestLead"),
   );
   if (opensWithRequest) return [candidate];
-  const anchors = [...new Set([...vitalAnchors(tokens, context), ...doseAnchors(tokens, context)])].sort(
-    (a, b) => a - b,
-  );
+  const anchors = [
+    ...new Set([
+      ...vitalAnchors(tokens, context),
+      ...doseAnchors(tokens, context),
+      ...medTimeAnchors(tokens, context),
+    ]),
+  ].sort((a, b) => a - b);
   const cuts: number[] = [];
   for (const at of anchors) if (at > 0 && !leadsIn(tokens.slice(cuts.at(-1) ?? 0, at))) cuts.push(at);
   if (!cuts.length) return [candidate];
