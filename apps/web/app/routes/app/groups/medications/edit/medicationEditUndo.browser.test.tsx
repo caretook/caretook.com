@@ -21,7 +21,6 @@ import {
   MEDICATION_SQL,
   menuItem,
   MORNING,
-  option,
   PASSES,
   SHEET,
   showFormTab,
