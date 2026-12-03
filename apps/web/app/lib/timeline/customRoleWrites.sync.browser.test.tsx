@@ -43,8 +43,8 @@ import {
 import { readRows } from "./timeline.sync";
 
 // A group's own role, written on the device: a person in one, a claim of one
-// and a need for one take it on a note or an event (a need on an event only),
-// as the server does, and a reschedule copies them. Every name is made up.
+// and a need for one take it on an event only, as the server does, and a
+// reschedule copies them. Every name is made up.
 
 const interpreter = groupRole("Interpreter");
 const INTERPRETER = customRole(interpreter.id);
@@ -82,10 +82,8 @@ const aboutRole: unknown = expect.stringMatching(/role/);
 const refused: unknown = expect.objectContaining({ ok: false, error: aboutRole });
 
 describe("a person in a group's own role", () => {
-  test.each([
-    ["event", event.id],
-    ["note", note.id],
-  ])("on an %s: a member gets the derived id, a typed name a row", async (_kind, entryId) => {
+  test("on an event: a member gets the derived id, a typed name a row", async () => {
+    const entryId = event.id;
     const { db, people, writes } = await open();
     const id = entryMemberId(entryId, INTERPRETER, TEST_USER.id);
     expect(await linkMember(db, entryId, INTERPRETER, { userId: TEST_USER.id })).toEqual({ ok: true, id });
@@ -100,10 +98,11 @@ describe("a person in a group's own role", () => {
     ]);
   });
 
-  test("is refused on a dose, for an unknown role and for another group's", async () => {
+  test("is refused on a note and a dose, for an unknown role and for another group's", async () => {
     const { db, writes } = await open();
     const judy = { name: "Judy Lark" };
-    expect(await linkMember(db, dose.id, INTERPRETER, judy)).toEqual(refused);
+    for (const entry of [note, dose])
+      expect(await linkMember(db, entry.id, INTERPRETER, judy), entry.id).toEqual(refused);
     for (const role of [customRole(newId()), customRole(elsewhere.id)])
       expect(await linkMember(db, event.id, role, judy), role).toEqual(refused);
     expect(await writes("timeline_entry_member")).toEqual([]);

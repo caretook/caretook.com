@@ -127,7 +127,7 @@ const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
 
 /**
  * Refuses an entry a here-only role can't go on: missing, deleted or unseen
- * (`entryNotFound`), or not a note or an event of `groupId` (`wrongEntry`).
+ * (`entryNotFound`), or not an event of `groupId` (`wrongEntry`).
  * Locks it `FOR SHARE` (`lockEntry`), so a delete that starts later waits,
  * then blanks the name added. Null when it takes one.
  */
@@ -164,7 +164,7 @@ const addHereOnly = async (ctx: ServiceContext, tx: Tx, groupId: string, entryId
  * spelling. A role renamed since is still found by its id (the old name's)
  * and by its new name, so a device that hasn't seen a rename makes no second
  * role. Only a writer gets an answer, even for a name the group already has.
- * With `entryId`, a role for that note or event alone (`addHereOnly`).
+ * With `entryId`, a role for that event alone (`addHereOnly`).
  * The id, when given (a device's upload), must be the derived one. Two
  * transactions adding one name at once wait for each other (an advisory lock
  * on the derived id) instead of colliding.

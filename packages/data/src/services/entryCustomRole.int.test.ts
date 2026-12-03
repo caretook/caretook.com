@@ -113,10 +113,10 @@ beforeAll(async () => {
 const foreign = () => [w.gardener, customRole(randomUUID())];
 
 describe("naming someone", () => {
-  it.each(WRITERS)("lets the %s, a member or a typed name, on a note and an event", async (role) => {
+  it.each(WRITERS)("lets the %s, a member or a typed name, on an event", async (role) => {
     const { u, cook, walker } = w;
-    for (const kind of ["note", "event"] as const) {
-      const { id } = await w.add(kind);
+    {
+      const { id } = await w.add("event");
       const userId = u.viewer.user.id;
       const row = ok(await w.link(u[role], id, cook, { userId }))!;
       expect(row).toMatchObject({ id: entryMemberId(id, cook, userId), role: cook, userId, claimed: false });
@@ -148,8 +148,9 @@ describe("naming someone", () => {
     }
   });
 
-  it("refuses a dose, a vital and a symptom", async () => {
-    for (const { id } of [await w.addDose(), await w.add("vital"), await w.add("symptom")]) {
+  it("refuses a note, a dose, a vital and a symptom", async () => {
+    const kinds = [await w.add("note"), await w.addDose(), await w.add("vital"), await w.add("symptom")];
+    for (const { id } of kinds) {
       expect(codeOf(await w.link(w.u.owner, id, w.cook, { userId: w.u.viewer.user.id }))).toBe(LINK_WRONG);
       expect(await w.people(id)).toEqual([]);
     }

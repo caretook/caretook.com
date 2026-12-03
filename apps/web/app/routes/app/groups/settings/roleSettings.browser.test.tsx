@@ -42,7 +42,7 @@ const sam = fx.person({ name: "Sam Okafor" });
 const interpreter = groupRole("Interpreter", { createdBy: sam.id });
 const cook = groupRole("Cook", { createdBy: crypto.randomUUID(), hidden: 1 });
 const drive = fx.event();
-const call = fx.note();
+const call = fx.event();
 const fixtures = [
   sam,
   interpreter,
@@ -89,7 +89,7 @@ describe("the Roles page", () => {
       ["Interpreter", line(t("roles.addedBy", { name: "Sam Okafor" }), used(2))],
     ]);
 
-    // Another device adds Phone support to the note: its count follows.
+    // Another device adds Phone support to the other event: its count follows.
     await device.sync([entryMember(call.id, "phoneSupport", { name: "Rosa Lind" })]);
     await device.settle();
     await expect

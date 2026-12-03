@@ -90,7 +90,7 @@ test("a hidden Driver row lists Driver once, hidden, and never as a role of its 
   ]);
 });
 
-test("counts live events and notes holding or needing a role, each once; an event's With counts for Going", async () => {
+test("counts live events holding or needing a role, each once; an event's With counts for Going; a note none", async () => {
   const interpreter = groupRole("Interpreter");
   const custom = customRole(interpreter.id);
   const both = fx.event();
@@ -112,6 +112,7 @@ test("counts live events and notes holding or needing a role, each once; an even
     entryNeed(both.id, "driver"),
     entryNeed(both.id, custom),
     entryMember(withOnly.id, "with", { name: "Ines Faro" }),
+    // A note's older rows in Phone support or the group's role read as With: not counted.
     entryMember(note.id, "phoneSupport", { name: "Ines Faro" }),
     entryMember(note.id, custom, { name: "Rosa Lind" }),
     entryMember(note.id, "with", { name: "Rosa Lind" }),
@@ -121,11 +122,11 @@ test("counts live events and notes holding or needing a role, each once; an even
     entryMember(elsewhere.id, "going", { name: "Tomas Reed" }, { groupId: newId() }),
     entryMember(dose.id, "driver", { name: "Tomas Reed" }),
   ]);
-  await expect.element(screen.getByText("Interpreter: 2")).toBeVisible();
+  await expect.element(screen.getByText("Interpreter: 1")).toBeVisible();
   expect(Object.fromEntries((await rows()).map((row) => [row.builtin ?? row.name, row.entries]))).toEqual({
     going: 1,
     driver: 1,
-    phoneSupport: 1,
-    Interpreter: 2,
+    phoneSupport: 0,
+    Interpreter: 1,
   });
 });

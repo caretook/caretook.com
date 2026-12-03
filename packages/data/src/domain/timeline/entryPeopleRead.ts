@@ -13,7 +13,7 @@ export type OpenNeed = { role: EntryRole; stored: EntryRole };
  * `holds` says whether a current member is in any role. The `links` come back
  * as given, and so do the `needs`. `openWithout` are the stored needs nobody
  * would fill less some rows (those a give-back deletes). Without `canNeed` (an event past or
- * cancelled, or needs not read yet) nothing is needed: no needs, none open.
+ * cancelled, or needs not read yet), or on any other kind, nothing is needed: no needs, none open.
  * Pass `memberIds` once the members are known; without them every account's
  * row reads as a member's (`peopleOf`), so don't show or `holds` before.
  */
@@ -30,7 +30,7 @@ export const readEntryPeople = <Link extends EntryMemberLink & { claimed: boolea
   memberIds?: ReadonlySet<string>;
   canNeed: boolean;
 }) => {
-  const given = canNeed ? needs : [];
+  const given = canNeed && entry.kind === "event" ? needs : [];
   const roles = peopleOf(entry, links, memberIds);
   const open = new Map<EntryRole, OpenNeed>();
   for (const stored of openRoles(entry, given, links, memberIds)) {

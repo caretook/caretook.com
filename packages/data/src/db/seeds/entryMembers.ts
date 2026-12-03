@@ -17,7 +17,7 @@ export const DEV_FAMILY_ENTRY_MEMBERS: SeedPerson[] = [
   { entry: "Physical therapy", role: "with", email: "member@example.com" },
   { entry: "Primary care visit: Dr. Alvarez", role: "going", email: "caretaker@example.com" },
   { entry: "Primary care visit: Dr. Alvarez", role: "going", email: "member@example.com" },
-  { entry: "Phone call with Aunt June", role: "phoneSupport", name: "Aunt June" },
+  { entry: "Phone call with Aunt June", role: "with", name: "Aunt June" },
 ];
 
 const AUTHOR = "member@example.com";
