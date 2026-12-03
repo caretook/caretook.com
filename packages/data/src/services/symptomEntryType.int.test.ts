@@ -240,6 +240,7 @@ describe("the backfill's pointers", () => {
     expect((await rowOf(lower.id)).updatedAt).toBe(lower.updatedAt);
   }, 30_000);
 
+  // Two whole-database backfills too: the same timeout as above.
   it("points a deleted name's entry at its replacement, wording as it was", async () => {
     const g = await oldGroup();
     ok(await symptomTypeService.backfill());
@@ -247,7 +248,7 @@ describe("the backfill's pointers", () => {
     const old = await g.entry({ name: "nauseous", severity: 4 });
     ok(await symptomTypeService.backfill());
     expect(await rowOf(old.id)).toEqual({ ...old, symptomTypeId: symptomTypeId(g.groupId, "Nausea") });
-  });
+  }, 30_000);
 
   it("leaves a soft-deleted entry, an unreadable name and other kinds without a pointer", async () => {
     const g = await oldGroup();
