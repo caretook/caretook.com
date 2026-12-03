@@ -10,7 +10,7 @@ import { QUICK_ENTRY_PLACEHOLDER } from "~/components/quick-entry/quickEntryCopy
 import { forgetRecentLines, recentLines, recordLine } from "~/lib/assistant/recentLines";
 import * as timeline from "./timelineWithBox";
 import { rowWith, TIMELINE_URL } from "./timelineWorld";
-import { waitUntil } from "../../../../../test/found";
+import { TEST_NOW, waitUntil } from "../../../../../test/found";
 import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
 
 // Quick entry's suggestions on the timeline, on the test device (offline
@@ -26,9 +26,9 @@ const LEE = fx.provider({ name: "Dr. Sandra Lee" });
 
 const ROUTES: DeviceRoute[] = [{ path: "/app/groups/:groupId/timeline", module: timeline }];
 
-/** This time of day `n` days ago by the recipient's clock, `minutes` later (earlier when negative). */
+/** The test clock's time of day `n` days ago by the recipient's clock, `minutes` later (earlier when negative). */
 const daysAgoNow = (n: number, minutes = 0) => {
-  const now = new Date();
+  const now = new Date(TEST_NOW);
   const day = addDays(dayInZone(now, TEST_TIME_ZONE), -n);
   const instant = zonedInstant(day, timeInZone(now, TEST_TIME_ZONE), TEST_TIME_ZONE);
   return new Date(instant.getTime() + minutes * 60_000);

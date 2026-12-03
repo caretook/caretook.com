@@ -7,7 +7,7 @@ import { StrictMode } from "react";
 import { useNavigate } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { found, waitUntil } from "../../../../../test/found";
+import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
 import { draftState } from "~/lib/assistant/quickEntryDraft";
@@ -30,7 +30,7 @@ const FULL = fx.note({ title: "Lunch", text: "Soup and bread" });
 const DRAFT: EventDraft = {
   kind: "event",
   title: "Dr. Elena Alvarez",
-  occurredAt: new Date(Date.now() + 86_400_000).toISOString(),
+  occurredAt: new Date(TEST_NOW + 86_400_000).toISOString(),
   allDay: false,
   place: null,
   providerIds: [],
