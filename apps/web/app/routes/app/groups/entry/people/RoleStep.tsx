@@ -68,8 +68,9 @@ export function RoleStep({
             refocus.current = "[data-new-role-button]";
             setNaming(false);
           }}
-          onName={(typed) => {
-            const role = changes.name(typed);
+          keepable
+          onName={(typed, common) => {
+            const role = changes.name(typed, common);
             if (role) {
               refocus.current = `[data-role="${role}"]`;
               setNaming(false);

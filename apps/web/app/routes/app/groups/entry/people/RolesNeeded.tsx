@@ -74,8 +74,9 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
             named.current = "[data-new-role-button]";
             setNaming(false);
           }}
-          onName={(typed) => {
-            const role = needs.name(typed);
+          keepable
+          onName={(typed, common) => {
+            const role = needs.name(typed, common);
             if (role) {
               named.current = `[data-need-role="${role}"] input[type=checkbox]`;
               setNaming(false);

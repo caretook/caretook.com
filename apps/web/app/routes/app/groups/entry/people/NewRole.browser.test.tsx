@@ -6,19 +6,21 @@ import type { Someone } from "./peopleList";
 
 import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
-import { GROUP_ROLE_LIMITS } from "@caretook/data/schema";
+import { GROUP_ROLE_LIMITS, hereOnlyRoleId } from "@caretook/data/schema";
 import { useState } from "react";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { renderWithDevice } from "../../../../../../test/device";
-import { entryMember, fx, groupRole, TEST_USER } from "../../../../../../test/fixtures";
+import { entryMember, fx, groupRole, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { PeopleSheet } from "./PeopleSheet";
+import { RolesNeeded } from "./RolesNeeded";
 import { RoleStep } from "./RoleStep";
 
 // A group's own roles in someone's step: offered, held, and named there with
-// New role. Every name is made up.
+// New role, kept in the group's common roles or for the entry alone (in Roles
+// needed too). Every name is made up.
 
 const ROSA = fx.user({ id: "3b8d2f61-7c4a-4e9b-9d0e-5a6c1f2b8e47", name: "Rosa Delgado" });
 const ROSA_MEMBER = fx.member({ userId: ROSA.id });
@@ -290,5 +292,97 @@ describe("New role", () => {
     await found(STEP);
     expect(CHIP("going")()).not.toBeNull();
     expect(PILL()).toBeNull();
+  });
+});
+
+const KEEP = () => FORM()?.querySelector<HTMLInputElement>("[data-keep-role]") ?? null;
+const NEEDS = () => document.querySelector<HTMLElement>("[data-roles-needed]");
+const NEEDS_PILL = () => NEEDS()?.querySelector<HTMLElement>("[data-new-role-button]") ?? null;
+const NEED_BOX = (role: EntryRole) => () =>
+  NEEDS()?.querySelector<HTMLInputElement>(`[data-need-role="${role}"] input[type=checkbox]`) ?? null;
+const CAKE = "Brings the cake";
+const HERE_ONLY = hereOnlyRoleId(TEST_GROUP.id, VISIT.id, CAKE);
+const AS_CAKE = customRole(HERE_ONLY);
+
+/** Opens New role from `pill`, types a name, sets the box and presses Add role. */
+const nameKept = async (pill: () => HTMLElement | null, typed: string, keep: boolean) => {
+  await userEvent.click(await found(pill));
+  await userEvent.fill(await found(NAME), typed);
+  const box = await found(KEEP);
+  expect(box.checked).toBe(true);
+  if (!keep) await userEvent.click(box);
+  await userEvent.click(await found(ADD_ROLE));
+};
+const openNeeds = (fixtures: Fixtures = [], role: GroupRole = "caretaker") =>
+  renderWithDevice({
+    element: <RolesNeeded entry={EVENT} ensureStored={stored} />,
+    role,
+    fixtures: [FAMILY, fixtures],
+  });
+/** Each group role row, with its entry (null: the group's common roles). */
+const roleRows = async (device: Device) =>
+  (
+    await device.query<{ id: string; name: string; entry_id: string | null }>(
+      "SELECT id, name, entry_id FROM group_role ORDER BY name",
+    )
+  ).map(({ id, name, entry_id }) => [id, name, entry_id]);
+const needs = async (device: Device) =>
+  (await device.query<{ role: string }>("SELECT role FROM timeline_entry_need ORDER BY role")).map(
+    ({ role }) => role,
+  );
+
+describe("Keep in our common roles", () => {
+  test("in the step, unchecked, saving writes a role for the entry alone and the person holds it", async () => {
+    const device = await openNew();
+    await nameKept(PILL, CAKE, false);
+    await focusedOn(CHIP(AS_CAKE));
+    expect(chips()).toContainEqual([AS_CAKE, CAKE]);
+    await save();
+    await found(DONE);
+    expect(await roleRows(device)).toEqual([[HERE_ONLY, CAKE, VISIT.id]]);
+    expect(await people(device)).toEqual([
+      [AS_CAKE, "Ivo Marsh"],
+      ["going", "Ivo Marsh"],
+    ]);
+  });
+
+  test("in the step, checked, saving writes one of the group's common roles", async () => {
+    const device = await openNew();
+    await nameKept(PILL, "Night sitter", true);
+    await focusedOn(CHIP(AS_SITTER));
+    await save();
+    await found(DONE);
+    expect(await roleRows(device)).toEqual([[SITTER.id, "Night sitter", null]]);
+    expect(await people(device)).toContainEqual([AS_SITTER, "Ivo Marsh"]);
+  });
+
+  test("a common role's name picks it with the box off, and no role is written", async () => {
+    const device = await openNew([INTERPRETER]);
+    await nameKept(PILL, "interpreter", false);
+    await expect.poll(pressed).toEqual(["going", AS_INTERPRETER]);
+    await save();
+    await found(DONE);
+    expect(await roleRows(device)).toEqual([[INTERPRETER.id, "Interpreter", null]]);
+    expect(await people(device)).toContainEqual([AS_INTERPRETER, "Ivo Marsh"]);
+  });
+
+  test("in Roles needed, unchecked, a role for the event alone is stored and needed; checked, a common one", async () => {
+    const device = await openNeeds();
+    await nameKept(NEEDS_PILL, CAKE, false);
+    await expect.poll(() => NEED_BOX(AS_CAKE)()?.checked).toBe(true);
+    await nameKept(NEEDS_PILL, "Night sitter", true);
+    await expect.poll(() => NEED_BOX(AS_SITTER)()?.checked).toBe(true);
+    expect(await roleRows(device)).toEqual([
+      [HERE_ONLY, CAKE, VISIT.id],
+      [SITTER.id, "Night sitter", null],
+    ]);
+    expect(await needs(device)).toEqual([AS_CAKE, AS_SITTER].sort());
+  });
+
+  test("in Roles needed, a common role's name with the box off ticks that one", async () => {
+    const device = await openNeeds([INTERPRETER]);
+    await nameKept(NEEDS_PILL, "Interpreter", false);
+    await expect.poll(() => NEED_BOX(AS_INTERPRETER)()?.checked).toBe(true);
+    expect(await roleRows(device)).toEqual([[INTERPRETER.id, "Interpreter", null]]);
   });
 });
