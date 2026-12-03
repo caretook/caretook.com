@@ -255,13 +255,13 @@ describe("on the appointment's page", () => {
     await waitUntil(() => editorLines().includes("Ask about the dizziness"), "their typing");
     await insert();
     await waitUntil(() => editorLines().filter((l) => l.startsWith(VISIT_PREP_HEADING)).length === 2);
-    const lines = editorLines();
-    expect(lines[0]).toMatch(/\(updated /);
-    const second = lines.findIndex((l, i) => i > 0 && l.startsWith(VISIT_PREP_HEADING));
-    expect(lines[second]).not.toMatch(/\(updated /);
-    expect(lines).toContain("Bring the pill box");
-    expect(lines).toContain("Ask about the dizziness");
-    expect(lines.indexOf("Bring the pill box")).toBeGreaterThan(second);
+    const rerun = editorLines();
+    expect(rerun[0]).toMatch(/\(updated /);
+    const second = rerun.findIndex((l, i) => i > 0 && l.startsWith(VISIT_PREP_HEADING));
+    expect(rerun[second]).not.toMatch(/\(updated /);
+    expect(rerun).toContain("Bring the pill box");
+    expect(rerun).toContain("Ask about the dizziness");
+    expect(rerun.indexOf("Bring the pill box")).toBeGreaterThan(second);
   });
 
   test("the start can move back: a month from the 31st is the 30th, and what came before the last visit joins the preview", async () => {

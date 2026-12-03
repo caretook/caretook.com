@@ -61,7 +61,8 @@ const ROWS_SQL =
   "SELECT name, status, since_year, since_month, note, deleted_at FROM recipient_condition ORDER BY created_at";
 const NO_KNOWN_SQL = "SELECT no_known_conditions_at AS at FROM care_recipient WHERE id = ?";
 
-const HBP = condition({ name: "High blood pressure", sinceYear: 2012 });
+const HBP_NAME = "High blood pressure";
+const HBP = condition({ name: HBP_NAME, sinceYear: 2012 });
 const DIABETES = condition({
   name: "Type 2 diabetes",
   sinceYear: 2016,
@@ -163,9 +164,9 @@ describe("adding", () => {
     expect(document.querySelector('[role="listbox"]')).toBeNull();
 
     await userEvent.keyboard("d");
-    const expected = conditionSuggestions("d", [HBP.name]);
+    const expected = conditionSuggestions("d", [HBP_NAME]);
     expect(expected.length).toBeGreaterThan(0);
-    expect(expected).not.toEqual(conditionSuggestions("", [HBP.name]));
+    expect(expected).not.toEqual(conditionSuggestions("", [HBP_NAME]));
     await expect.poll(listed).toEqual(expected);
 
     await userEvent.keyboard("{Backspace}");

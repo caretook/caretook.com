@@ -64,9 +64,9 @@ test.each([360, 1280])(
     // At the narrowest width the hero's two buttons share one row and neither label wraps.
     if (width !== 360) return;
     const { primary, secondary } = homeContent.hero;
-    const hero = document.querySelector("#hero-heading")?.closest("section");
+    const heroSection = document.querySelector("#hero-heading")?.closest("section");
     const buttons = [primary.label, secondary?.label ?? ""].map((label) => {
-      const link = [...(hero?.querySelectorAll("a") ?? [])].find((a) => a.textContent === label);
+      const link = [...(heroSection?.querySelectorAll("a") ?? [])].find((a) => a.textContent === label);
       if (!link) throw new Error(`no hero button ${label}`);
       return link;
     });
