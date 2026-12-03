@@ -60,6 +60,11 @@ tester.run("ordered-reads", orderedReads, {
     inDevice("const row = await db.powersync.getOptional('SELECT id FROM todo WHERE id = ?', [id]);"),
     inDevice("const row = await tx.get(`SELECT title FROM todo WHERE id = ?`, [id]);"),
     inDevice("const ONE = 'SELECT id FROM todo WHERE id = ?';\nconst row = await db.getOptional(ONE, [id]);"),
+    // One row by a top-level id, whatever reads it.
+    inDevice(
+      "const [row] = await readRows(db, { sql: 'SELECT title FROM todo WHERE id = ? AND deleted_at IS NULL' });",
+    ),
+    inDevice("const q = `SELECT t.title FROM todo t WHERE t.group_id = ? AND t.id = ?`;"),
     inDevice(
       "const q = `WITH RECURSIVE up(id) AS (SELECT id FROM todo WHERE id = ?) SELECT t.id FROM todo t JOIN up USING (id) ORDER BY t.id`;",
     ),
@@ -92,12 +97,31 @@ tester.run("ordered-reads", orderedReads, {
     badTest(
       "async function listOf() {\n  return db.select().from(t);\n}\nexpect(await listOf()).toEqual([a, b]);",
     ),
+    // Same-named helpers in separate blocks: each call is judged by its own helper.
+    {
+      ...inTest(
+        "describe('a', () => {\n  const listOf = () => db.select().from(t).orderBy(t.id);\n  it('x', async () => expect(await listOf()).toEqual([a, b]));\n});\n" +
+          "describe('b', () => {\n  const listOf = () => db.select().from(t);\n  it('y', async () => expect(await listOf()).toEqual([a, b]));\n});",
+      ),
+      errors: [{ messageId: "test", line: 7 }],
+    },
     // A list SELECT with no ORDER BY; a window's or subquery's ORDER BY isn't the list's.
     badSql("const q = `SELECT id, title FROM todo WHERE group_id = ?`;"),
     badSql("const q = 'SELECT id, ROW_NUMBER() OVER (ORDER BY id) AS n FROM todo';"),
     badSql("const q = 'WITH open AS (SELECT id FROM todo ORDER BY id) SELECT id FROM open';"),
     badSql("const q = 'SELECT group_id, COUNT(*) FROM todo GROUP BY group_id';"),
+    // A subquery's aggregate isn't the outer list's: in the select list, or in FROM.
+    badSql(
+      "const q = 'SELECT (SELECT COUNT(*) FROM todo t WHERE t.group_id = g.id) AS n FROM care_group g';",
+    ),
+    badSql("const q = 'SELECT n FROM (SELECT group_id, COUNT(*) AS n FROM todo GROUP BY group_id)';"),
     badSql("const rows = await db.getAll('SELECT id FROM todo LIMIT 10');"),
+    // An id that doesn't pin one row: OR, a join, a list, another column, a subquery's.
+    badSql("const q = 'SELECT id FROM todo WHERE id = ? OR parent_id = ?';"),
+    badSql("const q = 'SELECT t.id FROM todo t JOIN todo_tag l ON l.todo_id = t.id WHERE t.id = ?';"),
+    badSql("const q = 'SELECT id FROM todo WHERE id IN (?, ?)';"),
+    badSql("const q = 'SELECT id FROM todo WHERE parent_id = ?';"),
+    badSql("const q = 'SELECT id FROM todo WHERE group_id IN (SELECT group_id FROM todo WHERE id = ?)';"),
     // A Drizzle select chain with no orderBy.
     badSelect("const rows = await tx.select().from(todos).where(eq(todos.groupId, id));"),
     badSelect("const rows = await tx.select().from(todos).limit(5);"),
@@ -111,6 +135,17 @@ describe("unorderedSql", () => {
     expect(unorderedSql("SELECT id FROM todo LIMIT 1, 5")).toBe(true);
     expect(unorderedSql("UPDATE todo SET title = ? WHERE id = ?")).toBe(false);
     expect(unorderedSql("(SELECT done_at FROM todo WHERE id = parent_id)")).toBe(false);
+  });
+
+  test("reads past comments, but not a comment's marks inside a string", () => {
+    // An apostrophe in a block comment doesn't open a string that hides the ORDER BY.
+    expect(unorderedSql("SELECT id FROM todo /* the group's own */ ORDER BY id")).toBe(false);
+    // A commented-out ORDER BY doesn't order the read.
+    expect(unorderedSql("SELECT id FROM todo\n-- ORDER BY id\n")).toBe(true);
+    expect(unorderedSql("SELECT id FROM todo /* ORDER BY id */")).toBe(true);
+    // Inside a string, `--` and `/*` are text: what follows the string still counts.
+    expect(unorderedSql("SELECT id FROM todo WHERE title <> '--' ORDER BY id")).toBe(false);
+    expect(unorderedSql("SELECT id FROM todo WHERE title <> '/*' ORDER BY id")).toBe(false);
   });
 });
 

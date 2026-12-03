@@ -25,3 +25,13 @@ export type LocalQuery = { sql: string; params: unknown[] };
 
 export declare const useLiveQuery: <T>(sql: string, params: unknown[], initial: T[]) => T[];
 export declare const readRows: <T>(db: SyncDb, query: LocalQuery) => Promise<T[]>;
+export declare const useLiveRows: <T>(
+  sql: string,
+  params: unknown[],
+  initial: T[],
+) => { rows: T[]; fresh: boolean };
+export declare const useRememberedQuery: <T>(
+  key: { groupId: string; name: string },
+  query: LocalQuery,
+  initial?: T[],
+) => { value: T[] | undefined; fresh: boolean };

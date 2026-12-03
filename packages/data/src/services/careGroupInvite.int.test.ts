@@ -730,7 +730,11 @@ describe("a staff owner invite and staff accounts", () => {
   };
 
   const invitesOf = (groupId: string) =>
-    getDb().select().from(careGroupInviteSchema).where(eq(careGroupInviteSchema.groupId, groupId));
+    getDb()
+      .select()
+      .from(careGroupInviteSchema)
+      .where(eq(careGroupInviteSchema.groupId, groupId))
+      .orderBy(careGroupInviteSchema.id);
 
   const auditOf = (groupId: string) =>
     getDb().select().from(adminAuditLogSchema).where(eq(adminAuditLogSchema.targetGroupId, groupId));

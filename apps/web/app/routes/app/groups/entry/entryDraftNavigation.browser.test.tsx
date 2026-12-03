@@ -732,8 +732,9 @@ describe("a change made while the draft's first save is held", () => {
       await device.settle();
       await title(HELD.title);
       await at(device, ON_ENTRY);
-      await device.settle();
-      expect(await rows(device)).toMatchObject([HELD]);
+      // The page may save the stored entry on its own once its row shows, and take its URL, before the
+      // title is typed: the title is then a field save of its own, still in flight here.
+      await expect.poll(() => rows(device)).toMatchObject([HELD]);
       await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
     } finally {
       window.removeEventListener("unhandledrejection", refused);

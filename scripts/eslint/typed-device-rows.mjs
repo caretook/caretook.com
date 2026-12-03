@@ -3,10 +3,14 @@
 // On calls of the device's readers (useLiveQuery, readRows, watchLiveQuery, useLiveRows,
 // useRememberedQuery, and PowerSync's getAll, getOptional, get and watch), the row type (the
 // written type argument, else the one the call resolves to, as from
-// `useLiveQuery(sql, params, [] as Row[])`) must be built from `DeviceRow`
-// (apps/web/app/lib/sync/schema.ts), adjusted by `Filled` or `Loose`, or be `Computed<{ … }>`
-// (lib/sync/deviceRow.ts): through aliases, imports, `Pick` and `Omit`; in `&` beside object
-// literals (aliased and computed columns); in `|` with other built rows. A hand-written interface
+// `useLiveQuery(sql, params, [] as Row[])`, or its result's `.rows` (useLiveRows) or `.value`
+// (useRememberedQuery)) must be built from `DeviceRow`
+// (apps/web/app/lib/sync/schema.ts), adjusted by `Filled` or `Loose` (over a built row), or be `Computed<{ … }>`
+// (lib/sync/deviceRow.ts): through aliases (a generic one's type parameters judged as their
+// arguments), imports, `Pick` and `Omit`, indexed access (`Rows["current"]`) and `typeof row`
+// (judged as the type they resolve to); an inferred row as written on its initial value's `as X[]`
+// or declared `X[]` (so an inferred `Computed<{ … }>`, whose alias TypeScript erases, passes); in
+// `&` beside object literals (aliased and computed columns); in `|` with other built rows. A hand-written interface
 // or object type, `any` or `unknown` drifts from the schema unseen. A type parameter passes (its
 // caller is checked), and so does a type from outside the app (a package's, or one it can't
 // resolve). Raw SQL itself stays allowed.
@@ -36,6 +40,11 @@ const METHOD_READERS = new Set(["getAll", "getOptional", "get", "watch"]);
 /** Readers whose row type, unwritten, is read off their result: a list of rows, or one. */
 const LIST_READERS = new Set(["useLiveQuery", "readRows", "getAll"]);
 const ROW_READERS = new Set(["get", "getOptional"]);
+/** Readers whose result holds the list of rows in a field: `{ rows }` and `{ value }`. */
+const FIELD_READERS = new Map([
+  ["useLiveRows", "rows"],
+  ["useRememberedQuery", "value"],
+]);
 /**
  * Types whose reads count: PowerSync's database, transactions and lock contexts, SyncDb, and the
  * search index's `SqlRunner` (either of the first two, narrowed).
@@ -58,6 +67,9 @@ const ROW_TYPES = new Map([
   ["Loose", "/sync/deviceRow.ts"],
   ["Computed", "/sync/deviceRow.ts"],
 ]);
+
+/** `Filled` and `Loose` adjust the row in their first type argument: built only when it is. */
+const ADJUSTERS = new Set(["Filled", "Loose"]);
 
 /** TypeScript's own `Pick` and `Omit`: a row's columns picked or left out are still its own. */
 const NARROWERS = new Set(["Pick", "Omit"]);
@@ -105,6 +117,32 @@ class Judge {
     this.checker = program.getTypeChecker();
     /** @type {Set<ts.Node>} */
     this.seen = new Set();
+    /**
+     * The type parameters of the aliases on the path, each judged as its argument.
+     * @type {Map<ts.Symbol, () => Kind>}
+     */
+    this.bound = new Map();
+  }
+
+  /**
+   * A judgement run with the given aliases on the path and type parameters filled, as where it
+   * was written.
+   * @param {{ seen: Set<ts.Node>, bound: Map<ts.Symbol, () => Kind> }} scope
+   * @param {() => Kind} judge
+   * @returns {() => Kind}
+   */
+  within(scope, judge) {
+    return () => {
+      const { seen, bound } = this;
+      this.seen = scope.seen;
+      this.bound = scope.bound;
+      try {
+        return judge();
+      } finally {
+        this.seen = seen;
+        this.bound = bound;
+      }
+    };
   }
 
   /** Whether a declaration is the app's own (not a package's, nor TypeScript's). */
@@ -118,30 +156,43 @@ class Judge {
   }
 
   /**
-   * A named type, with its first type argument (written or resolved) for `Pick` and `Omit`.
+   * A named type, with its type arguments (written or resolved): the first for `Pick`, `Omit`,
+   * `Filled` and `Loose`, each for the type parameter it fills in an alias of the app's.
    * @param {ts.Symbol | undefined} symbol
-   * @param {() => Kind} firstArgument
+   * @param {(() => Kind)[]} args
    * @returns {Kind}
    */
-  symbol(symbol, firstArgument) {
+  symbol(symbol, args) {
     if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
     if (!symbol) return "unknown";
-    if (symbol.flags & ts.SymbolFlags.TypeParameter) return "built";
+    // A type parameter filled on the path takes its argument's verdict; else its caller is checked.
+    if (symbol.flags & ts.SymbolFlags.TypeParameter) return this.bound.get(symbol)?.() ?? "built";
+    const firstArgument = args[0] ?? (() => "unknown");
     const decls = symbol.declarations ?? [];
     const home = ROW_TYPES.get(symbol.getName());
-    if (home && decls.some((d) => d.getSourceFile().fileName.endsWith(home))) return "built";
+    if (home && decls.some((d) => d.getSourceFile().fileName.endsWith(home)))
+      return ADJUSTERS.has(symbol.getName()) ? firstArgument() : "built";
     const own = decls.filter((d) => this.ownDeclaration(d));
     if (own.length === 0) return NARROWERS.has(symbol.getName()) ? firstArgument() : "unknown";
     const alias = own.find(ts.isTypeAliasDeclaration);
     if (alias) {
-      if (this.seen.has(alias)) return "unknown";
       // Only the aliases on the path so far: a sibling branch may reach the same one again.
-      this.seen.add(alias);
-      try {
-        return this.node(alias.type);
-      } finally {
-        this.seen.delete(alias);
+      if (this.seen.has(alias)) return "unknown";
+      // Its type parameters, each judged as its argument where the argument is written (its
+      // default inside the alias), so `Id<Id<HandRow>>` judges the inner `Id` afresh.
+      const outer = { seen: new Set(this.seen), bound: new Map(this.bound) };
+      const inner = { seen: new Set(this.seen).add(alias), bound: new Map(this.bound) };
+      for (const [i, param] of (alias.typeParameters ?? []).entries()) {
+        const paramSymbol = this.checker.getSymbolAtLocation(param.name);
+        const fallback = param.default;
+        const arg = args[i]
+          ? this.within(outer, args[i])
+          : fallback
+            ? this.within(inner, () => this.node(fallback))
+            : undefined;
+        if (paramSymbol && arg) inner.bound.set(paramSymbol, arg);
       }
+      return this.within(inner, () => this.node(alias.type))();
     }
     return own.some((d) => ts.isInterfaceDeclaration(d) || ts.isClassDeclaration(d)) ? "hand" : "unknown";
   }
@@ -160,11 +211,14 @@ class Judge {
     if (node.kind === ts.SyntaxKind.UndefinedKeyword) return "neutral";
     if (ts.isLiteralTypeNode(node) && node.literal.kind === ts.SyntaxKind.NullKeyword) return "neutral";
     if (ts.isTypeReferenceNode(node)) {
-      const first = node.typeArguments?.[0];
-      return this.symbol(this.checker.getSymbolAtLocation(node.typeName), () =>
-        first ? this.node(first) : "unknown",
+      return this.symbol(
+        this.checker.getSymbolAtLocation(node.typeName),
+        (node.typeArguments ?? []).map((arg) => () => this.node(arg)),
       );
     }
+    // `Rows["current"]` and `typeof row`: the type they resolve to.
+    if (ts.isIndexedAccessTypeNode(node) || ts.isTypeQueryNode(node))
+      return this.type(this.checker.getTypeFromTypeNode(node));
     return "unknown";
   }
 
@@ -176,24 +230,28 @@ class Judge {
   type(type) {
     if (type.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) return "neutral";
     if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return "hand";
-    if (type.flags & ts.TypeFlags.TypeParameter) return "built";
+    if (type.flags & ts.TypeFlags.TypeParameter) return this.symbol(type.getSymbol(), []);
     if (type.aliasSymbol) {
-      const first = type.aliasTypeArguments?.[0];
-      const kind = this.symbol(type.aliasSymbol, () => (first ? this.type(first) : "unknown"));
+      const kind = this.symbol(
+        type.aliasSymbol,
+        (type.aliasTypeArguments ?? []).map((arg) => () => this.type(arg)),
+      );
       if (kind !== "unknown") return kind;
     }
     if (type.isIntersection()) return intersect(type.types.map((t) => this.type(t)));
     if (type.isUnion()) return unite(type.types.map((t) => this.type(t)));
     const symbol = type.getSymbol();
     const decl = symbol?.declarations?.[0];
-    if (decl && ts.isTypeLiteralNode(decl)) return this.ownDeclaration(decl) ? "literal" : "unknown";
-    return this.symbol(symbol, () => "unknown");
+    // An object type written out, or a value's object literal (as `typeof row` reaches it).
+    if (decl && (ts.isTypeLiteralNode(decl) || ts.isObjectLiteralExpression(decl)))
+      return this.ownDeclaration(decl) ? "literal" : "unknown";
+    return this.symbol(symbol, []);
   }
 }
 
 /**
- * The row type a reader's call resolves to when none is written: its result, awaited, without
- * null, and for a list reader the list's element.
+ * The row type a reader's call resolves to when none is written: its result (or the result's
+ * field holding the rows), awaited, without null, and for a list reader the list's element.
  * @param {ts.TypeChecker} checker
  * @param {ts.CallExpression} call
  * @param {string} reader
@@ -201,12 +259,51 @@ class Judge {
 function resolvedRowType(checker, call, reader) {
   let type = checker.getTypeAtLocation(call);
   type = checker.getAwaitedType(type) ?? type;
+  const field = FIELD_READERS.get(reader);
+  const holder = field ? type.getProperty(field) : undefined;
+  if (holder) type = checker.getTypeOfSymbolAtLocation(holder, call);
   // Only a union drops its null: unknown without null would be `{}`.
   if (type.isUnion()) type = checker.getNonNullableType(type);
-  if (LIST_READERS.has(reader) && checker.isArrayType(type)) {
+  if ((LIST_READERS.has(reader) || holder) && checker.isArrayType(type)) {
     type = checker.getTypeArguments(/** @type {ts.TypeReference} */ (type))[0] ?? type;
   }
   return type;
+}
+
+/**
+ * The type written for the rows where a call's row type was inferred from an argument (an initial
+ * value's `as X[]`, or its variable's declared `X[]`): the written element type that resolves to
+ * the row type itself. TypeScript erases an identity alias such as `Computed<{ … }>`, so the
+ * resolved type alone reads as an object literal.
+ * @param {ts.TypeChecker} checker
+ * @param {ts.CallExpression} call
+ * @param {ts.Type} row
+ * @returns {ts.TypeNode | undefined}
+ */
+function writtenRowType(checker, call, row) {
+  for (let arg of call.arguments) {
+    while (ts.isParenthesizedExpression(arg)) arg = arg.expression;
+    /** @type {ts.TypeNode | undefined} */
+    let written;
+    if (ts.isAsExpression(arg) || ts.isTypeAssertionExpression(arg)) written = arg.type;
+    else if (ts.isIdentifier(arg)) {
+      const decl = checker.getSymbolAtLocation(arg)?.valueDeclaration;
+      if (decl && (ts.isVariableDeclaration(decl) || ts.isParameter(decl))) written = decl.type;
+    }
+    while (written && ts.isParenthesizedTypeNode(written)) written = written.type;
+    if (!written) continue;
+    /** @type {ts.TypeNode | undefined} */
+    let element;
+    if (ts.isArrayTypeNode(written)) element = written.elementType;
+    else if (
+      ts.isTypeReferenceNode(written) &&
+      ts.isIdentifier(written.typeName) &&
+      (written.typeName.text === "Array" || written.typeName.text === "ReadonlyArray")
+    )
+      element = written.typeArguments?.[0];
+    if (element && checker.getTypeFromTypeNode(element) === row) return element;
+  }
+  return undefined;
 }
 
 /** @type {RuleModule} */
@@ -251,10 +348,17 @@ export const typedDeviceRows = {
         }
         const written = call.typeArguments?.[0];
         // Unwritten, a row type is read only off a result that holds rows (not watch's).
-        if (!written && !LIST_READERS.has(reader) && !ROW_READERS.has(reader)) return;
+        if (!written && !LIST_READERS.has(reader) && !ROW_READERS.has(reader) && !FIELD_READERS.has(reader))
+          return;
         const judge = new Judge(program);
         const resolved = written ? null : resolvedRowType(checker, call, reader);
-        const kind = written ? judge.node(written) : judge.type(/** @type {ts.Type} */ (resolved));
+        let kind = written ? judge.node(written) : judge.type(/** @type {ts.Type} */ (resolved));
+        // An inferred row that reads as typed by hand: judged as written on the initial value.
+        const recovered =
+          resolved && (kind === "hand" || kind === "literal")
+            ? writtenRowType(checker, call, resolved)
+            : undefined;
+        if (recovered) kind = new Judge(program).node(recovered);
         if (kind !== "hand" && kind !== "literal") return;
         const rowType = written ? written.getText() : checker.typeToString(/** @type {ts.Type} */ (resolved));
         context.report({

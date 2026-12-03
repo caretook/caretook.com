@@ -297,7 +297,8 @@ describe("deleting the account of who made the invite or link", () => {
     const rows = await getDb()
       .select()
       .from(careGroupInviteSchema)
-      .where(eq(careGroupInviteSchema.groupId, s.groupId));
+      .where(eq(careGroupInviteSchema.groupId, s.groupId))
+      .orderBy(careGroupInviteSchema.id);
     expect(rows.map((row) => row.status)).toEqual(["revoked", "revoked"]);
   });
 

@@ -34,6 +34,11 @@ tester.run("no-wall-clock", noWallClock, {
     valid('test("now", () => { expect(new Date()).toBeTruthy(); });\nbeforeEach(() => vi.setSystemTime(0));'),
     valid("beforeEach(() => { vi.useFakeTimers(); });\nconst at = new Date();"),
     valid('vi.useFakeTimers({ now: new Date("2026-01-01") });\nconst at = Date.now();', "a.browser.test.tsx"),
+    valid('vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });\nconst at = Date.now();'),
+    // A `toFake` the rule can't read counts as faking `Date`.
+    valid("vi.useFakeTimers({ toFake: timers });\nconst at = Date.now();"),
+    valid("vi.useFakeTimers({ toFake: [...timers] });\nconst at = Date.now();"),
+    valid("vi.useFakeTimers(options);\nconst at = Date.now();"),
     // Another object's `now`.
     valid("const at = performance.now();"),
     valid("const at = clock.now();"),
@@ -47,6 +52,8 @@ tester.run("no-wall-clock", noWallClock, {
     invalid("const at = globalThis.Date.now();"),
     // Another object's fake clock is not Vitest's.
     invalid("clock.useFakeTimers();\nconst at = Date.now();"),
+    // Fake timers that leave `Date` real.
+    invalid('vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });\nconst at = Date.now();'),
     invalid("const at = Date.now();", "wallClock", "scripts/project/x.test.mjs"),
     // An integration test: a fake JS clock doesn't count.
     invalid('vi.setSystemTime(new Date("2026-01-01"));\nconst at = Date.now();', "integration", integration),

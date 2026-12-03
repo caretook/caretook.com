@@ -211,6 +211,9 @@ describe("the backfill's pointers", () => {
     return { groupId: group!.id, entry };
   };
 
+  // The backfill reads every group and live symptom entry in the worker's
+  // database, which other files have filled, and this runs it twice: its own
+  // timeout, with room for a loaded runner.
   it("fills live entries' pointers, joining case variants, with wording and updated_at as they were", async () => {
     const g = await oldGroup();
     const lower = await g.entry({ name: "knee pain", severity: 3 });
@@ -235,8 +238,9 @@ describe("the backfill's pointers", () => {
     const again = ok(await symptomTypeService.backfill());
     expect(again).toMatchObject({ defaults: 0, history: 0, pointers: 0 });
     expect((await rowOf(lower.id)).updatedAt).toBe(lower.updatedAt);
-  });
+  }, 30_000);
 
+  // Two whole-database backfills too: the same timeout as above.
   it("points a deleted name's entry at its replacement, wording as it was", async () => {
     const g = await oldGroup();
     ok(await symptomTypeService.backfill());
@@ -244,7 +248,7 @@ describe("the backfill's pointers", () => {
     const old = await g.entry({ name: "nauseous", severity: 4 });
     ok(await symptomTypeService.backfill());
     expect(await rowOf(old.id)).toEqual({ ...old, symptomTypeId: symptomTypeId(g.groupId, "Nausea") });
-  });
+  }, 30_000);
 
   it("leaves a soft-deleted entry, an unreadable name and other kinds without a pointer", async () => {
     const g = await oldGroup();

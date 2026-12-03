@@ -80,7 +80,8 @@ const connect = async (who: Who, groupId: string, refreshToken: string, account 
 
 const rowOf = async (id: string) =>
   (await getDb().select().from(connection).where(eq(connection.id, id)))[0]!;
-const statesOf = (who: Who) => getDb().select().from(oauthState).where(eq(oauthState.userId, who.user.id));
+const statesOf = (who: Who) =>
+  getDb().select().from(oauthState).where(eq(oauthState.userId, who.user.id)).orderBy(oauthState.id);
 const queuedOf = (who: Who) => getDb().select().from(ended).where(eq(ended.userId, who.user.id));
 const works = async (token: string) => !isError(await google.refresh(token));
 const codeOf = (done: unknown) => (isError(done) ? done.code : null);

@@ -6,10 +6,12 @@
 // select chain or `findMany` with no `orderBy` (directly, through a `const`, through a function in
 // the same file that returns one, or mapped or filtered from one), and `y` is an array literal of
 // two or more items or another such read. A one-row array, `expect.arrayContaining` or a sorted
-// copy is fine.
+// copy is fine. A called function is the one the call's name is bound to in its scope.
 // In a device-query file (`*.sync.ts`): a SQL string that starts with SELECT or WITH and has no
-// ORDER BY of its own (outside parentheses; a string opening with one is a subquery), unless it has `LIMIT 1`, has no FROM, selects only
-// aggregates with no GROUP BY, or is read by a one-row reader (`getOptional`, `get`); and a
+// ORDER BY of its own (outside parentheses; a string opening with one is a subquery), unless it
+// has `LIMIT 1`, has no FROM, selects only aggregates of its own (not a subquery's) with no
+// GROUP BY, picks one row by a top-level `WHERE id = ?` (one table, no OR, JOIN or CTE), or is
+// read by a one-row reader (`getOptional`, `get`); and a
 // Drizzle select chain with no `.orderBy`, unless it has `.limit(1)` or `.get()`, or is a
 // subquery.
 // Held to per-file ceilings (ceiling.mjs). Tests: orderedReads.test.mjs.
@@ -123,25 +125,46 @@ function createTests(/** @type {RuleContext} */ context) {
     return found;
   }
 
-  /** The `const` an identifier names, as its initial value; null for anything else. */
-  function constValue(/** @type {any} */ id) {
+  /** The variable an identifier names in its scope, or null for a global. */
+  function variableOf(/** @type {any} */ id) {
     let scope = sourceCode.getScope(id);
     while (scope) {
       const variable = scope.set.get(id.name);
-      if (variable) {
-        const def = variable.defs[0];
-        if (
-          variable.defs.length === 1 &&
-          def.type === "Variable" &&
-          def.parent.kind === "const" &&
-          def.node.id.type === "Identifier"
-        )
-          return def.node.init;
-        return null;
-      }
+      if (variable) return variable;
       scope = scope.upper;
     }
     return null;
+  }
+
+  /** The `const` an identifier names, as its initial value; null for anything else. */
+  function constValue(/** @type {any} */ id) {
+    const variable = variableOf(id);
+    const def = variable?.defs[0];
+    if (
+      variable?.defs.length === 1 &&
+      def.type === "Variable" &&
+      def.parent.kind === "const" &&
+      def.node.id.type === "Identifier"
+    )
+      return def.node.init;
+    return null;
+  }
+
+  /**
+   * The functions a called name can be: the one its binding declares, else (a destructured name,
+   * a parameter, an import) every function in the file bound to that name.
+   */
+  function calledFunctions(/** @type {any} */ id) {
+    const variable = variableOf(id);
+    if (variable?.defs.length === 1) {
+      const [def] = variable.defs;
+      if (def.type === "FunctionName") return [def.node];
+      if (def.type === "Variable" && def.node.id.type === "Identifier") {
+        const init = unwrap(def.node.init);
+        return init && /^(ArrowFunctionExpression|FunctionExpression)$/.test(init.type) ? [init] : [];
+      }
+    }
+    return functions.get(id.name) ?? [];
   }
 
   /**
@@ -168,7 +191,7 @@ function createTests(/** @type {RuleContext} */ context) {
     if (isUnorderedSelect(links) || isUnorderedFindMany(links)) return true;
     if (links.length > 0 && KEEP_ORDER.has(links[0].name)) return unordered(node.callee.object, seen);
     if (node.callee.type === "Identifier") {
-      const fns = functions.get(node.callee.name) ?? [];
+      const fns = calledFunctions(node.callee);
       return (
         fns.length > 0 &&
         fns.every((fn) => {
@@ -230,6 +253,37 @@ function createTests(/** @type {RuleContext} */ context) {
 }
 
 /**
+ * A SQL string with its comments (`-- …` to the line's end, and block comments) blanked, the same
+ * length; a `--` or `/*` inside a quoted string is the string's own text and stays.
+ */
+function withoutComments(/** @type {string} */ sql) {
+  let out = "";
+  /** @type {string | null} */
+  let quote = null;
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      out += ch;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      out += ch;
+    } else if (ch === "-" && sql[i + 1] === "-") {
+      const newline = sql.indexOf("\n", i);
+      const end = newline < 0 ? sql.length : newline;
+      out += " ".repeat(end - i);
+      i = end - 1;
+    } else if (ch === "/" && sql[i + 1] === "*") {
+      const close = sql.indexOf("*/", i + 2);
+      const end = close < 0 ? sql.length : close + 2;
+      out += sql.slice(i, end).replace(/[^\n]/g, " ");
+      i = end - 1;
+    } else out += ch;
+  }
+  return out;
+}
+
+/**
  * A SQL string's text with what's inside parentheses and quotes blanked, the same length: what's
  * left is the statement's own clauses.
  */
@@ -256,8 +310,46 @@ function topLevel(/** @type {string} */ sql) {
   return out;
 }
 
-/** Whether a statement's top-level SELECTs pick only aggregates (`COUNT(*)`, `MAX(x)`, …). */
+/**
+ * A SQL string with each parenthesized subquery (`(SELECT …)`, `(WITH …)`) and each quoted string
+ * blanked, the same length: what's left of an item is its own expression, function calls included.
+ */
+function withoutSubqueries(/** @type {string} */ sql) {
+  let out = "";
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (ch === "'" || ch === '"') {
+      const close = sql.indexOf(ch, i + 1);
+      const end = close < 0 ? sql.length - 1 : close;
+      out += " ".repeat(end - i + 1);
+      i = end;
+    } else if (ch === "(" && /^\s*(SELECT|WITH)\b/i.test(sql.slice(i + 1))) {
+      let depth = 0;
+      let j = i;
+      /** @type {string | null} */
+      let quote = null;
+      for (; j < sql.length; j++) {
+        const c = sql[j];
+        if (quote) {
+          if (c === quote) quote = null;
+        } else if (c === "'" || c === '"') quote = c;
+        else if (c === "(") depth++;
+        else if (c === ")" && --depth === 0) break;
+      }
+      const end = Math.min(j, sql.length - 1);
+      out += " ".repeat(end - i + 1);
+      i = end;
+    } else out += ch;
+  }
+  return out;
+}
+
+/**
+ * Whether a statement's top-level SELECTs pick only aggregates (`COUNT(*)`, `MAX(x)`, …) of their
+ * own: an aggregate inside a subquery in the select list doesn't count.
+ */
 function aggregatesOnly(/** @type {string} */ sql, /** @type {string} */ top) {
+  const own = withoutSubqueries(sql);
   const select = /\bSELECT\b/gi;
   let match;
   let any = false;
@@ -269,7 +361,7 @@ function aggregatesOnly(/** @type {string} */ sql, /** @type {string} */ top) {
     let itemStart = start;
     for (let i = start; i <= end; i++) {
       if (i < end && top[i] !== ",") continue;
-      const item = sql.slice(itemStart, i).replace(/^\s*DISTINCT\b/i, "");
+      const item = own.slice(itemStart, i).replace(/^\s*DISTINCT\b/i, "");
       if (!AGGREGATE.test(item) || /\bOVER\b/i.test(item)) return false;
       itemStart = i + 1;
     }
@@ -278,10 +370,27 @@ function aggregatesOnly(/** @type {string} */ sql, /** @type {string} */ top) {
   return any;
 }
 
+/**
+ * Whether a plain SELECT (no CTE) picks one row at most by its id: one table in FROM (no JOIN,
+ * comma or subquery), no OR or set operator, and a top-level WHERE conjunct `id = ?` or
+ * `<table>.id = ?`.
+ */
+function oneRowById(/** @type {string} */ top) {
+  if (!/^SELECT\b/i.test(top)) return false;
+  if (/\b(JOIN|OR|UNION|INTERSECT|EXCEPT)\b/i.test(top)) return false;
+  const from = top.search(/\bFROM\b/i);
+  const where = top.search(/\bWHERE\b/i);
+  if (from < 0 || where < from || /[,(]/.test(top.slice(from, where))) return false;
+  const rest = top.slice(where + "WHERE".length);
+  const end = rest.search(/\b(GROUP\s+BY|HAVING|WINDOW|LIMIT)\b/i);
+  const clause = end < 0 ? rest : rest.slice(0, end);
+  return /(?:^|\bAND)\s+(\w+\.)?id\s*=\s*\?(?=\s*(\bAND\b|$))/i.test(clause);
+}
+
 /** Whether a SQL string is a list read with no order of its own. */
 export function unorderedSql(/** @type {string} */ sql) {
   // A string that opens with a parenthesis is a subquery, read in its outer query's order.
-  const text = sql.replace(/^(\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*/, "");
+  const text = withoutComments(sql).trimStart();
   const isWith = /^WITH\s+(RECURSIVE\s+)?\w+(\s*\([^)]*\))?\s+AS\s*\(/i.test(text);
   if (!isWith && !/^SELECT\b/i.test(text)) return false;
   const top = topLevel(text);
@@ -292,6 +401,7 @@ export function unorderedSql(/** @type {string} */ sql) {
   if (main < 0) return false;
   if (!/\bFROM\b/i.test(top.slice(main))) return false;
   if (!/\bGROUP\s+BY\b/i.test(top) && aggregatesOnly(text.slice(main), top.slice(main))) return false;
+  if (oneRowById(top)) return false;
   return true;
 }
 
