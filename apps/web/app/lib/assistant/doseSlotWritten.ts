@@ -95,13 +95,19 @@ export const doseSlotWritten = (
   return { slot, named, id };
 };
 
+/** An instant to the minute, as a slot's moment is compared. */
+const minute = (iso: string) => Math.floor(new Date(iso).getTime() / 60_000);
+
 /**
  * The id of the slot a dose already names (the Dose sheet's: its med time or
  * time, an interval one's moment), as `doseSlotWritten` gives it: by the
  * slot's own schedule as it was then, so a backdated dose from before its med
  * time changed timing takes the id the server's quick entry gives it.
- * Undefined when what was due then (`input`) has no such slot nearest the
- * dose: the caller reads the schedule as it is now.
+ * Null for a round of its med time from while that was on an interval, now
+ * that it's on a clock time: `doseSlotFor` skips such a round, so the server's
+ * quick entry names no slot and the dose takes a random id. Undefined when
+ * what was due then (`input`) has no such slot nearest the dose: the caller
+ * reads the schedule as it is now.
  */
 export const namedSlotId = (
   input: Parameters<typeof doseSlotWritten>[0],
@@ -111,15 +117,38 @@ export const namedSlotId = (
   },
 ): string | null | undefined => {
   const written = doseSlotWritten(input, dose);
-  if (!written) return undefined;
-  const { slot } = written;
-  const sameName = dose.passId
-    ? slot.passId === dose.passId
-    : !slot.passId && slot.time === (dose.scheduledFor ?? null);
-  const byMoment = slotIdReach(slot.medication.schedule).byMoment;
-  const minute = (iso: string) => Math.floor(new Date(iso).getTime() / 60_000);
-  const sameMoment = !byMoment || (dose.slotAt ? minute(dose.slotAt) === minute(slot.at) : true);
-  return sameName && sameMoment ? written.id : undefined;
+  if (written) {
+    const { slot } = written;
+    const sameName = dose.passId
+      ? slot.passId === dose.passId
+      : !slot.passId && slot.time === (dose.scheduledFor ?? null);
+    const byMoment = slotIdReach(slot.medication.schedule).byMoment;
+    const sameMoment = !byMoment || (dose.slotAt ? minute(dose.slotAt) === minute(slot.at) : true);
+    if (sameName && sameMoment) return written.id;
+  }
+  return skippedRound(input, dose) ? null : undefined;
+};
+
+/**
+ * Whether the slot a dose names is a round of its med time from while that
+ * was on an interval (`isIntervalPassSlot`, read from what was due then),
+ * while the med time is now on a clock time: a slot `doseSlotFor` skips.
+ */
+const skippedRound = (
+  input: Parameters<typeof doseSlotWritten>[0],
+  dose: Pick<DoseDetails, "medicationId" | "passId" | "scheduledFor"> & { slotAt?: string },
+) => {
+  if (!dose.passId) return false;
+  const medication = input.medications.find((m) => m.id === dose.medicationId);
+  if (!medication || scheduleWithPasses(medication.schedule, input.passes ?? []).type === "interval")
+    return false;
+  return dueDoses(input).matched.some(
+    (s) =>
+      s.medication.id === dose.medicationId &&
+      s.passId === dose.passId &&
+      isIntervalPassSlot(s) &&
+      (dose.slotAt ? minute(dose.slotAt) === minute(s.at) : s.time === (dose.scheduledFor ?? null)),
+  );
 };
 
 /**

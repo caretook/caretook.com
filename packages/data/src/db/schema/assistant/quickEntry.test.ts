@@ -1351,6 +1351,31 @@ describe("symptoms", () => {
     });
   });
 
+  test.each([
+    ["fever 3", 3],
+    ["hr 80 fever 3", 3],
+  ])("%s: a number no body temperature has rates the fever", (line, severity) => {
+    const r = parse(line).at(-1)!.readings[0]!;
+    expect(r.kind).toBe("symptom");
+    expect(action(r)).toMatchObject({ type: "logSymptom", name: "Fever", severity });
+  });
+
+  test("given fever 3 has no temperature in it, as given pain 3 has none", () => {
+    const kinds = (line: string) => parse(line).map((p) => p.readings.map((r) => r.kind));
+    expect(kinds("given fever 3")).toEqual(kinds("given pain 3"));
+  });
+
+  test.each([
+    ["fever 101.2", "f"],
+    ["fever 38.5", "c"],
+    ["fever 38.5", "f"],
+    ["fever 101", "c"],
+  ] as const)("%s (in °%s) is still a temperature", (line, temperature) => {
+    const r = top(line, { units: { ...context().units, temperature } });
+    expect(r.kind).toBe("vital");
+    expect(action(r)).toMatchObject({ type: "logVital", readings: [{ type: "temperature" }] });
+  });
+
   test("a symptom alone has a note as its alternative", () => {
     expect(parse("dizzy")[0]!.readings.map((r) => r.kind)).toEqual(["symptom", "note", "event"]);
   });
