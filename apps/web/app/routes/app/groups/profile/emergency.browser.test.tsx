@@ -187,6 +187,36 @@ describe("the owner's sheet", () => {
     await expect.poll(() => device.server.details.outsideContacts[0]!.emergencyRank).toBe(1);
   });
 
+  test("moving an outside contact past another sends only the order; editing one's name sends the contacts", async () => {
+    const theo = {
+      id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1e02",
+      name: "Theo Example",
+      phone: "(555) 010-7099",
+    };
+    const device = await openStored((server) => {
+      server.details.outsideContacts.push({ ...theo, relationship: "Across the street", emergencyRank: 4 });
+    });
+    await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example", "Theo Example"]);
+    await userEvent.click(button("Move Theo Example up"));
+    await expect.poll(draft).toEqual([ME, SAM.name, "Theo Example", "Nora Example"]);
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/profile`);
+    expect(device.calls.calls.map((c) => c.path)).toEqual(["careGroup.setEmergencyContacts"]);
+    await device.settle();
+    await expect.poll(emergencyNames).toEqual([`${ME}*`, SAM.name, "Theo Example", "Nora Example"]);
+
+    device.calls.calls.length = 0;
+    await userEvent.click(page.getByRole("link", { name: "Edit emergency contacts" }));
+    await expect.poll(draft).toEqual([ME, SAM.name, "Theo Example", "Nora Example"]);
+    await userEvent.fill(
+      getByCss(`${FORM} li[data-draft-entry]:nth-child(3) [data-outside-field="name"]`),
+      "Theo Sample",
+    );
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/profile`);
+    expect(device.calls.calls.map((c) => c.path)).toEqual(["careGroup.updateOutsideContacts"]);
+  });
+
   test("a primary contact off the list shows as the checked choice, and None clears it", async () => {
     const device = await openStored((server) => {
       for (const m of server.members) Object.assign(m, { rank: null, primary: m.userId === SAM.id });

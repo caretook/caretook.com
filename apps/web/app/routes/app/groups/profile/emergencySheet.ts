@@ -66,6 +66,16 @@ const storedList = async (db: SyncDb, groupId: string): Promise<EmergencySave> =
   };
 };
 
+/**
+ * The save with its outside contacts in the stored order when they are the
+ * same contacts with the same fields (the order on the list is `order`'s, so
+ * a move alone leaves them as they were and they aren't written again).
+ */
+const withStoredOutsideOrder = (before: EmergencySave, save: EmergencySave): EmergencySave => {
+  const byId = (cs: EmergencySave["outside"]) => [...cs].sort((a, b) => a.id.localeCompare(b.id));
+  return sameValue(byId(before.outside), byId(save.outside)) ? { ...save, outside: before.outside } : save;
+};
+
 const invalid = (issues: { path: string; message: string }[]): ActionResult => ({
   ok: false,
   error: "Check the highlighted fields.",
@@ -99,8 +109,9 @@ export async function saveEmergencySheet(
   const forUser = formString(form, FOR_USER_FIELD);
   const named = { context: { forUser } };
   const before = await storedList(db, groupId);
+  const after = withStoredOutsideOrder(before, save);
   const undoable = editUndoGuard(forUser);
-  const changed = (part: keyof EmergencySave) => !sameValue(before[part], save[part]);
+  const changed = (part: keyof EmergencySave) => !sameValue(before[part], after[part]);
   try {
     if (changed("outside"))
       await rpc.careGroup.updateOutsideContacts({ groupId, contacts: parsed.data }, named);
@@ -116,7 +127,7 @@ export async function saveEmergencySheet(
     groupId,
     key: `emergency_list:${groupId}`,
     before,
-    after: save,
+    after,
     undoable,
     // In the save's order: outside contacts back before the order names them.
     write: async (prior) => {
