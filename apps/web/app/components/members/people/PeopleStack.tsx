@@ -24,7 +24,8 @@ const peopleOf = (read: Pick<EntryPeopleRead, "roles">): EntryPerson[] => {
  * Who's on an entry at a glance: their stacked avatars (a few, then "+N",
  * named as a list for screen readers), then a count. `count="people"` counts
  * the people; `count="roles"` says the roles filled of those on it ("1 of 3")
- * and, while any is open, how many are needed ("2 needed"). `compact` is a
+ * and, while any is open, how many are needed ("2 needed"). A role counts
+ * once: open (`read.open`, nobody current in it) or else filled. `compact` is a
  * card's or row's size. It runs no query: the caller reads the people
  * (`readEntryPeople`, for roles with `open`) and the group's members.
  */
@@ -53,8 +54,11 @@ export function PeopleStack({
       look: userId ? lookOf(userId) : { neutral: true },
     };
   });
-  const filled = read.roles.length;
-  const needed = read.open.length;
+  // A role held only by a former member or a blanked name is open, and in `roles` too: it
+  // counts as needed, not filled, and once in the total.
+  const open = new Set(read.open.map(({ role }) => role));
+  const filled = read.roles.filter(({ role }) => !open.has(role)).length;
+  const needed = open.size;
   const text = `${compact ? "text-xs" : "text-sm"} tabular-nums`;
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5" data-people-stack={count}>
