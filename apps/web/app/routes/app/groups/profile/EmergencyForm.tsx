@@ -1,6 +1,11 @@
 import type { OutsideContact } from "@caretook/data/schema";
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
-import type { DraftEntry, EmergencyDraft, EmergencyMemberRow } from "~/lib/profiles/emergencyList";
+import type {
+  DraftEntry,
+  EmergencyDraft,
+  EmergencyMemberRow,
+  EmergencySave,
+} from "~/lib/profiles/emergencyList";
 
 import { CONTACT_LIMITS, DETAILS_LIMITS, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
@@ -33,7 +38,7 @@ type FocusTarget =
  * from a menu; outside contacts (name, relationship, phone) added and edited
  * in place; and the primary contact (a member on the list, or none). Every
  * move, add and removal is announced. It posts the whole draft as JSON
- * (online only); a save closes the sheet.
+ * (online only, `postedSave`); a save closes the sheet.
  */
 export function EmergencyForm({
   members,
@@ -51,7 +56,11 @@ export function EmergencyForm({
   const result = busy ? undefined : fetcher.data;
   const issues = result && !result.ok ? result.issues : [];
   const formRef = useRef<HTMLFormElement>(null);
-  const [draft, setDraft] = useState<EmergencyDraft>(() => initialDraft(members, outside));
+  const [start] = useState(() => initialDraft(members, outside));
+  const [unranked] = useState(() =>
+    outside.flatMap((c) => (c.emergencyRank == null ? [`outside:${c.id}`] : [])),
+  );
+  const [draft, setDraft] = useState<EmergencyDraft>(start);
   const [announcement, setAnnouncement] = useState("");
   const focusNext = useRef<FocusTarget | null>(null);
 
@@ -158,7 +167,11 @@ export function EmergencyForm({
 
   return (
     <fetcher.Form method="post" noValidate className="space-y-4" ref={formRef} data-emergency-form="">
-      <input type="hidden" name={EMERGENCY_FIELD} value={JSON.stringify(draftToSave(draft))} />
+      <input
+        type="hidden"
+        name={EMERGENCY_FIELD}
+        value={JSON.stringify(postedSave(draft, start, unranked))}
+      />
       <p className="text-muted text-sm">Responders call them in this order, first to last.</p>
 
       {draft.entries.length ? (
@@ -246,6 +259,29 @@ export function EmergencyForm({
       <SheetButtons busy={busy} result={result} onCancel={onCancel} />
     </fetcher.Form>
   );
+}
+
+/**
+ * What the sheet posts: the draft, less what the person didn't touch. The
+ * outside contacts not on the stored list show after it; while they are still
+ * last, in the order they opened in, they stay off the order (a move or an add
+ * after them puts them on it). A primary contact off the list stays primary
+ * until the person picks another.
+ */
+function postedSave(
+  draft: EmergencyDraft,
+  start: EmergencyDraft,
+  unranked: readonly string[],
+): EmergencySave {
+  const save = draftToSave(draft);
+  let cut = draft.entries.length;
+  while (cut > 0 && unranked.includes(draft.entries[cut - 1]!.key)) cut--;
+  const tail = draft.entries.slice(cut).map((e) => e.key);
+  const kept = unranked.filter((key) => tail.includes(key));
+  const order = tail.every((key, i) => key === kept[i]) ? save.order.slice(0, cut) : save.order;
+  const primaryUserId =
+    draft.primaryUserId === start.primaryUserId ? start.primaryUserId : save.primaryUserId;
+  return { ...save, order, primaryUserId };
 }
 
 /** One row: its place, name (or an outside contact's fields), and Move up, Move down and Remove. */

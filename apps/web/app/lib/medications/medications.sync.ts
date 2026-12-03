@@ -1,6 +1,7 @@
 import type {
   DoseDetails,
   DoseInput,
+  DueDosesInput,
   MedicationChangeDetails,
   MedicationContent,
   MedicationContentInput,
@@ -56,6 +57,8 @@ import { medications, noteDocuments, noteUpdates, providers, timelineEntries } f
 import { refuse, invalid } from "../core/api";
 import { blankNames } from "../timeline/entryMemberNames.sync";
 import { toPassTiming } from "./passTiming";
+import { loadDueDoses, toDueDosesInput } from "./dueDoses.sync";
+import { namedSlotId } from "../assistant/doseSlotWritten";
 import {
   canWrite,
   forbidden,
@@ -900,7 +903,11 @@ const slotPasses = async (db: SyncDb, groupId: string): Promise<SlotPass[]> =>
  * The slot id a planned dose of `medication` asks for (`doseSlotIdFor`), with
  * the reach of its schedule as its passes make it read (`slotIdReach`,
  * `scheduleWithPasses`): an interval dose's, an interval pass's too, is its
- * instance's, keyed by that moment. Null for a dose naming no slot. Pure.
+ * instance's, keyed by that moment. With what was due at the dose's moment
+ * (`then`), a slot it has takes its id by the slot's own schedule then
+ * (`namedSlotId`, as the server's quick entry), so a med time's later change
+ * of timing doesn't give one past dose two ids. Null for a dose naming no
+ * slot. Pure.
  */
 export const plannedSlotId = (
   { occurredAt, details, slotAt }: { occurredAt: string; details: DoseDetails; slotAt?: string },
@@ -909,8 +916,12 @@ export const plannedSlotId = (
     passes,
     schedule,
   }: { timeZone: string; passes: readonly SlotPass[]; schedule: MedicationSchedule },
-) =>
-  doseSlotIdFor(
+  then?: DueDosesInput,
+) => {
+  const names = !!(details.passId || details.scheduledFor);
+  const named = then && names ? namedSlotId(then, { ...details, occurredAt, slotAt }) : undefined;
+  if (named !== undefined) return named;
+  return doseSlotIdFor(
     { ...details, occurredAt, slotAt },
     {
       timeZone,
@@ -918,6 +929,7 @@ export const plannedSlotId = (
       ...slotIdReach(scheduleWithPasses(schedule, passes)),
     },
   );
+};
 
 /**
  * The id a planned dose takes on this device: its slot's (`plannedSlotId`),
@@ -930,8 +942,9 @@ const plannedDoseId = async (
   dose: { occurredAt: string; details: DoseDetails; slotAt?: string },
   medication: Parameters<typeof plannedSlotId>[1],
   used: ReadonlySet<string>,
+  then?: DueDosesInput,
 ) => {
-  const slotId = plannedSlotId(dose, medication);
+  const slotId = plannedSlotId(dose, medication, then);
   if (!slotId || used.has(slotId)) return crypto.randomUUID();
   const [taken] = await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
     sql: "SELECT id FROM timeline_entry WHERE id = ?",
@@ -997,6 +1010,18 @@ export const doseRows = async (
   const passes = await slotPasses(db, groupId);
   const used = new Set<string>();
   const rows: (typeof timelineEntries.$inferInsert)[] = [];
+  // What was due at each moment a dose names a slot at, read once per moment (Given all shares one).
+  const dueThen = new Map<string, Promise<DueDosesInput>>();
+  const dueAt = (iso: string) => {
+    const at = new Date(iso);
+    const key = at.toISOString();
+    if (!dueThen.has(key))
+      dueThen.set(
+        key,
+        loadDueDoses(db, groupId, at).then((r) => toDueDosesInput(r, at)),
+      );
+    return dueThen.get(key)!;
+  };
   for (const { medicationId, occurredAt, timeZone, slotAt, ...rest } of doses) {
     const medication = await liveMedication(db, medicationId);
     if (!medication || medication.groupId !== groupId) return medicationMissing;
@@ -1005,11 +1030,14 @@ export const doseRows = async (
       { occurredAt: occurredAt ?? new Date().toISOString(), timeZone: timeZone ?? deviceTimeZone() },
     );
     if (!parsed.success) return invalid("The dose is invalid", parsed.error);
+    const details = parsed.data.details as DoseDetails;
+    const then = details.passId || details.scheduledFor ? await dueAt(parsed.data.occurredAt) : undefined;
     const id = await plannedDoseId(
       db,
-      { occurredAt: parsed.data.occurredAt, details: parsed.data.details as DoseDetails, slotAt },
+      { occurredAt: parsed.data.occurredAt, details, slotAt },
       { timeZone: recipientZone, passes, schedule: medication.schedule },
       used,
+      then,
     );
     used.add(id);
     rows.push(doseRow(parsed.data, medication, { id, now, groupId, userId: db.userId }));

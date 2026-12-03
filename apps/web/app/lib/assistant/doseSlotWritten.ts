@@ -96,6 +96,33 @@ export const doseSlotWritten = (
 };
 
 /**
+ * The id of the slot a dose already names (the Dose sheet's: its med time or
+ * time, an interval one's moment), as `doseSlotWritten` gives it: by the
+ * slot's own schedule as it was then, so a backdated dose from before its med
+ * time changed timing takes the id the server's quick entry gives it.
+ * Undefined when what was due then (`input`) has no such slot nearest the
+ * dose: the caller reads the schedule as it is now.
+ */
+export const namedSlotId = (
+  input: Parameters<typeof doseSlotWritten>[0],
+  dose: Pick<DoseDetails, "medicationId" | "status" | "passId" | "scheduledFor"> & {
+    occurredAt: string;
+    slotAt?: string;
+  },
+): string | null | undefined => {
+  const written = doseSlotWritten(input, dose);
+  if (!written) return undefined;
+  const { slot } = written;
+  const sameName = dose.passId
+    ? slot.passId === dose.passId
+    : !slot.passId && slot.time === (dose.scheduledFor ?? null);
+  const byMoment = slotIdReach(slot.medication.schedule).byMoment;
+  const minute = (iso: string) => Math.floor(new Date(iso).getTime() / 60_000);
+  const sameMoment = !byMoment || (dose.slotAt ? minute(dose.slotAt) === minute(slot.at) : true);
+  return sameName && sameMoment ? written.id : undefined;
+};
+
+/**
  * What a dose writes to name the slot it's written against (`slotWrittenFor`),
  * as the Dose sheet names a slot: its med time and its time. Null for none.
  */
