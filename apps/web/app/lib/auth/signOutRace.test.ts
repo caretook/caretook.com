@@ -16,6 +16,8 @@ const CACHED = "caretook:session-user";
 const SESSION = "caretook:session-id";
 const CONFIRMED = "caretook:session-confirmed:";
 const SETTINGS = "caretook:settings-pending:";
+/** The device's clock, held still: a session confirmed an hour before it is fresh. */
+const NOW = new Date("2027-06-09T19:00:00Z");
 
 let items: Map<string, string>;
 /** Whose rows the device's file holds. */
@@ -141,6 +143,8 @@ const expectAllOf = (user: User) => {
 };
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
   items = new Map();
   file = null;
   whileClosing = whileCounting = () => Promise.resolve();
@@ -482,7 +486,7 @@ describe("a tab that never gives its turn back", () => {
         return new Promise<void>((resolve) => (free = resolve));
       });
     });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     return () => free();
   };
 
