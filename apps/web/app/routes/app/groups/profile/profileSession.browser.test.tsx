@@ -3,7 +3,7 @@ import type { Locator } from "vitest/browser";
 import { common } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { openProfile, sheetUrl } from "./profileWorld";
+import { openProfile, SAM, sheetUrl } from "./profileWorld";
 import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../settings/account/sessionWorld";
 import { refusal } from "../../../../../test/api";
 import { TEST_USER } from "../../../../../test/fixtures";
@@ -146,6 +146,10 @@ describe("the emergency sheet's three calls", () => {
       // The session changes as the call before answers.
       api: from === 0 ? {} : { [CALLS[from - 1]!]: () => (turn(), null) },
     });
+    // A save sends only the parts it changed: the outside contact typed in, then the order and the primary.
+    (await field(`button[aria-label="Move ${SAM.name} up"]`).findElement()).focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(page.getByRole("radio", { name: SAM.name }));
     if (from === 0) turn();
     await userEvent.click(save());
     await expectRefused(EMERGENCY, device);

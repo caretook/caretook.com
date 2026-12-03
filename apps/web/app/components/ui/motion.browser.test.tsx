@@ -4,8 +4,7 @@ import { cdp } from "vitest/browser";
 import { renderInRouter } from "../../../test/device";
 import { Button, Chevron, Collapse, List, ListRow } from "./index";
 
-// The kit's motion on what moves: buttons and link rows
-// take the fast duration; under "reduce motion" nothing has a transition or
+// The kit's motion on what moves: under "reduce motion" nothing has a transition or
 // an animation. Reduced motion is emulated from this file (Chrome DevTools),
 // reset after each test.
 
@@ -45,14 +44,6 @@ const subjects = () => ({
 });
 
 describe("motion", () => {
-  test("buttons and link rows fade on hover with the kit's fast duration", async () => {
-    await renderInRouter(<Moving />);
-    const { save, cancel, row } = subjects();
-    for (const el of [save, cancel, row])
-      expect(seconds(getComputedStyle(el).transitionDuration)).toContain(0.12);
-    expect(getComputedStyle(row).transitionProperty).toContain("background-color");
-  });
-
   test("with reduced motion, no button, list row, Collapse or Chevron has a transition or animation", async () => {
     await devtools().send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],

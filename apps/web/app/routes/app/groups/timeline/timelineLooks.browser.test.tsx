@@ -31,51 +31,38 @@ const expectAuthorAvatar = (li: HTMLElement) => {
 };
 
 describe("the two looks", () => {
-  test("both put the time beside the first line and the author as the avatar", async () => {
+  test("both looks put the time beside the first line and the author as the avatar; Full spaces entries apart; switching keeps the same display", async () => {
     await openTimeline();
     await ready();
-    for (const look of ["condensed", "full"] as const) {
-      if (look === "full") await setView("Full");
+    const count = rows().length;
+    const list = () => document.querySelector<HTMLElement>("ol[data-view]")!;
+    const note = () => rowOf("Note")!;
+    const shape = (li: HTMLElement) => ({
+      aside: !!li.querySelector("[data-entry-aside] a[data-author]"),
+      menu: !!li.querySelector('[data-entry-aside] button[aria-label^="Actions"]'),
+    });
+    const expectLook = async (look: "condensed" | "full") => {
       await waitUntil(() => looks().has(look) && looks().size === 1, `the ${look} look`);
       for (const kind of ["Note", "Event", "Symptom"]) {
         const li = rowOf(kind)!;
         expectTimeBesideText(li);
         expectAuthorAvatar(li);
       }
-    }
-  });
+    };
 
-  test("Full spaces its entries further apart than Condensed", async () => {
-    await openTimeline();
-    await ready();
-    const list = () => document.querySelector<HTMLElement>("ol[data-view]")!;
-    const note = () => rowOf("Note")!;
-    expect(note().dataset.look).toBe("condensed");
+    await expectLook("condensed");
     expect(note().className).toMatch(/\bpy-2\b/);
     expect(list().className).toMatch(/\bdivide-y\b/);
+    const before = shape(note());
 
     await setView("Full");
-    await waitUntil(() => note().dataset.look === "full", "the full look");
+    await waitUntil(() => view() === "cards" && looks().has("full"), "cards");
+    await expectLook("full");
     expect(note().className).toMatch(/\bp-3\b/);
     expect(list().className).toMatch(/\bspace-y-2\b/);
     expect(list().className).not.toMatch(/\bdivide-y\b/);
-  });
-
-  test("switching the view switches the look on the same display; the old card is gone", async () => {
-    await openTimeline();
-    await ready();
-    const count = rows().length;
-    const shape = (li: HTMLElement) => ({
-      aside: !!li.querySelector("[data-entry-aside] a[data-author]"),
-      menu: !!li.querySelector('[data-entry-aside] button[aria-label^="Actions"]'),
-    });
-    const before = shape(rowOf("Note")!);
-    await setView("Full");
-    await waitUntil(() => view() === "cards" && looks().has("full"), "cards");
     expect(rows().length).toBe(count);
-    expect(looks()).toEqual(new Set(["full"]));
-    const after = shape(await found(() => rowOf("Note")));
-    expect(after).toEqual(before);
+    expect(shape(await found(() => rowOf("Note")))).toEqual(before);
 
     await setView("Condensed");
     await waitUntil(() => view() === "rows" && looks().has("condensed"), "rows");

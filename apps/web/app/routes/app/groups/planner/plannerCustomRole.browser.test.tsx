@@ -46,19 +46,16 @@ const rowsOn = (device: Device) =>
 beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
-test("a person in it and its open need read its name", async () => {
-  await openPlanner({ role: "viewer", extra: [INTERPRETER, NEEDED, SAMS] });
+test("a person in it and its open need read its name; a viewer takes it and gives it back on the row, with Undo both ways", async () => {
+  const device = await openPlanner({ role: "viewer", extra: [INTERPRETER, NEEDED, SAMS] });
   const button = await found(CLAIM);
   expect(OPEN()?.firstElementChild?.textContent).toBe(fill(need.open, NAMED));
   expect(button.getAttribute("aria-label")).toBe(fill(claim.label, NAMED));
   const held = await found(() => REGION(THERAPY.id)?.querySelector(`[data-people-role="${ROLE}"]`));
   expect(held.textContent).toContain("Interpreter");
   expect(held.textContent).toContain("Sam Okafor");
-});
 
-test("a viewer takes it and gives it back on the row, with Undo both ways", async () => {
-  const device = await openPlanner({ role: "viewer", extra: [INTERPRETER, NEEDED] });
-  await userEvent.click(await found(CLAIM));
+  await userEvent.click(button);
   await found(X);
   expect(OPEN()).toBeNull();
   expect(X()?.getAttribute("aria-label")).toBe(fill(remove.label, { name: YOU, ...NAMED }));
@@ -77,10 +74,8 @@ test("a viewer takes it and gives it back on the row, with Undo both ways", asyn
   expect(device.location()).toBe(PLANNER_URL);
 });
 
-test.each([
-  ["one row", 1],
-  ["many", 20],
-])("%s: one read of the group's roles", async (_, count) => {
+test("many rows: one read of the group's roles", async () => {
+  const count = 20;
   const visits = Array.from({ length: count }, (_, i) =>
     fx.event({ title: `Visit ${i}`, occurredAt: laTime(4 + i, 9) }),
   );

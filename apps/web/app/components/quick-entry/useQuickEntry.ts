@@ -7,7 +7,10 @@ import type { QuickEntryReads } from "./useQuickEntryReads";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { parseQuickEntry, symptomKey } from "@caretook/data/schema";
+import { jot } from "@caretook/data/i18n";
 import { offerUndoToast, usePassLog } from "~/components/medications";
+import { toast } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
@@ -79,7 +82,7 @@ export function useQuickEntry({
   reads: QuickEntryReads;
   /** The box's field: what a save that opens nothing gives focus back to. */
   field: RefObject<HTMLTextAreaElement | null>;
-  /** Called once Save has written the line (not on a refusal or a lone draft); Undo is then a toast. */
+  /** Called once Save has written the line, or found it all already logged (not on a refusal or a lone draft); Undo is then a toast. */
   onSaved?: () => void;
   /** Save never opens what it saved: a provider event is written too. Only a new medication or provider opens its Add sheet. */
   stay?: boolean;
@@ -89,6 +92,7 @@ export function useQuickEntry({
   const { pathname, search, state: pageState } = useLocation() as Location<unknown>;
   const { medications, providers, members, passes, dueNow, dueAt, symptoms } = reads;
   const passLog = usePassLog(groupId);
+  const t = useText(jot);
   const [text, setTextState] = useState("");
   const [chosen, setChosen] = useState<ReadonlyMap<string, number>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -343,6 +347,13 @@ export function useQuickEntry({
             offerUndoToast(groupId, label, [], saved.ids);
             onSaved();
           } else offerUndo({ groupId, label, doseIds: [], entryIds: saved.ids, place: QUICK_ENTRY_UNDO });
+        } else if (saved.typed.some((a) => a.ids.length)) {
+          // Every action was already there (a dose repeated on its slot): nothing to undo, but say so.
+          const already = t("alreadyLogged");
+          if (onSaved) {
+            toast({ message: already });
+            onSaved();
+          } else setStatus(already);
         }
         // The draft opens on the new-event page; else a lone note or event opens on its page (a push: Back returns here).
         if (draft) await openDraft(draft);

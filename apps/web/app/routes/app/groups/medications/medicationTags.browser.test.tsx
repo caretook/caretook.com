@@ -12,7 +12,6 @@ import {
   MEDICATION_ROUTES,
   medicationUrl,
   METFORMIN,
-  SHEET,
   world,
 } from "./medicationWorld";
 
@@ -122,12 +121,9 @@ describe("tags on a medication", () => {
     await expect.poll(sheetChips).toBe("Heart");
     expect(await linksOf(device, METFORMIN.id)).toEqual(["Heart"]);
     expect((await device.queued()).filter((w) => w.type === "medication")).toEqual([]);
-    // Tagging isn't an edit to discard: the sheet closes without asking.
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => SHEET()).toBeNull();
   });
 
-  test("a writer tags and untags from a list row without opening it; a tap beside the chips opens it", async () => {
+  test("a writer tags and untags from a list row without opening it", async () => {
     const device = await open(LIST);
     await found(() => document.querySelector(row(METFORMIN.id)));
     await userEvent.click(page.getByCss(row(METFORMIN.id)).getByRole("button", { name: "Add tag" }));
@@ -144,23 +140,15 @@ describe("tags on a medication", () => {
     await expect.poll(() => rowChips(METFORMIN.id)).toBe("");
     expect(await linksOf(device, METFORMIN.id)).toEqual([]);
     expect(device.location()).toBe(LIST);
-
-    // Just beside a row's chips is still the card's open target.
-    const card = document.querySelector<HTMLElement>(row(LISINOPRIL.id))!;
-    const line = card.querySelector<HTMLElement>("[data-quick-tags]")!.getBoundingClientRect();
-    expect(document.elementFromPoint(line.left - 4, line.top + line.height / 2)).toBe(
-      card.querySelector("a[data-medication-name]"),
-    );
   });
 
-  test("a viewer sees two chips then +N on the rows", async () => {
-    await open(LIST, "viewer");
+  test("a viewer sees two chips then +N on the rows, every chip on the page, and nothing to press", async () => {
+    const rows = await open(LIST, "viewer");
     await expect.poll(() => rowChips(LISINOPRIL.id)).toBe("Care home move,Heart,+1");
     expect(rowChips(AMOXICILLIN.id)).toBe("Heart");
     expect(rowChips(METFORMIN.id)).toBe("");
-  });
 
-  test("a viewer sees every chip on the page, and nothing to press", async () => {
+    await rows.screen.unmount();
     await open(medicationUrl(LISINOPRIL.id), "viewer");
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     expect(document.querySelectorAll('main header [data-region="details"] button')).toHaveLength(0);
@@ -169,7 +157,7 @@ describe("tags on a medication", () => {
 });
 
 describe("the list's Tag filter", () => {
-  test("?tag= narrows the list, keeps the status and the search, and shows a chip", async () => {
+  test("?tag= narrows the list, keeps the status and the search, and shows a chip; an unknown tag reads as no filter", async () => {
     const device = await open(LIST);
     await choose("Heart");
     await expect.poll(() => params(device).tag).toBe(HEART.id);
@@ -193,6 +181,12 @@ describe("the list's Tag filter", () => {
 
     await choose("All tags");
     await expect.poll(() => params(device)).toEqual({ q: "lisin" });
+
+    // An unknown tag reads as no filter.
+    await device.screen.unmount();
+    await open(`${LIST}?tag=9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d`);
+    await expect.poll(() => listNames(CURRENT).length).toBe(4);
+    expect(filterChips()).toEqual([]);
   });
 
   test("a keystroke before a filter choice renders keeps the choice", async () => {
@@ -212,12 +206,6 @@ describe("the list's Tag filter", () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(search, "l");
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await expect.poll(() => params(device)).toEqual({ q: "l", tag: HEART.id });
-  });
-
-  test("an unknown tag reads as no filter", async () => {
-    await open(`${LIST}?tag=9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d`);
-    await expect.poll(() => listNames(CURRENT).length).toBe(4);
-    expect(filterChips()).toEqual([]);
   });
 
   test("a group with no tags shows no Tag section", async () => {

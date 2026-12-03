@@ -23,73 +23,59 @@ const PHONES = [
 const device = (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"]) =>
   renderWithDevice({ element: <p>Device</p>, fixtures });
 
-/** The one write queued to `type`: its columns. */
-const onlyWrite = async (d: Awaited<ReturnType<typeof device>>, type: string) => {
-  const queued = (await d.queued()).filter((q) => q.type === type);
-  expect(queued).toHaveLength(1);
-  return queued[0]?.data ?? {};
+/** What the device queues from now on: each call returns the writes queued since the last one. */
+const queuedSince = (d: Awaited<ReturnType<typeof device>>) => {
+  let seen = 0;
+  return async () => {
+    const all = await d.queued();
+    const fresh = all.slice(seen);
+    seen = all.length;
+    return fresh;
+  };
 };
 
-/** The one PATCH queued, its columns' names sorted. */
-const patched = async (d: Awaited<ReturnType<typeof device>>) => {
-  const queued = await d.queued();
+/** The one write queued to `type` among `queued`: its columns. */
+const onlyWrite = (queued: Awaited<ReturnType<ReturnType<typeof queuedSince>>>, type: string) => {
+  const writes = queued.filter((q) => q.type === type);
+  expect(writes).toHaveLength(1);
+  return writes[0]?.data ?? {};
+};
+
+/** The one PATCH in `queued`, its columns' names sorted. */
+const patched = (queued: Awaited<ReturnType<ReturnType<typeof queuedSince>>>) => {
   expect(queued.map((q) => q.op)).toEqual(["PATCH"]);
   return Object.keys(queued[0]!.data ?? {}).sort();
 };
 
 describe("a medication edit", () => {
-  const medication = () => fx.medication({ name: "Metoprolol", schedule: SCHEDULE, refillsLeft: 3 });
-
-  test("a refill edit queues a PATCH without the schedule", async () => {
-    const med = medication();
+  test("a save with nothing changed queues nothing; a refill edit queues a PATCH without the schedule; a schedule change sends the schedule", async () => {
+    const med = fx.medication({ name: "Metoprolol", schedule: SCHEDULE, refillsLeft: 3 });
     const d = await device(med);
+    const next = queuedSince(d);
+    expect((await updateMedication(d.db, med.id, { name: "Metoprolol", schedule: SCHEDULE })).ok).toBe(true);
+    expect(await next()).toEqual([]);
     expect((await updateMedication(d.db, med.id, { refillsLeft: 2, lastFilledOn: "2027-06-08" })).ok).toBe(
       true,
     );
-    expect(await patched(d)).toEqual(["last_filled_on", "refills_left", "updated_at"]);
-  });
-
-  test("a schedule change sends the schedule (with its change entry)", async () => {
-    const med = medication();
-    const d = await device(med);
+    expect(patched(await next())).toEqual(["last_filled_on", "refills_left", "updated_at"]);
     const schedule: MedicationSchedule = { type: "scheduled", slots: [{ time: "09:00" }, { time: "20:00" }] };
     expect((await updateMedication(d.db, med.id, { schedule })).ok).toBe(true);
-    const data = await onlyWrite(d, "medication");
-    expect(JSON.parse(data.schedule as string)).toEqual(schedule);
-  });
-
-  test("a save with nothing changed queues nothing", async () => {
-    const med = medication();
-    const d = await device(med);
-    expect((await updateMedication(d.db, med.id, { name: "Metoprolol", schedule: SCHEDULE })).ok).toBe(true);
-    expect(await d.queued()).toEqual([]);
+    expect(JSON.parse(onlyWrite(await next(), "medication").schedule as string)).toEqual(schedule);
   });
 });
 
 describe("a provider edit", () => {
-  const provider = () => fx.provider({ name: "Dr. Iris Vale", phones: PHONES });
-
-  test("a name edit queues a PATCH without the phones", async () => {
-    const p = provider();
+  test("a save with nothing changed queues nothing; a name edit queues a PATCH without the phones; a phones change sends the phones", async () => {
+    const p = fx.provider({ name: "Dr. Iris Vale", phones: PHONES });
     const d = await device(p);
+    const next = queuedSince(d);
+    expect((await updateProvider(d.db, p.id, { name: "Dr. Iris Vale", phones: PHONES })).ok).toBe(true);
+    expect(await next()).toEqual([]);
     expect((await updateProvider(d.db, p.id, { name: "Dr. Iris Vale-Moss" })).ok).toBe(true);
-    expect(await patched(d)).toEqual(["name", "updated_at"]);
-  });
-
-  test("a phones change sends the phones", async () => {
-    const p = provider();
-    const d = await device(p);
+    expect(patched(await next())).toEqual(["name", "updated_at"]);
     const phones = [PHONES[0]!, { label: "Fax", number: "(555) 010-3309" }];
     expect((await updateProvider(d.db, p.id, { phones })).ok).toBe(true);
-    const data = await onlyWrite(d, "provider");
-    expect(JSON.parse(data.phones as string)).toEqual(phones);
-  });
-
-  test("a save with nothing changed queues nothing", async () => {
-    const p = provider();
-    const d = await device(p);
-    expect((await updateProvider(d.db, p.id, { name: "Dr. Iris Vale", phones: PHONES })).ok).toBe(true);
-    expect(await d.queued()).toEqual([]);
+    expect(JSON.parse(onlyWrite(await next(), "provider").phones as string)).toEqual(phones);
   });
 });
 

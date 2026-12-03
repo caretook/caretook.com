@@ -88,10 +88,17 @@ const linkIds = async (device: Device, entryId: string) =>
     )
   ).map((r) => r.id);
 
+const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
+const me = (role: GroupRole) => ({ ...ME, row: { ...ME.row, role } });
+const become = async (device: Device, role: GroupRole) => {
+  await device.sync(me(role));
+  await device.settle();
+};
+
 const VITAL = fx.vital({ occurredAt: hoursAgo(1) });
 const ENTRY_OF = { id: VITAL.id, kind: "vital", details: null, createdBy: TEST_USER.id };
 const you = fill(person.you, { name: TEST_USER.name });
-const openVital = (fixtures: unknown[] = [], role?: GroupRole) =>
+const openVital = (fixtures: unknown[] = [], role?: GroupRole | null) =>
   renderWithDevice({
     route: {
       path: "/app/groups/:groupId/timeline/vital",
@@ -109,40 +116,56 @@ describe("the page's summary", () => {
   const ROSA_GOING = goingSince(ROSA.id, 2);
   const ROSA_DRIVER = entryMember(VISIT.id, "driver", { userId: ROSA.id });
 
-  test.each(["caretaker", "viewer", "easy_helper", "easy_viewer"] as const)(
-    "%s: names by role, a person in two under both, with no × and no Add",
-    async (role) => {
-      await open(entryUrl(VISIT.id), { role, fixtures: [ROSA_GOING, IVO_GOING, ROSA_DRIVER] });
-      await shows({ going: ["Rosa Delgado", "Ivo Marsh"], driver: ["Rosa Delgado"] });
-      expect(REGION()?.querySelector("button, input")).toBeNull();
-      expect(REGION()?.tabIndex).toBe(-1);
-      expect(REGION()?.querySelector("[data-people-role=driver] [data-avatar-color]")).not.toBeNull();
-      expect(document.querySelectorAll("[data-people-button]")).toHaveLength(role === "caretaker" ? 1 : 0);
-    },
+  const FORMER_GOING = entryMember(VISIT.id, "phoneSupport", { userId: newId() });
+  // An event's With rows read as Going, and a name typed on two devices is one chip.
+  const TYPED_TWICE = ["Aunt May", "aunt may"].map((name) =>
+    entryMember(VISIT.id, "with", { name }, { createdAt: hoursAgo(0) }),
   );
+  const lowered = () => {
+    const now = chips();
+    return { ...now, going: now.going?.map((name) => name.toLowerCase()) };
+  };
+  const readOnly = async (device: Device, caretaker: boolean) => {
+    await device.settle();
+    await expect.poll(lowered).toEqual({
+      going: ["rosa delgado", "ivo marsh", "aunt may"],
+      driver: ["Rosa Delgado"],
+      phoneSupport: [person.former],
+    });
+    expect(REGION()?.querySelector("button, input")).toBeNull();
+    expect(document.querySelectorAll("[data-people-button]")).toHaveLength(caretaker ? 1 : 0);
+  };
+
+  test("a caretaker: names by role, a person in two under both, a former member so, a typed name once, with no × and no Add", async () => {
+    const device = await open(entryUrl(VISIT.id), {
+      fixtures: [ROSA_GOING, IVO_GOING, ROSA_DRIVER, FORMER_GOING, TYPED_TWICE],
+    });
+    await readOnly(device, true);
+  });
+
+  test("viewer, easy_helper, easy_viewer: the same view, with no × and no Add", async () => {
+    const device = await open(entryUrl(VISIT.id), {
+      role: null,
+      fixtures: [me("viewer"), ROSA_GOING, IVO_GOING, ROSA_DRIVER, FORMER_GOING, TYPED_TWICE],
+    });
+    await readOnly(device, false);
+    for (const role of ["easy_helper", "easy_viewer"] as const) {
+      await become(device, role);
+      await readOnly(device, false);
+    }
+  });
 
   test("a note's With is With", async () => {
     await open(entryUrl(NOTE.id), { fixtures: [entryMember(NOTE.id, "with", { name: "Aunt May" })] });
     await shows({ with: ["Aunt May"] });
   });
 
-  test("a name typed on two devices is one chip", async () => {
-    const twice = ["Aunt May", "aunt may"].map((name) => entryMember(VISIT.id, "with", { name }));
-    await open(entryUrl(VISIT.id), { fixtures: twice });
-    await expect.poll(() => chips().going?.length).toBe(1);
-  });
-
-  test("a former member reads so, greyed", async () => {
-    await open(entryUrl(VISIT.id), { fixtures: [entryMember(VISIT.id, "going", { userId: newId() })] });
-    await shows({ going: [person.former] });
-    expect(REGION()?.querySelector("[data-chip].text-faint")).not.toBeNull();
-    expect(REGION()?.querySelector("button")).toBeNull();
-  });
-
-  test.each(["caretaker", "viewer"] as const)("%s: nothing with no one on it", async (role) => {
-    const device = await open(entryUrl(VISIT.id), { role });
+  test("nothing with no one on it, for a caretaker and a viewer", async () => {
+    const device = await open(entryUrl(VISIT.id), { role: null, fixtures: [me("caretaker")] });
     await expect.element(getByCss("main header [data-region=title]")).toBeVisible();
     await device.settle();
+    expect(REGION()).toBeNull();
+    await become(device, "viewer");
     expect(REGION()).toBeNull();
   });
 });
@@ -196,20 +219,6 @@ describe("the inline control (the edit sheets)", () => {
     await expect.poll(() => chips().with?.length).toBe(1);
     expect(await linkIds(device, VITAL.id)).toEqual(twice.map((f) => f.id).sort());
   });
-
-  test("a former member reads so, and removing them asks first, as it can't be undone", async () => {
-    const link = entryMember(VITAL.id, "with", { userId: newId() });
-    const device = await openVital([link]);
-    await shows({ measured: [you], with: [person.former] });
-    await userEvent.click(removeButton(person.former, "with"));
-    expect(await linkIds(device, VITAL.id)).toEqual([link.id]);
-    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: remove.confirm }));
-    await shows({ measured: [you] });
-    expect(await linkIds(device, VITAL.id)).toEqual([]);
-    const toast = page.getByRole("alertdialog", { name: fill(remove.removed, { name: person.former }) });
-    await expect.element(toast).toBeVisible();
-    expect(toast.getByRole("button", { name: "Undo" }).query()).toBeNull();
-  });
 });
 
 describe("Gave and Measured (the edit sheets')", () => {
@@ -236,7 +245,7 @@ describe("Gave and Measured (the edit sheets')", () => {
     return crud.map((c) => c.op);
   };
 
-  test("reads the logger, with Change and no Reset or ×; a member, then a typed name, replaces in one transaction", async () => {
+  test("reads the logger, with Change and no Reset or ×; a member, a typed name, then a member replace in one transaction, the picker leaves out who holds it, and Add offers the other roles only", async () => {
     const device = await openVital();
     await shows({ measured: [you] });
     expect(CHANGE()).not.toBeNull();
@@ -254,10 +263,7 @@ describe("Gave and Measured (the edit sheets')", () => {
     await pick("ivo", "Ivo Marsh");
     await shows({ measured: ["Ivo Marsh"] });
     expect(await lastWrite(device)).toEqual(["DELETE", "PUT"]);
-  });
-
-  test("the picker leaves out who holds it, and Escape puts focus back on Change", async () => {
-    await openVital([entryMember(VITAL.id, "measured", { userId: IVO.id })]);
+    // The picker leaves out who holds it, and Escape puts focus back on Change.
     await userEvent.click(await found(CHANGE));
     await expect.element(option("Rosa Delgado")).toBeVisible();
     expect(option("Ivo Marsh").query()).toBeNull();
@@ -265,32 +271,30 @@ describe("Gave and Measured (the edit sheets')", () => {
     if (PICKER()) await userEvent.keyboard("{Escape}");
     await expect.poll(PICKER).toBeNull();
     await onChange();
+    // Add a person offers the other roles only.
+    await userEvent.click(await found(ADD));
+    await expect.poll(roleChoices).toEqual([roles.assisted, roles.with]);
   });
 
-  test("Reset gives it back to the logger, with Undo", async () => {
-    const link = entryMember(VITAL.id, "measured", { name: "Aunt May" });
-    const device = await openVital([link]);
-    await shows({ measured: ["Aunt May"] });
+  test("a typed name and two devices chose apart: all show, any can be chosen, and one Reset (back to the logger) and one Undo do all", async () => {
+    const links = [
+      entryMember(VITAL.id, "measured", { userId: ROSA.id }),
+      entryMember(VITAL.id, "measured", { userId: IVO.id }),
+      entryMember(VITAL.id, "measured", { name: "Aunt May" }),
+    ];
+    const ids = links.map((l) => l.id).sort();
+    const device = await openVital(links);
+    await expect
+      .poll(() => [...(chips().measured ?? [])].sort())
+      .toEqual(["Aunt May", "Ivo Marsh", "Rosa Delgado"]);
+    const both = listWords(chips().measured ?? []);
     await reset();
     await shows({ measured: [you] });
     expect(RESET()).toBeNull();
     await onChange();
     expect(await linkIds(device, VITAL.id)).toEqual([]);
-    await undo("Aunt May");
-    await shows({ measured: ["Aunt May"] });
-    expect(await linkIds(device, VITAL.id)).toEqual([link.id]);
-  });
-
-  test("two devices chose apart: both show, either can be chosen, and one Reset and one Undo do both", async () => {
-    const links = [ROSA.id, IVO.id].map((userId) => entryMember(VITAL.id, "measured", { userId }));
-    const ids = links.map((l) => l.id).sort();
-    const device = await openVital(links);
-    await expect.poll(() => [...(chips().measured ?? [])].sort()).toEqual(["Ivo Marsh", "Rosa Delgado"]);
-    const both = listWords(chips().measured ?? []);
-    await reset();
-    await shows({ measured: [you] });
     await undo(both);
-    await expect.poll(() => chips().measured?.length).toBe(2);
+    await expect.poll(() => chips().measured?.length).toBe(3);
     expect(await linkIds(device, VITAL.id)).toEqual(ids);
     await pick("rosa", "Rosa Delgado");
     await shows({ measured: ["Rosa Delgado"] });
@@ -312,33 +316,32 @@ describe("Gave and Measured (the edit sheets')", () => {
     expect(await linkIds(device, VITAL.id)).toEqual([link.id]);
     expect(await device.queued()).toEqual([]);
 
+    await reset();
+    await answer(remove.confirm);
+    await shows({ measured: [you] });
+    expect(await linkIds(device, VITAL.id)).toEqual([]);
+    const toast = page.getByRole("alertdialog", { name: fill(remove.removed, { name }) });
+    await expect.element(toast).toBeVisible();
+    expect(toast.getByRole("button", { name: "Undo" }).query()).toBeNull();
+
+    await device.sync([link]);
+    await shows({ measured: [name] });
     await pick("rosa", "Rosa Delgado");
     await answer(remove.confirm);
     await shows({ measured: ["Rosa Delgado"] });
     expect(await lastWrite(device)).toEqual(["DELETE", "PUT"]);
-    await device.screen.unmount();
-
-    const again = await openVital([link]);
-    await shows({ measured: [name] });
-    await reset();
-    await answer(remove.confirm);
-    await shows({ measured: [you] });
-    expect(await linkIds(again, VITAL.id)).toEqual([]);
-    const toast = page.getByRole("alertdialog", { name: fill(remove.removed, { name }) });
-    await expect.element(toast).toBeVisible();
-    expect(toast.getByRole("button", { name: "Undo" }).query()).toBeNull();
   });
 
-  test("Add a person offers the other roles only", async () => {
-    await openVital();
-    await userEvent.click(await found(ADD));
-    await expect.poll(roleChoices).toEqual([roles.assisted, roles.with]);
-  });
-
-  test.each(["viewer", "easy_helper", "easy_viewer"] as const)("%s: the name, no controls", async (role) => {
-    await openVital([entryMember(VITAL.id, "measured", { userId: ROSA.id })], role);
-    await shows({ measured: ["Rosa Delgado"] });
-    expect(REGION()?.querySelector("button, input")).toBeNull();
+  test("viewer, easy_helper, easy_viewer: the name, no controls", async () => {
+    const device = await openVital(
+      [me("viewer"), entryMember(VITAL.id, "measured", { userId: ROSA.id })],
+      null,
+    );
+    for (const role of ["viewer", "easy_helper", "easy_viewer"] as const) {
+      await become(device, role);
+      await shows({ measured: ["Rosa Delgado"] });
+      expect(REGION()?.querySelector("button, input")).toBeNull();
+    }
   });
 
   test("the writers refuse what the server would, and leave a newer choice alone", async () => {

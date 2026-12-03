@@ -127,31 +127,30 @@ describe("the group menu's Finish setting up", () => {
   });
 });
 
+const periodsFlow = async (device: Awaited<ReturnType<typeof open>>) => {
+  await openMenu();
+  await userEvent.click(page.getByRole("menuitem", { name: "Care periods" }));
+  await expect.poll(device.location).toBe(PERIODS_URL);
+  await waitUntil(() => !!document.querySelector("main [data-period-list]"), "the list");
+  expect(menuState(), "the periods page").toEqual(HOME_STATE);
+
+  await userEvent.click(await found(() => document.querySelector(`main [data-period="${HOSPITAL.id}"] a`)));
+  await waitUntil(() => !!document.querySelector(`main[data-period-page="${HOSPITAL.id}"]`), "the page");
+  expect(menuState(), "a period's page").toEqual(HOME_STATE);
+};
+
 describe("the group menu's care period", () => {
-  test.each([420, 1280])(
-    "at %i: the current period's icon on the timeline, the periods page and a period's page, named in the button's label and as its hint",
-    async (width) => {
-      const device = await open({ width });
-      await waitUntil(() => menuState().type !== null, "the icon");
-      expect(menuState(), "the timeline").toEqual(HOME_STATE);
-
-      await openMenu();
-      await userEvent.click(page.getByRole("menuitem", { name: "Care periods" }));
-      await expect.poll(device.location).toBe(PERIODS_URL);
-      await waitUntil(() => !!document.querySelector("main [data-period-list]"), "the list");
-      expect(menuState(), "the periods page").toEqual(HOME_STATE);
-
-      await userEvent.click(
-        await found(() => document.querySelector(`main [data-period="${HOSPITAL.id}"] a`)),
-      );
-      await waitUntil(() => !!document.querySelector(`main[data-period-page="${HOSPITAL.id}"]`), "the page");
-      expect(menuState(), "a period's page").toEqual(HOME_STATE);
-    },
-  );
-
-  test("the open menu lists the groups, New care group, then Finish setting up, the profile, Care periods and Group settings last, with no Now item", async () => {
-    await open();
+  test("at 1280: the current period's icon on the timeline, the periods page and a period's page, named in the button's label and as its hint", async () => {
+    const device = await open({ width: 1280 });
     await waitUntil(() => menuState().type !== null, "the icon");
+    expect(menuState(), "the timeline").toEqual(HOME_STATE);
+    await periodsFlow(device);
+  });
+
+  test("at 420: the open menu lists the groups, New care group, then Finish setting up, the profile, Care periods and Group settings last, with no Now item; a group without periods has no icon (Care periods stays); a period arriving there shows without a reload; switching back shows the first group's own; the icon on the periods page and a period's page", async () => {
+    const device = await open();
+    await waitUntil(() => menuState().type !== null, "the icon");
+    expect(menuState(), "the timeline").toEqual(HOME_STATE);
     await openMenu();
     expect(items()).toEqual([
       "Grandma JuneMoreno Family",
@@ -162,12 +161,6 @@ describe("the group menu's care period", () => {
       "Care periods",
       "Group settings",
     ]);
-  });
-
-  test("a group without periods has no icon (Care periods stays); a period arriving there shows without a reload; switching back shows the first group's own", async () => {
-    const device = await open();
-    await waitUntil(() => menuState().type !== null, "the icon");
-    await openMenu();
     await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));
     await expect.poll(device.location).toBe(timelineUrl(LOU.id));
     await waitUntil(() => !!menuState().label?.startsWith("Grandpa Lou"), "Grandpa Lou's menu");
@@ -193,5 +186,7 @@ describe("the group menu's care period", () => {
     await expect.poll(device.location).toBe(timelineUrl(TEST_GROUP.id));
     await waitUntil(() => menuState().type === "home", "the first group's icon");
     expect(menuState()).toEqual(HOME_STATE);
+
+    await periodsFlow(device);
   });
 });

@@ -107,7 +107,8 @@ const calendarOf = async ({ user }: WorldUser, groupId: string) => {
 const cleanups = () =>
   getDb()
     .select({ userId: googleEndedAccessSchema.userId, calendarId: googleEndedAccessSchema.calendarId })
-    .from(googleEndedAccessSchema);
+    .from(googleEndedAccessSchema)
+    .orderBy(googleEndedAccessSchema.id);
 const auditOf = (userId: string) =>
   getDb()
     .select()

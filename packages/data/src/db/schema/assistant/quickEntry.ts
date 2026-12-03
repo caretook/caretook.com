@@ -403,6 +403,28 @@ const TROUBLE_WORDS = new Set([
 /** Words that end the phrase a "no" opens, before what happened: "no pain after…", "no problems when…". */
 const PHRASE_ENDS = new Set(["after", "when", "while", "since", "before"]);
 
+/** Who a clause can be about before its verb: "after she took…", "when they gave…". */
+const CLAUSE_SUBJECTS = new Set(["she", "he", "they", "i", "we"]);
+
+/**
+ * Whether the words from `start` open a clause that runs past `verb`: a clause
+ * word ("after", "when", …) first, then, before the verb, a subject or one of
+ * the `names` (a medication's words): "after she took tylenol", "after
+ * metformin was given". A dose said there isn't said; "after lunch gave
+ * metformin" is.
+ */
+export const opensClause = (
+  tokens: readonly { w: string }[],
+  verb: number,
+  names: readonly number[],
+  start = 0,
+) => {
+  if (!PHRASE_ENDS.has(tokens[start]?.w ?? "")) return false;
+  for (let i = start + 1; i < verb; i++)
+    if (CLAUSE_SUBJECTS.has(tokens[i]!.w) || names.includes(i)) return true;
+  return false;
+};
+
 /** Words in a dose line that aren't the medication's name. */
 const DOSE_FILLER = new Set([
   ...FILLER,
@@ -694,6 +716,20 @@ const readValueBefore = (
   return null;
 };
 
+/**
+ * "fever 3": a bare number after "fever" that no body temperature has in
+ * either unit is how bad the fever is, a rated symptom rather than a reading.
+ */
+const isFeverRating = (words: readonly string[], tokens: readonly Token[], value: Omit<FoundVital, "type">) =>
+  words.join(" ") === "fever" &&
+  value.used.length === 1 &&
+  !!numberToken(tokens[value.used[0]!]?.w)?.bare &&
+  (["c", "f"] as const).every((temperature) =>
+    toReading({ type: "temperature", ...value, units: { ...value.units, temperature } }).warnings.some(
+      (w) => w.blocking,
+    ),
+  );
+
 type LabelledVital = FoundVital & { label: number[]; value: number[] };
 
 /**
@@ -734,6 +770,7 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
       if (!words.every((word, k) => free(i + k) && tokens[i + k]?.w === word)) continue;
       const label = words.map((_, k) => i + k);
       const value = readVitalValue(type, tokens, i + words.length, free, units);
+      if (value && isFeverRating(words, tokens, value)) continue;
       if (!value || !value.used.length) {
         orphan ??= { type, label, ...(value && { blank: value }) };
         continue;
@@ -873,7 +910,21 @@ const toReading = (v: FoundVital): { reading: VitalReading; warnings: QuickEntry
 
 type NameMatch<T> = { item: T; score: number; used: number[] };
 
-/** How well `tokens` (by index) name a medication: 1 exact, 0.9 a prefix … 0.7 a near miss, 0 none. */
+/**
+ * The words in a medication's directions that can be a brand name ("Tylenol"
+ * in "Tylenol, for pain"): not what it is for ("for pain"), where it goes
+ * ("to left knee"), how to take it, or a symptom ("if nausea"). Its reason
+ * never names it.
+ */
+const brandWords = (med: QuickEntryMedication) =>
+  new Set(
+    wordsOf((med.directions ?? "").replace(/\bfor\b[^,;.]*/gi, " ").replace(APPLICATION_SITE, " ")).filter(
+      (w) =>
+        !DIRECTION_WORDS.has(w) && !SYMPTOM_STEMS.some((stem) => !stem.includes(" ") && w.startsWith(stem)),
+    ),
+  );
+
+/** How well `tokens` (by index) name a medication: 1 exact, 0.9 a prefix … 0.8 a brand word, 0.7 a near miss, 0 none. */
 const matchMedication = (
   med: QuickEntryMedication,
   tokens: readonly Token[],
@@ -881,7 +932,7 @@ const matchMedication = (
 ): NameMatch<QuickEntryMedication> | null => {
   const nameWords = wordsOf(med.name);
   if (!nameWords.length) return null;
-  const otherWords = new Set(wordsOf(`${med.directions ?? ""} ${med.reason ?? ""}`));
+  const otherWords = brandWords(med);
   let best = 0;
   const used = new Set<number>();
   for (const i of idx) {
@@ -1239,13 +1290,6 @@ const namesMedication = (
   if (hasSymptomWord(tokens, [i])) return false;
   const score = matchMedication(med, tokens, [i])?.score ?? 0;
   const word = wordsOf(tokens[i]!.w)[0] ?? "";
-  if (score === 0.8)
-    return (
-      !DIRECTION_WORDS.has(word) &&
-      wordsOf(
-        (med.directions ?? "").replace(/\bfor\b[^,;.]*/gi, " ").replace(APPLICATION_SITE, " "),
-      ).includes(word)
-    );
   if (score >= 0.85 && word.length < 4 && !wordsOf(med.name).includes(word)) return verb;
   return score > 0;
 };
@@ -1394,6 +1438,9 @@ const pageDose = (
   return { match: { item: med, score: 1, used } as NameMatch<QuickEntryMedication>, count };
 };
 
+/** A dose in an opening clause: below the note reading, one tap away. */
+const CLAUSE_DOSE = 0.3;
+
 const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   let status: DoseStatus | null = null;
   let negated = false;
@@ -1474,6 +1521,11 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   if (!inherited && !forced && !nameOnly) return [];
   for (const i of [...verbUsed, ...amountUsed, ...matches[0]!.used, ...typedUsed(0)]) s.claimed.add(i);
   const at = s.time.past.at;
+  // "after she took tylenol": the dose is in a clause that opens the line, so the note leads.
+  const inClause =
+    !!verbUsed.length &&
+    opener !== undefined &&
+    opensClause(s.tokens, Math.min(...verbUsed), matches[0]!.used, opener);
   return matches.flatMap((m, rank) => {
     const amount = amountUsed.length ? typedAmount(s.tokens, amountUsed, m.item) : null;
     const noteIdx = stripLeading(
@@ -1493,7 +1545,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
             : forced
               ? 0.9
               : 0.6;
-    const confidence = (forced ? 1 : base * m.score) - rank * 0.01;
+    const confidence = (forced ? 1 : inClause ? CLAUSE_DOSE : base * m.score) - rank * 0.01;
     const doseOf = (recorded: string | null, score: number, warnings: QuickEntryWarning[]) =>
       reading(
         "dose",
@@ -2703,6 +2755,321 @@ const saysDose = (text: string) =>
   kindCue(text)?.kind === "dose" ||
   tokenize(text).some((t) => Object.hasOwn(DOSE_VERBS, t.w) || REFUSING.has(withoutApostrophe(t.w)));
 
+/** Words before a dose verb that make it a plan or an instruction, not a dose: "will give", "to hold". */
+const FUTURE_WORDS = new Set(["will", "gonna", "shall"]);
+
+/** Whether the dose at `verb` (its medication's words `names`) is a plan or an instruction, not said. */
+const plannedDose = (tokens: readonly Token[], verb: number, names: readonly number[]) => {
+  const before = [tokens[verb - 1]?.w ?? "", tokens[verb - 2]?.w ?? ""];
+  if (before[0] === "to" || before.some((w) => FUTURE_WORDS.has(w) || /['’]ll$/.test(w))) return true;
+  const after = Math.max(verb, ...names);
+  return [1, 2].some((k) => tokens[after + k]?.w === "later");
+};
+
+/** Whether the dose at `verb` sits inside a clause: "after she took tylenol", "after metformin given". */
+const inClause = (tokens: readonly Token[], verb: number, names: readonly number[]) => {
+  for (let k = verb - 1; k >= 0; k--)
+    if (PHRASE_ENDS.has(tokens[k]!.w)) return opensClause(tokens, verb, names, k);
+  return false;
+};
+
+/**
+ * Where each dose said in `tokens` begins: at its verb (or refusing word)
+ * followed by a known medication, or at the medication before "given" or
+ * "taken"; a negation within three words before the verb moves it there
+ * ("didn't take", "no metoprolol given"). Not in a clause, nor planned.
+ */
+const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
+  const all = tokens.map((_, i) => i);
+  const medWords = new Set(
+    matchMedications(
+      context,
+      tokens,
+      all.filter((i) => !isNegating(tokens[i]!.w) && !Object.hasOwn(DOSE_VERBS, tokens[i]!.w)),
+    ).flatMap((m) => m.used),
+  );
+  const isName = (i: number) => medWords.has(i) && !DOSE_FILLER.has(tokens[i]!.w);
+  const cuts: number[] = [];
+  const add = (verb: number, name: number, start: number) => {
+    if (plannedDose(tokens, verb, [name]) || inClause(tokens, verb, [name])) return;
+    const negation = negationBefore(tokens, all, verb, medWords);
+    cuts.push(
+      negation === undefined ? start : Math.min(start, negationWords(tokens, all, negation, verb)[0]!),
+    );
+  };
+  for (let i = 0; i < tokens.length; i++) {
+    const w = tokens[i]!.w;
+    if (Object.hasOwn(DOSE_VERBS, w) || REFUSING.has(withoutApostrophe(w))) {
+      // Past small words, an amount or another verb: "didn't take her metformin", "gave 2 tylenol".
+      for (let j = i + 1; j < tokens.length && j <= i + 4; j++) {
+        if (isName(j)) {
+          add(i, j, i);
+          break;
+        }
+        const next = tokens[j]!.w;
+        if (!DOSE_FILLER.has(next) && !/^\d/.test(next) && !Object.hasOwn(DOSE_VERBS, next)) break;
+      }
+    }
+    if (w === "given" || w === "taken") {
+      // "metformin given", "metformin not given": the cut falls before the name, all its words.
+      let name = isNegating(tokens[i - 1]?.w ?? "") ? i - 2 : i - 1;
+      if (!isName(name)) continue;
+      while (isName(name - 1)) name--;
+      add(i, name, name);
+    }
+  }
+  return cuts;
+};
+
+/**
+ * The end (exclusive) of a Med time phrase starting at token `i`: a pass's
+ * name, word for word (the longest), then the generic medicine words and
+ * "time" after a Med time lead ("evening meds", "evening med time", "meds",
+ * "all"); none without passes, or when no word matched.
+ */
+const medTimeAt = (tokens: readonly Token[], i: number, context: QuickEntryContext) => {
+  const passes = context.passes ?? [];
+  if (!passes.length) return undefined;
+  const word = (k: number) => tokens[k]?.w ?? "";
+  let end = i;
+  for (const pass of passes) {
+    const words = wordsOf(pass.name);
+    if (words.length && words.every((w, k) => wordsOf(word(i + k))[0] === w))
+      end = Math.max(end, i + words.length);
+  }
+  while (
+    GENERIC_MEDS.has(word(end)) ||
+    (end > i && MED_TIME_WORDS.has(word(end)) && MED_TIME_LEADS.has(word(end - 1)))
+  )
+    end++;
+  return end > i ? end : undefined;
+};
+
+/**
+ * Where each Med time said given begins, only right after a vital or a dose
+ * read whole: at a giving verb (not "given" or "taken") followed, past small
+ * words, by a Med time phrase ("bp 130/85 gave evening meds", "hr 72 gave
+ * meds"), or before a phrase with a pass's name or "med time" followed by
+ * "given" or "taken" ("bp 130/85 evening meds given"). The words from the
+ * nearest earlier anchor in `others` (a vital's or dose's) to the cut must
+ * read as that vital or dose with no word left for its note and no time
+ * (which may be the Med time's), so a qualifier, plan or negation before the
+ * phrase ("only half of", "will have", "no")
+ * makes no cut; nor does a negation, clause or plan at the verb.
+ */
+const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext, others: readonly number[]) => {
+  const all = tokens.map((_, i) => i);
+  const cuts: number[] = [];
+  const readsWhole = (from: number, to: number) => {
+    const piece = tokens.slice(from, to);
+    // A time there ("bp 130/85 yesterday evening meds given") may be the Med time's too: no cut.
+    if (findTime(piece.map((t) => t.w))) return false;
+    const text = piece.map((t) => t.raw).join(" ");
+    const action = best(parsePart(text, context, null).part).actions[0];
+    return (action?.type === "logVital" || action?.type === "logDose") && !action.note;
+  };
+  const add = (verb: number, from: number, end: number) => {
+    const start = Math.min(verb, from);
+    const names = all.slice(from, end);
+    const before = Math.max(-1, ...others.filter((a) => a < start));
+    if (before < 0 || !readsWhole(before, start)) return;
+    if (plannedDose(tokens, verb, names) || inClause(tokens, verb, names)) return;
+    if (negationBefore(tokens, all, verb, new Set(names)) !== undefined) return;
+    cuts.push(start);
+  };
+  for (let i = 0; i < tokens.length; i++) {
+    const w = tokens[i]!.w;
+    if (w === "given" || w === "taken") {
+      // The earliest start whose phrase ends right at the verb: "evening meds given" from "evening".
+      const from = all.slice(0, i).find((k) => medTimeAt(tokens, k, context) === i);
+      // Generic words alone ("pills given", "meds given") may be a medication's amount or its doses.
+      if (from !== undefined && all.slice(from, i).some((k) => !GENERIC_MEDS.has(tokens[k]!.w)))
+        add(i, from, i);
+    } else if (Object.hasOwn(DOSE_VERBS, w) && DOSE_VERBS[w] === "given") {
+      let j = i + 1;
+      while (j < tokens.length && FILLER.has(tokens[j]!.w)) j++;
+      const end = medTimeAt(tokens, j, context);
+      if (end !== undefined) add(i, j, end);
+    }
+  }
+  return cuts;
+};
+
+/**
+ * The end (exclusive) of a severity starting at token `i`: a number up to the
+ * scale's top, "N/10" or "N out of 10"; none before a unit or count word
+ * ("2 tablets", "3 days").
+ */
+const severityAt = (tokens: readonly Token[], i: number) => {
+  const m = /^(\d{1,2})(?:\/10)?$/.exec(tokens[i]?.w ?? "");
+  if (!m || Number(m[1]) > TIMELINE_LIMITS.severityMax) return undefined;
+  if (NOT_SEVERITY_AFTER.test(tokens[i + 1]?.w ?? "")) return undefined;
+  const outOf = tokens[i + 1]?.w === "out" && tokens[i + 2]?.w === "of" && tokens[i + 3]?.w === "10";
+  return outOf ? i + 4 : i + 1;
+};
+
+/** Words between a symptom's name and its severity: "pain level 6", "pain is 6". */
+const SEVERITY_LINKS = new Set(["level", "of", "is", "at"]);
+
+/** Words that make what follows a dose's or vital's reason: "gave tylenol for pain 6". */
+const REASON_WORDS = new Set(["for", "because"]);
+
+/**
+ * Where each rated symptom begins, only after another log's anchor in
+ * `others` (a vital's, dose's or Med time's), so a line holding one symptom
+ * is never cut: at a severity whose words before (past a link word) end a
+ * name in the group's symptom catalog (the whole name, longest first; the cut
+ * at its first word), else are a word a symptom stem or scale word starts
+ * (the cut at that word). Any other word ("ate 2 eggs") makes no cut, nor
+ * does a number the clock takes ("pain at 4 am", "pain 4 pm"). The words from
+ * the nearest earlier anchor to the cut must read as that vital, dose, Med
+ * time said given (its phrase alone) or rated symptom with no word left for
+ * its note and no time, and hold no reason word ("for", "because", "due to"),
+ * negation or plan.
+ */
+const symptomAnchors = (tokens: readonly Token[], context: QuickEntryContext, others: readonly number[]) => {
+  if (!others.length) return [];
+  const first = Math.min(...others);
+  const word = (k: number) => tokens[k]?.w ?? "";
+  const names = (context.symptoms ?? [])
+    .map((s) => wordsOf(s.name))
+    .filter((w) => w.length > 0)
+    .sort((a, b) => b.length - a.length);
+  const nameStart = (last: number) => {
+    for (const words of names) {
+      const from = last - words.length + 1;
+      if (from >= 0 && words.every((w, k) => wordsOf(word(from + k))[0] === w)) return from;
+    }
+    // A stem of several words, all of them: "short of breath", the cut at "short".
+    for (const stem of SYMPTOM_STEMS) {
+      const words = stem.split(" ");
+      const from = last - words.length + 1;
+      if (words.length > 1 && from >= 0 && words.every((w, k) => word(from + k) === w)) return from;
+    }
+    const w = word(last);
+    return SCALE_WORDS.has(w) || SYMPTOM_STEMS.some((stem) => !stem.includes(" ") && w.startsWith(stem))
+      ? last
+      : undefined;
+  };
+  /** A Med time said given, its phrase and nothing more: "gave evening meds", "evening meds given". */
+  const passWhole = (from: number, to: number) => {
+    if (Object.hasOwn(DOSE_VERBS, word(from)) && DOSE_VERBS[word(from)] === "given") {
+      let j = from + 1;
+      while (j < to && FILLER.has(word(j))) j++;
+      return medTimeAt(tokens, j, context) === to;
+    }
+    return (
+      (word(to - 1) === "given" || word(to - 1) === "taken") && medTimeAt(tokens, from, context) === to - 1
+    );
+  };
+  const readsWhole = (from: number, to: number) => {
+    const piece = tokens.slice(from, to);
+    if (findTime(piece.map((t) => t.w))) return false;
+    const action = best(parsePart(piece.map((t) => t.raw).join(" "), context, null).part).actions[0];
+    if (action?.type === "logSymptom") return action.severity !== null && !action.note;
+    if (action?.type === "givePass") return passWhole(from, to);
+    return (action?.type === "logVital" || action?.type === "logDose") && !action.note;
+  };
+  const cuts: number[] = [];
+  for (let i = first + 1; i < tokens.length; i++) {
+    const end = severityAt(tokens, i);
+    if (end === undefined) continue;
+    let last = i - 1;
+    while (last > first && SEVERITY_LINKS.has(word(last))) last--;
+    // The clock's number, not a severity: "pain at 4 am", "pain 4 pm".
+    if (findTime(tokens.slice(last + 1).map((t) => t.w))?.used.has(i - last - 1)) continue;
+    const start = last > first ? nameStart(last) : undefined;
+    if (start === undefined || start <= first) continue;
+    const before = Math.max(...others.filter((a) => a < start), ...cuts);
+    const between = tokens.slice(before, start).map((t) => t.w);
+    const reason = between.some(
+      (w, k) => REASON_WORDS.has(w) || (w === "due" && between[k + 1] === "to") || isNegating(w),
+    );
+    if (reason || between.some((w) => FUTURE_WORDS.has(w) || PHRASE_ENDS.has(w))) continue;
+    if (!readsWhole(before, start)) continue;
+    cuts.push(start);
+    i = end - 1;
+  }
+  return cuts;
+};
+
+/** Where each vital with a value begins, but one right after another vital or a reason word ("for fever 101"). */
+const vitalAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
+  const labelled = findVitals(tokens, new Set(), context.units);
+  const found = labelled.found.filter((v) => v.used.some((i) => /\d/.test(tokens[i]!.w)));
+  const inVital = new Set([...labelled.used, ...findImplied(tokens, labelled.used, context.units).used]);
+  return found
+    .map((v) => Math.min(...v.used))
+    .filter((start) => !inVital.has(start - 1) && tokens[start - 1]?.w !== "for");
+};
+
+/**
+ * Whether the words lead into what follows rather than being a log or note of
+ * their own: only a time and small words ("this morning", "on 3/8"), or a
+ * phrase opened by a clause word ("after lunch").
+ */
+const leadsIn = (tokens: readonly Token[]) => {
+  const words = tokens.map((t) => t.w);
+  if (PHRASE_ENDS.has(words[0] ?? "")) return true;
+  const time = findTime(words);
+  return words.every((w, i) => time?.used.has(i) || FILLER.has(w));
+};
+
+/** A token's place in its text: a running search, allowing the spaces `tokenize` closed ("130 / 85"). */
+const tokenStarts = (text: string, tokens: readonly Token[]) => {
+  const starts: number[] = [];
+  let at = 0;
+  for (const t of tokens) {
+    const pattern = new RegExp(
+      escapeRegExp(t.raw)
+        .replaceAll("/", String.raw`\s*/\s*`)
+        .replaceAll("°", String.raw`\s*°`),
+      "g",
+    );
+    pattern.lastIndex = at;
+    const m = pattern.exec(text);
+    if (!m) return null;
+    starts.push(m.index);
+    at = m.index + m[0].length;
+  }
+  return starts;
+};
+
+/**
+ * A soft candidate cut where a new log begins: a vital's label with its
+ * value, a dose said of a known medication (`doseAnchors`), a Med time
+ * said given (`medTimeAnchors`) or, after one of those, a rated symptom
+ * (`symptomAnchors`). It cuts at
+ * every such anchor past its first word, but where the words before only lead
+ * into it ("this morning gave …"); with none it comes back whole, as does a
+ * cued candidate, one opening a new medication or provider, and one opening
+ * with a request ("check bp 120/80 tomorrow": what to do, not a report).
+ * Vitals in a row stay together.
+ */
+const segments = (candidate: Candidate, context: QuickEntryContext): Candidate[] => {
+  const { text, start } = candidate;
+  // A masked "and" (a repeat's weekday list) shifts the places: such a line is a todo, whole.
+  if (kindCue(text) || keepsNewItemLine(text) || candidate.end - start !== text.length) return [candidate];
+  const tokens = tokenize(text);
+  const opensWithRequest = findVocabulary(tokens.map((t) => vocabularyWord(t.w))).some(
+    (m) => m.used[0] === 0 && (m.entry.role === "requestVerb" || m.entry.role === "requestLead"),
+  );
+  if (opensWithRequest) return [candidate];
+  const logAnchors = [...vitalAnchors(tokens, context), ...doseAnchors(tokens, context)];
+  const others = [...logAnchors, ...medTimeAnchors(tokens, context, logAnchors)];
+  const anchors = [...new Set([...others, ...symptomAnchors(tokens, context, others)])].sort((a, b) => a - b);
+  const cuts: number[] = [];
+  for (const at of anchors) if (at > 0 && !leadsIn(tokens.slice(cuts.at(-1) ?? 0, at))) cuts.push(at);
+  if (!cuts.length) return [candidate];
+  const starts = tokenStarts(text, tokens);
+  if (!starts) return [candidate];
+  const offsets = [0, ...cuts.map((i) => starts[i]!), text.length];
+  return offsets.slice(0, -1).map((from, k) => {
+    const piece = text.slice(from, offsets[k + 1]).trimEnd();
+    return { text: piece, start: start + from, end: start + from + piece.length };
+  });
+};
+
 type ReadCandidate = Candidate &
   ReadPart & {
     /** A dose or pass the words said, or one after such a dose by a bare name (chained). */
@@ -2791,8 +3158,8 @@ const eventPart = (
 };
 
 /**
- * Read a hard chunk: each candidate left to right (a bare name after a dose
- * is a dose too, as ever). A first candidate that is an event, with only
+ * Read a hard chunk: each candidate, cut where a new log begins (`segments`),
+ * left to right (a bare name after a dose is a dose too, as ever). A first candidate that is an event, with only
  * notes and bare symptoms after it, makes the chunk one event. Else every
  * candidate reading clearly (its best reading isn't a note, or it has a cue)
  * keeps them split. Otherwise the lifted ones keep their parts and the rest
@@ -2803,10 +3170,11 @@ const eventPart = (
  * or when it was said.
  */
 const readChunk = (
-  { chunk, candidates: pieces }: { chunk: string; candidates: Candidate[] },
+  { chunk, candidates }: { chunk: string; candidates: Candidate[] },
   context: QuickEntryContext,
   previousDose: DoseStatus | null,
 ): { parts: QuickEntryPart[]; dose: DoseStatus | null } => {
+  const pieces = candidates.flatMap((c) => segments(c, context));
   const reads: ReadCandidate[] = [];
   let previous = previousDose;
   // A state carried into the chunk was said (or all split).

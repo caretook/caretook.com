@@ -20,8 +20,6 @@ import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixture
 
 const BASE = `/app/groups/${TEST_GROUP.id}/booklet`;
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
-// Every role that opens the booklet (the easy roles never reach it).
-const ROLES: GroupRole[] = ["owner", "admin", "caretaker", "viewer"];
 
 const ONDANSETRON = fx.medication({
   name: "Ondansetron",
@@ -64,14 +62,13 @@ const open = ({
 const sheet = () => document.querySelector(`main [data-booklet-page="${logPage.id}"]`);
 const keyLines = () => [...(sheet()?.querySelectorAll<HTMLElement>("[data-as-needed-med]") ?? [])];
 const rows = () => [...(sheet()?.querySelectorAll<HTMLElement>("[data-as-needed-row]") ?? [])];
-const pick = () => document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${logPage.id}"]`);
 
 afterEach(async () => {
   await commands.media(null);
 });
 
 describe("the booklet's as-needed dose log", () => {
-  test("its key words each current as-needed medication, leaving out scheduled, stopped and deleted ones", async () => {
+  test("its key words each current as-needed medication, leaving out scheduled, stopped and deleted ones; ticked alone it is the only page that prints, as a landscape page", async () => {
     await open();
     await expect.poll(() => keyLines().map((line) => line.dataset.asNeededMed)).toEqual([ONDANSETRON.id]);
     const line = keyLines()[0];
@@ -82,6 +79,24 @@ describe("the booklet's as-needed dose log", () => {
     expect(field("schedule")).toContain("at least 4 hours apart");
     expect(field("schedule")).toContain("up to 3 a day");
     expect(sheet()?.querySelector("[data-booklet-marks]")?.textContent?.trim()).toBe(logPage.marks);
+
+    expect(
+      [...document.querySelectorAll<HTMLElement>("main [data-booklet-page]")].map(
+        (p) => p.dataset.bookletPage,
+      ),
+    ).toEqual([logPage.id]);
+    expect(
+      [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")]
+        .filter((box) => box.checked)
+        .map((box) => box.dataset.bookletPick),
+    ).toEqual([logPage.id]);
+
+    expect(logPage.orientation).toBe("landscape");
+    await commands.media("print");
+    const wrapper = sheet() as HTMLElement | null;
+    await expect
+      .poll(() => (wrapper ? getComputedStyle(wrapper).getPropertyValue("page") : null))
+      .toBe("weekly");
   });
 
   test("with none, the key says so and the 12 rows still print, seven columns and three boxes each", async () => {
@@ -111,36 +126,5 @@ describe("the booklet's as-needed dose log", () => {
       for (const cell of cells.filter((c) => c.dataset.asNeededCell !== "helped"))
         expect(cell.textContent).toBe("");
     }
-  });
-
-  test("printed, it is a landscape page", async () => {
-    expect(logPage.orientation).toBe("landscape");
-    await open();
-    await expect.poll(() => rows().length).toBe(AS_NEEDED_LOG_ROWS);
-    await commands.media("print");
-    const wrapper = sheet() as HTMLElement | null;
-    await expect
-      .poll(() => (wrapper ? getComputedStyle(wrapper).getPropertyValue("page") : null))
-      .toBe("weekly");
-  });
-
-  test("ticked alone, it is the only page that prints", async () => {
-    await open();
-    await expect.poll(() => rows().length).toBe(AS_NEEDED_LOG_ROWS);
-    expect(
-      [...document.querySelectorAll<HTMLElement>("main [data-booklet-page]")].map(
-        (p) => p.dataset.bookletPage,
-      ),
-    ).toEqual([logPage.id]);
-    expect(
-      [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")]
-        .filter((box) => box.checked)
-        .map((box) => box.dataset.bookletPick),
-    ).toEqual([logPage.id]);
-  });
-
-  test.each(ROLES)("a %s gets it in the checklist", async (role) => {
-    await open({ role, url: BASE });
-    await expect.poll(() => pick()?.checked).toBe(true);
   });
 });

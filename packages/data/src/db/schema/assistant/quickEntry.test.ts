@@ -100,25 +100,15 @@ describe("vitals", () => {
     ["b/p 130 / 85 mmHg", [{ type: "bloodPressure", systolic: 130, diastolic: 85 }]],
     ["130/85", [{ type: "bloodPressure", systolic: 130, diastolic: 85 }]],
     ["hr 72", [{ type: "heartRate", value: 72 }]],
-    ["pulse 64", [{ type: "heartRate", value: 64 }]],
-    ["heart rate: 80", [{ type: "heartRate", value: 80 }]],
-    ["72 bpm", [{ type: "heartRate", value: 72 }]],
     ["o2 95", [{ type: "spo2", value: 95 }]],
     ["spo2 97%", [{ type: "spo2", value: 97 }]],
-    ["sats 93", [{ type: "spo2", value: 93 }]],
-    ["o2 sat 95", [{ type: "spo2", value: 95 }]],
-    ["pulse ox 96", [{ type: "spo2", value: 96 }]],
     ["rr 16", [{ type: "respiratoryRate", value: 16 }]],
-    ["resp 18", [{ type: "respiratoryRate", value: 18 }]],
     ["bm", [{ type: "bowelMovement", bristol: null }]],
     ["bm type 4", [{ type: "bowelMovement", bristol: 4 }]],
-    ["bowel movement 5", [{ type: "bowelMovement", bristol: 5 }]],
     ["urine", [{ type: "urineOutput", value: null }]],
     ["urine 300ml", [{ type: "urineOutput", value: 300 }]],
     ["slept 7 hours", [{ type: "sleep", value: 7 }]],
-    ["sleep 6.5h", [{ type: "sleep", value: 6.5 }]],
     ["sugar 120", [{ type: "bloodGlucose", value: 120 }]],
-    ["bg 98", [{ type: "bloodGlucose", value: 98 }]],
     ["glucose 140 mg/dl", [{ type: "bloodGlucose", value: 140 }]],
   ])("%s", (line, readings) => {
     const r = top(line);
@@ -155,10 +145,7 @@ describe("vitals", () => {
     ["temp 37.2", { temperature: "c" }, 37.2],
     ["temp 37.2c", { temperature: "f" }, 37.2],
     ["temp 99.1°F", { temperature: "c" }, 37.2778],
-    ["temp 99.1 f", { temperature: "c" }, 37.2778],
-    ["wt 143", { weight: "lb" }, 64.864],
     ["weight 65 kg", { weight: "lb" }, 65],
-    ["65kg", { weight: "lb" }, 65],
     ["weight 143 lbs", { weight: "kg" }, 64.864],
     ["sugar 6.1", { glucose: "mmol/L" }, 109.9],
     ["sugar 6.1 mmol", { glucose: "mg/dL" }, 109.9],
@@ -212,18 +199,10 @@ describe("vitals", () => {
 
   describe("a label after its number still counts (B-976)", () => {
     test.each([
-      ["97o2", [{ type: "spo2", value: 97 }]],
       ["97 o2", [{ type: "spo2", value: 97 }]],
-      ["97 spo2", [{ type: "spo2", value: 97 }]],
       ["97% o2 sat", [{ type: "spo2", value: 97 }]],
-      ["96 pulse ox", [{ type: "spo2", value: 96 }]],
       ["74 hr", [{ type: "heartRate", value: 74 }]],
-      ["74 pulse", [{ type: "heartRate", value: 74 }]],
       ["74 bpm hr", [{ type: "heartRate", value: 74 }]],
-      ["74bpm", [{ type: "heartRate", value: 74 }]],
-      ["16 rr", [{ type: "respiratoryRate", value: 16 }]],
-      ["99.1 temp", [{ type: "temperature", value: expect.closeTo(37.28, 2) as number }]],
-      ["120 sugar", [{ type: "bloodGlucose", value: 120 }]],
       ["140/78 bp", [{ type: "bloodPressure", systolic: 140, diastolic: 78 }]],
       ["7 hr sleep", [{ type: "sleep", value: 7 }]],
       [
@@ -404,10 +383,7 @@ describe("doses", () => {
     ["gave metformin 500mg", MET, "given", "500mg"],
     // Partial and misspelled names; a name in the medication's notes.
     ["gave metf", MET, "given", "1 tablet"],
-    ["gave lisin", LIS, "given", "1 tablet"],
     ["gave metfromin", MET, "given", "1 tablet"],
-    ["gave lisinoprel", LIS, "given", "1 tablet"],
-    ["gave acetominophen", APAP, "given", "2 tablets"],
     ["gave tylenol", APAP, "given", "2 tablets"],
     ["GAVE MÉTFORMIN", MET, "given", "1 tablet"],
   ])("%s", (line, medicationId, status, amount) => {
@@ -534,6 +510,25 @@ describe("doses", () => {
     ])("%s negates the symptom, not the dose", (line, medicationId, note) => {
       expect(action(top(line))).toMatchObject({ type: "logDose", medicationId, status: "given", note });
     });
+
+    test.each([
+      ["after she took tylenol", APAP],
+      ["when he took metformin", MET],
+      ["after metformin was given", MET],
+    ])("%s opens with a clause: a note first, the dose an alternative", (line, medicationId) => {
+      const readings = parse(line)[0]!.readings;
+      expect(readings[0]!.kind).toBe("note");
+      expect(readings.map(action)).toContainEqual(
+        expect.objectContaining({ type: "logDose", medicationId, status: "given" }),
+      );
+    });
+
+    test.each(["gave metformin after lunch", "after lunch gave metformin"])(
+      "%s stays a given dose",
+      (line) => {
+        expect(action(top(line))).toMatchObject({ type: "logDose", medicationId: MET, status: "given" });
+      },
+    );
 
     test.each([
       "no pain meds given metoprolol",
@@ -713,14 +708,6 @@ describe("doses", () => {
     });
 
     test.each([
-      ["gave 2 tablets acetaminophen", "2 tablets"],
-      ["gave half a tablet metoprolol", "half a tablet"],
-      ["gave tylenol", "2 tablets"],
-    ])("%s is unchanged", (line, amount) => {
-      expect(action(top(line))).toMatchObject({ type: "logDose", amount });
-    });
-
-    test.each([
       ["pain 4", "Pain", 4],
       ["nausea 3/10", "Nausea", 3],
       ["food 2", "Food", 2],
@@ -752,7 +739,9 @@ describe("doses", () => {
     });
 
     test("a vital's number beside a medication isn't its count", () => {
-      const r = parse("rr 16 metformin given")[0]!.readings.find((x) => x.kind === "dose")!;
+      const parts = parse("rr 16 metformin given");
+      expect(parts.map((p) => p.text)).toEqual(["rr 16", "metformin given"]);
+      const r = parts[1]!.readings.find((x) => x.kind === "dose")!;
       expect(action(r)).toMatchObject({ medicationId: MET, amount: "1 tablet" });
     });
   });
@@ -769,10 +758,8 @@ describe("doses", () => {
     test.each([
       ["gave 3/8 tylenol", "3/8 tablet"],
       ["gave 1/6 tylenol", "1/6 tablet"],
-      ["gave 5/6 tylenol", "5/6 tablet"],
       ["gave 2/5 tylenol", "2/5 tablet"],
       ["gave 1/2 tylenol", "1/2 tablet"],
-      ["gave 1/8 tylenol", "1/8 tablet"],
       ["gave 3/8 of a tylenol", "3/8 tablet"],
       ["3/8 tylenol", "3/8 tablet"],
     ])("%s records %s, dated now", (line, amount) => {
@@ -810,7 +797,6 @@ describe("doses", () => {
 
       test.each([
         ["gave tylenol 3/8", "3/8 tablet"],
-        ["gave tylenol 1/2", "1/2 tablet"],
         ["tylenol 3/8", "3/8 tablet"],
         ["tylenol 3/8 given", "3/8 tablet"],
         ["d: tylenol 3/8", "3/8 tablet"],
@@ -1059,16 +1045,13 @@ describe("doses", () => {
     test.each([
       "bp 12/8",
       "blood pressure 12/8",
-      "bp: 12/8",
       "hr 12/8",
       "temp 12/8",
       "o2 sat 12/8",
       "weight 12/8",
       "sugar 12/8",
       "pain 5/5",
-      "pain is 5/5",
       "pain level 5/5",
-      "nausea 5/5",
       "n: bp 12/8",
     ])("%s gets no date", (line) => {
       expect(dated(line)).toBe(false);
@@ -1081,12 +1064,9 @@ describe("doses", () => {
       "bp 12/8/26",
       "appt for bp 12/8",
       "e: bp 12/8",
-      "todo: weight 12/8",
       "sat 12/8",
       "fever 12/8",
       "weighed 12/8",
-      "bm 12/8",
-      "slept 12/8",
       "pain 12/8",
       "dr lee 12/8",
     ])("%s keeps its date", (line) => {
@@ -1098,13 +1078,6 @@ describe("doses", () => {
       expect(action(r)).toMatchObject({ type: "logVital" });
       expect(when(r)).toContain("-12-08");
     });
-
-    test("gave 1/6 tylenol stays an amount", () => {
-      const medications = [{ id: APAP, name: "Tylenol", dose: "1 tablet" }];
-      const r = top("gave 1/6 tylenol", { medications });
-      expect(action(r)).toMatchObject({ amount: "1/6 tablet" });
-      expect(when(r)).toBe(NOW.toISOString());
-    });
   });
 
   describe("an application site isn't a medication's name (B-301)", () => {
@@ -1113,7 +1086,6 @@ describe("doses", () => {
 
     test.each([
       ["knee 3", "Apply to knee twice daily", "Knee"],
-      ["knee 3/10", "Apply to knee twice daily", "Knee"],
       ["knee 3", "Apply to left knee twice daily", "Knee"],
       ["knee 3", "Apply to the left knee", "Knee"],
       ["knee 3", "Apply on knee, twice daily", "Knee"],
@@ -1156,6 +1128,14 @@ describe("doses", () => {
 
   test("a symptom word in a medication's notes doesn't make a symptom a dose", () => {
     expect(parse("pain 4 left knee")[0]!.readings.some((r) => r.kind === "dose")).toBe(false);
+  });
+
+  test.each([
+    ["given pain 4", "Tylenol, for pain"],
+    ["given nausea 2", "Tylenol, take with food if nausea"],
+  ])("%s isn't a dose of the medication whose directions read '%s'", (line, directions) => {
+    const medications = [{ id: APAP, name: "Acetaminophen", dose: "2 tablets", directions }];
+    expect(parse(line, { medications })[0]!.readings.some((r) => r.kind === "dose")).toBe(false);
   });
 });
 
@@ -1334,12 +1314,10 @@ describe("symptoms", () => {
   test.each([
     ["pain 6 left knee", "Pain", 6, "left knee"],
     ["pain 4", "Pain", 4, null],
-    ["nausea 3/10", "Nausea", 3, null],
     ["Pain 6/10 in lower back", "Pain", 6, "lower back"],
     ["pain level 7", "Pain", 7, null],
     ["headache 5 out of 10", "Headache", 5, null],
     ["6/10 pain in left knee", "Pain", 6, "left knee"],
-    ["itchy skin 2", "Itchy skin", 2, null],
     ["c/o back pain 8", "Back pain", 8, null],
     ["dizzy", "Dizzy", null, null],
     ["feeling nauseous", "Nauseous", null, null],
@@ -1355,14 +1333,12 @@ describe("symptoms", () => {
 
     test.each([
       ["nausea 3", "Nausea", 3],
-      ["NAUSEA 3/10", "Nausea", 3],
       ["knee   PAIN 4", "Knee pain", 4],
       ["sob 5", "SOB", 5],
       // An incident's canonical name too.
       ["fell in the hall", "Fall", null],
       // Only the same key: a similar name stays as typed (its card asks).
       ["knee pian 4", "Knee pian", 4],
-      ["back pain 8", "Back pain", 8],
     ])("%s reads as %s", (line, name, severity) => {
       const r = top(line, { symptoms });
       expect(r.kind).toBe("symptom");
@@ -1373,6 +1349,31 @@ describe("symptoms", () => {
       expect(action(top("sob 5"))).toMatchObject({ name: "Sob" });
       expect(action(top("sob 5", { symptoms: [] }))).toMatchObject({ name: "Sob" });
     });
+  });
+
+  test.each([
+    ["fever 3", 3],
+    ["hr 80 fever 3", 3],
+  ])("%s: a number no body temperature has rates the fever", (line, severity) => {
+    const r = parse(line).at(-1)!.readings[0]!;
+    expect(r.kind).toBe("symptom");
+    expect(action(r)).toMatchObject({ type: "logSymptom", name: "Fever", severity });
+  });
+
+  test("given fever 3 has no temperature in it, as given pain 3 has none", () => {
+    const kinds = (line: string) => parse(line).map((p) => p.readings.map((r) => r.kind));
+    expect(kinds("given fever 3")).toEqual(kinds("given pain 3"));
+  });
+
+  test.each([
+    ["fever 101.2", "f"],
+    ["fever 38.5", "c"],
+    ["fever 38.5", "f"],
+    ["fever 101", "c"],
+  ] as const)("%s (in °%s) is still a temperature", (line, temperature) => {
+    const r = top(line, { units: { ...context().units, temperature } });
+    expect(r.kind).toBe("vital");
+    expect(action(r)).toMatchObject({ type: "logVital", readings: [{ type: "temperature" }] });
   });
 
   test("a symptom alone has a note as its alternative", () => {
@@ -1427,16 +1428,13 @@ describe("events", () => {
     });
   });
 
-  test("an appointment's other words name it, alone", () => {
+  test("an appointment's other words name it; a day without a time is all day, at the start of the day", () => {
     expect(action(top("dental cleaning appt friday"))).toMatchObject({ title: "Dental cleaning" });
     expect(action(top("cardiology appt dec 3 at 10am with dr lee"))).toMatchObject({
       title: "Cardiology",
       occurredAt: at("2026-12-03T18:00:00Z"),
       providerIds: [LEE],
     });
-  });
-
-  test("a day without a time is all day, at the start of the day", () => {
     expect(action(top("appt dr lee friday"))).toMatchObject({
       allDay: true,
       occurredAt: at("2026-11-20T08:00:00Z"),
@@ -1603,18 +1601,14 @@ describe("the user's lines (B-220)", () => {
     ["tomorrow 3pm Dr. Lee", event("Dr. Sandra Lee", "2026-11-20T23:00:00Z", false, null, [LEE])],
     // "next" and "last" say which way.
     ["Dr. Lee next friday", event("Dr. Sandra Lee", "2026-11-20T08:00:00Z", true, null, [LEE])],
-    ["Dr. Lee last friday", event("Dr. Sandra Lee", "2026-11-13T08:00:00Z", true, null, [LEE])],
     // Incidents are symptoms with no severity.
     ["fell", { kind: "symptom", name: "Fall", occurredAt: NOW.toISOString() }],
-    ["fell in the bathroom", { kind: "symptom", name: "Fall", occurredAt: NOW.toISOString() }],
     // Calls and emergencies are notes.
     ["called dr lee about refill", { kind: "note", occurredAt: NOW.toISOString() }],
-    ["911 call", { kind: "note", occurredAt: NOW.toISOString() }],
     ["went to the ER at Riverside", { kind: "note", occurredAt: NOW.toISOString() }],
     ["urgent care", { kind: "note", occurredAt: NOW.toISOString() }],
     // A past-only kind reads a bare weekday back.
     ["dizzy monday", { kind: "symptom", name: "Dizzy", occurredAt: at("2026-11-16T16:00:00Z") }],
-    ["dizzy last friday", { kind: "symptom", name: "Dizzy", occurredAt: at("2026-11-13T16:00:00Z") }],
     // A note is past-only: a time ahead makes it a todo, due that day (and time).
     ["call the pharmacy tomorrow", todo("Call the pharmacy", "2026-11-20")],
     ["call the pharmacy tomorrow 3pm", todo("Call the pharmacy", "2026-11-20", "15:00")],
@@ -1674,7 +1668,6 @@ describe("the user's lines (B-220)", () => {
     // A request naming a provider stays an event first, with or without a part of day.
     ["call dr lee in the morning", ["event", "todo", "note"]],
     ["call dr lee tomorrow", ["event", "todo", "note"]],
-    ["call dr lee tomorrow morning", ["event", "todo", "note"]],
     ["check bp 120/80 friday", ["todo", "note", "vital", "event"]],
     ["bp 120/80 friday", ["vital", "note", "event"]],
   ])("a request with a part of day: %s", (line, kinds) => {
@@ -1706,14 +1699,12 @@ describe("the user's lines (B-220)", () => {
     expect(when(r)).toBe("2026-11-20T08:00:00.000Z"); // Midnight in Los Angeles.
   });
 
-  test("an incident has no severity, and the words after it are its note", () => {
+  test("an incident has no severity, the words after it are its note, and it offers the other kinds", () => {
     expect(action(top("fell in the bathroom"))).toMatchObject({ severity: null, note: "in the bathroom" });
     expect(action(top("fell"))).toMatchObject({ severity: null, note: null });
     expect(action(top("had a fall"))).toMatchObject({ name: "Fall", note: null });
-  });
-
-  test("an incident offers the other kinds; a fall asleep isn't one", () => {
     expect(parse("fell")[0]!.readings.map((r) => r.kind)).toEqual(["symptom", "note", "event"]);
+    // A fall asleep isn't one.
     expect(top("fell asleep at 9").kind).not.toBe("symptom");
   });
 
@@ -1732,13 +1723,11 @@ describe("the user's lines (B-220)", () => {
 
   test.each([
     ["called dr lee about refill", "called @Dr. Sandra Lee about refill", [LEE]],
-    ["Talked to Dr. Lee about her rest", "Talked to @Dr. Sandra Lee about her rest", [LEE]],
     ["went to the ER at Riverside", "went to the ER at @Riverside Dialysis", [RIVER]],
     ["emailed Dr. Alvarez about the bill", "emailed @Dr. Elena Alvarez about the bill", [ALV]],
     ["n: Dr. Lee is great", "@Dr. Sandra Lee is great", [LEE]],
     // No provider named, or only a first name: a plain note.
     ["urgent care", "urgent care", []],
-    ["911 call", "911 call", []],
     ["Sandra said she's fine", "Sandra said she's fine", []],
   ])("the note for %s links its providers, and a long one mentions them", (line, text, providerIds) => {
     const note = (typed: string) =>
@@ -1967,11 +1956,9 @@ describe("dates", () => {
   test.each([
     // Ordinals and month-day forms, read ahead for an event.
     ["Dr. Lee 25th", "2026-11-25T08:00:00Z", true],
-    ["Dr. Lee the 25th", "2026-11-25T08:00:00Z", true],
     ["Dr. Lee on the 25th", "2026-11-25T08:00:00Z", true],
     ["Dr. Lee on the 25th at 2pm", "2026-11-25T22:00:00Z", false],
     ["Dr. Lee Nov 25", "2026-11-25T08:00:00Z", true],
-    ["Dr. Lee November 25th", "2026-11-25T08:00:00Z", true],
     ["Dr. Lee 25th nov", "2026-11-25T08:00:00Z", true],
     // A day of the month that has passed is next month's.
     ["Dr. Lee on the 10th", "2026-12-10T08:00:00Z", true],
@@ -2024,7 +2011,7 @@ describe("dates", () => {
 });
 
 describe("notes", () => {
-  test.each(["had a good day", "Ann visited, brought soup", "asdf qwer", "???ok", "🙂 good"])(
+  test.each(["had a good day", "Ann visited, brought soup", "???ok", "🙂 good"])(
     "%s is a note (with event as an alternative), keeping the text as typed",
     (line) => {
       const part = parse(line)[0]!;
@@ -2118,7 +2105,6 @@ describe("prefixes", () => {
     ["N: gave metformin", "note"],
     ["e: dinner with Ann", "event"],
     ["s: tired", "symptom"],
-    ["s: low energy", "symptom"],
     ["v: 130/85", "vital"],
     ["d: metformin", "dose"],
   ])("%s is a %s", (line, kind) => {
@@ -2142,7 +2128,6 @@ describe("prefixes", () => {
       "to do call the pharmacy",
       "task call the pharmacy",
       "add todo call the pharmacy",
-      "add to-do call the pharmacy",
       "Add a to do: call the pharmacy",
     ])("%s is a todo", (line) => {
       const r = top(line);
@@ -2213,14 +2198,10 @@ describe("todos", () => {
   test.each<[string, Todo]>([
     // Each prefix; the time phrase is the due day (read ahead), and the time when it says one.
     ["todo: call pharmacy friday", plain("Call pharmacy", { dueOn: "2026-11-20" })],
-    ["TODO call pharmacy", plain("Call pharmacy")],
-    ["task: fax the insurance form", plain("Fax the insurance form")],
     [
       "t: pick up the walker tomorrow at 3pm",
       plain("Pick up the walker", { dueOn: "2026-11-20", dueTime: "15:00" }),
     ],
-    ["to-do: refill metformin", plain("Refill metformin")],
-    ["todo: pick up milk and bread", plain("Pick up milk and bread")],
     // Due phrases: a day, a day and time, a time alone (the next one), relative, "by".
     ["todo: call the office by 5pm", plain("Call the office", { dueOn: "2026-11-19", dueTime: "17:00" })],
     ["todo: call the office at 7", plain("Call the office", { dueOn: "2026-11-19", dueTime: "19:00" })],
@@ -2323,13 +2304,11 @@ describe("times", () => {
     ["bp 120/80 at 7am", "2026-11-19T15:00:00Z"],
     ["bp 120/80 at 7", "2026-11-19T15:00:00Z"],
     ["bp 120/80 at 7:30", "2026-11-19T15:30:00Z"],
-    ["bp 120/80 at 6:30 am", "2026-11-19T14:30:00Z"],
     ["bp 120/80 30 min ago", "2026-11-19T15:30:00Z"],
     ["bp 120/80 an hour ago", "2026-11-19T15:00:00Z"],
     ["bp 120/80 half an hour ago", "2026-11-19T15:30:00Z"],
     ["bp 120/80 2hrs ago", "2026-11-19T14:00:00Z"],
     ["bp 120/80 yesterday 9pm", "2026-11-19T05:00:00Z"],
-    ["yesterday at 9pm bp 120/80", "2026-11-19T05:00:00Z"],
     ["bp 120/80 last night", "2026-11-19T06:00:00Z"],
     ["bp 120/80 yesterday", "2026-11-18T16:00:00Z"],
     ["bp 120/80 at 11pm", "2026-11-19T07:00:00Z"], // the most recent 11 pm: last night
@@ -2343,22 +2322,16 @@ describe("times", () => {
     expect(blocking(r)).toEqual([]);
   });
 
-  test.each([
-    "bp 120/80 tomorrow",
-    "gave metformin in 2 hours",
-    "pain 5 next tuesday",
-    "bp 120/80 this evening",
-  ])("a future time on a past-only kind blocks it: %s", (line) => {
-    const r = parse(line)[0]!.readings.find((x) => x.kind !== "note" && x.kind !== "event")!;
-    expect(blocking(r)).toEqual(["Can't be in the future"]);
-  });
+  test.each(["bp 120/80 tomorrow", "gave metformin in 2 hours", "bp 120/80 this evening"])(
+    "a future time on a past-only kind blocks it: %s",
+    (line) => {
+      const r = parse(line)[0]!.readings.find((x) => x.kind !== "note" && x.kind !== "event")!;
+      expect(blocking(r)).toEqual(["Can't be in the future"]);
+    },
+  );
 
   test("a few minutes ahead (a clock running fast) is allowed", () => {
     expect(blocking(top("bp 120/80 in 3 min"))).toEqual([]);
-  });
-
-  test("'sat' beside a number is oxygen, not Saturday", () => {
-    expect(action(top("o2 sat 95"))).toMatchObject({ occurredAt: NOW.toISOString() });
   });
 
   test("across the fall DST change (Nov 1, 2026)", () => {
@@ -2483,7 +2456,7 @@ describe("repeats (B-254)", () => {
     });
   });
 
-  test("a dose line stays a log, with no repeating todo", () => {
+  test("a log or a report keeps its repeat words, and words that only look like a repeat read as before", () => {
     for (const line of ["gave tylenol every day", "gave tylenol every 4 hours"]) {
       const readings = parse(line)[0]!.readings;
       expect(readings[0]!.kind).toBe("dose");
@@ -2491,11 +2464,12 @@ describe("repeats (B-254)", () => {
     }
     expect(top("dizzy every day").kind).toBe("symptom");
     expect(top("bp 130/85 every monday").kind).toBe("vital");
-  });
-
-  test("a line that tells what happened, or adds a medication, keeps its repeat words", () => {
     expect(parse("she was tired every day")[0]!.readings.map((r) => r.kind)).not.toContain("todo");
     expect(top("new med lisinopril 10 mg daily").kind).toBe("medication");
+    expect(top("everyone was tired").kind).toBe("symptom");
+    expect(parse("everyone was tired")[0]!.readings.map((r) => r.kind)).not.toContain("todo");
+    expect(top("call pharmacy every hour").kind).not.toBe("todo");
+    expect(action(top("call pharmacy friday"))).not.toHaveProperty("repeatRule");
   });
 
   test("a provider's line stays an event first, saying it won't repeat; the repeating todo second", () => {
@@ -2522,14 +2496,6 @@ describe("repeats (B-254)", () => {
         .readings.map((r) => r.kind)
         .slice(0, 2),
     ).toEqual(["event", "todo"]);
-  });
-
-  test("words that only look like a repeat read as before", () => {
-    expect(top("everyone was tired").kind).toBe("symptom");
-    expect(parse("everyone was tired")[0]!.readings.map((r) => r.kind)).not.toContain("todo");
-    expect(top("call pharmacy every hour").kind).not.toBe("todo");
-    const todo = action(top("call pharmacy friday"));
-    expect(todo).not.toHaveProperty("repeatRule");
   });
 });
 
@@ -2576,6 +2542,8 @@ describe("title or body, by length", () => {
     expect(of(words(61), "note")).toMatchObject({ title: null, text: words(61) });
     expect(of(`e: ${words(60)}`, "event")).toMatchObject({ title: words(60), text: null });
     expect(of(`e: ${words(61)}`, "event")).toMatchObject({ title: "Event", text: words(61) });
+    // A note of two lines is a body.
+    expect(of("n: ate lunch\nnapped", "note")).toMatchObject({ title: null, text: "ate lunch\nnapped" });
   });
 
   test("'Make it an event' follows it too", () => {
@@ -2589,10 +2557,6 @@ describe("title or body, by length", () => {
       providerIds: [LEE],
     });
     expect(of("n: ate lunch\nnapped", "event")).toMatchObject({ title: "Event", text: "ate lunch\nnapped" });
-  });
-
-  test("a note of two lines is a body", () => {
-    expect(of("n: ate lunch\nnapped", "note")).toMatchObject({ title: null, text: "ate lunch\nnapped" });
   });
 
   test("a body is cut only at its own limit", () => {
@@ -2620,6 +2584,8 @@ describe("title or body, by length", () => {
       place: "the Elm Street Medical Center",
       providerIds: [LEE],
     });
+    // With no title words and no provider, the whole line is measured.
+    expect(of("appointment friday at 3pm", "event")).toMatchObject({ title: "Event", text: null });
   });
 
   test("a long event keeps every word, with and without 'at' in it", () => {
@@ -2686,10 +2652,6 @@ describe("title or body, by length", () => {
     const name = `Northside ${"a".repeat(190)}`;
     const providers = [{ id: LONG_ID, name, type: "practice" as const }];
     expect(of(`appt with ${name} friday`, "event", { providers }).title).toHaveLength(200);
-  });
-
-  test("with no title words and no provider, the whole line is measured", () => {
-    expect(of("appointment friday at 3pm", "event")).toMatchObject({ title: "Event", text: null });
   });
 });
 

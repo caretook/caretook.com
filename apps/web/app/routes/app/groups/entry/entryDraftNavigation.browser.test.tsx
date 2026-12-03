@@ -253,7 +253,9 @@ describe.each(["no-preference", "reduce"])("a changed sheet over the draft (redu
     expect(field?.value).toBe("typed on");
     expect(document.activeElement).toBe(field);
   });
+});
 
+describe("a changed sheet over the draft, a leave asked about", () => {
   test("a leave asked about is called off: the URL is the entry's then, the sheet as it was", async () => {
     const made = await sheetOver();
     const { device } = made;
@@ -511,37 +513,29 @@ describe("Back to Jot's draft while its first save runs", () => {
     expect(said).not.toHaveBeenCalled();
   });
 
-  test("a place typed, then a title", async () => {
+  test("a provider dropped, a place typed, then a title: the event has both, without them", async () => {
     const made = await back(titled);
+    await dropProvider();
     await fill(PLACE, "12 Elm St");
     await fill(TITLE, "Yearly checkup");
     expect(await released(made)).toEqual([
       { id: made.id, title: "Yearly checkup", place: "12 Elm St", series_id: null },
     ]);
-  });
-
-  test("a provider dropped: the event is without them", async () => {
-    const made = await back(titled);
-    await dropProvider();
-    await fill(TITLE, "Yearly checkup");
-    expect(await released(made)).toMatchObject([{ title: "Yearly checkup" }]);
     expect(await made.device.query("SELECT id FROM timeline_entry_provider")).toEqual([]);
   });
 
-  test.each([
-    ["alone", null],
-    ["and a title", "Yearly checkup"],
-  ])("a repeat picked, %s: the event is its series' first visit", async (_, title) => {
+  test("a repeat picked and a title: the event is its series' first visit", async () => {
+    const title = "Yearly checkup";
     const made = await back(titled);
     await repeatWeekly();
-    if (title) await fill(TITLE, title);
+    await fill(TITLE, title);
     made.write.open();
     const series = () => made.device.query<{ id: string }>("SELECT id FROM appointment_series");
     await expect.poll(async () => (await series()).length).toBe(1);
     const [event] = await released(made);
     expect(event).toMatchObject({
       id: made.id,
-      title: title ?? "Checkup",
+      title,
       series_id: (await series())[0]!.id,
     });
     expect(await documents(made.device, made.id)).toHaveLength(1);
@@ -559,11 +553,6 @@ describe("Back to Jot's draft while its first save runs", () => {
     expect(series).toHaveLength(1);
     expect(event).toMatchObject({ id: made.id, title: "Yearly checkup", series_id: series[0]!.id });
     expect(await documents(made.device, made.id)).toHaveLength(1);
-  });
-
-  test("nothing changed: it takes the entry's URL", async () => {
-    const made = await back(titled);
-    expect(await released(made)).toMatchObject([{ id: made.id, title: "Checkup" }]);
   });
 
   test("the first save fails: the second saves as usual", async () => {
@@ -659,45 +648,17 @@ describe("a change made while the draft's first save is held", () => {
       }),
     );
 
-  test("nothing changed: one write", async () => {
-    const made = await saving();
-    expect(await released(made)).toMatchObject({ title: "Haircut" });
-    expect(await written(made.device)).toEqual(["PUT"]);
-  });
-
-  test("a place", async () => {
-    const made = await saving();
-    await place(HELD.place);
-    expect(await released(made)).toMatchObject({ title: "Haircut", place: HELD.place });
-    expect(await written(made.device)).toEqual(then("place"));
-    await expect.poll(() => PLACE()?.value).toBe(HELD.place);
-  });
-
-  test("a title", async () => {
-    const made = await saving();
-    await title(HELD.title);
-    expect(await released(made)).toMatchObject({ title: HELD.title });
-    expect(await written(made.device)).toEqual(then("title"));
-    await expect.poll(() => TITLE()?.value).toBe(HELD.title);
-  });
-
-  test("a time", async () => {
+  test("a time, then an end", async () => {
     const made = await saving();
     const before = document.querySelector("main header time")?.getAttribute("datetime");
     await later();
+    await end();
     const saved = await released(made);
     const moved = new Date(saved!.occurred_at).getTime() - new Date(before!).getTime();
     expect(moved).toBe(3_600_000);
-    expect(await written(made.device)).toEqual(then("occurred_at"));
-  });
-
-  test("an end", async () => {
-    const made = await saving();
-    await end();
-    const saved = await released(made);
     const lasts = new Date(saved!.ends_at!).getTime() - new Date(saved!.occurred_at).getTime();
     expect(lasts).toBe(3_600_000);
-    expect(await written(made.device)).toEqual(then("ends_at"));
+    expect(await written(made.device)).toEqual(then("ends_at", "occurred_at"));
   });
 
   test("all day", async () => {
@@ -714,6 +675,8 @@ describe("a change made while the draft's first save is held", () => {
     await place(HELD.place);
     expect(await released(made)).toMatchObject(HELD);
     expect(await written(made.device)).toEqual(then("place", "title"));
+    await expect.poll(() => PLACE()?.value).toBe(HELD.place);
+    await expect.poll(() => TITLE()?.value).toBe(HELD.title);
   });
 
   test("a place typed and emptied again: none, and no more written", async () => {
@@ -769,8 +732,9 @@ describe("a change made while the draft's first save is held", () => {
       await device.settle();
       await title(HELD.title);
       await at(device, ON_ENTRY);
-      await device.settle();
-      expect(await rows(device)).toMatchObject([HELD]);
+      // The page may save the stored entry on its own once its row shows, and take its URL, before the
+      // title is typed: the title is then a field save of its own, still in flight here.
+      await expect.poll(() => rows(device)).toMatchObject([HELD]);
       await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
     } finally {
       window.removeEventListener("unhandledrejection", refused);
@@ -884,10 +848,16 @@ describe("a change made while the draft's first save is held", () => {
     };
 
     test.each([
-      ["a place", () => place(HELD.place), { place: HELD.place }],
-      ["a title", () => title(HELD.title), { title: HELD.title }],
+      [
+        "a place, a title and an end",
+        async () => {
+          await place(HELD.place);
+          await title(HELD.title);
+          await end();
+        },
+        { ...HELD, ends_at: expect.any(String) as string },
+      ],
       ["all day", allDay, { all_day: 1 }],
-      ["an end", end, { ends_at: expect.any(String) as string }],
     ])("%s: its first visit's alone, and nothing asked", async (_, change, expected) => {
       const made = await savingSeries();
       await change();
@@ -992,6 +962,10 @@ describe("a save ending between a step back and its popstate, in the browser's o
       write.open();
       await arrived(device);
     });
+  });
+
+  describe("a step back, the save ending", () => {
+    const leave = () => go(-1);
 
     test("the entry's URL loading when it comes", async () => {
       entryLoad = gate();

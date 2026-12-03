@@ -69,43 +69,46 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe.each(PAGES)("%s", (_name, path, module, url) => {
-  test("shows the site's header, with one main", async () => {
+describe.each(PAGES)("%s", (name, path, module, url) => {
+  test("shows the site's header, with one main; the installed app hides it, the skip link too, and centers the card as before", async () => {
     await open(path, module, url);
     await expect.element(banner()).toBeVisible();
     await expect.element(page.getByRole("link", { name: "Caretook home" })).toHaveAttribute("href", "/");
     expect(document.querySelectorAll("main")).toHaveLength(1);
     expect(document.querySelectorAll("main header")).toHaveLength(0);
-  });
+    if (name === "sign-in") {
+      // The card is centered in what's left, and the page doesn't scroll.
+      const header = box("header");
+      expect(box("main")?.top).toBe(header?.bottom);
+      expect(box("main")?.bottom).toBe(window.innerHeight);
+      expect(middle(card())).toBeCloseTo(middle(box("main")), 0);
+      expect(scrolls()).toBe(false);
+    }
 
-  test("hides it in the installed app, the skip link too, and centers the card as before", async () => {
-    await open(path, module, url);
     installed();
     await expect.element(banner()).not.toBeInTheDocument();
     await expect.element(page.getByRole("link", { name: "Skip to content" })).not.toBeInTheDocument();
     expect(box("main")?.top).toBe(0);
     expect(middle(card())).toBeCloseTo(middle(box("main")), 0);
   });
-
-  test("leaves it out of the native build", async () => {
-    vi.stubEnv("BUILD_TARGET", "native");
-    await open(path, module, url);
-    expect(document.querySelector("header")).toBeNull();
-    expect(document.querySelector("[data-site-header]")).toBeNull();
-    expect(box("main")?.top).toBe(0);
-  });
 });
 
-describe("the header on an account page", () => {
-  test("the card is centered in what's left, and the page doesn't scroll", async () => {
-    await openSignIn();
-    const header = box("header");
-    expect(box("main")?.top).toBe(header?.bottom);
-    expect(box("main")?.bottom).toBe(window.innerHeight);
-    expect(middle(card())).toBeCloseTo(middle(box("main")), 0);
-    expect(scrolls()).toBe(false);
-  });
+// Every page's header is AuthCard's one SiteHeader: two pages show the native build drops it.
+describe.each(PAGES.filter(([name]) => name === "sign-in" || name === "join"))(
+  "%s",
+  (_name, path, module, url) => {
+    test("leaves it out of the native build", async () => {
+      vi.stubEnv("BUILD_TARGET", "native");
+      await open(path, module, url);
+      expect(document.querySelector("header")).toBeNull();
+      expect(document.querySelector("[data-site-header]")).toBeNull();
+      expect(box("main")?.top).toBe(0);
+    });
+  },
+);
 
+// The header's phone menu is the marketing layout's (layout.browser.test.tsx).
+describe("the header on an account page", () => {
   test("the skip link comes first, moves focus to main, and keeps a form's error", async () => {
     const device = await openSignIn();
     const skip = page.getByRole("link", { name: "Skip to content" });
@@ -120,19 +123,5 @@ describe("the header on an account page", () => {
     await expect.element(page.getByRole("main")).toHaveFocus();
     await expect.element(alert).toBeVisible();
     expect(device.location()).toBe("/sign-in");
-  });
-
-  test("the phone menu opens, Escape closes it, and a link goes there", async () => {
-    const device = await openSignIn();
-    const menu = page.getByRole("button", { name: "Menu" });
-    const about = banner().getByRole("link", { name: "About" });
-    await userEvent.click(menu);
-    await expect.element(about).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(menu).toHaveAttribute("aria-expanded", "false");
-    await expect.element(menu).toHaveFocus();
-    await userEvent.click(menu);
-    await userEvent.click(about);
-    await expect.poll(() => device.location()).toBe("/about");
   });
 });

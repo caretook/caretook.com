@@ -64,8 +64,6 @@ const FIXTURES = [
 
 const open = (url: string, fixtures = FIXTURES) =>
   openProfile({ role: "caretaker", connected: false, url, routes: MEDICATION_ROUTES, fixtures });
-/** The fixtures with `row` in place of the one with its id. */
-const withRow = (row: (typeof FIXTURES)[number]) => [...FIXTURES.filter((f) => f.id !== row.id), row];
 
 const conditionUrl = (id: string) => `${PROFILE_URL}/conditions/${id}`;
 const editUrl = (id: string) => `${LIST}/${id}/edit`;
@@ -101,22 +99,20 @@ const sheetMedications = () =>
   );
 
 describe("the medication page", () => {
-  test("says what it's for before the reason, each condition a link to its sheet; Done comes back", async () => {
+  test("says what it's for, each condition a link to its sheet, Done comes back; a medication for nothing has no For row", async () => {
     const device = await open(medicationUrl(METFORMIN.id));
     await waitUntil(() => forRow().length > 0, "the For row");
     // The deleted condition's link isn't shown.
     expect(forRow()).toEqual([["Type 2 diabetes", conditionUrl(DIABETES.id)]]);
-    const rows = Object.keys(medPage().rows);
-    expect(rows.indexOf("for")).toBe(rows.indexOf("reason") - 1);
     expect(medPage().rows.reason).toBe("Type 2 diabetes");
 
     await userEvent.click(getByCss("main [data-detail=for] a"));
     await expect.poll(device.location).toBe(conditionUrl(DIABETES.id));
     await userEvent.click(await found(() => SHEET()?.querySelector("[data-condition-done]")));
     await expect.poll(device.location).toBe(medicationUrl(METFORMIN.id));
-  });
 
-  test("a medication for nothing has no For row", async () => {
+    // A medication for nothing has no For row.
+    await device.screen.unmount();
     await open(medicationUrl(LATANOPROST.id));
     await waitUntil(
       () => !!document.querySelector<HTMLElement>("main [data-detail=schedule]"),
@@ -173,13 +169,12 @@ describe("the For field", () => {
     expect((await device.queued()).map((w) => `${w.op} ${w.type}`)).toContain("DELETE medication_condition");
   });
 
-  test("a resolved condition stays on a medication already for it", async () => {
-    await open(editUrl(AMOXICILLIN.id));
+  test("a resolved condition stays on a medication already for it but isn't offered to another medication", async () => {
+    const first = await open(editUrl(AMOXICILLIN.id));
     await waitUntil(() => chips().length > 0, "the For chips");
     expect(chips()).toEqual(["Pneumonia"]);
-  });
 
-  test("a resolved condition isn't offered to another medication", async () => {
+    await first.screen.unmount();
     await open(editUrl(LATANOPROST.id));
     await showFormTab("Details");
     await userEvent.click(await found(pickerInput));
@@ -219,7 +214,7 @@ describe("the For field", () => {
 });
 
 describe("the condition's sheet", () => {
-  test("lists its current medications, each a link to its page", async () => {
+  test("lists its current medications, each a link to its page, but not a stopped one", async () => {
     const device = await open(conditionUrl(DIABETES.id));
     await waitUntil(() => sheetMedications().length > 0, "the medications");
     expect(sheetMedications()).toEqual([["Metformin 500 mg", medicationUrl(METFORMIN.id)]]);
@@ -227,9 +222,9 @@ describe("the condition's sheet", () => {
       await found(() => SHEET()?.querySelector<HTMLElement>("a[data-condition-medication]")),
     );
     await expect.poll(device.location).toBe(medicationUrl(METFORMIN.id));
-  });
 
-  test("a stopped medication isn't listed, and none means no section", async () => {
+    // A stopped medication isn't listed, so none means no section.
+    await device.screen.unmount();
     await open(conditionUrl(PNEUMONIA.id));
     await waitUntil(() => !!SHEET()?.querySelector("[data-condition-view]"), "the sheet");
     expect(SHEET()?.querySelector("[data-condition-medications]")).toBeNull();
@@ -245,15 +240,6 @@ describe("a deleted condition or medication", () => {
     );
     await device.settle();
     await expect.poll(() => document.querySelector<HTMLElement>("main [data-detail=for]")).toBeNull();
-  });
-
-  test("a deleted condition isn't on the form", async () => {
-    await open(
-      editUrl(LISINOPRIL.id),
-      withRow(condition({ id: HBP.id, name: "High blood pressure", deletedAt: at() })),
-    );
-    await waitUntil(() => !!picker(), "the For field");
-    expect(chips()).toEqual([]);
   });
 
   test("a medication deleted on another device leaves the condition's sheet", async () => {

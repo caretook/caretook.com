@@ -223,6 +223,7 @@ describe("confirming with two-factor on", () => {
         .select({ id: sessionSchema.id })
         .from(sessionSchema)
         .where(eq(sessionSchema.userId, userId))
+        .orderBy(sessionSchema.id)
     ).map((row) => row.id);
 
   // With the cookie cache's copy (as a browser has it) and without (read from the table).

@@ -5,7 +5,13 @@ import type { EntryNeedRow } from "./entryNeeds.sync";
 import type { BuiltInRoleRow, GroupRoleRow } from "./groupRoles.sync";
 
 import { customRole } from "@caretook/data/domain";
-import { builtInRoleRowId, entryMemberId, entryNeedId, groupRoleId } from "@caretook/data/schema";
+import {
+  builtInRoleRowId,
+  entryMemberId,
+  entryNeedId,
+  groupRoleId,
+  hereOnlyRoleId,
+} from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../test/device";
 import {
@@ -66,8 +72,11 @@ const open = async (
   const people = (id: string) => readRows<EntryMemberRow>(db, entryMembersQuery(id));
   const needs = (id: string) => readRows<EntryNeedRow>(db, needsQuery(id));
   const writes = async (type: string) => (await queued()).filter((w) => w.type === type);
-  return { db, people, needs, writes, screen };
+  return { db, people, needs, writes, queued, screen };
 };
+
+/** A reschedule's new time. */
+const twoDaysOn = new Date(Date.now() + 48 * 3_600_000).toISOString();
 
 const aboutRole: unknown = expect.stringMatching(/role/);
 const refused: unknown = expect.objectContaining({ ok: false, error: aboutRole });
@@ -176,7 +185,7 @@ test("rescheduling copies a person and a need in the group's own role, and leave
     entryNeedFor(event.id, stray),
   ]);
   const res = await rescheduleEvent(db, event.id, {
-    occurredAt: new Date(Date.now() + 48 * 3_600_000).toISOString(),
+    occurredAt: twoDaysOn,
     endsAt: null,
     allDay: false,
     keepOldAsCancelled: true,
@@ -184,6 +193,50 @@ test("rescheduling copies a person and a need in the group's own role, and leave
   if (!res.ok) throw new Error(res.error);
   expect(await people(res.id)).toMatchObject([{ role: INTERPRETER, name: "Ines Varga" }]);
   expect(await needs(res.id)).toEqual([{ id: entryNeedId(res.id, INTERPRETER), role: INTERPRETER }]);
+});
+
+test("rescheduling gives the new event its own rows for the old one's here-only roles, held and needed", async () => {
+  const hereOnly = (name: string, entryId: string) =>
+    groupRole(name, { id: hereOnlyRoleId(TEST_GROUP.id, entryId, name), entryId });
+  const ride = hereOnly("Ride Home", event.id);
+  const reader = hereOnly("Sign Reader", event.id);
+  const RIDE = customRole(ride.id);
+  const READER = customRole(reader.id);
+  const { db, people, needs, queued } = await open([
+    ride,
+    reader,
+    entryMember(event.id, "with", { name: "Ines Varga" }, { role: RIDE }),
+    entryNeedFor(event.id, READER),
+  ]);
+  const res = await rescheduleEvent(db, event.id, {
+    occurredAt: twoDaysOn,
+    endsAt: null,
+    allDay: false,
+    keepOldAsCancelled: true,
+  });
+  if (!res.ok) throw new Error(res.error);
+
+  const newRide = hereOnlyRoleId(TEST_GROUP.id, res.id, "Ride Home");
+  const newReader = hereOnlyRoleId(TEST_GROUP.id, res.id, "Sign Reader");
+  const rows = await readRows<GroupRoleRow>(db, groupRolesQuery(TEST_GROUP.id));
+  expect(rows.filter((r) => r.entry_id === res.id).map((r) => [r.id, r.name])).toEqual([
+    [newRide, "Ride Home"],
+    [newReader, "Sign Reader"],
+  ]);
+  expect(await people(res.id)).toMatchObject([{ role: customRole(newRide), name: "Ines Varga" }]);
+  const newNeed = customRole(newReader);
+  expect(await needs(res.id)).toEqual([{ id: entryNeedId(res.id, newNeed), role: newNeed }]);
+
+  // The old event keeps its own roles, people and needs.
+  expect(rows.filter((r) => r.entry_id === event.id).map((r) => r.id)).toEqual([ride.id, reader.id]);
+  expect(await people(event.id)).toMatchObject([{ role: RIDE, name: "Ines Varga" }]);
+  expect(await needs(event.id)).toEqual([{ id: entryNeedId(event.id, READER), role: READER }]);
+
+  // Each new role uploads after the new event and before what holds it.
+  const ids = (await queued()).map((w) => w.id);
+  expect(ids.indexOf(res.id)).toBeLessThan(ids.indexOf(newRide));
+  expect(ids.indexOf(newRide)).toBeLessThan(ids.indexOf((await people(res.id))[0]?.id ?? ""));
+  expect(ids.indexOf(newReader)).toBeLessThan(ids.indexOf(entryNeedId(res.id, newNeed)));
 });
 
 describe("renaming and hiding a role", () => {
@@ -205,8 +258,8 @@ describe("renaming and hiding a role", () => {
     expect(await setRoleHidden(db, owner, customRole(nightSitter.id), true)).toEqual({ ok: true });
     expect(await setRoleHidden(db, owner, "driver", true)).toEqual({ ok: true });
     expect(await roles(db)).toEqual([
-      { id: nightSitter.id, name: "Night sitter", hidden: 1 },
-      { id: interpreter.id, name: "Sign interpreter", hidden: 0 },
+      { id: nightSitter.id, name: "Night sitter", hidden: 1, entry_id: null },
+      { id: interpreter.id, name: "Sign interpreter", hidden: 0, entry_id: null },
     ]);
     expect(await builtIns(db)).toEqual([{ id: driverRow, builtin: "driver", hidden: 1 }]);
     expect(await writes("group_role")).toMatchObject([
@@ -235,7 +288,7 @@ describe("renaming and hiding a role", () => {
     });
     for (const one of [INTERPRETER, "driver"] as const)
       expect(await setRoleHidden(db, group, one, true), one).toMatchObject({ ok: false });
-    expect(await roles(db)).toEqual([{ id: interpreter.id, name: "Interpreter", hidden: 0 }]);
+    expect(await roles(db)).toEqual([{ id: interpreter.id, name: "Interpreter", hidden: 0, entry_id: null }]);
     expect(await builtIns(db)).toEqual([]);
     expect(await writes("group_role")).toEqual([]);
   });
@@ -319,7 +372,7 @@ describe("renaming and hiding a role", () => {
         .map((li) => li.textContent),
     ).toEqual(["Interpreter"]);
     const asRole = customRole(driverRow);
-    expect(await fitsEntry(db.drizzle, { kind: "event", groupId }, asRole)).toBe(false);
+    expect(await fitsEntry(db.drizzle, { id: event.id, kind: "event", groupId }, asRole)).toBe(false);
     expect(await linkMember(db, event.id, asRole, { name: "Judy Lark" })).toEqual(refused);
     expect(await people(event.id)).toEqual([]);
   });

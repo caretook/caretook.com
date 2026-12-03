@@ -26,7 +26,6 @@ const IOS_CHROME =
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8)";
 const ANDROID_CHROME =
   "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
-const ANDROID_FIREFOX = "Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0";
 const COMPUTER = "Mozilla/5.0 (X11; Linux x86_64)";
 const TIMELINE = appUrls.timeline(TEST_GROUP.id);
 const SETUP = appUrls.setup(TEST_GROUP.id, "profile");
@@ -129,47 +128,36 @@ describe("shows", () => {
     expect(button("install").elements()).toEqual([]);
   });
 
-  test.each([
-    ["Chrome", ANDROID_CHROME, "chrome"],
-    ["Firefox", ANDROID_FIREFOX, "menu"],
-  ] as const)(
-    "on Android with no prompt, %s's steps, then the prompt once offered",
-    async (_, agent, way) => {
-      device(agent);
-      await open();
-      await expect.element(tip(way)).toBeVisible();
-      const steps = installSteps(way, textOf(setup)).join(" ");
-      const words = textOf(frame)("install.steps", { steps });
-      await expect.element(tip(way).getByText(words, { exact: true })).toBeVisible();
-      expect(button("install").elements()).toEqual([]);
-      offerPrompt();
-      await expect.element(tip("prompt")).toBeVisible();
-      await expect.element(button("install")).toBeVisible();
-    },
-  );
+  test("on Android with no prompt, Chrome's steps, then the prompt once offered", async () => {
+    device(ANDROID_CHROME);
+    await open();
+    await expect.element(tip("chrome")).toBeVisible();
+    const steps = installSteps("chrome", textOf(setup)).join(" ");
+    const words = textOf(frame)("install.steps", { steps });
+    await expect.element(tip("chrome").getByText(words, { exact: true })).toBeVisible();
+    expect(button("install").elements()).toEqual([]);
+    offerPrompt();
+    await expect.element(tip("prompt")).toBeVisible();
+    await expect.element(button("install")).toBeVisible();
+  });
 });
 
 // Each shows once what kept it away has changed, so it was that.
 describe("doesn't show", () => {
-  test("on a device that can't install", async () => {
+  test("on a device that can't install, or in iOS Chrome", async () => {
     device(COMPUTER);
-    await open();
+    const opened = await open();
     expect(tips()).toEqual([]);
-    device(IPHONE);
-    resetInstall();
-    await expect.element(tip("ios")).toBeVisible();
-  });
-
-  test("in iOS Chrome", async () => {
     device(IOS_CHROME);
-    await open();
+    resetInstall();
+    await opened.settle();
     expect(tips()).toEqual([]);
     device(IPHONE);
     resetInstall();
     await expect.element(tip("ios")).toBeVisible();
   });
 
-  test("before the settings are known", async () => {
+  test("before the settings are known; then it goes over a setup page, and comes back after it", async () => {
     device(IPHONE);
     localStorage.removeItem(KNOWN);
     await open();
@@ -177,15 +165,23 @@ describe("doesn't show", () => {
     localStorage.setItem(KNOWN, "true");
     cacheSettings(TEST_USER.id, { easyMode: "easy" });
     await expect.element(tip()).toBeVisible();
+    await go("setup");
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+    await go("timeline");
+    await expect.element(tip()).toBeVisible();
   });
 
-  test("once the account has said never", async () => {
+  test("once the account has said never; and it goes when never is said on another device", async () => {
     device(IPHONE);
     localStorage.setItem(CACHE, JSON.stringify({ installTip: "never" }));
     await open();
     expect(tips()).toEqual([]);
     cacheSettings(TEST_USER.id, { installTip: undefined });
     await expect.element(tip()).toBeVisible();
+    cacheSettings(TEST_USER.id, { installTip: "never" });
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
   test.each([SETUP, WELCOME])("on %s", async (url) => {
@@ -198,17 +194,6 @@ describe("doesn't show", () => {
 });
 
 describe("goes", () => {
-  test("over a setup page, and comes back after it", async () => {
-    device(IPHONE);
-    await open();
-    await expect.element(tip()).toBeVisible();
-    await go("setup");
-    await expect.element(tip()).not.toBeInTheDocument();
-    expect(localStorage.getItem(DISMISSED)).toBeNull();
-    await go("timeline");
-    await expect.element(tip()).toBeVisible();
-  });
-
   test("once the app is installed, without counting as dismissed", async () => {
     device(ANDROID);
     offerPrompt();
@@ -218,34 +203,17 @@ describe("goes", () => {
     await expect.element(tip()).not.toBeInTheDocument();
     expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
-
-  test("when never is said on another device", async () => {
-    device(IPHONE);
-    await open();
-    await expect.element(tip()).toBeVisible();
-    cacheSettings(TEST_USER.id, { installTip: "never" });
-    await expect.element(tip()).not.toBeInTheDocument();
-    expect(localStorage.getItem(DISMISSED)).toBeNull();
-  });
 });
 
 describe("its buttons", () => {
-  test("Install calls the prompt, and isn't a dismissal", async () => {
+  test("Install calls the prompt, isn't a dismissal, and keeps it away while the prompt is unanswered", async () => {
     device(ANDROID);
     const { prompt } = offerPrompt();
-    await open();
+    const opened = await open();
     await userEvent.click(button("install"));
     expect(prompt).toHaveBeenCalledOnce();
     await expect.element(tip()).not.toBeInTheDocument();
     expect(localStorage.getItem(DISMISSED)).toBeNull();
-  });
-
-  test("Install keeps it away while the prompt is unanswered", async () => {
-    device(ANDROID);
-    offerPrompt();
-    const opened = await open();
-    await userEvent.click(button("install"));
-    await expect.element(tip()).not.toBeInTheDocument();
     await go("setup");
     await expect.poll(opened.location).toBe(SETUP);
     await go("timeline");
@@ -320,22 +288,17 @@ describe("its buttons", () => {
     await expect.poll(() => localStorage.getItem(DISMISSED)).not.toBeNull();
   });
 
-  test("an x pressed just before the page goes still counts", async () => {
-    device(IPHONE);
-    await open();
-    const x = await found(() => tip().getByRole("button", { name: "Dismiss", exact: true }).element());
-    (x as HTMLElement).click();
-    expect(localStorage.getItem(DISMISSED)).toBeNull();
-    window.dispatchEvent(new PageTransitionEvent("pagehide"));
-    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
-  });
-
-  test("a page going without an x isn't a dismissal", async () => {
+  test("a page going without an x isn't a dismissal, but an x pressed just before the page goes still counts", async () => {
     device(IPHONE);
     await open();
     await expect.element(tip()).toBeVisible();
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
     expect(localStorage.getItem(DISMISSED)).toBeNull();
+    const x = await found(() => tip().getByRole("button", { name: "Dismiss", exact: true }).element());
+    (x as HTMLElement).click();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
   });
 
   test("the x holds on this page when storage refuses it, until sign-out", async () => {

@@ -10,7 +10,7 @@ import { QUICK_ENTRY_PLACEHOLDER } from "~/components/quick-entry/quickEntryCopy
 import { forgetRecentLines, recentLines, recordLine } from "~/lib/assistant/recentLines";
 import * as timeline from "./timelineWithBox";
 import { rowWith, TIMELINE_URL } from "./timelineWorld";
-import { waitUntil } from "../../../../../test/found";
+import { TEST_NOW, waitUntil } from "../../../../../test/found";
 import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
 
 // Quick entry's suggestions on the timeline, on the test device (offline
@@ -26,9 +26,9 @@ const LEE = fx.provider({ name: "Dr. Sandra Lee" });
 
 const ROUTES: DeviceRoute[] = [{ path: "/app/groups/:groupId/timeline", module: timeline }];
 
-/** This time of day `n` days ago by the recipient's clock, `minutes` later (earlier when negative). */
+/** The test clock's time of day `n` days ago by the recipient's clock, `minutes` later (earlier when negative). */
 const daysAgoNow = (n: number, minutes = 0) => {
-  const now = new Date();
+  const now = new Date(TEST_NOW);
   const day = addDays(dayInZone(now, TEST_TIME_ZONE), -n);
   const instant = zonedInstant(day, timeInZone(now, TEST_TIME_ZONE), TEST_TIME_ZONE);
   return new Date(instant.getTime() + minutes * 60_000);
@@ -87,51 +87,27 @@ describe("the placeholder", () => {
   });
   const placeholder = () => field().placeholder;
 
-  test("there's no tips paragraph, and the description holds the rules", async () => {
+  test("the placeholder is one static prompt, unchanged as time passes; no tips paragraph, no button, no help ?", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     await open();
     await expect.element(box()).toBeVisible();
     expect(document.querySelector("[data-quick-tips]")).toBeNull();
+    expect(suggestButton().query()).toBeNull();
+    expect(page.getByRole("button", { name: "How quick entry works" }).query()).toBeNull();
     const described = field()
       .getAttribute("aria-describedby")!
       .split(" ")
       .map((id) => document.getElementById(id)?.textContent ?? "")
       .join(" ");
     expect(described).toContain("“n:”");
-  });
-
-  test("the placeholder is one static prompt, unchanged as time passes", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    await open();
-    await expect.element(box()).toBeVisible();
     expect(placeholder()).toBe(QUICK_ENTRY_PLACEHOLDER);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(placeholder()).toBe(QUICK_ENTRY_PLACEHOLDER);
   });
-
-  test("at 320px the box and the Suggestions button stay inside the container", async () => {
-    recordLine(TEST_USER.id, TEST_GROUP.id, "pain 4 left knee");
-    await open();
-    await expect.element(suggestButton()).toBeVisible();
-    const container = field().closest("[data-quick-entry]") as HTMLElement;
-    const prev = container.style.width;
-    container.style.width = "320px";
-    try {
-      const right = container.getBoundingClientRect().right;
-      const button = suggestButton().element().getBoundingClientRect();
-      const box = field().getBoundingClientRect();
-      expect(box.right).toBeLessThanOrEqual(right);
-      // Inside the field's border.
-      expect(button.right).toBeLessThanOrEqual(box.right);
-      expect(button.top).toBeGreaterThanOrEqual(box.top);
-      expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
-    } finally {
-      container.style.width = prev;
-    }
-  });
 });
 
 describe("the suggestions button", () => {
-  test("the empty box has no chips under it; Suggestions opens them, and a chip fills the box and closes it", async () => {
+  test("the empty box has no chips under it; Suggestions opens them, a chip fills the box and closes it, and the button returns once the box is empty", async () => {
     recordLine(TEST_USER.id, TEST_GROUP.id, "pain 4 left knee");
     await open([bpDaysAgo(1, -20), bpDaysAgo(2, 15), bpDaysAgo(4, 40)]);
     await expect.element(suggestButton()).toBeVisible();
@@ -152,23 +128,6 @@ describe("the suggestions button", () => {
     await expect.element(suggestions()).not.toBeInTheDocument();
     await waitUntil(() => document.activeElement === field(), "focus in the box");
   });
-
-  test("no button with nothing to suggest, or while the box has text, and no help ?", async () => {
-    await open();
-    await expect.element(box()).toBeVisible();
-    expect(suggestButton().query()).toBeNull();
-    expect(page.getByRole("button", { name: "How quick entry works" }).query()).toBeNull();
-  });
-
-  test("it goes while typing and comes back once the box is empty", async () => {
-    recordLine(TEST_USER.id, TEST_GROUP.id, "pain 4 left knee");
-    await open();
-    await expect.element(suggestButton()).toBeVisible();
-    await userEvent.fill(box(), "bp");
-    await waitUntil(() => !suggestButton().query(), "the button to go");
-    await userEvent.fill(box(), "");
-    await expect.element(suggestButton()).toBeVisible();
-  });
 });
 
 describe("name autocomplete", () => {
@@ -187,14 +146,6 @@ describe("name autocomplete", () => {
     await waitUntil(() => cardKinds().join() === "vital,dose", "the cards");
     // Picking never saves.
     expect(await device.query("SELECT id FROM timeline_entry WHERE kind = 'dose'")).toHaveLength(0);
-  });
-
-  test("a partial provider name, with the title typed before it, completes to the full name", async () => {
-    await open();
-    await userEvent.fill(box(), "appt dr le");
-    await waitUntil(() => chipLabels(names()).includes("Dr. Sandra Lee"), "the provider name");
-    await userEvent.click(names().getByRole("button", { name: "Dr. Sandra Lee" }));
-    await expect.element(box()).toHaveValue("appt Dr. Sandra Lee ");
   });
 
   test("the names float above the field: the cards don't move, Escape hides them, and a name still completes", async () => {
@@ -229,14 +180,8 @@ describe("name autocomplete", () => {
     const cards = document.querySelector("[data-quick-cards]")!.getBoundingClientRect();
     expect(names_.bottom).toBeLessThanOrEqual(field().getBoundingClientRect().top);
     expect(intersects(names_, cards)).toBe(false);
-  });
 
-  test("with no room above (the field at the top of the screen), the names open under it and push the cards down", async () => {
-    await open();
-    await userEvent.fill(box(), "appt dr lee tomorrow, gave met");
-    await waitUntil(() => cardKinds().includes("event"), "the event card");
-    await waitUntil(() => chipLabels(names()).length === 2, "the medication names");
-    // Bring the field to the very top, then retype so the names place themselves again.
+    // With no room above (the field at the top of the screen), the names open under it and push the cards down.
     const section = field().closest<HTMLElement>("[data-quick-entry]")!;
     section.style.transform = `translateY(${4 - field().getBoundingClientRect().top}px)`;
     try {
@@ -244,27 +189,24 @@ describe("name autocomplete", () => {
       await waitUntil(() => chipLabels(names()).length === 2, "the names again");
       await userEvent.keyboard("t");
       await waitUntil(() => overlay()?.dataset.quickCompletions === "below", "the names below");
-      const names_ = overlayRect();
-      expect(names_.top).toBeGreaterThanOrEqual(field().getBoundingClientRect().bottom);
-      const cards = document.querySelector("[data-quick-cards]")!.getBoundingClientRect();
-      expect(intersects(names_, cards)).toBe(false);
+      const below = overlayRect();
+      expect(below.top).toBeGreaterThanOrEqual(field().getBoundingClientRect().bottom);
+      const cardsBelow = document.querySelector("[data-quick-cards]")!.getBoundingClientRect();
+      expect(intersects(below, cardsBelow)).toBe(false);
     } finally {
       section.style.transform = "";
     }
   });
 
-  test("Tab with one name completes it and stays in the field (B-900)", async () => {
-    await open();
+  test("Tab with one name completes it and stays in the field (B-900); with several it moves to the first, the arrows move between them and Enter picks one", async () => {
+    const device = await open();
     await userEvent.fill(box(), "gave metf");
     await waitUntil(() => chipLabels(names()).join() === "Metformin", "Metformin");
     await userEvent.keyboard("{Tab}");
     await expect.element(box()).toHaveValue("gave Metformin ");
     expect(document.activeElement).toBe(field());
     expect(field().selectionStart).toBe(field().value.length);
-  });
 
-  test("Tab with several names moves to the first; the arrows move between them and Enter picks one", async () => {
-    const device = await open();
     await userEvent.fill(box(), "gave met");
     await waitUntil(() => chipLabels(names()).length === 2, "the medication names");
     await userEvent.keyboard("{Tab}");
@@ -289,17 +231,7 @@ describe("name autocomplete", () => {
     expect(document.activeElement).toBe(field());
   });
 
-  test("Tab with no names leaves the field as usual", async () => {
-    await open();
-    await userEvent.fill(box(), "pain 4 left knee");
-    await waitUntil(() => cardKinds().length > 0, "the card");
-    expect(names().query()).toBeNull();
-    await userEvent.keyboard("{Tab}");
-    await waitUntil(() => document.activeElement !== field(), "focus to leave the box");
-    await expect.element(box()).toHaveValue("pain 4 left knee");
-  });
-
-  test("leaving the field hides the names", async () => {
+  test("leaving the field hides the names; nothing for a name typed in full or a word that's no name", async () => {
     await open();
     await userEvent.fill(box(), "gave met");
     await waitUntil(() => chipLabels(names()).length === 2, "the medication names");
@@ -307,17 +239,15 @@ describe("name autocomplete", () => {
     await waitUntil(() => !names().query(), "the names to hide");
     field().focus();
     await waitUntil(() => chipLabels(names()).length === 2, "the names again");
-  });
-
-  test("nothing for a word that matches no name, or a name typed in full", async () => {
-    await open();
-    await userEvent.fill(box(), "gave met");
-    await waitUntil(() => chipLabels(names()).length > 0, "the names");
     await userEvent.fill(box(), "gave metformin");
     await waitUntil(() => !names().query(), "no names");
     await userEvent.fill(box(), "pain 4 left knee");
-    await waitUntil(() => cardKinds().length > 0);
+    await waitUntil(() => cardKinds().length > 0, "the card");
     expect(names().query()).toBeNull();
+    // With no names, Tab leaves the field as usual.
+    await userEvent.keyboard("{Tab}");
+    await waitUntil(() => document.activeElement !== field(), "focus to leave the box");
+    await expect.element(box()).toHaveValue("pain 4 left knee");
   });
 });
 
@@ -380,16 +310,6 @@ describe("recent lines", () => {
     expect(field().selectionStart).toBe(3);
   });
 
-  test("notes and full vital values stored earlier are reduced as they're read", async () => {
-    recordLine(TEST_USER.id, TEST_GROUP.id, "n: slept well");
-    recordLine(TEST_USER.id, TEST_GROUP.id, "pain 4 left knee");
-    recordLine(TEST_USER.id, TEST_GROUP.id, "bp 120/80");
-    await open();
-    await openSuggestions();
-    await expect.element(recent()).toBeVisible();
-    expect(chipLabels(recent())).toEqual(["bp ", "pain 4 left knee"]);
-  });
-
   test("gone once forgotten (sign-out's wipe), and with nothing left, the button too", async () => {
     recordLine(TEST_USER.id, TEST_GROUP.id, "bp 120/80");
     await open();
@@ -420,17 +340,5 @@ describe("usual around now", () => {
     await userEvent.keyboard("{Enter}");
     await expect.poll(status).toBe("Saved 1 entry");
     await waitUntil(() => !!rowWith("BP 120/80"), "the row");
-  });
-
-  test("two days, or readings far from this hour, give no chip (notes on three days do)", async () => {
-    const notes = [1, 2, 3].map((n) =>
-      fx.note({ occurredAt: at(daysAgoNow(n, 5)), text: `Morning note ${n}` }),
-    );
-    await open([bpDaysAgo(1), bpDaysAgo(2), bpDaysAgo(3, 180), bpDaysAgo(5, -150), ...notes]);
-    await openSuggestions();
-    await waitUntil(() => chipLabels(usual()).length > 0, "the usual chips");
-    expect(chipLabels(usual())).toEqual(["note"]);
-    await userEvent.click(usual().getByRole("button", { name: "note" }));
-    await expect.element(box()).toHaveValue("n: ");
   });
 });

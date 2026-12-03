@@ -132,23 +132,37 @@ const ANN = connection("g1", "Ann Lee", "Claude");
 const RAY = connection("g2", "Ray Patel", "ChatGPT", { scope: "read", lastUsedAt: null });
 
 describe("group settings → Assistants", () => {
-  test("is listed in group settings after Members", async () => {
-    await open({ api: groupServer([]).api, width: 1024 });
+  test("an owner, off by default, sees it listed after Members, a refused switch shows the reason, then turns it on at once", async () => {
+    const server = groupServer([]);
+    let refuse = true;
+    await open({
+      readOnly: true,
+      width: 1024,
+      api: {
+        ...server.api,
+        "careGroup.update": (input) =>
+          refuse ? refusal("careGroupService:connectorsOwnerOnly") : server.api["careGroup.update"]?.(input),
+      },
+    });
     await expect.element(heading()).toBeVisible();
     const links = [...document.querySelectorAll("nav[data-settings-nav] a")].map((a) => a.textContent.trim());
     expect(links[2]).toMatch(/^Assistants/);
-  });
-
-  test("an owner, off by default, turns it on at once", async () => {
-    const server = groupServer([]);
-    await open({ api: server.api });
     await expect.element(toggle()).not.toBeChecked();
     expect(page.getByText(assistantsExplained(false)).elements()).toHaveLength(1);
+    // No read-only control while assistants are off.
+    expect(readOnlyToggle().elements()).toHaveLength(0);
+    expect(readOnlyStatus()).toBeNull();
 
+    // A refused switch shows what's saved, with the reason.
+    await userEvent.click(toggle());
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(toggle()).not.toBeChecked();
+
+    refuse = false;
     await userEvent.click(toggle());
     await expect
-      .poll(() => server.calls.of("careGroup.update"))
-      .toEqual([{ groupId: TEST_GROUP.id, connectorsEnabled: true }]);
+      .poll(() => server.calls.of("careGroup.update").at(-1))
+      .toEqual({ groupId: TEST_GROUP.id, connectorsEnabled: true });
     await expect.element(toggle()).toBeChecked();
     expect(dialog()?.open ?? false).toBe(false);
     await found(() => document.querySelector('section[data-section="group-connections"]'));
@@ -181,16 +195,6 @@ describe("group settings → Assistants", () => {
     await expect.poll(rows).toEqual([]);
     // The row syncs back off.
     await device.sync(fx.group({ connectorsEnabled: 0 }));
-    await expect.element(toggle()).not.toBeChecked();
-  });
-
-  test("a refused switch shows what's saved, with the reason", async () => {
-    const server = groupServer([]);
-    await open({
-      api: { ...server.api, "careGroup.update": () => refusal("careGroupService:connectorsOwnerOnly") },
-    });
-    await userEvent.click(toggle());
-    await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(toggle()).not.toBeChecked();
   });
 
@@ -258,11 +262,24 @@ const readOnlyStatus = () =>
   document.querySelector("[data-assistants-read-only]")?.textContent.trim() ?? null;
 
 describe("group settings → Assistants' read only", () => {
-  test("an owner turns it on and off, saved at once with no confirm", async () => {
+  test("an owner's refused change shows what's saved, then turns it on and off, saved at once with no confirm", async () => {
     const server = groupServer([ANN]);
-    const device = await open({ enabled: true, api: server.api });
+    let refuse = true;
+    const device = await open({
+      enabled: true,
+      api: {
+        ...server.api,
+        "careGroup.update": (input) =>
+          refuse ? refusal("careGroupService:connectorsOwnerOnly") : server.api["careGroup.update"]?.(input),
+      },
+    });
     await expect.element(readOnlyToggle()).not.toBeChecked();
 
+    await userEvent.click(readOnlyToggle());
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(readOnlyToggle()).not.toBeChecked();
+
+    refuse = false;
     await userEvent.click(readOnlyToggle());
     await expect
       .poll(() => server.calls.of("careGroup.update"))
@@ -282,24 +299,6 @@ describe("group settings → Assistants' read only", () => {
         { groupId: TEST_GROUP.id, connectorsReadOnly: false },
       ]);
     await expect.element(readOnlyToggle()).not.toBeChecked();
-  });
-
-  test("a refused change shows what's saved, with the reason", async () => {
-    const server = groupServer([]);
-    await open({
-      enabled: true,
-      api: { ...server.api, "careGroup.update": () => refusal("careGroupService:connectorsOwnerOnly") },
-    });
-    await userEvent.click(readOnlyToggle());
-    await expect.element(page.getByRole("alert")).toBeVisible();
-    await expect.element(readOnlyToggle()).not.toBeChecked();
-  });
-
-  test("an owner has no read-only control while assistants are off", async () => {
-    await open({ readOnly: true, api: groupServer([]).api });
-    await expect.element(toggle()).not.toBeChecked();
-    expect(readOnlyToggle().elements()).toHaveLength(0);
-    expect(readOnlyStatus()).toBeNull();
   });
 
   test.each(["admin", "caretaker", "viewer"] as const)(
@@ -354,39 +353,44 @@ describe("group settings → Assistants' connect guide", () => {
     expect(guideNote("viewer")).toBeNull();
   });
 
-  test("Copy puts the address on the clipboard and says Copied", async () => {
+  test("Copy puts the address on the clipboard and says Copied; a copy that fails says to copy the address by hand, which stays shown", async () => {
     const written: string[] = [];
-    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(
-      (text) => (written.push(text), Promise.resolve()),
-    );
-    await open({ role: "caretaker", enabled: true });
-    await userEvent.click(page.getByRole("button", { name: "Copy", exact: true }));
-    await expect.element(page.getByRole("status").filter({ hasText: COPIED })).toBeVisible();
-    expect(written).toEqual([MCP_URL]);
-  });
-
-  test("a copy that fails says to copy the address by hand, which stays shown", async () => {
-    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("NotAllowedError"));
+    const write = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("NotAllowedError"))
+      .mockImplementation((text) => (written.push(text), Promise.resolve()));
     await open({ role: "caretaker", enabled: true });
     await userEvent.click(page.getByRole("button", { name: "Copy", exact: true }));
     await expect.element(page.getByRole("alert").filter({ hasText: COPY_FAILED })).toBeVisible();
     expect(guideUrl()?.value).toBe(MCP_URL);
+    expect(written).toEqual([]);
+
+    await userEvent.click(page.getByRole("button", { name: "Copy", exact: true }));
+    await expect.element(page.getByRole("status").filter({ hasText: COPIED })).toBeVisible();
+    expect(written).toEqual([MCP_URL]);
+    expect(write).toHaveBeenCalledTimes(2);
   });
 
-  test("with the switch off, an owner gets the off note instead of the steps", async () => {
-    await open({ api: groupServer([]).api });
+  test("with the switch off, an owner gets the off note instead of the steps, and no ask button: they have the switch", async () => {
+    const server = askServer();
+    await open({ api: { ...groupServer([]).api, ...server.api } });
     await expect.poll(() => guideNote("off")).toBe(OFF_NOTE.owner);
     expect(guideUrl()).toBeNull();
     await expect.poll(() => guide()?.querySelector("[data-guide-client]")).toBeNull();
+    expect(askButton().elements()).toHaveLength(0);
+    await expect.poll(() => guide()?.querySelector("[data-ask-owners]")).toBeNull();
+    expect(server.calls.calls).toEqual([]);
   });
 
-  test("with the switch off, a caretaker gets the off note; when an owner turns it on, the steps", async () => {
-    const device = await open({ role: "caretaker" });
+  test("with the switch off, a caretaker gets the off note and the ask button; when an owner turns it on, the steps and no button", async () => {
+    const device = await open({ role: "caretaker", api: askServer().api });
     await expect.poll(() => guideNote("off")).toBe(OFF_NOTE.member);
     expect(guideUrl()).toBeNull();
+    await expect.element(askButton()).toBeVisible();
     await device.sync(fx.group({ connectorsEnabled: 1 }));
     await expect.poll(() => guideUrl()?.value).toBe(MCP_URL);
     expect(guideNote("off")).toBeNull();
+    expect(askButton().elements()).toHaveLength(0);
   });
 
   test("a viewer gets the steps with the read-only note", async () => {
@@ -459,23 +463,6 @@ describe("group settings → Assistants' ask button", () => {
     await expect.poll(askState).toBe("ask");
     await expect.element(askButton()).toBeVisible();
     expect(askedText()).toBeNull();
-  });
-
-  test("an owner gets no button: they have the switch", async () => {
-    const server = askServer();
-    await open({ api: { ...groupServer([]).api, ...server.api } });
-    await expect.poll(() => guideNote("off")).toBe(OFF_NOTE.owner);
-    expect(askButton().elements()).toHaveLength(0);
-    await expect.poll(() => guide()?.querySelector("[data-ask-owners]")).toBeNull();
-    expect(server.calls.calls).toEqual([]);
-  });
-
-  test("the button goes once the switch is on", async () => {
-    const device = await open({ role: "caretaker", api: askServer().api });
-    await expect.element(askButton()).toBeVisible();
-    await device.sync(fx.group({ connectorsEnabled: 1 }));
-    await expect.poll(() => guideUrl()?.value).toBe(MCP_URL);
-    expect(askButton().elements()).toHaveLength(0);
   });
 
   test("a refused ask shows the reason and keeps the button", async () => {

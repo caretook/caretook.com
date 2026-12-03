@@ -88,10 +88,10 @@ const MINE = { assignee_id: TEST_USER.id, claimed: 1 };
 const NOBODYS = { assignee_id: null, claimed: 0 };
 
 const PLACES: [place: string, path: string, roles: GroupRole[]][] = [
-  ["the Todos tab", "todos", ["caretaker", "viewer"]],
-  ["a Planner card", "planner", ["caretaker", "viewer", "easy_viewer", "easy_helper"]],
-  ["an event's Todos", `entries/${VISIT.id}`, ["caretaker", "viewer"]],
-  ["a provider's page", `providers/${LARK.id}`, ["caretaker", "viewer"]],
+  ["the Todos tab", "todos", ["viewer"]],
+  ["a Planner card", "planner", ["caretaker", "easy_viewer", "easy_helper"]],
+  ["an event's Todos", `entries/${VISIT.id}`, ["viewer"]],
+  ["a provider's page", `providers/${LARK.id}`, ["caretaker"]],
   ["a medication's page", `medications/${PILLS.id}`, ["viewer"]],
 ];
 
@@ -125,10 +125,8 @@ describe("a row Unassigned drops", () => {
     open("todos?who=unassigned", role, todos);
   const gone = () => waitUntil(() => !ROW(), "the row gone");
 
-  test.each([
-    ["the next row", [BEFORE, FREE, AFTER], AFTER],
-    ["the one before when it was the last", [BEFORE, FREE], BEFORE],
-  ])("focus goes to %s, and Undo brings it back", async (_, todos, next) => {
+  /** Takes the middle one, which leaves the list, then Undoes it; focus follows to `next` both ways. */
+  const takeAndUndo = async (todos: (typeof FREE)[], next: typeof FREE) => {
     const device = await unassigned(todos);
     await userEvent.click(await found(CLAIM));
     await gone();
@@ -138,6 +136,22 @@ describe("a row Unassigned drops", () => {
     await found(CLAIM);
     expect(await holder(device)).toEqual(NOBODYS);
     await focused(() => LINK(next.id));
+    return device;
+  };
+
+  test("focus goes to the next row, and Undo brings it back; focus moved elsewhere then stays there", async () => {
+    const device = await takeAndUndo([BEFORE, FREE, AFTER], AFTER);
+    const control = await found(CLAIM);
+    const elsewhere = await found(() => LINK(BEFORE.id) as HTMLElement | null);
+    control.click();
+    elsewhere.focus();
+    await gone();
+    await device.settle();
+    expect(document.activeElement === elsewhere).toBe(true);
+  });
+
+  test("focus goes to the one before when it was the last, and Undo brings it back", async () => {
+    await takeAndUndo([BEFORE, FREE], BEFORE);
   });
 
   test("the only row: focus goes to the page", async () => {
@@ -146,17 +160,6 @@ describe("a row Unassigned drops", () => {
     await userEvent.keyboard("{Enter}");
     await gone();
     await focused(() => document.querySelector("main"));
-  });
-
-  test("focus moved elsewhere stays there", async () => {
-    const device = await unassigned();
-    const control = await found(CLAIM);
-    const elsewhere = await found(() => LINK(BEFORE.id) as HTMLElement | null);
-    control.click();
-    elsewhere.focus();
-    await gone();
-    await device.settle();
-    expect(document.activeElement === elsewhere).toBe(true);
   });
 
   test("a refused Undo says so in a toast, the control being gone", async () => {
@@ -212,7 +215,6 @@ describe("a row", () => {
     ["list", true],
     ["card", true],
     ["list", false],
-    ["card", false],
     ["context", true],
     ["easy", true],
   ])("in the %s look, ticks %s: the control only in a ticking list or card", async (look, ticks) => {

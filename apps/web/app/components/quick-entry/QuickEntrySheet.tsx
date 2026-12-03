@@ -20,6 +20,7 @@ import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
 import { isSamePage } from "~/lib/core/samePage";
 import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntryWarm } from "./useQuickEntryWarm";
+import { useOpeningTapGuard } from "./useOpeningTapGuard";
 
 // Quick entry from any group page: the shared box in a kit `Sheet`, mounted
 // once in the group layout (it needs the group) and opened from anywhere by
@@ -39,7 +40,9 @@ import { useQuickEntryWarm } from "./useQuickEntryWarm";
  * opens with the box focused, in the opener's own handler (`openQuickEntry`),
  * so a phone's keyboard comes up with it. A centred card sized to the box
  * (`placement="center"`), above the on-screen keyboard. The title and
- * the ? beside it are one button, for the tips.
+ * the ? beside it are one button, for the tips. For a moment after it opens,
+ * a tap outside it is ignored (`useOpeningTapGuard`), so a double tap on Jot
+ * doesn't close it.
  *
  * It opens on the tap: the window and its field are in the tap's own render,
  * with the box's device reads already in hand. The sheet holds them
@@ -70,6 +73,8 @@ export function QuickEntrySheet() {
     if (shown) focusWhenThere(field);
   }, [shown]);
   useQuickEntryShortcut({ on: keys, open: openQuickEntry, field });
+  // A quick double tap on Jot leaves it open: its second tap lands on the backdrop (B-1506).
+  useOpeningTapGuard(shown, field);
   // Leaving the group (another group remounts the layout) closes it.
   useEffect(() => closeQuickEntry, []);
   return warm ? <ReadySheet shown={shown} field={field} /> : null;

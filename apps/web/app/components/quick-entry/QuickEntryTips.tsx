@@ -209,7 +209,8 @@ export function QuickEntryTips({
           </ul>
           <p aria-hidden={wordsHidden} className="text-muted">
             <span className="font-mono">n:</span> for a note, <span className="font-mono">e:</span> for an
-            event. Commas, “and”, “&” and “+” log several at once when each part is its own log.
+            event. Commas, “and”, “&” and “+” log several at once when each part is its own log; a line with
+            none splits too, where each log begins.
           </p>
           {hint && (
             <p aria-hidden={wordsHidden} className="text-muted">

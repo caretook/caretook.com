@@ -33,33 +33,7 @@ const expectRosa = (avatar: HTMLElement | null | undefined) => {
 };
 
 describe("on the Timeline", () => {
-  test("a row shows the author's look and stays their filter link", async () => {
-    await openTimeline({ fixtures: [PEOPLE, NOTES] });
-    const link = await found(() =>
-      rowWith("Rosa's walk note")?.querySelector<HTMLAnchorElement>("a[data-author]"),
-    );
-    expect(link.dataset.author).toBe(ROSA_ID);
-    expect(link.getAttribute("aria-label")).toBe("Show only Rosa Delgado's entries");
-    await waitUntil(() => avatarIn(link)?.dataset.avatarIcon === "bird", "Rosa's look");
-    expectRosa(avatarIn(link));
-
-    const ivo = avatarIn(rowWith("Ivo's lunch note")?.querySelector("a[data-author]"));
-    expect(ivo?.hasAttribute("data-avatar-default")).toBe(true);
-    expect(ivo?.textContent).toBe("IM");
-  });
-
-  test("a former member stays neutral with initials", async () => {
-    await openTimeline({ fixtures: [PEOPLE, NOTES] });
-    const link = await found(() =>
-      rowWith("An older note")?.querySelector<HTMLAnchorElement>(`a[data-author="${FORMER_ID}"]`),
-    );
-    const avatar = avatarIn(link);
-    expect(avatar?.hasAttribute("data-avatar-neutral")).toBe(true);
-    expect(avatar?.hasAttribute("data-avatar-color")).toBe(false);
-    expect(avatar?.textContent).toMatch(/^[A-Z?]{1,2}$/);
-  });
-
-  test("a pass row shows the author's look", async () => {
+  test("rows, pass rows and cards show the author's look as their filter link; a former member stays neutral", async () => {
     const pass = medicationPass({ name: "Morning", time: "08:00" });
     const medication = fx.medication({ name: "Lisinopril" });
     const logId = newId();
@@ -75,13 +49,46 @@ describe("on the Timeline", () => {
         passLogId: logId,
       }),
     });
-    await openTimeline({ fixtures: [PEOPLE, pass, medication, dose] });
+    await openTimeline({ fixtures: [PEOPLE, NOTES, pass, medication, dose] });
     const link = await found(() =>
-      document.querySelector(`[data-pass-log="${logId}"] a[data-author="${ROSA_ID}"]`),
+      rowWith("Rosa's walk note")?.querySelector<HTMLAnchorElement>("a[data-author]"),
     );
+    expect(link.dataset.author).toBe(ROSA_ID);
     expect(link.getAttribute("aria-label")).toBe("Show only Rosa Delgado's entries");
     await waitUntil(() => avatarIn(link)?.dataset.avatarIcon === "bird", "Rosa's look");
     expectRosa(avatarIn(link));
+
+    const ivo = avatarIn(rowWith("Ivo's lunch note")?.querySelector("a[data-author]"));
+    expect(ivo?.hasAttribute("data-avatar-default")).toBe(true);
+    expect(ivo?.textContent).toBe("IM");
+
+    const former = avatarIn(
+      await found(() =>
+        rowWith("An older note")?.querySelector<HTMLAnchorElement>(`a[data-author="${FORMER_ID}"]`),
+      ),
+    );
+    expect(former?.hasAttribute("data-avatar-neutral")).toBe(true);
+    expect(former?.hasAttribute("data-avatar-color")).toBe(false);
+    expect(former?.textContent).toMatch(/^[A-Z?]{1,2}$/);
+
+    // A pass row.
+    const passLink = await found(() =>
+      document.querySelector(`[data-pass-log="${logId}"] a[data-author="${ROSA_ID}"]`),
+    );
+    expect(passLink.getAttribute("aria-label")).toBe("Show only Rosa Delgado's entries");
+    await waitUntil(() => avatarIn(passLink)?.dataset.avatarIcon === "bird", "Rosa's look");
+    expectRosa(avatarIn(passLink));
+
+    // Cards (B-1015): the same filter link, in the aside.
+    await setView("Full");
+    const cardLink = await found(() =>
+      rowWith("Rosa's walk note")?.querySelector<HTMLAnchorElement>(
+        `[data-entry-aside] a[data-author="${ROSA_ID}"]`,
+      ),
+    );
+    expect(cardLink.getAttribute("aria-label")).toBe("Show only Rosa Delgado's entries");
+    await waitUntil(() => avatarIn(cardLink)?.dataset.avatarIcon === "bird", "Rosa's look");
+    expectRosa(avatarIn(cardLink));
   });
 
   test("the easy circle shows the look, with no link and its screen-reader name", async () => {
@@ -113,20 +120,6 @@ describe("on the Timeline", () => {
     expectRosa(avatarIn(tip));
     expect(tip.textContent).toContain("Rosa Delgado");
     await userEvent.unhover(link);
-  });
-
-  test("cards show the author's look too, as the same filter link (B-1015)", async () => {
-    await openTimeline({ fixtures: [PEOPLE, NOTES] });
-    await found(() => rowWith("Rosa's walk note"));
-    await setView("Full");
-    const link = await found(() =>
-      rowWith("Rosa's walk note")?.querySelector<HTMLAnchorElement>(
-        `[data-entry-aside] a[data-author="${ROSA_ID}"]`,
-      ),
-    );
-    expect(link.getAttribute("aria-label")).toBe("Show only Rosa Delgado's entries");
-    await waitUntil(() => avatarIn(link)?.dataset.avatarIcon === "bird", "Rosa's look");
-    expectRosa(avatarIn(link));
   });
 });
 

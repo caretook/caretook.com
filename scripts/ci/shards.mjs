@@ -19,12 +19,30 @@
 // (a job's created to started time) and its peak of jobs running at once. It prints
 // JSON; scripts/ci/suite-baseline.json records it.
 //
+// The refresh also ratchets the component tier's ceiling (ceilings.json, which the
+// verdict judges the tier's total by): it lowers it to the new `web:components` total
+// plus 3%, rounded up to 10 s, when that is lower, and never raises it (raising it is
+// the user's word, by hand). When the total rose since the previous table and sits
+// within 1% of the ceiling or over it, it files one prune item, unless an open item
+// in either blocking backlog topic (PRUNE_BLOCKERS) already stands.
+//
 // Node's own modules only (and `gh` for the refresh and census).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+import { TIER_JOBS } from "./tiers.mjs";
+
 export const DURATIONS_FILE = new URL("./component-durations.json", import.meta.url);
+/** The tiers' ceilings in seconds, `{ "<project>": seconds }` (read by verdict.mjs too). */
+export const CEILINGS_FILE = new URL("./ceilings.json", import.meta.url);
+/** The ceiling's tier: its project in the table (the second zone's stays outside it). */
+const CEILING_TIER = "web:components";
+/** The prune item's topic, and the topics whose open items stop it being filed. */
+const PRUNE_PRD = "test-prune";
+const PRUNE_BLOCKERS = ["test-budget", PRUNE_PRD];
+/** The backlog's open statuses. */
+const OPEN = new Set(["inbox", "triaged", "in-progress"]);
 /** The jobs whose logs refresh the table: the unit and components tiers' shards. */
 export const SHARD_JOB = /^(?:unit|components)-\d+$/;
 
@@ -165,6 +183,24 @@ export function shardJobs(json) {
 }
 
 /**
+ * What a run's jobs (`gh run view --json jobs`) lack of the whole component tier:
+ * each component shard job (tiers.json's) that is missing or didn't succeed, as
+ * "<name> <conclusion>". Empty when every shard ran to a pass, so its logs hold the
+ * whole tier; a unit-only, narrowed (one components job) or failed run lacks some.
+ * @param {string} json @returns {string[]}
+ */
+export function tierShortfall(json) {
+  const jobs =
+    /** @type {{ jobs?: { name: string, conclusion?: string | null }[] }} */ (JSON.parse(json)).jobs ?? [];
+  return /** @type {string[]} */ (TIER_JOBS.components).flatMap((name) => {
+    const job = jobs.find((j) => j.name === name);
+    return job?.conclusion === "success"
+      ? []
+      : [`${name} ${job ? job.conclusion || "unfinished" : "missing"}`];
+  });
+}
+
+/**
  * Each file's median seconds over several runs' rows (a file a run lacks counts the
  * runs it was in), so no one runner's pace sets a file's entry.
  * @param {{ project: string, file: string, seconds: number }[][]} runs
@@ -187,6 +223,59 @@ export function medianRows(runs) {
   });
 }
 
+/** The tier's total in a table: the sum of its files' seconds, to a tenth. */
+export function tierTotal(/** @type {Durations} */ table) {
+  const seconds = Object.values(table[CEILING_TIER] ?? {}).reduce((sum, s) => sum + Number(s), 0);
+  return Math.round(seconds * 10) / 10;
+}
+
+/**
+ * The ceiling after a refresh: the new total plus 3%, rounded up to 10 s, when that is
+ * lower than the ceiling, else the ceiling (never raised). `prune` asks for one prune
+ * item: the total rose since the previous table (none: it didn't) and sits within 1%
+ * of the (new) ceiling or over it.
+ * @param {{ total: number, previousTotal?: number | null, ceiling: number }} at
+ * @returns {{ ceiling: number, lowered: boolean, prune: boolean }}
+ */
+export function ratchetCeiling({ total, previousTotal = null, ceiling }) {
+  // Rounded to a thousandth first, so 3560 × 1.03 is 3666.8, not 3666.8000000000002.
+  const floor = Math.ceil(Math.round(total * 1.03 * 1000) / 1000 / 10) * 10;
+  const next = Math.min(ceiling, floor);
+  const rose = Number.isFinite(previousTotal) && total > Number(previousTotal);
+  return { ceiling: next, lowered: next < ceiling, prune: rose && total >= next * 0.99 };
+}
+
+/**
+ * The prune item's filer: through `risa`, it lists the open items of each blocking
+ * topic and files one item under the prune topic only when none is open.
+ * @param {(args: string[]) => string} risa runs `risa <args>`, returns its stdout
+ * @returns {(at: { total: number, ceiling: number }) => boolean} whether it filed
+ */
+export function pruneFiler(risa) {
+  return ({ total, ceiling }) => {
+    for (const prd of PRUNE_BLOCKERS) {
+      const items = /** @type {{ status?: string }[]} */ (
+        JSON.parse(risa(["backlog", "list", "--prd", prd, "--json"]) || "[]")
+      );
+      if (items.some((i) => OPEN.has(String(i.status)))) return false;
+    }
+    risa([
+      "backlog",
+      "add",
+      "change",
+      `Prune the component tests: the ${CEILING_TIER} tier is at ${total} s of its ${ceiling} s ceiling`,
+      "--prd",
+      PRUNE_PRD,
+      "--anyway",
+      "--note",
+      `The table refresh found the tier's total rose to ${total} s, within 1% of its ${ceiling} s ceiling ` +
+        "(scripts/ci/ceilings.json) or over it. Trim it: merge cases into a table (`it.each`), move detail " +
+        "to a unit test where it has a home, and delete what another level already covers. Never raise the ceiling.",
+    ]);
+    return true;
+  };
+}
+
 /** @typedef {{ gh: (args: string[]) => string, log: (line: string) => void }} GhIo */
 
 /** Every run id is digits, and at least one. */
@@ -199,27 +288,45 @@ function checkRunIds(/** @type {string} */ cmd, /** @type {string | string[]} */
 }
 
 /**
- * A run's shard jobs' logs, through gh.
- * @param {string} cmd @param {string} runId @param {GhIo} io @returns {{ name: string, text: string }[]}
+ * A run's shard jobs' logs, through gh, and what it lacks of the component tier.
+ * @param {string} cmd @param {string} runId @param {GhIo} io
+ * @returns {{ logs: { name: string, text: string }[], shortfall: string[] }}
  */
 function shardLogs(cmd, runId, io) {
-  const jobs = shardJobs(io.gh(["run", "view", runId, "--json", "jobs"]));
+  const json = io.gh(["run", "view", runId, "--json", "jobs"]);
+  const jobs = shardJobs(json);
   if (!jobs.length) throw new Error(`shards ${cmd}: run ${runId} has no unit-N or components-N jobs`);
-  return jobs.map((j) => ({
+  const logs = jobs.map((j) => ({
     name: j.name,
     text: io.gh(["api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${j.id}/logs`]),
   }));
+  return { logs, shortfall: tierShortfall(json) };
 }
 
 /**
- * Refresh the table from runs' shard jobs: each file's median over the runs.
+ * @typedef {{
+ *   previous: () => Durations,
+ *   read: () => Record<string, number>,
+ *   write: (text: string) => void,
+ *   filePrune: (at: { total: number, ceiling: number }) => boolean,
+ * }} CeilingIo the table before the refresh, the ceilings file, and the prune item's filer
+ */
+
+/**
+ * Refresh the table from runs' shard jobs: each file's median over the runs. With
+ * `io.ceiling`, it then ratchets the tier's ceiling (ratchetCeiling) and files the
+ * prune item it asks for, but only when every run ran the whole component tier
+ * (tierShortfall): a partial run's low total would lower the ceiling for good.
  * @param {string | string[]} runIds
- * @param {GhIo & { write: (text: string) => void }} io
+ * @param {GhIo & { write: (text: string) => void, ceiling?: CeilingIo }} io
  */
 export function refresh(runIds, io) {
   const ids = checkRunIds("refresh", runIds);
+  /** @type {string[]} */ const partial = [];
   const runs = ids.map((runId) => {
-    const rows = shardLogs("refresh", runId, io).flatMap((j) => {
+    const { logs, shortfall } = shardLogs("refresh", runId, io);
+    if (shortfall.length) partial.push(`${runId} (${shortfall.join(", ")})`);
+    const rows = logs.flatMap((j) => {
       const found = parseShardLog(j.text);
       io.log(
         `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all`,
@@ -230,10 +337,43 @@ export function refresh(runIds, io) {
     return rows;
   });
   const rows = medianRows(runs);
-  io.write(`${JSON.stringify(durationsTable(rows), null, 2)}\n`);
+  const previous = io.ceiling?.previous();
+  const table = durationsTable(rows);
+  io.write(`${JSON.stringify(table, null, 2)}\n`);
   io.log(
     `wrote ${rows.length} files' median seconds over ${ids.length} run(s) to scripts/ci/component-durations.json`,
   );
+  if (io.ceiling && partial.length)
+    io.log(
+      `the ${CEILING_TIER} ceiling is left alone: not every run ran the whole component tier: ${partial.join("; ")}`,
+    );
+  else if (io.ceiling) ratchet(table, /** @type {Durations} */ (previous), io.ceiling, io.log);
+}
+
+/** The refresh's ceiling step: lower the ceiling, file the prune item it asks for. */
+function ratchet(
+  /** @type {Durations} */ table,
+  /** @type {Durations} */ previous,
+  /** @type {CeilingIo} */ io,
+  /** @type {(line: string) => void} */ log,
+) {
+  const ceilings = io.read();
+  const ceiling = ceilings[CEILING_TIER];
+  if (!Number.isFinite(ceiling)) return log(`no ${CEILING_TIER} ceiling in scripts/ci/ceilings.json`);
+  const total = tierTotal(table);
+  const previousTotal = previous[CEILING_TIER] ? tierTotal(previous) : null;
+  const next = ratchetCeiling({ total, previousTotal, ceiling });
+  if (next.lowered) {
+    io.write(`${JSON.stringify({ ...ceilings, [CEILING_TIER]: next.ceiling }, null, 2)}\n`);
+    log(`lowered the ${CEILING_TIER} ceiling from ${ceiling} s to ${next.ceiling} s (total ${total} s)`);
+  } else
+    log(`the ${CEILING_TIER} ceiling stays ${ceiling} s (total ${total} s, was ${previousTotal ?? "none"})`);
+  if (next.prune)
+    log(
+      io.filePrune({ total, ceiling: next.ceiling })
+        ? "filed a prune item (prd=test-prune)"
+        : "a prune item is due, but an open test-budget or test-prune item stands: none filed",
+    );
 }
 
 /** @typedef {{ project: string, files: number, tests: number, skipped: number, seconds: number }} CensusRow */
@@ -332,7 +472,7 @@ function jobLines(/** @type {string} */ text) {
  */
 export function census(runIds, io) {
   return checkRunIds("census", runIds).map((runId) => {
-    const logs = shardLogs("census", runId, io).map((j) => j.text);
+    const logs = shardLogs("census", runId, io).logs.map((j) => j.text);
     const projects = censusRows(logs);
     if (!projects.length) throw new Error(`shards census: no file lines in run ${runId}'s shard logs`);
     const jobs = jobLines(
@@ -369,5 +509,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       gh,
       write: (text) => writeFileSync(DURATIONS_FILE, text),
       log: (line) => console.log(line),
+      ceiling: {
+        previous: () => readDurations(DURATIONS_FILE),
+        read: () => JSON.parse(readFileSync(CEILINGS_FILE, "utf8")),
+        write: (text) => writeFileSync(CEILINGS_FILE, text),
+        filePrune: pruneFiler((args) => execFileSync("risa", args, { encoding: "utf8" })),
+      },
     });
 }

@@ -8,7 +8,9 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fx, medicationPass, pgJson, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { deviceZone } from "../../../../../test/zone";
 import { clearUndo } from "~/lib/medications/passUndo";
-import { passStateText, passTimingText, scheduleZoneNote } from "@caretook/data/schema";
+import { asNeededGivenThen, passStateText, passTimingText, scheduleZoneNote } from "@caretook/data/schema";
+import { applyLanguage } from "~/lib/i18n/language";
+import { messageText } from "~/lib/i18n/errorText";
 import {
   clockAt,
   clockMoment,
@@ -330,6 +332,35 @@ describe("an as-needed Med time", () => {
       { medicationId: KIT_A.id, status: "given", amount: "2 tablets" },
     ]);
   });
+
+  test.each(["en", "es"] as const)(
+    "Given all twice in one minute says the round was already given, in the reader's language (%s, B-1459)",
+    async (language) => {
+      // No gap and room in the day: the second tap asks nothing first.
+      const SPRAY = medicationPass({
+        name: "Throat spray",
+        time: "08:00",
+        timing: pgJson({ type: "asNeeded", maxPerDay: 4 }),
+        sortOrder: 3,
+      });
+      const SPRAY_A = fx.medication({
+        name: "Sprayzol",
+        strength: "1 mg",
+        dose: "1 spray",
+        schedule: { type: "scheduled", slots: [{ passId: SPRAY.id }] },
+      });
+      await applyLanguage(language);
+      const said = messageText(asNeededGivenThen("Throat spray"), language);
+      if (language === "es") expect(said).not.toBe(asNeededGivenThen("Throat spray"));
+      const device = await open([SPRAY, SPRAY_A]);
+      const spray = () => TODAY()?.querySelector<HTMLElement>(`[data-as-needed-pass="${SPRAY.id}"]`) ?? null;
+      await userEvent.click(await found(() => spray()?.querySelector("[data-given-all]")));
+      await expect.poll(async () => (await doses(device)).length).toBe(1);
+      await userEvent.click(await found(() => spray()?.querySelector("[data-given-all]")));
+      await expect.poll(() => spray()?.querySelector('[role="alert"]')?.textContent).toBe(said);
+      expect(await doses(device)).toHaveLength(1);
+    },
+  );
 
   test("a viewer sees the group and its rows, with no Given all or Log", async () => {
     await open(kitWorld, "viewer");

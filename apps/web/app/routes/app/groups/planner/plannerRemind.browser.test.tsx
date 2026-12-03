@@ -117,7 +117,11 @@ describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
       .toEqual([{ groupId: TEST_GROUP.id, entryId: CARDIOLOGY.id, choice: { mode: "mute" } }]);
     await expect.poll(SHEET).toBeNull();
   });
+});
 
+// A viewer's own reminders go through the same sheet; the rest is checked once, for a caretaker.
+describe("Remind me, the sheet", () => {
+  const role = "caretaker" as const;
   test("Also remind me adds leads to the settings (up to three) and saves them", async () => {
     const s = server();
     await openPlanner({ role, api: s.api });

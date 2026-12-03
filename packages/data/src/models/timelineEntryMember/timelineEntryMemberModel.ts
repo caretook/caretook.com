@@ -1,4 +1,5 @@
 import type { TimelineEntryMember, TimelineEntryMemberInsert, Tx } from "../../db";
+import type { HeldMember } from "../careGroupMember/types";
 
 import { and, eq, exists, isNotNull, or, sql } from "drizzle-orm";
 import { dbMayFail } from "../../db";
@@ -12,7 +13,20 @@ export const dbToModel = (row: TimelineEntryMember) => row;
 
 // People are put on an entry and taken off, never changed (but `restoreName`). Write through
 // entryMemberService, which checks the entry, the role and the person.
-export const { create, get, getById, list, remove } = baseModel.getFunctions({ schemaName, dbToModel });
+const base = baseModel.getFunctions({ schemaName, dbToModel });
+export const { get, getById, list, remove } = base;
+
+type CreateArgs = Parameters<typeof base.create>[0];
+
+/**
+ * Put a person on an entry: a member only as a `HeldMember` (their membership
+ * held in `tx` and there when read), or null for a typed name.
+ */
+export const create = (
+  args: Omit<CreateArgs, "data"> & {
+    data: Omit<CreateArgs["data"], "userId"> & { userId: HeldMember | null };
+  },
+) => base.create(args);
 
 /**
  * Lock an entry `FOR SHARE` for the rest of `tx`, so a name can't be added
@@ -49,12 +63,12 @@ export const lockEntryForClaim = async (entryId: string, tx: Tx) => {
 
 /**
  * Put the actor on an entry, as their own claim. No permission scope: the
- * caller has checked, under `lockEntryForClaim`, that they're a member and
- * that the role is open.
+ * caller has held their membership (`HeldMember`) and checked, under
+ * `lockEntryForClaim`, that the role is open.
  */
 export const claimRow = async (
   data: Required<Pick<TimelineEntryMemberInsert, "id" | "groupId" | "entryId" | "role">>,
-  actorId: string,
+  actorId: HeldMember,
   tx: Tx,
 ) => {
   const rows = await dbMayFail(

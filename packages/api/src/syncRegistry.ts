@@ -646,7 +646,14 @@ const entryNeed = linkTable("timeline_entry_need", "entry_id role", {
 // `name` is a rename, `hidden` a hide or show (owners and admins), both in
 // one transaction; the group and the built-in come from the stored row, and
 // a PATCH of either is `groupRoleService:immutable`. Never removed.
-const groupRoleColumns = columnsOf({ fixed: ["group_id", "builtin"], content: ["name", "hidden"] });
+// A PUT with `entry_id` adds a role for that entry alone (here-only), the
+// entry fixed too. A here-only row is never renamed: a PATCH of its `name` is
+// its entry's delete blanking it or that delete's Undo (`restoreName`),
+// always applied, as `entryMember`'s.
+const groupRoleColumns = columnsOf({
+  fixed: ["group_id", "builtin", "entry_id"],
+  content: ["name", "hidden"],
+});
 const groupRoleKnown = new Set(Object.values(groupRoleColumns).flat());
 /** A built-in's word as the device sent it: one of `HIDEABLE_BUILT_IN_ROLES`, else for the service to refuse. */
 const builtInOf = (value: unknown) => text(value) as HideableBuiltInRole | null;
@@ -660,7 +667,12 @@ const groupRole: UploadEntry = {
     if (op.op === "PUT") {
       if (data.builtin == null)
         return outcome(
-          await groupRoleService.add(ctx, { id: op.id, groupId: of("group_id"), name: of("name") }),
+          await groupRoleService.add(ctx, {
+            id: op.id,
+            groupId: of("group_id"),
+            entryId: text(data.entry_id),
+            name: of("name"),
+          }),
         );
       const builtin = builtInOf(data.builtin);
       // Any other text: `setHidden` refuses it (`groupRoleService:invalid`).
@@ -673,7 +685,8 @@ const groupRole: UploadEntry = {
     const unknown = Object.keys(data).filter((c) => !groupRoleKnown.has(c));
     if (unknown.length > 0)
       return newError({ code: "sync:unknownColumn", meta: { table: op.table, columns: unknown } });
-    if ("group_id" in data || "builtin" in data) return newError({ code: "groupRoleService:immutable" });
+    if ("group_id" in data || "builtin" in data || "entry_id" in data)
+      return newError({ code: "groupRoleService:immutable" });
     const renaming = "name" in data;
     const hiding = "hidden" in data;
     if (!renaming && !hiding) return applied;
@@ -684,9 +697,11 @@ const groupRole: UploadEntry = {
         if (isError(row)) return row;
         if (!row) return newError({ code: "groupRoleService:notFound" });
         const { groupId } = row;
-        const renamed = renaming
-          ? await groupRoleService.rename(within, { id: op.id, groupId, name: of("name") })
-          : applied;
+        const renamed = !renaming
+          ? applied
+          : row.entryId
+            ? outcome(await groupRoleService.restoreName(within, op.id, text(data.name)))
+            : await groupRoleService.rename(within, { id: op.id, groupId, name: of("name") });
         if (isError(renamed) || !hiding) return renamed;
         const hidden = bool(data.hidden) as boolean;
         return groupRoleService.setHidden(within, { id: op.id, groupId, builtin: row.builtin, hidden });

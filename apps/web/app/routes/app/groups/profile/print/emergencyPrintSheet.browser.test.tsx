@@ -23,8 +23,8 @@ const openSheet = (fixtures: Fixtures) =>
 describe("the emergency sheet's allergies and conditions", () => {
   const conditionsSection = () => page.getByRole("region", { name: "Conditions" });
 
-  test("the device's allergies and active conditions are on the sheet", async () => {
-    await openSheet([
+  test("the device's allergies and active conditions are on the sheet, and an allergy added on another device shows before it's printed", async () => {
+    const device = await openSheet([
       fx.recipient(),
       allergy({ substance: "Penicillin", reaction: "hives", severity: "severe" }),
       condition({ name: "Type 2 diabetes", sinceYear: 2015, note: "diet-controlled" }),
@@ -33,12 +33,7 @@ describe("the emergency sheet's allergies and conditions", () => {
     await expect
       .element(conditionsSection().getByText("Type 2 diabetes (since 2015; diet-controlled)"))
       .toBeVisible();
-  });
-
-  test("an allergy added on another device shows before it's printed", async () => {
-    const device = await openSheet([]);
-    await expect.element(allergiesSection()).toBeVisible();
-    await device.sync(allergy({ substance: "Penicillin", reaction: "hives", severity: "severe" }));
-    await expect.element(allergiesSection().getByText("Penicillin (hives, severe)")).toBeVisible();
+    await device.sync(allergy({ substance: "Peanuts", reaction: "swelling", severity: "severe" }));
+    await expect.element(allergiesSection().getByText("Peanuts (swelling, severe)")).toBeVisible();
   });
 });

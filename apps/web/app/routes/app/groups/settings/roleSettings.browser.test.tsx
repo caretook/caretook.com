@@ -67,7 +67,7 @@ const listed = () =>
   ]);
 
 describe("the Roles page", () => {
-  test("the settings list shows Roles after Symptoms, and it opens the page", async () => {
+  test("the settings list shows Roles after Symptoms, and it opens the page, listing each role with where it came from, whether it's hidden and how often it's used, live", async () => {
     const device = await open("owner", SETTINGS);
     const item = await found(() => document.querySelector<HTMLElement>('[data-settings-item="roles"]'));
     const ids = [...document.querySelectorAll("[data-settings-item]")].map((el) =>
@@ -79,10 +79,6 @@ describe("the Roles page", () => {
     await expect.poll(device.location).toBe(ROLES);
     await expect.element(page.getByRole("heading", { level: 1, name: t("roles.title") })).toBeVisible();
     expect(document.querySelector("main")?.textContent).toContain(t("roles.about"));
-  });
-
-  test("lists each role with where it came from, whether it's hidden and how often it's used, live", async () => {
-    const device = await open("owner");
     await found(LIST);
     const builtIn = t("roles.builtIn");
     expect(listed()).toEqual([

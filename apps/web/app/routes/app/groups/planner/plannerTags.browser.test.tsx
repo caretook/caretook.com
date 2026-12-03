@@ -154,7 +154,7 @@ describe("?tag= on the Todos tab", () => {
 });
 
 describe("?tag= on the Planner", () => {
-  test("narrows Upcoming's events and todos, survives a reload, and is carried to Past as a chip", async () => {
+  test("narrows Upcoming's events and todos, is carried to Past as a chip, survives a reload, and a deleted tag reads as no filter", async () => {
     const first = await open(PLANNER);
     await waitUntil(() => plannerRows().length === 4, "Upcoming's rows");
     await choose("Care home move");
@@ -164,17 +164,12 @@ describe("?tag= on the Planner", () => {
     expect(chipsIn(document.querySelector(`main [data-upcoming-item="${VISIT.id}"]`))).toBe("Care home move");
     expect(chipsIn(document.querySelector(`main [data-planner-todo="${FORMS.id}"]`))).toBe("Care home move");
 
-    await first.screen.unmount();
-    const device = await open(`${PLANNER}?tag=${MOVE.id}`);
-    await expect.poll(plannerRows).toEqual([FORMS.id, VISIT.id]);
-
     await userEvent.click(page.getByRole("link", { name: "Past" }));
-    await expect.poll(() => device.location()).toBe(`${PLANNER}/past?tag=${MOVE.id}`);
+    await expect.poll(() => first.location()).toBe(`${PLANNER}/past?tag=${MOVE.id}`);
     await expect.poll(plannerRows).toEqual([PAST_VISIT.id]);
     await expect.poll(filterChips).toEqual(["Care home move"]);
-  });
 
-  test("a deleted tag reads as no filter", async () => {
+    await first.screen.unmount();
     const device = await open(`${PLANNER}?tag=${MOVE.id}`);
     await expect.poll(plannerRows).toEqual([FORMS.id, VISIT.id]);
     await device.unsync([MOVE]);

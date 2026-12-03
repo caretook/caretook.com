@@ -11,7 +11,7 @@ import { chooseEasyMode, rowWith, TIMELINE_URL as T, openTimeline } from "./time
 // a native `datalist` read from the local copy, so it works
 // offline and follows what sync brings. Any other name can still be typed.
 // An archived name leaves the suggestions and the
-// similar-name check, but its exact name still saves to its row; a tombstone
+// similar-name check (that one is symptomCatalog.test.ts's), but its exact name still saves to its row; a tombstone
 // (merged away) is gone from both. A deleted name (a tombstone) typed in the
 // sheet or quick entry saves as its replacement, and the
 // timeline shows that name at once.
@@ -30,8 +30,8 @@ const openAdd = (fixtures: Fixtures) =>
   openTimeline({ box: true, url: `${T}/new/symptom?kind=symptom`, role: "caretaker", fixtures });
 
 describe("the symptom sheet's suggestions", () => {
-  test("lists the group's catalog A to Z, and no other group's", async () => {
-    await openAdd([
+  test("lists the group's catalog A to Z, and no other group's, and follows a type that arrives by sync", async () => {
+    const device = await openAdd([
       symptomType("Nausea"),
       symptomType("Fall"),
       symptomType("Knee pain"),
@@ -41,13 +41,9 @@ describe("the symptom sheet's suggestions", () => {
     const name = await found(NAME);
     expect(name.tagName).toBe("INPUT");
     await expect.poll(suggestions).toEqual(["Fall", "Knee pain", "Nausea"]);
-  });
-
-  test("follows a type that arrives by sync", async () => {
-    const device = await openAdd([symptomType("Nausea")]);
-    await expect.poll(suggestions).toEqual(["Nausea"]);
+    // It follows a type that arrives by sync.
     await device.sync(symptomType("Dizziness"));
-    await expect.poll(suggestions).toEqual(["Dizziness", "Nausea"]);
+    await expect.poll(suggestions).toEqual(["Dizziness", "Fall", "Knee pain", "Nausea"]);
   });
 
   test("still saves a name that isn't in the catalog", async () => {
@@ -81,12 +77,6 @@ describe("archived symptoms", () => {
     await userEvent.click(await found(SUBMIT));
   };
 
-  test("the sheet leaves an archived symptom and a tombstone out of its suggestions", async () => {
-    await openAdd(CATALOG());
-    await found(NAME);
-    await expect.poll(suggestions).toEqual(["Fever", "Nausea"]);
-  });
-
   test("the Easy form leaves them out too", async () => {
     chooseEasyMode();
     await openTimeline({ box: true, url: `${T}/new/symptom`, role: "caretaker", fixtures: CATALOG() });
@@ -94,8 +84,10 @@ describe("archived symptoms", () => {
     await expect.poll(suggestions).toEqual(["Fever", "Nausea"]);
   });
 
-  test("an archived name typed exactly saves with no prompt, pointing at its row", async () => {
+  test("the sheet leaves an archived symptom and a tombstone out of its suggestions; typed exactly, the archived name saves with no prompt, pointing at its row", async () => {
     const device = await openAdd(CATALOG());
+    await found(NAME);
+    await expect.poll(suggestions).toEqual(["Fever", "Nausea"]);
     await typeAndSave("knee PAIN");
     await expect.poll(SHEET).toBeNull();
     expect(GATE()).toBeNull();
@@ -103,16 +95,6 @@ describe("archived symptoms", () => {
       { name: "Knee pain", symptom_type_id: typeId("Knee pain") },
     ]);
     expect(await queuedTypes(device)).toEqual([]);
-  });
-
-  test("a name only like an archived one asks nothing", async () => {
-    const device = await openAdd(CATALOG());
-    await typeAndSave("Pain knee");
-    await expect.poll(SHEET).toBeNull();
-    expect(GATE()).toBeNull();
-    expect(await savedSymptoms(device)).toEqual([
-      { name: "Pain knee", symptom_type_id: typeId("Pain knee") },
-    ]);
   });
 });
 

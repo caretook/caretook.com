@@ -17,6 +17,7 @@ import {
 import { basicsValues, changedRoutineOnly, parseBasics, routineOpened } from "../basicsFormData";
 import { BasicsForm } from "../BasicsForm";
 import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../profileSheet";
+import { editUndoGuard } from "~/lib/app-shell/editUndo";
 import { recordProfileEdit } from "../profileUndo";
 import { canEditRecipient } from "@caretook/data/domain";
 
@@ -53,6 +54,7 @@ export async function clientAction({
   const [row] = await loadRecipientProfileRows(db, params.groupId);
   const save = (fields: Partial<BasicsChange>) =>
     rpc.careGroup.updateRecipient({ groupId: params.groupId, ...fields }, { context: { forUser } });
+  const undoable = editUndoGuard(forUser);
   try {
     await save(change);
   } catch (e) {
@@ -68,6 +70,7 @@ export async function clientAction({
       before: toRecipientProfile(row),
       after: change,
       write: save,
+      undoable,
     });
   }
   return { ok: true };

@@ -95,6 +95,8 @@ let entries: readonly Entry[] = [];
 let actions: readonly RecentAction[] = [];
 const listeners = new Set<() => void>();
 let seq = 0;
+/** How many times the store was cleared: a save that began before a clear records nothing after it. */
+let clears = 0;
 
 const commit = (next: readonly Entry[]) => {
   entries = next;
@@ -239,11 +241,15 @@ export function recentActions(groupId: string, now = deps.now()): RecentAction[]
 
 /** Forget every action and close their toasts (sign-out, another user on this device, tests). */
 export function clearRecentActions() {
+  clears++;
   const shown = entries.flatMap((e) => (e.toastId ? [e.toastId] : []));
   if (!entries.length) return;
   commit([]);
   shown.forEach((id) => deps.dismissToast(id));
 }
+
+/** How many times the store has been cleared (`clearRecentActions`), for `editUndoGuard`. */
+export const recentActionsClears = () => clears;
 
 export function subscribeRecentActions(listener: () => void) {
   listeners.add(listener);

@@ -232,16 +232,11 @@ describe("the care team contacts page", () => {
       sideBySide();
     });
 
-    test("on a phone the care team sits below call first", async () => {
+    test("on a phone the care team sits below call first, and in print they are the two columns, even at a phone's width", async () => {
       await open();
       await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
       expect(box(sectionEl("careTeam")).top).toBeGreaterThanOrEqual(box(sectionEl("callFirst")).bottom);
       expect(Math.round(box(sectionEl("careTeam")).left)).toBe(Math.round(box(sectionEl("callFirst")).left));
-    });
-
-    test("in print they are the two columns, even at a phone's width", async () => {
-      await open();
-      await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
       await commands.media("print");
       sideBySide();
     });

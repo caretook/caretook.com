@@ -21,7 +21,7 @@ The **core**: rules every session needs, and pointers to role and area docs (_Ar
 
 ## Review guidelines
 
-Codex, on PRs into `dev`: review code, not `plans/` or docs prose. Look for correctness bugs, RBAC in SQL, sync and offline, the _Compliance_ rules, non-fictional test data.
+Codex, on PRs into `dev`: review code, not `plans/` or docs prose. Codex and slices check the [bug kinds](docs/bug-kinds.md), the _Compliance_ rules, non-fictional test data.
 
 ## Product and stack
 

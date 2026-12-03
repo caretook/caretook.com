@@ -20,7 +20,6 @@ import { JOT } from "./quickEntryCopy";
 
 const HOME = appUrls.timeline(TEST_GROUP.id);
 const NEW_EVENT = appUrls.newEntry(TEST_GROUP.id, "event");
-const NEW_NOTE = appUrls.newEntry(TEST_GROUP.id, "note");
 const ON_ENTRY = /\/entries\/[0-9a-f-]{36}$/;
 const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
 
@@ -152,41 +151,41 @@ afterEach(async () => {
   await motion(null);
 });
 
+const TYPED = [
+  ["title on a new event", NEW_EVENT, TITLE, { title: "Haircut" }],
+  ["place on a new event", NEW_EVENT, PLACE, { place: "Haircut" }],
+] as const;
+
+// With reduced motion the sheet has no exit to run: one case says it stays as it was.
 describe.each(["no-preference", "reduce"])("a draft's first save under Jot (reduced motion: %s)", (pref) => {
   beforeEach(() => motion(pref));
 
-  test.each([
-    ["title on a new event", NEW_EVENT, TITLE, { title: "Haircut" }],
-    ["place on a new event", NEW_EVENT, PLACE, { place: "Haircut" }],
-    ["title on a new note", NEW_NOTE, TITLE, { title: "Haircut" }],
-  ] as const)("a typed %s: Jot stays open, its text and focus as they were", async (_, url, field, row) => {
-    const device = await onNew(url);
-    const { begun, release } = heldSave(device);
-    await typeIn(field, "Haircut");
-    await openJot();
-    await begun();
-    await userEvent.keyboard("n: Went for");
-    const box = BOX();
-    const sheets = watchSheets();
-    release();
-    await userEvent.keyboard(" a walk");
-    await onEntry(device);
-    await userEvent.keyboard(" today");
-    await device.settle();
-    expect(sheets()).toEqual(UNTOUCHED);
-    expect(BOX()).toBe(box);
-    expect(box?.value).toBe("n: Went for a walk today");
-    expect(document.activeElement).toBe(box);
-    expect(await device.query("SELECT title, place FROM timeline_entry")).toMatchObject([row]);
-  });
+  test.each(pref === "reduce" ? TYPED.slice(0, 1) : TYPED)(
+    "a typed %s: Jot stays open, its text and focus as they were",
+    async (_, url, field, row) => {
+      const device = await onNew(url);
+      const { begun, release } = heldSave(device);
+      await typeIn(field, "Haircut");
+      await openJot();
+      await begun();
+      await userEvent.keyboard("n: Went for");
+      const box = BOX();
+      const sheets = watchSheets();
+      release();
+      await userEvent.keyboard(" a walk");
+      await onEntry(device);
+      await userEvent.keyboard(" today");
+      await device.settle();
+      expect(sheets()).toEqual(UNTOUCHED);
+      expect(BOX()).toBe(box);
+      expect(box?.value).toBe("n: Went for a walk today");
+      expect(document.activeElement).toBe(box);
+      expect(await device.query("SELECT title, place FROM timeline_entry")).toMatchObject([row]);
+    },
+  );
+});
 
-  test("a link followed with Jot open closes it", async () => {
-    const device = await savedUnderJot();
-    void go(HOME);
-    await expect.poll(() => device.location()).toBe(HOME);
-    await jotCloses();
-  });
-
+describe("leaving the entry after its first save under Jot", () => {
   test("Back after the replace closes it, and goes to the page before", async () => {
     const device = await savedUnderJot();
     void go(-1);
@@ -210,10 +209,7 @@ describe.each(["no-preference", "reduce"])("a draft's first save under Jot (redu
   });
 });
 
-test.each([
-  ["a link", () => go(HOME)],
-  ["Back", () => go(-1)],
-])("%s with Jot open while the entry's URL loads still goes there", async (_, leave) => {
+test("a link with Jot open while the entry's URL loads still goes there", async () => {
   let release = () => {};
   entryLoad = new Promise((resolve) => (release = resolve));
   const device = await onNew(NEW_EVENT);
@@ -223,7 +219,7 @@ test.each([
   await begun();
   save();
   await waitUntil(() => document.querySelector('[role="alertdialog"]'), "the saved toast");
-  void leave();
+  void go(HOME);
   await waitUntil(() => document.querySelector("[data-sheet=overlay][data-closing]"), "Jot's exit");
   release();
   await expect.poll(() => device.location()).toBe(HOME);

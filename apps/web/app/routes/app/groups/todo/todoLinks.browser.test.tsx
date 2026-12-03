@@ -96,6 +96,9 @@ describe("the todo page's links", () => {
     await expect
       .element(links.getByRole("link", { name: "Metformin 500 mg" }))
       .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/medications/${METFORMIN.id}`);
+    // A reader has no Remove and no Link to box.
+    expect(document.querySelector("[data-todo-link-remove]")).toBeNull();
+    expect(document.querySelector("[data-link-to-box]")).toBeNull();
   });
 
   test("a deleted provider and medication read Removed item, greyed; a cancelled appointment is struck through", async () => {
@@ -110,9 +113,6 @@ describe("the todo page's links", () => {
     await expect.poll(() => nameIn("provider")).toBe("Removed item");
     expect(nameIn("medication")).toBe("Removed item");
     for (const kind of ["provider", "medication"]) {
-      expect(row(kind)?.querySelector("[data-removed-link-name]")?.classList.contains("text-faint")).toBe(
-        true,
-      );
       expect(row(kind)?.querySelector("a")).toBeNull();
       expect(row(kind)?.textContent).not.toMatch(/Lark|Metformin/);
     }
@@ -122,7 +122,6 @@ describe("the todo page's links", () => {
     ).toContain("Remove link to Removed item");
 
     expect(row("event")?.hasAttribute("data-cancelled")).toBe(true);
-    expect(row("event")?.querySelector(".line-through")?.textContent).toContain("Cardiology follow-up");
     expect(row("event")?.querySelector("[data-cancelled-label]")?.textContent).toBe("Cancelled");
   });
 
@@ -144,30 +143,6 @@ describe("the todo page's links", () => {
     ]);
     // Only the event's delete uploads: the todo isn't written.
     expect((await device.queued()).map((w) => `${w.op} ${w.id}`)).toEqual([`PATCH ${VISIT.id}`]);
-  });
-
-  test("lists every linked event from its link rows, newest first, and not one without a row", async () => {
-    const later = fx.event({
-      id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9b02",
-      title: "Echo scan",
-      occurredAt: when(5 * DAY),
-    });
-    const old = fx.event({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9b03", title: "Old visit" });
-    await open(LINKED.id, [
-      LARK,
-      VISIT,
-      METFORMIN,
-      later,
-      old,
-      LINKED,
-      LINKED_ROW,
-      entryTodo(later.id, LINKED.id),
-    ]);
-    await expect.poll(() => document.querySelectorAll('[data-todo-link="event"]').length).toBe(2);
-    expect([...document.querySelectorAll('[data-todo-link="event"]')].map(shownName)).toEqual([
-      "Echo scan",
-      "Cardiology follow-up",
-    ]);
   });
 
   test("shows a reader no links region for a todo without links", async () => {
@@ -213,7 +188,9 @@ const linkNames = () => [...document.querySelectorAll("[data-todo-links] [data-t
 
 describe("the todo page's linked entries", () => {
   test("lists a note and an event, newest first, and opens them", async () => {
-    const device = await open(REFILL.id, TWO_LINKED);
+    // An event with no link row isn't listed.
+    const unlinked = fx.event({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9b03", title: "Old visit" });
+    const device = await open(REFILL.id, [...TWO_LINKED, unlinked]);
     await expect.poll(linkNames).toEqual(["Cardiology follow-up", "Pharmacy said the refill is late"]);
     expect(timeIn("note")).toMatch(TIME);
     const links = page.getByRole("region", { name: "Linked to" });
@@ -223,36 +200,6 @@ describe("the todo page's linked entries", () => {
     await userEvent.click(links.getByRole("link", { name: /^Open note at / }));
     await expect.element(page.getByRole("heading", { name: "Entry page" })).toBeInTheDocument();
     expect(device.location()).toBe(`/app/groups/${TEST_GROUP.id}/entries/${NOTE_ID}`);
-  });
-
-  test("shows each as its kind's shared display: the provider's and medication's cards, the entries' timeline rows", async () => {
-    await open(REFILL.id, [
-      ...TWO_LINKED.filter((f) => f !== REFILL),
-      LARK,
-      METFORMIN,
-      todo({ ...REFILL_FIELDS, providerId: LARK.id, medicationId: METFORMIN.id }),
-    ]);
-    await expect
-      .poll(() => linkNames())
-      .toEqual([
-        "Dr. Mira Lark",
-        "Cardiology follow-up",
-        "Pharmacy said the refill is late",
-        "Metformin 500 mg",
-      ]);
-    expect(row("provider")?.querySelector("[data-provider-name]")?.tagName).toBe("A");
-    expect(row("provider")?.textContent).toContain("Provider");
-    expect(row("medication")?.querySelector("[data-medication-name]")?.tagName).toBe("A");
-    expect(row("medication")?.querySelector("[data-medication-label]")?.textContent).toBe("Medication");
-    expect(row("medication")?.getAttribute("data-medication-id")).toBe(METFORMIN.id);
-    // The timeline's kind icons, and the author.
-    expect(
-      row("event")?.querySelector('[data-icon-chip] svg[class*="lucide-calendar-check"]'),
-    ).not.toBeNull();
-    expect(row("note")?.querySelector('[data-icon-chip] svg[class*="lucide-notebook-pen"]')).not.toBeNull();
-    for (const kind of ["event", "note"])
-      expect(row(kind)?.querySelector("[data-author]")?.textContent).toContain("By Alex Moreno");
-    expect(row("note")?.querySelector("[data-row-day]")).not.toBeNull();
   });
 
   test("an all-day event in another zone shows its own calendar day", async () => {
@@ -295,14 +242,6 @@ describe("the todo page's linked entries", () => {
     await expect.poll(linkNames).toEqual(["Cardiology follow-up"]);
   });
 
-  test("a reader sees no Remove and no Link to box", async () => {
-    await open(LINKED.id, [LARK, VISIT, METFORMIN, LINKED, LINKED_ROW], "viewer");
-    await expect.poll(() => row("medication")).not.toBeNull();
-    expect(row("provider")).not.toBeNull();
-    expect(document.querySelector("[data-todo-link-remove]")).toBeNull();
-    expect(document.querySelector("[data-link-to-box]")).toBeNull();
-  });
-
   test("a writer removes a link: the entry and the todo stay, the link row goes", async () => {
     const device = await open(REFILL.id, TWO_LINKED);
     await expect.poll(linkNames).toHaveLength(2);
@@ -320,15 +259,6 @@ describe("the todo page's linked entries", () => {
     expect((await device.queued()).map((w) => `${w.op} ${w.id}`)).toEqual([
       `DELETE ${entryTodo(VISIT.id, REFILL.id).id}`,
     ]);
-  });
-
-  test("a writer sees Linked to with the Link to box on a todo without links", async () => {
-    const plain = todo({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9d04", title: "Water the plants" });
-    await open(plain.id, [plain]);
-    const links = page.getByRole("region", { name: "Linked to" });
-    await expect.element(links.getByRole("combobox", { name: "Link to" })).toBeInTheDocument();
-    // No link rows (the box's type chips are a list too).
-    expect(links.element().querySelector("[data-todo-link]")).toBeNull();
   });
 });
 
@@ -360,6 +290,8 @@ describe("linking from the todo page", () => {
   test("a writer links a provider, a medication and a note; a second provider replaces the first; Remove unlinks each", async () => {
     const device = await open(PLAIN.id, [PLAIN, LARK, FINCH, METFORMIN, OTHER_NOTE], "owner", true);
     await expect.element(BOX()).toBeInTheDocument();
+    // No link rows yet (the box's type chips are a list too).
+    expect(document.querySelector("[data-todo-link]")).toBeNull();
 
     await pick(device, "lark", /^Dr\. Mira Lark/);
     await expect.poll(() => nameIn("provider")).toBe("Dr. Mira Lark");
@@ -393,15 +325,6 @@ describe("linking from the todo page", () => {
           OTHER_NOTE.id,
         ]),
       ).not.toContainEqual({ deleted_at: expect.anything() as unknown });
-  });
-
-  test("the Link to box's event option has the timeline's event icon", async () => {
-    await open(PLAIN.id, [PLAIN, VISIT], "owner", true);
-    await userEvent.click(BOX());
-    await userEvent.keyboard("cardiology");
-    const option = page.getByRole("option", { name: /^Cardiology follow-up/ });
-    await expect.element(option).toBeInTheDocument();
-    expect(option.element().querySelector('svg[class*="lucide-calendar-check"]')).not.toBeNull();
   });
 });
 

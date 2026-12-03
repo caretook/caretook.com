@@ -32,8 +32,9 @@ describe("Notice", () => {
     expect(document.querySelector("[data-inner]")?.hasAttribute("role")).toBe(false);
   });
 
-  test("shows its icon, hidden from assistive tech, and a given icon replaces the tone's", async () => {
-    const { screen } = await renderInRouter(
+  test("shows its icon, hidden from assistive tech, a given icon replaces the tone's; its action is a button with a callback, or a link", async () => {
+    const onAction = vi.fn();
+    const { screen, location } = await renderInRouter(
       <>
         <Notice tone="success" data-a="">
           Invite sent.
@@ -42,6 +43,8 @@ describe("Notice", () => {
           You're offline.
         </Notice>
         <WifiOff data-ref="" />
+        <Notice action={{ label: "Try again", onAction }}>Couldn't load.</Notice>
+        <Notice action={{ label: "Open settings", to: "/settings" }}>Notifications are off.</Notice>
       </>,
     );
     await expect.element(screen.getByText("You're offline.")).toBeVisible();
@@ -49,16 +52,6 @@ describe("Notice", () => {
     expect(icon("[data-a]")?.getAttribute("aria-hidden")).toBe("true");
     expect(icon("[data-b]")?.innerHTML).toBe(document.querySelector("svg[data-ref]")?.innerHTML);
     expect(icon("[data-a]")?.innerHTML).not.toBe(icon("[data-b]")?.innerHTML);
-  });
-
-  test("its action is a button with a callback, or a link", async () => {
-    const onAction = vi.fn();
-    const { screen, location } = await renderInRouter(
-      <>
-        <Notice action={{ label: "Try again", onAction }}>Couldn't load.</Notice>
-        <Notice action={{ label: "Open settings", to: "/settings" }}>Notifications are off.</Notice>
-      </>,
-    );
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onAction).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole("link", { name: "Open settings" }));

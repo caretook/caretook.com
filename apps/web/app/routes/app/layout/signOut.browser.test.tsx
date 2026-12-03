@@ -62,7 +62,7 @@ describe("Sign out", () => {
     expect(dialog()?.open ?? false).toBe(false);
   });
 
-  test("with changes waiting: asks with the count; Stay signed in does nothing", async () => {
+  test("with changes waiting: asks with the count; Stay signed in does nothing, Sign out anyway posts", async () => {
     const { posts, device } = await open(2);
     await pressSignOut();
     const open_ = await found(() => document.querySelector("dialog[open]"));
@@ -73,14 +73,9 @@ describe("Sign out", () => {
     expect(posts).toEqual([]);
     expect(device.location()).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
     expect(await device.queued()).toHaveLength(2);
-  });
 
-  test("with one change waiting: Sign out anyway posts", async () => {
-    const { posts } = await open(1);
     await pressSignOut();
-    const open_ = await found(() => document.querySelector("dialog[open]"));
-    expect(open_.textContent).toContain(signOutWarning(1).title);
-    expect(open_.textContent).toContain(signOutWarning(1).message);
+    await found(() => document.querySelector("dialog[open]"));
     await userEvent.click(page.getByRole("button", { name: "Sign out anyway" }));
     await expect.poll(() => posts).toEqual(["POST"]);
   });

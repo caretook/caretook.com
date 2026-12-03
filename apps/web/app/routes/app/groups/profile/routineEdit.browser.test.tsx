@@ -33,7 +33,7 @@ const openSheet = async () => {
 };
 
 describe("the daily routine in the Basics sheet", () => {
-  test("a caretaker fills meals and clears likes; only those are sent, and the sheet reopens with them", async () => {
+  test("text over a field's limit shows its error, takes focus, and saves nothing; a caretaker then fills meals and clears likes; only those are sent, and the sheet reopens with them", async () => {
     const device = await openWithRoutine();
     await openSheet();
     await expect
@@ -46,6 +46,15 @@ describe("the daily routine in the Basics sheet", () => {
     await expect.element(textbox("Likes")).toHaveValue(LIKES);
     await expect.element(textbox("Dislikes")).toHaveValue(DISLIKES);
     await expect.element(textbox("Meals")).toHaveValue("");
+
+    await userEvent.fill(textbox("Sleep"), "x".repeat(501));
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.element(field("routineSleep")).toHaveAttribute("aria-invalid", "true");
+    expect(errorOf(field("routineSleep").query())).toBe("Use 500 characters or fewer.");
+    await expect.element(field("routineSleep")).toHaveFocus();
+    expect(device.calls.of("careGroup.updateRecipient")).toEqual([]);
+    expect(device.server.recipient).not.toHaveProperty("routineSleep");
+    await userEvent.fill(textbox("Sleep"), "");
 
     await userEvent.fill(textbox("Meals"), MEALS);
     await userEvent.fill(textbox("Likes"), "");
@@ -86,17 +95,5 @@ describe("the daily routine in the Basics sheet", () => {
     expect(sent).toMatchObject({ routineMeals: MEALS });
     expect(sent).not.toHaveProperty("dislikes");
     expect(device.server.recipient).toMatchObject({ routineMeals: MEALS, dislikes: theirs, likes: LIKES });
-  });
-
-  test("text over a field's limit shows its error, takes focus, and saves nothing", async () => {
-    const device = await openProfile({ role: "caretaker", url: sheetUrl("basics") });
-    await expect.element(field("routineSleep")).toBeInTheDocument();
-    await userEvent.fill(textbox("Sleep"), "x".repeat(501));
-    await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect.element(field("routineSleep")).toHaveAttribute("aria-invalid", "true");
-    expect(errorOf(field("routineSleep").query())).toBe("Use 500 characters or fewer.");
-    await expect.element(field("routineSleep")).toHaveFocus();
-    expect(device.calls.of("careGroup.updateRecipient")).toEqual([]);
-    expect(device.server.recipient).not.toHaveProperty("routineSleep");
   });
 });

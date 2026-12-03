@@ -11,7 +11,7 @@ import { OTHER_USER, sessionOf, switchSession } from "../../app/settings/account
 import { TEST_USER } from "../../../../test/fixtures";
 import { found } from "../../../../test/found";
 import { authMessages } from "~/lib/auth/authMessages";
-import { inviteTitle, inviteView, invitedLine, LINK_APPROVAL_NOTE, roleMeaning } from "./invitePage";
+import { inviteView, invitedLine, LINK_APPROVAL_NOTE, roleMeaning } from "./invitePage";
 import * as invite from "./route";
 import * as signOutRoute from "../../sign-out";
 import { labelled } from "../../../../test/required";
@@ -80,14 +80,14 @@ const fillSignUp = async (password = "a long fictional passphrase", confirm = pa
 };
 
 describe("an invite that can't be used", () => {
-  const CLOSED = ["notFound", "expired", "revoked", "usedUp", "accepted", "declined", "unavailable"] as const;
+  // Every state's own words are invitePage.test.ts's; two states show the page wires them.
+  const CLOSED = ["expired", "unavailable"] as const;
   const closedTitle = (state: (typeof CLOSED)[number]) => {
     const view = inviteView({ state }, null);
     return view.view === "closed" ? view.title : "";
   };
 
   test("each state says why in its own words, with no form", async () => {
-    expect(new Set(CLOSED.map(closedTitle)).size).toBe(CLOSED.length);
     for (const state of CLOSED) {
       const device = await open({ "invite.preview": () => ({ state }) });
       await expect.element(heading()).toHaveTextContent(closedTitle(state));
@@ -151,20 +151,17 @@ describe("an email invite, signed out", () => {
       .element(page.getByRole("link", { name: "Sign in" }))
       .toHaveAttribute("href", `/sign-in?redirectTo=${encodeURIComponent(PATH)}`);
     expect(form("decline")).not.toBeNull();
-  });
-
-  test("a viewer's invite says they can read only", async () => {
-    const viewerInvite = { ...emailInvite, role: "viewer" } as const;
-    await open({ "invite.preview": () => viewerInvite });
-    await expect.element(page.getByText(invitedLine(viewerInvite))).toBeVisible();
-    await expect.element(page.getByText(String(roleMeaning("viewer")))).toBeVisible();
-  });
-
-  test("an invite without a group name or inviter still reads plainly", async () => {
-    const anonymous = { ...emailInvite, groupName: null, inviterName: null } as const;
-    await open({ "invite.preview": () => anonymous });
-    await expect.element(heading()).toHaveTextContent(inviteTitle(anonymous));
-    await expect.element(page.getByText(invitedLine(anonymous))).toBeVisible();
+    // A password manager can read the form: username, new password, one form, a real submit (B-666).
+    await expect.element(email).toHaveAttribute("autocomplete", "username");
+    await expect.element(field("Password")).toHaveAttribute("autocomplete", "new-password");
+    await expect.element(field("Password again")).toHaveAttribute("autocomplete", "new-password");
+    const signUp = form("signUp");
+    for (const name of ["email", "password", "confirm"]) {
+      expect(signUp?.querySelector(`input[name="${name}"]`)).not.toBeNull();
+    }
+    expect(signUp?.querySelector('button[type="submit"]')).toBe(
+      page.getByRole("button", { name: "Create account" }).element(),
+    );
   });
 
   test("Create account makes the account through invite.signUp, signs in, and comes back to the invite", async () => {
@@ -204,46 +201,17 @@ describe("an email invite, signed out", () => {
     expect(form("signUp")).toBeNull();
   });
 
-  test("a password manager can read the form: username, new password, one form, a real submit (B-666)", async () => {
-    await open({ "invite.preview": () => emailInvite });
-    await expect.element(field("Email")).toHaveAttribute("autocomplete", "username");
-    await expect.element(field("Password")).toHaveAttribute("autocomplete", "new-password");
-    await expect.element(field("Password again")).toHaveAttribute("autocomplete", "new-password");
-    const signUp = form("signUp");
-    for (const name of ["email", "password", "confirm"]) {
-      expect(signUp?.querySelector(`input[name="${name}"]`)).not.toBeNull();
-    }
-    expect(signUp?.querySelector('button[type="submit"]')).toBe(
-      page.getByRole("button", { name: "Create account" }).element(),
+  test("refused on the form, keeping what was typed: the box unticked, passwords that differ, the server's no", async () => {
+    const calls = apiCalls();
+    await open(
+      calls.record({
+        "invite.preview": () => emailInvite,
+        "invite.signUp": () => refusal("careGroupInviteService:unusable"),
+      }),
     );
-  });
-
-  test("passwords that don't match are refused before any call", async () => {
-    const calls = apiCalls();
-    await open(calls.record({ "invite.preview": () => emailInvite, "invite.signUp": () => ({}) }));
-    await fillSignUp("a long fictional passphrase", "a different passphrase");
-    await userEvent.click(page.getByRole("button", { name: "Create account" }));
-    await expect.element(page.getByRole("alert")).toBeVisible();
-    expect(calls.of("invite.signUp")).toEqual([]);
-  });
-
-  test("a refusal from the server is shown on the form, which keeps what was typed", async () => {
-    await open({
-      "invite.preview": () => emailInvite,
-      "invite.signUp": () => refusal("careGroupInviteService:unusable"),
-    });
-    await fillSignUp();
-    await userEvent.click(page.getByRole("button", { name: "Create account" }));
-    await expect.element(page.getByRole("alert")).toBeVisible();
-    await expect.element(field("Your name")).toHaveValue("Avery Invited");
-  });
-
-  test("the box is required, and its links open in a new tab, keeping what was typed", async () => {
-    const calls = apiCalls();
-    await open(calls.record({ "invite.preview": () => emailInvite, "invite.signUp": () => ({}) }));
     await userEvent.fill(field("Your name"), "Avery Invited");
     await userEvent.fill(field("Password"), "a long fictional passphrase");
-    await userEvent.fill(field("Password again"), "a long fictional passphrase");
+    await userEvent.fill(field("Password again"), "a different passphrase");
     await expect.element(legalBox()).not.toBeChecked();
     expect(document.querySelector<HTMLInputElement>("[data-legal-box]")?.validity.valueMissing).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Create account" }));
@@ -257,6 +225,17 @@ describe("an email invite, signed out", () => {
       await expect.element(link).toHaveAttribute("href", href);
       await expect.element(link).toHaveAttribute("target", "_blank");
     }
+    await expect.element(field("Your name")).toHaveValue("Avery Invited");
+
+    await userEvent.click(legalBox());
+    await userEvent.click(page.getByRole("button", { name: "Create account" }));
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(calls.of("invite.signUp")).toEqual([]);
+
+    await userEvent.fill(field("Password again"), "a long fictional passphrase");
+    await userEvent.click(page.getByRole("button", { name: "Create account" }));
+    await expect.poll(() => calls.of("invite.signUp").length).toBe(1);
+    await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(field("Your name")).toHaveValue("Avery Invited");
   });
 
@@ -277,8 +256,6 @@ describe("a link invite, signed out", () => {
     await expect.element(page.getByText("Sam Okafor invited you to join as a viewer.")).toBeVisible();
     await expect.element(field("Email")).toHaveValue("");
     await expect.element(field("Email")).not.toHaveAttribute("readonly");
-    await expect.element(field("Email")).toHaveAttribute("autocomplete", "username");
-    await expect.element(field("Password")).toHaveAttribute("autocomplete", "new-password");
     await expect.element(field("Email")).toHaveAccessibleDescription();
     expect(form("decline")).toBeNull();
   });
@@ -318,24 +295,20 @@ describe("the consent form", () => {
     expect(form("decline")).not.toBeNull();
   });
 
-  test("a link: it says a request waits for approval, and the button asks", async () => {
-    await open({ "invite.preview": () => linkInvite, ...signedIn("anyone@example.com") });
-    await expect.element(page.getByRole("button", { name: "Ask to join" })).toBeVisible();
-    const accept = await found(() => form("accept"));
-    expect(accept.textContent).toContain(LINK_APPROVAL_NOTE);
-    expect(accept.textContent).not.toContain(ATTESTATION_TEXT);
-    expect(form("decline")).toBeNull();
-  });
-
-  test("asking through a link goes home, with the consent sent", async () => {
+  test("a link, for any account: it says a request waits for approval, and asking goes home with the consent", async () => {
     const calls = apiCalls();
     const device = await open(
       calls.record({
         "invite.preview": () => linkInvite,
         "invite.accept": () => ({ groupId: "g", status: "requested" }),
-        ...signedIn("anyone@example.com"),
+        ...signedIn("existing@example.com"),
       }),
     );
+    await expect.element(page.getByRole("button", { name: "Ask to join" })).toBeVisible();
+    const accept = await found(() => form("accept"));
+    expect(accept.textContent).toContain(LINK_APPROVAL_NOTE);
+    expect(accept.textContent).not.toContain(ATTESTATION_TEXT);
+    expect(form("decline")).toBeNull();
     await userEvent.click(page.getByLabelText(labelled(CONSENT_TEXT)));
     await userEvent.click(page.getByRole("button", { name: "Ask to join" }));
     await expect.poll(device.location).toBe("/app");
@@ -401,28 +374,26 @@ describe("the consent form", () => {
     expect(calls.of("invite.accept").at(-1)).toEqual({ token: TOKEN, consent: true, legal: true });
   });
 
-  test("a refusal is shown on the form", async () => {
-    await open({
+  test("a refusal is shown on the form; a session that ended meanwhile goes to sign-in and back to the invite", async () => {
+    let ended = false;
+    const device = await open({
       "invite.preview": () => emailInvite,
-      "invite.accept": () => refusal("careGroupInviteService:unusable"),
+      "invite.accept": () =>
+        ended
+          ? Response.json(
+              {
+                json: { defined: false, code: "UNAUTHORIZED", status: 401, message: "No", data: {} },
+                meta: [],
+              },
+              { status: 401 },
+            )
+          : refusal("careGroupInviteService:unusable"),
       ...signedIn(emailInvite.email),
     });
     await userEvent.click(page.getByLabelText(labelled(CONSENT_TEXT)));
     await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
     await expect.element(page.getByRole("alert")).toBeVisible();
-  });
-
-  test("a session that ended meanwhile goes to sign-in and back to the invite", async () => {
-    const device = await open({
-      "invite.preview": () => emailInvite,
-      "invite.accept": () =>
-        Response.json(
-          { json: { defined: false, code: "UNAUTHORIZED", status: 401, message: "No", data: {} }, meta: [] },
-          { status: 401 },
-        ),
-      ...signedIn(emailInvite.email),
-    });
-    await userEvent.click(page.getByLabelText(labelled(CONSENT_TEXT)));
+    ended = true;
     await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
     await expect.poll(device.location).toBe(`/sign-in?redirectTo=${encodeURIComponent(PATH)}`);
   });
@@ -495,11 +466,6 @@ describe("an email invite, signed in as someone else", () => {
       expect(form("accept")).not.toBeNull();
       await untouched(world, emailInvite.email);
     });
-  });
-
-  test("a link is for anyone: no wrong-account view", async () => {
-    await open({ "invite.preview": () => linkInvite, ...signedIn("existing@example.com") });
-    expect(form("accept")).not.toBeNull();
   });
 });
 

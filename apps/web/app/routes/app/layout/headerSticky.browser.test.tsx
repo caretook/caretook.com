@@ -52,39 +52,8 @@ afterEach(() => {
 });
 
 describe("the header while scrolling", () => {
-  for (const width of [420, 1280])
-    test(`at ${width}: still at the top when scrolled, compact; full again at the top`, async () => {
-      await openProbe(width);
-      await expect.element(userButton()).toBeVisible();
-      expect(height()).toBeCloseTo(APP_HEADER.full, 0);
-      const main = document.querySelector("main");
-      expect(main).not.toBeNull();
-      const mainTop = main?.getBoundingClientRect().top;
-      expect(mainTop, "the page starts under the full header").toBeGreaterThanOrEqual(APP_HEADER.full);
-      const controls = [userButton(), searchLink(), groupButton()].map((c) => c.element());
-      const sizes = controls.map((el) => el.getBoundingClientRect().height);
-      document.body.style.minHeight = "4000px";
-
-      await scrollTo(600, APP_HEADER.compact);
-      expect(header().getBoundingClientRect().top).toBe(0);
-      expect(header().dataset.compact).toBe("");
-      controls.forEach((el, i) => {
-        const box = el.getBoundingClientRect();
-        expect(box.top).toBeGreaterThanOrEqual(0);
-        expect(box.bottom).toBeLessThanOrEqual(APP_HEADER.compact);
-        expect(box.height, "the same size target as at the top").toBe(sizes[i]);
-      });
-      // A few pixels from the top is still full; past them it's compact.
-      await scrollTo(APP_HEADER.compactPast, APP_HEADER.full);
-      await scrollTo(APP_HEADER.compactPast + 4, APP_HEADER.compact);
-
-      await scrollTo(0, APP_HEADER.full);
-      expect(header().dataset.compact).toBeUndefined();
-      expect(main?.getBoundingClientRect().top, "the page didn't move").toBe(mainTop);
-    });
-
-  test("its height eases between the two, but not under reduced motion", async () => {
-    await openProbe();
+  test("eases between full and compact (not under reduced motion); still at the top when scrolled, compact, full again at the top; search and both menus open", async () => {
+    const device = await openProbe();
     await expect.element(userButton()).toBeVisible();
     const root = getComputedStyle(document.documentElement);
     expect(root.transitionProperty).toContain("--app-header-squeeze");
@@ -101,14 +70,35 @@ describe("the header while scrolling", () => {
     } finally {
       await devtools().send("Emulation.setEmulatedMedia", { features: [] });
     }
-  });
 
-  test("scrolled down: search, the group menu and the account menu open", async () => {
-    const device = await openProbe();
-    await expect.element(groupButton()).toBeVisible();
+    expect(height()).toBeCloseTo(APP_HEADER.full, 0);
+    const main = document.querySelector("main");
+    expect(main).not.toBeNull();
+    const mainTop = main?.getBoundingClientRect().top;
+    expect(mainTop, "the page starts under the full header").toBeGreaterThanOrEqual(APP_HEADER.full);
+    const controls = [userButton(), searchLink(), groupButton()].map((c) => c.element());
+    const sizes = controls.map((el) => el.getBoundingClientRect().height);
     document.body.style.minHeight = "4000px";
-    await scrollTo(800, APP_HEADER.compact);
 
+    await scrollTo(600, APP_HEADER.compact);
+    expect(header().getBoundingClientRect().top).toBe(0);
+    expect(header().dataset.compact).toBe("");
+    controls.forEach((el, i) => {
+      const box = el.getBoundingClientRect();
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(APP_HEADER.compact);
+      expect(box.height, "the same size target as at the top").toBe(sizes[i]);
+    });
+    // A few pixels from the top is still full; past them it's compact.
+    await scrollTo(APP_HEADER.compactPast, APP_HEADER.full);
+    await scrollTo(APP_HEADER.compactPast + 4, APP_HEADER.compact);
+
+    await scrollTo(0, APP_HEADER.full);
+    expect(header().dataset.compact).toBeUndefined();
+    expect(main?.getBoundingClientRect().top, "the page didn't move").toBe(mainTop);
+
+    // Scrolled down, search and the menus are still there to open.
+    await scrollTo(800, APP_HEADER.compact);
     for (const button of [groupButton(), userButton()]) {
       expect(onTop(button.element()), "nothing covers it").toBe(true);
       await userEvent.click(button);
@@ -127,8 +117,8 @@ describe("the header while scrolling", () => {
 });
 
 describe("the Timeline's day headers", () => {
-  test("a day header sticks just under the header, not under it", async () => {
-    await openTimeline({ frame: true });
+  test("a day header sticks just under the header; a row's kind link tapped from the top, across the compact switch, filters", async () => {
+    const device = await openTimeline({ frame: true });
     await waitUntil(() => rows().length > 0, "the first rows");
     const days = [...document.querySelectorAll<HTMLElement>("main section[aria-labelledby^='day-']")];
     expect(days.length, "days enough to scroll").toBeGreaterThan(3);
@@ -150,12 +140,8 @@ describe("the Timeline's day headers", () => {
     await scrollTo(0, APP_HEADER.full);
     const first = days[0]!.querySelector<HTMLElement>("[data-day-header]")!;
     expect(first.getBoundingClientRect().top).toBeGreaterThanOrEqual(header().getBoundingClientRect().bottom);
-  });
 
-  test("a row's kind link tapped from the top, across the compact switch, filters", async () => {
-    const device = await openTimeline({ frame: true });
     await waitUntil(() => rows().length > 3, "rows enough to scroll");
-    await scrollTo(0, APP_HEADER.full);
     // The last row: the tap scrolls it into view, well past the compact switch.
     const link = rows().at(-1)?.querySelector<HTMLAnchorElement>('a[href*="kind="]');
     expect(link, "the row's kind filter").toBeTruthy();

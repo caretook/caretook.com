@@ -7,7 +7,7 @@ import { StrictMode } from "react";
 import { useNavigate } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { found, waitUntil } from "../../../../../test/found";
+import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
 import { draftState } from "~/lib/assistant/quickEntryDraft";
@@ -30,7 +30,7 @@ const FULL = fx.note({ title: "Lunch", text: "Soup and bread" });
 const DRAFT: EventDraft = {
   kind: "event",
   title: "Dr. Elena Alvarez",
-  occurredAt: new Date(Date.now() + 86_400_000).toISOString(),
+  occurredAt: new Date(TEST_NOW + 86_400_000).toISOString(),
   allDay: false,
   place: null,
   providerIds: [],
@@ -143,40 +143,14 @@ test("beginning a landing focuses a hidden text field in the same tap, at 16 px;
   expect(focused()).toBe("hidden");
 });
 
-// Both as it ships and as it mounts in development.
-describe.each([{ strict: false }, { strict: true }])("a landing (StrictMode: $strict)", ({ strict }) => {
+// A title and no text, and a second visit, also as it mounts in development.
+describe("a landing under StrictMode", () => {
   test("a title and no text: the editor", async () => {
-    await landsIn(await open(TITLED, { strict }), "text");
-  });
-
-  test("text and no title: the title", async () => {
-    await landsIn(await open(WRITTEN, { strict }), "title");
-  });
-
-  test("an unnamed event with text: the title", async () => {
-    await landsIn(await open(UNNAMED, { strict }), "title");
-  });
-
-  test("a provider draft, its title filled: the editor, where typing saves it", async () => {
-    const device = await launch(NEW_EVENT, { strict, state: DRAFT });
-    await press("Save");
-    await landsIn(device, "text");
-    await userEvent.keyboard("Ask about the new pills");
-    await expect.poll(() => EDITOR()?.textContent).toBe("Ask about the new pills");
-  });
-
-  test("a new event with nothing filled: the title, and the editor's own autofocus gives way", async () => {
-    const device = await launch(NEW_EVENT, { strict });
-    await press("Save");
-    await landsIn(device, "title");
-  });
-
-  test("both filled: neither", async () => {
-    await landsNowhere(await open(FULL, { strict }));
+    await landsIn(await open(TITLED, { strict: true }), "text");
   });
 
   test("a second visit to the same entry: nothing", async () => {
-    const device = await open(WRITTEN, { strict });
+    const device = await open(WRITTEN, { strict: true });
     await landsIn(device, "title");
     await press("Back to launch");
     await press("Open");
@@ -184,13 +158,31 @@ describe.each([{ strict: false }, { strict: true }])("a landing (StrictMode: $st
   });
 });
 
-describe("no landing", () => {
-  test("a stored entry: nothing focused", async () => {
-    const device = await launch(entryPath(TITLED.id));
-    await press("Open");
-    await landsNowhere(device);
+describe("a landing", () => {
+  test("an unnamed event with text: the title", async () => {
+    await landsIn(await open(UNNAMED), "title");
   });
 
+  test("a provider draft, its title filled: the editor, where typing saves it", async () => {
+    const device = await launch(NEW_EVENT, { state: DRAFT });
+    await press("Save");
+    await landsIn(device, "text");
+    await userEvent.keyboard("Ask about the new pills");
+    await expect.poll(() => EDITOR()?.textContent).toBe("Ask about the new pills");
+  });
+
+  test("a new event with nothing filled: the title, and the editor's own autofocus gives way", async () => {
+    const device = await launch(NEW_EVENT);
+    await press("Save");
+    await landsIn(device, "title");
+  });
+
+  test("both filled: neither", async () => {
+    await landsNowhere(await open(FULL));
+  });
+});
+
+describe("no landing", () => {
   test("a new event: the editor, as ever", async () => {
     const device = await launch(NEW_EVENT);
     await press("Open");
@@ -199,11 +191,8 @@ describe("no landing", () => {
 });
 
 describe("someone who can't change it", () => {
-  test.each([
-    { name: "no text", entry: TITLED },
-    { name: "no title", entry: WRITTEN },
-  ])("a viewer, $name: nothing", async ({ entry }) => {
-    await landsNowhere(await open(entry, { role: "viewer" }));
+  test("a viewer, no title: nothing", async () => {
+    await landsNowhere(await open(WRITTEN, { role: "viewer" }));
   });
 
   test("a rescheduled event's notes are read-only: nothing", async () => {

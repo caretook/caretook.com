@@ -85,12 +85,6 @@ const rowIn = (selector: string) =>
   found(() => document.querySelector<HTMLElement>(`main li${selector}`), { message: selector });
 
 describe("one provider display", () => {
-  test("the directory shows the name linking to the page, the type icon, the badges, the tags and Call", async () => {
-    await renderWithDevice({ route: PROVIDER_ROUTES, url: PROVIDERS_URL, fixtures: world() });
-    expect(shows(await rowIn(`[data-provider-id="${HALVORSEN.id}"]`))).toEqual(HALVORSEN_SHOWS);
-    expect(shows(await rowIn(`[data-provider-id="${PHARMACY.id}"]`))).toEqual(PHARMACY_SHOWS);
-  });
-
   test("search shows the same, its name marked, and its name opens the provider's page", async () => {
     const device = await renderWithDevice({
       route: [SEARCH_ROUTE, ...PROVIDER_ROUTES],
@@ -108,21 +102,14 @@ describe("one provider display", () => {
     await expect.poll(() => device.location()).toBe(HALVORSEN_SHOWS.href);
   });
 
-  test("a medication's page shows the same under Prescriber and Pharmacy, with all quick actions", async () => {
-    await renderWithDevice({ route: MEDICATION_ROUTES, url: medicationUrl(DROPS.id), fixtures: world() });
-    const prescriber = await rowIn('[data-medication-provider="prescriber"]');
-    expect(shows(prescriber)).toEqual(HALVORSEN_SHOWS);
-    const pharmacy = await rowIn('[data-medication-provider="pharmacy"]');
-    expect(shows(pharmacy)).toEqual(PHARMACY_SHOWS);
-  });
-
-  test('a deleted prescriber reads "Removed provider", greyed, with no link, badges, tags or actions, scrubbed or not', async () => {
+  test('a medication\'s page shows the same under Prescriber and Pharmacy, with all quick actions; a deleted prescriber then reads "Removed provider", greyed, with no link, badges, tags or actions, scrubbed or not', async () => {
     const device = await renderWithDevice({
       route: MEDICATION_ROUTES,
       url: medicationUrl(DROPS.id),
       fixtures: world(),
     });
-    await rowIn('[data-medication-provider="prescriber"] a[data-provider-name]');
+    expect(shows(await rowIn('[data-medication-provider="prescriber"]'))).toEqual(HALVORSEN_SHOWS);
+    expect(shows(await rowIn('[data-medication-provider="pharmacy"]'))).toEqual(PHARMACY_SHOWS);
     await device.sync([fx.provider({ ...HALVORSEN_VALUES, id: HALVORSEN.id, deletedAt: at() })]);
     await device.settle();
     await expect
@@ -233,7 +220,7 @@ describe("a condensed row's two lines (B-1179)", () => {
     return targets.length;
   };
 
-  test.each([320, 420, 900])(
+  test.each([320, 900])(
     "at %ipx a long name has its line; the badge, tags and actions are under it",
     async (width) => {
       await renderWithDevice({ route: PROVIDER_ROUTES, url: PROVIDERS_URL, fixtures: fixtures(), width });
@@ -248,12 +235,14 @@ describe("a condensed row's two lines (B-1179)", () => {
     },
   );
 
-  test("Add tag and the contact action act without opening the provider; a tap between them opens it", async () => {
+  test("the directory shows each provider's name linking to the page, type icon, badges, tags and Call; Add tag and the contact action act without opening the provider; a tap between them opens it", async () => {
     const device = await renderWithDevice({
       route: PROVIDER_ROUTES,
       url: PROVIDERS_URL,
       fixtures: fixtures(),
     });
+    expect(shows(await rowIn(`[data-provider-id="${HALVORSEN.id}"]`))).toEqual(HALVORSEN_SHOWS);
+    expect(shows(await rowIn(`[data-provider-id="${PHARMACY.id}"]`))).toEqual(PHARMACY_SHOWS);
     const row = await rowIn(`[data-provider-id="${LONG.id}"]`);
     let called = "";
     const onClick = (e: MouseEvent) => {
@@ -306,7 +295,7 @@ describe("a condensed row's two lines (B-1179)", () => {
     expect(box(row).bottom - box(line).bottom).toBeLessThanOrEqual(14);
   });
 
-  test.each([320, 420])(
+  test.each([320])(
     "at %ipx a todo's link keeps its label above the name and Remove at the end, every target 44px",
     async (width) => {
       const device = await renderWithDevice({

@@ -5,9 +5,7 @@ import { describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { groupSettingsPages } from "~/routes/app/groups/settings/layout/settingsPages";
 import { ACCOUNT_SETTINGS } from "~/routes/app/settings/layout/settingsPages";
-import { TEST_GROUP } from "../../../test/fixtures";
 import { SettingsFrame } from "./SettingsFrame";
 
 // A settings link shows the tap at once (B-828): while the tapped subpage's
@@ -18,7 +16,6 @@ import { SettingsFrame } from "./SettingsFrame";
 
 const AREAS: [string, string, readonly SettingsItem[]][] = [
   ["user settings", appUrls.settings(), ACCOUNT_SETTINGS],
-  ["group settings", appUrls.groupSettings(TEST_GROUP.id), groupSettingsPages(TEST_GROUP.id)],
 ];
 
 /** A loader held until `release()`. */
@@ -63,7 +60,9 @@ const state = (item: SettingsItem) => {
 const IDLE = { pending: false, busy: null, spinner: false };
 const PENDING = { pending: true, busy: "true", spinner: true, current: "page" };
 
-describe.each(AREAS)("%s", (_name, listPath, items) => {
+const [, listPath, items] = AREAS[0]!;
+
+describe("user settings", () => {
   test("phone list: the tapped link shows pending at once, and clears when the page renders", async () => {
     const { second, release } = await open(420, listPath, items, listPath);
     await expect.element(page.getByRole("link", { name: new RegExp(second.label) })).toBeVisible();

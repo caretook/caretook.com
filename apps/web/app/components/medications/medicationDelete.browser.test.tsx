@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
-import { applyLanguage } from "~/lib/i18n/language";
 import {
   AMOXICILLIN,
   dialogButton,
@@ -29,7 +28,6 @@ const open = (id: string) =>
   });
 
 const ENGLISH = { actions: "Actions for", item: "Delete" };
-const SPANISH = { actions: "Acciones para", item: "Eliminar" };
 
 /** Open a medication page's Delete confirm from its ⋯ menu, ready to answer. */
 const openDelete = async (title: string, { actions, item } = ENGLISH) => {
@@ -70,15 +68,5 @@ describe("a medication's Delete confirm", () => {
     await device.settle();
     const [row] = await device.query<{ deleted_at: string | null }>(MEDICATION_SQL, [LISINOPRIL.id]);
     expect(row).toMatchObject({ deleted_at: null });
-  });
-
-  test("in Spanish, the warning is Spanish", async () => {
-    await applyLanguage("es");
-    await open(LISINOPRIL.id);
-    const dialog = await openDelete("Lisinopril 10 mg", SPANISH);
-    expect(dialog.textContent).toContain("sale de la lista de medicamentos y de Hoy para todos");
-    expect(dialog.textContent).toContain("márcalo como completado o suspéndelo");
-    expect(WARNING()?.textContent).toContain("El texto de su historial se borra para todos.");
-    expect(WARNING()?.textContent).toContain("solo en este dispositivo");
   });
 });

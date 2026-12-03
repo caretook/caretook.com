@@ -146,6 +146,9 @@ const handTyped = (files: Files): string[] => {
     const name = type.typeName.text;
     const [first] = type.typeArguments ?? [];
     if ((name === "Pick" || name === "Omit") && first) return judge(first, at, seen);
+    // `Filled` and `Loose` adjust the row in their first argument: derived only when it is.
+    if ((name === "Filled" || name === "Loose") && first && judgeName(name, type, seen).kind === "derived")
+      return judge(first, at, seen);
     return judgeName(name, type, seen);
   };
 
@@ -254,6 +257,13 @@ describe("a raw query's row", () => {
   ])("fails declared here as %s, whatever its name", (_, declaration) => {
     expect(reading(`${declaration}\nreadRows<Anything>(db, q);`)).toEqual([`${READING} Anything`]);
     expect(reading(`${declaration}\nreadRows<Omit<Anything, "a">>(db, q);`)).toEqual([`${READING} Anything`]);
+  });
+
+  it.each(["Filled", "Loose"])("fails as %s over a row typed by hand", (adjuster) => {
+    expect(reading(`readRows<${adjuster}<{ id: string }, "id">>(db, q);`)).toEqual([`${READING} inline`]);
+    expect(reading(`type Hand = { id: string };\nreadRows<${adjuster}<Hand, "id">>(db, q);`)).toEqual([
+      `${READING} Hand`,
+    ]);
   });
 
   it("fails declared in a function", () => {

@@ -13,24 +13,30 @@ import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
 // Every screenshot's alt text and file are site/screenshots.test.ts's; that
 // the built site serves each as SVG stays in the browser check.
 
-const INNER = ["/features", "/faq", "/about"];
-
-describe.each(INNER)("%s", (path) => {
-  test.each([420, 1280])("at %i: one h1, no sideways scroll, images lazy but at most one", async (width) => {
+// The features page at both widths, the FAQ and About at the phone width (the other widths say the same).
+test.for<[string, number]>([
+  ["/features", 420],
+  ["/features", 1280],
+  ["/faq", 420],
+  ["/about", 420],
+])(
+  "%s at %i: one h1 and no lockup, no sideways scroll, images lazy but at most one",
+  async ([path, width]) => {
     const { screen } = await openMarketing(path, { width });
     await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
     expect(document.querySelectorAll("h1")).toHaveLength(1);
+    expect(document.querySelector("[data-lockup]")).toBeNull();
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
     const eager = [...document.querySelectorAll("main img")].filter(
       (img) => (img as HTMLImageElement).loading !== "lazy",
     );
     expect(eager.length, "eager images").toBeLessThanOrEqual(1);
-  });
-});
+  },
+);
 
 // Home's hero is the lockup: the full logo (name, tagline tucked under it)
 // is the page's only h1, then the descriptor, above the lead.
-test.each([420, 1280])(
+test.each([360, 1280])(
   "at %i home leads with the lockup, in order, with no sideways scroll",
   async (width) => {
     const { screen } = await openMarketing("/", { width });
@@ -55,29 +61,25 @@ test.each([420, 1280])(
     expect([...tops, leadTop]).toEqual([...tops, leadTop].sort((a, b) => a - b));
     expect(new Set(tops).size, "each part on its own line").toBe(tops.length);
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
+    // At the narrowest width the hero's two buttons share one row and neither label wraps.
+    if (width !== 360) return;
+    const { primary, secondary } = homeContent.hero;
+    const heroSection = document.querySelector("#hero-heading")?.closest("section");
+    const buttons = [primary.label, secondary?.label ?? ""].map((label) => {
+      const link = [...(heroSection?.querySelectorAll("a") ?? [])].find((a) => a.textContent === label);
+      if (!link) throw new Error(`no hero button ${label}`);
+      return link;
+    });
+    const [a, b] = buttons.map((el) => el.getBoundingClientRect());
+    expect(a?.top, "same top").toBe(b?.top);
+    for (const el of buttons) {
+      const line = parseFloat(getComputedStyle(el).lineHeight);
+      const text = Math.max(...[...el.getClientRects()].map((r) => r.height));
+      expect(text, "one line of text").toBeLessThan(line * 2 + 24);
+      expect(el.scrollWidth, "label fits").toBeLessThanOrEqual(el.clientWidth);
+    }
   },
 );
-
-test("at 360 the hero's two buttons share one row and neither label wraps", async () => {
-  const { screen } = await openMarketing("/", { width: 360 });
-  const { primary, secondary } = homeContent.hero;
-  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
-  const hero = document.querySelector("#hero-heading")?.closest("section");
-  const buttons = [primary.label, secondary?.label ?? ""].map((label) => {
-    const link = [...(hero?.querySelectorAll("a") ?? [])].find((a) => a.textContent === label);
-    if (!link) throw new Error(`no hero button ${label}`);
-    return link;
-  });
-  const [a, b] = buttons.map((el) => el.getBoundingClientRect());
-  expect(a?.top, "same top").toBe(b?.top);
-  for (const el of buttons) {
-    const line = parseFloat(getComputedStyle(el).lineHeight);
-    const text = Math.max(...[...el.getClientRects()].map((r) => r.height));
-    expect(text, "one line of text").toBeLessThan(line * 2 + 24);
-    expect(el.scrollWidth, "label fits").toBeLessThanOrEqual(el.clientWidth);
-  }
-  expect(scrollsSideways(), "no horizontal scroll").toBe(false);
-});
 
 describe("the features page's jump links", () => {
   test.each([420, 1280])("at %i: one On this page nav, a link to each block, one h2 each", async (width) => {
@@ -97,11 +99,11 @@ describe("the features page's jump links", () => {
     const row = nav.element().querySelector("ul");
     if (width === 420) expect(row && row.scrollWidth > row.clientWidth, "row scrolls sideways").toBe(true);
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
+    // At 1280 a block with no screenshot shows its icon large, hidden from assistive tech.
+    if (width === 1280) bareIconChecks();
   });
 
-  test("at 1280 a block with no screenshot shows its icon large, hidden from assistive tech", async () => {
-    const { screen } = await openMarketing("/features", { width: 1280 });
-    await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const bareIconChecks = () => {
     const blocks: ShowcaseContent[] = features.showcases;
     const bare = blocks.find((s) => !s.image);
     if (!bare) throw new Error("every block has a screenshot");
@@ -116,13 +118,7 @@ describe("the features page's jump links", () => {
     expect(text?.getBoundingClientRect().width ?? 0, "text wider than the icon panel").toBeGreaterThan(
       panel?.getBoundingClientRect().width ?? Infinity,
     );
-  });
-});
-
-test("the inner pages keep their own heading as the h1, with no lockup", async () => {
-  const { screen } = await openMarketing("/features");
-  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
-  expect(document.querySelector("[data-lockup]")).toBeNull();
+  };
 });
 
 test("the FAQ's JSON-LD matches its visible questions and answers", async () => {

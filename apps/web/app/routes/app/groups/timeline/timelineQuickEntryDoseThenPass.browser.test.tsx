@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { renderWithDevice } from "../../../../../test/device";
+import { openDevice, renderWithDevice } from "../../../../../test/device";
 import { fixClock, waitUntil } from "../../../../../test/found";
 import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
@@ -16,7 +16,10 @@ import { TIMELINE_URL } from "./timelineWorld";
 
 // One batch logging doses and then giving their med time, on the device's
 // runner: it writes the doses the same actions write saved one after the
-// other. Offline throughout; all data is fictional.
+// other. Offline throughout; all data is fictional. The batch tests run the
+// actions on the device's database alone, with no screen: a rendered timeline
+// adds nothing they read and reruns its live queries on every write (about
+// three times the time). The typed lines render the timeline.
 
 const ROUTES: DeviceRoute[] = [
   {
@@ -34,8 +37,11 @@ type Mark = { name: string; when: string; status?: string; amount?: string; note
 /** A med time given at a moment, or a dose logged. */
 type Step = { give: string } | Mark;
 
-/** Comfort (Morphine, Senna, Zofran) every 4 hours from 10:00 three days ago, or at 10:00 by the clock (null). */
-const open = async (rule: Rule) => {
+/**
+ * Comfort (Morphine, Senna, Zofran) every 4 hours from 10:00 three days ago,
+ * or at 10:00 by the clock (null); on the timeline with `screen`, else on the database alone.
+ */
+const open = async (rule: Rule, { screen = false } = {}) => {
   fixClock(new Date(at("14:15")));
   const comfort = medicationPass({
     name: "Comfort",
@@ -56,11 +62,10 @@ const open = async (rule: Rule) => {
     fx.medication({ name: "Zofran", schedule: rule ? slots(comfort) : slots(comfort, bedtime) }),
     fx.medication({ name: "Tylenol", schedule: { type: "asNeeded", maxPerDay: 4 } }),
   ];
-  const device = await renderWithDevice({
-    route: ROUTES,
-    url: TIMELINE_URL,
-    fixtures: [comfort, bedtime, ...medications],
-  });
+  const fixtures = [comfort, bedtime, ...medications];
+  const device = screen
+    ? await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, fixtures })
+    : await openDevice({ fixtures });
   const nameOf = (id: unknown) => medications.find((m) => m.id === id)?.row.name as string;
   const passName = (id: unknown) => [comfort, bedtime].find((p) => p.id === id)?.row.name as string;
   const run = (...steps: Step[]) =>
@@ -193,7 +198,7 @@ describe("a typed line", () => {
     "gave morphine at 10:05 and gave comfort meds at 10:05",
     "morphine given at 10:05, comfort meds at 10:05",
   ])("'%s' is a dose and its med time, the dose written once", async (line) => {
-    const w = await open(null);
+    const w = await open(null, { screen: true });
     await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), line);
     await waitUntil(
       () =>

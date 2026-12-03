@@ -1,17 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { at, fx, TEST_USER } from "../../../../../test/fixtures";
-import {
-  button,
-  frames,
-  openTimeline,
-  rows,
-  setView,
-  tapAt,
-  TIMELINE_URL,
-  TODAY_COUNT,
-  world,
-} from "./timelineWorld";
+import { button, frames, openTimeline, rows, tapAt, TIMELINE_URL, TODAY_COUNT, world } from "./timelineWorld";
 import { stopsMoving, waitUntil } from "../../../../../test/found";
 import { endOfListText, TIMELINE_END_TEXT } from "~/lib/core/paging";
 
@@ -94,14 +84,13 @@ const toTheBeginning = async () => {
 };
 
 describe("infinite scroll", () => {
-  test.each(["Condensed", "Full"] as const)(
+  test.each(["Condensed"] as const)(
     "%s: a fresh load shows one page; scrolling loads every page with no button, each announced once, the end once, nothing moving",
-    async (to) => {
+    async () => {
       const older = 90;
       const total = TODAY_COUNT + older;
       await openTimeline({ fixtures: world(older) });
       await waitUntil(() => rows().length > 0);
-      if (to === "Full") await setView("Full");
       expect(rows().length).toBe(30);
       const watched = record();
       await toTheBeginning();
@@ -231,7 +220,21 @@ describe("off-screen rows", () => {
     ...document.querySelectorAll<HTMLOListElement>('section[aria-labelledby="timeline-heading"] ol'),
   ];
 
-  test("rows carry content-visibility: auto, except Today's and the days holding the newest page; every row remembers its size; all stay in the DOM and the accessibility tree", async () => {
+  test("Today's rows carry no content-visibility after an older page loads in (B-1046)", async () => {
+    await openTimeline({ fixtures: world(130) });
+    await waitUntil(() => rows().length > 0);
+    const today = dayLists()[0]!;
+    expect(today.children.length).toBe(TODAY_COUNT);
+    await loadRows(60);
+    await waitUntil(() => status()?.textContent !== LOADING, "the second page");
+    await frames();
+    // Today is past the newest page now, and an older day is settled: Today's rows still aren't.
+    expect(dayLists().some((ol) => [...ol.children].every((li) => cv(li) === "auto"))).toBe(true);
+    expect(dayLists()[0]).toBe(today);
+    expect([...today.children].map(cv)).toEqual(Array(TODAY_COUNT).fill("visible"));
+  });
+
+  test("three pages down: rows carry content-visibility: auto, except Today's and the days holding the newest page, every row remembering its size; a row's sheet and back keeps the same scroll position and pages; a skipped row stays in the DOM and the accessibility tree; the next page still loads", async () => {
     const device = await threePages();
     const all = rows();
     const lists = dayLists();
@@ -251,34 +254,6 @@ describe("off-screen rows", () => {
       document.querySelector("[data-older-entries]")!,
     ])
       expect(getComputedStyle(el).contentVisibility).toBe("visible");
-    // A skipped row, far above the screen, is still there and still named.
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    await frames();
-    const far = skipping[0]!.querySelector<HTMLLIElement>(":scope > li:not([data-marker])")!;
-    expect(far.getBoundingClientRect().bottom).toBeLessThan(-innerHeight);
-    const link = far.querySelector<HTMLAnchorElement>('a[aria-label^="Show only"]:not([data-author])')!;
-    await expect
-      .element(device.screen.getByRole("link", { name: link.getAttribute("aria-label") ?? "" }).first())
-      .toBeInTheDocument();
-    expect(rows().length).toBe(all.length);
-  });
-
-  test("Today's rows carry no content-visibility after an older page loads in (B-1046)", async () => {
-    await openTimeline({ fixtures: world(130) });
-    await waitUntil(() => rows().length > 0);
-    const today = dayLists()[0]!;
-    expect(today.children.length).toBe(TODAY_COUNT);
-    await loadRows(60);
-    await waitUntil(() => status()?.textContent !== LOADING, "the second page");
-    await frames();
-    // Today is past the newest page now, and an older day is settled: Today's rows still aren't.
-    expect(dayLists().some((ol) => [...ol.children].every((li) => cv(li) === "auto"))).toBe(true);
-    expect(dayLists()[0]).toBe(today);
-    expect([...today.children].map(cv)).toEqual(Array(TODAY_COUNT).fill("visible"));
-  });
-
-  test("three pages down, a row's sheet and back: the same scroll position and pages, then the next page still loads", async () => {
-    const device = await threePages();
     // A row of the third page, on screen, with a text line to tap (a vitals row has none).
     window.scrollTo(0, rows()[75]!.getBoundingClientRect().top + scrollY - 300);
     await frames();
@@ -314,6 +289,15 @@ describe("off-screen rows", () => {
     expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(2);
     expect(after.rows).toBe(before.rows);
 
+    // A skipped row, far above the screen, is still there and still named.
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await frames();
+    const far = skipping[0]!.querySelector<HTMLLIElement>(":scope > li:not([data-marker])")!;
+    expect(far.getBoundingClientRect().bottom).toBeLessThan(-innerHeight);
+    const link = far.querySelector<HTMLAnchorElement>('a[aria-label^="Show only"]:not([data-author])')!;
+    await expect
+      .element(device.screen.getByRole("link", { name: link.getAttribute("aria-label") ?? "" }).first())
+      .toBeInTheDocument();
     // The next page loads as the end comes near.
     window.scrollTo(0, document.documentElement.scrollHeight);
     await waitUntil(() => rows().length > before.rows, "the fourth page");

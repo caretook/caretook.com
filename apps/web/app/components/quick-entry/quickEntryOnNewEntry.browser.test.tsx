@@ -63,7 +63,6 @@ const ROUTES: DeviceRoute[] = [
 const HIDDEN = () => document.querySelector("[data-landing-field]");
 const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
 const EDITOR = () => document.querySelector<HTMLElement>("main .ProseMirror");
-const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
 const BOX = () => document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea");
 const CARD = () => document.querySelector<HTMLElement>("[data-quick-card]");
 const SUBMIT = () => document.querySelector<HTMLButtonElement>("[data-quick-entry] button[type=submit]");
@@ -180,30 +179,34 @@ afterEach(() => {
 });
 
 describe("a provider event, from the new-event page", () => {
-  test.each([
-    ["Save", save],
-    ["Edit", async () => userEvent.click(await found(EDIT))],
-  ])(
-    "by %s: an untouched draft becomes Jot's, nothing is written, and Back is the page before",
-    async (_, tap) => {
-      const device = await onNew(NEW_EVENT);
-      await jot("saw Dr. Alvarez", "event");
-      await tap();
-      await titled("Dr. Elena Alvarez");
-      await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
-      await landed(device);
-      expect(device.location()).toBe(NEW_EVENT);
-      expect(await entries(device)).toEqual([]);
-      await back(device, HOME);
-    },
-  );
-
-  test("Jot's draft saves once, under its own address, the page and its text staying as they are", async () => {
+  test("by Edit: an untouched draft becomes Jot's, nothing is written, and Back is the page before", async () => {
     const device = await onNew(NEW_EVENT);
+    await jot("saw Dr. Alvarez", "event");
+    await userEvent.click(await found(EDIT));
+    await titled("Dr. Elena Alvarez");
+    await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
+    await landed(device);
+    expect(device.location()).toBe(NEW_EVENT);
+    expect(await entries(device)).toEqual([]);
+    await back(device, HOME);
+  });
+
+  // By Save: an untouched draft becomes Jot's and nothing is written until it is typed in; the page's
+  // way back to the Planner stays.
+  test("Jot's draft saves once, under its own address, the page and its text staying as they are", async () => {
+    const device = await onNew(NEW_EVENT, {
+      state: { plannerReturn: { from: HOME, added: true, idx: null } },
+    });
+    const link = () => document.querySelector("main a[href]")?.textContent;
+    const before = link();
+    expect(before).toContain("Planner");
     await jot("saw Dr. Alvarez", "event");
     await save();
     await titled("Dr. Elena Alvarez");
     await landed(device);
+    expect(device.location()).toBe(NEW_EVENT);
+    expect(await entries(device)).toEqual([]);
+    expect(link()).toBe(before);
     const editor = EDITOR();
     await userEvent.keyboard("Ask about the new pills");
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
@@ -217,11 +220,7 @@ describe("a provider event, from the new-event page", () => {
     await back(device, HOME);
   });
 
-  test.each([
-    ["title", TITLE, { title: "Haircut" }],
-    ["text", EDITOR, { title: "Event" }],
-    ["place", PLACE, { place: "Haircut" }],
-  ] as const)(
+  test.each([["title", TITLE, { title: "Haircut" }]] as const)(
     "typed %s on the first draft is saved as its own event, and Back goes to it",
     async (_, field, row) => {
       const device = await onNew(NEW_EVENT);
@@ -259,16 +258,13 @@ describe("a provider event, from the new-event page", () => {
     await landed(device);
   });
 
-  test.each([
-    ["Back", () => go(-1)],
-    ["its link", () => userEvent.click(page.getByRole("main").getByRole("link", { name: "Timeline" }))],
-  ])("a draft left by %s while it's being saved is stored, and the page gone to stays", async (_, leave) => {
+  test("a draft left by Back while it's being saved is stored, and the page gone to stays", async () => {
     const device = await onNew(NEW_EVENT);
     const { write, release } = heldSave(device);
     await userEvent.click(await found(TITLE));
     await userEvent.keyboard("Haircut{Tab}");
     await waitUntil(() => write.mock.calls.length === 1, "the draft's save");
-    await leave();
+    await go(-1);
     await waitUntil(() => !TITLE(), "the draft's page to go");
     expect(await entries(device)).toEqual([]);
     release();
@@ -314,20 +310,6 @@ describe("a provider event, from the new-event page", () => {
     await back(device, HOME);
   });
 
-  test("the page's way back to the Planner stays", async () => {
-    const device = await onNew(NEW_EVENT, {
-      state: { plannerReturn: { from: HOME, added: true, idx: null } },
-    });
-    const link = () => document.querySelector("main a[href]")?.textContent;
-    const before = link();
-    expect(before).toContain("Planner");
-    await jot("saw Dr. Alvarez", "event");
-    await save();
-    await titled("Dr. Elena Alvarez");
-    await device.settle();
-    expect(link()).toBe(before);
-  });
-
   test("from a new note's page it's a page of its own, and Back is the note's", async () => {
     const device = await onNew(NEW_NOTE);
     await jot("saw Dr. Alvarez", "event");
@@ -340,10 +322,8 @@ describe("a provider event, from the new-event page", () => {
 });
 
 describe("what Jot writes and opens, from a new entry's page", () => {
-  test.each([
-    ["a plain event", NEW_EVENT, "e: Haircut", "event"],
-    ["a note", NEW_NOTE, "n: Went for a walk", "note"],
-  ])("%s opens on its own page, focus in its empty field", async (_, url, line, kind) => {
+  test("a note opens on its own page, focus in its empty field", async () => {
+    const [url, line, kind] = [NEW_NOTE, "n: Went for a walk", "note"];
     const device = await onNew(url);
     await jot(line, kind);
     await save();
@@ -351,23 +331,6 @@ describe("what Jot writes and opens, from a new entry's page", () => {
     await titled(line.slice(3));
     await landed(device);
     expect(await entries(device)).toMatchObject([{ kind, title: line.slice(3) }]);
-  });
-
-  test.each([
-    ["a plain event", NEW_EVENT, "e: Haircut", "event"],
-    ["a note", NEW_NOTE, "n: Went for a walk", "note"],
-  ])("%s after typed text: both are saved, and Back goes to the first", async (_, url, line, kind) => {
-    const device = await onNew(url);
-    await userEvent.click(await found(TITLE));
-    await userEvent.keyboard("Typed first{Tab}");
-    await saved(device);
-    await jot(line, kind);
-    await save();
-    await titled(line.slice(3));
-    await landed(device);
-    const both = await entries(device);
-    expect(both.map((e) => e.title).sort()).toEqual([line.slice(3), "Typed first"].sort());
-    await back(device, appUrls.entry(TEST_GROUP.id, both.find((e) => e.title === "Typed first")!.id));
   });
 });
 

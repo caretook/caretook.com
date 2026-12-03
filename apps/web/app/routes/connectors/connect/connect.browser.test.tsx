@@ -15,7 +15,7 @@ import { ASK_OWNERS, ASKED_NOTE, askedOn } from "~/lib/connectors/connectGuide";
 import { textOf } from "~/lib/i18n/text";
 import { apiCalls } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
-import { found } from "../../../../test/found";
+import { found, TEST_NOW } from "../../../../test/found";
 import { TEST_USER } from "../../../../test/fixtures";
 import { getByCss } from "../../../../test/locators";
 import { OTHER_USER, switchSession } from "../../app/settings/account/sessionWorld";
@@ -360,8 +360,8 @@ describe("/connect", () => {
 
 // The empty state's groups: each group with the
 // switch off, where a member who isn't an owner asks its owners.
-const ASKED_AT = new Date(Date.now() - 86_400_000).toISOString();
-const REQUESTED_AT = new Date().toISOString();
+const ASKED_AT = new Date(TEST_NOW - 86_400_000).toISOString();
+const REQUESTED_AT = new Date(TEST_NOW).toISOString();
 const offPage: ConnectPage = {
   ...consent,
   groups: [],

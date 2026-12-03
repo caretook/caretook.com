@@ -133,10 +133,7 @@ describe("what it lists", () => {
       [search.newProvider, asProvider("Judy")],
     ]);
     expect(await device.queued()).toEqual([]);
-  });
-
-  test("a member's full name has no typed person, a provider's no typed provider", async () => {
-    await open();
+    // A member's full name has no typed person, a provider's no typed provider.
     await type("judy lark");
     await expect.poll(options).toEqual(["Judy Lark", asProvider("judy lark")]);
     await type("dr. judy osei");
@@ -175,35 +172,47 @@ describe("what it lists", () => {
 });
 
 describe("someone new", () => {
-  for (const { who, typed, choice, name, stored: kept } of [
-    { who: "a member", typed: "judy", choice: "Judy Lark", name: "Judy Lark", stored: JUDY.id },
-    {
-      who: "a typed name",
-      typed: "Ivo Marsh",
-      choice: asPerson("Ivo Marsh"),
-      name: "Ivo Marsh",
-      stored: "Ivo Marsh",
-    },
-  ])
-    test(`${who} goes to their roles; Add puts them on with every one pressed, focus on their Role`, async () => {
-      const device = await open([may("going")]);
-      await type(typed);
-      await choose(choice);
-      await focusedOn(STEP);
-      await expect.poll(LIST).toBeNull();
-      expect(pressed()).toEqual(["going"]);
-      await press("driver");
-      expect(await device.queued()).toEqual([]);
-      await save();
-      await focusedOn(ROLE(name));
-      expect(await people(device)).toEqual([
-        ["driver", kept],
+  test("a member, then a typed name, go to their roles; Add puts them on with every one pressed, focus on their Role", async () => {
+    const device = await open([may("going")]);
+    await type("judy");
+    await choose("Judy Lark");
+    await focusedOn(STEP);
+    await expect.poll(LIST).toBeNull();
+    expect(pressed()).toEqual(["going"]);
+    await press("driver");
+    expect(await device.queued()).toEqual([]);
+    await save();
+    await focusedOn(ROLE("Judy Lark"));
+    expect(await people(device)).toEqual([
+      ["driver", JUDY.id],
+      ["going", "Aunt May"],
+      ["going", JUDY.id],
+    ]);
+    expect(BOX()?.value).toBe("");
+    expect(LIST()).toBeNull();
+
+    await type("Ivo Marsh");
+    await choose(asPerson("Ivo Marsh"));
+    await focusedOn(STEP);
+    await expect.poll(LIST).toBeNull();
+    expect(pressed()).toEqual(["going"]);
+    await press("driver");
+    await save();
+    await focusedOn(ROLE("Ivo Marsh"));
+    expect((await people(device)).map((row) => row.join("|")).sort()).toEqual(
+      [
+        ["driver", JUDY.id],
+        ["driver", "Ivo Marsh"],
         ["going", "Aunt May"],
-        ["going", kept],
-      ]);
-      expect(BOX()?.value).toBe("");
-      expect(LIST()).toBeNull();
-    });
+        ["going", JUDY.id],
+        ["going", "Ivo Marsh"],
+      ]
+        .map((row) => row.join("|"))
+        .sort(),
+    );
+    expect(BOX()?.value).toBe("");
+    expect(LIST()).toBeNull();
+  });
 
   test("with the keyboard, Enter opens the roles and presses nothing there", async () => {
     const device = await open();
@@ -241,17 +250,14 @@ describe("someone new", () => {
 });
 
 describe("someone already there", () => {
-  test("a member opens their roles", async () => {
-    await open([judy("driver")]);
+  test("a member, then their typed name in another case, open their roles, as it's written there", async () => {
+    const device = await open([judy("driver"), may("driver")]);
     await type("judy");
     await choose("Judy Lark");
     await found(STEP);
     expect(pressed()).toEqual(["driver"]);
     expect(SUBMIT()?.textContent).toBe(sheet.roles.save);
-  });
-
-  test("their typed name in another case opens their roles, as it's written there", async () => {
-    const device = await open([may("driver")]);
+    await userEvent.click(await found(BACK));
     await type("aunt may");
     await choose(asPerson("aunt may"));
     await found(STEP);
@@ -259,10 +265,9 @@ describe("someone already there", () => {
     await press("phoneSupport");
     await save();
     await focusedOn(ROLE("Aunt May"));
-    expect(await people(device)).toEqual([
-      ["driver", "Aunt May"],
-      ["phoneSupport", "Aunt May"],
-    ]);
+    expect((await people(device)).map((row) => row.join("|")).sort()).toEqual(
+      [`driver|${JUDY.id}`, "driver|Aunt May", "phoneSupport|Aunt May"].sort(),
+    );
     await expect.poll(() => SHEET()?.textContent).toContain([roles.driver, roles.phoneSupport].join(" · "));
   });
 });
@@ -312,36 +317,36 @@ describe("a provider", () => {
     expect(saving.saves).toBe(1);
   });
 
-  for (const [what, typed, choice] of [
-    ["one of the group's", "osei", "Dr. Judy Osei"],
-    ["a new one", "Dr. Ana Wren", asProvider("Dr. Ana Wren")],
-    ["another group's", "grace", "Dr. Grace Lindqvist"],
-  ] as const)
-    test(`a draft's failed save links nothing and says so: ${what}`, async () => {
-      const device = await open(secondGroup(), { ensureStored: () => Promise.resolve(false) });
+  test("a draft's failed save links nothing and says so: one of the group's, a new one, another group's", async () => {
+    const device = await open(secondGroup(), { ensureStored: () => Promise.resolve(false) });
+    for (const [typed, choice] of [
+      ["osei", "Dr. Judy Osei"],
+      ["Dr. Ana Wren", asProvider("Dr. Ana Wren")],
+      ["grace", "Dr. Grace Lindqvist"],
+    ] as const) {
       await type(typed);
       await choose(choice);
       expect((await found(ERROR)).textContent).toBe(search.notSaved);
       expect(await linked(device)).toEqual([]);
       expect(await device.queued()).toEqual([]);
-    });
+    }
+  });
 });
 
 describe("Escape in it", () => {
-  for (const typed of ["", "judy"])
-    test(`closes its list, then the sheet, writing nothing (typed "${typed}")`, async () => {
-      const device = await open();
-      await userEvent.click(await found(BOX));
-      if (typed) await userEvent.fill(await found(BOX), typed);
-      await found(OPTION("Judy Lark"));
-      await userEvent.keyboard("{Escape}");
-      await expect.poll(LIST).toBeNull();
-      await device.settle();
-      expect(SHEET()).not.toBeNull();
-      await focusedOn(BOX);
-      await userEvent.keyboard("{Escape}");
-      await expect.poll(SHEET).toBeNull();
-      await focusedOn(OPEN);
-      expect(await device.queued()).toEqual([]);
-    });
+  test("closes its list, then the sheet, writing nothing", async () => {
+    const device = await open();
+    await userEvent.click(await found(BOX));
+    await userEvent.fill(await found(BOX), "judy");
+    await found(OPTION("Judy Lark"));
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(LIST).toBeNull();
+    await device.settle();
+    expect(SHEET()).not.toBeNull();
+    await focusedOn(BOX);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(SHEET).toBeNull();
+    await focusedOn(OPEN);
+    expect(await device.queued()).toEqual([]);
+  });
 });

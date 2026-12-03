@@ -5,11 +5,20 @@
 // `// eslint-disable-next-line caretook/<rule> -- <reason>`. Tests: rules.test.mjs.
 // The kit's guard (`no-kit-classes`, `kitGuard`) runs on the web app's source; its lists: kit-guard.mjs.
 // The role guard (`no-role-names`, `roleGuard`) runs on every source file; its lists: role-guard.mjs.
+// Rules held to per-file ceilings (`ceilingRules`) wrap with ceiling.mjs's `withCeiling`.
+// `typed-device-rows` (typed-device-rows.mjs) runs on the web app's source, held to its ceilings.
+// `no-wall-clock` (no-wall-clock.mjs) runs on every Vitest test file, held to its ceilings.
+// `ordered-reads` (ordered-reads.mjs) runs on the TypeScript tests and the app's device queries,
+// held to its ceilings.
 
 import i18next from "eslint-plugin-i18next";
+import { loadCeilings, withCeiling } from "./ceiling.mjs";
 import { isKitClassExempt } from "./kit-guard.mjs";
 import { GROUP_ROLE_NAMES, isRoleNameExempt } from "./role-guard.mjs";
 import { TRANSLATED_FILES, WORD_ATTRIBUTES } from "./text-guard.mjs";
+import { noWallClock } from "./no-wall-clock.mjs";
+import { orderedReads } from "./ordered-reads.mjs";
+import { typedDeviceRows } from "./typed-device-rows.mjs";
 
 /** @typedef {import("eslint").Rule.RuleModule} RuleModule */
 /** @typedef {import("estree").Node} Node */
@@ -424,6 +433,10 @@ export const rules = {
   "no-fixed-sleep": noFixedSleep,
   "no-kit-classes": noKitClasses,
   "no-role-names": noRoleNames,
+  // Held to its ceilings (`ceilingRules`).
+  "typed-device-rows": withCeiling(typedDeviceRows, loadCeilings("typed-device-rows")),
+  "no-wall-clock": withCeiling(noWallClock, loadCeilings("no-wall-clock")),
+  "ordered-reads": withCeiling(orderedReads, loadCeilings("ordered-reads")),
 };
 
 /** @type {import("eslint").ESLint.Plugin} */
@@ -491,6 +504,34 @@ export const textGuard = [
         },
       ],
     },
+  },
+];
+
+/**
+ * Rules whose kind is already in the code, each wrapped by `withCeiling(rule, loadCeilings(name))`
+ * (ceiling.mjs) in `rules`, with the files it runs on (one plugin object: ESLint refuses two
+ * different `caretook` plugins on one file). For eslint.config.js.
+ * @type {import("eslint").Linter.Config[]}
+ */
+export const ceilingRules = [
+  {
+    // A raw device read's row type is built from DeviceRow (typed-device-rows.mjs).
+    files: ["apps/web/app/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/*World.tsx"],
+    plugins: { caretook: plugin },
+    rules: { "caretook/typed-device-rows": "error" },
+  },
+  {
+    // A test reads no wall clock (no-wall-clock.mjs).
+    files: ["**/*.test.{ts,tsx,mjs}"],
+    plugins: { caretook: plugin },
+    rules: { "caretook/no-wall-clock": "error" },
+  },
+  {
+    // A read compared or shown in order says its order (ordered-reads.mjs).
+    files: ["**/*.test.{ts,tsx}", "apps/web/app/**/*.sync.ts"],
+    plugins: { caretook: plugin },
+    rules: { "caretook/ordered-reads": "error" },
   },
 ];
 

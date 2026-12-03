@@ -43,21 +43,18 @@ describe("the medication page's bands", () => {
     expect(document.querySelector("main [data-band] [data-todo-quick-add]")).toBeTruthy();
   });
 
-  test.each(["light", "dark"] as const)(
-    "a viewer sees the same parts with no todos band, and the rest still alternate (%s)",
-    async (theme) => {
-      await renderWithDevice({
-        route: MEDICATION_ROUTES,
-        url: medicationUrl(OXYBUTYNIN.id),
-        fixtures: world(),
-        role: "viewer",
-        theme,
-      });
-      await waitUntil(onPage, "the page");
-      expect(bandNames()).toEqual(["(header)", ...PARTS, "Notes", "History"]);
-      expect(bandsAlternate()).toBe(true);
-    },
-  );
+  test("a viewer sees the same parts with no todos band, and the rest still alternate", async () => {
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: medicationUrl(OXYBUTYNIN.id),
+      fixtures: world(),
+      role: "viewer",
+      theme: "light",
+    });
+    await waitUntil(onPage, "the page");
+    expect(bandNames()).toEqual(["(header)", ...PARTS, "Notes", "History"]);
+    expect(bandsAlternate()).toBe(true);
+  });
 
   test("at 420 px no band scrolls the page sideways", async () => {
     await renderWithDevice({

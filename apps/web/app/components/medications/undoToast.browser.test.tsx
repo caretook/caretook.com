@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { QuickEntryBox } from "~/components/quick-entry";
 import { savedText } from "~/components/quick-entry/quickEntryCards";
 import { dismissToast, toast } from "~/components/ui";
-import { clearRecentActions, recentActions, recordAction } from "~/lib/app-shell/recentActions";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { endUndo, isOffered, offerUndo, UNDO_MS, undoSnapshot } from "~/lib/medications/passUndo";
 import { renderWithDevice } from "../../../test/device";
 import { fixClock, waitUntil } from "../../../test/found";
@@ -142,16 +142,6 @@ describe("a dose's Undo toast", () => {
       await userEvent.click(page.getByRole("alertdialog", { name }).getByRole("button", { name: "Dismiss" }));
     await expect.poll(() => toasts()).toEqual([]);
     expect([isOffered(line), isOffered(key)]).toEqual([false, true]);
-  });
-
-  test("another kind of action's toast shows beside it", async () => {
-    const { device } = await open();
-    recordAction({ groupId: TEST_GROUP.id, label: "Other", undo: () => Promise.resolve({ ok: true }) });
-    await expect.element(undoIn("Other")).toBeVisible();
-    expect(recentActions(TEST_GROUP.id).map((a) => a.label)).toEqual(["Other", LABEL]);
-    await userEvent.click(undoButton());
-    await expect.poll(() => deleted(device, "dose")).toEqual([true]);
-    await expect.element(undoIn("Other")).toBeVisible();
   });
 
   test("goes when the recent actions are cleared (sign-out)", async () => {

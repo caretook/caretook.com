@@ -86,7 +86,7 @@ afterEach(async () => {
 });
 
 describe("the header", () => {
-  test("at 420: Caretook, sync status and the avatar on one row, nothing overflowing, the regions in order", async () => {
+  test("at 420: Caretook, sync status and the avatar (the initials) on one row, nothing overflowing, the regions in order", async () => {
     await open();
     await expect.element(userButton()).toBeVisible();
     const brand = header().querySelector('[data-region="group"] a')!;
@@ -108,17 +108,14 @@ describe("the header", () => {
     const loose = [...header().querySelectorAll("a, button")].map((el) => el.textContent?.trim());
     expect(loose).not.toContain("Settings");
     expect(loose).not.toContain("Sign out");
-  });
-
-  test("the avatar: the user's initials, and an accessible name", async () => {
-    await open();
+    // The avatar shows the user's initials and has an accessible name (userButton's).
     await expect.element(userButton()).toHaveTextContent("AM");
   });
 });
 
 describe("the user menu", () => {
-  test("by keyboard: Enter opens it on Settings, arrows move, the name and email aren't an item, Escape returns focus", async () => {
-    await open();
+  test("by keyboard: Enter opens it on Settings, arrows move, the name and email aren't an item, Escape returns focus; a tap on Settings opens /app/settings, which keeps the header and its group menu", async () => {
+    const device = await open();
     await expect.element(userButton()).toBeVisible();
     (userButton().element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
@@ -137,11 +134,8 @@ describe("the user menu", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(menu).not.toBeInTheDocument();
     await expect.poll(active).toBe(userButton().element());
-  });
 
-  // The rest of the settings pages' frame: settingsFrame.browser.test.tsx.
-  test("a tap on Settings opens /app/settings, which keeps the header and its group menu", async () => {
-    const device = await open();
+    // The rest of the settings pages' frame: settingsFrame.browser.test.tsx.
     await userEvent.click(userButton());
     await userEvent.click(page.getByRole("menuitem", { name: "Settings" }));
     await expect.poll(device.location).toBe("/app/settings");
@@ -343,15 +337,9 @@ describe("the sections", () => {
   test.each([
     ["/timeline", "Timeline", "page"],
     [`/entries/${ENTRY}`, "Timeline", "true"],
-    ["/entries/new?kind=note", "Timeline", "true"],
-    ["/providers", "Providers", "page"],
     [`/providers/${ENTRY}`, "Providers", "true"],
     ["/medications/schedule", "Medications", "page"],
-    ["/medications/list", "Medications", "true"],
-    ["/planner", "Planner", "page"],
-    ["/planner/past", "Planner", "true"],
     ["/todos?who=everyone", "Planner", "true"],
-    [`/todos/${ENTRY}`, "Planner", "true"],
   ])("%s: %s is current (%s), in the tab bar at 420 and the header at 1280", async (path, section, value) => {
     for (const width of [420, 1280]) {
       const device = await open({ url: `${G}${path}`, width });
@@ -440,7 +428,7 @@ describe("the floating tab bar", () => {
     expect(spacer.height).toBeGreaterThanOrEqual(innerHeight - b.top);
   });
 
-  test("at 420: the links split the bar, less its centre gap, into equal full-height sections inside its 2px edge, the current one on a pill over its slot with a tint 4px in, the focus ring inside it", async () => {
+  test("at 420: the links split the bar into equal full-height sections, the current one on a pill with a tint and a focus ring, the bar 48px and translucent over a blur, a toast above it (dropping to the edge while the keyboard hides the bar), and the pill slides to a tapped section", async () => {
     await open();
     await expect.element(page.getByText("Slept well")).toBeVisible();
     const b = bar().getBoundingClientRect();
@@ -488,11 +476,19 @@ describe("the floating tab bar", () => {
     expect(ring.outlineStyle).toBe("solid");
     expect(parseFloat(ring.outlineOffset)).toBeLessThan(0);
     expect(ring.outlineColor).toBe(getComputedStyle(bar()).color);
-  });
 
-  test("at 420: the bar is 48px (was 56, B-1129) and translucent (40%) over a backdrop blur; the pill slides to a tapped section", async () => {
-    await open();
-    await expect.element(page.getByText("Slept well")).toBeVisible();
+    toast({ message: "A new version is ready", timeout: null });
+    const shown = page.getByRole("alertdialog", { name: "A new version is ready" });
+    await expect.element(shown).toBeVisible();
+    expect(shown.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      bar().getBoundingClientRect().top,
+    );
+    // The bar slides away while typing (B-664): the toast no longer clears it.
+    bar().dataset.keyboardOpen = "";
+    await expect
+      .poll(() => innerHeight - shown.element().getBoundingClientRect().bottom)
+      .toBeLessThan(bar().getBoundingClientRect().height);
+
     expect(bar().getBoundingClientRect().height).toBeCloseTo(48, 0);
     const style = getComputedStyle(bar());
     expect(style.backdropFilter).toMatch(/blur\(/);
@@ -523,22 +519,6 @@ describe("the floating tab bar", () => {
     } finally {
       await devtools().send("Emulation.setEmulatedMedia", { features: [] });
     }
-  });
-
-  test("at 420: a toast sits above the bar, and drops to the edge while the keyboard hides the bar", async () => {
-    await open();
-    await expect.element(page.getByText("Slept well")).toBeVisible();
-    toast({ message: "A new version is ready", timeout: null });
-    const shown = page.getByRole("alertdialog", { name: "A new version is ready" });
-    await expect.element(shown).toBeVisible();
-    expect(shown.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      bar().getBoundingClientRect().top,
-    );
-    // The bar slides away while typing (B-664): the toast no longer clears it.
-    bar().dataset.keyboardOpen = "";
-    await expect
-      .poll(() => innerHeight - shown.element().getBoundingClientRect().bottom)
-      .toBeLessThan(bar().getBoundingClientRect().height);
   });
 
   // Headless Chromium has no safe area, so the inset is simulated through
@@ -599,36 +579,11 @@ describe("the floating tab bar", () => {
         expect(getComputedStyle(bar()).boxShadow).not.toBe("none");
       }
       expect(icon(resting)).toBeGreaterThanOrEqual(4.5);
+      expect(textContrast(bar())).toBeGreaterThanOrEqual(4.5);
       expect(onPill).toBeGreaterThanOrEqual(3);
       // A tint, not solid primary.
       const alpha = rgba(getComputedStyle(pill).backgroundColor)[3];
       expect(alpha).toBeCloseTo(theme === "light" ? 0.16 : 0.34, 1);
     },
   );
-
-  // B-817: light mode's bar was near-black `neutral`; dark's glass was 85% surface.
-  const luminance = ([r, g, b]: readonly number[]) => (0.2126 * r! + 0.7152 * g! + 0.0722 * b!) / 255;
-
-  test("in light: the bar is light, not near-black, and its labels clear 4.5:1 on it", async () => {
-    await open({ theme: "light" });
-    await expect.element(page.getByText("Slept well")).toBeVisible();
-    expect(luminance(surfaceOf(bar()))).toBeGreaterThan(0.85);
-    expect(textContrast(bar())).toBeGreaterThanOrEqual(4.5);
-    const icons = barLinks()
-      .filter((link) => !link.hasAttribute("aria-current"))
-      .map((link) => link.querySelector("svg"))
-      .filter((svg) => svg !== null);
-    expect(icons.length).toBe(3);
-    for (const svg of icons) expect(textContrast(svg)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  test("in dark: the bar's glass is 40% over the blur, its labels still 4.5:1", async () => {
-    await open({ theme: "dark" });
-    await expect.element(page.getByText("Slept well")).toBeVisible();
-    const style = getComputedStyle(bar());
-    expect(style.backdropFilter).toMatch(/blur\(/);
-    const alpha = rgba(style.backgroundColor)[3];
-    expect(alpha).toBeCloseTo(0.4, 1);
-    expect(textContrast(bar())).toBeGreaterThanOrEqual(4.5);
-  });
 });

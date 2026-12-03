@@ -11,12 +11,14 @@ import {
   entryNeedId,
   entryProviderId,
   entryTodoId,
+  hereOnlyRoleId,
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
 import { eq, sql } from "drizzle-orm";
 import { refuse } from "../core/api";
 import { cancelPatch, UNCANCEL_PATCH } from "./eventCancel";
 import {
+  groupRoles,
   noteDocuments,
   noteUpdates,
   timelineEntries,
@@ -40,7 +42,14 @@ import {
   updateEntry,
   WRITER_ROLES,
 } from "../timeline/timeline.sync";
-import { buildNoteDoc, ENTRY_MEMBER_COPY_METADATA, encodeNoteDoc, toEntryRole } from "@caretook/data/domain";
+import {
+  buildNoteDoc,
+  customRole,
+  customRoleId,
+  ENTRY_MEMBER_COPY_METADATA,
+  encodeNoteDoc,
+  toEntryRole,
+} from "@caretook/data/domain";
 
 // Local writes for appointments (events), beside timeline.ts: cancel, undo
 // cancel and reschedule. Cancel and undo are ordinary updates of the cancel
@@ -81,6 +90,10 @@ export type RescheduleResult = { ok: true; id: string } | Extract<ActionResult, 
  * copies of the roles it needs (`entryNeedId`) and of its people
  * (`entryMemberRow`; not a blanked name; a claim stays one), flagged so one
  * who left since doesn't refuse the move (`ENTRY_MEMBER_COPY_METADATA`);
+ * a role held or needed there that's the old event's alone (here-only) gets
+ * a row of its own on the new event under the same name (`hereOnlyRoleId`),
+ * written after the new event (the server takes one only on a live entry),
+ * and the copies hold that new role;
  * then the old event cancelled (now, unless it already was, keeping its
  * reason) with `rescheduled_to` the new one. The old document is left as it
  * was. Writers only, events only, and not one already rescheduled.
@@ -184,15 +197,30 @@ export const rescheduleEvent = async (
     sql: "SELECT tag_id FROM record_tag WHERE entry_id = ? ORDER BY created_at, id",
     params: [id],
   });
+  // The old event's own (here-only) roles: each becomes the new event's own
+  // role of that name, by its old id.
+  const hereOnly = new Map<string, { id: string; name: string }>();
+  for (const one of await readRows<Filled<DeviceRow<typeof groupRoles, "id" | "name">, "name">>(db, {
+    sql: `SELECT id, name FROM group_role
+          WHERE group_id = ? AND lower(entry_id) = lower(?) AND builtin IS NULL AND name <> ''
+          ORDER BY id`,
+    params: [old.groupId, id],
+  }))
+    hereOnly.set(one.id.toLowerCase(), { id: hereOnlyRoleId(old.groupId, newId, one.name), name: one.name });
+  const hereOnlyUsed = new Map<string, string>();
   // A role that doesn't fit (`fitsEntry`: one this device doesn't know, or a
   // group's own whose row isn't here yet) would refuse the move, so its needs
-  // and people aren't copied.
+  // and people aren't copied. One that fits is the role the copy holds.
   const fitting = new Map<string, Promise<boolean>>();
-  const fitOf = async (stored: string | null) => {
+  const fitOf = async (stored: string | null): Promise<EntryRole | null> => {
     const role = toEntryRole(stored ?? "");
     if (!role) return null;
     if (!fitting.has(role)) fitting.set(role, fitsEntry(db.drizzle, old, role));
-    return (await fitting.get(role)) ? role : null;
+    if (!(await fitting.get(role))) return null;
+    const own = hereOnly.get(customRoleId(role)?.toLowerCase() ?? "");
+    if (!own) return role;
+    hereOnlyUsed.set(own.id, own.name);
+    return customRole(own.id);
   };
   const needs: EntryRole[] = [];
   for (const need of await readRows<DeviceRow<typeof timelineEntryNeeds, "role">>(db, {
@@ -243,6 +271,15 @@ export const rescheduleEvent = async (
       text: "",
       ...audit,
     });
+    for (const [roleId, name] of hereOnlyUsed) {
+      await tx.insert(groupRoles).values({
+        id: roleId,
+        groupId: old.groupId,
+        name,
+        entryId: newId,
+        ...audit,
+      });
+    }
     if (notes) {
       await tx.insert(noteUpdates).values({
         id: crypto.randomUUID(),

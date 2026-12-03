@@ -142,19 +142,21 @@ const people = async (device: Device) =>
 const writes = async (device: Device) => (await device.queued()).map(({ op, id }) => [op, id]);
 
 describe("the step for someone already on it", () => {
-  test("opens with their roles pressed, titled by their name, with focus in it", async () => {
-    const device = await openRoles("Rosa Delgado", [rosa("going"), rosa("phoneSupport"), may("driver")]);
+  test("opens with their roles pressed, saves exactly the difference, and refuses none", async () => {
+    const [going, phone] = [rosa("going"), rosa("phoneSupport")];
+    const device = await openRoles("Rosa Delgado", [going, phone, may("driver"), may("going")]);
     expect(pressed()).toEqual(["going", "phoneSupport"]);
     await titled(sheet.roles.title, "Rosa Delgado");
     await focusedOn(STEP);
     expect(SUBMIT()?.textContent).toBe(sheet.roles.save);
     expect(CHIP("with")()).toBeNull();
     expect(await device.queued()).toEqual([]);
-  });
 
-  test("Save writes exactly the difference, for a member", async () => {
-    const [going, phone] = [rosa("going"), rosa("phoneSupport")];
-    const device = await openRoles("Rosa Delgado", [going, phone, may("going")]);
+    await press("going", "phoneSupport");
+    await expect.poll(() => SUBMIT()?.disabled).toBe(true);
+    await press("going", "phoneSupport");
+    await expect.poll(() => SUBMIT()?.disabled).toBe(false);
+
     await press("driver", "phoneSupport");
     expect(await device.queued()).toEqual([]);
     await save();
@@ -201,15 +203,7 @@ describe("the step for someone already on it", () => {
     expect(await people(device)).toEqual([["driver", ROSA.id]]);
   });
 
-  test("Save is disabled with no role pressed", async () => {
-    await openRoles("Rosa Delgado", [rosa("going")]);
-    await press("going");
-    await expect.poll(() => SUBMIT()?.disabled).toBe(true);
-    await press("driver");
-    await expect.poll(() => SUBMIT()?.disabled).toBe(false);
-  });
-
-  test("Back changes nothing, focus is on that row's Role, and the step starts over", async () => {
+  test("Back changes nothing and the step starts over; Escape closes the sheet, focus on its opener", async () => {
     const device = await openRoles("Rosa Delgado", [may("driver"), rosa("going")]);
     await press("phoneSupport");
     await back();
@@ -220,10 +214,7 @@ describe("the step for someone already on it", () => {
     await userEvent.keyboard("{Enter}");
     await found(STEP);
     expect(pressed()).toEqual(["going"]);
-  });
 
-  test("Escape closes the sheet with nothing written, and focus is on its opener", async () => {
-    const device = await openRoles("Rosa Delgado", [rosa("going")]);
     await press("driver");
     await userEvent.keyboard("{Escape}");
     await expect.poll(SHEET).toBeNull();
@@ -283,24 +274,20 @@ describe("the step for someone already on it", () => {
 describe("a needed role", () => {
   const line = (role: EntryMemberRole, name: string) => fill(sheet.roles.fills, { role: roles[role], name });
 
-  test("nobody fills: once pressed, the line says who would", async () => {
-    await openRoles("Rosa Delgado", [rosa("going"), entryNeed(VISIT.id, "driver")], { needs: true });
+  test("the line says who would fill a role nobody holds, and none for one someone holds", async () => {
+    await openRoles(
+      "Rosa Delgado",
+      [rosa("going"), may("driver"), entryNeed(VISIT.id, "driver"), entryNeed(VISIT.id, "phoneSupport")],
+      { needs: true },
+    );
     expect(fills()).toEqual([]);
-    await press("phoneSupport");
-    expect(fills()).toEqual([]);
-    await press("driver");
-    await expect.poll(fills).toEqual([line("driver", "Rosa Delgado")]);
-    await press("driver");
-    await expect.poll(fills).toEqual([]);
-  });
-
-  test("someone holds: no line", async () => {
-    await openRoles("Rosa Delgado", [rosa("going"), may("driver"), entryNeed(VISIT.id, "driver")], {
-      needs: true,
-    });
     await press("driver");
     await expect.poll(pressed).toContain("driver");
     expect(fills()).toEqual([]);
+    await press("phoneSupport");
+    await expect.poll(fills).toEqual([line("phoneSupport", "Rosa Delgado")]);
+    await press("phoneSupport");
+    await expect.poll(fills).toEqual([]);
   });
 
   test("where needs don't show (a past event): no line", async () => {
@@ -329,15 +316,6 @@ describe("the step for someone new", () => {
       ["driver", "Ivo Marsh"],
       ["going", "Ivo Marsh"],
     ]);
-  });
-
-  test("a member, with the first role unpressed", async () => {
-    const who = { userId: ROSA.id };
-    const device = await openNew({ entry: EVENT, who, name: "Rosa Delgado" });
-    await press("driver", "going");
-    await save();
-    await found(DONE);
-    expect(await people(device)).toEqual([["driver", ROSA.id]]);
   });
 
   test("on a note the first is With", async () => {

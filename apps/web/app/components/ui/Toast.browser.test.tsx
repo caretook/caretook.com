@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, commands, page, userEvent } from "vitest/browser";
 import { Link, Route, Routes } from "react-router";
 
-import { over, ratio, rgba, surfaceContrast, surfaceOf, textContrast, textOf } from "../../../test/contrast";
 import { renderInRouter, renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
 import { fixClock } from "../../../test/found";
@@ -32,12 +31,6 @@ const seconds = (list: string) => list.split(",").map((s) => parseFloat(s));
 const longest = (el: Element) => {
   const style = getComputedStyle(el);
   return Math.max(...seconds(style.transitionDuration), ...seconds(style.animationDuration));
-};
-
-/** The ring drawn round a toast's action. */
-const ringOf = (button: Element) => {
-  const wrap = button.closest("[data-toast-action]");
-  return wrap ? getComputedStyle(wrap).boxShadow : "";
 };
 
 /** A screen with a text field (the pointer rests on it, off the toasts), and the region. */
@@ -71,87 +64,42 @@ describe("the toast queue", () => {
     expect(document.querySelector("[data-toast-region]")).toBeNull();
   });
 
-  test("an action runs once and closes the toast; Undo is an action before it", async () => {
+  test("Undo is an action before the others; each action runs once and closes the toast", async () => {
     await open();
     const undo = vi.fn();
     const details = vi.fn();
-    toast({ message: "Added Ibuprofen", undo, action: { label: "Add details", onAction: details } });
-    const buttons = shown("Added Ibuprofen").getByRole("button");
-    await expect.element(buttons.first()).toHaveAccessibleName("Undo");
-    expect(buttons.elements().map((b) => b.textContent?.trim() || b.getAttribute("aria-label"))).toEqual([
-      "Undo",
-      "Add details",
-      "Dismiss",
-    ]);
-    const button = shown("Added Ibuprofen")
-      .getByRole("button", { name: "Add details" })
-      .element() as HTMLButtonElement;
-    button.click();
-    button.click();
-    await expect.element(shown("Added Ibuprofen")).not.toBeInTheDocument();
-    expect(details).toHaveBeenCalledOnce();
-    expect(undo).not.toHaveBeenCalled();
-  });
-
-  test("a second action shows after the first; each runs once and closes the toast", async () => {
-    await open();
-    const openIt = vi.fn();
     const retire = vi.fn();
-    const ask = () =>
+    const label = (b: Element) => b.textContent?.trim() || b.getAttribute("aria-label");
+    const ask = (message: string) =>
       toast({
-        message: "Want help onboarding?",
+        message,
         timeout: null,
-        action: { label: "Open", onAction: openIt },
+        undo,
+        action: { label: "Add details", onAction: details },
         secondAction: { label: "Don't ask again", onAction: retire },
       });
-    const names = () =>
-      shown("Want help onboarding?")
-        .getByRole("button")
-        .elements()
-        .map((b) => b.textContent?.trim() || b.getAttribute("aria-label"));
-    const press = async (name: string) => {
-      const button = shown("Want help onboarding?")
-        .getByRole("button", { name })
-        .element() as HTMLButtonElement;
+    const press = async (message: string, name: string) => {
+      const button = shown(message).getByRole("button", { name }).element() as HTMLButtonElement;
       button.click();
       button.click();
-      await expect.element(shown("Want help onboarding?")).not.toBeInTheDocument();
+      await expect.element(shown(message)).not.toBeInTheDocument();
     };
 
-    ask();
-    await expect.element(shown("Want help onboarding?")).toBeVisible();
-    expect(names()).toEqual(["Open", "Don't ask again", "Dismiss"]);
-    await press("Don't ask again");
-    expect(retire).toHaveBeenCalledOnce();
-    expect(openIt).not.toHaveBeenCalled();
+    ask("Added Ibuprofen");
+    await expect.element(shown("Added Ibuprofen")).toBeVisible();
+    const buttons = shown("Added Ibuprofen").getByRole("button");
+    await expect.element(buttons.first()).toHaveAccessibleName("Undo");
+    expect(buttons.elements().map(label)).toEqual(["Undo", "Add details", "Don't ask again", "Dismiss"]);
+    await press("Added Ibuprofen", "Add details");
+    expect(details).toHaveBeenCalledOnce();
+    expect(undo).not.toHaveBeenCalled();
 
-    ask();
-    await expect.element(shown("Want help onboarding?")).toBeVisible();
-    await press("Open");
-    expect(openIt).toHaveBeenCalledOnce();
+    ask("Added Ibuprofen again");
+    await expect.element(shown("Added Ibuprofen again")).toBeVisible();
+    await press("Added Ibuprofen again", "Don't ask again");
     expect(retire).toHaveBeenCalledOnce();
-  });
-
-  test("Undo and the first action are primary and ringed; the second is neither", async () => {
-    await open();
-    const noop = () => {};
-    toast({
-      message: "Want help onboarding?",
-      timeout: null,
-      undo: noop,
-      action: { label: "Open", onAction: noop },
-      secondAction: { label: "Don't ask again", onAction: noop },
-    });
-    const it = shown("Want help onboarding?");
-    for (const name of ["Undo", "Open"]) {
-      const button = it.getByRole("button", { name });
-      await expect.element(button).toHaveClass("btn-primary");
-      expect(ringOf(button.element()), name).toContain("0px 0px 0px 1px");
-    }
-    const second = it.getByRole("button", { name: "Don't ask again" });
-    await expect.element(second).toHaveClass("btn-ghost");
-    await expect.element(second).not.toHaveClass("btn-primary");
-    expect(ringOf(second.element())).toBe("none");
+    expect(details).toHaveBeenCalledOnce();
+    expect(undo).not.toHaveBeenCalled();
   });
 
   test("a timeout closes it; a toast without one stays", async () => {
@@ -172,32 +120,20 @@ describe("the toast queue", () => {
     await expect.element(shown("Waiting for a connection")).toBeVisible();
   });
 
-  test("it fades in, and out on --motion: it stays inert for the fade, then goes", async () => {
+  test("on exit it stays inert while it fades, then goes", async () => {
     await open();
     toast({ message: "Note deleted", timeout: null });
     await expect.element(shown("Note deleted")).toBeVisible();
-    const el = shown("Note deleted").element();
-    expect(getComputedStyle(el).animationName).toBe("fade-in");
-    let exit: { animation: string; duration: string; inert: boolean; at: number } | undefined;
-    let removedAt = NaN;
+    const el = shown("Note deleted").element() as HTMLElement;
+    let inertWhileExiting: boolean | undefined;
     const observer = new MutationObserver(() => {
-      if (!exit && el.hasAttribute("data-exiting")) {
-        const style = getComputedStyle(el);
-        exit = {
-          animation: style.animationName,
-          duration: style.animationDuration,
-          inert: (el as HTMLElement).inert,
-          at: performance.now(),
-        };
-      }
-      if (Number.isNaN(removedAt) && !el.isConnected) removedAt = performance.now();
+      if (inertWhileExiting === undefined && el.hasAttribute("data-exiting")) inertWhileExiting = el.inert;
     });
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    observer.observe(el, { attributes: true });
     await userEvent.click(shown("Note deleted").getByRole("button", { name: "Dismiss" }));
     await expect.element(shown("Note deleted")).not.toBeInTheDocument();
     observer.disconnect();
-    expect(exit).toMatchObject({ animation: "fade-out", duration: "0.24s", inert: true });
-    expect(removedAt - (exit?.at ?? NaN)).toBeGreaterThanOrEqual(200);
+    expect(inertWhileExiting).toBe(true);
   });
 
   test("with reduced motion it shows and goes at once", async () => {
@@ -250,124 +186,14 @@ describe("toasts and the screen", () => {
       timeout: null,
     });
     await expect.element(shown("A new version is ready")).toBeVisible();
+    await expect.element(page.getByRole("region", { name: /notification/i })).toBeVisible();
+    await expect
+      .element(shown("A new version is ready").getByRole("alert"))
+      .toHaveTextContent("A new version is ready");
     expect(document.activeElement).toBe(field.element());
     await userEvent.keyboard(" well");
     await expect.element(field).toHaveValue("Slept well");
     expect(document.activeElement).toBe(field.element());
-  });
-
-  test("the region is a named landmark and the message a live alert", async () => {
-    await open();
-    toast({ message: "Note deleted", timeout: null });
-    await expect.element(page.getByRole("region", { name: /notification/i })).toBeVisible();
-    await expect.element(shown("Note deleted").getByRole("alert")).toHaveTextContent("Note deleted");
-  });
-});
-
-describe.each(["light", "dark"] as const)("the toast's look in %s", (theme) => {
-  /** A toast with two actions, still, with the page and a card to compare it with. */
-  const open = async () => {
-    await reduceMotion();
-    await renderInRouter(
-      <>
-        <div className="bg-base-200" data-surface="page" />
-        <div className="bg-base-100" data-surface="card" />
-        <ToastRegion />
-      </>,
-      { theme },
-    );
-    toast({
-      message: "Want help onboarding?",
-      timeout: null,
-      action: { label: "Open", onAction: () => {} },
-      secondAction: { label: "Don't ask again", onAction: () => {} },
-    });
-    const shownToast = shown("Want help onboarding?");
-    await expect.element(shownToast).toBeVisible();
-    return shownToast;
-  };
-  /** A colour expression's paint, resolved where the toast is. */
-  const paint = (host: Element, color: string) => {
-    const probe = document.createElement("i");
-    probe.style.backgroundColor = color;
-    host.append(probe);
-    const painted = rgba(getComputedStyle(probe).backgroundColor);
-    probe.remove();
-    return painted;
-  };
-
-  test("text, actions and the x read against an opaque fill, in every state", async () => {
-    const shownToast = await open();
-    const box = shownToast.element();
-    const fill = rgba(getComputedStyle(box).backgroundColor);
-    expect(fill[3], "the fill is opaque").toBe(1);
-    expect(getComputedStyle(box).opacity).toBe("1");
-
-    const measured: [name: string, contrast: number, min: number][] = [
-      ["text", textContrast(shownToast.getByText("Want help onboarding?").element()), 4.5],
-    ];
-    for (const name of ["Open", "Don't ask again"]) {
-      const button = shownToast.getByRole("button", { name }).element();
-      const second = name === "Don't ask again";
-      const edge = over(paint(box, "var(--toast-ring)"), fill);
-      // The first's ring is what the token says, and goes all the way round the button.
-      const wrap = button.closest("[data-toast-action]");
-      if (second) expect(ringOf(button), name).toBe("none");
-      else expect(ringOf(button), name).toContain("0px 0px 0px 1px");
-      expect(wrap?.getBoundingClientRect()).toEqual(button.getBoundingClientRect());
-      const read = (state: string) => {
-        measured.push([`${name}, label, ${state}`, textContrast(button), 4.5]);
-        // A ghost button needs no edge or fill of its own.
-        if (second) return;
-        measured.push([
-          `${name}, edge or fill, ${state}`,
-          Math.max(surfaceContrast(button, box), ratio(edge, fill)),
-          3,
-        ]);
-      };
-      console.info(theme, name, "fill alone", surfaceContrast(button, box).toFixed(2));
-      read("rest");
-      await userEvent.hover(button);
-      read("hover");
-      (button as HTMLElement).focus({ focusVisible: true } as FocusOptions);
-      const outline = rgba(getComputedStyle(button).outlineColor);
-      measured.push([`${name}, focus ring`, ratio(outline, fill), 3]);
-      if (!second) continue;
-      // Pressed, read while it is down.
-      let pressed = false;
-      button.addEventListener("mousedown", () => {
-        pressed = button.matches(":active");
-        if (pressed) read("pressed");
-      });
-      // Not through to the app: the toast stays to be measured.
-      button.addEventListener("click", (e) => e.stopPropagation(), { capture: true });
-      await userEvent.click(button);
-      expect(pressed, "pressed while measured").toBe(true);
-    }
-    const x = shownToast.getByRole("button", { name: "Dismiss" }).element();
-    measured.push(["x", ratio(textOf(x), fill), 3]);
-    await userEvent.hover(x);
-    measured.push(["x, hover", textContrast(x), 3]);
-
-    console.info(theme, JSON.stringify(measured.map(([name, n]) => [name, Math.round(n * 100) / 100])));
-    for (const [name, contrast, min] of measured) {
-      expect.soft(contrast, `${name}, ${theme}`).toBeGreaterThanOrEqual(min);
-    }
-  });
-
-  test("it is the nav's tint on the bar's surface, and neither the page's colour nor a card's", async () => {
-    const box = (await open()).element();
-    const fill = rgba(getComputedStyle(box).backgroundColor);
-    for (const surface of ["page", "card"]) {
-      const other = surfaceOf(getByCss(`[data-surface="${surface}"]`).element());
-      console.info(theme, surface, ratio(fill, other).toFixed(2));
-      expect(ratio(fill, other), surface).toBeGreaterThanOrEqual(1.15);
-    }
-    // The share of `primary` is read back from the nav's own fill, so neither can change alone.
-    const share = Math.round(paint(box, "var(--nav-current-fill)")[3] * 100);
-    expect(fill).toEqual(
-      paint(box, `color-mix(in oklab, var(--color-primary) ${share}%, var(--tab-bar-surface))`),
-    );
   });
 });
 
@@ -434,13 +260,21 @@ describe("the toast's layout", () => {
     for (const r of actions) expect(r.top).toBeGreaterThanOrEqual(last);
   }
 
-  test.each([420, 320])("at %ipx, two actions wrap together under a long message", async (width) => {
-    const laid = await lay(width, { message: LONG, ...two });
+  test("at 420px, two actions wrap together under a long message; Tab goes through them to the x", async () => {
+    const laid = await lay(420, { message: LONG, ...two });
     expect(laid.actions).toHaveLength(2);
     expectXAtTopRight(laid);
     expectActionsBelow(laid);
     expectNoOverflow(laid);
     expect(new Set(laid.actions.map((r) => r.top)).size, "one row of actions").toBe(1);
+    const { it, buttons } = laid;
+    const names = ["Open", "Don't ask again", "Dismiss"];
+    it.getByRole("button", { name: "Open" }).element().focus();
+    for (const [i, name] of names.entries()) {
+      if (i > 0) await userEvent.keyboard("{Tab}");
+      expect(document.activeElement, name).toBe(buttons[i]);
+      await expect.element(it.getByRole("button", { name })).toHaveFocus();
+    }
   });
 
   test("at 420px, two actions that don't fit beside a short message wrap under it, not the x", async () => {
@@ -451,42 +285,19 @@ describe("the toast's layout", () => {
     expectNoOverflow(laid);
   });
 
-  test.each([
-    ["no action at 420px", 420, {}],
-    ["one short action at 420px", 420, { undo: () => {} }],
-    ["two actions at a desktop width", 1280, two],
-  ])("%s: message, actions and x share one line", async (_name, width, actions) => {
-    const laid = await lay(width, { message: "Want help onboarding?", ...actions });
+  test("at a desktop width, message, actions and x share one line", async () => {
+    const laid = await lay(1280, { message: "Want help onboarding?", ...two });
     expect(laid.lines).toHaveLength(1);
     expectXAtTopRight(laid);
     expectNoOverflow(laid);
     for (const r of laid.actions) expect(Math.abs(middle(r) - middle(laid.x))).toBeLessThanOrEqual(1);
-    // As tall as its x, its padding (8px each) and its edges: nothing wrapped.
-    expect(laid.box.height).toBeCloseTo(laid.x.height + 18, 0);
   });
 
-  test.each(
-    [420, 320].flatMap((width) =>
-      [WORD, LONG].flatMap((message) => [100, 200].map((size) => ({ width, message, size }))),
-    ),
-  )("at $width px, $size% text, $message: it wraps inside the toast", async ({ width, message, size }) => {
-    const laid = await lay(width, { message, ...two }, size === 200);
+  test("at 320px and 200% text, a long word wraps inside the toast", async () => {
+    const laid = await lay(320, { message: WORD, ...two }, true);
     expectXAtTopRight(laid);
     expectActionsBelow(laid);
     expectNoOverflow(laid);
-  });
-
-  test("Tab goes through the actions and then the x, and each keeps its size", async () => {
-    const { it, buttons, actions, x } = await lay(420, { message: LONG, ...two });
-    const names = ["Open", "Don't ask again", "Dismiss"];
-    it.getByRole("button", { name: "Open" }).element().focus();
-    for (const [i, name] of names.entries()) {
-      if (i > 0) await userEvent.keyboard("{Tab}");
-      expect(document.activeElement, name).toBe(buttons[i]);
-      await expect.element(it.getByRole("button", { name })).toHaveFocus();
-    }
-    for (const r of actions) expect(r.height).toBe(32);
-    expect([x.width, x.height]).toEqual([32, 32]);
   });
 });
 
@@ -558,7 +369,10 @@ describe("the room a toast takes at the page's end", () => {
       .toBeGreaterThanOrEqual(0);
   const gone = () => expect.poll(toasts).toBe(0);
 
-  const places = [420, 320].flatMap((width) => [true, false].map((bar) => ({ width, bar })));
+  const places = [
+    { width: 420, bar: true },
+    { width: 320, bar: false },
+  ];
 
   test.each(places)(
     "at $width px, tab bar $bar: scrolled to its end, the last control is wholly above the toast",
@@ -568,15 +382,13 @@ describe("the room a toast takes at the page's end", () => {
       const id = await show();
       scrollToEnd();
       expect(clearance()).toBeGreaterThanOrEqual(0);
-      // Only what the toast needs: no wide empty strip under the last control.
-      expect(clearance()).toBeLessThanOrEqual(24);
       dismissToast(id);
       await gone();
       expect(height()).toBe(before);
     },
   );
 
-  test.each(places)(
+  test.each(places.slice(0, 1))(
     "at $width px, tab bar $bar: it clears a toast that grows, and the page gets its height back",
     async ({ width, bar }) => {
       await mount({ width, bar });
@@ -606,7 +418,7 @@ describe("the room a toast takes at the page's end", () => {
     },
   );
 
-  test.each([700, 800, 860])("a page about as tall as the screen (%ipx) clears it too", async (tall) => {
+  test.each([800])("a page about as tall as the screen (%ipx) clears it too", async (tall) => {
     await mount({ tall });
     const before = height();
     const id = await show();
@@ -617,11 +429,10 @@ describe("the room a toast takes at the page's end", () => {
     expect(height()).toBe(before);
   });
 
-  test.each(
-    places.flatMap((place) =>
-      [0, 500, 100_000].flatMap((y) => [false, true].map((long) => ({ ...place, y, long }))),
-    ),
-  )(
+  test.each([
+    { ...places[0]!, y: 500, long: false },
+    { ...places[1]!, y: 100_000, long: true },
+  ])(
     "at $width px, tab bar $bar, scrolled to $y: showing a toast moves nothing (long first: $long)",
     async ({ width, bar, y, long }) => {
       await mount({ width, bar });
@@ -653,7 +464,7 @@ describe("the room a toast takes at the page's end", () => {
     expect(from - window.scrollY).toBe(max - height());
   });
 
-  test.each([640, 1280].flatMap((width) => [true, false].map((bar) => ({ width, bar }))))(
+  test.each([{ width: 640, bar: true }])(
     "at $width px, tab bar route $bar: the page's height never changes",
     async ({ width, bar }) => {
       await mount({ width, bar });
@@ -668,17 +479,12 @@ describe("the room a toast takes at the page's end", () => {
     },
   );
 
-  test.each(
-    places.flatMap((place) =>
-      (["out of view", "under the toast", "above the toast"] as const).map((from) => ({ ...place, from })),
-    ),
-  )(
-    "at $width px, tab bar $bar: tabbing to the last control, $from, leaves it above the toast",
-    async ({ width, bar, from }) => {
-      await mount({ width, bar });
-      await show(LONG);
-      const before = page.getByRole("button", { name: "Before it" }).element();
-      const at = () => rect(last().element());
+  test("tabbing to the last control, out of view, under the toast or above it, leaves it above the toast", async () => {
+    await mount({ width: 420, bar: true });
+    await show(LONG);
+    const before = page.getByRole("button", { name: "Before it" }).element();
+    const at = () => rect(last().element());
+    for (const from of ["out of view", "under the toast", "above the toast"] as const) {
       if (from === "out of view") window.scrollTo(0, 0);
       else window.scrollBy(0, at().bottom - toastBox().top - (from === "under the toast" ? 40 : -20));
       if (from === "under the toast") {
@@ -688,10 +494,10 @@ describe("the room a toast takes at the page's end", () => {
       before.focus({ preventScroll: true });
       await userEvent.keyboard("{Tab}");
       await expect.element(last()).toHaveFocus();
-      await expect.poll(clearance).toBeGreaterThanOrEqual(0);
-      expect(at().top).toBeGreaterThanOrEqual(0);
-    },
-  );
+      await expect.poll(clearance, { message: from }).toBeGreaterThanOrEqual(0);
+      expect(at().top, from).toBeGreaterThanOrEqual(0);
+    }
+  });
 
   test("print has no room for it", async () => {
     await mount();

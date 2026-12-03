@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import * as searchRoute from "./route";
 import * as todoRoute from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
+import { found } from "../../../../../test/found";
 import { at, fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { addDays, localDate } from "@caretook/data/domain";
 import { resultCountText } from "~/lib/search/searchResults";
@@ -61,9 +62,25 @@ const todoResults = () =>
   [...document.querySelectorAll<HTMLElement>('[data-result="todo"]')].map((r) => r.dataset.resultId);
 const result = (id: string) => document.querySelector<HTMLElement>(`[data-result-id="${id}"]`);
 
+/** The results are for `text`. */
+const showing = (text: string) =>
+  expect
+    .poll(() => {
+      const status = document.querySelector<HTMLElement>("[data-search-status]");
+      return status?.dataset.for === text && !status.textContent.startsWith("Preparing");
+    })
+    .toBe(true);
+/** Type `text` into the page's field and wait for its results. */
+const searchFor = async (text: string) => {
+  const field = await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"));
+  await userEvent.fill(field, text);
+  await showing(text);
+};
+
 describe("search: todos", () => {
-  test("a todo matches by title, after medications and before entries", async () => {
-    await open(searchUrl("insurance"));
+  test("a todo matches by title, after medications and before entries, and by its notes with a line from them; a done todo is marked; a result opens the todo's page", async () => {
+    const device = await open(searchUrl("insurance"));
+    await showing("insurance");
     await expect.poll(sectionOrder).toEqual(["medication", "todo", "entry"]);
     // The deleted "Insurance card copy" has no document.
     expect(todoResults()).toEqual([FORM.id]);
@@ -74,29 +91,22 @@ describe("search: todos", () => {
     expect(document.querySelector("[data-search-status]")?.textContent).toBe(
       "1 medication, 1 todo and 1 entry",
     );
-  });
 
-  test("a todo matches by its notes, with a line from them", async () => {
-    await open(searchUrl("claim number"));
-    await expect.poll(todoResults).toEqual([FORM.id]);
+    await searchFor("claim number");
+    expect(todoResults()).toEqual([FORM.id]);
     const snippet = result(FORM.id)?.querySelector("[data-snippet]");
     expect(snippet?.textContent).toContain("claim number");
     expect(snippet?.querySelectorAll("mark")).toHaveLength(2);
-  });
 
-  test("a done todo is marked", async () => {
-    await open(searchUrl("referral"));
-    await expect.poll(todoResults).toEqual([FAX.id]);
+    await searchFor("referral");
+    expect(todoResults()).toEqual([FAX.id]);
     const row = result(FAX.id)!;
     expect(row.hasAttribute("data-done")).toBe(true);
     // The Todos page's done line (`TodoRow`).
     expect(row.querySelector("[data-todo-due]")?.textContent).toMatch(/^Done by /);
     expect(row.textContent).not.toContain("Due");
-  });
 
-  test("a result opens the todo's page", async () => {
-    const device = await open(searchUrl("insurance"));
-    await expect.poll(todoResults).toEqual([FORM.id]);
+    await searchFor("insurance");
     await userEvent.click(page.getByRole("link", { name: "Insurance form" }));
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/todos/${FORM.id}`);
     await expect.element(page.getByRole("heading", { name: "Insurance form" })).toBeVisible();

@@ -129,8 +129,8 @@ const days = () =>
 const picked = () => document.querySelector<HTMLInputElement>("main [data-booklet-pick=schedule]")?.checked;
 
 describe("the booklet's schedule sheet", () => {
-  test("each Med time in time order with its medications and amounts, then own times, every few hours and as needed in words", async () => {
-    await open();
+  test("each Med time in time order with its medications and amounts, then own times, every few hours and as needed in words; then the next 14 days' Events, and one added on another device shows live", async () => {
+    const device = await open();
     await expect.poll(slots).toEqual([
       {
         kind: "pass",
@@ -154,6 +154,36 @@ describe("the booklet's schedule sheet", () => {
     expect(sheet()?.querySelector("[data-booklet-field=title]")?.textContent).toBe(schedulePage.title);
     // A read-only page: no marks line.
     expect(sheet()?.querySelector("[data-booklet-marks]")).toBeNull();
+
+    // The next 14 days' Events by day, soonest first, all-day first, with time, place and provider; cancelled and later ones left out.
+    await expect.poll(days).toEqual([
+      {
+        day: "2027-06-10",
+        events: [
+          { time: "All day", title: "Hospice intake visit", place: null, providers: null },
+          {
+            time: "10:30 AM–11:15 AM",
+            title: "Cardiology follow-up",
+            place: "48 Harbor Way",
+            providers: "with Dr. Ana Tran",
+          },
+        ],
+      },
+      {
+        day: "2027-06-12",
+        events: [{ time: "9:00 AM", title: "Ride to the senior center", place: null, providers: null }],
+      },
+    ]);
+    expect(sheet()?.querySelector("[data-schedule-field=day]")?.textContent).toBe("Thursday, Jun 10");
+    for (const gone of ["Dental cleaning", "Eye doctor", "Blood draw"]) {
+      expect(sheet()?.textContent).not.toContain(gone);
+    }
+    expect(sheet()?.querySelector("[data-schedule-empty]")).toBeNull();
+
+    // It stays live: an Event added on another device shows before printing.
+    await device.sync([fx.event({ title: "Home nurse visit", occurredAt: june(11, 15) })]);
+    await device.settle();
+    await expect.poll(() => days().map((d) => d.day)).toEqual(["2027-06-10", "2027-06-11", "2027-06-12"]);
   });
 
   test("an interval Med time's medications are in the every-few-hours list with its words, deleted or not, and in no clock group", async () => {
@@ -192,41 +222,6 @@ describe("the booklet's schedule sheet", () => {
         ],
       },
     ]);
-  });
-
-  test("the next 14 days' Events by day, soonest first, all-day first, with time, place and provider; cancelled and later ones left out", async () => {
-    await open();
-    await expect.poll(days).toEqual([
-      {
-        day: "2027-06-10",
-        events: [
-          { time: "All day", title: "Hospice intake visit", place: null, providers: null },
-          {
-            time: "10:30 AM–11:15 AM",
-            title: "Cardiology follow-up",
-            place: "48 Harbor Way",
-            providers: "with Dr. Ana Tran",
-          },
-        ],
-      },
-      {
-        day: "2027-06-12",
-        events: [{ time: "9:00 AM", title: "Ride to the senior center", place: null, providers: null }],
-      },
-    ]);
-    expect(sheet()?.querySelector("[data-schedule-field=day]")?.textContent).toBe("Thursday, Jun 10");
-    for (const gone of ["Dental cleaning", "Eye doctor", "Blood draw"]) {
-      expect(sheet()?.textContent).not.toContain(gone);
-    }
-    expect(sheet()?.querySelector("[data-schedule-empty]")).toBeNull();
-  });
-
-  test("it stays live: an Event added on another device shows before printing", async () => {
-    const device = await open();
-    await expect.poll(() => days().length).toBe(2);
-    await device.sync([fx.event({ title: "Home nurse visit", occurredAt: june(11, 15) })]);
-    await device.settle();
-    await expect.poll(() => days().map((d) => d.day)).toEqual(["2027-06-10", "2027-06-11", "2027-06-12"]);
   });
 
   test("with no Events, the No Events line; a viewer gets the page", async () => {

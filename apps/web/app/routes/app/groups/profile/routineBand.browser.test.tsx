@@ -1,5 +1,3 @@
-import type { GroupRole } from "../../../../../test/fixtures";
-
 import { describe, expect, test } from "vitest";
 import { fx } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
@@ -21,7 +19,6 @@ const ROUTINE = {
   dislikes: "Loud television",
 };
 
-const onPage = () => !!document.querySelector("main [data-profile-header] h1");
 const band = () => document.querySelector<HTMLElement>('main [data-section="routine"]');
 const lines = () =>
   [...document.querySelectorAll<HTMLElement>("main [data-section=routine] [data-routine]")].map((el) => ({
@@ -38,9 +35,10 @@ const FILLED_LINES = [
 ];
 
 describe("the daily routine band", () => {
-  test("a viewer sees each filled field under its label, in order, after the note, with no edit control", async () => {
+  test("a viewer sees no band when empty, then each filled field under its label, in order, after the note, with no edit control", async () => {
     const device = await openProfile({ role: "viewer" });
-    await expect.poll(onPage).toBe(true);
+    await expect.poll(() => sections().includes("note")).toBe(true);
+    expect(band()).toBeNull();
     await device.sync(fx.recipient({ ...JUNE, ...ROUTINE }));
     await expect.poll(lines).toEqual(FILLED_LINES);
     await expect.element(getByCss('main [data-section="routine"] h2')).toHaveTextContent("Daily routine");
@@ -50,27 +48,13 @@ describe("the daily routine band", () => {
     expect(band()?.querySelector("a, button")).toBeNull();
   });
 
-  test("an empty routine shows no band to a viewer", async () => {
-    await openProfile({ role: "viewer" });
-    await expect.poll(() => sections().includes("note")).toBe(true);
-    expect(band()).toBeNull();
-  });
+  const ADD_LINE = "No routine yet. Add how they eat, get around and sleep";
 
-  test.each<GroupRole>(["owner", "caretaker"])(
-    "an empty routine shows a %s the band with what to add",
-    async (role) => {
-      await openProfile({ role });
-      await expect.poll(() => sections().includes("routine")).toBe(true);
-      expect(lines()).toEqual([]);
-      await expect
-        .poll(() => band()?.textContent)
-        .toContain("No routine yet. Add how they eat, get around and sleep");
-    },
-  );
-
-  test("offline, the band still shows", async () => {
+  test("offline, a caretaker sees the band with what to add, and it still shows the routine once it arrives", async () => {
     const device = await openProfile({ role: "caretaker", connected: false });
-    await expect.poll(onPage).toBe(true);
+    await expect.poll(() => sections().includes("routine")).toBe(true);
+    expect(lines()).toEqual([]);
+    await expect.poll(() => band()?.textContent).toContain(ADD_LINE);
     await device.sync(fx.recipient({ ...JUNE, ...ROUTINE }));
     await expect.poll(lines).toEqual(FILLED_LINES);
   });

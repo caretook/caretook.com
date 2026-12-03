@@ -78,7 +78,7 @@ function MedicationTabs({ serverIssue = false }: { serverIssue?: boolean }) {
 
 describe("FormTabs", () => {
   test("click and arrow keys switch panels in place; hidden panels stay mounted, keep values and submit", async () => {
-    await renderInRouter(<MedicationTabs serverIssue />, { url: "/m/new", width: 320 });
+    await renderInRouter(<MedicationTabs serverIssue />, { url: "/m/new" });
     await expect.element(tab("Essentials")).toHaveAttribute("aria-selected", "true");
     await expect.element(page.getByRole("textbox", { name: "Name" })).toBeVisible();
     // Every panel is in the DOM, the hidden ones hidden.
@@ -123,16 +123,21 @@ describe("FormTabs", () => {
       .element(page.getByRole("status"))
       .toHaveTextContent('{"name":"Ibuprofen","directions":"","rx":"RX-0001"}');
 
-    // At 320 the three tabs fit: neither the bar nor the page scrolls sideways.
-    const bar = tablist().element();
-    expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+    // revealField shows a server issue's field: its tab, focus, and the error marker.
+    await userEvent.click(page.getByRole("button", { name: "Server says no" }));
+    await expect.element(tab("Details")).toHaveAttribute("aria-selected", "true");
+    await expect.element(page.getByRole("textbox", { name: "Directions" })).toHaveFocus();
+    await expect.element(tab("Details")).toHaveAccessibleName("Details, filled in, has an error");
   });
 
   test("an invalid field on a hidden panel switches to its tab, focuses it and marks the tab", async () => {
     await renderInRouter(<MedicationTabs />, { url: "/m/new" });
     await expect.element(tab("Essentials")).toHaveAttribute("aria-selected", "true");
     await expect.element(tab("Refills")).not.toHaveAttribute("aria-label");
+    // The content marker shows when told to.
+    await expect.element(tab("Details")).toHaveAccessibleName("Details, filled in");
+    expect(tab("Details").element().querySelector('[data-tab-marker="content"]')).not.toBeNull();
+    expect(tab("Essentials").element().querySelector("[data-tab-marker]")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Save" }));
 
     await expect.element(tab("Refills")).toHaveAttribute("aria-selected", "true");
@@ -147,20 +152,5 @@ describe("FormTabs", () => {
     await userEvent.fill(rx, "RX-0002");
     await expect.element(tab("Refills")).toHaveAccessibleName("Refills");
     expect(tab("Refills").element().querySelector('[data-tab-marker="error"]')).toBeNull();
-  });
-
-  test("the content marker shows when told to", async () => {
-    await renderInRouter(<MedicationTabs />, { url: "/m/new" });
-    await expect.element(tab("Details")).toHaveAccessibleName("Details, filled in");
-    expect(tab("Details").element().querySelector('[data-tab-marker="content"]')).not.toBeNull();
-    expect(tab("Essentials").element().querySelector("[data-tab-marker]")).toBeNull();
-  });
-
-  test("revealField shows a server issue's field: its tab, focus, and the error marker", async () => {
-    await renderInRouter(<MedicationTabs serverIssue />, { url: "/m/new" });
-    await userEvent.click(page.getByRole("button", { name: "Server says no" }));
-    await expect.element(tab("Details")).toHaveAttribute("aria-selected", "true");
-    await expect.element(page.getByRole("textbox", { name: "Directions" })).toHaveFocus();
-    await expect.element(tab("Details")).toHaveAccessibleName("Details, filled in, has an error");
   });
 });

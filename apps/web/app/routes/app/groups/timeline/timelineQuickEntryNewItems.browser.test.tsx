@@ -80,7 +80,7 @@ describe("new medications and providers from quick entry (B-762)", () => {
     expect(saved).toEqual([{ name: "Lisinopril", strength: "10 mg", form: "tablet" }]);
   });
 
-  test('"add provider Dr Kim cardiology 555-0100": Save opens Add a provider filled in; closing it comes back to the timeline, writing nothing', async () => {
+  test('"add provider Dr Kim cardiology 555-0100": Save opens Add a provider filled in; closing it comes back to the timeline, writing nothing; Edit opens it too, and a provider with its address saves as the sheet does', async () => {
     const device = await open();
     await type("add provider Dr Kim cardiology 555-0100 at Riverside", ["provider"]);
     const card = cards()[0];
@@ -101,13 +101,11 @@ describe("new medications and providers from quick entry (B-762)", () => {
     await expect.element(box()).toHaveValue("");
     expect(await device.query("SELECT id FROM provider WHERE id <> ?", [RIVERSIDE.id])).toEqual([]);
     expect(await device.queued()).toEqual([]);
-  });
 
-  test("Edit opens the sheet too; a provider with its address saves as the sheet does", async () => {
-    const device = await open();
-    const LINE = "add provider dr kim, heart doctor, (555) 555-0100, 12 Main St, Springfield";
-    await type(LINE, ["provider"]);
-    await userEvent.click(page.getByRole("button", { name: `Edit "${LINE}"` }));
+    // Edit opens the sheet too; a provider with its address saves as the sheet does.
+    const LINE2 = "add provider dr kim, heart doctor, (555) 555-0100, 12 Main St, Springfield";
+    await type(LINE2, ["provider"]);
+    await userEvent.click(page.getByRole("button", { name: `Edit "${LINE2}"` }));
     await expect.poll(() => device.location()).toBe(`${GROUP_URL}/providers/new`);
     await expect.poll(valueOf("data-provider-form", "address")).toBe("12 Main St, Springfield");
     await userEvent.click(page.getByRole("button", { name: "Add provider" }));

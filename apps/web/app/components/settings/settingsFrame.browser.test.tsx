@@ -128,12 +128,14 @@ const FRAMES = [
   },
 ];
 
-describe.each(FRAMES)("$name", ({ routes, index, heading, items: subpages, first, second }) => {
-  const open = (width?: number) =>
-    renderWithDevice({ route: routes, url: index, width, fixtures: [fx.person({ name: "Sam Okafor" })] });
+const openFrame = ({ routes, index }: (typeof FRAMES)[number], width?: number) =>
+  renderWithDevice({ route: routes, url: index, width, fixtures: [fx.person({ name: "Sam Okafor" })] });
+
+describe.each(FRAMES)("$name", (frame) => {
+  const { index, heading, items: subpages, second } = frame;
 
   test("at 420: the index is the list of every subpage, named by the frame; one opens alone under a back link, which returns to the list", async () => {
-    const device = await open();
+    const device = await openFrame(frame);
     await expect.poll(headings).toEqual([heading]);
     expect(nav().getAttribute("aria-label")).toBe(heading);
     expect(items()).toEqual(subpages);
@@ -150,21 +152,6 @@ describe.each(FRAMES)("$name", ({ routes, index, heading, items: subpages, first
     await expect.poll(device.location).toBe(index);
     await expect.poll(() => shown(nav())).toBe(true);
   });
-
-  test("at 1280: the index opens the first subpage beside the side nav, current, with no back link; a click switches, and aria-current follows", async () => {
-    const device = await open(1280);
-    await expect.poll(device.location).toBe(`${index}/${first[0]}`);
-    await expect.poll(headings).toEqual([first[1]]);
-    expect(current()).toEqual([`${first[0]}=page`]);
-    expect(shown(backLink(index, heading))).toBe(false);
-
-    await userEvent.click(await found(() => nav().querySelector(`[data-settings-item="${second[0]}"]`)));
-    await expect.poll(device.location).toBe(`${index}/${second[0]}`);
-    await expect.poll(headings).toEqual([second[1]]);
-    expect(current()).toEqual([`${second[0]}=page`]);
-    expect(shown(nav())).toBe(true);
-    expect(shown(backLink(index, heading))).toBe(false);
-  });
 });
 
 test("account settings: widening the window on the list opens the first subpage in its place; Back goes to the page before the list", async () => {
@@ -175,4 +162,20 @@ test("account settings: widening the window on the list opens the first subpage 
   await expect.poll(device.location).toBe(ACCOUNT_SETTINGS[0]!.path);
   back();
   await expect.poll(device.location).toBe("/app/start");
+});
+
+test("account settings at 1280: the index opens the first subpage beside the side nav, current, with no back link; a click switches, and aria-current follows", async () => {
+  const { index, heading, first, second } = FRAMES[0]!;
+  const device = await openFrame(FRAMES[0]!, 1280);
+  await expect.poll(device.location).toBe(`${index}/${first[0]}`);
+  await expect.poll(headings).toEqual([first[1]]);
+  expect(current()).toEqual([`${first[0]}=page`]);
+  expect(shown(backLink(index, heading))).toBe(false);
+
+  await userEvent.click(await found(() => nav().querySelector(`[data-settings-item="${second[0]}"]`)));
+  await expect.poll(device.location).toBe(`${index}/${second[0]}`);
+  await expect.poll(headings).toEqual([second[1]]);
+  expect(current()).toEqual([`${second[0]}=page`]);
+  expect(shown(nav())).toBe(true);
+  expect(shown(backLink(index, heading))).toBe(false);
 });

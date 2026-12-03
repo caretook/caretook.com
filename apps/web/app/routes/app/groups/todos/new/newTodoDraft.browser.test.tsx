@@ -148,7 +148,7 @@ describe("the add-todo sheet from quick entry's Edit", () => {
     await expectEmpty();
   });
 
-  test("a second draft while the sheet is open is a new form; Back is the first", async () => {
+  test("a second draft while the sheet is open is a new form, Back is the first; a repeat that does not parse opens with no repeat", async () => {
     await open();
     const first = edit(FULL);
     void go(first.to, { state: first.state });
@@ -160,13 +160,11 @@ describe("the add-todo sheet from quick entry's Edit", () => {
     expect(links().query()).toBeNull();
     void go(-1);
     await expectFull();
-  });
 
-  test("a repeat that doesn't parse opens the form with no repeat", async () => {
-    await open();
-    const { to, state } = edit({ ...FULL, repeatRule: "FREQ=YEARLY;BYMONTH=13" });
-    void go(to, { state });
-    await expect.element(title()).toHaveValue(FULL.title);
+    // A repeat that doesn't parse opens the form with no repeat.
+    const odd = edit({ ...FULL, title: "Order oxygen", repeatRule: "FREQ=YEARLY;BYMONTH=13" });
+    void go(odd.to, { state: odd.state });
+    await expect.element(title()).toHaveValue("Order oxygen");
     await expect.element(dialog.getByRole("button", { name: "Repeat: Doesn't repeat" })).toBeEnabled();
   });
 

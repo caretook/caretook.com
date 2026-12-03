@@ -132,6 +132,11 @@ export const QUICK_ENTRY_CHEAT_SHEET: readonly GuideSection[] = [
         reads: ["dose", "vital", "note"],
       },
       { line: "bp 130/85 & gave metformin", says: "“&”, “and” and “+” split too", reads: ["vital", "dose"] },
+      {
+        line: "bp 130/85 gave metformin pain 4",
+        says: "No comma needed between logs",
+        reads: ["vital", "dose", "symptom"],
+      },
       { line: "had soup, crackers and tea", says: "Commas in a note keep it whole", reads: ["note"] },
     ],
   },

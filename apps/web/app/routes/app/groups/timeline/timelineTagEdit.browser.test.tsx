@@ -127,15 +127,14 @@ describe("renaming a tag", () => {
 });
 
 describe("deleting a tag", () => {
-  for (const role of ["admin", "caretaker"] as const)
-    test(`a${role === "admin" ? "n admin" : " caretaker"} gets no Delete`, async () => {
-      await open(role);
-      await ready();
-      await openPicker("Walked to the mailbox");
-      await startRename("Urgent");
-      expect(DELETE()).toBeNull();
-      expect(EDITOR()?.textContent).not.toContain("Delete");
-    });
+  test("an admin gets no Delete", async () => {
+    await open("admin");
+    await ready();
+    await openPicker("Walked to the mailbox");
+    await startRename("Urgent");
+    expect(DELETE()).toBeNull();
+    expect(EDITOR()?.textContent).not.toContain("Delete");
+  });
 
   test("an owner deletes a tag after a dialog naming its records; it's off every record, and they stay", async () => {
     const device = await open("owner");

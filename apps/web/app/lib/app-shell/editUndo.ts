@@ -9,8 +9,10 @@
 import type { RecentAction, UndoResult } from "./recentActions";
 
 import { frame } from "@caretook/data/i18n";
+import { USER_KEY } from "../auth/keptMark";
+import { readItem } from "../auth/storedItem";
 import { textOf } from "../i18n/text";
-import { recordAction } from "./recentActions";
+import { recentActionsClears, recordAction } from "./recentActions";
 
 type Fields = Record<string, unknown>;
 
@@ -53,6 +55,29 @@ export const changedPrior = (before: Fields, after: Fields): Fields =>
       .filter(([key, value]) => value !== undefined && !sameValue(before[key], value))
       .map(([key]) => [key, before[key] ?? null]),
   );
+
+/** The signed-in user this device has cached (session.ts's, read lightly), or null. */
+const deviceUserId = (): string | null => {
+  try {
+    const id = (JSON.parse(readItem(USER_KEY) ?? "null") as { id?: unknown } | null)?.id;
+    return typeof id === "string" ? id : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * For an online save made as `forUser`, taken before its call: whether, once
+ * it answers, its Undo may still be recorded. False when someone else holds
+ * the device by then, or the recent actions were cleared since (a sign-out,
+ * or the local copy opened for another user: `forgetUserData`), so an
+ * account switch while the call was out never shows the last account's
+ * "Saved: <name>".
+ */
+export const editUndoGuard = (forUser: string) => {
+  const clears = recentActionsClears();
+  return () => recentActionsClears() === clears && deviceUserId() === forUser;
+};
 
 export type RecordEditInput<P extends Fields> = {
   groupId: string;

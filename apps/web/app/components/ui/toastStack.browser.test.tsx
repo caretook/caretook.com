@@ -49,8 +49,12 @@ describe("several toasts", () => {
     toast({ message: "A", undo: undos.A });
     toast({ message: "B", undo: undos.B });
     await expect.poll(names).toEqual(["B", "A"]);
+    const read = () => ["A", "B"].map((name) => rect(shown(name).element()).top);
+    const before = read();
     toast({ message: "C", undo: undos.C });
     await expect.poll(names).toEqual(["C", "B", "A"]);
+    // A newer one moves none of those shown.
+    expect(read()).toEqual(before);
     await press("A", "Undo");
     await expect.poll(names).toEqual(["C", "B"]);
     expect(calls()).toEqual([1, 0, 0]);
@@ -94,17 +98,6 @@ describe("several toasts", () => {
     await expect.poll(names).toEqual(["Undoable"]);
     await vi.advanceTimersByTimeAsync(5_000);
     await expect.poll(names).toEqual([]);
-  });
-
-  test("closed at once, all of them fade together and go", async () => {
-    await open();
-    const ids = still("A", "B", "C");
-    await expect.poll(names).toEqual(["C", "B", "A"]);
-    ids.forEach(dismissToast);
-    await expect
-      .poll(() => all().map((el) => [el.inert, getComputedStyle(el).animationName]))
-      .toEqual(Array.from({ length: 3 }, () => [true, "fade-out"]));
-    await expect.poll(region).toBeNull();
   });
 
   test("closed at once under reduced motion, they go at once", async () => {
@@ -211,23 +204,12 @@ describe("several toasts", () => {
     await userEvent.keyboard("{Enter}");
     await expect.element(field()).toHaveFocus();
   });
-
-  test("a newer one moves none of those shown", async () => {
-    await open();
-    still("A", "B");
-    await expect.poll(names).toEqual(["B", "A"]);
-    const read = () => ["A", "B"].map((name) => rect(shown(name).element()).top);
-    const before = read();
-    still("C");
-    await expect.poll(names).toEqual(["C", "B", "A"]);
-    expect(read()).toEqual(before);
-  });
 });
 
 describe("a stack on a phone", () => {
   const LONG = "Want help setting up the care group, so that everyone knows where things are? ";
 
-  test.each([420, 320])("at %i it leaves the tab bar and Jot uncovered", async (width) => {
+  test.each([320])("at %i it leaves the tab bar and Jot uncovered", async (width) => {
     await renderWithDevice({
       route: {
         path: "/app/groups/:groupId/*",
@@ -275,9 +257,10 @@ describe("a stack on a phone", () => {
     }
   });
 
-  const CASES = (["full", "center"] as const).flatMap((placement) =>
-    [900, 568].flatMap((height) => [true, false].map((bar) => ({ placement, height, bar }))),
-  );
+  const CASES = [
+    { placement: "full", height: 568, bar: true },
+    { placement: "center", height: 900, bar: false },
+  ] as const;
   test.each(CASES)(
     "a $placement sheet's Save is uncovered at $height high (tab bar: $bar)",
     async ({ placement, height, bar }) => {

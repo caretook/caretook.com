@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { at, fx } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
-import { chooseEasyMode, frames, openTimeline, rows, rowWith, TIMELINE_URL, world } from "./timelineWorld";
+import { chooseEasyMode, frames, openTimeline, rows, rowWith, world } from "./timelineWorld";
 
 // The date button: the toolbar's popover and the one beside Back to today.
 
@@ -59,7 +59,7 @@ describe("the timeline's date picker", () => {
     },
   );
 
-  test("it opens on the current jump day, and the button beside Back to today jumps again", async () => {
+  test("it opens on the current jump day, the button beside Back to today jumps again, and picking the same day again scrolls back to it", async () => {
     await openTimeline({ fixtures: farWorld(), query: `?day=${key(40)}` });
     await landedOn("Forty days back");
     await userEvent.click(page.getByRole("button", { name: "Go to another day" }));
@@ -67,10 +67,16 @@ describe("the timeline's date picker", () => {
     await userEvent.fill(await found(dateInput), key(50));
     await userEvent.click(goButton());
     await landedOn("Fifty days back");
+    window.scrollTo({ top: document.documentElement.scrollHeight });
+    await waitUntil(() => !headingAtTop(), "the list to scroll away");
+    await pick("Go to another day", key(50));
+    await waitUntil(headingAtTop, "the day's heading back at the top");
+    expect(rowWith("Fifty days back")).toBeTruthy();
   });
 
-  test("a future day can't be submitted", async () => {
-    const device = await openTimeline({ fixtures: farWorld() });
+  test("a future day can't be submitted; a kind filter stays on and a search ends", async () => {
+    const device = await openTimeline({ fixtures: farWorld(), query: "?kind=symptom&q=back" });
+    const start = device.location();
     await userEvent.click(page.getByRole("button", { name: "Go to a day" }));
     const input = await found(dateInput);
     const tomorrow = new Date();
@@ -82,27 +88,15 @@ describe("the timeline's date picker", () => {
     expect(document.getElementById(`${input.id}-error`)).not.toBeNull();
     input.form?.requestSubmit();
     await frames();
-    expect(device.location()).toBe(TIMELINE_URL);
-  });
+    expect(device.location()).toBe(start);
 
-  test("a kind filter stays on and a search ends", async () => {
-    const device = await openTimeline({ fixtures: farWorld(), query: "?kind=symptom&q=back" });
-    await pick("Go to a day", key(45));
+    // A past day in the same popover goes through.
+    await userEvent.fill(input, key(45));
+    await userEvent.click(goButton());
     await waitUntil(() => rows()[0]?.textContent?.includes("Fifty days back"), "the symptom to come first");
     const params = paramsOf(device.location());
     expect(params.get("kind")).toBe("symptom");
     expect(params.get("day")).toBe(key(45));
     expect(params.has("q")).toBe(false);
-  });
-
-  test("picking the same day again scrolls back to it", async () => {
-    await openTimeline({ fixtures: farWorld() });
-    await pick("Go to a day", key(40));
-    await landedOn("Forty days back");
-    window.scrollTo({ top: document.documentElement.scrollHeight });
-    await waitUntil(() => !headingAtTop(), "the list to scroll away");
-    await pick("Go to another day", key(40));
-    await waitUntil(headingAtTop, "the day's heading back at the top");
-    expect(rowWith("Forty days back")).toBeTruthy();
   });
 });

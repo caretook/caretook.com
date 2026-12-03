@@ -1,15 +1,18 @@
 import type { Device } from "../../../test/device";
 
+import { customRole } from "@caretook/data/domain";
+import { hereOnlyRoleId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../test/device";
-import { entryMember, fx, hoursAgo, newId, TEST_USER } from "../../../test/fixtures";
+import { entryMember, fx, groupRole, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { removeDoses } from "../medications/medications.sync";
 import { restorePassLog } from "../medications/passLogs.sync";
 import { typedNames } from "./entryMemberNames.sync";
 import { entryMembersQuery } from "./entryMembers.sync";
 import { readRows, removeEntry, restoreEntry } from "./timeline.sync";
 
-// The typed names on an entry, over its delete and Undo on the device, and
+// The typed names on an entry, and its here-only roles' names, over its
+// delete and Undo on the device, and
 // the ops they queue: the delete blanks each name in its own transaction, the
 // Undo PATCHes the entry and then each name, whether or not the delete was
 // uploaded first. What the server does with them is
@@ -18,16 +21,16 @@ import { readRows, removeEntry, restoreEntry } from "./timeline.sync";
 const open = async (options: Pick<Parameters<typeof renderWithDevice>[0], "fixtures" | "role">) =>
   renderWithDevice({ element: <p>Device</p>, ...options });
 
-/** The queued writes to the entries and their people, a local transaction at a time. */
+/** The queued writes to the entries, their people and roles, a local transaction at a time. */
 const queuedWrites = async ({ db }: Pick<Device, "db">) => {
   const crud = (await db.powersync.getCrudBatch(200))?.crud ?? [];
   const writes = new Map<number | undefined, unknown[]>();
   for (const op of crud) {
     const ops = writes.get(op.transactionId) ?? [];
     ops.push(
-      op.table === "timeline_entry_member"
-        ? { op: op.op, id: op.id, data: op.opData }
-        : { op: op.op, id: op.id, deleted: op.opData?.deleted_at != null },
+      op.table === "timeline_entry"
+        ? { op: op.op, id: op.id, deleted: op.opData?.deleted_at != null }
+        : { op: op.op, id: op.id, data: op.opData },
     );
     writes.set(op.transactionId, ops);
   }
@@ -36,6 +39,13 @@ const queuedWrites = async ({ db }: Pick<Device, "db">) => {
 const names = async ({ db }: Pick<Device, "db">, entryId: string) =>
   (await readRows<{ name: string | null }>(db, entryMembersQuery(entryId))).map((r) => r.name);
 const patched = (id: string, name: string) => ({ op: "PATCH", id, data: { name } });
+const roleNames = async ({ db }: Pick<Device, "db">, ids: string[]) =>
+  (
+    await readRows<{ id: string; name: string | null }>(db, {
+      sql: "SELECT id, name FROM group_role WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name",
+      params: [JSON.stringify(ids)],
+    })
+  ).map((r) => r.name);
 const entryPatch = (id: string, deleted: boolean) => ({ op: "PATCH", id, deleted });
 
 describe("an entry's delete and Undo", () => {
@@ -64,6 +74,52 @@ describe("an entry's delete and Undo", () => {
       );
       expect((await names(device, note.id)).filter(Boolean).sort()).toEqual(["Judy Lark", "Mark Lark"]);
     });
+
+  test("a here-only role's name is blanked with its entry and put back by Undo; a common role's isn't touched", async () => {
+    const note = fx.note({ occurredAt: hoursAgo(2), createdBy: TEST_USER.id });
+    const hereOnly = groupRole("Ride Home", {
+      id: hereOnlyRoleId(TEST_GROUP.id, note.id, "Ride Home"),
+      entryId: note.id,
+    });
+    const common = groupRole("Interpreter");
+    const judy = entryMember(note.id, customRole(hereOnly.id), { name: "Judy Lark" });
+    const mark = entryMember(note.id, customRole(common.id), { name: "Mark Lark" });
+    const device = await open({ fixtures: [note, hereOnly, common, judy, mark] });
+
+    const removed = await removeEntry(device.db, note.id);
+    if (!removed.ok || !removed.kept) throw new Error("not removed");
+    expect(removed.kept.names).toEqual(
+      expect.arrayContaining([
+        { table: "group_role", id: hereOnly.id, entryId: note.id, name: "Ride Home" },
+        { table: "timeline_entry_member", id: judy.id, entryId: note.id, name: "Judy Lark" },
+      ]),
+    );
+    expect(await roleNames(device, [hereOnly.id, common.id])).toEqual(["", "Interpreter"]);
+    expect(await typedNames(device.db, [note.id])).toEqual([]);
+    expect(await restoreEntry(device.db, removed.kept)).toEqual({ ok: true });
+    expect(await roleNames(device, [hereOnly.id, common.id])).toEqual(["Interpreter", "Ride Home"]);
+
+    const [deletion, undo, ...rest] = await queuedWrites(device);
+    expect(rest).toEqual([]);
+    expect(deletion).toHaveLength(4);
+    expect(deletion?.[0]).toEqual(entryPatch(note.id, true));
+    expect(deletion).toEqual(
+      expect.arrayContaining([patched(judy.id, ""), patched(mark.id, ""), patched(hereOnly.id, "")]),
+    );
+    expect(undo).toHaveLength(4);
+    expect(undo?.[0]).toEqual(entryPatch(note.id, false));
+    expect(undo).toEqual(
+      expect.arrayContaining([
+        patched(judy.id, "Judy Lark"),
+        patched(mark.id, "Mark Lark"),
+        patched(hereOnly.id, "Ride Home"),
+      ]),
+    );
+    const touched = [...(deletion ?? []), ...(undo ?? [])].filter(
+      (w) => (w as { id: string }).id === common.id,
+    );
+    expect(touched).toEqual([]);
+  });
 
   test("Undo leaves a name that isn't blank, and one taken off since, alone", async () => {
     const note = fx.note({ occurredAt: hoursAgo(2) });

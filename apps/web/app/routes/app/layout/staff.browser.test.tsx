@@ -67,7 +67,7 @@ const banner = () => document.querySelector('[data-region="announcement"] [data-
 const bannerText = () => banner()?.textContent?.trim() ?? null;
 
 describe("the announcement banner", () => {
-  test("shows under the header in its tone, with Dismiss; dismissed, it stays gone on the next load; new text shows", async () => {
+  test("shows under the header in its tone, with Dismiss; dismissed, it stays gone on the next load; new text shows; offline, the cached one shows after a reload", async () => {
     let answer = MAINTENANCE;
     const first = await open({ announcement: () => answer });
     await expect.poll(bannerText).toBe(MAINTENANCE.text);
@@ -86,26 +86,21 @@ describe("the announcement banner", () => {
     await again.screen.unmount();
 
     answer = SLOW;
-    await open({ announcement: () => answer });
+    const last = await open({ announcement: () => answer });
     await expect.poll(bannerText).toBe(SLOW.text);
     await expect.poll(() => banner()?.getAttribute("data-tone")).toBe("info");
-  });
+    await last.screen.unmount();
 
-  test("offline, the cached banner shows after a reload", async () => {
-    const endsAt = new Date(Date.now() + 3_600_000).toISOString();
-    const online = await open({ announcement: () => ({ ...SLOW, endsAt }) });
+    // Offline after a reload, the device's cached copy shows.
+    const offline = await open();
     await expect.poll(bannerText).toBe(SLOW.text);
-    await online.screen.unmount();
-
-    // The server can't be reached: this device's copy.
-    await open();
-    await expect.poll(bannerText).toBe(SLOW.text);
+    await offline.screen.unmount();
   });
 
   test("it goes at its end time without a reload, offline too", async () => {
-    // The end is set when the server answers (after the screen is up), and the end-time timer is
-    // held (fake setTimeout only; `Date` stays real) until the banner has been seen, so a slow
-    // render can't use up the window (B-484).
+    // The end is set when the server answers (after the screen is up), on a held clock: `Date` and
+    // the end-time timer move only when the test advances them, so a slow render can't use up the
+    // window (B-484).
     const WINDOW_MS = 1_000;
     let reachable = false;
     let endsAt = "";
@@ -121,7 +116,7 @@ describe("the announcement banner", () => {
     await expect.poll(() => asked).toBe(1);
     expect(banner()).toBeNull();
 
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
       reachable = true;
       window.dispatchEvent(new Event("online"));
@@ -133,10 +128,10 @@ describe("the announcement banner", () => {
       await expect.poll(() => asked).toBe(3);
       expect(bannerText()).toBe(SLOW.text);
 
-      // Its end passes on the real clock; the held timer fires then.
-      await expect.poll(() => Date.now() >= Date.parse(endsAt)).toBe(true);
+      // Just before its end it still shows; at its end it goes.
+      vi.advanceTimersByTime(Date.parse(endsAt) - Date.now() - 100);
       expect(bannerText()).toBe(SLOW.text);
-      vi.advanceTimersByTime(WINDOW_MS + 100);
+      vi.advanceTimersByTime(200);
       await expect.poll(banner).toBeNull();
     } finally {
       vi.useRealTimers();
