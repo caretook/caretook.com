@@ -56,6 +56,15 @@ export default {
       confirmMessage: "Esto no se puede deshacer.",
       confirm: "Quitar",
     },
+    sections: {
+      providers: "Profesionales de salud",
+      caretakers: "Cuidadores",
+      roles: "Roles",
+      none: "Ninguno",
+      linkProvider: "Vincular un profesional de salud",
+      addCaretaker: "Agregar un cuidador",
+      editRoles: "Editar roles",
+    },
     sheet: {
       list: {
         title: "Personas",

@@ -56,6 +56,21 @@ describe("readEntryPeople", () => {
     expect(links).toHaveLength(1);
   });
 
+  it("has no needs on a note, even one stored, and still its people", () => {
+    const note = { ...event, kind: "note" };
+    const found = readEntryPeople({
+      entry: note,
+      links: [link("phoneSupport", { userId: SAM })],
+      needs: [{ role: "with" }, { role: "phoneSupport" }],
+      memberIds,
+      canNeed: true,
+    });
+    expect(found.open).toEqual([]);
+    expect(found.needs).toEqual([]);
+    expect([...found.needed.read, ...found.needed.stored]).toEqual([]);
+    expect(found.roles.map(({ role }) => role)).toEqual(["with"]);
+  });
+
   it("gives back the links, claimed or not, and the stored needs, unchanged", () => {
     const links = [link("with", { userId: SAM }, true), link("with", { userId: GONE })];
     const needs = [{ id: "n1", role: "with" }];

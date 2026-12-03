@@ -12,7 +12,6 @@ import {
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
 import { Message, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -23,11 +22,12 @@ import { asksScope } from "~/lib/appointments/seriesScope";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { EntryHeader, EntryTime } from "./EntryHeader";
+import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceRow } from "./EntryPlaceRow";
+import { EntryProvidersSection } from "./EntryProvidersSection";
 import { EntryRepeat } from "./EntryRepeat";
 import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
-import { EntryWithRow } from "./EntryWithRow";
 import { PeriodSuggestionChip } from "./PeriodSuggestionChip";
 import { ShareButton } from "./ShareButton";
 
@@ -40,9 +40,11 @@ const TICK_MS = 60_000;
  * link to, Share and the ⋯ menu (for writers, an event's Reschedule, its
  * Cancel or Undo cancel, then Print and Delete (at once, back to where it
  * was opened from, with the toast's Undo: `useEntryRemoval`); for viewers, Print);
- * its tags (`QuickTags`); who it was with (providers) and the people on it (with the
- * roles an event still to come needs), and for writers the People button; for writers on an event that says the
- * recipient moved, a care period to start; and, for events, where it is.
+ * for events, where it is; its tags (`QuickTags`); for writers on an event
+ * that says the recipient moved, a care period to start; then who's on it, a
+ * section each: Providers, Caretakers and (events) Roles, with the roles an
+ * event still to come needs, each heading with its button to the People sheet
+ * for writers.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
  * This and later visits first.
@@ -90,6 +92,11 @@ export function EntryPageHeader({
     entry: { id: entry.id, kind: entry.kind, createdBy: entry.createdBy },
     ensureStored: live.ensureStored,
     needs: entry.kind === "event" && !entry.cancelledAt && isUpcoming(entry, new Date(now)),
+  };
+  const pending = {
+    ids: live.pendingProviders,
+    onDrop: live.dropProvider,
+    onRestore: live.restoreProvider,
   };
 
   return (
@@ -194,20 +201,18 @@ export function EntryPageHeader({
             />
           )
         }
-        with={
+        sections={
           !deleted && (
-            <EntryWithRow
-              {...people}
-              groupId={groupId}
-              canWrite={canSetUp}
-              title={currentTitle}
-              pending={{
-                ids: live.pendingProviders,
-                onDrop: live.dropProvider,
-                onRestore: live.restoreProvider,
-              }}
-              people={<EntryPeople summary entry={people.entry} needs={people.needs} />}
-            />
+            <>
+              <EntryProvidersSection
+                {...people}
+                groupId={groupId}
+                canWrite={canSetUp}
+                title={currentTitle}
+                pending={pending}
+              />
+              <EntryPeopleSections {...people} canWrite={canSetUp} pending={pending} />
+            </>
           )
         }
         suggestion={

@@ -12,6 +12,7 @@ import {
   customRoleId,
   offeredRoles,
   readRole,
+  rolesFor,
   rolesForEntry,
   takesCustomRoles,
 } from "@caretook/data/domain";
@@ -139,7 +140,7 @@ export const roleNamesOf = (rows: readonly GroupRoleRow[]): RoleNames =>
 
 /**
  * Whether a role fits an entry, as the server decides it (entryRole's
- * `fitsEntry`): a built-in of its kind, or, on a note or an event, one of its
+ * `fitsEntry`): a built-in of its kind, or, on an event, one of its
  * group's own whose row is on this device: the catalog's, or one for this
  * entry alone (another entry's here-only role never fits). Takes a
  * transaction too, so a write reads it with what it depends on. Whether a
@@ -176,9 +177,10 @@ export type TypedRole<Row = GroupRoleRow> =
 /**
  * What a name typed on an entry of `kind` is (pure). A built-in's label, in
  * the reader's language (`labelOf`), is that built-in as the kind reads it (an
- * event's With is Going), or doesn't fit when the kind doesn't offer it; then
- * one of the group's catalog `roles` (a hidden one too) by its name; then,
- * given the group, the renamed role the name first made (its derived id is
+ * event's With is Going), or doesn't fit when the kind doesn't offer it. Any
+ * other name doesn't fit a kind the group's own roles don't fit (only an
+ * event's do); on an event it's one of the group's catalog `roles` (a hidden
+ * one too) by its name; then, given the group, the renamed role the name first made (its derived id is
  * taken); then, given `entryId`, that entry's here-only role by its name;
  * else a new one, its name as it would be stored. Another entry's here-only
  * roles, and with no `entryId` every one, are never picked. Case and spaces
@@ -196,9 +198,10 @@ export const groupRoleFor = <Row extends RoleRowOf<"id" | "name">>(
   const builtIn = ENTRY_MEMBER_ROLES.find((role) => roleKey(labelOf(role)) === key);
   if (builtIn) {
     const role = readRole(kind, builtIn);
-    const offered = offeredRoles({ kind }).some((one) => one === role);
+    const offered = rolesFor(kind).includes(builtIn) && offeredRoles({ kind }).some((one) => one === role);
     return offered ? { type: "builtIn", role } : { type: "unfitting" };
   }
+  if (!takesCustomRoles(kind)) return { type: "unfitting" };
   const catalog = roles.filter(inCatalog);
   const derived = groupId === undefined ? undefined : groupRoleId(groupId, name);
   const row =
@@ -211,8 +214,8 @@ export const groupRoleFor = <Row extends RoleRowOf<"id" | "name">>(
 };
 
 /**
- * Add a role to the group (writers), or, with `entryId`, to that note or
- * event alone (here-only, under `hereOnlyRoleId`). Idempotent: a name the
+ * Add a role to the group (writers), or, with `entryId`, to that event
+ * alone (here-only, under `hereOnlyRoleId`). Idempotent: a name the
  * group (or that entry) has, in any case or spacing, changes nothing.
  * Returns the row's id. Comparing the name with the built-in ones and the
  * catalog is the caller's (`groupRoleFor`).

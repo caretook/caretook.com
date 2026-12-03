@@ -9,7 +9,7 @@ import { useLiveQuery } from "../sync/index";
 // The Roles page in group settings, from the device's copy (one query for the
 // page): Going, Driver and Phone support, then the group's own roles by name.
 // Each says whether it's built in or who added it, whether it's hidden, and
-// how many live events and notes hold or need it. A built-in's `group_role`
+// how many live events hold or need it (a note has only With). A built-in's `group_role`
 // row only carries its hidden state, so it is never listed as a role itself,
 // and a role for one entry alone (`entry_id` set) is that entry's, not the group's.
 
@@ -27,7 +27,7 @@ export type RolesPageRow = DeviceRow<typeof groupRoles, "id" | "name"> & {
   creator: string | null;
   /** 1: not offered when picking a role. */
   hidden: 0 | 1;
-  /** Live events and notes holding or needing it, each once (an event's With counts for Going). */
+  /** Live events holding or needing it, each once (an event's With counts for Going). */
   entries: number;
 };
 
@@ -36,14 +36,14 @@ export const rolesPageQuery = (groupId: string): LocalQuery => {
   const builtIns = HIDEABLE_BUILT_IN_ROLES.map(() => "(?, ?, ?)").join(", ");
   return {
     sql: `WITH live AS (
-            SELECT id, kind FROM timeline_entry
-            WHERE group_id = ? AND deleted_at IS NULL AND kind IN ('event', 'note')
+            SELECT id FROM timeline_entry
+            WHERE group_id = ? AND deleted_at IS NULL AND kind = 'event'
           ),
           used(entry_id, role) AS (
-            SELECT m.entry_id, CASE WHEN l.kind = 'event' AND m.role = 'with' THEN 'going' ELSE m.role END
+            SELECT m.entry_id, CASE WHEN m.role = 'with' THEN 'going' ELSE m.role END
               FROM timeline_entry_member m JOIN live l ON l.id = m.entry_id
             UNION
-            SELECT n.entry_id, CASE WHEN l.kind = 'event' AND n.role = 'with' THEN 'going' ELSE n.role END
+            SELECT n.entry_id, CASE WHEN n.role = 'with' THEN 'going' ELSE n.role END
               FROM timeline_entry_need n JOIN live l ON l.id = n.entry_id
           ),
           built_in(word, id, place) AS (VALUES ${builtIns})

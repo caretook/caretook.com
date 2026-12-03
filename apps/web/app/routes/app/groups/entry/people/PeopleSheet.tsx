@@ -23,6 +23,8 @@ type PeopleSheetProps = {
   ensureStored: () => Promise<boolean>;
   /** It has the Roles needed tab (an event still to come); without it, there are no tabs. */
   needs?: boolean;
+  /** The tab it opens on, when it has tabs (the Roles needed one for a page's Roles button). */
+  tab?: "people" | "needs";
   onClose: () => void;
   /** An Undo pressed once the sheet is closed was refused: its message. */
   onUndoRefused?: (error: string) => void;
@@ -54,6 +56,7 @@ function OpenSheet({
   pending,
   ensureStored,
   needs = false,
+  tab,
   onClose,
   onUndoRefused,
 }: PeopleSheetProps) {
@@ -110,6 +113,7 @@ function OpenSheet({
         {needs ? (
           <FormTabs
             label={t("sheet.list.title")}
+            defaultTab={tab}
             tabs={[
               { id: "people", label: t("sheet.list.title"), panel: everyone },
               {

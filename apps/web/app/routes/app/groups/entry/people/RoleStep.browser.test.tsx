@@ -4,6 +4,7 @@ import type { Device } from "../../../../../../test/device";
 import type { Fixtures } from "../../../../../../test/fixtures";
 import type { Someone } from "./peopleList";
 
+import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { useState } from "react";
 import { describe, expect, test } from "vitest";
@@ -11,7 +12,7 @@ import { page, userEvent } from "vitest/browser";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { linkMember } from "~/lib/timeline/entryMembers.sync";
 import { renderWithDevice } from "../../../../../../test/device";
-import { at, entryMember, entryNeed, fx, newId, TEST_USER } from "../../../../../../test/fixtures";
+import { at, entryMember, entryNeed, fx, groupRole, newId, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { PeopleSheet } from "./PeopleSheet";
 import { RoleStep } from "./RoleStep";
@@ -245,19 +246,20 @@ describe("the step for someone already on it", () => {
   });
 
   test("a refused write shows on the step, and what was written before it stays", async () => {
-    // The entry's kind changed under it: a symptom takes With, and no phone support.
-    const symptom = { ...VISIT, row: { ...VISIT.row, kind: "symptom" } };
-    const entry = { ...EVENT, kind: "note" };
-    const device = await openRoles("Aunt May", [symptom, may("phoneSupport")], { entry });
+    const cook = groupRole("Cook");
+    const asCook = customRole(cook.id) as EntryMemberRole;
+    const device = await openRoles("Aunt May", [cook, may("phoneSupport")]);
     await device.unsync(
       await device.query("SELECT 'timeline_entry_member' AS \"table\", id FROM timeline_entry_member"),
     );
     await expect.poll(pressed).toEqual([]);
-    await press("with", "phoneSupport");
+    await press("going", asCook);
+    // The role leaves this device before the save: Going is written, the role refused.
+    await device.unsync([cook]);
     await save();
     await found(ERROR);
-    expect(await people(device)).toEqual([["with", "Aunt May"]]);
-    expect(pressed()).toEqual(["with", "phoneSupport"]);
+    expect(await people(device)).toEqual([["going", "Aunt May"]]);
+    expect(pressed()).toEqual(["going", asCook]);
     expect(SHEET()?.contains(STEP())).toBe(true);
   });
 
@@ -318,10 +320,14 @@ describe("the step for someone new", () => {
     ]);
   });
 
-  test("on a note the first is With", async () => {
+  test("on a note With is the one role, and there's no new role to name", async () => {
     const note = fx.note({ text: "Slept well" });
-    await openNew({ entry: { id: note.id, kind: "note", createdBy: TEST_USER.id }, ...IVO }, note);
+    const cook = groupRole("Cook");
+    await openNew({ entry: { id: note.id, kind: "note", createdBy: TEST_USER.id }, ...IVO }, [note, cook]);
     await expect.poll(pressed).toEqual(["with"]);
+    const chips = [...(STEP()?.querySelectorAll<HTMLElement>("[data-role]") ?? [])];
+    expect(chips.map((chip) => chip.dataset.role)).toEqual(["with"]);
+    expect(STEP()?.querySelector("[data-new-role-button]")).toBeNull();
   });
 
   test("a draft is saved first, only on Add", async () => {

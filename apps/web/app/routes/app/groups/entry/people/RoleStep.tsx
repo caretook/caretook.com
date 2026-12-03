@@ -2,6 +2,7 @@ import type { EntryRole } from "@caretook/data/domain";
 import type { EntryOfPeople, useEntryPeople } from "~/components/members/people/useEntryPeople";
 import type { Someone } from "./peopleList";
 
+import { takesCustomRoles } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -15,7 +16,8 @@ import { useRoleChanges } from "./useRoleChanges";
  * What one person does on an entry: a pressed chip per role, a line for each
  * needed role nobody fills that they would, then Back and Add (Save once
  * they're on it). Nothing is written before that; it needs a role pressed.
- * Writers also have "New role", which names one in the step's place.
+ * Writers also have "New role" where the group's own roles fit (an event),
+ * which names one in the step's place.
  */
 export function RoleStep({
   entry,
@@ -104,7 +106,7 @@ export function RoleStep({
             data: { "data-role": role },
           }))}
         />
-        {canWrite && (
+        {canWrite && takesCustomRoles(entry.kind) && (
           <Button
             variant="ghost"
             size="sm"
