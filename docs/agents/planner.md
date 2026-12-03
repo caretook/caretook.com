@@ -40,10 +40,10 @@ A bundle criterion names `pnpm build:budget` alone: it builds first, so never `p
 
 ## Landing a plan branch
 
-A `plan/<topic>` branch touches no code, so its agent lands it whenever the PRD or plan is ready, without a go-ahead:
+A plan's files are store copies (`risa backlog plans save <topic>`); a `plan/<topic>` branch exists only for area-doc changes and touches no code. Its agent lands the plan whenever the PRD or plan is ready, without a go-ahead:
 
-1. Commit both files (`docs(<topic>): …`). Through `risa backlog`, set the items' `prd=<topic> status=triaged` with a note, and the topic's row: `prd set <topic> after=… hot=…` (path prefixes; never a hand edit), after `risa backlog prd add <topic>` only when `prd list` has no row yet. After `risa rm plan-<topic>` and the report, `cd` to the main checkout and `risa end`.
-2. Check `git diff --stat dev...plan/<topic>` lists only `plans/` and `docs/` files; if anything else changed, it isn't a planning branch: ask first.
+1. Save both files (`risa backlog plans save <topic>`; commit `docs(<topic>): …` on a docs branch). Through `risa backlog`, set the items' `prd=<topic> status=triaged` with a note, and the topic's row: `prd set <topic> after=… hot=…` (path prefixes; never a hand edit), after `risa backlog prd add <topic>` only when `prd list` has no row yet. After `risa rm plan-<topic>` and the report, `cd` to the main checkout and `risa end`.
+2. With a docs branch, check `git diff --stat dev...plan/<topic>` lists only `docs/` files; if anything else changed, it isn't a planning branch: ask first.
 3. `risa sync` if `dev` moved, then `risa land plan/<topic> -m "docs(<topic>): PRD and plan for … (B-<n>, …)"` (plain: no check gate applies, so never `--force`) then the report, and `risa rm plan-<topic>` from the worktree as the last step (it ends the session; if it refuses, run the line it prints).
 4. **Report:** the _Decisions_ table's `assumed` rows (the top five, the costliest first), what the skeptic changed, and how to start it: `risa start <topic>` or `risa queue <topic>`. A veto is a docs edit until its slice starts: the user tells any planning or backlog session.
 

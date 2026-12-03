@@ -1,6 +1,6 @@
 # Runbook: hosting Caretook
 
-How staging and production are set up, deployed, rotated and recovered. Written for whoever rebuilds or takes over the setup (the hosting PRD, `plans/hosting-prd.md`). The register of where care data lives is [`data-copies.md`](data-copies.md); who may look at it, and how, is [`break-glass.md`](break-glass.md); what to do when someone asks for a deletion or a copy is [`data-requests.md`](data-requests.md).
+How staging and production are set up, deployed, rotated and recovered. Written for whoever rebuilds or takes over the setup (the hosting PRD, in the inbox store). The register of where care data lives is [`data-copies.md`](data-copies.md); who may look at it, and how, is [`break-glass.md`](break-glass.md); what to do when someone asks for a deletion or a copy is [`data-requests.md`](data-requests.md).
 
 - **No secret, password, connection string or real address goes in this folder.** Values are placeholders: `<…>`.
 - Cells marked **to confirm** are checked when going live (hosting slice 7) and filled in here.
@@ -106,7 +106,7 @@ Staging only:
    - `production` has the dev keeper as **required reviewer** (self-review allowed). Each workflow has one job in the environment, so it's one Approve per production deploy and per manual Action there. `staging` has none.
 3. Every secret and variable in the tables above, in each environment.
 4. **Ruleset** (Settings → Rules) `main and staging: PR only`, on `main` and `staging`: require a pull request (0 approvals: one maintainer can't approve their own PR), block force pushes, block deletion, no bypass. `staging` takes release candidates (`rc/*`, cut from `dev`), `main` takes PRs from `staging`; the ruleset doesn't check the source branch, so that and the local hooks (`.githooks/`) are the guard. **The user's step, once a real green `release-gate` exists on a staging to main PR:** add `release-gate` as a required status check on `main` (from any source), with "require branches to be up to date" **off**, because `main` holds merge commits `staging` lacks. Until then the check is visible but not enforced. No tool edits a ruleset.
-   4b. **Ruleset** `dev: no force push`, on `dev`: block force pushes and deletion, no bypass, **no** PR requirement (backlog commits are pushed straight to `dev`). The user's manual step.
+   4b. **Ruleset** `dev: no force push`, on `dev`: block force pushes and deletion, no bypass, **no** PR requirement (landings and tooling commits are pushed straight to `dev`). The user's manual step.
    4c. **Codex** (ChatGPT's GitHub connector, bot `chatgpt-codex-connector`) auto-reviews every PR into `dev` and each push to it; `risa review` reads its verdict, and AGENTS.md's _Review guidelines_ steer it.
 5. Actions settings: default workflow permissions read-only; artifact and log retention 7 days; fork PR workflows need approval for all outside contributors.
    - **Run logs are public** (public repo) for those 7 days. Secrets are masked, but a manual Action's inputs print: never put health details or anyone else's address in one, and delete a run that shows a staff email (`gh run delete <id>`) until B-183 masks the inputs.

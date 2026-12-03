@@ -4,8 +4,8 @@ Agents follow the detailed rules in [AGENTS.md](../AGENTS.md) and the role docs 
 
 ## The short version
 
-1. **Write an idea down** in [`plans/inbox.md`](../plans/inbox.md).
-2. **An agent files it** into the tracker, [`plans/backlog.md`](../plans/backlog.md), and proposes which PRD it belongs to. You review that.
+1. **Write an idea down** in your inbox (`risa backlog inbox add`, or the inbox session).
+2. **An agent files it** into the tracker (`risa backlog list`), and proposes which PRD it belongs to. You review that.
 3. **Bigger things get a PRD** (what and why) and a **plan** (cut into slices).
 4. **You start a PRD** with `risa start <topic>` and open its orchestrator. From then on you steer it by talking to it: "run slices 5 and 7".
 5. **When a wave is ready, the orchestrator gives you a link and a list**: a running dev server to try, and the bugs, features and changes it addresses.
@@ -30,24 +30,26 @@ To keep a small fix off `dev` until you've seen it, ask for a **hotfix**: `risa 
 ```
 main            live                     changes only by PR from staging
 staging         what goes live next      changes only by PR from dev
-dev             where work lands         PRD branches land here when you say so; the backlog tool commits here
+dev             where work lands         PRD branches land here when you say so
   prd/<topic>         one PRD             its orchestrator merges slices in
     slice/<topic>/<n>   one slice         one agent's work
-  plan/<topic>        writing a PRD       docs only; lands in dev like a PRD
+  plan/<topic>        a plan's doc edits  docs only; lands in dev like a PRD
 ```
 
 - Your main checkout (`/Users/bo/git/caretook/caretook.com`) **always stays on `dev`**. Nothing else works in it.
 - **Git hooks** enforce this (`pnpm hooks:install` turns them on, once per clone):
   - `main` and `staging` refuse commits, merges and pushes. Updating your local copy to what GitHub has is fine: `git fetch && git branch -f main origin/main`.
-  - `dev` isn't restricted. PRD branches land there, the backlog tool commits there, and small changes can be made on it directly (above).
+  - `dev` isn't restricted. PRD branches land there, and small changes can be made on it directly (above).
   - Every commit message, on every branch, must be a [Conventional Commit](#commit-messages).
   - To override the `main` and `staging` rules, put `CARETOOK_ALLOW_PROTECTED=1` in front of the command. The hook says when it was used. Agents never do this.
 
 ## The inbox and the tracker
 
-### `plans/inbox.md`: yours
+The inbox, the tracker, the PRDs and the plans live in a private inbox store, not in git (`plans/` holds only `fixes-rules.md` and `security-review.md`).
 
-Write one line per idea, under the heading that fits:
+### The inbox: yours
+
+Write one line per idea (`risa backlog inbox add <type> <text>`), under the heading that fits:
 
 ```markdown
 ## Bugs
@@ -56,11 +58,11 @@ Write one line per idea, under the heading that fits:
   It happens on my phone, in cards view. ← indent extra lines for detail
 ```
 
-Headings set the item's type: **Bugs**, **Change requests**, **Feature requests**, **Big plans**, **Questions** (anything else counts as a feature). Save the file; that's all.
+Headings set the item's type: **Bugs**, **Change requests**, **Feature requests**, **Big plans**, **Questions** (anything else counts as a feature). The tool saves it; that's all.
 
 When an agent files a line, it adds the item's id to the end: `- The timeline jumps when I scroll (B-23)`. That's the only change agents make to your file. To change or drop something already filed, add a new line saying so.
 
-### `plans/backlog.md`: the tracker
+### The tracker
 
 Agents keep it; you review it. Each item has:
 
@@ -82,15 +84,14 @@ Run these from the repo root (any worktree works):
 | `risa backlog show B-12`                          | one item, with its notes                                       |
 | `risa backlog set B-12 prd=search status=triaged` | change a field (also `title=`, `type=`, `status=dropped`)      |
 | `risa backlog note B-12 "text"`                   | add a dated note                                               |
-| `risa backlog commit "message"`                   | commit your hand edits to either file                          |
 
-Every change is committed straight onto `dev` (only those two files), so every session sees the current list at once. You can also edit `backlog.md` by hand and run `risa backlog commit`.
+Every change is one commit in the store, so every session sees the current list at once.
 
 ## Running PRDs in parallel
 
 ### Starting a PRD
 
-1. A PRD needs a written PRD and plan first. Not sure which? `risa plan` with no topic opens a backlog session that reads the inbox and backlog and helps you choose. Then run `risa plan <topic> --open` (add the backlog ids it covers, e.g. `B-52 B-53`): it makes a docs-only worktree and starts a planning agent there that asks only what's costly to undo, writes and lands the PRD and plan. Planning, backlog and hotfix sessions run on opus (the planner's last skeptic on Fable); `--model <name>` picks another.
+1. A PRD needs a written PRD and plan first. Not sure which? `risa plan` with no topic opens a backlog session that reads the inbox and backlog and helps you choose. Then run `risa plan <topic> --open` (add the backlog ids it covers, e.g. `B-52 B-53`): it makes a worktree with the plan's store copies and starts a planning agent there that asks only what's costly to undo, writes and lands the PRD and plan. Planning, backlog and hotfix sessions run on opus (the planner's last skeptic on Fable); `--model <name>` picks another.
 2. `risa start <topic>` creates the PRD's worktree and stack, and prints a command.
 3. Open a **new terminal** and run that command. It starts the orchestrator session with the right first prompt:
 
@@ -186,7 +187,7 @@ chore(app-shell): merge dev into prd/app-shell
 | `risa metrics [--json]`       | slice and landing times, check times, flake rate, Codex's find rate (`--since`)    |
 | `risa start <topic>`          | create or reopen a PRD's worktree; prints the orchestrator command                 |
 | `risa queue <topic>`          | wait for a free slot, then open a run-through orchestrator in this terminal        |
-| `risa plan <topic> --open`    | a docs-only worktree and a planning session that writes and lands the PRD and plan |
+| `risa plan <topic> --open`    | a planning session that writes and saves the PRD and plan (to the store)           |
 | `risa plan`                   | a backlog and inbox session in the main checkout; say "hand off" for a fresh one   |
 | `risa inbox`                  | a bare session outside the repo that only adds and edits inbox lines               |
 | `risa bye`                    | what just 'bye' runs: ends the session if nothing is open, else lists what is      |
@@ -203,7 +204,6 @@ chore(app-shell): merge dev into prd/app-shell
 ## When something's off
 
 - **"backlog is locked"**: another session is writing the backlog. Try again in a moment. A lock left by a crashed run clears itself after 30 seconds.
-- **"the main checkout is on …, not dev"**: the backlog tool only writes while your main checkout is on `dev`. Switch back with `git switch dev`.
 - **"the commit subject isn't a Conventional Commit"**: reword it as `type(scope): description` (see [Commit messages](#commit-messages)).
 - **"dev has moved since prd/… last synced"** when landing: another PRD landed first. The orchestrator syncs and checks again ([the check gate](agents/orchestrator.md#the-check-gate)).
 - **"pnpm check hasn't passed on …'s tip"**: something was committed after the last check. Ask the orchestrator to check again; docs and tooling-only commits never trip this.

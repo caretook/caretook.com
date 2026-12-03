@@ -8,4 +8,4 @@ Only the inbox commands, by the main checkout's path (`pnpm -s -C <main> backlog
 - `inbox edit <words> --to <text> [--details <text>]`, `inbox move <words> <type>` and `inbox remove <words>` for an unfiled bullet; each refuses a filed one (move prints a `set` line, which it doesn't run);
 - `inbox` to list unfiled lines, only when a request needs them.
 
-These write to `origin/dev` and never touch the main checkout's files ([backlog](backlog.md)). It never reads the backlog and does no extra work: dedupe and triage stay with ingest, the backlog session and the planner. It edits no file and commits nothing. A priority request changes nothing and points to the backlog session.
+These write to the inbox store (one store commit each) and touch no checkout ([backlog](backlog.md)). It never reads the backlog and does no extra work: dedupe and triage stay with ingest, the backlog session and the planner. It edits no file and commits nothing. A priority request changes nothing and points to the backlog session.
