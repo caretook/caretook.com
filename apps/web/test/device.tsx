@@ -16,7 +16,15 @@ import { installTestDatabase } from "~/lib/sync";
 import { searchIndexSettled } from "~/lib/search/search.sync";
 import * as appLayout from "~/routes/app/layout/route";
 import * as groupLayout from "~/routes/app/groups/layout/route";
-import { openTestDatabase, queuedWrites, setConnected, settle, syncDown, syncRemove } from "./database";
+import {
+  openSpareDatabase,
+  openTestDatabase,
+  queuedWrites,
+  setConnected,
+  settle,
+  syncDown,
+  syncRemove,
+} from "./database";
 import { flattenFixtures, fx, TEST_GROUP, TEST_USER } from "./fixtures";
 import { waitUntil } from "./found";
 
@@ -513,6 +521,8 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
     await waitUntil(() => routesLoading === 0, "the route to mount").catch(() => undefined);
     await settled();
   }
+  // The next test's database opens while this one runs.
+  openSpareDatabase();
 
   return {
     screen,
@@ -542,6 +552,7 @@ export const openDevice = async (
   open.add(db);
   await syncDown(db, flattenFixtures([deviceBasics(user, role, false), options.fixtures]));
   await installTestDatabase(db);
+  openSpareDatabase();
   return {
     db,
     user,
