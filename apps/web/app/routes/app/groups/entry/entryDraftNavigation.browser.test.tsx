@@ -27,7 +27,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { PROBE } from "../../../../../test/probe";
-import { closeSheet } from "../providers/providerWorld";
+import { closeSheet, openSection } from "../providers/providerWorld";
 import * as entryRoute from "./route";
 
 // A draft's first save gives its page the entry's own URL. An open sheet is
@@ -150,6 +150,7 @@ const chips = () =>
 /** Take the draft's provider off in the People sheet, and close it. */
 const dropProvider = async () => {
   await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
+  await openSection("with");
   await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-people-button]")));
   const name = entryMembers.text.sheet.list.remove.replace("{{name}}", "Dr. Elena Alvarez");
   await userEvent.click(
