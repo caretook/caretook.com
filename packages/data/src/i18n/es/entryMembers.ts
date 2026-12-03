@@ -90,6 +90,7 @@ export default {
         add: "Agregar rol",
         unfitting: "“{{name}}” no corresponde aquí.",
         tooLong: "Usa {{max}} caracteres o menos.",
+        keep: "Guardar en nuestros roles comunes",
       },
       needs: {
         title: "Roles necesarios",

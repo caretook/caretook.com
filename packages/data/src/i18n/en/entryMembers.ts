@@ -97,6 +97,7 @@ export const entryMembers = defineNamespace("entryMembers", {
       add: "Add role",
       unfitting: "“{{name}}” doesn't fit here.",
       tooLong: "Use {{max}} characters or fewer.",
+      keep: "Keep in our common roles",
     },
     // The roles an event needs someone in: ticked, and filled on the spot.
     needs: {
