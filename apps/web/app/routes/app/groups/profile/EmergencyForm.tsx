@@ -7,8 +7,9 @@ import type {
   EmergencySave,
 } from "~/lib/profiles/emergencyList";
 
+import { careText } from "@caretook/data/i18n";
 import { CONTACT_LIMITS, DETAILS_LIMITS, PROVIDER_LIMITS } from "@caretook/data/schema";
-import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ListPlus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { Button, ChoiceGroup, EmptyState, Field, IconButton } from "~/components/ui";
@@ -24,6 +25,7 @@ import {
   outsideFieldName,
   withoutPhoneText,
 } from "~/lib/profiles/emergencyList";
+import { useWords } from "~/lib/i18n/useWords";
 import { SheetButtons } from "./SheetButtons";
 
 const NO_PRIMARY = "none";
@@ -36,8 +38,10 @@ type FocusTarget =
  * The emergency list's sheet (owners and admins): the list in order, each
  * row with Move up, Move down and Remove; members who share a phone added
  * from a menu; outside contacts (name, relationship, phone) added and edited
- * in place; and the primary contact (a member on the list, or none). Every
- * move, add and removal is announced. It posts the whole draft as JSON
+ * in place; and the primary contact (a member on the list, one stored off
+ * it, or none). Outside contacts not on the stored list show after it,
+ * unnumbered, each with Add to the list (`offListKeys`). Every move, add
+ * and removal is announced. It posts the whole draft as JSON
  * (online only, `postedSave`); a save closes the sheet.
  */
 export function EmergencyForm({
@@ -61,6 +65,8 @@ export function EmergencyForm({
     outside.flatMap((c) => (c.emergencyRank == null ? [`outside:${c.id}`] : [])),
   );
   const [draft, setDraft] = useState<EmergencyDraft>(start);
+  const [added, setAdded] = useState<readonly string[]>([]);
+  const words = useWords();
   const [announcement, setAnnouncement] = useState("");
   const focusNext = useRef<FocusTarget | null>(null);
 
@@ -71,6 +77,7 @@ export function EmergencyForm({
   const outsideCount = draft.entries.filter((e) => e.kind === "outside").length;
   const outsideFull = outsideCount >= DETAILS_LIMITS.outsideContacts;
   const total = draft.entries.length;
+  const offList = offListKeys(draft.entries, unranked, added);
 
   useEffect(() => {
     if (!result) return;
@@ -92,7 +99,7 @@ export function EmergencyForm({
       return el?.matches("button, input") ? el : el?.querySelector<HTMLElement>("button, input");
     };
     const fallbacks =
-      target.control === "up" ? ["up", "down"] : target.control === "down" ? ["down", "up"] : [];
+      target.control === "up" ? ["up", "down", "remove"] : target.control === "down" ? ["down", "up"] : [];
     for (const control of [target.control, ...fallbacks]) {
       const el = find(target.key, control);
       if (el && !(el as HTMLButtonElement).disabled) return el.focus();
@@ -136,6 +143,19 @@ export function EmergencyForm({
     setAnnouncement(`${chosen.name} added, ${total + 1} of ${total + 1}.`);
   };
 
+  /** An outside contact off the list put on it, after the last one on it. */
+  const addToList = (index: number) => {
+    const entry = draft.entries[index];
+    if (!entry) return;
+    const to = draft.entries.length - offList.size;
+    const entries = draft.entries.filter((_, i) => i !== index);
+    entries.splice(to, 0, entry);
+    focusNext.current = { key: entry.key, control: "up" };
+    setAdded([...added, entry.key]);
+    setDraft({ ...draft, entries });
+    setAnnouncement(`${draftName(entry)} added, ${to + 1} of ${total}.`);
+  };
+
   const addOutside = () => {
     const id = crypto.randomUUID();
     const entry: DraftEntry = {
@@ -157,21 +177,27 @@ export function EmergencyForm({
     }));
 
   const listedMembers = draft.entries.flatMap((e) => (e.kind === "member" ? [e] : []));
+  // A primary contact stored off the list is a choice of its own, so None can clear it.
+  const storedPrimary = listedMembers.some((m) => m.userId === start.primaryUserId)
+    ? undefined
+    : members.find((m) => m.user_id === start.primaryUserId);
   const primaryOptions = [
     { value: NO_PRIMARY, label: "None" },
     ...listedMembers.map((m) => ({ value: m.userId, label: m.name })),
+    ...(storedPrimary
+      ? [
+          {
+            value: storedPrimary.user_id,
+            label: storedPrimary.name?.trim() || words.of(careText)("emergency.unnamedMember"),
+          },
+        ]
+      : []),
   ];
-  const primaryValue = listedMembers.some((m) => m.userId === draft.primaryUserId)
-    ? (draft.primaryUserId ?? NO_PRIMARY)
-    : NO_PRIMARY;
+  const primaryValue = primaryOptions.find((o) => o.value === draft.primaryUserId)?.value ?? NO_PRIMARY;
 
   return (
     <fetcher.Form method="post" noValidate className="space-y-4" ref={formRef} data-emergency-form="">
-      <input
-        type="hidden"
-        name={EMERGENCY_FIELD}
-        value={JSON.stringify(postedSave(draft, start, unranked))}
-      />
+      <input type="hidden" name={EMERGENCY_FIELD} value={JSON.stringify(postedSave(draft, start, offList))} />
       <p className="text-muted text-sm">Responders call them in this order, first to last.</p>
 
       {draft.entries.length ? (
@@ -182,6 +208,8 @@ export function EmergencyForm({
               entry={entry}
               position={i + 1}
               total={total}
+              offList={offList.has(entry.key)}
+              onAdd={() => addToList(i)}
               issues={issues}
               onMove={(delta) => move(i, delta)}
               onRemove={() => remove(i)}
@@ -242,7 +270,7 @@ export function EmergencyForm({
         </div>
       </div>
 
-      {listedMembers.length > 0 && (
+      {primaryOptions.length > 1 && (
         <ChoiceGroup
           label="Primary contact (who providers call)"
           name="primaryContact"
@@ -262,34 +290,50 @@ export function EmergencyForm({
 }
 
 /**
+ * The outside contacts still off the list: those not on the stored list
+ * (`unranked`) nor added to it, while they are still last, in the order they
+ * opened in (a move or an add after them puts them all on it).
+ */
+function offListKeys(
+  entries: readonly DraftEntry[],
+  unranked: readonly string[],
+  added: readonly string[],
+): ReadonlySet<string> {
+  let cut = entries.length;
+  while (cut > 0 && unranked.includes(entries[cut - 1]!.key) && !added.includes(entries[cut - 1]!.key)) cut--;
+  const tail = entries.slice(cut).map((e) => e.key);
+  const kept = unranked.filter((key) => tail.includes(key));
+  return new Set(tail.every((key, i) => key === kept[i]) ? tail : []);
+}
+
+/**
  * What the sheet posts: the draft, less what the person didn't touch. The
- * outside contacts not on the stored list show after it; while they are still
- * last, in the order they opened in, they stay off the order (a move or an add
- * after them puts them on it). A primary contact off the list stays primary
- * until the person picks another.
+ * outside contacts still off the list (`offListKeys`) stay off the order. A
+ * primary contact off the list stays primary until the person picks another.
  */
 function postedSave(
   draft: EmergencyDraft,
   start: EmergencyDraft,
-  unranked: readonly string[],
+  offList: ReadonlySet<string>,
 ): EmergencySave {
   const save = draftToSave(draft);
-  let cut = draft.entries.length;
-  while (cut > 0 && unranked.includes(draft.entries[cut - 1]!.key)) cut--;
-  const tail = draft.entries.slice(cut).map((e) => e.key);
-  const kept = unranked.filter((key) => tail.includes(key));
-  const order = tail.every((key, i) => key === kept[i]) ? save.order.slice(0, cut) : save.order;
+  const order = save.order.slice(0, draft.entries.length - offList.size);
   const primaryUserId =
     draft.primaryUserId === start.primaryUserId ? start.primaryUserId : save.primaryUserId;
   return { ...save, order, primaryUserId };
 }
 
-/** One row: its place, name (or an outside contact's fields), and Move up, Move down and Remove. */
+/**
+ * One row: its place, name (or an outside contact's fields), and Move up, Move
+ * down and Remove; off the list, no place and Add to the list.
+ */
 function DraftRow({
   entry,
   position,
   total,
+  offList,
   issues,
+  onAdd,
   onMove,
   onRemove,
   onEdit,
@@ -297,7 +341,9 @@ function DraftRow({
   entry: DraftEntry;
   position: number;
   total: number;
+  offList: boolean;
   issues: FieldIssue[];
+  onAdd: () => void;
   onMove: (delta: -1 | 1) => void;
   onRemove: () => void;
   onEdit: (field: "name" | "relationship" | "phone", value: string) => void;
@@ -305,6 +351,7 @@ function DraftRow({
   const name = draftName(entry);
   const controls = (
     <div className="flex shrink-0 items-center" data-draft-controls="">
+      {offList && <IconButton label={`Add ${name} to the list`} icon={ListPlus} onPress={onAdd} />}
       <MoveButton label={`Move ${name} up`} icon="up" disabled={position === 1} onPress={() => onMove(-1)} />
       <MoveButton
         label={`Move ${name} down`}
@@ -336,7 +383,9 @@ function DraftRow({
       ) : (
         <fieldset>
           <div className="flex items-center gap-2">
-            <span className="text-muted w-5 shrink-0 text-right text-sm tabular-nums">{position}.</span>
+            <span className="text-muted w-5 shrink-0 text-right text-sm tabular-nums">
+              {offList ? "" : `${position}.`}
+            </span>
             <legend className="min-w-0 flex-1 truncate font-medium">{name}</legend>
             {controls}
           </div>
