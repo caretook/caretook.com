@@ -115,7 +115,10 @@ describe("an entry's delete and Undo", () => {
         patched(hereOnly.id, "Ride Home"),
       ]),
     );
-    expect([...deletion!, ...undo!].filter((w) => (w as { id: string }).id === common.id)).toEqual([]);
+    const touched = [...(deletion ?? []), ...(undo ?? [])].filter(
+      (w) => (w as { id: string }).id === common.id,
+    );
+    expect(touched).toEqual([]);
   });
 
   test("Undo leaves a name that isn't blank, and one taken off since, alone", async () => {
