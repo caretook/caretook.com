@@ -1,9 +1,8 @@
 import type { DueDose, DueDosesInput, DueMedication } from "@caretook/data/schema";
 
-import { doseSlotId, dueDoses } from "@caretook/data/schema";
+import { doseSlotId, dueDoses, passMoved } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
-import { plannedSlotId } from "../medications/medications.sync";
-import { doseSlotFor, repeatsDose, slotNameFor } from "./doseSlotWritten";
+import { doseSlotFor, doseSlotWritten, repeatsDose, slotNameFor } from "./doseSlotWritten";
 
 // The slot a quick entry dose is written against: the nearest within the
 // window, answered or not. All data is fictional.
@@ -70,22 +69,16 @@ describe("doseSlotFor on an interval", () => {
     occurredAt,
     details: { medicationId: MED, status: "given", scheduledFor: null, passId },
   });
-  // What the device writes: the slot's name, and the id the Dose sheet gives a dose naming it.
-  const written = (data: DueDosesInput, schedule: DueMedication["schedule"], iso: string) => {
-    const slot = doseSlotFor(data, { medicationId: MED, status: "given" }, new Date(iso));
-    if (!slot) return null;
-    const named = { passId: slot.passId, scheduledFor: slot.time };
-    const id = plannedSlotId(
-      { occurredAt: iso, details: { medicationId: MED, status: "given", ...named }, slotAt: slot.at },
-      { timeZone: "UTC", passes: data.passes ?? [], schedule },
-    );
-    return { ...named, id };
+  // What the device writes: the slot's name, and the id the server's quick entry gives it.
+  const written = (data: DueDosesInput, iso: string, batch: Parameters<typeof doseSlotWritten>[2] = []) => {
+    const slot = doseSlotWritten(data, { medicationId: MED, status: "given", occurredAt: iso }, batch);
+    return slot && { ...slot.named, id: slot.id };
   };
   const instanceId = (at: string) => doseSlotId(MED, at.slice(0, 10), `@${at}`, "given");
 
   test("from due, names the nearest instance and takes its moment's id", () => {
     const schedule = { type: "interval", from: "due", ...rule } as const;
-    expect(written(input(schedule), schedule, "2026-11-19T10:20:00.000Z")).toEqual({
+    expect(written(input(schedule), "2026-11-19T10:20:00.000Z")).toEqual({
       passId: null,
       scheduledFor: "10:00",
       id: instanceId("2026-11-19T10:00:00.000Z"),
@@ -95,7 +88,7 @@ describe("doseSlotFor on an interval", () => {
   test("from given, names the instance the last dose makes due, early or not", () => {
     const schedule = { type: "interval", from: "given", ...rule } as const;
     const data = input(schedule, [givenAt("2026-11-19T06:30:00.000Z")]);
-    expect(written(data, schedule, "2026-11-19T10:00:00.000Z")).toEqual({
+    expect(written(data, "2026-11-19T10:00:00.000Z")).toEqual({
       passId: null,
       scheduledFor: "10:30",
       id: instanceId("2026-11-19T10:30:00.000Z"),
@@ -106,10 +99,51 @@ describe("doseSlotFor on an interval", () => {
     const schedule: DueMedication["schedule"] = { type: "scheduled", slots: [{ passId: PASS }] };
     const passes = [{ id: PASS, time: "06:00", timing: { type: "interval", from: "due", ...rule } }] as const;
     const data = input(schedule, [], [...passes]);
-    expect(written(data, schedule, "2026-11-19T13:50:00.000Z")).toEqual({
+    expect(written(data, "2026-11-19T13:50:00.000Z")).toEqual({
       passId: PASS,
       scheduledFor: "14:00",
       id: instanceId("2026-11-19T14:00:00.000Z"),
+    });
+  });
+
+  test("from given, a dose earlier in the same batch moves the chain on", () => {
+    const schedule = { type: "interval", from: "given", ...rule } as const;
+    const first = written(input(schedule), "2026-11-19T06:30:00.000Z");
+    expect(first?.scheduledFor).toBe("06:00");
+    const batch = [
+      {
+        occurredAt: "2026-11-19T06:30:00.000Z",
+        details: { medicationId: MED, status: "given" as const, passId: null, scheduledFor: "06:00" },
+      },
+    ];
+    expect(written(input(schedule), "2026-11-19T10:00:00.000Z", batch)).toEqual({
+      passId: null,
+      scheduledFor: "10:30",
+      id: instanceId("2026-11-19T10:30:00.000Z"),
+    });
+  });
+
+  test("a backdated dose takes its slot's id as the med time was then, not as it is now", () => {
+    // The Med time was 08:00 until the 18th, every 6 hours since.
+    const six = {
+      type: "interval",
+      everyMinutes: 360,
+      from: "due",
+      startsAt: "2026-11-18T20:00:00.000Z",
+    } as const;
+    const now = { id: PASS, name: "Comfort", time: "08:00", timing: six };
+    const moved = {
+      id: "moved",
+      occurredAt: "2026-11-18T18:00:00.000Z",
+      details: passMoved({ time: "08:00", timing: null }, now, [MED]),
+    };
+    const schedule: DueMedication["schedule"] = { type: "scheduled", slots: [{ passId: PASS }] };
+    const iso = "2026-11-17T08:10:00.000Z";
+    const data = { ...input(schedule, [], [now]), changes: [moved], now: new Date(iso) };
+    expect(written(data, iso)).toEqual({
+      passId: PASS,
+      scheduledFor: "08:00",
+      id: doseSlotId(MED, "2026-11-17", PASS, "given"),
     });
   });
 
@@ -125,18 +159,25 @@ describe("doseSlotFor on an interval", () => {
 });
 
 describe("repeatsDose", () => {
-  const recorded = { amount: "2 tablets", note: "with breakfast" };
+  const slot = { status: "given", passId: null, scheduledFor: "08:00" } as const;
+  const recorded = { ...slot, amount: "2 tablets", note: "with breakfast" };
 
   test("a dose saying nothing different repeats the one recorded", () => {
-    expect(repeatsDose({}, recorded)).toBe(true);
-    expect(repeatsDose({ amount: "2 tablets" }, recorded)).toBe(true);
-    expect(repeatsDose({ amount: "2 tablets", note: "with breakfast" }, recorded)).toBe(true);
-    expect(repeatsDose({}, { amount: null, note: null })).toBe(true);
+    expect(repeatsDose(slot, recorded)).toBe(true);
+    expect(repeatsDose({ ...slot, amount: "2 tablets" }, recorded)).toBe(true);
+    expect(repeatsDose({ ...slot, amount: "2 tablets", note: "with breakfast" }, recorded)).toBe(true);
+    expect(repeatsDose(slot, { ...slot, amount: null, note: null })).toBe(true);
   });
 
   test("a different amount or note is a dose of its own", () => {
-    expect(repeatsDose({ amount: "1 tablet" }, recorded)).toBe(false);
-    expect(repeatsDose({ note: "late" }, recorded)).toBe(false);
-    expect(repeatsDose({ amount: "1 tablet" }, { amount: null, note: null })).toBe(false);
+    expect(repeatsDose({ ...slot, amount: "1 tablet" }, recorded)).toBe(false);
+    expect(repeatsDose({ ...slot, note: "late" }, recorded)).toBe(false);
+    expect(repeatsDose({ ...slot, amount: "1 tablet" }, { ...slot, amount: null, note: null })).toBe(false);
+  });
+
+  test("a dose on the id since edited to another answer or slot is a dose of its own", () => {
+    expect(repeatsDose(slot, { ...recorded, status: "skipped" })).toBe(false);
+    expect(repeatsDose(slot, { ...recorded, scheduledFor: "10:00" })).toBe(false);
+    expect(repeatsDose(slot, { ...recorded, passId: "88888888-8888-4888-8888-888888888888" })).toBe(false);
   });
 });

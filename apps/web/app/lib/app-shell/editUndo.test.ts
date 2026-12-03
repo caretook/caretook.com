@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { changedPrior, recordEdit, sameValue } from "./editUndo";
+import { changedPrior, editUndoGuard, recordEdit, sameValue } from "./editUndo";
 import { clearRecentActions, recentActions, setRecentActionsDeps, undoAction } from "./recentActions";
 
 const GROUP = "group-1";
@@ -120,5 +120,31 @@ describe("recordEdit", () => {
       write,
     });
     expect(await undoAction(action!.id)).toEqual({ ok: false, error: "Couldn't undo that. Try again." });
+  });
+});
+
+describe("editUndoGuard", () => {
+  let cached: string | null;
+  beforeEach(() => {
+    cached = JSON.stringify({ id: "user-a" });
+    vi.stubGlobal("localStorage", { getItem: () => cached });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("holds while the save's user keeps the device; not once another signs in or the actions are cleared", () => {
+    expect(editUndoGuard("user-a")()).toBe(true);
+    expect(editUndoGuard("user-b")()).toBe(false);
+
+    const signedIn = editUndoGuard("user-a");
+    cached = JSON.stringify({ id: "user-b" });
+    expect(signedIn()).toBe(false);
+
+    cached = JSON.stringify({ id: "user-a" });
+    const cleared = editUndoGuard("user-a");
+    clearRecentActions();
+    expect(cleared()).toBe(false);
+
+    cached = null;
+    expect(editUndoGuard("user-a")()).toBe(false);
   });
 });

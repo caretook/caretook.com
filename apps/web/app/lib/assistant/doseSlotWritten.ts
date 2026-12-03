@@ -1,6 +1,22 @@
-import type { DoseDetails, DoseSlot, DueDose, DueDoses, DueDosesInput } from "@caretook/data/schema";
+import type {
+  BatchDose,
+  DoseDetails,
+  DoseSlot,
+  DueDose,
+  DueDoses,
+  DueDosesInput,
+  PassLike,
+} from "@caretook/data/schema";
 
-import { dueDoses, intervalSlotFor, isIntervalPassSlot, scheduleWithPasses } from "@caretook/data/schema";
+import {
+  doseSlotIdFor,
+  dueDoses,
+  intervalSlotFor,
+  isIntervalPassSlot,
+  scheduleWithPasses,
+  slotIdReach,
+  withBatchDoses,
+} from "@caretook/data/schema";
 
 // The slot a dose logged by quick entry is written against, by the server's
 // rule (its quick entry's `scheduledDose`, a connector's `slotWrittenFor`):
@@ -52,6 +68,34 @@ export const doseSlotFor = (
 };
 
 /**
+ * What a scheduled dose logged at `dose.occurredAt` writes, as the server's
+ * quick entry (`scheduledDose`) writes it: the slot `doseSlotFor` finds, read
+ * with the doses this batch planned before it (`withBatchDoses`, so a second
+ * dose on an interval chain answers the next instance), its med time and time,
+ * and the slot's id (`doseSlotIdFor`) by the slot's own schedule as it was
+ * then (a clock slot from before its med time became an interval keeps a clock
+ * slot's id). Null for no slot (as needed, or off schedule).
+ */
+export const doseSlotWritten = (
+  input: Omit<DueDosesInput, "passes"> & {
+    passes?: readonly Pick<PassLike, "id" | "time" | "timing" | "deletedAt">[];
+  },
+  dose: Pick<DoseDetails, "medicationId" | "status"> & { occurredAt: string },
+  batch: readonly BatchDose[] = [],
+): { slot: DoseSlot; named: { passId: string | null; scheduledFor: string }; id: string | null } | null => {
+  const at = new Date(dose.occurredAt);
+  const slot = doseSlotFor(withBatchDoses(input, batch), dose, at);
+  if (!slot) return null;
+  const named = { passId: slot.passId, scheduledFor: slot.time };
+  const passTime = input.passes?.find((p) => p.id === slot.passId && !p.deletedAt)?.time;
+  const id = doseSlotIdFor(
+    { medicationId: dose.medicationId, status: dose.status, occurredAt: at, slotAt: slot.at, ...named },
+    { timeZone: input.timeZone, passTime, ...slotIdReach(slot.medication.schedule) },
+  );
+  return { slot, named, id };
+};
+
+/**
  * What a dose writes to name the slot it's written against (`slotWrittenFor`),
  * as the Dose sheet names a slot: its med time and its time. Null for none.
  */
@@ -64,13 +108,22 @@ export const slotNameFor = (
   return slot ? { passId: slot.passId, scheduledFor: slot.time } : null;
 };
 
+type RepeatFields = Pick<DoseDetails, "status" | "amount" | "note" | "passId" | "scheduledFor">;
+
 /**
  * Whether a dose about to be logged says what the dose already on its slot's
- * id says (the server's quick entry's repeat rule): an amount or note left out
- * states nothing different, so it matches whatever is recorded; one given must
- * equal the recorded one. A repeat writes nothing: it is the dose already there.
+ * id says (the server's quick entry's repeat rule): the same answer for the
+ * same slot (a row edited since to another answer or slot is not it); an
+ * amount or note left out states nothing different, so it matches whatever is
+ * recorded; one given must equal the recorded one. A repeat writes nothing: it
+ * is the dose already there.
  */
 export const repeatsDose = (
-  { amount, note }: Pick<DoseDetails, "amount" | "note">,
-  recorded: Pick<DoseDetails, "amount" | "note">,
-) => (!amount || amount === recorded.amount) && (!note || note === recorded.note);
+  { status, amount, note, passId, scheduledFor }: RepeatFields,
+  recorded: Partial<RepeatFields>,
+) =>
+  recorded.status === status &&
+  (recorded.passId ?? null) === (passId ?? null) &&
+  (recorded.scheduledFor ?? null) === (scheduledFor ?? null) &&
+  (!amount || amount === recorded.amount) &&
+  (!note || note === recorded.note);

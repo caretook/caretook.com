@@ -16,12 +16,14 @@ import {
 } from "~/lib/profiles/emergencyList";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
+import { emergencyRefs } from "~/lib/profiles/emergencyMatches";
 import { toRecipientDetails } from "~/lib/profiles/recipientDetails";
 import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
 import { loadMemberDetailRows, waitForEmergencyList } from "~/lib/care-groups/members.sync";
 import { loadRecipientDetailsRows } from "~/lib/profiles/recipientDetails.sync";
 import { failedProfileSave, FOR_USER_FIELD } from "./profileSheet";
+import { editUndoGuard } from "~/lib/app-shell/editUndo";
 import { recordProfileEdit } from "./profileUndo";
 import { canManageEmergencyContacts } from "@caretook/data/domain";
 
@@ -44,13 +46,23 @@ export async function loadEmergencySheet(context: Readonly<RouterContextProvider
   return { userId: user.id, members, outside: toRecipientDetails(row).outsideContacts };
 }
 
-/** The list as the device has it, in the shape the sheet saves. */
+/**
+ * The list as the device has it, for Undo: the stored order and primary contact
+ * as they are (an outside contact off the list stays off it, a primary contact
+ * off the list stays primary), and the outside contacts in the shape and order
+ * the sheet sends them, so a save that left them alone doesn't count as a change.
+ */
 const storedList = async (db: SyncDb, groupId: string): Promise<EmergencySave> => {
   const [members, [row]] = await Promise.all([
     loadMemberDetailRows(db, groupId),
     loadRecipientDetailsRows(db, groupId),
   ]);
-  return draftToSave(initialDraft(members, toRecipientDetails(row).outsideContacts));
+  const outside = toRecipientDetails(row).outsideContacts;
+  return {
+    outside: draftToSave(initialDraft(members, outside)).outside,
+    order: emergencyRefs(members, outside),
+    primaryUserId: members.find((m) => !!m.is_primary_contact)?.user_id ?? null,
+  };
 };
 
 const invalid = (issues: { path: string; message: string }[]): ActionResult => ({
@@ -86,6 +98,7 @@ export async function saveEmergencySheet(
   const forUser = formString(form, FOR_USER_FIELD);
   const named = { context: { forUser } };
   const before = await storedList(db, groupId);
+  const undoable = editUndoGuard(forUser);
   try {
     await rpc.careGroup.updateOutsideContacts({ groupId, contacts: parsed.data }, named);
     await rpc.careGroup.setEmergencyContacts({ groupId, contacts: save.order }, named);
@@ -100,6 +113,7 @@ export async function saveEmergencySheet(
     key: `emergency_list:${groupId}`,
     before,
     after: save,
+    undoable,
     // In the save's order: outside contacts back before the order names them.
     write: async (prior) => {
       if (prior.outside)

@@ -11,6 +11,7 @@ import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
 import { loadRecipientDetailsRows, waitForRecipientDetails } from "~/lib/profiles/recipientDetails.sync";
 import { failedProfileSave } from "./profileSheet";
+import { editUndoGuard } from "~/lib/app-shell/editUndo";
 import { recordProfileEdit } from "./profileUndo";
 import { canEditRecipient } from "@caretook/data/domain";
 
@@ -46,6 +47,7 @@ export async function saveDetails(
   const [row] = await loadRecipientDetailsRows(db, groupId);
   const save = (fields: SavedDetails) =>
     rpc.careGroup.updateRecipientDetails({ groupId, ...fields }, { context: { forUser } });
+  const undoable = editUndoGuard(forUser);
   try {
     await save(change);
   } catch (e) {
@@ -60,6 +62,7 @@ export async function saveDetails(
     before: toRecipientDetails(row),
     after: change,
     write: save,
+    undoable,
   });
   return { ok: true };
 }

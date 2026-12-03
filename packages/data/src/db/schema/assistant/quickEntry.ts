@@ -2898,10 +2898,12 @@ const REASON_WORDS = new Set(["for", "because"]);
  * is never cut: at a severity whose words before (past a link word) end a
  * name in the group's symptom catalog (the whole name, longest first; the cut
  * at its first word), else are a word a symptom stem or scale word starts
- * (the cut at that word). Any other word ("ate 2 eggs") makes no cut. The
- * words from the nearest earlier anchor to the cut must read as that vital,
- * dose or rated symptom with no word left for its note and no time, and hold
- * no reason word ("for", "because", "due to"), negation or plan.
+ * (the cut at that word). Any other word ("ate 2 eggs") makes no cut, nor
+ * does a number the clock takes ("pain at 4 am", "pain 4 pm"). The words from
+ * the nearest earlier anchor to the cut must read as that vital, dose, Med
+ * time said given (its phrase alone) or rated symptom with no word left for
+ * its note and no time, and hold no reason word ("for", "because", "due to"),
+ * negation or plan.
  */
 const symptomAnchors = (tokens: readonly Token[], context: QuickEntryContext, others: readonly number[]) => {
   if (!others.length) return [];
@@ -2916,20 +2918,34 @@ const symptomAnchors = (tokens: readonly Token[], context: QuickEntryContext, ot
       const from = last - words.length + 1;
       if (from >= 0 && words.every((w, k) => wordsOf(word(from + k))[0] === w)) return from;
     }
-    const multi = SYMPTOM_STEMS.find(
-      (stem) => stem.includes(" ") && ` ${word(last - 1)} ${word(last)} ` === ` ${stem} `,
-    );
-    if (multi) return last - 1;
+    // A stem of several words, all of them: "short of breath", the cut at "short".
+    for (const stem of SYMPTOM_STEMS) {
+      const words = stem.split(" ");
+      const from = last - words.length + 1;
+      if (words.length > 1 && from >= 0 && words.every((w, k) => word(from + k) === w)) return from;
+    }
     const w = word(last);
     return SCALE_WORDS.has(w) || SYMPTOM_STEMS.some((stem) => !stem.includes(" ") && w.startsWith(stem))
       ? last
       : undefined;
+  };
+  /** A Med time said given, its phrase and nothing more: "gave evening meds", "evening meds given". */
+  const passWhole = (from: number, to: number) => {
+    if (Object.hasOwn(DOSE_VERBS, word(from)) && DOSE_VERBS[word(from)] === "given") {
+      let j = from + 1;
+      while (j < to && FILLER.has(word(j))) j++;
+      return medTimeAt(tokens, j, context) === to;
+    }
+    return (
+      (word(to - 1) === "given" || word(to - 1) === "taken") && medTimeAt(tokens, from, context) === to - 1
+    );
   };
   const readsWhole = (from: number, to: number) => {
     const piece = tokens.slice(from, to);
     if (findTime(piece.map((t) => t.w))) return false;
     const action = best(parsePart(piece.map((t) => t.raw).join(" "), context, null).part).actions[0];
     if (action?.type === "logSymptom") return action.severity !== null && !action.note;
+    if (action?.type === "givePass") return passWhole(from, to);
     return (action?.type === "logVital" || action?.type === "logDose") && !action.note;
   };
   const cuts: number[] = [];
@@ -2938,6 +2954,8 @@ const symptomAnchors = (tokens: readonly Token[], context: QuickEntryContext, ot
     if (end === undefined) continue;
     let last = i - 1;
     while (last > first && SEVERITY_LINKS.has(word(last))) last--;
+    // The clock's number, not a severity: "pain at 4 am", "pain 4 pm".
+    if (findTime(tokens.slice(last + 1).map((t) => t.w))?.used.has(i - last - 1)) continue;
     const start = last > first ? nameStart(last) : undefined;
     if (start === undefined || start <= first) continue;
     const before = Math.max(...others.filter((a) => a < start), ...cuts);

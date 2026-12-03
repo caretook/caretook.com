@@ -250,6 +250,18 @@ describe("a vital then a Med time split", () => {
   test("a cued note is never cut", () => {
     expect(parts("n: bp 130/85 gave evening meds").map((p) => p.readings[0]!.kind)).toEqual(["note"]);
   });
+
+  test.each([
+    ["bp 130/85 gave evening meds pain 4", "Pain", 4, "pain 4"],
+    ["bp 130/85 evening meds given nausea 3", "Nausea", 3, "nausea 3"],
+  ])("%s lifts the rated symptom after the Med time", (line, name, severity, text) => {
+    const [vital, dose, symptom, ...rest] = parts(line);
+    expect(rest).toEqual([]);
+    expect(vital!.readings[0]!.kind).toBe("vital");
+    expect(action(dose!.readings[0]!)).toMatchObject({ type: "givePass", passId: EVENING });
+    expect(symptom!.text).toBe(text);
+    expect(action(symptom!.readings[0]!)).toMatchObject({ type: "logSymptom", name, severity });
+  });
 });
 
 describe("a rated symptom after another log split", () => {
@@ -276,6 +288,7 @@ describe("a rated symptom after another log split", () => {
     ["gave metformin knee pain 4", ["dose", "gave metformin"], ["Knee pain", 4, "knee pain 4"]],
     ["bp 130/85 pain level 6", ["vital", "bp 130/85"], ["Pain", 6, "pain level 6"]],
     ["bp 130/85 pain 4 nausea 3", ["vital", "bp 130/85"], ["Pain", 4, "pain 4"], ["Nausea", 3, "nausea 3"]],
+    ["bp 130/85 short of breath 4", ["vital", "bp 130/85"], ["Short of breath", 4, "short of breath 4"]],
   ])("%s", (line, ...expected) => {
     expect(shape(line)).toEqual(expected);
   });
@@ -320,5 +333,15 @@ describe("a rated symptom after another log split", () => {
   ])("%s makes no symptom part", (line) => {
     const symptoms = parse(line).filter((p) => p.readings[0]!.kind === "symptom");
     expect(symptoms).toEqual([]);
+  });
+
+  // A number the clock takes is no severity: the line stays one vital at that time.
+  test.each([
+    ["bp 130/85 pain at 4 am", "2026-11-19T12:00:00.000Z"],
+    ["bp 130/85 pain 4 pm", "2026-11-19T00:00:00.000Z"],
+  ])("%s is one vital at its time", (line, at) => {
+    const [part, ...rest] = parse(line);
+    expect(rest).toEqual([]);
+    expect(action(part!.readings[0]!)).toMatchObject({ type: "logVital", occurredAt: at });
   });
 });
