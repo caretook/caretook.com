@@ -13,7 +13,7 @@ import {
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { PeopleSummary } from "~/components/members/people/PeopleSummary";
+import { CardPeople } from "~/components/members/people/CardPeople";
 import { focusNearRow, TodoTree, useTodoTick } from "~/components/todos";
 import { EmptyState, Message, TITLE_SECTION } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
@@ -56,8 +56,9 @@ const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divi
  * dimmed ancestors. With subtasks on their own (`data.parentOf`)
  * each tree is one todo, a subtask's card with its "Part of" line. Writers get each row's quick add. One tick for the list
  * (Undo in the shared toast).
- * An upcoming event shows its people and the roles it needs (`PeopleSummary`,
- * as its page does), which any member may take, the easy roles too.
+ * An upcoming event shows its people and the roles it needs on one line
+ * (`CardPeople`: counts and avatars, and one control for the open roles),
+ * which any member may take, the easy roles too.
  * `readOnly` (the easy roles' Planner): no ⋯ menus, no filter links, and tags as chips only.
  */
 export function UpcomingList({
@@ -141,12 +142,12 @@ export function UpcomingList({
         place={place && { text: placeLine(place.text), from: place.from }}
         people={
           people && (
-            <PeopleSummary
+            <CardPeople
               entryId={entry.id}
               read={people}
               members={data.memberRows}
               roleNames={data.roleNames}
-              compact
+              event={entry.kind === "event"}
               onGone={(region) => focusNearRow(region, entry.id)}
             />
           )

@@ -20,7 +20,9 @@ const peopleOf = (read: Pick<EntryPeopleRead, "roles">): EntryPerson[] =>
  * the people; `count="roles"` says the roles filled of those on it ("1 of 3")
  * and, while any is open, how many are needed ("2 needed"). A role counts
  * once: open (`read.open`, nobody current in it) or else filled. `compact` is a
- * card's or row's size. It runs no query: the caller reads the people
+ * card's or row's size. `label` goes before the count ("Going 2", "Roles 1 of
+ * 3"); `needed={false}` leaves "N needed" to a control beside it (a card's
+ * claim). It runs no query: the caller reads the people
  * (`readEntryPeople`, for roles with `open`) and the group's members.
  */
 export function PeopleStack({
@@ -28,11 +30,17 @@ export function PeopleStack({
   members,
   count = "people",
   compact = false,
+  label,
+  needed: showNeeded = true,
 }: {
   read: Pick<EntryPeopleRead, "roles" | "open">;
   members: readonly MemberRow[];
   count?: "people" | "roles";
   compact?: boolean;
+  /** The words before the count. */
+  label?: string;
+  /** Whether it says how many are needed. */
+  needed?: boolean;
 }) {
   const t = useText(entryMembersText);
   const { nameOf } = usePeopleNames(members);
@@ -64,10 +72,11 @@ export function PeopleStack({
           size={compact ? "xs" : "row"}
         />
       )}
+      {label && <span className={`${text} text-muted`}>{label}</span>}
       <span className={`${text} font-semibold`} data-people-count>
         {count === "roles" ? t("stack.filled", { filled, total: filled + needed }) : people.length}
       </span>
-      {count === "roles" && needed > 0 && (
+      {count === "roles" && showNeeded && needed > 0 && (
         <span className={`${text} text-warning-ink`} data-people-needed>
           {t("stack.needed", { count: needed })}
         </span>

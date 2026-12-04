@@ -1,11 +1,17 @@
 // An entry's linked providers, the same on the entry page's With row and the
 // timeline's "with …" line (their words are `entryProvidersText`). Pure; unit-tested in web:unit.
 
+import type { ProviderType } from "@caretook/data/schema";
 import type { Filled } from "../sync/deviceRow";
 import type { DeviceRow, providers, timelineEntryProviders } from "../sync/schema";
 
-/** A linked provider as an entry shows it. */
-export type LinkedProviderName = { id: string; name: string; deletedAt: string | null };
+/** A linked provider as an entry shows it; with its `type`, the "with …" line shows its icon. */
+export type LinkedProviderName = {
+  id: string;
+  name: string;
+  deletedAt: string | null;
+  type?: ProviderType | null;
+};
 
 /**
  * What a deleted provider or practice reads as, everywhere it's named: never

@@ -3,18 +3,16 @@ import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 import type { ActionResult } from "~/lib/core/api";
 
 import { entryMembers as words } from "@caretook/data/i18n";
-import { entryMemberId } from "@caretook/data/schema";
-import { refuse } from "~/lib/core/api";
-import { forbidden, missing } from "~/lib/timeline/timeline.sync";
+import { forbidden } from "~/lib/timeline/timeline.sync";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { entryMember, entryNeed, TEST_USER, todo } from "../../../../../test/fixtures";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
-import { CARDIOLOGY, DENTIST, NOW, openPlanner, PLANNER_URL, RIDE, SAM, THERAPY } from "./plannerWorld";
+import { CARDIOLOGY, NOW, openPlanner, PLANNER_URL, RIDE, THERAPY } from "./plannerWorld";
 
 // Where focus goes when a claim, or giving one back, takes a row out of the
-// Planner's filtered list: an event's row or a todo's, to either kind; and a
-// refused Undo once the row has gone. Where it goes among todos alone is
+// Planner's filtered list: an event's card or a todo's row (taken), or a
+// todo's (given back), to either kind; and a refused Undo once the row has gone. Where it goes among todos alone is
 // todoRowClaim's, and in a row that stays peopleSummary's. The device is
 // offline throughout. Every name is made up.
 
@@ -40,18 +38,14 @@ const TODOS = new Map([...Object.values(FREE), ...Object.values(HELD)].map((each
 const fixturesOf = (rows: readonly Row[], ...has: ((entry: Row) => Fixture)[]): Fixture[] =>
   rows.flatMap((row) => TODOS.get(row.id) ?? has.map((of) => of(row)));
 
-const { claim, remove, roles, person } = words.text;
+const { claim, roles } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
-const YOU = fill(person.you, { name: TEST_USER.name });
 
 const ROW = ({ id }: Row) =>
   document.querySelector<HTMLElement>(`main :is([data-upcoming-item="${id}"], [data-todo="${id}"])`);
 const CLAIM = (row: Row) => ROW(row)?.querySelector<HTMLElement>("[data-claim]") ?? null;
-const X = (row: Row) =>
-  ROW(row)?.querySelector<HTMLElement>(
-    `[data-chip="${entryMemberId(row.id, "driver", TEST_USER.id)}"] button, [data-todo-side] [data-chip] button`,
-  ) ?? null;
+const X = (row: Row) => ROW(row)?.querySelector<HTMLElement>("[data-todo-side] [data-chip] button") ?? null;
 /** What opens a row: the stretched link. */
 const LINK = (row: Row) => ROW(row)?.querySelector<HTMLElement>(":scope > a") ?? null;
 const MAIN = () => document.querySelector("main");
@@ -113,7 +107,8 @@ describe("taking it under Needs someone", () => {
   test("caretaker, an event: to the next, an event", () => take("caretaker", cases(FREE)[0]!));
 });
 
-describe("giving it back under Assigned to me", () => {
+// An event's card has no × (giving a role back is on its page): a todo's goes, to either kind.
+describe("giving a todo back under Assigned to me", () => {
   const give = async (role: GroupRole, [, rows, goes, to]: Case) => {
     await open("mine", fixturesOf(rows, needed, held), role);
     await lists(rows);
@@ -122,22 +117,9 @@ describe("giving it back under Assigned to me", () => {
     await focused(() => (to ? LINK(to) : MAIN()));
   };
 
-  test.each(POSITIONS.map((at) => cases(HELD)[at]!))("viewer, %s", (...each) => give("viewer", each));
+  test.each([5, 6].map((at) => cases(HELD)[at]!))("viewer, %s", (...each) => give("viewer", each));
 
-  test("caretaker, an event: to the next, an event", () => give("caretaker", cases(HELD)[0]!));
-});
-
-/** A writer's own claim where nobody is needed is taken off, not released. */
-test.each<[string, Row, Fixture[]]>([
-  ["on a cancelled event", DENTIST, [needed(DENTIST)]],
-  ["on one that needs nobody", CARDIOLOGY, []],
-])("a writer's own claim %s: focus goes to the next row", async (_, goes, needs) => {
-  const rows = [HELD.before, goes, HELD.after];
-  await open("mine", [...fixturesOf(rows, held), ...needs], "caretaker");
-  await lists(rows);
-  await userEvent.click(await found(() => X(goes)));
-  await gone(goes);
-  await focused(() => LINK(HELD.after));
+  test("caretaker, a todo: to the next, an event", () => give("caretaker", cases(HELD)[5]!));
 });
 
 test("pressed by key, the same; its Undo brings the row back and focus stays", async () => {
@@ -149,47 +131,6 @@ test("pressed by key, the same; its Undo brings the row back and focus stays", a
   await undoIn(claim.claimed);
   await found(() => CLAIM(CARDIOLOGY));
   await focused(() => LINK(RIDE));
-});
-
-describe("an Undo that takes the row out", () => {
-  const CLAIM_OF = (row: Row, role: "driver" | "going") =>
-    ROW(row)?.querySelector<HTMLElement>(`[data-open-need=${role}] [data-claim]`) ?? null;
-  /** Two open roles: take the driver, give it back, take going. Undoing the giving back fills both. */
-  const leaveOneToUndo = async () => {
-    const rows = [FREE.before, CARDIOLOGY, RIDE];
-    const device = await open("unassigned", [...fixturesOf(rows, needed), entryNeed(CARDIOLOGY.id, "going")]);
-    await lists(rows);
-    await userEvent.click(await found(() => CLAIM_OF(CARDIOLOGY, "driver")));
-    await userEvent.click(await found(() => X(CARDIOLOGY)));
-    await userEvent.click(await found(() => CLAIM_OF(CARDIOLOGY, "going")));
-    await waitUntil(() => !CLAIM_OF(CARDIOLOGY, "going") && CLAIM_OF(CARDIOLOGY, "driver"), "going taken");
-    await device.settle();
-    const undo = page
-      .getByRole("alertdialog", { name: fill(claim.released, { role: roles.driver }), exact: true })
-      .getByRole("button", { name: "Undo" });
-    await expect.element(undo).toBeVisible();
-    return { device, undo: undo.element() as HTMLElement };
-  };
-
-  test("by key, focus goes on from the toasts to the next row", async () => {
-    const { undo } = await leaveOneToUndo();
-    // Reached from nothing focused, the closing toast hands focus to the next toast.
-    (document.activeElement as HTMLElement | null)?.blur();
-    undo.focus();
-    await userEvent.keyboard("{Enter}");
-    await gone(CARDIOLOGY);
-    await focused(() => LINK(RIDE));
-  });
-
-  test("focus the user moved elsewhere on the page stays", async () => {
-    const { device, undo } = await leaveOneToUndo();
-    const elsewhere = await found(() => LINK(FREE.before));
-    undo.click();
-    elsewhere.focus();
-    await gone(CARDIOLOGY);
-    await device.settle();
-    await focused(() => elsewhere);
-  });
 });
 
 describe("focus the user moved elsewhere stays", () => {
@@ -207,14 +148,6 @@ describe("focus the user moved elsewhere stays", () => {
     const device = await open("unassigned", fixturesOf([FREE.before, CARDIOLOGY, RIDE], needed));
     await stays(device, () => CLAIM(CARDIOLOGY), CARDIOLOGY, FREE.before);
   });
-
-  test.each<[string, GroupRole, ((entry: Row) => Fixture)[]]>([
-    ["given back", "viewer", [needed, held]],
-    ["taken off by a writer", "caretaker", [held]],
-  ])("an event %s", async (_, role, has) => {
-    const device = await open("mine", fixturesOf([HELD.before, CARDIOLOGY, RIDE], ...has), role);
-    await stays(device, () => X(CARDIOLOGY), CARDIOLOGY, HELD.before);
-  });
 });
 
 describe("a refused Undo, the row gone, is said in a toast", () => {
@@ -226,24 +159,5 @@ describe("a refused Undo, the row gone, is said in a toast", () => {
     await undoIn(claim.claimed);
     await inToast(forbidden);
     expect(ROW(CARDIOLOGY)).toBeNull();
-  });
-
-  test("of giving it back: someone else took it meanwhile", async () => {
-    const device = await open("mine", fixturesOf([CARDIOLOGY, RIDE], needed, held));
-    await userEvent.click(await found(() => X(CARDIOLOGY)));
-    await gone(CARDIOLOGY);
-    await device.sync(entryMember(CARDIOLOGY.id, "driver", { userId: SAM.id }));
-    await undoIn(claim.released);
-    await inToast(refuse("Someone else already has this"));
-    expect(ROW(CARDIOLOGY)).toBeNull();
-  });
-
-  test("of a writer taking theirs off: the event deleted meanwhile", async () => {
-    const device = await open("mine", fixturesOf([CARDIOLOGY, RIDE], held), "caretaker");
-    await userEvent.click(await found(() => X(CARDIOLOGY)));
-    await gone(CARDIOLOGY);
-    await device.unsync([CARDIOLOGY]);
-    await undoIn(remove.removed, { name: YOU });
-    await inToast(missing);
   });
 });
