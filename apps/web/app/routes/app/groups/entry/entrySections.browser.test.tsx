@@ -28,7 +28,7 @@ import {
 // What the sheet does is people/'s; claims in depth are entryClaims'. The
 // device is offline throughout. Every name is made up.
 
-const { sections, sheet, claim, roles, stack } = words.text;
+const { sections, sheet, claim, roles, stack, remove } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 
@@ -37,9 +37,10 @@ const NOTE = fx.note({ text: "Quiet morning", occurredAt: hoursAgo(4) });
 const QUIET = fx.note({ text: "Slept well", occurredAt: hoursAgo(3) });
 const FILLED = fx.event({ title: "Eye exam", occurredAt: hoursAgo(-48) });
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b61", name: "Rosa Delgado" });
+const ROSA_MEMBER = fx.member({ userId: ROSA.id });
 const ON_IT = [
   ROSA,
-  fx.member({ userId: ROSA.id }),
+  ROSA_MEMBER,
   fx.link(VISIT.id, PATEL.id),
   fx.link(VISIT.id, CORNERSTONE.id),
   fx.link(NOTE.id, PATEL.id),
@@ -209,6 +210,30 @@ describe("each heading's button", () => {
       await closeSheet();
     }
     expect(headingButtons()).toHaveLength(3);
+  });
+
+  test("an Undo refused once the sheet and its section are closed says so under the heading, until the sheet opens again", async () => {
+    const device = await open(VISIT.id);
+    await openSection("caretakers");
+    await userEvent.click(page.getByRole("button", { name: sections.addCaretaker, exact: true }));
+    const name = String(ROSA.row.name);
+    const removeRosa = page
+      .getByRole("dialog")
+      .getByRole("button", { name: fill(sheet.list.remove, { name }), exact: true });
+    await userEvent.click(removeRosa);
+    await expect.element(removeRosa).not.toBeInTheDocument();
+    await closeSheet();
+    await userEvent.click(await found(() => sectionToggle("caretakers")));
+    await waitUntil(() => bodyClosed("caretakers"), "Caretakers, closed");
+    // No longer a member, she can't be put back.
+    await device.unsync([ROSA_MEMBER]);
+    const toast = page.getByRole("alertdialog", { name: fill(remove.removed, { name }) });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    const ERROR = () => section(sections.caretakers)?.querySelector('[role="alert"]:not(:empty)') ?? null;
+    await found(ERROR);
+    await openSection("caretakers");
+    await userEvent.click(page.getByRole("button", { name: sections.addCaretaker, exact: true }));
+    await expect.poll(ERROR).toBeNull();
   });
 
   test("a viewer: the sections with someone in them, and no buttons", async () => {

@@ -1,9 +1,16 @@
 import type { ReactNode } from "react";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { useId, useState } from "react";
-import { Chevron, Collapse, TITLE_SUB } from "~/components/ui";
+import { createContext, useId, useState } from "react";
+import { Chevron, Collapse, Message, TITLE_SUB } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+
+/**
+ * Says a refusal under the section's heading, open or closed, until it's
+ * cleared (null): the section's `action` (`PeopleButton`) passes it to its
+ * sheet, and the section keeps it, as the action is gone while it's closed.
+ */
+export const SectionRefusal = createContext<((error: string | null) => void) | null>(null);
 
 /**
  * One section of who's on a note or event, under the header's details
@@ -18,7 +25,8 @@ import { useText } from "~/lib/i18n/useText";
  * show suggestions or an error); with no `action` an empty section takes no
  * space, so people who can't write see only sections with something in them;
  * once shown it stays, so focus in it (a claim given back) has somewhere to
- * stay. `region` is its data hook (`data-region`).
+ * stay. A refusal told through `SectionRefusal` shows under the heading,
+ * open or closed. `region` is its data hook (`data-region`).
  */
 export function EntrySection({
   region,
@@ -44,6 +52,7 @@ export function EntrySection({
   if (!empty && !shown) setShown(true);
   const [open, setOpen] = useState(defaultOpen);
   const [toggled, setToggled] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   if (defaultOpen && !open && !toggled) setOpen(true);
   if (empty && !action && !shown) return null;
   const none = empty && <span className="text-faint">{t("sections.none")}</span>;
@@ -80,7 +89,12 @@ export function EntrySection({
             )}
           </button>
         </h2>
-        {open && action}
+        <SectionRefusal value={setRefused}>{open && action}</SectionRefusal>
+        {refused && (
+          <Message tone="error" className="w-full">
+            {refused}
+          </Message>
+        )}
       </div>
       <Collapse open={open} id={`${id}-body`}>
         <div className="space-y-1.5 pb-2">
