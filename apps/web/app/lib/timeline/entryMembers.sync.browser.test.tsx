@@ -140,7 +140,7 @@ describe("restoreMember", () => {
         [rosa, "with", "Rosa Lind"],
       ].sort(),
     );
-    expect((await queued()).filter((c) => c.op === "PUT")).toHaveLength(3);
+    expect((await queued()).map((c) => c.op)).toEqual([...rows.map(() => "DELETE"), "PUT", "PUT", "PUT"]);
     expect(await linkMember(db, note.id, "phoneSupport", { name: "Ines Faro" })).toMatchObject({
       ok: false,
       error: matching(/role/),
