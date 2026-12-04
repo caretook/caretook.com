@@ -223,7 +223,7 @@ describe("each heading's button", () => {
     await userEvent.click(removeRosa);
     await expect.element(removeRosa).not.toBeInTheDocument();
     await closeSheet();
-    await userEvent.click(sectionToggle("caretakers")!);
+    await userEvent.click(await found(() => sectionToggle("caretakers")));
     await waitUntil(() => bodyClosed("caretakers"), "Caretakers, closed");
     // No longer a member, she can't be put back.
     await device.unsync([ROSA_MEMBER]);
