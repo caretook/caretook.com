@@ -1,9 +1,11 @@
-import type { LucideIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
-import { lazy, Suspense, useCallback, useContext, useState } from "react";
-import { Button } from "~/components/ui";
-import { SectionRefusal } from "../EntrySection";
+import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { UserPlus } from "lucide-react";
+import { lazy, Suspense, useCallback, useState } from "react";
+import { Button, Message } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { ENTRY_OUTLINE } from "../entryPage";
 
 // The sheet and its search load only when it opens.
 const PeopleSheet = lazy(() => import("./PeopleSheet").then((m) => ({ default: m.PeopleSheet })));
@@ -14,47 +16,43 @@ export type PeopleButtonProps = Pick<
 >;
 
 /**
- * An entry page section's button (writers only): an icon alone, named for
- * what it does there (`label`: "Link a provider", "Add a caretaker", "Edit
- * roles"), that opens the one People sheet, on its `tab` when it has tabs.
- * An Undo refused once the sheet has closed is said under its section's
- * heading (`SectionRefusal`), which outlives this button, until the sheet opens again.
+ * The one control for who is on a note or event (writers only): a "People"
+ * pill above the entry page's sections (Providers, Caretakers, Needs someone)
+ * that opens the People sheet, where providers, caretakers and roles are
+ * added and taken off. An Undo refused once the sheet has closed is said
+ * beside it, until the sheet opens again.
  */
-export function PeopleButton({
-  label,
-  icon,
-  tab,
-  data,
-  ...props
-}: PeopleButtonProps & {
-  label: string;
-  icon: LucideIcon;
-  tab?: "people" | "needs";
-  /** Its data hook. */
-  data: Record<`data-${string}`, string>;
-}) {
+export function PeopleButton(props: PeopleButtonProps) {
+  const t = useText(entryMembersText);
   const [isOpen, setOpen] = useState(false);
-  const say = useContext(SectionRefusal);
+  const [refused, setRefused] = useState<string | null>(null);
   const close = useCallback(() => setOpen(false), []);
   return (
-    <>
+    <div className="flex flex-wrap items-center gap-1.5">
       <Button
         variant="ghost"
         size="sm"
-        shape="round"
-        icon={icon}
-        label={label}
+        shape="pill"
+        icon={UserPlus}
+        className={ENTRY_OUTLINE}
         onClick={() => {
-          say?.(null);
+          setRefused(null);
           setOpen(true);
         }}
-        {...data}
-      />
+        data-people-button=""
+      >
+        {t("sheet.list.title")}
+      </Button>
+      {refused && (
+        <Message tone="error" className="w-full">
+          {refused}
+        </Message>
+      )}
       {isOpen && (
         <Suspense fallback={null}>
-          <PeopleSheet {...props} tab={tab} isOpen onClose={close} onUndoRefused={say ?? undefined} />
+          <PeopleSheet {...props} isOpen onClose={close} onUndoRefused={setRefused} />
         </Suspense>
       )}
-    </>
+    </div>
   );
 }

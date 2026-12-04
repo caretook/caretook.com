@@ -25,6 +25,7 @@ import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceRow } from "./EntryPlaceRow";
 import { EntryProvidersSection } from "./EntryProvidersSection";
+import { PeopleButton } from "./people/PeopleButton";
 import { EntryRepeat } from "./EntryRepeat";
 import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
@@ -204,6 +205,7 @@ export function EntryPageHeader({
         sections={
           !deleted && (
             <>
+              {canSetUp && <PeopleButton {...people} pending={pending} />}
               <EntryProvidersSection
                 {...people}
                 groupId={groupId}
@@ -211,7 +213,7 @@ export function EntryPageHeader({
                 title={currentTitle}
                 pending={pending}
               />
-              <EntryPeopleSections {...people} canWrite={canSetUp} pending={pending} />
+              <EntryPeopleSections {...people} pending={pending} />
             </>
           )
         }

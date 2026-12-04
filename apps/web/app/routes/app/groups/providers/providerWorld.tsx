@@ -4,7 +4,6 @@ import { page, userEvent } from "vitest/browser";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
-import { openSection } from "../entry/entrySectionsWorld";
 import * as entryRoute from "../entry/route";
 import * as providerRoute from "../provider/route";
 import * as editSheet from "./edit/route";
@@ -255,15 +254,12 @@ export const contactLinks = () =>
     a.getAttribute("href"),
   ]);
 
-/** The entry header's With row: the chips, the suggestions and the People button. */
+/** The entry header's Providers section: the chips and the suggestions. */
 export const WITH = () => document.querySelector<HTMLElement>('main header [data-region="with"]');
-/** The People button, which opens the sheet that links providers. */
-export const ADD_LINK = () => WITH()?.querySelector<HTMLButtonElement>("[data-people-button]") ?? null;
-/** The People button, with the Providers section opened first. */
-export const addLink = async () => {
-  await openSection("with");
-  return found(ADD_LINK, { message: "the People button" });
-};
+/** The People button above the header's sections, which opens the sheet that links providers. */
+export const ADD_LINK = () => document.querySelector<HTMLButtonElement>("main header [data-people-button]");
+/** The People button, once it's there. */
+export const addLink = () => found(ADD_LINK, { message: "the People button" });
 /** The sheet's one search. */
 export const PICKER = () => SHEET()?.querySelector<HTMLInputElement>("[data-people-search] input") ?? null;
 /** Close the open sheet with its Close. */

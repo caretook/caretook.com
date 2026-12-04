@@ -4,7 +4,6 @@ import type { PendingProviderRow } from "~/lib/timeline/entryPage.sync";
 import type { PeopleButtonProps } from "./people/PeopleButton";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { Link } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ProviderTypeIcon } from "~/components/providers";
 import { ChipGroup, ChipList, Message } from "~/components/ui";
@@ -18,7 +17,6 @@ import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { pendingProvidersQuery } from "~/lib/timeline/entryPage.sync";
 import { EntrySection } from "./EntrySection";
-import { PeopleButton } from "./people/PeopleButton";
 
 const NO_PENDING: PendingProviderRow[] = [];
 
@@ -29,12 +27,13 @@ const NOT_READ_YET: ProviderRow[] = [];
  * The entry page's Providers section (`data-region="with"`): who a note or
  * event was with. Every linked provider is a chip with their type's icon that
  * opens their page (a deleted one is greyed "Removed provider", and not a
- * link), and for writers the heading has "Link a provider", which opens the
- * People sheet (it adds and takes off anyone). While nothing is linked,
+ * link); writers link and take them off in the People sheet (the People
+ * button above the sections). While nothing is linked,
  * writers also get up to 5 suggested providers (named in the title or text,
  * linked to entries with this title before, or linked recently), each linked
  * in one tap; on a draft that saves it first (`ensureStored`), and the editor
- * stays where it is. Viewers see the chips only, and nothing when there are none.
+ * stays where it is. Viewers see the chips only. With nothing linked and nothing suggested,
+ * the section isn't shown.
  * Closed, it shows each linked provider's type icon and a count, or "None" and
  * how many are suggested.
  */
@@ -45,7 +44,6 @@ export function EntryProvidersSection({
   entry,
   pending,
   ensureStored,
-  needs,
 }: PeopleButtonProps & {
   groupId: string;
   canWrite: boolean;
@@ -100,19 +98,7 @@ export function EntryProvidersSection({
           )
         )
       }
-      action={
-        canWrite && (
-          <PeopleButton
-            entry={entry}
-            pending={pending}
-            ensureStored={ensureStored}
-            needs={needs}
-            label={t("sections.linkProvider")}
-            icon={Link}
-            data={{ "data-people-button": "" }}
-          />
-        )
-      }
+      showEmpty={suggesting && suggested.length > 0}
     >
       {chips.length > 0 && <ChipList label="Linked providers" chips={chips} />}
       {suggesting && <ProviderSuggestions suggested={suggested} onPick={(id) => void link(id)} />}

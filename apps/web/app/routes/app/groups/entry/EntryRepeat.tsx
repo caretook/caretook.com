@@ -4,6 +4,7 @@ import type { LiveEntry } from "./useLiveEntry";
 import { Repeat } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { RepeatMark } from "~/components/entry";
+import { Button } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { defaultChoice, draftTiming } from "~/lib/appointments/repeatChoice";
 import { seriesQuery, toRepeatInput } from "~/lib/appointments/series.sync";
@@ -56,16 +57,18 @@ export function EntryRepeat({ live }: { live: LiveEntry }) {
 
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="sm"
+        shape="pill"
+        icon={Repeat}
         className={ENTRY_CHIP}
         aria-label={`Repeat: ${label}`}
         onClick={() => setOpen(true)}
-        data-repeat-button
+        data-repeat-button=""
       >
-        <Repeat className="size-3.5 shrink-0" aria-hidden="true" />
-        <span>{label}</span>
-      </button>
+        {label}
+      </Button>
       {open && (
         <Suspense fallback={null}>
           <RepeatSheet
