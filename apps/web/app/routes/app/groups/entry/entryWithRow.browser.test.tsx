@@ -95,8 +95,8 @@ describe("the People button", () => {
     test(`${what}: one button opens the sheet (${want.length || "no"} tabs), and Close returns focus to it`, async () => {
       const device = await open(url, { fixtures: ENTRIES });
       await addLink();
-      expect(WITH()?.querySelectorAll("[data-people-button]")).toHaveLength(1);
-      expect(WITH()?.querySelector("input, [data-add-provider-link]")).toBeNull();
+      expect(document.querySelectorAll("main header [data-people-button]")).toHaveLength(1);
+      expect(WITH()?.querySelector("input, [data-add-provider-link]") ?? null).toBeNull();
       await openSheet();
       expect(page.getByRole("dialog", { name: sheet.list.title }).query()).not.toBeNull();
       expect(tabs()).toEqual(want);
@@ -133,7 +133,7 @@ describe("the People button", () => {
     await device.sync({ ...PATEL, row: { ...PATEL.row, deleted_at: at() } });
     const toast = page.getByRole("alertdialog", { name: named(remove.removed, String(PATEL.row.name)) });
     await userEvent.click(toast.getByRole("button", { name: "Undo" }));
-    const ERROR = () => WITH()?.querySelector('[role="alert"]:not(:empty)') ?? null;
+    const ERROR = () => ADD_LINK()?.parentElement?.querySelector('[role="alert"]:not(:empty)') ?? null;
     await found(ERROR);
     expect(await linkedIds(device, UPCOMING.id)).toEqual([]);
     await openSheet();
@@ -264,6 +264,7 @@ describe("linking", () => {
       "DELETE",
     ]);
     await closeSheet();
+    await openSection("with");
     await userEvent.click(await found(() => WITH()?.querySelector(`li[data-chip="${PATEL.id}"] a`)));
     await expect.poll(() => device.location()).toBe(providerUrl(PATEL.id));
   });
@@ -421,6 +422,7 @@ describe("other groups' providers in the sheet", () => {
 
     expect(chips()[0]).toMatchObject({ id: copy!.id, text: "Dr. Nia Okafor", href: providerUrl(copy!.id) });
     await closeSheet();
+    await openSection("with");
     await userEvent.click(await found(() => WITH()?.querySelector(`li[data-chip="${copy?.id}"] a`)));
     await expect.poll(() => device.location()).toBe(providerUrl(copy!.id));
   });

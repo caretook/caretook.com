@@ -45,6 +45,8 @@ export function PeopleSummary({
   compact = false,
   part,
   bare = NONE_BARE,
+  scope,
+  whole,
   onGone,
 }: {
   entryId: string;
@@ -58,8 +60,12 @@ export function PeopleSummary({
   part?: string;
   /** Roles whose chips show without the role's name before them. */
   bare?: readonly EntryRole[];
+  /** Focus after a claim may go past it, in this ancestor (a selector): the entry page's other section. */
+  scope?: string;
+  /** All the entry's people, when this shows a part: a claim shows in another part, and is seen there. */
+  whole?: EntryPeopleRead;
   /** It goes with the focus in it, after a claim or giving one back: a list whose filter drops the row moves focus on. */
-  onGone?: (region: HTMLElement) => void;
+  onGone?: (region: HTMLElement, role: EntryRole) => void;
 }) {
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
@@ -68,9 +74,10 @@ export function PeopleSummary({
   const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
   const { region, acted, error, act, write, claim, release } = useClaims({
     entryId,
-    read,
+    read: whole ?? read,
     meId,
     roleWord,
+    scope,
     onGone,
   });
   const { roles, open, links, needed } = read;

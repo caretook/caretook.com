@@ -1,58 +1,50 @@
-import type { EntryPeopleRead, EntryRole } from "@caretook/data/domain";
+import type { EntryPeopleRead } from "@caretook/data/domain";
 import type { PeopleButtonProps } from "./people/PeopleButton";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { UserCog, UserPlus } from "lucide-react";
 import { useMemo } from "react";
 import { PeopleStack } from "~/components/members/people/PeopleStack";
 import { PeopleSummary } from "~/components/members/people/PeopleSummary";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { useText } from "~/lib/i18n/useText";
 import { EntrySection } from "./EntrySection";
-import { PeopleButton } from "./people/PeopleButton";
 
-/** The roles of the Caretakers section: an event's Going (its With reads so) and a note's With. */
-const CARETAKER_ROLES: readonly EntryRole[] = ["going", "with"];
-const isCaretaker = (role: EntryRole) => CARETAKER_ROLES.includes(role);
-
-/** The people read, keeping only the roles held and open that `keep` takes. */
-const partOf = (read: EntryPeopleRead, keep: (role: EntryRole) => boolean): EntryPeopleRead => ({
-  ...read,
-  roles: read.roles.filter(({ role }) => keep(role)),
-  open: read.open.filter(({ role }) => keep(role)),
-});
+/** The entry header's sections: a claim's focus moves between Needs someone and Caretakers. */
+const SECTIONS = '[data-region="sections"]';
 
 /**
- * The entry page's people, in two sections: **Caretakers** (an event's Going,
- * a note's With) and, on events only, **Roles** (every other role held, and
- * the roles still needed, with "I'll take it"). Each role's open need is in
- * the same section as its holders, so a claim's chip lands where its button
- * was. Closed, Caretakers shows their avatars and a count, Roles its
- * holders' avatars, the roles filled of those on it and how many are needed
- * (`PeopleStack`). A section starts open while a role in it is needed (an
- * event's Going is Caretakers'), else closed, so "I'll take it" is in view.
- * A note has no Roles section: whatever else it holds shows under
- * Caretakers, by role. Writers (`canWrite`) get each heading's button, which
- * opens the People sheet ("Add a caretaker"; "Edit roles", on its Roles needed
- * tab when it has one); others see a section only when it holds someone.
- * `needs`: the event is still to come, so its open roles show. Nothing until
- * the people are read.
+ * The entry page's people, in two sections: **Caretakers**, everyone on the
+ * note or event, each under the role they hold (Going, Driver; a person in
+ * two roles is under both), and, on events only, **Needs someone**, the roles
+ * nobody fills, each with "I'll take it". A claim's chip leaves Needs someone
+ * for Caretakers. Closed, Caretakers shows their avatars and a count, Needs
+ * someone how many are needed. Needs someone starts open while a role is
+ * needed, so "I'll take it" is in view, and Caretakers while it holds a role
+ * this member took, so its × (giving it back) is. A section shows only when it holds
+ * someone: Caretakers, once shown, stays, to hold focus after a role is given
+ * back; Needs someone hides with its last need taken (still there for an
+ * Undo). Focus follows a claim across them: to the role's chip in
+ * Caretakers, and back to "I'll take it" when it's given back. Writers change the people with the People button
+ * above the sections.
+ * `needs`: the event is still to come, so its open roles show.
+ * Nothing until the people are read.
  */
-export function EntryPeopleSections({
-  canWrite,
-  ...sheet
-}: PeopleButtonProps & {
-  canWrite: boolean;
-}) {
+export function EntryPeopleSections(sheet: PeopleButtonProps) {
   const t = useText(entryMembersText);
   const { entry, needs = false } = sheet;
-  const { read, ready, members, roleNames } = useEntryPeople(entry, needs);
+  const { read, ready, members, roleNames, meId } = useEntryPeople(entry, needs);
   const event = entry.kind === "event";
-  const caretakers = useMemo(() => partOf(read, (role) => !event || isCaretaker(role)), [read, event]);
-  const roles = useMemo(() => partOf(read, (role) => !isCaretaker(role)), [read]);
-  const button = (label: string, icon: typeof UserPlus, data: string, tab?: "needs") =>
-    canWrite && <PeopleButton {...sheet} label={label} icon={icon} tab={tab} data={{ [data]: "" }} />;
-  const isEmpty = (part: EntryPeopleRead) => part.roles.length === 0 && part.open.length === 0;
+  const caretakers = useMemo((): EntryPeopleRead => ({ ...read, open: [] }), [read]);
+  const needed = useMemo((): EntryPeopleRead => ({ ...read, roles: [] }), [read]);
+  // A role this member took: Caretakers opens, so its chip's × (giving it back) is in reach.
+  const claimedByMe = read.roles.some(({ people }) =>
+    people.some(
+      (p) =>
+        p.type === "member" &&
+        p.userId === meId &&
+        read.links.some(({ id, claimed }) => claimed && p.linkIds.includes(id)),
+    ),
+  );
   // Nothing until the people are read, so "None" never flashes before them.
   if (!ready) return null;
 
@@ -61,10 +53,9 @@ export function EntryPeopleSections({
       <EntrySection
         region="caretakers"
         title={t("sections.caretakers")}
-        empty={isEmpty(caretakers)}
-        summary={!isEmpty(caretakers) && <PeopleStack read={caretakers} members={members} />}
-        defaultOpen={caretakers.open.length > 0}
-        action={button(t("sections.addCaretaker"), UserPlus, "data-add-caretaker")}
+        empty={caretakers.roles.length === 0}
+        summary={caretakers.roles.length > 0 && <PeopleStack read={caretakers} members={members} />}
+        defaultOpen={claimedByMe}
       >
         <PeopleSummary
           entryId={entry.id}
@@ -72,24 +63,33 @@ export function EntryPeopleSections({
           members={members}
           roleNames={roleNames}
           part="caretakers"
-          bare={CARETAKER_ROLES}
+          scope={SECTIONS}
+          whole={read}
         />
       </EntrySection>
       {event && (
         <EntrySection
-          region="roles"
-          title={t("sections.roles")}
-          empty={isEmpty(roles)}
-          summary={!isEmpty(roles) && <PeopleStack read={roles} members={members} count="roles" />}
-          defaultOpen={roles.open.length > 0}
-          action={button(t("sections.editRoles"), UserCog, "data-edit-roles", needs ? "needs" : undefined)}
+          region="needs"
+          title={t("sections.needsSomeone")}
+          empty={needed.open.length === 0}
+          summary={
+            needed.open.length > 0 && (
+              <span className="text-warning-ink tabular-nums" data-people-needed>
+                {t("stack.needed", { count: needed.open.length })}
+              </span>
+            )
+          }
+          defaultOpen={needed.open.length > 0}
+          goesEmpty
         >
           <PeopleSummary
             entryId={entry.id}
-            read={roles}
+            read={needed}
             members={members}
             roleNames={roleNames}
-            part="roles"
+            part="needs"
+            scope={SECTIONS}
+            whole={read}
           />
         </EntrySection>
       )}
