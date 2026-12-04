@@ -46,6 +46,7 @@ export default {
       claimed: "Te toca a ti: {{role}}",
       released: "Ya no te toca a ti: {{role}}",
       failed: "No se pudo guardar. Inténtalo de nuevo.",
+      one: "{{role}}: se necesita · Yo me encargo",
     },
     change: { button: "Cambiar", label: "Cambiar la persona: {{role}}" },
     reset: { button: "Restablecer", label: "Restablecer la persona: {{role}}" },

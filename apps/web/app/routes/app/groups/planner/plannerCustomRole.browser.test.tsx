@@ -13,7 +13,7 @@ import { CARDIOLOGY, itemEl, laTime, NOW, openPlanner, PLANNER_URL, SAM, THERAPY
 
 // A group's own role on the Planner's rows: the people in it and its open
 // need by its name, one read of the group's roles for the whole list, and a
-// viewer taking it and giving it back. The device is offline throughout.
+// viewer taking it. The device is offline throughout.
 // Every name is made up.
 
 const INTERPRETER = groupRole("Interpreter");
@@ -21,11 +21,11 @@ const ROLE = customRole(INTERPRETER.row.id);
 // Built-ins alone are typed on a fixture's row.
 const AS_ROW = ROLE as string as EntryMemberRole;
 
-const { need, remove, claim, person } = words.text;
-const fill = (text: string, values: Record<string, string>) =>
-  text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
-const YOU = fill(person.you, { name: TEST_USER.name });
+const { claim, stack } = words.text;
+const fill = (text: string, values: Record<string, string | number>) =>
+  text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(values[key] ?? ""));
 const NAMED = { role: "Interpreter" };
+const FILLED = { filled: 1, total: 1 };
 
 const NEEDED = entryNeed(CARDIOLOGY.id, AS_ROW);
 const SAMS = entryMember(THERAPY.id, AS_ROW, { userId: SAM.id });
@@ -34,7 +34,6 @@ const MINE = entryMemberId(CARDIOLOGY.id, ROLE, TEST_USER.id);
 const REGION = (id: string = CARDIOLOGY.id) => itemEl(id)?.querySelector("[data-entry-people]") ?? null;
 const OPEN = (id?: string) => REGION(id)?.querySelector<HTMLElement>(`[data-open-need="${ROLE}"]`) ?? null;
 const CLAIM = (id?: string) => OPEN(id)?.querySelector<HTMLElement>("[data-claim]") ?? null;
-const X = () => REGION()?.querySelector<HTMLElement>(`[data-chip="${MINE}"] button`) ?? null;
 const toastOf = (text: string) => page.getByRole("alertdialog", { name: fill(text, NAMED) });
 const undo = (text: string) => userEvent.click(toastOf(text).getByRole("button", { name: "Undo" }));
 const rowsOn = (device: Device) =>
@@ -46,31 +45,20 @@ const rowsOn = (device: Device) =>
 beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
-test("a person in it and its open need read its name; a viewer takes it and gives it back on the row, with Undo both ways", async () => {
+test("a person in it counts; its open need reads its name; a viewer takes it on the card, with Undo", async () => {
   const device = await openPlanner({ role: "viewer", extra: [INTERPRETER, NEEDED, SAMS] });
   const button = await found(CLAIM);
-  expect(OPEN()?.firstElementChild?.textContent).toBe(fill(need.open, NAMED));
-  expect(button.getAttribute("aria-label")).toBe(fill(claim.label, NAMED));
-  const held = await found(() => REGION(THERAPY.id)?.querySelector(`[data-people-role="${ROLE}"]`));
-  expect(held.textContent).toContain("Interpreter");
-  expect(held.textContent).toContain("Sam Okafor");
+  expect(button.textContent).toBe(fill(claim.one, NAMED));
+  const held = await found(() => REGION(THERAPY.id)?.querySelector("[data-people-stack=roles]"));
+  expect(held.querySelector("[role=group]")?.getAttribute("aria-label")).toBe("Sam Okafor");
+  expect(held.querySelector("[data-people-count]")?.textContent).toBe(fill(stack.filled, FILLED));
 
   await userEvent.click(button);
-  await found(X);
-  expect(OPEN()).toBeNull();
-  expect(X()?.getAttribute("aria-label")).toBe(fill(remove.label, { name: YOU, ...NAMED }));
+  await waitUntil(() => !OPEN(), "the open need taken");
   expect(await rowsOn(device)).toEqual([{ id: MINE, claimed: 1 }]);
   await undo(claim.claimed);
   await found(CLAIM);
   expect(await rowsOn(device)).toEqual([]);
-
-  await userEvent.click(await found(CLAIM));
-  await userEvent.click(await found(X));
-  await found(CLAIM);
-  expect(await rowsOn(device)).toEqual([]);
-  await undo(claim.released);
-  await found(X);
-  expect(await rowsOn(device)).toEqual([{ id: MINE, claimed: 1 }]);
   expect(device.location()).toBe(PLANNER_URL);
 });
 

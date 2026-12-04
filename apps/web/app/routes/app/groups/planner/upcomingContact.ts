@@ -2,18 +2,23 @@ import type { ContactAction } from "../../../../lib/providers/contactActions";
 import type { ShownPlace } from "../../../../lib/appointments/entryPlace";
 import type { LinkedProviderName } from "../../../../lib/providers/entryProviders";
 import type { ContactRow } from "../../../../lib/appointments/upcomingQueries.sync";
-import type { ProviderPhone } from "@caretook/data/schema";
+import type { ProviderPhone, ProviderType } from "@caretook/data/schema";
 
 import { parseProviderPhones } from "@caretook/data/schema";
 import { callAction, mapsHref } from "../../../../lib/providers/contactActions";
+import { isProviderType } from "../../../../lib/providers/providerDirectory";
 import { shownPlace } from "../../../../lib/appointments/entryPlace";
 
 // What a Planner row says about where and with whom, and its one-tap
 // actions: call the first linked provider, and map the place, from the rows
 // `contactsQuery` reads. Pure, so web:unit tests it.
 
-/** A linked provider as the Planner needs it: the "with …" name, plus how to reach them. */
-export type LinkedContact = LinkedProviderName & { phones: ProviderPhone[]; address: string | null };
+/** A linked provider as the Planner needs it: the "with …" name and type icon, plus how to reach them. */
+export type LinkedContact = LinkedProviderName & {
+  type: ProviderType | null;
+  phones: ProviderPhone[];
+  address: string | null;
+};
 
 /** Contact rows grouped by entry, in link order. Rows without a name (half-synced) are skipped. */
 export const contactsByEntry = (
@@ -28,6 +33,7 @@ export const contactsByEntry = (
     list.push({
       id: row.provider_id,
       name: row.name,
+      type: isProviderType(row.type) ? row.type : null,
       deletedAt: row.deleted_at ? toTimestamp(row.deleted_at) : null,
       phones: parseProviderPhones(row.phones),
       address: row.address,
