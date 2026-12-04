@@ -258,6 +258,38 @@ describe("replays and repeats", () => {
   });
 });
 
+describe("Undo of a note's older role", () => {
+  it("takes it back as With, as the device restores it, and refuses the old role", async () => {
+    const w = await setup();
+    const note = await w.add("note");
+    const userId = w.u.viewer.user.id;
+    const by = w.u.caretaker.user.id;
+    const legacy = { groupId: w.groupId, entryId: note.id, role: "phoneSupport" as const };
+    const member = { ...legacy, id: entryMemberId(note.id, "phoneSupport", userId), userId };
+    const typed = { ...legacy, id: randomUUID(), name: "Mark Lark" };
+    await getDb()
+      .insert(t)
+      .values([member, typed].map((row) => ({ ...row, createdBy: by, updatedBy: by })));
+    for (const { id } of [member, typed])
+      expect(ok(await entryMemberService.unlink(w.u.caretaker.ctx, id)).ids).toEqual([id]);
+
+    for (const person of [{ userId }, { id: typed.id, name: typed.name }])
+      expect(codeOf(await w.link(w.u.caretaker, { entryId: note.id, role: "phoneSupport", ...person }))).toBe(
+        "entryMemberService:wrongRole",
+      );
+    const back = [
+      { id: entryMemberId(note.id, "with", userId), userId },
+      { id: typed.id, name: typed.name },
+    ];
+    for (const person of back)
+      expect(ok(await w.link(w.u.caretaker, { entryId: note.id, role: "with", ...person }))).toMatchObject({
+        id: person.id,
+        role: "with",
+      });
+    expect(await w.rowsOf(note.id)).toHaveLength(2);
+  });
+});
+
 describe("a role renamed while a device was offline", () => {
   it("removes the person the device added under the old id, and only them", async () => {
     const w = await setup();

@@ -300,8 +300,24 @@ export const replaceMember = async (
 };
 
 /**
+ * A row as Undo puts it back: a note's older row in a role a note no longer
+ * takes (Phone support, a group's own), which reads as With there, comes back
+ * as With, a member's under With's derived id, as the server stores a link.
+ * Any other row is as it was. A new link in such a role stays refused.
+ */
+const asRestored = <Link extends { id: string; role: string; userId: string | null }>(
+  entry: { id: string; kind: string },
+  link: Link,
+): Link => {
+  if (entry.kind !== "note" || link.role === "with") return link;
+  const id = link.userId ? entryMemberId(entry.id, "with", link.userId.toLowerCase()) : link.id;
+  return { ...link, id, role: "with" };
+};
+
+/**
  * Put back someone just taken off (`unlinkMember`'s Undo; writers): every row
- * of theirs, under its own id and as claimed as it was, in one transaction. Rows already back are left
+ * of theirs, under its own id and as claimed as it was, in one transaction
+ * (a note's older role as With: `asRestored`). Rows already back are left
  * alone, and so is a Gave or Measured someone else was given meanwhile. A
  * former member or a blank name can't come back (the server would refuse it).
  */
@@ -314,7 +330,9 @@ export const restoreMember = async (
   if ("ok" in entry) return entry;
   const { groupId } = entry;
   const links: (EntryMemberLink & { role: EntryRole; claimed: number })[] = [];
-  for (const { id, role, userId, name, claimed } of rows.map(toEntryMemberLink)) {
+  for (const { id, role, userId, name, claimed } of rows.map((row) =>
+    asRestored(entry, toEntryMemberLink(row)),
+  )) {
     const parsed = entryMemberLinkZSchema.safeParse({ id, groupId, entryId, role, userId, name });
     if (!parsed.success) return invalid("The person on the entry is invalid", parsed.error);
     if (!(await fitsEntry(db.drizzle, entry, parsed.data.role))) return wrongRole;
