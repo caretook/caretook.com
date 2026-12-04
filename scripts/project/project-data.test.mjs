@@ -49,10 +49,12 @@ describe("this checkout's role docs", () => {
       "",
     );
   /** @type {[string, { additions?: string, replacement?: string }][]} */
-  const roles = Object.entries(risa.roles);
+  const allRoles = Object.entries(risa.roles);
+  /** The roles with a doc of their own (a settings-only entry, like the coordinator's context limits, has none). */
+  const roles = allRoles.filter(([, e]) => e.additions || e.replacement);
 
   it("every role is split: generic plus additions, none a replacement", () => {
-    expect(roles.filter(([, e]) => e.replacement)).toEqual([]);
+    expect(allRoles.filter(([, e]) => e.replacement)).toEqual([]);
     expect(roles.map(([role]) => role).sort()).toEqual([
       "backlog",
       "hotfix",

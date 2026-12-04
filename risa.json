@@ -27,6 +27,13 @@
     "backlog": {
       "additions": "docs/agents/backlog.md"
     },
+    "coordinator": {
+      "context": {
+        "soft": 90000,
+        "urgent": 110000,
+        "hard": 130000
+      }
+    },
     "hotfix": {
       "additions": "docs/agents/hotfix.md"
     },
