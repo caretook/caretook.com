@@ -27,7 +27,7 @@ import { Field } from "~/components/ui";
  * - `place`: where an event is (an appointment's address).
  * - `tags`: its tags (chips, every role).
  * - `suggestion`: an offer drawn from the entry (an event's care period).
- * - `sections`: who's on it, each under its heading (Providers, Caretakers, Roles).
+ * - `sections`: who's on it: the People button, then each under its heading (Providers, Caretakers, Needs someone).
  *
  * Empty regions take no space.
  */
@@ -97,7 +97,7 @@ export function EntryHeader({
           </div>
         )}
         {tags && (
-          <div data-region="tags" className="pt-0.5 empty:hidden">
+          <div data-region="tags" className="py-2 empty:hidden">
             {tags}
           </div>
         )}
@@ -108,7 +108,7 @@ export function EntryHeader({
         )}
       </div>
       {sections && (
-        <div data-region="sections" className="space-y-3 empty:hidden">
+        <div data-region="sections" className="space-y-0.5 empty:hidden">
           {sections}
         </div>
       )}

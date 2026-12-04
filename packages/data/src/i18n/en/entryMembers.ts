@@ -61,15 +61,13 @@ export const entryMembers = defineNamespace("entryMembers", {
     confirmMessage: "This can't be undone.",
     confirm: "Remove",
   },
-  // The entry page's sections of who's on a note or event, and each heading's button.
+  // The entry page's sections of who's on a note or event.
   sections: {
     providers: "Providers",
     caretakers: "Caretakers",
     roles: "Roles",
     none: "None",
-    linkProvider: "Link a provider",
-    addCaretaker: "Add a caretaker",
-    editRoles: "Edit roles",
+    needsSomeone: "Needs someone",
     suggested_one: "{{count}} suggested",
     suggested_other: "{{count}} suggested",
   },

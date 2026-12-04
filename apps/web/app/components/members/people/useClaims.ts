@@ -32,6 +32,7 @@ export function useClaims({
   read: { roles, links, openWithout },
   meId,
   roleWord,
+  scope,
   onGone,
 }: {
   entryId: string;
@@ -39,8 +40,10 @@ export function useClaims({
   meId: string;
   /** A role's words, for what is said of it. */
   roleWord: (role: EntryRole) => string;
+  /** Where focus may move to, past the region (`useClaimMoves`). */
+  scope?: string;
   /** The region goes with the focus in it (`useClaimMoves`). */
-  onGone?: (region: HTMLElement) => void;
+  onGone?: (region: HTMLElement, role: EntryRole) => void;
 }) {
   const t = useText(entryMembersText);
   const [acted, setActed] = useState(false);
@@ -62,6 +65,7 @@ export function useClaims({
       ...(mine(role)?.linkIds.map((id) => `[data-people-role=${role}] [data-chip="${id}"] button`) ?? []),
       `[data-open-need=${role}] [data-claim]`,
     ],
+    scope,
     onGone,
   });
 
