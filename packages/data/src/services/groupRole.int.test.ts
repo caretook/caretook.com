@@ -205,8 +205,11 @@ describe("a role for one entry alone", () => {
     expect(await groupRoleService.renamedOnto(u.owner.ctx, groupId, groupRoleId(groupId, "Pie"))).toBeNull();
   });
 
-  it("is refused on a dose, a deleted entry, a missing one and another group's", async () => {
+  it("is refused on a note, a dose, a deleted entry, a missing one and another group's", async () => {
     const { groupId, other, recipient, u } = w;
+    const note = ok(
+      await timelineEntryService.create(u.caretaker.ctx, { groupId, kind: "note", title: "Walk", ...at }),
+    )!;
     const dose = randomUUID();
     const by = u.caretaker.user.id;
     await getDb()
@@ -232,6 +235,7 @@ describe("a role for one entry alone", () => {
       }),
     );
     for (const [entryId, code] of [
+      [note.id, "groupRoleService:wrongEntry"],
       [dose, "groupRoleService:wrongEntry"],
       [gone.id, "groupRoleService:entryNotFound"],
       [randomUUID(), "groupRoleService:entryNotFound"],

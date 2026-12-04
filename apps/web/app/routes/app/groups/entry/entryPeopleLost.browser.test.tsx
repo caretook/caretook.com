@@ -41,7 +41,7 @@ const REMOVE = () =>
     `button[aria-label="${fill(remove.label, { name: person.former, role: roles.with })}"]`,
   ) ?? null;
 const people = () =>
-  [...(REGION()?.querySelectorAll<HTMLElement>("[data-people-role]") ?? [])].map(
+  [...document.querySelectorAll<HTMLElement>("[data-entry-people] [data-people-role]")].map(
     (group) => group.dataset.peopleRole,
   );
 const focused = (el: () => Element | null) => !!el() && document.activeElement === el();
@@ -178,7 +178,7 @@ test("Gave and Measured: the role back, the picker is closed", async () => {
 });
 
 describe("the page's summary", () => {
-  const chips = () => [...(REGION()?.querySelectorAll<HTMLElement>("[data-chip]") ?? [])];
+  const chips = () => [...document.querySelectorAll<HTMLElement>("[data-entry-people] [data-chip]")];
   const removable = () =>
     chips()
       .filter((chip) => chip.querySelector("button"))

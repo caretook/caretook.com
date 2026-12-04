@@ -59,6 +59,7 @@ export const BUILD_UNSET = {
   VITE_CHECK_BUILD: "would keep window.caretookSync, which the job greps for",
   VITEST: "set only by Vitest",
   WEB_PORT: "the dev server's",
+  VITE_CACHE_DIR: "a second dev server's own pre-bundle cache; builds don't pre-bundle",
 };
 
 /**

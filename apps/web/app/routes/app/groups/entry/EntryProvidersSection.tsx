@@ -1,19 +1,22 @@
-import type { ReactNode } from "react";
 import type { ListChip } from "~/components/ui";
-import type { ProviderRow } from "~/lib/providers/providers.sync";
+import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 import type { PendingProviderRow } from "~/lib/timeline/entryPage.sync";
 import type { PeopleButtonProps } from "./people/PeopleButton";
 
+import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
+import { ProviderTypeIcon } from "~/components/providers";
 import { ChipGroup, ChipList, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { formatList } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
 import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { entryProvidersQuery, linkProvider, toProviders } from "~/lib/providers/providers.sync";
 import { useProviderSuggestions } from "~/lib/providers/providerSuggestions.sync";
+import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { pendingProvidersQuery } from "~/lib/timeline/entryPage.sync";
-import { PeopleButton } from "./people/PeopleButton";
+import { EntrySection } from "./EntrySection";
 
 const NO_PENDING: PendingProviderRow[] = [];
 
@@ -21,33 +24,33 @@ const NO_PENDING: PendingProviderRow[] = [];
 const NOT_READ_YET: ProviderRow[] = [];
 
 /**
- * The entry header's With region: who a note or event was with, in short.
- * Every linked provider is a chip that opens their page (a deleted one is
- * greyed "Removed provider", and not a link), then come the members and other
- * people on it (`people`, `EntryPeople`), and for writers the one People
- * button, whose sheet adds and takes off anyone. While nothing is linked,
+ * The entry page's Providers section (`data-region="with"`): who a note or
+ * event was with. Every linked provider is a chip with their type's icon that
+ * opens their page (a deleted one is greyed "Removed provider", and not a
+ * link); writers link and take them off in the People sheet (the People
+ * button above the sections). While nothing is linked,
  * writers also get up to 5 suggested providers (named in the title or text,
  * linked to entries with this title before, or linked recently), each linked
  * in one tap; on a draft that saves it first (`ensureStored`), and the editor
- * stays where it is. Viewers see the chips only, and nothing when there are none.
+ * stays where it is. Viewers see the chips only. With nothing linked and nothing suggested,
+ * the section isn't shown.
+ * Closed, it shows each linked provider's type icon and a count, or "None" and
+ * how many are suggested.
  */
-export function EntryWithRow({
+export function EntryProvidersSection({
   groupId,
   canWrite,
   title,
-  people,
   entry,
   pending,
   ensureStored,
-  needs,
 }: PeopleButtonProps & {
   groupId: string;
   canWrite: boolean;
   /** The title as it is now (typed or saved), for suggestions. */
   title: string | null;
-  /** The people on the entry, after the providers (nothing when there are none to show). */
-  people?: ReactNode;
 }) {
+  const t = useText(entryMembersText);
   const query = entryProvidersQuery(entry.id);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NOT_READ_YET);
   const { ids } = pending;
@@ -59,8 +62,9 @@ export function EntryWithRow({
   // The easy roles can't open a provider's page: their chips are names.
   const { easyRole } = useGroup();
   const [error, setError] = useState<string | null>(null);
-
-  if (!canWrite && linked.length === 0) return people;
+  const suggesting = canWrite && linked.length === 0;
+  // Only while nothing is linked: no suggesting on every key typed in the title.
+  const suggested = useProviderSuggestions({ groupId, entryId: entry.id, title: suggesting ? title : null });
 
   const link = async (providerId: string) => {
     if (!(await ensureStored())) return setError("Couldn't save this entry, so nothing was linked.");
@@ -68,32 +72,38 @@ export function EntryWithRow({
     setError(res.ok ? null : res.error);
   };
 
+  // Nothing until the links are read, so "None" never flashes before them.
+  if (rows === NOT_READ_YET && waiting.length === 0) return null;
+
   const chips: ListChip[] = linked.map((provider) => ({
     id: provider.id,
     label: chipLabel(provider),
     to: provider.deletedAt || easyRole ? null : appUrls.provider(groupId, provider.id),
     muted: !!provider.deletedAt,
+    leading: <ProviderTypeIcon type={provider.type} past={!!provider.deletedAt} className="size-6" />,
   }));
 
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {chips.length > 0 && <ChipList label="Linked providers" chips={chips} />}
-        {people}
-        {canWrite && (
-          <PeopleButton entry={entry} pending={pending} ensureStored={ensureStored} needs={needs} />
-        )}
-      </div>
-      {canWrite && rows !== NOT_READ_YET && linked.length === 0 && (
-        <ProviderSuggestions
-          groupId={groupId}
-          entryId={entry.id}
-          title={title}
-          onPick={(id) => void link(id)}
-        />
-      )}
+    <EntrySection
+      region="with"
+      title={t("sections.providers")}
+      empty={chips.length === 0}
+      summary={
+        linked.length > 0 ? (
+          <ProviderIcons linked={linked} names={chips.map((chip) => chip.label)} />
+        ) : (
+          suggesting &&
+          suggested.length > 0 && (
+            <span className="text-muted">{t("sections.suggested", { count: suggested.length })}</span>
+          )
+        )
+      }
+      showEmpty={suggesting && suggested.length > 0}
+    >
+      {chips.length > 0 && <ChipList label="Linked providers" chips={chips} />}
+      {suggesting && <ProviderSuggestions suggested={suggested} onPick={(id) => void link(id)} />}
       {error && <Message tone="error">{error}</Message>}
-    </div>
+    </EntrySection>
   );
 }
 
@@ -105,19 +115,34 @@ export function EntryWithRow({
 const PHONE_ROW =
   "max-sm:min-w-0 max-sm:flex-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:py-0.5 max-sm:pr-8 max-sm:[scrollbar-width:none] max-sm:[&>li]:shrink-0 max-sm:[mask-image:linear-gradient(to_left,transparent,black_2rem)]";
 
+/** The closed section's line: the linked providers' type icons (a few), named for screen readers, and a count. */
+function ProviderIcons({ linked, names }: { linked: readonly LocalProvider[]; names: string[] }) {
+  return (
+    <span className="inline-flex items-center gap-1.5" data-provider-count>
+      <span className="flex -space-x-1.5">
+        {linked.slice(0, 3).map((provider) => (
+          <ProviderTypeIcon
+            key={provider.id}
+            type={provider.type}
+            past={!!provider.deletedAt}
+            className="ring-base-100 size-6 ring-2"
+          />
+        ))}
+      </span>
+      <span className="sr-only">{formatList(names)}</span>
+      <span className="font-semibold tabular-nums">{linked.length}</span>
+    </span>
+  );
+}
+
 /** One-tap suggestions while nothing is linked: a list of chips, each named "Link <name>". */
 function ProviderSuggestions({
-  groupId,
-  entryId,
-  title,
+  suggested,
   onPick,
 }: {
-  groupId: string;
-  entryId: string;
-  title: string | null;
+  suggested: readonly LocalProvider[];
   onPick: (providerId: string) => void;
 }) {
-  const suggested = useProviderSuggestions({ groupId, entryId, title });
   if (suggested.length === 0) return null;
   return (
     <div className="flex items-center gap-1.5 sm:flex-wrap" data-provider-suggestions>

@@ -99,7 +99,7 @@ const samePersonKey = (person: EntryPerson) => {
   return person.type === "name" ? `name:${person.name.toLowerCase()}` : "someone";
 };
 
-/** People held over several doses, each person once, with every one of their rows. */
+/** People held over several doses or roles, each person once, with every one of their rows. */
 export const distinctPeople = (held: readonly EntryPerson[]): EntryPerson[] => {
   const people = new Map<string, EntryPerson>();
   for (const person of held) {

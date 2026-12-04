@@ -27,7 +27,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { PROBE } from "../../../../../test/probe";
-import { closeSheet } from "../providers/providerWorld";
+import { closeSheet, openSection } from "../providers/providerWorld";
 import * as entryRoute from "./route";
 
 // A draft's first save gives its page the entry's own URL. An open sheet is
@@ -150,6 +150,7 @@ const chips = () =>
 /** Take the draft's provider off in the People sheet, and close it. */
 const dropProvider = async () => {
   await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
+  await openSection("with");
   await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-people-button]")));
   const name = entryMembers.text.sheet.list.remove.replace("{{name}}", "Dr. Elena Alvarez");
   await userEvent.click(
@@ -163,15 +164,23 @@ type Device = Awaited<ReturnType<typeof renderWithDevice>>;
 
 /** What the page is opened with: a draft is made for the person whose copy is open, so after the device. */
 type Opened = (() => object) | null;
-/** A new event's page opened from home, its title typed, the next write held. */
-const typed = async (opened: Opened = null, title = "Haircut", first?: () => Promise<void>) => {
+/**
+ * A new event's page, its title typed, the next write held. Opened from home when it has state or a
+ * test steps back there (`fromHome`); otherwise opened at its own URL, with nothing before it.
+ */
+const typed = async (
+  opened: Opened = null,
+  title = "Haircut",
+  first?: () => Promise<void>,
+  fromHome = !!opened,
+) => {
   const device = await renderWithDevice({
     route: ROUTES,
-    url: HOME,
+    url: fromHome ? HOME : NEW_EVENT,
     role: null,
     fixtures: [{ ...ME, row: { ...ME.row, role } }, ALVAREZ],
   });
-  await go(NEW_EVENT, { state: opened?.() });
+  if (fromHome) await go(NEW_EVENT, { state: opened?.() });
   await found(EDITOR);
   await device.settle();
   await first?.();
@@ -193,8 +202,8 @@ const saving = async (opened: Opened = null, title = "Haircut") => {
   return made;
 };
 /** A changed sheet over a new event whose save is held. */
-const sheetOver = async () => {
-  const made = await typed();
+const sheetOver = async (fromHome = false) => {
+  const made = await typed(null, "Haircut", undefined, fromHome);
   await userEvent.click(page.getByRole("button", { name: "Open the sheet" }));
   await made.write.begun();
   await userEvent.fill(await found(FIELD), "typed");
@@ -283,11 +292,11 @@ describe("a changed sheet over the draft, a leave asked about", () => {
   });
 
   test.each([
-    ["a link", () => go(HOME)],
-    ["Back", () => go(-1)],
-  ])("%s asked about while the entry's URL loads can still go ahead", async (_, leave) => {
+    ["a link", () => go(HOME), false],
+    ["Back", () => go(-1), true],
+  ])("%s asked about while the entry's URL loads can still go ahead", async (_, leave, fromHome) => {
     entryLoad = gate();
-    const made = await sheetOver();
+    const made = await sheetOver(fromHome);
     await saveEnds(made);
     await entryLoad.begun();
     void leave();
@@ -487,25 +496,18 @@ describe("Back to Jot's draft while its first save runs", () => {
     device.query("SELECT id FROM note_document WHERE id = ?", [id]);
   const titled = () => fill(TITLE, "Checkup");
 
-  test("a title typed", async () => {
+  test("a title and text typed", async () => {
+    const said = vi.spyOn(console, "error");
     const made = await back(titled);
     await fill(TITLE, "Yearly checkup");
+    await userEvent.click(await found(EDITOR));
+    await userEvent.keyboard("Bring the folder");
     const saved = await released(made);
     expect(saved).toEqual([{ id: made.id, title: "Yearly checkup", place: null, series_id: null }]);
     expect(made.device.location()).toBe(appUrls.entry(TEST_GROUP.id, made.id));
     expect(await documents(made.device, made.id)).toHaveLength(1);
     await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
     await expect.poll(() => TITLE()?.value).toBe("Yearly checkup");
-  });
-
-  test("text typed", async () => {
-    const said = vi.spyOn(console, "error");
-    const made = await back(titled);
-    await userEvent.click(await found(EDITOR));
-    await userEvent.keyboard("Bring the folder");
-    const saved = await released(made);
-    expect(saved).toMatchObject([{ id: made.id, title: "Checkup" }]);
-    expect(await documents(made.device, made.id)).toHaveLength(1);
     await expect
       .poll(() => made.device.query("SELECT id FROM note_update WHERE document_id = ?", [made.id]))
       .not.toEqual([]);
@@ -620,7 +622,8 @@ describe("a change made while the draft's first save is held", () => {
   };
   /** Released: the event's row, the page at its URL with nothing left to write. */
   const released = async ({ device, write }: { device: Device; write: Gate }) => {
-    await saveEnds({ device, write });
+    write.open();
+    await waitUntil(TOAST, "the saved toast");
     await at(device, ON_ENTRY);
     await device.settle();
     const { pathname } = new URL(device.location(), "http://localhost");

@@ -17,6 +17,7 @@ import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { withSummary } from "~/lib/providers/entryProviders";
 import { chipLabel, withText } from "~/lib/providers/entryProvidersText";
 import { medicationEntryText } from "~/lib/medications/medicationEntries";
+import { ProviderTypeIcon } from "~/components/providers/ProviderTypeIcon";
 import { MedicationHeading } from "./MedicationEntryText";
 import { NoteRichText } from "./NoteRichText";
 import type { HighlightRange, ParsedSearch } from "@caretook/data/domain";
@@ -179,7 +180,8 @@ function Readings({ readings, marks }: { readings: string[]; marks: Marks }) {
 }
 
 /**
- * "with Dr. A, Dr. B +1": up to two names, a removed provider greyed
+ * "with Dr. A, Dr. B +1": up to two names, each after its type icon when
+ * it has a `type` (the Planner's), a removed provider greyed
  * "Removed provider". Text only (no links), so a tap still reaches the row's open
  * target; screen readers get the sentence ("… and 1 more").
  */
@@ -188,12 +190,22 @@ function WithLine({ providers, marks }: { providers: readonly LinkedProviderName
   const { names, more } = withSummary(providers);
   const shown = names.map((p, i) => {
     const label = chipLabel(p, words);
+    const name = (
+      <span data-with-name={p.id} className={p.deletedAt ? "text-faint" : undefined}>
+        <Highlight text={label} ranges={marks(label)} />
+      </span>
+    );
     return (
       <span key={p.id}>
         {i > 0 && ", "}
-        <span data-with-name={p.id} className={p.deletedAt ? "text-faint" : undefined}>
-          <Highlight text={label} ranges={marks(label)} />
-        </span>
+        {p.type ? (
+          <span className="inline-flex items-center gap-1 align-bottom">
+            <ProviderTypeIcon type={p.type} className="size-5" />
+            {name}
+          </span>
+        ) : (
+          name
+        )}
       </span>
     );
   });

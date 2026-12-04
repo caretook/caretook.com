@@ -48,6 +48,8 @@ export const entryMembers = defineNamespace("entryMembers", {
     claimed: "You've got it: {{role}}",
     released: "You gave it up: {{role}}",
     failed: "Couldn't save that. Try again.",
+    // A card's one open role, taken in one tap.
+    one: "{{role}} needed · I'll take it",
   },
   // A role that one person holds (Gave, Measured).
   change: { button: "Change", label: "Change who: {{role}}" },
@@ -58,6 +60,22 @@ export const entryMembers = defineNamespace("entryMembers", {
     confirmTitle: "Remove “{{name}}” ({{role}})?",
     confirmMessage: "This can't be undone.",
     confirm: "Remove",
+  },
+  // The entry page's sections of who's on a note or event.
+  sections: {
+    providers: "Providers",
+    caretakers: "Caretakers",
+    roles: "Roles",
+    none: "None",
+    needsSomeone: "Needs someone",
+    suggested_one: "{{count}} suggested",
+    suggested_other: "{{count}} suggested",
+  },
+  // Who's on an entry at a glance, by their avatars: the roles filled of those on it, and how many are still needed.
+  stack: {
+    filled: "{{filled}} of {{total}}",
+    needed_one: "{{count}} needed",
+    needed_other: "{{count}} needed",
   },
   // The sheet that lists everyone on a note or event.
   sheet: {

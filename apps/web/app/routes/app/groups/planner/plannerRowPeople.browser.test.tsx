@@ -3,7 +3,6 @@ import type { Device } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import { entryMembers as words } from "@caretook/data/i18n";
-import { entryMemberId } from "@caretook/data/schema";
 import { PowerSyncDatabase } from "@powersync/web";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -27,17 +26,16 @@ import {
   THERAPY,
 } from "./plannerWorld";
 
-// The people on the Planner's event rows, and the roles they need: what each
-// role of member sees, the claim, its Undo and × on the row, a cancelled
-// event's, taps beside them, rows still arriving, and the queries run. What
-// PeopleSummary does on its own (focus, refusals) is peopleSummary's. The
-// device is offline throughout. Every name is made up.
+// The people on the Planner's event cards, and the roles they need, on one
+// line: the summaries, the one control for the open roles (a button for one,
+// a menu for more) and its Undo, what a card never shows (chips, ×), a
+// cancelled event's, taps beside them, rows still arriving, the queries run,
+// and the "with …" line's type icons. The device is offline throughout.
+// Every name is made up.
 
-const { roles, need, remove, claim, person } = words.text;
-const fill = (text: string, values: Record<string, string>) =>
-  text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
-const DRIVER_NEEDED = fill(need.open, { role: roles.driver });
-const YOU = fill(person.you, { name: TEST_USER.name });
+const { roles, claim, stack } = words.text;
+const fill = (text: string, values: Record<string, string | number>) =>
+  text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(values[key] ?? ""));
 
 const NEEDS_DRIVER = entryNeed(CARDIOLOGY.id, "driver");
 const mine = (entryId: string, role: EntryMemberRole = "driver") =>
@@ -48,12 +46,13 @@ const sams = (entryId: string, role: EntryMemberRole, claimed: 0 | 1 = 1) =>
 const REGION = (id: string = CARDIOLOGY.id) => itemEl(id)?.querySelector("[data-entry-people]") ?? null;
 const OPEN = (id?: string) => REGION(id)?.querySelector<HTMLElement>("[data-open-need=driver]") ?? null;
 const CLAIM = (id?: string) => OPEN(id)?.querySelector<HTMLElement>("[data-claim]") ?? null;
-const X = (id: string = CARDIOLOGY.id) =>
-  REGION(id)?.querySelector<HTMLElement>(
-    `[data-chip="${entryMemberId(id, "driver", TEST_USER.id)}"] button`,
-  ) ?? null;
-const toastOf = (text: string) =>
-  page.getByRole("alertdialog", { name: fill(text, { role: roles.driver, name: YOU }) });
+const COUNT = (part: "people" | "roles", id?: string) =>
+  REGION(id)?.querySelector(`[data-people-stack=${part}] [data-people-count]`)?.textContent ?? null;
+/** Whom the card's avatars name. */
+const NAMES = (id?: string) =>
+  [...(REGION(id)?.querySelectorAll("[role=group]") ?? [])].map((el) => el.getAttribute("aria-label"));
+const MENU = (id?: string) => REGION(id)?.querySelector<HTMLElement>("[data-claim-menu]") ?? null;
+const toastOf = (text: string) => page.getByRole("alertdialog", { name: fill(text, { role: roles.driver }) });
 const undo = (text: string) => userEvent.click(toastOf(text).getByRole("button", { name: "Undo" }));
 const rowsOn = (device: Device, id: string = CARDIOLOGY.id) =>
   device.query<{ id: string; claimed: number }>(
@@ -66,49 +65,67 @@ afterEach(() => vi.useRealTimers());
 
 const ROLES: GroupRole[] = ["viewer", "easy_helper", "caretaker"];
 
-describe("taking a role on a row", () => {
-  test.each(ROLES)("%s: my chip, Undo, and my x gives it back; the page never opens", async (role) => {
-    const device = await openPlanner({ role, extra: [NEEDS_DRIVER, sams(CARDIOLOGY.id, "going")] });
-    const button = await found(CLAIM);
-    expect(OPEN()?.firstElementChild?.textContent).toBe(DRIVER_NEEDED);
-    expect(button.textContent).toBe(claim.button);
-    // Sam claimed Going: no × on it.
-    expect(REGION()?.querySelector("[data-people-role=going]")?.textContent).toContain("Sam Okafor");
-    expect(REGION()?.querySelectorAll("[data-chip] button")).toHaveLength(0);
+describe("taking a role on a card", () => {
+  test.each(ROLES)(
+    "%s: one line of Going and Roles, one tap takes the open role, with Undo; no chips or ×",
+    async (role) => {
+      const device = await openPlanner({
+        role,
+        extra: [NEEDS_DRIVER, sams(CARDIOLOGY.id, "going"), sams(CARDIOLOGY.id, "phoneSupport")],
+      });
+      const button = await found(CLAIM);
+      expect(button.textContent).toBe(fill(claim.one, { role: roles.driver }));
+      expect(COUNT("people")).toBe("1");
+      expect(COUNT("roles")).toBe(fill(stack.filled, { filled: 1, total: 2 }));
+      expect(REGION()?.querySelector("[data-chip]")).toBeNull();
+      expect(REGION()?.querySelectorAll("button")).toHaveLength(1);
 
-    await userEvent.click(button);
-    await found(X);
-    expect(OPEN()).toBeNull();
-    expect(X()?.getAttribute("aria-label")).toBe(fill(remove.label, { name: YOU, role: roles.driver }));
-    expect(await rowsOn(device)).toContainEqual({ id: mine(CARDIOLOGY.id).id, claimed: 1 });
-    await undo(claim.claimed);
-    await found(CLAIM);
-    expect(await rowsOn(device)).toHaveLength(1);
+      await userEvent.click(button);
+      await waitUntil(() => !OPEN(), "the open role taken");
+      expect(COUNT("roles")).toBe(fill(stack.filled, { filled: 2, total: 2 }));
+      // Taken: no chip and no × on the card, and nothing else to press.
+      expect(REGION()?.querySelector("[data-chip]")).toBeNull();
+      expect(REGION()?.querySelectorAll("button")).toHaveLength(0);
+      expect(await rowsOn(device)).toContainEqual({ id: mine(CARDIOLOGY.id).id, claimed: 1 });
+      await undo(claim.claimed);
+      await found(CLAIM);
+      expect(await rowsOn(device)).toHaveLength(2);
+      expect(device.location()).toBe(PLANNER_URL);
+    },
+  );
 
-    await userEvent.click(await found(CLAIM));
-    await userEvent.click(await found(X));
-    await found(CLAIM);
-    expect(await rowsOn(device)).toHaveLength(1);
-    await undo(claim.released);
-    await found(X);
-    expect(device.location()).toBe(PLANNER_URL);
+  test("two open roles: 'N needed' is a menu of both, each taken from it", async () => {
+    const device = await openPlanner({
+      role: "viewer",
+      extra: [NEEDS_DRIVER, entryNeed(CARDIOLOGY.id, "phoneSupport")],
+    });
+    const menu = await found(MENU);
+    expect(menu.textContent).toBe(fill(stack.needed_other, { count: 2 }));
+    expect(CLAIM()).toBeNull();
+    await userEvent.click(menu);
+    const item = (role: string) =>
+      page.getByRole("menuitem", { name: fill(claim.label, { role }), exact: true });
+    await expect.element(item(roles.driver)).toBeVisible();
+    await expect.element(item(roles.phoneSupport)).toBeVisible();
+    await userEvent.click(item(roles.driver));
+    // One left: its own button, which takes it in one tap.
+    const one = await found(
+      () => REGION()?.querySelector<HTMLElement>("[data-open-need=phoneSupport] [data-claim]") ?? null,
+    );
+    expect(MENU()).toBeNull();
+    expect(await rowsOn(device)).toEqual([{ id: mine(CARDIOLOGY.id).id, claimed: 1 }]);
+    await userEvent.click(one);
+    await waitUntil(() => !REGION()?.querySelector("button"), "nothing left to take");
+    expect(await rowsOn(device)).toContainEqual({ id: mine(CARDIOLOGY.id, "phoneSupport").id, claimed: 1 });
   });
 
-  test("a tap on the words beside the button opens the event", async () => {
-    const device = await openPlanner({ role: "viewer", extra: [NEEDS_DRIVER] });
+  test("a tap on the counts beside the button opens the event", async () => {
+    const device = await openPlanner({ role: "viewer", extra: [NEEDS_DRIVER, sams(CARDIOLOGY.id, "going")] });
     await found(CLAIM);
-    const badge = getByCss(`[data-upcoming-item="${CARDIOLOGY.id}"] [data-open-need] > :first-child`);
-    await userEvent.click(badge, { force: true });
+    const counts = getByCss(`[data-upcoming-item="${CARDIOLOGY.id}"] [data-people-stack=people]`);
+    await userEvent.click(counts, { force: true });
     await expect.poll(() => device.location()).toBe(entryUrl(CARDIOLOGY.id));
-    expect(await rowsOn(device)).toEqual([]);
-  });
-
-  test("a tap on someone's name opens the event", async () => {
-    const device = await openPlanner({ role: "viewer", extra: [sams(CARDIOLOGY.id, "going")] });
-    await found(REGION);
-    const chip = getByCss(`[data-upcoming-item="${CARDIOLOGY.id}"] [data-chip]`);
-    await userEvent.click(chip, { force: true });
-    await expect.poll(() => device.location()).toBe(entryUrl(CARDIOLOGY.id));
+    expect(await rowsOn(device)).toHaveLength(1);
   });
 
   test("an event with no one on it and nothing needed has nothing", async () => {
@@ -118,38 +135,23 @@ describe("taking a role on a row", () => {
   });
 });
 
-describe("a cancelled event", () => {
-  const CANCELLED = [entryNeed(DENTIST.id, "driver"), mine(DENTIST.id), sams(DENTIST.id, "going")];
-
-  test("a viewer gives theirs back, with no Undo and nothing to take", async () => {
-    const device = await openPlanner({ role: "viewer", extra: CANCELLED });
-    await found(() => X(DENTIST.id));
-    // Names, my x alone, no open role.
-    expect(REGION(DENTIST.id)?.textContent).toContain("Sam Okafor");
-    expect(REGION(DENTIST.id)?.querySelectorAll("button")).toHaveLength(1);
-    expect(OPEN(DENTIST.id)).toBeNull();
-    await userEvent.click(await found(() => X(DENTIST.id)));
-    const released = toastOf(claim.released);
-    await expect.element(released).toBeVisible();
-    expect(released.getByRole("button", { name: "Undo" }).query()).toBeNull();
-    await waitUntil(() => !X(DENTIST.id), "the chip gone");
-    expect(OPEN(DENTIST.id)).toBeNull();
-    expect(await rowsOn(device, DENTIST.id)).toEqual([{ id: sams(DENTIST.id, "going").id, claimed: 1 }]);
+test("a cancelled event: its people's counts, and nothing to press", async () => {
+  await openPlanner({
+    role: "viewer",
+    extra: [entryNeed(DENTIST.id, "driver"), mine(DENTIST.id), sams(DENTIST.id, "going")],
   });
+  await found(() => REGION(DENTIST.id));
+  expect(COUNT("people", DENTIST.id)).toBe("1");
+  expect(REGION(DENTIST.id)?.querySelector("[data-chip]")).toBeNull();
+  expect(REGION(DENTIST.id)?.querySelectorAll("button")).toHaveLength(0);
+});
 
-  test("a writer's Undo puts the row back as it was", async () => {
-    const device = await openPlanner({ role: "caretaker", extra: CANCELLED });
-    await found(() => X(DENTIST.id));
-    expect(REGION(DENTIST.id)?.textContent).toContain("Sam Okafor");
-    expect(REGION(DENTIST.id)?.querySelectorAll("button")).toHaveLength(1);
-    expect(OPEN(DENTIST.id)).toBeNull();
-    await userEvent.click(await found(() => X(DENTIST.id)));
-    await waitUntil(() => !X(DENTIST.id), "the chip gone");
-    expect(OPEN(DENTIST.id)).toBeNull();
-    await undo(remove.removed);
-    await found(() => X(DENTIST.id));
-    expect(await rowsOn(device, DENTIST.id)).toContainEqual({ id: mine(DENTIST.id).id, claimed: 1 });
-  });
+test("the 'with …' line shows each provider's type icon", async () => {
+  await openPlanner({ role: "viewer" });
+  const icon = (id: string) => itemEl(id)?.querySelector("[data-with] [data-provider-type]") ?? null;
+  await found(() => icon(CARDIOLOGY.id));
+  expect(icon(CARDIOLOGY.id)?.getAttribute("data-provider-type")).toBe("clinician");
+  expect(icon(THERAPY.id)?.getAttribute("data-provider-type")).toBe("other");
 });
 
 test("the Past tab shows no one", async () => {
@@ -213,7 +215,7 @@ describe("while rows arrive", () => {
       extra: [NEEDS_DRIVER, sams(CARDIOLOGY.id, "driver"), entryNeed(RIDE.id, "driver")],
     });
     await found(() => CLAIM(RIDE.id));
-    expect(REGION()?.textContent).toContain("Sam Okafor");
+    expect(NAMES()).toContain("Sam Okafor");
     live.pass();
     await waitUntil(() => live.held() === 0);
     expect(opened()).toBe(false);
@@ -249,7 +251,7 @@ describe("while rows arrive", () => {
     live.pass();
     await found(() => CLAIM(RIDE.id));
     await found(() => CLAIM(THERAPY.id));
-    expect(REGION()?.textContent).toContain("Sam Okafor");
+    expect(NAMES()).toContain("Sam Okafor");
     expect(opened()).toBe(false);
   });
 });

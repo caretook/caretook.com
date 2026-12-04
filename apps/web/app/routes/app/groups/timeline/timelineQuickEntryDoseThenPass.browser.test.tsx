@@ -110,12 +110,11 @@ const open = async (rule: Rule, { screen = false } = {}) => {
    * way is the batch's, at its index, with nothing written. Returns the batch's answer.
    */
   const sameAsApart = async (steps: Step[], first: Step[] = []) => {
-    const begin = async () => {
-      await clear();
-      for (const step of first) expect(await run(step)).toMatchObject({ ok: true });
-      return doses();
-    };
-    const started = await begin();
+    await clear();
+    for (const step of first) expect(await run(step)).toMatchObject({ ok: true });
+    const started = await doses();
+    // What `first` wrote, put back as it was before the batch: the same rows as running it again.
+    const before = await device.query<{ id: string }>("SELECT * FROM timeline_entry WHERE kind = 'dose'");
     let refused: { error: string; index: number } | null = null;
     for (const [index, step] of steps.entries()) {
       const res = await run(step);
@@ -124,7 +123,17 @@ const open = async (rule: Rule, { screen = false } = {}) => {
       break;
     }
     const apart = await doses();
-    await begin();
+    await clear();
+    await device.db.powersync.writeTransaction(async (tx) => {
+      for (const row of before) {
+        const columns = Object.keys(row);
+        await tx.execute(
+          `INSERT INTO timeline_entry (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+          Object.values(row),
+        );
+      }
+    });
+    expect(await doses()).toEqual(started);
     const res = await run(...steps);
     expect(await doses()).toEqual(refused ? started : apart);
     expect(res.ok ? null : { error: res.error, index: res.index }).toEqual(refused);

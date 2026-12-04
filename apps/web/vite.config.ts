@@ -110,6 +110,13 @@ export default defineConfig({
   // The editor's packages are pre-bundled up front, in one pass, so yjs is
   // shared rather than copied into each bundle, and opening live notes for
   // the first time doesn't re-optimize (which reloads the page mid-session).
+  // The same goes for the packages the startup scan misses, reached only
+  // later or behind a dynamic import: a late one reloads every open tab,
+  // which drops the sync stream and can mix old and new chunks. They are the
+  // sync's Drizzle driver, the date fields' date library, the repeat rules'
+  // rrule (a dependency of @caretook/data, hence the `>` path) and the
+  // two-factor setup's QR codes. Check with: a late find logs
+  // "dependency optimized: <name>" after the server starts.
   optimizeDeps: {
     exclude: ["@powersync/web"],
     include: [
@@ -120,7 +127,15 @@ export default defineConfig({
       "@tiptap/y-tiptap",
       "@tiptap/extension-mention",
       "@tiptap/suggestion",
+      "@powersync/drizzle-driver",
+      "@internationalized/date",
+      "@caretook/data > rrule",
+      "qrcode",
     ],
   },
+  // A second dev server on this checkout (the phone server, risa.json's
+  // services.web-phone) sets its own VITE_CACHE_DIR, so the two don't rewrite
+  // each other's pre-bundled packages; unset, Vite's default.
+  ...(process.env.VITE_CACHE_DIR && { cacheDir: process.env.VITE_CACHE_DIR }),
   worker: { format: "es" },
 });

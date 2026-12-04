@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.7.0",
+  "risaVersion": "0.8.0",
   "tool": {
     "prd": "risa",
     "backlog": "risa backlog"
@@ -9,6 +9,7 @@
     "backlog": "plans/backlog.md",
     "archive": "plans/backlog-archive.md",
     "plans": "plans",
+    "migrations": "packages/data/src/db/migrations",
     "docs": "docs",
     "agentsDoc": "AGENTS.md",
     "preferences": "docs/agents/preferences.md",
@@ -116,5 +117,18 @@
   "inbox": {
     "repo": "git@github.com:robert-bo-davis/risa-inbox.git",
     "planning": true
+  },
+  "services": {
+    "web-phone": {
+      "command": "pnpm --filter @caretook/web exec react-router dev --port \"$PORT\" --strictPort",
+      "health": "curl -fsS -m 4 -o /dev/null \"http://127.0.0.1:$PORT/sign-in\"",
+      "env": [
+        "APP_URL={origin}",
+        "BETTER_AUTH_URL={origin}",
+        "VITE_POWERSYNC_URL={origin}:8443",
+        "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.ts.net",
+        "VITE_CACHE_DIR=node_modules/.vite-web-phone"
+      ]
+    }
   }
 }

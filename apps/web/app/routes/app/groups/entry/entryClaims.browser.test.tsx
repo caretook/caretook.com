@@ -23,11 +23,13 @@ import {
   TEST_USER,
 } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
+import { openSection, sectionToggle } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 
-// Taking a role an event needs, and giving it back, in the entry page's With
-// row: who may, what's queued, Undo both ways, and where focus goes. The
-// device is offline throughout. Every name is made up.
+// Taking a role an event needs, and giving it back, across the entry page's
+// Needs someone section (its "I'll take it") and Caretakers (the chip with its
+// ×): who may, what's queued, Undo both ways, and where focus goes. The device
+// is offline throughout. Every name is made up.
 
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b61", name: "Rosa Delgado" });
 const MEMBERS = [ROSA, fx.member({ userId: ROSA.id })];
@@ -37,23 +39,29 @@ const MINE = entryMemberId(VISIT.id, "driver", TEST_USER.id);
 const me = (v: Parameters<typeof entryMember>[3] = {}) =>
   entryMember(VISIT.id, "driver", { userId: TEST_USER.id }, { claimed: 1, ...v });
 
-const open = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}, id: string = VISIT.id) =>
-  renderWithDevice({
+/** The entry page, with its Caretakers and Needs someone sections open (each that shows). */
+const open = async (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}, id: string = VISIT.id) => {
+  const device = await renderWithDevice({
     route: { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
     url: `/app/groups/${TEST_GROUP.id}/entries/${id}`,
     ...options,
     fixtures: [MEMBERS, VISIT, options.fixtures ?? []],
   });
+  for (const region of ["caretakers", "needs"]) if (sectionToggle(region)) await openSection(region);
+  return device;
+};
 
 const { roles, person, remove, claim } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 const YOU = fill(person.you, { name: TEST_USER.name });
 
-const REGION = () => document.querySelector<HTMLElement>("[data-entry-people]");
+/** The page's people, in their sections: Needs someone (the open roles), and Caretakers (who holds each). */
+const REGION = () => document.querySelector<HTMLElement>("[data-entry-people=needs]");
+const CARETAKERS = () => document.querySelector<HTMLElement>("[data-entry-people=caretakers]");
 const CLAIM = () => REGION()?.querySelector<HTMLElement>("[data-open-need=driver] [data-claim]") ?? null;
 const CHIP = (id = MINE) =>
-  REGION()?.querySelector<HTMLElement>(`[data-people-role=driver] [data-chip="${id}"]`) ?? null;
+  CARETAKERS()?.querySelector<HTMLElement>(`[data-people-role=driver] [data-chip="${id}"]`) ?? null;
 const X = (id = MINE) => CHIP(id)?.querySelector("button") ?? null;
 const claimButton = (role: EntryMemberRole = "driver") =>
   page.getByRole("button", { name: fill(claim.label, { role: roles[role] }), exact: true });
@@ -106,7 +114,7 @@ describe("taking it and giving it back", () => {
     const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with")] });
     await userEvent.click(claimButton("going"));
     const id = entryMemberId(VISIT.id, "with", TEST_USER.id);
-    await found(() => REGION()?.querySelector(`[data-people-role=going] [data-chip="${id}"] button`));
+    await found(() => CARETAKERS()?.querySelector(`[data-people-role=going] [data-chip="${id}"] button`));
     await expect.element(claimButton("driver")).toBeVisible();
     expect(await rowsOf(device)).toEqual([{ id, claimed: 1 }]);
   });
@@ -120,7 +128,7 @@ describe("a group's own role", () => {
   const ID = entryMemberId(VISIT.id, ROLE, TEST_USER.id);
   const NAMED = { role: "Interpreter" };
   const take = () => REGION()?.querySelector<HTMLElement>(`[data-open-need="${ROLE}"] [data-claim]`) ?? null;
-  const x = () => REGION()?.querySelector<HTMLElement>(`[data-chip="${ID}"] button`) ?? null;
+  const x = () => CARETAKERS()?.querySelector<HTMLElement>(`[data-chip="${ID}"] button`) ?? null;
   const undoOf = (text: string) =>
     userEvent.click(
       page.getByRole("alertdialog", { name: fill(text, NAMED) }).getByRole("button", { name: "Undo" }),
@@ -158,8 +166,8 @@ describe("focus", () => {
     await open({ role: "viewer", fixtures: [me()] });
     (await found(X)).focus();
     await userEvent.keyboard("{Enter}");
-    await found(() => (CHIP() ? null : REGION()));
-    await focused(REGION);
+    await found(() => (CHIP() ? null : CARETAKERS()));
+    await focused(CARETAKERS);
     await noUndo("driver");
   });
 
@@ -170,7 +178,7 @@ describe("focus", () => {
     await device.unsync([NEEDS_DRIVER]);
     await waitUntil(() => !CLAIM(), "the need gone");
     await undo(claim.released);
-    await found(() => REGION()?.querySelector("[role=alert]"));
+    await found(() => CARETAKERS()?.querySelector("[role=alert]"));
     expect(await rowsOf(device)).toEqual([]);
   });
 
@@ -196,7 +204,7 @@ describe("With on an event", () => {
     entryMember(VISIT.id, role, { userId: TEST_USER.id }, { claimed });
   const WITH = my("with", 1);
   const GIVEN = my("going", 0);
-  const chip = () => REGION()?.querySelector<HTMLElement>("[data-people-role=going] [data-chip]") ?? null;
+  const chip = () => CARETAKERS()?.querySelector<HTMLElement>("[data-people-role=going] [data-chip]") ?? null;
   const x = () => chip()?.querySelector("button") ?? null;
   const take = () => REGION()?.querySelector<HTMLElement>("[data-open-need=going] [data-claim]") ?? null;
   const undoOf = (text: string) =>
@@ -251,7 +259,7 @@ describe("With on an event", () => {
       (await found(x)).focus();
       await userEvent.keyboard("{Enter}");
       await found(() => (x() ? null : chip()));
-      await focused(REGION);
+      await focused(CARETAKERS);
       expect(take()).toBeNull();
       expect(await rowsOf(device)).toEqual([{ id: GIVEN.id, claimed: 0 }]);
       await noUndo("going");
@@ -271,7 +279,7 @@ describe("With on an event", () => {
   test("someone else Going too: given back, there's no Undo", async () => {
     const hers = entryMember(VISIT.id, "going", { userId: ROSA.id });
     const device = await open({ role: "viewer", fixtures: [NEEDS_WITH, WITH, hers] });
-    await userEvent.click(await found(() => REGION()?.querySelector(`[data-chip="${WITH.id}"] button`)));
+    await userEvent.click(await found(() => CARETAKERS()?.querySelector(`[data-chip="${WITH.id}"] button`)));
     await noUndo("going");
     expect(await rowsOf(device)).toEqual([{ id: hers.id, claimed: 0 }]);
   });
@@ -367,7 +375,7 @@ describe("Undo pressed before the write shows", () => {
       const { device, live } = await pressAndUndo("viewer", setting);
       // Anything else that renders meanwhile settles nothing: here a member's new name, synced in.
       await device.sync([fx.user({ id: ROSA.id, name: "Rosa Marquez" })]);
-      await found(() => (REGION()?.textContent?.includes("Rosa Marquez") ? REGION() : null));
+      await found(() => (CARETAKERS()?.textContent?.includes("Rosa Marquez") ? CARETAKERS() : null));
       await live.show(rows[0]);
       await found(gone);
       await live.show(rows[1]);
@@ -392,7 +400,7 @@ describe("whose x", () => {
       const device = await open({ role, fixtures: [NEEDS_DRIVER, me({ claimed: 0 }), hers] });
       await found(CHIP);
       await found(() => CHIP(hers.id));
-      expect(REGION()?.querySelector("button") ?? null).toBeNull();
+      expect(CARETAKERS()?.querySelector("button") ?? null).toBeNull();
       if (role === "viewer") {
         expect((await releaseRole(device.db, VISIT.id, "driver")).ok).toBe(false);
         expect((await unlinkMember(device.db, [hers.id])).ok).toBe(false);
@@ -406,7 +414,7 @@ describe("whose x", () => {
     const mine = entryMember(past.id, "driver", { userId: TEST_USER.id }, { claimed: 1 });
     await open({ role: "viewer", fixtures: [past, mine] }, past.id);
     (await found(() => X(mine.id))).click();
-    await found(() => (CHIP(mine.id) ? null : REGION()));
+    await found(() => (CHIP(mine.id) ? null : CARETAKERS()));
     expect(CLAIM()).toBeNull();
   });
 
@@ -414,7 +422,8 @@ describe("whose x", () => {
     const claimed = entryMember(VISIT.id, "with", { userId: TEST_USER.id }, { claimed: 1 });
     const given = entryMember(VISIT.id, "going", { userId: TEST_USER.id });
     const device = await open({ fixtures: [claimed, given] });
-    const chip = () => REGION()?.querySelector<HTMLElement>("[data-people-role=going] [data-chip]") ?? null;
+    const chip = () =>
+      CARETAKERS()?.querySelector<HTMLElement>("[data-people-role=going] [data-chip]") ?? null;
     await userEvent.click(await found(() => chip()?.querySelector("button")));
     await found(() => (chip()?.querySelector("button") ? null : chip()));
     expect(await rowsOf(device)).toEqual([{ id: given.id, claimed: 0 }]);
@@ -458,7 +467,7 @@ describe("what's open", () => {
     const past = fx.event({ title: "Heart check", occurredAt: hoursAgo(5) });
     const link = entryMember(past.id, "with", { name: "Aunt May" });
     await open({ role: "viewer", fixtures: [past, entryNeed(past.id, "driver"), link] }, past.id);
-    await found(() => REGION()?.querySelector(`[data-chip="${link.id}"]`));
+    await found(() => CARETAKERS()?.querySelector(`[data-chip="${link.id}"]`));
     expect(CLAIM()).toBeNull();
   });
 });

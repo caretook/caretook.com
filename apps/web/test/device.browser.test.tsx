@@ -86,6 +86,21 @@ describe("the test device", () => {
     await expect.element(device.screen.getByText("Pharmacy called back")).toBeVisible();
   });
 
+  test("the next device's database, opened ahead while this one runs, is a new and empty one", async () => {
+    const first = await open({ fixtures: [fx.note({ text: "Walked to the mailbox" })] });
+    expect((await createEntry(first.db, TEST_GROUP.id, SORE_KNEE)).ok).toBe(true);
+    const entries = "SELECT id FROM timeline_entry";
+    expect(await first.query(entries)).toHaveLength(2);
+    await cleanup();
+    await closeDevices();
+
+    const next = await open();
+    expect(next.db.powersync).not.toBe(first.db.powersync);
+    expect(next.db.powersync.closed).toBe(false);
+    expect(await next.query(entries)).toEqual([]);
+    expect(await next.queued()).toEqual([]);
+  });
+
   test.each([
     ["owner", "Grandma June · owner · writer", true],
     ["viewer", "Grandma June · viewer · reader", false],

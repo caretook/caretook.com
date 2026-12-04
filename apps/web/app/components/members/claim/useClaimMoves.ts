@@ -27,18 +27,25 @@ type Move<Key extends string> = { key: Key; claimed: boolean };
 export function useClaimMoves<Key extends string>({
   shows,
   targets,
+  scope,
   onGone,
 }: {
   /** Whether the rendered rows look as this write leaves them. */
   shows: (key: Key, claimed: boolean) => boolean;
-  /** Where focus goes after a write, by selector in the region, the first choice first. */
+  /** Where focus goes after a write, by selector in the region (or `scope`), the first choice first. */
   targets: (key: Key) => readonly string[];
+  /**
+   * The region's ancestor (a selector for `closest`) whose controls the
+   * targets are looked for in: a write that moves the control to another
+   * region (a claim from the entry page's Needs someone to its Caretakers).
+   */
+  scope?: string;
   /**
    * The region is about to go (still in the page) before its rows showed a
    * write, and focus goes with it: a list whose filter drops the row moves
-   * focus on from here.
+   * focus on from here. `key` is the last write's.
    */
-  onGone?: (region: HTMLElement) => void;
+  onGone?: (region: HTMLElement, key: Key) => void;
 }) {
   const region = useRef<HTMLDivElement>(null);
   const moves = useRef<Move<Key>[]>([]);
@@ -65,9 +72,11 @@ export function useClaimMoves<Key extends string>({
       moves.current = [];
       return;
     }
+    const root = (scope && within.closest(scope)) || within;
+    // A target in a closed section is out of reach.
     const next = targets(key)
-      .map((selector) => within.querySelector<HTMLElement>(selector))
-      .find((el) => el !== null);
+      .map((selector) => root.querySelector<HTMLElement>(selector))
+      .find((el) => el !== null && !el.closest("[inert]"));
     const to = next ?? within;
     to.focus({ preventScroll: true });
     if (!moves.current.length) return;
@@ -94,7 +103,8 @@ export function useClaimMoves<Key extends string>({
   useLayoutEffect(() => {
     gone.current = () => {
       const within = region.current;
-      if (!within || !isFree(within) || !moves.current.length || !onGone) return;
+      const last = moves.current.at(-1);
+      if (!within || !isFree(within) || !last || !onGone) return;
       // Focus in a toast is let go of, so `onGone` finds it free. Queued first, this
       // runs before what `onGone` queues, and after the toasts' own moves in this commit.
       if (document.activeElement?.closest("[data-toast-region]")) {
@@ -103,7 +113,7 @@ export function useClaimMoves<Key extends string>({
           if (at instanceof HTMLElement && at.closest("[data-toast-region]")) at.blur();
         });
       }
-      onGone(within);
+      onGone(within, last.key);
     };
   });
   useLayoutEffect(() => () => gone.current(), []);

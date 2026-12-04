@@ -27,7 +27,7 @@ export type UpcomingCardExtras = {
   readOnly?: boolean;
   /** Its place, already on one line. */
   place?: UpcomingPlace | null;
-  /** Who is on it and who it needs (the Planner's `PeopleSummary`). Only its buttons take taps: the rest opens the card. */
+  /** Who is on it and who it needs (the Planner's `CardPeople`). Only its buttons take taps: the rest opens the card. */
   people?: ReactNode;
   /** A cancelled event's new one ("Rescheduled to Tue, Nov 24"), when it was rescheduled and that's on the device. */
   rescheduledTo?: { id: string; label: string };
@@ -43,8 +43,8 @@ export type UpcomingCardExtras = {
  * the left and the ⋯ menu (`EntryMenu`, Copy link for every role) on the
  * right. Between them its time on one line ("10:30 AM–11:15 AM", "All day",
  * or "Now · until 11:15 AM") with the repeat mark, the entry's body with its
- * "with …" line, its place, its people, its tags (`RowTags`) and "Cancelled" with the
- * rescheduled link. A `footer` (Call and Directions) has the author's avatar
+ * "with …" line, its place, its tags (`RowTags`), its people (the entry page's order) and "Cancelled" with
+ * the rescheduled link. A `footer` (Call and Directions) has the author's avatar
  * (the timeline's: a filter) on its right; with none, the avatar ends the
  * last line, under the menu. The whole card opens the entry's page with
  * `openState`. `readOnly` shows the kind and avatar without their filter
@@ -130,12 +130,12 @@ export function UpcomingEntryCard({
             )}
           </p>
         )}
+        <RowTags entry={entry} tags={tags} readOnly={readOnly} className="mt-2" />
         {people && (
-          <div className="pointer-events-none relative z-10 mt-0.5 empty:hidden [&_button]:pointer-events-auto">
+          <div className="pointer-events-none relative z-10 mt-2 mb-1.5 empty:hidden [&_button]:pointer-events-auto">
             {people}
           </div>
         )}
-        <RowTags entry={entry} tags={tags} readOnly={readOnly} className="mt-0.5" />
         {cancelled && (
           <p className="text-sm" data-cancelled-label>
             <Badge tone={STATUS_TONE.past}>{cancelled}</Badge>

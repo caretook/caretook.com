@@ -147,22 +147,20 @@ describe("groupRoleFor", () => {
         expect(typed("event", loosely(label(role))), role).toEqual({ type: "unfitting" });
     });
 
-    test("a note: a built-in it offers is picked, With is With, and any other doesn't fit", () => {
-      for (const role of ["with", "phoneSupport"] as const)
-        for (const name of [label(role), loosely(label(role))])
-          expect(typed("note", name), name).toEqual({ type: "builtIn", role });
-      for (const role of ["going", "driver", "gave", "assisted", "measured"] as const)
+    test("a note: With is With, and nothing else fits, a role of the group or a new name neither", () => {
+      for (const name of [label("with"), loosely(label("with"))])
+        expect(typed("note", name), name).toEqual({ type: "builtIn", role: "with" });
+      for (const role of ["going", "driver", "phoneSupport", "gave", "assisted", "measured"] as const)
         expect(typed("note", label(role)), role).toEqual({ type: "unfitting" });
+      for (const name of ["  COOK ", "Night Sitter"])
+        expect(typed("note", name), name).toEqual({ type: "unfitting" });
     });
 
-    test.each(["note", "event"] as const)(
-      "%s: a role of the group is picked; any other name is a new role",
-      (kind) => {
-        expect(typed(kind, "  COOK ")).toEqual({ type: "group", row: cook });
-        expect(typed(kind, "  Night   Sitter ")).toEqual({ type: "new", name: "Night Sitter" });
-        expect(typed(kind, "Cooks")).toEqual({ type: "new", name: "Cooks" });
-      },
-    );
+    test("an event: a role of the group is picked; any other name is a new role", () => {
+      expect(typed("event", "  COOK ")).toEqual({ type: "group", row: cook });
+      expect(typed("event", "  Night   Sitter ")).toEqual({ type: "new", name: "Night Sitter" });
+      expect(typed("event", "Cooks")).toEqual({ type: "new", name: "Cooks" });
+    });
 
     test("a built-in comes before a role of the group with its name", () => {
       const named = { id: newId(), name: label("driver") };

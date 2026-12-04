@@ -62,7 +62,10 @@ export function EntryTimeChip({
       dialogLabel="When it happened"
       defaultOpen={pickDay}
       onOpenChange={(open) => !open && commit()}
-      className={`${ENTRY_CHIP} text-start`}
+      variant="ghost"
+      size="sm"
+      shape="pill"
+      className={ENTRY_CHIP}
       trigger={
         <>
           <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />

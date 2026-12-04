@@ -20,8 +20,8 @@ export const storedRole = async (ctx: ServiceContext, groupId: string, role: Ent
 };
 
 /**
- * Whether a role fits an entry: a built-in of its kind, or, on a note or an
- * event, one of its group's catalog or one of its own here-only roles
+ * Whether a role fits an entry: a built-in of its kind, or, on an event, one
+ * of its group's catalog or one of its own here-only roles
  * (never another entry's).
  */
 export const fitsEntry = async (

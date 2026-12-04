@@ -17,7 +17,7 @@ const LEE = fx.provider({ name: "Dr. Sandra Lee" });
 const NEW_EVENT = entryUrl("new?kind=event");
 
 const WITH = () => document.querySelector<HTMLElement>('main [data-region="with"]');
-const ADD = () => WITH()?.querySelector<HTMLButtonElement>("[data-people-button]") ?? null;
+const ADD = () => document.querySelector<HTMLButtonElement>("main header [data-people-button]");
 const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
 const PICKER = () => SHEET()?.querySelector<HTMLInputElement>("[data-people-search] input") ?? null;
 const chips = () => [...(WITH()?.querySelectorAll("li[data-chip]") ?? [])].map((li) => li.textContent.trim());

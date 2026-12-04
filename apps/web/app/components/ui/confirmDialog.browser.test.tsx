@@ -7,7 +7,7 @@ import { getByCss } from "../../../test/locators";
 import { ConfirmDialog } from "./index";
 import { TypedConfirmDialog } from "./typed";
 
-// TypedConfirmDialog, and `busy`; the rest of the dialog is in primitives.browser.test.tsx.
+// TypedConfirmDialog, `busy` and the wait for a menu; the rest of the dialog is in primitives.browser.test.tsx.
 
 const WORD = "Okafor Family";
 
@@ -258,5 +258,38 @@ describe("ConfirmDialog's busy", () => {
       await expect.poll(() => closes.mock.calls.length).toBe(3);
       await closed();
     });
+  });
+});
+
+describe("ConfirmDialog opened from a menu", () => {
+  test("on a fast display it still waits for the menu to close: the wait is by the clock, not a count of frames", async () => {
+    // A frame about every millisecond, as on a display far past 60 Hz.
+    let frames = 0;
+    let menuGone: (() => void) | null = null;
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) => {
+      // The menu leaves after 60 frames, past the 30 a count would wait.
+      if (++frames === 60) menuGone?.();
+      return window.setTimeout(() => run(performance.now()), 1);
+    });
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => window.clearTimeout(id));
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.setAttribute("role", "menu");
+    menuGone = () => menu.remove();
+    let openedOverMenu: boolean | null = null;
+    const watch = new MutationObserver(() => {
+      if (native()?.open && openedOverMenu === null)
+        openedOverMenu = !!document.querySelector('[role="menu"]');
+    });
+    try {
+      await renderInRouter(<Harness onConfirm={() => undefined} plain />);
+      watch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+      await openIt();
+      expect(openedOverMenu).toBe(false);
+    } finally {
+      watch.disconnect();
+      menu.remove();
+      raf.mockRestore();
+      caf.mockRestore();
+    }
   });
 });

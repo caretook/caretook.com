@@ -12,6 +12,7 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryUrl, fromNow, NOW, PLANNER_ROUTES, TRAN } from "../planner/plannerWorld";
+import { openSection } from "./entrySectionsWorld";
 
 // An event draft with a provider (`?provider=`, quick entry's), when the one
 // writing it can't link providers any more: the page says the event won't have
@@ -38,6 +39,7 @@ const SEARCH = () => SHEET()?.querySelector<HTMLElement>("[data-people-search] i
 const REMOVE_LABEL = entryMembers.text.sheet.list.remove.replace("{{name}}", String(TRAN.row.name));
 const REMOVE = () => SHEET()?.querySelector<HTMLElement>(`button[aria-label="${REMOVE_LABEL}"]`) ?? null;
 const openSheet = async () => {
+  await openSection("with");
   await userEvent.click(await found(PEOPLE));
   await found(SEARCH);
 };
@@ -146,6 +148,7 @@ describe("made an Easy helper with a provider on the draft", () => {
 
   test("focus on the People button goes to the notice; put away before the save, it stays away", async () => {
     const device = await openDraft();
+    await openSection("with");
     (await found(PEOPLE)).focus();
     await become(device, "easy_helper");
     const ok = await found(() => LOST()?.querySelector("button"));

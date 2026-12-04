@@ -22,6 +22,7 @@ import {
 } from "../../../../../test/fixtures";
 import { fixClock, found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { openSection } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 
 // The roles an event needs, in the entry page's summary of its people
@@ -48,10 +49,9 @@ const { roles, need } = words.text;
 const neededText = (role: EntryMemberRole) => need.open.replace("{{role}}", roles[role]);
 
 const REGION = () => document.querySelector<HTMLElement>("[data-entry-people]");
-const needed = () =>
-  [...(REGION()?.querySelectorAll("[data-open-need]") ?? [])].map((el) =>
-    el.firstElementChild?.textContent.trim(),
-  );
+/** What matches `selector` in the people, every part of them (the page's Caretakers and Roles). */
+const inPeople = (selector: string) => [...document.querySelectorAll(`[data-entry-people] :is(${selector})`)];
+const needed = () => inPeople("[data-open-need]").map((el) => el.firstElementChild?.textContent.trim());
 const shows = (...want: EntryMemberRole[]) => expect.poll(needed).toEqual(want.map(neededText));
 const title = () => expect.element(getByCss("main header [data-region=title]")).toBeVisible();
 const needIds = async (device: Device, entryId: string = VISIT.id) =>
@@ -85,6 +85,7 @@ describe("what fills a need", () => {
         entryMember(VISIT.id, "going", { userId: newId() }),
       ],
     });
+    await openSection("caretakers");
     await expect.element(getByCss("[data-people-role=going]")).toBeVisible();
     // Only the former member's role is still open.
     await shows("going");
@@ -100,7 +101,7 @@ describe("who may", () => {
     async (role) => {
       await open({ role, fixtures: [NEEDS_DRIVER] });
       await shows("driver");
-      expect(REGION()?.querySelector("button:not([data-claim]), input")).toBeNull();
+      expect(inPeople("button:not([data-claim]), input")).toEqual([]);
     },
   );
 
@@ -119,7 +120,7 @@ describe("who may", () => {
     await device.sync([{ ...ME, row: { ...ME.row, role: "viewer" } }]);
     await device.settle();
     await shows("driver");
-    expect(REGION()?.querySelector("button:not([data-claim]), input")).toBeNull();
+    expect(inPeople("button:not([data-claim]), input")).toEqual([]);
   });
 });
 

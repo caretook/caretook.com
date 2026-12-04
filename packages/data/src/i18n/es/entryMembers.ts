@@ -46,6 +46,7 @@ export default {
       claimed: "Te toca a ti: {{role}}",
       released: "Ya no te toca a ti: {{role}}",
       failed: "No se pudo guardar. Inténtalo de nuevo.",
+      one: "{{role}}: se necesita · Yo me encargo",
     },
     change: { button: "Cambiar", label: "Cambiar la persona: {{role}}" },
     reset: { button: "Restablecer", label: "Restablecer la persona: {{role}}" },
@@ -55,6 +56,22 @@ export default {
       confirmTitle: "¿Quitar a “{{name}}” ({{role}})?",
       confirmMessage: "Esto no se puede deshacer.",
       confirm: "Quitar",
+    },
+    sections: {
+      providers: "Profesionales de salud",
+      caretakers: "Cuidadores",
+      roles: "Roles",
+      none: "Ninguno",
+      needsSomeone: "Falta alguien",
+      suggested_one: "{{count}} sugerido",
+      suggested_many: "{{count}} sugeridos",
+      suggested_other: "{{count}} sugeridos",
+    },
+    stack: {
+      filled: "{{filled}} de {{total}}",
+      needed_one: "falta {{count}}",
+      needed_many: "faltan {{count}}",
+      needed_other: "faltan {{count}}",
     },
     sheet: {
       list: {

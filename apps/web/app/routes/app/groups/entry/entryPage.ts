@@ -114,6 +114,16 @@ export const withEventDraft = (data: EntryPageData, draft: EventDraft | null): E
         heading: entryHeading("Event", draft.title, true),
       };
 
-/** The header's small tappable facts (when it happened, how it repeats): a quiet chip, not a `Button`. */
-export const ENTRY_CHIP =
-  "border-base-200 bg-base-200 rounded-selector text-base-content hover:bg-base-300 inline-flex h-auto cursor-pointer items-center justify-center gap-1 border px-2 py-0.5 text-sm outline-offset-2 data-[focus-visible]:outline-2";
+/**
+ * The outline of the header's buttons (People, when it happened, how it
+ * repeats): dashed, and filled on hover a step darker than the page, since a
+ * ghost button's own hover is the page's colour (`base-200`) itself.
+ */
+export const ENTRY_OUTLINE = "border-base-300 hover:bg-base-300 border border-dashed";
+
+/**
+ * The header's small tappable facts (when it happened, how it repeats): on
+ * the kit's small ghost pill (a `Button`, a `Popover`'s trigger), the People
+ * button's `ENTRY_OUTLINE`, growing taller when a long date wraps.
+ */
+export const ENTRY_CHIP = `${ENTRY_OUTLINE} h-auto min-h-8 gap-1 text-start`;

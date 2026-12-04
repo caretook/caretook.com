@@ -12,6 +12,10 @@ import { getByCss } from "../../../../../test/locators";
 // The profile's sheets when the cookie is someone else's and this tab still
 // shows the first person: every save is refused, nothing says it was saved,
 // and what was typed stays. The calls and the stand-in server are profileWorld's.
+// Every sheet's save fails through `failedProfileSave`, so each sheet shows its
+// own refusal once; whether the tab has learned of them, an unanswered session
+// check and a refusal that loads the page again are that helper's, run on the
+// basics sheet alone.
 
 const field = (selector: string) => getByCss(`[role=dialog] ${selector}`);
 
@@ -20,8 +24,15 @@ const SHEETS: {
   sheet: "basics" | "contact" | "insurance" | "emergency";
   call: string;
   typedIn: () => Locator;
+  /** The one sheet that runs every way `failedProfileSave` answers. */
+  every?: true;
 }[] = [
-  { sheet: "basics", call: "careGroup.updateRecipient", typedIn: () => field('[name="preferredName"]') },
+  {
+    sheet: "basics",
+    call: "careGroup.updateRecipient",
+    typedIn: () => field('[name="preferredName"]'),
+    every: true,
+  },
   { sheet: "contact", call: "careGroup.updateRecipientDetails", typedIn: () => field('[name="address"]') },
   {
     sheet: "insurance",
@@ -73,7 +84,7 @@ const userMenu = () => document.querySelector('[data-region="user"]')?.innerHTML
 
 describe.each(SHEETS)("the $sheet sheet, the session someone else's", (which) => {
   // This tab may have learned of them (a background check) or not.
-  test.each([false, true])(
+  test.each(which.every ? [false, true] : [false])(
     "a save is never made as them, and what was typed stays (this tab has learned of them: %s)",
     async (learned) => {
       const { device, learn } = await openTyped(which);
@@ -89,16 +100,17 @@ describe.each(SHEETS)("the $sheet sheet, the session someone else's", (which) =>
     },
   );
 
-  test("with no answer about whose it is, what was typed stays too", async () => {
-    const { device, learn } = await openTyped(which);
-    const shown = userMenu();
-    switchSession({ answered: 0 });
-    learn();
-    await userEvent.click(save());
-    await expectRefused(which, device);
-    expect(userMenu()).toBe(shown);
-    expect(device.calls.of(which.call)).toEqual([]);
-  });
+  if (which.every)
+    test("with no answer about whose it is, what was typed stays too", async () => {
+      const { device, learn } = await openTyped(which);
+      const shown = userMenu();
+      switchSession({ answered: 0 });
+      learn();
+      await userEvent.click(save());
+      await expectRefused(which, device);
+      expect(userMenu()).toBe(shown);
+      expect(device.calls.of(which.call)).toEqual([]);
+    });
 
   test("once a load learns of them, what was typed before isn't in their form", async () => {
     const { device, learn } = await openTyped(which);
@@ -110,26 +122,27 @@ describe.each(SHEETS)("the $sheet sheet, the session someone else's", (which) =>
     await expect.element(field('input[name="forUser"]')).toHaveValue(OTHER_USER.id);
   });
 
-  test.each([
-    ["nobody's", () => null],
-    ["theirs still", () => sessionOf(TEST_USER)],
-  ])(
-    "a save refused with the session %s loads the page again, as any refused save does",
-    async (_, session) => {
-      const { device, learn } = await openTyped(which, {
-        api: {
-          [which.call]: () => refusal("permissions:unauthenticated"),
-          "/api/auth/get-session": session,
-        },
-      });
-      const shown = userMenu();
-      learn();
-      await userEvent.click(save());
-      await expectRefused(which, device);
-      // Whoever the load finds: on a real device, sign-in.
-      await expect.poll(userMenu).not.toBe(shown);
-    },
-  );
+  if (which.every)
+    test.each([
+      ["nobody's", () => null],
+      ["theirs still", () => sessionOf(TEST_USER)],
+    ])(
+      "a save refused with the session %s loads the page again, as any refused save does",
+      async (_, session) => {
+        const { device, learn } = await openTyped(which, {
+          api: {
+            [which.call]: () => refusal("permissions:unauthenticated"),
+            "/api/auth/get-session": session,
+          },
+        });
+        const shown = userMenu();
+        learn();
+        await userEvent.click(save());
+        await expectRefused(which, device);
+        // Whoever the load finds: on a real device, sign-in.
+        await expect.poll(userMenu).not.toBe(shown);
+      },
+    );
 });
 
 describe("the emergency sheet's three calls", () => {

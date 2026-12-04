@@ -9,6 +9,7 @@ import { at, entryMember, entryNeed, fx, hoursAgo } from "../../../../../test/fi
 import { found, waitUntil } from "../../../../../test/found";
 import {
   ADD_LINK,
+  addLink,
   ALVAREZ,
   chips,
   closeSheet,
@@ -20,6 +21,7 @@ import {
   MARIA,
   MERCY,
   NOTES,
+  openSection,
   option,
   PATEL,
   pick,
@@ -74,7 +76,7 @@ const ENTRIES = [directory(), VISIT, UPCOMING, CANCELLED, NOTE];
 const tabs = () => [...(SHEET()?.querySelectorAll("[role=tab]") ?? [])].map((tab) => tab.textContent.trim());
 const tab = (name: string) => page.getByRole("tab", { name, exact: true });
 const openSheet = async () => {
-  await userEvent.click(await found(ADD_LINK));
+  await userEvent.click(await addLink());
   await found(PICKER);
 };
 const focusedOn = (el: () => Element | null) =>
@@ -92,9 +94,9 @@ describe("the People button", () => {
   ])
     test(`${what}: one button opens the sheet (${want.length || "no"} tabs), and Close returns focus to it`, async () => {
       const device = await open(url, { fixtures: ENTRIES });
-      await found(ADD_LINK);
-      expect(WITH()?.querySelectorAll("[data-people-button]")).toHaveLength(1);
-      expect(WITH()?.querySelector("input, [data-add-provider-link]")).toBeNull();
+      await addLink();
+      expect(document.querySelectorAll("main header [data-people-button]")).toHaveLength(1);
+      expect(WITH()?.querySelector("input, [data-add-provider-link]") ?? null).toBeNull();
       await openSheet();
       expect(page.getByRole("dialog", { name: sheet.list.title }).query()).not.toBeNull();
       expect(tabs()).toEqual(want);
@@ -131,7 +133,7 @@ describe("the People button", () => {
     await device.sync({ ...PATEL, row: { ...PATEL.row, deleted_at: at() } });
     const toast = page.getByRole("alertdialog", { name: named(remove.removed, String(PATEL.row.name)) });
     await userEvent.click(toast.getByRole("button", { name: "Undo" }));
-    const ERROR = () => WITH()?.querySelector('[role="alert"]:not(:empty)') ?? null;
+    const ERROR = () => ADD_LINK()?.parentElement?.querySelector('[role="alert"]:not(:empty)') ?? null;
     await found(ERROR);
     expect(await linkedIds(device, UPCOMING.id)).toEqual([]);
     await openSheet();
@@ -219,7 +221,8 @@ describe("the sheet's Roles needed tab", () => {
 describe("linking", () => {
   test("on a new note's draft: opening the sheet stores nothing; linking saves the note and keeps the editor (the same element)", async () => {
     const device = await open(NEW_NOTE);
-    await waitUntil(() => !!NOTES() && !!ADD_LINK(), "the draft's With row");
+    await waitUntil(() => !!NOTES(), "the draft");
+    await addLink();
     expect(chips()).toEqual([]);
     const editor = NOTES();
     await openSheet();
@@ -261,6 +264,7 @@ describe("linking", () => {
       "DELETE",
     ]);
     await closeSheet();
+    await openSection("with");
     await userEvent.click(await found(() => WITH()?.querySelector(`li[data-chip="${PATEL.id}"] a`)));
     await expect.poll(() => device.location()).toBe(providerUrl(PATEL.id));
   });
@@ -365,6 +369,7 @@ describe("suggestions", () => {
   test("one tap after the title saves the event with its title and links the clinician; the suggestions go once linked", async () => {
     const device = await draft("event", "Dr. Patel follow-up");
     await waitUntil(() => !!suggestion("Dr. Samuel Patel"), "the suggestion");
+    await openSection("with");
     await userEvent.click(await found(() => suggestion("Dr. Samuel Patel")));
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
     const id = idOf(device.location());
@@ -417,6 +422,7 @@ describe("other groups' providers in the sheet", () => {
 
     expect(chips()[0]).toMatchObject({ id: copy!.id, text: "Dr. Nia Okafor", href: providerUrl(copy!.id) });
     await closeSheet();
+    await openSection("with");
     await userEvent.click(await found(() => WITH()?.querySelector(`li[data-chip="${copy?.id}"] a`)));
     await expect.poll(() => device.location()).toBe(providerUrl(copy!.id));
   });

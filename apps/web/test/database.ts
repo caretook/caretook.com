@@ -27,8 +27,8 @@ const testLogger: PowerSyncLogger = {
   },
 };
 
-/** A fresh, empty local-only database for `userId`. Close it with `db.powersync.close()`. */
-export const openTestDatabase = async (userId: string): Promise<SyncDb> => {
+/** A new, empty PowerSync database with its watches tracked, opened and ready. */
+const openPowerSync = async (): Promise<PowerSyncDatabase> => {
   const powersync = new PowerSyncDatabase({
     schema: AppSchema,
     logger: testLogger,
@@ -43,9 +43,49 @@ export const openTestDatabase = async (userId: string): Promise<SyncDb> => {
   const watches = trackWatches(powersync);
   await powersync.init();
   watches.listen();
-  const db = { userId, powersync, drizzle: wrapPowerSyncWithDrizzle(powersync, { schema: drizzleSchema }) };
-  trackers.set(db.powersync, watches);
-  return db;
+  trackers.set(powersync, watches);
+  return powersync;
+};
+
+/**
+ * The next test's database, opened ahead (`openSpareDatabase`) while this test
+ * runs: opening one (the device schema's tables, views and triggers) takes
+ * about 50 ms, which every test would otherwise wait for. It is as new and
+ * empty as one opened on the spot; `ready` once it has opened.
+ */
+type Spare = { opened: Promise<PowerSyncDatabase>; ready: boolean };
+let spare: Spare | null = null;
+
+/**
+ * Start opening the next test's database in the background. The test device
+ * calls it once its first screen has settled, when the test is mostly waiting
+ * on the browser; a spare already waiting is kept.
+ */
+export const openSpareDatabase = () => {
+  if (spare) return;
+  const next: Spare = { opened: openPowerSync(), ready: false };
+  void next.opened.then(
+    () => (next.ready = true),
+    () => {
+      if (spare === next) spare = null;
+    },
+  );
+  spare = next;
+};
+
+/** A fresh, empty local-only database for `userId`. Close it with `db.powersync.close()`. */
+export const openTestDatabase = async (userId: string): Promise<SyncDb> => {
+  const taken = spare;
+  spare = null;
+  let powersync: PowerSyncDatabase;
+  if (taken?.ready) powersync = await taken.opened;
+  else {
+    // Still opening (a short test, or a fake clock holding it): open another
+    // rather than wait on it, and close it once it's open.
+    void taken?.opened.then((late) => late.close()).catch(() => undefined);
+    powersync = await openPowerSync();
+  }
+  return { userId, powersync, drizzle: wrapPowerSyncWithDrizzle(powersync, { schema: drizzleSchema }) };
 };
 
 // ---- Live queries in flight (for `settle`) -----------------------------------
@@ -150,6 +190,18 @@ const trackWatches = (powersync: PowerSyncDatabase): Tracker => {
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
+ * One task later: behind a React render the frame's callbacks scheduled (its
+ * scheduler posts tasks through a MessageChannel too). Not `setTimeout`, which a
+ * test's fake timers hold.
+ */
+const nextTask = () =>
+  new Promise<void>((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => (channel.port1.close(), resolve());
+    channel.port2.postMessage(null);
+  });
+
+/**
  * Wait until the screen has caught up with the database: every live query
  * whose tables changed has rerun and reported, and the DOM then stays
  * unchanged for a whole frame. Use it after a stored write, `sync()` or
@@ -167,16 +219,17 @@ export const settle = async (db: SyncDb, { timeout = WAIT_TIMEOUT }: { timeout?:
   const observer = new MutationObserver(() => (mutated = true));
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
   try {
-    // Quiet frames in a row: no pending query, no DOM change, no watch activity.
-    let quiet = 0;
+    // One quiet frame and the task after it: no pending query, no DOM change,
+    // no watch activity. A result's render commits in a task of its own, so a
+    // frame that saw it isn't quiet; waiting for a second quiet frame cost a
+    // frame per settle and caught nothing more.
     for (;;) {
       const before = tracker.lastActivity();
       mutated = false;
       await nextFrame();
+      await nextTask();
       const still = tracker.pending();
-      quiet = still.length === 0 && !mutated && tracker.lastActivity() === before ? quiet + 1 : 0;
-      // Two: one frame for React to commit what the last result set, one unchanged.
-      if (quiet >= 2) return;
+      if (still.length === 0 && !mutated && tracker.lastActivity() === before) return;
       if (performance.now() - start > timeout) {
         const why = still.length
           ? `${still.length} live ${still.length === 1 ? "query" : "queries"} still owed a result (${still

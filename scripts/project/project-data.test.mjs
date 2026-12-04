@@ -90,7 +90,7 @@ describe("this checkout's role docs", () => {
       [
         "orchestrator",
         "Rules across PRDs",
-        /Migrations take the next number[\s\S]*Hot files get regions first/,
+        /\*\*Migrations:\*\* land refuses a clashing number[\s\S]*Hot files get regions first/,
       ],
       ["planner", "Slice fields", /^## Slice fields\n[\s\S]*slice-fields\.mjs/],
       ["planner", "What to ask", /^## What to ask\n[\s\S]*\*\*Unattended\*\*/],

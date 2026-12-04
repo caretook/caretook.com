@@ -11,6 +11,8 @@ import * as importSheet from "./import/route";
 import * as newSheet from "./new/route";
 import * as providers from "./route";
 
+export { openSection, sectionToggle } from "../entry/entrySectionsWorld";
+
 // The providers' component tests share one fictional directory, shaped like
 // the seeds' (providers.mjs used them): a primary practice and its clinician
 // (an office number with an extension), a cardiologist, a pharmacy, a home
@@ -252,10 +254,12 @@ export const contactLinks = () =>
     a.getAttribute("href"),
   ]);
 
-/** The entry header's With row: the chips, the suggestions and the People button. */
+/** The entry header's Providers section: the chips and the suggestions. */
 export const WITH = () => document.querySelector<HTMLElement>('main header [data-region="with"]');
-/** The People button, which opens the sheet that links providers. */
-export const ADD_LINK = () => WITH()?.querySelector<HTMLButtonElement>("[data-people-button]") ?? null;
+/** The People button above the header's sections, which opens the sheet that links providers. */
+export const ADD_LINK = () => document.querySelector<HTMLButtonElement>("main header [data-people-button]");
+/** The People button, once it's there. */
+export const addLink = () => found(ADD_LINK, { message: "the People button" });
 /** The sheet's one search. */
 export const PICKER = () => SHEET()?.querySelector<HTMLInputElement>("[data-people-search] input") ?? null;
 /** Close the open sheet with its Close. */
@@ -287,7 +291,7 @@ export const ENTRY_TITLE = () => document.querySelector<HTMLInputElement>("main 
 
 /** Open the People sheet (unless it's open), type `text` in its search, and take the option `optionText`. */
 export const pick = async (text: string, optionText: string) => {
-  if (!SHEET()) await userEvent.click(await found(ADD_LINK, { message: "the People button" }));
+  if (!SHEET()) await userEvent.click(await addLink());
   await userEvent.fill(await found(PICKER, { message: "the sheet's search" }), text);
   await userEvent.click(await found(() => option(optionText), { message: `the option ${optionText}` }));
 };

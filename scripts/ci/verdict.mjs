@@ -11,7 +11,10 @@
 // their measured seconds over their shard's pace (pace.mjs). The result is one more
 // time breach, job `components`, measure `ceiling <N> s`: `fail` only when the total
 // is over the ceiling and the run added seconds, else `warn`; a fail is a `time`
-// verdict when nothing worse applies. The full text goes to the verdict job's summary.
+// verdict when nothing worse applies. The full text goes to the verdict job's summary:
+// the booked total (which moves only when the table is refreshed), beside this run's
+// measured total at its shards' pace, and a hint to refresh the table when measured
+// runs 3% or more under booked.
 //
 // The kinds, worst first: `brake` (static, build, or a test on the brake list
 // still failing after its rerun), `infra` (a job that died before any test, or
@@ -294,6 +297,9 @@ export function readCeiling(/** @type {URL | string} */ file = CEILINGS_FILE) {
   }
 }
 
+/** How far under the booked total a run's measured total goes before its text says to refresh the table. */
+const REFRESH_GAP = 0.03;
+
 const TRIM =
   "To trim: merge cases into a table (`it.each`), move detail to a unit test where it has a home, " +
   "and delete what another level already covers. Never raise the ceiling.";
@@ -328,11 +334,23 @@ export function tierCeiling(summaries, ceiling) {
   const over = total > ceiling;
   const addedSeconds = newSeconds > 0 || grew;
   const verdict = over && addedSeconds ? "fail" : "warn";
+  // This run's own total at its shards' pace: the second zone's files have no
+  // measured seconds of their own here, so they keep their table seconds.
+  const sharedSeconds = tabledSeconds - table;
+  const measured = tenths(atPace + sharedSeconds + newSeconds);
+  const diff = tenths(measured - total);
   const lines = [
-    `### Component tests: ${total} s of a ${ceiling} s ceiling (${verdict})`,
+    `### Component tests: ${total} s booked from the durations table, of a ${ceiling} s ceiling (${verdict})`,
     "",
-    `Files in the durations table: ${tenths(tabledSeconds)} s at table seconds; files new to it: ${newSeconds} s at their shard's pace.`,
+    `Booked: ${tenths(tabledSeconds)} s at table seconds for files in the durations table, plus ${newSeconds} s at their shard's pace for files new to it. The booked total moves only when the table is refreshed.`,
+    "",
+    `Measured this run at its shards' pace: ${measured} s, ${diff === 0 ? "the same as" : `${Math.abs(diff)} s ${diff < 0 ? "under" : "over"}`} the booked total.`,
   ];
+  if (measured <= total * (1 - REFRESH_GAP))
+    lines.push(
+      "",
+      "To bank it, refresh the table: `node scripts/ci/shards.mjs refresh <run-id>…` (this run's id among them).",
+    );
   if (grew)
     lines.push(
       "",

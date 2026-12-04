@@ -263,12 +263,12 @@ describe("New role", () => {
     // The entry's kind changed under it: a symptom takes none of the group's own roles.
     const symptom = { ...VISIT, row: { ...VISIT.row, kind: "symptom" } };
     const device = await renderWithDevice({
-      element: <NewPage entry={{ ...EVENT, kind: "note" }} />,
+      element: <NewPage entry={EVENT} />,
       role: "caretaker",
       fixtures: [ROSA, ROSA_MEMBER, symptom],
     });
     await name("Night sitter");
-    await press("with");
+    await press("going");
     await save();
     await found(ERROR);
     expect(DONE()).toBeNull();
