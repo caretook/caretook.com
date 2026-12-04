@@ -239,7 +239,10 @@ describe("I'll take it", () => {
     fixClock(NOW);
     const device = await openPlanner({ role: "viewer", extra: [entryNeed(CARDIOLOGY.id, "driver")] });
     await found(() => itemEl(CARDIOLOGY.id)?.querySelector("[data-claim]"));
-    await userEvent.click(claimButton());
+    // The card's one open role: its button says the role it takes.
+    await userEvent.click(
+      page.getByRole("button", { name: fill(claim.one, { role: roles.driver }), exact: true }),
+    );
     await waitUntil(() => !itemEl(CARDIOLOGY.id)?.querySelector("[data-open-need]"), "the need taken");
     const rows = await device.query<{ user_id: string }>(
       "SELECT user_id FROM timeline_entry_member WHERE entry_id = ? AND role = 'driver'",
