@@ -27,7 +27,7 @@ export type UpcomingCardExtras = {
   readOnly?: boolean;
   /** Its place, already on one line. */
   place?: UpcomingPlace | null;
-  /** Who is on it and who it needs (the Planner's `PeopleSummary`). Only its buttons take taps: the rest opens the card. */
+  /** Who is on it and who it needs (the Planner's `CardPeople`). Only its buttons take taps: the rest opens the card. */
   people?: ReactNode;
   /** A cancelled event's new one ("Rescheduled to Tue, Nov 24"), when it was rescheduled and that's on the device. */
   rescheduledTo?: { id: string; label: string };

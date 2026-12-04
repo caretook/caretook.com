@@ -48,6 +48,8 @@ export const entryMembers = defineNamespace("entryMembers", {
     claimed: "You've got it: {{role}}",
     released: "You gave it up: {{role}}",
     failed: "Couldn't save that. Try again.",
+    // A card's one open role, taken in one tap.
+    one: "{{role}} needed · I'll take it",
   },
   // A role that one person holds (Gave, Measured).
   change: { button: "Change", label: "Change who: {{role}}" },

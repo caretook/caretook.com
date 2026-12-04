@@ -30,9 +30,9 @@ const DAY_MS = 86_400_000;
 export const windowStart = (now: Date | number) =>
   new Date(Math.floor(new Date(now).getTime() / DAY_MS) * DAY_MS);
 
-/** A provider linked to a listed entry: the link's ends, then the provider's name and how to reach them. */
+/** A provider linked to a listed entry: the link's ends, then the provider's name, type and how to reach them. */
 export type ContactRow = DeviceRow<typeof timelineEntryProviders, "entry_id" | "provider_id"> &
-  DeviceRow<typeof providers, "name" | "deleted_at" | "phones" | "address">;
+  DeviceRow<typeof providers, "name" | "type" | "deleted_at" | "phones" | "address">;
 
 /**
  * The providers linked to the entries in `window` (a `… FROM timeline_entry
@@ -41,7 +41,7 @@ export type ContactRow = DeviceRow<typeof timelineEntryProviders, "entry_id" | "
  * (greyed in the "with …" line, never called).
  */
 export const contactsQuery = (window: LocalQuery): LocalQuery => ({
-  sql: `SELECT l.entry_id, l.provider_id, p.name, p.deleted_at, p.phones, p.address
+  sql: `SELECT l.entry_id, l.provider_id, p.name, p.type, p.deleted_at, p.phones, p.address
         FROM timeline_entry_provider l JOIN provider p ON p.id = l.provider_id
         WHERE l.entry_id IN (SELECT id ${window.sql})
         ORDER BY l.entry_id, l.created_at, l.id`,
