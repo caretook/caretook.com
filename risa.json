@@ -25,7 +25,11 @@
   },
   "roles": {
     "backlog": {
-      "additions": "docs/agents/backlog.md"
+      "additions": "docs/agents/backlog.md",
+      "context": {
+        "soft": 130000,
+        "urgent": 160000
+      }
     },
     "coordinator": {
       "context": {
