@@ -115,8 +115,11 @@ describe("a slow add from the @ popup", () => {
     await open(onAdd);
     await startAdd(onAdd);
 
-    // Meanwhile: to the start of the line, some text, and a second `@`.
-    await userEvent.keyboard("{Home}Monday, @pat");
+    // Meanwhile: to the start of the line, some text, and a second `@`. The caret is
+    // set directly: on macOS Playwright's Home scrolls and leaves it where it was.
+    const line = NOTES().element().firstElementChild ?? NOTES().element();
+    document.getSelection()?.collapse(line, 0);
+    await userEvent.keyboard("Monday, @pat");
     await waitUntil(() => popupRows().includes("Dr. Samuel Patel"), "the second popup");
     finish();
 
