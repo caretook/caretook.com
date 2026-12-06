@@ -1,5 +1,6 @@
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 
 import { isLoggerRole } from "@caretook/data/permissions";
 import { canHaveNoteDocument, timelineEntryContentZSchema } from "@caretook/data/schema";
@@ -33,13 +34,10 @@ export type MaterializeInput = {
   place?: string | null;
 };
 
-type ExistingRow = {
-  id: string;
-  group_id: string | null;
-  kind: string | null;
-  deleted_at: string | null;
-  created_by: string | null;
-};
+type ExistingRow = DeviceRow<
+  typeof timelineEntries,
+  "id" | "group_id" | "kind" | "deleted_at" | "created_by"
+>;
 
 /**
  * Write the entry and its document in one local transaction, so the upload
@@ -68,7 +66,7 @@ export const materializeLiveEntry = async (db: SyncDb, input: MaterializeInput):
   if (existing && !canHaveNoteDocument(existing.kind ?? "")) {
     return { ok: false, error: "Only notes and events have live documents", issues: [] };
   }
-  const [document] = await readRows<{ id: string }>(db, {
+  const [document] = await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
     sql: "SELECT id FROM note_document WHERE id = ?",
     params: [input.id],
   });
