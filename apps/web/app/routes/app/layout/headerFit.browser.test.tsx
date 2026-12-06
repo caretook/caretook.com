@@ -206,11 +206,13 @@ describe("the sync badge", () => {
       await expect.element(userButton()).toBeVisible();
       expect(badge()).toBeNull();
       const fixed = () =>
-        [
-          ["search", searchLink().element()],
-          ["the account menu", userButton().element()],
-          ...[...document.querySelectorAll(LINKS)].map((a) => [a.textContent?.trim(), a] as const),
-        ].map(([name, el]) => {
+        (
+          [
+            ["search", searchLink().element()],
+            ["the account menu", userButton().element()],
+            ...[...document.querySelectorAll(LINKS)].map((a) => [a.textContent?.trim() ?? "", a] as const),
+          ] as [string, Element][]
+        ).map(([name, el]) => {
           // Across, to the whole pixel: the header's line can settle a fraction of a pixel up or down.
           const r = el.getBoundingClientRect();
           return [
@@ -227,10 +229,10 @@ describe("the sync badge", () => {
       expect(shown.left, "the badge after the group menu").toBeGreaterThanOrEqual(group.right);
       expect(shown.left - group.right, "the badge just after the group menu").toBeLessThanOrEqual(12);
       const after = fixed();
-      before.forEach(([name, was], i) => {
-        expect(after[i]![1].left, `${name} stayed put`).toBe(was.left);
-        expect(after[i]![1].right, `${name} stayed put`).toBe(was.right);
-      });
+      expect(
+        after.map(([name, { left, right }]) => [name, left, right]),
+        "nothing else moved across",
+      ).toEqual(before.map(([name, { left, right }]) => [name, left, right]));
       for (const [name, rect] of before) expect(intersects(shown, rect), `the badge and ${name}`).toBe(false);
       expect(shown.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
