@@ -67,9 +67,9 @@
 
 ## The skeptic
 
-- `skeptics.mjs`, `skeptic.mjs`: one verdict per file in `.loops/.skeptic/` (main checkout). `risa skeptic record|list`; `prompt skeptic ask|land|plan|stall --evidence <file>` prints the brief. A verdict is bound to its kind, topic, age (`RISA_SKEPTIC_MAX_MIN`, 60), tip and action, question hash or slice; `decide`, or a `stall` restart or leave, on `--waits` is refused.
+- `skeptics.mjs`, `skeptic.mjs`: one verdict per file in `.loops/.skeptic/` (main checkout). `risa skeptic record|list`; `prompt skeptic ask|code|land|plan|stall --evidence <file>` prints the brief. A verdict is bound to its kind, topic, age (`RISA_SKEPTIC_MAX_MIN`, 60), tip and action, question hash or slice; `decide`, or a `stall` restart or leave, on `--waits` is refused.
 - **Asks:** a question needs `--skeptic` (an `ask`, a stall `ask` naming its slice, a land `no` or a plan `send-back`, used once), except the dispatcher's. `ask --decided --skeptic <id> --chose <a>` files it settled, unpushed, under _decided for you_.
-- **Landing:** `--force` and `--no-review` need `--skeptic <id>` (a `go` for the topic, tip and action) or `--by-user`. On a brake or unsynced tip `--force` needs `--by-user`.
+- **Landing:** a topic wave needs the code review's `go` (or the coordinator's `override`) for its tip. `--force` and a fix topic's `--no-review` need `--skeptic <id>` (a `go` for the topic, tip and action) or `--by-user`. On a brake or unsynced tip `--force` needs `--by-user`.
 
 ## The notice board
 

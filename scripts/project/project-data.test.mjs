@@ -96,7 +96,11 @@ describe("this checkout's role docs", () => {
       ],
       ["planner", "Slice fields", /^## Slice fields\n[\s\S]*slice-fields\.mjs/],
       ["planner", "What to ask", /^## What to ask\n[\s\S]*\*\*Unattended\*\*/],
-      ["planner", "The skeptic pass", /^## The skeptic pass\n[\s\S]*\*\*A second send-back\*\*/],
+      [
+        "planner",
+        "The skeptic pass",
+        /^## The skeptic pass\n[\s\S]*\*\*Redesign\*\* \(the approach is wrong\)/,
+      ],
       ["backlog", "Deciding what's next", /Standing priorities:\n\n1\. Write the PRDs/],
       ["machinery", "Worktrees and leases", /\*\*`risa tidy`\*\*[\s\S]*- `new\.sh <kind>`[\s\S]*`risa wait/],
       ["machinery", "The dispatcher", /^## The dispatcher\n/],
