@@ -37,41 +37,42 @@ export const UNREACHABLE_GRACE_MS = 30_000;
 export const DEV_UNREACHABLE_GRACE_MS = 90_000;
 
 /**
- * A strip under the header on every /app page while the device is offline
- * (B-804): the same connection state the header's `SyncIndicator` reads,
- * never a second source, once it has been not connected for
- * `OFFLINE_GRACE_MS` with the browser offline, or for `UNREACHABLE_GRACE_MS`
- * while the browser says it's online (from mount or from the drop). Not
- * dismissable; it goes at once when the connection is back. A kit `Notice`
- * overlaid just under the header (B-905): its anchor takes no height, so
- * showing it never moves the page; it scrolls with the page, under the fixed
- * header, and its layer (`z-30`) stays under the header and the tab bar
- * (`z-40`) and sheets (`z-50`). The live region stays mounted and only its content
- * changes, so going offline is announced once.
+ * A strip on every /app page while the device is offline (B-804): the same
+ * connection state the header's `SyncIndicator` reads, never a second source,
+ * once it has been not connected for `OFFLINE_GRACE_MS` with the browser
+ * offline, or for `UNREACHABLE_GRACE_MS` while the browser says it's online
+ * (from mount or from the drop). Not dismissable; it goes at once when the
+ * connection is back. A kit `Notice` fixed at the bottom of the screen,
+ * centred (`[data-offline-banner]` in app.css places it): on phones above the
+ * tab bar and its Jot circle, else above the safe area; from `sm` its sides
+ * stop short of the corner Jot button. Fixed, it takes no room, so showing it
+ * never moves the page (B-905), and at the bottom it never covers the header
+ * or a page's title and header row (B-1566). Its layer (`z-30`) stays under
+ * the header, the tab bar and the corner Jot button (`z-40`) and sheets
+ * (`z-50`). The live region stays mounted and only its content changes, so
+ * going offline is announced once.
  */
 export function OfflineBanner() {
   const t = useText(frame);
   const state = useSyncState();
   const offline = useOfflineAfterGrace(!!state && !state.connected, useBrowserOnline());
   return (
-    <div data-offline-anchor="" className="relative h-0 print:hidden">
-      <div
-        role="status"
-        data-offline-banner=""
-        className="pointer-events-none absolute inset-x-0 top-0 z-30 px-4 sm:px-6"
-      >
-        {offline && (
-          <Notice
-            tone="warning"
-            icon={CloudOff}
-            role="none"
-            data-offline-strip=""
-            className="pointer-events-auto mx-auto mt-2 max-w-2xl shadow-md"
-          >
-            {t("sync.banner")}
-          </Notice>
-        )}
-      </div>
+    <div
+      role="status"
+      data-offline-banner=""
+      className="pointer-events-none fixed inset-x-0 z-30 px-4 print:hidden"
+    >
+      {offline && (
+        <Notice
+          tone="warning"
+          icon={CloudOff}
+          role="none"
+          data-offline-strip=""
+          className="pointer-events-auto mx-auto max-w-2xl shadow-md"
+        >
+          {t("sync.banner")}
+        </Notice>
+      )}
     </div>
   );
 }
