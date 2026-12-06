@@ -358,6 +358,27 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
 }
 
+/* The offline strip (`OfflineBanner`): fixed at the bottom, centred, like a
+   toast, so it never covers the header or a page's title. A gap above the
+   bottom edge and its safe area; on phones while the tab bar shows, that gap
+   above the Jot circle; from `sm` level with the corner Jot button
+   (`JotButton`: 56px, 1.5rem in from the right and bottom), its sides
+   stopping short of it with a 0.5rem gap. */
+[data-offline-banner] {
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+@media (width < 40rem) {
+  body:has([data-tab-bar]:not([data-keyboard-open])) [data-offline-banner] {
+    bottom: calc(var(--tab-bar-bottom) + var(--tab-bar-bar) + var(--tab-bar-jot-rise) + 0.5rem);
+  }
+}
+@media (width >= 40rem) {
+  [data-offline-banner] {
+    bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+    padding-inline: calc(1.5rem + 3.5rem + 0.5rem + env(safe-area-inset-right, 0px));
+  }
+}
+
 /* Over an open sheet (`z-50`), the toast rises above it; a menu opened there
    (React Aria's own, far higher) stays above the toast (B-1325). */
 body:has([data-sheet="overlay"]) [data-toast-region] {
