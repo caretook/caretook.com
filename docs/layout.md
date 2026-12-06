@@ -71,7 +71,7 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
   app/libLayout.test.ts   the layout guard: nothing directly under lib/, area names, the sync/ allowlist, .sync.ts in areas,
                           device SQL only in *.sync.ts and sync/, no exceptions (rows typed with sync/schema.ts's
                           DeviceRow, sync/deviceRow.ts's Filled, Loose, Computed)
-  app/lib/core/handTypedRows.test.ts  refuses other row types in readers; exceptions, each with why, only shrink
+  app/lib/core/handTypedRows.test.ts  refuses other row types, wrapped or unresolved, in readers; no exceptions
   app/lib/core/refusals.test.ts  device writers refuse through core/api.ts refuse/invalid and timeline.sync.ts canWrite
 packages/auth/            @caretook/auth (emails.ts: auth emails through notify)
 packages/notifications/   @caretook/notifications: registry, templates (react-email), notify + outbox, senders, cron, dev mail

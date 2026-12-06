@@ -1,5 +1,6 @@
 import type { EntryMemberRow } from "./entryMembers.sync";
 
+import { customRole } from "@caretook/data/domain";
 import { entryMemberId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../test/device";
@@ -7,6 +8,7 @@ import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../.
 import {
   entryMembersQuery,
   linkMember,
+  restoreMember,
   timelineMembersQuery,
   toEntryMemberLink,
   unlinkMember,
@@ -106,6 +108,43 @@ describe("unlinkMember", () => {
     expect((await queued()).map((c) => c.op)).toEqual(["DELETE", "DELETE"]);
     const crud = (await db.powersync.getCrudBatch(100))!.crud;
     expect(new Set(crud.map((c) => c.transactionId)).size).toBe(1);
+  });
+});
+
+describe("restoreMember", () => {
+  test("puts a note's older Phone support or group's own role back as With; a new one stays refused", async () => {
+    const note = fx.note({ occurredAt: hoursAgo(1) });
+    const before = [
+      entryMember(note.id, "with", { userId: TEST_USER.id }),
+      entryMember(note.id, "phoneSupport", { userId: TEST_USER.id }),
+      entryMember(note.id, "phoneSupport", { name: "Mark Lark" }),
+      entryMember(note.id, customRole(newId()), { name: "Rosa Lind" }),
+    ];
+    const { db, people, queued } = await open([note, before]);
+    const rows = await people(note.id);
+    expect(rows).toHaveLength(4);
+    expect(
+      await unlinkMember(
+        db,
+        rows.map((r) => r.id),
+      ),
+    ).toEqual({ ok: true });
+
+    expect(await restoreMember(db, note.id, rows)).toEqual({ ok: true });
+    const mark = before[2]!.id;
+    const rosa = before[3]!.id;
+    expect((await people(note.id)).map((r) => [r.id, r.role, r.user_id ?? r.name]).sort()).toEqual(
+      [
+        [entryMemberId(note.id, "with", TEST_USER.id), "with", TEST_USER.id],
+        [mark, "with", "Mark Lark"],
+        [rosa, "with", "Rosa Lind"],
+      ].sort(),
+    );
+    expect((await queued()).map((c) => c.op)).toEqual([...rows.map(() => "DELETE"), "PUT", "PUT", "PUT"]);
+    expect(await linkMember(db, note.id, "phoneSupport", { name: "Ines Faro" })).toMatchObject({
+      ok: false,
+      error: matching(/role/),
+    });
   });
 });
 

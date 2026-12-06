@@ -10,7 +10,11 @@ import {
   census,
   censusRows,
   durationsTable,
+  logPace,
   medianRows,
+  pace,
+  paceWindow,
+  parseFileLines,
   parseShardLog,
   pruneFiler,
   queueWait,
@@ -624,5 +628,119 @@ describe("the ceiling's ratchet", () => {
         }),
       ),
     ).toEqual(["components-1 failure"]);
+  });
+});
+
+describe("the runner pace", () => {
+  // LOG's sharded step: x (ny) 31.486 s, y 2.4 s, z 0.391 s.
+  const lines = parseFileLines(LOG);
+
+  it("is a shard's tabled files' measured over table seconds, each at its own project's, capped as the gate caps it", () => {
+    // x and y tabled (x in the ny table only), z new to the table: 33.886 s over 28 s.
+    const durations = {
+      "web:components": { "app/t/y.browser.test.tsx": 2 },
+      "web:components:ny": { "app/t/x.browser.test.tsx": 26 },
+    };
+    expect(logPace("components-1", lines, durations)).toEqual({
+      job: "components-1",
+      files: 2,
+      measured: 33.9,
+      tabled: 28,
+      ratio: 1.21,
+      pace: 1.21,
+    });
+    // A slow runner reads raw past the cap; a fast one reads 1 capped, its raw under.
+    const slow = logPace("components-1", lines, { "web:components:ny": { "app/t/x.browser.test.tsx": 15 } });
+    expect([slow.ratio, slow.pace]).toEqual([2.099, 1.35]);
+    const fast = logPace("components-1", lines, { "web:components:ny": { "app/t/x.browser.test.tsx": 63 } });
+    expect([fast.ratio, fast.pace]).toEqual([0.5, 1]);
+    expect(logPace("components-1", lines, {})).toMatchObject({ files: 0, ratio: null, pace: 1 });
+  });
+
+  it("sums a window per shard and over all shards: slowest and its run, median, runs used", () => {
+    const job = (/** @type {string} */ name, /** @type {number | null} */ ratio) => ({
+      job: name,
+      files: 1,
+      measured: 1,
+      tabled: 1,
+      ratio,
+      pace: 1,
+    });
+    const run = (/** @type {string} */ id, /** @type {ReturnType<typeof job>[]} */ jobs) => ({
+      run: id,
+      created: null,
+      commit: null,
+      jobs,
+    });
+    expect(
+      paceWindow([
+        run("1", [job("components-10", 1.1), job("components-2", 1.4)]),
+        run("2", [job("components-10", 1.3), job("components-2", null)]),
+        run("3", [job("components-10", 1.2), job("components-2", 1.0)]),
+      ]),
+    ).toEqual([
+      { job: "components-2", slowest: 1.4, slowestRun: "1", median: 1.2, runs: ["1", "3"] },
+      { job: "components-10", slowest: 1.3, slowestRun: "2", median: 1.2, runs: ["1", "2", "3"] },
+      { job: "all", slowest: 1.4, slowestRun: "1", median: 1.2, runs: ["1", "2", "3"] },
+    ]);
+  });
+
+  it("reads runs through gh against the table at each run's commit, and lists a window's runs", () => {
+    const view = (/** @type {string} */ sha) =>
+      JSON.stringify({
+        headSha: sha,
+        createdAt: "2027-06-09T12:00:00Z",
+        jobs: [
+          { name: "components-1", databaseId: 7, conclusion: "failure" },
+          { name: "components-2", databaseId: 8, conclusion: "skipped" },
+          { name: "static", databaseId: 9, conclusion: "success" },
+        ],
+      });
+    /** @type {string[][]} */ const calls = [];
+    /** @type {string[]} */ const logged = [];
+    const io = {
+      gh: (/** @type {string[]} */ args) => {
+        calls.push(args);
+        if (args[1] === "list") return JSON.stringify([{ databaseId: 41 }, { databaseId: 42 }]);
+        if (args[1] === "view") return view(args[2] === "41" ? "aaa" : "bbb");
+        return LOG;
+      },
+      log: (/** @type {string} */ line) => logged.push(line),
+      tableAt: (/** @type {string} */ sha) =>
+        sha === "aaa" ? { "web:components:ny": { "app/t/x.browser.test.tsx": 31.486 } } : null,
+      table: () => ({ "web:components:ny": { "app/t/x.browser.test.tsx": 15.743 } }),
+      now: () => new Date("2027-06-10T08:00:00Z"),
+    };
+    const { runs, text } = pace(["--days", "7", "--branch", "dev"], io);
+    expect(calls[0]).toEqual([
+      "run",
+      "list",
+      "--workflow",
+      "ci.yml",
+      "--status",
+      "completed",
+      "--created",
+      ">=2027-06-03",
+      "--limit",
+      "1000",
+      "--json",
+      "databaseId",
+      "--branch",
+      "dev",
+    ]);
+    // Only the shard job that ran logs: the skipped one and static aren't read.
+    expect(calls.filter((c) => c[0] === "api").map((c) => c[2])).toEqual([
+      "repos/{owner}/{repo}/actions/jobs/7/logs",
+      "repos/{owner}/{repo}/actions/jobs/7/logs",
+    ]);
+    // Run 41 at its own commit's table; 42's commit isn't known, so the working copy's.
+    expect(runs.map((r) => r.jobs.map((j) => [j.job, j.ratio]))).toEqual([
+      [["components-1", 1]],
+      [["components-1", 2]],
+    ]);
+    expect(logged).toEqual(["42: no durations table at bbb; using the working copy's"]);
+    expect(text).toMatch(/all shards +slowest 2 \(over 1\.35\) \(run 42\)/);
+    expect(() => pace(["41", "--days", "7"], io)).toThrow(/not both/);
+    expect(() => pace(["abc"], io)).toThrow(/a run id/);
   });
 });

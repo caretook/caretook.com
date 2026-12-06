@@ -35,8 +35,11 @@ describe("full screen", () => {
     await waitUntil(() => !!EDITOR()?.textContent?.includes("Slept well"), "the note's text");
     const inline = EDITOR();
     // The cursor at the end of the text, then out to the button.
-    (await found(EDITOR)).focus();
-    await userEvent.keyboard("{End}");
+    const text = await found(EDITOR);
+    text.focus();
+    // Set directly: on macOS Playwright's End scrolls the page and leaves the cursor at the start.
+    const line = text.lastElementChild ?? text;
+    document.getSelection()?.collapse(line, line.childNodes.length);
 
     await userEvent.click(await found(OPEN));
     await waitUntil(() => !!FULL()?.open, "the full-screen dialog");

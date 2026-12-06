@@ -115,11 +115,10 @@ export const withEventDraft = (data: EntryPageData, draft: EventDraft | null): E
       };
 
 /**
- * The outline of the header's buttons (People, when it happened, how it
- * repeats): dashed, and filled on hover a step darker than the page, since a
- * ghost button's own hover is the page's colour (`base-200`) itself.
+ * The outline of the header's ghost buttons (People, when it happened, how it
+ * repeats): dashed. Their hover fill is the kit's ghost one.
  */
-export const ENTRY_OUTLINE = "border-base-300 hover:bg-base-300 border border-dashed";
+export const ENTRY_OUTLINE = "border-base-300 border border-dashed";
 
 /**
  * The header's small tappable facts (when it happened, how it repeats): on

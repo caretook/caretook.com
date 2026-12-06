@@ -1,5 +1,5 @@
 import type { PlanSeries, SeriesEditChange } from "@caretook/data/series";
-import type { SeriesEditResult } from "~/lib/appointments/series.sync";
+import type { FullSeriesRow, SeriesEditResult } from "~/lib/appointments/series.sync";
 import type { ScopedEntry, SeriesAction } from "~/lib/appointments/seriesScope";
 
 import { entries, frame } from "@caretook/data/i18n";
@@ -79,10 +79,7 @@ export function useSeriesScope(enabled: boolean) {
   };
 
   const openSheet = async (entry: Visit, ask: ScopeAsk) => {
-    const [row] = await readRows<Parameters<typeof toPlanSeries>[0]>(
-      getSync(),
-      fullSeriesQuery(entry.seriesId ?? null),
-    );
+    const [row] = await readRows<FullSeriesRow>(getSync(), fullSeriesQuery(entry.seriesId ?? null));
     const series = row ? toPlanSeries(row) : null;
     if (!series || !entry.seriesDay) return setError(t("series.notSynced"));
     setError(null);

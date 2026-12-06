@@ -1,4 +1,5 @@
 import type { AbstractPowerSyncDatabase, PowerSyncBackendConnector } from "@powersync/web";
+import type { Computed } from "./deviceRow";
 
 import { ORPCError } from "@orpc/client";
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
@@ -182,7 +183,7 @@ const syncDb = (userId: string, powersync: AbstractPowerSyncDatabase): SyncDb =>
 export const countWaiting = async (db: SyncDb | null): Promise<number> => {
   const powersync = db?.powersync ?? createDatabase();
   try {
-    const row = await powersync.get<{ n: number }>("SELECT count(*) AS n FROM ps_crud");
+    const row = await powersync.get<Computed<{ n: number }>>("SELECT count(*) AS n FROM ps_crud");
     return Number(row.n);
   } finally {
     if (!db) await powersync.close();

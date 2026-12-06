@@ -19,6 +19,12 @@
 // (a job's created to started time) and its peak of jobs running at once. It prints
 // JSON; scripts/ci/suite-baseline.json records it.
 //
+// The pace, `node scripts/ci/shards.mjs pace <run-id>…` or `pace --days <n> [--branch <b>]`,
+// reads the same logs for each shard's runner pace (pace.mjs, as the time gate and the
+// verdict's tierTime compute it): its files' measured seconds over the table's at the
+// run's commit, both raw and capped, and over several runs each shard's slowest and
+// median raw pace and the runs used.
+//
 // The refresh also ratchets the component tier's ceiling (ceilings.json, which the
 // verdict judges the tier's total by): it lowers it to the new `web:components` total
 // plus 3%, rounded up to 10 s, when that is lower, and never raises it (raising it is
@@ -26,11 +32,12 @@
 // within 1% of the ceiling or over it, it files one prune item, unless an open item
 // in either blocking backlog topic (PRUNE_BLOCKERS) already stands.
 //
-// Node's own modules only (and `gh` for the refresh and census).
+// Node's own modules only (and `gh` for the refresh, census and pace; `git` for the pace's table).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+import { MAX_PACE, paceSeconds, shardPace } from "./pace.mjs";
 import { TIER_JOBS } from "./tiers.mjs";
 
 export const DURATIONS_FILE = new URL("./component-durations.json", import.meta.url);
@@ -494,15 +501,226 @@ export function census(runIds, io) {
   });
 }
 
+/** @typedef {{ job: string, files: number, measured: number, tabled: number, ratio: number | null, pace: number }} JobPace */
+
+const thousandths = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
+
+/**
+ * A shard job's runner pace from its log's file lines: each file at its own project's
+ * table seconds (else another of the job's projects'), a file two projects ran once at
+ * its first line, as the time gate counts it. `ratio` is the raw measured over table
+ * seconds (null with no tabled file); `pace` is shardPace's, capped to [1, MAX_PACE].
+ * @param {string} job @param {FileLine[]} lines @param {Durations} durations @returns {JobPace}
+ */
+export function logPace(job, lines, durations) {
+  const projects = [...new Set(lines.map((l) => l.project))];
+  const fileTimes = lines.map((l) => ({ name: l.file, seconds: l.seconds }));
+  /** @type {Record<string, number>} */ const table = {};
+  /** @type {Set<string>} */ const seen = new Set();
+  for (const l of lines) {
+    if (seen.has(l.file)) continue;
+    seen.add(l.file);
+    const booked = [l.project, ...projects].map((p) => durations[p]?.[l.file]).find(Number.isFinite);
+    if (booked !== undefined) table[l.file] = Number(booked);
+  }
+  const { files, measured, tabled } = paceSeconds(fileTimes, table);
+  return {
+    job,
+    files,
+    measured: Math.round(measured * 10) / 10,
+    tabled: Math.round(tabled * 10) / 10,
+    ratio: tabled > 0 ? thousandths(measured / tabled) : null,
+    pace: thousandths(shardPace(fileTimes, table)),
+  };
+}
+
+/** @typedef {{ run: string, created: string | null, commit: string | null, jobs: JobPace[] }} RunPace */
+
+/** A median of numbers, null for none. */
+const medianOf = (/** @type {number[]} */ all) => {
+  const sorted = [...all].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  if (!sorted.length) return null;
+  return sorted.length % 2 ? sorted[mid] : thousandths((sorted[mid - 1] + sorted[mid]) / 2);
+};
+
+/** Shard jobs in their tier's order: unit-2 before unit-10, components before unit. */
+const byShard = (/** @type {string} */ a, /** @type {string} */ b) =>
+  a.localeCompare(b, "en", { numeric: true });
+
+/**
+ * Several runs' paces summed up per shard job, and over all of them (`job: "all"`):
+ * the slowest raw pace and its run, the median, and the runs used. A job with no
+ * tabled file in a run (ratio null) leaves that run out.
+ * @param {RunPace[]} runs
+ */
+export function paceWindow(runs) {
+  /** @type {Map<string, { ratio: number, run: string }[]>} */ const byJob = new Map();
+  for (const r of runs)
+    for (const j of r.jobs) {
+      if (j.ratio === null) continue;
+      for (const key of [j.job, "all"]) {
+        if (!byJob.has(key)) byJob.set(key, []);
+        byJob.get(key)?.push({ ratio: j.ratio, run: r.run });
+      }
+    }
+  return [...byJob.entries()]
+    .sort(([a], [b]) => (a === "all" ? 1 : b === "all" ? -1 : byShard(a, b)))
+    .map(([job, all]) => {
+      const slowest = all.reduce((worst, x) => (x.ratio > worst.ratio ? x : worst));
+      return {
+        job,
+        slowest: slowest.ratio,
+        slowestRun: slowest.run,
+        median: medianOf(all.map((x) => x.ratio)),
+        runs: [...new Set(all.map((x) => x.run))],
+      };
+    });
+}
+
+/**
+ * @typedef {GhIo & {
+ *   tableAt: (commit: string) => Durations | null,
+ *   table: () => Durations,
+ *   now?: () => Date,
+ * }} PaceIo the durations table at a commit (null when git hasn't it), and the working copy's
+ */
+
+/**
+ * One run's shard paces, through gh: each shard job that ran to a pass or a fail and
+ * logged file lines, against the table at the run's commit (the working copy's when
+ * git hasn't that commit, said in the log).
+ * @param {string} runId @param {PaceIo} io @returns {RunPace}
+ */
+export function runPace(runId, io) {
+  const view =
+    /** @type {{ jobs?: { name: string, databaseId: number, conclusion?: string | null }[], headSha?: string, createdAt?: string }} */ (
+      JSON.parse(io.gh(["run", "view", runId, "--json", "jobs,headSha,createdAt"]))
+    );
+  const commit = view.headSha ?? null;
+  let durations = commit ? io.tableAt(commit) : null;
+  if (!durations) {
+    io.log(`${runId}: no durations table at ${commit ?? "its commit"}; using the working copy's`);
+    durations = io.table();
+  }
+  const jobs = (view.jobs ?? [])
+    .filter((j) => SHARD_JOB.test(j.name) && (j.conclusion === "success" || j.conclusion === "failure"))
+    .sort((a, b) => byShard(a.name, b.name))
+    .flatMap((j) => {
+      const text = io.gh([
+        "api",
+        "--allow-escape-sequences",
+        `repos/{owner}/{repo}/actions/jobs/${j.databaseId}/logs`,
+      ]);
+      const lines = parseFileLines(text);
+      return lines.length ? [logPace(j.name, lines, /** @type {Durations} */ (durations))] : [];
+    });
+  return { run: runId, created: view.createdAt ?? null, commit, jobs };
+}
+
+/**
+ * The CI runs of the last `days` days (completed, newest first), through gh.
+ * @param {number} days @param {string | null} branch @param {PaceIo} io @returns {string[]}
+ */
+export function recentRuns(days, branch, io) {
+  if (!(days > 0)) throw new Error("shards pace: --days takes a positive number");
+  const since = new Date((io.now?.() ?? new Date()).getTime() - days * 86_400_000).toISOString().slice(0, 10);
+  const json = io.gh([
+    "run",
+    "list",
+    "--workflow",
+    "ci.yml",
+    "--status",
+    "completed",
+    "--created",
+    `>=${since}`,
+    "--limit",
+    "1000",
+    "--json",
+    "databaseId",
+    ...(branch ? ["--branch", branch] : []),
+  ]);
+  return /** @type {{ databaseId: number }[]} */ (JSON.parse(json)).map((r) => String(r.databaseId));
+}
+
+/** The pace's text: each run's shards, then the window's summary when there are several runs. */
+export function paceText(/** @type {RunPace[]} */ runs) {
+  /** @type {string[]} */ const lines = [];
+  const capped = (/** @type {number | null} */ r) =>
+    r !== null && r > MAX_PACE ? ` (over ${MAX_PACE})` : "";
+  for (const r of runs) {
+    lines.push(`run ${r.run} ${r.created?.slice(0, 10) ?? "?"} ${r.commit?.slice(0, 9) ?? "?"}`);
+    if (!r.jobs.length) lines.push("  no shard job with file lines");
+    for (const j of r.jobs)
+      lines.push(
+        `  ${j.job.padEnd(14)} pace ${j.pace}  raw ${j.ratio ?? "-"}${capped(j.ratio)}  ` +
+          `(${j.files} tabled files: ${j.measured} s measured, ${j.tabled} s in the table)`,
+      );
+  }
+  if (runs.length > 1) {
+    const used = runs.filter((r) => r.jobs.length).length;
+    lines.push("", `over ${used} of ${runs.length} runs (raw pace):`);
+    for (const s of paceWindow(runs))
+      lines.push(
+        `  ${(s.job === "all" ? "all shards" : s.job).padEnd(14)} slowest ${s.slowest}${capped(s.slowest)} ` +
+          `(run ${s.slowestRun})  median ${s.median}  runs ${s.runs.length}`,
+      );
+  }
+  return lines.join("\n");
+}
+
+/**
+ * The pace command: its runs (the ids given, or `--days <n>` and `--branch <b>`), each
+ * one's shard paces, and the text.
+ * @param {string[]} args @param {PaceIo} io
+ */
+export function pace(args, io) {
+  /** @type {string[]} */ const ids = [];
+  let days = null;
+  let branch = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--days") days = Number(args[++i]);
+    else if (args[i] === "--branch") branch = args[++i] ?? null;
+    else ids.push(args[i]);
+  }
+  if (days !== null && ids.length) throw new Error("shards pace: run ids or --days, not both");
+  const runIds = days !== null ? recentRuns(days, branch, io) : checkRunIds("pace", ids);
+  if (!runIds.length) throw new Error(`shards pace: no completed CI runs in the last ${days} days`);
+  const runs = runIds.map((id) => runPace(id, io));
+  return { runs, text: paceText(runs) };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [cmd, ...runIds] = process.argv.slice(2);
-  if ((cmd !== "refresh" && cmd !== "census") || !runIds.length) {
-    console.error("usage: node scripts/ci/shards.mjs refresh|census <run-id>…");
+  if ((cmd !== "refresh" && cmd !== "census" && cmd !== "pace") || !runIds.length) {
+    console.error(
+      "usage: node scripts/ci/shards.mjs refresh|census <run-id>… | pace <run-id>… | pace --days <n> [--branch <b>]",
+    );
     process.exit(2);
   }
   const gh = (/** @type {string[]} */ args) =>
     execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-  if (cmd === "census")
+  if (cmd === "pace")
+    console.log(
+      pace(runIds, {
+        gh,
+        log: (line) => console.error(line),
+        table: () => readDurations(DURATIONS_FILE),
+        tableAt: (commit) => {
+          try {
+            const text = execFileSync("git", ["show", `${commit}:scripts/ci/component-durations.json`], {
+              encoding: "utf8",
+              stdio: ["ignore", "pipe", "ignore"],
+              maxBuffer: 64 * 1024 * 1024,
+            });
+            return /** @type {Durations} */ (JSON.parse(text));
+          } catch {
+            return null;
+          }
+        },
+      }).text,
+    );
+  else if (cmd === "census")
     console.log(JSON.stringify(census(runIds, { gh, log: (line) => console.error(line) }), null, 2));
   else
     refresh(runIds, {

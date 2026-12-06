@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.8.0",
+  "risaVersion": "0.14.0",
   "tool": {
     "prd": "risa",
     "backlog": "risa backlog"
@@ -25,7 +25,18 @@
   },
   "roles": {
     "backlog": {
-      "additions": "docs/agents/backlog.md"
+      "additions": "docs/agents/backlog.md",
+      "context": {
+        "soft": 130000,
+        "urgent": 160000
+      }
+    },
+    "coordinator": {
+      "context": {
+        "soft": 90000,
+        "urgent": 110000,
+        "hard": 130000
+      }
     },
     "hotfix": {
       "additions": "docs/agents/hotfix.md"

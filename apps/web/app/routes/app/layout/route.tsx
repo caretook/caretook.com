@@ -74,10 +74,12 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * The frame around every /app screen. Its regions are fixed; later slices and
  * PRDs fill them (through the components named below), never restructure them:
  *
- * - header `group` (left): the Caretook link, then `GroupMenu` on group routes;
+ * - header `group` (left): the Caretook link, then `GroupMenu` on group routes,
+ *   then `status`: `SyncIndicator`, right after the group menu (or the link),
+ *   at every width, so its badges coming and going move nothing else (the
+ *   group menu's name truncates for them when the header is tight);
  * - header `sections` (wide screens): `SectionNav` on group routes;
  * - header `search`: the magnifier that opens the group's search, on group routes;
- * - header `status`: `SyncIndicator`;
  * - header `user`: `UserMenu`;
  * - `announcement`: staff's banner (`Announcement`), when there is one, then
  *   `TwoFactorNotice`, for someone who must turn on two-factor sign-in;
@@ -148,6 +150,9 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
             <FullLogo wordHiddenBelow={groupId ? "sm" : undefined} />
           </Link>
           {groupFrame && <GroupMenu groupId={groupFrame} rows={rows} />}
+          <div data-region="status" className="flex shrink-0 items-center">
+            <SyncIndicator />
+          </div>
         </div>
         <div data-region="sections" className="hidden items-center sm:flex">
           {groupFrame && <SectionNav groupId={groupFrame} pathname={pathname} />}
@@ -157,10 +162,8 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
             <IconButton to={appUrls.search(groupId)} icon={Search} label={t("group.search")} hitArea />
           </div>
         )}
-        <div data-region="status" className="flex items-center">
-          <SyncIndicator />
-        </div>
-        <div data-region="user" className="flex items-center">
+        {/* 4px more than the header's gap: search's and the account menu's 44px hit areas meet, never overlap. */}
+        <div data-region="user" className="ml-1 flex items-center">
           <UserMenu user={user} easy={easy} severalGroups={rows.length > 1} />
         </div>
       </header>

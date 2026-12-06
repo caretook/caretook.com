@@ -13,15 +13,17 @@ import {
 } from "./OfflineBanner";
 
 // The offline banner (B-804) in the real /app frame around the probe: shown
-// under the header once PowerSync has been not connected for the grace
-// period, gone at once when it connects, a kit Notice overlaid under the
-// header (B-905): it never moves the page, never covers the header (scrolled,
-// it goes under the fixed header, B-1138), and stays under the phone tab bar. The grace is timed with fake timers, from a
-// drop and from a cold load. A drop as long as PowerSync's retry cycle (it
-// drops `connected` for its 5 s retry delay while the network is up, B-840)
-// never shows it. With the browser still online (B-904: the sync service
-// restarting, a closed stream, a token refresh, a reconnect slowed by a busy
-// machine), only a drop past the longer unreachable grace shows it.
+// once PowerSync has been not connected for the grace period, gone at once
+// when it connects, a kit Notice fixed at the bottom of the screen: it never
+// moves the page (B-905), never covers the header or the page's title and
+// header row (B-1566), and stays clear of the phone tab bar and its Jot circle
+// and, from `sm`, of the corner Jot button. The grace is timed with fake
+// timers, from a drop and from a cold load. A drop as long as PowerSync's
+// retry cycle (it drops `connected` for its 5 s retry delay while the network
+// is up, B-840) never shows it. With the browser still online (B-904: the
+// sync service restarting, a closed stream, a token refresh, a reconnect
+// slowed by a busy machine), only a drop past the longer unreachable grace
+// shows it.
 
 const url = `/app/groups/${TEST_GROUP.id}/timeline`;
 const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
@@ -195,52 +197,73 @@ describe("the offline banner", () => {
     expect(strip()).toBeNull();
   });
 
-  test("at 420: a kit Notice under the header, above the tab bar, the page doesn't move, and scrolled it goes under the header, never over it", async () => {
-    const device = await openThenDrop();
-    const main = document.querySelector("main");
-    const mainTop = main?.getBoundingClientRect().top;
-    expect(mainTop).toBeDefined();
+  /** Whether two boxes share any area. */
+  const overlap = (a: DOMRect, b: DOMRect) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  /**
+   * Past the grace at `width`: the strip shown, on its layer, with the page
+   * where it was, clear of the header and the page's title and header row.
+   */
+  const showClear = async (width: number) => {
+    const device = await openThenDrop({ width });
+    const heading = document.querySelector("main h1");
+    const pageHeader = heading?.closest("header");
+    expect(heading).not.toBeNull();
+    expect(pageHeader).not.toBeNull();
+    if (!heading || !pageHeader) return null;
+    const before = [document.querySelector("main"), heading].map((el) => el?.getBoundingClientRect().top);
     const banner = await passGrace(device);
     const region = live();
     expect(banner).not.toBeNull();
-    expect(region).not.toBeNull();
-    if (!banner || !region) return;
+    if (!banner || !region) return null;
+    expect(document.documentElement.clientWidth).toBe(width);
+    // Showing it doesn't shift the page.
+    expect([document.querySelector("main"), heading].map((el) => el?.getBoundingClientRect().top)).toEqual(
+      before,
+    );
+    const box = banner.getBoundingClientRect();
+    expect(box.height).toBeGreaterThan(0);
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    const header = document.querySelector("body header")?.getBoundingClientRect();
+    expect(header).toBeDefined();
+    if (!header) return null;
+    expect(overlap(box, header), "over the app header").toBe(false);
+    expect(overlap(box, heading.getBoundingClientRect()), "over the page title").toBe(false);
+    expect(overlap(box, pageHeader.getBoundingClientRect()), "over the page's header row").toBe(false);
+    // Fixed, on a layer under the header, tab bar and corner Jot (z-40) and sheets (z-50).
+    expect(getComputedStyle(region).position).toBe("fixed");
+    expect(Number(getComputedStyle(region).zIndex)).toBeLessThan(40);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    return box;
+  };
+
+  test("at 420: a kit Notice at the bottom, clear of the header, the page's title row and the tab bar with its Jot circle, and the page doesn't move", async () => {
+    const box = await showClear(420);
+    const banner = strip();
+    if (!box || !banner) return;
     // The kit's notice: a soft warning alert, with no live region of its own inside the banner's.
     expect(banner.classList.contains("alert")).toBe(true);
     expect(banner.classList.contains("alert-warning")).toBe(true);
     expect(banner.hasAttribute("role")).toBe(false);
-    expect(region.getAttribute("role")).toBe("status");
-    // Showing it doesn't shift the page.
-    expect(main?.getBoundingClientRect().top).toBe(mainTop);
-    const header = document.querySelector("body header")?.getBoundingClientRect();
+    expect(live()?.getAttribute("role")).toBe("status");
     const bar = document.querySelector<HTMLElement>("nav[data-tab-bar]")?.getBoundingClientRect();
-    const box = banner.getBoundingClientRect();
-    expect(document.documentElement.clientWidth).toBe(420);
-    expect(box.top).toBeGreaterThanOrEqual((header?.bottom ?? Infinity) - 0.5);
-    expect(box.bottom).toBeLessThanOrEqual(bar?.top ?? -Infinity);
-    expect(box.height).toBeGreaterThan(0);
-    // Overlaid, on a layer under the tab bar (z-40) and sheets (z-50).
-    expect(getComputedStyle(region).position).toBe("absolute");
-    expect(Number(getComputedStyle(region).zIndex)).toBeLessThan(40);
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    const circle = document.querySelector<HTMLElement>("[data-tab-bar-jot]")?.getBoundingClientRect();
+    expect(bar).toBeDefined();
+    expect(circle).toBeDefined();
+    if (!bar || !circle) return;
+    expect(box.bottom, "above the tab bar's Jot circle").toBeLessThanOrEqual(circle.top);
+    expect(overlap(box, bar), "over the tab bar").toBe(false);
+  });
 
-    // Scrolled, it moves with the page, under the header, never over it.
-    const headerEl = document.querySelector("body header");
-    expect(headerEl).not.toBeNull();
-    if (!headerEl) return;
-    const top = banner.getBoundingClientRect().top;
-    // Enough page to scroll: the banner goes up with the page, and the header stays over it.
-    document.body.style.minHeight = "3000px";
-    window.scrollTo(0, 60);
-    await expect.poll(() => window.scrollY).toBe(60);
-    expect(banner.getBoundingClientRect().top).toBeCloseTo(top - 60, 0);
-    const h = headerEl.getBoundingClientRect();
-    const b = banner.getBoundingClientRect();
-    expect(b.top, "the banner has gone up under the header").toBeLessThan(h.bottom);
-    const hit = document.elementFromPoint(b.left + b.width / 2, Math.max(b.top, 0) + 1);
-    expect(!!hit && headerEl.contains(hit), "the header paints over the banner").toBe(true);
-    document.body.style.minHeight = "";
-    window.scrollTo(0, 0);
+  test("at 800: clear of the header, the page's title row and the corner Jot button", async () => {
+    const box = await showClear(800);
+    if (!box) return;
+    const jot = document.querySelector<HTMLElement>("[data-jot-corner]")?.getBoundingClientRect();
+    expect(jot).toBeDefined();
+    if (!jot) return;
+    expect(jot.height, "the corner Jot button shows").toBeGreaterThan(0);
+    expect(overlap(box, jot), "over the corner Jot button").toBe(false);
   });
 
   test("easy mode keeps it", async () => {
