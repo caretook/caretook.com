@@ -32,7 +32,9 @@ const userButton = () => page.getByRole("button", { name: `Account menu for ${TE
 const searchLink = () => page.getByRole("link", { name: "Search this care group" });
 const LINKS = '[data-region="sections"] nav[aria-label="Group sections"] a';
 
-const intersects = (a: DOMRect, b: DOMRect) =>
+type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+
+const intersects = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 // The widths that differ: the narrowest with links, both sides of the `lg`
@@ -181,5 +183,56 @@ describe("the header's tap targets", () => {
         for (const top of tops)
           expect(Math.abs(top - expected / 2), "one line, centred").toBeLessThanOrEqual(2);
       }
+    });
+});
+
+// B-1569: the sync badge ("Offline") sits right after the group menu, so its
+// coming and going moves nothing else in the header, and it fits beside the
+// menu at a phone's width without overflowing or covering search.
+
+const badge = () => header().querySelector('[data-region="status"] [role="status"]:not(.sr-only)');
+
+describe("the sync badge", () => {
+  for (const width of [320, 640, 1024])
+    test(`at ${width}: going offline shows it right after the group menu; search, the links and the account menu stay put`, async () => {
+      const device = await renderWithDevice({
+        route: PROBE,
+        url: `/app/groups/${TEST_GROUP.id}/timeline`,
+        frame: true,
+        width,
+        connected: true,
+        fixtures: [fx.note({ text: "Slept well" })],
+      });
+      await expect.element(userButton()).toBeVisible();
+      expect(badge()).toBeNull();
+      const fixed = () =>
+        [
+          ["search", searchLink().element()],
+          ["the account menu", userButton().element()],
+          ...[...document.querySelectorAll(LINKS)].map((a) => [a.textContent?.trim(), a] as const),
+        ].map(([name, el]) => {
+          // Across, to the whole pixel: the header's line can settle a fraction of a pixel up or down.
+          const r = el.getBoundingClientRect();
+          return [
+            name,
+            { left: Math.round(r.left), right: Math.round(r.right), top: r.top, bottom: r.bottom },
+          ] as const;
+        });
+      const before = fixed();
+
+      device.connect(false);
+      await expect.poll(badge).not.toBeNull();
+      const shown = badge()!.getBoundingClientRect();
+      const group = groupButton().element().getBoundingClientRect();
+      expect(shown.left, "the badge after the group menu").toBeGreaterThanOrEqual(group.right);
+      expect(shown.left - group.right, "the badge just after the group menu").toBeLessThanOrEqual(12);
+      const after = fixed();
+      before.forEach(([name, was], i) => {
+        expect(after[i]![1].left, `${name} stayed put`).toBe(was.left);
+        expect(after[i]![1].right, `${name} stayed put`).toBe(was.right);
+      });
+      for (const [name, rect] of before) expect(intersects(shown, rect), `the badge and ${name}`).toBe(false);
+      expect(shown.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
     });
 });

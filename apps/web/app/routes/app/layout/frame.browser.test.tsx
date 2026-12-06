@@ -103,7 +103,7 @@ describe("the header", () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
     expect(
       [...header().querySelectorAll<HTMLElement>("[data-region]")].map((el) => el.dataset.region),
-    ).toEqual(["group", "sections", "search", "status", "user"]);
+    ).toEqual(["group", "status", "sections", "search", "user"]);
     // No loose Settings or Sign out: they're in the menu.
     const loose = [...header().querySelectorAll("a, button")].map((el) => el.textContent?.trim());
     expect(loose).not.toContain("Settings");
