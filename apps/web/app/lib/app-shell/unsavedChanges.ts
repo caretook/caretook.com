@@ -1,4 +1,6 @@
 import type { Words } from "@caretook/data/i18n";
+import type { Computed } from "../sync/deviceRow";
+import type { DeviceRow, unsavedChanges } from "../sync/schema";
 
 import { shellPages } from "@caretook/data/i18n";
 import { messageText } from "../i18n/errorText";
@@ -9,24 +11,26 @@ import { activeWords } from "../i18n/useWords";
 // as lines a caretaker can read. A set-aside line (`outcome` `set_aside`) has
 // "Try again". Pure: the page's queries are ./unsavedChanges.sync.ts.
 
+type Column = DeviceRow<typeof unsavedChanges>;
+
 /** One `unsaved_change` row, as the device stores it (JSON columns as text). */
-export type UnsavedRecord = {
-  id: string;
-  recordedAt: string;
-  tableName: string;
-  rowId: string;
-  op: string;
-  data: string | null;
-  code: string;
-  issues: string | null;
-  outcome: string;
-  label: string | null;
-  lineKey: string;
+export type UnsavedRecord = Computed<{
+  id: Column["id"];
+  recordedAt: NonNullable<Column["recorded_at"]>;
+  tableName: NonNullable<Column["table_name"]>;
+  rowId: NonNullable<Column["row_id"]>;
+  op: NonNullable<Column["op"]>;
+  data: Column["data"];
+  code: NonNullable<Column["code"]>;
+  issues: Column["issues"];
+  outcome: NonNullable<Column["outcome"]>;
+  label: Column["label"];
+  lineKey: NonNullable<Column["line_key"]>;
   /** The write it was sent in (its local transaction id); null when it went without one. */
-  writeId: number | null;
+  writeId: Column["write_id"];
   /** Its place among the records written with it (a write's op order); null on older records. */
-  writeSeq: number | null;
-};
+  writeSeq: Column["write_seq"];
+}>;
 
 export type Issue = { path: string; message: string };
 
