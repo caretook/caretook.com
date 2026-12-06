@@ -80,39 +80,33 @@ describe("this checkout's role docs", () => {
   }, 30_000);
 
   it("the sections the prompts and docs name are in the merged text", async () => {
-    /** @type {[string, string, RegExp][]} */
+    // Headings only: Risa owns the wording under them, so a match on it breaks on each upgrade.
+    /** @type {[string, string][]} */
     const sections = [
-      ["loop", "Loop rules", /- \*\*A fix request is only:\*\*[\s\S]*- Work only inside your worktree\./],
-      ["loop", "Hand-off", /^## Hand-off\n\nYour final message:/],
-      ["loop", "Tests", /^## Tests\n/],
-      ["loop", "Your worktree and stack", /Slots and ports/],
-      ["orchestrator", "Models", /^## Models\n\n\*\*Coding goes to opus/],
-      ["orchestrator", "Recovery", /\*\*Resuming as orchestrator:\*\*/],
-      ["orchestrator", "The check gate", /^## The check gate\n[\s\S]*\*\*How each kind lands:\*\*/],
-      [
-        "orchestrator",
-        "Rules across PRDs",
-        /\*\*Migrations:\*\* land refuses a clashing number[\s\S]*Hot files get regions first/,
-      ],
-      ["planner", "Slice fields", /^## Slice fields\n[\s\S]*slice-fields\.mjs/],
-      ["planner", "What to ask", /^## What to ask\n[\s\S]*\*\*Unattended\*\*/],
-      [
-        "planner",
-        "The skeptic pass",
-        /^## The skeptic pass\n[\s\S]*\*\*Redesign\*\* \(the approach is wrong\)/,
-      ],
-      ["backlog", "Deciding what's next", /Standing priorities:\n\n1\. Write the PRDs/],
-      ["machinery", "Worktrees and leases", /\*\*`risa tidy`\*\*[\s\S]*- `new\.sh <kind>`[\s\S]*`risa wait/],
-      ["machinery", "The dispatcher", /^## The dispatcher\n/],
-      ["machinery", "The context watch", /^## The context watch\n/],
-      ["machinery", "Recorded sessions", /^## Recorded sessions\n/],
-      ["machinery", "The load gate", /^## The load gate\n/],
-      ["orchestration", "Commit messages", /^## Commit messages\n/],
+      ["loop", "Loop rules"],
+      ["loop", "Hand-off"],
+      ["loop", "Tests"],
+      ["loop", "Your worktree and stack"],
+      ["orchestrator", "Models"],
+      ["orchestrator", "Recovery"],
+      ["orchestrator", "The check gate"],
+      ["orchestrator", "Rules across PRDs"],
+      ["planner", "Slice fields"],
+      ["planner", "What to ask"],
+      ["planner", "The skeptic pass"],
+      ["backlog", "Deciding what's next"],
+      ["machinery", "Worktrees and leases"],
+      ["machinery", "The dispatcher"],
+      ["machinery", "The context watch"],
+      ["machinery", "Recorded sessions"],
+      ["machinery", "The load gate"],
+      ["orchestration", "Commit messages"],
     ];
     const texts = await Promise.all(sections.map(([role, heading]) => doc(role, heading)));
     texts.forEach((text, i) => {
-      const [role, heading, want] = sections[i] ?? [];
-      expect(text, `${role}'s ${heading}`).toMatch(/** @type {RegExp} */ (want));
+      const [role, heading] = sections[i] ?? [];
+      expect(text, `${role}'s ${heading}`).toMatch(/^#+ .+\n/);
+      expect(text.split("\n", 1)[0], `${role}'s ${heading}`).toContain(heading);
     });
   }, 30_000);
 });
