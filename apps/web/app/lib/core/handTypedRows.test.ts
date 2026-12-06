@@ -137,10 +137,15 @@ const rowFailures = (files: Files): string[] => {
   const judge = (type: ts.TypeNode, at: string, seen: string[]): Verdict => {
     if (ts.isParenthesizedTypeNode(type)) return judge(type.type, at, seen);
     if (ts.isTypeLiteralNode(type)) return { kind: "hand", at: [at] };
+    // An intersection's literals are its extra columns; every other part must be derived, as in a union.
     if (ts.isIntersectionTypeNode(type)) {
-      return type.types.some((part) => judge(part, at, seen).kind === "derived")
-        ? DERIVED
-        : { kind: "hand", at: [at] };
+      const parts = type.types
+        .filter((part) => !ts.isTypeLiteralNode(part))
+        .map((part) => judge(part, at, seen));
+      if (!parts.some((part) => part.kind === "derived")) return { kind: "hand", at: [at] };
+      const hand = parts.flatMap((part) => (part.kind === "hand" ? part.at : []));
+      if (hand.length > 0) return { kind: "hand", at: hand };
+      return parts.every((part) => part.kind === "derived") ? DERIVED : UNKNOWN;
     }
     if (ts.isUnionTypeNode(type)) {
       const parts = type.types.map((part) => judge(part, at, seen));
@@ -318,6 +323,18 @@ describe("a raw query's row", () => {
       reading(`${columns}\ntype Source = DocumentColumns & { body: string };\nreadRows<Source>(db, q);`),
     ).toEqual([`${READING} Source`]);
     expect(reading("readRows<Undeclared & { body: string }>(db, q);")).toEqual([`${READING} inline`]);
+  });
+
+  it("judges every part of an intersection with a derived part", () => {
+    const row = `DeviceRow<typeof todos, "id">`;
+    const imported = `import type { FromPackage } from "@caretook/data/schema";\ntype Hand = { id: string };`;
+    expect(reading(`${imported}\nreadRows<${row} & FromPackage>(db, q);`)).toEqual([
+      `${READING} ${row} & FromPackage`,
+    ]);
+    expect(reading(`${imported}\nreadRows<${row} & Hand & { more: number }>(db, q);`)).toEqual([
+      `${READING} Hand`,
+    ]);
+    expect(reading(`${imported}\nreadRows<${row} & Computed<{ uses: number }>>(db, q);`)).toEqual([]);
   });
 
   it.each([

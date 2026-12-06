@@ -9,11 +9,13 @@
 export const MAX_PACE = 1.35;
 
 /**
+ * The measured and table seconds of the files in both, each file once (its first line).
  * @param {{ name: string, seconds: number }[]} fileTimes each file's measured seconds
  * @param {Record<string, number>} table each file's table seconds
  */
-export function shardPace(fileTimes, table) {
+export function paceSeconds(fileTimes, table) {
   /** @type {Set<string>} */ const seen = new Set();
+  let files = 0;
   let measured = 0;
   let tabled = 0;
   for (const { name, seconds } of fileTimes) {
@@ -21,9 +23,19 @@ export function shardPace(fileTimes, table) {
     seen.add(name);
     const booked = table[name];
     if (!Number.isFinite(booked) || !Number.isFinite(seconds)) continue;
+    files += 1;
     measured += seconds;
     tabled += booked;
   }
+  return { files, measured, tabled };
+}
+
+/**
+ * @param {{ name: string, seconds: number }[]} fileTimes each file's measured seconds
+ * @param {Record<string, number>} table each file's table seconds
+ */
+export function shardPace(fileTimes, table) {
+  const { measured, tabled } = paceSeconds(fileTimes, table);
   if (!(tabled > 0)) return 1;
   return Math.min(MAX_PACE, Math.max(1, measured / tabled));
 }

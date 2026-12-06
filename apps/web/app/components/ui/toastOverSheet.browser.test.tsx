@@ -132,7 +132,10 @@ describe.each(CASES)("a $placement sheet, the toast queued $when", ({ placement,
     expect(undo).toHaveBeenCalledOnce();
     await keptOpen();
     await expect.element(field()).toHaveFocus();
-    await userEvent.keyboard("{End} again");
+    // The caret to the end, set directly: on macOS Playwright's End scrolls instead.
+    const input = field().element() as HTMLInputElement;
+    input.setSelectionRange(input.value.length, input.value.length);
+    await userEvent.keyboard(" again");
     await expect.element(field()).toHaveValue("Changed again");
   });
 });
