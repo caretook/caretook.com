@@ -1,3 +1,5 @@
+import type { Computed } from "../sync/deviceRow";
+
 // The device's search index tables, outside PowerSync's schema (it can't
 // declare virtual tables). They live in the same database file, so sign-out
 // deletes them with everything else; `dropSearchTables` also runs whenever
@@ -66,7 +68,7 @@ const TABLES = [
 
 /** PowerSync's storage tables that exist (a table it hasn't created yet gets its trigger next time). */
 const storageTables = async (db: SqlRunner) => {
-  const rows = await db.getAll<{ name: string }>(
+  const rows = await db.getAll<Computed<{ name: string }>>(
     `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (SELECT 'ps_data__' || value FROM json_each(?))`,
     [JSON.stringify(SEARCH_SOURCE_TABLES)],
   );

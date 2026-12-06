@@ -5,7 +5,10 @@ import { describe, expect, it } from "vitest";
 
 // A raw query's row is typed from the device schema: `DeviceRow<typeof table, "a" | "b">`, adjusted by `Filled`
 // and `Loose`, with `& { … }` for aliased and computed columns, or `Computed<{ … }>` when it has only those. A
-// row typed by hand drifts from its table unseen, so a reader's type argument may not be one.
+// row typed by hand drifts from its table unseen, so a reader's type argument may not be one. `Filled` and
+// `Loose` count by the row they wrap, and only the shared ones; `Pick` and `Omit` by theirs, by name alone. A
+// reader's type that can't be resolved in the app's own source (a package's type, a `Record`, a type computed
+// from a function) fails too, named by its file and its text: name its table, or wrap it in `Computed`.
 
 /** The functions whose type argument is a raw query's row. */
 const READERS = [
@@ -44,8 +47,11 @@ const UNKNOWN: Verdict = { kind: "unknown" };
 const statementsOf = (node: ts.Node): readonly ts.Statement[] =>
   ts.isSourceFile(node) || ts.isBlock(node) ? node.statements : [];
 
-/** The row types typed by hand, each named by its declaring file and name, or its reader's file and `inline`. */
-const handTyped = (files: Files): string[] => {
+/**
+ * What's wrong: each row type typed by hand, named by its declaring file and name or its reader's file and
+ * `inline`, and each reader's type that can't be resolved, named by its reader's file and the type's text.
+ */
+const rowFailures = (files: Files): string[] => {
   const parsed = new Map<string, ts.SourceFile>();
   const parse = (path: string): ts.SourceFile => {
     const kept = parsed.get(path);
@@ -152,7 +158,8 @@ const handTyped = (files: Files): string[] => {
     return judgeName(name, type, seen);
   };
 
-  const found = new Set<string>();
+  const hand = new Set<string>();
+  const unknown = new Set<string>();
   const readerCall = new RegExp(`\\b(${READERS.join("|")})\\s*(\\?\\.)?\\s*<`);
   for (const [path, source] of Object.entries(files)) {
     if (!readerCall.test(source)) continue;
@@ -161,53 +168,22 @@ const handTyped = (files: Files): string[] => {
         const { expression } = node;
         const called = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
         if (ts.isIdentifier(called) && READERS.includes(called.text)) {
-          const verdict = judge(node.typeArguments[0], `${path} inline`, []);
-          if (verdict.kind === "hand") for (const name of verdict.at) found.add(name);
+          const [type] = node.typeArguments;
+          const verdict = judge(type, `${path} inline`, []);
+          if (verdict.kind === "hand") for (const name of verdict.at) hand.add(name);
+          if (verdict.kind === "unknown") unknown.add(`${path} ${type.getText()}`);
         }
       }
       ts.forEachChild(node, visit);
     };
     visit(parse(path));
   }
-  return [...found].sort();
-};
-
-/** What's wrong: rows typed by hand that no exception names, and exceptions that name none. */
-const rowFailures = (files: Files, exceptions: Record<string, string>): string[] => {
-  const found = handTyped(files);
   return [
-    ...found
-      .filter((name) => !Object.hasOwn(exceptions, name))
-      .map((name) => `${name}: derive it from the device schema`),
-    ...Object.keys(exceptions)
-      .filter((name) => !found.includes(name))
-      .map((name) => `${name}: no longer typed by hand, so take it off EXCEPTIONS`),
+    ...[...hand].sort().map((name) => `${name}: derive it from the device schema`),
+    ...[...unknown]
+      .sort()
+      .map((name) => `${name}: can't tell what it is, so name its table or wrap it in Computed`),
   ];
-};
-
-/** A device row still to be derived from its table. */
-const LATER = "code-health-17";
-const NOT_A_TABLE = "not a device-schema table";
-const CONVERTED = "converted values, not a device row";
-
-/** Rows still typed by hand, by declaring file and type name or reading file and `inline`, with why. */
-const EXCEPTIONS: Record<string, string> = {
-  "lib/app-shell/gettingStarted.sync.ts FactsRow": LATER,
-  "lib/app-shell/unsavedChanges.sync.ts inline": CONVERTED,
-  "lib/app-shell/unsavedChanges.ts UnsavedRecord": CONVERTED,
-  "lib/live-notes/liveEntry.sync.ts ExistingRow": LATER,
-  "lib/live-notes/liveEntry.sync.ts inline": LATER,
-  "lib/live-notes/titleSuggestions.ts TitleUse": CONVERTED,
-  "lib/search/search.sync.ts ConditionSourceRow": LATER,
-  "lib/search/search.sync.ts EntrySourceRow": LATER,
-  "lib/search/search.sync.ts HitRow": NOT_A_TABLE,
-  "lib/search/search.sync.ts MedicationSourceRow": LATER,
-  "lib/search/search.sync.ts ProviderSourceRow": LATER,
-  "lib/search/search.sync.ts TodoSourceRow": LATER,
-  "lib/search/search.sync.ts inline": NOT_A_TABLE,
-  "lib/search/searchTables.sync.ts inline": NOT_A_TABLE,
-  "lib/sync/client.ts inline": NOT_A_TABLE,
-  "lib/sync/uploader.ts inline": LATER,
 };
 
 const app = new URL("../../", import.meta.url);
@@ -226,14 +202,15 @@ const READING = "lib/area/area.sync.ts";
 const IMPORTS = `import type { Computed, Filled, Loose } from "~/lib/sync/deviceRow";
 import type { DeviceRow, todos } from "../sync/schema";
 `;
-const reading = (source: string, others: Files = {}, exceptions: Record<string, string> = {}) =>
-  rowFailures({ [READING]: IMPORTS + source, ...others }, exceptions).map((f) => f.slice(0, f.indexOf(":")));
+/** What fails, by name: a failure is cut at its last colon, since a type's text can hold one. */
+const reading = (source: string, others: Files = {}) =>
+  rowFailures({ [READING]: IMPORTS + source, ...others }).map((f) => f.slice(0, f.lastIndexOf(": ")));
 
 describe("a raw query's row", () => {
   it("is derived from the device schema, in every reader in the app", () => {
     const files = appFiles();
     expect(Object.values(files).some((source) => source.includes("readRows<"))).toBe(true);
-    expect(rowFailures(files, EXCEPTIONS)).toEqual([]);
+    expect(rowFailures(files)).toEqual([]);
   });
 
   it.each(READERS)("fails typed inline, read by %s", (reader) => {
@@ -304,9 +281,6 @@ describe("a raw query's row", () => {
     ["columns picked from a row", `Pick<DeviceRow<typeof todos, "id">, "id">`],
     ["a row but some columns", `Omit<DeviceRow<typeof todos, "id">, "id">`],
     ["a union of rows", `DeviceRow<typeof todos, "id"> | DeviceRow<typeof todos, "title">`],
-    ["a type that can't be resolved", "Parameters<typeof toPlan>[0]"],
-    ["a record", "Record<string, unknown>"],
-    ["a package's type", "FromPackage"],
   ])("passes as %s", (_, type) => {
     const imported = `import type { FromPackage } from "@caretook/data/schema";`;
     expect(reading(`${imported}\nreadRows<${type}>(db, q);`)).toEqual([]);
@@ -318,6 +292,17 @@ describe("a raw query's row", () => {
     const imported = `import type { EntryRow } from "./entry";`;
     expect(reading(`${imported}\nreadRows<EntryRow & { touched: number }>(db, q);`, others)).toEqual([]);
     expect(reading(`${imported}\nreadRows<Pick<EntryRow, "id">>(db, q);`, others)).toEqual([]);
+  });
+
+  it.each([
+    ["a type that can't be resolved", "Parameters<typeof toPlan>[0]"],
+    ["a record", "Record<string, unknown>"],
+    ["a package's type", "FromPackage"],
+    ["a union with a type that can't be resolved", `DeviceRow<typeof todos, "id"> | FromPackage`],
+  ])("fails as %s, named by its text", (_, type) => {
+    const imported = `import type { FromPackage } from "@caretook/data/schema";`;
+    expect(reading(`${imported}\nreadRows<${type}>(db, q);`)).toEqual([`${READING} ${type}`]);
+    expect(reading(`${imported}\ntype Row = ${type};\nreadRows<Row>(db, q);`)).toEqual([`${READING} Row`]);
   });
 
   it("passes as a type parameter", () => {
@@ -335,18 +320,15 @@ describe("a raw query's row", () => {
     expect(reading("readRows<Undeclared & { body: string }>(db, q);")).toEqual([`${READING} inline`]);
   });
 
-  it("is no derived row for another type of the same name", () => {
-    expect(
-      rowFailures({ [READING]: "type Computed<T> = { a: T };\nreadRows<Computed<string>>(db, q);" }, {}),
-    ).toHaveLength(1);
-  });
-
-  it("passes with an exception, which fails once the row is derived", () => {
-    const exceptions = { [`${READING} Row`]: "a reason", [`${READING} inline`]: "a reason" };
-    const hand = "type Row = { id: string };\nreadRows<Row>(db, q);\nreadRows<{ id: string }>(db, q);";
-    expect(reading(hand, {}, exceptions)).toEqual([]);
-    expect(reading(`readRows<DeviceRow<typeof todos, "id">>(db, q);`, {}, exceptions)).toEqual(
-      Object.keys(exceptions),
-    );
+  it.each([
+    ["Computed", "type Computed<T> = { a: T };\nreadRows<Computed<string>>(db, q);"],
+    [
+      "Filled",
+      `import type { DeviceRow, todos } from "../sync/schema";
+type Filled<R, K extends keyof R> = { [P in keyof R]: P extends K ? R[P] : R[P] };
+readRows<Filled<DeviceRow<typeof todos, "id">, "id">>(db, q);`,
+    ],
+  ])("is no derived row for another type named %s", (_, source) => {
+    expect(rowFailures({ [READING]: source })).toHaveLength(1);
   });
 });
