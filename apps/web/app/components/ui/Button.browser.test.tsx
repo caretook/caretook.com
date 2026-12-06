@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../test/device";
-import { Button, IconButton } from "./index";
+import { Button, IconButton, Menu } from "./index";
 
 const classSet = (el: Element) => [...el.classList].sort();
 
@@ -179,6 +179,48 @@ describe("Button", () => {
     await expect
       .element(screen.getByRole("button", { name: "Pin" }).first())
       .toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("a ghost button's hover", () => {
+  const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+  const motion = (features: object[]) => devtools().send("Emulation.setEmulatedMedia", { features });
+  afterEach(() => motion([]));
+
+  test("fills with base-300, not the page's colour, on the page and on a card, for a Button and a Menu", async () => {
+    // Without motion, the hover's fill is read as it ends up.
+    await motion([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    const items = [{ id: "edit", label: "Edit", onAction: () => undefined }];
+    const ghosts = (where: string) => (
+      <>
+        <Button variant="ghost">{`Tag ${where}`}</Button>
+        <Button variant="dangerQuiet">{`Remove ${where}`}</Button>
+        <Menu label={`More ${where}`} variant="ghost" items={items}>
+          <Plus className="size-4" aria-hidden="true" />
+        </Menu>
+      </>
+    );
+    const { screen } = await renderInRouter(
+      <>
+        <div className="bg-base-200 p-2" data-testid="page">
+          {ghosts("page")}
+          <div className="bg-base-100 p-2" data-testid="card">
+            {ghosts("card")}
+          </div>
+        </div>
+        <div className="bg-base-300" data-testid="fill" />
+      </>,
+    );
+    const bg = (el: Element) => getComputedStyle(el).backgroundColor;
+    const fill = bg(screen.getByTestId("fill").element());
+    expect(fill).not.toBe(bg(screen.getByTestId("page").element()));
+    for (const name of ["Tag", "Remove", "More"])
+      for (const where of ["page", "card"]) {
+        const el = screen.getByRole("button", { name: `${name} ${where}` }).element();
+        await userEvent.hover(el);
+        expect(bg(el), `${name} on the ${where}`).toBe(fill);
+        await userEvent.unhover(el);
+      }
   });
 });
 

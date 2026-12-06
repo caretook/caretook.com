@@ -594,12 +594,16 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
 /* daisyUI takes the pointer from an `aria-disabled` button, so a press landed
    on what's behind it and could move the focus off it. A `<button>` takes the
    press (its handler ignores it) and shows no hover or press: daisyUI's layers
-   keep its colours, and these are what they leave (a toggle's `OUTLINED` fill
-   is a utility). A link would still go, so links stay as daisyUI has them. */
+   keep its colours, and these are what they leave (a ghost's `GHOST_FILL` and
+   a toggle's `OUTLINED` fill are utilities). A link would still go, so links
+   stay as daisyUI has them. */
 button.btn[aria-disabled="true"]:not(:disabled) {
   pointer-events: auto;
   cursor: default;
   translate: none;
+  &.btn-ghost {
+    --btn-bg: transparent;
+  }
   &.bg-base-100 {
     background-color: var(--color-base-100);
   }
