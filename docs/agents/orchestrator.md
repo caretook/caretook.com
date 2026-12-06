@@ -1,5 +1,5 @@
 - **Waiting on another PRD:** ask its orchestrator (ListAgents, SendMessage) to message you when it lands in `dev`; watch `pnpm log dev` or `risa backlog list` in the background; then `risa sync --force`. **Unsure, or a choice past your topic:** ask the backlog session (SendMessage).
-- **Run-through sessions never ask in the terminal:** `risa ask` (a question, or a report at each landing). A fresh Opus [skeptic](machinery.md#the-skeptic) reads each question first. A recommended one takes `--defaults` (the tool takes it after 30 minutes) or `--waits` (never list (`risa backlog prefs show`, _Planning and slices_)). Then a PushNotification with its line and `risa ask --wait <id>` in the background; carry on. **Only a question's line is pushed.**
+- **Run-through sessions never ask in the terminal:** `risa ask` (a question, or a report at each landing). A fresh [skeptic](machinery.md#the-skeptic) reads each question first. A recommended one takes `--defaults` (the tool takes it after 30 minutes) or `--waits` (never list (`risa backlog prefs show`, _Planning and slices_)). Then a PushNotification with its line and `risa ask --wait <id>` in the background; carry on. **Only a question's line is pushed.**
 
 ## Branches and protection
 
@@ -20,7 +20,7 @@ At every wave boundary: `risa backlog ingest`, `doctor` and `list`; propose new 
 7. **The wave's run:** `risa ci run <tier> --wait` in the background, at the [proposed tier](#the-check-gate) unless you have reason. On `file` or `brake`, `risa ci blame` (0 all dev's, 2 some the branch's, 5 unknown), then SendMessage each of the branch's failures to its slice's agent, with the tests and run link. A failure no slice explains gets a fresh fix agent in a slice's worktree. After its fix (`prd doc loop`), merge it again.
 8. **No rotation while a run is out or a fix is in flight** (`rotate` refuses only the run). **Land the wave** when it's green; don't wait for the whole PRD.
 
-- **Stalls:** `risa watch <topic> --wait` runs in the background through a wave (rerun on exit); `--mark <n>` before acting. `nudge`: SendMessage. `restart` (once): TaskStop, wait for `stopped`, then a `--continue` agent in that worktree. `skeptic`: a fresh Opus on `prompt skeptic stall`, recorded `--kind stall --slice <n>` (`--waits`: only ask); then restart, `left` or `asked`.
+- **Stalls:** `risa watch <topic> --wait` runs in the background through a wave (rerun on exit); `--mark <n>` before acting. `nudge`: SendMessage. `restart` (once): TaskStop, wait for `stopped`, then a `--continue` agent in that worktree. `skeptic`: a fresh agent on `prompt skeptic stall`, recorded `--kind stall --slice <n>` (`--waits`: only ask); then restart, `left` or `asked`.
 
 ## Landing a wave
 
@@ -33,7 +33,7 @@ At every wave boundary: `risa backlog ingest`, `doctor` and `list`; propose new 
 7. **Fold the docs** (below); land's notice tells other orchestrators to sync at their next boundary. Then drain, rotate.
 
 - A go-ahead covers one landing, unless the landing mode covers more. Never land on your own judgement, or another PRD's.
-- **`--force` and `--no-review`** need a fresh Opus land skeptic's `go` for this tip and action (`--skeptic <id>`) or the user's word (`--by-user`). A `no`: fix it or ask. On a brake or an unsynced tip, `--force` needs `--by-user`; so does a skeptic's `--force` when dev's brake state can't be read (GitHub, the origin/dev fetch, the board).
+- **`--force` and `--no-review`** need a fresh land skeptic's `go` for this tip and action (`--skeptic <id>`) or the user's word (`--by-user`). A `no`: fix it or ask. On a brake or an unsynced tip, `--force` needs `--by-user`; so does a skeptic's `--force` when dev's brake state can't be read (GitHub, the origin/dev fetch, the board).
 - **Staging takes a candidate:** `risa ci candidate cut`, then `risa ci promote` (refuses a failing tip). Agents merge one no other way; the user's hand merge overrides. **Main:** only `risa ci release` writes `release-gate`.
 
 ### Docs at landing

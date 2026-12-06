@@ -91,7 +91,7 @@ Every change is one commit in the store, so every session sees the current list 
 
 ### Starting a PRD
 
-1. A PRD needs a written PRD and plan first. Not sure which? `risa plan` with no topic opens a backlog session that reads the inbox and backlog and helps you choose. Then run `risa plan <topic> --open` (add the backlog ids it covers, e.g. `B-52 B-53`): it makes a worktree with the plan's store copies and starts a planning agent there that asks only what's costly to undo, writes and lands the PRD and plan. Planning, backlog and hotfix sessions run on opus (the planner's last skeptic on Fable); `--model <name>` picks another.
+1. A PRD needs a written PRD and plan first. Not sure which? `risa plan` with no topic opens a backlog session that reads the inbox and backlog and helps you choose. Then run `risa plan <topic> --open` (add the backlog ids it covers, e.g. `B-52 B-53`): it makes a worktree with the plan's store copies and starts a planning agent there that asks only what's costly to undo, writes and lands the PRD and plan. Planning, backlog and hotfix sessions run on opus (the planner's one skeptic pass on Fable for a design row, else Opus); `--model <name>` picks another.
 2. `risa start <topic>` creates the PRD's worktree and stack, and prints a command.
 3. Open a **new terminal** and run that command. It starts the orchestrator session with the right first prompt:
 
@@ -149,7 +149,7 @@ If something isn't ready (not synced with `dev`, checks not passed on the latest
 
 Open the link, try it, and then tell the orchestrator one of:
 
-- **"land it"**: it runs `risa land <topic>`, which merges the wave's GitHub PR into `dev` and updates your main checkout. The PR opens once the wave is green, so Codex reviews it while you try it (about three rounds, then the orchestrator asks you). It refuses unless the branch is synced and checked, the PR's head is that tip and the review is clean (`--no-review` on your word), so what lands is what you tried. It tells you if your main checkout then needs `pnpm datastore:reset` or `pnpm install`.
+- **"land it"**: it runs `risa land <topic>`, which merges the wave's GitHub PR into `dev` and updates your main checkout. A topic wave's code was already reviewed by Risa's code skeptic before its tests; a fix topic's PR gets Codex's review while you try it (the orchestrator asks you if it doesn't come clean). It refuses unless the branch is synced and checked, the PR's head is that tip and the review is clean (the code skeptic's `go` or Codex's verdict; `--no-review` and `--force` need a land skeptic's `go` or your word), so what lands is what you tried. It tells you if your main checkout then needs `pnpm datastore:reset` or `pnpm install`.
 - **what to change**: it sends the work back to a slice agent and comes back with a new report.
 
 You can also land it yourself from any terminal: `risa land <topic>`. `pr` and `land` push `dev` (fast-forward only). A hotfix asks "PR or local?".
