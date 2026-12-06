@@ -2,6 +2,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
+import { rgba } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { found } from "../../../test/found";
 import { Sheet } from "./index";
@@ -165,6 +166,23 @@ test("the default placement is still the full screen below sm", async () => {
   expect(rect.height).toBe(FULL);
   expect(rect.top).toBe(0);
 });
+
+// Every placement's mask: a translucent dark tint of primary over a blur, not plain black.
+test.each(["center", "full"] as const)(
+  'placement="%s": the mask is a blurred dark tint of primary',
+  async (placement) => {
+    await openSheet({ placement });
+    const overlay = await found(() => document.querySelector<HTMLElement>('[data-sheet="overlay"]'));
+    const style = getComputedStyle(overlay);
+    expect(style.backdropFilter).toMatch(/blur\(/);
+    const [r, g, b, a] = rgba(style.backgroundColor);
+    expect(a).toBeGreaterThan(0.3);
+    expect(a).toBeLessThan(0.6);
+    // Tinted: its channels differ, as plain black's don't; dark: none past half.
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeGreaterThan(10);
+    expect(Math.max(r, g, b)).toBeLessThan(128);
+  },
+);
 
 // A card's title and Close sit in its top padding, so content that is one box
 // is as far from the top edge as from the sides and bottom.

@@ -39,7 +39,8 @@ function useMeasuredHeight(on: boolean) {
   return [height, ref] as const;
 }
 
-const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-black/40";
+// The mask: a dark tint of primary over a light blur (`--sheet-scrim`, app.css).
+const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-(--sheet-scrim) backdrop-blur-sm";
 const FULL_OVERLAY = `${OVERLAY} items-stretch sm:items-center sm:p-4`;
 const CENTER_OVERLAY = `${OVERLAY} items-center pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]`;
 const FULL_PANEL =
