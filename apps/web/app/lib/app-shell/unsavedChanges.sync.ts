@@ -1,7 +1,7 @@
 import type { UnsavedRecord } from "./unsavedChanges";
 import type { SyncDb } from "~/lib/sync";
 import type { DeviceRow, unsavedChanges } from "~/lib/sync/schema";
-import type { Filled } from "~/lib/sync/deviceRow";
+import type { Computed, Filled } from "~/lib/sync/deviceRow";
 import type { UploadCall, UploadOp } from "~/lib/sync/uploader";
 
 import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
@@ -33,18 +33,23 @@ export const dismissAllUnsaved = async (db: SyncDb) => {
   await db.powersync.execute("DELETE FROM unsaved_change");
 };
 
-type SetAside = {
-  id: string;
-  recordedAt: string;
-  table: string;
-  rowId: string;
-  op: UploadOp["op"];
-  data: string | null;
-  lineKey: string;
-  writeId: number | null;
-  writeSeq: number | null;
-  metadata: string | null;
-};
+type Column = DeviceRow<typeof unsavedChanges>;
+
+/** A set-aside record as `retryUnsaved` reads it, its `op` as stored. */
+type SetAsideRow = Computed<{
+  id: Column["id"];
+  recordedAt: NonNullable<Column["recorded_at"]>;
+  table: NonNullable<Column["table_name"]>;
+  rowId: NonNullable<Column["row_id"]>;
+  op: NonNullable<Column["op"]>;
+  data: Column["data"];
+  lineKey: NonNullable<Column["line_key"]>;
+  writeId: Column["write_id"];
+  writeSeq: Column["write_seq"];
+  metadata: Column["metadata"];
+}>;
+
+type SetAside = Omit<SetAsideRow, "op"> & { op: UploadOp["op"] };
 
 const OPS = ["PUT", "PATCH", "DELETE"] as const;
 const isOp = (op: string): op is UploadOp["op"] => (OPS as readonly string[]).includes(op);
@@ -151,7 +156,7 @@ const restamp = async (
  * it sent.
  */
 export const retryUnsaved = async (db: SyncDb, ids: readonly string[], upload: UploadCall) => {
-  const records = await db.powersync.getAll<Omit<SetAside, "op"> & { op: string }>(
+  const records = await db.powersync.getAll<SetAsideRow>(
     `SELECT id, recorded_at AS recordedAt, table_name AS "table", row_id AS rowId, op, data,
        line_key AS lineKey, write_id AS writeId, write_seq AS writeSeq, metadata
      FROM unsaved_change WHERE outcome = 'set_aside' AND id IN (SELECT value FROM json_each(?))`,

@@ -1,5 +1,7 @@
 import type { GroupSetupFacts } from "./groupSetup";
 import type { SyncDb } from "../sync";
+import type { Computed } from "../sync/deviceRow";
+import type { careGroupMembers, DeviceRow } from "../sync/schema";
 
 import { SYSTEM_WRITTEN_KINDS } from "@caretook/data/schema";
 import { useMemo } from "react";
@@ -11,18 +13,18 @@ import { fromLocalTimestamp } from "../timeline/timeline.sync";
 // when another member does the work: live for screens (`useSetupFacts`),
 // once for loaders (`readSetupFacts`).
 
-type FactsRow = {
-  joined_at: string | null;
+type FactsRow = Computed<{
+  joined_at: DeviceRow<typeof careGroupMembers>["created_at"];
   allergy_or_condition: number;
   medication: number;
   entry: number;
   provider: number;
   care_period: number;
-  earliest_member_id: string | null;
+  earliest_member_id: DeviceRow<typeof careGroupMembers>["user_id"];
   others: number;
   has_contact: number;
   own_entry: number;
-};
+}>;
 
 /** The system-written kinds' parameters, after the group and user (?1, ?2). */
 const KIND_MARKS = SYSTEM_WRITTEN_KINDS.map((_, i) => `?${i + 3}`).join(", ");
