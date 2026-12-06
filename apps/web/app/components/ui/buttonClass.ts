@@ -34,12 +34,25 @@ export type ButtonLook = {
   pressed?: boolean;
 };
 
+/**
+ * A ghost button's hover, keyboard-focus and press fill: `base-300`. daisyUI's
+ * own is `base-200` darkened about 7%, and `base-200` is the page, so on the
+ * page it barely shows (B-1564). It sets daisyUI's `--btn-bg` rather than the
+ * background, so a ghost button with its own `bg-` (a tinted chip, the current
+ * nav link) keeps that fill; an `aria-disabled` one shows none (`app.css`).
+ */
+export const GHOST_FILL = [
+  "hover:[--btn-bg:var(--color-base-300)]",
+  "focus-visible:[--btn-bg:var(--color-base-300)]",
+  "active:[--btn-bg:var(--color-base-300)]",
+].join(" ");
+
 const VARIANT: Record<ButtonVariant, string> = {
   primary: "btn-primary",
   secondary: "",
-  ghost: "btn-ghost",
+  ghost: `btn-ghost ${GHOST_FILL}`,
   danger: "btn-error",
-  dangerQuiet: "btn-ghost text-error-ink",
+  dangerQuiet: `btn-ghost ${GHOST_FILL} text-error-ink`,
   warning: "btn-warning",
 };
 
