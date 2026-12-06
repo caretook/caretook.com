@@ -1,8 +1,9 @@
 import type { ButtonVariant } from "./buttonClass";
 
 import { describe, expect, it } from "vitest";
-import { buttonClass } from "./buttonClass";
+import { buttonClass, GHOST_FILL } from "./buttonClass";
 
+const FILL = GHOST_FILL.split(" ");
 const classes = (look: Parameters<typeof buttonClass>[0]) => buttonClass(look).split(" ");
 
 describe("buttonClass", () => {
@@ -14,9 +15,9 @@ describe("buttonClass", () => {
   it.each([
     ["primary", ["btn", "btn-primary"]],
     ["secondary", ["btn"]],
-    ["ghost", ["btn", "btn-ghost"]],
+    ["ghost", ["btn", "btn-ghost", ...FILL]],
     ["danger", ["btn", "btn-error"]],
-    ["dangerQuiet", ["btn", "btn-ghost", "text-error-ink"]],
+    ["dangerQuiet", ["btn", "btn-ghost", ...FILL, "text-error-ink"]],
     ["warning", ["btn", "btn-warning"]],
   ] as const)("maps the %s variant", (variant, expected) => {
     expect(classes({ variant })).toEqual(expected);
@@ -54,6 +55,7 @@ describe("buttonClass", () => {
     expect(classes({ variant: "ghost", size: "sm", shape: "square" })).toEqual([
       "btn",
       "btn-ghost",
+      ...FILL,
       "btn-sm",
       "btn-square",
     ]);
@@ -75,6 +77,7 @@ describe("buttonClass", () => {
     expect(classes({ variant: "primary", size: "sm", shape: "square", pressed: false })).toEqual([
       "btn",
       "btn-ghost",
+      ...FILL,
       "btn-sm",
       "btn-square",
       "border-base-300",
@@ -82,6 +85,13 @@ describe("buttonClass", () => {
       "hover:bg-base-300",
       "active:bg-base-300",
     ]);
+  });
+
+  it("gives every ghost look, and only those, the kit's ghost fill", () => {
+    for (const look of [{ variant: "ghost" }, { variant: "dangerQuiet" }, { pressed: false }] as const)
+      expect(classes(look)).toEqual(expect.arrayContaining(FILL));
+    for (const look of [{ variant: "primary" }, {}, { variant: "danger" }, { pressed: true }] as const)
+      expect(classes(look).some((c) => FILL.includes(c))).toBe(false);
   });
 
   it("gives the quiet danger button no solid fill", () => {
