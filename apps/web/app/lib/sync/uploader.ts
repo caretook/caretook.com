@@ -2,6 +2,8 @@ import type { Router } from "@caretook/api";
 import type { InferRouterInputs } from "@orpc/server";
 import type { AbstractPowerSyncDatabase, CrudEntry } from "@powersync/web";
 import type { ApiOutputs } from "../core/rpc";
+import type { Computed } from "./deviceRow";
+import type { DeviceRow, timelineEntries } from "./schema";
 
 import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
 import { OWN_DOSE_COPY_METADATA } from "@caretook/data/schema";
@@ -139,7 +141,7 @@ const toOp = (batch: Batch, entry: CrudEntry, ownDoses: ReadonlySet<CrudEntry>):
 const ownDosePatches = async (db: AbstractPowerSyncDatabase, entries: CrudEntry[]) => {
   const patches = entries.filter((entry) => entry.table === "timeline_entry" && String(entry.op) === "PATCH");
   if (!patches.length) return new Set<CrudEntry>();
-  const rows = await db.getAll<{ id: string }>(
+  const rows = await db.getAll<DeviceRow<typeof timelineEntries, "id">>(
     `SELECT id FROM timeline_entry
      WHERE kind = 'dose' AND created_by = updated_by AND id IN (SELECT value FROM json_each(?))`,
     [JSON.stringify(patches.map((entry) => entry.id))],
@@ -184,7 +186,7 @@ const NOTE_SUBJECTS = [
 
 const localRow = async (db: AbstractPowerSyncDatabase, table: string, id: string) =>
   DEVICE_TABLES.has(table)
-    ? db.getOptional<Record<string, unknown>>(`SELECT * FROM "${table}" WHERE id = ?`, [id])
+    ? db.getOptional<Computed<Record<string, unknown>>>(`SELECT * FROM "${table}" WHERE id = ?`, [id])
     : null;
 
 /** A note's label: the title or name of the entry (or provider, medication…) it belongs to. */
@@ -224,7 +226,7 @@ const queueChanged = () => new Error("Sync: the upload queue changed while uploa
 
 /** Whether an upload's entries still head the queue: not once the file was wiped, or is someone else's. */
 const stillQueued = async (tx: Pick<AbstractPowerSyncDatabase, "getAll">, entries: CrudEntry[]) => {
-  const head = await tx.getAll<{ id: number; row_id: string }>(
+  const head = await tx.getAll<Computed<{ id: number; row_id: string }>>(
     "SELECT id, json_extract(data, '$.id') AS row_id FROM ps_crud ORDER BY id LIMIT ?",
     [entries.length],
   );
