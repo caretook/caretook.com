@@ -29,7 +29,7 @@
 ## Component tests
 
 - **Project** `web:components`: Vitest browser mode, Chromium. Files `*.browser.test.tsx` sit beside their subject; `pnpm test:components` (`--changed <base>`; first `test:components:install`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, a ticking clock at 2027-06-09 12:00 (`VITE_TEST_CLOCK=HH:MM`). Linux Chromium lacks `BarcodeDetector`.
-- **CI:** nine shards in a GHCR Chromium-and-fonts image (else a plain install; new packages public by hand). Durations `scripts/ci/component-durations.json` (unit files too; `shards.mjs refresh <run>…` medians; keys without `apps/web/`); cutoffs at runner pace (≤ 1.35). **The ceiling** (`ceilings.json`, 3,090 s) sums table seconds: a speed-up shows after a refresh, which lowers it (total + 3%); a run over it adding seconds fails; only the user raises it.
+- **CI:** nine shards in a GHCR Chromium-and-fonts image (else a plain install; new packages public by hand). Durations `scripts/ci/component-durations.json` (unit files too; `shards.mjs refresh <run>…` medians; keys without `apps/web/`); cutoffs at runner pace (≤ 1.35). **The ceiling** (`ceilings.json`) sums table seconds: a speed-up shows after a refresh, which lowers it (total + 3%); a run over it adding seconds fails; only the user raises it. Runner pace per shard: `shards.mjs pace <run>…` or `--days <n>`.
 - **A second zone:** `web:components:ny` runs files importing `test/zone.ts` on a New York device; release's `zone-components-N` runs every file there; node projects pin `TZ`. `test/zone.ts`: worlds build the recipient's day with `recipientTime`, viewer-zone expectations from `deviceTime`, and `inSecondZone("B-n")` is the only New York skip.
 - **Primitives** are tested in `ui/primitives.browser.test.tsx`, in screens in `ui/inScreens.browser.test.tsx`. Frame, harness and primitive tests mount `PROBE` (`test/probe.tsx`), not a world.
 - **The test device** (`apps/web/test/`) is tests' only data source. `renderWithDevice({ route: { path, module } | element, url, role, fixtures: [fx.note(…)], width, theme, frame, api })` renders real routes on a never-connecting local PowerSync database (`frame: true`: the `/app` header and tab bar). Offline unless `api` answers oRPC; `connected: true` or `device.connect(bool)` for online-only controls. Database only: `openDevice({ role, fixtures })`. `renderInRouter`: primitives.
@@ -44,5 +44,6 @@
   - **Lint (`caretook/*`, `scripts/eslint/plugin.mjs`):** `no-call-timeout`, `no-fixed-sleep`, `no-non-null-user-event`, `no-non-null-in-expect`, on `*.browser.test.tsx`, `test/` and `*World.tsx`. Disable per line, with `-- <reason>`.
   - A closed native `<dialog>` drops out of `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). A menu popover is a `dialog`: find sheets by name.
   - Click a row's text with `{ force: true }` (a link covers it); `hover` takes a locator.
+  - Set a text caret with `setSelectionRange` or a Selection, never `{Home}`/`{End}` (they scroll on macOS).
   - A `DeviceRoute` child on its parent's path needs an `id`.
   - sr-only text in a clipped line needs `relative`.
