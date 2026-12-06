@@ -1,7 +1,7 @@
 import type { Route } from "./+types/route";
 
 import { ORPCError } from "@orpc/client";
-import { Link } from "react-router";
+import { Button } from "~/components/ui/plain";
 import { joinUrl, qrSvg, requireStaff } from "~/.server/admin";
 import { adminUrls } from "../adminUrls";
 
@@ -34,12 +34,12 @@ export default function PrintAccessCode({ loaderData }: Route.ComponentProps) {
     <div className="min-h-dvh bg-white text-black">
       <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center gap-6 p-8 text-center">
         <div className="flex gap-2 print:hidden">
-          <Link to={adminUrls.accessCodes()} className="btn btn-sm">
+          <Button to={adminUrls.accessCodes()} size="sm">
             Back
-          </Link>
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => window.print()}>
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => window.print()}>
             Print
-          </button>
+          </Button>
         </div>
         {state !== "usable" && (
           <p role="alert" className="alert alert-warning print:hidden">
