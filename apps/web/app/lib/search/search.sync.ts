@@ -1,6 +1,17 @@
 import type { ParsedSearch } from "@caretook/data/domain";
 import type { SearchDocument, SearchItemType } from "@caretook/data/schema";
 import type { SyncDb } from "../sync/index";
+import type { Computed } from "../sync/deviceRow";
+import type {
+  DeviceRow,
+  medications,
+  noteDocuments,
+  providers,
+  recipientConditions,
+  timelineEntries,
+  todos,
+  users,
+} from "../sync/schema";
 import type { SqlRunner } from "./searchTables.sync";
 
 import {
@@ -62,12 +73,12 @@ const documentColumns = (owner: string) => `
   d.snapshot AS doc_snapshot, d.text AS doc_text, d.id AS doc_id,
   (SELECT json_group_array(nu.data) FROM note_update nu WHERE nu.document_id = ${owner}) AS doc_updates`;
 
-type DocumentColumns = {
-  doc_id: string | null;
-  doc_snapshot: string | null;
-  doc_text: string | null;
+type DocumentColumns = Computed<{
+  doc_id: DeviceRow<typeof noteDocuments>["id"] | null;
+  doc_snapshot: DeviceRow<typeof noteDocuments>["snapshot"];
+  doc_text: DeviceRow<typeof noteDocuments>["text"];
   doc_updates: string | null;
-};
+}>;
 
 /** A live document's text, with edits not compacted (or not uploaded) yet. */
 const documentText = (row: DocumentColumns) =>
@@ -89,20 +100,16 @@ const parseJson = <T>(value: string | null): T | null => {
   }
 };
 
-type EntrySourceRow = DocumentColumns & {
-  id: string;
-  group_id: string | null;
-  kind: string | null;
-  title: string | null;
-  body: string | null;
-  details: string | null;
-  place: string | null;
-  deleted_at: string | null;
-  author_name: string | null;
-  provider_names: string | null;
-  medication_name: string | null;
-  medication_strength: string | null;
-};
+type EntrySourceRow = DeviceRow<
+  typeof timelineEntries,
+  "id" | "group_id" | "kind" | "title" | "body" | "details" | "place" | "deleted_at"
+> &
+  DocumentColumns & {
+    author_name: DeviceRow<typeof users>["name"] | null;
+    provider_names: string | null;
+    medication_name: DeviceRow<typeof medications>["name"] | null;
+    medication_strength: DeviceRow<typeof medications>["strength"] | null;
+  };
 
 const readEntries = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("e.id", ids);
@@ -141,15 +148,11 @@ const readEntries = async (db: SqlRunner, ids: string[] | null): Promise<SearchD
   });
 };
 
-type ProviderSourceRow = DocumentColumns & {
-  id: string;
-  group_id: string | null;
-  name: string | null;
-  specialty: string | null;
-  practice_name: string | null;
-  phones: string | null;
-  deleted_at: string | null;
-};
+type ProviderSourceRow = DeviceRow<
+  typeof providers,
+  "id" | "group_id" | "name" | "specialty" | "phones" | "deleted_at"
+> &
+  DocumentColumns & { practice_name: DeviceRow<typeof providers>["name"] | null };
 
 const readProviders = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("p.id", ids);
@@ -178,17 +181,11 @@ const readProviders = async (db: SqlRunner, ids: string[] | null): Promise<Searc
   });
 };
 
-type MedicationSourceRow = DocumentColumns & {
-  id: string;
-  group_id: string | null;
-  name: string | null;
-  strength: string | null;
-  type: string | null;
-  reason: string | null;
-  directions: string | null;
-  condition_names: string | null;
-  deleted_at: string | null;
-};
+type MedicationSourceRow = DeviceRow<
+  typeof medications,
+  "id" | "group_id" | "name" | "strength" | "type" | "reason" | "directions" | "deleted_at"
+> &
+  DocumentColumns & { condition_names: string | null };
 
 const readMedications = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("m.id", ids);
@@ -222,12 +219,7 @@ const readMedications = async (db: SqlRunner, ids: string[] | null): Promise<Sea
   });
 };
 
-type TodoSourceRow = DocumentColumns & {
-  id: string;
-  group_id: string | null;
-  title: string | null;
-  deleted_at: string | null;
-};
+type TodoSourceRow = DeviceRow<typeof todos, "id" | "group_id" | "title" | "deleted_at"> & DocumentColumns;
 
 const readTodos = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("t.id", ids);
@@ -251,13 +243,10 @@ const readTodos = async (db: SqlRunner, ids: string[] | null): Promise<SearchDoc
   });
 };
 
-type ConditionSourceRow = {
-  id: string;
-  group_id: string | null;
-  name: string | null;
-  note: string | null;
-  deleted_at: string | null;
-};
+type ConditionSourceRow = DeviceRow<
+  typeof recipientConditions,
+  "id" | "group_id" | "name" | "note" | "deleted_at"
+>;
 
 const readConditions = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("c.id", ids);
@@ -330,7 +319,7 @@ const dirtyItems = async (tx: Tx): Promise<Record<SearchItemType, string[]>> => 
   const ids = (rows: { id: string | null }[]) => [...new Set(rows.flatMap((r) => (r.id ? [r.id] : [])))];
   const dirty = (sources: string) => `SELECT id FROM search_dirty WHERE source IN (${sources})`;
   const [entry, provider, medication, todo, condition] = await Promise.all([
-    tx.getAll<{ id: string | null }>(
+    tx.getAll<Computed<{ id: string | null }>>(
       `${dirty("'timeline_entry', 'note_document', 'note_update', 'timeline_entry_provider'")}
        UNION SELECT l.entry_id FROM timeline_entry_provider l WHERE l.provider_id IN (${dirty("'provider'")})
        UNION SELECT e.id FROM timeline_entry e
@@ -338,16 +327,16 @@ const dirtyItems = async (tx: Tx): Promise<Record<SearchItemType, string[]>> => 
            AND json_extract(e.details, '$.medicationId') IN (${dirty("'medication'")})
        UNION SELECT e.id FROM timeline_entry e WHERE e.created_by IN (${dirty("'user'")})`,
     ),
-    tx.getAll<{ id: string | null }>(
+    tx.getAll<Computed<{ id: string | null }>>(
       `${dirty("'provider', 'note_document', 'note_update'")}
        UNION SELECT p.id FROM provider p WHERE p.practice_id IN (${dirty("'provider'")})`,
     ),
-    tx.getAll<{ id: string | null }>(
+    tx.getAll<Computed<{ id: string | null }>>(
       `${dirty("'medication', 'medication_condition', 'note_document', 'note_update'")}
        UNION SELECT l.medication_id FROM medication_condition l WHERE l.condition_id IN (${dirty("'recipient_condition'")})`,
     ),
-    tx.getAll<{ id: string | null }>(dirty("'todo', 'note_document', 'note_update'")),
-    tx.getAll<{ id: string | null }>(dirty("'recipient_condition'")),
+    tx.getAll<Computed<{ id: string | null }>>(dirty("'todo', 'note_document', 'note_update'")),
+    tx.getAll<Computed<{ id: string | null }>>(dirty("'recipient_condition'")),
   ]);
   return {
     entry: ids(entry),
@@ -388,11 +377,13 @@ const rebuildIn = async (tx: Tx) => {
 };
 
 const readVersion = async (db: SqlRunner) => {
-  const exists = await db.getAll<{ n: number }>(
+  const exists = await db.getAll<Computed<{ n: number }>>(
     `SELECT count(*) AS n FROM sqlite_master WHERE name IN ('search_meta', 'search_fts', 'search_item', 'search_dirty')`,
   );
   if ((exists[0]?.n ?? 0) < 4) return null;
-  const rows = await db.getAll<{ value: string }>(`SELECT value FROM search_meta WHERE key = 'version'`);
+  const rows = await db.getAll<Computed<{ value: string }>>(
+    `SELECT value FROM search_meta WHERE key = 'version'`,
+  );
   return rows[0] ? Number(rows[0].value) : null;
 };
 
@@ -612,7 +603,7 @@ export const entryRangeCondition = (column: string, range: SearchRange) => ({
 export const searchEntryIds = async (db: SyncDb, groupId: string, parsed: ParsedSearch) => {
   const condition = entryMatchCondition("i.item_id", groupId, parsed);
   if (!condition) return [];
-  const rows = await db.powersync.getAll<{ id: string }>(
+  const rows = await db.powersync.getAll<Computed<{ id: string }>>(
     `SELECT i.item_id AS id FROM search_item i WHERE ${condition.sql}`,
     condition.params,
   );
@@ -718,7 +709,13 @@ export const searchGroupQuery = (
   };
 };
 
-type HitRow = { id: string; type: string; rank: number; title_match: number; occurred_at: string | null };
+type HitRow = Computed<{
+  id: string;
+  type: string;
+  rank: number;
+  title_match: number;
+  occurred_at: DeviceRow<typeof timelineEntries>["occurred_at"];
+}>;
 
 const noResults = (): SearchResults => ({
   entry: { hits: [], total: 0 },

@@ -172,41 +172,34 @@ const handTyped = (files: Files): string[] => {
   return [...found].sort();
 };
 
-/** What's wrong: rows typed by hand that no exception names, and exceptions that name none. */
+/** A device row still to be derived from its table: its exception may go stale while that work runs. */
+const LATER = "code-health-17";
+
+/**
+ * What's wrong: rows typed by hand that no exception names, and exceptions that name none (bar those whose
+ * reason is `LATER`).
+ */
 const rowFailures = (files: Files, exceptions: Record<string, string>): string[] => {
   const found = handTyped(files);
   return [
     ...found
       .filter((name) => !Object.hasOwn(exceptions, name))
       .map((name) => `${name}: derive it from the device schema`),
-    ...Object.keys(exceptions)
-      .filter((name) => !found.includes(name))
-      .map((name) => `${name}: no longer typed by hand, so take it off EXCEPTIONS`),
+    ...Object.entries(exceptions)
+      .filter(([name, reason]) => reason !== LATER && !found.includes(name))
+      .map(([name]) => `${name}: no longer typed by hand, so take it off EXCEPTIONS`),
   ];
 };
-
-/** A device row still to be derived from its table. */
-const LATER = "code-health-17";
-const NOT_A_TABLE = "not a device-schema table";
-const CONVERTED = "converted values, not a device row";
 
 /** Rows still typed by hand, by declaring file and type name or reading file and `inline`, with why. */
 const EXCEPTIONS: Record<string, string> = {
   "lib/app-shell/gettingStarted.sync.ts FactsRow": LATER,
-  "lib/app-shell/unsavedChanges.sync.ts inline": CONVERTED,
-  "lib/app-shell/unsavedChanges.ts UnsavedRecord": CONVERTED,
+  "lib/app-shell/unsavedChanges.sync.ts inline": LATER,
+  "lib/app-shell/unsavedChanges.ts UnsavedRecord": LATER,
   "lib/live-notes/liveEntry.sync.ts ExistingRow": LATER,
   "lib/live-notes/liveEntry.sync.ts inline": LATER,
-  "lib/live-notes/titleSuggestions.ts TitleUse": CONVERTED,
-  "lib/search/search.sync.ts ConditionSourceRow": LATER,
-  "lib/search/search.sync.ts EntrySourceRow": LATER,
-  "lib/search/search.sync.ts HitRow": NOT_A_TABLE,
-  "lib/search/search.sync.ts MedicationSourceRow": LATER,
-  "lib/search/search.sync.ts ProviderSourceRow": LATER,
-  "lib/search/search.sync.ts TodoSourceRow": LATER,
-  "lib/search/search.sync.ts inline": NOT_A_TABLE,
-  "lib/search/searchTables.sync.ts inline": NOT_A_TABLE,
-  "lib/sync/client.ts inline": NOT_A_TABLE,
+  "lib/live-notes/titleSuggestions.ts TitleUse": LATER,
+  "lib/sync/client.ts inline": LATER,
   "lib/sync/uploader.ts inline": LATER,
 };
 
@@ -348,5 +341,12 @@ describe("a raw query's row", () => {
     expect(reading(`readRows<DeviceRow<typeof todos, "id">>(db, q);`, {}, exceptions)).toEqual(
       Object.keys(exceptions),
     );
+  });
+
+  it("lets an exception still to be derived go stale, and no other", () => {
+    const exceptions = { [`${READING} Row`]: LATER, [`${READING} inline`]: "a reason" };
+    expect(reading(`readRows<DeviceRow<typeof todos, "id">>(db, q);`, {}, exceptions)).toEqual([
+      `${READING} inline`,
+    ]);
   });
 });
