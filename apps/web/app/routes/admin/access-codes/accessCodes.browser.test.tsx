@@ -1,6 +1,7 @@
 import type { ApiOutputs } from "~/lib/core/rpc";
 
 import QRCode from "qrcode";
+import { buttonClass } from "~/components/ui/buttonClass";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../test/device";
@@ -185,6 +186,18 @@ describe("a code's print page", () => {
       .element(page.getByRole("link", { name: "Back" }))
       .toHaveAttribute("href", "/admin/access-codes");
     await expect.element(getByCss("[data-access-code-qr] svg")).toBeInTheDocument();
+  });
+
+  // The page may write raw kit classes (the lint's list, for its alert), so
+  // only this keeps Back and Print on the kit's looks and their hover fills.
+  test("Back and Print are kit buttons: Back the secondary look, Print the primary", async () => {
+    await openPrint();
+    const tokens = (el: Element) => new Set(el.className.split(/\s+/));
+    const kit = (look: Parameters<typeof buttonClass>[0]) => buttonClass(look).split(" ");
+    const back = page.getByRole("link", { name: "Back" }).element();
+    const printButton = page.getByRole("button", { name: "Print" }).element();
+    expect(kit({ size: "sm" }).every((c) => tokens(back).has(c))).toBe(true);
+    expect(kit({ variant: "primary", size: "sm" }).every((c) => tokens(printButton).has(c))).toBe(true);
   });
 
   test("a code that can't be used any more warns, off the printed page", async () => {
