@@ -1,6 +1,6 @@
 import { careGroupService, medicationPassService, medicationService, providerService } from "@caretook/data";
 import { describe, expect, it } from "vitest";
-import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
+import { addDays, zonedInstant } from "@caretook/data/domain";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import {
   callTool,
@@ -439,7 +439,8 @@ describe("add_medication", () => {
     expect(textOf(completed).split("\n")[0]).toBe("Added a stopped medication: Amoxicillin · 500 mg");
 
     // Stopped yesterday with no start day: the due feed still loads it, today must not show it.
-    const yesterday = addDays(dayInZone(new Date(), "America/Los_Angeles"), -1);
+    const before = await callTool(handler, token, "todays_doses");
+    const yesterday = addDays(before.structuredContent.day as string, -1);
     const discontinued = await callTool(handler, token, "add_medication", {
       name: "Sertraline",
       type: "prescription",
