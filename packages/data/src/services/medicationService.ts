@@ -67,9 +67,9 @@ const badPharmacy = () =>
 export type MedicationWriteOptions = { changedAt?: string | null };
 
 /**
- * A create's options: `via` (server only, never from a device) is the
- * assistant a member added it through ("Claude"), put on the
- * "started" entry as `timelineEntryService.create` puts it on an entry.
+ * A create's or an edit's options: `via` (server only, never from a device)
+ * is the assistant a member saved it through ("Claude"), put on the change
+ * entry the save writes, as `timelineEntryService.create` puts it on an entry.
  */
 export type MedicationCreateOptions = MedicationWriteOptions & { via?: string | null };
 
@@ -309,13 +309,14 @@ export const create = (
  * Edit a medication, including stopping and restarting it (`status`). The
  * group and recipient are fixed. The merged medication must be valid (a
  * discontinued one needs a reason), a changed prescriber or pharmacy is
- * checked, and what changed is recorded on the timeline (see `writeChange`).
+ * checked, and what changed is recorded on the timeline (see `writeChange`),
+ * with `via` when an assistant saved it.
  */
 export const update = (
   ctx: ServiceContext,
   id: string,
   input: MedicationUpdateInput,
-  opts: MedicationWriteOptions = {},
+  opts: MedicationCreateOptions = {},
 ) =>
   withTransaction(async (tx) => {
     const parsed = medicationUpdateZSchema.safeParse(input);
@@ -363,6 +364,7 @@ export const update = (
       after,
       changedAt: changeTimeOf(opts),
       timeZone: recipient?.timeZone ?? "UTC",
+      via: opts.via,
     });
     if (isError(change)) return change;
     return after;
