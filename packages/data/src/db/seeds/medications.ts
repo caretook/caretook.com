@@ -74,7 +74,7 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     key: "lisinopril",
     added: { daysAgo: 120, time: "10:15", author: "member@example.com" },
     content: {
-      name: "Lisinopril",
+      name: "Lisinopril (Zestril, Prinivil)",
       type: "prescription",
       strength: "5 mg",
       form: "tablet",
@@ -98,7 +98,7 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     key: "metformin",
     added: { daysAgo: 300, time: "09:00", author: "member@example.com" },
     content: {
-      name: "Metformin",
+      name: "Metformin (Glucophage)",
       type: "prescription",
       strength: "500 mg",
       form: "tablet",
@@ -119,7 +119,7 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     key: "acetaminophen",
     added: { daysAgo: 90, time: "14:30", author: "caretaker@example.com" },
     content: {
-      name: "Acetaminophen",
+      name: "Acetaminophen (Tylenol)",
       type: "otc",
       strength: "500 mg",
       form: "tablet",
@@ -141,7 +141,7 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     key: "latanoprost",
     added: { daysAgo: 200, time: "13:20", author: "member@example.com" },
     content: {
-      name: "Latanoprost",
+      name: "Latanoprost (Xalatan)",
       type: "prescription",
       strength: "0.005%",
       form: "drops",
@@ -166,7 +166,7 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     key: "amoxicillin",
     added: { daysAgo: 24, time: "17:30", author: "member@example.com" },
     content: {
-      name: "Amoxicillin",
+      name: "Amoxicillin (Amoxil)",
       type: "prescription",
       strength: "500 mg",
       form: "capsule",
@@ -194,7 +194,7 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     key: "oxybutynin",
     added: { daysAgo: 60, time: "11:45", author: "member@example.com" },
     content: {
-      name: "Oxybutynin",
+      name: "Oxybutynin (Ditropan)",
       // Added before medications had types: "Type not set".
       strength: "5 mg",
       form: "tablet",
@@ -230,7 +230,7 @@ export const SECOND_GROUP_MEDICATIONS: SeedMedication[] = [
     key: "tamsulosin",
     added: { daysAgo: 150, time: "10:00", author: "member@example.com" },
     content: {
-      name: "Tamsulosin",
+      name: "Tamsulosin (Flomax)",
       type: "prescription",
       strength: "0.4 mg",
       form: "capsule",
@@ -269,7 +269,7 @@ export const SECOND_GROUP_MEDICATIONS: SeedMedication[] = [
     key: "ondansetron",
     added: { daysAgo: 10, time: "15:30", author: "member@example.com" },
     content: {
-      name: "Ondansetron",
+      name: "Ondansetron (Zofran)",
       type: "prescription",
       strength: "4 mg",
       form: "tablet",
