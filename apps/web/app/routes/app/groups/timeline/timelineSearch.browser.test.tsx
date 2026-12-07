@@ -126,11 +126,19 @@ describe("searching the timeline", () => {
     ]);
   });
 
-  test("the magnifier is the field's toggle: it opens the field focused, with the shared placeholder; Escape closes it, focus back on the magnifier; the magnifier closes it too", async () => {
+  test("the magnifier is the field's toggle, right of Filter and the date button so the field opens beside it (B-1577): it opens the field focused, with the shared placeholder; Escape closes it, focus back on the magnifier; the magnifier closes it too", async () => {
     const device = await open();
     const box = () => device.screen.getByRole("searchbox", { name: "Search entries" });
     await expect.element(box()).not.toBeInTheDocument();
     await openField();
+    const dayButton = device.screen.getByRole("button", { name: "Go to a day" }).element();
+    const [f, d, m, s] = [filterButton(), dayButton, magnifier(), field()!].map((el) =>
+      el.getBoundingClientRect(),
+    ) as [DOMRect, DOMRect, DOMRect, DOMRect];
+    expect(f.right).toBeLessThanOrEqual(d.left);
+    expect(d.right).toBeLessThanOrEqual(m.left);
+    expect(s.left).toBeGreaterThanOrEqual(m.right);
+    expect(s.left - m.right).toBeLessThan(16);
     expect(field()?.placeholder).toBe(SEARCH_PLACEHOLDER);
     expect(magnifier().getAttribute("aria-expanded")).toBe("true");
     expect(document.getElementById(magnifier().getAttribute("aria-controls") ?? "")?.contains(field())).toBe(
