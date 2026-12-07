@@ -1,0 +1,184 @@
+import type { MedicationContent, MedicationUpdateInput } from "@caretook/data";
+
+import {
+  changeText,
+  isError,
+  MEDICATION_FORMS,
+  MEDICATION_LIMITS,
+  MEDICATION_STATUSES,
+  MEDICATION_STOP_REASONS,
+  medicationChange,
+  medicationContentOf,
+  medicationContentZSchema,
+  medicationService,
+  medicationTitle,
+  medicationTypeZSchema,
+  newError,
+  stoppedText,
+} from "@caretook/data";
+import { z } from "zod";
+import { linkTo, medicationPath } from "../links";
+import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { asMember } from "./shared";
+
+// update_medication: a member's assistant edits a medication's details or
+// stops and restarts it through the edit sheet's service
+// (`medicationService.update` as the member, with the client's name as `via`
+// on the change entry it writes). The service's rules decide: a completed or
+// discontinued one needs the day it stopped, a discontinued one a reason, and
+// back to current clears the stop fields. No schedule, refills, quantity or
+// Rx number: those stay the sheet's.
+
+const text = (max: number, what: string) =>
+  z.string().trim().max(max).nullable().optional().describe(`${what} null clears it.`);
+
+const day = (what: string) =>
+  z.iso.date().nullable().optional().describe(`${what}, "YYYY-MM-DD"; null clears it.`);
+
+const input = z.object({
+  medicationId: z.uuid().describe("The medication's id, from list_medications."),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MEDICATION_LIMITS.name)
+    .optional()
+    .describe("A new name, as on the label."),
+  strength: text(MEDICATION_LIMITS.strength, 'The strength: "10 mg".'),
+  form: z.enum(MEDICATION_FORMS).nullable().optional().describe("Its form; null clears it."),
+  dose: text(MEDICATION_LIMITS.dose, 'The usual dose each time: "2 tablets".'),
+  directions: text(MEDICATION_LIMITS.directions, 'How to take it: "With food".'),
+  reason: text(MEDICATION_LIMITS.reason, 'What it\'s for: "Blood pressure".'),
+  type: medicationTypeZSchema
+    .optional()
+    .describe("prescription, otc (over the counter), supplement or other."),
+  startedOn: day("The day it was started"),
+  prescriberId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .describe("Who prescribed it: a clinician's or practice's id from list_providers; null clears it."),
+  pharmacyId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .describe("Where it's filled: a pharmacy's id from list_providers; null clears it."),
+  status: z
+    .enum(MEDICATION_STATUSES)
+    .optional()
+    .describe(
+      "current (being taken; a stopped one restarts, its stop day, reason and note cleared), completed (finished as planned: needs stoppedOn) or discontinued (stopped early: needs stoppedOn and stopReason).",
+    ),
+  stoppedOn: day("The day it stopped"),
+  stopReason: z
+    .enum(MEDICATION_STOP_REASONS)
+    .nullable()
+    .optional()
+    .describe(
+      "Why a discontinued one stopped: sideEffects, ineffective, prescriberStopped (the prescriber stopped it) or other.",
+    ),
+  stopNote: text(MEDICATION_LIMITS.stopNote, 'A few words on why it stopped: "Dizzy in the mornings".'),
+});
+
+type Args = z.output<typeof input>;
+
+/** The fields an edit may change, as the tool names them. */
+const FIELDS = [
+  "name",
+  "strength",
+  "form",
+  "dose",
+  "directions",
+  "reason",
+  "type",
+  "startedOn",
+  "prescriberId",
+  "pharmacyId",
+  "status",
+  "stoppedOn",
+  "stopReason",
+  "stopNote",
+] as const satisfies readonly (keyof Args & keyof MedicationContent)[];
+
+/** How each field the change entry leaves out reads in "Also changed". */
+const OTHER_FIELD_WORDS: Partial<Record<(typeof FIELDS)[number], string>> = {
+  reason: "what it's for",
+  type: "type",
+  startedOn: "start day",
+  prescriberId: "prescriber",
+  pharmacyId: "pharmacy",
+  stoppedOn: "stop day",
+  stopReason: "stop reason",
+  stopNote: "stop note",
+};
+
+export const updateMedication = defineTool({
+  name: "update_medication",
+  title: "Change or stop a medication",
+  description:
+    "Change a medication's details (name, strength, form, dose, directions, what it's for, type, start day, prescriber, pharmacy) or its status: stop it (completed or discontinued, with the day it stopped and, for discontinued, why) or restart it (current). Use a medication's id from list_medications (includePast for stopped ones). What you leave out stays; null clears an optional one; give at least one change. prescriberId and pharmacyId are ids from list_providers. Its schedule, refills and Rx number change only in the app. Ask the member before calling.",
+  scope: "readWrite",
+  input,
+  annotations: WRITE_ANNOTATIONS,
+  handler: async (args, ctx) => {
+    const patch: MedicationUpdateInput = {};
+    for (const field of FIELDS) if (args[field] !== undefined) Object.assign(patch, { [field]: args[field] });
+    if (Object.keys(patch).length === 0)
+      return newError({
+        code: "connectorTool:invalid",
+        meta: { issues: [{ path: "medicationId", message: "Give at least one change" }] },
+      });
+
+    // Another group's medication, even one the member sees there, is not this grant's.
+    const existing = await medicationService.getById(asMember(ctx), args.medicationId);
+    if (isError(existing)) return existing;
+    if (!existing || existing.groupId !== ctx.groupId)
+      return newError({ code: "medicationService:notFound" });
+
+    const stored = medicationContentZSchema.safeParse(medicationContentOf(existing));
+    const before = stored.success ? stored.data : medicationContentOf(existing);
+
+    const updated = await medicationService.update(asMember(ctx), existing.id, patch, {
+      via: ctx.clientName,
+    });
+    if (isError(updated)) return updated;
+    if (!updated) return newError({ code: "medicationService:notFound" });
+
+    const change = medicationChange(before, updated);
+    const logged = change ? changeText({ medicationId: updated.id, ...change }) : null;
+    const tracked = new Set<string>(change && "fields" in change ? (change.fields ?? []) : []);
+    const stopFieldsInChange = change?.change === "stopped" || change?.change === "resumed";
+    const others = FIELDS.filter(
+      (field) =>
+        OTHER_FIELD_WORDS[field] &&
+        !tracked.has(field) &&
+        !(stopFieldsInChange && field.startsWith("stop")) &&
+        (before[field] ?? null) !== (updated[field] ?? null),
+    ).map((field) => OTHER_FIELD_WORDS[field]!);
+    const stopped = stoppedText(updated);
+    const changed = [
+      ...(logged ? [logged] : []),
+      ...(others.length ? [`${logged ? "Also changed" : "Changed"}: ${others.join(", ")}`] : []),
+    ];
+
+    const title = medicationTitle(updated);
+    const url = linkTo(ctx.origin, medicationPath(ctx.groupId, updated.id));
+    return {
+      text: [
+        changed.length ? `Updated medication: ${title}` : `Nothing changed: ${title}`,
+        ...changed,
+        ...(stopped && changed.length ? [stopped] : []),
+        url,
+        ...(change ? [`Its change shows on the timeline as "via ${ctx.clientName}".`] : []),
+      ].join("\n"),
+      structured: {
+        medicationId: updated.id,
+        title,
+        status: updated.status,
+        changed,
+        url,
+        ...(change ? { via: ctx.clientName } : {}),
+      },
+    };
+  },
+});
