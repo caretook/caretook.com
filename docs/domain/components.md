@@ -37,7 +37,7 @@
 - **Server-loaded and auth routes:** a `DeviceRoute` with a server `loader` or `action` takes `loaderData` and `actionResult` (value or function), else it throws. `~/.server/*` resolves to throwing stubs (`apps/web/test/server/`). An `api` key starting with `/` answers that path with plain JSON (Better Auth).
 - **Fixtures:** `fx` builders cover every synced kind (fictional defaults, schema-checked). Worlds (`*World.tsx`) sit by their routes. Helpers: `refusal(code)`, `apiCalls()`, `commands.colorScheme(...)`, `commands.media("print" | "screen" | null)`.
 - **Keep files cheap** (a render ~200 ms): walk a screen through its checks; a matrix over forms sharing a save path (`failedSaveFor`) runs once per action.
-- **No fixed copy** (B-907): find controls by role, name, other text by the code's constant or builder, a `data-*` hook or state. `toHaveTextContent(str)` is exact.
+- **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, a `data-*` hook or state. `toHaveTextContent(str)` is exact.
 - **Gotchas:**
   - Test Back with a `BackProbe` capturing `navigate(-1)`, not `history.back()` under `createRoutesStub`; pending navigation needs a stub with loaders.
   - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, one 5 s `WAIT_TIMEOUT`) before acting, never `X()!`; `expect.poll` for values. For a `data-` hook, `getByCss(sel, { within? })` (`test/locators.ts`) is a strict retrying find.
