@@ -22,6 +22,24 @@ export { CIRCLE, TOOL_CIRCLE } from "./styles";
 export { FilterMenu, FilterMenuChips } from "./FilterMenu";
 export type { FilterMenuProps } from "./FilterMenu";
 export type { FilterExtraChip, FilterOption, FilterSection } from "./filterModel";
+/** The filter sheet's model: sections of toggle chips and their pure rules. */
+export {
+  activeChips,
+  clearAll,
+  clearSection,
+  foldedSummary,
+  NO_FILTERS,
+  sectionsOn,
+  showOnly,
+  toggle,
+} from "./filterModel";
+export type {
+  ActiveFilterChip,
+  FilterRange,
+  FilterSheetOption,
+  FilterSheetSection,
+  FilterState,
+} from "./filterModel";
 export { Sheet } from "./Sheet";
 export { UserAvatar } from "./UserAvatar";
 export { ChipList } from "./ChipList";
