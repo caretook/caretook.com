@@ -2,6 +2,7 @@ import type { Tool } from "../registry";
 
 import { addMedication } from "./addMedication";
 import { addProvider } from "./addProvider";
+import { removeCondition, setConditionProviders } from "./conditionWrites";
 import { groupOverview } from "./groupOverview";
 import { listGroups } from "./listGroups";
 import { latestVitals } from "./latestVitals";
@@ -88,4 +89,6 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   markNoKnownAllergies,
   updateProvider,
   removeProvider,
+  removeCondition,
+  setConditionProviders,
 ];
