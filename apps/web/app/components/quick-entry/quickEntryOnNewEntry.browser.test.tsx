@@ -130,7 +130,23 @@ const jot = async (line: string, kind: string, by: keyof typeof openers = "butto
   await waitUntil(() => CARD()?.dataset.quickCard === kind, "the card");
 };
 const save = async () => userEvent.click(await found(SUBMIT));
-const titled = (title: string) => expect.poll(() => TITLE()?.value).toBe(title);
+/** Where things stood when the page never took Jot's draft: whether Save was lost, the sheet stuck or the page stale. */
+const stuckAt = () =>
+  JSON.stringify({
+    sheet: !!BOX(),
+    closing: !!document.querySelector("[data-sheet=overlay][data-closing]"),
+    card: CARD()?.dataset.quickCard,
+    submit: SUBMIT() && { text: SUBMIT()!.textContent, disabled: SUBMIT()!.disabled },
+    landing: !!HIDDEN(),
+    state: state && typeof state === "object" ? Object.keys(state) : state,
+  });
+const titled = async (title: string) => {
+  try {
+    await expect.poll(() => TITLE()?.value).toBe(title);
+  } catch (error) {
+    throw new Error(`The title never became "${title}"; page: ${stuckAt()}`, { cause: error });
+  }
+};
 
 /** The page Jot opened is all there: focus in its text, the sheet and the hidden field gone. */
 const landed = async (device: Device, field: () => Element | null = EDITOR) => {
