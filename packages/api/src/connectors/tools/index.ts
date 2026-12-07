@@ -24,6 +24,7 @@ import { taggedItems } from "./taggedItems";
 import { tagRecord, untagRecord } from "./tagWrites";
 import { doseSchedule } from "./doseSchedule";
 import { pastDoses } from "./pastDoses";
+import { removeProvider, updateProvider } from "./providerWrites";
 import { todaysDoses } from "./todaysDoses";
 import { upcoming } from "./upcoming";
 import { updateMedication } from "./updateMedication";
@@ -85,4 +86,6 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   updateAllergy,
   removeAllergy,
   markNoKnownAllergies,
+  updateProvider,
+  removeProvider,
 ];
