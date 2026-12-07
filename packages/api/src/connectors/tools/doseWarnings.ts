@@ -169,7 +169,7 @@ export const asNeededRoundNotices = async (
   if (pass?.timing?.type !== "asNeeded") return [];
   const loaded = await loadDue(ctx, timeZone);
   if (isError(loaded)) return loaded;
-  const round = asNeededRounds(loaded.due, loaded.input.passes).find((r) => r.passId === passId);
+  const [round] = asNeededRounds(loaded.due, [pass]);
   if (!round) return [];
   return [...new Set(round.warnings(at).map((w) => doseWarningText(w, timeZone)))];
 };
