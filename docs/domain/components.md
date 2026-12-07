@@ -47,3 +47,4 @@
   - Set a caret with `setSelectionRange`/a Selection; `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
   - Clipped sr-only text needs `relative`.
+  - A flake repro frame-rate-unlimited: run with `CARETOOK_BROWSER_UNTHROTTLED=1` (Chromium's `--disable-frame-rate-limit --disable-gpu-vsync`; never in CI).
