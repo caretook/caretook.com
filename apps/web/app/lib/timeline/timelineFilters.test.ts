@@ -559,15 +559,15 @@ describe("the symptom types (?symptom=, repeated)", () => {
 describe("the search's care period (?period=)", () => {
   const PERIOD = "3f2b8c1e-5d1a-4c2e-9a77-0b6f3c1e0042";
 
-  it("is read only while searching", () => {
+  it("is read searching or not", () => {
     expect(parseFilters(`?q=knee&period=${PERIOD}`).period).toBe(PERIOD);
     expect(parseFilters(`?q=knee&period=${PERIOD.toUpperCase()}`).period).toBe(PERIOD);
-    expect(parseFilters(`?period=${PERIOD}`).period).toBeNull();
+    expect(parseFilters(`?period=${PERIOD}`).period).toBe(PERIOD);
     expect(parseFilters(`?kind=note&period=${PERIOD}`)).toEqual({
       kind: "note",
       author: null,
       q: "",
-      period: null,
+      period: PERIOD,
       vital: null,
       symptoms: [],
       tag: null,
@@ -588,16 +588,16 @@ describe("the search's care period (?period=)", () => {
     expect(clearPeriod("?q=knee")).toBe("?q=knee");
   });
 
-  it("goes with the search", () => {
+  it("stays when the search goes", () => {
     const on = `?kind=note&q=knee&period=${PERIOD}`;
-    expect(clearQuery(on)).toBe("?kind=note");
-    expect(setQuery(on, "  ")).toBe("?kind=note");
+    expect(clearQuery(on)).toBe(`?kind=note&period=${PERIOD}`);
+    expect(setQuery(on, "  ")).toBe(`?kind=note&period=${PERIOD}`);
     expect(clearFilters(on)).toBe("");
     expect(setQuery(on, "hip")).toBe(`?kind=note&q=hip&period=${PERIOD}`);
   });
 
-  it("is dropped by any change while there's no search", () => {
-    expect(setKind(`?period=${PERIOD}`, "note")).toBe("?kind=note");
+  it("stays through other changes while there's no search", () => {
+    expect(setKind(`?period=${PERIOD}`, "note")).toBe(`?kind=note&period=${PERIOD}`);
     expect(clearKind(`?period=${PERIOD}`)).toBe(`?period=${PERIOD}`);
   });
 });
@@ -623,13 +623,13 @@ describe("the day jump (?day=)", () => {
     expect(readDay(search, TODAY)).toBe(day);
   });
 
-  it("setting a day keeps kind, author and vital, and ends a search and its period", () => {
+  it("setting a day keeps kind, author, vital and the period, and ends a search", () => {
     const search = `?kind=vital&author=${ALEX}&vital=heartRate`;
     expect(new URLSearchParams(setDay(search, "2026-11-03")).get("day")).toBe("2026-11-03");
     expect(parseFilters(setDay(search, "2026-11-03"))).toEqual(parseFilters(search));
     const searching = `?kind=note&q=walk&period=${SAM}`;
     const jumped = setDay(searching, "2026-11-03");
-    expect(parseFilters(jumped)).toMatchObject({ kind: "note", q: "", period: null });
+    expect(parseFilters(jumped)).toMatchObject({ kind: "note", q: "", period: SAM });
     expect(readDay(jumped, TODAY)).toBe("2026-11-03");
   });
 

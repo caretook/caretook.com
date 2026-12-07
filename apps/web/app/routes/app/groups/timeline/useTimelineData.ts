@@ -148,7 +148,7 @@ export function useTimelineData({
   day?: string | null;
   initial: TimelineRows;
 }): TimelineData {
-  // The paging belongs to one set of filters (kind, author, tag and search) and one jump: under any other, it's one page again.
+  // The paging belongs to one set of filters (the choices and the search) and one jump: under any other, it's one page again.
   const filterKey = JSON.stringify([
     filters.kind,
     filters.author,
@@ -156,6 +156,7 @@ export function useTimelineData({
     filters.vital ?? null,
     filters.symptoms ?? [],
     filters.tag ?? null,
+    filters.narrow ?? null,
     day,
   ]);
   // Back to this history entry starts from the window kept for it; anything else from one page.
@@ -330,7 +331,7 @@ export function useTimelineData({
   const markers = periodMarkers(periods.spans, {
     oldestLoaded: shown.at(-1)?.occurredAt ?? null,
     hasOlder: page.hasOlder,
-    filtered: !!(filters.kind || filters.author || filters.tag || filters.match),
+    filtered: !!(filters.kind || filters.author || filters.tag || filters.match || filters.narrow),
     before: windowBefore,
   });
   const now = new Date(cutoff);
@@ -450,7 +451,13 @@ export function useTimelineData({
             ? jumpNotice({
                 day,
                 shownDay: landedDay,
-                filtered: !!(filters.kind || filters.author || filters.vital || filters.tag),
+                filtered: !!(
+                  filters.kind ||
+                  filters.author ||
+                  filters.vital ||
+                  filters.tag ||
+                  filters.narrow
+                ),
               })
             : null,
           noticeDay: landedDay ?? days.at(-1)?.key ?? null,
