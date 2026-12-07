@@ -34,12 +34,13 @@ const NO_TAGS: readonly NamedTag[] = [];
 type NamedTag = { id: string; name: string };
 
 /**
- * The filter row: the search magnifier, then one icon-only Filter button
+ * The filter row: one icon-only Filter button
  * (its badge the count of filters on: kind, vital type, each symptom type, tag, author, period;
  * named "Filter" or "Filter, N on"), which opens `FilterSheet`, the date
- * button (`TimelineDayPicker`), then the
+ * button (`TimelineDayPicker`), the search magnifier (last, so its field opens
+ * right beside it; B-1577), then the
  * optional `trailing` control at the row's right end (the full timeline's
- * View options; drawn as `TOOL_CIRCLE`, from `ui/`). All three are one size of circle. Under them, each filter on is a removable chip (a link that
+ * View options; drawn as `TOOL_CIRCLE`, from `ui/`). All are one size of circle. Under them, each filter on is a removable chip (a link that
  * clears only it, so the URL keeps the rest; see
  * `lib/timeline/timelineFilters.ts`): the kind, the vital type (`?vital=`),
  * each symptom type (`?symptom=`, by its catalog name), the tag (`?tag=`, by its name),
@@ -48,7 +49,7 @@ type NamedTag = { id: string; name: string };
  * filters, no chip row. The magnifier opens the search field beside the
  * button; a search used there (Enter, leaving the field) is saved to the
  * recent searches the search page lists.
- * The open field fills the room between Filter and `trailing`, sliding open
+ * The open field fills the room between the magnifier and `trailing`, sliding open
  * and shut (`Collapse`, inline); closed, it stays mounted but hidden.
  */
 export function FilterChips({
@@ -78,7 +79,7 @@ export function FilterChips({
   tags?: readonly NamedTag[];
   /** The search's care period: the group's choices, and the chosen one. */
   period: { choices: readonly PeriodChoice[]; current: PeriodChoice | null };
-  /** A control for the row's right end (`TOOL_CIRCLE`), after Filter and the open field. */
+  /** A control for the row's right end (`TOOL_CIRCLE`), after the magnifier and the open field. */
   trailing?: ReactNode;
 }) {
   const { search } = useLocation();
@@ -166,15 +167,6 @@ export function FilterChips({
     <div className="space-y-1.5" data-timeline-filters>
       <div className="flex items-center gap-1.5">
         <IconButton
-          ref={magnifier}
-          label="Search entries"
-          icon={Search}
-          expanded={field.open}
-          controls={field.open ? fieldId : undefined}
-          onPress={field.toggle}
-          className={CIRCLE}
-        />
-        <IconButton
           label={count ? `Filter, ${count} on` : "Filter"}
           icon={ListFilter}
           count={count}
@@ -184,6 +176,15 @@ export function FilterChips({
           data-filter-button=""
         />
         <TimelineDayPicker label="Go to a day" />
+        <IconButton
+          ref={magnifier}
+          label="Search entries"
+          icon={Search}
+          expanded={field.open}
+          controls={field.open ? fieldId : undefined}
+          onPress={field.toggle}
+          className={CIRCLE}
+        />
         <Collapse open={field.open} axis="inline" id={fieldId} className="min-w-0 flex-1">
           <Field label="Search entries" labelHidden>
             {(control) => (
