@@ -1,6 +1,7 @@
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { summariesOff } from "./daySummary.sync";
-import { entryWindow, filteredCountQuery, historyWindow, upcomingWindow } from "./timeline.sync";
+import { entryWindow, filteredCountQuery } from "./timeline.sync";
 import { choicesCondition, NO_CHOICES, whenRange } from "./timelineFilterQuery.sync";
 
 const GROUP = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
@@ -51,26 +52,6 @@ describe("choicesCondition (the timeline's filter choices as one condition)", ()
     expect(condition({ loggedBy: [ANA, BEN] })).toEqual({
       sql: "timeline_entry.created_by IN (?, ?)",
       params: [ANA, BEN],
-    });
-  });
-
-  it("Involved by a member: a role on the entry, or a dose or vital they logged with no Gave or Measured row", () => {
-    const member =
-      "FROM timeline_entry_member m WHERE m.entry_id = timeline_entry.id AND m.group_id = timeline_entry.group_id";
-    expect(condition({ involved: [{ userId: ANA }] })).toEqual({
-      sql:
-        `(EXISTS (SELECT 1 ${member} AND m.user_id IN (?)) OR ` +
-        `(timeline_entry.kind IN (?, ?) AND timeline_entry.created_by IN (?) AND NOT EXISTS (SELECT 1 ${member} AND m.role IN (?, ?))))`,
-      params: [ANA, "dose", "vital", ANA, "gave", "measured"],
-    });
-  });
-
-  it("Involved by a typed name folds case and spaces on both sides, and skips a blank one", () => {
-    expect(condition({ involved: [{ name: "  Aunt Rosa " }, { name: " " }] })).toEqual({
-      sql:
-        "(EXISTS (SELECT 1 FROM timeline_entry_member m WHERE m.entry_id = timeline_entry.id AND m.group_id = timeline_entry.group_id " +
-        "AND m.user_id IS NULL AND lower(trim(m.name)) IN (lower(?))))",
-      params: ["Aunt Rosa"],
     });
   });
 
@@ -146,38 +127,98 @@ describe("narrow in the windows and the count", () => {
     expect(window.params).toEqual([GROUP, ...match.params, ...narrow.params, 31]);
   });
 
-  it("the count has the windows' conditions, with a search on too", () => {
-    for (const filters of [
-      { kind: null, author: null, narrow },
-      { kind: null, author: null, match, narrow },
-    ]) {
-      const where = (sql: string) => one(sql).replace(/^.*?WHERE /, "");
-      const count = where(filteredCountQuery(GROUP, filters, NOW).sql);
-      const history = historyWindow(GROUP, filters, 30, "2026-11-18T18:02:00.000Z");
-      const upcoming = upcomingWindow(GROUP, filters, NOW);
-      const shared = where(entryWindow(GROUP, filters, 30).sql).replace(/ ORDER BY.*$/, "");
-      const historyEnd = where(history.sql)
-        .replace(/ ORDER BY.*$/, "")
-        .slice(shared.length + " AND ".length);
-      const upcomingTimes = where(upcoming.sql)
-        .replace(/ ORDER BY.*$/, "")
-        .replace(/^.*? AND \(occurred_at > \?/, "(occurred_at > ?");
-      expect(count).toBe(`${shared} AND (${historyEnd} OR (kind IN (?) AND ${upcomingTimes}))`);
-      const params = filteredCountQuery(GROUP, filters, NOW).params;
-      const sharedParams = entryWindow(GROUP, filters, 30).params.slice(0, -1);
-      expect(params).toEqual([
-        ...sharedParams,
-        // The history's cutoff is the end of now's minute.
-        "2026-11-18T18:02:00.000000Z",
-        "event",
-        ...upcoming.params.slice(-4),
-      ]);
-      expect(params).toEqual(expect.arrayContaining(narrow.params));
-    }
-  });
-
   it("summariesOff counts narrow alone as a filter", () => {
     expect(summariesOff({ kind: null, author: null })).toBe(false);
     expect(summariesOff({ kind: null, author: null, narrow })).toBe(true);
+  });
+});
+
+// The conditions run on SQLite, over fictional rows: who an entry involves and
+// what the count counts are row rules a SQL shape can't show.
+describe("on a device database", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE timeline_entry (id TEXT, group_id TEXT, kind TEXT, created_by TEXT, deleted_at TEXT,
+             occurred_at TEXT, ends_at TEXT, all_day INTEGER, details TEXT, symptom_type_id TEXT);
+           CREATE TABLE timeline_entry_member (id TEXT, group_id TEXT, entry_id TEXT, role TEXT, user_id TEXT, name TEXT);
+           CREATE TABLE record_tag (entry_id TEXT, tag_id TEXT, group_id TEXT);`);
+  const entry = (
+    id: string,
+    kind: string,
+    by: string,
+    at: string,
+    { details = null, endsAt = null }: { details?: unknown; endsAt?: string | null } = {},
+  ) =>
+    db
+      .prepare("INSERT INTO timeline_entry VALUES (?, ?, ?, ?, NULL, ?, ?, 0, ?, NULL)")
+      .run(id, GROUP, kind, by, at, endsAt, details ? JSON.stringify(details) : null);
+  const role = (entryId: string, name: string, person: { userId: string } | { name: string }) =>
+    db
+      .prepare("INSERT INTO timeline_entry_member VALUES (?, ?, ?, ?, ?, ?)")
+      .run(
+        `${entryId}-${name}`,
+        GROUP,
+        entryId,
+        name,
+        "userId" in person ? person.userId : null,
+        "name" in person ? person.name : null,
+      );
+  const dose = (status: string) => ({ medicationId: "m1", status });
+
+  entry("given-nobody", "dose", ANA, "2026-11-10T09:00:00.000000Z", { details: dose("given") });
+  entry("skipped-nobody", "dose", ANA, "2026-11-10T10:00:00.000000Z", { details: dose("skipped") });
+  entry("refused-gave-ben", "dose", ANA, "2026-11-10T11:00:00.000000Z", { details: dose("refused") });
+  role("refused-gave-ben", "gave", { userId: BEN });
+  entry("given-gave-ben", "dose", ANA, "2026-11-10T12:00:00.000000Z", { details: dose("given") });
+  role("given-gave-ben", "gave", { userId: BEN });
+  entry("vital-with-ben", "vital", ANA, "2026-11-10T13:00:00.000000Z", { details: { readings: [] } });
+  role("vital-with-ben", "with", { userId: BEN });
+  entry("event-rosa", "event", BEN, "2026-11-11T14:00:00.000000Z");
+  role("event-rosa", "going", { name: "  AUNT rosa" });
+  entry("note-ben", "note", BEN, "2026-11-12T08:00:00.000000Z");
+  // At NOW: an event under way since the morning, and one next week.
+  entry("event-ongoing", "event", BEN, "2026-11-18T17:00:00.000000Z", {
+    endsAt: "2026-11-18T19:00:00.000000Z",
+  });
+  entry("event-next-week", "event", BEN, "2026-11-25T17:00:00.000000Z");
+  // A note dated ahead waits for its time; an event past the horizon isn't upcoming yet.
+  entry("note-ahead", "note", BEN, "2026-11-19T08:00:00.000000Z");
+  entry("event-far", "event", BEN, "2027-06-01T17:00:00.000000Z");
+
+  const listed = (choices: Partial<typeof NO_CHOICES>) => {
+    const window = entryWindow(
+      GROUP,
+      { kind: null, author: null, narrow: choicesCondition({ ...NO_CHOICES, ...choices }) },
+      100,
+    );
+    const rows = db.prepare(`SELECT id ${window.sql}`).all(...(window.params as string[])) as {
+      id: string;
+    }[];
+    return rows.map((r) => r.id).sort();
+  };
+  const counted = (narrow: typeof NO_CHOICES | null) => {
+    const query = filteredCountQuery(
+      GROUP,
+      { kind: null, author: null, narrow: narrow && choicesCondition(narrow) },
+      NOW,
+    );
+    return (db.prepare(query.sql).get(...(query.params as string[])) as { count: number }).count;
+  };
+
+  it("Involved by a member: a role that fits, or a vital or given dose they logged with nobody in Gave or Measured", () => {
+    // The skipped dose shows no Gave, so its logger isn't on it; a refused dose's old Gave row shows no one.
+    expect(listed({ involved: [{ userId: ANA }] })).toEqual(["given-nobody", "vital-with-ben"]);
+    expect(listed({ involved: [{ userId: BEN }] })).toEqual(["given-gave-ben", "vital-with-ben"]);
+  });
+
+  it("Involved by a typed name folds case and spaces, and a blank one is no choice", () => {
+    expect(listed({ involved: [{ name: "Aunt Rosa " }] })).toEqual(["event-rosa"]);
+    expect(choicesCondition({ ...NO_CHOICES, involved: [{ name: " " }] })).toBeNull();
+  });
+
+  it("the count is the history and the upcoming window, each entry once", () => {
+    // Everything but the note ahead and the event past the horizon; the ongoing event once.
+    expect(counted(null)).toBe(9);
+    expect(counted({ ...NO_CHOICES, kinds: ["event"] })).toBe(3);
+    expect(counted({ ...NO_CHOICES, involved: [{ userId: BEN }] })).toBe(2);
   });
 });
