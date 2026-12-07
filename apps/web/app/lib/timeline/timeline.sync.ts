@@ -20,6 +20,7 @@ import {
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
 import { and, eq, isNull } from "drizzle-orm";
+import { historyCutoff } from "../appointments/upcoming";
 import { invalid as invalidAs } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
 import { blankNames, restoreNames, typedNames } from "./entryMemberNames.sync";
@@ -177,6 +178,12 @@ export type EntryFilters = {
    * subquery; ANDed with `match`, never in place of it. None means every entry.
    */
   tag?: string | null;
+  /**
+   * Only the entries this condition holds for (the timeline's filter choices,
+   * `choicesCondition` in `./timelineFilterQuery`), ANDed like `match`; none
+   * means every entry.
+   */
+  narrow?: EntryCondition | null;
 };
 
 /** An entry carrying one tag: its `record_tag` link (the tag's group is the entry's). */
@@ -201,7 +208,7 @@ const VITAL_TYPE_SQL =
  */
 export const HISTORY_ENDS_SQL = `kind IN (${[...new Set(["note", ...FUTURE_KINDS])].map((k) => `'${k}'`).join(", ")})`;
 
-/** The conditions every window shares: one group, live entries, the kind, author, vital-type, symptom-type and tag filters, the search. */
+/** The conditions every window shares: one group, live entries, the kind, author, vital-type, symptom-type and tag filters, the search, the filter choices. */
 const filterConditions = (groupId: string, filters: EntryFilters, kinds: readonly string[] | null) => {
   const conditions = ["group_id = ?", "deleted_at IS NULL"];
   const params: unknown[] = [groupId];
@@ -235,6 +242,10 @@ const filterConditions = (groupId: string, filters: EntryFilters, kinds: readonl
   if (filters.match) {
     conditions.push(`(${filters.match.sql})`);
     params.push(...filters.match.params);
+  }
+  if (filters.narrow) {
+    conditions.push(`(${filters.narrow.sql})`);
+    params.push(...filters.narrow.params);
   }
   return { conditions, params };
 };
@@ -310,6 +321,20 @@ export const UPCOMING_HORIZON_DAYS = 90;
 
 const DAY_MS = 86_400_000;
 
+/** `upcomingWindow`'s time condition: what may be upcoming or now at `now`, starting within the horizon. */
+const upcomingTimes = (now: Date, horizonDays: number) => {
+  const at = now.getTime();
+  return {
+    sql: "(occurred_at > ? OR ends_at > ? OR (all_day = 1 AND occurred_at > ?)) AND occurred_at < ?",
+    params: [
+      toLocalTimestamp(now),
+      toLocalTimestamp(now),
+      toLocalTimestamp(new Date(at - 25 * 3_600_000)),
+      toLocalTimestamp(new Date(at + horizonDays * DAY_MS)),
+    ],
+  };
+};
+
 /**
  * Upcoming notes and events under the filters, soonest first, starting
  * before `now` plus `horizonDays`. Uncapped: everything in the horizon.
@@ -328,11 +353,9 @@ export const upcomingWindow = (
   horizonDays = UPCOMING_HORIZON_DAYS,
 ): LocalQuery => {
   const { conditions, params } = filterConditions(groupId, filters, FUTURE_KINDS);
-  const at = now.getTime();
-  conditions.push("(occurred_at > ? OR ends_at > ? OR (all_day = 1 AND occurred_at > ?))");
-  params.push(toLocalTimestamp(now), toLocalTimestamp(now), toLocalTimestamp(new Date(at - 25 * 3_600_000)));
-  conditions.push("occurred_at < ?");
-  params.push(toLocalTimestamp(new Date(at + horizonDays * DAY_MS)));
+  const times = upcomingTimes(now, horizonDays);
+  conditions.push(times.sql);
+  params.push(...times.params);
   return {
     sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")} ORDER BY occurred_at ASC, id ASC`,
     params,
@@ -363,6 +386,21 @@ export const pastEventsFrom = (groupId: string, filters: EntryFilters, cutoff: s
   conditions.push("occurred_at <= ?");
   params.push(toLocalTimestamp(cutoff));
   return { sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")}`, params };
+};
+
+/**
+ * How many entries the timeline lists under the filters: the history
+ * (`historyWindow`, ending at `historyCutoff(now)`) and the upcoming window
+ * (`upcomingWindow`'s candidates), each entry once. Uncapped.
+ */
+export const filteredCountQuery = (groupId: string, filters: EntryFilters, now: Date): LocalQuery => {
+  const { conditions, params } = filterConditions(groupId, filters, null);
+  const times = upcomingTimes(now, UPCOMING_HORIZON_DAYS);
+  conditions.push(
+    `((NOT ${HISTORY_ENDS_SQL} OR occurred_at <= ?) OR (kind IN (${FUTURE_KINDS.map(() => "?").join(", ")}) AND ${times.sql}))`,
+  );
+  params.push(toLocalTimestamp(historyCutoff(now)), ...FUTURE_KINDS, ...times.params);
+  return { sql: `SELECT count(*) AS count FROM timeline_entry WHERE ${conditions.join(" AND ")}`, params };
 };
 
 /** One group's entries under the filters, newest first (`entryWindow`). */
