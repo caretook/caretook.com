@@ -31,13 +31,11 @@ const conditionInGroup = async (ctx: ToolContext, id: string) => {
 const asProviderIdsIssue = (error: AppError): AppError => {
   const issues = (error.meta as { issues?: { path: string; message: string }[] } | undefined)?.issues;
   if (!issues?.some((i) => i.path === "managedBy")) return error;
-  return {
-    ...error,
-    meta: {
-      ...error.meta,
-      issues: issues.map((i) => (i.path === "managedBy" ? { ...i, path: "providerIds" } : i)),
-    },
-  };
+  // A new error (a spread one is no longer an error to `isError`).
+  return newError({
+    code: error.code,
+    meta: { issues: issues.map((i) => (i.path === "managedBy" ? { ...i, path: "providerIds" } : i)) },
+  });
 };
 
 export const removeCondition = defineTool({
