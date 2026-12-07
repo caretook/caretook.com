@@ -48,7 +48,7 @@ const world = async () => {
     const r = await callTool(handler, token, "recipient_profile");
     return { text: textOf(r), ...(r.structuredContent.recipient as Profile) };
   };
-  return { owner, group, recipient, connect, token, profile };
+  return { owner, caretaker, group, recipient, connect, token, profile };
 };
 
 describe("profile writes", () => {
@@ -112,25 +112,41 @@ describe("profile writes", () => {
     }
   });
 
-  it("refuses another group's allergy", async () => {
+  it("refuses another group's allergy, even one in the member's own group there", async () => {
     const w = await world();
-    const other = await world();
-    const theirs = ok(
-      await recipientAllergyService.create(other.owner.ctx, { groupId: other.group.id, substance: "Latex" }),
-    )!;
-    for (const [tool, args] of [
-      ["update_allergy", { allergyId: theirs.id, severity: "severe" }],
-      ["remove_allergy", { allergyId: theirs.id }],
-    ] as const) {
-      const refused = await callTool(handler, w.token, tool, args);
-      expect(refused.structuredContent).toMatchObject({
-        error: { code: "recipientAllergyService:notFound" },
+    // The caretaker owns a second group, not granted to this connection.
+    const { group: own } = await createGroup(w.caretaker);
+    const stranger = await createUser("stranger");
+    const { group: foreign } = await createGroup(stranger);
+    const allergies = [
+      {
+        ctx: w.caretaker.ctx,
+        ...ok(
+          await recipientAllergyService.create(w.caretaker.ctx, { groupId: own.id, substance: "Latex" }),
+        )!,
+      },
+      {
+        ctx: stranger.ctx,
+        ...ok(
+          await recipientAllergyService.create(stranger.ctx, { groupId: foreign.id, substance: "Shellfish" }),
+        )!,
+      },
+    ];
+    for (const theirs of allergies) {
+      for (const [tool, args] of [
+        ["update_allergy", { allergyId: theirs.id, severity: "severe" }],
+        ["remove_allergy", { allergyId: theirs.id }],
+      ] as const) {
+        const refused = await callTool(handler, w.token, tool, args);
+        expect(refused.structuredContent, tool).toMatchObject({
+          error: { code: "recipientAllergyService:notFound" },
+        });
+      }
+      expect(ok(await recipientAllergyService.getById(theirs.ctx, theirs.id))).toMatchObject({
+        severity: "unknown",
+        deletedAt: null,
       });
     }
-    expect(ok(await recipientAllergyService.getById(other.owner.ctx, theirs.id))).toMatchObject({
-      severity: "unknown",
-      deletedAt: null,
-    });
   });
 
   it('records "No known allergies" on an empty list, refuses it with one on file, and an added allergy clears it', async () => {
