@@ -30,6 +30,15 @@ const nothingToChange = (fields: string) =>
     meta: { issues: [{ path: "", message: `Name at least one of ${fields} to change` }] },
   });
 
+/** An allergy of the grant's group: the member's scope reaches their other groups too, so the group is checked. */
+const allergyInGroup = async (ctx: ToolContext, id: string) => {
+  const allergy = await recipientAllergyService.getById(asMember(ctx), id);
+  if (isError(allergy)) return allergy;
+  if (!allergy || allergy.groupId !== ctx.groupId)
+    return newError({ code: "recipientAllergyService:notFound" });
+  return allergy;
+};
+
 const allergyIdInput = z.uuid().describe("The allergy's id from recipient_profile.");
 const severityInput = z.enum(ALLERGY_SEVERITIES);
 const reactionInput = z.string().max(ALLERGY_LIMITS.reaction);
@@ -116,7 +125,9 @@ export const updateAllergy = defineTool({
   handler: async ({ allergyId, ...patch }, ctx) => {
     if (Object.values(patch).every((v) => v === undefined))
       return nothingToChange("substance, reaction, severity");
-    const allergy = await recipientAllergyService.update(asMember(ctx), allergyId, patch);
+    const here = await allergyInGroup(ctx, allergyId);
+    if (isError(here)) return here;
+    const allergy = await recipientAllergyService.update(asMember(ctx), here.id, patch);
     if (isError(allergy)) return allergy;
     if (!allergy) return newError({ code: "recipientAllergyService:notFound" });
     const url = profileUrl(ctx);
@@ -136,10 +147,9 @@ export const removeAllergy = defineTool({
   input: z.object({ allergyId: allergyIdInput }),
   annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
   handler: async ({ allergyId }, ctx) => {
-    const allergy = await recipientAllergyService.getById(asMember(ctx), allergyId);
+    const allergy = await allergyInGroup(ctx, allergyId);
     if (isError(allergy)) return allergy;
-    if (!allergy) return newError({ code: "recipientAllergyService:notFound" });
-    const removed = await recipientAllergyService.remove(asMember(ctx), allergyId);
+    const removed = await recipientAllergyService.remove(asMember(ctx), allergy.id);
     if (isError(removed)) return removed;
     const url = profileUrl(ctx);
     return {
