@@ -11,6 +11,13 @@ import { listTags } from "./listTags";
 import { listTodos } from "./listTodos";
 import { listTimeline } from "./listTimeline";
 import { logPastDoses } from "./logPastDoses";
+import {
+  addAllergy,
+  markNoKnownAllergies,
+  removeAllergy,
+  updateAllergy,
+  updateRecipientProfile,
+} from "./profileWrites";
 import { recipientProfile } from "./recipientProfile";
 import { search } from "./search";
 import { taggedItems } from "./taggedItems";
@@ -71,4 +78,9 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   addMedication,
   tagRecord,
   untagRecord,
+  updateRecipientProfile,
+  addAllergy,
+  updateAllergy,
+  removeAllergy,
+  markNoKnownAllergies,
 ];
