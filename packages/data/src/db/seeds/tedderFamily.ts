@@ -290,7 +290,7 @@ export const TEDDER_MEDICATIONS: SeedMedication[] = [
     daysAgo: 170,
     author: OWNER,
     content: {
-      name: "Lisinopril",
+      name: "Lisinopril (Zestril, Prinivil)",
       type: "prescription",
       strength: "10 mg",
       form: "tablet",
@@ -338,7 +338,7 @@ export const TEDDER_MEDICATIONS: SeedMedication[] = [
     daysAgo: 60,
     author: OWNER,
     content: {
-      name: "Acetaminophen",
+      name: "Acetaminophen (Tylenol)",
       type: "otc",
       strength: "500 mg",
       form: "tablet",
