@@ -1,5 +1,6 @@
 import { careGroupService, medicationPassService, medicationService, providerService } from "@caretook/data";
 import { describe, expect, it } from "vitest";
+import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import {
   callTool,
@@ -14,8 +15,9 @@ import {
 
 // add_medication through /mcp with tokens from the real OAuth dance: the Add
 // medication sheet's schemas and checks, med times by name (timed ones only
-// alone), the started entry's "via", no second copy of a current medication,
-// and the grant's limits. All data is fictional.
+// alone), past medications (stored stopped, their started entry dated when
+// they started), the started entry's "via", no second copy of a current
+// medication, and the grant's limits. All data is fictional.
 
 const handler = mcpHandler();
 const byId = (id: string) => ({ id: { type: "eq" as const, value: id } });
@@ -418,6 +420,113 @@ describe("add_medication", () => {
     });
     expect(other.structuredContent.alreadyThere).toBeUndefined();
     expect(await w.medications()).toHaveLength(2);
+  });
+
+  it("adds a completed one and a discontinued one, stopped, out of todays_doses, started when they started", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const completed = await callTool(handler, token, "add_medication", {
+      name: "Amoxicillin",
+      type: "prescription",
+      strength: "500 mg",
+      startedOn: "2025-03-10",
+      status: "completed",
+      stoppedOn: "2025-03-20",
+      schedule: { type: "scheduled", slots: [{ medTime: "Morning" }] },
+    });
+    expect(completed.isError).toBeFalsy();
+    expect(completed.structuredContent).toMatchObject({ status: "completed" });
+    expect(textOf(completed).split("\n")[0]).toBe("Added a stopped medication: Amoxicillin · 500 mg");
+
+    // Stopped yesterday with no start day: the due feed still loads it, today must not show it.
+    const yesterday = addDays(dayInZone(new Date(), "America/Los_Angeles"), -1);
+    const discontinued = await callTool(handler, token, "add_medication", {
+      name: "Sertraline",
+      type: "prescription",
+      status: "discontinued",
+      stoppedOn: yesterday,
+      stopReason: "sideEffects",
+      stopNote: "Dizzy in the mornings",
+      schedule: { type: "scheduled", slots: [{ medTime: "Morning" }, { time: "14:00" }] },
+    });
+    expect(discontinued.isError).toBeFalsy();
+    const completedId = completed.structuredContent.medicationId as string;
+    const discontinuedId = discontinued.structuredContent.medicationId as string;
+
+    const stored = new Map((await w.medications()).map((m) => [m.id, m]));
+    expect(stored.get(completedId)).toMatchObject({
+      status: "completed",
+      startedOn: "2025-03-10",
+      stoppedOn: "2025-03-20",
+      stopReason: null,
+    });
+    expect(stored.get(discontinuedId)).toMatchObject({
+      status: "discontinued",
+      stoppedOn: yesterday,
+      stopReason: "sideEffects",
+      stopNote: "Dizzy in the mornings",
+    });
+
+    const today = await callTool(handler, token, "todays_doses");
+    const ids = JSON.stringify(today.structuredContent);
+    expect(ids).not.toContain(completedId);
+    expect(ids).not.toContain(discontinuedId);
+
+    const timeline = await callTool(handler, token, "list_timeline", {
+      kinds: ["medicationChange"],
+      from: "2025-01-01T00:00:00Z",
+    });
+    const entries = timeline.structuredContent.entries as {
+      occurredAt: string;
+      details: { medicationId?: string; change?: string };
+      via: string | null;
+    }[];
+    const startedOf = (id: string) =>
+      entries
+        .filter((e) => e.details.medicationId === id)
+        .map((e) => [e.details.change, Date.parse(e.occurredAt), e.via]);
+    expect(startedOf(completedId)).toEqual([["started", Date.parse("2025-03-10T00:00:00-07:00"), CLIENT]]);
+    expect(startedOf(discontinuedId)).toEqual([
+      ["started", zonedInstant(yesterday, "00:00", "America/Los_Angeles").getTime(), CLIENT],
+    ]);
+  });
+
+  it("refuses a past one without its stop day or a discontinued one without a reason, writing nothing", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const base = { name: "Sertraline", type: "prescription", schedule: { type: "asNeeded" } };
+    for (const [extra, path] of [
+      [{ status: "completed" }, "stoppedOn"],
+      [{ status: "discontinued", stoppedOn: "2025-05-01" }, "stopReason"],
+    ] as const) {
+      const refused = await callTool(handler, token, "add_medication", { ...base, ...extra });
+      expect(refused.isError).toBe(true);
+      expect(refused.structuredContent).toMatchObject({ error: { issues: [{ path }] } });
+    }
+    expect(await w.medications()).toHaveLength(0);
+  });
+
+  it("adds a past one with a current one's name and strength", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const current = await callTool(handler, token, "add_medication", {
+      name: "Lisinopril",
+      type: "prescription",
+      strength: "10 mg",
+      schedule: { type: "scheduled", slots: [{ medTime: "Morning" }] },
+    });
+    const past = await callTool(handler, token, "add_medication", {
+      name: "Lisinopril",
+      type: "prescription",
+      strength: "10 mg",
+      status: "completed",
+      stoppedOn: "2025-02-01",
+      schedule: { type: "scheduled", slots: [{ medTime: "Evening" }] },
+    });
+    expect(past.isError).toBeFalsy();
+    expect(past.structuredContent.alreadyThere).toBeUndefined();
+    expect(past.structuredContent.medicationId).not.toBe(current.structuredContent.medicationId);
+    expect((await w.medications()).map((m) => m.status).sort()).toEqual(["completed", "current"]);
   });
 
   it("isn't for a read grant", async () => {
