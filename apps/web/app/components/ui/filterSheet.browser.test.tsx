@@ -132,7 +132,7 @@ describe("FilterSheet", () => {
     for (const title of ["Kind", "When", "Logged by", "Tag"])
       await expect.element(fold(first.screen, title)).toHaveAttribute("aria-expanded", "true");
     await expect.element(first.screen.getByRole("switch")).toBeChecked();
-    first.screen.unmount();
+    await first.screen.unmount();
 
     const { screen } = await renderInRouter(<Harness short onKeepOpenChange={() => undefined} />);
     await expect.element(screen.getByRole("dialog", { name: "Filter entries" })).toBeVisible();

@@ -45,6 +45,9 @@ function Chips({ section, ctx }: { section: FilterSheetSection; ctx: FoldContext
   return <ChipGroup label={section.title} actions={actions} />;
 }
 
+/** The range's ends, as `FilterRange` names them. */
+const RANGE_ENDS = ["from", "to"] as const;
+
 /** The custom range's two whole-day fields; an emptied field opens that end. */
 function RangeFields({ ctx }: { ctx: FoldContext }) {
   const t = useText(common);
@@ -56,8 +59,12 @@ function RangeFields({ ctx }: { ctx: FoldContext }) {
   };
   return (
     <div className="mt-3 grid grid-cols-2 gap-3" data-filter-range="">
-      {(["from", "to"] as const).map((end) => (
-        <Field key={end} kind="input" label={t(`kit.filterSheet.${end}`)}>
+      {RANGE_ENDS.map((end) => (
+        <Field
+          key={end}
+          kind="input"
+          label={end === "from" ? t("kit.filterSheet.from") : t("kit.filterSheet.to")}
+        >
           {(control) => (
             <input
               {...control}
