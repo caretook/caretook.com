@@ -1,8 +1,8 @@
 import type { EntryCondition } from "./timeline.sync";
-import type { TIMELINE_KINDS } from "./timelineFilters";
 
-import { ENTRY_DEFAULT_ROLES } from "@caretook/data/domain";
+import { ENTRY_DEFAULT_ROLES, rolesFor, takesCustomRoles } from "@caretook/data/domain";
 import { toLocalTimestamp } from "./timeline.sync";
+import { TIMELINE_KINDS } from "./timelineFilters";
 
 // The timeline's filter choices as one SQL condition over `timeline_entry`
 // (`EntryFilters.narrow`), and the When choice as a time range. Any of within
@@ -48,8 +48,34 @@ const marks = (values: readonly unknown[]) => values.map(() => "?").join(", ");
 const MEMBER_ROW =
   "FROM timeline_entry_member m WHERE m.entry_id = timeline_entry.id AND m.group_id = timeline_entry.group_id";
 
-/** The kinds whose one default role (Gave, Measured) is the logger's while no row holds it. */
-const LOGGER_KINDS = ["dose", "vital"] as const;
+const quoted = (values: readonly string[]) => values.map((v) => `'${v}'`).join(", ");
+
+/** A dose that was given: only it has a Gave (`rolesForEntry`). */
+const DOSE_GIVEN = "json_extract(timeline_entry.details, '$.status') = 'given'";
+
+/**
+ * A role row `m` that fits its entry, as `peopleOf` reads rows (`rolesFor`):
+ * any role on a note (each reads as With); on an event its roles or a
+ * group's own; on a dose Gave only while it was given; nothing on a kind
+ * that takes no people.
+ */
+const FITTING_ROW = `(${TIMELINE_KINDS.flatMap((kind) => {
+  if (kind === "note") return ["timeline_entry.kind = 'note'"];
+  const always = rolesFor(kind, { doseGiven: false });
+  const givenOnly = rolesFor(kind).filter((role) => !always.includes(role));
+  const fits = [
+    ...(always.length ? [`m.role IN (${quoted(always)})`] : []),
+    ...(givenOnly.length ? [`(m.role IN (${quoted(givenOnly)}) AND ${DOSE_GIVEN})`] : []),
+    ...(takesCustomRoles(kind) ? ["m.role GLOB 'custom-*'"] : []),
+  ];
+  return fits.length ? [`(timeline_entry.kind = '${kind}' AND (${fits.join(" OR ")}))`] : [];
+}).join(" OR ")})`;
+
+/**
+ * A dose or vital whose Gave or Measured is its logger's (`peopleOf`): a
+ * vital, or a given dose, with no row in that role.
+ */
+const LOGGERS_OWN = `((timeline_entry.kind = 'vital' OR (timeline_entry.kind = 'dose' AND ${DOSE_GIVEN})) AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND m.role IN (${quoted(ENTRY_DEFAULT_ROLES)})))`;
 
 const kindsCondition = ({ kinds, vitals, symptoms }: TimelineChoices): EntryCondition | null => {
   if (!kinds.length) return null;
@@ -80,7 +106,8 @@ const kindsCondition = ({ kinds, vitals, symptoms }: TimelineChoices): EntryCond
 /**
  * Involved: a role row naming one of the members, or one of the typed names
  * (trimmed, in any letter case: SQLite's `lower` folds ASCII letters only);
- * or a dose or vital one of the members logged, with no Gave or Measured row.
+ * in a role that fits the entry; or a vital or given dose one of the members
+ * logged, with no Gave or Measured row.
  */
 const involvedCondition = (involved: readonly InvolvedChoice[]): EntryCondition | null => {
   const users = involved.flatMap((c) => ("userId" in c ? [c.userId] : []));
@@ -89,14 +116,14 @@ const involvedCondition = (involved: readonly InvolvedChoice[]): EntryCondition 
   const params: unknown[] = [];
   if (users.length) {
     terms.push(
-      `EXISTS (SELECT 1 ${MEMBER_ROW} AND m.user_id IN (${marks(users)}))`,
-      `(timeline_entry.kind IN (${marks(LOGGER_KINDS)}) AND timeline_entry.created_by IN (${marks(users)}) AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND m.role IN (${marks(ENTRY_DEFAULT_ROLES)})))`,
+      `EXISTS (SELECT 1 ${MEMBER_ROW} AND m.user_id IN (${marks(users)}) AND ${FITTING_ROW})`,
+      `(timeline_entry.created_by IN (${marks(users)}) AND ${LOGGERS_OWN})`,
     );
-    params.push(...users, ...LOGGER_KINDS, ...users, ...ENTRY_DEFAULT_ROLES);
+    params.push(...users, ...users);
   }
   if (names.length) {
     terms.push(
-      `EXISTS (SELECT 1 ${MEMBER_ROW} AND m.user_id IS NULL AND lower(trim(m.name)) IN (${names.map(() => "lower(?)").join(", ")}))`,
+      `EXISTS (SELECT 1 ${MEMBER_ROW} AND m.user_id IS NULL AND lower(trim(m.name)) IN (${names.map(() => "lower(?)").join(", ")}) AND ${FITTING_ROW})`,
     );
     params.push(...names);
   }
