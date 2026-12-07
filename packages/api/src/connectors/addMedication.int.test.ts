@@ -35,7 +35,7 @@ const world = async () => {
     (await connectAssistant({ email: caretaker.user.email, groupId: group.id, scope, clientName: CLIENT }))
       .tokens.access_token;
   const medications = async () => ok(await medicationService.list(owner.ctx, { groupId: group.id })).data;
-  // Two timed med times beside the default clock ones: every 4 hours from a day ago, and as needed.
+  // Two timed med times beside the default clock ones: every 4 hours on a long-standing grid, and as needed.
   const timedPasses = async () => {
     const comfort = ok(
       await medicationPassService.create(owner.ctx, {
@@ -46,7 +46,7 @@ const world = async () => {
           type: "interval",
           everyMinutes: 240,
           from: "due",
-          startsAt: new Date(Date.now() - 24 * 60 * 60_000).toISOString(),
+          startsAt: "2026-01-01T18:00:00.000Z",
         },
       }),
     )!;
