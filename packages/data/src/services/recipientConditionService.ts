@@ -503,7 +503,8 @@ const managerRefs = async (tx: Tx, conditionId: string) => {
 /**
  * Record a change to who manages a condition, as the actor: folded into the
  * change entry of `changedAt` when the save already wrote one (its edits, or
- * an earlier link of the same save), else a new `changed` entry.
+ * an earlier link of the same save), else a new `changed` entry, carrying
+ * `via` (server only: the assistant the save came through).
  */
 const recordManagers = async (
   ctx: ServiceContext,
@@ -512,6 +513,7 @@ const recordManagers = async (
   before: readonly ConditionProviderRef[],
   after: readonly ConditionProviderRef[],
   changedAt: ChangeTimes,
+  via?: string | null,
 ) => {
   const id = conditionChangeId(condition.id, changedAt.key);
   const existing = await timelineEntryModel.getById(id, { authUser: SYSTEM_USER, tx, includeDeleted: true });
@@ -523,6 +525,7 @@ const recordManagers = async (
       before: { ...source, managedBy: before },
       source: { ...source, managedBy: after },
       changedAt,
+      via,
     });
   }
   if (existing.kind !== "conditionChange" || existing.deletedAt) return null;
@@ -583,7 +586,7 @@ export const linkManager = (
     });
     if (isError(created) || !created) return created;
     const after = [...before, { id: provider.id, name: provider.name }];
-    const change = await recordManagers(ctx, tx, condition, before, after, changeTimeOf(opts));
+    const change = await recordManagers(ctx, tx, condition, before, after, changeTimeOf(opts), opts.via);
     if (isError(change)) return change;
     return created;
   }, ctx);
@@ -611,7 +614,7 @@ export const unlinkManager = (ctx: ServiceContext, id: string, opts: ConditionWr
     if (isError(condition)) return condition;
     if (condition) {
       const after = before.filter((r) => r.id.toLowerCase() !== link.providerId.toLowerCase());
-      const change = await recordManagers(ctx, tx, condition, before, after, changeTimeOf(opts));
+      const change = await recordManagers(ctx, tx, condition, before, after, changeTimeOf(opts), opts.via);
       if (isError(change)) return change;
     }
     return res;
@@ -639,8 +642,8 @@ export const setManagers = (
     if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
     const { conditionId } = parsed.data;
     const wanted = new Set(parsed.data.providerIds.map((id) => id.toLowerCase()));
-    // One time for every link, so they all land in one entry.
-    const once = { changedAt: changeTimeOf(opts).key };
+    // One time for every link, so they all land in one entry (with the save's `via`).
+    const once = { changedAt: changeTimeOf(opts).key, via: opts.via };
 
     const condition = await visibleCondition(ctx, tx, conditionId);
     if (isError(condition)) return condition;
