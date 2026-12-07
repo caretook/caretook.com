@@ -8,6 +8,7 @@ import {
   passLogPath,
   profilePath,
   providerPath,
+  providersPath,
   timelinePath,
   todoPath,
 } from "./links";
@@ -29,6 +30,7 @@ describe("connector links", () => {
 
   it("are the app's pages for providers and medications", () => {
     expect(providerPath(GROUP, ID)).toBe(appUrls.provider(GROUP, ID));
+    expect(providersPath(GROUP)).toBe(appUrls.providers(GROUP));
     expect(medicationPath(GROUP, ID)).toBe(appUrls.medication(GROUP, ID));
   });
 

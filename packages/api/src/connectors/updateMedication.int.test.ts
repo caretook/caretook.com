@@ -1,0 +1,183 @@
+import { careGroupService, medicationService } from "@caretook/data";
+import { describe, expect, it } from "vitest";
+import { createGroup, createUser, ok } from "../../../data/test/fixtures";
+import {
+  callTool,
+  connectAssistant,
+  enablePasswordSignIn,
+  mcpHandler,
+  mcpPost,
+  textOf,
+  TEST_ORIGIN,
+  toolRequest,
+} from "./testing";
+
+// update_medication through /mcp with tokens from the real OAuth dance: an
+// edit stored with "via" on its change entry, the service's stop rules (a
+// stop leaves todays_doses, a discontinue needs a reason, a restart clears
+// the stop fields), and the grant's limits. All data is fictional.
+
+const handler = mcpHandler();
+const byId = (id: string) => ({ id: { type: "eq" as const, value: id } });
+const CLIENT = "Test Claude";
+
+const world = async () => {
+  const owner = await createUser("owner");
+  const caretaker = await createUser("caretaker");
+  for (const who of [owner, caretaker]) await enablePasswordSignIn(who.user.id);
+  const { group } = await createGroup(owner, [{ user: caretaker.user, role: "caretaker" }]);
+  ok(await careGroupService.update(owner.ctx, { filter: byId(group.id), data: { connectorsEnabled: true } }));
+  const medication = async (groupId: string) =>
+    ok(
+      await medicationService.create(owner.ctx, {
+        groupId,
+        name: "Lisinopril",
+        type: "prescription",
+        strength: "10 mg",
+        dose: "1 tablet",
+        directions: "With water",
+        // As needed, so today lists it whatever the hour.
+        schedule: { type: "asNeeded", maxPerDay: 4 },
+      }),
+    )!;
+  const connect = async (scope: "read" | "readWrite" = "readWrite") =>
+    (await connectAssistant({ email: caretaker.user.email, groupId: group.id, scope, clientName: CLIENT }))
+      .tokens.access_token;
+  const stored = async (id: string) => ok(await medicationService.getById(owner.ctx, id))!;
+  return { owner, caretaker, group, medication, connect, stored };
+};
+
+type Entry = { details: { medicationId?: string; change?: string }; via: string | null };
+
+const changesOf = async (token: string, medicationId: string) => {
+  const timeline = await callTool(handler, token, "list_timeline", { kinds: ["medicationChange"] });
+  return (timeline.structuredContent.entries as Entry[])
+    .filter((e) => e.details.medicationId === medicationId)
+    .map((e) => [e.details.change, e.via]);
+};
+
+const onToday = async (token: string, medicationId: string) => {
+  const today = await callTool(handler, token, "todays_doses");
+  const { passes, asNeeded } = today.structuredContent as {
+    passes: { slots: { medicationId: string }[] }[];
+    asNeeded: { medicationId: string }[];
+  };
+  return [...passes.flatMap((p) => p.slots), ...asNeeded].some((s) => s.medicationId === medicationId);
+};
+
+describe("update_medication", () => {
+  it("stores a dose and directions edit, its change entry via the assistant", async () => {
+    const w = await world();
+    const med = await w.medication(w.group.id);
+    const token = await w.connect();
+
+    const updated = await callTool(handler, token, "update_medication", {
+      medicationId: med.id,
+      dose: "2 tablets",
+      directions: "With food",
+      reason: "Blood pressure",
+    });
+    expect(updated.isError).toBeFalsy();
+    const url = `${TEST_ORIGIN}/app/groups/${w.group.id}/medications/${med.id}`;
+    expect(updated.structuredContent).toMatchObject({ medicationId: med.id, url, via: CLIENT });
+    expect(textOf(updated)).toContain(url);
+    expect(await w.stored(med.id)).toMatchObject({
+      dose: "2 tablets",
+      directions: "With food",
+      reason: "Blood pressure",
+      status: "current",
+    });
+    expect(await changesOf(token, med.id)).toEqual(
+      expect.arrayContaining([
+        ["started", null],
+        ["changed", CLIENT],
+      ]),
+    );
+  });
+
+  it("stops it with a day and reason, off todays_doses, and back to current clears the stop", async () => {
+    const w = await world();
+    const med = await w.medication(w.group.id);
+    const token = await w.connect();
+    expect(await onToday(token, med.id)).toBe(true);
+
+    const noReason = await callTool(handler, token, "update_medication", {
+      medicationId: med.id,
+      status: "discontinued",
+      stoppedOn: "2026-11-30",
+    });
+    expect(noReason.isError).toBe(true);
+    expect(noReason.structuredContent).toMatchObject({
+      error: { code: "medicationService:invalid", issues: [{ path: "stopReason" }] },
+    });
+    expect((await w.stored(med.id)).status).toBe("current");
+
+    const stopped = await callTool(handler, token, "update_medication", {
+      medicationId: med.id,
+      status: "discontinued",
+      stoppedOn: "2026-11-30",
+      stopReason: "sideEffects",
+      stopNote: "Dizzy in the mornings",
+    });
+    expect(stopped.isError).toBeFalsy();
+    expect(await w.stored(med.id)).toMatchObject({
+      status: "discontinued",
+      stoppedOn: "2026-11-30",
+      stopReason: "sideEffects",
+      stopNote: "Dizzy in the mornings",
+    });
+    expect(await onToday(token, med.id)).toBe(false);
+
+    const resumed = await callTool(handler, token, "update_medication", {
+      medicationId: med.id,
+      status: "current",
+    });
+    expect(resumed.isError).toBeFalsy();
+    expect(await w.stored(med.id)).toMatchObject({
+      status: "current",
+      stoppedOn: null,
+      stopReason: null,
+      stopNote: null,
+    });
+    expect(await changesOf(token, med.id)).toEqual(
+      expect.arrayContaining([
+        ["stopped", CLIENT],
+        ["resumed", CLIENT],
+      ]),
+    );
+  });
+
+  it("refuses another group's medication, even one the member sees there, and no change at all", async () => {
+    const w = await world();
+    const { group: other } = await createGroup(w.owner, [{ user: w.caretaker.user, role: "caretaker" }]);
+    const theirs = await w.medication(other.id);
+    const mine = await w.medication(w.group.id);
+    const token = await w.connect();
+
+    const refused = await callTool(handler, token, "update_medication", {
+      medicationId: theirs.id,
+      dose: "5 tablets",
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.structuredContent).toMatchObject({ error: { code: "medicationService:notFound" } });
+    expect((await w.stored(theirs.id)).dose).toBe("1 tablet");
+
+    const empty = await callTool(handler, token, "update_medication", { medicationId: mine.id });
+    expect(empty.isError).toBe(true);
+    expect(empty.structuredContent).toMatchObject({ error: { code: "connectorTool:invalid" } });
+  });
+
+  it("isn't for a read grant", async () => {
+    const w = await world();
+    const med = await w.medication(w.group.id);
+    const reader = await w.connect("read");
+    const refused = await mcpPost(
+      handler,
+      reader,
+      toolRequest("update_medication", { medicationId: med.id, dose: "2 tablets" }),
+    );
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get("www-authenticate")).toContain("insufficient_scope");
+    expect((await w.stored(med.id)).dose).toBe("1 tablet");
+  });
+});

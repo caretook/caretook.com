@@ -11,6 +11,7 @@ import {
   timelineEntryService,
 } from "@caretook/data";
 import {
+  asNeededRounds,
   doseWarnings,
   doseWarningText,
   intervalSlotFor,
@@ -146,4 +147,29 @@ export const doseWarningNotices = async (
   const slot = planned.passId || planned.scheduledFor ? null : slotWrittenFor(loaded, planned, at);
   const named = slot ? { ...planned, passId: slot.passId, scheduledFor: slot.time } : planned;
   return doseWarnings(loaded.due, named, ctx.now).map((w) => doseWarningText(w, timeZone));
+};
+
+/**
+ * The Dose sheet's warnings on giving an as-needed Med time's round at `at`,
+ * in its words: any of its medications over the day's maximum or within its
+ * least gap (`asNeededRounds`' `warnings`), each worded once. None for a
+ * clock or every-few-hours Med time, or a time before yesterday in the
+ * recipient's zone (the days the due doses cover); read before the round is
+ * saved.
+ */
+export const asNeededRoundNotices = async (
+  ctx: ToolContext,
+  timeZone: string,
+  passId: string,
+  at: Date,
+): Promise<string[] | AppError> => {
+  if (dayInZone(at, timeZone) < addDays(dayInZone(ctx.now, timeZone), -1)) return [];
+  const pass = await medicationPassService.getById(asMember(ctx), passId);
+  if (isError(pass)) return pass;
+  if (pass?.timing?.type !== "asNeeded") return [];
+  const loaded = await loadDue(ctx, timeZone);
+  if (isError(loaded)) return loaded;
+  const [round] = asNeededRounds(loaded.due, [pass]);
+  if (!round) return [];
+  return [...new Set(round.warnings(at).map((w) => doseWarningText(w, timeZone)))];
 };

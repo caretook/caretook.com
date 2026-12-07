@@ -44,7 +44,7 @@ import {
 import { z } from "zod";
 import { entryPath, linkTo, passLogPath, profilePath, todoPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
-import { doseWarningNotices } from "./doseWarnings";
+import { asNeededRoundNotices, doseWarningNotices } from "./doseWarnings";
 import { loadGroup, loadMembers } from "./shared";
 import type { Weekday } from "@caretook/data/domain";
 import {
@@ -293,7 +293,7 @@ export const givePass = defineTool({
   name: "give_pass",
   title: "Give a med time",
   description:
-    "Mark a med time (a named time of day for medications, such as Morning or Evening, or medications given together every few hours) given, one dose for each medication in its round that nothing has answered yet, as the app's Given all does: at a time of day, the round due now, else the next one. An every-few-hours med time gives the round the time falls in, and is refused when none is near. Doses already logged are left alone. Use a med time's id from today's doses. Ask the member before calling.",
+    "Mark a med time (a named time of day for medications, such as Morning or Evening, or medications given together every few hours) given, one dose for each medication in its round that nothing has answered yet, as the app's Given all does: at a time of day, the round due now, else the next one. An every-few-hours med time gives the round the time falls in, and is refused when none is near. An as-needed med time gives a round of all its medications at the time; it is still given when that is over a medication's daily maximum or before its least gap has passed, and the answer says so on the line after the first (and in warnings): tell the member. Doses already logged are left alone. Use a med time's id from today's doses. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(givePassActionZSchema),
@@ -301,16 +301,24 @@ export const givePass = defineTool({
     occurredAt: when,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: (input, ctx) =>
-    carryOut(
+  handler: async (input, ctx) => {
+    const loaded = await loadGroup(ctx);
+    if (isError(loaded)) return loaded;
+    const occurredAt = input.occurredAt ?? ctx.now.toISOString();
+    // Read before the round is saved, as Given all warns before it saves.
+    const warnings = await asNeededRoundNotices(ctx, loaded.timeZone, input.passId, new Date(occurredAt));
+    if (isError(warnings)) return warnings;
+    return carryOut(
       ctx,
-      { type: "givePass", ...input, occurredAt: input.occurredAt ?? ctx.now.toISOString() },
+      { type: "givePass", ...input, occurredAt },
       async (ids) => {
         const pass = await medicationPassService.getById({ authUser: ctx.authUser }, input.passId);
         if (isError(pass)) return pass;
         return { passes: new Map(pass ? [[pass.id, { name: pass.name, open: ids.length }]] : []) };
       },
-    ),
+      warnings,
+    );
+  },
 });
 
 export const addNote = defineTool({

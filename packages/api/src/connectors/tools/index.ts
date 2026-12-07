@@ -2,6 +2,7 @@ import type { Tool } from "../registry";
 
 import { addMedication } from "./addMedication";
 import { addProvider } from "./addProvider";
+import { removeCondition, setConditionProviders } from "./conditionWrites";
 import { groupOverview } from "./groupOverview";
 import { listGroups } from "./listGroups";
 import { latestVitals } from "./latestVitals";
@@ -11,14 +12,23 @@ import { listTags } from "./listTags";
 import { listTodos } from "./listTodos";
 import { listTimeline } from "./listTimeline";
 import { logPastDoses } from "./logPastDoses";
+import {
+  addAllergy,
+  markNoKnownAllergies,
+  removeAllergy,
+  updateAllergy,
+  updateRecipientProfile,
+} from "./profileWrites";
 import { recipientProfile } from "./recipientProfile";
 import { search } from "./search";
 import { taggedItems } from "./taggedItems";
 import { tagRecord, untagRecord } from "./tagWrites";
 import { doseSchedule } from "./doseSchedule";
 import { pastDoses } from "./pastDoses";
+import { removeProvider, updateProvider } from "./providerWrites";
 import { todaysDoses } from "./todaysDoses";
 import { upcoming } from "./upcoming";
+import { updateMedication } from "./updateMedication";
 import {
   addCondition,
   addEvent,
@@ -69,6 +79,16 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   resolveCondition,
   addProvider,
   addMedication,
+  updateMedication,
   tagRecord,
   untagRecord,
+  updateRecipientProfile,
+  addAllergy,
+  updateAllergy,
+  removeAllergy,
+  markNoKnownAllergies,
+  updateProvider,
+  removeProvider,
+  removeCondition,
+  setConditionProviders,
 ];
