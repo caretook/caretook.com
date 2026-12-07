@@ -180,7 +180,7 @@ export type EntryFilters = {
   tag?: string | null;
   /**
    * Only the entries this condition holds for (the timeline's filter choices,
-   * `choicesCondition` in `./timelineFilterQuery`), ANDed like `match`; none
+   * `choicesCondition` in `./timelineFilterQuery.sync`), ANDed like `match`; none
    * means every entry.
    */
   narrow?: EntryCondition | null;
