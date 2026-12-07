@@ -45,13 +45,13 @@ describe("the connector tools", () => {
     }
   });
 
-  it("mark reads read-only and writes as neither read-only nor destructive", () => {
+  it("mark reads read-only, writes not read-only, and only the remove_ tools destructive", () => {
     for (const tool of CONNECTOR_TOOLS) {
       if (tool.scope === "read") expect(tool.annotations).toMatchObject({ readOnlyHint: true });
       else
         expect(tool.annotations).toEqual({
           readOnlyHint: false,
-          destructiveHint: false,
+          destructiveHint: tool.name.startsWith("remove_"),
           idempotentHint: false,
           openWorldHint: false,
         });
