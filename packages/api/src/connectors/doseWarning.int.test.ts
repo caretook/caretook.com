@@ -11,11 +11,12 @@ import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } 
 
 // log_dose answers with the Dose sheet's warnings (doseWarnings in
 // doseWarningText's words) on a given dose: its slot already given, an
-// as-needed day at its maximum. A notice, not a refusal: the dose is logged.
+// as-needed day at its maximum, a least gap not yet passed. A notice, not a refusal: the dose is logged.
 // On an interval (an interval Med time's too) the dose names the instance it
 // answers (`intervalSlotFor`), and is checked as that instance.
 // Times are from now (a dose can't be ahead), slots from them in the group's
-// zone. All data is fictional.
+// zone. give_pass on an as-needed Med time warns as its round does (over the
+// maximum, too soon). All data is fictional.
 
 const LA = "America/Los_Angeles";
 const handler = mcpHandler();
@@ -280,5 +281,105 @@ describe("log_dose on an interval: the instance it names", () => {
     const warning = doseWarningText({ type: "alreadyGiven", time: clockOf(givenAt), givenAt }, LA);
     expect(warningsOf(second)).toEqual([warning]);
     expect(await detailsOf(second)).toMatchObject({ passId: pass.id, scheduledFor: clockOf(givenAt) });
+  });
+});
+
+describe("give_pass on an as-needed Med time: its round's warnings", () => {
+  let token = "";
+  let owner: Awaited<ReturnType<typeof createUser>>;
+  let groupId = "";
+
+  beforeAll(async () => {
+    owner = await createUser("owner");
+    await enablePasswordSignIn(owner.user.id);
+    const { group } = await createGroup(owner);
+    groupId = group.id;
+    ok(
+      await careGroupService.update(owner.ctx, {
+        filter: { id: { type: "eq", value: groupId } },
+        data: { connectorsEnabled: true },
+      }),
+    );
+    token = (await connectAssistant({ email: owner.user.email, groupId })).tokens.access_token;
+  });
+
+  const give = (args: Record<string, unknown>) => callTool(handler, token, "give_pass", args);
+  const log = (args: Record<string, unknown>) => callTool(handler, token, "log_dose", args);
+  /** A Med time with one medication in it, started days ago. */
+  const medTime = async (name: string, timing: Record<string, unknown> | null, time = "08:00") => {
+    const pass = ok(await medicationPassService.create(owner.ctx, { groupId, name, time, timing } as never))!;
+    const med = ok(
+      await medicationService.create(
+        owner.ctx,
+        {
+          groupId,
+          name: `${name} med`,
+          schedule: { type: "scheduled", slots: [{ passId: pass.id }] },
+        } as never,
+        { changedAt: minutesAgo(7 * 24 * 60) },
+      ),
+    )!;
+    return { pass, med };
+  };
+
+  it("a round over the day's maximum is given with the over-maximum warning", async () => {
+    const { pass } = await medTime("Comfort", { type: "asNeeded", maxPerDay: 1 });
+
+    const first = await give({ passId: pass.id, occurredAt: minutesAgo(5) });
+    expect(first.isError).toBeUndefined();
+    expect(warningsOf(first)).toEqual([]);
+
+    const second = await give({ passId: pass.id });
+    expect(second.isError).toBeUndefined();
+    const warning = doseWarningText({ type: "overMax", count: 1, max: 1 }, LA);
+    expect(warningsOf(second)).toEqual([warning]);
+    expect(textOf(second).split("\n").slice(0, 2)).toEqual([expect.stringMatching(/^Logged: /), warning]);
+    // Given all the same: a round of its own.
+    expect(entryIdsOf(second)).toHaveLength(1);
+    expect(entryIdsOf(second)).not.toEqual(entryIdsOf(first));
+  });
+
+  it("a round before the least gap is given with the too-soon warning", async () => {
+    const { pass } = await medTime("Pain", { type: "asNeeded", minMinutes: 240 });
+    const givenAt = minutesAgo(60);
+
+    const first = await give({ passId: pass.id, occurredAt: givenAt });
+    expect(warningsOf(first)).toEqual([]);
+
+    const second = await give({ passId: pass.id });
+    expect(second.isError).toBeUndefined();
+    const warning = doseWarningText({ type: "tooSoon", givenAt, minMinutes: 240 }, LA);
+    expect(warningsOf(second)).toEqual([warning]);
+    expect(entryIdsOf(second)).toHaveLength(1);
+  });
+
+  it("a round within the limits, and a clock Med time, answer with no warning", async () => {
+    const { pass } = await medTime("Nausea", { type: "asNeeded", maxPerDay: 3, minMinutes: 60 });
+    await give({ passId: pass.id, occurredAt: minutesAgo(120) });
+    const within = await give({ passId: pass.id });
+    expect(within.isError).toBeUndefined();
+    expect(warningsOf(within)).toEqual([]);
+    expect(textOf(within).split("\n")).toHaveLength(3);
+
+    const clock = await medTime("Noon", null, clockOf(minutesAgo(0)));
+    const given = await give({ passId: clock.pass.id });
+    expect(given.isError).toBeUndefined();
+    expect(entryIdsOf(given)).toHaveLength(1);
+    expect(warningsOf(given)).toEqual([]);
+  });
+
+  it("log_dose for a medication in an as-needed Med time warns too soon", async () => {
+    const { med } = await medTime("Breakthrough", { type: "asNeeded", minMinutes: 240 });
+    const givenAt = minutesAgo(60);
+
+    const first = await log({ medicationId: med.id, status: "given", occurredAt: givenAt });
+    expect(warningsOf(first)).toEqual([]);
+
+    const second = await log({ medicationId: med.id, status: "given", amount: "1 tablet" });
+    expect(second.isError).toBeUndefined();
+    const warning = doseWarningText({ type: "tooSoon", givenAt, minMinutes: 240 }, LA);
+    expect(warningsOf(second)).toEqual([warning]);
+    expect(entryIdsOf(second)).toHaveLength(1);
+    expect(entryIdsOf(second)).not.toEqual(entryIdsOf(first));
   });
 });
