@@ -19,6 +19,7 @@ import { doseSchedule } from "./doseSchedule";
 import { pastDoses } from "./pastDoses";
 import { todaysDoses } from "./todaysDoses";
 import { upcoming } from "./upcoming";
+import { updateMedication } from "./updateMedication";
 import {
   addCondition,
   addEvent,
@@ -69,6 +70,7 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   resolveCondition,
   addProvider,
   addMedication,
+  updateMedication,
   tagRecord,
   untagRecord,
 ];
