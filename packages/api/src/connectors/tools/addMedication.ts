@@ -1,7 +1,8 @@
-import type { MedicationScheduleInput, NewMedicationDraft } from "@caretook/data";
+import type { MedicationSchedule, MedicationScheduleInput, NewMedicationDraft } from "@caretook/data";
 
 import {
   INTERVAL_ANCHORS,
+  intervalPassMixIssue,
   isError,
   MEDICATION_FORMS,
   MEDICATION_LIMITS,
@@ -25,17 +26,18 @@ import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { asMember } from "./shared";
 import { foldSearchText } from "@caretook/data/domain";
 
-// add_medication: a member's assistant adds a current
-// medication with its type and schedule through the Add medication sheet's
-// schemas and service (`medicationService.create` as the member, with the
-// client's name as `via` on its "started" entry). Med times come by name and
-// become the group's passes; the schedule's own rules (1 to 8 distinct
-// slots; every 1 to 24 whole hours; an as-needed least gap of 1 to 24 whole
-// hours) are `medicationScheduleZSchema`'s. Every
-// few hours comes in hours with its first dose's moment (now by default). A
-// current medication of the same
-// name and strength is answered, not added again. No refills or Rx number:
-// those stay the sheet's.
+// add_medication: a member's assistant adds a current medication with its
+// type and schedule through the Add medication sheet's schemas and service
+// (`medicationService.create` as the member, with the client's name as `via`
+// on its "started" entry). Med times come by name and become the group's
+// passes, at a clock time, every few hours or as needed; a timed one (every
+// few hours or as needed) only as the schedule's one slot, refused beside
+// another as the device's save refuses it. The schedule's own rules (1 to 8
+// distinct slots; every 1 to 24 whole hours; an as-needed least gap of 1 to
+// 24 whole hours) are `medicationScheduleZSchema`'s. Every few hours comes in
+// hours with its first dose's moment (now by default). A current medication
+// of the same name and strength is answered, not added again. No refills or
+// Rx number: those stay the sheet's.
 
 const text = (max: number, what: string) => z.string().trim().max(max).optional().describe(what);
 
@@ -48,7 +50,7 @@ const slotInput = z
       .max(MEDICATION_PASS_LIMITS.name)
       .optional()
       .describe(
-        'One of the care group\'s med times by name, as todays_doses and dose_schedule name them ("Morning").',
+        'One of the care group\'s med times by name, as todays_doses and dose_schedule name them ("Morning"). A med time may be at a clock time, every few hours or as needed; one every few hours or as needed must be the only slot.',
       ),
     time: scheduleTimeZSchema
       .optional()
@@ -168,7 +170,7 @@ export const addMedication = defineTool({
   name: "add_medication",
   title: "Add a medication",
   description:
-    "Add a current medication to the care recipient's medication list. type and schedule are required: ask the member for them, never guess. A schedule is as needed (with an optional most a day and least hours between doses); scheduled, each slot either one of the group's med times by name (as todays_doses and dose_schedule name them) or a time of its own (HH:MM); or every few hours (interval: every 1 to 24 hours, counted from the due time or from when given, with when the next dose is due, now by default). prescriberId and pharmacyId are ids from list_providers. One already on the list with the same name and strength isn't added twice. Ask the member before calling.",
+    "Add a current medication to the care recipient's medication list. type and schedule are required: ask the member for them, never guess. A schedule is as needed (with an optional most a day and least hours between doses); scheduled, each slot either one of the group's med times by name (as todays_doses and dose_schedule name them) or a time of its own (HH:MM), where a med time may be at a clock time, every few hours or as needed, and one every few hours or as needed must be the only slot; or every few hours (interval: every 1 to 24 hours, counted from the due time or from when given, with when the next dose is due, now by default). prescriberId and pharmacyId are ids from list_providers. One already on the list with the same name and strength isn't added twice. Ask the member before calling.",
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,
@@ -195,13 +197,21 @@ export const addMedication = defineTool({
           : [],
       );
       if (issues.length) return newError({ code: "connectorTool:invalid", meta: { issues } });
-      schedule = {
+      const scheduled: MedicationSchedule = {
         type: "scheduled",
         slots: args.schedule.slots.map((slot) => {
           const at = slot.medTime !== undefined ? { passId: named(slot.medTime)!.id } : { time: slot.time! };
           return slot.amount ? { ...at, amount: slot.amount } : at;
         }),
       };
+      // One rhythm per medication: a timed med time is its only slot.
+      const mix = intervalPassMixIssue(scheduled, passes.data);
+      if (mix)
+        return newError({
+          code: "connectorTool:invalid",
+          meta: { issues: [{ path: "schedule.slots", message: mix.message }] },
+        });
+      schedule = scheduled;
     } else if (args.schedule.type === "interval") {
       const { everyHours, from, nextDoseAt, amount } = args.schedule;
       const interval: MedicationScheduleInput = {

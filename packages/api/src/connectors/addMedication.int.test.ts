@@ -1,4 +1,4 @@
-import { careGroupService, medicationService, providerService } from "@caretook/data";
+import { careGroupService, medicationPassService, medicationService, providerService } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import {
@@ -13,9 +13,9 @@ import {
 } from "./testing";
 
 // add_medication through /mcp with tokens from the real OAuth dance: the Add
-// medication sheet's schemas and checks, med times by name, the started
-// entry's "via", no second copy of a current medication, and the grant's
-// limits. All data is fictional.
+// medication sheet's schemas and checks, med times by name (timed ones only
+// alone), the started entry's "via", no second copy of a current medication,
+// and the grant's limits. All data is fictional.
 
 const handler = mcpHandler();
 const byId = (id: string) => ({ id: { type: "eq" as const, value: id } });
@@ -35,7 +35,32 @@ const world = async () => {
     (await connectAssistant({ email: caretaker.user.email, groupId: group.id, scope, clientName: CLIENT }))
       .tokens.access_token;
   const medications = async () => ok(await medicationService.list(owner.ctx, { groupId: group.id })).data;
-  return { group, clinician, pharmacy, connect, medications };
+  // Two timed med times beside the default clock ones: every 4 hours from a day ago, and as needed.
+  const timedPasses = async () => {
+    const comfort = ok(
+      await medicationPassService.create(owner.ctx, {
+        groupId: group.id,
+        name: "Comfort",
+        time: "10:00",
+        timing: {
+          type: "interval",
+          everyMinutes: 240,
+          from: "due",
+          startsAt: new Date(Date.now() - 24 * 60 * 60_000).toISOString(),
+        },
+      }),
+    )!;
+    const rescue = ok(
+      await medicationPassService.create(owner.ctx, {
+        groupId: group.id,
+        name: "Rescue",
+        time: "12:00",
+        timing: { type: "asNeeded", maxPerDay: 3 },
+      }),
+    )!;
+    return { comfort, rescue };
+  };
+  return { group, clinician, pharmacy, connect, medications, timedPasses };
 };
 
 type Listed = {
@@ -230,6 +255,88 @@ describe("add_medication", () => {
       error: { code: "connectorTool:invalid", issues: [{ path: "schedule.everyHours" }] },
     });
     expect(await w.medications()).toHaveLength(0);
+  });
+
+  it("adds one into an every-few-hours med time and one into an as-needed med time, each its one slot", async () => {
+    const w = await world();
+    const { comfort, rescue } = await w.timedPasses();
+    const token = await w.connect();
+
+    const everyFew = await callTool(handler, token, "add_medication", {
+      name: "Ondansetron",
+      type: "prescription",
+      strength: "4 mg",
+      schedule: { type: "scheduled", slots: [{ medTime: "comfort" }] },
+    });
+    expect(everyFew.isError).toBeFalsy();
+    const asNeeded = await callTool(handler, token, "add_medication", {
+      name: "Albuterol",
+      type: "prescription",
+      schedule: { type: "scheduled", slots: [{ medTime: "Rescue" }] },
+    });
+    expect(asNeeded.isError).toBeFalsy();
+    const everyFewId = everyFew.structuredContent.medicationId as string;
+    const asNeededId = asNeeded.structuredContent.medicationId as string;
+
+    const stored = new Map((await w.medications()).map((m) => [m.id, m.schedule]));
+    expect(stored.get(everyFewId)).toEqual({ type: "scheduled", slots: [{ passId: comfort.id }] });
+    expect(stored.get(asNeededId)).toEqual({ type: "scheduled", slots: [{ passId: rescue.id }] });
+
+    // Read back on the med time's rhythm: the interval one due in Comfort's round, the
+    // as-needed one counted against Rescue's most a day.
+    const today = await callTool(handler, token, "todays_doses");
+    const rounds = today.structuredContent.passes as {
+      passId: string | null;
+      slots: { medicationId: string; interval: string | null }[];
+    }[];
+    const comfortSlots = rounds
+      .filter((r) => r.passId === comfort.id)
+      .flatMap((r) => r.slots)
+      .filter((s) => s.medicationId === everyFewId);
+    expect(comfortSlots.length).toBeGreaterThanOrEqual(1);
+    expect(comfortSlots[0]?.interval).toBe("every 4 hours, from the due time");
+    expect(rounds.flatMap((r) => r.slots).some((s) => s.medicationId === asNeededId)).toBe(false);
+    const asNeededRows = today.structuredContent.asNeeded as {
+      medicationId: string;
+      maxPerDay: number | null;
+    }[];
+    expect(asNeededRows.find((a) => a.medicationId === asNeededId)).toMatchObject({ maxPerDay: 3 });
+  });
+
+  it("refuses a timed med time beside another slot, naming it, writing nothing; clock ones still mix", async () => {
+    const w = await world();
+    await w.timedPasses();
+    const token = await w.connect();
+
+    for (const [medTime, other] of [
+      ["Rescue", { time: "14:00" }],
+      ["Comfort", { medTime: "Morning" }],
+    ] as const) {
+      const refused = await callTool(handler, token, "add_medication", {
+        name: "Albuterol",
+        type: "prescription",
+        schedule: { type: "scheduled", slots: [other, { medTime }] },
+      });
+      expect(refused.isError).toBe(true);
+      const issues = refused.structuredContent.error as {
+        code: string;
+        issues: { path: string; message: string }[];
+      };
+      expect(issues).toMatchObject({ code: "connectorTool:invalid", issues: [{ path: "schedule.slots" }] });
+      expect(issues.issues[0]?.message).toContain(medTime);
+    }
+    expect(await w.medications()).toHaveLength(0);
+
+    const clock = await callTool(handler, token, "add_medication", {
+      name: "Metformin",
+      type: "prescription",
+      schedule: {
+        type: "scheduled",
+        slots: [{ medTime: "Morning" }, { medTime: "Evening" }, { time: "14:00" }],
+      },
+    });
+    expect(clock.isError).toBeFalsy();
+    expect(await w.medications()).toHaveLength(1);
   });
 
   it("refuses no type, an unknown med time, a slot with both, and a clinician as pharmacy, writing nothing", async () => {
