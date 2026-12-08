@@ -176,7 +176,7 @@ test("a wipe waiting in the device's turn lets another's open stop its sync: nei
 
 test("the next person on the device starts with none of the last one's upload bookkeeping", async () => {
   const first = await open(TEST_USER.id);
-  const now = Date.now();
+  const now = new Date("2027-06-09T12:00:00Z").getTime();
   const series = crypto.randomUUID();
   seriesSentList(localSeriesSentStore(), 60_000).add([series], now);
   tryCounter(localTryStore()).fail(`1:timeline_entry:${crypto.randomUUID()}`, now);
