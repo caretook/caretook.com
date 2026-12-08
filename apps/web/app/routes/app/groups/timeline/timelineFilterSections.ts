@@ -64,10 +64,14 @@ export const TIMELINE_ANY_LABELS: Readonly<Record<string, string>> = {
 };
 
 const FORMER_MEMBER = "Former member";
+const REMOVED_SYMPTOM = "Removed symptom";
 
 const byName = (a: FilterMember, b: FilterMember) => (a.name ?? "").localeCompare(b.name ?? "");
 
-/** `options`, then an option for each id on in `sectionId` that none of them is (`extra` names it). */
+/**
+ * `options`, then an option for each id on in `sectionId` that none of them is
+ * (`extra` names it). Ids compare lower-cased, as the URL keeps them.
+ */
 const withChosen = (
   options: FilterSheetOption[],
   state: FilterState,
@@ -76,7 +80,7 @@ const withChosen = (
 ) => [
   ...options,
   ...(state.chosen[sectionId] ?? []).flatMap((id) =>
-    options.some((o) => o.id === id) ? [] : (extra(id) ?? []),
+    options.some((o) => o.id.toLowerCase() === id.toLowerCase()) ? [] : (extra(id) ?? []),
   ),
 ];
 
@@ -100,7 +104,15 @@ export function timelineFilterSections(
 ): FilterSheetSection[] {
   const chosen = (section: string) => state.chosen[section] ?? [];
   const vitals = VITAL_TYPES.filter((t) => data.vitalTypes.includes(t) || chosen(VITAL_SECTION).includes(t));
-  const symptoms = data.symptomTypes.filter((t) => t.used || chosen(SYMPTOM_SECTION).includes(t.id));
+  const chosenSymptoms = chosen(SYMPTOM_SECTION).map((id) => id.toLowerCase());
+  const symptoms = withChosen(
+    data.symptomTypes
+      .filter((t) => t.used || chosenSymptoms.includes(t.id.toLowerCase()))
+      .map((t) => ({ id: t.id.toLowerCase(), label: t.name })),
+    state,
+    SYMPTOM_SECTION,
+    (id) => ({ id, label: REMOVED_SYMPTOM }),
+  );
   const kinds = TIMELINE_KINDS.map((kind): FilterSheetOption => {
     const nested =
       kind === "vital"
@@ -110,11 +122,7 @@ export function timelineFilterSections(
             vitals.map((t) => ({ id: t, label: VITALS[t].label })),
           )
         : kind === "symptom"
-          ? sub(
-              SYMPTOM_SECTION,
-              "Symptom",
-              symptoms.map((t) => ({ id: t.id.toLowerCase(), label: t.name })),
-            )
+          ? sub(SYMPTOM_SECTION, "Symptom", symptoms)
           : undefined;
     return { id: kind, label: KIND_META[kind].plural, ...(nested && { sub: nested }) };
   });
