@@ -54,10 +54,10 @@ const isSlotMoment = (iso: string) =>
  * the same whole hours until a slot at each one's clock is at it: a time the
  * clocks show twice (01:00-01:59 on a fall-back day) is a slot at its first.
  */
-const slotMoments = (...minutes: number[]) => {
+const slotMoments = <T extends number[]>(...minutes: T) => {
   for (let back = 0; ; back += 60) {
     const at = minutes.map((m) => minutesAgo(m + back));
-    if (at.every(isSlotMoment)) return at;
+    if (at.every(isSlotMoment)) return at as { [K in keyof T]: string };
   }
 };
 
