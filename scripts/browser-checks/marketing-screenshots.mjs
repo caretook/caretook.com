@@ -5,7 +5,7 @@
 // them on the image host and rewrites the site's manifest: generator, then
 // uploader, as ops/runbook.md's "Marketing pictures (Vercel Blob)" says.
 //
-//   BASE=http://localhost:<WEB_PORT> PG_CONTAINER=<container> [SHOTS=name,…] \
+//   BASE=http://localhost:<WEB_PORT> PG_CONTAINER=<container> [SHOTS=name,…] [SHOT_NOW=<ISO time>] \
 //     node scripts/browser-checks/marketing-screenshots.mjs
 //
 // SHOTS takes only the named pictures (the keys of `SCREENSHOTS` in
@@ -78,6 +78,16 @@ if (unknown.length) {
   process.exit(1);
 }
 const wanted = (...names) => names.some((n) => SHOTS.includes(n));
+// The phones' clock: SHOT_NOW starts it at that instant (it then runs on), for
+// a stack seeded as if then, so the pictures show daytime whenever they're
+// taken. The seed reads the clock (`Date`), with no "now" option of its own:
+// run the reset with a preload (NODE_OPTIONS=--import=<file>) whose `Date`
+// is shifted to just before SHOT_NOW.
+const SHOT_NOW = process.env.SHOT_NOW ? new Date(process.env.SHOT_NOW) : null;
+if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
+  console.log(`FAIL SHOT_NOW is no time: ${process.env.SHOT_NOW}`);
+  process.exit(1);
+}
 const WIDTH = 420;
 const HEIGHT = 840;
 const QUALITY = 78;
@@ -108,6 +118,7 @@ async function openPhone(browser) {
     locale: "en-US",
     extraHTTPHeaders: { "x-forwarded-for": randomIp() },
   });
+  if (SHOT_NOW) await context.clock.install({ time: SHOT_NOW });
   const page = await context.newPage();
   page.cdp = await context.newCDPSession(page);
   return page;
