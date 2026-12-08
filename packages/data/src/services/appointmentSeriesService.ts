@@ -24,6 +24,7 @@ import { isError, newError } from "../errors";
 import { logError } from "../logging";
 import {
   appointmentSeriesModel,
+  appointmentSeriesRoleModel,
   careGroupMemberModel,
   careGroupModel,
   careRecipientModel,
@@ -516,7 +517,17 @@ export const topUp = async (
       result.checked++;
 
       const done = await withTransaction(async (tx) => {
-        const written = await writeVisits(ctx, tx, series, from, through, now);
+        // The row lock the update needs, taken first: the fill's share lock
+        // then adds nothing, so two runs on one series queue instead of
+        // deadlocking. The second reads the series again and writes from
+        // where the first stopped.
+        const live = await appointmentSeriesRoleModel.lockSeriesForTake(series.id, tx);
+        if (isError(live) || !live) return isError(live) ? live : 0;
+        const fresh = await appointmentSeriesModel.getById(series.id, { ...ctx, tx });
+        if (isError(fresh) || !fresh) return isError(fresh) ? fresh : 0;
+        const since = fresh.toppedUpThrough ? addDays(fresh.toppedUpThrough, 1) : fresh.startsOn;
+        if (since > through) return 0;
+        const written = await writeVisits(ctx, tx, fresh, since > today ? since : today, through, now);
         if (isError(written)) return written;
         const updated = await appointmentSeriesModel.update({
           ...ctx,

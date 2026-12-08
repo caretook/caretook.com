@@ -3,6 +3,7 @@ import type { HeldMember } from "../careGroupMember/types";
 
 import { and, asc, eq, exists, inArray, isNotNull, sql } from "drizzle-orm";
 import { dbMayFail } from "../../db";
+import { SPLIT_COPY_WINDOW_MS } from "../../domain/sync/writeLimit";
 import { appointmentSeriesRoleSchema, appointmentSeriesSchema, careGroupMemberSchema } from "../../db/schema";
 import { isError, newError } from "../../errors";
 import * as baseModel from "../base";
@@ -43,6 +44,36 @@ export const lockSeriesForTake = async (seriesId: string, tx: Tx) => {
   );
   if (isError(rows)) return rows;
   return rows[0]?.deletedAt === null;
+};
+
+/** How long after making a series its creator may still copy claims onto it in a later write. */
+export const SPLIT_COPY_WINDOW = `${SPLIT_COPY_WINDOW_MS / 1000} seconds`;
+
+/**
+ * Whether series `seriesId` was created, and whether it was deleted, in `tx`:
+ * its `created_at` (or `deleted_at`) is the transaction's `now()`, as the
+ * column stores it (to the millisecond). `createdBy`: whether `actorId` made it
+ * within `SPLIT_COPY_WINDOW` (a write over the limit commits op by op);
+ * `lateBy`: whether `actorId` made it, but before that window. Null when
+ * there's no such series. No permission scope: the caller has checked
+ * the actor sees it.
+ */
+export const seriesWrittenInTx = async (seriesId: string, actorId: string | null, tx: Tx) => {
+  const t = appointmentSeriesSchema;
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .select({
+          created: sql<boolean>`${t.createdAt} = now()::timestamptz(3)`,
+          deleted: sql<boolean>`coalesce(${t.deletedAt} = now()::timestamptz(3), false)`,
+          createdBy: sql<boolean>`coalesce(${t.createdBy} = ${actorId}::uuid AND ${t.createdAt} > now() - ${SPLIT_COPY_WINDOW}::interval, false)`,
+          lateBy: sql<boolean>`coalesce(${t.createdBy} = ${actorId}::uuid AND ${t.createdAt} <= now() - ${SPLIT_COPY_WINDOW}::interval, false)`,
+        })
+        .from(t)
+        .where(eq(t.id, seriesId)),
+    "appointmentSeriesRoleModel:writtenInTx",
+  );
+  return isError(rows) ? rows : (rows[0] ?? null);
 };
 
 /**

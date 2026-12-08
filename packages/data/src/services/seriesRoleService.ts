@@ -9,6 +9,7 @@ import { entryMemberId, entryNeedId, seriesRoleId, seriesRoleZSchema } from "../
 import { isPastVisit } from "../db/schema/appointments/seriesEdit";
 import { openRoles, rolesForEntry } from "../domain";
 import { isError, newError } from "../errors";
+import { logSkip } from "../logging";
 import {
   appointmentSeriesModel,
   appointmentSeriesRoleModel,
@@ -37,6 +38,7 @@ type RoleOn = Pick<SeriesRoleInput, "id" | "groupId" | "seriesId" | "role">;
 
 const notFound = () => newError({ code: "seriesRoleService:notFound" });
 const notCopied = () => newError({ code: "seriesRoleService:notCopied" });
+const copyTooLate = () => newError({ code: "seriesRoleService:copyTooLate" });
 const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
 
 const parse = (input: SeriesRoleInput) => {
@@ -259,13 +261,53 @@ export const releaseEveryVisit = (ctx: ServiceContext, id: string) =>
   }, ctx);
 
 /**
- * A split's copy of another member's standing claim onto the new series.
- * Writers only. Accepted only when `fromSeriesId` (deleted or not) is a series
- * in the group whose same role that member holds, and they're still a member
- * (else `notCopied`); the new series must need the role and nobody else hold
- * it there, as for a take. A copy already there (a replay) is returned as it is.
+ * Whether `to` is the series a split ("This and later") of `from` made. A
+ * device uploads a split as one write: the new series, then its roles, so the
+ * copy must come in the write that created `to`. A write over the limit goes
+ * op by op, each its own transaction: then `madeInUpload` (the caller saw
+ * `to` written earlier in the same upload) and the actor must have created
+ * `to` shortly before. `to` is `from`'s own kind and recipient, starting no
+ * earlier; `from` is live, or deleted in that same write (a split at its
+ * first visit; op by op, the delete comes after the copy). `"late"`: all of
+ * that, but the actor made `to` before the window (`lateBy`).
  */
-export const copyHolder = (ctx: ServiceContext, input: RoleOn & { userId: string; fromSeriesId: string }) =>
+const splitOf = async (
+  tx: Tx,
+  { actorId, madeInUpload }: { actorId: string | null; madeInUpload: boolean },
+  from: AppointmentSeries,
+  to: AppointmentSeries,
+) => {
+  if (from.id === to.id || from.kind !== to.kind || from.recipientId !== to.recipientId) return false;
+  if (to.startsOn < from.startsOn) return false;
+  const made = await appointmentSeriesRoleModel.seriesWrittenInTx(to.id, actorId, tx);
+  if (isError(made)) return made;
+  const fresh = !!made?.created || (madeInUpload && !!made?.createdBy);
+  if (!fresh && !(madeInUpload && made?.lateBy)) return false;
+  const along = fresh || ("late" as const);
+  if (!from.deletedAt) return along;
+  const gone = await appointmentSeriesRoleModel.seriesWrittenInTx(from.id, actorId, tx);
+  return isError(gone) ? gone : !!gone?.deleted && along;
+};
+
+/**
+ * A split's copy of another member's standing claim onto the new series.
+ * Writers only. Accepted only along a split (`splitOf`) of `fromSeriesId`, a
+ * series in the group whose same role that member holds (else `notCopied`);
+ * the new series must need the role and nobody else hold it there, as for a
+ * take. A member who has left the group is skipped (null, no row), so a stale
+ * device's split still lands. A copy that passes all of that but whose split
+ * was made before the window is refused `copyTooLate`, so a device can drop
+ * just that copy and still show any other refusal. A copy already there (a replay) is returned as
+ * it is. `madeInUpload`: the series was written earlier in the same upload,
+ * op by op (a split over the write limit).
+ */
+export const copyHolder = (
+  ctx: ServiceContext,
+  {
+    madeInUpload = false,
+    ...input
+  }: RoleOn & { userId: string; fromSeriesId: string; madeInUpload?: boolean },
+) =>
   withTransaction(async (tx) => {
     const parsed = parse(input);
     if (isError(parsed)) return parsed;
@@ -282,18 +324,31 @@ export const copyHolder = (ctx: ServiceContext, input: RoleOn & { userId: string
     const from = await appointmentSeriesModel.getById(fromSeriesId, { ...system(tx), includeDeleted: true });
     if (isError(from)) return from;
     if (!from || from.groupId !== series.groupId) return notCopied();
+    const split = await splitOf(tx, { actorId: ctx.authUser?.id ?? null, madeInUpload }, from, series);
+    if (isError(split)) return split;
+    if (!split) return notCopied();
     const source = await rowOf(tx, seriesRoleId(from.id, parsed.role, userId));
     if (isError(source)) return source;
     if (!source) return notCopied();
     const held = await careGroupMemberModel.holdCurrentMember(series.groupId, userId.toLowerCase(), tx);
     if (isError(held)) return held;
-    if (!held) return notCopied();
+    if (!held) {
+      logSkip("seriesRoleService: a split's copy of a member who left was dropped", {
+        actorId: ctx.authUser?.id,
+        groupId: series.groupId,
+        recordId: id,
+      });
+      return null;
+    }
 
     const need = await needed(tx, series.id, parsed.role);
     if (isError(need)) return need;
     if (!need) return newError({ code: "seriesRoleService:notNeeded" });
     const room = await makeRoom(ctx, tx, series, parsed.role);
     if (isError(room)) return room;
+    // Last, so a late copy refused anyway hears why; the refusal rolls back
+    // any room made.
+    if (split === "late") return copyTooLate();
     return appointmentSeriesRoleModel.create({
       ...ctx,
       tx,

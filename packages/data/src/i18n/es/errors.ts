@@ -284,6 +284,7 @@ export default {
         notNeeded: "Ya no se necesita a nadie para esto en cada visita",
         taken: "Otra persona ya se encarga de esto en cada visita",
         notCopied: "Esa persona no tiene este papel en el evento que se repite del que se copió",
+        copyTooLate: "Ya es tarde para copiar esto al evento que se repite en el que se dividió",
       },
       entryNeedService: {
         invalid: "Lo que se necesita en el evento no es válido",

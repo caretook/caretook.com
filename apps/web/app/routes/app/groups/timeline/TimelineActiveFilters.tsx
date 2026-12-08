@@ -1,5 +1,11 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
-import type { ActiveExtraChip, ActiveFilterChip, FilterSheetSection, FilterState } from "~/components/ui";
+import type {
+  ActiveExtraChip,
+  ActiveFilterChip,
+  FilterChange,
+  FilterSheetSection,
+  FilterState,
+} from "~/components/ui";
 import type { LocalQuery } from "~/lib/timeline/timeline.sync";
 import type { Computed } from "~/lib/sync/deviceRow";
 import type { TimelineSectionData } from "./timelineFilterSections";
@@ -81,7 +87,7 @@ export function TimelineActiveFilters({
   choices: FilterState;
   countQuery: (state: FilterState) => LocalQuery;
   personOf: (userId: string) => { name: string; image: string | null };
-  onChange: (next: FilterState) => void;
+  onChange: (next: FilterChange) => void;
   /** The search's chip, while there is one to show. */
   search: ActiveExtraChip | null;
   onEmptied: () => void;

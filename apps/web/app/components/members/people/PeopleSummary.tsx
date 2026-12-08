@@ -170,16 +170,18 @@ export function PeopleSummary({
       const claimNext = region.current?.querySelector<HTMLElement>(`[data-open-need=${role}] [data-claim]`);
       (claimNext ?? region.current)?.focus({ preventScroll: true });
     }
+    /** A refusal naming who holds the role says so (as Undo of a stop does, when someone took it since). */
+    const named = (res: ActionResult): ActionResult => {
+      const holder = !res.ok && res.issues.find(({ path }) => path === "holder");
+      return holder ? refuse(t("claim.every.holder", { name: holder.message })) : res;
+    };
     void run(taking, async (): Promise<ActionResult> => {
       const { takeEveryVisit, releaseEveryVisit, undoEveryVisit } = await everyVisit();
       const db = getSync();
       const res = taking
         ? await takeEveryVisit(db, entryId, role)
         : { ...(await releaseEveryVisit(db, entryId, role)), taken: 0, held: { count: 0, names: [] } };
-      if (!res.ok) {
-        const holder = res.issues.find(({ path }) => path === "holder");
-        return holder ? refuse(t("claim.every.holder", { name: holder.message })) : res;
-      }
+      if (!res.ok) return named(res);
       const { taken: count, held } = res;
       const [name, ...more] = held.names;
       toast({
@@ -190,7 +192,7 @@ export function PeopleSummary({
             : name && !more.length
               ? t("claim.every.takenHeld", { count, name, held: String(held.count) })
               : t("claim.every.takenHeldOthers", { count, held: String(held.count) }),
-        undo: () => void run(!taking, () => undoEveryVisit(db, res.change)),
+        undo: () => void run(!taking, async () => named(await undoEveryVisit(db, res.change))),
         data: { "data-every-visit": taking ? "taken" : "stopped" },
       });
       return { ok: true };

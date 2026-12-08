@@ -94,8 +94,8 @@ export type TimelineData = {
   passNameOf: (passId: string | null) => string | null;
   /** Where the history ends (`historyCutoff`); what's ahead is worked out at this moment. */
   now: Date;
-  /** The Today card's appointment: the group's first live item ahead (cancelled ones skipped), and how many more. Ignores the kind, author and tag filters, not the search. */
-  next: { next: TimelineEntry | null; more: number };
+  /** The Today card's appointment: the group's first live item ahead (cancelled ones skipped), how many more, and how many of them all are today's (the viewer's day). Ignores the kind, author and tag filters, not the search. */
+  next: { next: TimelineEntry | null; more: number; today: number };
   /** The care periods' track and their places' names (the current-period line). Ignores the filters. */
   periods: TimelinePeriods;
   /** The boundary markers in the loaded window, newest first (all older ones once the beginning is loaded). Ignore the filters. */
@@ -440,7 +440,7 @@ export function useTimelineData({
       return pass ? passLabel(pass) : null;
     },
     now,
-    next: nextUp(toTimelineEntries(nextRows), now),
+    next: nextUp(toTimelineEntries(nextRows), now, zone),
     periods,
     markers,
     summaryEntries: summariesHidden ? null : toTimelineEntries(summaryRows),
