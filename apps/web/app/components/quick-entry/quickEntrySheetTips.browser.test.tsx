@@ -8,6 +8,7 @@ import { renderInRouter, renderWithDevice } from "../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { found, stopsMoving, waitUntil } from "../../../test/found";
 import { PROBE } from "../../../test/probe";
+import { sheetFits } from "../../../test/sheet";
 import * as timeline from "../../routes/app/groups/timeline/timelineWithBox";
 import { Sheet } from "../ui";
 import { DICTATION_HINT } from "./QuickEntryBox";
@@ -135,6 +136,7 @@ describe("the ? in the sheet's header", () => {
     await expect.poll(tips).toBeNull();
     expect(focused()).toBe(true);
     await expect.element(dialog()).toBeVisible();
+    await sheetFits();
 
     // Closed with the tips open, it opens again with them shut.
     await userEvent.click(ask());

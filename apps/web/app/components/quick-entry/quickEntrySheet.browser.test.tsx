@@ -9,6 +9,7 @@ import { renderWithDevice } from "../../../test/device";
 import { waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
+import { sheetFits } from "../../../test/sheet";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { savedText } from "./quickEntryCards";
 import { QUICK_ENTRY_PLACEHOLDER, READER_REFUSAL } from "./quickEntryCopy";
@@ -57,6 +58,7 @@ const type = async (line: string, kinds: string[]) => {
         .join() === kinds.join(),
     "the cards",
   );
+  await sheetFits();
 };
 const vitals = (device: Awaited<ReturnType<typeof open>>) =>
   device.query<{ id: string; deleted_at: string | null }>(
@@ -110,6 +112,7 @@ describe("the quick entry sheet", () => {
     vi.setSystemTime(Date.now() - 2 * 3_600_000);
     await userEvent.click(saveButton());
     await waitUntil(() => cards()[0]?.querySelector("[data-quick-blocking]"), "why the card was refused");
+    await sheetFits();
     await expect.element(box()).toHaveValue("bp 120/80");
     expect(document.querySelector("[data-undo-toast]")).toBeNull();
     expect(await vitals(device)).toEqual([]);
