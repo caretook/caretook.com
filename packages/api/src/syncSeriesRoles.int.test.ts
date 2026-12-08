@@ -53,8 +53,8 @@ const setup = async () => {
       { group_id: groupId, series_id: seriesId, role, user_id: userId, from_series_id: from, ...audit() },
       write,
     );
-  /** A split's new series as a device uploads it, from 2026-12-01, in `write`. */
-  const splitSeries = (id: string, write: number) =>
+  /** A split's new series as a device uploads it, from 2026-12-01, in `write` (none: op by op). */
+  const splitSeries = (id: string, write?: number) =>
     putOp(
       "appointment_series",
       id,
@@ -183,7 +183,13 @@ describe("sync.upload: appointment_series_role", () => {
       { role: "driver", user_id: judy, from_series_id: old.id },
     ]);
 
-    // Outside the write that made the series, nobody's copy lands; a non-writer marks no need.
+    // A split over the write limit goes op by op, without `write`: the copy follows its series in the upload.
+    const big = randomUUID();
+    expect(
+      await outcomes(api.caretaker, [splitSeries(big), row(big), row(big, judy, { from: old.id })]),
+    ).toEqual(["applied", "applied", "applied"]);
+
+    // Outside the write or upload that made the series, nobody's copy lands; a non-writer marks no need.
     const made = await w.series();
     expect(await outcomes(api.caretaker, [row(made.id), row(made.id, judy, { from: old.id })])).toEqual([
       "applied",
