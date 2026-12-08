@@ -26,9 +26,9 @@ const symptomOptions = (sectionData: TimelineSectionData, search: string) => {
 
 describe("timelineFilterSections: symptom types", () => {
   it("keeps a chosen symptom type gone from the catalog as an option that is on", () => {
-    expect(symptomOptions(data([]), `?kind=symptom&symptom=${GONE}`)).toEqual([
-      { id: GONE, label: expect.any(String), on: true },
-    ]);
+    const options = symptomOptions(data([]), `?kind=symptom&symptom=${GONE}`);
+    expect(options.map(({ id, on }) => ({ id, on }))).toEqual([{ id: GONE, on: true }]);
+    expect(options[0]?.label).toBeTruthy();
   });
 
   it("keeps a chosen, unused symptom type whose catalog id is mixed case, on and listed once", () => {
