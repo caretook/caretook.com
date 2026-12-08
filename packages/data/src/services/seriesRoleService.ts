@@ -292,12 +292,12 @@ const splitOf = async (
 /**
  * A split's copy of another member's standing claim onto the new series.
  * Writers only. Accepted only along a split (`splitOf`) of `fromSeriesId`, a
- * series in the group whose same role that member holds (else `notCopied`;
- * `copyTooLate` when the only fault is a split made before the window, so a
- * device can drop that copy and still show any other refusal);
+ * series in the group whose same role that member holds (else `notCopied`);
  * the new series must need the role and nobody else hold it there, as for a
  * take. A member who has left the group is skipped (null, no row), so a stale
- * device's split still lands. A copy already there (a replay) is returned as
+ * device's split still lands. A copy that passes all of that but whose split
+ * was made before the window is refused `copyTooLate`, so a device can drop
+ * just that copy and still show any other refusal. A copy already there (a replay) is returned as
  * it is. `madeInUpload`: the series was written earlier in the same upload,
  * op by op (a split over the write limit).
  */
@@ -330,7 +330,6 @@ export const copyHolder = (
     const source = await rowOf(tx, seriesRoleId(from.id, parsed.role, userId));
     if (isError(source)) return source;
     if (!source) return notCopied();
-    if (split === "late") return copyTooLate();
     const held = await careGroupMemberModel.holdCurrentMember(series.groupId, userId.toLowerCase(), tx);
     if (isError(held)) return held;
     if (!held) {
@@ -347,6 +346,9 @@ export const copyHolder = (
     if (!need) return newError({ code: "seriesRoleService:notNeeded" });
     const room = await makeRoom(ctx, tx, series, parsed.role);
     if (isError(room)) return room;
+    // Last, so a late copy refused anyway hears why; the refusal rolls back
+    // any room made.
+    if (split === "late") return copyTooLate();
     return appointmentSeriesRoleModel.create({
       ...ctx,
       tx,
