@@ -72,7 +72,7 @@ describe("Dev Family's seed stays everyday", () => {
   });
 
   it("with exactly one overdue todo", () => {
-    const now = Date.now();
+    const now = Date.parse("2026-06-15T20:00:00Z");
     const today = localDate(now, "America/Los_Angeles");
     const overdue = seedRows(now).filter(
       (todo) => todo.groupId === DEV_GROUP_ID && !todo.doneAt && todo.dueOn && todo.dueOn < today,
