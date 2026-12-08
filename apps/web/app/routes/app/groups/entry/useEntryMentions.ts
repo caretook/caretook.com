@@ -1,11 +1,14 @@
-import type { MentionAddResult } from "~/components/notes/useMentionPopup";
-import type { MentionFromGroup } from "~/lib/providers/mentionOptions";
+import type { MentionAddResult, MentionKind } from "~/components/notes/useMentionPopup";
+import type { MentionFromGroup, MentionMember } from "~/lib/providers/mentionOptions";
 import type { ImportSource } from "~/lib/providers/providerImport";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
+import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useState } from "react";
+import { useText } from "~/lib/i18n/useText";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { getSync } from "~/lib/sync";
+import { addMentionedMember, mentionRole, useMentionMembers } from "~/lib/timeline/mentionMembers.sync";
 import { createAndLinkProvider, importAndLinkProvider, linkProvider } from "~/lib/providers/providers.sync";
 
 const NOT_STORED = "Couldn't save this entry, so the provider wasn't linked.";
@@ -18,20 +21,26 @@ type Failed = { ok: false; error: string };
  * or teardown, a disk error) is a failed result, logged, never a rejection
  * left unhandled (B-845): a mention's link runs on after the pick.
  */
-async function caught<T extends { ok: boolean }>(write: () => Promise<T>): Promise<T | Failed> {
+async function caught<T extends { ok: boolean }>(
+  write: () => Promise<T>,
+  failed = WRITE_FAILED,
+): Promise<T | Failed> {
   try {
     return await write();
   } catch (e) {
     console.error("Couldn't link the provider", e);
-    return { ok: false, error: WRITE_FAILED };
+    return { ok: false, error: failed };
   }
 }
 
 /**
  * The entry page's mentions: the group's providers for the editor (live,
- * deleted ones included so their chips grey), and what a mention does here:
- * it links the provider to the entry, as the With row does (a draft is saved
- * first; a provider already linked stays one link). The popup's add row
+ * deleted ones included so their chips grey) and its current members, and
+ * what a mention does here: it links the provider to the entry, as the With
+ * row does (a draft is saved first; a provider already linked stays one
+ * link). A member picked on an event or a note is added as Going (an
+ * event's) or With, as the With picker does, unless already there in that
+ * role; elsewhere a member's mention is a chip only. The popup's add row
  * creates a clinician and links it in one step, and a "From <group>" pick
  * copies that provider here and links the copy in one step. Deleting a
  * mention changes no link. A write that throws is reported as an error,
@@ -40,27 +49,44 @@ async function caught<T extends { ok: boolean }>(write: () => Promise<T>): Promi
 export function useEntryMentions({
   groupId,
   entryId,
+  kind,
   ensureStored,
 }: {
   groupId: string;
   entryId: string;
+  /** The entry's kind: which role a mentioned member is added in. */
+  kind: string;
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
 }): {
   providers: readonly LocalProvider[];
-  onMention: (providerId: string) => void;
+  members: readonly MentionMember[];
+  onMention: (id: string, kind: MentionKind) => void;
   onAdd: (name: string) => Promise<MentionAddResult>;
   onImport: (choice: MentionFromGroup, source: readonly ImportSource[]) => Promise<MentionAddResult>;
   error: string | null;
 } {
+  const t = useText(entryMembersText);
   const providers = useMentionProviders(groupId);
+  const members = useMentionMembers(groupId);
   const [error, setError] = useState<string | null>(null);
 
-  const onMention = (providerId: string) =>
+  const onMention = (id: string, picked: MentionKind) => {
+    if (picked === "member") {
+      const role = mentionRole(kind);
+      if (!role) return;
+      void caught(async (): Promise<{ ok: true } | Failed> => {
+        if (!(await ensureStored())) return { ok: false, error: t("add.notSaved") };
+        const res = await addMentionedMember(getSync(), { id: entryId, kind }, role, id);
+        return res.ok ? res : { ok: false, error: t("add.failed") };
+      }, t("add.failed")).then((res) => setError(res.ok ? null : res.error));
+      return;
+    }
     void caught(async (): Promise<{ ok: true } | Failed> => {
       if (!(await ensureStored())) return { ok: false, error: NOT_STORED };
-      return linkProvider(getSync(), entryId, providerId);
+      return linkProvider(getSync(), entryId, id);
     }).then((res) => setError(res.ok ? null : res.error));
+  };
 
   const onAdd = (name: string): Promise<MentionAddResult> =>
     caught(async (): Promise<MentionAddResult> => {
@@ -74,5 +100,5 @@ export function useEntryMentions({
       return importAndLinkProvider(getSync(), entryId, source, choice.id);
     });
 
-  return { providers, onMention, onAdd, onImport, error };
+  return { providers, members, onMention, onAdd, onImport, error };
 }
