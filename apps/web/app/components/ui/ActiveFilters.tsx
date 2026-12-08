@@ -39,8 +39,9 @@ const dayText = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDay", 
  * chip's x takes it off. Below, while a section is on, a result line: the
  * caller's `count` and Clear all. Every x and Clear all shows an Undo toast:
  * a chip's puts back only that chip's choices onto the state then in effect
- * (later changes stay); Clear all's puts back everything that was on. Nothing on, nothing shows. `onChange` gets the
- * whole new state; `icon` gives a choice chip its icon (a kind's, a tag's).
+ * (later changes stay); Clear all's puts back everything that was on.
+ * Nothing on, nothing shows. `onChange` gets the whole new state; `icon`
+ * gives a choice chip its icon (a kind's, a tag's).
  * After an x, focus stays in the row while the new state still shows a chip
  * (a section's last sub-choice leaves its parent's), else `onEmptied` (the
  * caller moves focus to its Filter button).
