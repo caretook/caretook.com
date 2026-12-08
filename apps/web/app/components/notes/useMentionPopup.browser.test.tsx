@@ -2,7 +2,7 @@ import type { Fixture } from "../../../test/fixtures";
 import type { MentionMember } from "~/lib/providers/mentionOptions";
 import type { MentionAddResult, MentionKind } from "./useMentionPopup";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import * as Y from "yjs";
@@ -44,7 +44,7 @@ const mentions = () =>
     .map((m) => (m as HTMLElement).dataset.mention);
 
 /** Sets the editor's members (`Notes` given `members`), as a sync of the member list would. */
-let setMembers: (members: readonly MentionMember[]) => void = () => {};
+const memberList: { set: (members: readonly MentionMember[]) => void } = { set: () => {} };
 
 function Notes({
   onAdd,
@@ -59,7 +59,9 @@ function Notes({
   const [db] = useState(getSync);
   const providers = useMentionProviders(id);
   const [members, set] = useState(initialMembers);
-  setMembers = set;
+  useEffect(() => {
+    memberList.set = set;
+  }, []);
   return (
     <LiveNotesEditor
       label="Notes"
@@ -237,10 +239,10 @@ describe("members in the @ popup", () => {
     expect(onMention.mock.calls).toEqual([[JUDY.userId, "member"]]);
 
     // Renamed: the chip reads her current name. Gone from the group: greyed.
-    setMembers([OMAR, { ...JUDY, name: "Judy Reyes-Park" }]);
+    memberList.set([OMAR, { ...JUDY, name: "Judy Reyes-Park" }]);
     await expect.poll(() => chips()[0]?.text).toBe("Judy Reyes-Park");
     expect(chips()[0]?.gone).toBe(false);
-    setMembers([OMAR]);
+    memberList.set([OMAR]);
     await expect.poll(() => chips()[0]?.gone).toBe(true);
     expect(chips()[0]?.link).toBe(false);
   });
