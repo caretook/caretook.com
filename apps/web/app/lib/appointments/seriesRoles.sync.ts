@@ -468,8 +468,8 @@ export const copySeriesRoles = async (
     .from(appointmentSeriesRoles)
     .where(eq(appointmentSeriesRoles.seriesId, fromSeriesId))
     .orderBy(appointmentSeriesRoles.createdAt, appointmentSeriesRoles.id);
-  // A standing claim goes along only while its member is still in the group:
-  // the server refuses a departed member's copy, and with it the whole split.
+  // A standing claim goes along only while its member is still in the group
+  // (the server skips a departed member's copy, which a stale device may send).
   const groupId = rows.find((r) => r.groupId)?.groupId;
   const members = groupId
     ? await tx

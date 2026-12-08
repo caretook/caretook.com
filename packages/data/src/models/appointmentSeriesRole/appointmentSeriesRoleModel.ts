@@ -46,6 +46,28 @@ export const lockSeriesForTake = async (seriesId: string, tx: Tx) => {
 };
 
 /**
+ * Whether series `seriesId` was created, and whether it was deleted, in `tx`:
+ * its `created_at` (or `deleted_at`) is the transaction's `now()`, as the
+ * column stores it (to the millisecond). Null when there's no such series. No
+ * permission scope: the caller has checked the actor sees it.
+ */
+export const seriesWrittenInTx = async (seriesId: string, tx: Tx) => {
+  const t = appointmentSeriesSchema;
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .select({
+          created: sql<boolean>`${t.createdAt} = now()::timestamptz(3)`,
+          deleted: sql<boolean>`coalesce(${t.deletedAt} = now()::timestamptz(3), false)`,
+        })
+        .from(t)
+        .where(eq(t.id, seriesId)),
+    "appointmentSeriesRoleModel:writtenInTx",
+  );
+  return isError(rows) ? rows : (rows[0] ?? null);
+};
+
+/**
  * Lock series `FOR SHARE` for the rest of `tx` (in id order), so a new visit's
  * fill reads their roles only once no need, take or unmark is deciding, and
  * none starts before it commits (`lockSeriesForTake` waits). Fills share it.

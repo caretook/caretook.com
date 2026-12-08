@@ -259,11 +259,30 @@ export const releaseEveryVisit = (ctx: ServiceContext, id: string) =>
   }, ctx);
 
 /**
+ * Whether `to` is the series a split ("This and later") of `from` made. A
+ * device uploads a split as one write: the new series, then its roles, so the
+ * copy must come in the write that created `to`. `to` is `from`'s own kind and
+ * recipient, starting no earlier; `from` is live, or deleted in that same
+ * write (a split at its first visit).
+ */
+const splitOf = async (tx: Tx, from: AppointmentSeries, to: AppointmentSeries) => {
+  if (from.id === to.id || from.kind !== to.kind || from.recipientId !== to.recipientId) return false;
+  if (to.startsOn < from.startsOn) return false;
+  const made = await appointmentSeriesRoleModel.seriesWrittenInTx(to.id, tx);
+  if (isError(made) || !made?.created) return isError(made) ? made : false;
+  if (!from.deletedAt) return true;
+  const gone = await appointmentSeriesRoleModel.seriesWrittenInTx(from.id, tx);
+  return isError(gone) ? gone : !!gone?.deleted;
+};
+
+/**
  * A split's copy of another member's standing claim onto the new series.
- * Writers only. Accepted only when `fromSeriesId` (deleted or not) is a series
- * in the group whose same role that member holds, and they're still a member
- * (else `notCopied`); the new series must need the role and nobody else hold
- * it there, as for a take. A copy already there (a replay) is returned as it is.
+ * Writers only. Accepted only along a split (`splitOf`) of `fromSeriesId`, a
+ * series in the group whose same role that member holds (else `notCopied`);
+ * the new series must need the role and nobody else hold it there, as for a
+ * take. A member who has left the group is skipped (null, no row), so a stale
+ * device's split still lands. A copy already there (a replay) is returned as
+ * it is.
  */
 export const copyHolder = (ctx: ServiceContext, input: RoleOn & { userId: string; fromSeriesId: string }) =>
   withTransaction(async (tx) => {
@@ -282,12 +301,15 @@ export const copyHolder = (ctx: ServiceContext, input: RoleOn & { userId: string
     const from = await appointmentSeriesModel.getById(fromSeriesId, { ...system(tx), includeDeleted: true });
     if (isError(from)) return from;
     if (!from || from.groupId !== series.groupId) return notCopied();
+    const split = await splitOf(tx, from, series);
+    if (isError(split)) return split;
+    if (!split) return notCopied();
     const source = await rowOf(tx, seriesRoleId(from.id, parsed.role, userId));
     if (isError(source)) return source;
     if (!source) return notCopied();
     const held = await careGroupMemberModel.holdCurrentMember(series.groupId, userId.toLowerCase(), tx);
     if (isError(held)) return held;
-    if (!held) return notCopied();
+    if (!held) return null;
 
     const need = await needed(tx, series.id, parsed.role);
     if (isError(need)) return need;
