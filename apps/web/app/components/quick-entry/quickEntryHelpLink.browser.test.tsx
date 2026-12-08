@@ -10,6 +10,7 @@ import { TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import { PROBE } from "../../../test/probe";
+import { sheetFits } from "../../../test/sheet";
 import * as timeline from "../../routes/app/groups/timeline/timelineWithBox";
 import { QUICK_ENTRY_HELP } from "./QuickEntryHelpLink";
 import { QUICK_TIPS } from "./QuickEntryHelpRow";
@@ -70,6 +71,8 @@ describe("the link to the cheat sheet", () => {
     const device = await open({ url });
     await openSheet();
     await userEvent.click(ask());
+    await found(panel);
+    await sheetFits();
     await userEvent.click(link());
     await waitUntil(() => !sheetOpen(), "the sheet to close");
     await expect.poll(() => device.location()).toBe(HELP_URL);
