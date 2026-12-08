@@ -34,17 +34,32 @@ export const { get, getById, list, create, update, remove, restoreOwnDelete, loc
   });
 
 /**
+ * How far back a device's add time may date a medication: a device keeps
+ * unsent changes about 30 days (the web app's `KEPT_COPY_LIMIT_MS`), so an
+ * add time older than that is a wrong clock, not a late upload.
+ */
+export const ADDED_AT_MAX_AGE_DAYS = 30;
+
+/**
  * Date medication `id` as made at `at` (ISO 8601), when that is earlier than
  * its `created_at`: the moment a device added it, which an offline add
- * uploads later. `medicationService.create` is its only caller.
+ * uploads later. With `maxAgeDays`, never more than that before its
+ * `created_at`, so a device clock set far back can't date it years ago and
+ * make every slot since due. `medicationService.create` is its only caller.
  */
-export const stampAddedAt = async (id: string, at: string, tx: Tx) => {
+export const stampAddedAt = async (id: string, at: string, tx: Tx, maxAgeDays: number | null = null) => {
   const t = medicationSchema;
+  const added = sql`least(${t.createdAt}, ${at}::timestamptz)`;
   const res = await dbMayFail(
     () =>
       tx
         .update(t)
-        .set({ createdAt: sql`least(${t.createdAt}, ${at}::timestamptz)` })
+        .set({
+          createdAt:
+            maxAgeDays === null
+              ? added
+              : sql`greatest(${added}, ${t.createdAt} - make_interval(days => ${maxAgeDays}))`,
+        })
         .where(eq(t.id, id))
         .returning({ createdAt: t.createdAt }),
     "medicationModel:stampAddedAt",
