@@ -9,7 +9,7 @@ import { CIRCLE, Collapse, Field, IconButton, SEARCH_PLACEHOLDER, sectionsOn } f
 import { useGroup } from "~/lib/app-shell/group";
 import { recordSearch } from "~/lib/search/recentSearches";
 import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
-import { writeChoices } from "~/lib/timeline/timelineFilterSet";
+import { readChoices, writeChoices } from "~/lib/timeline/timelineFilterSet";
 import { clearQuery, setQuery } from "~/lib/timeline/timelineFilters";
 import { TimelineActiveFilters } from "./TimelineActiveFilters";
 import { TimelineDayPicker } from "./TimelineDayPicker";
@@ -167,7 +167,9 @@ export function FilterChips({
           choices={choices}
           countQuery={countQuery}
           personOf={personOf}
-          onChange={(next) => write((now) => writeChoices(now, next))}
+          onChange={(next) =>
+            write((now) => writeChoices(now, typeof next === "function" ? next(readChoices(now)) : next))
+          }
           search={matching}
           onEmptied={() => filterButton.current?.focus()}
         />
