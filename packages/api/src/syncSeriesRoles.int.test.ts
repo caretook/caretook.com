@@ -1,6 +1,7 @@
 import type { EntryRole } from "@caretook/data/domain";
 
 import { appointmentSeriesService, seriesRoleId } from "@caretook/data";
+import { SERIES_SENT_METADATA } from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -198,5 +199,28 @@ describe("sync.upload: appointment_series_role", () => {
     expect(await outcomes(api.easy_viewer, [row(made.id, judy, { from: old.id })])).toEqual([NOT_COPIED]);
     expect(await outcomes(api.viewer, [row(made.id, null, { role: "with" })])).toEqual([UNAUTHORIZED]);
     expect((await streamed(judy, made.id)).filter((r) => r.user_id)).toEqual([]);
+  });
+
+  it("lands a split's copy whose series went in an earlier request of the same drain, flagged by the device", async () => {
+    const { u, row, splitSeries, api } = w;
+    const judy = u.viewer.user.id;
+    const old = await w.series();
+    expect(await outcomes(api.caretaker, [row(old.id)])).toEqual(["applied"]);
+    expect(await outcomes(api.viewer, [row(old.id, judy)])).toEqual(["applied"]);
+    const sent = (op: ReturnType<typeof row>) => ({ ...op, metadata: SERIES_SENT_METADATA });
+
+    // The series and its need in one request; the copy, op by op, in the next.
+    const to = randomUUID();
+    expect(await outcomes(api.caretaker, [splitSeries(to), row(to)])).toEqual(["applied", "applied"]);
+    expect(await outcomes(api.caretaker, [row(to, judy, { from: old.id })])).toEqual([NOT_COPIED]);
+    expect(await outcomes(api.caretaker, [sent(row(to, judy, { from: old.id }))])).toEqual(["applied"]);
+    expect((await streamed(judy, to)).filter((r) => r.user_id)).toEqual([
+      { role: "driver", user_id: judy, from_series_id: old.id },
+    ]);
+
+    // The flag names no series of the uploader's own making: another writer's split stays refused.
+    const theirs = randomUUID();
+    expect(await outcomes(api.admin, [splitSeries(theirs), row(theirs)])).toEqual(["applied", "applied"]);
+    expect(await outcomes(api.caretaker, [sent(row(theirs, judy, { from: old.id }))])).toEqual([NOT_COPIED]);
   });
 });

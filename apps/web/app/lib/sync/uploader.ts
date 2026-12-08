@@ -5,7 +5,7 @@ import type { ApiOutputs } from "../core/rpc";
 import type { Computed } from "./deviceRow";
 import type { DeviceRow, timelineEntries } from "./schema";
 
-import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
+import { SERIES_SENT_METADATA, SYNC_WRITE_LIMIT } from "@caretook/data/domain";
 import { OWN_DOSE_COPY_METADATA } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { getTableName } from "drizzle-orm";
@@ -48,6 +48,13 @@ import { localTryStore, tryCounter, tryKey } from "./uploadTries";
 // `sync:writeRefused`); a failed write counts one try on its first entry and
 // is set aside whole; a 400 resends the batch one write per request. A
 // multi-op write's records share one `line_key`, so the page shows one line.
+//
+// A split's standing-claim copy needs its new series PUT in the same upload
+// (the server checks it). Sent op by op, the series can go in an earlier
+// request than the copy (a write over the limit resent after a 400, or a
+// retry after a failure), so the device keeps the series the server applied
+// until the queue empties, and flags a copy onto one of them
+// (`SERIES_SENT_METADATA`).
 
 /** Ops per upload request. Matches SYNC_BATCH_LIMIT in packages/api/src/sync.ts. */
 export const UPLOAD_BATCH = 100;
@@ -116,6 +123,35 @@ const nextBatch = async (db: AbstractPowerSyncDatabase): Promise<Batch | null> =
 
 /** The write id an entry was sent with: its transaction id, unless the batch went without. */
 const writeIdOf = (batch: Batch, entry: CrudEntry) => (batch.whole ? (entry.transactionId ?? null) : null);
+
+/** The series whose PUT the server applied in this drain: an applied `appointment_series` PUT among `entries`. */
+const noteSeriesSent = (seriesSent: Set<string>, entries: CrudEntry[], results: UploadResult[]) => {
+  for (const [i, entry] of entries.entries())
+    if (
+      entry.table === "appointment_series" &&
+      String(entry.op) === "PUT" &&
+      resultOf(entries, results, i)?.status === "applied"
+    )
+      seriesSent.add(entry.id);
+};
+
+/** `ops` as sent: a standing-claim copy onto a series applied earlier in the drain is flagged. */
+const flagSeriesSent = (ops: UploadOp[], seriesSent: ReadonlySet<string>) =>
+  ops.map((op) =>
+    op.table === "appointment_series_role" &&
+    op.op === "PUT" &&
+    !op.metadata &&
+    op.data?.from_series_id &&
+    typeof op.data.series_id === "string" &&
+    seriesSent.has(op.data.series_id)
+      ? { ...op, metadata: SERIES_SENT_METADATA }
+      : op,
+  );
+
+/** The drain ends when the queue is empty: the series it sent are forgotten. */
+const endDrain = async (db: AbstractPowerSyncDatabase, seriesSent: Set<string>) => {
+  if (seriesSent.size && !(await db.getCrudBatch(1))) seriesSent.clear();
+};
 
 /** The op the server gets for one queued entry. */
 const toOp = (batch: Batch, entry: CrudEntry, ownDoses: ReadonlySet<CrudEntry>): UploadOp => {
@@ -335,9 +371,12 @@ export type UploadOptions = {
   tries?: ReturnType<typeof tryCounter>;
   /** The clock, in epoch ms. */
   now?: () => number;
+  /** The series whose PUT the server applied in this drain (default: kept in memory). */
+  seriesSent?: Set<string>;
 };
 
 let deviceTries: ReturnType<typeof tryCounter> | null = null;
+const deviceSeriesSent = new Set<string>();
 
 /** The server refused the request itself as malformed: it would fail the same way again. */
 const isBadRequest = (e: unknown): e is ORPCError<string, unknown> =>
@@ -386,7 +425,7 @@ const uploadWriteByWrite = async (
   ops: UploadOp[],
   upload: UploadCall,
   refused: ORPCError<string, unknown>,
-  { tries, now }: Required<UploadOptions>,
+  { tries, now, seriesSent }: Required<UploadOptions>,
 ) => {
   const { entries, writes } = batch;
   const unsaved: Unsaved[] = [];
@@ -404,7 +443,7 @@ const uploadWriteByWrite = async (
     let results: UploadResult[];
     try {
       if (writes.length === 1) throw refused;
-      ({ results } = await upload({ ops: ops.slice(start, at) }));
+      ({ results } = await upload({ ops: flagSeriesSent(ops.slice(start, at), seriesSent) }));
     } catch (e) {
       if (!isBadRequest(e)) {
         await stopAt(start);
@@ -412,6 +451,7 @@ const uploadWriteByWrite = async (
       }
       results = refusalsOfBadRequest(write, e);
     }
+    noteSeriesSent(seriesSent, write, results);
     const failure = failureOf(write, results);
     if (failure) {
       if (!tries.fail(tryKey(write[0]!), now())) {
@@ -427,6 +467,7 @@ const uploadWriteByWrite = async (
     unsaved.push(...refusals);
   }
   await stopAt(entries.length);
+  await endDrain(db, seriesSent);
 };
 
 /**
@@ -441,7 +482,11 @@ const uploadWriteByWrite = async (
 export const uploadQueued = async (
   db: AbstractPowerSyncDatabase,
   upload: UploadCall,
-  { tries = (deviceTries ??= tryCounter(localTryStore())), now = Date.now }: UploadOptions = {},
+  {
+    tries = (deviceTries ??= tryCounter(localTryStore())),
+    now = Date.now,
+    seriesSent = deviceSeriesSent,
+  }: UploadOptions = {},
 ) => {
   const batch = await nextBatch(db);
   if (!batch) return;
@@ -450,11 +495,11 @@ export const uploadQueued = async (
   const ops = entries.map((entry) => toOp(batch, entry, ownDoses));
   let results: UploadResult[];
   try {
-    ({ results } = await upload({ ops }));
+    ({ results } = await upload({ ops: flagSeriesSent(ops, seriesSent) }));
   } catch (e) {
     if (!isBadRequest(e)) throw e;
     console.warn("Sync: the server refused an upload as a whole; sending its writes one at a time", e);
-    return uploadWriteByWrite(db, batch, ops, upload, e, { tries, now });
+    return uploadWriteByWrite(db, batch, ops, upload, e, { tries, now, seriesSent });
   }
 
   const failure = failureOf(entries, results);
@@ -463,11 +508,13 @@ export const uploadQueued = async (
   const failedAt = failure ? entries.indexOf(write[0]!) : entries.length;
   const unsaved = refusalsOf(entries.slice(0, failedAt), results);
   warnRefusals(unsaved);
+  noteSeriesSent(seriesSent, entries.slice(0, failedAt), results);
 
   if (!failure) {
     await recordUnsaved(db, batch, ops, unsaved);
     await acknowledgeFirst(db, entries.length, entries.at(-1));
     tries.acknowledged(entries.map(tryKey));
+    await endDrain(db, seriesSent);
     return;
   }
 
