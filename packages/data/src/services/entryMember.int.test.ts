@@ -324,6 +324,38 @@ describe("a role renamed while a device was offline", () => {
   });
 });
 
+describe("an Undo of a fill others made too", () => {
+  it("leaves the member on while a third filler's fill stands", async () => {
+    const w = await setup();
+    const entry = await w.add("event");
+    const fill = { entryId: entry.id, role: "driver" as const, userId: w.u.viewer.user.id };
+    const id = entryMemberId(entry.id, "driver", fill.userId);
+    for (const who of [w.u.owner, w.u.admin, w.u.caretaker]) ok(await w.link(who, fill));
+    ok(await entryMemberService.undoFill(w.u.owner.ctx, id));
+    ok(await entryMemberService.undoFill(w.u.caretaker.ctx, id));
+    expect(await w.rowsOf(entry.id)).toMatchObject([{ id }]);
+    // Taking them out, not an Undo, takes out every fill.
+    ok(await entryMemberService.unlink(w.u.admin.ctx, id));
+    expect(await w.rowsOf(entry.id)).toEqual([]);
+  });
+
+  it("checks the others' fills when the role was renamed while the Undo's device was offline", async () => {
+    const w = await setup();
+    const { groupId } = w;
+    const role = ok(await groupRoleService.add(w.u.owner.ctx, { groupId, name: "Chauffeur" }))!;
+    ok(await groupRoleService.rename(w.u.owner.ctx, { id: role.id, groupId, name: "Ride" }));
+    const offline = customRole(groupRoleId(groupId, "Ride"));
+    const entry = await w.add("event");
+    const userId = w.u.viewer.user.id;
+    const stored = ok(await w.link(w.u.owner, { entryId: entry.id, role: customRole(role.id), userId }))!;
+    // The caretaker's device filled them too, offline, under the old name's id.
+    const id = entryMemberId(entry.id, offline, userId);
+    ok(await w.link(w.u.caretaker, { id, entryId: entry.id, role: offline, userId }));
+    ok(await entryMemberService.undoFill(w.u.caretaker.ctx, id));
+    expect(await w.rowsOf(entry.id)).toMatchObject([{ id: stored.id, createdBy: w.u.owner.user.id }]);
+  });
+});
+
 describe("someone who left", () => {
   it("keeps their rows, reads as a former member, and a replay still answers with the row", async () => {
     const w = await setup();
