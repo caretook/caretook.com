@@ -42,6 +42,7 @@ export default {
         entryMember: "La persona que agregaste al registro no se guardó",
         entryNeed: "Tu nuevo papel necesario en un evento no se guardó",
         groupRole: "Tu nuevo papel para el grupo no se guardó",
+        seriesRole: "Tu nuevo papel en cada visita no se guardó",
       },
       removed: {
         entry: "La eliminación del registro no se guardó",
@@ -64,6 +65,7 @@ export default {
         entryMember: "Tu eliminación de una persona del registro no se guardó",
         entryNeed: "Tu eliminación de un papel necesario en un evento no se guardó",
         groupRole: "Tu eliminación de un papel del grupo no se guardó",
+        seriesRole: "Tu eliminación de un papel en cada visita no se guardó",
       },
       changed: {
         entry: "Tu cambio en el registro no se guardó",
@@ -86,6 +88,7 @@ export default {
         entryMember: "Tu cambio en una persona del registro no se guardó",
         entryNeed: "Tu cambio en un papel necesario en un evento no se guardó",
         groupRole: "Tu cambio en un papel del grupo no se guardó",
+        seriesRole: "Tu cambio en un papel en cada visita no se guardó",
       },
       named: {
         added: {
@@ -109,6 +112,7 @@ export default {
           entryMember: "La persona que agregaste al registro “{{label}}” no se guardó",
           entryNeed: "Tu nuevo papel necesario en un evento “{{label}}” no se guardó",
           groupRole: "Tu nuevo papel para el grupo “{{label}}” no se guardó",
+          seriesRole: "Tu nuevo papel en cada visita “{{label}}” no se guardó",
         },
         removed: {
           entry: "La eliminación del registro “{{label}}” no se guardó",
@@ -132,6 +136,7 @@ export default {
           entryMember: "Tu eliminación de una persona del registro “{{label}}” no se guardó",
           entryNeed: "Tu eliminación de un papel necesario en un evento “{{label}}” no se guardó",
           groupRole: "Tu eliminación de un papel del grupo “{{label}}” no se guardó",
+          seriesRole: "Tu eliminación de un papel en cada visita “{{label}}” no se guardó",
         },
         changed: {
           entry: "Tu cambio en el registro “{{label}}” no se guardó",
@@ -154,6 +159,7 @@ export default {
           entryMember: "Tu cambio en una persona del registro “{{label}}” no se guardó",
           entryNeed: "Tu cambio en un papel necesario en un evento “{{label}}” no se guardó",
           groupRole: "Tu cambio en un papel del grupo “{{label}}” no se guardó",
+          seriesRole: "Tu cambio en un papel en cada visita “{{label}}” no se guardó",
         },
       },
       reason: {

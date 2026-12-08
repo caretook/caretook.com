@@ -22,6 +22,7 @@ import {
   tagKey,
   tagName,
   medicationConditionId,
+  seriesRoleId,
   symptomTypeRow,
 } from "@caretook/data/schema";
 import { getTableColumns, getTableName } from "drizzle-orm";
@@ -657,6 +658,32 @@ export const series = (v: Partial<Values<"appointmentSeries">> = {}) => {
     providerIds: "[]",
     toppedUpThrough: "2027-02-16",
     deletedAt: null,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+/**
+ * A role on every visit of a series (its derived id): needed (no `userId`),
+ * or a member's standing claim.
+ */
+export const seriesRole = (
+  seriesId: string,
+  role: EntryRole,
+  v: Partial<Values<"appointmentSeriesRoles">> = {},
+) => {
+  const created = hoursAgo(24);
+  const userId = v.userId ?? null;
+  return row("appointmentSeriesRoles", {
+    id: seriesRoleId(seriesId, role, userId),
+    groupId,
+    seriesId,
+    role,
+    userId,
+    fromSeriesId: null,
     createdAt: created,
     updatedAt: created,
     createdBy: TEST_USER.id,

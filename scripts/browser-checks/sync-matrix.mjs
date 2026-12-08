@@ -82,6 +82,15 @@ export const GROUP_ROLE_NAMESPACE = "5c4a9ddd-00c0-4a4e-ac01-f88342547086";
 export const roleKey = (name) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US");
 export const groupRoleId = (groupId, name) =>
   uuidV5(`${groupId.toLowerCase()}:${roleKey(name)}`, GROUP_ROLE_NAMESPACE);
+/** packages/data's SERIES_ROLE_NAMESPACE: a series role's id comes from its series, role and member (null: the need). */
+export const SERIES_ROLE_NAMESPACE = "42d6d81c-d220-429b-9301-a0e4522822ef";
+export const seriesRoleId = (seriesId, role, userId) =>
+  uuidV5(
+    userId === null
+      ? `${seriesId.toLowerCase()}:${role}`
+      : `${seriesId.toLowerCase()}:${role}:${userId.toLowerCase()}`,
+    SERIES_ROLE_NAMESPACE,
+  );
 /** The matrix's new role, unique to the run by its tag. */
 export const matrixRoleName = (tag) => `${tag} matrix role`;
 /** The matrix's new tag, unique to the run by its tag. */
@@ -102,6 +111,7 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
   const condition = randomUUID();
   const todo = randomUUID();
   const event = randomUUID();
+  const series = randomUUID();
   return {
     tag,
     groupId,
@@ -121,7 +131,7 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
       condition,
       medicationCondition: medicationConditionId(medication, condition),
       conditionManager: conditionManagerId(condition, provider),
-      series: randomUUID(),
+      series,
       symptomType: symptomTypeId(groupId, matrixSymptomName(tag)),
       entryTodo: entryTodoId(entry, todo),
       tag: tagId(groupId, matrixTagName(tag)),
@@ -130,6 +140,7 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
       event,
       entryNeed: entryNeedId(event, "driver"),
       groupRole: groupRoleId(groupId, matrixRoleName(tag)),
+      seriesRole: seriesRoleId(series, "driver", null),
     },
   };
 };
@@ -504,6 +515,21 @@ export const SYNC_MATRIX = [
         ...audit(ctx),
       }),
   ),
+  // The matrix series needs a driver on every visit.
+  device(
+    "appointment_series_role",
+    (ctx) => ctx.ids.seriesRole,
+    (ctx) =>
+      insert("appointment_series_role", {
+        id: ctx.ids.seriesRole,
+        group_id: ctx.groupId,
+        series_id: ctx.ids.series,
+        role: "driver",
+        user_id: null,
+        from_series_id: null,
+        ...audit(ctx),
+      }),
+  ),
 ];
 
 /**
@@ -534,6 +560,7 @@ export const cleanupSql = (ctx, recordedAt) =>
     `DELETE FROM timeline_entry_member WHERE id = '${ctx.ids.entryMember}'`,
     `DELETE FROM timeline_entry_need WHERE id = '${ctx.ids.entryNeed}'`,
     `DELETE FROM group_role WHERE id = '${ctx.ids.groupRole}'`,
+    `DELETE FROM appointment_series_role WHERE id = '${ctx.ids.seriesRole}'`,
     `DELETE FROM note_update WHERE document_id = '${ctx.ids.event}'`,
     `DELETE FROM note_document WHERE id = '${ctx.ids.event}'`,
     `DELETE FROM medication_condition WHERE id = '${ctx.ids.medicationCondition}'`,

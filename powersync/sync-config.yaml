@@ -181,6 +181,11 @@ streams:
       - >-
         SELECT id, group_id, name, hidden, builtin, entry_id, created_at, updated_at, created_by, updated_by
         FROM group_role WHERE group_id IN my_groups
+      # A repeating event's roles on every visit: a need (no `user_id`), or a
+      # member's standing claim (`from_series_id`: a split's copy). Hard deletes.
+      - >-
+        SELECT id, group_id, series_id, role, user_id, from_series_id, created_at, updated_at, created_by, updated_by
+        FROM appointment_series_role WHERE group_id IN my_groups
 
   # The recipient's sensitive details (phones, email, address, insurance,
   # outside contacts) for owners, admins and caretakers only (WRITER_ROLES in
