@@ -330,6 +330,52 @@ describe("a split's copy of a standing claim", () => {
     expect(codeOf(await copyLate(theirs.id, elsewhere.u.viewer.user.id))).toBe(NOT_COPIED);
   });
 
+  it("tells a late copy the refusal it would get on time; a departed member's is skipped, logged", async () => {
+    const other = await setup();
+    const from = await other.open();
+    ok(await other.take(other.u.viewer, from.id));
+    ok(await other.need(other.u.caretaker, from.id, "going"));
+    ok(await other.take(other.u.easy_viewer, from.id, { role: "going" }));
+    // Made by the copier in this upload, but a day ago: past the window.
+    const made = async (needs: EntryRole[]) => {
+      const to = await other.series({ startsOn: "2026-12-01" });
+      for (const role of needs) ok(await other.need(other.u.caretaker, to.id, role));
+      await getDb()
+        .update(appointmentSeriesSchema)
+        .set({ createdAt: sql`now() - interval '1 day'` })
+        .where(eq(appointmentSeriesSchema.id, to.id));
+      return to.id;
+    };
+    const copyLate = (seriesId: string, holder: Who, role: EntryRole = "driver") =>
+      seriesRoleService.copyHolder(other.u.caretaker.ctx, {
+        groupId: other.groupId,
+        seriesId,
+        role,
+        userId: holder.user.id,
+        fromSeriesId: from.id,
+        madeInUpload: true,
+      });
+
+    const unneeded = await made([]);
+    expect(codeOf(await copyLate(unneeded, other.u.viewer))).toBe("seriesRoleService:notNeeded");
+    const held = await made(["driver"]);
+    ok(await other.take(other.u.easy_helper, held));
+    expect(refusal(await copyLate(held, other.u.viewer))).toEqual(takenBy("easy_helper"));
+    const open = await made(["driver", "going"]);
+    expect(codeOf(await copyLate(open, other.u.viewer))).toBe(TOO_LATE);
+
+    ok(await careGroupMemberService.leave(other.u.easy_viewer.ctx, other.groupId));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const skipped = await copyLate(open, other.u.easy_viewer, "going");
+    const lines = warn.mock.calls.map(([line]) => String(line));
+    warn.mockRestore();
+    const dropped = seriesRoleId(open, "going", other.u.easy_viewer.user.id);
+    expect(lines.filter((line) => line.includes(`id=${dropped}`))).toHaveLength(1);
+    expect(skipped).toBeNull();
+    expect((await other.rowsOf(held)).map((row) => row.userId)).toEqual([other.u.easy_helper.user.id, null]);
+    expect((await other.rowsOf(open)).map((row) => row.userId)).toEqual([null, null]);
+  });
+
   it("refuses a copy onto a series not split from the source, or from one deleted before", async () => {
     const from = await w.open();
     ok(await w.take(w.u.viewer, from.id));

@@ -154,7 +154,7 @@ export type TodaySummaryParts = {
   counts: AttentionCounts;
   /** The newest reading, as the row words it ("BP 130/85 mmHg"). */
   vital?: string | null;
-  /** How many appointments are ahead (the next one and the rest). */
+  /** How many of today's appointments are ahead (in progress or still to come today). */
   appointments?: number;
   /** The next pass's time ("20:00"), while nothing is overdue or due soon. */
   medications?: string | null;

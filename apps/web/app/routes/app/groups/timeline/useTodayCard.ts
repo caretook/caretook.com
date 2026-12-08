@@ -124,7 +124,7 @@ export function useTodayCard({
       timeZone: todos.timeZone,
     }),
     vital: newest ? formatReading(newest.reading, units) : null,
-    appointments: next.next ? next.more + 1 : 0,
+    appointments: next.today,
     medications: meds && meds.state === "next" ? clockTime(meds.pass.time) : null,
     todos: todo ? todo.more + 1 : 0,
   });
