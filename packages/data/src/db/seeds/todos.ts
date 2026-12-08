@@ -190,7 +190,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
   },
   // The one gentle overdue todo (last, so the others' ids stay).
   {
-    title: "Call the pharmacy about the refill",
+    title: "Book the flu shot",
     dueIn: -1,
     assignee: "caretaker@example.com",
     author: "member@example.com",
