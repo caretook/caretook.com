@@ -237,7 +237,8 @@ Members connect their own Google account per care group; Caretook makes a "Caret
 The public site's app pictures live on one public Vercel Blob store, shared by staging and production; the repo holds only their URLs (`apps/web/app/routes/marketing/site/screenshotManifest.ts`, written by the uploader). The pictures are fictional seed data, never health data.
 
 1. **The store, once:** in Vercel (Storage → Create → Blob), one store with **public** access, **not connected to any project**. Staging and production need nothing: the deployed site only reads the URLs, and the security policy allows the store's host from the manifest.
-2. **The token:** the store's read-write token as `BLOB_READ_WRITE_TOKEN=<token>` in the root `.env` of the machine that takes the pictures, and nowhere else (not GitHub, not Vercel, not CI). Rotate it in the store's settings; nothing deployed changes.
+2. **The token:** the store's read-write token as `BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN=<token>` in the **main checkout's** `apps/web/.env` on the machine that takes the pictures, and nowhere else (not GitHub, not Vercel, not CI). The uploader finds that file through git, so a run from a loop worktree (whose own `.env` files `new.sh` rewrites) reads it too; `BLOB_READ_WRITE_TOKEN` in the environment overrides it. It never prints the token. Rotate it in the store's settings; nothing deployed changes.
+   Blob storage and transfer are billed by Vercel past the plan's allowance; the pictures are a few megabytes, well inside it.
 3. **Taking pictures:** on a freshly reset stack (`pnpm datastore:reset`) with a check build running (`risa serve --built`), run the generator, then the uploader:
 
    ```sh

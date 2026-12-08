@@ -14,12 +14,16 @@
 // code that lists it. Old uploads stay (an older release still points at them).
 // A file over 150 KB is refused.
 //
-// Needs BLOB_READ_WRITE_TOKEN (the environment, else the root .env): see
+// Needs the store's read-write token: BLOB_READ_WRITE_TOKEN from the
+// environment, else BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN from the main
+// checkout's apps/web/.env (found through git, so a run from a worktree, whose
+// .env files are its own, reads it too). It never prints the token. See
 // ops/runbook.md, "Marketing pictures (Vercel Blob)".
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, parseEnv } from "node:util";
 
@@ -145,11 +149,19 @@ export async function formatManifest(source) {
   return prettier.format(source, { ...config, filepath: MANIFEST_FILE });
 }
 
-/** The token from the environment, else from the root .env. */
+/** The main checkout's apps/web/.env, where the store's token lives. */
+function mainCheckoutEnv() {
+  const common = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: ROOT, encoding: "utf8" });
+  return join(dirname(resolve(ROOT, common.trim())), "apps/web/.env");
+}
+
+/** The token from the environment, else from the main checkout's apps/web/.env. */
 function blobToken() {
   if (process.env.BLOB_READ_WRITE_TOKEN) return process.env.BLOB_READ_WRITE_TOKEN;
-  const env = join(ROOT, ".env");
-  return existsSync(env) ? parseEnv(readFileSync(env, "utf8")).BLOB_READ_WRITE_TOKEN : undefined;
+  const env = mainCheckoutEnv();
+  return existsSync(env)
+    ? parseEnv(readFileSync(env, "utf8")).BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN
+    : undefined;
 }
 
 async function main() {
@@ -158,7 +170,7 @@ async function main() {
   const token = blobToken();
   if (!token) {
     console.error(
-      `No BLOB_READ_WRITE_TOKEN: put the store's read-write token in the root .env (${RUNBOOK}).`,
+      `No Blob token: export BLOB_READ_WRITE_TOKEN, or put the store's read-write token in the main checkout's apps/web/.env as BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN (${RUNBOOK}). Usage past the Vercel plan's allowance is billed.`,
     );
     process.exit(1);
   }
