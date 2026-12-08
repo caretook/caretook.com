@@ -56,11 +56,11 @@ export const content = {
       id: "known-gaps",
       heading: "Known gaps",
       summary:
-        "The pictures of the app on this site are placeholders for now, and we haven't had an outside audit.",
+        "The pictures of the app on this site show the real app with made-up people and care, and we haven't had an outside audit.",
       formal: [
         {
           list: [
-            "The screenshots on this website are placeholder drawings, not pictures of the real app.",
+            "The screenshots on this website show the real app, filled in with made-up people and care, not anyone's real information.",
             "No independent accessibility audit has been done, so there may be barriers we don't know about.",
           ],
         },
