@@ -2,6 +2,7 @@ import type { AsNeededRound, DueDoses } from "@caretook/data/schema";
 
 import { CheckCheck } from "lucide-react";
 import { useState } from "react";
+import { titledWarning } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
 import { usePassLog } from "~/components/medications";
 import { Button, ConfirmDialog, List, Message, TITLE_SECTION } from "~/components/ui";
@@ -51,7 +52,9 @@ export function AsNeededPassGroup({
     const found = round.warnings(new Date());
     if (!found.length) return void givenAll(round);
     setWarning(
-      found.map((w) => `${titleOf(w.medicationId)}: ${doseWarningText(w, due.timeZone, words)}`).join(" "),
+      found
+        .map((w) => titledWarning(titleOf(w.medicationId), doseWarningText(w, due.timeZone, words)))
+        .join(" "),
     );
   };
 
