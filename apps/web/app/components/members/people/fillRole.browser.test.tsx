@@ -1,8 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../../test/device";
 import { entryMember, fx, hoursAgo } from "../../../../test/fixtures";
-import { linkMember } from "~/lib/timeline/entryMembers.sync";
-import { undoFill } from "./fillRole";
+import { linkMember, unlinkOwnMember } from "~/lib/timeline/entryMembers.sync";
 
 // Undo of "Fill it" on the device: it takes out only a row this user still
 // owns. Every name is made up.
@@ -11,7 +10,7 @@ const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a61", name: "Rosa D
 const OTTO = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a62", name: "Otto Brandt" });
 const VISIT = fx.event({ title: "Heart check", occurredAt: hoursAgo(-24) });
 
-describe("undoFill", () => {
+describe("unlinkOwnMember", () => {
   test("takes out this user's fill, but leaves the same row once another user's fill synced in over it", async () => {
     const device = await renderWithDevice({
       element: <p>Device</p>,
@@ -23,17 +22,17 @@ describe("undoFill", () => {
     const mine = await linkMember(db, VISIT.id, "driver", { userId: ROSA.id });
     expect(mine).toMatchObject({ ok: true, created: true });
     if (!mine.ok) return;
-    expect(await undoFill(db, mine.id)).toEqual({ ok: true });
+    expect(await unlinkOwnMember(db, mine.id)).toEqual({ ok: true });
     expect(await rows()).toEqual([]);
     // Already gone: nothing went wrong.
-    expect(await undoFill(db, mine.id)).toEqual({ ok: true });
+    expect(await unlinkOwnMember(db, mine.id)).toEqual({ ok: true });
 
     // Both devices filled Rosa offline: one row (her derived id), Otto's upload first.
     const again = await linkMember(db, VISIT.id, "driver", { userId: ROSA.id });
     expect(again).toMatchObject({ ok: true, id: mine.id, created: true });
     await device.sync(entryMember(VISIT.id, "driver", { userId: ROSA.id }, { createdBy: OTTO.id }));
     await device.settle();
-    expect(await undoFill(db, mine.id)).toEqual({ ok: true });
+    expect(await unlinkOwnMember(db, mine.id)).toEqual({ ok: true });
     expect(await rows()).toEqual([{ id: mine.id }]);
   });
 });

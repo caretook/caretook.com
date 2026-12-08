@@ -263,6 +263,22 @@ export const unlinkMember = async (db: SyncDb, linkIds: readonly string[]): Prom
   return { ok: true };
 };
 
+/**
+ * Undo of a fill (writers): takes out the row `id` only while it is still
+ * this user's (`created_by`). A member's row id is derived (`entryMemberId`),
+ * so two devices filling the same member offline both make it, and once
+ * synced it is one row, the first upload's: another user's is left in, and
+ * nothing went wrong. A row already gone is fine too.
+ */
+export const unlinkOwnMember = async (db: SyncDb, id: string): Promise<ActionResult> => {
+  const [row] = await readRows<DeviceRow<typeof timelineEntryMembers, "created_by">>(db, {
+    sql: "SELECT created_by FROM timeline_entry_member WHERE id = ?",
+    params: [id],
+  });
+  if (!row || row.created_by !== db.userId) return { ok: true };
+  return unlinkMember(db, [id]);
+};
+
 /** The live entry, if this device's user may change who's on it. */
 const writableEntry = async (db: SyncDb, entryId: string) => {
   const [row] = await readRows<EntryRow>(db, {
