@@ -119,7 +119,7 @@ describe("mentionQueryOpen: spaces in what's typed after the @", () => {
     expect(mentionQueryOpen(all, "Mom")).toBe(true);
     expect(mentionQueryOpen(all, "Rosa Lind")).toBe(true);
     expect(mentionQueryOpen(all, "Dr. Chen")).toBe(true);
-    expect(mentionQueryOpen(all, "dr samuel pat")).toBe(true);
+    expect(mentionQueryOpen(all, "dr samuel pate")).toBe(true);
   });
 
   it("closes once a third word starts after words that match nobody, or on a leading space", () => {

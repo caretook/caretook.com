@@ -101,7 +101,7 @@ const connectCalendar = (who: WorldUser, groupId: string) =>
     userId: who.user.id,
     groupId,
     calendarId: "calendar-example",
-    calendarName: "Caretook: Pat Example",
+    calendarName: "Caretook: Edith Example",
     createdBy: SYSTEM_USER.id,
     updatedBy: SYSTEM_USER.id,
   });

@@ -15,7 +15,7 @@ describe("mailErrorCode", () => {
   });
 
   it("keeps only a provider error's name", () => {
-    expect(mailErrorCode("failed", "validation_error: The to address pat@example.com is invalid")).toBe(
+    expect(mailErrorCode("failed", "validation_error: The to address robin@example.com is invalid")).toBe(
       "validation_error",
     );
     expect(mailErrorCode("pending", "connect ECONNREFUSED 127.0.0.1:443")).toBe("error");
@@ -33,6 +33,6 @@ describe("the account inputs", () => {
 
   it("defaults the search to the first page", () => {
     expect(accountSearchZSchema.parse({})).toEqual({ page: 1 });
-    expect(accountSearchZSchema.parse({ q: " pat ", page: 3 })).toEqual({ q: "pat", page: 3 });
+    expect(accountSearchZSchema.parse({ q: " robin ", page: 3 })).toEqual({ q: "robin", page: 3 });
   });
 });

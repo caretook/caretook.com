@@ -77,7 +77,7 @@ describe("invite.createEmail and the email", () => {
     expect(JSON.stringify(created)).not.toMatch(/token/i);
 
     const { mail } = await tokenFrom(email);
-    expect(mail.subject).toBe("api-owner invited you to Pat Example's care group on Caretook");
+    expect(mail.subject).toBe("api-owner invited you to Edith Example's care group on Caretook");
     expect(await mailTo(email)).toHaveLength(1);
 
     const listed = await s.owner.api.invite.listForGroup({ groupId: s.groupId });
@@ -130,7 +130,7 @@ describe("the invitee", () => {
       kind: "email",
       role: "caretaker",
       email,
-      groupName: "Pat Example",
+      groupName: "Edith Example",
       inviterName: "api-owner",
       expiresAt: expect.any(String) as string,
     });

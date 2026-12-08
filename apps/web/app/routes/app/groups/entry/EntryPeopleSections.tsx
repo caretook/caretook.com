@@ -6,7 +6,7 @@ import type { PeopleButtonProps } from "./people/PeopleButton";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useMemo } from "react";
 import { PeopleStack } from "~/components/members/people/PeopleStack";
-import { PeopleSummary } from "~/components/members/people/PeopleSummary";
+import { PeopleSummary, strayRoles } from "~/components/members/people/PeopleSummary";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { seriesRolesQuery } from "~/lib/appointments/seriesRoles.sync";
 import { useText } from "~/lib/i18n/useText";
@@ -74,6 +74,8 @@ export function EntryPeopleSections(sheet: PeopleButtonProps) {
         read.links.some(({ id, claimed }) => claimed && p.linkIds.includes(id)),
     ),
   );
+  // A standing role this visit shows neither held nor needed is Caretakers' quiet line, so it isn't empty.
+  const noCaretakers = caretakers.roles.length === 0 && strayRoles(read, series).length === 0;
   // Nothing until the people are read, so "None" never flashes before them.
   // On a visit, the series' roles too: "I'll take it" read before them would take one visit without asking.
   if (!ready || (onSeries && !seriesRead)) return null;
@@ -83,7 +85,7 @@ export function EntryPeopleSections(sheet: PeopleButtonProps) {
       <EntrySection
         region="caretakers"
         title={t("sections.caretakers")}
-        empty={caretakers.roles.length === 0}
+        empty={noCaretakers}
         summary={caretakers.roles.length > 0 && <PeopleStack read={caretakers} members={members} />}
         defaultOpen={claimedByMe}
       >

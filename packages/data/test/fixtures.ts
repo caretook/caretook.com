@@ -33,7 +33,7 @@ export const createGroup = async (
   const { group, recipient } = ok(
     await careGroupService.create(owner.ctx, {
       name: "Test Family",
-      recipient: { name: "Pat Example", timeZone: "America/Los_Angeles" },
+      recipient: { name: "Edith Example", timeZone: "America/Los_Angeles" },
     }),
   );
   if (!group || !recipient) throw new Error("Fixture failed: group not readable");

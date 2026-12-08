@@ -235,7 +235,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
    `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
    (--jot-squiggle), a `primary-content` pen (--jot-pen); `jot-glow` gives the
    button a 1.5px white rim (--jot-rim: 90% in light, 30% in dark) and a
-   `primary` glow (--jot-glow).
+   `primary` glow (--jot-glow). In the bar (`jot-ring`) the disc shrinks to
+   85% on hover, focus and press, so the button's ghost fill shows around it.
 
    Every `ui/Sheet`'s overlay (--sheet-scrim) dims the page with a dark tint
    of `primary` (35% of it mixed into black, at 45%) over a light blur
@@ -287,6 +288,22 @@ fieldset:disabled :is(.input, .select, .textarea) {
   box-shadow:
     0 0 0 1.5px var(--jot-rim),
     0 6px 18px var(--jot-glow);
+}
+@utility jot-ring {
+  & > svg {
+    @media (prefers-reduced-motion: no-preference) {
+      transition: scale var(--motion) var(--motion-ease);
+    }
+  }
+  &:focus-visible > svg,
+  &:active > svg {
+    scale: 0.85;
+  }
+  @media (hover: hover) {
+    &:hover > svg {
+      scale: 0.85;
+    }
+  }
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root {

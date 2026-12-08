@@ -336,7 +336,7 @@ describe("pulling", () => {
     // The push tagged Google's event (its id kept) with our uid, in generic words.
     const tagged = google.event(conn.calendarId, made.id)!;
     expect(tagged.privateProperties[UID_PROPERTY]).toBe(`entry:${entryId}`);
-    expect(tagged.summary).toBe("Event for Pat Example");
+    expect(tagged.summary).toBe("Event for Edith Example");
     expect(google.events(conn.calendarId)).toHaveLength(3);
     // And it isn't taken in twice.
     expect(await pull(conn)).toMatchObject({ applied: 0 });
@@ -709,7 +709,7 @@ describe("an Easy helper", () => {
     expect(linked!.pushedHash).not.toBe("");
     expect(google.event(conn.calendarId, made.id)).toMatchObject({
       status: "confirmed",
-      summary: "Event for Pat Example",
+      summary: "Event for Edith Example",
       privateProperties: { [UID_PROPERTY]: `entry:${entry!.id}` },
     });
     // Our tag comes back as an echo, and it isn't taken in twice.
@@ -1058,7 +1058,7 @@ describe("a pull under way", () => {
   const toPull = async () => {
     const world = await setup();
     const { caretaker, owner, group, appointment } = world;
-    const { id } = await connect(caretaker, group.id, "pat");
+    const { id } = await connect(caretaker, group.id, "robin");
     const conn = await connectionRow(id);
     await pull(conn);
     const start = plusHours(appointment.occurredAt, 2);
@@ -1211,7 +1211,7 @@ describe("a pull under way", () => {
     const client = during(
       "listChanges",
       conn.calendarId,
-      () => connect(caretaker, group.id, "pat"),
+      () => connect(caretaker, group.id, "robin"),
       () => newError({ code: "googleCalendar:revoked" }),
     );
     const result = await run(conn, client);

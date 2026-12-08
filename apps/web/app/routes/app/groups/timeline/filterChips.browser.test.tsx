@@ -47,7 +47,7 @@ describe("the filters on", () => {
   test("every choice on has a chip, a person section one holding its people; they wrap at phone width; the badge counts sections", async () => {
     await open(
       `?kind=note&kind=vital&author=${SAM.id}&when=7d&vital=bloodPressure` +
-        `&with=${TEST_USER.id}&with=Pat+Lowe&tag=${URGENT.id}&tag=${KNEE.id}`,
+        `&with=${TEST_USER.id}&with=Robin+Lowe&tag=${URGENT.id}&tag=${KNEE.id}`,
     );
     await waitUntil(() => activeChips().length === 7, "every chip");
     expect(chipIds()).toEqual([

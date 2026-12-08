@@ -49,7 +49,7 @@ const emailInvite = {
   kind: "email",
   role: "caretaker",
   email: "avery.invited@example.com",
-  groupName: "Grandma Pat",
+  groupName: "Grandma Edie",
   inviterName: "Sam Okafor",
   expiresAt: "2026-11-27T12:00:00Z",
 } as const;
@@ -141,7 +141,7 @@ describe("an invite that can't be used", () => {
 describe("an email invite, signed out", () => {
   test("names the group, the inviter and the role, with the invite's address locked", async () => {
     await open({ "invite.preview": () => emailInvite });
-    await expect.element(heading()).toHaveTextContent("Join Grandma Pat's care group");
+    await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
     await expect.element(page.getByText(invitedLine(emailInvite))).toBeVisible();
     await expect.element(page.getByText(String(roleMeaning("caretaker")))).toBeVisible();
     const email = field("Email");
@@ -252,7 +252,7 @@ describe("an email invite, signed out", () => {
 describe("a link invite, signed out", () => {
   test("takes any address, and has no Decline", async () => {
     await open({ "invite.preview": () => linkInvite });
-    await expect.element(heading()).toHaveTextContent("Join Grandma Pat's care group");
+    await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
     await expect.element(page.getByText("Sam Okafor invited you to join as a viewer.")).toBeVisible();
     await expect.element(field("Email")).toHaveValue("");
     await expect.element(field("Email")).not.toHaveAttribute("readonly");
@@ -284,9 +284,9 @@ describe("a link invite, signed out", () => {
 describe("the consent form", () => {
   test("an email invite: what the group shares, the inviter's confirmation and the consent, then Join", async () => {
     await open({ "invite.preview": () => emailInvite, ...signedIn("Avery.Invited@example.com") });
-    await expect.element(heading()).toHaveTextContent("Join Grandma Pat's care group");
+    await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
     const consent = form("accept")!;
-    expect(consent.textContent).toContain("Grandma Pat's care group shares:");
+    expect(consent.textContent).toContain("Grandma Edie's care group shares:");
     for (const item of SHARED_WITH_MEMBERS) expect(consent.textContent).toContain(item);
     expect(consent.textContent).toContain(ATTESTATION_TEXT);
     await expect.element(page.getByLabelText(labelled(CONSENT_TEXT))).not.toBeChecked();

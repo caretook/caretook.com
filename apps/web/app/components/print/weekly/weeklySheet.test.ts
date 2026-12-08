@@ -28,8 +28,8 @@ const passes = [
 ];
 
 const recipient: PrintRecipient = {
-  name: "Patricia Example",
-  preferredName: "Grandma Pat",
+  name: "Edith Example",
+  preferredName: "Grandma Edie",
   dateOfBirth: "1941-03-14",
   timeZone: ZONE,
 };
@@ -445,7 +445,7 @@ describe("as-needed limits", () => {
 describe("the header", () => {
   it("reads as the medication list's", () => {
     const s = sheet([]);
-    expect(s.recipient).toEqual({ name: "Patricia Example (Grandma Pat)", dateOfBirth: "Mar 14, 1941" });
+    expect(s.recipient).toEqual({ name: "Edith Example (Grandma Edie)", dateOfBirth: "Mar 14, 1941" });
     expect([s.groupName, s.printedOn]).toEqual(["Dev Family", "Nov 18, 2026"]);
   });
 });

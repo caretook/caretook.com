@@ -12,7 +12,7 @@ import { parseUserSearch } from "./userSearch";
 // the URL, each row has its badges and opens the account's page. Which
 // accounts a search matches is the API's (usersAdmin.int.test.ts).
 
-const pat = adminFx.userRow({ name: "Pat Lindqvist", email: "pat.lindqvist@example.com" });
+const robin = adminFx.userRow({ name: "Robin Lindqvist", email: "robin.lindqvist@example.com" });
 const sam = adminFx.userRow({
   name: null,
   email: "sam.okafor@example.com",
@@ -20,7 +20,7 @@ const sam = adminFx.userRow({
   role: "support",
   disabled: true,
 });
-const ALL = [pat, sam];
+const ALL = [robin, sam];
 
 const usersData = ({ url }: LoaderArgs) => {
   const { q, page } = parseUserSearch(url.search);
@@ -35,7 +35,7 @@ const ROUTES = [
     module: user,
     loaderData: ({ params }: LoaderArgs) =>
       accountPageData(
-        adminFx.userPage({ account: { id: params.userId, name: "Pat Lindqvist", email: pat.email } }),
+        adminFx.userPage({ account: { id: params.userId, name: "Robin Lindqvist", email: robin.email } }),
       ),
   },
 ];
@@ -49,7 +49,7 @@ describe("/admin/users", () => {
   test("every account with its badges: confirmed or not, disabled, staff role", async () => {
     const device = await openAdmin({ routes: ROUTES, url: "/admin/users" });
     await expect.element(device.screen.getByRole("status")).toHaveTextContent("2 accounts.");
-    expect(badges(pat.email)).toEqual(["verified"]);
+    expect(badges(robin.email)).toEqual(["verified"]);
     expect(badges(sam.email)).toEqual(["unverified", "disabled", "staff"]);
     expect(document.querySelector(`[data-user="${sam.email}"] [data-badge="staff"]`)?.textContent).toBe(
       "Support",
@@ -65,10 +65,10 @@ describe("/admin/users", () => {
     await expect.element(device.screen.getByRole("status")).toHaveTextContent("1 account matches.");
     expect(device.location()).toBe("/admin/users?q=LINDQ");
 
-    await userEvent.click(device.screen.getByRole("link", { name: "Pat Lindqvist" }));
+    await userEvent.click(device.screen.getByRole("link", { name: "Robin Lindqvist" }));
     await expect
-      .element(device.screen.getByRole("heading", { name: "Pat Lindqvist", level: 1 }))
+      .element(device.screen.getByRole("heading", { name: "Robin Lindqvist", level: 1 }))
       .toBeVisible();
-    expect(device.location()).toBe(`/admin/users/${pat.id}`);
+    expect(device.location()).toBe(`/admin/users/${robin.id}`);
   });
 });

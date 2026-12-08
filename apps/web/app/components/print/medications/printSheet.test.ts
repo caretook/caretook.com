@@ -8,8 +8,8 @@ const ZONE = "America/Los_Angeles";
 const NOW = new Date("2026-11-18T18:00:00Z");
 
 const recipient: PrintRecipient = {
-  name: "Patricia Example",
-  preferredName: "Grandma Pat",
+  name: "Edith Example",
+  preferredName: "Grandma Edie",
   dateOfBirth: "1941-03-14",
   timeZone: ZONE,
 };
@@ -61,7 +61,7 @@ describe("days", () => {
 describe("the header", () => {
   it("has the name with the preferred name, the date of birth, the group and the day printed", () => {
     const s = sheet([]);
-    expect(s.recipient).toEqual({ name: "Patricia Example (Grandma Pat)", dateOfBirth: "Mar 14, 1941" });
+    expect(s.recipient).toEqual({ name: "Edith Example (Grandma Edie)", dateOfBirth: "Mar 14, 1941" });
     expect(s.groupName).toBe("Dev Family");
     expect(s.printedOn).toBe("Nov 18, 2026");
   });

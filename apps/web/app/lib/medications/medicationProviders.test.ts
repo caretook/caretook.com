@@ -23,7 +23,7 @@ const provider = (
 const GROUP = [
   provider("prac", "practice", "Westside Family Medicine"),
   provider("alv", "clinician", "Dr. Elena Alvarez", { specialty: "Family medicine", practiceId: "prac" }),
-  provider("pat", "clinician", "Dr. Samuel Patel", { specialty: "Cardiology" }),
+  provider("pate", "clinician", "Dr. Samuel Patel", { specialty: "Cardiology" }),
   provider("old", "clinician", "Dr. Old Gone", { deletedAt: "2026-11-01T00:00:00Z" }),
   provider("past", "clinician", "Dr. Past Person", { status: "past" }),
   provider("rx", "pharmacy", "Cornerstone Pharmacy"),
@@ -49,12 +49,17 @@ describe("fitsRole", () => {
 
 describe("providerOptions", () => {
   it("offers live providers that fit the role, current before past", () => {
-    expect(providerOptions(GROUP, "prescriber", "").map((o) => o.id)).toEqual(["alv", "pat", "prac", "past"]);
+    expect(providerOptions(GROUP, "prescriber", "").map((o) => o.id)).toEqual([
+      "alv",
+      "pate",
+      "prac",
+      "past",
+    ]);
     expect(providerOptions(GROUP, "pharmacy", "").map((o) => o.id)).toEqual(["rx"]);
   });
 
   it("matches every typed word in the name, specialty or practice", () => {
-    expect(providerOptions(GROUP, "prescriber", "cardio").map((o) => o.id)).toEqual(["pat"]);
+    expect(providerOptions(GROUP, "prescriber", "cardio").map((o) => o.id)).toEqual(["pate"]);
     expect(providerOptions(GROUP, "prescriber", "westside").map((o) => o.id)).toEqual(["alv", "prac"]);
   });
 

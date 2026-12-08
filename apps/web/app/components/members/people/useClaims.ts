@@ -11,9 +11,8 @@ import { toast } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { claimRole, releaseRole } from "~/lib/timeline/entryClaims.sync";
-import { unlinkMember } from "~/lib/timeline/entryMembers.sync";
 import { useClaimMoves } from "../claim";
-import { fillRole } from "./fillRole";
+import { fillWithUndo } from "./fillRole";
 
 /** Nothing to save first: the entry is stored. */
 const isStored = () => Promise.resolve(true);
@@ -160,25 +159,16 @@ export function useClaims({
     });
   };
   /** Put `person` (named `name`) in the open role read as `role`, with Undo. */
-  const fill = async (role: EntryRole, person: Filler, name: string) => {
-    const db = getSync();
+  const fill = (role: EntryRole, person: Filler, name: string) => {
     setActed(true);
-    // Only a row this fill made is Undo's to take away.
-    const made: string[] = [];
-    const filled = await move(`+${role}`, true, () =>
-      attempt(async () => {
-        const res = await fillRole(entryId, role, person, ensureStored, t("add.notSaved"));
-        if (res.ok && res.created) made.push(res.id);
-        return res;
-      }),
-    );
-    if (!filled) return;
-    toast({
+    return fillWithUndo({
+      entryId,
+      role,
+      person,
+      ensureStored,
+      notSaved: t("add.notSaved"),
       message: t("sheet.needs.filled", { name, role: roleWord(role) }),
-      ...(made.length > 0 && {
-        undo: () => void move(`+${role}`, false, () => attempt(() => unlinkMember(db, made))),
-      }),
-      data: { "data-need-filled": role },
+      move: (claimed, run) => move(`+${role}`, claimed, () => attempt(run)),
     });
   };
   return {

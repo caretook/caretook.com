@@ -1,4 +1,5 @@
 import type { CustomRole, EntryPerson, EntryRole } from "@caretook/data/domain";
+import type { Filler } from "~/components/members/people/fillRole";
 import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { ActionResult } from "~/lib/core/api";
 import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
@@ -9,7 +10,7 @@ import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { groupRoleId, hereOnlyRoleId } from "@caretook/data/schema";
 import { useState } from "react";
 import { useClaimMoves } from "~/components/members/claim";
-import { fillRole } from "~/components/members/people/fillRole";
+import { fillWithUndo } from "~/components/members/people/fillRole";
 import { isLost } from "~/components/members/people/isLost";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { toast } from "~/components/ui";
@@ -201,10 +202,25 @@ export function useRolesNeeded(
     })();
     return named.role;
   };
-  const fill = (role: EntryRole, person: { userId: string } | { name: string }) =>
-    void move(`${role}:`, true, async () => {
-      const res = await fillRole(entry.id, role, person, ensureStored, t("add.notSaved"));
-      return report(res.ok ? { ok: true } : res);
+  /** Put `person` in `role`, with Undo (`fillWithUndo`, as the entry page's Needs someone does). */
+  const fill = (role: EntryRole, person: Filler) =>
+    void fillWithUndo({
+      entryId: entry.id,
+      role,
+      person,
+      ensureStored,
+      notSaved: t("add.notSaved"),
+      message: t("sheet.needs.filled", {
+        name: "userId" in person ? nameOfMember(person.userId) : person.name,
+        role: roleText(role, names, words),
+      }),
+      move: (claimed, run, linkId = "") =>
+        move(`${role}:${linkId}`, claimed, async () => {
+          const res = report(await run());
+          // An Undo once the panel is gone: nothing here can say so.
+          if (!res.ok && !region.current) onUndoRefused?.(res.error);
+          return res;
+        }),
     });
   const takeOut = async ({ role, name, person }: Confirming) => {
     const theirs = rows.filter(({ id }) => person.linkIds.includes(id));
