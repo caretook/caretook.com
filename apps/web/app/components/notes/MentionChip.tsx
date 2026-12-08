@@ -34,33 +34,31 @@ export const MentionTargets = createContext<{
  */
 export function MentionChip({ node }: ReactNodeViewProps) {
   const { groupId, providers, members, links } = useContext(MentionTargets);
-  const id = typeof node.attrs.id === "string" ? node.attrs.id : null;
+  const id = typeof node.attrs.id === "string" ? node.attrs.id : "";
   const label = typeof node.attrs.label === "string" ? node.attrs.label : "";
-  const provider = id ? providers.get(id) : undefined;
-  const member = id && !provider ? members.get(id) : undefined;
+  const provider = providers.get(id);
+  const member = provider ? undefined : members.get(id);
   const name = provider?.name ?? (member?.name || label);
   const gone = !id || (provider ? !!provider.deletedAt : !member);
 
   return (
     <NodeViewWrapper
       as="span"
-      data-mention={id ?? ""}
+      data-mention={id}
       data-mention-gone={gone || undefined}
       contentEditable={false}
     >
-      {member ? (
+      {gone ? (
+        <span className="bg-base-200 text-faint rounded px-1">{name}</span>
+      ) : member || !links ? (
         <span className="bg-primary/10 rounded px-1 font-medium">{name}</span>
-      ) : id && provider && !provider.deletedAt && !links ? (
-        <span className="bg-primary/10 rounded px-1 font-medium">{name}</span>
-      ) : id && provider && !provider.deletedAt ? (
+      ) : (
         <Link
           to={appUrls.provider(groupId, id)}
           className="bg-primary/10 decoration-primary/60 rounded px-1 font-medium underline underline-offset-2"
         >
           {name}
         </Link>
-      ) : (
-        <span className="bg-base-200 text-faint rounded px-1">{name}</span>
       )}
     </NodeViewWrapper>
   );

@@ -29,17 +29,13 @@ export function MentionPopup({ popup }: { popup: MentionPopupState }) {
   const runs: { heading: string | null; key: string; rows: { option: MentionChoice; i: number }[] }[] = [];
   // Members come under one "Members" heading, keyed apart from any group's id (a UUID).
   options.forEach((option, i) => {
-    const group = option.kind === "fromGroup" ? option.groupId : option.kind === "member" ? "members" : null;
+    const member = option.kind === "member";
+    const group = option.kind === "fromGroup" ? option.groupId : member ? "members" : null;
     const last = runs.at(-1);
     if (last && (group ? last.key === group : last.heading === null)) last.rows.push({ option, i });
     else
       runs.push({
-        heading:
-          option.kind === "fromGroup"
-            ? option.heading
-            : option.kind === "member"
-              ? t("mentions.members")
-              : null,
+        heading: option.kind === "fromGroup" ? option.heading : member ? t("mentions.members") : null,
         key: group ?? `here-${i}`,
         rows: [{ option, i }],
       });

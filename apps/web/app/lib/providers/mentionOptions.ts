@@ -71,11 +71,11 @@ export const memberMentionOptions = (
 ): MentionOption[] => {
   const tokens = queryTokens(query);
   return members
-    .flatMap((m) => (m.name?.trim() ? [{ id: m.userId, label: m.name.trim() }] : []))
-    .filter((m) => tokens.every((token) => fold(m.label).includes(token)))
+    .flatMap(({ userId: id, name: label }) =>
+      label && tokens.every((token) => fold(label).includes(token)) ? [{ id, label, description: "" }] : [],
+    )
     .sort((a, b) => a.label.localeCompare(b.label))
-    .slice(0, limit)
-    .map((m) => ({ ...m, description: "" }));
+    .slice(0, limit);
 };
 
 /** The popup's last row for writers: add the typed name as a new provider (a clinician). */
