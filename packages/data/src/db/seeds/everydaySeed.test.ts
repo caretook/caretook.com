@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { DEV_FAMILY_APPOINTMENTS } from "./appointments";
 import { DEV_FAMILY_CARE_PERIODS } from "./carePeriods";
 import { DEV_FAMILY_PROVIDERS } from "./providers";
+import { DEV_GROUP_ID } from "./careGroups";
 import { DEV_FAMILY_TAGS } from "./tags";
+import { seedRows } from "./todos";
+import { localDate } from "../../domain/core/entryTiming";
 import { SEED_ENTRIES } from "./timelineEntries";
 
 // Dev Family is what the marketing pictures show, so its story stays
@@ -66,5 +69,14 @@ describe("Dev Family's seed stays everyday", () => {
         ]),
       ),
     ).toEqual([]);
+  });
+
+  it("with exactly one overdue todo", () => {
+    const now = Date.now();
+    const today = localDate(now, "America/Los_Angeles");
+    const overdue = seedRows(now).filter(
+      (todo) => todo.groupId === DEV_GROUP_ID && !todo.doneAt && todo.dueOn && todo.dueOn < today,
+    );
+    expect(overdue).toHaveLength(1);
   });
 });

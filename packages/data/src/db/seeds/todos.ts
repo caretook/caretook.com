@@ -11,7 +11,7 @@ import { addDays, localDate } from "../../domain/core/entryTiming";
 
 // Fictional todos: about eight for Dev Family (assigned to member@,
 // caretaker@ and viewer@, one to a typed-in "Aunt May", some unassigned;
-// today, later and undated; two done; none overdue, as the marketing
+// today, later and undated; two done; one overdue and gentle, as the marketing
 // pictures show Dev Family) and two for Dev Family 2 (one overdue).
 // Placed by days from today in the recipients' zone (both Los Angeles).
 // The last three link to a seeded provider, appointment and medication
@@ -187,6 +187,13 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     assignee: "viewer@example.com",
     author: "member@example.com",
     parent: "Get ready for the knee follow-up",
+  },
+  // The one gentle overdue todo (last, so the others' ids stay).
+  {
+    title: "Call the pharmacy about the refill",
+    dueIn: -1,
+    assignee: "caretaker@example.com",
+    author: "member@example.com",
   },
 ];
 
