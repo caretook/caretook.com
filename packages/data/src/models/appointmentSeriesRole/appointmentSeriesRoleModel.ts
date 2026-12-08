@@ -1,7 +1,7 @@
 import type { AppointmentSeriesRole, AppointmentSeriesRoleInsert, Tx } from "../../db";
 import type { HeldMember } from "../careGroupMember/types";
 
-import { and, eq, exists, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNotNull, sql } from "drizzle-orm";
 import { dbMayFail } from "../../db";
 import { appointmentSeriesRoleSchema, appointmentSeriesSchema, careGroupMemberSchema } from "../../db/schema";
 import { isError, newError } from "../../errors";
@@ -43,6 +43,27 @@ export const lockSeriesForTake = async (seriesId: string, tx: Tx) => {
   );
   if (isError(rows)) return rows;
   return rows[0]?.deletedAt === null;
+};
+
+/**
+ * Lock series `FOR SHARE` for the rest of `tx` (in id order), so a new visit's
+ * fill reads their roles only once no need, take or unmark is deciding, and
+ * none starts before it commits (`lockSeriesForTake` waits). Fills share it.
+ */
+export const shareSeries = async (seriesIds: readonly string[], tx: Tx) => {
+  const t = appointmentSeriesSchema;
+  if (!seriesIds.length) return null;
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .select({ id: t.id })
+        .from(t)
+        .where(inArray(t.id, [...seriesIds]))
+        .orderBy(asc(t.id))
+        .for("share"),
+    "appointmentSeriesRoleModel:shareSeries",
+  );
+  return isError(rows) ? rows : null;
 };
 
 /**
