@@ -57,6 +57,7 @@ export function ChipGroup(props: Props) {
             aria-pressed={chip.pressed}
             onClick={chip.onPress}
           >
+            {chip.leading}
             {chip.label}
           </button>
         </li>

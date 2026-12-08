@@ -37,6 +37,18 @@ export default {
       typeToSearch: "Escribe para buscar",
       undo: "Deshacer",
       via: "mediante {{name}}",
+      filterSheet: {
+        any: "Cualquiera",
+        clearAll: "Quitar todo",
+        from: "Desde",
+        keepOpen: "Mantener las secciones abiertas",
+        keepOpenHelp: "Mostrar todas las secciones desplegadas al abrir.",
+        show_one: "Mostrar {{count}} registro",
+        show_many: "Mostrar {{count}} registros",
+        show_other: "Mostrar {{count}} registros",
+        showNone: "Ningún registro coincide",
+        to: "Hasta",
+      },
     },
     actions: {
       delete: "Eliminar",

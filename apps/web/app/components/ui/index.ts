@@ -131,3 +131,6 @@ export { Swatch, SwatchGroup } from "./Swatch";
 /** A panel as wide as its centred sheet allows (Jot's tips). */
 export { SHEET_BLEED } from "./styles";
 export { ScrollFade } from "./ScrollFade";
+// The shared filter sheet: the filter model's sections as folding toggle chips.
+export { FilterSheet } from "./FilterSheet";
+export type { FilterSheetProps } from "./FilterSheet";
