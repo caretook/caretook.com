@@ -5,6 +5,7 @@ import { CalendarCheck, UserPlus } from "lucide-react";
 import { Link } from "react-router";
 import { RepeatMark } from "~/components/entry";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { needLineText } from "~/lib/appointments/todayClaims";
 import { nextEventTitle, upcomingWhen } from "~/lib/appointments/upcomingLabels";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -17,7 +18,7 @@ import { TodayRow, TodayRowSkeleton } from "./TodayRow";
  * The Today card's role lines: "Your next: Driver · Dialysis · Tue, Jun 15
  * 9:00 AM" (the soonest event ahead you hold a role on; it opens the event,
  * See all the Planner's `?who=mine`), then a line per role still open on
- * events in the next week, "2 events need a driver" (it and See all open the
+ * events in the next week, "Driver needed · 2 events" (it and See all open the
  * Planner's `?who=unassigned`). Each hides when empty; remembered from
  * earlier this session they're dimmed, and on a first visit a skeleton holds
  * their place.
@@ -67,8 +68,8 @@ export function TodayRoleRows({
           <RepeatMark seriesId={next.entry.seriesId} className="text-muted ms-1" />
         </TodayRow>
       )}
-      {roles.needs.map(({ role, count }) => {
-        const name = roleText(role, roleNames, words);
+      {roles.needs.map((line) => {
+        const { role, count } = line;
         return (
           <TodayRow
             key={role}
@@ -80,7 +81,7 @@ export function TodayRoleRows({
             seeAllLabel={t("today.needAll")}
           >
             <Link to={unassigned} className="link-hover" data-need-role={role} data-need-count={count}>
-              {t("today.need", { count, role: name.toLocaleLowerCase(language) })}
+              {needLineText(line, roleNames, words)}
             </Link>
           </TodayRow>
         );

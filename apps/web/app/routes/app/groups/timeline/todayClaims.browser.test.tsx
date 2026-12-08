@@ -8,7 +8,8 @@ import { userEvent } from "vitest/browser";
 import { textOf } from "~/lib/i18n/text";
 import { fixClock, found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { entryMember, entryNeed, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { customRole } from "@caretook/data/domain";
+import { entryMember, entryNeed, fx, groupRole, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { clockMoment, CLOCK } from "../medications/medicationWorld";
 import * as timeline from "./route";
 import { TIMELINE_URL } from "./timelineWorld";
@@ -120,14 +121,41 @@ describe("the Today card's role lines", () => {
     const link = await found(() => rows("need")[0]?.querySelector<HTMLAnchorElement>("a[data-need-role]"));
     expect(rows("need")).toHaveLength(1);
     expect([link.dataset.needRole, link.dataset.needCount]).toEqual(["driver", "2"]);
-    expect(link.textContent).toBe(
-      textOf(timelineWords)("today.need", { count: 2, role: driver.toLowerCase() }),
-    );
+    expect(link.textContent).toBe(textOf(timelineWords)("today.need", { count: 2, role: driver }));
     // Nobody holds a role: no "Your next".
     expect(rows("your-next")).toHaveLength(0);
 
     await userEvent.click(link);
     await expect.poll(probe).toBe(`/app/groups/${G}/planner?who=unassigned`);
+  });
+
+  test("a group's own role reads as written, its count singular or plural", async () => {
+    const INTERPRETER = groupRole("Interpreter");
+    const role = customRole(INTERPRETER.id);
+    const MONDAY = fx.event({ title: "Cardiology", occurredAt: clockMoment(DAY) });
+    const TUESDAY = fx.event({ title: "Neurology", occurredAt: clockMoment(2 * DAY) });
+    const WEDNESDAY = fx.event({ title: "Physio", occurredAt: clockMoment(3 * DAY) });
+    await open([
+      INTERPRETER,
+      MONDAY,
+      TUESDAY,
+      WEDNESDAY,
+      entryNeed(MONDAY.id, role),
+      entryNeed(TUESDAY.id, role),
+      entryNeed(WEDNESDAY.id, "driver"),
+    ]);
+    await openCard();
+    const line = (name: string) =>
+      rows("need")
+        .map((row) => row.querySelector<HTMLAnchorElement>(`a[data-need-role="${name}"]`))
+        .find(Boolean);
+    const interpreter = await found(() => line(role));
+    const one = await found(() => line("driver"));
+    const need = textOf(timelineWords);
+    expect(interpreter.textContent).toBe(need("today.need", { count: 2, role: "Interpreter" }));
+    expect(interpreter.textContent).not.toMatch(/\ba\b|interpreter/);
+    expect(one.textContent).toBe(need("today.need", { count: 1, role: driver }));
+    expect(one.textContent).not.toBe(need("today.need", { count: 2, role: driver }));
   });
 
   test("with neither, no role line shows", async () => {
