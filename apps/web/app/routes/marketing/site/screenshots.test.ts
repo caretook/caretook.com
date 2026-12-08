@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 import { content as features } from "../features/content";
 import { homeContent } from "../home/content";
 import { SCREENSHOT_MANIFEST, SCREENSHOT_ORIGIN } from "./screenshotManifest";
-import { screenshotFiles, screenshotSources, SCREENSHOTS, type ScreenshotRef } from "./screenshots";
+import {
+  SCREENSHOT_FRAMES,
+  screenshotFiles,
+  screenshotSize,
+  screenshotSources,
+  SCREENSHOTS,
+  type ScreenshotName,
+  type ScreenshotRef,
+} from "./screenshots";
 
 // Every screenshot a content module shows, with where it's used.
 const used: [string, ScreenshotRef][] = [
@@ -49,5 +57,14 @@ describe("screenshots", () => {
       expect(ref.alt.length, where).toBeGreaterThanOrEqual(40);
       expect(ref.alt, where).not.toMatch(/^(screenshot|image|picture) of/i);
     }
+  });
+
+  it("sizes each picture by its own frame: a desktop picture the desktop's, every other the phone's", () => {
+    for (const name of Object.keys(SCREENSHOTS) as ScreenshotName[]) {
+      const shot: { frame?: string } = SCREENSHOTS[name];
+      const frame = shot.frame === "desktop" ? SCREENSHOT_FRAMES.desktop : SCREENSHOT_FRAMES.phone;
+      expect(screenshotSize(name), name).toEqual(frame);
+    }
+    expect(SCREENSHOT_FRAMES.desktop).not.toEqual(SCREENSHOT_FRAMES.phone);
   });
 });
