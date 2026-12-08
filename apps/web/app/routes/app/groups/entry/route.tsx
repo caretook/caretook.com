@@ -238,10 +238,11 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
               initial={loaderData.initial}
               autofocus={live.isNew && !loaderData.pickDay && landing !== "title"}
               ensureSaved={live.ensureSaved}
-              // Mentions link providers, which only writers do: an Easy helper types plain text.
-              providers={canWrite && !live.canSetUp ? undefined : mentions.providers}
-              // Everyone's member chips show current members as current; only a popup (above) lists them.
+              // Everyone's chips show current providers and members as current.
+              providers={mentions.providers}
               members={mentions.members}
+              // A pick links a provider, which only writers who set up do: an Easy helper types plain text.
+              mentionPopup={live.canSetUp}
               onMention={mentions.onMention}
               onAdd={mentions.onAdd}
               onImport={mentions.onImport}
