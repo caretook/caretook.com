@@ -53,10 +53,11 @@ bundle_path() {
   return 1
 }
 # bundle_diff: whether the diff against BASE touches a bundle_path; a diff git
-# can't list counts as touching one.
+# can't list counts as touching one. --no-renames lists both sides of a move, so a
+# file moved out of the app counts.
 bundle_diff() {
   local changed f
-  changed=$(git diff --name-only "$base" --) || return 0
+  changed=$(git diff --name-only --no-renames "$base" --) || return 0
   while IFS= read -r f; do
     [[ -z $f ]] || ! bundle_path "$f" || return 0
   done <<< "$changed"
