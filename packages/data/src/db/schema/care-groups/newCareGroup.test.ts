@@ -6,8 +6,8 @@ describe("defaultGroupName", () => {
     expect(defaultGroupName({ recipientName: "Edith Example", preferredName: "Grandma Edie" })).toBe(
       "Grandma Edie's care",
     );
-    expect(defaultGroupName({ recipientName: "  Edith Example " })).toBe("Edie's care");
-    expect(defaultGroupName({ recipientName: "Edith Example", preferredName: "  " })).toBe("Edie's care");
+    expect(defaultGroupName({ recipientName: "  Edith Example " })).toBe("Edith's care");
+    expect(defaultGroupName({ recipientName: "Edith Example", preferredName: "  " })).toBe("Edith's care");
     expect(defaultGroupName({ recipientName: "" })).toBe("Our care group");
   });
 });
