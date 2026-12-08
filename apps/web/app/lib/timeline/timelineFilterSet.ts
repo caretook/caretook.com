@@ -88,9 +88,10 @@ const involvedChoice = (id: string): InvolvedChoice | null => {
 };
 
 /** A `?with=` value as an option id: a user id, else a typed name. */
-const involvedFromParam = (value: string) => {
+const involvedFromParam = (value: string): string | null => {
+  const name = value.trim();
   if (isRowId(value)) return value.toLowerCase();
-  return value.trim() ? nameChoiceId(value) : null;
+  return name ? nameChoiceId(name) : null;
 };
 
 /** An Involved option id as its `?with=` value. */
