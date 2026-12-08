@@ -11,8 +11,8 @@
 // The series sent (B-1681) are kept the same way: the series whose PUT the
 // server applied, so a split's standing-claim copy retried in a later request,
 // even after a reload, is flagged onto it (`SERIES_SENT_METADATA`). Each is
-// kept only as long as the server would still take the copy
-// (`SPLIT_COPY_WINDOW_MS`), so a write set aside can't grow the list for good.
+// kept only for `keepMs` (the server's copy window and a margin for a skewed
+// clock), so a write set aside can't grow the list for good.
 
 export const SET_ASIDE_TRIES = 5;
 export const SET_ASIDE_SPAN_MS = 2 * 60_000;
@@ -124,31 +124,43 @@ export const seriesSentList = (store: TryStore, keepMs: number): SeriesSent => {
 const STORAGE_KEY = "caretook:upload-tries";
 const SERIES_SENT_KEY = "caretook:series-sent";
 
+/** What a key holds while storage is unavailable, for as long as the page lives. */
+const memory = new Map<string, string>();
+
 /** A localStorage entry. Without storage the value lives only as long as the page. */
-const localStore = (key: string): TryStore => {
-  let memory: string | null = null;
-  return {
-    read() {
-      try {
-        return localStorage.getItem(key);
-      } catch {
-        return memory;
-      }
-    },
-    write(value) {
-      memory = value;
-      try {
-        if (value === null) localStorage.removeItem(key);
-        else localStorage.setItem(key, value);
-      } catch {
-        // Kept in memory instead.
-      }
-    },
-  };
-};
+const localStore = (key: string): TryStore => ({
+  read() {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return memory.get(key) ?? null;
+    }
+  },
+  write(value) {
+    if (value === null) memory.delete(key);
+    else memory.set(key, value);
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch {
+      // Kept in memory instead.
+    }
+  },
+});
 
 /** The device's try record. */
 export const localTryStore = (): TryStore => localStore(STORAGE_KEY);
 
 /** The device's series sent, kept like the tries. */
 export const localSeriesSentStore = (): TryStore => localStore(SERIES_SENT_KEY);
+
+/**
+ * Forget the device's try record and series sent. They describe the upload
+ * queue, which carries no user id, so they go whenever the local database is
+ * cleared (the queue with it): the next person on the device never inherits
+ * the last one's.
+ */
+export const forgetUploadBookkeeping = () => {
+  localTryStore().write(null);
+  localSeriesSentStore().write(null);
+};

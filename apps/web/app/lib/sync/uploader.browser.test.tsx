@@ -6,7 +6,7 @@ import { OWN_DOSE_COPY_METADATA } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { afterEach, describe, expect, test } from "vitest";
 import { closeSync, installTestDatabase } from "./index";
-import { UploadFailedError, uploadQueued } from "./uploader";
+import { SERIES_SENT_KEEP_MS, UploadFailedError, uploadQueued } from "./uploader";
 import { SET_ASIDE_SPAN_MS, seriesSentList, tryCounter } from "./uploadTries";
 import { SERIES_SENT_METADATA, SPLIT_COPY_WINDOW_MS, SYNC_WRITE_LIMIT } from "@caretook/data/domain";
 import { openTestDatabase, queuedWrites, syncDown } from "../../../test/database";
@@ -429,6 +429,28 @@ describe("uploadQueued: an op the server couldn't process (B-286)", () => {
       seriesSent: seriesSentList(store, SPLIT_COPY_WINDOW_MS),
     });
     expect(retry.sent[0]?.ops).toMatchObject([{ id: COPY, metadata: SERIES_SENT_METADATA }]);
+    expect(await recorded(d)).toEqual([]);
+    expect(await queuedIds(d)).toEqual([]);
+  });
+
+  test("a split's claim copy retried past the window by a skewed device clock goes flagged; refused late, it's dropped unrecorded (B-1686)", async () => {
+    const d = await open();
+    await queueSplit(d);
+    const store = memory();
+    const tries = tryCounter(memory());
+    const T0 = Date.parse("2027-06-09T12:00:00Z");
+    const { call } = failingServer(COPY);
+    const first = { tries, now: () => T0, seriesSent: seriesSentList(store, SERIES_SENT_KEEP_MS) };
+    await expect(uploadQueued(d.powersync, call, first)).rejects.toBeInstanceOf(UploadFailedError);
+
+    // The device's clock reads past the window; only the server's clock decides.
+    const late = server((op) => ({ id: op.id, status: "rejected", code: "seriesRoleService:notCopied" }));
+    await uploadQueued(d.powersync, late.call, {
+      tries,
+      now: () => T0 + SPLIT_COPY_WINDOW_MS + 10 * 60_000,
+      seriesSent: seriesSentList(store, SERIES_SENT_KEEP_MS),
+    });
+    expect(late.sent[0]?.ops).toMatchObject([{ id: COPY, metadata: SERIES_SENT_METADATA }]);
     expect(await recorded(d)).toEqual([]);
     expect(await queuedIds(d)).toEqual([]);
   });
