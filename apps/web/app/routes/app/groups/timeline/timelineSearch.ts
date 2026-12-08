@@ -1,7 +1,7 @@
 import type { EntryCondition } from "../../../../lib/timeline/timeline.sync";
-import type { SearchIndexStatus, SearchRange } from "../../../../lib/search/search.sync";
+import type { SearchIndexStatus } from "../../../../lib/search/search.sync";
 
-import { entryMatchCondition, entryRangeCondition } from "../../../../lib/search/search.sync";
+import { entryMatchCondition } from "../../../../lib/search/search.sync";
 import { parseSearch } from "@caretook/data/domain";
 
 // The timeline's search (`?q=`) as its queries take it: a condition on the
@@ -27,26 +27,15 @@ const NONE: TimelineSearch = { state: "none", match: null };
 
 /**
  * The search for `q` (from `parseFilters`) in one group, given the index's
- * status, and narrowed to a care period's dates when there's a `range`
- * (`periodRange`; an open period has no end, and the history ends at now).
+ * status. A care period narrows through the filter choices, not here.
  */
-export const timelineSearch = (
-  groupId: string,
-  q: string,
-  status: SearchIndexStatus,
-  range: SearchRange | null = null,
-): TimelineSearch => {
+export const timelineSearch = (groupId: string, q: string, status: SearchIndexStatus): TimelineSearch => {
   if (!q) return NONE;
   if (status === "preparing") return { state: "preparing", match: NO_MATCH };
   if (status === "unavailable") return { state: "unavailable", match: NO_MATCH };
   const match = entryMatchCondition("timeline_entry.id", groupId, parseSearch(q));
   if (!match) return { state: "empty", match: NO_MATCH };
-  if (!range) return { state: "ready", match };
-  const within = entryRangeCondition("timeline_entry.occurred_at", range);
-  return {
-    state: "ready",
-    match: { sql: `${match.sql} AND ${within.sql}`, params: [...match.params, ...within.params] },
-  };
+  return { state: "ready", match };
 };
 
 /** What the list says at its end while searching (else the timeline's own). */
