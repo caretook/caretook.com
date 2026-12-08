@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/components/quick-entry/quickEntryOnNewEntry.browser.test.tsx	a provider event, from the new-event page from a new note's page it's a page of its own, and Back is the note's	B-1581
