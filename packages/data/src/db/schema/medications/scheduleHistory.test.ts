@@ -138,6 +138,24 @@ describe("scheduleHistory", () => {
     expect(times(uploaded, "2026-11-18")).toEqual(["20:00"]);
   });
 
+  it("a started entry dated a past start day stays backdated after the recipient's zone changes", () => {
+    const createdAt = "2026-11-18T23:00:00.000Z";
+    const started: ScheduleChange = {
+      id: "started",
+      occurredAt: "2026-11-10T08:00:00.000Z",
+      timeZone: LA,
+      details: { medicationId: MED, change: "started" },
+    };
+    const h = scheduleHistory({
+      medication: med({ createdAt }),
+      changes: [started],
+      timeZone: "America/New_York",
+    });
+    // Added at 18:00 New York: that day's 08:00 slot was before it.
+    expect(times(h, "2026-11-18")).toEqual(["20:00"]);
+    expect(times(h, "2026-11-19")).toEqual(["08:00", "20:00"]);
+  });
+
   it("gives the usual dose a moment had: before a dose edit the old one, after it the new", () => {
     const change = entry("2026-11-18T15:00:00.000Z", {
       medicationId: MED,
