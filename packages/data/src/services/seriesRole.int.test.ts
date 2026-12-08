@@ -278,6 +278,28 @@ describe("a split's copy of a standing claim", () => {
     expect(ok(copied as Copied)).toMatchObject({ fromSeriesId: from.id });
   });
 
+  it("lets the writer who just made the series copy in a later write, as a split over the write limit goes", async () => {
+    const from = await w.open();
+    ok(await w.take(w.u.viewer, from.id));
+    // Op by op: the series, its need and the copy each commit alone.
+    const to = await w.series({ startsOn: "2026-12-01" });
+    ok(await w.need(w.u.caretaker, to.id));
+    expect(ok(await w.copy(w.u.caretaker, to.id, from.id, w.u.viewer))).toMatchObject({
+      userId: w.u.viewer.user.id,
+      fromSeriesId: from.id,
+    });
+    // Another writer, or the same one long after, can't.
+    const other = await w.series({ startsOn: "2026-12-01" });
+    ok(await w.need(w.u.caretaker, other.id));
+    expect(codeOf(await w.copy(w.u.owner, other.id, from.id, w.u.viewer))).toBe(NOT_COPIED);
+    await getDb()
+      .update(appointmentSeriesSchema)
+      .set({ createdAt: sql`now() - interval '1 day'` })
+      .where(eq(appointmentSeriesSchema.id, other.id));
+    expect(codeOf(await w.copy(w.u.caretaker, other.id, from.id, w.u.viewer))).toBe(NOT_COPIED);
+    expect((await w.rowsOf(other.id)).map((row) => row.userId)).toEqual([null]);
+  });
+
   it("refuses a copy onto a series not split from the source, or from one deleted before", async () => {
     const from = await w.open();
     ok(await w.take(w.u.viewer, from.id));
@@ -318,14 +340,19 @@ describe("a split's copy of a standing claim", () => {
     expect((await w.rowsOf(to.id)).map((row) => row.userId)).toEqual([null]);
   });
 
-  it("skips the copy of a member who has left, so the split goes through", async () => {
+  it("skips the copy of a member who has left, logged, so the split goes through", async () => {
     const other = await setup();
     const from = await other.open();
     ok(await other.take(other.u.viewer, from.id));
     ok(await careGroupMemberService.leave(other.u.viewer.ctx, other.groupId));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { to, copied } = await other.split((tx, to) =>
       other.copy(other.u.caretaker, to, from.id, other.u.viewer, tx),
     );
+    const lines = warn.mock.calls.map(([line]) => String(line));
+    warn.mockRestore();
+    const dropped = seriesRoleId(to.id, "driver", other.u.viewer.user.id);
+    expect(lines.filter((line) => line.includes(`id=${dropped}`))).toHaveLength(1);
     expect(copied).toBeNull();
     expect((await other.rowsOf(to.id)).map((row) => row.userId)).toEqual([null]);
     ok(await other.take(other.u.easy_helper, to.id));
