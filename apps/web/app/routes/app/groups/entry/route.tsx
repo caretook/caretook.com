@@ -105,8 +105,13 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   const editor = useRef<LiveNotesEditorHandle>(null);
   const printed = useEntryPrint(entry.id, loaderData.initial);
   usePrintOnOpen();
-  // A mention in the text links the provider, as the With row does.
-  const mentions = useEntryMentions({ groupId, entryId: entry.id, ensureStored: live.ensureStored });
+  // A mention in the text links the provider, or adds the member, as the With row does.
+  const mentions = useEntryMentions({
+    groupId,
+    entryId: entry.id,
+    kind: entry.kind,
+    ensureStored: live.ensureStored,
+  });
 
   const label = KIND_META[entry.kind].label;
   // When it was opened is enough: the heading only names an unnamed event's side of now.
@@ -235,6 +240,8 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
               ensureSaved={live.ensureSaved}
               // Mentions link providers, which only writers do: an Easy helper types plain text.
               providers={canWrite && !live.canSetUp ? undefined : mentions.providers}
+              // Only a writer's popup lists them; a reader's member chips still show their names.
+              members={canWrite && !live.canSetUp ? undefined : mentions.members}
               onMention={mentions.onMention}
               onAdd={mentions.onAdd}
               onImport={mentions.onImport}

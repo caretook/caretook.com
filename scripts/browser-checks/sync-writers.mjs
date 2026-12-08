@@ -22,6 +22,7 @@ import {
   entryTodoId,
   medicationConditionId,
   recordTagId,
+  seriesRoleId,
 } from "./sync-matrix.mjs";
 
 /** A table written by its own writer: `writer` names it for the report. */
@@ -210,6 +211,30 @@ export const SYNC_WRITERS = {
   group_role: own("groupRoles.addGroupRole", (m, db, ctx) =>
     m.groupRoles.addGroupRole(db, { groupId: ctx.groupId, name: `${ctx.tag} matrix role` }),
   ),
+  // The matrix series needs a driver on every visit. No app writer marks one
+  // yet: a local INSERT of the row the server expects, its id derived in the
+  // page as packages/data's `seriesRoleId` does.
+  appointment_series_role: own(
+    "a local INSERT (no app writer yet)",
+    async (m, db, ctx) => {
+      const seriesId = ctx.ids.appointment_series;
+      const ns = "42d6d81c-d220-429b-9301-a0e4522822ef".replace(/-/g, "");
+      const name = new TextEncoder().encode(`${seriesId.toLowerCase()}:driver`);
+      const bytes = new Uint8Array([...ns.match(/../g).map((h) => parseInt(h, 16)), ...name]);
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes)).slice(0, 16);
+      hash[6] = (hash[6] & 0x0f) | 0x50;
+      hash[8] = (hash[8] & 0x3f) | 0x80;
+      const h = [...hash].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+      const now = new Date().toISOString().replace(/Z$/, "000Z");
+      await db.powersync.execute(
+        "INSERT INTO appointment_series_role (id, group_id, series_id, role, user_id, from_series_id, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, 'driver', NULL, NULL, ?, ?, ?, ?)",
+        [id, ctx.groupId, seriesId, now, now, ctx.userId, ctx.userId],
+      );
+      return { ok: true, id };
+    },
+    (ids) => seriesRoleId(ids.appointment_series, "driver", null),
+  ),
 };
 
 /** What every writer's `ctx` starts from (`ids`: `matrixContext`'s, for the ids made up front). */
@@ -265,6 +290,7 @@ export const matrixIds = (ids) => ({
   entryMember: ids.timeline_entry_member,
   entryNeed: ids.timeline_entry_need,
   groupRole: ids.group_role,
+  seriesRole: ids.appointment_series_role,
 });
 
 /** What `cleanupSql` doesn't remove: the note's own live document (materializeLiveEntry writes it). */
