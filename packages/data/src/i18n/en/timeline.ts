@@ -6,8 +6,8 @@ export const timeline = defineNamespace("timeline", {
   today: {
     yourNext: "Your next: {{role}} · {{title}} · {{when}}",
     yourNextAll: "See everything you're on in Planner",
-    need_one: "{{count}} event needs a {{role}}",
-    need_other: "{{count}} events need a {{role}}",
+    need_one: "{{role}} needed · {{count}} event",
+    need_other: "{{role}} needed · {{count}} events",
     needAll: "See events that need someone in Planner",
   },
 });

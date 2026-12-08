@@ -77,6 +77,8 @@ export const entryMembers = defineNamespace("entryMembers", {
       takenHeldOthers_other: "Taken for {{count}} visits. Others have {{held}} of them",
       holder: "{{name}} already has this",
       stop: "Stop taking every visit",
+      // A standing claim of theirs on a visit they don't hold.
+      yours: "You take {{role}} on every visit",
       stopped: "You stopped taking every visit: {{role}}",
     },
   },
@@ -151,6 +153,8 @@ export const entryMembers = defineNamespace("entryMembers", {
       title: "Roles needed",
       fill: "Fill it",
       fillLabel: "Fill it: {{role}}",
+      // Said once a writer fills a needed role from the entry page (with Undo).
+      filled: "{{name}} fills it: {{role}}",
     },
   },
 });

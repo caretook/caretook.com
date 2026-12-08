@@ -6,6 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryMember, entryNeed, fx, hoursAgo, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
+import { expectGhostHover } from "../../../../../test/ghostHover";
 import { CARDIOLOGY, itemEl, NOW, openPlanner } from "../planner/plannerWorld";
 import {
   closeSheet,
@@ -185,6 +186,10 @@ describe("closed sections", () => {
     expect(summary("caretakers")).toMatchObject({ count: "1", people: [ROSA.id] });
     expect(summaryOf("needs")).toBeNull();
     expect(headingButtons()).toEqual([]);
+    // Hovered, a section's heading takes the kit's ghost fill (B-1574).
+    await expectGhostHover(
+      await found(() => sectionEls()[1]?.querySelector<HTMLElement>("[data-section-toggle]")),
+    );
 
     await userEvent.click(page.getByRole("button", { name: sections.needsSomeone, exact: true }));
     await waitUntil(() => opened().needs === "false", "Needs someone, closed");

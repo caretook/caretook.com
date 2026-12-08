@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { ENGLISH, tags as tagText, tallyText } from "@caretook/data/i18n";
 import { X } from "lucide-react";
-import { Badge, tagColorClass } from "~/components/ui";
+import { Badge, badgeClass, GHOST_BG, tagColorClass } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { chipSplit } from "~/lib/tags/tagPicker";
@@ -95,17 +95,18 @@ export function TagChips({
       {more > 0 && (
         <li className={`flex ${beforeAdd}`}>
           {onMore ? (
+            // The chip is the button, so the kit's ghost fill (`GHOST_BG`) on hover, focus and press is
+            // the chip's own background, not one hidden behind it.
             <button
               type="button"
               onClick={onMore}
               aria-haspopup="dialog"
-              className="focus-visible:outline-base-content flex cursor-pointer rounded-full focus-visible:outline-2"
+              className={`${badgeClass()} ${GHOST_BG} focus-visible:outline-base-content relative cursor-pointer focus-visible:outline-2`}
               data-tag-more-open=""
+              data-tag-more=""
             >
-              <Badge data-tag-more="">
-                <span aria-hidden="true">+{more}</span>
-                <span className="sr-only">{moreLabel}</span>
-              </Badge>
+              <span aria-hidden="true">+{more}</span>
+              <span className="sr-only">{moreLabel}</span>
             </button>
           ) : (
             <Badge data-tag-more="">

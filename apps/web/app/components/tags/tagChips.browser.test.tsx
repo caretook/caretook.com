@@ -2,6 +2,7 @@ import { TagPlus } from "lucide-react";
 import { describe, expect, test } from "vitest";
 import { renderInRouter } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
+import { expectGhostHover } from "../../../test/ghostHover";
 import { Button } from "../ui";
 import { TagChips } from "./TagChips";
 
@@ -80,4 +81,9 @@ describe("Add tag in the chips' wrap (B-1021, B-1023)", () => {
     expect(new Set(chips.map((c) => Math.round(box(c).top))).size).toBe(1);
     expect(Math.abs(box(add).left - box(first).left)).toBeLessThanOrEqual(1);
   });
+});
+
+test("the +N chip, a button, takes the kit's ghost fill when hovered (B-1574)", async () => {
+  const { list } = await renderChips();
+  await expectGhostHover(await found(() => list.querySelector<HTMLElement>("[data-tag-more-open]")));
 });

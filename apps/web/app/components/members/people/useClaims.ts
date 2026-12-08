@@ -10,7 +10,13 @@ import { toast } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { claimRole, releaseRole } from "~/lib/timeline/entryClaims.sync";
+import { linkMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
 import { useClaimMoves } from "../claim";
+
+/** A move's key: a role this user takes or gives back, or (`+` first) a role a writer fills with someone. */
+type MoveKey = EntryRole | `+${EntryRole}`;
+const filling = (key: MoveKey): EntryRole | null =>
+  key.startsWith("+") ? (key.slice(1) as EntryRole) : null;
 
 /**
  * Taking an open role on an entry, and giving it back: each acts at once, with
@@ -25,18 +31,24 @@ import { useClaimMoves } from "../claim";
  *
  * `write` runs a write of this user's place in a role read (taken, or given
  * back) as one move: what it refuses, or a throw, is the `error`.
+ * `attempt` runs a write the same way but as no move, for one whose rows may
+ * never show on this entry (its focus is the caller's).
  * `acted` once either was pressed (or `act` called).
+ *
+ * `fill` puts someone else in an open role (writers), with Undo taking them
+ * out again; focus goes on to the next "Fill it", or back to the role's once
+ * Undo opens it again.
  */
 export function useClaims({
   entryId,
-  read: { roles, links, openWithout },
+  read: { roles, links, open, openWithout },
   meId,
   roleWord,
   scope,
   onGone,
 }: {
   entryId: string;
-  read: Pick<EntryPeopleRead, "roles" | "links" | "openWithout">;
+  read: Pick<EntryPeopleRead, "roles" | "links" | "open" | "openWithout">;
   meId: string;
   /** A role's words, for what is said of it. */
   roleWord: (role: EntryRole) => string;
@@ -59,14 +71,26 @@ export function useClaims({
     const linkIds = mine(role)?.linkIds ?? [];
     return links.filter(({ id, claimed }) => claimed && linkIds.includes(id));
   };
-  const { region, move } = useClaimMoves<EntryRole>({
-    shows: (role, claimed) => (claimed ? !!mine(role) : !claimedRows(role).length),
-    targets: (role) => [
-      ...(mine(role)?.linkIds.map((id) => `[data-people-role=${role}] [data-chip="${id}"] button`) ?? []),
-      `[data-open-need=${role}] [data-claim]`,
-    ],
+  const isOpen = (role: EntryRole) => open.some((need) => need.role === role);
+  const { region, move } = useClaimMoves<MoveKey>({
+    shows: (key, claimed) => {
+      const filled = filling(key);
+      if (filled) return isOpen(filled) !== claimed;
+      return claimed ? !!mine(key as EntryRole) : !claimedRows(key as EntryRole).length;
+    },
+    targets: (key) => {
+      const filled = filling(key);
+      if (filled) return [`[data-open-need${isOpen(filled) ? `=${filled}` : ""}] [data-fill-need]`];
+      const role = key as EntryRole;
+      return [
+        ...(mine(role)?.linkIds.map((id) => `[data-people-role=${role}] [data-chip="${id}"] button`) ?? []),
+        `[data-open-need=${role}] [data-claim]`,
+      ];
+    },
     scope,
-    onGone,
+    ...(onGone && {
+      onGone: (at: HTMLElement, key: MoveKey) => onGone(at, filling(key) ?? (key as EntryRole)),
+    }),
   });
 
   /** A refusal shows in the region. An Undo may outlive it (a list dropped the row): then in a toast. */
@@ -125,13 +149,36 @@ export function useClaims({
       data: { "data-role-released": role },
     });
   };
+  /** Put `person` (named `name`) in the open role read as `role`, with Undo. */
+  const fill = async (role: EntryRole, person: { userId: string } | { name: string }, name: string) => {
+    const db = getSync();
+    setActed(true);
+    const made = { id: "" };
+    const filled = await move(`+${role}`, true, () =>
+      attempt(async () => {
+        const res = await linkMember(db, entryId, role, person);
+        if (res.ok) made.id = res.id;
+        return res;
+      }),
+    );
+    if (!filled || !made.id) return;
+    const linkIds = [made.id];
+    toast({
+      message: t("sheet.needs.filled", { name, role: roleWord(role) }),
+      undo: () => void move(`+${role}`, false, () => attempt(() => unlinkMember(db, linkIds))),
+      data: { "data-need-filled": role },
+    });
+  };
   return {
     region,
     acted,
     error,
     act: () => setActed(true),
     write,
+    attempt,
     claim: (need: OpenNeed) => void claim(need),
     release: (role: EntryRole) => void release(role),
+    fill: (role: EntryRole, person: { userId: string } | { name: string }, name: string) =>
+      void fill(role, person, name),
   };
 }

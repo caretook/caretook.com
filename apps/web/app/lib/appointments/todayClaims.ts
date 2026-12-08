@@ -1,12 +1,16 @@
 import type { EntryMemberLink, EntryNeed, EntryRole, PeopledEntry } from "@caretook/data/domain";
+import type { Words } from "@caretook/data/i18n";
+import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { TimedEntry } from "./upcoming";
 
 import { openRoles, peopleOf, readRole } from "@caretook/data/domain";
+import { ENGLISH, timeline } from "@caretook/data/i18n";
+import { roleText } from "~/lib/timeline/entryMembersText";
 import { entryTiming, upcomingOrder } from "./upcoming";
 
 // The Today card's role lines: the next event the reader holds a role on
 // ("Your next: Driver, Tue Dialysis") and, per role, how many events in the
-// next week still need someone in it ("2 events need a driver"). Pure, so
+// next week still need someone in it ("Driver needed · 2 events"). Pure, so
 // web:unit tests it; `todayClaims.sync.ts` reads the rows.
 
 /** An event as these lines read it. */
@@ -84,3 +88,14 @@ export const needLines = (
   }
   return [...counts].map(([role, count]) => ({ role, count }));
 };
+
+/**
+ * A need line as it reads: the role named as everywhere else (`roleText`: a
+ * built-in's word or the group's own name, as written), then how many events,
+ * "Driver needed · 2 events".
+ */
+export const needLineText = (
+  { role, count }: NeedLine,
+  roleNames: RoleNames | undefined,
+  words: Words = ENGLISH,
+): string => words.of(timeline)("today.need", { count, role: roleText(role, roleNames, words) });
