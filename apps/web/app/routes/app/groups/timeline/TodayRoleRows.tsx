@@ -1,7 +1,7 @@
 import type { TodayCardData } from "./useTodayCard";
 
 import { timeline } from "@caretook/data/i18n";
-import { UserCheck, UserPlus } from "lucide-react";
+import { CalendarCheck, UserPlus } from "lucide-react";
 import { Link } from "react-router";
 import { RepeatMark } from "~/components/entry";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -47,7 +47,7 @@ export function TodayRoleRows({
         <TodayRow
           row="your-next"
           status="neutral"
-          Icon={UserCheck}
+          Icon={CalendarCheck}
           stale={stale}
           seeAll={mine}
           seeAllLabel={t("today.yourNextAll")}
