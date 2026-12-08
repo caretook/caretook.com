@@ -1,11 +1,12 @@
 import type { TimelineEntryKind, VitalType } from "@caretook/data/schema";
-import type { LinkChip } from "~/components/ui";
+import type { FilterState, LinkChip } from "~/components/ui";
 import type { PeriodChoice } from "~/lib/care-periods/periodSearch";
+import type { LocalQuery } from "~/lib/timeline/timeline.sync";
 import type { ReactNode } from "react";
 
 import { VITALS } from "@caretook/data/schema";
 import { CalendarRange, ListFilter, Search, Tag, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { MemberAvatar } from "~/components/members";
 import { ChipGroup, CIRCLE, Collapse, Field, ICON_SM, IconButton, SEARCH_PLACEHOLDER } from "~/components/ui";
@@ -23,9 +24,12 @@ import {
   clearVital,
   removeSymptom,
 } from "~/lib/timeline/timelineFilters";
-import { FilterSheet } from "./FilterSheet";
 import { TimelineDayPicker } from "./TimelineDayPicker";
 import { useSearchField } from "./useSearchField";
+
+// The sheet's code is apart from the timeline's; it starts loading once the row is up, so a first tap opens it at once.
+const loadSheet = () => import("./TimelineFilterSheet");
+const TimelineFilterSheet = lazy(() => loadSheet().then((m) => ({ default: m.TimelineFilterSheet })));
 
 const X_ICON = <X className={ICON_SM} aria-hidden="true" />;
 const NO_SYMPTOMS: readonly string[] = [];
@@ -36,7 +40,8 @@ type NamedTag = { id: string; name: string };
 /**
  * The filter row: one icon-only Filter button
  * (its badge the count of filters on: kind, vital type, each symptom type, tag, author, period;
- * named "Filter" or "Filter, N on"), which opens `FilterSheet`, the date
+ * named "Filter" or "Filter, N on"), which opens the shared `FilterSheet`
+ * (`TimelineFilterSheet`), the date
  * button (`TimelineDayPicker`), the search magnifier (last, so its field opens
  * right beside it; B-1577), then the
  * optional `trailing` control at the row's right end (the full timeline's
@@ -62,6 +67,8 @@ export function FilterChips({
   tag = null,
   tags = NO_TAGS,
   period,
+  choices,
+  countQuery,
   trailing,
 }: {
   kind: TimelineEntryKind | null;
@@ -77,8 +84,12 @@ export function FilterChips({
   tag?: NamedTag | null;
   /** The group's tags, A to Z: the sheet's Tag section (none, no section). */
   tags?: readonly NamedTag[];
-  /** The search's care period: the group's choices, and the chosen one. */
+  /** The group's care periods (the sheet's When), and the chosen one. */
   period: { choices: readonly PeriodChoice[]; current: PeriodChoice | null };
+  /** Every filter choice on (`readChoices`): the sheet's state. */
+  choices: FilterState;
+  /** The query counting the entries a state shows ("Show N entries"). */
+  countQuery: (state: FilterState) => LocalQuery;
   /** A control for the row's right end (`TOOL_CIRCLE`), after the magnifier and the open field. */
   trailing?: ReactNode;
 }) {
@@ -90,6 +101,9 @@ export function FilterChips({
   const magnifier = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  useEffect(() => {
+    void loadSheet().catch(() => undefined);
+  }, []);
   useEffect(() => {
     if (field.open) input.current?.focus();
   }, [field.open]);
@@ -217,18 +231,14 @@ export function FilterChips({
       </div>
       {active.length > 0 && <ChipGroup label="Filters on" replace preventScrollReset links={active} />}
       {sheetOpen && (
-        <FilterSheet
-          onClose={() => setSheetOpen(false)}
-          kind={kind}
-          vital={vital}
-          vitalTypes={vitalTypes}
-          symptoms={symptoms}
-          symptomTypes={symptomTypes}
-          tag={tag?.id ?? null}
-          tags={tags}
-          period={q ? period : null}
-          extra={[...(authorChip ? [authorChip] : []), ...(matchingChip ? [matchingChip] : [])]}
-        />
+        <Suspense fallback={null}>
+          <TimelineFilterSheet
+            onClose={() => setSheetOpen(false)}
+            choices={choices}
+            countQuery={countQuery}
+            data={{ vitalTypes, symptomTypes, periods: period.choices, tags }}
+          />
+        </Suspense>
       )}
     </div>
   );

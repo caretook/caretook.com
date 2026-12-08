@@ -159,12 +159,14 @@ describe("on the timeline", () => {
     expect(chips().map((a) => a.textContent?.trim())).toEqual(
       expect.arrayContaining(["Doses", "Medication changes"]),
     );
-    expect(chip("Doses").getAttribute("aria-current")).toBe("true");
+    expect(chip("Doses").getAttribute("aria-pressed")).toBe("true");
   });
 
   test("Medication changes lists only changes (Started, a strength change, stops with their reason); cards say the same", async () => {
     const device = await open({ query: "?kind=dose" });
     await openFilters();
+    await userEvent.click(chip("Doses"));
+    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await userEvent.click(chip("Medication changes"));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=medicationChange`);
     await closeFilters();

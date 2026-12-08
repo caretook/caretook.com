@@ -3,13 +3,14 @@ import { userEvent } from "vitest/browser";
 import { at, fx } from "../../../../../test/fixtures";
 import {
   button,
-  chip,
   closeFilters,
   openFilters,
   openTimeline,
   rows,
   rowWith,
+  sheetChip,
   TIMELINE_URL,
+  unfold,
   world,
 } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
@@ -85,10 +86,10 @@ describe("back from the entry page", () => {
     await waitUntil(() => rows().length > before.length, "the fourth page");
     await device.settle();
 
-    // "All" is on: picking it again is new loader data for the same queries.
+    // Custom dates with no dates yet leave the URL as it is: new loader data for the same queries.
     await openFilters();
-    await expect.poll(() => chip("All").getAttribute("aria-current")).toBe("true");
-    await userEvent.click(chip("All"));
+    await unfold("when");
+    await userEvent.click(await found(() => sheetChip("When", "Custom dates")));
     await closeFilters();
     await device.settle();
     await expect.poll(() => !!rowWith("Quinapril")).toBe(true);

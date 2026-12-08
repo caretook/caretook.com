@@ -1,5 +1,6 @@
 // UI primitives: daisyUI + React Aria wrapped once. They import nothing from feature folders.
-// The date field is its own folder (`ui/date`), so its calendar code loads only where it's used.
+// The date field is its own folder (`ui/date`), so its calendar code loads only where it's used;
+// the filter sheet too (`ui/filters`), so it loads only when opened.
 export { AvatarStack } from "./AvatarStack";
 export { BackLink } from "./BackLink";
 export type { StackPerson } from "./AvatarStack";
@@ -131,6 +132,3 @@ export { Swatch, SwatchGroup } from "./Swatch";
 /** A panel as wide as its centred sheet allows (Jot's tips). */
 export { SHEET_BLEED } from "./styles";
 export { ScrollFade } from "./ScrollFade";
-// The shared filter sheet: the filter model's sections as folding toggle chips.
-export { FilterSheet } from "./FilterSheet";
-export type { FilterSheetProps } from "./FilterSheet";

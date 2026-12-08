@@ -2,12 +2,15 @@ import type { EntryMemberLink } from "@caretook/data/domain";
 import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { Computed } from "../sync/deviceRow";
 import type { careGroupMembers, DeviceRow } from "../sync/schema";
 import type { EntryFilters, EntryRow, LocalQuery } from "./timeline.sync";
 
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
 import { and, eq, inArray } from "drizzle-orm";
+import { useMemo } from "react";
 import { invalid, refuse } from "../core/api";
+import { useLiveQuery } from "../sync/index";
 import { timelineEntryMembers } from "../sync/schema";
 import {
   canWrite,
@@ -92,6 +95,34 @@ export const roundMembersQuery = (groupId: string, passLogId: string): LocalQuer
         ORDER BY l.entry_id, l.created_at, l.id`,
   params: [groupId, passLogId],
 });
+
+export type TypedNameRow = Computed<{ name: string }>;
+
+/**
+ * The typed names (no account) on the group's live entries, each once:
+ * names that differ only in letter case or outer spaces are one (SQLite's
+ * `lower` folds ASCII letters, as the Involved filter matches them), each
+ * as it was first typed (SQLite takes a bare column from `min`'s row); A to Z.
+ */
+export const groupTypedNamesQuery = (groupId: string): LocalQuery => ({
+  sql: `SELECT trim(l.name) AS name, min(l.created_at) AS first FROM timeline_entry_member l
+        JOIN timeline_entry e ON e.id = l.entry_id AND e.group_id = l.group_id
+        WHERE l.group_id = ? AND l.user_id IS NULL AND trim(COALESCE(l.name, '')) != ''
+          AND e.deleted_at IS NULL
+        GROUP BY lower(trim(l.name))
+        ORDER BY lower(trim(l.name))`,
+  params: [groupId],
+});
+
+// One array for every render: `useLiveQuery` treats a new `initial` as new loader data.
+const NO_NAMES: TypedNameRow[] = [];
+
+/** The group's typed names, live (`groupTypedNamesQuery`): the Involved filter's choices beside the members. */
+export function useGroupTypedNames(groupId: string): string[] {
+  const query = groupTypedNamesQuery(groupId);
+  const rows = useLiveQuery<TypedNameRow>(query.sql, query.params, NO_NAMES);
+  return useMemo(() => rows.map((r) => r.name), [rows]);
+}
 
 /** A row as `peopleOf` reads it, and whether the member took the role themselves. */
 export const toEntryMemberLink = (row: EntryMemberRow): EntryMemberLink & { claimed: boolean } => ({

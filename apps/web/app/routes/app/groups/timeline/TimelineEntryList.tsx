@@ -9,6 +9,7 @@ import type {
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { TimelineSearchState } from "./timelineSearch";
 import type { SectionAccent } from "~/lib/app-shell/sectionAccents";
+import type { FilterState } from "~/components/ui";
 
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -24,7 +25,7 @@ import {
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { EmptyState, Message, Notice } from "~/components/ui";
+import { EmptyState, Message, NO_FILTERS, Notice } from "~/components/ui";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
 import { canRemind } from "~/lib/calendars/remindMe";
@@ -79,12 +80,17 @@ const LIST_CLASS: Record<TimelineView, string> = {
 /** The filters and search a list shows (the URL's), as `TimelineEntryList` takes them. */
 const NO_SYMPTOMS: readonly string[] = [];
 
+/** Whether any filter choice is on. */
+const anyChosen = (choices: FilterState) => Object.values(choices.chosen).some((ids) => ids.length > 0);
+
 export type TimelineEntryListFilters = {
   kind: TimelineEntryKind | null;
   author: string | null;
   vital?: VitalType | null;
   symptoms?: readonly string[];
   tag?: { id: string; name: string } | null;
+  /** Every filter choice on (`readChoices`). */
+  choices?: FilterState;
   search?: { q: string; state: TimelineSearchState };
 };
 
@@ -118,6 +124,7 @@ export function TimelineEntryList({
   vital = null,
   symptoms = NO_SYMPTOMS,
   tag = null,
+  choices = NO_FILTERS,
   search: searching = NO_SEARCH,
   easy = false,
   summaryMode = "highlights",
@@ -158,6 +165,8 @@ export function TimelineEntryList({
   symptoms?: readonly string[];
   /** The tag filter (`?tag=`), when it's on (the empty list names it). */
   tag?: { id: string; name: string } | null;
+  /** Every filter choice on (`readChoices`): any on, or a change, counts as filtering. */
+  choices?: FilterState;
   /** The search (`?q=`) and what it's doing (`timelineSearch`). */
   search?: { q: string; state: TimelineSearchState };
   /** Easy mode's list (above). */
@@ -213,7 +222,7 @@ export function TimelineEntryList({
   const todayKey = dayKeyIn(now.toISOString(), timeZone);
   const adding = canWrite && !easy;
   // Nothing logged today, with no filter or search on: the Today heading says so (`EmptyToday`).
-  const unfiltered = !kind && !author && !vital && !searching.q;
+  const unfiltered = !anyChosen(choices) && !searching.q;
   // A jump's window that stops short of today has no Today heading or prompt.
   const reachesToday = !data.jump?.bounded;
   const emptyToday = adding && unfiltered && reachesToday && data.days[0]?.key !== todayKey;
@@ -270,7 +279,7 @@ export function TimelineEntryList({
   // above the screen (a kind icon or author tapped far down), bring it back,
   // before the end of a shorter list could load another page.
   const list = useRef<HTMLElement>(null);
-  const filterKey = `${kind}|${vital}|${symptoms.join(",")}|${tag?.id}|${author}|${searching.q}`;
+  const filterKey = JSON.stringify([choices, searching.q]);
   const lastFilter = useRef(filterKey);
   useLayoutEffect(() => {
     if (lastFilter.current === filterKey) return;

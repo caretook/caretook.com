@@ -16,6 +16,7 @@ import { found } from "../../../test/found";
 import { condition, fx, hoursAgo, TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { openProfile, PROFILE_URL } from "~/routes/app/groups/profile/profileWorld";
+import { closeFilters } from "~/routes/app/groups/timeline/timelineWorld";
 
 // The ui/ primitives where the screens use them (ui.mjs's steps). First in
 // the /app frame on the probe route (test/probe.tsx), about no one screen: a
@@ -254,20 +255,19 @@ describe("at 420, light", () => {
     await expect.poll(() => nameOf(top())).toBe("Add to the timeline");
   });
 
-  test("the timeline's chips and toggles: Filter opens a sheet whose kind filter is a nav with All current, a tap filters; Done returns focus; View options a named menu with the layouts, one checked", async () => {
+  test("the timeline's chips and toggles: Filter opens a sheet whose kind filter is a list of toggles, none on; a tap filters and presses it; Show N entries returns focus; View options a named menu with the layouts, one checked", async () => {
     const device = await open(TIMELINE, layout);
     const filter = page.getByRole("button", { name: "Filter", exact: true });
     await userEvent.click(filter);
     await expect.element(page.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
-    const nav = page.getByRole("navigation", { name: "Show entries" });
-    await expect
-      .element(nav.getByRole("link", { name: "All", exact: true }))
-      .toHaveAttribute("aria-current", "true");
-    expect(nav.element().tagName).toBe("NAV");
-    await userEvent.click(nav.getByRole("link", { name: "Symptoms" }));
+    const kinds = page.getByRole("list", { name: "Kind" });
+    const symptoms = kinds.getByRole("button", { name: "Symptoms", exact: true });
+    await expect.element(symptoms).toHaveAttribute("aria-pressed", "false");
+    expect(kinds.element().querySelectorAll('button[aria-pressed="true"]')).toHaveLength(0);
+    await userEvent.click(symptoms);
     await expect.poll(device.location).toBe(`${TIMELINE}?kind=symptom`);
-    await expect.element(nav.getByRole("link", { name: "Symptoms" })).toHaveAttribute("aria-current", "true");
-    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect.element(symptoms).toHaveAttribute("aria-pressed", "true");
+    await closeFilters();
     await expect.poll(() => document.activeElement?.getAttribute("aria-label")).toBe("Filter, 1 on");
     const viewOptions = () => page.getByRole("button", { name: "View options" }).element() as HTMLElement;
     await menu(viewOptions, { name: "View options" });
