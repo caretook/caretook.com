@@ -63,8 +63,11 @@ import {
 // (`UploadColumns`): syncRegistry.test.ts checks them against the device
 // schema and powersync/sync-config.yaml.
 
-/** The uploader; `tx` while a PUT and its follow-ups run as one transaction. */
-type Ctx = { authUser: AuthUser; tx?: Tx; inline?: Tx };
+/**
+ * The uploader; `tx` while a PUT and its follow-ups run as one transaction;
+ * `seriesPut`: the series PUT earlier in this upload, in writes that landed.
+ */
+type Ctx = { authUser: AuthUser; tx?: Tx; inline?: Tx; seriesPut?: ReadonlySet<string> };
 export type Outcome = AppError | { ok: true };
 type Handler = (ctx: Ctx, op: CrudOp) => Promise<Outcome>;
 
@@ -917,7 +920,8 @@ const seriesRole: UploadEntry = {
       return outcome(await seriesRoleService.takeEveryVisit(ctx, place));
     const fromSeriesId = of("from_series_id");
     if (!fromSeriesId) return newError({ code: "seriesRoleService:notCopied" });
-    return outcome(await seriesRoleService.copyHolder(ctx, { ...place, userId, fromSeriesId }));
+    const madeInUpload = !!ctx.seriesPut?.has(place.seriesId);
+    return outcome(await seriesRoleService.copyHolder(ctx, { ...place, userId, fromSeriesId, madeInUpload }));
   },
 };
 

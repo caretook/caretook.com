@@ -262,18 +262,24 @@ export const releaseEveryVisit = (ctx: ServiceContext, id: string) =>
 /**
  * Whether `to` is the series a split ("This and later") of `from` made. A
  * device uploads a split as one write: the new series, then its roles, so the
- * copy must come in the write that created `to`; or, for a write over the
- * limit (sent op by op, each its own transaction), from the actor who created
+ * copy must come in the write that created `to`. A write over the limit goes
+ * op by op, each its own transaction: then `madeInUpload` (the caller saw
+ * `to` written earlier in the same upload) and the actor must have created
  * `to` shortly before. `to` is `from`'s own kind and recipient, starting no
  * earlier; `from` is live, or deleted in that same write (a split at its
  * first visit; op by op, the delete comes after the copy).
  */
-const splitOf = async (tx: Tx, actorId: string | null, from: AppointmentSeries, to: AppointmentSeries) => {
+const splitOf = async (
+  tx: Tx,
+  { actorId, madeInUpload }: { actorId: string | null; madeInUpload: boolean },
+  from: AppointmentSeries,
+  to: AppointmentSeries,
+) => {
   if (from.id === to.id || from.kind !== to.kind || from.recipientId !== to.recipientId) return false;
   if (to.startsOn < from.startsOn) return false;
   const made = await appointmentSeriesRoleModel.seriesWrittenInTx(to.id, actorId, tx);
   if (isError(made)) return made;
-  if (!made?.created && !made?.createdBy) return false;
+  if (!made?.created && !(madeInUpload && made?.createdBy)) return false;
   if (!from.deletedAt) return true;
   const gone = await appointmentSeriesRoleModel.seriesWrittenInTx(from.id, actorId, tx);
   return isError(gone) ? gone : !!gone?.deleted;
@@ -286,9 +292,16 @@ const splitOf = async (tx: Tx, actorId: string | null, from: AppointmentSeries, 
  * the new series must need the role and nobody else hold it there, as for a
  * take. A member who has left the group is skipped (null, no row), so a stale
  * device's split still lands. A copy already there (a replay) is returned as
- * it is.
+ * it is. `madeInUpload`: the series was written earlier in the same upload,
+ * op by op (a split over the write limit).
  */
-export const copyHolder = (ctx: ServiceContext, input: RoleOn & { userId: string; fromSeriesId: string }) =>
+export const copyHolder = (
+  ctx: ServiceContext,
+  {
+    madeInUpload = false,
+    ...input
+  }: RoleOn & { userId: string; fromSeriesId: string; madeInUpload?: boolean },
+) =>
   withTransaction(async (tx) => {
     const parsed = parse(input);
     if (isError(parsed)) return parsed;
@@ -305,7 +318,7 @@ export const copyHolder = (ctx: ServiceContext, input: RoleOn & { userId: string
     const from = await appointmentSeriesModel.getById(fromSeriesId, { ...system(tx), includeDeleted: true });
     if (isError(from)) return from;
     if (!from || from.groupId !== series.groupId) return notCopied();
-    const split = await splitOf(tx, ctx.authUser?.id ?? null, from, series);
+    const split = await splitOf(tx, { actorId: ctx.authUser?.id ?? null, madeInUpload }, from, series);
     if (isError(split)) return split;
     if (!split) return notCopied();
     const source = await rowOf(tx, seriesRoleId(from.id, parsed.role, userId));

@@ -278,25 +278,36 @@ describe("a split's copy of a standing claim", () => {
     expect(ok(copied as Copied)).toMatchObject({ fromSeriesId: from.id });
   });
 
-  it("lets the writer who just made the series copy in a later write, as a split over the write limit goes", async () => {
+  it("lets the writer who just made the series in the same upload copy in a later write, as a split over the write limit goes", async () => {
     const from = await w.open();
     ok(await w.take(w.u.viewer, from.id));
+    /** A copy in its own transaction, the series `madeInUpload` or not. */
+    const later = (who: Who, seriesId: string, madeInUpload = true) =>
+      seriesRoleService.copyHolder(who.ctx, {
+        groupId: w.groupId,
+        seriesId,
+        role: "driver",
+        userId: w.u.viewer.user.id,
+        fromSeriesId: from.id,
+        madeInUpload,
+      });
     // Op by op: the series, its need and the copy each commit alone.
     const to = await w.series({ startsOn: "2026-12-01" });
     ok(await w.need(w.u.caretaker, to.id));
-    expect(ok(await w.copy(w.u.caretaker, to.id, from.id, w.u.viewer))).toMatchObject({
+    expect(codeOf(await later(w.u.caretaker, to.id, false))).toBe(NOT_COPIED);
+    expect(ok(await later(w.u.caretaker, to.id))).toMatchObject({
       userId: w.u.viewer.user.id,
       fromSeriesId: from.id,
     });
     // Another writer, or the same one long after, can't.
     const other = await w.series({ startsOn: "2026-12-01" });
     ok(await w.need(w.u.caretaker, other.id));
-    expect(codeOf(await w.copy(w.u.owner, other.id, from.id, w.u.viewer))).toBe(NOT_COPIED);
+    expect(codeOf(await later(w.u.owner, other.id))).toBe(NOT_COPIED);
     await getDb()
       .update(appointmentSeriesSchema)
       .set({ createdAt: sql`now() - interval '1 day'` })
       .where(eq(appointmentSeriesSchema.id, other.id));
-    expect(codeOf(await w.copy(w.u.caretaker, other.id, from.id, w.u.viewer))).toBe(NOT_COPIED);
+    expect(codeOf(await later(w.u.caretaker, other.id))).toBe(NOT_COPIED);
     expect((await w.rowsOf(other.id)).map((row) => row.userId)).toEqual([null]);
   });
 
