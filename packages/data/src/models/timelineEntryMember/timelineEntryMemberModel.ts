@@ -148,10 +148,10 @@ export const lockRow = async (id: string, tx: Tx) => {
 export const setFillers = async (id: string, fillers: { createdBy: string; updatedBy: string }, tx: Tx) => {
   const t = timelineEntryMemberSchema;
   const rows = await dbMayFail(
-    () => tx.update(t).set(fillers).where(eq(t.id, id)).returning({ id: t.id }),
+    () => tx.update(t).set(fillers).where(eq(t.id, id)).returning(),
     "timelineEntryMemberModel:setFillers",
   );
-  return isError(rows) ? rows : (rows[0] ?? null);
+  return isError(rows) ? rows : rows[0] ? dbToModel(rows[0]) : null;
 };
 
 /**
