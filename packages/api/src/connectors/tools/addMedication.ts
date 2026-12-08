@@ -26,8 +26,8 @@ import {
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
-import { asMember, loadGroup } from "./shared";
-import { foldSearchText, zonedInstant } from "@caretook/data/domain";
+import { asMember } from "./shared";
+import { foldSearchText } from "@caretook/data/domain";
 
 // add_medication: a member's assistant adds a medication with its type and
 // schedule, current or past (completed or discontinued, by the service's
@@ -41,8 +41,8 @@ import { foldSearchText, zonedInstant } from "@caretook/data/domain";
 // 24 whole hours) are `medicationScheduleZSchema`'s. Every few hours comes in
 // hours with its first dose's moment (now by default). A current medication
 // of the same name and strength is answered, not added again; a past one is
-// always added, its "started" entry dated at the recipient's midnight on the
-// day it started (else the day it stopped), never today. No refills or Rx
+// always added. Its "started" entry is dated at the recipient's midnight on the
+// day it started (a past one with none: the day it stopped) when that was before today. No refills or Rx
 // number: those stay the sheet's.
 
 const text = (max: number, what: string) => z.string().trim().max(max).optional().describe(what);
@@ -281,16 +281,6 @@ export const addMedication = defineTool({
       };
     }
 
-    // A past one's "started" entry is dated when it started (else stopped), at the
-    // recipient's midnight; a missing stop day is the service's refusal below.
-    let changedAt: string | undefined;
-    const startedDay = status === "current" ? undefined : (args.startedOn ?? args.stoppedOn);
-    if (startedDay) {
-      const loaded = await loadGroup(ctx);
-      if (isError(loaded)) return loaded;
-      changedAt = zonedInstant(startedDay, "00:00", loaded.timeZone).toISOString();
-    }
-
     const medication = await medicationService.create(
       asMember(ctx),
       {
@@ -311,7 +301,7 @@ export const addMedication = defineTool({
         stopReason: args.stopReason,
         stopNote: args.stopNote,
       },
-      { via: ctx.clientName, changedAt },
+      { via: ctx.clientName },
     );
     if (isError(medication)) return medication;
     if (!medication) return newError({ code: "medicationService:notFound" });

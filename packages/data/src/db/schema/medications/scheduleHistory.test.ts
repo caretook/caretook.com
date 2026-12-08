@@ -2,6 +2,7 @@ import type { MedicationSchedule } from "./medication";
 import type { ScheduleChange, ScheduleHistoryMedication } from "./scheduleHistory";
 
 import { describe, expect, it } from "vitest";
+import { medicationChangeId } from "./medication";
 import { scheduleHistory } from "./scheduleHistory";
 
 // Los Angeles, November 2026 (PST, UTC-8): 10:00 local is 18:00 UTC.
@@ -113,6 +114,29 @@ describe("scheduleHistory", () => {
     });
     expect(times(h, "2026-11-18")).toEqual(["20:00"]);
     expect(times(h, "2026-11-19")).toEqual(["08:00", "20:00"]);
+  });
+
+  it("one added at 15:00 with its started entry dated a past start day has no 08:00 slot that day", () => {
+    const createdAt = "2026-11-18T23:00:00.000Z";
+    const started: ScheduleChange = {
+      id: medicationChangeId(MED, createdAt),
+      occurredAt: "2026-11-10T08:00:00.000Z",
+      details: { medicationId: MED, change: "started" },
+    };
+    // Read with its started entry, or with it older than the changes read.
+    for (const changes of [[started], []]) {
+      const h = scheduleHistory({ medication: med({ createdAt }), changes, timeZone: LA });
+      expect(times(h, "2026-11-17")).toEqual([]);
+      expect(times(h, "2026-11-18")).toEqual(["20:00"]);
+      expect(times(h, "2026-11-19")).toEqual(["08:00", "20:00"]);
+    }
+    // A row whose own time isn't its started entry's (stored at its upload): the entry starts it.
+    const uploaded = scheduleHistory({
+      medication: med({ createdAt: "2026-11-19T05:00:00.000Z" }),
+      changes: [{ ...started, occurredAt: createdAt }],
+      timeZone: LA,
+    });
+    expect(times(uploaded, "2026-11-18")).toEqual(["20:00"]);
   });
 
   it("gives the usual dose a moment had: before a dose edit the old one, after it the new", () => {

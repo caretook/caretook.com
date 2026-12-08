@@ -32,6 +32,7 @@ import {
   medicationChangeDetailsZSchema,
   medicationChangeId,
   medicationContentOf,
+  startedEntryTime,
   medicationContentZSchema,
   medicationTitle,
   medicationFormContentZSchema,
@@ -519,7 +520,9 @@ const medicationRows = (content: MedicationContent, ctx: NewMedicationContext) =
     updatedBy: ctx.userId,
   };
   const entry = changeEntryRow(ctx.userId, medication, null, content, ctx.now, ctx.recipient.timeZone);
-  return { medication, entry };
+  // Dated the day it started when that was before today, as the server dates it; its id stays the add's.
+  const occurredAt = toLocalTimestamp(startedEntryTime(content, ctx.now, ctx.recipient.timeZone));
+  return { medication, entry: entry && { ...entry, occurredAt } };
 };
 
 /** A medication's row and its "started" entry, validated: what `createMedication` writes. */

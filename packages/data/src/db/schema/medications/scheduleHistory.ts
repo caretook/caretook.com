@@ -4,7 +4,7 @@ import type { PassLike, PassTiming, TimedSlot } from "./medicationPass";
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, zonedInstant } from "../../../domain/core/zonedDay";
 import { intervalWindowMinutes } from "./intervalRule";
-import { normalizeSchedule, passTimingZSchema } from "./medication";
+import { medicationChangeId, normalizeSchedule, passTimingZSchema } from "./medication";
 import { scheduleHasPass, scheduleWithPasses, slotTimes } from "./medicationPass";
 
 // What a medication's schedule (and usual dose) was on a past day, read from
@@ -44,7 +44,7 @@ export type ScheduleHistoryMedication = {
   status: MedicationStatus;
   /** The usual dose now (`slotAmount`'s fallback); left out: none. */
   dose?: string | null;
-  /** ISO 8601: with history but no "started" entry, no slot before this moment. */
+  /** ISO 8601: no slot before this moment, when it is the add's (its "started" entry's id time). */
   createdAt?: string | null;
   /** "YYYY-MM-DD": while stopped, no slots from this day on (also when no entry records the stop). */
   stoppedOn?: string | null;
@@ -251,12 +251,17 @@ export function scheduleHistory({
   spans.push({ from: Number.NEGATIVE_INFINITY, state });
   const stateAt = (ms: number) => spans.find((s) => s.from <= ms)?.state ?? state;
 
-  // A "started" entry already ends the history; without one, the row's own time does.
+  // No slot before the row was made, when its time is the add's: its "started"
+  // entry may be dated earlier (the day it started) or be older than the
+  // changes read. A row whose time isn't its started entry's id time (one
+  // stored at its upload, after a device added it offline) lets the entry
+  // say when it started.
   const created = medication.createdAt ? new Date(medication.createdAt).getTime() : Number.NaN;
-  const added =
-    hasHistory && !own.some((c) => c.change === "started") && !Number.isNaN(created)
-      ? created
-      : Number.NEGATIVE_INFINITY;
+  const started = own.find((c) => c.change === "started");
+  const addedAtCreation =
+    !Number.isNaN(created) &&
+    (!started || started.id === medicationChangeId(medication.id, new Date(created).toISOString()));
+  const added = addedAtCreation ? created : Number.NEGATIVE_INFINITY;
 
   const beforeStop = (day: string) =>
     medication.status === "current" || !medication.stoppedOn || day < medication.stoppedOn;
@@ -266,10 +271,10 @@ export function scheduleHistory({
   const slotsOn = (day: string) => {
     if (!takenOn(day)) return [];
     const slots = timedSlots(endOf(day));
-    if (!hasHistory) return slots;
     return slots.filter((slot) => {
       const at = zonedInstant(day, slot.time, timeZone).getTime();
       if (at < added) return false;
+      if (!hasHistory) return true;
       const then = stateAt(at);
       return then.taking && timedSlots(then).some((s) => sameSlot(s, slot));
     });

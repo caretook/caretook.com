@@ -10,9 +10,11 @@ import {
   OWN_DOSE_COPY_METADATA,
   providerService,
   recordTagService,
+  scheduleHistory,
   scheduleWithPasses,
   tagService,
   timelineEntryService,
+  toChangeTime,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -151,6 +153,45 @@ describe("sync.upload: medication", () => {
     expect(await upload(owner.api, [{ op: "DELETE", table: "medication", id }])).toEqual([
       { id, status: "applied" },
     ]);
+  });
+
+  it("a medication added offline with a past start date: started on that day, due from when the device added it", async () => {
+    const { owner, viewer, group, recipient, changesOf } = await setup();
+    const id = randomUUID();
+    const LA = "America/Los_Angeles";
+    const startedAt = zonedInstant("2026-11-01", "00:00", LA).toISOString();
+    // Added at 13:45 on the 17th in Los Angeles, uploaded weeks later.
+    const row = medicationRow(group.id, recipient.id, {
+      schedule: JSON.stringify({ type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] }),
+    });
+    const entry = changeRow(group.id, recipient.id, id, SAVED_AT, {
+      change: "started",
+      after: { name: "Lisinopril" },
+    });
+    const res = await owner.api.sync.upload({
+      ops: [
+        { op: "PUT", table: "medication", id, data: row },
+        { ...entry, data: { ...entry.data, occurred_at: startedAt } },
+      ],
+    });
+    expect(res.results.map((r) => r.status)).toEqual(["applied", "applied"]);
+
+    const [started, ...rest] = await changesOf(id);
+    expect(rest).toEqual([]);
+    expect(started).toMatchObject({ id: medicationChangeId(id, SAVED_AT), details: { change: "started" } });
+    expect(new Date(started!.occurredAt).toISOString()).toBe(startedAt);
+
+    const stored = ok(await medicationService.getById(viewer.ctx, id))!;
+    expect(toChangeTime(stored.createdAt)).toBe(toChangeTime(SAVED_AT));
+    const medication = { ...stored, createdAt: toChangeTime(stored.createdAt) };
+    // With its started entry read, or older than the changes read: the 20:00 after the add counts
+    // (a dose logged for it before the upload answers it), the 08:00 before it doesn't.
+    const read = { id: started!.id, occurredAt: startedAt, details: started!.details };
+    for (const changes of [[read], []]) {
+      const history = scheduleHistory({ medication, changes, timeZone: LA });
+      expect(history.slotsOn("2026-11-16").map((s) => s.time)).toEqual([]);
+      expect(history.slotsOn("2026-11-17").map((s) => s.time)).toEqual(["20:00"]);
+    }
   });
 
   it("takes the type a device set, and none from an older build; no entry for it", async () => {
