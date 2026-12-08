@@ -15,8 +15,8 @@ import { openSection, sectionToggle } from "./entrySectionsWorld";
 // Taking a role on every visit of a repeating event from a visit's page:
 // the question which visits, the standing claim and each upcoming open visit
 // taken (one another member holds stays theirs, and the toast counts it),
-// giving back one visit, stopping with Undo, and a second member told who has
-// it. The device is offline throughout. Every name is made up.
+// giving back one visit, stopping with Undo (from a visit they hold, one they
+// gave back and one someone else holds), and a second member told who has it. The device is offline throughout. Every name is made up.
 
 const { need, claim, roles } = words.text;
 const JUDY_NAME = "Judy Okafor";
@@ -125,6 +125,32 @@ test("Stop taking every visit frees the upcoming visits and ends the standing cl
   await userEvent.click(toastOf(stopped).getByRole("button", { name: "Undo" }));
   await expect.poll(() => myDays(device)).toEqual(["2026-11-16", "2026-11-20", "2026-11-23"]);
   expect(await standing(device)).toContain(TEST_USER.id.toLowerCase());
+});
+
+/** "Stop taking every visit" on its quiet line in `region`, the one there is on the page. */
+const stopFrom = async (region: string) => {
+  await found(() => document.querySelector(`[data-region=${region}] [data-every-visit-mine=driver]`));
+  await userEvent.click(page.getByRole("button", { name: claim.every.stop }));
+};
+
+test("a standing Driver who freed this visit stops from it, under Needs someone; Undo puts it back", async () => {
+  const device = await open([MY_EVERY, mine(NEXT.id)]);
+  await stopFrom("needs");
+  await expect.poll(() => myDays(device)).toEqual([]);
+  expect(await standing(device)).toEqual([null]);
+
+  const stopped = fill(claim.every.stopped, { role: roles.driver });
+  await userEvent.click(toastOf(stopped).getByRole("button", { name: "Undo" }));
+  await expect.poll(() => myDays(device)).toEqual(["2026-11-23"]);
+  expect(await standing(device)).toContain(TEST_USER.id.toLowerCase());
+});
+
+test("a standing Driver whose visit Judy holds stops from it, under Caretakers", async () => {
+  const judys = entryMember(VISIT.id, "driver", { userId: JUDY.id }, { claimed: 1 });
+  const device = await open([MY_EVERY, mine(NEXT.id), judys]);
+  await stopFrom("caretakers");
+  await expect.poll(() => myDays(device)).toEqual([]);
+  expect(await standing(device)).toEqual([null]);
 });
 
 test("a second member taking every visit is told who has it, and nothing is written", async () => {
