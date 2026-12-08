@@ -9,9 +9,12 @@ import {
   applyRoles,
   ident,
   literal,
+  readSyncConfig,
   REPLICATION_WHOLE_TABLES,
   type RoleNames,
   roleSettings,
+  rolesSql,
+  schemaTables,
 } from ".";
 
 // The generated roles on the test database: applied twice,
@@ -57,8 +60,29 @@ const MUST_BE_OWNER = "42501";
 
 let generated: Awaited<ReturnType<typeof applyRoles>>;
 
+/** The innermost cause's message: the Postgres error behind `db:roles`. */
+const rootMessage = (error: unknown): string => {
+  const cause = (error as { cause?: unknown } | null)?.cause;
+  if (cause) return rootMessage(cause);
+  return error instanceof Error ? error.message : String(error);
+};
+
+/**
+ * What beforeAll applied. A test that needs the roles fails saying they
+ * weren't applied, and why, rather than on whatever it tries next.
+ */
+const applied = () => {
+  if ("code" in generated)
+    throw new Error(`Roles not applied in beforeAll (${String(generated.code)}): ${rootMessage(generated)}`);
+  return generated;
+};
+
 beforeAll(async () => {
   generated = await applyRoles({ names });
+  if ("code" in generated) return;
+  // The tests connect as each role with a password the runbook would set.
+  for (const role of [names.migrations, names.app, names.replication])
+    await getDb().execute(sql.raw(`ALTER ROLE ${ident(role)} PASSWORD ${literal(password)}`));
 });
 
 afterAll(async () => {
@@ -73,14 +97,44 @@ afterAll(async () => {
 
 describe("applyRoles", () => {
   it("applies twice without error and ends with the same grants", async () => {
-    if ("code" in generated) throw new Error(String(generated.code), { cause: generated });
+    const first = applied();
     const again = await applyRoles({ names });
-    if ("code" in again) throw new Error(String(again.code), { cause: again });
-    expect(again.summary).toEqual(generated.summary);
+    if ("code" in again) throw new Error(`The second apply failed: ${rootMessage(again)}`, { cause: again });
+    expect(again.summary).toEqual(first.summary);
+  });
 
-    // The test connects as each role with a password the runbook would set.
-    for (const role of [names.migrations, names.app, names.replication])
-      await getDb().execute(sql.raw(`ALTER ROLE ${ident(role)} PASSWORD ${literal(password)}`));
+  // A VACUUM or ANALYZE (autovacuum's, in CI) holds SHARE UPDATE EXCLUSIVE on
+  // a table while its pg_class update waits for the roles transaction, which
+  // has rewritten that row with a GRANT. The publication statement then asks
+  // for the same lock: a deadlock, unless the roles SQL locks first.
+  it("doesn't deadlock with a VACUUM that starts while the grants are open", async () => {
+    applied();
+    const { statements } = rolesSql({ syncConfig: readSyncConfig(), tables: schemaTables(), names });
+    const roles = await getDb().$client.connect();
+    const vacuuming = await getDb().$client.connect();
+    try {
+      await roles.query("BEGIN");
+      for (const statement of statements.slice(0, -1)) await roles.query(statement);
+      const pid = (await vacuuming.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid;
+      const vacuum = vacuuming.query(`VACUUM (ANALYZE) "tag"`).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      await expect
+        .poll(
+          async () =>
+            (await getDb().execute(sql`SELECT wait_event_type FROM pg_stat_activity WHERE pid = ${pid}`))
+              .rows[0]?.wait_event_type,
+        )
+        .toBe("Lock");
+      await roles.query(statements.at(-1) ?? "");
+      await roles.query("COMMIT");
+      expect(await vacuum).toBeNull();
+    } finally {
+      await roles.query("ROLLBACK").catch(() => undefined);
+      roles.release(true);
+      vacuuming.release(true);
+    }
   });
 
   const settingsRow = async (role: string) =>
@@ -91,6 +145,7 @@ describe("applyRoles", () => {
     ).rows[0];
 
   it("gives the app role its timeouts, once, and the others none", async () => {
+    applied();
     const before = await settingsRow(names.app);
     expect(before?.setconfig.sort()).toEqual(
       Object.entries(APP_ROLE_SETTINGS)
@@ -107,6 +162,7 @@ describe("applyRoles", () => {
   });
 
   it("warns, and doesn't fail, when the connected role may not alter the app role", async () => {
+    applied();
     await getDb().execute(sql.raw(`ALTER ROLE ${ident(names.app)} RESET lock_timeout`));
     const warnings: string[] = [];
     try {
@@ -125,6 +181,7 @@ describe("applyRoles", () => {
   });
 
   it("lets the app role read and write every table, and nothing more", async () => {
+    applied();
     const app = await connectAs(names.app);
     const id = randomUUID();
     await app.query(
@@ -141,6 +198,7 @@ describe("applyRoles", () => {
   });
 
   it("lets the app role add to and read the audit log, never change or delete a row", async () => {
+    applied();
     const app = await connectAs(names.app);
     const userId = randomUUID();
     await app.query(
@@ -173,6 +231,7 @@ describe("applyRoles", () => {
   });
 
   it("gives the app role tables the migrations role creates later", async () => {
+    applied();
     const table = `ct${run}_later`;
     const migrations = await connectAs(names.migrations);
     await migrations.query(`CREATE TABLE ${table} (id int PRIMARY KEY, secret text)`);
@@ -188,7 +247,7 @@ describe("applyRoles", () => {
   });
 
   it("lets the replication role read only the synced tables, and only their columns", async () => {
-    if ("code" in generated) throw new Error("not applied");
+    const { generated: made, summary } = applied();
     const replication = await connectAs(names.replication);
     expect(await failsWith(replication, `SELECT id, name, image FROM "user"`)).toBeNull();
     expect(await failsWith(replication, `SELECT id, group_id, title FROM timeline_entry`)).toBeNull();
@@ -253,10 +312,10 @@ describe("applyRoles", () => {
     );
     expect(role.rows).toEqual([{ rolreplication: true }]);
     // Column grants for every synced table but REPLICATION_WHOLE_TABLES, which get a table grant.
-    const replicationRole = generated.summary.roles.find((r) => r.role === names.replication);
+    const replicationRole = summary.roles.find((r) => r.role === names.replication);
     expect(replicationRole?.columns).toEqual(
       Object.fromEntries(
-        generated.generated.replication
+        made.replication
           .filter((g) => !REPLICATION_WHOLE_TABLES.includes(g.table))
           .map((g) => [g.table, [...g.columns].sort()]),
       ),
@@ -269,10 +328,10 @@ describe("applyRoles", () => {
   // column out, and that isn't in REPLICATION_WHOLE_TABLES, fails here, not on
   // the first deploy.
   it("lets the replication role run PowerSync's snapshot query on every synced table", async () => {
-    if ("code" in generated) throw new Error("not applied");
+    const { generated: made } = applied();
     const replication = await connectAs(names.replication);
     const refused: string[] = [];
-    for (const { table } of generated.generated.replication) {
+    for (const { table } of made.replication) {
       const code = await failsWith(replication, `SELECT * FROM ${ident(table)} LIMIT 1`);
       if (code) refused.push(`${table} (${code})`);
     }
@@ -298,20 +357,20 @@ describe("applyRoles", () => {
   });
 
   it("publishes the same tables with the same column lists", () => {
-    if ("code" in generated) throw new Error("not applied");
+    const { generated: made, summary } = applied();
     const sorted = (lists: Record<string, string[]>) =>
       Object.fromEntries(Object.entries(lists).map(([t, cols]) => [t, [...cols].sort()]));
-    const expected = Object.fromEntries(generated.generated.replication.map((g) => [g.table, g.columns]));
-    expect(sorted(generated.summary.publication)).toEqual(sorted(expected));
-    expect([...(generated.summary.publication.user ?? [])].sort()).toEqual([
+    const expected = Object.fromEntries(made.replication.map((g) => [g.table, g.columns]));
+    expect(sorted(summary.publication)).toEqual(sorted(expected));
+    expect([...(summary.publication.user ?? [])].sort()).toEqual([
       "avatar_color",
       "avatar_icon",
       "id",
       "image",
       "name",
     ]);
-    expect(generated.summary.publication).not.toHaveProperty("account");
+    expect(summary.publication).not.toHaveProperty("account");
     // "user" is granted whole for the snapshot, but its changes replicate only these.
-    expect(generated.summary.publication.user).not.toContain("email");
+    expect(summary.publication.user).not.toContain("email");
   });
 });
