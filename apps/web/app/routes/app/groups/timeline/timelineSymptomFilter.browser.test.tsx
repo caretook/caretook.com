@@ -1,16 +1,18 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
-import { found, waitUntil } from "../../../../../test/found";
+import { waitUntil } from "../../../../../test/found";
 import { at, fx, symptomType } from "../../../../../test/fixtures";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import {
   activeChips,
+  chip,
   closeFilters,
   currentChips,
   filterButton,
   openFilters,
   openTimeline,
   rows,
+  sheetChips,
   TIMELINE_URL,
   world,
 } from "./timelineWorld";
@@ -46,12 +48,11 @@ const symptomFixtures = [
   fx.symptom({ name: "Rash", occurredAt: minutesAgo(5), deletedAt: minutesAgo(5) }),
 ];
 
-const typeLinks = () => [
-  ...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Show symptom types"] a'),
-];
+/** The symptom types under Symptoms in the Filter sheet. */
+const typeLinks = () => sheetChips("Symptom");
 const typeLink = (label: string) => typeLinks().find((a) => a.textContent?.trim() === label)!;
 const typeNames = () => typeLinks().map((a) => a.textContent?.trim());
-const chosen = () => typeLinks().filter((a) => a.getAttribute("aria-current") === "true");
+const chosen = () => typeLinks().filter((a) => a.getAttribute("aria-pressed") === "true");
 const rowNames = () => rows().map((li) => li.textContent ?? "");
 const buttonName = () => filterButton().getAttribute("aria-label");
 
@@ -60,8 +61,8 @@ describe("the symptom-type filter", () => {
     const device = await openTimeline({ query: "?kind=symptom", fixtures: [world(10), symptomFixtures] });
     await waitUntil(() => rows().length > 0);
     await openFilters();
-    await expect.poll(typeNames).toEqual(["All symptoms", "Fall", "Knee pain", "Nausea"]);
-    expect(chosen().map((a) => a.textContent?.trim())).toEqual(["All symptoms"]);
+    await expect.poll(typeNames).toEqual(["Fall", "Knee pain", "Nausea"]);
+    expect(chosen()).toEqual([]);
 
     await userEvent.click(typeLink("Nausea"));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom&symptom=${NAUSEA.id}`);
@@ -93,7 +94,7 @@ describe("the symptom-type filter", () => {
     expect(currentChips()).toBe("Symptoms: clear this filter");
   });
 
-  test("a chosen type in the sheet takes itself off; All symptoms takes them all off; another kind drops them", async () => {
+  test("a chosen type in the sheet takes itself off; Symptoms off takes them all off; another kind shows none", async () => {
     const device = await openTimeline({
       query: `?kind=symptom&symptom=${NAUSEA.id}&symptom=${KNEE.id}`,
       fixtures: [world(10), symptomFixtures],
@@ -107,19 +108,16 @@ describe("the symptom-type filter", () => {
     await expect.poll(() => rows().length).toBe(2);
 
     await userEvent.click(typeLink("Fall"));
-    await userEvent.click(typeLink("All symptoms"));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom`);
-    expect(chosen().map((a) => a.textContent?.trim())).toEqual(["All symptoms"]);
+    await expect.poll(() => chosen().map((a) => a.textContent?.trim())).toEqual(["Fall", "Nausea"]);
+    await userEvent.click(chip("Symptoms"));
+    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
+    expect(typeLinks()).toEqual([]);
 
-    await userEvent.click(typeLink("Nausea"));
-    await expect.poll(() => chosen().map((a) => a.textContent?.trim())).toEqual(["Nausea"]);
-    await userEvent.click(
-      await found(() =>
-        [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Show entries"] a')].find(
-          (a) => a.textContent?.trim() === "Notes",
-        ),
-      ),
-    );
+    await userEvent.click(chip("Symptoms"));
+    await expect.poll(typeNames).toEqual(["Fall", "Knee pain", "Nausea"]);
+    expect(chosen()).toEqual([]);
+    await userEvent.click(chip("Symptoms"));
+    await userEvent.click(chip("Notes"));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=note`);
     expect(typeLinks()).toEqual([]);
   });
