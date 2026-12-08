@@ -62,6 +62,9 @@
     "project-config": {
       "additions": "docs/agents/project-config.md"
     },
+    "slice-rules": {
+      "additions": "docs/agents/slice-rules.md"
+    },
     "recovery": {
       "additions": "docs/agents/recovery.md"
     }
