@@ -5,6 +5,7 @@ import { clearToasts, toast } from "~/components/ui";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
+import { expectGhostHover } from "../../../../test/ghostHover";
 import { PROBE } from "../../../../test/probe";
 
 // The Jot circle in the phone tab bar: between the two halves of the
@@ -57,6 +58,9 @@ describe("the Jot circle", () => {
 
     expect(shown(cornerJot()), "the corner button at 420").toBe(false);
     expect(headerJot(), "a header Jot button at 420").toBeNull();
+
+    // Hovered, the kit's ghost fill (B-1574).
+    await expectGhostHover(button);
 
     await userEvent.click(circle());
     await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();

@@ -135,3 +135,7 @@ export { Swatch, SwatchGroup } from "./Swatch";
 /** A panel as wide as its centred sheet allows (Jot's tips). */
 export { SHEET_BLEED } from "./styles";
 export { ScrollFade } from "./ScrollFade";
+// The ghost fill for a quiet control that isn't a `Button` (expand toggles, chips), and the badge look
+// for a chip that is itself a button.
+export { GHOST_BG } from "./buttonClass";
+export { badgeClass } from "./badgeClass";

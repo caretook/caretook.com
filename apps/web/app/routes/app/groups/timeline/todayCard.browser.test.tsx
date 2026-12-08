@@ -14,6 +14,7 @@ import * as newDose from "./new-dose/route";
 import * as timeline from "./route";
 import { TIMELINE_URL } from "./timelineWorld";
 import { deviceTime } from "../../../../../test/zone";
+import { expectGhostHover } from "../../../../../test/ghostHover";
 
 // The Today card (B-169) on a fixed clock: 10:00 on
 // Wed Jun 9 2027 in Los Angeles, the recipient's zone (passes read in hers,
@@ -386,6 +387,8 @@ describe("collapsing the card", () => {
     // aria-controls names the collapsing region, which holds the rows.
     expect(region().contains(row("vitals"))).toBe(true);
     expect(row("vitals")?.checkVisibility({ visibilityProperty: true })).toBe(false);
+    // Hovered, the header takes the kit's ghost fill (B-1574).
+    await expectGhostHover(toggle());
 
     // Closed: inert, and Tab from the toggle goes past every row.
     expect(region().inert).toBe(true);

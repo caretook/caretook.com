@@ -47,6 +47,14 @@ export const GHOST_FILL = [
   "active:[--btn-bg:var(--color-base-300)]",
 ].join(" ");
 
+/**
+ * The same fill for a control that isn't a `btn` (an expand toggle, a chip,
+ * the Jot circle), which has no `--btn-bg`: its background on hover, keyboard
+ * focus and press is `base-300`, as a ghost button's is, so every quiet
+ * control shows one hover look on the page and on a card.
+ */
+export const GHOST_BG = ["hover:bg-base-300", "focus-visible:bg-base-300", "active:bg-base-300"].join(" ");
+
 const VARIANT: Record<ButtonVariant, string> = {
   primary: "btn-primary",
   secondary: "",

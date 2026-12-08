@@ -8,7 +8,7 @@ import { CalendarClock, ListTodo } from "lucide-react";
 import { Link } from "react-router";
 import { RepeatMark } from "~/components/entry";
 import { TodoRepeatMark } from "~/components/todos";
-import { Chevron, Collapse } from "~/components/ui";
+import { Chevron, Collapse, GHOST_BG } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formatAgo } from "~/lib/core/format";
 import { nextEventTitle, nextStripText } from "~/lib/appointments/upcomingLabels";
@@ -96,7 +96,7 @@ export function TodayCard({
       <h2 id="today-card-heading" className="text-sm">
         <button
           type="button"
-          className="flex min-h-9 w-full items-center gap-2 px-3 text-left"
+          className={`flex min-h-9 w-full items-center gap-2 px-3 text-left ${GHOST_BG}`}
           aria-expanded={!collapsed}
           aria-controls="today-card-rows"
           onClick={() => today.setCollapsed(!collapsed)}
