@@ -80,15 +80,21 @@ export const upcomingItems = <T extends TimedEntry>(items: readonly T[], now: Da
 
 /**
  * What the Next strip shows: the first item still upcoming or in progress,
- * skipping cancelled ones (a cancelled appointment is never "next"), and how
- * many more there are after it.
+ * skipping cancelled ones (a cancelled appointment is never "next"), how
+ * many more there are after it, and how many of them all are today's
+ * (`today`: listed on the viewer's today or earlier, so one in progress
+ * since yesterday counts; with no `viewerZone`, each item's own zone).
  */
-export const nextUp = <T extends TimedEntry>(items: readonly T[], now: Date) => {
+export const nextUp = <T extends TimedEntry>(items: readonly T[], now: Date, viewerZone?: string) => {
   const live = upcomingItems(
     items.filter((item) => !item.cancelledAt),
     now,
   );
-  return { next: live[0] ?? null, more: Math.max(0, live.length - 1) };
+  const today = live.filter((item) => {
+    const { key, zone } = listedDay(item, viewerZone);
+    return key <= localDate(now.getTime(), viewerZone ?? zone);
+  }).length;
+  return { next: live[0] ?? null, more: Math.max(0, live.length - 1), today };
 };
 
 const MINUTE_MS = 60_000;
