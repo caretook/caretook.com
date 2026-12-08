@@ -3,6 +3,7 @@ import type { HeldMember } from "../careGroupMember/types";
 
 import { and, asc, eq, exists, inArray, isNotNull, sql } from "drizzle-orm";
 import { dbMayFail } from "../../db";
+import { SPLIT_COPY_WINDOW_MS } from "../../domain/sync/writeLimit";
 import { appointmentSeriesRoleSchema, appointmentSeriesSchema, careGroupMemberSchema } from "../../db/schema";
 import { isError, newError } from "../../errors";
 import * as baseModel from "../base";
@@ -46,7 +47,7 @@ export const lockSeriesForTake = async (seriesId: string, tx: Tx) => {
 };
 
 /** How long after making a series its creator may still copy claims onto it in a later write. */
-export const SPLIT_COPY_WINDOW = "1 hour";
+export const SPLIT_COPY_WINDOW = `${SPLIT_COPY_WINDOW_MS / 1000} seconds`;
 
 /**
  * Whether series `seriesId` was created, and whether it was deleted, in `tx`:

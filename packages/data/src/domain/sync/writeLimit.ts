@@ -17,3 +17,10 @@ export const SYNC_WRITE_LIMIT = 1000;
  * the copy still applies (the actor made the series lately, along a split).
  */
 export const SERIES_SENT_METADATA = "seriesRole:seriesSent";
+
+/**
+ * How long after making a series its creator may still copy claims onto it in
+ * a later write or request: the server's check, and how long a device keeps a
+ * series it sent for flagging a copy (`SERIES_SENT_METADATA`).
+ */
+export const SPLIT_COPY_WINDOW_MS = 60 * 60_000;
