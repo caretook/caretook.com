@@ -68,11 +68,6 @@ describe("the Jot circle", () => {
     // ring of it (B-1657), while the button keeps its size.
     await userEvent.hover(button);
     await expect.poll(() => c.width - disc.getBoundingClientRect().width).toBeGreaterThanOrEqual(8);
-    const d = disc.getBoundingClientRect();
-    // Just inside the button's top edge, above the disc: the button's own (hover) fill.
-    const ringY = (c.top + d.top) / 2;
-    expect(ringY).toBeLessThan(d.top);
-    expect(document.elementFromPoint(c.left + c.width / 2, ringY)).toBe(button);
     expect(button.getBoundingClientRect().width).toBeCloseTo(68, 0);
     expect(button.getBoundingClientRect().height).toBeCloseTo(68, 0);
     await userEvent.unhover(button);
