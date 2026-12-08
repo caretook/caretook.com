@@ -17,6 +17,7 @@ import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
+import { sheetFits } from "../../../test/sheet";
 import { JOT, READER_REFUSAL } from "./quickEntryCopy";
 
 // Jot opened on a new entry's own page: what it opens is often that same
@@ -123,25 +124,12 @@ const openers = {
   keys: () => userEvent.keyboard("{Control>}k{/Control}"),
 };
 
-/**
- * Jot's sheet has grown to fit what it shows: its height is its content's, and the growth has played.
- * Until then Save sits below the sheet's edge, then slides up, so a click whose press and release
- * straddle the slide lifts off elsewhere: no click on Save, and the tap outside is swallowed too.
- * The sheet's own state, not `stopsMoving`: that waits 400 ms of stillness on every line typed.
- */
-const sheetFits = () => {
-  const panel = document.querySelector<HTMLElement>("[data-sheet=panel]");
-  const content = BOX()?.closest("[data-sheet=panel] > *");
-  if (!panel || !content || panel.getAnimations().length) return false;
-  return Math.abs(parseFloat(panel.style.height) - content.getBoundingClientRect().height) < 1;
-};
-
 /** Jot opened here, with `line` typed and its card showing, the sheet grown to fit it. */
 const jot = async (line: string, kind: string, by: keyof typeof openers = "button") => {
   await openers[by]();
   await userEvent.fill(await found(BOX), line);
   await waitUntil(() => CARD()?.dataset.quickCard === kind, "the card");
-  await waitUntil(sheetFits, "the sheet to fit the card");
+  await sheetFits();
 };
 const save = async () => userEvent.click(await found(SUBMIT));
 /** Where things stood when the page never took Jot's draft: whether Save was lost, the sheet stuck or the page stale. */
