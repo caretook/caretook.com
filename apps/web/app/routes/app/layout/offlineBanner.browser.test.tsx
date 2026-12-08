@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
+import { toast } from "~/components/ui";
 import { renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
@@ -23,7 +24,8 @@ import {
 // is up, B-840) never shows it. With the browser still online (B-904: the
 // sync service restarting, a closed stream, a token refresh, a reconnect
 // slowed by a busy machine), only a drop past the longer unreachable grace
-// shows it.
+// shows it. While it shows, a page scrolled to its end shows its last control
+// above it, and a toast sits above it, never over it (B-1575).
 
 const url = `/app/groups/${TEST_GROUP.id}/timeline`;
 const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
@@ -265,6 +267,64 @@ describe("the offline banner", () => {
     expect(jot.height, "the corner Jot button shows").toBeGreaterThan(0);
     expect(overlap(box, jot), "over the corner Jot button").toBe(false);
   });
+
+  /** A screen in the frame whose last control comes after a long page. */
+  const TALL: Parameters<typeof renderWithDevice>[0]["route"] = {
+    path: "/app/groups/:groupId/*",
+    id: "tall",
+    module: {
+      default: () => (
+        <main>
+          <h1>Tall</h1>
+          <div style={{ height: 1500 }} />
+          <button type="button" className="block h-12">
+            Delete care group
+          </button>
+        </main>
+      ),
+    },
+  };
+  const last = () =>
+    page.getByRole("button", { name: "Delete care group" }).element().getBoundingClientRect();
+  const scrollToEnd = () => window.scrollTo(0, document.documentElement.scrollHeight);
+
+  test.each([420, 800])(
+    "at %i: scrolled to the end, the page's last control sits wholly above the strip, and showing it moves nothing",
+    async (width) => {
+      const device = await openThenDrop({ route: TALL, width });
+      scrollToEnd();
+      const before = [window.scrollY, last().top];
+      const banner = await passGrace(device);
+      if (!banner) return;
+      expect([window.scrollY, last().top], "showing it moves the page").toEqual(before);
+      await expect
+        .poll(() => {
+          scrollToEnd();
+          return banner.getBoundingClientRect().top - last().bottom;
+        })
+        .toBeGreaterThanOrEqual(0);
+    },
+  );
+
+  test.each([420, 800])(
+    "at %i: a toast sits clear of the strip, and the page's end clears both",
+    async (width) => {
+      const device = await openThenDrop({ route: TALL, width });
+      const banner = await passGrace(device);
+      if (!banner) return;
+      toast({ message: "Note deleted", timeout: null });
+      const box = () => document.querySelector("[data-toast]")?.getBoundingClientRect();
+      await expect.poll(() => box()?.height ?? 0).toBeGreaterThan(0);
+      await expect.poll(() => box() && overlap(box() as DOMRect, banner.getBoundingClientRect())).toBe(false);
+      await expect
+        .poll(() => {
+          scrollToEnd();
+          const top = Math.min(banner.getBoundingClientRect().top, box()?.top ?? 0);
+          return top - last().bottom;
+        })
+        .toBeGreaterThanOrEqual(0);
+    },
+  );
 
   test("easy mode keeps it", async () => {
     const device = await openThenDrop({ role: "easy_helper" });
