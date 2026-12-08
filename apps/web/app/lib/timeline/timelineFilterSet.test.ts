@@ -154,11 +154,11 @@ describe("queryChoices", () => {
     });
   });
 
-  it("counts a preset back from now, and a period off the track as any time", () => {
+  it("counts a preset back from now to the history's cutoff, and a period off the track as any time", () => {
     const now = new Date("2026-11-20T12:00:00.000Z");
     expect(queryChoices(readChoices("?when=7d"), now).when).toEqual({
       from: "2026-11-13T12:00:00.000Z",
-      to: null,
+      to: "2026-11-20T12:01:00.001Z",
     });
     expect(queryChoices(readChoices(`?period=${PERIOD}`), now, null).when).toBeNull();
   });

@@ -84,13 +84,21 @@ describe("choicesCondition (the timeline's filter choices as one condition)", ()
 });
 
 describe("whenRange (each When choice's range)", () => {
-  it("presets roll back from now, with no end", () => {
-    expect(whenRange({ preset: "7d" }, NOW)).toEqual({ from: "2026-11-11T18:01:30.000Z", to: null });
-    expect(whenRange({ preset: "30d" }, NOW)).toEqual({ from: "2026-10-19T18:01:30.000Z", to: null });
-    expect(whenRange({ preset: "3m" }, NOW)).toEqual({ from: "2026-08-18T18:01:30.000Z", to: null });
+  it("presets are the last N, ending just past the history's cutoff", () => {
+    const to = "2026-11-18T18:02:00.001Z";
+    expect(whenRange({ preset: "7d" }, NOW)).toEqual({ from: "2026-11-11T18:01:30.000Z", to });
+    expect(whenRange({ preset: "30d" }, NOW)).toEqual({ from: "2026-10-19T18:01:30.000Z", to });
+    expect(whenRange({ preset: "3m" }, NOW)?.to).toBe(to);
+  });
+
+  it("3 months goes back on this device's calendar, the clock time kept", () => {
+    // Late on the 30th here is the 1st in UTC: the start is still the 30th here.
+    expect(whenRange({ preset: "3m" }, new Date(2026, 10, 30, 21))?.from).toBe(
+      new Date(2026, 7, 30, 21).toISOString(),
+    );
     // A month too short for the day keeps its last day.
-    expect(whenRange({ preset: "3m" }, new Date("2026-05-31T12:00:00.000Z"))?.from).toBe(
-      "2026-02-28T12:00:00.000Z",
+    expect(whenRange({ preset: "3m" }, new Date(2026, 4, 31, 5))?.from).toBe(
+      new Date(2026, 1, 28, 5).toISOString(),
     );
   });
 
@@ -220,5 +228,11 @@ describe("on a device database", () => {
     expect(counted(null)).toBe(9);
     expect(counted({ ...NO_CHOICES, kinds: ["event"] })).toBe(3);
     expect(counted({ ...NO_CHOICES, involved: [{ userId: BEN }] })).toBe(2);
+  });
+
+  it("a preset counts the last 7 days up to now, not what is upcoming", () => {
+    // The note and the ongoing event; not next week's event, nor one before the 7 days.
+    const when = whenRange({ preset: "7d" }, NOW);
+    expect(counted({ ...NO_CHOICES, kinds: ["event", "note"], when })).toBe(2);
   });
 });

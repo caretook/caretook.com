@@ -1,6 +1,7 @@
 import type { EntryCondition } from "./timeline.sync";
 
 import { ENTRY_DEFAULT_ROLES, rolesFor, takesCustomRoles } from "@caretook/data/domain";
+import { historyCutoff } from "../appointments/upcoming";
 import { toLocalTimestamp } from "./timeline.sync";
 import { TIMELINE_KINDS } from "./timelineFilters";
 
@@ -171,7 +172,7 @@ export const choicesCondition = (choices: TimelineChoices): EntryCondition | nul
   return { sql: parts.map((p) => p.sql).join(" AND "), params: parts.flatMap((p) => p.params) };
 };
 
-/** The When presets (`?when=`), rolling back from now. */
+/** The When presets (`?when=`), the last 7 days, 30 days or 3 months. */
 export const WHEN_PRESETS = ["7d", "30d", "3m"] as const;
 export type WhenPreset = (typeof WHEN_PRESETS)[number];
 
@@ -192,20 +193,29 @@ const deviceMidnight = (day: string | null, plusDays = 0) => {
   return Number.isNaN(at.getTime()) ? null : at.toISOString();
 };
 
-/** `now` moved back whole calendar months (UTC), the day kept or clamped to the month's last. */
+/**
+ * `now` moved back whole months on this device's calendar, as custom days are
+ * read: the clock time kept, the day kept or clamped to the month's last.
+ */
 const monthsBack = (now: Date, months: number) => {
-  const at = new Date(now);
-  const day = at.getUTCDate();
-  at.setUTCDate(1);
-  at.setUTCMonth(at.getUTCMonth() - months);
-  const last = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 0)).getUTCDate();
-  at.setUTCDate(Math.min(day, last));
-  return at;
+  const [year, month] = [now.getFullYear(), now.getMonth() - months];
+  const last = new Date(year, month + 1, 0).getDate();
+  return new Date(
+    year,
+    month,
+    Math.min(now.getDate(), last),
+    now.getHours(),
+    now.getMinutes(),
+    now.getSeconds(),
+    now.getMilliseconds(),
+  );
 };
 
 /**
- * The range a When choice covers: a preset from `now` back (no end, so
- * nothing just logged falls outside); custom days from the first's midnight
+ * The range a When choice covers: a preset is "the last N", from `now` back
+ * to the history's end (`historyCutoff`, where Upcoming starts; that end
+ * included, as the history has it), so nothing just logged falls outside and
+ * nothing ahead counts; custom days from the first's midnight
  * to the midnight after the last, on this device's calendar (a range given
  * backwards is turned round); a care period's `periodRange`, handed in (null
  * when it isn't known). Null for no choice.
@@ -222,7 +232,7 @@ export const whenRange = (
       when.preset === "3m"
         ? monthsBack(now, 3)
         : new Date(now.getTime() - (when.preset === "7d" ? 7 : 30) * DAY_MS);
-    return { from: from.toISOString(), to: null };
+    return { from: from.toISOString(), to: new Date(Date.parse(historyCutoff(now)) + 1).toISOString() };
   }
   const [first, last] =
     when.from && when.to && when.from > when.to ? [when.to, when.from] : [when.from, when.to];
