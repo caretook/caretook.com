@@ -5,8 +5,8 @@ import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { personChip } from "~/components/members/people/personChip";
+import { FillNeed } from "~/components/members/people/FillNeed";
 import { NeedScopeDialog } from "~/components/members/people/NeedScopeDialog";
-import { PersonPicker } from "~/components/members/people/PersonPicker";
 import { Button, CheckField, ChipList, ConfirmDialog, List, ListRow, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -117,40 +117,27 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
                     })}
                   />
                 )}
-                {needed && picking === role ? (
-                  <div className="min-w-40 flex-1" data-person-picker={role}>
-                    <PersonPicker
-                      roleName={roleName}
-                      members={members}
-                      meId={meId}
-                      there={people}
-                      nameOfMember={nameOfMember}
-                      onPick={(person) => {
-                        refocus.current = role;
-                        setPicking(null);
-                        needs.fill(role, person);
-                      }}
-                      onClose={(reason) => {
-                        refocus.current = reason === "escape" ? role : null;
-                        setPicking(null);
-                      }}
-                    />
-                  </div>
-                ) : (
-                  needed &&
-                  open && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      shape="pill"
-                      className="border-base-300 ml-auto border border-dashed"
-                      aria-label={t("sheet.needs.fillLabel", { role: roleName })}
-                      onClick={() => setPicking(role)}
-                      data-fill-need=""
-                    >
-                      {t("sheet.needs.fill")}
-                    </Button>
-                  )
+                {needed && (open || picking === role) && (
+                  <FillNeed
+                    role={role}
+                    roleName={roleName}
+                    picking={picking === role}
+                    className="ml-auto"
+                    onOpen={() => setPicking(role)}
+                    members={members}
+                    meId={meId}
+                    there={people}
+                    nameOfMember={nameOfMember}
+                    onPick={(person) => {
+                      refocus.current = role;
+                      setPicking(null);
+                      needs.fill(role, person);
+                    }}
+                    onClose={(reason) => {
+                      refocus.current = reason === "escape" ? role : null;
+                      setPicking(null);
+                    }}
+                  />
                 )}
               </ListRow>
             );

@@ -7,7 +7,7 @@ import { entryMembers as words } from "@caretook/data/i18n";
 import { entryNeedId } from "@caretook/data/schema";
 import { Link } from "react-router";
 import { describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { EntryPeople } from "~/components/members/people";
 import { addNeed, removeNeed } from "~/lib/timeline/entryNeeds.sync";
 import { renderWithDevice } from "../../../../../test/device";
@@ -20,14 +20,14 @@ import {
   TEST_GROUP,
   TEST_USER,
 } from "../../../../../test/fixtures";
-import { fixClock, found } from "../../../../../test/found";
+import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { openSection } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 
 // The roles an event needs, in the entry page's summary of its people
 // (`EntryPeople`'s `needs`): "<Role> needed" for each nobody fills, who sees
-// it, the writes, and where none show. Marking one is RolesNeeded's. The
+// it, a writer filling one, the writes, and where none show. Marking one is RolesNeeded's. The
 // device is offline throughout. Every name is made up.
 
 const hoursAhead = (hours: number) => hoursAgo(-hours);
@@ -45,7 +45,9 @@ const open = (options: Options = {}, id: string = VISIT.id) =>
     fixtures: [MEMBERS, VISIT, options.fixtures ?? []],
   });
 
-const { roles, need } = words.text;
+const { roles, need, sheet } = words.text;
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 const neededText = (role: EntryMemberRole) => need.open.replace("{{role}}", roles[role]);
 
 const REGION = () => document.querySelector<HTMLElement>("[data-entry-people]");
@@ -64,6 +66,22 @@ const needIds = async (device: Device, entryId: string = VISIT.id) =>
 const queued = async (device: Device) =>
   (await device.queued()).filter((w) => w.type === "timeline_entry_need").map((w) => `${w.op} ${w.id}`);
 const DRIVER_ID = entryNeedId(VISIT.id, "driver");
+const FILL = () =>
+  document.querySelector<HTMLElement>("[data-region=needs] [data-open-need=driver] [data-fill-need]");
+const PICKER = () =>
+  document.querySelector<HTMLInputElement>("[data-region=needs] [data-person-picker] input");
+/** Who is in a role, by name, as the Caretakers section shows them. */
+const inRole = (role: EntryMemberRole) => () =>
+  [
+    ...document.querySelectorAll(
+      `[data-region=caretakers] [data-people-role=${role}] [data-chip] > span:not(.inline-flex)`,
+    ),
+  ].map((el) => el.textContent);
+const memberRows = async (device: Device) =>
+  device.query<{ role: string; user_id: string | null }>(
+    "SELECT role, user_id FROM timeline_entry_member WHERE entry_id = ?",
+    [VISIT.id],
+  );
 
 test("a need for With shows as Going, once beside Going's own", async () => {
   const device = await open({ fixtures: [entryNeed(VISIT.id, "with")] });
@@ -96,8 +114,8 @@ describe("what fills a need", () => {
 });
 
 describe("who may", () => {
-  test.each(["viewer", "easy_helper", "easy_viewer", "caretaker"] as const)(
-    "%s: an open need with nobody on the event, and only its claim",
+  test.each(["viewer", "easy_helper", "easy_viewer"] as const)(
+    "%s: an open need with nobody on the event, and only its claim (no Fill it)",
     async (role) => {
       await open({ role, fixtures: [NEEDS_DRIVER] });
       await shows("driver");
@@ -121,6 +139,28 @@ describe("who may", () => {
     await device.settle();
     await shows("driver");
     expect(inPeople("button:not([data-claim]), input")).toEqual([]);
+  });
+});
+
+describe("a writer filling one", () => {
+  test("with another member: the need goes, they show in the role, and Undo puts the need back", async () => {
+    const device = await open({ role: "caretaker", fixtures: [NEEDS_DRIVER] });
+    await shows("driver");
+    await userEvent.click(await found(FILL));
+    await waitUntil(() => !!PICKER() && document.activeElement === PICKER(), "the picker, focused");
+    await userEvent.click(page.getByRole("option", { name: "Rosa Delgado", exact: true }));
+    await shows();
+    expect(await memberRows(device)).toEqual([{ role: "driver", user_id: ROSA.id }]);
+    expect(await needIds(device)).toEqual([DRIVER_ID]);
+    // In Caretakers, closed: opening it would take focus from where Undo puts it.
+    await expect.poll(inRole("driver")).toEqual(["Rosa Delgado"]);
+    const toast = page.getByRole("alertdialog", {
+      name: fill(sheet.needs.filled, { name: "Rosa Delgado", role: roles.driver }),
+    });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await shows("driver");
+    expect(await memberRows(device)).toEqual([]);
+    await expect.poll(() => !!FILL() && document.activeElement === FILL()).toBe(true);
   });
 });
 

@@ -139,6 +139,7 @@ export default {
         title: "Roles necesarios",
         fill: "Asignar",
         fillLabel: "Asignar: {{role}}",
+        filled: "{{name}} se encarga: {{role}}",
       },
     },
   },
