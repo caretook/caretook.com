@@ -7,7 +7,9 @@
 #   slice: typecheck, lint, format, every unit test, and the integration and
 #          component test files the diff adds or edits (the OWN files that still
 #          exist; a component file web:components:ny includes runs in both zones),
-#          then the check-areas lint and the docs budget
+#          then the check-areas lint, the docs budget, and the build budget when
+#          the diff against BASE touches what the web client's bundle is built
+#          from (bundle_path below; a failed diff counts as touching it)
 #   quick: the same, plus the integration tests related to the diff
 #          (`vitest --changed BASE`); no component test beyond the OWN files
 #   full:  what `pnpm check` runs, then the build budget
@@ -43,9 +45,30 @@ lap() {
 }
 trap 'lap; rm -rf "$work"' EXIT
 
+# bundle_path PATH: whether a change to PATH can change the web client's bundle.
+bundle_path() {
+  case $1 in
+    apps/web/* | packages/* | package.json | */package.json | pnpm-lock.yaml | pnpm-workspace.yaml) return 0 ;;
+  esac
+  return 1
+}
+# bundle_diff: whether the diff against BASE touches a bundle_path; a diff git
+# can't list counts as touching one.
+bundle_diff() {
+  local changed f
+  changed=$(git diff --name-only "$base" --) || return 0
+  while IFS= read -r f; do
+    [[ -z $f ]] || ! bundle_path "$f" || return 0
+  done <<< "$changed"
+  return 1
+}
+budget=0
+if [[ $mode != full ]] && bundle_diff; then budget=1; fi
+also=""
+((budget == 0)) || also=", then the build budget"
 case $mode in
-  slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, and the integration and component tests this diff adds or edits" ;;
-  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, and the component tests it adds or edits" ;;
+  slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, and the integration and component tests this diff adds or edits$also" ;;
+  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, and the component tests it adds or edits$also" ;;
 esac
 
 step() { [[ -z $state ]] || printf '%s\n' "$1" > "$state/step"; }
@@ -188,5 +211,10 @@ else
   fi
   begin lint; node scripts/project/check-areas.mjs lint
   begin docs; pnpm docs:budget
+  if ((budget)); then
+    begin build; pnpm build:budget
+  else
+    echo "No build budget: the diff touches nothing the web client's bundle is built from"
+  fi
 fi
 exit 0

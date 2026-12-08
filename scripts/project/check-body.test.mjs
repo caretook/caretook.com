@@ -91,6 +91,12 @@ beforeAll(() => {
   mkdirSync(bin);
   writeFileSync(join(bin, "pnpm"), STUB);
   chmodSync(join(bin, "pnpm"), 0o755);
+  // The stub git: `git diff` lists $STUB_DIFF's comma-separated paths, or fails when it is "!".
+  writeFileSync(
+    join(bin, "git"),
+    `#!/usr/bin/env bash\n[[ $STUB_DIFF == "!" ]] && exit 128\nprintf '%s\\n' "$STUB_DIFF" | tr , '\\n'\n`,
+  );
+  chmodSync(join(bin, "git"), 0o755);
   // The check-areas lint a slice or quick check runs with node: an empty script here.
   mkdirSync(join(root, "scripts/project"), { recursive: true });
   writeFileSync(join(root, "scripts/project/check-areas.mjs"), "");
@@ -119,6 +125,7 @@ const body = (args, fail = "", extra = {}) => {
       STUB_NY: "",
       STUB_RESULTS: "",
       STUB_CODE: "",
+      STUB_DIFF: "docs/x.md",
       RISA_CHECK_STATE: state,
       RISA_CHECK_COUNTS: "",
       ...extra,
@@ -285,6 +292,45 @@ describe("check-body.sh", () => {
       "exec vitest run --project web:components b.browser.test.tsx",
       "docs:budget",
     ]);
+  });
+});
+
+describe("check-body.sh runs the build budget when the diff can change the bundle (B-1614)", () => {
+  const BUNDLE = [
+    "apps/web/app/root.tsx",
+    "packages/data/src/schema.ts",
+    "package.json",
+    "apps/server/package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+  ];
+  it.each(BUNDLE)("a slice or quick check whose diff touches %s runs it last, as the step build", (path) => {
+    for (const mode of ["slice", "quick"]) {
+      const r = body([mode, "base"], "", { STUB_DIFF: `docs/x.md,${path}` });
+      expect(r.status).toBe(0);
+      expect(afterStatic(r).slice(-2)).toEqual(["docs:budget", "build:budget"]);
+      expect(r.out.split("\n")[0]).toMatch(/build budget/);
+    }
+    const failed = body(["slice", "base"], "build:budget", { STUB_DIFF: path });
+    expect(failed.status).not.toBe(0);
+    expect(failed.step).toBe("build");
+  });
+
+  it("a Markdown, scripts or tooling diff skips it and says so", () => {
+    for (const mode of ["slice", "quick"]) {
+      const r = body([mode, "base"], "", {
+        STUB_DIFF: "AGENTS.md,scripts/project/check-body.sh,.githooks/commit-msg,risa.json,apps/README.md",
+      });
+      expect(r.status).toBe(0);
+      expect(r.ran).not.toContain("build:budget");
+      expect(r.out.split("\n")[0]).not.toMatch(/build budget/);
+      expect(r.out).toMatch(/No build budget/);
+    }
+  });
+
+  it("runs it when git can't list the diff", () => {
+    const r = body(["slice", "base"], "", { STUB_DIFF: "!" });
+    expect(afterStatic(r).at(-1)).toBe("build:budget");
   });
 });
 
