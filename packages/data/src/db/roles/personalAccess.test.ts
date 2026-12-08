@@ -73,19 +73,19 @@ describe("personalAccessSql", () => {
   };
 
   it("grants whole tables and column lists, and revokes exactly those", () => {
-    const sql = personalAccessSql("staff_pat", {
+    const sql = personalAccessSql("staff_robin", {
       ...TABLES,
       care_group_invite: ["id", "token_hash", "token_ciphertext", "status"],
     });
     expect(sql.grant).toEqual([
-      `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "staff_pat"`,
-      `GRANT SELECT ON "note", "invite" TO "staff_pat"`,
-      `GRANT SELECT ("id", "status") ON "care_group_invite" TO "staff_pat"`,
+      `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "staff_robin"`,
+      `GRANT SELECT ON "note", "invite" TO "staff_robin"`,
+      `GRANT SELECT ("id", "status") ON "care_group_invite" TO "staff_robin"`,
     ]);
     expect(sql.revoke).toEqual([
-      `REVOKE SELECT ("id", "status") ON "care_group_invite" FROM "staff_pat"`,
-      `REVOKE SELECT ON "note", "invite" FROM "staff_pat"`,
-      `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "staff_pat"`,
+      `REVOKE SELECT ("id", "status") ON "care_group_invite" FROM "staff_robin"`,
+      `REVOKE SELECT ON "note", "invite" FROM "staff_robin"`,
+      `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "staff_robin"`,
     ]);
   });
 });

@@ -16,6 +16,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { BUILD_APP_ENV, isNoindex, X_ROBOTS_TAG } from "../lib/marketing/noindex";
 import { THEME_SCRIPT } from "../lib/app-shell/theme";
+import { SCREENSHOT_ORIGIN } from "../routes/marketing/site/screenshotManifest";
 
 export type CspOptions = {
   /** This response's nonce (base64), for the inline scripts React Router and React render. */
@@ -71,7 +72,8 @@ export function contentSecurityPolicy(options: CspOptions = {}): string {
     // Inline styles: React Aria and Tiptap set style attributes in rendered
     // HTML and insert <style> elements, and Vite injects CSS as <style> in dev.
     ["style-src", "'self'", "'unsafe-inline'"],
-    ["img-src", "'self'", "data:", "blob:"],
+    // The marketing pictures' host, once they're uploaded (the uploader writes the manifest).
+    ["img-src", "'self'", "data:", "blob:", ...(SCREENSHOT_ORIGIN ? [SCREENSHOT_ORIGIN] : [])],
     ["font-src", "'self'", "data:"],
     ["connect-src", ...connect],
     // PowerSync's shared and dedicated workers (same-origin modules; blob: for its fallbacks).

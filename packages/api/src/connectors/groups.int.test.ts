@@ -107,14 +107,14 @@ describe("a connection to two care groups", () => {
         {
           id: w.b.id,
           name: "Birch Lane",
-          recipient: { preferredName: "Pat Example" },
+          recipient: { preferredName: "Edith Example" },
           scope: "readWrite",
           readOnlyByOwner: false,
         },
         {
           id: w.a.id,
           name: "Maple House",
-          recipient: { preferredName: "Pat Example" },
+          recipient: { preferredName: "Edith Example" },
           scope: "readWrite",
           readOnlyByOwner: false,
         },

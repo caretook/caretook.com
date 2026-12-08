@@ -156,7 +156,7 @@ describe("an account's page", () => {
   test("its account, how it signs in, sessions by device, groups (to the group's staff page, with the limit count), mail and audit entries, and for an admin two-factor off with no Reset two-factor", async () => {
     const { device } = await openUser();
     const { screen } = device;
-    await expect.element(screen.getByRole("heading", { name: "Pat Lindqvist", level: 1 })).toBeVisible();
+    await expect.element(screen.getByRole("heading", { name: "Robin Lindqvist", level: 1 })).toBeVisible();
     expect(section("account")?.textContent).toContain("Password, Emailed link or code");
 
     const sessions = [...document.querySelectorAll("[data-sessions] li")].map(
@@ -420,7 +420,7 @@ describe("an account's page", () => {
 });
 
 describe("Delete account", () => {
-  const EMAIL = "pat.lindqvist@example.com";
+  const EMAIL = "robin.lindqvist@example.com";
   const dialog = () => page.getByRole("dialog");
   const reason = () => dialog().getByRole("textbox", { name: /Reason/ });
   const email = () => dialog().getByRole("textbox", { name: new RegExp(EMAIL) });
@@ -528,7 +528,7 @@ describe("Delete account", () => {
   ])("%s: no control", async ([, options]) => {
     const { device } = await openUser(options);
     await expect
-      .element(device.screen.getByRole("heading", { name: "Pat Lindqvist", level: 1 }))
+      .element(device.screen.getByRole("heading", { name: "Robin Lindqvist", level: 1 }))
       .toBeVisible();
     expect(document.querySelector('[data-help-action="delete"]')).toBeNull();
   });

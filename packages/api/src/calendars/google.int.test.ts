@@ -146,7 +146,7 @@ describe("/api/google/callback", () => {
     const { owner, group } = await setup();
     const res = await connectThroughRoutes(owner.ctx.authUser, group.id);
     expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=connected`);
-    expect(google.calendars().map((c) => c.summary)).toEqual(["Caretook: Pat Example"]);
+    expect(google.calendars().map((c) => c.summary)).toEqual(["Caretook: Edith Example"]);
   });
 
   it("says so when it's another Google account than the one connected", async () => {
@@ -214,7 +214,7 @@ describe("calendars.google", () => {
     });
     await connectThroughRoutes(owner.ctx.authUser, group.id, "1//fake-never-returned");
     const status = await api(owner.ctx.authUser).calendars.google.status({ groupId: group.id });
-    expect(status).toMatchObject({ connected: true, calendarName: "Caretook: Pat Example", error: null });
+    expect(status).toMatchObject({ connected: true, calendarName: "Caretook: Edith Example", error: null });
     expect(Object.keys(status).sort()).toEqual(
       ["calendarName", "configured", "connected", "error", "lastPulledAt", "lastPushedAt"].sort(),
     );

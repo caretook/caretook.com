@@ -3,14 +3,14 @@ import { addressKey, createAuthLimits } from "./limits";
 
 describe("addressKey", () => {
   it("normalizes case and spaces, so one address is one key", () => {
-    expect(addressKey("  Pat.Doe@Example.COM ")).toBe(addressKey("pat.doe@example.com"));
-    expect(addressKey("pat.doe@example.com")).not.toBe(addressKey("sam.doe@example.com"));
+    expect(addressKey("  Robin.Doe@Example.COM ")).toBe(addressKey("robin.doe@example.com"));
+    expect(addressKey("robin.doe@example.com")).not.toBe(addressKey("sam.doe@example.com"));
   });
 
   it("is a hash: the address isn't in the key", () => {
-    const key = addressKey("pat.doe@example.com");
+    const key = addressKey("robin.doe@example.com");
     expect(key).toMatch(/^[\w-]{43}$/);
-    expect(key).not.toContain("pat");
+    expect(key).not.toContain("robin");
     expect(key).not.toContain("example");
   });
 });

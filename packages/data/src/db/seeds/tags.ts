@@ -77,7 +77,7 @@ export const DEV_FAMILY_TAGS: SeedTag[] = [
       { target: "entry", key: "Physical therapy evaluation" },
       { target: "entry", key: "PT visits approved" },
       { target: "entry", key: "event:therapy" },
-      { target: "todo", key: "Drive Pat to physio" },
+      { target: "todo", key: "Drive Edie to physio" },
     ],
   },
   {
@@ -92,14 +92,13 @@ export const DEV_FAMILY_TAGS: SeedTag[] = [
     ],
   },
   {
-    name: "Hospital stay",
+    name: "Errands",
     color: "rose",
     on: [
-      { target: "entry", key: "Urgent care, sent on to the ER" },
-      { target: "entry", key: "Discharged from the ER" },
-      { target: "todo", key: "Get ready for the hospital stay" },
-      { target: "medication", key: "amoxicillin" },
-      { target: "provider", key: "mercy" },
+      { target: "entry", key: "Shared errand: groceries and the library" },
+      { target: "entry", key: "Pharmacy pickup" },
+      { target: "todo", key: "Pick up groceries" },
+      { target: "provider", key: "cornerstone" },
     ],
   },
   {

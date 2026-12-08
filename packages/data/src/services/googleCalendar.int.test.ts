@@ -132,12 +132,12 @@ describe("connecting", () => {
     const { owner, group, appointment, todo } = await setup();
     const conn = await connect(owner, group.id);
     expect(google.calendars()).toEqual([
-      { id: conn.calendarId, summary: "Caretook: Pat Example", timeZone: "America/Los_Angeles" },
+      { id: conn.calendarId, summary: "Caretook: Edith Example", timeZone: "America/Los_Angeles" },
     ]);
     const events = google.events(conn.calendarId);
     expect(events.map((e) => [e.privateProperties[UID_PROPERTY], e.summary])).toEqual([
-      [`entry:${appointment.id}`, "Event for Pat Example"],
-      [`todo:${todo.id}`, "Todo for Pat Example"],
+      [`entry:${appointment.id}`, "Event for Edith Example"],
+      [`todo:${todo.id}`, "Todo for Edith Example"],
     ]);
     expect(JSON.stringify(events)).not.toMatch(/Dialysis|Riverside|walker/);
     expect(conn.lastPushedAt).not.toBeNull();
@@ -149,9 +149,9 @@ describe("connecting", () => {
 
   it("keeps the refresh token sealed to its connection", async () => {
     const { owner, group } = await setup();
-    const conn = await connect(owner, group.id, "1//fake-refresh-pat-owner");
-    expect(JSON.stringify(conn)).not.toContain("fake-refresh-pat-owner");
-    expect(openGoogleToken(conn.refreshTokenSealed!, conn.id)).toBe("1//fake-refresh-pat-owner");
+    const conn = await connect(owner, group.id, "1//fake-refresh-robin-owner");
+    expect(JSON.stringify(conn)).not.toContain("fake-refresh-robin-owner");
+    expect(openGoogleToken(conn.refreshTokenSealed!, conn.id)).toBe("1//fake-refresh-robin-owner");
   });
 
   it("uses each Connect's state once, and only for the member who started it", async () => {
@@ -266,7 +266,7 @@ describe("pushing", () => {
     const [event, ...rest] = google.events(conn.calendarId);
     expect(rest).toEqual([]);
     expect(event).toMatchObject({
-      summary: "Cancelled: Event for Pat Example",
+      summary: "Cancelled: Event for Edith Example",
       privateProperties: { [UID_PROPERTY]: `entry:${appointment.id}`, [STATUS_PROPERTY]: "cancelled" },
     });
     const links = await getDb()
@@ -379,14 +379,14 @@ describe("pushing", () => {
     );
     await settled();
     expect(summaries(conn.calendarId)).toEqual([
-      "Event for Pat Example: Dialysis",
-      "Todo for Pat Example: Pick up the walker",
+      "Event for Edith Example: Dialysis",
+      "Todo for Edith Example: Pick up the walker",
     ]);
     expect(google.events(conn.calendarId)[0]!.location).toBe("Riverside Clinic");
 
     ok(await calendarSettingService.update(caretaker.ctx, group.id, { detailsConsent: false }));
     await settled();
-    expect(summaries(conn.calendarId)).toEqual(["Event for Pat Example", "Todo for Pat Example"]);
+    expect(summaries(conn.calendarId)).toEqual(["Event for Edith Example", "Todo for Edith Example"]);
     expect(JSON.stringify(google.events(conn.calendarId))).not.toMatch(/Dialysis|Riverside|walker/);
   });
 
@@ -400,14 +400,14 @@ describe("pushing", () => {
       }),
     );
     await settled();
-    expect(summaries(conn.calendarId)).toContain("Event for Pat Example: Dialysis");
+    expect(summaries(conn.calendarId)).toContain("Event for Edith Example: Dialysis");
 
     await getDb()
       .update(memberCalendarSettingSchema)
       .set({ detailsConsentVersion: "2020-01-01" })
       .where(eq(memberCalendarSettingSchema.userId, caretaker.user.id));
     ok(await calendarSyncService.pushConnection(conn, { client: google }));
-    expect(summaries(conn.calendarId)).toEqual(["Event for Pat Example", "Todo for Pat Example"]);
+    expect(summaries(conn.calendarId)).toEqual(["Event for Edith Example", "Todo for Edith Example"]);
     expect(JSON.stringify(google.events(conn.calendarId))).not.toMatch(/Dialysis|Riverside|walker/);
 
     ok(
@@ -418,8 +418,8 @@ describe("pushing", () => {
     );
     await settled();
     expect(summaries(conn.calendarId)).toEqual([
-      "Event for Pat Example: Dialysis",
-      "Todo for Pat Example: Pick up the walker",
+      "Event for Edith Example: Dialysis",
+      "Todo for Edith Example: Pick up the walker",
     ]);
   });
 
@@ -435,7 +435,7 @@ describe("pushing", () => {
     await settled();
     ok(await calendarSettingService.setDetailsAllowed(owner.ctx, group.id, false));
     await settled();
-    expect(summaries(conn.calendarId)).toEqual(["Event for Pat Example", "Todo for Pat Example"]);
+    expect(summaries(conn.calendarId)).toEqual(["Event for Edith Example", "Todo for Edith Example"]);
   });
 
   it("keeps a viewer's calendar current too", async () => {
@@ -443,7 +443,7 @@ describe("pushing", () => {
     const conn = await connect(viewer, group.id);
     ok(await timelineEntryService.remove(owner.ctx, appointment.id));
     await settled();
-    expect(summaries(conn.calendarId)).toEqual(["Todo for Pat Example"]);
+    expect(summaries(conn.calendarId)).toEqual(["Todo for Edith Example"]);
   });
 
   it("skips a disabled member's connection, and resumes when they are re-enabled", async () => {
@@ -481,7 +481,7 @@ describe("pushing", () => {
 
   it("records a refused token (Reconnect Google) and stops pushing until reconnected", async () => {
     const { owner, group, appointment } = await setup();
-    const conn = await connect(owner, group.id, "1//fake-refresh-to-revoke", "pat");
+    const conn = await connect(owner, group.id, "1//fake-refresh-to-revoke", "robin");
     google.revokeAccess("1//fake-refresh-to-revoke");
     ok(await timelineEntryService.update(owner.ctx, appointment.id, { title: "Dialysis, moved" }));
     await settled();
@@ -490,7 +490,7 @@ describe("pushing", () => {
       error: "revoked",
     });
     // Reconnecting keeps the calendar, clears the error and pushes again.
-    const again = await connect(owner, group.id, undefined, "pat");
+    const again = await connect(owner, group.id, undefined, "robin");
     expect(again.id).toBe(conn.id);
     expect(again.calendarId).toBe(conn.calendarId);
     expect(again.lastError).toBeNull();
@@ -1133,8 +1133,8 @@ describe("connecting while something else changes it", () => {
     "refuses a reconnect when, during %s, its member %s, and revokes both tokens once it ended",
     async (method, how, code) => {
       const { caretaker, group } = await setup();
-      const conn = await connect(caretaker, group.id, OLD, "pat");
-      const back = await consent(caretaker, group.id, NEW, "pat");
+      const conn = await connect(caretaker, group.id, OLD, "robin");
+      const back = await consent(caretaker, group.id, NEW, "robin");
       const client = actingIn(method, async () => {
         ok(await ends[how](caretaker, group.id));
         await settled();
@@ -1176,8 +1176,8 @@ describe("connecting while something else changes it", () => {
     "revokes the token a reconnect just stored when its member %s",
     async (how) => {
       const { caretaker, group } = await setup();
-      await connect(caretaker, group.id, OLD, "pat");
-      const back = await consent(caretaker, group.id, NEW, "pat");
+      await connect(caretaker, group.id, OLD, "robin");
+      const back = await consent(caretaker, group.id, NEW, "robin");
       const held = heldUntilWaitedFor((tx) =>
         googleConnectionService.complete({ ...caretaker.ctx, tx }, back),
       );
@@ -1200,8 +1200,8 @@ describe("connecting while something else changes it", () => {
 
   it("leaves the token a reconnect replaces alone at Google: revoking it would end the new one too", async () => {
     const { caretaker, group } = await setup();
-    const conn = await connect(caretaker, group.id, OLD, "pat");
-    const again = await connect(caretaker, group.id, NEW, "pat");
+    const conn = await connect(caretaker, group.id, OLD, "robin");
+    const again = await connect(caretaker, group.id, NEW, "robin");
     expect(again.id).toBe(conn.id);
     expect(await heldTokens(caretaker, group.id)).toEqual([NEW]);
     expect(google.revoked()).toEqual([]);
@@ -1240,10 +1240,10 @@ describe("connecting while something else changes it", () => {
 
   it("keeps the later token of two reconnects at once", async () => {
     const { caretaker, group } = await setup();
-    const conn = await connect(caretaker, group.id, OLD, "pat");
-    const back = await consent(caretaker, group.id, NEW, "pat");
+    const conn = await connect(caretaker, group.id, OLD, "robin");
+    const back = await consent(caretaker, group.id, NEW, "robin");
     const client = actingIn("exchangeCode", () =>
-      connect(caretaker, group.id, "1//fake-refresh-between", "pat"),
+      connect(caretaker, group.id, "1//fake-refresh-between", "robin"),
     );
     ok(await googleConnectionService.complete(caretaker.ctx, back, { client }));
     await settled();
@@ -1315,11 +1315,11 @@ describe("ending one of a member's connections", () => {
   /**
    * The fake with Google's grants: the tokens of one account see each other's
    * calendars (so do its tokens of another member), and revoking one ends
-   * them all. A token is of the account named in `accounts`, else of `pat`.
+   * them all. A token is of the account named in `accounts`, else of `robin`.
    */
   const granting = (accounts: Record<string, string> = {}) => {
     const base = { ...google };
-    const accountOf = (token: string) => accounts[token] ?? "pat";
+    const accountOf = (token: string) => accounts[token] ?? "robin";
     const given = new Set<string>();
     const calendarAccounts = new Map<string, string>();
     const asked: { token: string; calendarId: string }[] = [];
@@ -1469,7 +1469,7 @@ describe("ending one of a member's connections", () => {
   it.each(ways)(
     "revokes when the other connection is of another account and its member %s",
     async (_how, end) => {
-      const { who, one, works, asked } = await connectedInTwo({ [TWO]: "pat-work" });
+      const { who, one, works, asked } = await connectedInTwo({ [TWO]: "robin-work" });
       await end(who, one.groupId);
       await settled();
       expect(google.revoked()).toEqual([ONE]);
@@ -1566,7 +1566,7 @@ describe("ending one of a member's connections", () => {
   it.each(unsure.flatMap(([why, broken]) => ways.map(([how, end]) => [why, how, broken, end] as const)))(
     "waits, and nothing fails, when %s as its member %s; the sweep asks again",
     async (_why, _how, broken, end) => {
-      const { who, one, client, first, works } = await connectedInTwo({ [TWO]: "pat-work" });
+      const { who, one, client, first, works } = await connectedInTwo({ [TWO]: "robin-work" });
       setGoogleCalendarClient(broken(client));
       const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
       try {
@@ -1588,7 +1588,7 @@ describe("ending one of a member's connections", () => {
   );
 
   it.each(ways)("has nothing to revoke when Google refuses the token as its member %s", async (_how, end) => {
-    const { who, one, works } = await connectedInTwo({ [TWO]: "pat-work" });
+    const { who, one, works } = await connectedInTwo({ [TWO]: "robin-work" });
     google.revokeAccess(ONE);
     await end(who, one.groupId);
     await settled();

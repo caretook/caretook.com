@@ -5,7 +5,7 @@ import { entryMemberId, timelineEntryMemberSchema, userSchema } from "../schema"
 import { DEV_GROUP_ID } from "./careGroups";
 import { SEED_ENTRIES, entryId } from "./timelineEntries";
 
-// Who a few of Grandma Pat's seeded entries were with, all fictional: each
+// Who a few of Grandma Edie's seeded entries were with, all fictional: each
 // names a seeded entry by its title, and a member by email or a typed name. A
 // member's id is derived (`entryMemberId`); a typed name's is fixed and
 // follows list order, so append only.

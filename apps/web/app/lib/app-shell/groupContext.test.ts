@@ -8,8 +8,8 @@ const row = (patch: Partial<GroupRow> = {}): GroupRow => ({
   name: "Dev Family",
   role: "caretaker",
   recipient_id: "r1",
-  recipient_name: "Patricia",
-  recipient_preferred_name: "Grandma Pat",
+  recipient_name: "Edith",
+  recipient_preferred_name: "Grandma Edie",
   recipient_time_zone: "America/Los_Angeles",
   ...patch,
 });
@@ -20,23 +20,23 @@ describe("toGroupContext", () => {
       userId: "u1",
       id: "g1",
       name: "Dev Family",
-      displayName: "Grandma Pat",
+      displayName: "Grandma Edie",
       role: "caretaker",
       canWrite: true,
       canLog: true,
       easyRole: false,
       recipient: {
         id: "r1",
-        name: "Patricia",
-        preferredName: "Grandma Pat",
-        displayName: "Grandma Pat",
+        name: "Edith",
+        preferredName: "Grandma Edie",
+        displayName: "Grandma Edie",
         timeZone: "America/Los_Angeles",
       },
     });
   });
 
   it("falls back to the recipient's name, then the group's", () => {
-    expect(toGroupContext(row({ recipient_preferred_name: "" }), "u1").displayName).toBe("Patricia");
+    expect(toGroupContext(row({ recipient_preferred_name: "" }), "u1").displayName).toBe("Edith");
     expect(toGroupContext(row({ recipient_preferred_name: null }), "u1").recipient?.preferredName).toBeNull();
     const none = toGroupContext(row({ recipient_id: null }), "u1");
     expect(none.recipient).toBeNull();

@@ -104,7 +104,7 @@ describe("invite links", () => {
       kind: "link",
       email: null,
       role: "viewer",
-      groupName: "Pat Example",
+      groupName: "Edith Example",
     });
   });
 });
@@ -192,7 +192,7 @@ describe("join requests", () => {
     for (const manager of [s.owner, s.admin]) {
       const mail = (await mailTo(manager.user.email)).filter((m) => m.name === "joinRequested");
       expect(mail).toHaveLength(1);
-      expect(mail[0]?.subject).toBe("jr-joiner asked to join Pat Example's care group");
+      expect(mail[0]?.subject).toBe("jr-joiner asked to join Edith Example's care group");
       expect(mail[0]?.text).toContain(`/app/groups/${s.groupId}/settings/members`);
     }
     expect((await mailTo(s.viewer.user.email)).filter((m) => m.name === "joinRequested")).toHaveLength(0);
@@ -206,7 +206,7 @@ describe("join requests", () => {
     expect((await mailTo(s.owner.user.email)).filter((m) => m.name === "joinRequested")).toHaveLength(1);
 
     const mine = await s.joiner.api.joinRequest.mine();
-    expect(mine).toMatchObject([{ groupId: s.groupId, status: "pending", groupName: "Pat Example" }]);
+    expect(mine).toMatchObject([{ groupId: s.groupId, status: "pending", groupName: "Edith Example" }]);
     const list = await s.admin.api.joinRequest.list({ groupId: s.groupId });
     expect(list).toMatchObject([{ name: "jr-joiner", email: s.joiner.user.email, role: "viewer" }]);
     expect(await codesOf(s.viewer.api.joinRequest.list({ groupId: s.groupId }))).toBe("FORBIDDEN:");

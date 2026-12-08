@@ -162,7 +162,7 @@ export const EMERGENCY_SECTION_ORDER: readonly EmergencySectionId[] = [
 
 export type EmergencySheet = {
   recipient: {
-    /** "Pat Example (Grandma Pat)" when a preferred name differs, else the name. */
+    /** "Edith Example (Grandma Edie)" when a preferred name differs, else the name. */
     name: string;
     /** "March 14, 1941", or null. */
     born: string | null;

@@ -125,7 +125,7 @@ describe("the OAuth dance", () => {
         {
           id: m.group.id,
           name: "Test Family",
-          recipientName: "Pat Example",
+          recipientName: "Edith Example",
           role: "owner",
           scopes: ["read", "readWrite"],
           readOnlyByOwner: false,
@@ -175,11 +175,11 @@ describe("the OAuth dance", () => {
     const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
     expect([...page.offGroups].sort(byId)).toEqual(
       [
-        { id: owned.id, name: "Test Family", recipientName: "Pat Example", role: "owner", askedAt: null },
+        { id: owned.id, name: "Test Family", recipientName: "Edith Example", role: "owner", askedAt: null },
         {
           id: theirs.id,
           name: "Test Family",
-          recipientName: "Pat Example",
+          recipientName: "Edith Example",
           role: "caretaker",
           askedAt: new Date(asked.request.requestedAt).toISOString(),
         },

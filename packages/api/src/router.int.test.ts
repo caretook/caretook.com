@@ -202,7 +202,7 @@ describe("careGroup: group settings", () => {
   const profileOf = (recipient: { id: string; groupId: string }, over: object = {}) => ({
     id: recipient.id,
     groupId: recipient.groupId,
-    name: "Pat Example",
+    name: "Edith Example",
     preferredName: null,
     dateOfBirth: null,
     codeStatus: null,
@@ -286,31 +286,31 @@ describe("careGroup: group settings", () => {
       const s = await settingsSetup();
       const saved = await s[role].careGroup.updateRecipient({
         groupId: s.group.id,
-        name: "  Patricia Example ",
-        preferredName: " Pat ",
+        name: "  Edith Example ",
+        preferredName: " Edie ",
         dateOfBirth: "1941-03-09",
       });
       const expected = profileOf(s.recipient, {
-        name: "Patricia Example",
-        preferredName: "Pat",
+        name: "Edith Example",
+        preferredName: "Edie",
         dateOfBirth: "1941-03-09",
       });
       expect(saved).toEqual(expected);
       expect(await s.viewer.careGroup.recipient({ groupId: s.group.id })).toEqual(expected);
-      expect((await s.viewer.careGroup.listMine())[0]?.recipient?.displayName).toBe("Pat");
+      expect((await s.viewer.careGroup.listMine())[0]?.recipient?.displayName).toBe("Edie");
     });
 
     it("keeps fields left out, and clears a preferred name or date of birth", async () => {
       const s = await settingsSetup();
       const groupId = s.group.id;
-      await s.owner.careGroup.updateRecipient({ groupId, preferredName: "Pat", dateOfBirth: "1941-03-09" });
-      expect(await s.owner.careGroup.updateRecipient({ groupId, name: "Patricia Example" })).toEqual(
-        profileOf(s.recipient, { name: "Patricia Example", preferredName: "Pat", dateOfBirth: "1941-03-09" }),
+      await s.owner.careGroup.updateRecipient({ groupId, preferredName: "Edie", dateOfBirth: "1941-03-09" });
+      expect(await s.owner.careGroup.updateRecipient({ groupId, name: "Edith Example" })).toEqual(
+        profileOf(s.recipient, { name: "Edith Example", preferredName: "Edie", dateOfBirth: "1941-03-09" }),
       );
-      expect(await s.owner.careGroup.updateRecipient({ groupId })).toMatchObject({ preferredName: "Pat" });
+      expect(await s.owner.careGroup.updateRecipient({ groupId })).toMatchObject({ preferredName: "Edie" });
       expect(
         await s.owner.careGroup.updateRecipient({ groupId, preferredName: "", dateOfBirth: null }),
-      ).toEqual(profileOf(s.recipient, { name: "Patricia Example" }));
+      ).toEqual(profileOf(s.recipient, { name: "Edith Example" }));
     });
 
     it("refuses a viewer with a 403, and changes nothing", async () => {
@@ -351,8 +351,8 @@ describe("careGroup: group settings", () => {
     it("changes the time zone alone, keeping the profile", async () => {
       const s = await settingsSetup();
       const groupId = s.group.id;
-      await s.owner.careGroup.updateRecipient({ groupId, preferredName: "Pat" });
-      const expected = profileOf(s.recipient, { preferredName: "Pat", timeZone: "America/New_York" });
+      await s.owner.careGroup.updateRecipient({ groupId, preferredName: "Edie" });
+      const expected = profileOf(s.recipient, { preferredName: "Edie", timeZone: "America/New_York" });
       expect(await s.caretaker.careGroup.updateRecipient({ groupId, timeZone: "America/New_York" })).toEqual(
         expected,
       );

@@ -224,7 +224,7 @@ describe.each(Object.entries(WAITS))("%s", (_path, { prepare, admin = "ok", care
 
 describe("careGroup.create", () => {
   const create = (api: Api) =>
-    api.careGroup.create({ recipientName: "Pat Example", timeZone: "America/Los_Angeles" });
+    api.careGroup.create({ recipientName: "Edith Example", timeZone: "America/Los_Angeles" });
 
   it.each(["owner", "caretaker", null] as const)("waits for someone who is %s of a group", async (role) => {
     const me = await createUser("tf-starter");
@@ -252,7 +252,7 @@ describe("careGroup.create", () => {
       name: "New Person",
       email,
       password: "a long enough passphrase",
-      group: { recipientName: "Pat Example", timeZone: "America/Los_Angeles" },
+      group: { recipientName: "Edith Example", timeZone: "America/Los_Angeles" },
       legal: true,
     });
     expect(signedUp).toEqual({ email });

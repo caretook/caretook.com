@@ -50,7 +50,7 @@ import { SERIES_AHEAD_DAYS, seriesVisitId } from "../../domain/appointments/repe
 import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisibility";
 
 // "Tedder Family": a care group with normal, everyday activity, beside
-// Grandma Pat's heavy use (Dev Family). Grandpa Hal's timeline is quieter but
+// Grandma Edie's heavy use (Dev Family). Grandpa Hal's timeline is quieter but
 // goes back about six months, with gaps of days and a few longer breaks;
 // providers, medications and passes are fully set up; the profile is mostly
 // filled in; a few upcoming events with one repeating series; todos mostly

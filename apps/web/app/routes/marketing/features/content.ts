@@ -40,7 +40,7 @@ export const content = {
       ],
       image: {
         name: "timeline-rows",
-        alt: "Grandma Pat's timeline on a phone: today's entries, with a note about lunch and blood pressure readings, and buttons to add a note, symptom, event or vitals.",
+        alt: "Grandma Edie's timeline on a phone: today's entries, with a note about lunch and blood pressure readings, and buttons to add a note, symptom, event or vitals.",
       },
     },
     {

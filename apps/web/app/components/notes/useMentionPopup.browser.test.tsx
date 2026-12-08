@@ -141,16 +141,16 @@ describe("a slow add from the @ popup", () => {
     // set directly: on macOS Playwright's Home scrolls and leaves it where it was.
     const line = NOTES().element().firstElementChild ?? NOTES().element();
     document.getSelection()?.collapse(line, 0);
-    await userEvent.keyboard("Monday, @pat");
+    await userEvent.keyboard("Monday, @pa");
     await waitUntil(() => popupRows().includes("Dr. Samuel Patel"), "the second popup");
     finish();
 
     await waitUntil(() => mentions().length === 1, "the mention");
     expect(mentions()).toEqual([MADE]);
-    await expect.poll(notesText).toBe("Monday, @patSaw Dr. Chen ");
+    await expect.poll(notesText).toBe("Monday, @paSaw Dr. Chen ");
     // The second popup is untouched, and the caret is still in it.
     expect(popupRows()).toContain("Dr. Samuel Patel");
-    await userEvent.keyboard("el{Enter}");
+    await userEvent.keyboard("tel{Enter}");
     await waitUntil(() => mentions().length === 2, "the second mention");
     expect(mentions()).toEqual([PATEL.id, MADE]);
     await expect.poll(notesText).toBe("Monday, Dr. Samuel Patel Saw Dr. Chen ");
