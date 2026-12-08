@@ -23,7 +23,7 @@ import {
 } from "./timeline.sync";
 import { ENTRY_DEFAULT_ROLES, isDefaultRole } from "@caretook/data/domain";
 import { fitsEntry } from "./groupRoles.sync";
-import { foldName } from "./timelineFilterQuery.sync";
+import { foldName, TRIMMED_NAME } from "./timelineFilterQuery.sync";
 
 // The people on an entry, on this device (`timeline_entry_member`): a member
 // or a typed name, in a role. Writes queue for upload, where
@@ -101,17 +101,17 @@ export type TypedNameRow = Computed<{ name: string; first: string }>;
 
 /**
  * The typed names (no account) on the group's live entries: names that
- * differ only in ASCII letter case or outer spaces are one (SQLite's `lower`),
+ * differ only in ASCII letter case or outer white space are one (SQLite's `lower`),
  * each as it was first typed (SQLite takes a bare column from `min`'s row);
  * A to Z. `useGroupTypedNames` folds the rest as the Involved filter does.
  */
 export const groupTypedNamesQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT trim(l.name) AS name, min(l.created_at) AS first FROM timeline_entry_member l
-        JOIN timeline_entry e ON e.id = l.entry_id AND e.group_id = l.group_id
-        WHERE l.group_id = ? AND l.user_id IS NULL AND trim(COALESCE(l.name, '')) != ''
+  sql: `SELECT ${TRIMMED_NAME} AS name, min(m.created_at) AS first FROM timeline_entry_member m
+        JOIN timeline_entry e ON e.id = m.entry_id AND e.group_id = m.group_id
+        WHERE m.group_id = ? AND m.user_id IS NULL AND coalesce(${TRIMMED_NAME}, '') != ''
           AND e.deleted_at IS NULL
-        GROUP BY lower(trim(l.name))
-        ORDER BY lower(trim(l.name))`,
+        GROUP BY lower(${TRIMMED_NAME})
+        ORDER BY lower(${TRIMMED_NAME})`,
   params: [groupId],
 });
 
