@@ -21,7 +21,7 @@ export type SeedEntry = {
   deleted?: boolean;
 };
 
-// About a week of Grandma Pat's timeline, written by the owner and the caretaker.
+// About a week of Grandma Edie's timeline, written by the owner and the caretaker.
 const ENTRIES: SeedEntry[] = [
   { hoursAgo: 1, author: "caretaker@example.com", kind: "note", body: "Ate most of lunch. Good spirits." },
   {

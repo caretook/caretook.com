@@ -20,7 +20,7 @@ const item = (v: Partial<CalendarItem> = {}): CalendarItem => ({
   end: "2026-11-19T18:00:00.000Z",
   timeZone: LA,
   status: "confirmed",
-  recipientName: "Pat",
+  recipientName: "Edie",
   title: "Dialysis",
   place: "Riverside Clinic, 12 Elm St",
   providers: ["Dr. Rivera", "Riverside Clinic"],
@@ -32,15 +32,15 @@ const item = (v: Partial<CalendarItem> = {}): CalendarItem => ({
 describe("calendarText, generic", () => {
   it("says what it is, for whom, when, and links back: nothing else", () => {
     expect(calendarText(item(), "generic")).toEqual({
-      summary: "Event for Pat",
+      summary: "Event for Edie",
       when: "Thu, Nov 19 · 9:00–10:00 AM PST",
       location: null,
       description:
         "Thu, Nov 19 · 9:00–10:00 AM PST\nOpen in Caretook: https://caretook.example/app/groups/g1/entries/e1",
     });
-    expect(calendarText(item({ kind: "appointment" }), "generic").summary).toBe("Event for Pat");
+    expect(calendarText(item({ kind: "appointment" }), "generic").summary).toBe("Event for Edie");
     expect(JSON.stringify(CALENDAR_ITEM_KINDS)).not.toMatch(/reminder/i);
-    expect(calendarText(item({ kind: "todo" }), "generic").summary).toBe("Todo for Pat");
+    expect(calendarText(item({ kind: "todo" }), "generic").summary).toBe("Todo for Edie");
   });
 
   it("never holds the title, place or providers, for any kind or status", () => {
@@ -85,7 +85,7 @@ describe("calendarText, details", () => {
     const [projected] = calendarItems({
       entries: [row],
       todos: [],
-      recipient: { displayName: "Pat", timeZone: LA },
+      recipient: { displayName: "Edie", timeZone: LA },
       from: new Date("2026-11-01T00:00:00.000Z"),
       to: new Date("2026-12-01T00:00:00.000Z"),
       appUrl: "https://caretook.example",
@@ -96,7 +96,7 @@ describe("calendarText, details", () => {
 
   it("adds the title, place and providers' names", () => {
     expect(calendarText(item(), "details")).toEqual({
-      summary: "Event for Pat: Dialysis",
+      summary: "Event for Edie: Dialysis",
       when: "Thu, Nov 19 · 9:00–10:00 AM PST",
       location: "Riverside Clinic, 12 Elm St",
       description:
@@ -106,7 +106,7 @@ describe("calendarText, details", () => {
 
   it("stays generic where there's nothing to add", () => {
     const bare = calendarText(item({ title: null, place: null, providers: [] }), "details");
-    expect(bare.summary).toBe("Event for Pat");
+    expect(bare.summary).toBe("Event for Edie");
     expect(bare.location).toBeNull();
     expect(bare.description).not.toContain("With");
   });
@@ -114,9 +114,9 @@ describe("calendarText, details", () => {
 
 describe("calendarText, status and time", () => {
   it("marks a cancelled appointment", () => {
-    expect(calendarText(item({ status: "cancelled" }), "generic").summary).toBe("Cancelled: Event for Pat");
+    expect(calendarText(item({ status: "cancelled" }), "generic").summary).toBe("Cancelled: Event for Edie");
     expect(calendarText(item({ status: "cancelled" }), "details").summary).toBe(
-      "Cancelled: Event for Pat: Dialysis",
+      "Cancelled: Event for Edie: Dialysis",
     );
   });
 
@@ -166,7 +166,7 @@ describe("calendarWhen", () => {
 
   it("keeps the wording on a cancelled event, with its prefix on the summary only", () => {
     const text = calendarText(item({ status: "cancelled" }), "generic");
-    expect(text.summary).toBe("Cancelled: Event for Pat");
+    expect(text.summary).toBe("Cancelled: Event for Edie");
     expect(text.when).toBe("Thu, Nov 19 · 9:00–10:00 AM PST");
     expect(text.description.split("\n")[0]).toBe("Thu, Nov 19 · 9:00–10:00 AM PST");
   });

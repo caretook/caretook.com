@@ -283,7 +283,7 @@ describe("/mcp", () => {
     );
     expect(result.structuredContent).toEqual({
       group: { id: w.group.id, name: "Test Family" },
-      recipient: { preferredName: "Pat Example" },
+      recipient: { preferredName: "Edith Example" },
       timeZone: "America/Los_Angeles",
       you: { role: "viewer", canAddEntries: false, groupReadOnly: false },
       units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
@@ -308,7 +308,9 @@ describe("/mcp", () => {
       await toolResultOf(await mcpPost(handler, tokens.access_token, toolRequest("group_overview")))
     ).content[0]?.text;
     const lines = text?.split("\n") ?? [];
-    expect(lines[0]).toBe(`Test Family for Pat Example (id ${w.group.id}). Time zone: America/Los_Angeles.`);
+    expect(lines[0]).toBe(
+      `Test Family for Edith Example (id ${w.group.id}). Time zone: America/Los_Angeles.`,
+    );
     expect(lines.find((l) => l.startsWith("Members: "))).toBe(
       `Members: owner (owner) (id ${w.owner.user.id}); caretaker (caretaker) (id ${w.caretaker.user.id}); viewer (viewer) (id ${w.viewer.user.id}).`,
     );

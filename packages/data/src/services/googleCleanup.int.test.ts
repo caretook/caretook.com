@@ -47,7 +47,7 @@ const tokenOf = async (account?: string) => {
 };
 const calendarOf = async (token: string) => {
   const session = ok(await google.refresh(token));
-  return ok(await session.createCalendar({ summary: "Caretook: Pat Example", timeZone: "UTC" })).id;
+  return ok(await session.createCalendar({ summary: "Caretook: Edith Example", timeZone: "UTC" })).id;
 };
 const works = async (token: string) => !isError(await google.refresh(token));
 
@@ -92,7 +92,7 @@ const liveMember = async (calendarId: string) => {
   const id = randomUUID();
   await getDb()
     .insert(connection)
-    .values({ id, userId, groupId, calendarId, calendarName: "Caretook: Pat Example", ...audit });
+    .values({ id, userId, groupId, calendarId, calendarName: "Caretook: Edith Example", ...audit });
   return { userId, groupId, connectionId: id };
 };
 
@@ -215,8 +215,8 @@ describe("a queued cleanup", () => {
 
 describe("a shared grant", () => {
   it("is kept while a live connection has it: the row goes unrevoked", async () => {
-    const token = await tokenOf("pat");
-    const live = await tokenOf("pat");
+    const token = await tokenOf("robin");
+    const live = await tokenOf("robin");
     const { userId } = await liveMember(await calendarOf(live));
     const id = await queue(userId, token);
     expect(await runFor(userId)).toMatchObject({ finished: 1 });
@@ -226,7 +226,7 @@ describe("a shared grant", () => {
   });
 
   it("still loses the ended connection's calendar", async () => {
-    const token = await tokenOf("pat");
+    const token = await tokenOf("robin");
     const kept = await calendarOf(token);
     const gone = await calendarOf(token);
     const { userId } = await liveMember(kept);
@@ -239,8 +239,8 @@ describe("a shared grant", () => {
 
   it("of two rows, loses both calendars before either token", async () => {
     const userId = randomUUID();
-    const a = await tokenOf("pat");
-    const b = await tokenOf("pat");
+    const a = await tokenOf("robin");
+    const b = await tokenOf("robin");
     await queue(userId, a, await calendarOf(a));
     await queue(userId, b, await calendarOf(b));
     const inOrder: string[] = [];
@@ -259,8 +259,8 @@ describe("a shared grant", () => {
 
   it("holds both tokens while one calendar's delete fails", async () => {
     const userId = randomUUID();
-    const a = await tokenOf("pat");
-    const b = await tokenOf("pat");
+    const a = await tokenOf("robin");
+    const b = await tokenOf("robin");
     const first = await queue(userId, a, await calendarOf(a));
     const second = await queue(userId, b, await calendarOf(b));
     let deletes = 0;
@@ -288,8 +288,8 @@ describe("a shared grant", () => {
 
   it("holds a token whose calendars are gone while another row, not due, has one", async () => {
     const userId = randomUUID();
-    const a = await tokenOf("pat");
-    const b = await tokenOf("pat");
+    const a = await tokenOf("robin");
+    const b = await tokenOf("robin");
     const id = await queue(userId, a);
     const waiting = await queue(userId, b, await calendarOf(b));
     await patch(waiting, { nextAttemptAt: at(HOUR).toISOString() });
@@ -303,7 +303,7 @@ describe("a shared grant", () => {
   });
 
   it("holds a token when a row with a calendar is queued right after its grant was checked", async () => {
-    const other = await tokenOf("pat");
+    const other = await tokenOf("robin");
     const calendarId = await calendarOf(other);
     const token = await tokenOf("someone-else");
     const { userId, connectionId } = await liveMember(calendarId);
@@ -329,7 +329,7 @@ describe("a shared grant", () => {
 
 describe("in doubt whether a live connection shares the grant", () => {
   const inDoubt = async () => {
-    const live = await tokenOf("pat");
+    const live = await tokenOf("robin");
     const token = await tokenOf("someone-else");
     const { userId } = await liveMember(await calendarOf(live));
     const id = await queue(userId, token);
@@ -379,8 +379,8 @@ describe("a connect in progress", () => {
   it("holds the revoke, and once it commits as live the row goes unrevoked", async () => {
     const { u, groupId } = await createWorld({ members: [] });
     const userId = u.owner.user.id;
-    const token = await tokenOf("pat");
-    const fresh = await tokenOf("pat");
+    const token = await tokenOf("robin");
+    const fresh = await tokenOf("robin");
     const id = await queue(userId, token);
     const state = await takenState(userId, groupId, { takenAt: START, expiresAt: at(10 * MINUTE) });
     expect(await runFor(userId, MINUTE)).toMatchObject({ held: 1 });
@@ -393,7 +393,7 @@ describe("a connect in progress", () => {
         userId,
         groupId,
         calendarId: await calendarOf(fresh),
-        calendarName: "Caretook: Pat",
+        calendarName: "Caretook: Edie",
         ...audit,
       });
     expect(await sweep(6 * MINUTE)).toMatchObject({ finished: 1 });
@@ -403,7 +403,7 @@ describe("a connect in progress", () => {
   });
 
   it("that began after the first look holds it too", async () => {
-    const live = await tokenOf("pat");
+    const live = await tokenOf("robin");
     const token = await tokenOf("someone-else");
     const { userId, groupId } = await liveMember(await calendarOf(live));
     await queue(userId, token);

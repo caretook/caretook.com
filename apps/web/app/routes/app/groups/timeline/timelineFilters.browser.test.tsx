@@ -328,8 +328,8 @@ describe("the Filter button and its sheet", () => {
   });
 
   test("Logged by lists the members; Involved the members and the group's typed names, and a typed name shows its entries", async () => {
-    const pat = entryMember(PRIMARY_VISIT.id, "going", { name: "Pat Lowe" });
-    const device = await openTimeline({ fixtures: [world(10), pat] });
+    const robin = entryMember(PRIMARY_VISIT.id, "going", { name: "Robin Lowe" });
+    const device = await openTimeline({ fixtures: [world(10), robin] });
     await waitUntil(() => rows().length > 0);
     await openFilters();
     await unfold("author");
@@ -337,16 +337,16 @@ describe("the Filter button and its sheet", () => {
     await unfold("with");
     await expect
       .poll(() => labels("Involved"))
-      .toEqual(expect.arrayContaining([SAM_NAME, TEST_USER.name, "Pat Lowe"]));
+      .toEqual(expect.arrayContaining([SAM_NAME, TEST_USER.name, "Robin Lowe"]));
 
     // A typed name rides in the URL folded, as it matches.
-    await userEvent.click(await found(() => sheetChip("Involved", "Pat Lowe")));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?with=pat+lowe`);
+    await userEvent.click(await found(() => sheetChip("Involved", "Robin Lowe")));
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?with=robin+lowe`);
     await expect.poll(() => rows().length).toBe(1);
     expect(rows()[0]?.textContent).toContain(PRIMARY_VISIT.row.title as string);
 
     await userEvent.click(await found(() => sheetChip("Logged by", SAM_NAME)));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}&with=pat+lowe`);
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}&with=robin+lowe`);
     expect(rows().length).toBe(1);
   });
 
@@ -417,7 +417,7 @@ describe("the Filter button and its sheet", () => {
 
   test("Clear all takes off every choice but the search; Escape closes the sheet, focus back on the button", async () => {
     const device = await openTimeline({
-      query: `?kind=vital&author=${SAM.id}&q=reading&when=7d&vital=weight&with=Pat`,
+      query: `?kind=vital&author=${SAM.id}&q=reading&when=7d&vital=weight&with=Robin`,
     });
     await openFilters();
     await userEvent.click(await found(clearAllButton));

@@ -277,7 +277,7 @@ describe("sync.upload: renaming and hiding a group_role", () => {
       putOp("timeline_entry_member", typed, {
         ...entry(offline),
         user_id: null,
-        name: "Pat Example",
+        name: "Edith Example",
         ...audit,
       }),
       putOp("timeline_entry_need", entryNeedId(w.event.id, offline), { ...entry(offline), ...audit }),
@@ -296,7 +296,7 @@ describe("sync.upload: renaming and hiding a group_role", () => {
       [w.event.id, stored, offline],
     );
     expect(people).toEqual([
-      { id: typed, role: stored, user_id: null, name: "Pat Example" },
+      { id: typed, role: stored, user_id: null, name: "Edith Example" },
       {
         id: entryMemberId(w.event.id, stored, w.u.viewer.user.id),
         role: stored,

@@ -50,7 +50,7 @@ describe("/admin/groups", () => {
     expect(row(ownerless.id).textContent).toContain("For Min Park · 1 member");
     expect(row(ownerless.id).querySelector("[data-owners]")?.textContent).not.toContain("@");
     expect(row(owned.id).textContent).toContain("For June Lindqvist (Grandma June) · 2 members");
-    expect(row(owned.id).textContent).toContain("Owner: Pat Lindqvist (pat.lindqvist@example.com)");
+    expect(row(owned.id).textContent).toContain("Owner: Robin Lindqvist (robin.lindqvist@example.com)");
 
     await userEvent.click(device.screen.getByRole("checkbox", { name: "No owner" }));
     await userEvent.click(device.screen.getByRole("button", { name: "Search" }));

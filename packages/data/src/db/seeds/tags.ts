@@ -77,7 +77,7 @@ export const DEV_FAMILY_TAGS: SeedTag[] = [
       { target: "entry", key: "Physical therapy evaluation" },
       { target: "entry", key: "PT visits approved" },
       { target: "entry", key: "event:therapy" },
-      { target: "todo", key: "Drive Pat to physio" },
+      { target: "todo", key: "Drive Edie to physio" },
     ],
   },
   {

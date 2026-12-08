@@ -48,7 +48,7 @@ function Surfaces() {
         </span>
       ))}
       <span data-probe="avatar">
-        <UserAvatar name="Pat Example" />
+        <UserAvatar name="Edith Example" />
       </span>
       <span className="bg-primary text-primary-content" data-probe="band">
         A band

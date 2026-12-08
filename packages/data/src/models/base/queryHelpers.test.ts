@@ -145,7 +145,7 @@ describe("field-limited reads", () => {
     });
     const byName = generateQueryWhere("userSchema", "read", {
       authUser: member,
-      filter: { name: { type: "eq", value: "Pat" } },
+      filter: { name: { type: "eq", value: "Edie" } },
     });
     if (isError(where) || !where || isError(byName) || !byName) throw new Error("no where");
     // The owned rule appears twice: once in the scope, once as the whole-row condition.

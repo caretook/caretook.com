@@ -120,9 +120,9 @@ describe("asking for a new address", () => {
   it("answers the same for another account's address or alias, and queues nothing", async () => {
     const a = await signedIn();
     const exact = await createAccount();
-    const name = `pat${unique()}`;
+    const name = `robin${unique()}`;
     const aliased = await createAccount(`${name}@gmail.com`);
-    const aliases = [`p.at${name.slice(3)}@gmail.com`, `${name}+care@googlemail.com`];
+    const aliases = [`r.obin${name.slice(5)}@gmail.com`, `${name}+care@googlemail.com`];
 
     for (const taken of [exact.email, exact.email.toUpperCase(), ...aliases]) {
       expect(await changeEmail(a.headers, taken)).toEqual(ACCEPTED);
@@ -155,7 +155,7 @@ describe("asking for a new address", () => {
   it("answers the same for an address too long to send to, and queues nothing", async () => {
     const a = await signedIn();
     const label = "a".repeat(60);
-    const long = `pat@${[label, label, label, label, label].join(".")}.example.com`;
+    const long = `robin@${[label, label, label, label, label].join(".")}.example.com`;
 
     expect(await changeEmail(a.headers, long)).toEqual(ACCEPTED);
 
@@ -263,6 +263,6 @@ describe("changeTokenOf", () => {
     for (const token of ["", "not-a-token", "a.b.c", tokenOf(null), tokenOf("text")]) {
       expect(changeTokenOf(token)).toBeNull();
     }
-    expect(changeTokenOf(tokenOf({ email: "pat@example.com", userId: "1" }))).toBeNull();
+    expect(changeTokenOf(tokenOf({ email: "robin@example.com", userId: "1" }))).toBeNull();
   });
 });

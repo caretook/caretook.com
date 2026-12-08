@@ -8,7 +8,7 @@ import type { CalendarItem } from "@caretook/data/domain";
 
 const NOW = new Date("2026-11-18T18:00:00Z");
 const APP_URL = "https://app.caretook.test";
-const options = { calendarName: "Caretook: Pat", appUrl: APP_URL, now: NOW };
+const options = { calendarName: "Caretook: Edie", appUrl: APP_URL, now: NOW };
 
 const item = (patch: Partial<CalendarItem> & Pick<CalendarItem, "uid">): CalendarItem => ({
   source: { type: "entry", id: patch.uid.split(":")[1]! },
@@ -19,7 +19,7 @@ const item = (patch: Partial<CalendarItem> & Pick<CalendarItem, "uid">): Calenda
   end: "2026-11-19T18:00:00.000Z",
   timeZone: "America/Los_Angeles",
   status: "confirmed",
-  recipientName: "Pat",
+  recipientName: "Edie",
   title: "Kidney check with Dr. Lee",
   place: "Mercy Clinic, 4 Elm St",
   providers: ["Dr. Lee"],

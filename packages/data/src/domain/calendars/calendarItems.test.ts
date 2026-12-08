@@ -17,7 +17,7 @@ const NOW = new Date("2026-11-18T18:00:00.000Z");
 const LA = "America/Los_Angeles";
 const GROUP = "0b7a4c2e-0000-4000-8000-000000000001";
 const APP = "https://caretook.example/";
-const PAT = { displayName: "Pat", timeZone: LA };
+const EDIE = { displayName: "Edie", timeZone: LA };
 const { from, to } = calendarWindow(NOW);
 
 let n = 0;
@@ -54,7 +54,7 @@ const todo = (v: Partial<CalendarTodoInput> = {}): CalendarTodoInput => ({
 });
 
 const items = (entries: CalendarEntryInput[], todos: CalendarTodoInput[] = [], window = { from, to }) =>
-  calendarItems({ entries, todos, recipient: PAT, ...window, appUrl: APP });
+  calendarItems({ entries, todos, recipient: EDIE, ...window, appUrl: APP });
 
 describe("calendarWindow", () => {
   it("runs 90 days back to 90 days ahead of now", () => {
@@ -87,7 +87,7 @@ describe("calendarItems", () => {
         end: "2026-11-20T18:30:00.000Z",
         timeZone: LA,
         status: "confirmed",
-        recipientName: "Pat",
+        recipientName: "Edie",
         title: "Dialysis",
         place: "Riverside Clinic",
         providers: ["Dr. Rivera"],

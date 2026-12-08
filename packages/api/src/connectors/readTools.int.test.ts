@@ -1556,7 +1556,7 @@ describe("read tools", { timeout: 60_000 }, () => {
     const born = `${now.getUTCFullYear() - 84}-01-15`;
     ok(
       await careRecipientService.updateProfile(w.owner.ctx, w.group.id, {
-        preferredName: "Pat",
+        preferredName: "Edie",
         dateOfBirth: born,
         pronouns: "she/her",
         bloodType: "O+",
@@ -1578,8 +1578,8 @@ describe("read tools", { timeout: 60_000 }, () => {
     const token = await w.connect(w.viewer);
     const result = await callTool(handler, token, "recipient_profile");
     expect(result.structuredContent.recipient).toMatchObject({
-      name: "Pat Example",
-      preferredName: "Pat",
+      name: "Edith Example",
+      preferredName: "Edie",
       pronouns: "she/her",
       bloodType: "O+",
       noteForHelpers: "Likes the radio on.",
@@ -1592,7 +1592,7 @@ describe("read tools", { timeout: 60_000 }, () => {
     expect([83, 84]).toContain((result.structuredContent.recipient as { age: number }).age);
     expect(JSON.stringify(result)).not.toContain(born);
     expect(JSON.stringify(result)).not.toContain(born.slice(0, 4));
-    expect(result.content[0]?.text).toMatch(/Pat \(Pat Example\), age 8[34]/);
+    expect(result.content[0]?.text).toMatch(/Edie \(Edith Example\), age 8[34]/);
   });
 
   it("recipient_profile: conditions in order with providers' names, the flag, no deleted ones, no contact details", async () => {

@@ -34,8 +34,8 @@ export const seed = async () => {
     .values({
       id: DEV_RECIPIENT_ID,
       groupId: DEV_GROUP_ID,
-      name: "Pat Example",
-      preferredName: "Grandma Pat",
+      name: "Edith Example",
+      preferredName: "Grandma Edie",
       dateOfBirth: "1941-03-14",
       timeZone: "America/Los_Angeles",
       ...seedAudits,

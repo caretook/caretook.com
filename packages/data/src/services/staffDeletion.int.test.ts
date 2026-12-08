@@ -146,7 +146,7 @@ describe("who may", () => {
     await note(owner, groupId);
     const res = await deleteAccount(owner, true);
     expect(codeOf(res)).toBe("accountDeletionService:lastOwner");
-    expect(isError(res) && res.meta).toEqual({ groups: [{ id: groupId, name: "Pat Example" }] });
+    expect(isError(res) && res.meta).toEqual({ groups: [{ id: groupId, name: "Edith Example" }] });
     expect(await exists(owner)).toBe(true);
     expect(await liveEntries(owner)).toBe(1);
     expect((await todoRow(sub.id)).deletedAt).toBeNull();

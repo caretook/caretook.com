@@ -136,9 +136,9 @@ describe("/join/:code", () => {
   test("signed in, it says no code is needed and links to New care group", async () => {
     await open({
       ...usable,
-      "/api/auth/get-session": () => ({ user: { email: "pat@example.com" }, session: {} }),
+      "/api/auth/get-session": () => ({ user: { email: "robin@example.com" }, session: {} }),
     });
-    await expect.element(page.getByText("pat@example.com")).toBeVisible();
+    await expect.element(page.getByText("robin@example.com")).toBeVisible();
     await expect
       .element(page.getByRole("link", { name: "New care group" }))
       .toHaveAttribute("href", "/app/groups/new");

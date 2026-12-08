@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { THEME_SCRIPT } from "../lib/app-shell/theme";
+import { SCREENSHOT_ORIGIN } from "../routes/marketing/site/screenshotManifest";
 import {
   HOST_HEADERS,
   THEME_SCRIPT_HASH,
@@ -32,7 +33,7 @@ describe("contentSecurityPolicy", () => {
       "default-src": ["'self'"],
       "script-src": ["'self'", THEME_SCRIPT_HASH, "'nonce-abc'", "'wasm-unsafe-eval'"],
       "style-src": ["'self'", "'unsafe-inline'"],
-      "img-src": ["'self'", "data:", "blob:"],
+      "img-src": ["'self'", "data:", "blob:", ...(SCREENSHOT_ORIGIN ? [SCREENSHOT_ORIGIN] : [])],
       "font-src": ["'self'", "data:"],
       "connect-src": ["'self'", "https://sync.example.com"],
       "worker-src": ["'self'", "blob:"],

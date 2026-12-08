@@ -122,7 +122,7 @@ describe("migration 0032_todos", () => {
       );
       const { id: connectionId } = await one<{ id: string }>(
         `INSERT INTO google_calendar_connection (user_id, group_id, calendar_id, calendar_name, created_by, updated_by)
-         VALUES ($1, $2, 'cal-1', 'Caretook: Pat Example', $1, $1) RETURNING id`,
+         VALUES ($1, $2, 'cal-1', 'Caretook: Edith Example', $1, $1) RETURNING id`,
         [userId, group.id],
       );
       await client.query(
@@ -136,8 +136,8 @@ describe("migration 0032_todos", () => {
       );
       await client.query(
         `INSERT INTO notification_outbox (name, recipient, subject, html, text, idempotency_key, created_by, updated_by)
-         VALUES ('taskDue', 'owner@example.com', 'Task for Pat', '', '', $1, $3, $3),
-                ('appointmentReminder', 'owner@example.com', 'Appointment for Pat', '', '', $2, $3, $3)`,
+         VALUES ('taskDue', 'owner@example.com', 'Task for Edie', '', '', $1, $3, $3),
+                ('appointmentReminder', 'owner@example.com', 'Appointment for Edie', '', '', $2, $3, $3)`,
         [reminderKey(`task:${todo.id}`), entryKey, userId],
       );
 

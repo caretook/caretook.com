@@ -30,7 +30,7 @@ const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 const start = (who: WorldUser, name = "Limit Family") =>
   careGroupService.create(who.ctx, {
     name,
-    recipient: { name: "Pat Example", timeZone: "America/Los_Angeles" },
+    recipient: { name: "Edith Example", timeZone: "America/Los_Angeles" },
   });
 
 const startedBy = async (who: WorldUser) =>

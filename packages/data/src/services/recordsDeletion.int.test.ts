@@ -309,7 +309,7 @@ describe("deleteEntriesOf", () => {
       userId: w.u.owner.user.id,
       groupId: w.groupId,
       calendarId: "calendar-example",
-      calendarName: "Caretook: Pat Example",
+      calendarName: "Caretook: Edith Example",
       createdBy: SYSTEM_USER.id,
       updatedBy: SYSTEM_USER.id,
     });
