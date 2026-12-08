@@ -1,6 +1,6 @@
 import { frame } from "@caretook/data/i18n";
 import { CloudOff } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Notice } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useSyncState } from "~/lib/sync";
@@ -47,17 +47,22 @@ export const DEV_UNREACHABLE_GRACE_MS = 90_000;
  * tab bar and its Jot circle, else above the safe area; from `sm` its sides
  * stop short of the corner Jot button. Fixed, it takes no room, so showing it
  * never moves the page (B-905), and at the bottom it never covers the header
- * or a page's title and header row (B-1566). Its layer (`z-30`) stays under
- * the header, the tab bar and the corner Jot button (`z-40`) and sheets
- * (`z-50`). The live region stays mounted and only its content changes, so
- * going offline is announced once.
+ * or a page's title and header row (B-1566). While it shows, the page gets
+ * room at its end (app.css, from `--offline-height`, measured here) so its
+ * last rows scroll clear of it, and a toast sits just above it (B-1575). Its
+ * layer (`z-30`) stays under the header, the tab bar and the corner Jot button
+ * (`z-40`) and sheets (`z-50`). The live region stays mounted and only its
+ * content changes, so going offline is announced once.
  */
 export function OfflineBanner() {
   const t = useText(frame);
   const state = useSyncState();
   const offline = useOfflineAfterGrace(!!state && !state.connected, useBrowserOnline());
+  const region = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => followHeight(region.current), []);
   return (
     <div
+      ref={region}
       role="status"
       data-offline-banner=""
       className="pointer-events-none fixed inset-x-0 z-30 px-4 print:hidden"
@@ -75,6 +80,24 @@ export function OfflineBanner() {
       )}
     </div>
   );
+}
+
+/**
+ * The strip's height, as `--offline-height` on the root, through every resize
+ * (its words wrap on a narrow screen): app.css reserves that much room at the
+ * page's end and lifts the toasts over it while the strip shows.
+ */
+function followHeight(region: HTMLDivElement | null) {
+  if (!region) return;
+  const root = document.documentElement;
+  const fit = () => root.style.setProperty("--offline-height", `${region.getBoundingClientRect().height}px`);
+  fit();
+  const observer = new ResizeObserver(fit);
+  observer.observe(region);
+  return () => {
+    observer.disconnect();
+    root.style.removeProperty("--offline-height");
+  };
 }
 
 const subscribeOnline = (onChange: () => void) => {
