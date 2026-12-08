@@ -251,7 +251,7 @@ describe("the matrix's column comparison", () => {
 });
 
 describe("the matrix's app writers (sync-writers.mjs)", async () => {
-  const { SYNC_WRITERS, matrixIds, writerCall, writtenId } =
+  const { SYNC_WRITERS, matrixIds, writerCall, writerCtx, writtenId } =
     await import("../browser-checks/sync-writers.mjs");
   const uploads = uploadTables(read("../../packages/api/src/syncRegistry.ts"));
 
@@ -287,6 +287,38 @@ describe("the matrix's app writers (sync-writers.mjs)", async () => {
       for (const [, used] of source.matchAll(/ids\.([a-z_]+)/g))
         expect(order.indexOf(used), `${table} reads ${used}`).toBeLessThanOrEqual(last);
     }
+  });
+
+  it("marks the series role from a live visit, and names the derived id when the role is already there", async () => {
+    const series = "5e5e5e5e-0000-4000-8000-000000000001";
+    // A local database whose series has a soft-deleted visit before its live one.
+    const visits = [
+      { id: "deleted-visit", deleted_at: "2000-01-02T00:00:00.000Z" },
+      { id: "live-visit", deleted_at: null },
+    ];
+    const db = {
+      powersync: {
+        getAll: async (sql) =>
+          /deleted_at IS NULL/.test(sql) ? visits.filter((v) => !v.deleted_at) : visits,
+      },
+    };
+    const marked = [];
+    const needEveryVisit = (added) => async (_db, entryId, role) => {
+      marked.push(entryId);
+      return { ok: true, change: { added: { seriesRoles: added.map((id) => ({ id, role })) } } };
+    };
+    const ctx = writerCtx("appointment_series_role", { ids: { appointment_series: series } });
+    const { run } = SYNC_WRITERS.appointment_series_role;
+    expect(await run({ seriesRoles: { needEveryVisit: needEveryVisit(["new-role"]) } }, db, ctx)).toEqual({
+      ok: true,
+      id: "new-role",
+    });
+    // A replay: the role was there, so the change adds none.
+    expect(await run({ seriesRoles: { needEveryVisit: needEveryVisit([]) } }, db, ctx)).toEqual({
+      ok: true,
+      id: seriesRoleId(series, "driver", null),
+    });
+    expect(marked).toEqual(["live-visit", "live-visit"]);
   });
 
   it("builds a page expression from each writer's own source, and the link ids from their parents", () => {
