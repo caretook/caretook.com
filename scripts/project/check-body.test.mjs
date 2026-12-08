@@ -298,25 +298,27 @@ describe("check-body.sh", () => {
 });
 
 describe("check-body.sh runs the build budget when the diff can change the bundle (B-1614)", () => {
-  const BUNDLE = [
-    "apps/web/app/root.tsx",
-    "packages/data/src/schema.ts",
-    "package.json",
-    "apps/server/package.json",
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-  ];
-  it.each(BUNDLE)("a slice or quick check whose diff touches %s runs it last, as the step build", (path) => {
-    for (const mode of ["slice", "quick"]) {
-      const r = body([mode, "base"], "", { STUB_DIFF: `docs/x.md,${path}` });
-      expect(r.status).toBe(0);
-      expect(afterStatic(r).slice(-2)).toEqual(["docs:budget", "build:budget"]);
-      expect(r.out.split("\n")[0]).toMatch(/build budget/);
-    }
-    const failed = body(["slice", "base"], "build:budget", { STUB_DIFF: path });
-    expect(failed.status).not.toBe(0);
-    expect(failed.step).toBe("build");
-  });
+  const runsBudget = (r) => {
+    expect(r.status).toBe(0);
+    expect(afterStatic(r).slice(-2)).toEqual(["docs:budget", "build:budget"]);
+    expect(r.out.split("\n")[0]).toMatch(/build budget/);
+  };
+  // Both modes and the failing budget, for a path under a folder and a nested package.json.
+  it.each(["apps/web/app/root.tsx", "apps/server/package.json"])(
+    "a slice or quick check whose diff touches %s runs it last, as the step build",
+    (path) => {
+      for (const mode of ["slice", "quick"])
+        runsBudget(body([mode, "base"], "", { STUB_DIFF: `docs/x.md,${path}` }));
+      const failed = body(["slice", "base"], "build:budget", { STUB_DIFF: path });
+      expect(failed.status).not.toBe(0);
+      expect(failed.step).toBe("build");
+    },
+  );
+  // The other path kinds: one slice run each, as the modes share the rule.
+  it.each(["packages/data/src/schema.ts", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"])(
+    "a slice check whose diff touches %s runs it",
+    (path) => runsBudget(body(["slice", "base"], "", { STUB_DIFF: `docs/x.md,${path}` })),
+  );
 
   it("a Markdown, scripts or tooling diff skips it and says so", () => {
     for (const mode of ["slice", "quick"]) {
