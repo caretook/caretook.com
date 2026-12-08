@@ -1,7 +1,7 @@
 import { careGroupMemberService, entryMemberId, getDb, timelineEntryService } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ENTRY_MEMBER_COPY_METADATA } from "@caretook/data/domain";
+import { ENTRY_MEMBER_COPY_METADATA, ENTRY_MEMBER_UNDO_FILL_METADATA } from "@caretook/data/domain";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor, deleteOp, outcomes, patchOp, putOp, sqliteTime } from "./testing";
 
@@ -133,6 +133,44 @@ describe("sync.upload: timeline_entry_member", () => {
       ]),
     ).toEqual([...Array<string>(4).fill("entryMemberService:invalid"), "entryMemberService:wrongRole"]);
     expect(await rows()).toEqual([]);
+  });
+
+  it("an Undo of a fill two writers both uploaded leaves the other's; a plain DELETE still takes it out", async () => {
+    const { u, put, caretaker } = await setup();
+    const owner = clientFor(u.owner.ctx.authUser);
+    const driver = put("driver", { user_id: u.viewer.user.id });
+    const undo = { ...deleteOp(TABLE, driver.id), metadata: ENTRY_MEMBER_UNDO_FILL_METADATA };
+    const fillers = async () =>
+      (
+        await getDb().$client.query<{ created_by: string; updated_by: string }>(
+          `SELECT created_by, updated_by FROM timeline_entry_member WHERE id = $1`,
+          [driver.id],
+        )
+      ).rows;
+    const owners = { created_by: u.owner.user.id, updated_by: u.owner.user.id };
+    const caretakers = { created_by: u.caretaker.user.id, updated_by: u.caretaker.user.id };
+
+    // The owner's fill uploads first, the caretaker's second; the owner's Undo leaves it the caretaker's.
+    expect(await outcomes(owner, [driver])).toEqual(["applied"]);
+    expect(await outcomes(caretaker, [driver])).toEqual(["applied"]);
+    expect(await outcomes(owner, [undo, undo])).toEqual(["applied", "applied"]);
+    expect(await fillers()).toEqual([caretakers]);
+    // Their own Undo then takes it out.
+    expect(await outcomes(caretaker, [undo])).toEqual(["applied"]);
+    expect(await fillers()).toEqual([]);
+
+    // The caretaker's Undo of a fill the owner uploaded first leaves the owner's alone.
+    expect(await outcomes(owner, [driver])).toEqual(["applied"]);
+    expect(await outcomes(caretaker, [driver, undo])).toEqual(["applied", "applied"]);
+    expect(await fillers()).toEqual([owners]);
+    expect(await outcomes(owner, [undo])).toEqual(["applied"]);
+    expect(await fillers()).toEqual([]);
+
+    // Taking them out, not an Undo, takes out both fills.
+    expect(await outcomes(owner, [driver])).toEqual(["applied"]);
+    expect(await outcomes(caretaker, [driver])).toEqual(["applied"]);
+    expect(await outcomes(owner, [deleteOp(TABLE, driver.id)])).toEqual(["applied"]);
+    expect(await fillers()).toEqual([]);
   });
 });
 

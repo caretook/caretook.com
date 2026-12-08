@@ -238,7 +238,15 @@ describe("replays and repeats", () => {
     const entryId = (await w.add("event")).id;
     const member = { entryId, role: "going", userId: w.u.viewer.user.id } as const;
     const first = ok(await w.link(w.u.caretaker, member));
-    expect(ok(await w.link(w.u.owner, { ...member, userId: member.userId.toUpperCase() }))).toEqual(first);
+    // Another writer's repeat is the same row, naming them as having filled it too.
+    const again = ok(await w.link(w.u.owner, { ...member, userId: member.userId.toUpperCase() }));
+    expect(again && { ...again, updatedAt: first?.updatedAt }).toEqual(
+      first && { ...first, updatedBy: w.u.owner.user.id },
+    );
+    expect(ok(await w.link(w.u.caretaker, member))).toMatchObject({
+      id: first?.id,
+      createdBy: first?.createdBy,
+    });
     const typed = { id: randomUUID(), entryId, role: "with", name: "Aunt May" } as const;
     const name = ok(await w.link(w.u.caretaker, typed));
     expect(ok(await w.link(w.u.caretaker, typed))).toEqual(name);

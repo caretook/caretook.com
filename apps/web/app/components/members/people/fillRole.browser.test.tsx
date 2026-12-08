@@ -1,3 +1,4 @@
+import { ENTRY_MEMBER_UNDO_FILL_METADATA } from "@caretook/data/domain";
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../../test/device";
 import { entryMember, fx, hoursAgo } from "../../../../test/fixtures";
@@ -24,6 +25,12 @@ describe("unlinkOwnMember", () => {
     if (!mine.ok) return;
     expect(await unlinkOwnMember(db, mine.id)).toEqual({ ok: true });
     expect(await rows()).toEqual([]);
+    // Its delete uploads flagged as an Undo: the server leaves another user's fill of the row.
+    expect((await device.queued()).at(-1)).toMatchObject({
+      op: "DELETE",
+      id: mine.id,
+      metadata: ENTRY_MEMBER_UNDO_FILL_METADATA,
+    });
     // Already gone: nothing went wrong.
     expect(await unlinkOwnMember(db, mine.id)).toEqual({ ok: true });
 
@@ -32,7 +39,7 @@ describe("unlinkOwnMember", () => {
     expect(again).toMatchObject({ ok: true, id: mine.id, created: true });
     await device.sync(entryMember(VISIT.id, "driver", { userId: ROSA.id }, { createdBy: OTTO.id }));
     await device.settle();
-    expect(await unlinkOwnMember(db, mine.id)).toEqual({ ok: true });
+    expect(await unlinkOwnMember(db, mine.id)).toEqual({ ok: true, kept: true });
     expect(await rows()).toEqual([{ id: mine.id }]);
   });
 });
