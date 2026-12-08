@@ -26,6 +26,20 @@ const NONE_BARE: readonly EntryRole[] = [];
 /** A repeating event's roles on every visit, as this visit's page reads them: those needed, and this member's. */
 export type EveryVisitRoles = { needed: ReadonlySet<string>; mine: ReadonlySet<string> };
 
+/**
+ * The reader's standing roles (`series.mine`) that the entry's people (`all`)
+ * show neither held nor needed on this visit: each a quiet "you take it on
+ * every visit" line, which also keeps the section showing them from reading empty.
+ */
+export function strayRoles(all: EntryPeopleRead, series: EveryVisitRoles | undefined): EntryRole[] {
+  return [...(series?.mine ?? [])].flatMap((stored) => {
+    const role = toEntryRole(stored);
+    return role && !all.roles.some((r) => r.role === role) && !all.open.some((n) => n.role === role)
+      ? [role]
+      : [];
+  });
+}
+
 /** "Fill it" and its picker, only where writers fill roles: a list's rows never load them. */
 const FillNeed = lazy(() => import("./FillNeed").then((m) => ({ default: m.FillNeed })));
 
@@ -180,14 +194,7 @@ export function PeopleSummary({
   const { roles, open, links, needed } = read;
   const all = whole ?? read;
   /** The reader's standing roles shown on neither part: with the part that doesn't fill. */
-  const strays = fill
-    ? []
-    : [...(series?.mine ?? [])].flatMap((stored) => {
-        const role = toEntryRole(stored);
-        return role && !all.roles.some((r) => r.role === role) && !all.open.some((n) => n.role === role)
-          ? [role]
-          : [];
-      });
+  const strays = fill ? [] : strayRoles(all, series);
   // Once used, it stays though empty, to hold focus and an error.
   if (!roles.length && !open.length && !strays.length && !acted && !error) return null;
 
