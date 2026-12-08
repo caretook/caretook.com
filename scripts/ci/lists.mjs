@@ -100,12 +100,13 @@ export const quarantineRunFiles = (env = process.env, filtered = []) =>
 
 /**
  * The test titles a file declares (`describe`, `it`, `test`, with any modifiers),
- * each as a pattern (an `it.each` table's title too): a placeholder (`%s`, `$name`) or a template's
+ * each as a pattern (an `it.each` table's title too, `as const` or not): a placeholder (`%s`, `$name`) or a template's
  * `${…}` matches any text. A plain text search, not a parse.
  * @param {string} source
  */
 export function testTitles(source) {
-  const call = /(?:\b(?:describe|it|test)(?:\.\w+)*\(|\]\s*\)\()\s*(["'`])((?:\\.|(?!\1).)*?)\1/gs;
+  const call =
+    /(?:\b(?:describe|it|test)(?:\.\w+)*\(|\](?:\s+as\s+const)?\s*\)\()\s*(["'`])((?:\\.|(?!\1).)*?)\1/gs;
   const escape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return [...source.matchAll(call)].map(([, , title = ""]) =>
     title

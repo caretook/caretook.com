@@ -116,10 +116,14 @@ describe.each(["caretaker", "viewer"] as const)("Calendar feed card, a %s", (rol
     const alert = await found(() => feed().querySelector('[role="alert"]'));
     expect(alert.textContent).not.toBe("");
     expect(document.querySelector("[data-feed-link]")).toBeNull();
+    expect(server.calls.of("calendars.feed.create")).toEqual([{ groupId: TEST_GROUP.id }]);
 
+    // The refused call stays recorded, so the second click makes it two: one post per click.
     server.refuse = false;
     await userEvent.click(create());
-    await expect.poll(() => server.calls.of("calendars.feed.create")).toEqual([{ groupId: TEST_GROUP.id }]);
+    await expect
+      .poll(() => server.calls.of("calendars.feed.create"))
+      .toEqual([{ groupId: TEST_GROUP.id }, { groupId: TEST_GROUP.id }]);
     await expect.element(linkField()).toHaveValue(URL1);
     await expect.element(page.getByCss("[data-feed-secret]")).toHaveTextContent(FEED_SECRET);
     expect(linkHref("Add to Apple")).toBe(URL1.replace("https://", "webcal://"));
