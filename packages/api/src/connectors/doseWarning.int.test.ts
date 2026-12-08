@@ -377,7 +377,7 @@ describe("give_pass on an as-needed Med time: its round's warnings", () => {
 
     const second = await log({ medicationId: med.id, status: "given", amount: "1 tablet" });
     expect(second.isError).toBeUndefined();
-    const warning = `Pain med: ${doseWarningText({ type: "tooSoon", givenAt, minMinutes: 240 }, LA)}`;
+    const warning = doseWarningText({ type: "tooSoon", givenAt, minMinutes: 240 }, LA);
     expect(warningsOf(second)).toEqual([warning]);
     expect(entryIdsOf(second)).toHaveLength(1);
     expect(entryIdsOf(second)).not.toEqual(entryIdsOf(first));
