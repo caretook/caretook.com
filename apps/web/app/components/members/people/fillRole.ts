@@ -1,11 +1,13 @@
 import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
+import type { SyncDb } from "~/lib/sync";
 import type { LinkResult } from "~/lib/timeline/entryMembers.sync";
 
 import { toast } from "~/components/ui";
 import { refuse } from "~/lib/core/api";
 import { getSync } from "~/lib/sync";
 import { linkMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
 
 /** Who fills a role: a member, or a typed name. */
 export type Filler = { userId: string } | { name: string };
@@ -29,10 +31,26 @@ export const fillRole = async (
 };
 
 /**
+ * Undo of a fill: takes out the row `id` only while it is still this user's
+ * (`created_by`). A member's row id is derived from the entry, role and
+ * person, so two devices filling the same member offline both make it, and
+ * once synced it is one row, the first upload's: another user's fill is left
+ * in, and nothing went wrong. A row already gone is fine too.
+ */
+export const undoFill = async (db: SyncDb, id: string): Promise<ActionResult> => {
+  const [row] = await readRows<{ created_by: string | null }>(db, {
+    sql: "SELECT created_by FROM timeline_entry_member WHERE id = ?",
+    params: [id],
+  });
+  if (!row || row.created_by !== db.userId) return { ok: true };
+  return unlinkMember(db, [id]);
+};
+
+/**
  * "Fill it" with its toast, on the People sheet and the entry page alike:
  * `fillRole` run as one move (`move(true, …)`), then a toast (`message`,
  * `data-need-filled`) whose Undo takes out the row this fill made
- * (`move(false, …, its id)`). When it made none (they were in it already), the
+ * (`move(false, …)`, the same move as the fill's; `undoFill`). When it made none (they were in it already), the
  * toast has no Undo. Whether it was filled.
  */
 export const fillWithUndo = async ({
@@ -50,21 +68,22 @@ export const fillWithUndo = async ({
   ensureStored: () => Promise<boolean>;
   notSaved: string;
   message: string;
-  /** Runs a write as the caller's move: `claimed` when it puts someone in, `linkId` the row Undo takes out. */
-  move: (claimed: boolean, write: () => Promise<ActionResult>, linkId?: string) => Promise<boolean>;
+  /** Runs a write as the caller's move of the role: `claimed` when it puts someone in, else its Undo. */
+  move: (claimed: boolean, write: () => Promise<ActionResult>) => Promise<boolean>;
 }): Promise<boolean> => {
   const db = getSync();
   // Only a row this fill made is Undo's to take away.
-  const made: string[] = [];
+  const made: { id?: string } = {};
   const filled = await move(true, async () => {
     const res = await fillRole(entryId, role, person, ensureStored, notSaved);
-    if (res.ok && res.created) made.push(res.id);
+    if (res.ok && res.created) made.id = res.id;
     return res;
   });
   if (!filled) return false;
+  const { id } = made;
   toast({
     message,
-    ...(made.length > 0 && { undo: () => void move(false, () => unlinkMember(db, made), made[0]) }),
+    ...(id !== undefined && { undo: () => void move(false, () => undoFill(db, id)) }),
     data: { "data-need-filled": role },
   });
   return true;
