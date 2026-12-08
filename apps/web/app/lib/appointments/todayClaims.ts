@@ -79,7 +79,7 @@ export const needLines = (
   const soon = entries.filter((entry) => ahead(entry, now) && new Date(entry.occurredAt).getTime() < until);
   for (const entry of soon.sort(upcomingOrder)) {
     const open = openRoles(entry, needsOf.get(entry.id) ?? [], linksOf.get(entry.id) ?? [], memberIds);
-    for (const role of new Set(open.map((one) => readRole(entry.kind, one) as EntryRole)))
+    for (const role of new Set<EntryRole>(open.map((one) => readRole(entry.kind, one))))
       counts.set(role, (counts.get(role) ?? 0) + 1);
   }
   return [...counts].map(([role, count]) => ({ role, count }));
