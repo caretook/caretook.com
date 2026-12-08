@@ -193,19 +193,23 @@ export const entryMemberRow = (
   };
 };
 
+/** `linkMember`'s answer: the row's id, and whether it made the row. */
+export type LinkResult = { ok: true; id: string; created: boolean } | Refusal;
+
 /**
  * Put someone on an entry, in a role (writers). The entry must be live, the
  * role one that fits it (`fitsEntry`: a group's own on a note or an event),
  * and a member currently in the group. Idempotent: a
  * member, or a typed name in any case, already there in that role changes
- * nothing. Returns the row's id.
+ * nothing. Returns the row's id, and whether this made it (`created`): an
+ * Undo takes away only a row it made, not one another device put in first.
  */
 export const linkMember = async (
   db: SyncDb,
   entryId: string,
   role: EntryRole,
   person: { userId: string } | { name: string },
-): Promise<CreateResult> => {
+): Promise<LinkResult> => {
   const [row] = await readRows<EntryRow>(db, {
     sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
     params: [entryId],
@@ -227,14 +231,14 @@ export const linkMember = async (
   const same = there.find((l) =>
     userId ? l.user_id === userId : !l.user_id && folded(l.name) === folded(name),
   );
-  if (same) return { ok: true, id: same.id };
+  if (same) return { ok: true, id: same.id, created: false };
 
   if (!(await fitsEntry(db.drizzle, entry, role))) return wrongRole;
   if (userId && !(await isMember(db, groupId, userId))) return notMember;
 
   const added = entryMemberRow(db, { groupId, entryId, role, userId, name });
   await db.drizzle.insert(timelineEntryMembers).values(added);
-  return { ok: true, id: added.id };
+  return { ok: true, id: added.id, created: true };
 };
 
 /**

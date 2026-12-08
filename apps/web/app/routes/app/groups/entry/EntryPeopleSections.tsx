@@ -39,7 +39,7 @@ const NO_SERIES_ROLES: SeriesRoleRow[] = [];
  */
 export function EntryPeopleSections(sheet: PeopleButtonProps) {
   const t = useText(entryMembersText);
-  const { entry, needs = false } = sheet;
+  const { entry, needs = false, ensureStored } = sheet;
   const { read, ready, members, roleNames, meId } = useEntryPeople(entry, needs);
   const event = entry.kind === "event";
   const caretakers = useMemo((): EntryPeopleRead => ({ ...read, open: [] }), [read]);
@@ -122,7 +122,7 @@ export function EntryPeopleSections(sheet: PeopleButtonProps) {
             scope={SECTIONS}
             whole={read}
             series={series}
-            fill
+            fill={{ ensureStored }}
           />
         </EntrySection>
       )}
