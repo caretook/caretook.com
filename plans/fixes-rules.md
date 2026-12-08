@@ -28,7 +28,7 @@ For fixes-bug's next 10 slices, counted from the first slice that runs after thi
 ## Checks
 
 - **Before hand-off:** `pnpm prd check --quick "slice hand-off"`, then `pnpm prd browser --changed` once; its ■ lines and table go in the hand-off. Never the suite.
-- **The bundle budget:** the slice and quick checks run it (step `build`) when the diff touches `apps/web/`, `packages/`, a `package.json` or the lockfile (`bundle_path` in `check-body.sh`). Run by hand, it's `pnpm build:budget` alone, which builds first.
+- **The bundle budget:** the slice and quick checks run it (step `build`) when the diff touches `apps/web/`, `packages/`, a `package.json` or the lockfile, a move counting on both its sides (`bundle_path` in `check-body.sh`). Run by hand, it's `pnpm build:budget` alone, which builds first.
 - **At landing:** a wave that changes screens or flows runs `pnpm prd browser --suite` once, plus any `e2e no` check `pnpm prd browser --changed --base dev --list` names; any other wave runs only `pnpm prd browser --changed --base dev`. No checks between merges; never rerun a check that passed.
 
 ## The category rule (for triage only)
