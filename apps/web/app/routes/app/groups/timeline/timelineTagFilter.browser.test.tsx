@@ -73,7 +73,7 @@ const tagChip = (label: string) => tagChips().find((a) => a.textContent?.trim() 
 const emptyLine = () => document.querySelector("[data-empty]")?.textContent ?? "";
 const open = (query = "", options: Parameters<typeof openTimeline>[0] = {}) =>
   openTimeline({ query, fixtures: FIXTURES, ...options });
-const URGENT_CHIP = "Tagged Urgent: clear this filter";
+const URGENT_CHIP = "Urgent: clear this filter";
 
 describe("the tag filter", () => {
   test("?tag= shows only the live entries carrying it, with its chip; the chip clears it", async () => {
@@ -165,7 +165,7 @@ describe("the tag filter", () => {
     await open(`?kind=symptom&tag=${URGENT.id}&author=${SAM.id}`);
     await expect.poll(shown).toBe("Tired");
     expect(currentChips()).toBe(
-      `Symptoms: clear this filter,${URGENT_CHIP},By Sam Okafor: clear this filter`,
+      `Symptoms: clear this filter,Logged by: Sam Okafor: clear this filter,${URGENT_CHIP}`,
     );
   });
 });

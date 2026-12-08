@@ -2,9 +2,10 @@ import type { TimelineEntryKind } from "@caretook/data/schema";
 
 import { entries, labelWords } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
+import { createContext, useContext } from "react";
 import { Link, useLocation } from "react-router";
 import { MemberAvatar } from "~/components/members";
-import { IconChip } from "~/components/ui";
+import { IconChip, toast } from "~/components/ui";
 import { Tooltip } from "~/components/ui/tooltip";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -27,6 +28,37 @@ export function KindIcon({
   return <IconChip icon={Icon} accent={accent} look={look} size={size} title={title ?? label} />;
 }
 
+/**
+ * Where a row's kind icon and author lead: the search showing only that kind
+ * or person. The default is the Planner's (one kind, one author, no Undo);
+ * the timeline provides its own (`showOnlyChoice`), with `restore`, which
+ * puts back the choices of an earlier search (the Undo of a "Showing only" toast).
+ */
+export type ShowOnlyLinks = {
+  kind: (search: string, kind: TimelineEntryKind) => string;
+  author: (search: string, userId: string) => string;
+  restore?: (before: string) => void;
+};
+
+export const ShowOnlyContext = createContext<ShowOnlyLinks>({ kind: setKind, author: setAuthor });
+
+/**
+ * A show-only link's target and its click: where it leads (where you are,
+ * when that already shows), and on a tap that changes what shows, a toast
+ * saying so with Undo (where the screen gives one).
+ */
+function useShowOnly(to: string, message: string) {
+  const { search } = useLocation();
+  const { restore } = useContext(ShowOnlyContext);
+  const changes = to !== search;
+  return {
+    to: { search: changes ? to : search },
+    onClick: () => {
+      if (changes && restore) toast({ message, undo: () => restore(search) });
+    },
+  };
+}
+
 /** The filter links' focus ring, and their layer above the row's open target. */
 const FILTER_FOCUS =
   "focus-visible:outline-primary relative z-10 focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -42,17 +74,21 @@ const CIRCLE_PRESS =
 const NAME_PRESS = "motion-press -mx-1 rounded-sm px-1 hover:bg-base-300 active:bg-base-300";
 
 /**
- * An entry's kind icon as a filter: a link that shows only that kind, the
- * same as its chip. It sits above the row's open target (`relative z-10`),
- * so a tap on it filters and a tap anywhere else opens the entry. When that
- * kind is already showing, the link goes where you already are.
+ * An entry's kind icon as a filter: a link that shows only that kind
+ * (`ShowOnlyContext`; on the timeline the other filters stay, with an Undo
+ * toast). It sits above the row's open target (`relative z-10`), so a tap
+ * on it filters and a tap anywhere else opens the entry. When that kind is
+ * already showing, the link goes where you already are.
  */
 export function KindFilterLink({ kind, size = "md" }: { kind: TimelineEntryKind; size?: "sm" | "md" }) {
   const { search } = useLocation();
-  const label = useText(entries)(`showOnly.${kind}`);
+  const t = useText(entries);
+  const label = t(`showOnly.${kind}`);
+  const links = useContext(ShowOnlyContext);
+  const link = useShowOnly(links.kind(search, kind), t(`showingOnly.${kind}`));
   return (
     <Link
-      to={{ search: setKind(search, kind) }}
+      {...link}
       replace
       preventScrollReset
       aria-label={label}
@@ -65,7 +101,7 @@ export function KindFilterLink({ kind, size = "md" }: { kind: TimelineEntryKind;
 
 /**
  * An entry's author as a filter: a link that shows only that person's
- * entries (`?author=`), named "Show only Alex Rivera's entries". Like the
+ * entries (`?author=`, as the kind icon's: `ShowOnlyContext`), named "Show only Alex Rivera's entries". Like the
  * kind icon it sits above the row's open target (`relative z-10`), and goes
  * where you already are when that author is already showing. With `circle`
  * it's the small avatar a row shows, with a tooltip (their avatar and full
@@ -86,8 +122,9 @@ export function AuthorFilterLink({
 }) {
   const t = useText(entries);
   const { search } = useLocation();
+  const links = useContext(ShowOnlyContext);
   const link = {
-    to: { search: setAuthor(search, userId) },
+    ...useShowOnly(links.author(search, userId), t("showingOnly.author", { name })),
     replace: true,
     preventScrollReset: true,
     "aria-label": t("showOnly.author", { name }),

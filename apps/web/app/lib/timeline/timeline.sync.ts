@@ -388,19 +388,24 @@ export const pastEventsFrom = (groupId: string, filters: EntryFilters, cutoff: s
   return { sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")}`, params };
 };
 
+/** A count query, with the rows it counts as a `FROM timeline_entry WHERE …` clause (`from`). */
+export type CountQuery = LocalQuery & { from: LocalQuery };
+
 /**
  * How many entries the timeline lists under the filters: the history
  * (`historyWindow`, ending at `historyCutoff(now)`) and the upcoming window
- * (`upcomingWindow`'s candidates), each entry once. Uncapped.
+ * (`upcomingWindow`'s candidates), each entry once. Uncapped. `from` is
+ * those entries, for queries over them (`lib/timeline/filterChoices.sync`).
  */
-export const filteredCountQuery = (groupId: string, filters: EntryFilters, now: Date): LocalQuery => {
+export const filteredCountQuery = (groupId: string, filters: EntryFilters, now: Date): CountQuery => {
   const { conditions, params } = filterConditions(groupId, filters, null);
   const times = upcomingTimes(now, UPCOMING_HORIZON_DAYS);
   conditions.push(
     `((NOT ${HISTORY_ENDS_SQL} OR occurred_at <= ?) OR (kind IN (${FUTURE_KINDS.map(() => "?").join(", ")}) AND ${times.sql}))`,
   );
   params.push(toLocalTimestamp(historyCutoff(now)), ...FUTURE_KINDS, ...times.params);
-  return { sql: `SELECT count(*) AS count FROM timeline_entry WHERE ${conditions.join(" AND ")}`, params };
+  const from = { sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")}`, params };
+  return { sql: `SELECT count(*) AS count ${from.sql}`, params, from };
 };
 
 /** One group's entries under the filters, newest first (`entryWindow`). */

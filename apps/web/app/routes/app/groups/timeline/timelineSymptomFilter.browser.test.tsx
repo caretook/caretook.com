@@ -78,17 +78,17 @@ describe("the symptom-type filter", () => {
     expect(chosen().map((a) => a.textContent?.trim())).toEqual(["Fall", "Nausea"]);
 
     await closeFilters();
-    expect(buttonName()).toBe("Filter, 3 on");
-    expect(activeChips().map((a) => a.textContent?.trim())).toEqual(["Symptoms", "Nausea", "Fall"]);
+    expect(buttonName()).toBe("Filter, 1 on");
+    expect(activeChips().map((a) => a.textContent?.trim())).toEqual(["Fall", "Nausea"]);
 
     // Off one of two: the other's entries stay.
-    await userEvent.click(device.screen.getByRole("link", { name: "Nausea: clear this filter" }));
+    await userEvent.click(device.screen.getByRole("button", { name: "Nausea: clear this filter" }));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom&symptom=${FALL.id}`);
     await expect.poll(() => rows().length).toBe(1);
-    expect(buttonName()).toBe("Filter, 2 on");
+    expect(buttonName()).toBe("Filter, 1 on");
 
     // Off the last: every symptom again, wider than the one type.
-    await userEvent.click(device.screen.getByRole("link", { name: "Fall: clear this filter" }));
+    await userEvent.click(device.screen.getByRole("button", { name: "Fall: clear this filter" }));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom`);
     await expect.poll(() => rows().length).toBeGreaterThan(4);
     expect(currentChips()).toBe("Symptoms: clear this filter");

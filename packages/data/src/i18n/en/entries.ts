@@ -38,6 +38,16 @@ export const entries = defineNamespace("entries", {
     conditionChange: "Show only condition changes",
     author: "Show only {{name}}'s entries",
   },
+  showingOnly: {
+    note: "Showing only notes",
+    symptom: "Showing only symptoms",
+    event: "Showing only events",
+    vital: "Showing only vitals",
+    dose: "Showing only doses",
+    medicationChange: "Showing only medication changes",
+    conditionChange: "Showing only condition changes",
+    author: "Showing only {{name}}'s entries",
+  },
   deleted: {
     note: "Note deleted",
     symptom: "Symptom deleted",

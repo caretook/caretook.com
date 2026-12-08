@@ -224,8 +224,7 @@ describe("the easy view", () => {
     const device = await open({ easyMode: true, url: `${TIMELINE_URL}?kind=note` });
     await waitUntil(() => isEasy() && rows().length === 1, "the filtered rows");
     expect(device.location()).toBe(`${TIMELINE_URL}?kind=note`);
-    const chip = document.querySelector<HTMLAnchorElement>('nav[aria-label="Filters on"] a')!;
-    await userEvent.click(chip);
+    await userEvent.click(await found(() => document.querySelector("[data-active-filters] button")));
     await expect.poll(device.location).toBe(TIMELINE_URL);
     await waitUntil(() => rows().length === 2, "every row");
 

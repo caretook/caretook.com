@@ -59,7 +59,7 @@ const DOSE_GIVEN = "json_extract(timeline_entry.details, '$.status') = 'given'";
  * group's own; on a dose Gave only while it was given; nothing on a kind
  * that takes no people.
  */
-const FITTING_ROW = `(${TIMELINE_KINDS.flatMap((kind) => {
+export const FITTING_ROW = `(${TIMELINE_KINDS.flatMap((kind) => {
   if (kind === "note") return ["timeline_entry.kind = 'note'"];
   const always = rolesFor(kind, { doseGiven: false });
   const givenOnly = rolesFor(kind).filter((role) => !always.includes(role));
@@ -75,7 +75,7 @@ const FITTING_ROW = `(${TIMELINE_KINDS.flatMap((kind) => {
  * A dose or vital whose Gave or Measured is its logger's (`peopleOf`): a
  * vital, or a given dose, with no row in that role.
  */
-const LOGGERS_OWN = `((timeline_entry.kind = 'vital' OR (timeline_entry.kind = 'dose' AND ${DOSE_GIVEN})) AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND m.role IN (${quoted(ENTRY_DEFAULT_ROLES)})))`;
+export const LOGGERS_OWN = `((timeline_entry.kind = 'vital' OR (timeline_entry.kind = 'dose' AND ${DOSE_GIVEN})) AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND m.role IN (${quoted(ENTRY_DEFAULT_ROLES)})))`;
 
 const kindsCondition = ({ kinds, vitals, symptoms }: TimelineChoices): EntryCondition | null => {
   if (!kinds.length) return null;
