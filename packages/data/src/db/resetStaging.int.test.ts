@@ -149,7 +149,7 @@ describe("resetStaging", () => {
       .where(eq(symptomTypeSchema.groupId, DEV_GROUP_ID));
     const keys = catalog.map((r) => r.key);
     expect(keys).toEqual(
-      expect.arrayContaining([...DEFAULT_SYMPTOMS.map(symptomKey), "knee pain", "sudden confusion"]),
+      expect.arrayContaining([...DEFAULT_SYMPTOMS.map(symptomKey), "knee pain", "stiff knee"]),
     );
     expect(new Set(keys).size).toBe(keys.length);
     // And every live seeded symptom points at its name's type.
