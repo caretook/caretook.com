@@ -33,16 +33,16 @@ import { localTimeZone } from "~/lib/core/format";
 
 /**
  * The rows the first render needs: the history up to `cutoff` (and a jump's
- * `before`), and what's ahead of it (within a chosen care period's range, `period`).
+ * `before`), and what's ahead of it (within the When choice's range, `when`).
  */
 export const loadTimelineRows = async (
   db: SyncDb,
   groupId: string,
   filters: EntryFilters,
-  { before = null, period = null }: { before?: string | null; period?: WhenRange | null } = {},
+  { before = null, when = null }: { before?: string | null; when?: WhenRange | null } = {},
   cutoff = historyCutoff(new Date()),
 ) => {
-  const ahead = aheadQueries(groupId, filters, cutoff, period);
+  const ahead = aheadQueries(groupId, filters, cutoff, when);
   const [
     entryRows,
     memberRows,
