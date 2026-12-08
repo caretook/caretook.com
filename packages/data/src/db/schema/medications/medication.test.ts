@@ -17,6 +17,7 @@ import {
   sameSchedule,
   schedulePassIds,
   slotAmount,
+  startedEntryTime,
   toChangeTime,
 } from "./medication";
 import { timelineEntryContentZSchema, timelineEntryUpdateZSchema } from "../timeline/timelineEntry";
@@ -687,5 +688,20 @@ describe("changeTimes", () => {
     expect(changeTimes(null, now)).toEqual(both);
     expect(changeTimes("", now)).toEqual(both);
     expect(changeTimes("yesterday", now)).toEqual(both);
+  });
+});
+
+describe("startedEntryTime", () => {
+  // A device's save at 21:30 on the 17th in Los Angeles (the 18th in UTC).
+  const saved = "2026-11-18T05:30:00.000000Z";
+  const LA = "America/Los_Angeles";
+
+  it("dates a start before the save's own day at that day's local midnight", () => {
+    expect(startedEntryTime("2026-11-16", saved, LA)).toBe("2026-11-16T08:00:00.000Z");
+  });
+
+  it("keeps the save's time with no start day, or one on or after the save's local day", () => {
+    for (const startedOn of [null, undefined, "2026-11-17", "2026-11-20"])
+      expect(startedEntryTime(startedOn, saved, LA)).toBe("2026-11-18T05:30:00.000Z");
   });
 });
