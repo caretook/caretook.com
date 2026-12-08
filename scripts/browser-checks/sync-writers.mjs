@@ -212,8 +212,8 @@ export const SYNC_WRITERS = {
     m.groupRoles.addGroupRole(db, { groupId: ctx.groupId, name: `${ctx.tag} matrix role` }),
   ),
   // The matrix series needs a driver on every visit, marked from its one live
-  // visit (long past: only the series' row is written). On a replay the role is
-  // already there and the change adds none: the id is then the derived one.
+  // visit (long past: only the series' row is written). Its id is the role's
+  // derived one, so a replay that adds no role still names it.
   appointment_series_role: own(
     "seriesRoles.needEveryVisit",
     async (m, db, ctx) => {
@@ -222,8 +222,7 @@ export const SYNC_WRITERS = {
         [ctx.ids.appointment_series],
       );
       if (!visit) return { ok: false, error: "the matrix series has no live visit" };
-      const r = await m.seriesRoles.needEveryVisit(db, visit.id, "driver");
-      return r.ok ? { ok: true, id: r.change.added.seriesRoles[0]?.id ?? ctx.derivedId } : r;
+      return m.seriesRoles.needEveryVisit(db, visit.id, "driver");
     },
     (ids) => seriesRoleId(ids.appointment_series, "driver", null),
   ),
@@ -241,21 +240,6 @@ export const writerContext = ({ tag, groupId, recipientId, userId, recorded, ids
 });
 
 /**
- * `table`'s writer's `ctx`: the run's, plus `derivedId`, the row's id by the
- * writer's own id rule where it has one (the page can't import that rule).
- * With a parent's id missing (its writer refused) there is none.
- */
-export const writerCtx = (table, ctx) => {
-  const w = SYNC_WRITERS[table];
-  if (!w?.id) return ctx;
-  try {
-    return { ...ctx, derivedId: w.id(ctx.ids) };
-  } catch {
-    return ctx;
-  }
-};
-
-/**
  * A page expression calling `table`'s writer on device A: resolves to its
  * result, `{ ok, id, … }` or a refusal.
  */
@@ -265,7 +249,7 @@ export const writerCall = (table, ctx) => {
   return `(async () => {
     const m = await window.caretookModules();
     const run = ${w.run.toString()};
-    return run(m, window.caretookSync, ${JSON.stringify(writerCtx(table, ctx))});
+    return run(m, window.caretookSync, ${JSON.stringify(ctx)});
   })()`;
 };
 
