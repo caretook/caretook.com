@@ -11,6 +11,7 @@ import {
   entryTodoId,
   groupRoleId,
   recordTagId,
+  seriesRoleId,
   tagId,
   getDb,
   medicationConditionId,
@@ -318,6 +319,16 @@ const UPLOAD_CASES: Record<string, (ids: Ids) => CrudOp[]> = {
     }),
     deleteOp("timeline_entry_need", entryNeedId(ids.event, "going")),
   ],
+  // A repeating event's roles on every visit: one marked, one unmarked.
+  appointment_series_role: (ids) => [
+    putOp("appointment_series_role", seriesRoleId(ids.rows.appointment_series!, "driver", null), {
+      group_id: ids.groupId,
+      series_id: ids.rows.appointment_series,
+      role: "driver",
+      user_id: null,
+    }),
+    deleteOp("appointment_series_role", seriesRoleId(ids.rows.appointment_series!, "going", null)),
+  ],
   // A new role of the group's own (rows are only ever added).
   group_role: (ids) => [
     putOp("group_role", groupRoleId(ids.groupId, "Interpreter"), {
@@ -424,6 +435,12 @@ const groupWithRows = async ({ bare = false } = {}) => {
       group_id: ids.groupId,
       entry_id: ids.event,
       role: "going",
+    }),
+    putOp("appointment_series_role", seriesRoleId(ids.rows.appointment_series!, "going", null), {
+      group_id: ids.groupId,
+      series_id: ids.rows.appointment_series,
+      role: "going",
+      user_id: null,
     }),
   ];
   const seeded = bare ? [] : await upload(owner, seed);

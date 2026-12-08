@@ -38,6 +38,7 @@ export const shellPages = defineNamespace("shellPages", {
       entryMember: "Your new person on an entry wasn't saved",
       entryNeed: "Your new role needed on an event wasn't saved",
       groupRole: "Your new role for the group wasn't saved",
+      seriesRole: "Your new role on every visit wasn't saved",
     },
     removed: {
       entry: "Your deletion of the entry wasn't saved",
@@ -60,6 +61,7 @@ export const shellPages = defineNamespace("shellPages", {
       entryMember: "Your removal of a person from an entry wasn't saved",
       entryNeed: "Your removal of a role needed on an event wasn't saved",
       groupRole: "Your removal of a role of the group wasn't saved",
+      seriesRole: "Your removal of a role on every visit wasn't saved",
     },
     changed: {
       entry: "Your change to the entry wasn't saved",
@@ -82,6 +84,7 @@ export const shellPages = defineNamespace("shellPages", {
       entryMember: "Your change to a person on an entry wasn't saved",
       entryNeed: "Your change to a role needed on an event wasn't saved",
       groupRole: "Your change to a role of the group wasn't saved",
+      seriesRole: "Your change to a role on every visit wasn't saved",
     },
     named: {
       added: {
@@ -105,6 +108,7 @@ export const shellPages = defineNamespace("shellPages", {
         entryMember: "Your new person on an entry “{{label}}” wasn't saved",
         entryNeed: "Your new role needed on an event “{{label}}” wasn't saved",
         groupRole: "Your new role for the group “{{label}}” wasn't saved",
+        seriesRole: "Your new role on every visit “{{label}}” wasn't saved",
       },
       removed: {
         entry: "Your deletion of the entry “{{label}}” wasn't saved",
@@ -127,6 +131,7 @@ export const shellPages = defineNamespace("shellPages", {
         entryMember: "Your removal of a person from an entry “{{label}}” wasn't saved",
         entryNeed: "Your removal of a role needed on an event “{{label}}” wasn't saved",
         groupRole: "Your removal of a role of the group “{{label}}” wasn't saved",
+        seriesRole: "Your removal of a role on every visit “{{label}}” wasn't saved",
       },
       changed: {
         entry: "Your change to the entry “{{label}}” wasn't saved",
@@ -149,6 +154,7 @@ export const shellPages = defineNamespace("shellPages", {
         entryMember: "Your change to a person on an entry “{{label}}” wasn't saved",
         entryNeed: "Your change to a role needed on an event “{{label}}” wasn't saved",
         groupRole: "Your change to a role of the group “{{label}}” wasn't saved",
+        seriesRole: "Your change to a role on every visit “{{label}}” wasn't saved",
       },
     },
     reason: {
