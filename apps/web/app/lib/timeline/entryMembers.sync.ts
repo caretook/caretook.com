@@ -263,25 +263,21 @@ export const unlinkMember = async (db: SyncDb, linkIds: readonly string[]): Prom
   return { ok: true };
 };
 
-/** `unlinkOwnMember`'s answer: `kept` when the row was another user's, and is left in. */
-export type UndoFillResult = { ok: true; kept?: true } | Refusal;
-
 /**
- * Undo of a fill (writers): takes out the row `id` only while it is still
- * this user's (`created_by`). A member's row id is derived (`entryMemberId`),
- * so two devices filling the same member offline both make it, and once
- * synced it is one row, the first upload's: another user's is left in
- * (`kept`), and nothing went wrong. A row already gone is fine too. The
- * delete uploads flagged (`ENTRY_MEMBER_UNDO_FILL_METADATA`), so the server
- * leaves the row when another user's fill reached it first.
+ * Undo of a fill (writers): takes out the row `id`, its delete uploaded
+ * flagged (`ENTRY_MEMBER_UNDO_FILL_METADATA`). A member's row id is derived
+ * (`entryMemberId`), so two devices filling the same member offline both make
+ * it, and once synced it is one row, whoever's upload came first. The device
+ * can't tell whose fills the server still holds, so it always uploads, and the
+ * server leaves the row while another user's fill holds it (sync brings it
+ * back). A row already gone is fine.
  */
-export const unlinkOwnMember = async (db: SyncDb, id: string): Promise<UndoFillResult> => {
-  const [row] = await readRows<DeviceRow<typeof timelineEntryMembers, "created_by" | "group_id">>(db, {
-    sql: "SELECT created_by, group_id FROM timeline_entry_member WHERE id = ?",
+export const unlinkOwnMember = async (db: SyncDb, id: string): Promise<ActionResult> => {
+  const [row] = await readRows<DeviceRow<typeof timelineEntryMembers, "group_id">>(db, {
+    sql: "SELECT group_id FROM timeline_entry_member WHERE id = ?",
     params: [id],
   });
   if (!row) return { ok: true };
-  if (row.created_by !== db.userId) return { ok: true, kept: true };
   if (!row.group_id || !(await canWrite(db, row.group_id))) return forbidden;
   // `_deleted` and `_metadata` are PowerSync's, outside the Drizzle table: a delete with its flag.
   await db.drizzle.run(

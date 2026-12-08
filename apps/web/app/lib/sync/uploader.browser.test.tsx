@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { closeSync, installTestDatabase } from "./index";
 import { UploadFailedError, uploadQueued } from "./uploader";
 import { SET_ASIDE_SPAN_MS, tryCounter } from "./uploadTries";
-import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
+import { SERIES_SENT_METADATA, SYNC_WRITE_LIMIT } from "@caretook/data/domain";
 import { openTestDatabase, queuedWrites, syncDown } from "../../../test/database";
 import { flattenFixtures, fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 
@@ -366,6 +366,36 @@ describe("uploadQueued: an op the server couldn't process (B-286)", () => {
     await uploadQueued(d.powersync, call, { tries, now });
     expect(sent.at(-1)?.ops.map((o) => o.id)).toEqual([NOTES[2]!.id]);
     expect(await queuedWrites(d)).toEqual([]);
+  });
+
+  test("a split's claim copy retried after its series was applied goes flagged, and the drain's end forgets the series", async () => {
+    const d = await open();
+    const SERIES = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c1e11";
+    const COPY = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c1e12";
+    await d.powersync.execute("INSERT INTO appointment_series (id, group_id) VALUES (?, ?)", [
+      SERIES,
+      TEST_GROUP.id,
+    ]);
+    await d.powersync.execute(
+      `INSERT INTO appointment_series_role (id, group_id, series_id, role, user_id, from_series_id)
+       VALUES (?, ?, ?, 'driver', ?, ?)`,
+      [COPY, TEST_GROUP.id, SERIES, TEST_USER.id, ENTRY],
+    );
+    // The series applies, the copy fails once; the retry is the next request.
+    const { call, sent } = failingServer(COPY);
+    const seriesSent = new Set<string>();
+    const options = { tries: tryCounter(memory()), seriesSent };
+    await expect(uploadQueued(d.powersync, call, options)).rejects.toBeInstanceOf(UploadFailedError);
+    const applied = server((op) => ({ id: op.id, status: "applied" }));
+    await uploadQueued(d.powersync, applied.call, options);
+
+    expect(sent[0]?.ops.map((op) => [op.id, op.metadata])).toEqual([
+      [SERIES, undefined],
+      [COPY, undefined],
+    ]);
+    expect(applied.sent[0]?.ops).toMatchObject([{ id: COPY, metadata: SERIES_SENT_METADATA }]);
+    expect(await queuedIds(d)).toEqual([]);
+    expect([...seriesSent]).toEqual([]);
   });
 });
 

@@ -35,6 +35,7 @@ import {
   ENTRY_MEMBER_COPY_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
   ROLLUP_METADATA,
+  SERIES_SENT_METADATA,
   TICK_NEXT_METADATA,
   TODO_CLAIM_METADATA,
   TODO_RELEASE_METADATA,
@@ -920,7 +921,8 @@ const seriesRole: UploadEntry = {
       return outcome(await seriesRoleService.takeEveryVisit(ctx, place));
     const fromSeriesId = of("from_series_id");
     if (!fromSeriesId) return newError({ code: "seriesRoleService:notCopied" });
-    const madeInUpload = !!ctx.seriesPut?.has(place.seriesId);
+    // Its series PUT in this request, or (the device's flag) in an earlier one of the same drain.
+    const madeInUpload = !!ctx.seriesPut?.has(place.seriesId) || op.metadata === SERIES_SENT_METADATA;
     return outcome(await seriesRoleService.copyHolder(ctx, { ...place, userId, fromSeriesId, madeInUpload }));
   },
 };

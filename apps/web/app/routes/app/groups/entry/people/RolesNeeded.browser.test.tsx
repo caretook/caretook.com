@@ -235,30 +235,6 @@ describe("filling it", () => {
     await focusedOn(FILL("driver"));
   });
 
-  test("Undo once another user's fill of them synced in: they stay, focus on their ×, and a later opening of the role moves nothing", async () => {
-    const device = await open(NEEDS_DRIVER);
-    await openPicker("driver");
-    await userEvent.click(option("Rosa Delgado"));
-    await shows(["driver", ["Rosa Delgado"], false]);
-    // Rosa filled it on her own device too, and her upload came first.
-    const theirs = entryMember(VISIT.id, "driver", { userId: ROSA.id }, { createdBy: ROSA.id });
-    await device.sync(theirs);
-    await device.settle();
-    const toast = page.getByRole("alertdialog", {
-      name: fill(sheet.needs.filled, { name: "Rosa Delgado", role: roles.driver }),
-    });
-    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
-    await focusedOn(REMOVE("driver", "Rosa Delgado"));
-    await shows(["driver", ["Rosa Delgado"], false]);
-    expect(await people(device)).toMatchObject([{ id: theirs.id }]);
-    // Taken out on another device: the Undo, settled, doesn't take focus to Fill it.
-    (document.activeElement as HTMLElement | null)?.blur();
-    await device.unsync([theirs]);
-    await device.settle();
-    await shows(["driver", [], true]);
-    expect(document.activeElement).toBe(document.body);
-  });
-
   test("a need for With is filled as Going", async () => {
     const device = await open(entryNeed(VISIT.id, "with"));
     await openPicker("going");
