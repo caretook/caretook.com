@@ -190,3 +190,27 @@ test("a split keeps the need and another's standing claim on the new series, que
   expect(at(`appointment_series_role PUT ${seriesRoleId(next, "driver", ROSA.id)}`)).toBe(2);
   expect(firstNewVisit).toBeGreaterThan(2);
 });
+
+test("a split copies the need but not the standing claim of someone no longer in the group", async () => {
+  const GONE = fx.user({ id: "3f8b2d17-6c4e-4a90-b1d5-9e2a7c0f4b83", name: "Milo Fairbanks" });
+  const device = await openDevice({
+    fixtures: [
+      MEMBERS,
+      GONE,
+      DIALYSIS,
+      VISITS,
+      SERIES_NEED,
+      seriesRole(DIALYSIS.id, "driver", { userId: GONE.id }),
+    ],
+  });
+  const res = await applySeriesEdit(device.db, {
+    visitId: VISIT.id,
+    scope: "later",
+    change: { action: "edit", rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR,SA" },
+    now: NOW,
+  });
+  if (!res.ok || !res.seriesId) throw new Error(res.ok ? "no new series" : res.error);
+  expect(await seriesRoles(device, res.seriesId)).toEqual([
+    { id: seriesRoleId(res.seriesId, "driver", null), user_id: null, from_series_id: null },
+  ]);
+});

@@ -6,9 +6,9 @@ import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import { isPastVisit, readRole, rolesForEntry } from "@caretook/data/domain";
 import { entryNeedId, seriesRoleId } from "@caretook/data/schema";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { refuse } from "../core/api";
-import { appointmentSeriesRoles, timelineEntryNeeds } from "../sync/schema";
+import { appointmentSeriesRoles, careGroupMembers, timelineEntryNeeds } from "../sync/schema";
 import {
   canWrite,
   forbidden,
@@ -284,8 +284,30 @@ export const copySeriesRoles = async (
     .from(appointmentSeriesRoles)
     .where(eq(appointmentSeriesRoles.seriesId, fromSeriesId))
     .orderBy(appointmentSeriesRoles.createdAt, appointmentSeriesRoles.id);
+  // A standing claim goes along only while its member is still in the group:
+  // the server refuses a departed member's copy, and with it the whole split.
+  const groupId = rows.find((r) => r.groupId)?.groupId;
+  const members = groupId
+    ? await tx
+        .select({ userId: careGroupMembers.userId })
+        .from(careGroupMembers)
+        .where(
+          and(
+            eq(careGroupMembers.groupId, groupId),
+            inArray(
+              careGroupMembers.userId,
+              rows.flatMap((r) => (r.userId ? [r.userId] : [])),
+            ),
+          ),
+        )
+        .orderBy(careGroupMembers.id)
+    : [];
+  const current = new Set(members.map((m) => m.userId));
   // Needs first: a copied claim is accepted only where the role is needed.
-  const ordered = [...rows.filter((r) => r.userId === null), ...rows.filter((r) => r.userId !== null)];
+  const ordered = [
+    ...rows.filter((r) => r.userId === null),
+    ...rows.filter((r) => r.userId !== null && current.has(r.userId)),
+  ];
   for (const row of ordered) {
     if (!row.role || !row.groupId) continue;
     const role = row.role as EntryRole;
