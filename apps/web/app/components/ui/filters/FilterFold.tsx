@@ -1,17 +1,17 @@
 import type { ReactNode } from "react";
-import type { ActionChip } from "./chips";
-import type { FilterSheetOption, FilterSheetSection, FilterState } from "./filterModel";
+import type { ActionChip } from "../chips";
+import type { FilterSheetOption, FilterSheetSection, FilterState } from "../filterModel";
 
 import { Check } from "lucide-react";
 import { useId } from "react";
-import { AvatarStack } from "./AvatarStack";
-import { Chevron } from "./Chevron";
-import { ChipGroup } from "./ChipGroup";
-import { Collapse } from "./Collapse";
-import { Field } from "./Field";
-import { foldedSummary, toggle } from "./filterModel";
-import { ICON_SM, TITLE_SUB } from "./styles";
-import { UserAvatar } from "./UserAvatar";
+import { AvatarStack } from "../AvatarStack";
+import { Chevron } from "../Chevron";
+import { ChipGroup } from "../ChipGroup";
+import { Collapse } from "../Collapse";
+import { Field } from "../Field";
+import { foldedSummary, toggle } from "../filterModel";
+import { ICON_SM, TITLE_SUB } from "../styles";
+import { UserAvatar } from "../UserAvatar";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 
