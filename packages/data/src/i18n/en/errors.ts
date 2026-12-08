@@ -264,6 +264,7 @@ export const errors = defineNamespace("errors", {
       notNeeded: "Nobody is needed for this on every visit anymore",
       taken: "Someone else already has this on every visit",
       notCopied: "That person doesn't have this on the repeating event it was copied from",
+      copyTooLate: "It's too late to copy this onto the repeating event it was split into",
     },
     entryNeedService: {
       invalid: "The need on the event is invalid",

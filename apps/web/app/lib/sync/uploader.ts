@@ -58,8 +58,9 @@ import { localSeriesSentStore, localTryStore, seriesSentList, tryCounter, tryKey
 // and flags a copy onto one of them (`SERIES_SENT_METADATA`). The server's
 // window for the copy runs on its own clock, so the device keeps a series well
 // past it (`SERIES_SENT_KEEP_MS`) and lets the server decide: a flagged copy
-// it refuses `notCopied` came too late (or no longer applies), and is dropped
-// quietly, unrecorded, as the server drops a departed member's copy (B-1686).
+// it refuses `copyTooLate` came too late, and is dropped unrecorded with a
+// console line, as the server drops a departed member's copy. Any other
+// refusal of it (`notCopied`) is recorded like every refusal.
 
 /** Ops per upload request. Matches SYNC_BATCH_LIMIT in packages/api/src/sync.ts. */
 export const UPLOAD_BATCH = 100;
@@ -332,16 +333,24 @@ const resultOf = (entries: CrudEntry[], results: UploadResult[], i: number) => {
   return results[i]?.id === id ? results[i] : results.find((r) => r.id === id);
 };
 
-/** The ops the server refused, each with its result; one refused op's write answers `sync:writeRefused` too. */
-/** A copy the device flagged that the server refused `notCopied`: too late by the server's clock, dropped unrecorded. */
+/** A copy the device flagged that the server refused `copyTooLate`: too late by the server's clock. */
 const lateCopy = (sent: UploadOp | undefined, result: Refusal) =>
-  sent?.metadata === SERIES_SENT_METADATA && result.code === "seriesRoleService:notCopied";
+  sent?.metadata === SERIES_SENT_METADATA && result.code === "seriesRoleService:copyTooLate";
 
-/** The refused ops among `entries`, as `sent` (aligned with them) went; a late copy isn't one. */
+/**
+ * The refused ops among `entries`, as `sent` (aligned with them) went, each
+ * with its result (one refused op's write answers `sync:writeRefused` too). A
+ * late copy isn't one: it's dropped with a console line naming it.
+ */
 const refusalsOf = (entries: CrudEntry[], results: UploadResult[], sent: readonly UploadOp[]): Unsaved[] =>
   entries.flatMap((entry, i) => {
     const result = resultOf(entries, results, i);
-    return result?.status === "rejected" && !lateCopy(sent[i], result) ? [[entry, result]] : [];
+    if (result?.status !== "rejected") return [];
+    if (!lateCopy(sent[i], result)) return [[entry, result]];
+    console.warn(
+      `[caretook] sync: a split's late claim copy was dropped table=${entry.table} id=${entry.id}`,
+    );
+    return [];
   });
 
 const warnRefusals = (unsaved: Unsaved[]) => {
