@@ -1,4 +1,6 @@
 import type { EntryPeopleRead } from "@caretook/data/domain";
+import type { EveryVisitRoles } from "~/components/members/people/PeopleSummary";
+import type { SeriesRoleRow } from "~/lib/appointments/seriesRoles.sync";
 import type { PeopleButtonProps } from "./people/PeopleButton";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
@@ -6,11 +8,14 @@ import { useMemo } from "react";
 import { PeopleStack } from "~/components/members/people/PeopleStack";
 import { PeopleSummary } from "~/components/members/people/PeopleSummary";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
+import { seriesRolesQuery } from "~/lib/appointments/seriesRoles.sync";
 import { useText } from "~/lib/i18n/useText";
+import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { EntrySection } from "./EntrySection";
 
 /** The entry header's sections: a claim's focus moves between Needs someone and Caretakers. */
 const SECTIONS = '[data-region="sections"]';
+const NO_SERIES_ROLES: SeriesRoleRow[] = [];
 
 /**
  * The entry page's people, in two sections: **Caretakers**, everyone on the
@@ -26,6 +31,8 @@ const SECTIONS = '[data-region="sections"]';
  * Undo). Focus follows a claim across them: to the role's chip in
  * Caretakers, and back to "I'll take it" when it's given back. Writers change the people with the People button
  * above the sections.
+ * On a visit still on its repeating event, the series' roles go with them
+ * (`PeopleSummary`'s every visit).
  * `needs`: the event is still to come, so its open roles show.
  * Nothing until the people are read.
  */
@@ -36,6 +43,27 @@ export function EntryPeopleSections(sheet: PeopleButtonProps) {
   const event = entry.kind === "event";
   const caretakers = useMemo((): EntryPeopleRead => ({ ...read, open: [] }), [read]);
   const needed = useMemo((): EntryPeopleRead => ({ ...read, roles: [] }), [read]);
+  const onSeries = (entry.seriesId && !entry.seriesDetached && entry.seriesId) || "";
+  const sq = seriesRolesQuery(onSeries);
+  const { rows: seriesRows, fresh: seriesRead } = useLiveRows<SeriesRoleRow>(
+    sq.sql,
+    sq.params,
+    NO_SERIES_ROLES,
+  );
+  const series = useMemo(
+    (): EveryVisitRoles | undefined =>
+      onSeries
+        ? {
+            needed: new Set(seriesRows.flatMap((row) => (row.user_id === null && row.role) || [])),
+            mine: new Set(
+              seriesRows.flatMap(
+                (row) => (row.user_id?.toLowerCase() === meId.toLowerCase() && row.role) || [],
+              ),
+            ),
+          }
+        : undefined,
+    [onSeries, seriesRows, meId],
+  );
   // A role this member took: Caretakers opens, so its chip's × (giving it back) is in reach.
   const claimedByMe = read.roles.some(({ people }) =>
     people.some(
@@ -46,7 +74,8 @@ export function EntryPeopleSections(sheet: PeopleButtonProps) {
     ),
   );
   // Nothing until the people are read, so "None" never flashes before them.
-  if (!ready) return null;
+  // On a visit, the series' roles too: "I'll take it" read before them would take one visit without asking.
+  if (!ready || (onSeries && !seriesRead)) return null;
 
   return (
     <>
@@ -65,6 +94,7 @@ export function EntryPeopleSections(sheet: PeopleButtonProps) {
           part="caretakers"
           scope={SECTIONS}
           whole={read}
+          series={series}
         />
       </EntrySection>
       {event && (
@@ -90,6 +120,7 @@ export function EntryPeopleSections(sheet: PeopleButtonProps) {
             part="needs"
             scope={SECTIONS}
             whole={read}
+            series={series}
           />
         </EntrySection>
       )}

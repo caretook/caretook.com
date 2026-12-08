@@ -5,11 +5,11 @@ import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { personChip } from "~/components/members/people/personChip";
+import { NeedScopeDialog } from "~/components/members/people/NeedScopeDialog";
 import { PersonPicker } from "~/components/members/people/PersonPicker";
 import { Button, CheckField, ChipList, ConfirmDialog, List, ListRow, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
-import { NeedScopeDialog } from "./NeedScopeDialog";
 import { NewRole } from "./NewRole";
 import { useRolesNeeded } from "./useRolesNeeded";
 
@@ -171,7 +171,7 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
       {needs.error && <Message tone="error">{needs.error}</Message>}
       <NeedScopeDialog
         open={!!needs.asking}
-        marking={needs.asking?.on ?? true}
+        asks={needs.asking?.on === false ? "unmark" : "mark"}
         onChoose={needs.choose}
         onClose={needs.stopAsking}
       />

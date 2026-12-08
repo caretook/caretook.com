@@ -2,7 +2,7 @@ import type { CustomRole, EntryPerson, EntryRole } from "@caretook/data/domain";
 import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { ActionResult } from "~/lib/core/api";
 import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
-import type { NeedScope } from "./NeedScopeDialog";
+import type { NeedScope } from "~/components/members/people/NeedScopeDialog";
 
 import { customRole, offeredRoles, readRole, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
