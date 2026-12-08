@@ -1,6 +1,6 @@
 import { frame } from "@caretook/data/i18n";
 import { CloudOff } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Notice } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useSyncState } from "~/lib/sync";
@@ -58,11 +58,9 @@ export function OfflineBanner() {
   const t = useText(frame);
   const state = useSyncState();
   const offline = useOfflineAfterGrace(!!state && !state.connected, useBrowserOnline());
-  const region = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => followHeight(region.current), []);
   return (
     <div
-      ref={region}
+      ref={followHeight}
       role="status"
       data-offline-banner=""
       className="pointer-events-none fixed inset-x-0 z-30 px-4 print:hidden"
@@ -84,20 +82,17 @@ export function OfflineBanner() {
 
 /**
  * The strip's height, as `--offline-height` on the root, through every resize
- * (its words wrap on a narrow screen): app.css reserves that much room at the
- * page's end and lifts the toasts over it while the strip shows.
+ * (its words wrap on a narrow screen; the observer reports the first size
+ * too): app.css reserves that much room at the page's end and lifts the
+ * toasts over it, only while the strip shows, so a stale value is unused.
  */
 function followHeight(region: HTMLDivElement | null) {
   if (!region) return;
-  const root = document.documentElement;
-  const fit = () => root.style.setProperty("--offline-height", `${region.getBoundingClientRect().height}px`);
-  fit();
-  const observer = new ResizeObserver(fit);
+  const observer = new ResizeObserver(() =>
+    document.documentElement.style.setProperty("--offline-height", `${region.offsetHeight}px`),
+  );
   observer.observe(region);
-  return () => {
-    observer.disconnect();
-    root.style.removeProperty("--offline-height");
-  };
+  return () => observer.disconnect();
 }
 
 const subscribeOnline = (onChange: () => void) => {
