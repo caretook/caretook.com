@@ -240,8 +240,8 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
               ensureSaved={live.ensureSaved}
               // Mentions link providers, which only writers do: an Easy helper types plain text.
               providers={canWrite && !live.canSetUp ? undefined : mentions.providers}
-              // Only a writer's popup lists them; a reader's member chips still show their names.
-              members={canWrite && !live.canSetUp ? undefined : mentions.members}
+              // Everyone's member chips show current members as current; only a popup (above) lists them.
+              members={mentions.members}
               onMention={mentions.onMention}
               onAdd={mentions.onAdd}
               onImport={mentions.onImport}
