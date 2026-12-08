@@ -62,7 +62,7 @@ const setup = async () => {
 };
 
 /** Consent given at the fake: what the callback gets. */
-const consent = async (who: Who, groupId: string, refreshToken = NEW, account = "pat") => {
+const consent = async (who: Who, groupId: string, refreshToken = NEW, account = "robin") => {
   const started = ok(await googleConnectionService.start(who.ctx, groupId));
   const state = new URL(started.url).searchParams.get("state")!;
   return { state, code: google.grant({ refreshToken, account }) };
@@ -72,7 +72,7 @@ const complete = (
   back: Awaited<ReturnType<typeof consent>>,
   client: GoogleCalendarClient = google,
 ) => googleConnectionService.complete(who.ctx, back, { client });
-const connect = async (who: Who, groupId: string, refreshToken: string, account = "pat") => {
+const connect = async (who: Who, groupId: string, refreshToken: string, account = "robin") => {
   const done = ok(await complete(who, await consent(who, groupId, refreshToken, account)));
   await settled();
   return rowOf(done.connectionId);
@@ -304,7 +304,7 @@ describe("a first connect that fails", () => {
     expect(google.calls.deleteCalendar).toBe(3);
     const lines = logged.filter((line) => line.includes("failed connect's calendar"));
     expect(lines).toHaveLength(1);
-    expect(logged.join("\n")).not.toMatch(/fake-refresh|Pat Example/);
+    expect(logged.join("\n")).not.toMatch(/fake-refresh|Edith Example/);
     expect(google.revoked()).toEqual([NEW]);
     expect(await queuedOf(who)).toEqual([]);
   });
@@ -526,7 +526,7 @@ describe("a reconnect", () => {
   it("with another account is refused, and only the new token ends", async () => {
     const { who, groupId } = await setup();
     const conn = await connect(who, groupId, OLD);
-    const done = await complete(who, await consent(who, groupId, NEW, "pat-work"));
+    const done = await complete(who, await consent(who, groupId, NEW, "robin-work"));
     expect(codeOf(done)).toBe("googleConnectionService:otherAccount");
     expect(await rowOf(conn.id)).toEqual(conn);
     expect(google.calendars().map(({ id }) => id)).toEqual([conn.calendarId]);
@@ -537,8 +537,8 @@ describe("a reconnect", () => {
   it("with another account that a live connection uses is refused, and revokes nothing", async () => {
     const { who, groupId, otherGroupId } = await setup();
     const conn = await connect(who, groupId, OLD);
-    await connect(who, otherGroupId, OTHER, "pat-work");
-    const done = await complete(who, await consent(who, groupId, NEW, "pat-work"));
+    await connect(who, otherGroupId, OTHER, "robin-work");
+    const done = await complete(who, await consent(who, groupId, NEW, "robin-work"));
     expect(codeOf(done)).toBe("googleConnectionService:otherAccount");
     expect(await rowOf(conn.id)).toEqual(conn);
     expect(google.revoked()).toEqual([]);
@@ -583,7 +583,7 @@ describe("a failed connect's revoke", () => {
       const { who, groupId } = await setup();
       const token = ok(
         await google.exchangeCode({
-          code: google.grant({ refreshToken: OLD, account: "pat" }),
+          code: google.grant({ refreshToken: OLD, account: "robin" }),
           codeVerifier: "v",
         }),
       ).refreshToken!;
@@ -606,7 +606,7 @@ describe("a failed connect's revoke", () => {
       const { who, groupId } = await setup();
       ok(
         await google.exchangeCode({
-          code: google.grant({ refreshToken: OLD, account: "pat" }),
+          code: google.grant({ refreshToken: OLD, account: "robin" }),
           codeVerifier: "v",
         }),
       );
@@ -641,7 +641,7 @@ describe("a failed connect's revoke", () => {
 
   it("sees a connect that began while the grant was asked about", async () => {
     const { who, groupId, otherGroupId } = await setup();
-    await connect(who, otherGroupId, OTHER, "pat-work");
+    await connect(who, otherGroupId, OTHER, "robin-work");
     const back = await consent(who, groupId);
     const leaving = refusedAfter(who, groupId);
     const asking = actingIn("listWindow", () => otherConnect(who, otherGroupId));
@@ -677,7 +677,7 @@ describe("a disconnect during a connect", () => {
   it("revokes once the connect ended, when that is of another account", async () => {
     const { who, groupId, otherGroupId } = await setup();
     await connect(who, otherGroupId, OLD);
-    const back = await consent(who, groupId, NEW, "pat-work");
+    const back = await consent(who, groupId, NEW, "robin-work");
     const client = actingIn("createCalendar", async () => {
       ok(await googleConnectionService.disconnect(who.ctx, otherGroupId));
       expect(google.revoked()).toEqual([]);

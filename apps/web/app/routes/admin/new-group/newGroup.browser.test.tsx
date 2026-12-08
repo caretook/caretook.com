@@ -17,7 +17,7 @@ import { labelled } from "../../../../test/required";
 const fill = async () => {
   await userEvent.fill(page.getByLabelText(labelled("Group name")), "Lindqvist Family");
   await userEvent.fill(page.getByLabelText(labelled("Care recipient's name")), "June Lindqvist");
-  await userEvent.fill(page.getByLabelText(labelled("Owner's email")), "pat.lindqvist@example.com");
+  await userEvent.fill(page.getByLabelText(labelled("Owner's email")), "robin.lindqvist@example.com");
   await userEvent.click(page.getByRole("checkbox", { name: ATTESTATION_TEXT }));
 };
 
@@ -25,7 +25,7 @@ describe("/admin/new-group", () => {
   test("posts the group, its owner's address, the attestation and this browser's zone, then says who was invited", async () => {
     const posted = postedForms(() => ({
       ok: true,
-      message: "Created Lindqvist Family. An invitation is on its way to pat.lindqvist@example.com.",
+      message: "Created Lindqvist Family. An invitation is on its way to robin.lindqvist@example.com.",
     }));
     await openAdmin({
       routes: {
@@ -41,7 +41,7 @@ describe("/admin/new-group", () => {
     await expect
       .element(page.getByRole("status"))
       .toHaveTextContent(
-        "Created Lindqvist Family. An invitation is on its way to pat.lindqvist@example.com.",
+        "Created Lindqvist Family. An invitation is on its way to robin.lindqvist@example.com.",
       );
     expect(posted.posts).toEqual([
       {
@@ -49,7 +49,7 @@ describe("/admin/new-group", () => {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         groupName: "Lindqvist Family",
         recipientName: "June Lindqvist",
-        ownerEmail: "pat.lindqvist@example.com",
+        ownerEmail: "robin.lindqvist@example.com",
         attested: "on",
       },
     ]);
@@ -76,7 +76,7 @@ describe("/admin/new-group", () => {
     await expect.element(page.getByText("Enter an email address")).toBeVisible();
     await expect
       .element(page.getByLabelText(labelled("Owner's email")))
-      .toHaveValue("pat.lindqvist@example.com");
+      .toHaveValue("robin.lindqvist@example.com");
   });
 
   test("a staff account's address is refused at the owner's email field, which keeps it", async () => {
@@ -99,6 +99,6 @@ describe("/admin/new-group", () => {
     const email = page.getByLabelText(labelled("Owner's email"));
     await expect.element(email).toHaveAccessibleDescription(new RegExp(message));
     await expect.element(email).toBeInvalid();
-    await expect.element(email).toHaveValue("pat.lindqvist@example.com");
+    await expect.element(email).toHaveValue("robin.lindqvist@example.com");
   });
 });

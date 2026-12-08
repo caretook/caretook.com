@@ -73,7 +73,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
   },
   { title: "Pick up groceries", dueIn: 0, assignee: "viewer@example.com", author: "member@example.com" },
   {
-    title: "Drive Pat to physio",
+    title: "Drive Edie to physio",
     dueIn: 3,
     dueTime: "10:30",
     assigneeName: "Aunt May",

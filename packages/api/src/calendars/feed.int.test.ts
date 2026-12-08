@@ -220,8 +220,8 @@ describe("GET /api/calendar/<token>.ics", () => {
     expect(FEED_MAX_AGE).toBe(300);
     const ics = await res.text();
     expect(ics).toContain("BEGIN:VCALENDAR");
-    expect(ics).toContain("X-WR-CALNAME:Caretook: Pat Example");
-    expect(ics).toContain("SUMMARY:Event for Pat Example");
+    expect(ics).toContain("X-WR-CALNAME:Caretook: Edith Example");
+    expect(ics).toContain("SUMMARY:Event for Edith Example");
   });
 
   it("lets a viewer have a feed too", async () => {
@@ -229,7 +229,7 @@ describe("GET /api/calendar/<token>.ics", () => {
     await s.entry({});
     const { file } = await makeFeed(s, "viewer");
     const ics = await (await fetchFeed(s.handler(), file)).text();
-    expect(ics).toContain("SUMMARY:Event for Pat Example");
+    expect(ics).toContain("SUMMARY:Event for Edith Example");
   });
 
   it("holds appointments and dated open todos from 90 days back to 90 ahead", async () => {
@@ -340,7 +340,7 @@ describe("GET /api/calendar/<token>.ics", () => {
       detailsConsentVersion: DETAILS_CONSENT_VERSION,
     });
     const details = await read();
-    expect(details).toContain("Event for Pat Example: Kidney check");
+    expect(details).toContain("Event for Edith Example: Kidney check");
     expect(details).toContain("LOCATION:Mercy Clinic");
     expect(details).toContain("With Mercy Clinic Group");
 

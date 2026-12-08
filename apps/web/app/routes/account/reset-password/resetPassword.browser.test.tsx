@@ -44,7 +44,7 @@ describe("offline", () => {
   test("asking for a link says so and keeps the form", async () => {
     offline();
     await open("/reset-password");
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.test");
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
     await userEvent.click(page.getByRole("button", { name: "Email me a link" }));
     await saysOffline();
     await expect.element(page.getByRole("button", { name: "Email me a link" })).toBeEnabled();

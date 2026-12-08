@@ -10,7 +10,7 @@ import { APP_SETTINGS, staffCapabilities } from "@caretook/data/schema";
 // Give them to a route's `loaderData` (renderWithDevice). The loaders' own
 // queries are tested through the API in packages/api (*Admin.int.test.ts).
 //
-//   loaderData: { users: [adminFx.userRow({ email: "pat@example.com" })], count: 1, … }
+//   loaderData: { users: [adminFx.userRow({ email: "robin@example.com" })], count: 1, … }
 //
 // All names and addresses are made up.
 
@@ -48,8 +48,8 @@ export const adminFx = {
   /** One row of /admin/users (`admin.users.search`). */
   userRow: (v: Partial<UserRow> = {}): UserRow => ({
     id: nextId(),
-    name: "Pat Lindqvist",
-    email: "pat.lindqvist@example.com",
+    name: "Robin Lindqvist",
+    email: "robin.lindqvist@example.com",
     emailVerified: true,
     role: "member",
     createdAt: DAY,
@@ -103,8 +103,8 @@ export const adminFx = {
   } = {}): UserPage => ({
     account: {
       id: nextId(),
-      name: "Pat Lindqvist",
-      email: "pat.lindqvist@example.com",
+      name: "Robin Lindqvist",
+      email: "robin.lindqvist@example.com",
       emailVerified: true,
       role: "member",
       createdAt: DAY,
@@ -143,7 +143,7 @@ export const adminFx = {
     recipientName: "June Lindqvist",
     recipientPreferredName: "Grandma June",
     memberCount: 2,
-    owners: [{ id: nextId(), name: "Pat Lindqvist", email: "pat.lindqvist@example.com" }],
+    owners: [{ id: nextId(), name: "Robin Lindqvist", email: "robin.lindqvist@example.com" }],
     createdAt: DAY,
     ...v,
   }),
@@ -151,8 +151,8 @@ export const adminFx = {
   /** A member on a group's staff page. */
   member: (v: Partial<GroupMember> = {}): GroupMember => ({
     userId: nextId(),
-    name: "Pat Lindqvist",
-    email: "pat.lindqvist@example.com",
+    name: "Robin Lindqvist",
+    email: "robin.lindqvist@example.com",
     role: "owner",
     joinedAt: DAY,
     invitedBy: null,

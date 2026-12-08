@@ -1238,7 +1238,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await signOut(A);
     await wf(A, `location.pathname === "/sign-in"`, 15_000);
     // The file stays, vacuumed: none of the care data is left in its bytes.
-    const left = await A.evaluate(localCopyHolds("Grandma Pat"));
+    const left = await A.evaluate(localCopyHolds("Grandma Edie"));
     await check(
       "sign-out: lands on sign-in, and the local database is wiped",
       left === "clean" || left === "no file",

@@ -81,7 +81,7 @@ export const homeContent = {
     shots: [
       {
         name: "timeline-rows",
-        alt: "Grandma Pat's timeline: today's entries, with a note about lunch and blood pressure readings, and buttons to add a note, symptom, event or vitals.",
+        alt: "Grandma Edie's timeline: today's entries, with a note about lunch and blood pressure readings, and buttons to add a note, symptom, event or vitals.",
         caption: "The shared timeline",
       },
       {

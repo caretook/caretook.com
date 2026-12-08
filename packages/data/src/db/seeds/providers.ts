@@ -47,7 +47,7 @@ const devFamilyProviderId = (index: number) =>
 const secondGroupProviderId = (index: number) =>
   `0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8f${String(1001 + index).padStart(4, "0")}`;
 
-/** Grandma Pat's providers (Dev Family). */
+/** Grandma Edie's providers (Dev Family). */
 export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
   {
     key: "westside",
@@ -129,7 +129,7 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     phones: [{ label: "Office", number: "(555) 010-6600" }],
     status: "past",
   },
-  // Appended for care periods (seeds/carePeriods.ts): where Grandma Pat's hospital stay was.
+  // Appended for care periods (seeds/carePeriods.ts): where Grandma Edie's hospital stay was.
   {
     key: "mercy",
     type: "practice",

@@ -59,8 +59,8 @@ describe("parseAccountActionForm", () => {
   });
 
   it("reads a deletion's typed email, and whether the records go too: only when told so", () => {
-    const deletion = { intent: "delete", reason: " Wrote in ", confirmEmail: " pat@example.com " };
-    const parsed = { intent: "delete", reason: "Wrote in", confirmEmail: "pat@example.com" };
+    const deletion = { intent: "delete", reason: " Wrote in ", confirmEmail: " robin@example.com " };
+    const parsed = { intent: "delete", reason: "Wrote in", confirmEmail: "robin@example.com" };
     expect(parseAccountActionForm(form({ ...deletion, records: "true" }))).toEqual({
       ...parsed,
       records: true,
@@ -155,9 +155,9 @@ describe("deleting an account", () => {
   });
 
   it("takes the email with spaces or capitals, and nothing else", () => {
-    expect(isAccountEmail(" Pat@Example.com ", "pat@example.com")).toBe(true);
-    expect(isAccountEmail("pat@example.co", "pat@example.com")).toBe(false);
-    expect(isAccountEmail("", "pat@example.com")).toBe(false);
+    expect(isAccountEmail(" Robin@Example.com ", "robin@example.com")).toBe(true);
+    expect(isAccountEmail("robin@example.co", "robin@example.com")).toBe(false);
+    expect(isAccountEmail("", "robin@example.com")).toBe(false);
   });
 
   it("takes the word DELETE as it is, spaces aside", () => {

@@ -102,7 +102,7 @@ describe("careGroup.create", () => {
     expect(await codesOf(clientFor(me.ctx.authUser).careGroup.create({ recipientName: "  " }))).toMatch(
       /^BAD_REQUEST/,
     );
-    expect(await codesOf(anonymous.careGroup.create({ recipientName: "Pat" }))).toBe("UNAUTHORIZED:");
+    expect(await codesOf(anonymous.careGroup.create({ recipientName: "Edie" }))).toBe("UNAUTHORIZED:");
   });
 });
 
@@ -520,7 +520,7 @@ describe("admin.*", () => {
     const ownerEmail = newAddress("new-owner");
     const { groupId } = await api.admin.careGroup.createWithOwnerInvite({
       groupName: "Example family",
-      recipientName: "Pat Example",
+      recipientName: "Edith Example",
       ownerEmail,
       attested: true,
     });
@@ -530,7 +530,7 @@ describe("admin.*", () => {
     expect(await passesOf(groupId)).toEqual(DEFAULT_PASS_LIST);
 
     const [mail] = await mailTo(ownerEmail);
-    expect(mail?.subject).toContain("Pat Example");
+    expect(mail?.subject).toContain("Edith Example");
     const token = /\/invite\/([A-Za-z0-9_-]+)/.exec(mail?.text ?? "")?.[1];
     if (!token) throw new Error("no invite link");
 

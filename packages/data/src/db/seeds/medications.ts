@@ -26,13 +26,13 @@ import { SECOND_GROUP_ID, SECOND_RECIPIENT_ID } from "./secondGroup";
 import { occurredAtOf } from "./timelineEntries";
 import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 
-// Fictional medication lists for both seeded groups: Grandma Pat's (four
+// Fictional medication lists for both seeded groups: Grandma Edie's (four
 // current, one completed course, one discontinued for side effects), about
 // a week of her doses, and the change entries each save would have written;
 // and Grandpa Lou's four (one every few hours). Every type is used, and Oxybutynin's isn't set (as
 // for a medication added before types). Everything here is made up.
 //
-// Grandma Pat's scheduled medications are in Dev Family's seeded passes
+// Grandma Edie's scheduled medications are in Dev Family's seeded passes
 // (Morning 08:00, Evening 20:00, `medicationPasses.ts`), with Latanoprost at
 // bedtime and Amoxicillin's midday dose as times of their own; her doses in a
 // pass name it (`passId`) as well as the time (`scheduledFor`).
@@ -68,7 +68,7 @@ export type SeedMedication = {
 
 const { morning: MORNING_PASS, evening: EVENING_PASS } = DEV_FAMILY_PASS_IDS;
 
-/** Grandma Pat's medications (Dev Family). */
+/** Grandma Edie's medications (Dev Family). */
 export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
   {
     key: "lisinopril",

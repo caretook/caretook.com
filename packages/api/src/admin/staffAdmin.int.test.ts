@@ -160,14 +160,14 @@ describe("the audit log", () => {
     const groupName = `ADM group ${randomUUID().slice(0, 6)}`;
     const { groupId } = await api.admin.careGroup.createWithOwnerInvite({
       groupName,
-      recipientName: "Pat Private",
+      recipientName: "Edie Private",
       ownerEmail: `adm-owner-${randomUUID().slice(0, 8)}@example.com`,
       attested: true,
     });
     const rows = await auditEntries({ target: groupId });
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ action: "staffGroup.create", actorId: admin.user.id });
-    expect(JSON.stringify(rows[0]?.changes)).not.toContain("Pat Private");
+    expect(JSON.stringify(rows[0]?.changes)).not.toContain("Edie Private");
     expect((await api.admin.audit.list({ target: groupName })).entries[0]?.targetGroup).toEqual({
       id: groupId,
       name: groupName,

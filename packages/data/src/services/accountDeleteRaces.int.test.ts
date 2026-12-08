@@ -425,7 +425,7 @@ describe("deleting an account while it uses an access code", () => {
     accessCodeService.redeem(tx, {
       code,
       userId: user.id,
-      group: { recipientName: "Pat Example", timeZone: "America/Los_Angeles" },
+      group: { recipientName: "Edith Example", timeZone: "America/Los_Angeles" },
     });
 
   it("first: the code starts no group and keeps its use", async () => {
