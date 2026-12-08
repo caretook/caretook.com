@@ -98,7 +98,7 @@ export function FilterChips({
     magnifier.current?.focus();
   };
 
-  const during = q ? period.current : null;
+  const during = period.current;
   const count = [kind, vital, tag, author, during].filter(Boolean).length + symptoms.length;
   const authorChip: LinkChip | null = author && {
     id: "author",
