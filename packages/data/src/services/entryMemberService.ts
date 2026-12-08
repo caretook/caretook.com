@@ -68,7 +68,7 @@ const fillAgain = async (ctx: ServiceContext, tx: Tx, row: TimelineEntryMember) 
     { createdBy: row.createdBy, updatedBy: actor },
     tx,
   );
-  return isError(set) ? set : { ...row, updatedBy: actor };
+  return isError(set) ? set : (set ?? row);
 };
 
 /**
