@@ -1,8 +1,9 @@
 import type { FilterSheetSection, FilterState } from "~/components/ui/filterModel";
+import type { ChoiceRow } from "./filterChoices.sync";
 
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { availableChoicesQuery, availableFromRows, keepAvailable } from "./filterChoices.sync";
+import { availableChoicesQuery, availableFromRow, keepAvailable } from "./filterChoices.sync";
 import { filteredCountQuery } from "./timeline.sync";
 import { choicesCondition } from "./timelineFilterQuery.sync";
 import {
@@ -85,12 +86,9 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
           NOW,
         ).from,
     )!;
-    const rows = db.prepare(query.sql).all(...(query.params as string[])) as {
-      section: string;
-      id: string | null;
-    }[];
+    const row = db.prepare(query.sql).get(...(query.params as string[])) as ChoiceRow;
     return Object.fromEntries(
-      Object.entries(availableFromRows(rows)).map(([section, ids]) => [section, [...ids].sort()]),
+      Object.entries(availableFromRow(row)).map(([section, ids]) => [section, [...ids].sort()]),
     );
   };
 
@@ -155,7 +153,7 @@ describe("keepAvailable (the sheet's sections without empty choices)", () => {
     Object.fromEntries(
       sections.map((s) => [
         s.id,
-        s.options.map((o) => (o.sub ? `${o.id}>${o.sub.options.map((x) => x.id)}` : o.id)),
+        s.options.map((o) => (o.sub ? `${o.id}>${o.sub.options.map((x) => x.id).join(",")}` : o.id)),
       ]),
     );
 
