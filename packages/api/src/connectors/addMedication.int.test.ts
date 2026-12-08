@@ -280,13 +280,18 @@ describe("add_medication", () => {
     const everyFewId = everyFew.structuredContent.medicationId as string;
     const asNeededId = asNeeded.structuredContent.medicationId as string;
 
-    const stored = new Map((await w.medications()).map((m) => [m.id, m.schedule]));
+    const rows = await w.medications();
+    const stored = new Map(rows.map((m) => [m.id, m.schedule]));
     expect(stored.get(everyFewId)).toEqual({ type: "scheduled", slots: [{ passId: comfort.id }] });
     expect(stored.get(asNeededId)).toEqual({ type: "scheduled", slots: [{ passId: rescue.id }] });
 
     // Read back on the med time's rhythm: the interval one due in Comfort's round, the
-    // as-needed one counted against Rescue's most a day.
-    const today = await callTool(handler, token, "todays_doses");
+    // as-needed one counted against Rescue's most a day. Read two days after it was added
+    // (the database's clock): on that day a round shows only from then, so late in the
+    // recipient's day the next falls tomorrow and today has none.
+    const added = rows.find((m) => m.id === everyFewId)!.createdAt;
+    const later = new Date(new Date(added).getTime() + 2 * 24 * 60 * 60 * 1000);
+    const today = await callTool(mcpHandler({ now: () => later }), token, "todays_doses");
     const rounds = today.structuredContent.passes as {
       passId: string | null;
       slots: { medicationId: string; interval: string | null }[];
