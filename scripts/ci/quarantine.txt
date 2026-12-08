@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/settings/calendar/feedCard.browser.test.tsx	Calendar feed card, a caretaker a refused post shows the reason; then Create shows the link once with Copy and the Add to… links; Regenerate asks first and the old link stops being shown; Revoke offers Create again	B-1631
