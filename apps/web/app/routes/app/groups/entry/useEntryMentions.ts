@@ -5,6 +5,7 @@ import type { ImportSource } from "~/lib/providers/providerImport";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import type { SyncDb } from "~/lib/sync";
+import type { DeviceRow, timelineEntryMembers } from "~/lib/sync/schema";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { readRole } from "@caretook/data/domain";
@@ -39,11 +40,11 @@ const addMentioned = async (
   role: EntryRole,
   userId: string,
 ) => {
-  const rows = await readRows<{ role: string }>(db, {
+  const rows = await readRows<DeviceRow<typeof timelineEntryMembers, "role">>(db, {
     sql: "SELECT role FROM timeline_entry_member WHERE entry_id = ? AND user_id = ?",
     params: [entry.id, userId.toLowerCase()],
   });
-  if (rows.some((row) => readRole(entry.kind, row.role) === role)) return { ok: true as const };
+  if (rows.some((row) => !!row.role && readRole(entry.kind, row.role) === role)) return { ok: true as const };
   return linkMember(db, entry.id, role, { userId });
 };
 
