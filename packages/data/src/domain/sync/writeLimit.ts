@@ -8,3 +8,12 @@
  * window (`deviceWrites.browser.test.tsx`).
  */
 export const SYNC_WRITE_LIMIT = 1000;
+
+/**
+ * The device's flag on a split's standing-claim copy (`appointment_series_role`)
+ * whose series PUT the server applied in an earlier request of the same drain
+ * (a write over the limit resent op by op after a 400, or retried after a
+ * failure): the server takes it as made in this upload. Every other check on
+ * the copy still applies (the actor made the series lately, along a split).
+ */
+export const SERIES_SENT_METADATA = "seriesRole:seriesSent";
