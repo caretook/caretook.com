@@ -200,7 +200,10 @@ const filterSheet = () => document.querySelector('[role="dialog"]');
 export const openFilters = async () => {
   await waitUntil(() => !!filterButton(), "the Filter button");
   await userEvent.click(filterButton());
-  await waitUntil(() => chips().length > 0, "the Filter sheet");
+  await found(() => filterSheet()?.querySelector("[data-filter-section]"), {
+    message: "the open Filter sheet",
+  });
+  await waitUntil(() => chips().length > 0, "the Filter sheet's chips");
 };
 /** Open a folded section of the Filter sheet by its id (`when`, `author`, `with`, `tag`). */
 export const unfold = async (sectionId: string) => {
@@ -218,9 +221,20 @@ export const clearAllButton = () => {
   const buttons = document.querySelectorAll<HTMLButtonElement>("[data-filter-footer] button");
   return buttons.length > 1 ? buttons[0] : null;
 };
-/** Show N entries: close the Filter sheet. */
+/**
+ * Show N entries: close the Filter sheet. The click finds its button by its name, which
+ * changes as the live count settles, so a click that misses a renamed button tries again.
+ */
 export const closeFilters = async () => {
-  await userEvent.click(await found(showButton));
+  for (let tries = 0; ; tries++) {
+    try {
+      await userEvent.click(await found(showButton), { timeout: 2000 });
+      break;
+    } catch (error) {
+      if (!filterSheet()) break;
+      if (tries >= 5) throw error;
+    }
+  }
   await waitUntil(() => !filterSheet(), "the Filter sheet to close");
 };
 export const iconOf = (li: Element) =>

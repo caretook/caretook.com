@@ -27,10 +27,9 @@ import {
 import { TimelineDayPicker } from "./TimelineDayPicker";
 import { useSearchField } from "./useSearchField";
 
-// The sheet loads only when it opens.
-const TimelineFilterSheet = lazy(() =>
-  import("./TimelineFilterSheet").then((m) => ({ default: m.TimelineFilterSheet })),
-);
+// The sheet's code is apart from the timeline's; it starts loading once the row is up, so a first tap opens it at once.
+const loadSheet = () => import("./TimelineFilterSheet");
+const TimelineFilterSheet = lazy(() => loadSheet().then((m) => ({ default: m.TimelineFilterSheet })));
 
 const X_ICON = <X className={ICON_SM} aria-hidden="true" />;
 const NO_SYMPTOMS: readonly string[] = [];
@@ -102,6 +101,9 @@ export function FilterChips({
   const magnifier = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  useEffect(() => {
+    void loadSheet().catch(() => undefined);
+  }, []);
   useEffect(() => {
     if (field.open) input.current?.focus();
   }, [field.open]);
