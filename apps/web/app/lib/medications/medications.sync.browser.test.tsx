@@ -138,13 +138,14 @@ describe("a writer's medication", () => {
     });
     expect(made.ok).toBe(true);
     if (!made.ok) return;
-    const [entry, ...rest] = await db.powersync.getAll<{ id: string; occurred_at: string }>(
+    const entries = await db.powersync.getAll<{ id: string; occurred_at: string }>(
       "SELECT id, occurred_at FROM timeline_entry WHERE kind = 'medicationChange' AND json_extract(details, '$.medicationId') = ?",
       [made.id],
     );
-    expect(rest).toEqual([]);
-    expect(toChangeTime(entry!.occurred_at)).toBe(zonedInstant("2025-06-01", "00:00", ZONE).toISOString());
-    expect(entry!.id).toBe(medicationChangeId(made.id, (await row(db, made.id)).created_at!));
+    const addedAt = (await row(db, made.id)).created_at ?? "";
+    expect(entries.map((e) => [e.id, toChangeTime(e.occurred_at)])).toEqual([
+      [medicationChangeId(made.id, addedAt), zonedInstant("2025-06-01", "00:00", ZONE).toISOString()],
+    ]);
   });
 
   test("a refill edit writes no entry; a dose change, a discontinue (with a reason, dated today in the recipient's zone) and a restart write one each", async () => {
