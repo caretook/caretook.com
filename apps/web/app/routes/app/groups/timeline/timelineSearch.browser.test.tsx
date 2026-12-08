@@ -13,10 +13,12 @@ import {
   closeFilters,
   filterButton,
   openFilters,
+  sheetChips,
   TIMELINE_ROUTES,
   TIMELINE_URL,
   frames,
   setView,
+  unfold,
   world,
 } from "./timelineWorld";
 
@@ -330,8 +332,10 @@ describe("within a care period", () => {
     const device = await open("?q=ankle", { fixtures });
     await expect.poll(names).toBe("before,edge,inrehab,now");
     await openFilters();
-    const periods = device.screen.getByRole("navigation", { name: "Search within a care period" });
-    await userEvent.click(periods.getByRole("link", { name: /Oak Hills Rehab/ }));
+    await unfold("when");
+    await userEvent.click(
+      await found(() => sheetChips("When").find((b) => /Oak Hills Rehab/.test(b.textContent ?? ""))),
+    );
     await expect.poll(names).toBe("inrehab");
     await closeFilters();
     expect(params(device.location()).get("period")).toBe(rehab.id);
@@ -351,6 +355,10 @@ describe("within a care period", () => {
   test("the current period's matches run up to now; clearing the search keeps the period and the kind; ?period= alone narrows to that period", async () => {
     const device = await open(`?kind=symptom&q=ankle&period=${home.id}`, { fixtures });
     await expect.poll(names).toBe("edge,now");
+    // The Today card's next event keeps to the period too: the current one runs on.
+    await expect
+      .poll(() => document.querySelector<HTMLElement>("[data-next]")?.dataset.next)
+      .toBe(ankles.visit.id);
     await userEvent.click(await found(() => chipStarting("Matching")));
     await expect.poll(() => params(device.location()).get("q")).toBeNull();
     expect(params(device.location()).get("kind")).toBe("symptom");
@@ -363,5 +371,7 @@ describe("within a care period", () => {
     await open(`?period=${rehab.id}`, { fixtures });
     await expect.poll(names).toBe("inrehab");
     await expect.poll(() => during()?.textContent).toBe("During Rehab at Oak Hills Rehab");
+    // A period that has ended has nothing ahead in it (B-1608).
+    expect(document.querySelector("[data-next]")).toBeNull();
   });
 });

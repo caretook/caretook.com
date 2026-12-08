@@ -5,6 +5,7 @@ import type { EntryFilters, EntryRow, MemberRow, ReadingRow } from "~/lib/timeli
 import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { CarePeriodRow } from "~/lib/care-periods/carePeriods.sync";
 import type { GroupRoleRow } from "~/lib/timeline/groupRoles.sync";
+import type { WhenRange } from "~/lib/timeline/timelineFilterQuery.sync";
 
 import { windowDocumentsQuery } from "~/lib/live-notes/notes.sync";
 import { timelineLinksQuery } from "~/lib/providers/providers.sync";
@@ -30,15 +31,18 @@ import { localTimeZone } from "~/lib/core/format";
 // with live queries over the same rows. Its own module (no hooks), so the
 // loader's chunk stays small.
 
-/** The rows the first render needs: the history up to `cutoff` (and a jump's `before`), and what's ahead of it. */
+/**
+ * The rows the first render needs: the history up to `cutoff` (and a jump's
+ * `before`), and what's ahead of it (within a chosen care period's range, `period`).
+ */
 export const loadTimelineRows = async (
   db: SyncDb,
   groupId: string,
   filters: EntryFilters,
-  before: string | null = null,
+  { before = null, period = null }: { before?: string | null; period?: WhenRange | null } = {},
   cutoff = historyCutoff(new Date()),
 ) => {
-  const ahead = aheadQueries(groupId, filters, cutoff);
+  const ahead = aheadQueries(groupId, filters, cutoff, period);
   const [
     entryRows,
     memberRows,

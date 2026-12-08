@@ -1,11 +1,12 @@
-import type { FilterSheetSection, FilterState } from "./index";
+import type { FilterSheetSection, FilterState } from "../index";
 
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { renderInRouter } from "../../../test/device";
-import { FilterSheet, NO_FILTERS } from "./index";
+import { renderInRouter } from "../../../../test/device";
+import { NO_FILTERS } from "../index";
+import { FilterSheet } from "./index";
 import { common } from "@caretook/data/i18n";
 import { textOf } from "~/lib/i18n/text";
 
