@@ -569,7 +569,7 @@ test("5. a new person is invited, signs up, consents and joins", { tag: "@smoke"
   const mail = await waitForMail(newbie, "groupInvite");
   await test.step("the invite email names the inviter and the group, with no health details", () => {
     expect(mail.subject, mail.subject).toContain(inviterName());
-    expect(mail.subject).toContain("Grandma Pat");
+    expect(mail.subject).toContain("Grandma Edie");
     expect(`${mail.subject} ${mail.text}`).not.toMatch(/vital|symptom|medication|blood|pain|note/i);
   });
   const link = inviteLink(mail);
@@ -903,7 +903,7 @@ test("10. a link: sign up through it, ask to join, approved", { tag: "@smoke" },
     await p.locator('[data-invite-form="accept"] input[name="consent"]').click();
     await button(p, "Ask to join").click();
     await p.waitForURL((u) => u.pathname === "/app", { timeout: 30_000 });
-    await expect(myRequest(p)).toContainText("Waiting for approval: Grandma Pat", { timeout: 30_000 });
+    await expect(myRequest(p)).toContainText("Waiting for approval: Grandma Edie", { timeout: 30_000 });
     expect({
       groups: await localCount(p, "care_group"),
       entries: await localCount(p, "timeline_entry"),
@@ -945,7 +945,7 @@ test("10. a link: sign up through it, ask to join, approved", { tag: "@smoke" },
         `SELECT role FROM care_group_member WHERE group_id = '${DEV_FAMILY}' AND user_id = '${joinerId()}'`,
       ),
     ).toBe("viewer");
-    expect((await waitForMail(joiner, "joinApproved")).subject).toContain("Grandma Pat");
+    expect((await waitForMail(joiner, "joinApproved")).subject).toContain("Grandma Edie");
   });
 });
 
@@ -978,10 +978,10 @@ test("11. one request each; uses, revoke and expiry; decline; API refusals", asy
     await rowButton(requestRow(owner, asker), "Decline").click();
     await confirmDialog(owner, "Decline");
     await expect(requestRow(owner, asker)).toHaveCount(0, { timeout: 15_000 });
-    expect((await waitForMail(asker, "joinDeclined")).subject).toContain("Grandma Pat");
+    expect((await waitForMail(asker, "joinDeclined")).subject).toContain("Grandma Edie");
     await p.goto("/app");
     await expect(myRequest(p)).toHaveAttribute("data-request-status", "declined", { timeout: 20_000 });
-    expect(await myRequest(p).textContent()).toMatch(/^Not approved: Grandma Pat/);
+    expect(await myRequest(p).textContent()).toMatch(/^Not approved: Grandma Edie/);
     await expect(myRequest(p).locator("[data-withdraw-request]")).toHaveCount(0);
     expect(psql(`SELECT count(*) FROM care_group_member WHERE user_id = '${askerId()}'`)).toBe("0");
   });

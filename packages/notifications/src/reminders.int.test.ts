@@ -175,7 +175,7 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     );
 
     const [generic] = to((await sweep(HOUR_BEFORE)).sent, ana.user.email);
-    expect(generic?.subject).toMatch(/^Event for Pat Example · \w{3}, \w{3} \d+ · 9:00–10:00 AM P[SD]T$/);
+    expect(generic?.subject).toMatch(/^Event for Edith Example · \w{3}, \w{3} \d+ · 9:00–10:00 AM P[SD]T$/);
     for (const part of [generic!.subject, generic!.text, generic!.html]) {
       expect(part).not.toContain("Dialysis");
       expect(part).not.toContain("Riverside");
@@ -196,7 +196,7 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     const moved = plus(NINE, 30);
     ok(await timelineEntryService.update(ana.ctx, visit.id, { occurredAt: moved.toISOString() }));
     const [detailed] = to((await sweep(plus(moved, -60))).sent, ana.user.email);
-    expect(detailed?.subject).toContain("Event for Pat Example: Dialysis");
+    expect(detailed?.subject).toContain("Event for Edith Example: Dialysis");
     expect(detailed!.text).toContain("At Riverside Clinic");
     expect(detailed!.text).toContain("With Dr. Rivera Example");
 
@@ -241,7 +241,7 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     const moved = plus(NINE, 30);
     ok(await timelineEntryService.update(ana.ctx, visit.id, { occurredAt: moved.toISOString() }));
     const [agreed] = to((await sweep(plus(moved, -60))).sent, ana.user.email);
-    expect(agreed?.subject).toContain("Event for Pat Example: Dialysis");
+    expect(agreed?.subject).toContain("Event for Edith Example: Dialysis");
   });
 
   it("sends nothing for a stored future note", async () => {
@@ -290,7 +290,7 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
         .sort(),
     ).toEqual(["appointmentReminder", "todoDue"]);
     const todo = to(sent, ben.user.email).find((m) => m.name === "todoDue");
-    expect(todo?.subject).toMatch(/^Todo for Pat Example · \w{3}, \w{3} \d+ · 9:00 AM P[SD]T$/);
+    expect(todo?.subject).toMatch(/^Todo for Edith Example · \w{3}, \w{3} \d+ · 9:00 AM P[SD]T$/);
     expect(todo?.text).not.toContain("prescription");
     // Cy's was queued and then skipped, not sent.
     expect(to(sent, cy.user.email)).toEqual([]);

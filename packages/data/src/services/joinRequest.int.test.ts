@@ -175,7 +175,7 @@ describe("asking to join with a link", () => {
     // Managers' addresses, read as the system (co-members can't read them).
     expect(sent[0]?.to.map((t) => t.email).sort()).toEqual([s.owner.user.email, s.admin.user.email].sort());
     expect(sent[0]).toMatchObject({
-      groupName: "Pat Example",
+      groupName: "Edith Example",
       requester: { name: "link-joiner", email: joiner.user.email },
     });
 

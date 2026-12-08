@@ -28,7 +28,7 @@ describe("toRecipientDetails", () => {
       id: "r",
       group_id: "g",
       phones: JSON.stringify([{ number: "(555) 010-2231", label: "Home" }]),
-      email: " pat@example.com ",
+      email: " edie@example.com ",
       address: "",
       insurance: JSON.stringify([
         { rank: "secondary", memberId: "EM-2", insurer: "Example Mutual", id: "b", phone: "(555) 010-3310" },
@@ -41,7 +41,7 @@ describe("toRecipientDetails", () => {
     });
     expect(details).toEqual({
       phones: [{ label: "Home", number: "(555) 010-2231" }],
-      email: "pat@example.com",
+      email: "edie@example.com",
       address: null,
       insurance: [
         {

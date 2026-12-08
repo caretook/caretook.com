@@ -17,8 +17,8 @@ const ZONE = "America/Los_Angeles";
 const NOW = new Date("2026-11-18T18:00:00Z");
 
 const recipient: EmergencyRecipientInput = {
-  name: "Pat Example",
-  preferredName: "Grandma Pat",
+  name: "Edith Example",
+  preferredName: "Grandma Edie",
   dateOfBirth: "1941-03-14",
   timeZone: ZONE,
   codeStatus: "dnrPolst",
@@ -215,7 +215,7 @@ describe("emergencySheet", () => {
 
   it("names the recipient, with the birthday, the age and the day printed in the recipient's zone", () => {
     expect(full().recipient).toEqual({
-      name: "Pat Example (Grandma Pat)",
+      name: "Edith Example (Grandma Edie)",
       born: "March 14, 1941",
       age: "Age 85",
     });
@@ -427,7 +427,7 @@ describe("emergencySheet", () => {
       now: NOW,
     });
     expect(sheet.sections).toEqual([]);
-    expect(sheet.recipient).toEqual({ name: "Pat Example", born: null, age: null });
+    expect(sheet.recipient).toEqual({ name: "Edith Example", born: null, age: null });
   });
 
   it("keeps only the sections that have something: a note and one medication", () => {

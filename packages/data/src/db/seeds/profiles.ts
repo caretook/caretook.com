@@ -14,7 +14,7 @@ import {
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
 import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisibility";
 
-// Profiles for "Dev Family": Grandma Pat's basics, note for helpers and
+// Profiles for "Dev Family": Grandma Edie's basics, note for helpers and
 // daily routine, her contact details and two insurance plans, an outside
 // emergency contact, contact details and sharing for member@ and
 // caretaker@, and the emergency list with a primary contact. All
@@ -75,7 +75,7 @@ export const OUTSIDE_CONTACTS: OutsideContact[] = [
 
 export const RECIPIENT_DETAILS = {
   phones: [{ label: "Home", number: "(555) 010-2231" }],
-  email: "pat.example@example.com",
+  email: "edie.example@example.com",
   address: "1428 Elm Street\nSpringfield, OR 97477",
   insurance: RECIPIENT_INSURANCE,
   outsideContacts: OUTSIDE_CONTACTS,

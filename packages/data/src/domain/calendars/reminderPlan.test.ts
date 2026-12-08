@@ -38,7 +38,7 @@ const item = (v: Partial<ReminderItem> = {}): ReminderItem => {
     end: "2026-11-19T18:00:00.000Z",
     timeZone: LA,
     status: "confirmed",
-    recipientName: "Pat",
+    recipientName: "Edie",
     title: "Dialysis",
     place: null,
     providers: [],
@@ -181,7 +181,7 @@ describe("planReminders", () => {
     const items = calendarItems({
       entries: [note],
       todos: [],
-      recipient: { displayName: "Pat", timeZone: LA },
+      recipient: { displayName: "Edie", timeZone: LA },
       from: new Date("2026-11-01T00:00:00.000Z"),
       to: new Date("2026-12-31T00:00:00.000Z"),
       appUrl: "https://caretook.example",

@@ -3,11 +3,11 @@ import { defaultGroupName, newCareGroupZSchema, resolveNewCareGroup } from "./ne
 
 describe("defaultGroupName", () => {
   it("uses the preferred name, else the first name", () => {
-    expect(defaultGroupName({ recipientName: "Pat Example", preferredName: "Grandma Pat" })).toBe(
-      "Grandma Pat's care",
+    expect(defaultGroupName({ recipientName: "Edith Example", preferredName: "Grandma Edie" })).toBe(
+      "Grandma Edie's care",
     );
-    expect(defaultGroupName({ recipientName: "  Pat   Example " })).toBe("Pat's care");
-    expect(defaultGroupName({ recipientName: "Pat Example", preferredName: "  " })).toBe("Pat's care");
+    expect(defaultGroupName({ recipientName: "  Edith Example " })).toBe("Edie's care");
+    expect(defaultGroupName({ recipientName: "Edith Example", preferredName: "  " })).toBe("Edie's care");
     expect(defaultGroupName({ recipientName: "" })).toBe("Our care group");
   });
 });

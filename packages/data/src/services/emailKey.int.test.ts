@@ -32,9 +32,9 @@ const columnFor = async (email: string): Promise<string> => {
 };
 
 const CASES: [email: string, key: string][] = [
-  ["Pat.Lee@Gmail.com", "patlee@gmail.com"],
-  ["p.a.t.lee+care@googlemail.com", "patlee@gmail.com"],
-  ["patlee@gmail.com", "patlee@gmail.com"],
+  ["Robin.Lee@Gmail.com", "robinlee@gmail.com"],
+  ["p.a.t.lee+care@googlemail.com", "robinlee@gmail.com"],
+  ["robinlee@gmail.com", "robinlee@gmail.com"],
   ["sam+x@example.com", "sam@example.com"],
   ["sam+x+y@example.com", "sam@example.com"],
   ["s.am@example.com", "s.am@example.com"],
@@ -54,11 +54,11 @@ describe("emailKey and user.email_key", () => {
   });
 
   it("refuses a second account whose address is an alias of the first's", async () => {
-    const local = `pat.lee.${randomUUID().slice(0, 8)}`;
-    const first = ok(await userService.create(system, { email: `${local}@gmail.com`, name: "Pat" }));
+    const local = `robin.lee.${randomUUID().slice(0, 8)}`;
+    const first = ok(await userService.create(system, { email: `${local}@gmail.com`, name: "Robin" }));
     const alias = await userService.create(system, {
       email: `${local.replaceAll(".", "").toUpperCase()}+care@googlemail.com`,
-      name: "Pat again",
+      name: "Robin again",
     });
     expect(isError(alias)).toBe(true);
     const rows = await getDb()
@@ -71,13 +71,15 @@ describe("emailKey and user.email_key", () => {
 
 describe("emailMatches", () => {
   it("matches an invite sent to an alias of the account's address", () => {
-    expect(emailMatches({ email: "Pat.Lee+care@googlemail.com" }, { email: "patlee@gmail.com" })).toBe(true);
+    expect(emailMatches({ email: "Robin.Lee+care@googlemail.com" }, { email: "robinlee@gmail.com" })).toBe(
+      true,
+    );
     expect(emailMatches({ email: "sam+family@example.com" }, { email: "Sam@Example.com" })).toBe(true);
   });
 
   it("doesn't match a different inbox", () => {
     expect(emailMatches({ email: "s.am@example.com" }, { email: "sam@example.com" })).toBe(false);
-    expect(emailMatches({ email: "patlee@gmail.com" }, { email: "patlee@example.com" })).toBe(false);
+    expect(emailMatches({ email: "robinlee@gmail.com" }, { email: "robinlee@example.com" })).toBe(false);
     expect(emailMatches({ email: null }, { email: "sam@example.com" })).toBe(false);
   });
 });

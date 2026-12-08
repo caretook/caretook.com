@@ -16,7 +16,7 @@ const connected = async () => {
   };
   const session = (await google.refresh(refreshToken)) as GoogleCalendarSession;
   const { id: calendarId } = (await session.createCalendar({
-    summary: "Caretook: Pat",
+    summary: "Caretook: Edie",
     timeZone: "UTC",
   })) as {
     id: string;
@@ -26,7 +26,7 @@ const connected = async () => {
 
 const event = (id: string, uid: string) => ({
   id,
-  summary: "Appointment for Pat",
+  summary: "Appointment for Edie",
   description: "",
   location: null,
   start: { dateTime: "2026-11-19T17:00:00.000Z", timeZone: "UTC" },
@@ -193,10 +193,10 @@ describe("fakeGoogleCalendar", () => {
 
     it("shows its calendars to each of its tokens, and one revoke ends them all", async () => {
       const google = fakeGoogleCalendar();
-      const one = await sessionOn(google, { account: "pat", refreshToken: "1//fake-one" });
-      const two = await sessionOn(google, { account: "pat", refreshToken: "1//fake-two" });
+      const one = await sessionOn(google, { account: "robin", refreshToken: "1//fake-one" });
+      const two = await sessionOn(google, { account: "robin", refreshToken: "1//fake-two" });
       const other = await sessionOn(google, { refreshToken: "1//fake-other" });
-      const { id } = (await one.createCalendar({ summary: "Caretook: Pat", timeZone: "UTC" })) as {
+      const { id } = (await one.createCalendar({ summary: "Caretook: Edie", timeZone: "UTC" })) as {
         id: string;
       };
       await one.upsertEvent(id, event("ctabc1", "entry:1"));
@@ -217,12 +217,12 @@ describe("fakeGoogleCalendar", () => {
 
     it("keeps its calendars when it connects again, with a new token or the same one", async () => {
       const google = fakeGoogleCalendar();
-      const one = await sessionOn(google, { refreshToken: "1//fake-one", account: "pat" });
-      const { id } = (await one.createCalendar({ summary: "Caretook: Pat", timeZone: "UTC" })) as {
+      const one = await sessionOn(google, { refreshToken: "1//fake-one", account: "robin" });
+      const { id } = (await one.createCalendar({ summary: "Caretook: Edie", timeZone: "UTC" })) as {
         id: string;
       };
       google.revokeAccess("1//fake-one");
-      const two = await sessionOn(google, { refreshToken: "1//fake-two", account: "pat" });
+      const two = await sessionOn(google, { refreshToken: "1//fake-two", account: "robin" });
       expect(isError(await two.listChanges(id, null))).toBe(false);
       expect(codeOf(await google.refresh("1//fake-one"))).toBe("googleCalendar:revoked");
       const again = await sessionOn(google, { refreshToken: "1//fake-one" });

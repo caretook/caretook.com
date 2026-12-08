@@ -121,7 +121,7 @@ describe("the ways to sign in", () => {
       return realFetch(input, init);
     };
     const { container } = await open("/sign-in");
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.test");
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
     await userEvent.fill(page.getByLabelText(labelled("Password")), "not-the-password-1234");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
@@ -151,7 +151,7 @@ describe("offline", () => {
   test("a password sign-in says so and keeps the form", async () => {
     offline();
     await open("/sign-in");
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.test");
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
     await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await saysOffline();
@@ -161,7 +161,7 @@ describe("offline", () => {
   test("sending a sign-in email says so and keeps the form", async () => {
     offline();
     await open("/sign-in?with=email");
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.test");
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
     await userEvent.click(page.getByRole("button", { name: "Send email" }));
     await saysOffline();
     await expect.element(page.getByRole("button", { name: "Send email" })).toBeEnabled();
@@ -170,7 +170,7 @@ describe("offline", () => {
   test("a code sign-in says so and keeps the code form", async () => {
     offline({ "/api/auth/sign-in/magic-link": () => Response.json({ status: true }) });
     await open("/sign-in?with=email");
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.test");
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
     await userEvent.click(page.getByRole("button", { name: "Send email" }));
     await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "123456");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
@@ -189,7 +189,7 @@ describe("two-factor sign-in", () => {
   const BACKUP = "fictl-backp";
   const challenge = () => Response.json({ twoFactorRedirect: true, twoFactorMethods: ["totp"] });
   const signedIn = () =>
-    Response.json({ token: "token-fictional", user: { id: "u-1", email: "pat@example.com" } });
+    Response.json({ token: "token-fictional", user: { id: "u-1", email: "robin@example.com" } });
   const refused = (code: string, status = 401) => Response.json({ code, message: code }, { status });
 
   /** The auth server: `twoFactor` decides whether sign-in asks for the second step. */
@@ -219,7 +219,7 @@ describe("two-factor sign-in", () => {
   };
 
   const signInWithPassword = async () => {
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.com");
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.com");
     await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
   };
@@ -245,7 +245,7 @@ describe("two-factor sign-in", () => {
   test("the email code's answer does the same", async () => {
     const auth = server();
     await open(accountUrls.signIn("email", TO));
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.com");
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.com");
     await userEvent.click(page.getByRole("button", { name: "Send email" }));
     await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "246802");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
@@ -352,7 +352,7 @@ describe("two-factor sign-in", () => {
   test("without two-factor, a code sign-in lands as before", async () => {
     const auth = server({ twoFactor: false });
     await open(accountUrls.signIn("email", TO));
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "pat@example.com");
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.com");
     await userEvent.click(page.getByRole("button", { name: "Send email" }));
     await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "246802");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));

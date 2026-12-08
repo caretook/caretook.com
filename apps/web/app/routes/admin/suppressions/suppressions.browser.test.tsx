@@ -17,7 +17,7 @@ import { SuppressionsPage } from "./SuppressionsPage";
 // the route's server loader needs a staff session. Fictional addresses only.
 
 const ROWS: SuppressionRow[] = [
-  { id: "1", address: "pat@example.com", reason: "bounce", createdAt: "2026-11-18T10:00:00.000Z" },
+  { id: "1", address: "robin@example.com", reason: "bounce", createdAt: "2026-11-18T10:00:00.000Z" },
   { id: "2", address: "sam@example.org", reason: "complaint", createdAt: "2026-11-17T10:00:00.000Z" },
 ];
 
@@ -89,7 +89,7 @@ describe("/admin/suppressions", () => {
     const list = screen.getByRole("list", { name: "Suppressed addresses" });
     await expect.element(list).toBeVisible();
     expect(list.getByRole("listitem").elements()).toHaveLength(2);
-    await expect.element(screen.getByText("pat@example.com")).toBeVisible();
+    await expect.element(screen.getByText("robin@example.com")).toBeVisible();
     await expect.element(screen.getByText("Hard bounce · Nov 18, 2026")).toBeVisible();
     await expect.element(screen.getByText("Marked as spam · Nov 17, 2026")).toBeVisible();
     await expect.element(screen.getByText("2 addresses.")).toBeVisible();
@@ -103,12 +103,12 @@ describe("/admin/suppressions", () => {
 
   it("searches by address, in the URL", async () => {
     const { screen, calls } = await renderPage();
-    await userEvent.fill(screen.getByRole("searchbox", { name: "Address" }), "pat@");
+    await userEvent.fill(screen.getByRole("searchbox", { name: "Address" }), "robin@");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    await expect.poll(() => location).toBe("/admin/suppressions?q=pat%40");
+    await expect.poll(() => location).toBe("/admin/suppressions?q=robin%40");
     await expect.element(screen.getByText("1 address matches.")).toBeVisible();
     expect(screen.getByText("sam@example.org").query()).toBeNull();
-    expect(calls.of("admin.suppressions.list").at(-1)).toEqual({ query: "pat@", page: 1 });
+    expect(calls.of("admin.suppressions.list").at(-1)).toEqual({ query: "robin@", page: 1 });
   });
 
   it("opens a search from the URL, and says when nothing matches", async () => {
@@ -120,7 +120,7 @@ describe("/admin/suppressions", () => {
 
   it("clears one with a reason through the API", async () => {
     const { screen, calls } = await renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Clear pat@example.com" }));
+    await userEvent.click(screen.getByRole("button", { name: "Clear robin@example.com" }));
     const dialog = screen.getByRole("dialog", { name: "Clear this suppression?" });
     await expect.element(dialog).toBeVisible();
     // No reason, no clearing.
@@ -128,12 +128,12 @@ describe("/admin/suppressions", () => {
     await userEvent.fill(dialog.getByRole("textbox", { name: "Reason" }), "They fixed their mailbox");
     await userEvent.click(dialog.getByRole("button", { name: "Clear it" }));
 
-    await expect.element(screen.getByRole("status")).toHaveTextContent("pat@example.com gets email again.");
+    await expect.element(screen.getByRole("status")).toHaveTextContent("robin@example.com gets email again.");
     expect(calls.of("admin.suppressions.clear")).toEqual([
-      { address: "pat@example.com", reason: "They fixed their mailbox" },
+      { address: "robin@example.com", reason: "They fixed their mailbox" },
     ]);
     // The list reloads without it.
-    await expect.poll(() => screen.getByText("pat@example.com").query()).toBeNull();
+    await expect.poll(() => screen.getByText("robin@example.com").query()).toBeNull();
     await expect.element(screen.getByText("1 address.")).toBeVisible();
   });
 
@@ -181,7 +181,7 @@ describe("/admin/suppressions", () => {
 
   it("has no Clear without users.help", async () => {
     const { screen } = await renderPage({ capabilities: ["users.read"] });
-    await expect.element(screen.getByText("pat@example.com")).toBeVisible();
+    await expect.element(screen.getByText("robin@example.com")).toBeVisible();
     expect(screen.getByRole("button", { name: /^Clear/ }).query()).toBeNull();
   });
 });

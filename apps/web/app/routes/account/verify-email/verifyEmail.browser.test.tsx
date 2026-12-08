@@ -76,7 +76,7 @@ describe("offline", () => {
 
   test("sending a new link says so and keeps the form", async () => {
     offline();
-    await open("/verify-email?email=pat%40example.test");
+    await open("/verify-email?email=robin%40example.test");
     await userEvent.click(page.getByRole("button", { name: "Send a new link" }));
     await saysOffline();
     await expect.element(page.getByRole("button", { name: "Send a new link" })).toBeEnabled();

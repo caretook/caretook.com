@@ -37,7 +37,7 @@ const SEARCH =
 const DEV_FAMILY: ConnectGroup = {
   id: "g-1",
   name: "Dev Family",
-  recipientName: "Grandma Pat",
+  recipientName: "Grandma Edie",
   role: "caretaker",
   scopes: ["read", "readWrite"],
   readOnlyByOwner: false,
@@ -120,7 +120,7 @@ describe("/connect", () => {
     expect(document.querySelector("[data-redirect-host]")?.textContent).toBe("claude.ai");
     const picker = page.getByRole("group", { name: "Care groups" });
     await expect
-      .element(picker.getByRole("checkbox", { name: "Dev Family (Grandma Pat)" }))
+      .element(picker.getByRole("checkbox", { name: "Dev Family (Grandma Edie)" }))
       .not.toBeChecked();
     await expect
       .element(picker.getByRole("checkbox", { name: "Lee household (Uncle Lee)" }))
@@ -142,7 +142,7 @@ describe("/connect", () => {
 
   test("ticking a group shows its scope choice: read and write for a caretaker, read only for a viewer", async () => {
     await open(consent);
-    await userEvent.click(groupTick("Dev Family (Grandma Pat)"));
+    await userEvent.click(groupTick("Dev Family (Grandma Edie)"));
     await expect.element(radio("Read only")).toBeChecked();
     await expect.element(radio("Read and add entries")).toBeVisible();
     // A caretaker may write, so no read-only line.
@@ -157,7 +157,7 @@ describe("/connect", () => {
     expect(scopeRadios(DEV_FAMILY.id)).toHaveLength(2);
 
     // Unticking takes the choice away.
-    await userEvent.click(groupTick("Dev Family (Grandma Pat)"));
+    await userEvent.click(groupTick("Dev Family (Grandma Edie)"));
     await expect.poll(() => scopeRadios(DEV_FAMILY.id)).toHaveLength(0);
   });
 
@@ -167,7 +167,7 @@ describe("/connect", () => {
     await userEvent.click(consentBox());
     // Consent alone isn't enough: no group is ticked.
     await expect.element(connectButton()).toBeDisabled();
-    await userEvent.click(groupTick("Dev Family (Grandma Pat)"));
+    await userEvent.click(groupTick("Dev Family (Grandma Edie)"));
     await expect.element(connectButton()).toBeEnabled();
     await userEvent.click(consentBox());
     await expect.element(connectButton()).toBeDisabled();
@@ -192,7 +192,7 @@ describe("/connect", () => {
 
   test("a lone group comes ticked: Connect needs only the consent, and posts its scope", async () => {
     const { posts } = await open(oneGroup);
-    await expect.element(groupTick("Dev Family (Grandma Pat)")).toBeChecked();
+    await expect.element(groupTick("Dev Family (Grandma Edie)")).toBeChecked();
     await expect.element(connectButton()).toBeDisabled();
     await userEvent.click(radio("Read and add entries"));
     await userEvent.click(consentBox());
@@ -283,7 +283,7 @@ describe("/connect", () => {
     await expect.element(page.getByText(CONNECTOR_READ_ONLY_BY_OWNER_LABEL)).toBeVisible();
     expect(scopeRadios("g-3")).toHaveLength(1);
 
-    await userEvent.click(groupTick("Dev Family (Grandma Pat)"));
+    await userEvent.click(groupTick("Dev Family (Grandma Edie)"));
     await expect.element(radio("Read and add entries")).toBeVisible();
     expect(groupRow(DEV_FAMILY.id).element().querySelector("[data-read-only]")).toBeNull();
   });
@@ -326,7 +326,7 @@ describe("/connect", () => {
     // The server joins the names (connect.ts's joinedNames); the page shows what it gets.
     const both = { ...CONNECTED, groupName: "Dev Family and Lee household" };
     await open(consent, () => ({ connected: both }));
-    await userEvent.click(groupTick("Dev Family (Grandma Pat)"));
+    await userEvent.click(groupTick("Dev Family (Grandma Edie)"));
     await userEvent.click(groupTick("Lee household (Uncle Lee)"));
     await userEvent.click(consentBox());
     await userEvent.click(connectButton());
@@ -366,7 +366,7 @@ const offPage: ConnectPage = {
   ...consent,
   groups: [],
   offGroups: [
-    { id: "g-1", name: "Dev Family", recipientName: "Grandma Pat", role: "caretaker", askedAt: null },
+    { id: "g-1", name: "Dev Family", recipientName: "Grandma Edie", role: "caretaker", askedAt: null },
     { id: "g-2", name: "Lee household", recipientName: "Uncle Lee", role: "viewer", askedAt: ASKED_AT },
     { id: "g-3", name: "Kim family", recipientName: null, role: "owner", askedAt: null },
   ],
@@ -385,7 +385,7 @@ describe("/connect with no group that allows assistants", () => {
       }),
     });
     const { posts } = await open(offPage, undefined, api);
-    await expect.poll(() => offRow("g-1")?.querySelector("p")?.textContent).toBe("Dev Family (Grandma Pat)");
+    await expect.poll(() => offRow("g-1")?.querySelector("p")?.textContent).toBe("Dev Family (Grandma Edie)");
     const [viewerRow, ownerRow] = [await found(() => offRow("g-2")), await found(() => offRow("g-3"))];
     expect(ownerRow.querySelector("p")?.textContent).toBe("Kim family");
 

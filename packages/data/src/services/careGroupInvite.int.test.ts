@@ -102,7 +102,7 @@ describe("creating an email invite", () => {
     expect(res.invite.consentAttestedAt).toBeTruthy();
     expect(res.invite).not.toHaveProperty("tokenHash");
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ token: res.token, groupName: "Pat Example", inviterName: "inv-admin" });
+    expect(sent[0]).toMatchObject({ token: res.token, groupName: "Edith Example", inviterName: "inv-admin" });
   });
 
   it("refuses without the attestation", async () => {
@@ -409,7 +409,7 @@ describe("declining, resending, revoking and previewing", () => {
     const { token } = await invite(s.owner, s.groupId, newAddress("peek"), "viewer");
     expect(ok(await careGroupInviteService.preview(token))).toMatchObject({
       state: "usable",
-      groupName: "Pat Example",
+      groupName: "Edith Example",
       inviterName: "inv-owner",
       invite: { role: "viewer" },
     });

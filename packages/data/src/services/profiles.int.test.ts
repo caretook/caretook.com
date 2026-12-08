@@ -175,13 +175,13 @@ describe("the recipient's details", () => {
     const s = await setup();
     ok(
       await careRecipientDetailsService.update(s.owner.ctx, s.groupId, {
-        email: "pat@example.com",
+        email: "edie@example.com",
         address: "A",
       }),
     );
     ok(await careRecipientDetailsService.update(s.owner.ctx, s.groupId, { address: "" }));
     expect(ok(await careRecipientDetailsService.get(s.owner.ctx, s.groupId))).toMatchObject({
-      email: "pat@example.com",
+      email: "edie@example.com",
       address: null,
     });
   });

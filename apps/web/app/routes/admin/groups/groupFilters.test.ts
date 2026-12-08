@@ -4,7 +4,7 @@ import { groupPageCount, groupSearch, hasGroupFilters, parseGroupSearch } from "
 describe("parseGroupSearch", () => {
   it("reads the search, the no-owner filter and the page", () => {
     expect(parseGroupSearch("?q=%20Grandma%20%20Pat%20&noOwner=1&page=3")).toEqual({
-      filter: { q: "Grandma Pat", noOwner: true },
+      filter: { q: "Grandma Edie", noOwner: true },
       page: 3,
     });
     expect(parseGroupSearch("?noOwner=on")).toEqual({ filter: { noOwner: true }, page: 1 });
@@ -22,7 +22,7 @@ describe("groupSearch", () => {
     const filter = { q: "Lou & co", noOwner: true };
     expect(parseGroupSearch(groupSearch(filter, 2))).toEqual({ filter, page: 2 });
     expect(groupSearch({}, 1)).toBe("");
-    expect(groupSearch({ q: "Pat" })).toBe("?q=Pat");
+    expect(groupSearch({ q: "Edie" })).toBe("?q=Edie");
   });
 });
 

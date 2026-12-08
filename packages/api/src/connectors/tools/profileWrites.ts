@@ -53,7 +53,7 @@ export const updateRecipientProfile = defineTool({
       .string()
       .max(RECIPIENT_LIMITS.preferredName)
       .optional()
-      .describe('What people call them: "Pat". Empty clears it.'),
+      .describe('What people call them: "Edie". Empty clears it.'),
     codeStatus: z
       .enum([...CODE_STATUSES, ""])
       .optional()

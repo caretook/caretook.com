@@ -120,7 +120,7 @@ const disable = (id: string) =>
 
 /** A free address, and the two ways another account can take its inbox. */
 const inbox = () => {
-  const name = `pat${unique()}`;
+  const name = `robin${unique()}`;
   const to = `${name}@gmail.com`;
   return { to, exactly: to, "by alias": `p.${name.slice(1)}+care@googlemail.com` };
 };

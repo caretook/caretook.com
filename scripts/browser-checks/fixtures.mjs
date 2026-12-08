@@ -103,7 +103,7 @@ export async function openDevFamily(page, { timeout = 45_000 } = {}) {
     { timeout },
   );
   if (new URL(page.url()).pathname !== "/app") return;
-  const link = page.locator('main a[href$="/timeline"]', { hasText: "Grandma Pat" });
+  const link = page.locator('main a[href$="/timeline"]', { hasText: "Grandma Edie" });
   if (!(await link.count())) return;
   await link.click();
   await page.waitForURL(/\/timeline$/, { timeout });
