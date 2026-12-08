@@ -1,17 +1,26 @@
 import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, timelineEntries } from "../sync/schema";
-import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
+import type { TimelineEntry } from "../core/rpc";
+import type { DeviceRow } from "../sync/schema";
+import type { EntryRow, LocalQuery, MemberRow } from "../timeline/timeline.sync";
 
 import { isPastVisit, readRole, rolesForEntry } from "@caretook/data/domain";
 import { entryNeedId, seriesRoleId } from "@caretook/data/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { refuse } from "../core/api";
-import { appointmentSeriesRoles, careGroupMembers, timelineEntryNeeds } from "../sync/schema";
+import {
+  appointmentSeriesRoles,
+  careGroupMembers,
+  timelineEntryMembers,
+  timelineEntryNeeds,
+} from "../sync/schema";
+import { claimIn } from "../timeline/entryClaims.sync";
 import {
   canWrite,
   forbidden,
+  groupFor,
+  membersQuery,
   missing,
   nowTimestamp,
   readRows,
@@ -28,6 +37,8 @@ import {
 
 export type SeriesRoleRow = DeviceRow<typeof appointmentSeriesRoles>;
 type NeedRow = DeviceRow<typeof timelineEntryNeeds>;
+/** A visit's row of this member's own claim. */
+type ClaimRow = DeviceRow<typeof timelineEntryMembers>;
 
 /** A series' roles: its needs and its standing claims, oldest first. */
 export const seriesRolesQuery = (seriesId: string): LocalQuery => ({
@@ -38,13 +49,14 @@ export const seriesRolesQuery = (seriesId: string): LocalQuery => ({
 
 /**
  * What one every-visit write did, for its Undo (`undoEveryVisit`): the rows
- * it added and the rows it removed.
+ * it added and the rows it removed (`claims`: this member's own on visits).
  */
 export type EveryVisitChange = {
   groupId: string;
-  added: { seriesRoles: SeriesRoleRow[]; needs: NeedRow[] };
-  removed: { seriesRoles: SeriesRoleRow[]; needs: NeedRow[] };
+  added: Rows;
+  removed: Rows;
 };
+type Rows = { seriesRoles: SeriesRoleRow[]; needs: NeedRow[]; claims?: ClaimRow[] };
 
 export type EveryVisitResult = { ok: true; change: EveryVisitChange } | Extract<ActionResult, { ok: false }>;
 
@@ -54,17 +66,19 @@ export const everyVisitRole = (role: EntryRole) =>
 
 const wrongRole = refuse("That role can't be needed on every visit");
 const notRepeating = refuse("This isn't a repeating visit");
+const notNeededEvery = refuse("Nobody is needed for this on every visit anymore");
 
-/** The live visit, its series and group, checked for a writer and the role; or the refusal. */
-const visitFor = async (db: SyncDb, visitId: string, role: EntryRole) => {
+/** The live visit, its series and group, checked for a writer (any member when `writer` is false) and the role; or the refusal. */
+const visitFor = async (db: SyncDb, visitId: string, role: EntryRole, writer = true) => {
   const [row] = await readRows<EntryRow>(db, {
     sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
     params: [visitId],
   });
   const visit = row && toTimelineEntry(row);
   if (!visit) return missing as Extract<ActionResult, { ok: false }>;
-  if (!(await canWrite(db, visit.groupId))) return forbidden as Extract<ActionResult, { ok: false }>;
-  if (visit.kind !== "event" || !visit.seriesId) return notRepeating;
+  if (!(await (writer ? canWrite(db, visit.groupId) : groupFor(db, visit.groupId))))
+    return forbidden as Extract<ActionResult, { ok: false }>;
+  if (visit.kind !== "event" || !visit.seriesId || visit.seriesDetached) return notRepeating;
   if (!everyVisitRole(role)) return wrongRole;
   return { ok: true as const, groupId: visit.groupId, seriesId: visit.seriesId };
 };
@@ -85,9 +99,10 @@ const upcomingVisits = async (db: SyncDb, seriesId: string, now: Date) => {
     .filter((visit) => !!visit)
     .filter(
       (visit) => !isPastVisit({ occurredAt: visit.occurredAt, allDay: !!visit.allDay }, visit.timeZone, now),
-    )
-    .map((visit) => visit.id);
+    );
 };
+const upcomingIds = async (db: SyncDb, seriesId: string, now: Date) =>
+  (await upcomingVisits(db, seriesId, now)).map((visit) => visit.id);
 
 /** The needs on `visitIds` that read as `role` on an event (a With need is Going's). */
 const needsAs = async (db: SyncDb, visitIds: readonly string[], role: EntryRole) =>
@@ -125,7 +140,7 @@ export const needEveryVisit = async (
     sql: "SELECT * FROM appointment_series_role WHERE id = ?",
     params: [id],
   });
-  const visits = await upcomingVisits(db, seriesId, now);
+  const visits = await upcomingIds(db, seriesId, now);
   const has = new Set((await needsAs(db, visits, role)).map((need) => need.entry_id));
   const audit = audited(db);
   const seriesRoles: SeriesRoleRow[] = there
@@ -167,7 +182,7 @@ export const unneedEveryVisit = async (
   );
   // The need first: its upload unmarks (and ends the claim) before the claim's own DELETE.
   seriesRoles.sort((a, b) => Number(a.user_id !== null) - Number(b.user_id !== null));
-  const needs = await needsAs(db, await upcomingVisits(db, seriesId, now), role);
+  const needs = await needsAs(db, await upcomingIds(db, seriesId, now), role);
   await writeRows(db, { seriesRoles: [], needs: [] }, { seriesRoles, needs });
   return {
     ok: true,
@@ -175,15 +190,34 @@ export const unneedEveryVisit = async (
   };
 };
 
-type Rows = EveryVisitChange["added"];
-
-/** One local transaction: `drop` deleted (series rows first), then `put` inserted where they're missing. */
-const writeRows = (db: SyncDb, put: Rows, drop: Rows) =>
+/**
+ * One local transaction: `drop` deleted (series rows first, then needs, then
+ * claims), then `put` inserted where they're missing, a claim only where its
+ * visit (in `visits`) still has the role open (`claimIn`). The claims it made,
+ * with the visits whose role someone else holds.
+ */
+const writeRows = (
+  db: SyncDb,
+  put: Rows,
+  drop: Rows,
+  visits: ReadonlyMap<string, TimelineEntry> = new Map(),
+) =>
   db.drizzle.transaction(async (tx) => {
     for (const row of drop.seriesRoles)
       await tx.delete(appointmentSeriesRoles).where(eq(appointmentSeriesRoles.id, row.id));
     for (const row of drop.needs)
       await tx.delete(timelineEntryNeeds).where(eq(timelineEntryNeeds.id, row.id));
+    const me = db.userId.toLowerCase();
+    for (const row of drop.claims ?? [])
+      await tx
+        .delete(timelineEntryMembers)
+        .where(
+          and(
+            eq(timelineEntryMembers.id, row.id),
+            eq(timelineEntryMembers.userId, me),
+            eq(timelineEntryMembers.claimed, 1),
+          ),
+        );
     for (const row of put.seriesRoles) {
       const there = await tx
         .select({ id: appointmentSeriesRoles.id })
@@ -216,6 +250,16 @@ const writeRows = (db: SyncDb, put: Rows, drop: Rows) =>
           createdBy: row.created_by,
           updatedBy: row.updated_by,
         });
+    const claimed: string[] = [];
+    const held: string[] = [];
+    for (const row of put.claims ?? []) {
+      const visit = visits.get(row.entry_id ?? "");
+      if (!visit || !row.role) continue;
+      const res = await claimIn(tx, db, visit, row.role as EntryRole);
+      if (res.ok) claimed.push(res.id);
+      else held.push(visit.id);
+    }
+    return { claimed, held };
   });
 
 const seriesRoleValues = (row: SeriesRoleRow) => ({
@@ -238,32 +282,170 @@ const seriesRoleValues = (row: SeriesRoleRow) => ({
  * other's back), then each visit's need while the visit is live.
  */
 export const undoEveryVisit = async (db: SyncDb, change: EveryVisitChange): Promise<ActionResult> => {
-  if (!(await canWrite(db, change.groupId))) return forbidden;
-  const { removed } = change;
-  const entryIds = [...new Set(removed.needs.map((need) => need.entry_id ?? ""))];
-  const live = new Set(
+  const { added, removed } = change;
+  // A take's or a release's (this member's own rows) is any member's; a need's a writer's.
+  const needs = [added, removed].some(
+    (rows) => rows.needs.length || rows.seriesRoles.some((row) => row.user_id === null),
+  );
+  if (!(await (needs ? canWrite(db, change.groupId) : groupFor(db, change.groupId)))) return forbidden;
+  const entryIds = [
+    ...new Set([...removed.needs, ...(removed.claims ?? [])].map((row) => row.entry_id ?? "")),
+  ];
+  const live = new Map(
     entryIds.length
       ? (
-          await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
-            sql: `SELECT id FROM timeline_entry WHERE deleted_at IS NULL AND id IN (${entryIds.map(() => "?").join(", ")}) ORDER BY id`,
+          await readRows<EntryRow>(db, {
+            sql: `SELECT * FROM timeline_entry WHERE deleted_at IS NULL AND id IN (${entryIds.map(() => "?").join(", ")}) ORDER BY id`,
             params: entryIds,
           })
-        ).map((row) => row.id)
+        ).flatMap((row) => {
+          const visit = toTimelineEntry(row);
+          return visit ? [[visit.id, visit] as const] : [];
+        })
       : [],
   );
   const put: Rows = {
-    seriesRoles: removed.seriesRoles.filter((row) => row.user_id === null || row.user_id === db.userId),
+    seriesRoles: removed.seriesRoles.filter(
+      (row) => row.user_id === null || row.user_id === db.userId.toLowerCase(),
+    ),
     needs: removed.needs.filter((need) => live.has(need.entry_id ?? "")),
+    claims: removed.claims ?? [],
   };
   // A put-back claim needs its need: the need's row goes up first.
   put.seriesRoles.sort((a, b) => Number(a.user_id !== null) - Number(b.user_id !== null));
   const drop: Rows = {
     // The series' need before the visits', as it was written after them.
-    seriesRoles: change.added.seriesRoles,
-    needs: change.added.needs,
+    seriesRoles: added.seriesRoles,
+    needs: added.needs,
+    claims: added.claims ?? [],
   };
-  await writeRows(db, put, drop);
+  await writeRows(db, put, drop, live);
   return { ok: true };
+};
+
+/** What taking a role on every visit did: its change, the visits this member now has it on, and those another holds. */
+export type TakeResult =
+  | { ok: true; change: EveryVisitChange; taken: number; held: { count: number; names: string[] } }
+  | Extract<ActionResult, { ok: false }>;
+
+/**
+ * Take `role` on every visit of `visitId`'s series, as this member's own
+ * standing claim (any member). Refused when the series doesn't need the role
+ * on every visit, or another current member has it (`holder`, their name, as
+ * the server's refusal). In one local transaction: the standing claim's row,
+ * then a claim (`claimIn`) on each upcoming visit that needs the role and has
+ * it open. A visit someone else holds stays theirs: `held` counts them, with
+ * who.
+ */
+export const takeEveryVisit = async (
+  db: SyncDb,
+  visitId: string,
+  role: EntryRole,
+  now = new Date(),
+): Promise<TakeResult> => {
+  const found = await visitFor(db, visitId, role, false);
+  if (!found.ok) return found;
+  const { groupId, seriesId } = found;
+  const me = db.userId.toLowerCase();
+  const rows = (await readRows<SeriesRoleRow>(db, seriesRolesQuery(seriesId))).filter(
+    (row) => row.role === role,
+  );
+  if (!rows.some((row) => row.user_id === null)) return notNeededEvery;
+  const members = await readRows<MemberRow>(db, membersQuery(groupId));
+  const nameOf = (userId: string | null) => members.find((m) => m.user_id === userId)?.name ?? "";
+  // A departed member's standing claim fills nothing: the server lets it go.
+  const other = rows.find(
+    (row) => row.user_id && row.user_id !== me && members.some((m) => m.user_id === row.user_id),
+  );
+  if (other)
+    return refuse("Someone else already has this on every visit", [
+      { path: "holder", message: nameOf(other.user_id) },
+    ]);
+  const id = seriesRoleId(seriesId, role, me);
+  const visits = await upcomingVisits(db, seriesId, now);
+  const byId = new Map(visits.map((visit) => [visit.id, visit] as const));
+  const audit = audited(db);
+  const seriesRoles: SeriesRoleRow[] = rows.some((row) => row.id === id)
+    ? []
+    : [{ id, group_id: groupId, series_id: seriesId, role, user_id: me, from_series_id: null, ...audit }];
+  // One claim per visit, in the role the visit's need is stored as.
+  const claims = (await needsAs(db, [...byId.keys()], role)).map(
+    (need) => ({ entry_id: need.entry_id, role: need.role }) as ClaimRow,
+  );
+  const before = await claimsOf(db, [...byId.keys()], role);
+  const { claimed, held } = await writeRows(
+    db,
+    { seriesRoles, needs: [], claims },
+    { seriesRoles: [], needs: [] },
+    byId,
+  );
+  const had = new Set(before.map((row) => row.id));
+  const made = (await claimsOf(db, [...byId.keys()], role)).filter(
+    (row) => claimed.includes(row.id) && !had.has(row.id),
+  );
+  const holders = held.length
+    ? await readRows<ClaimRow>(db, {
+        sql: `SELECT * FROM timeline_entry_member WHERE entry_id IN (${held.map(() => "?").join(", ")})
+              ORDER BY created_at, id`,
+        params: held,
+      })
+    : [];
+  const names = [
+    ...new Set(
+      held.flatMap((entryId) => {
+        const holder = holders.find(
+          (row) => row.entry_id === entryId && row.role && readRole("event", row.role as EntryRole) === role,
+        );
+        return holder ? [holder.user_id ? nameOf(holder.user_id) : (holder.name ?? "")] : [];
+      }),
+    ),
+  ];
+  return {
+    ok: true,
+    change: {
+      groupId,
+      added: { seriesRoles, needs: [], claims: made },
+      removed: { seriesRoles: [], needs: [] },
+    },
+    taken: new Set(claimed).size,
+    held: { count: held.length, names },
+  };
+};
+
+/** This member's own claimed rows on `visitIds` that read as `role`. */
+const claimsOf = async (db: SyncDb, visitIds: readonly string[], role: EntryRole) =>
+  visitIds.length
+    ? (
+        await readRows<ClaimRow>(db, {
+          sql: `SELECT * FROM timeline_entry_member WHERE user_id = ? AND claimed = 1
+                  AND entry_id IN (${visitIds.map(() => "?").join(", ")}) ORDER BY id`,
+          params: [db.userId.toLowerCase(), ...visitIds],
+        })
+      ).filter((row) => row.role && readRole("event", row.role as EntryRole) === role)
+    : [];
+
+/**
+ * Stop taking `role` on every visit of `visitId`'s series: this member's
+ * standing claim, then their own claims on its upcoming visits, in one local
+ * transaction. A row a writer put them on with stays.
+ */
+export const releaseEveryVisit = async (
+  db: SyncDb,
+  visitId: string,
+  role: EntryRole,
+  now = new Date(),
+): Promise<EveryVisitResult> => {
+  const found = await visitFor(db, visitId, role, false);
+  if (!found.ok) return found;
+  const { groupId, seriesId } = found;
+  const id = seriesRoleId(seriesId, role, db.userId.toLowerCase());
+  const seriesRoles = (await readRows<SeriesRoleRow>(db, seriesRolesQuery(seriesId))).filter(
+    (row) => row.id === id,
+  );
+  const claims = await claimsOf(db, await upcomingIds(db, seriesId, now), role);
+  const removed = { seriesRoles, needs: [], claims };
+  await writeRows(db, { seriesRoles: [], needs: [] }, removed);
+  return { ok: true, change: { groupId, added: { seriesRoles: [], needs: [] }, removed } };
 };
 
 /**
