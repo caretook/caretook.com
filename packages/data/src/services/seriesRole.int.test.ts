@@ -340,14 +340,19 @@ describe("a split's copy of a standing claim", () => {
     expect((await w.rowsOf(to.id)).map((row) => row.userId)).toEqual([null]);
   });
 
-  it("skips the copy of a member who has left, so the split goes through", async () => {
+  it("skips the copy of a member who has left, logged, so the split goes through", async () => {
     const other = await setup();
     const from = await other.open();
     ok(await other.take(other.u.viewer, from.id));
     ok(await careGroupMemberService.leave(other.u.viewer.ctx, other.groupId));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { to, copied } = await other.split((tx, to) =>
       other.copy(other.u.caretaker, to, from.id, other.u.viewer, tx),
     );
+    const lines = warn.mock.calls.map(([line]) => String(line));
+    warn.mockRestore();
+    const dropped = seriesRoleId(to.id, "driver", other.u.viewer.user.id);
+    expect(lines.filter((line) => line.includes(`id=${dropped}`))).toHaveLength(1);
     expect(copied).toBeNull();
     expect((await other.rowsOf(to.id)).map((row) => row.userId)).toEqual([null]);
     ok(await other.take(other.u.easy_helper, to.id));

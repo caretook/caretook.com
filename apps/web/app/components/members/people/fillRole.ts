@@ -1,6 +1,5 @@
 import type { EntryRole } from "@caretook/data/domain";
-import type { ActionResult } from "~/lib/core/api";
-import type { LinkResult } from "~/lib/timeline/entryMembers.sync";
+import type { LinkResult, UndoFillResult } from "~/lib/timeline/entryMembers.sync";
 
 import { toast } from "~/components/ui";
 import { refuse } from "~/lib/core/api";
@@ -33,7 +32,7 @@ export const fillRole = async (
  * `fillRole` run as one move (`move(true, …)`), then a toast (`message`,
  * `data-need-filled`) whose Undo takes out the row this fill made
  * (`move(false, …)`, the same move as the fill's), while it is still this
- * user's (`unlinkOwnMember`). When it made none (they were in it already), the
+ * user's (`unlinkOwnMember`; left in, `kept`). When it made none (they were in it already), the
  * toast has no Undo. Whether it was filled.
  */
 export const fillWithUndo = async ({
@@ -51,8 +50,11 @@ export const fillWithUndo = async ({
   ensureStored: () => Promise<boolean>;
   notSaved: string;
   message: string;
-  /** Runs a write as the caller's move of the role: `claimed` when it puts someone in, else its Undo. */
-  move: (claimed: boolean, write: () => Promise<ActionResult>) => Promise<boolean>;
+  /**
+   * Runs a write as the caller's move of the role: `claimed` when it puts
+   * someone in, else its Undo (`kept` when another user's fill keeps the row).
+   */
+  move: (claimed: boolean, write: () => Promise<UndoFillResult>) => Promise<boolean>;
 }): Promise<boolean> => {
   const db = getSync();
   // Only a row this fill made is Undo's to take away.
