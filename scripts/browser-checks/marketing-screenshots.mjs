@@ -20,20 +20,25 @@
 // names, sizes and alt text the site uses are in site/screenshots.ts: keep the
 // two in step.
 //
-// The section screens (medications to profile, assistants, search) are each
-// one page in Dev Family, as member@ (an owner), once its first item shows.
-// The booklet is its print preview (print media: black on white in both
-// themes); quick-entry is Jot's sheet with a line typed, never saved;
-// easy-mode is the timeline as easyhelper@; offline is the timeline with
-// the browser offline and PowerSync stopped, so the header shows Offline
-// (every other picture waits for a connection, so shows none).
+// The section screens (medications to profile, search) are each one page in
+// Dev Family, as member@ (an owner), once its first item shows. timeline-rows
+// opens the Today card when it's collapsed; note-full is a seeded note on its
+// full-screen entry page. The booklet is its print preview (print media: black
+// on white in both themes); quick-entry is Jot's sheet with a line typed, never
+// saved; easy-mode is the timeline as easyhelper@ and members the timeline as
+// easyviewer@ (family with the right access); offline is the timeline with the
+// browser offline and PowerSync stopped, once the offline banner shows (after
+// its grace, about 10 s on a built server; every other picture waits for a
+// connection, so shows none). assistants is no app page: it is
+// marketing-chat.html, a staged chat with Claude using Caretook (fictional).
 //
-// For the live pictures it writes one note, a routine checkup (caretaker@ and
-// member@ typing in it, for the Live now banner and the editor), then
-// soft-deletes it; for the cards shot it sets member@'s timeline layout, then
-// restores it. Captures are viewport-only (a full-page capture once hung
-// headless Chrome for an hour) and give up after 10 s.
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
+// For the live pictures it writes one note, a routine checkup (caretaker@
+// typing in it, for the Live now banner), and one event, a family lunch
+// (caretaker@ and member@ typing in it, for the editor), then soft-deletes
+// both; for the cards shot it sets member@'s timeline layout, then restores
+// it. Captures are viewport-only (a full-page capture once hung headless
+// Chrome for an hour) and give up after 10 s.
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
@@ -52,7 +57,6 @@ const PAGES = {
   providers: ["providers", "main li"],
   "care-periods": ["periods", "main li"],
   profile: ["profile", "main[data-profile] h2"],
-  assistants: ["settings/assistants", "main [data-guide-url]"],
   search: [`search?q=${SEARCH}`, "main [data-result]"],
 };
 const ALL = [
@@ -62,7 +66,9 @@ const ALL = [
   "members",
   "live-now",
   "live-note",
+  "note-full",
   ...Object.keys(PAGES),
+  "assistants",
   "booklet",
   "quick-entry",
   "easy-mode",
@@ -91,8 +97,9 @@ if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
 const WIDTH = 420;
 const HEIGHT = 840;
 const QUALITY = 78;
-// The public site's address, shown where a page would name this server's.
-const SITE = "https://caretook.com";
+// The staged chat the assistants picture shows, and the seeded note note-full opens.
+const CHAT = readFileSync(new URL("marketing-chat.html", import.meta.url), "utf8");
+const FULL_NOTE = "Phone call with Maria about today";
 // Jot's typed line: a walk and a reading, two everyday logs.
 const JOT_LINE = "Walked to the mailbox with the walker; bp 128/76";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -102,7 +109,6 @@ const written = [];
 let failures = 0;
 
 const timeline = `/app/groups/${GROUP}/timeline`;
-const members = `/app/groups/${GROUP}/settings/members`;
 const EDITOR = ".ProseMirror";
 const BANNER = 'main section[aria-label="Live now"]';
 const rowsShown = () => document.querySelectorAll("main ol > li").length > 3;
@@ -136,11 +142,11 @@ async function capture(page, scale) {
   return Promise.race([shot, sleep(10_000).then(() => null)]);
 }
 
-async function shoot(page, name, theme, { offline = false, keepFocus = false } = {}) {
+async function shoot(page, name, theme, { connected = true, keepFocus = false } = {}) {
   if (!wanted(name)) return;
-  // Connected, so the header shows no "Offline" chip (but in the offline
-  // picture); then let fonts and transitions settle, and hide the caret.
-  if (!offline)
+  // Connected, so the header shows no "Offline" chip (but in the offline and
+  // chat pictures); then let fonts and transitions settle, and hide the caret.
+  if (connected)
     await waitFor(page, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
   await page.evaluate((keep) => {
     if (!keep) document.activeElement?.blur?.();
@@ -182,6 +188,9 @@ async function typeLines(page, lines) {
 
 const memberId = psql(`SELECT id FROM "user" WHERE email = 'member@example.com'`);
 const savedPrefs = psql(`SELECT preferences::text FROM "user" WHERE id = '${memberId}'`);
+const fullNoteId = psql(
+  `SELECT id FROM timeline_entry WHERE group_id = '${GROUP}' AND title = '${FULL_NOTE}' AND deleted_at IS NULL LIMIT 1`,
+);
 const setView = (view) =>
   psql(
     `UPDATE "user" SET preferences = coalesce(preferences, '{}'::jsonb) || '{"timelineView": "${view}"}'::jsonb WHERE id = '${memberId}'`,
@@ -189,6 +198,7 @@ const setView = (view) =>
 
 const browser = await chromium.launch();
 let noteId = null;
+let eventId = null;
 try {
   const m = await openPhone(browser);
   const c = await openPhone(browser);
@@ -206,16 +216,13 @@ try {
       setView("rows");
       await m.goto(timeline);
       await waitFor(m, rowsShown, { timeout: 30_000 });
+      // Both show the Today card open, opening it when it's collapsed (and closing it after).
+      const collapsed = (await m.locator("main [data-today-card][data-collapsed]").count()) > 0;
+      if (collapsed) await m.locator("main [data-today-toggle]").click();
+      await m.locator('main [data-today-row="vitals"]').first().waitFor({ timeout: 5000 });
       await shoot(m, "timeline-rows", theme);
-
-      // The Today card's vitals row, opening the card when it's collapsed (and closing it after).
-      if (wanted("vitals")) {
-        const collapsed = (await m.locator("main [data-today-card][data-collapsed]").count()) > 0;
-        if (collapsed) await m.locator("main [data-today-toggle]").click();
-        await m.locator('main [data-today-row="vitals"]').first().waitFor({ timeout: 5000 });
-        await shoot(m, "vitals", theme);
-        if (collapsed) await m.locator("main [data-today-toggle]").click();
-      }
+      await shoot(m, "vitals", theme);
+      if (collapsed) await m.locator("main [data-today-toggle]").click();
     }
 
     if (wanted("timeline-cards")) {
@@ -226,27 +233,17 @@ try {
       setView("rows");
     }
 
-    if (wanted("members")) {
-      await m.goto(members);
-      await m.locator('[data-section="members"] li').first().waitFor({ timeout: 30_000 });
-      await shoot(m, "members", theme);
+    // A long seeded note, full screen, its text showing.
+    if (wanted("note-full")) {
+      await m.goto(`/app/groups/${GROUP}/entries/${fullNoteId}`);
+      await m.locator(EDITOR, { hasText: "end-of-day rundown" }).waitFor({ timeout: 30_000 });
+      await shoot(m, "note-full", theme);
     }
 
     for (const [name, [path, ready]] of Object.entries(PAGES)) {
       if (!wanted(name)) continue;
       await m.goto(`/app/groups/${GROUP}/${path}`);
       await m.locator(ready).first().waitFor({ state: "attached", timeout: 30_000 });
-      // The connect address is this server's; the picture shows the site's own.
-      if (name === "assistants") {
-        await waitFor(m, () => document.querySelector("main [data-guide-url]")?.value.endsWith("/mcp"));
-        // A copy React doesn't track, so a re-render can't put the old address back.
-        await m.evaluate((address) => {
-          const input = document.querySelector("main [data-guide-url]");
-          const copy = input.cloneNode();
-          copy.value = address;
-          input.replaceWith(copy);
-        }, `${SITE}/mcp`);
-      }
       await shoot(m, name, theme);
     }
 
@@ -293,6 +290,32 @@ try {
     await e.context().close();
   }
 
+  // Family with the right access: the timeline as the easy viewer (easy mode, read only).
+  if (wanted("members")) {
+    const v = await openPhone(browser);
+    await signIn(v, "easyviewer@example.com", PW, { home: true });
+    await v.goto(timeline);
+    await waitFor(v, rowsShown, { timeout: 45_000 });
+    for (const theme of ["light", "dark"]) {
+      await scheme(v, theme);
+      await v.goto(timeline);
+      await waitFor(v, rowsShown, { timeout: 30_000 });
+      await shoot(v, "members", theme);
+    }
+    await v.context().close();
+  }
+
+  // The staged chat: a static page, no app, no sign-in.
+  if (wanted("assistants")) {
+    const a = await openPhone(browser);
+    await a.setContent(CHAT);
+    for (const theme of ["light", "dark"]) {
+      await scheme(a, theme);
+      await shoot(a, "assistants", theme, { connected: false });
+    }
+    await a.context().close();
+  }
+
   // 3. Offline: the timeline after the browser goes offline and PowerSync stops.
   if (wanted("offline")) {
     const o = await openPhone(browser);
@@ -302,18 +325,22 @@ try {
     await waitFor(o, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
     await o.context().setOffline(true);
     await o.evaluate(() => window.caretookSync.powersync.disconnect());
-    const chip = o.locator('header [role="status"]', { hasText: "Offline" });
+    // The banner shows once the device has been offline past its grace.
+    const banner = o.locator("[data-offline-banner] [data-offline-strip]");
     for (const theme of ["light", "dark"]) {
       await scheme(o, theme);
-      await chip.waitFor({ timeout: 15_000 });
-      await shoot(o, "offline", theme, { offline: true });
+      await banner.waitFor({ timeout: 30_000 });
+      await shoot(o, "offline", theme, { connected: false });
     }
     await o.context().close();
   }
 
-  // 4. A note written together: caretaker@ starts it, member@ sees Live now, then joins in.
+  // 4. Written together: caretaker@ starts a note and member@ sees Live now;
+  // caretaker@ starts an event and member@ joins in on its page.
   if (wanted("live-now", "live-note")) {
     await signIn(c, "caretaker@example.com", PW, { home: true });
+  }
+  if (wanted("live-now")) {
     await c.goto(`/app/groups/${GROUP}/entries/new?kind=note`);
     await c.locator(EDITOR).waitFor({ timeout: 30_000 });
     await typeLines(c, ["Dr. Alvarez's visit: blood pressure looked good today."]);
@@ -337,26 +364,50 @@ try {
       await m.locator(BANNER).waitFor({ timeout: 15_000 });
       await shoot(m, "live-now", theme);
     }
+  }
 
-    if (wanted("live-note")) {
-      await m.goto(`/app/groups/${GROUP}/entries/${noteId}`);
-      await m.locator(EDITOR, { hasText: "evening walk" }).waitFor({ timeout: 30_000 });
-      await typeLines(m, ["Ask the pharmacy about a weekly pill organizer."]);
-      await typeLines(c, ["Next checkup in a year, on a Tuesday morning."]);
-      await m.locator('main [data-region="editors"] [data-person]').first().waitFor({ timeout: 15_000 });
-      for (const theme of ["light", "dark"]) {
-        await scheme(m, theme);
-        await sleep(300);
-        await shoot(m, "live-note", theme);
-      }
+  if (wanted("live-note")) {
+    await c.goto(`/app/groups/${GROUP}/entries/new?kind=event`);
+    await c.locator(EDITOR).waitFor({ timeout: 30_000 });
+    // An event's header also has its Place field.
+    const title = c.locator("main header").getByRole("textbox", { name: "Title" });
+    await title.fill("Family lunch at the lake house");
+    await title.blur();
+    await c.waitForURL(/\/entries\/[0-9a-f-]{36}$/, { timeout: 10_000 });
+    const place = c.locator("main header").getByRole("textbox", { name: "Place" });
+    await place.fill("The lake house");
+    await place.blur();
+    eventId = new URL(c.url()).pathname.split("/").at(-1);
+    await typeLines(c, [
+      "Lunch on the porch, then a slow walk by the water if her knee is up to it.",
+      "Bring her sun hat, a cardigan and the folding chair.",
+    ]);
+
+    // Once it has synced to member@'s device (its timeline shows it), open it there.
+    await scheme(m, "light");
+    setView("rows");
+    await m.goto(timeline);
+    await m
+      .locator("main ol > li", { hasText: "Family lunch at the lake house" })
+      .first()
+      .waitFor({ timeout: 30_000 });
+    await m.goto(`/app/groups/${GROUP}/entries/${eventId}`);
+    await m.locator(EDITOR, { hasText: "folding chair" }).waitFor({ timeout: 30_000 });
+    await typeLines(m, ["I'll drive her over; leaving at 11:15."]);
+    await typeLines(c, ["Aunt June is bringing the lemon cake."]);
+    await m.locator('main [data-region="editors"] [data-person]').first().waitFor({ timeout: 15_000 });
+    for (const theme of ["light", "dark"]) {
+      await scheme(m, theme);
+      await sleep(300);
+      await shoot(m, "live-note", theme);
     }
   }
 } catch (e) {
   console.log(`FAIL ${e.message}`);
   failures++;
 } finally {
-  if (noteId)
-    psql(`UPDATE timeline_entry SET deleted_at = now() WHERE id = '${noteId}' AND deleted_at IS NULL`);
+  for (const id of [noteId, eventId].filter(Boolean))
+    psql(`UPDATE timeline_entry SET deleted_at = now() WHERE id = '${id}' AND deleted_at IS NULL`);
   psql(`UPDATE "user" SET preferences = '${savedPrefs.replace(/'/g, "''")}'::jsonb WHERE id = '${memberId}'`);
   await browser.close();
 }
