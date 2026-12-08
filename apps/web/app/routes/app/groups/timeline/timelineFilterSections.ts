@@ -1,10 +1,12 @@
 import type { FilterSheetOption, FilterSheetSection, FilterState } from "~/components/ui/filterModel";
 import type { PeriodChoice } from "~/lib/care-periods/periodSearch";
+import type { AvailableChoices } from "~/lib/timeline/filterChoices.sync";
 import type { WhenPreset } from "~/lib/timeline/timelineFilterQuery.sync";
 
 import { VITAL_TYPES, VITALS } from "@caretook/data/schema";
 import { choiceText } from "~/lib/care-periods/periodSearch";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
+import { keepAvailable } from "~/lib/timeline/filterChoices.sync";
 import { WHEN_PRESETS } from "~/lib/timeline/timelineFilterQuery.sync";
 import { TIMELINE_KINDS } from "~/lib/timeline/timelineFilters";
 import {
@@ -25,7 +27,9 @@ import {
 // Symptoms), When (presets, care periods, custom dates), Logged by, Involved
 // (members, then typed names) and Tag (while the group has tags). Option ids are the URL's
 // (`lib/timeline/timelineFilterSet`). A choice that is on keeps its chip even
-// when the data no longer offers it. Pure, so the screen stays thin.
+// when the data no longer offers it. A person, tag or type with no entries
+// under the other sections' choices goes once `available` says so
+// (`keepAvailable`). Pure, so the screen stays thin.
 
 /** A member, as the people sections show them. */
 export type FilterMember = { userId: string; name: string | null; image: string | null };
@@ -88,8 +92,12 @@ const formerOption = (id: string): FilterSheetOption | null =>
 const sub = (id: string, title: string, options: FilterSheetOption[]): FilterSheetSection | undefined =>
   options.length ? { id, title, pick: "any", options } : undefined;
 
-/** The timeline's filter sections, in the sheet's order. */
-export function timelineFilterSections(data: TimelineSectionData, state: FilterState): FilterSheetSection[] {
+/** The timeline's filter sections, in the sheet's order, without the choices `available` rules out. */
+export function timelineFilterSections(
+  data: TimelineSectionData,
+  state: FilterState,
+  available: AvailableChoices | null = null,
+): FilterSheetSection[] {
   const chosen = (section: string) => state.chosen[section] ?? [];
   const vitals = VITAL_TYPES.filter((t) => data.vitalTypes.includes(t) || chosen(VITAL_SECTION).includes(t));
   const symptoms = data.symptomTypes.filter((t) => t.used || chosen(SYMPTOM_SECTION).includes(t.id));
@@ -128,7 +136,7 @@ export function timelineFilterSections(data: TimelineSectionData, state: FilterS
         : formerOption(id),
   );
   const tags = data.tags.map((t) => ({ id: t.id.toLowerCase(), label: t.name }));
-  return [
+  const sections: FilterSheetSection[] = [
     { id: KIND_SECTION, title: "Kind", pick: "any", options: kinds },
     {
       id: WHEN_SECTION,
@@ -156,4 +164,5 @@ export function timelineFilterSections(data: TimelineSectionData, state: FilterS
     // No tags, no Tag section.
     ...(tags.length ? [{ id: TAG_SECTION, title: "Tag", pick: "any" as const, options: tags }] : []),
   ];
+  return keepAvailable(sections, available, state);
 }
