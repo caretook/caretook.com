@@ -1,16 +1,20 @@
 // The marketing pictures' uploader (screenshots-upload.mjs): its pure parts, no network.
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { SCREENSHOTS } from "../../apps/web/app/routes/marketing/site/screenshots";
 import {
   MANIFEST_FILE,
   MAX_BYTES,
+  SCREENSHOTS_FILE,
   formatManifest,
   manifestSource,
   mergeManifest,
+  pictureNames,
   uploadName,
 } from "./screenshots-upload.mjs";
 
@@ -88,5 +92,35 @@ describe("manifestSource", () => {
     expect(await formatManifest(manifestSource(SCREENSHOT_MANIFEST))).toBe(
       readFileSync(MANIFEST_FILE, "utf8"),
     );
+  });
+});
+
+describe("the picture names", () => {
+  it("are SCREENSHOTS' keys, read from the source without loading it", () => {
+    expect(pictureNames(readFileSync(SCREENSHOTS_FILE, "utf8"))).toEqual(Object.keys(SCREENSHOTS));
+  });
+
+  // The empty --dir means nothing could upload even if the name check broke.
+  it("refuse an unknown --only under plain node, before any token or module error", () => {
+    const dir = mkdtempSync(join(tmpdir(), "screenshots-upload-run-"));
+    try {
+      const env = { ...process.env };
+      delete env.BLOB_READ_WRITE_TOKEN;
+      const run = spawnSync(
+        process.execPath,
+        [
+          fileURLToPath(new URL("./screenshots-upload.mjs", import.meta.url)),
+          "--only",
+          "no-such-picture",
+          "--dir",
+          dir,
+        ],
+        { encoding: "utf8", env },
+      );
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain("--only names no picture: no-such-picture");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

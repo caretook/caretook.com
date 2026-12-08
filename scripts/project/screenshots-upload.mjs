@@ -33,6 +33,7 @@ export const SCREENSHOTS_DIR = join(tmpdir(), "caretook-screenshots");
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SITE = join(ROOT, "apps/web/app/routes/marketing/site");
 export const MANIFEST_FILE = join(SITE, "screenshotManifest.ts");
+export const SCREENSHOTS_FILE = join(SITE, "screenshots.ts");
 
 export const MAX_BYTES = 150 * 1024;
 export const THEMES = /** @type {const} */ (["light", "dark"]);
@@ -78,6 +79,24 @@ export function uploadName(file, bytes) {
     );
   const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 8);
   return `${PREFIX}${name}-${theme}-${width}-${hash}.webp`;
+}
+
+/**
+ * The picture names in site/screenshots.ts's source: the keys of `SCREENSHOTS`,
+ * read as text, because plain Node can't load that module (its extensionless
+ * import of the manifest doesn't resolve under type stripping).
+ * @param {string} source
+ * @returns {string[]}
+ */
+export function pictureNames(source) {
+  const body = /export const SCREENSHOTS = \{\n([\s\S]*?)\n\} as const/.exec(source)?.[1];
+  if (body === undefined)
+    throw new Error("site/screenshots.ts: no `export const SCREENSHOTS = { … } as const`");
+  return body.split("\n").map((line) => {
+    const key = /^\s*(?:"([a-z0-9-]+)"|([a-z0-9]+)):/.exec(line);
+    if (!key) throw new Error(`site/screenshots.ts: not a picture line in SCREENSHOTS: ${line.trim()}`);
+    return key[1] ?? key[2] ?? "";
+  });
 }
 
 /**
@@ -167,6 +186,14 @@ function blobToken() {
 async function main() {
   const { values } = parseArgs({ options: { dir: { type: "string" }, only: { type: "string" } } });
   const dir = values.dir ?? SCREENSHOTS_DIR;
+  // Names first, so a bad --only fails before the token is looked for.
+  const known = pictureNames(readFileSync(SCREENSHOTS_FILE, "utf8"));
+  const only = values.only
+    ?.split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  const unknown = (only ?? []).filter((n) => !known.includes(n));
+  if (unknown.length) throw new Error(`--only names no picture: ${unknown.join(", ")}`);
   const token = blobToken();
   if (!token) {
     console.error(
@@ -174,14 +201,6 @@ async function main() {
     );
     process.exit(1);
   }
-  const { SCREENSHOTS } = await import(pathToFileURL(join(SITE, "screenshots.ts")).href);
-  const known = Object.keys(SCREENSHOTS);
-  const only = values.only
-    ?.split(",")
-    .map((n) => n.trim())
-    .filter(Boolean);
-  const unknown = (only ?? []).filter((n) => !known.includes(n));
-  if (unknown.length) throw new Error(`--only names no picture: ${unknown.join(", ")}`);
 
   const files = (existsSync(dir) ? readdirSync(dir) : [])
     .filter((f) => f.endsWith(".webp"))
