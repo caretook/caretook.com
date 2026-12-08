@@ -14,7 +14,8 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { loadSettings, useMySettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
 import { loadSearchPeriods, searchPeriodRange } from "~/lib/care-periods/periodSearch.sync";
-import { readRows } from "~/lib/timeline/timeline.sync";
+import { filteredCountQuery, readRows } from "~/lib/timeline/timeline.sync";
+import { findPeriodChoice } from "~/lib/care-periods/periodSearch";
 import { tagsQuery } from "~/lib/tags/tags.sync";
 import { parseFilters, readDay } from "~/lib/timeline/timelineFilters";
 import { choicePeriod, queryChoices, readChoices, TAG_SECTION } from "~/lib/timeline/timelineFilterSet";
@@ -57,7 +58,7 @@ import { dayInZone } from "@caretook/data/domain";
  */
 const pageTitle = (groupName?: string) => `${groupName || "Timeline"} · Caretook`;
 
-/** No care periods read: only a search offers them, and only a chosen one (`?period=`) narrows. */
+/** No care periods read up front unless a search or a chosen one (`?period=`) needs them; the sheet's When reads them live. */
 const NO_SEARCH_PERIODS: never[] = [];
 
 /**
@@ -125,7 +126,12 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
         (id) => !!tags && !!activeTag(id, tags),
       );
       return Promise.all([
-        loadTimelineRows(db, params.groupId, { kind: null, author: null, match, narrow }, before),
+        loadTimelineRows(
+          db,
+          params.groupId,
+          { kind: null, author: null, match, narrow },
+          { before, period: searchPeriodRange(periods, periodId) },
+        ),
         loadSettings(request, db.userId),
       ]);
     },
@@ -183,7 +189,22 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
     (id) => !!activeTag(id, tags),
   );
   const filters = { kind: null, author: null, match: search.match, narrow };
-  const data = useTimelineData({ groupId, userId, filters, day, initial: loaderData });
+  const data = useTimelineData({ groupId, userId, filters, day, period: period.range, initial: loaderData });
+  // The sheet's count: what a state of its own (ahead of the URL) shows, the search included.
+  const countQuery = (state: FilterState) =>
+    filteredCountQuery(
+      groupId,
+      {
+        ...filters,
+        narrow: narrowFor(
+          state,
+          data.now,
+          findPeriodChoice(period.choices, choicePeriod(state))?.range ?? null,
+          (id) => !!activeTag(id, tags),
+        ),
+      },
+      data.now,
+    );
   const [view, setView] = useTimelineView(userId, settings.timelineView);
   const [summaryMode, setSummaryMode] = useDaySummaryMode(userId, settings.daySummary);
 
@@ -212,6 +233,8 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
         tag={tag}
         tags={tags}
         period={period}
+        choices={loaderData.choices}
+        countQuery={countQuery}
         trailing={
           !mode.easy && (
             <TimelineViewMenu
@@ -233,7 +256,15 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
         mode={mode}
         summaryMode={summaryMode}
         chips={chips}
-        filters={{ kind, author, vital, symptoms, tag, search: { q, state: search.state } }}
+        filters={{
+          kind,
+          author,
+          vital,
+          symptoms,
+          tag,
+          choices: loaderData.choices,
+          search: { q, state: search.state },
+        }}
       >
         {sheets}
       </EasyTimeline>
@@ -266,6 +297,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
         vital={vital}
         symptoms={symptoms}
         tag={tag}
+        choices={loaderData.choices}
         search={{ q, state: search.state }}
         onAddEntry={canLog ? openQuickEntry : undefined}
       />

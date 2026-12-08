@@ -13,6 +13,7 @@ import type { TimelineDay } from "~/lib/timeline/timelineDays";
 import type { PeriodMarker } from "~/lib/care-periods/periodMarkers";
 import type { LocalCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 import type { TimelinePeriods } from "./timelinePeriods";
+import type { WhenRange } from "~/lib/timeline/timelineFilterQuery.sync";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavigationType, useLocation, useNavigationType } from "react-router";
@@ -139,10 +140,13 @@ export function useTimelineData({
   userId,
   filters,
   day = null,
+  period = null,
   initial,
 }: {
   groupId: string;
   userId: string;
+  /** A chosen care period's range: what's ahead (the Today card) keeps to it. */
+  period?: WhenRange | null;
   filters: EntryFilters;
   /** The day jumped to (`?day=`); the loader's `before` is its window's bound. */
   day?: string | null;
@@ -247,7 +251,7 @@ export function useTimelineData({
   const roleNames = useMemo(() => roleNamesOf(roleRows), [roleRows]);
   const words = useWords();
   // What's ahead of the history: the Today card's appointment.
-  const ahead = aheadQueries(groupId, filters, cutoff);
+  const ahead = aheadQueries(groupId, filters, cutoff, period);
   const nextRows = useLiveQuery<EntryRow>(ahead.next.sql, ahead.next.params, initial.nextRows);
   const providersByEntry = useMemo(() => groupLinksByEntry(linkRows, fromLocalTimestamp), [linkRows]);
   const peopleByEntry = useMemo(() => {

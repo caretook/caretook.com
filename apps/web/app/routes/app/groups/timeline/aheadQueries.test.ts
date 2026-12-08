@@ -36,3 +36,14 @@ describe("aheadQueries with a search", () => {
     expect(aheadQueries(GROUP, { ...NONE, match: null }, CUTOFF)).toEqual(aheadQueries(GROUP, NONE, CUTOFF));
   });
 });
+
+describe("aheadQueries with a care period", () => {
+  it("keeps to the period's range, the search's too", () => {
+    const match = { sql: "timeline_entry.id IN (SELECT 1)", params: ["fall*", GROUP] };
+    const period = { from: "2026-11-08T18:00:00.000Z", to: "2026-11-20T18:00:00.000Z" };
+    const { next } = aheadQueries(GROUP, { ...NONE, match }, CUTOFF, period);
+    expect(next.sql).toContain("timeline_entry.occurred_at >= ? AND timeline_entry.occurred_at < ?");
+    expect(next.params).toEqual(expect.arrayContaining(["2026-11-20T18:00:00.000000Z", "fall*"]));
+    expect(aheadQueries(GROUP, NONE, CUTOFF, null)).toEqual(aheadQueries(GROUP, NONE, CUTOFF));
+  });
+});
