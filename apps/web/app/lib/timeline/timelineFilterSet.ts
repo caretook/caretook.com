@@ -9,7 +9,7 @@ import type {
 
 import { TAG_PARAM, VITAL_TYPES } from "@caretook/data/schema";
 import { clearAll, clearSection, showOnly, toggle } from "~/components/ui/filterModel";
-import { WHEN_PRESETS, whenRange } from "./timelineFilterQuery.sync";
+import { foldName, WHEN_PRESETS, whenRange } from "./timelineFilterQuery.sync";
 import {
   AUTHOR_PARAM,
   isRowId,
@@ -69,8 +69,8 @@ const CHOICE_PARAMS = [
 
 const QUERY_PARAM = "q";
 
-/** An Involved option's id for a typed name: `name:` and the name, trimmed, ASCII letters in lower case (as SQLite's `lower`). */
-export const nameChoiceId = (name: string) => `name:${name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase())}`;
+/** An Involved option's id for a typed name: `name:` and the name as the filter folds it (`foldName`). */
+export const nameChoiceId = (name: string) => `name:${foldName(name)}`;
 
 const NAME_PREFIX = "name:";
 
