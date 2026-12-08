@@ -53,12 +53,18 @@ const isSlotMoment = (iso: string) =>
  * Moments this many minutes before now (negative: ahead), all moved back by
  * the same whole hours until a slot at each one's clock is at it: a time the
  * clocks show twice (01:00-01:59 on a fall-back day) is a slot at its first.
+ * A clock change moves an hour at most, so a few hours back always find
+ * them; past that it throws rather than looping on.
  */
+const MAX_HOURS_BACK = 4;
 const slotMoments = <T extends number[]>(...minutes: T) => {
-  for (let back = 0; ; back += 60) {
-    const at = minutes.map((m) => minutesAgo(m + back));
+  for (let hours = 0; hours <= MAX_HOURS_BACK; hours++) {
+    const at = minutes.map((m) => minutesAgo(m + hours * 60));
     if (at.every(isSlotMoment)) return at as { [K in keyof T]: string };
   }
+  throw new Error(
+    `slotMoments: no slot moments for minutes [${minutes.join(", ")}] moved back 0 to ${MAX_HOURS_BACK} hours`,
+  );
 };
 
 type Answer = Awaited<ReturnType<typeof callTool>>;
