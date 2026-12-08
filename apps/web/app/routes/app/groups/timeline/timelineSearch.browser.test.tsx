@@ -348,18 +348,20 @@ describe("within a care period", () => {
     expect(params(again.location()).get("q")).toBe("ankle");
   });
 
-  test("the current period's matches run up to now; clearing the search clears the period and keeps the kind; ?period= alone changes nothing", async () => {
+  test("the current period's matches run up to now; clearing the search keeps the period and the kind; ?period= alone narrows to that period", async () => {
     const device = await open(`?kind=symptom&q=ankle&period=${home.id}`, { fixtures });
     await expect.poll(names).toBe("edge,now");
     await userEvent.click(await found(() => chipStarting("Matching")));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom`);
+    await expect.poll(() => params(device.location()).get("q")).toBeNull();
+    expect(params(device.location()).get("kind")).toBe("symptom");
+    expect(params(device.location()).get("period")).toBe(home.id);
+    await expect.poll(names).toBe("edge,now");
+    expect(during()).toBeDefined();
     await device.screen.unmount();
 
-    // With no search, the period narrows nothing: an entry after it still shows, and there's no During chip.
-    const withPeriod = await open(`?period=${rehab.id}`, { fixtures });
-    await expect.poll(() => texts().length).toBeGreaterThan(8);
-    await withPeriod.settle();
-    expect(names()).toContain("now");
-    expect(during()).toBeUndefined();
+    // With no search, the period still narrows the timeline, with its During chip.
+    await open(`?period=${rehab.id}`, { fixtures });
+    await expect.poll(names).toBe("inrehab");
+    await expect.poll(() => during()?.textContent).toBe("During Rehab at Oak Hills Rehab");
   });
 });
