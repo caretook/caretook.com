@@ -5,10 +5,10 @@ Rules, tests: [components](components.md).
 ## What's in it
 
 - **Primitives** import no feature folder; **only `ui/` imports React Aria** (lint).
-- `ui/tooltip/`, `ui/date/` have own indexes. `DateTimeField`: hour arrows cross AM/PM; `InlineCalendars`: one inline calendar at once; `onCalendarPick` fires on a pick only.
+- `ui/tooltip/`, `ui/date/`: own indexes. `DateTimeField`: hour arrows cross AM/PM; `InlineCalendars`: one inline calendar at once; `onCalendarPick` fires on a pick only.
 - **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect` and marketing import it, never `ui`.
 - **Append-only:** both indexes, `ui/styles.ts`, the gallery registry.
-- **The gallery** `/dev/ui` (`routes/dev/ui/`, web only): each primitive in both themes, a `sections/` file each in `registry.ts`. A new primitive (**only for a repeated pattern**) adds one.
+- **The gallery** `/dev/ui` (`routes/dev/ui/`, web only): each primitive in both themes, a `sections/` file each in `registry.ts`. A new primitive (**only a repeated pattern**) adds one.
 
 ## Which to use
 
@@ -17,7 +17,7 @@ Rules, tests: [components](components.md).
 
 ## Contracts
 
-- `Button`: `variant` (default `secondary`), `size`, `shape`, `block` (`buttonClass.ts`); `icon` (square unless shaped); `pressed` (toggle look), `expanded`, `controls`; `busy`+`busyLabel` (disabled, `aria-busy`); type `button`. An `aria-disabled` `<button>` takes the pointer (keeps focus, no hover look); its handler must ignore it. `to`: a router link (its props); `href`: a plain `<a>`. `buttonClass` (pure) underlies `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger. `OUTLINED`: filled on hover and press; ghosts: `GHOST_FILL` (base-300 `--btn-bg`; an own `bg-` wins), no local hover. `IconButton`/`Menu` `hitArea`: 44px `HIT_AREA` (header, `Sheet` Close, rows' ⋯).
+- `Button`: `variant` (default `secondary`), `size`, `shape`, `block` (`buttonClass.ts`); `icon` (square unless shaped); `pressed` (toggle look), `expanded`, `controls`; `busy`+`busyLabel` (disabled, `aria-busy`); type `button`. An `aria-disabled` `<button>` takes the pointer (keeps focus, no hover look); its handler must ignore it. `to`: a router link (its props); `href`: a plain `<a>`. `buttonClass` (pure) underlies `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger. `OUTLINED`: filled on hover and press; ghosts: `GHOST_FILL` (base-300 `--btn-bg`; an own `bg-` wins); non-`btn`s: `GHOST_BG`. `IconButton`/`Menu` `hitArea`: 44px `HIT_AREA` (header, `Sheet` Close, rows' ⋯).
 - `Menu`'s trigger is a `buttonClass` look, `className` only outer classes; `Popover`'s a look or a string. Nav link: `navLinkClass`. Solid `danger` only in a confirm, a delete-only form, or overdue Given all.
 - `FormFooter` (forms only): Cancel (`{ label, to }` or `{ label, onCancel }`) then submit `Button` (`submitLabel`, `busy`, `busyLabel`, `submitDisabled`, `danger`, `size`); right-aligned or `align="start"`; `status` slot.
 - `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits out an open menu; `busy` (running): nothing closes it (`closedby`). `TypedConfirmDialog` (`ui/typed`, never in the shell) adds `typed` (`{ label, matches, inputMode?, name? }`): confirm waits for `matches`; `onConfirm(text)`.
