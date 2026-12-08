@@ -7,7 +7,7 @@ import type { careGroupMembers, DeviceRow } from "../sync/schema";
 import type { EntryFilters, EntryRow, LocalQuery } from "./timeline.sync";
 
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { invalid, refuse } from "../core/api";
 import { useLiveQuery } from "../sync/index";
@@ -21,7 +21,7 @@ import {
   readRows,
   toTimelineEntry,
 } from "./timeline.sync";
-import { ENTRY_DEFAULT_ROLES, isDefaultRole } from "@caretook/data/domain";
+import { ENTRY_DEFAULT_ROLES, ENTRY_MEMBER_UNDO_FILL_METADATA, isDefaultRole } from "@caretook/data/domain";
 import { fitsEntry } from "./groupRoles.sync";
 import { foldName, TRIMMED_NAME } from "./timelineFilterQuery.sync";
 
@@ -263,20 +263,31 @@ export const unlinkMember = async (db: SyncDb, linkIds: readonly string[]): Prom
   return { ok: true };
 };
 
+/** `unlinkOwnMember`'s answer: `kept` when the row was another user's, and is left in. */
+export type UndoFillResult = { ok: true; kept?: true } | Refusal;
+
 /**
  * Undo of a fill (writers): takes out the row `id` only while it is still
  * this user's (`created_by`). A member's row id is derived (`entryMemberId`),
  * so two devices filling the same member offline both make it, and once
- * synced it is one row, the first upload's: another user's is left in, and
- * nothing went wrong. A row already gone is fine too.
+ * synced it is one row, the first upload's: another user's is left in
+ * (`kept`), and nothing went wrong. A row already gone is fine too. The
+ * delete uploads flagged (`ENTRY_MEMBER_UNDO_FILL_METADATA`), so the server
+ * leaves the row when another user's fill reached it first.
  */
-export const unlinkOwnMember = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const [row] = await readRows<DeviceRow<typeof timelineEntryMembers, "created_by">>(db, {
-    sql: "SELECT created_by FROM timeline_entry_member WHERE id = ?",
+export const unlinkOwnMember = async (db: SyncDb, id: string): Promise<UndoFillResult> => {
+  const [row] = await readRows<DeviceRow<typeof timelineEntryMembers, "created_by" | "group_id">>(db, {
+    sql: "SELECT created_by, group_id FROM timeline_entry_member WHERE id = ?",
     params: [id],
   });
-  if (!row || row.created_by !== db.userId) return { ok: true };
-  return unlinkMember(db, [id]);
+  if (!row) return { ok: true };
+  if (row.created_by !== db.userId) return { ok: true, kept: true };
+  if (!row.group_id || !(await canWrite(db, row.group_id))) return forbidden as Refusal;
+  // `_deleted` and `_metadata` are PowerSync's, outside the Drizzle table: a delete with its flag.
+  await db.drizzle.run(
+    sql`UPDATE timeline_entry_member SET _deleted = TRUE, _metadata = ${ENTRY_MEMBER_UNDO_FILL_METADATA} WHERE id = ${id}`,
+  );
+  return { ok: true };
 };
 
 /** The live entry, if this device's user may change who's on it. */

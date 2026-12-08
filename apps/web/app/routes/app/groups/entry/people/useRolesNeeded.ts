@@ -98,7 +98,7 @@ export function useRolesNeeded(
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [asking, setAsking] = useState<{ role: EntryRole; on: boolean } | null>(null);
-  const report = (res: ActionResult) => {
+  const report = <R extends ActionResult>(res: R) => {
     setError(res.ok ? null : res.error);
     return res;
   };
