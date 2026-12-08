@@ -25,9 +25,9 @@
   - Uploads run only while open.
   - `client.ts`: database, connector, **lazy**.
     - One user's data per device (owner in localStorage); another's open wipes it.
-    - A wipe: `disconnectAndClear`, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks sign-ins); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
+    - A wipe: `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks sign-ins); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
     - `fetchCredentials` calls `/api/auth/token` (the live session: auth.md). A 401 to it or an upload asks about the session (`askAfterRefusal`): only signed out rechecks.
-  - `pageCache.ts` (`releaseSyncLocksWhenCached`): a cached page holds PowerSync 2.7's `tab-close-signal-*`, `shared-connection-*` locks; freed on `pagehide`, reload on `pageshow` (recheck on upgrade).
+  - `pageCache.ts` (`releaseSyncLocksWhenCached`): a cached page holds PowerSync 2.7's `tab-close-signal-*`, `shared-connection-*` locks; freed on `pagehide`, reload on `pageshow`.
   - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), first-sync helpers, `openSync`, `useLiveQuery` (loader data keeps live rows; one watch per SQL+params), `useSyncState` (`waiting`, `notSaved`, `uploadFailed`).
   - **The first sync:** `waitForFirstSync(db)` waits ≤ 1 s for `isFirstSyncDone(db)`; hook: `useFirstSyncDone()`.
     - A loader whose group isn't on the device throws `notOnDevice(db)`: a 404 after the first sync, else a 503 shown as `FirstSyncPending` (reruns loaders when it lands).
