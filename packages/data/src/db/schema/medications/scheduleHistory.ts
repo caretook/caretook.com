@@ -44,7 +44,7 @@ export type ScheduleHistoryMedication = {
   status: MedicationStatus;
   /** The usual dose now (`slotAmount`'s fallback); left out: none. */
   dose?: string | null;
-  /** ISO 8601: no slot before this moment, whenever its "started" entry is dated. */
+  /** ISO 8601: with history but no "started" entry, no slot before this moment. */
   createdAt?: string | null;
   /** "YYYY-MM-DD": while stopped, no slots from this day on (also when no entry records the stop). */
   stoppedOn?: string | null;
@@ -251,10 +251,12 @@ export function scheduleHistory({
   spans.push({ from: Number.NEGATIVE_INFINITY, state });
   const stateAt = (ms: number) => spans.find((s) => s.from <= ms)?.state ?? state;
 
-  // No slot before the row was made: its "started" entry may be dated earlier
-  // (the day it started), or be older than the changes read.
+  // A "started" entry already ends the history; without one, the row's own time does.
   const created = medication.createdAt ? new Date(medication.createdAt).getTime() : Number.NaN;
-  const added = Number.isNaN(created) ? Number.NEGATIVE_INFINITY : created;
+  const added =
+    hasHistory && !own.some((c) => c.change === "started") && !Number.isNaN(created)
+      ? created
+      : Number.NEGATIVE_INFINITY;
 
   const beforeStop = (day: string) =>
     medication.status === "current" || !medication.stoppedOn || day < medication.stoppedOn;
@@ -264,10 +266,10 @@ export function scheduleHistory({
   const slotsOn = (day: string) => {
     if (!takenOn(day)) return [];
     const slots = timedSlots(endOf(day));
+    if (!hasHistory) return slots;
     return slots.filter((slot) => {
       const at = zonedInstant(day, slot.time, timeZone).getTime();
       if (at < added) return false;
-      if (!hasHistory) return true;
       const then = stateAt(at);
       return then.taking && timedSlots(then).some((s) => sameSlot(s, slot));
     });

@@ -115,16 +115,6 @@ describe("scheduleHistory", () => {
     expect(times(h, "2026-11-19")).toEqual(["08:00", "20:00"]);
   });
 
-  it("a medication added at 15:00 with a past start date has no 08:00 slot that day", () => {
-    const medication = med({ createdAt: "2026-11-18T23:00:00.000Z" });
-    // Its "started" entry dated the day it started, read or older than the changes read.
-    for (const changes of [[status("2026-11-10T08:00:00.000Z", "started")], []]) {
-      const h = scheduleHistory({ medication, changes, timeZone: LA });
-      expect(times(h, "2026-11-18")).toEqual(["20:00"]);
-      expect(times(h, "2026-11-19")).toEqual(["08:00", "20:00"]);
-    }
-  });
-
   it("gives the usual dose a moment had: before a dose edit the old one, after it the new", () => {
     const change = entry("2026-11-18T15:00:00.000Z", {
       medicationId: MED,
