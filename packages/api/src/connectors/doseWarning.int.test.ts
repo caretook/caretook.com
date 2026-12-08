@@ -325,7 +325,7 @@ describe("give_pass on an as-needed Med time: its round's warnings", () => {
     const { pass } = await medTime("Comfort", { type: "asNeeded", maxPerDay: 1 });
 
     // Today in the group's zone, both: a round before midnight isn't today's.
-    const midnight = startOfDay(dayInZone(new Date(), LA), LA).toISOString();
+    const midnight = startOfDay(dayInZone(new Date(minutesAgo(0)), LA), LA).toISOString();
     const first = await give({ passId: pass.id, occurredAt: [minutesAgo(5), midnight].sort().at(-1) });
     expect(first.isError).toBeUndefined();
     expect(warningsOf(first)).toEqual([]);
