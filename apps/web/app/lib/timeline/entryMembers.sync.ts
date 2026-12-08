@@ -282,7 +282,7 @@ export const unlinkOwnMember = async (db: SyncDb, id: string): Promise<UndoFillR
   });
   if (!row) return { ok: true };
   if (row.created_by !== db.userId) return { ok: true, kept: true };
-  if (!row.group_id || !(await canWrite(db, row.group_id))) return forbidden as Refusal;
+  if (!row.group_id || !(await canWrite(db, row.group_id))) return forbidden;
   // `_deleted` and `_metadata` are PowerSync's, outside the Drizzle table: a delete with its flag.
   await db.drizzle.run(
     sql`UPDATE timeline_entry_member SET _deleted = TRUE, _metadata = ${ENTRY_MEMBER_UNDO_FILL_METADATA} WHERE id = ${id}`,
