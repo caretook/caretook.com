@@ -27,15 +27,15 @@ The seeds live in `packages/data/src/db/seeds/`. Add a new account there and her
 
 ## Care groups
 
-| Group         | Cared for                 | Notes                                                                                 |
-| ------------- | ------------------------- | ------------------------------------------------------------------------------------- |
-| Dev Family    | Pat Example (Grandma Pat) | the main dev group, with most of the seeded data; assistants (connectors) are allowed |
-| Dev Family 2  | Lou Example (Grandpa Lou) | a few days of timeline                                                                |
-| Rivera Family | Ana Example (Abuela Ana)  | a small group for trying roles                                                        |
-| Okafor Family | Ben Example               | a small group for trying roles                                                        |
-| Chen Family   | Mei Example               | a small group for trying roles                                                        |
-| Solo Care     | Ray Example               | one member                                                                            |
-| Tedder Family | Hal Tedder (Grandpa Hal)  | fully set up (providers, medications, events, todos, profile); no test reads it       |
+| Group         | Cared for                    | Notes                                                                                 |
+| ------------- | ---------------------------- | ------------------------------------------------------------------------------------- |
+| Dev Family    | Edith Example (Grandma Edie) | the main dev group, with most of the seeded data; assistants (connectors) are allowed |
+| Dev Family 2  | Lou Example (Grandpa Lou)    | a few days of timeline                                                                |
+| Rivera Family | Ana Example (Abuela Ana)     | a small group for trying roles                                                        |
+| Okafor Family | Ben Example                  | a small group for trying roles                                                        |
+| Chen Family   | Mei Example                  | a small group for trying roles                                                        |
+| Solo Care     | Ray Example                  | one member                                                                            |
+| Tedder Family | Hal Tedder (Grandpa Hal)     | fully set up (providers, medications, events, todos, profile); no test reads it       |
 
 ## Other seeded things
 

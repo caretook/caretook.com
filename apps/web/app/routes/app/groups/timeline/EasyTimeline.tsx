@@ -109,6 +109,7 @@ export function EasyTimeline({
         vital={filters?.vital}
         symptoms={filters?.symptoms}
         tag={filters?.tag}
+        choices={filters?.choices}
         search={filters?.search}
         easy
         summaryMode={summaryMode}

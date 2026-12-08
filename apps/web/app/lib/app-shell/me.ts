@@ -12,6 +12,7 @@ import {
   EASY_MODE_SETTINGS,
   mergeGroupSetup,
   mergeSetupDismissed,
+  resolveFilterSectionsOpen,
 } from "@caretook/data/schema";
 import { useSyncExternalStore } from "react";
 import { NETWORK_ANSWER_MS, withTimeout } from "../auth/sessionRules";
@@ -63,6 +64,8 @@ export type MySettings = Pick<
   language?: Language;
   /** Set once the person says never to show the install tip again. */
   installTip?: "never";
+  /** "Keep sections open" on the filter sheet; unset is off. Read from the server's raw preferences. */
+  filterSectionsOpen?: boolean;
   /** Whether your own contact details hold anything; unset while unknown (an older cache or server). */
   hasContactDetails?: boolean;
 };
@@ -160,6 +163,8 @@ const without = (pending: SettingsChange, sent: SettingsChange): SettingsChange 
   if ("language" in sent && same(left.language, sent.language)) delete left.language;
   if ("installTip" in sent && same(left.installTip, sent.installTip)) delete left.installTip;
   if ("daySummary" in sent && same(left.daySummary, sent.daySummary)) delete left.daySummary;
+  if ("filterSectionsOpen" in sent && same(left.filterSectionsOpen, sent.filterSectionsOpen))
+    delete left.filterSectionsOpen;
   if (left.setupDismissed && sent.setupDismissed) {
     const sentIds = new Set(sent.setupDismissed);
     left.setupDismissed = left.setupDismissed.filter((id) => !sentIds.has(id));
@@ -472,6 +477,7 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
       groupSetup: me.groupSetup,
       language: me.language,
       installTip: me.installTip,
+      filterSectionsOpen: resolveFilterSectionsOpen(me.preferences),
       // An older server doesn't say: what's known stays.
       ...("hasContactDetails" in me && { hasContactDetails: me.hasContactDetails }),
     };

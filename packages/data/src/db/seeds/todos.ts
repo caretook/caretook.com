@@ -11,7 +11,8 @@ import { addDays, localDate } from "../../domain/core/entryTiming";
 
 // Fictional todos: about eight for Dev Family (assigned to member@,
 // caretaker@ and viewer@, one to a typed-in "Aunt May", some unassigned;
-// overdue, today, later and undated; two done) and one for Dev Family 2.
+// today, later and undated; two done; none overdue, as the marketing
+// pictures show Dev Family) and two for Dev Family 2 (one overdue).
 // Placed by days from today in the recipients' zone (both Los Angeles).
 // The last three link to a seeded provider, appointment and medication
 // by their seeds' keys. Then the todo that
@@ -59,11 +60,11 @@ export type SeedTodo = {
 export const DEV_FAMILY_TODOS: SeedTodo[] = [
   {
     title: "Call the pharmacy about the refill",
-    dueIn: -2,
+    dueIn: 1,
     assignee: "caretaker@example.com",
     author: "member@example.com",
   },
-  { title: "Fax the insurance form", dueIn: -1, author: "member@example.com" },
+  { title: "Fax the insurance form", dueIn: 4, author: "member@example.com" },
   {
     title: "Pick up the walker",
     dueIn: 0,
@@ -73,7 +74,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
   },
   { title: "Pick up groceries", dueIn: 0, assignee: "viewer@example.com", author: "member@example.com" },
   {
-    title: "Drive Pat to physio",
+    title: "Drive Edie to physio",
     dueIn: 3,
     dueTime: "10:30",
     assigneeName: "Aunt May",
@@ -154,43 +155,44 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
   },
   // A todo with subtasks, the parent open while one is.
   {
-    title: "Get ready for the hospital stay",
+    title: "Get ready for the knee follow-up",
     dueIn: 5,
     assignee: "member@example.com",
     author: "member@example.com",
   },
   {
-    title: "Pack an overnight bag",
+    title: "Write down how the knee feels each day",
     assignee: "caretaker@example.com",
     author: "member@example.com",
     doneDaysAgo: 1,
     doneBy: "caretaker@example.com",
-    parent: "Get ready for the hospital stay",
+    parent: "Get ready for the knee follow-up",
   },
   {
-    title: "Sort out the admission paperwork",
+    title: "Sort out the rehab paperwork",
     author: "member@example.com",
     doneDaysAgo: 2,
     doneBy: "member@example.com",
-    parent: "Get ready for the hospital stay",
+    parent: "Get ready for the knee follow-up",
   },
   {
     title: "Copy the insurance card",
     author: "member@example.com",
     doneDaysAgo: 2,
     doneBy: "member@example.com",
-    parent: "Sort out the admission paperwork",
+    parent: "Sort out the rehab paperwork",
   },
   {
     title: "Charge the phone and tablet",
     assignee: "viewer@example.com",
     author: "member@example.com",
-    parent: "Get ready for the hospital stay",
+    parent: "Get ready for the knee follow-up",
   },
 ];
 
 export const SECOND_GROUP_TODOS: SeedTodo[] = [
   { title: "Renew Lou's bus pass", dueIn: 2, assignee: "member@example.com", author: "member@example.com" },
+  { title: "Return the library books", dueIn: -1, author: "member@example.com" },
 ];
 
 const devTodoId = (index: number) =>

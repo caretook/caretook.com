@@ -137,7 +137,7 @@ test("the device copy ends with the session", { tag: "@smoke" }, async ({ device
     expect(locked).toContain("caretook:sync-owner");
   });
   await test.step("offline past 3 days: the database still holds the care data", async () => {
-    expect(await localCopyHolds(page, "Grandma Pat")).toBe("holds it");
+    expect(await localCopyHolds(page, "Grandma Edie")).toBe("holds it");
   });
   await test.step("offline past 3 days: its rows are still there", async () => {
     const n = await page.evaluate(() =>
@@ -320,7 +320,7 @@ test("the device copy ends with the session", { tag: "@smoke" }, async ({ device
   // The file stays, vacuumed: none of the care data is left in its bytes.
   await test.step("signed out: the database holds none of the care data", async () => {
     await expect
-      .poll(async () => ["clean", "no file"].includes(await localCopyHolds(page, "Grandma Pat")), {
+      .poll(async () => ["clean", "no file"].includes(await localCopyHolds(page, "Grandma Edie")), {
         timeout: 10_000,
       })
       .toBe(true);

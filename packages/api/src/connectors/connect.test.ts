@@ -35,7 +35,7 @@ describe("the consent page's scopes", () => {
 describe("connectMember", () => {
   const member = {
     id: "00000000-0000-4000-8000-000000000001",
-    email: "pat@example.com",
+    email: "robin@example.com",
   } as unknown as AuthUser;
   const request = () =>
     new Request("https://caretook.test/connect?client_id=x", {

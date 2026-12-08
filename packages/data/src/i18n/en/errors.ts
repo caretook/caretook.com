@@ -257,6 +257,15 @@ export const errors = defineNamespace("errors", {
       taken: "Someone else already has this",
       notNeeded: "Nobody is needed for this anymore",
     },
+    seriesRoleService: {
+      invalid: "The role on every visit is invalid",
+      notFound: "That repeating event is gone. It may have been deleted.",
+      wrongRole: "That role can't be needed on every visit",
+      notNeeded: "Nobody is needed for this on every visit anymore",
+      taken: "Someone else already has this on every visit",
+      notCopied: "That person doesn't have this on the repeating event it was copied from",
+      copyTooLate: "It's too late to copy this onto the repeating event it was split into",
+    },
     entryNeedService: {
       invalid: "The need on the event is invalid",
       entryNotFound: "That event is gone. It may have been deleted.",

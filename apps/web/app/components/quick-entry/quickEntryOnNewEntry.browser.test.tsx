@@ -17,6 +17,7 @@ import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
+import { sheetFits } from "../../../test/sheet";
 import { JOT, READER_REFUSAL } from "./quickEntryCopy";
 
 // Jot opened on a new entry's own page: what it opens is often that same
@@ -123,14 +124,31 @@ const openers = {
   keys: () => userEvent.keyboard("{Control>}k{/Control}"),
 };
 
-/** Jot opened here, with `line` typed and its card showing. */
+/** Jot opened here, with `line` typed and its card showing, the sheet grown to fit it. */
 const jot = async (line: string, kind: string, by: keyof typeof openers = "button") => {
   await openers[by]();
   await userEvent.fill(await found(BOX), line);
   await waitUntil(() => CARD()?.dataset.quickCard === kind, "the card");
+  await sheetFits();
 };
 const save = async () => userEvent.click(await found(SUBMIT));
-const titled = (title: string) => expect.poll(() => TITLE()?.value).toBe(title);
+/** Where things stood when the page never took Jot's draft: whether Save was lost, the sheet stuck or the page stale. */
+const stuckAt = () =>
+  JSON.stringify({
+    sheet: !!BOX(),
+    closing: !!document.querySelector("[data-sheet=overlay][data-closing]"),
+    card: CARD()?.dataset.quickCard,
+    submit: SUBMIT() && { text: SUBMIT()!.textContent, disabled: SUBMIT()!.disabled },
+    landing: !!HIDDEN(),
+    state: state && typeof state === "object" ? Object.keys(state) : state,
+  });
+const titled = async (title: string) => {
+  try {
+    await expect.poll(() => TITLE()?.value).toBe(title);
+  } catch (error) {
+    throw new Error(`The title never became "${title}"; page: ${stuckAt()}`, { cause: error });
+  }
+};
 
 /** The page Jot opened is all there: focus in its text, the sheet and the hidden field gone. */
 const landed = async (device: Device, field: () => Element | null = EDITOR) => {

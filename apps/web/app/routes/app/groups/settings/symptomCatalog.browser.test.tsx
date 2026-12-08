@@ -150,7 +150,7 @@ describe("the Symptoms page", () => {
       .toBe(`/app/groups/${TEST_GROUP.id}/timeline?kind=symptom&symptom=${NAUSEA.id}`);
     await expect.poll(() => rows().length).toBe(2);
     expect(rows().every((li) => /nausea/i.test(li.textContent ?? ""))).toBe(true);
-    await expect.element(page.getByRole("link", { name: "Nausea: clear this filter" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Nausea: clear this filter" })).toBeVisible();
   });
 
   test("a caretaker archives one: it moves to Archived after sync, and Unarchive moves it back; no Delete", async () => {

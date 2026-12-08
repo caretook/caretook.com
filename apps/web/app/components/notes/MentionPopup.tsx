@@ -15,8 +15,9 @@ export const mentionOptionId = (popupId: string, index: number) => `${popupId}-$
  * The `@` popup: the providers that match what's typed after the `@`, under
  * the caret (the suggestion plugin positions it). Arrows move, Enter picks
  * and Escape closes (handled in the editor, so focus never leaves the text);
- * a tap picks too. It names each option and what it is. Other groups'
- * matches come after this group's, each group a named `group` under its
+ * a tap picks too. It names each option and what it is. The group's members
+ * (when the editor has them) come after its providers, under "Members";
+ * other groups' matches come after those, each group a named `group` under its
  * "From <group>" heading; writers' last row adds the typed name as a provider.
  */
 export function MentionPopup({ popup }: { popup: MentionPopupState }) {
@@ -26,13 +27,15 @@ export function MentionPopup({ popup }: { popup: MentionPopupState }) {
   const matched = options.some((o) => o.kind !== "add");
   // Runs of rows: this group's (and the add row) stand alone; another group's come under its heading.
   const runs: { heading: string | null; key: string; rows: { option: MentionChoice; i: number }[] }[] = [];
+  // Members come under one "Members" heading, keyed apart from any group's id (a UUID).
   options.forEach((option, i) => {
-    const group = option.kind === "fromGroup" ? option.groupId : null;
+    const member = option.kind === "member";
+    const group = option.kind === "fromGroup" ? option.groupId : member ? "members" : null;
     const last = runs.at(-1);
     if (last && (group ? last.key === group : last.heading === null)) last.rows.push({ option, i });
     else
       runs.push({
-        heading: option.kind === "fromGroup" ? option.heading : null,
+        heading: option.kind === "fromGroup" ? option.heading : member ? t("mentions.members") : null,
         key: group ?? `here-${i}`,
         rows: [{ option, i }],
       });

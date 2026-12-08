@@ -277,6 +277,15 @@ export default {
         taken: "Otra persona ya se encarga de esto",
         notNeeded: "Ya no se necesita a nadie para esto",
       },
+      seriesRoleService: {
+        invalid: "El papel en cada visita no es válido",
+        notFound: "Ese evento que se repite ya no está. Es posible que se haya eliminado.",
+        wrongRole: "Ese papel no se puede pedir en cada visita",
+        notNeeded: "Ya no se necesita a nadie para esto en cada visita",
+        taken: "Otra persona ya se encarga de esto en cada visita",
+        notCopied: "Esa persona no tiene este papel en el evento que se repite del que se copió",
+        copyTooLate: "Ya es tarde para copiar esto al evento que se repite en el que se dividió",
+      },
       entryNeedService: {
         invalid: "Lo que se necesita en el evento no es válido",
         entryNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",

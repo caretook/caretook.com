@@ -13,6 +13,7 @@ import type { TimelineDay } from "~/lib/timeline/timelineDays";
 import type { PeriodMarker } from "~/lib/care-periods/periodMarkers";
 import type { LocalCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 import type { TimelinePeriods } from "./timelinePeriods";
+import type { WhenRange } from "~/lib/timeline/timelineFilterQuery.sync";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavigationType, useLocation, useNavigationType } from "react-router";
@@ -93,8 +94,8 @@ export type TimelineData = {
   passNameOf: (passId: string | null) => string | null;
   /** Where the history ends (`historyCutoff`); what's ahead is worked out at this moment. */
   now: Date;
-  /** The Today card's appointment: the group's first live item ahead (cancelled ones skipped), and how many more. Ignores the kind, author and tag filters, not the search. */
-  next: { next: TimelineEntry | null; more: number };
+  /** The Today card's appointment: the group's first live item ahead (cancelled ones skipped), how many more, and how many of them all are today's (the viewer's day). Ignores the kind, author and tag filters, not the search. */
+  next: { next: TimelineEntry | null; more: number; today: number };
   /** The care periods' track and their places' names (the current-period line). Ignores the filters. */
   periods: TimelinePeriods;
   /** The boundary markers in the loaded window, newest first (all older ones once the beginning is loaded). Ignore the filters. */
@@ -139,16 +140,19 @@ export function useTimelineData({
   userId,
   filters,
   day = null,
+  when = null,
   initial,
 }: {
   groupId: string;
   userId: string;
+  /** The When choice's range (a preset, custom days or a care period): what's ahead (the Today card) keeps to it. */
+  when?: WhenRange | null;
   filters: EntryFilters;
   /** The day jumped to (`?day=`); the loader's `before` is its window's bound. */
   day?: string | null;
   initial: TimelineRows;
 }): TimelineData {
-  // The paging belongs to one set of filters (kind, author, tag and search) and one jump: under any other, it's one page again.
+  // The paging belongs to one set of filters (the choices and the search) and one jump: under any other, it's one page again.
   const filterKey = JSON.stringify([
     filters.kind,
     filters.author,
@@ -156,6 +160,7 @@ export function useTimelineData({
     filters.vital ?? null,
     filters.symptoms ?? [],
     filters.tag ?? null,
+    filters.narrow ?? null,
     day,
   ]);
   // Back to this history entry starts from the window kept for it; anything else from one page.
@@ -246,7 +251,7 @@ export function useTimelineData({
   const roleNames = useMemo(() => roleNamesOf(roleRows), [roleRows]);
   const words = useWords();
   // What's ahead of the history: the Today card's appointment.
-  const ahead = aheadQueries(groupId, filters, cutoff);
+  const ahead = aheadQueries(groupId, filters, cutoff, when);
   const nextRows = useLiveQuery<EntryRow>(ahead.next.sql, ahead.next.params, initial.nextRows);
   const providersByEntry = useMemo(() => groupLinksByEntry(linkRows, fromLocalTimestamp), [linkRows]);
   const peopleByEntry = useMemo(() => {
@@ -330,7 +335,7 @@ export function useTimelineData({
   const markers = periodMarkers(periods.spans, {
     oldestLoaded: shown.at(-1)?.occurredAt ?? null,
     hasOlder: page.hasOlder,
-    filtered: !!(filters.kind || filters.author || filters.tag || filters.match),
+    filtered: !!(filters.kind || filters.author || filters.tag || filters.match || filters.narrow),
     before: windowBefore,
   });
   const now = new Date(cutoff);
@@ -435,7 +440,7 @@ export function useTimelineData({
       return pass ? passLabel(pass) : null;
     },
     now,
-    next: nextUp(toTimelineEntries(nextRows), now),
+    next: nextUp(toTimelineEntries(nextRows), now, zone),
     periods,
     markers,
     summaryEntries: summariesHidden ? null : toTimelineEntries(summaryRows),
@@ -450,7 +455,13 @@ export function useTimelineData({
             ? jumpNotice({
                 day,
                 shownDay: landedDay,
-                filtered: !!(filters.kind || filters.author || filters.vital || filters.tag),
+                filtered: !!(
+                  filters.kind ||
+                  filters.author ||
+                  filters.vital ||
+                  filters.tag ||
+                  filters.narrow
+                ),
               })
             : null,
           noticeDay: landedDay ?? days.at(-1)?.key ?? null,

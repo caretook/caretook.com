@@ -5,6 +5,7 @@ import { renderWithDevice } from "../../../test/device";
 import { waitUntil } from "../../../test/found";
 import { TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
+import { sheetFits } from "../../../test/sheet";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 
@@ -34,6 +35,7 @@ const typeCommand = async (line: string, command: string) => {
   await userEvent.fill(box(), line);
   await expect.poll(() => commandCard()?.dataset.quickCommand).toBe(command);
   expect(saveCards()).toBe(0);
+  await sheetFits();
 };
 
 afterEach(() => {
@@ -97,6 +99,7 @@ describe("a command from the quick entry sheet", () => {
     await expect.element(sheet()).toBeVisible();
     await userEvent.fill(box(), "go to the timeline");
     await expect.poll(() => commandCard()?.dataset.quickCommand).toBe("timeline");
+    await sheetFits();
     expect(document.querySelector("[role=dialog] [data-quick-status]")?.textContent ?? "").toBe("");
 
     await userEvent.click(goButton());

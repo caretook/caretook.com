@@ -23,6 +23,7 @@ import {
   providerService,
   recipientAllergyService,
   recipientConditionService,
+  seriesRoleService,
   symptomTypeService,
   tagService,
   timelineEntryService,
@@ -32,7 +33,9 @@ import {
 import {
   ENTRY_MEMBER_CLAIM_METADATA,
   ENTRY_MEMBER_COPY_METADATA,
+  ENTRY_MEMBER_UNDO_FILL_METADATA,
   ROLLUP_METADATA,
+  SERIES_SENT_METADATA,
   TICK_NEXT_METADATA,
   TODO_CLAIM_METADATA,
   TODO_RELEASE_METADATA,
@@ -61,8 +64,11 @@ import {
 // (`UploadColumns`): syncRegistry.test.ts checks them against the device
 // schema and powersync/sync-config.yaml.
 
-/** The uploader; `tx` while a PUT and its follow-ups run as one transaction. */
-type Ctx = { authUser: AuthUser; tx?: Tx; inline?: Tx };
+/**
+ * The uploader; `tx` while a PUT and its follow-ups run as one transaction;
+ * `seriesPut`: the series PUT earlier in this upload, in writes that landed.
+ */
+type Ctx = { authUser: AuthUser; tx?: Tx; inline?: Tx; seriesPut?: ReadonlySet<string> };
 export type Outcome = AppError | { ok: true };
 type Handler = (ctx: Ctx, op: CrudOp) => Promise<Outcome>;
 
@@ -838,6 +844,7 @@ const recordTag: UploadEntry = {
 // whole; a PATCH of anything else is.
 // `claimed` is set on a PUT only (a writer's copy of a claim). A PUT flagged
 // as a claim is the uploader taking an open role, whoever its row names.
+// A DELETE flagged as an Undo of a fill leaves a row another writer filled too.
 const NAME_PATCH_COLUMNS = new Set(["name", "updated_at", "updated_by"]);
 
 const entryMember: UploadEntry = {
@@ -849,7 +856,14 @@ const entryMember: UploadEntry = {
         return readOnly("timeline_entry_member", op.op);
       return outcome(await entryMemberService.restoreName(ctx, op.id, text(op.data?.name)));
     }
-    if (op.op === "DELETE") return outcome(await entryMemberService.unlink(ctx, op.id));
+    if (op.op === "DELETE")
+      return outcome(
+        await (
+          op.metadata === ENTRY_MEMBER_UNDO_FILL_METADATA
+            ? entryMemberService.undoFill
+            : entryMemberService.unlink
+        )(ctx, op.id),
+      );
     const of = (column: string) => text(op.data?.[column]);
     const place = {
       id: op.id,
@@ -873,6 +887,43 @@ const entryMember: UploadEntry = {
         { copied },
       ),
     );
+  },
+};
+
+// appointment_series_role: a repeating event's roles on every visit. A PUT
+// with no `user_id` marks a need (writers). One naming the uploader is their
+// own standing claim (`takeEveryVisit`), whoever's device it came from; one
+// naming another member only a writer's copy from the series it was split
+// from (`from_series_id`; none: `notCopied`), which the server checks. Rows
+// are never changed (PATCH: read-only); a DELETE unmarks a need or ends a
+// standing claim, by what the row is.
+const seriesRole: UploadEntry = {
+  columns: columnsOf({ fixed: words("group_id series_id role user_id from_series_id") }),
+  handle: async (ctx, op) => {
+    if (op.op === "PATCH") return readOnly("appointment_series_role", op.op);
+    if (op.op === "DELETE") {
+      // A need's row isn't a standing claim (`invalid`, nothing written): then it's an unmark.
+      const released = await seriesRoleService.releaseEveryVisit(ctx, op.id);
+      if (!isError(released) || released.code !== "seriesRoleService:invalid") return outcome(released);
+      return outcome(await seriesRoleService.unneedEveryVisit(ctx, op.id));
+    }
+    const of = (column: string) => text(op.data?.[column]);
+    const place = {
+      id: op.id,
+      groupId: of("group_id") ?? "",
+      seriesId: of("series_id") ?? "",
+      // Any text: the service refuses one that isn't a role (`seriesRoleService:invalid`).
+      role: of("role") as EntryRole,
+    };
+    const userId = of("user_id");
+    if (!userId) return outcome(await seriesRoleService.needEveryVisit(ctx, place));
+    if (userId.toLowerCase() === ctx.authUser.id.toLowerCase())
+      return outcome(await seriesRoleService.takeEveryVisit(ctx, place));
+    const fromSeriesId = of("from_series_id");
+    if (!fromSeriesId) return newError({ code: "seriesRoleService:notCopied" });
+    // Its series PUT in this request, or (the device's flag) in an earlier one of the same drain.
+    const madeInUpload = !!ctx.seriesPut?.has(place.seriesId) || op.metadata === SERIES_SENT_METADATA;
+    return outcome(await seriesRoleService.copyHolder(ctx, { ...place, userId, fromSeriesId, madeInUpload }));
   },
 };
 
@@ -962,6 +1013,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["timeline_entry_member", entryMember],
   ["timeline_entry_need", entryNeed],
   ["group_role", groupRole],
+  ["appointment_series_role", seriesRole],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */

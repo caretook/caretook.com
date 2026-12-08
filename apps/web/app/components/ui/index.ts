@@ -1,5 +1,6 @@
 // UI primitives: daisyUI + React Aria wrapped once. They import nothing from feature folders.
-// The date field is its own folder (`ui/date`), so its calendar code loads only where it's used.
+// The date field is its own folder (`ui/date`), so its calendar code loads only where it's used;
+// the filter sheet too (`ui/filters`), so it loads only when opened.
 export { AvatarStack } from "./AvatarStack";
 export { BackLink } from "./BackLink";
 export type { StackPerson } from "./AvatarStack";
@@ -22,6 +23,27 @@ export { CIRCLE, TOOL_CIRCLE } from "./styles";
 export { FilterMenu, FilterMenuChips } from "./FilterMenu";
 export type { FilterMenuProps } from "./FilterMenu";
 export type { FilterExtraChip, FilterOption, FilterSection } from "./filterModel";
+/** The filter sheet's model: sections of toggle chips and their pure rules. */
+export {
+  activeChips,
+  clearAll,
+  clearSection,
+  foldedSummary,
+  NO_FILTERS,
+  sectionsOn,
+  showOnly,
+  toggle,
+} from "./filterModel";
+export type {
+  ActiveFilterChip,
+  FilterRange,
+  FilterSheetOption,
+  FilterSheetSection,
+  FilterState,
+} from "./filterModel";
+/** The filters on, under a list's tools: removable chips with Undo, and the result line. */
+export { ActiveFilters } from "./ActiveFilters";
+export type { ActiveExtraChip, FilterChange } from "./ActiveFilters";
 export { Sheet } from "./Sheet";
 export { UserAvatar } from "./UserAvatar";
 export { ChipList } from "./ChipList";
@@ -113,3 +135,7 @@ export { Swatch, SwatchGroup } from "./Swatch";
 /** A panel as wide as its centred sheet allows (Jot's tips). */
 export { SHEET_BLEED } from "./styles";
 export { ScrollFade } from "./ScrollFade";
+// The ghost fill for a quiet control that isn't a `Button` (expand toggles, chips), and the badge look
+// for a chip that is itself a button.
+export { GHOST_BG } from "./buttonClass";
+export { badgeClass } from "./badgeClass";

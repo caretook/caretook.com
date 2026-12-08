@@ -8,7 +8,7 @@ import { CalendarClock, ListTodo } from "lucide-react";
 import { Link } from "react-router";
 import { RepeatMark } from "~/components/entry";
 import { TodoRepeatMark } from "~/components/todos";
-import { Chevron, Collapse } from "~/components/ui";
+import { Chevron, Collapse, GHOST_BG } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formatAgo } from "~/lib/core/format";
 import { nextEventTitle, nextStripText } from "~/lib/appointments/upcomingLabels";
@@ -16,6 +16,7 @@ import { todoStripText, todoStripWho } from "~/lib/todos/todoStrip";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { COLUMN_CAP } from "./layout";
 import { TodayMedicationsRow } from "./TodayMedicationsRow";
+import { TodayRoleRows } from "./TodayRoleRows";
 import { TodayRow, TodayRowSkeleton } from "./TodayRow";
 import { useTodayCard } from "./useTodayCard";
 
@@ -51,7 +52,8 @@ function SummaryLine({ summary: { overdue, soon, rest } }: { summary: TodaySumma
 
 /**
  * The Today card (B-169), above the full timeline: one row each for the
- * latest vitals, the next appointment, the medications due and the todos
+ * latest vitals, the next appointment, your next role and the roles still
+ * needed this week (`TodayRoleRows`), the medications due and the todos
  * overdue (or due today), each hidden when it has nothing, each tinted by its
  * status (`todayStatus`) and ending in "See all ›" to its full view (the
  * vitals row instead shows all its readings in place when they don't fit,
@@ -94,7 +96,7 @@ export function TodayCard({
       <h2 id="today-card-heading" className="text-sm">
         <button
           type="button"
-          className="flex min-h-9 w-full items-center gap-2 px-3 text-left"
+          className={`flex min-h-9 w-full items-center gap-2 px-3 text-left ${GHOST_BG}`}
           aria-expanded={!collapsed}
           aria-controls="today-card-rows"
           onClick={() => today.setCollapsed(!collapsed)}
@@ -146,6 +148,7 @@ export function TodayCard({
               <RepeatMark seriesId={next.next.seriesId} className="text-muted ms-1" />
             </TodayRow>
           )}
+          <TodayRoleRows groupId={groupId} roles={today.roles} now={now} />
           <TodayMedicationsRow
             groupId={groupId}
             canWrite={canWrite}

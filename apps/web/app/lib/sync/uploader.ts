@@ -4,14 +4,15 @@ import type { AbstractPowerSyncDatabase, CrudEntry } from "@powersync/web";
 import type { ApiOutputs } from "../core/rpc";
 import type { Computed } from "./deviceRow";
 import type { DeviceRow, timelineEntries } from "./schema";
+import type { SeriesSent } from "./uploadTries";
 
-import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
+import { SERIES_SENT_METADATA, SPLIT_COPY_WINDOW_MS, SYNC_WRITE_LIMIT } from "@caretook/data/domain";
 import { OWN_DOSE_COPY_METADATA } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { getTableName } from "drizzle-orm";
 import { drizzleSchema } from "./schema";
 import { notifyTaken } from "./takenNotice";
-import { localTryStore, tryCounter, tryKey } from "./uploadTries";
+import { localSeriesSentStore, localTryStore, seriesSentList, tryCounter, tryKey } from "./uploadTries";
 
 // The device's upload (PowerSync's `uploadData`), apart from the client so a
 // device test can drive it with a stubbed server: it takes the database and
@@ -48,9 +49,24 @@ import { localTryStore, tryCounter, tryKey } from "./uploadTries";
 // `sync:writeRefused`); a failed write counts one try on its first entry and
 // is set aside whole; a 400 resends the batch one write per request. A
 // multi-op write's records share one `line_key`, so the page shows one line.
+//
+// A split's standing-claim copy needs its new series PUT in the same upload
+// (the server checks it). Sent op by op, the series can go in an earlier
+// request than the copy (a write over the limit resent after a 400, or a
+// retry after a failure, even after a reload), so the device keeps the series
+// the server applied (./uploadTries, in localStorage) until the queue empties,
+// and flags a copy onto one of them (`SERIES_SENT_METADATA`). The server's
+// window for the copy runs on its own clock, so the device keeps a series well
+// past it (`SERIES_SENT_KEEP_MS`) and lets the server decide: a flagged copy
+// it refuses `copyTooLate` came too late, and is dropped unrecorded with a
+// console line, as the server drops a departed member's copy. Any other
+// refusal of it (`notCopied`) is recorded like every refusal.
 
 /** Ops per upload request. Matches SYNC_BATCH_LIMIT in packages/api/src/sync.ts. */
 export const UPLOAD_BATCH = 100;
+
+/** How long the device keeps a series it sent: the server's copy window, plus a day for a skewed clock. */
+export const SERIES_SENT_KEEP_MS = SPLIT_COPY_WINDOW_MS + 24 * 60 * 60_000;
 
 export type UploadInput = InferRouterInputs<Router>["sync"]["upload"];
 export type UploadOutput = ApiOutputs["sync"]["upload"];
@@ -116,6 +132,43 @@ const nextBatch = async (db: AbstractPowerSyncDatabase): Promise<Batch | null> =
 
 /** The write id an entry was sent with: its transaction id, unless the batch went without. */
 const writeIdOf = (batch: Batch, entry: CrudEntry) => (batch.whole ? (entry.transactionId ?? null) : null);
+
+/** The series whose PUT the server applied in this drain: an applied `appointment_series` PUT among `entries`. */
+const noteSeriesSent = (
+  seriesSent: SeriesSent,
+  entries: CrudEntry[],
+  results: UploadResult[],
+  now: number,
+) => {
+  const applied = entries.filter(
+    (entry, i) =>
+      entry.table === "appointment_series" &&
+      String(entry.op) === "PUT" &&
+      resultOf(entries, results, i)?.status === "applied",
+  );
+  seriesSent.add(
+    applied.map((entry) => entry.id),
+    now,
+  );
+};
+
+/** `ops` as sent: a standing-claim copy onto a series applied earlier in the drain is flagged. */
+const flagSeriesSent = (ops: UploadOp[], seriesSent: SeriesSent, now: number) =>
+  ops.map((op) =>
+    op.table === "appointment_series_role" &&
+    op.op === "PUT" &&
+    !op.metadata &&
+    op.data?.from_series_id &&
+    typeof op.data.series_id === "string" &&
+    seriesSent.has(op.data.series_id, now)
+      ? { ...op, metadata: SERIES_SENT_METADATA }
+      : op,
+  );
+
+/** The drain ends when the queue is empty: the series it sent are forgotten. */
+const endDrain = async (db: AbstractPowerSyncDatabase, seriesSent: SeriesSent) => {
+  if (seriesSent.any() && !(await db.getCrudBatch(1))) seriesSent.clear();
+};
 
 /** The op the server gets for one queued entry. */
 const toOp = (batch: Batch, entry: CrudEntry, ownDoses: ReadonlySet<CrudEntry>): UploadOp => {
@@ -280,11 +333,24 @@ const resultOf = (entries: CrudEntry[], results: UploadResult[], i: number) => {
   return results[i]?.id === id ? results[i] : results.find((r) => r.id === id);
 };
 
-/** The ops the server refused, each with its result; one refused op's write answers `sync:writeRefused` too. */
-const refusalsOf = (entries: CrudEntry[], results: UploadResult[]): Unsaved[] =>
+/** A copy the device flagged that the server refused `copyTooLate`: too late by the server's clock. */
+const lateCopy = (sent: UploadOp | undefined, result: Refusal) =>
+  sent?.metadata === SERIES_SENT_METADATA && result.code === "seriesRoleService:copyTooLate";
+
+/**
+ * The refused ops among `entries`, as `sent` (aligned with them) went, each
+ * with its result (one refused op's write answers `sync:writeRefused` too). A
+ * late copy isn't one: it's dropped with a console line naming it.
+ */
+const refusalsOf = (entries: CrudEntry[], results: UploadResult[], sent: readonly UploadOp[]): Unsaved[] =>
   entries.flatMap((entry, i) => {
     const result = resultOf(entries, results, i);
-    return result?.status === "rejected" ? [[entry, result]] : [];
+    if (result?.status !== "rejected") return [];
+    if (!lateCopy(sent[i], result)) return [[entry, result]];
+    console.warn(
+      `[caretook] sync: a split's late claim copy was dropped table=${entry.table} id=${entry.id}`,
+    );
+    return [];
   });
 
 const warnRefusals = (unsaved: Unsaved[]) => {
@@ -335,9 +401,12 @@ export type UploadOptions = {
   tries?: ReturnType<typeof tryCounter>;
   /** The clock, in epoch ms. */
   now?: () => number;
+  /** The series whose PUT the server applied in this drain (default: kept in localStorage). */
+  seriesSent?: SeriesSent;
 };
 
 let deviceTries: ReturnType<typeof tryCounter> | null = null;
+let deviceSeriesSent: SeriesSent | null = null;
 
 /** The server refused the request itself as malformed: it would fail the same way again. */
 const isBadRequest = (e: unknown): e is ORPCError<string, unknown> =>
@@ -386,7 +455,7 @@ const uploadWriteByWrite = async (
   ops: UploadOp[],
   upload: UploadCall,
   refused: ORPCError<string, unknown>,
-  { tries, now }: Required<UploadOptions>,
+  { tries, now, seriesSent }: Required<UploadOptions>,
 ) => {
   const { entries, writes } = batch;
   const unsaved: Unsaved[] = [];
@@ -402,9 +471,10 @@ const uploadWriteByWrite = async (
     const start = at;
     at += write.length;
     let results: UploadResult[];
+    const sent = flagSeriesSent(ops.slice(start, at), seriesSent, now());
     try {
       if (writes.length === 1) throw refused;
-      ({ results } = await upload({ ops: ops.slice(start, at) }));
+      ({ results } = await upload({ ops: sent }));
     } catch (e) {
       if (!isBadRequest(e)) {
         await stopAt(start);
@@ -412,6 +482,7 @@ const uploadWriteByWrite = async (
       }
       results = refusalsOfBadRequest(write, e);
     }
+    noteSeriesSent(seriesSent, write, results, now());
     const failure = failureOf(write, results);
     if (failure) {
       if (!tries.fail(tryKey(write[0]!), now())) {
@@ -422,11 +493,12 @@ const uploadWriteByWrite = async (
       unsaved.push(...setAsideAll(write, failure.result));
       continue;
     }
-    const refusals = refusalsOf(write, results);
+    const refusals = refusalsOf(write, results, sent);
     warnRefusals(refusals);
     unsaved.push(...refusals);
   }
   await stopAt(entries.length);
+  await endDrain(db, seriesSent);
 };
 
 /**
@@ -441,7 +513,11 @@ const uploadWriteByWrite = async (
 export const uploadQueued = async (
   db: AbstractPowerSyncDatabase,
   upload: UploadCall,
-  { tries = (deviceTries ??= tryCounter(localTryStore())), now = Date.now }: UploadOptions = {},
+  {
+    tries = (deviceTries ??= tryCounter(localTryStore())),
+    now = Date.now,
+    seriesSent = (deviceSeriesSent ??= seriesSentList(localSeriesSentStore(), SERIES_SENT_KEEP_MS)),
+  }: UploadOptions = {},
 ) => {
   const batch = await nextBatch(db);
   if (!batch) return;
@@ -449,25 +525,28 @@ export const uploadQueued = async (
   const ownDoses = await ownDosePatches(db, entries);
   const ops = entries.map((entry) => toOp(batch, entry, ownDoses));
   let results: UploadResult[];
+  const sent = flagSeriesSent(ops, seriesSent, now());
   try {
-    ({ results } = await upload({ ops }));
+    ({ results } = await upload({ ops: sent }));
   } catch (e) {
     if (!isBadRequest(e)) throw e;
     console.warn("Sync: the server refused an upload as a whole; sending its writes one at a time", e);
-    return uploadWriteByWrite(db, batch, ops, upload, e, { tries, now });
+    return uploadWriteByWrite(db, batch, ops, upload, e, { tries, now, seriesSent });
   }
 
   const failure = failureOf(entries, results);
   // The server answers `failed` at the write's first op; the write is every op of it.
   const write = failure ? (batch.writes.find((ops) => ops.includes(entries[failure.index]!)) ?? []) : [];
   const failedAt = failure ? entries.indexOf(write[0]!) : entries.length;
-  const unsaved = refusalsOf(entries.slice(0, failedAt), results);
+  const unsaved = refusalsOf(entries.slice(0, failedAt), results, sent);
   warnRefusals(unsaved);
+  noteSeriesSent(seriesSent, entries.slice(0, failedAt), results, now());
 
   if (!failure) {
     await recordUnsaved(db, batch, ops, unsaved);
     await acknowledgeFirst(db, entries.length, entries.at(-1));
     tries.acknowledged(entries.map(tryKey));
+    await endDrain(db, seriesSent);
     return;
   }
 

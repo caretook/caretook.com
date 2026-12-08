@@ -1,10 +1,10 @@
 import type { Editor } from "@tiptap/react";
 import type { Ref } from "react";
 import type { BindNoteDocOptions, NoteDocParts } from "~/lib/live-notes/notes.sync";
-import type { MentionFromGroup, MentionProvider } from "~/lib/providers/mentionOptions";
+import type { MentionFromGroup, MentionMember, MentionProvider } from "~/lib/providers/mentionOptions";
 import type { ImportSource } from "~/lib/providers/providerImport";
 import type { NoteFullScreenOptions } from "./NoteFullScreen";
-import type { MentionAddResult } from "./useMentionPopup";
+import type { MentionAddResult, MentionKind } from "./useMentionPopup";
 
 import { entryWords } from "@caretook/data/i18n";
 import Collaboration from "@tiptap/extension-collaboration";
@@ -37,6 +37,7 @@ const SAFE_TEXT =
   "pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]";
 
 const NO_PROVIDERS: readonly MentionProvider[] = [];
+const NO_MEMBERS: readonly MentionMember[] = [];
 
 /** What a page can do with the editor it shows. */
 export type LiveNotesEditorHandle = {
@@ -61,8 +62,13 @@ export type LiveNotesEditorHandle = {
  * lists the user's other groups' matches under "From <group>"; a pick copies
  * the provider here and mentions the copy: through `onImport` when given
  * (the entry page imports and links), else `importProviders` (no link).
+ * With `members` (the group's current members), the popup also lists
+ * matching members after the providers; a pick inserts a mention with the
+ * member's user id and calls `onMention` with it and "member". Their chips
+ * show the current name and open nothing; a former member's is greyed.
  * `linkMentions={false}` shows the chips as names, not links (the easy
- * roles, who can't open a provider's page).
+ * roles, who can't open a provider's page). `mentionPopup={false}` keeps
+ * the chips but offers no popup (a writer who can't add providers).
  *
  * `fullScreen` (the entry page) adds an "Open full screen" button, readers
  * included: the same editor moves into a modal over the page, edge to edge,
@@ -80,21 +86,27 @@ export function LiveNotesEditor({
   onAdd,
   onImport,
   linkMentions = true,
+  mentionPopup = true,
   fullScreen,
+  members,
   ...options
 }: BindNoteDocOptions & {
   label: string;
   initial: NoteDocParts;
   /** The group's providers, for mention chips and the `@` popup. Without them, chips show the typed name. */
   providers?: readonly MentionProvider[];
-  /** Called with a provider's id when a writer picks one in the `@` popup. */
-  onMention?: (providerId: string) => void;
+  /** Called with the pick's id (a provider's, or a member's user id) and its kind when a writer picks one in the `@` popup. */
+  onMention?: (id: string, kind: MentionKind) => void;
+  /** The group's current members, for the popup's "Members" section and their chips. Without them, no section. */
+  members?: readonly MentionMember[];
   /** Adds the popup's typed name as a provider (and does any linking). Defaults to a clinician in this group. */
   onAdd?: (name: string) => Promise<MentionAddResult>;
   /** Copies a "From <group>" pick here (and does any linking). Defaults to an import into this group. */
   onImport?: (choice: MentionFromGroup, source: readonly ImportSource[]) => Promise<MentionAddResult>;
   /** Whether mention chips link to the provider's page (default true). */
   linkMentions?: boolean;
+  /** Whether a writer gets the `@` popup (default true); chips show either way. */
+  mentionPopup?: boolean;
   /** Put the cursor in the document on open (a writer starting a new entry). */
   autofocus?: boolean;
   ref?: Ref<LiveNotesEditorHandle>;
@@ -124,22 +136,25 @@ export function LiveNotesEditor({
   // through a ref, because ProseMirror re-reads them on each update.
   const canWriteRef = useRef(canWrite);
 
-  const others = useOtherGroupProviders({ userId: db.userId, groupId, enabled: canWrite && !!providers });
+  const popup = canWrite && mentionPopup && !!providers;
+  const others = useOtherGroupProviders({ userId: db.userId, groupId, enabled: popup });
   const mentions = useMentionPopup({
     providers: providers ?? NO_PROVIDERS,
-    enabled: canWrite && !!providers,
+    enabled: popup,
     onMention,
     onAdd: onAdd ?? ((name) => createProvider(db, groupId, { type: "clinician", name })),
     others,
     onImport: onImport ?? ((choice, source) => importInto(db, groupId, choice, source)),
+    members,
   });
   const targets = useMemo(
     () => ({
       groupId,
       providers: new Map((providers ?? NO_PROVIDERS).map((p) => [p.id, p])),
+      members: new Map((members ?? NO_MEMBERS).map((m) => [m.userId, m])),
       links: linkMentions,
     }),
-    [groupId, providers, linkMentions],
+    [groupId, providers, members, linkMentions],
   );
 
   const editor = useEditor({

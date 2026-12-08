@@ -1,11 +1,12 @@
 import type { EntryRole } from "@caretook/data/domain";
-import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
+import type { NeedsEntry } from "./useRolesNeeded";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { personChip } from "~/components/members/people/personChip";
-import { PersonPicker } from "~/components/members/people/PersonPicker";
+import { FillNeed } from "~/components/members/people/FillNeed";
+import { NeedScopeDialog } from "~/components/members/people/NeedScopeDialog";
 import { Button, CheckField, ChipList, ConfirmDialog, List, ListRow, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -14,7 +15,7 @@ import { useRolesNeeded } from "./useRolesNeeded";
 
 type RolesNeededProps = {
   /** An event still to come. */
-  entry: EntryOfPeople;
+  entry: NeedsEntry;
   /** Saves a draft; resolves true once the event is stored. */
   ensureStored: () => Promise<boolean>;
   /** An Undo pressed once this is gone was refused. */
@@ -28,7 +29,8 @@ type RolesNeededProps = {
  * nobody fills it (a former member doesn't), which opens a picker in its
  * place. Unticking leaves whoever is in the role. Each change saves as it's
  * made, a draft first. "New role" below the list names one in the list's
- * place: Add role stores it with the group, if it's new, and ticks it.
+ * place: Add role stores it with the group, if it's new, and ticks it. On a
+ * repeating event's visit, ticking or unticking asks which visits first.
  */
 export function RolesNeeded(props: RolesNeededProps) {
   const { canWrite } = useGroup();
@@ -115,40 +117,27 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
                     })}
                   />
                 )}
-                {needed && picking === role ? (
-                  <div className="min-w-40 flex-1" data-person-picker={role}>
-                    <PersonPicker
-                      roleName={roleName}
-                      members={members}
-                      meId={meId}
-                      there={people}
-                      nameOfMember={nameOfMember}
-                      onPick={(person) => {
-                        refocus.current = role;
-                        setPicking(null);
-                        needs.fill(role, person);
-                      }}
-                      onClose={(reason) => {
-                        refocus.current = reason === "escape" ? role : null;
-                        setPicking(null);
-                      }}
-                    />
-                  </div>
-                ) : (
-                  needed &&
-                  open && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      shape="pill"
-                      className="border-base-300 ml-auto border border-dashed"
-                      aria-label={t("sheet.needs.fillLabel", { role: roleName })}
-                      onClick={() => setPicking(role)}
-                      data-fill-need=""
-                    >
-                      {t("sheet.needs.fill")}
-                    </Button>
-                  )
+                {needed && (open || picking === role) && (
+                  <FillNeed
+                    role={role}
+                    roleName={roleName}
+                    picking={picking === role}
+                    className="ml-auto"
+                    onOpen={() => setPicking(role)}
+                    members={members}
+                    meId={meId}
+                    there={people}
+                    nameOfMember={nameOfMember}
+                    onPick={(person) => {
+                      refocus.current = role;
+                      setPicking(null);
+                      needs.fill(role, person);
+                    }}
+                    onClose={(reason) => {
+                      refocus.current = reason === "escape" ? role : null;
+                      setPicking(null);
+                    }}
+                  />
                 )}
               </ListRow>
             );
@@ -167,6 +156,12 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
         </Button>
       </div>
       {needs.error && <Message tone="error">{needs.error}</Message>}
+      <NeedScopeDialog
+        open={!!needs.asking}
+        asks={needs.asking?.on === false ? "unmark" : "mark"}
+        onChoose={needs.choose}
+        onClose={needs.stopAsking}
+      />
       {confirming && (
         <ConfirmDialog
           open={needs.confirmOpen}

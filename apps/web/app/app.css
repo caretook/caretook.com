@@ -235,7 +235,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
    `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
    (--jot-squiggle), a `primary-content` pen (--jot-pen); `jot-glow` gives the
    button a 1.5px white rim (--jot-rim: 90% in light, 30% in dark) and a
-   `primary` glow (--jot-glow).
+   `primary` glow (--jot-glow). In the bar (`jot-ring`) the disc shrinks to
+   85% on hover, focus and press, so the button's ghost fill shows around it.
 
    Every `ui/Sheet`'s overlay (--sheet-scrim) dims the page with a dark tint
    of `primary` (35% of it mixed into black, at 45%) over a light blur
@@ -287,6 +288,22 @@ fieldset:disabled :is(.input, .select, .textarea) {
   box-shadow:
     0 0 0 1.5px var(--jot-rim),
     0 6px 18px var(--jot-glow);
+}
+@utility jot-ring {
+  & > svg {
+    @media (prefers-reduced-motion: no-preference) {
+      transition: scale var(--motion) var(--motion-ease);
+    }
+  }
+  &:focus-visible > svg,
+  &:active > svg {
+    scale: 0.85;
+  }
+  @media (hover: hover) {
+    &:hover > svg {
+      scale: 0.85;
+    }
+  }
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root {
@@ -347,13 +364,15 @@ fieldset:disabled :is(.input, .select, .textarea) {
   max-height: max(6rem, calc((100dvh - var(--toast-keyboard, 0px) - var(--toast-panned, 0px)) / 2 - 1rem));
   overflow-y: auto;
   overscroll-behavior: contain;
-  bottom: calc(1rem + max(env(safe-area-inset-bottom, 0px), var(--toast-keyboard, 0px)));
+  bottom: calc(
+    1rem + max(env(safe-area-inset-bottom, 0px), var(--toast-keyboard, 0px)) + var(--offline-lift, 0px)
+  );
 }
 @media (width < 40rem) {
   body:has([data-tab-bar]:not([data-keyboard-open])) [data-toast-region] {
     bottom: calc(
       var(--tab-bar-bottom) + var(--tab-bar-bar) + var(--tab-bar-jot-rise) + 0.5rem +
-        var(--toast-keyboard, 0px)
+        var(--toast-keyboard, 0px) + var(--offline-lift, 0px)
     );
   }
 }
@@ -368,7 +387,14 @@ fieldset:disabled :is(.input, .select, .textarea) {
    bottom edge and its safe area; on phones while the tab bar shows, that gap
    above the Jot circle; from `sm` level with the corner Jot button
    (`JotButton`: 56px, 1.5rem in from the right and bottom), its sides
-   stopping short of it with a 0.5rem gap. */
+   stopping short of it with a 0.5rem gap.
+
+   While it shows, a toast sits 0.5rem above it (--offline-lift: its height,
+   --offline-height from OfflineBanner, plus that gap and, from `sm`, the
+   0.5rem it sits higher than a toast), never over it (B-1575). */
+:root:has([data-offline-strip]) {
+  --offline-lift: calc(var(--offline-height, 0px) + 0.5rem);
+}
 [data-offline-banner] {
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
 }
@@ -381,6 +407,9 @@ fieldset:disabled :is(.input, .select, .textarea) {
   [data-offline-banner] {
     bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
     padding-inline: calc(1.5rem + 3.5rem + 0.5rem + env(safe-area-inset-right, 0px));
+  }
+  :root:has([data-offline-strip]) {
+    --offline-lift: calc(var(--offline-height, 0px) + 1rem);
   }
 }
 
@@ -400,11 +429,13 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
    At the end of the page, so nothing on screen moves as it comes. */
 @media screen and (width < 40rem) {
   :root:has([data-toast-region]) {
-    --toast-room: calc(var(--toast-height, 0px) + 1.5rem + env(safe-area-inset-bottom, 0px));
+    --toast-room: calc(
+      var(--toast-height, 0px) + 1.5rem + env(safe-area-inset-bottom, 0px) + var(--offline-lift, 0px)
+    );
     scroll-padding-bottom: var(--toast-room);
   }
   :root:has([data-toast-region]):has([data-tab-bar]) {
-    --toast-room: calc(var(--toast-height, 0px) + 1rem - var(--tab-bar-gap));
+    --toast-room: calc(var(--toast-height, 0px) + 1rem - var(--tab-bar-gap) + var(--offline-lift, 0px));
     scroll-padding-bottom: calc(var(--toast-room) + var(--tab-bar-height));
   }
   body:has([data-toast-region]) {
@@ -426,7 +457,8 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
      less the overlay's own padding, which already clears the keyboard. */
   body:has([data-toast-region]) [data-sheet="overlay"][data-placement="center"] {
     --center-toast-room: calc(
-      var(--toast-height, 0px) + 0.5rem + min(1rem, env(safe-area-inset-bottom, 0px))
+      var(--toast-height, 0px) + 0.5rem + min(1rem, env(safe-area-inset-bottom, 0px)) +
+        var(--offline-lift, 0px)
     );
     flex-direction: column;
     &::before,
@@ -446,7 +478,42 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
     [data-sheet="overlay"][data-placement="center"] {
     --center-toast-room: calc(
       var(--toast-height, 0px) + 1rem + var(--tab-bar-bottom) + var(--tab-bar-bar) + var(--tab-bar-jot-rise) -
-        max(1rem, env(safe-area-inset-bottom, 0px))
+        max(1rem, env(safe-area-inset-bottom, 0px)) + var(--offline-lift, 0px)
+    );
+  }
+}
+
+/* The room the offline strip takes at a page's end (B-1575), the way a
+   toast's is taken above, at every width: while it shows, the body gets
+   enough padding for the page's last control to scroll 0.5rem above it (and
+   above a toast lifted over it: the larger of the two rooms), and the same is
+   kept clear when something scrolls into view. --offline-height is the
+   strip's (OfflineBanner measures it); the rest is its offset from the
+   bottom, less what the tab bar's spacer already reserves. At the end of the
+   page, so nothing on screen moves as it comes. */
+@media screen {
+  :root:has([data-offline-strip]) {
+    --offline-room: calc(var(--offline-height, 0px) + 1.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: max(var(--offline-room), var(--toast-room, 0px));
+  }
+  body:has([data-offline-strip]) {
+    padding-bottom: max(var(--offline-room), var(--toast-room, 0px));
+  }
+}
+@media screen and (width < 40rem) {
+  :root:has([data-offline-strip]):has([data-tab-bar]) {
+    --offline-room: calc(var(--offline-height, 0px) + 1rem - var(--tab-bar-gap));
+    scroll-padding-bottom: calc(max(var(--offline-room), var(--toast-room, 0px)) + var(--tab-bar-height));
+  }
+}
+@media screen and (width >= 40rem) {
+  :root:has([data-offline-strip]) {
+    --offline-room: calc(var(--offline-height, 0px) + 2rem + env(safe-area-inset-bottom, 0px));
+  }
+  /* From `sm` a toast takes no room of its own; over the strip it does. */
+  :root:has([data-offline-strip]):has([data-toast-region]) {
+    --offline-room: calc(
+      var(--offline-height, 0px) + var(--toast-height, 0px) + 2.5rem + env(safe-area-inset-bottom, 0px)
     );
   }
 }
@@ -803,5 +870,29 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   }
   [data-sheet][data-closing] {
     pointer-events: none;
+  }
+}
+
+/* A marketing app picture (`Screenshot`) in the theme the page shows: its
+   `device` picture follows `prefers-color-scheme`, so when a stored theme
+   (`data-theme`) differs from the device, that one hides and the `opposite`
+   picture shows instead (inline, as the device one is). Hidden, the opposite's lazy image is never fetched. */
+[data-shot="opposite"] {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="light"] [data-shot="device"] {
+    display: none;
+  }
+  [data-theme="light"] [data-shot="opposite"] {
+    display: inline;
+  }
+}
+@media not all and (prefers-color-scheme: dark) {
+  [data-theme="dark"] [data-shot="device"] {
+    display: none;
+  }
+  [data-theme="dark"] [data-shot="opposite"] {
+    display: inline;
   }
 }

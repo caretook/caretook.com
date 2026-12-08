@@ -22,6 +22,7 @@ import {
   entryTodoId,
   medicationConditionId,
   recordTagId,
+  seriesRoleId,
 } from "./sync-matrix.mjs";
 
 /** A table written by its own writer: `writer` names it for the report. */
@@ -210,6 +211,21 @@ export const SYNC_WRITERS = {
   group_role: own("groupRoles.addGroupRole", (m, db, ctx) =>
     m.groupRoles.addGroupRole(db, { groupId: ctx.groupId, name: `${ctx.tag} matrix role` }),
   ),
+  // The matrix series needs a driver on every visit, marked from its one live
+  // visit (long past: only the series' row is written). Its id is the role's
+  // derived one, so a replay that adds no role still names it.
+  appointment_series_role: own(
+    "seriesRoles.needEveryVisit",
+    async (m, db, ctx) => {
+      const [visit] = await db.powersync.getAll(
+        "SELECT id FROM timeline_entry WHERE series_id = ? AND deleted_at IS NULL",
+        [ctx.ids.appointment_series],
+      );
+      if (!visit) return { ok: false, error: "the matrix series has no live visit" };
+      return m.seriesRoles.needEveryVisit(db, visit.id, "driver");
+    },
+    (ids) => seriesRoleId(ids.appointment_series, "driver", null),
+  ),
 };
 
 /** What every writer's `ctx` starts from (`ids`: `matrixContext`'s, for the ids made up front). */
@@ -265,6 +281,7 @@ export const matrixIds = (ids) => ({
   entryMember: ids.timeline_entry_member,
   entryNeed: ids.timeline_entry_need,
   groupRole: ids.group_role,
+  seriesRole: ids.appointment_series_role,
 });
 
 /** What `cleanupSql` doesn't remove: the note's own live document (materializeLiveEntry writes it). */

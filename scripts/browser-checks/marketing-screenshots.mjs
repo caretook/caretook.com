@@ -1,40 +1,100 @@
-// The marketing site's app screenshots. A generator,
-// not a check: it signs in as the seed users and captures set screens at
-// 420 px, in light and dark, as WebP into apps/web/public/screenshots/.
+// The marketing site's app pictures. A generator, not a check: it signs in as
+// the seed users and captures set screens at 420 px, in light and dark, as
+// WebP into SCREENSHOTS_DIR (a `caretook-screenshots` folder in the OS temp
+// folder, outside the repo). Then scripts/project/screenshots-upload.mjs puts
+// them on the image host and rewrites the site's manifest: generator, then
+// uploader, as ops/runbook.md's "Marketing pictures (Vercel Blob)" says.
 //
-// NOT IN USE YET: the site shows SVG placeholders (<name>.svg) until the app's
-// screens settle; real screenshots are a backlog item before launch. When
-// that's done, run this, commit the images, and point site/screenshots.ts (and
-// the `Screenshot` component's light/dark sources) back at them.
-//
-//   BASE=http://localhost:<WEB_PORT> PG_CONTAINER=<container> \
+//   BASE=http://localhost:<WEB_PORT> PG_CONTAINER=<container> [SHOTS=name,…] [SHOT_NOW=<ISO time>] \
 //     node scripts/browser-checks/marketing-screenshots.mjs
 //
+// SHOTS takes only the named pictures (the keys of `SCREENSHOTS` in
+// apps/web/app/routes/marketing/site/screenshots.ts); without it, every one.
 // It is a Playwright script, not a spec: it is not in the manifest and
-// `risa browser` doesn't run it, and nothing runs it (B-40 is parked). Needs
-// a freshly reset stack (`pnpm datastore:reset`) so only seed data shows, and a
-// running check build (`risa serve --built`). Fictional seed data only.
+// `risa browser` doesn't run it. Needs a freshly reset stack
+// (`pnpm datastore:reset`) so only seed data shows, and a running check build
+// (`risa serve --built`). Fictional seed data only.
 //
 // Each screen is written twice: <name>-<theme>-840.webp (the 2x render) and
 // <name>-<theme>-420.webp (the same render scaled down), for `srcset`. The
-// names, sizes and alt text the site uses are in
-// apps/web/app/routes/marketing/site/screenshots.ts: keep the two in step.
+// names, sizes and alt text the site uses are in site/screenshots.ts: keep the
+// two in step.
 //
-// It writes one live note (caretaker@ and member@ typing in it, for the Live
-// now banner and the editor), then soft-deletes it, and sets member@'s
-// timeline layout for the cards shot, then restores it. Captures are
-// viewport-only (a full-page capture once hung headless Chrome for an hour)
-// and give up after 10 s.
+// The section screens (medications to profile, assistants, search) are each
+// one page in Dev Family, as member@ (an owner), once its first item shows.
+// The booklet is its print preview (print media: black on white in both
+// themes); quick-entry is Jot's sheet with a line typed, never saved;
+// easy-mode is the timeline as easyhelper@; offline is the timeline with
+// the browser offline and PowerSync stopped, so the header shows Offline
+// (every other picture waits for a connection, so shows none).
+//
+// For the live pictures it writes one note, a routine checkup (caretaker@ and
+// member@ typing in it, for the Live now banner and the editor), then
+// soft-deletes it; for the cards shot it sets member@'s timeline layout, then
+// restores it. Captures are viewport-only (a full-page capture once hung
+// headless Chrome for an hour) and give up after 10 s.
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
+import { SCREENSHOTS_DIR as OUT } from "../project/screenshots-upload.mjs";
 import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, waitFor } from "./fixtures.mjs";
 
-const OUT = new URL("../../apps/web/public/screenshots/", import.meta.url).pathname;
+// The search page's everyday word, and the booklet pages pictured.
+const SEARCH = "pressure";
+const BOOKLET_PAGES = "front,routine";
+// A section's screen: its page in Dev Family, and what shows once its data has synced.
+const PAGES = {
+  medications: ["medications/schedule", "main li"],
+  todos: ["todos", "main li"],
+  planner: ["planner", "main li"],
+  calendars: ["settings/calendar", 'main [data-section="reminders"]'],
+  providers: ["providers", "main li"],
+  "care-periods": ["periods", "main li"],
+  profile: ["profile", "main[data-profile] h2"],
+  assistants: ["settings/assistants", "main [data-guide-url]"],
+  search: [`search?q=${SEARCH}`, "main [data-result]"],
+};
+const ALL = [
+  "timeline-rows",
+  "vitals",
+  "timeline-cards",
+  "members",
+  "live-now",
+  "live-note",
+  ...Object.keys(PAGES),
+  "booklet",
+  "quick-entry",
+  "easy-mode",
+  "offline",
+];
+const SHOTS =
+  process.env.SHOTS?.split(",")
+    .map((n) => n.trim())
+    .filter(Boolean) ?? ALL;
+const unknown = SHOTS.filter((n) => !ALL.includes(n));
+if (unknown.length) {
+  console.log(`FAIL SHOTS names no picture: ${unknown.join(", ")}`);
+  process.exit(1);
+}
+const wanted = (...names) => names.some((n) => SHOTS.includes(n));
+// The phones' clock: SHOT_NOW starts it at that instant (it then runs on), for
+// a stack seeded as if then, so the pictures show daytime whenever they're
+// taken. The seed reads the clock (`Date`), with no "now" option of its own:
+// run the reset with a preload (NODE_OPTIONS=--import=<file>) whose `Date`
+// is shifted to just before SHOT_NOW.
+const SHOT_NOW = process.env.SHOT_NOW ? new Date(process.env.SHOT_NOW) : null;
+if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
+  console.log(`FAIL SHOT_NOW is no time: ${process.env.SHOT_NOW}`);
+  process.exit(1);
+}
 const WIDTH = 420;
 const HEIGHT = 840;
 const QUALITY = 78;
+// The public site's address, shown where a page would name this server's.
+const SITE = "https://caretook.com";
+// Jot's typed line: a walk and a reading, two everyday logs.
+const JOT_LINE = "Walked to the mailbox with the walker; bp 128/76";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 mkdirSync(OUT, { recursive: true });
@@ -58,6 +118,7 @@ async function openPhone(browser) {
     locale: "en-US",
     extraHTTPHeaders: { "x-forwarded-for": randomIp() },
   });
+  if (SHOT_NOW) await context.clock.install({ time: SHOT_NOW });
   const page = await context.newPage();
   page.cdp = await context.newCDPSession(page);
   return page;
@@ -75,14 +136,16 @@ async function capture(page, scale) {
   return Promise.race([shot, sleep(10_000).then(() => null)]);
 }
 
-async function shoot(page, name, theme) {
-  // Connected, so the header shows no "Offline" chip; then let fonts and
-  // transitions settle, and hide the caret.
-  await waitFor(page, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
-  await page.evaluate(() => {
-    document.activeElement?.blur?.();
+async function shoot(page, name, theme, { offline = false, keepFocus = false } = {}) {
+  if (!wanted(name)) return;
+  // Connected, so the header shows no "Offline" chip (but in the offline
+  // picture); then let fonts and transitions settle, and hide the caret.
+  if (!offline)
+    await waitFor(page, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
+  await page.evaluate((keep) => {
+    if (!keep) document.activeElement?.blur?.();
     window.scrollTo(0, 0);
-  });
+  }, keepFocus);
   await sleep(800);
   for (const [scale, width] of [
     [1, 840],
@@ -139,61 +202,154 @@ try {
   for (const theme of ["light", "dark"]) {
     await scheme(m, theme);
 
-    setView("rows");
-    await m.goto(timeline);
-    await waitFor(m, rowsShown, { timeout: 30_000 });
-    await shoot(m, "timeline-rows", theme);
+    if (wanted("timeline-rows", "vitals")) {
+      setView("rows");
+      await m.goto(timeline);
+      await waitFor(m, rowsShown, { timeout: 30_000 });
+      await shoot(m, "timeline-rows", theme);
 
-    // The Today card's vitals row (the old "All vitals" expander went with its strip).
-    await m.locator('main [data-today-row="vitals"]').first().waitFor({ timeout: 5000 });
-    await shoot(m, "vitals", theme);
+      // The Today card's vitals row, opening the card when it's collapsed (and closing it after).
+      if (wanted("vitals")) {
+        const collapsed = (await m.locator("main [data-today-card][data-collapsed]").count()) > 0;
+        if (collapsed) await m.locator("main [data-today-toggle]").click();
+        await m.locator('main [data-today-row="vitals"]').first().waitFor({ timeout: 5000 });
+        await shoot(m, "vitals", theme);
+        if (collapsed) await m.locator("main [data-today-toggle]").click();
+      }
+    }
 
-    setView("cards");
-    await m.goto(timeline);
-    await waitFor(m, rowsShown, { timeout: 30_000 });
-    await shoot(m, "timeline-cards", theme);
-    setView("rows");
+    if (wanted("timeline-cards")) {
+      setView("cards");
+      await m.goto(timeline);
+      await waitFor(m, rowsShown, { timeout: 30_000 });
+      await shoot(m, "timeline-cards", theme);
+      setView("rows");
+    }
 
-    await m.goto(members);
-    await m.locator('[data-section="members"] li').first().waitFor({ timeout: 30_000 });
-    await shoot(m, "members", theme);
+    if (wanted("members")) {
+      await m.goto(members);
+      await m.locator('[data-section="members"] li').first().waitFor({ timeout: 30_000 });
+      await shoot(m, "members", theme);
+    }
+
+    for (const [name, [path, ready]] of Object.entries(PAGES)) {
+      if (!wanted(name)) continue;
+      await m.goto(`/app/groups/${GROUP}/${path}`);
+      await m.locator(ready).first().waitFor({ state: "attached", timeout: 30_000 });
+      // The connect address is this server's; the picture shows the site's own.
+      if (name === "assistants") {
+        await waitFor(m, () => document.querySelector("main [data-guide-url]")?.value.endsWith("/mcp"));
+        // A copy React doesn't track, so a re-render can't put the old address back.
+        await m.evaluate((address) => {
+          const input = document.querySelector("main [data-guide-url]");
+          const copy = input.cloneNode();
+          copy.value = address;
+          input.replaceWith(copy);
+        }, `${SITE}/mcp`);
+      }
+      await shoot(m, name, theme);
+    }
+
+    // The booklet as it prints, from its first page.
+    if (wanted("booklet")) {
+      await m.goto(`/app/groups/${GROUP}/booklet?pages=${BOOKLET_PAGES}`);
+      await m.locator("main [data-booklet-page]").first().waitFor({ timeout: 30_000 });
+      await m.emulateMedia({ media: "print" });
+      await shoot(m, "booklet", theme);
+      await m.emulateMedia({ media: "screen" });
+    }
+
+    // Jot with a line typed and its cards showing; closed unsaved.
+    if (wanted("quick-entry")) {
+      setView("rows");
+      await m.goto(timeline);
+      await waitFor(m, rowsShown, { timeout: 30_000 });
+      await m.locator("[data-tab-bar-jot]").click();
+      const box = m.locator('[data-quick-entry] textarea[name="quickEntry"]');
+      await box.waitFor({ timeout: 10_000 });
+      await box.fill(JOT_LINE);
+      await m
+        .locator("[data-quick-entry] [data-quick-cards] [data-quick-card]")
+        .first()
+        .waitFor({ timeout: 10_000 });
+      await shoot(m, "quick-entry", theme, { keepFocus: true });
+      await box.fill("");
+      await m.keyboard.press("Escape");
+    }
   }
 
-  // 2. A note written together: caretaker@ starts it, member@ sees Live now, then joins in.
-  await signIn(c, "caretaker@example.com", PW, { home: true });
-  await c.goto(`/app/groups/${GROUP}/entries/new?kind=note`);
-  await c.locator(EDITOR).waitFor({ timeout: 30_000 });
-  await typeLines(c, ["Dr. Okafor's visit: blood pressure looked better today."]);
-  await c.waitForURL(/\/entries\/[0-9a-f-]{36}$/, { timeout: 10_000 });
-  noteId = new URL(c.url()).pathname.split("/").at(-1);
-  const title = c.locator("main header input");
-  await title.fill("Cardiology follow-up");
-  await title.blur();
-  await typeLines(c, [
-    "She walked to the mailbox and back twice this week without getting short of breath.",
-    "Keep the evening walk to 15 minutes, and lower salt at dinner.",
-  ]);
-
-  await scheme(m, "light");
-  setView("rows");
-  await m.goto(timeline);
-  await m.locator(BANNER).waitFor({ timeout: 30_000 });
-  for (const theme of ["light", "dark"]) {
-    await scheme(m, theme);
-    await typeLines(c, theme === "light" ? ["Weigh in every morning before breakfast."] : []);
-    await m.locator(BANNER).waitFor({ timeout: 15_000 });
-    await shoot(m, "live-now", theme);
+  // 2. Easy mode: the timeline as the easy helper (an easy role is always easy).
+  if (wanted("easy-mode")) {
+    const e = await openPhone(browser);
+    await signIn(e, "easyhelper@example.com", PW, { home: true });
+    await e.goto(timeline);
+    await waitFor(e, rowsShown, { timeout: 45_000 });
+    for (const theme of ["light", "dark"]) {
+      await scheme(e, theme);
+      await e.goto(timeline);
+      await waitFor(e, rowsShown, { timeout: 30_000 });
+      await shoot(e, "easy-mode", theme);
+    }
+    await e.context().close();
   }
 
-  await m.goto(`/app/groups/${GROUP}/entries/${noteId}`);
-  await m.locator(EDITOR, { hasText: "lower salt" }).waitFor({ timeout: 30_000 });
-  await typeLines(m, ["Ask the pharmacy about a weekly pill organizer."]);
-  await typeLines(c, ["Next visit in three weeks, on a Tuesday morning."]);
-  await m.locator('main [data-region="editors"] [data-person]').first().waitFor({ timeout: 15_000 });
-  for (const theme of ["light", "dark"]) {
-    await scheme(m, theme);
-    await sleep(300);
-    await shoot(m, "live-note", theme);
+  // 3. Offline: the timeline after the browser goes offline and PowerSync stops.
+  if (wanted("offline")) {
+    const o = await openPhone(browser);
+    await signIn(o, "member@example.com", PW, { home: true });
+    await o.goto(timeline);
+    await waitFor(o, rowsShown, { timeout: 45_000 });
+    await waitFor(o, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
+    await o.context().setOffline(true);
+    await o.evaluate(() => window.caretookSync.powersync.disconnect());
+    const chip = o.locator('header [role="status"]', { hasText: "Offline" });
+    for (const theme of ["light", "dark"]) {
+      await scheme(o, theme);
+      await chip.waitFor({ timeout: 15_000 });
+      await shoot(o, "offline", theme, { offline: true });
+    }
+    await o.context().close();
+  }
+
+  // 4. A note written together: caretaker@ starts it, member@ sees Live now, then joins in.
+  if (wanted("live-now", "live-note")) {
+    await signIn(c, "caretaker@example.com", PW, { home: true });
+    await c.goto(`/app/groups/${GROUP}/entries/new?kind=note`);
+    await c.locator(EDITOR).waitFor({ timeout: 30_000 });
+    await typeLines(c, ["Dr. Alvarez's visit: blood pressure looked good today."]);
+    await c.waitForURL(/\/entries\/[0-9a-f-]{36}$/, { timeout: 10_000 });
+    noteId = new URL(c.url()).pathname.split("/").at(-1);
+    const title = c.locator("main header input");
+    await title.fill("Yearly checkup");
+    await title.blur();
+    await typeLines(c, [
+      "She's walking to the mailbox and back with the walker, and sleeping well.",
+      "Keep up the evening walk, and a glass of water with each meal.",
+    ]);
+
+    await scheme(m, "light");
+    setView("rows");
+    await m.goto(timeline);
+    await m.locator(BANNER).waitFor({ timeout: 30_000 });
+    for (const theme of ["light", "dark"]) {
+      await scheme(m, theme);
+      await typeLines(c, theme === "light" ? ["Flu shot done; the next one in the fall."] : []);
+      await m.locator(BANNER).waitFor({ timeout: 15_000 });
+      await shoot(m, "live-now", theme);
+    }
+
+    if (wanted("live-note")) {
+      await m.goto(`/app/groups/${GROUP}/entries/${noteId}`);
+      await m.locator(EDITOR, { hasText: "evening walk" }).waitFor({ timeout: 30_000 });
+      await typeLines(m, ["Ask the pharmacy about a weekly pill organizer."]);
+      await typeLines(c, ["Next checkup in a year, on a Tuesday morning."]);
+      await m.locator('main [data-region="editors"] [data-person]').first().waitFor({ timeout: 15_000 });
+      for (const theme of ["light", "dark"]) {
+        await scheme(m, theme);
+        await sleep(300);
+        await shoot(m, "live-note", theme);
+      }
+    }
   }
 } catch (e) {
   console.log(`FAIL ${e.message}`);

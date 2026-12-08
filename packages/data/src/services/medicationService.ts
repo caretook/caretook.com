@@ -30,6 +30,7 @@ import {
   timelineEntryContentZSchema,
   withoutPass,
   changeTimes,
+  toChangeTime,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import {
@@ -40,6 +41,7 @@ import {
   providerModel,
   timelineEntryModel,
 } from "../models";
+import { startedEntryTime } from "../domain";
 import { rejectError } from "../permissions";
 import { restoreChangeSummaries } from "./changeSummaries";
 import { invalid } from "./invalid";
@@ -67,11 +69,19 @@ const badPharmacy = () =>
 export type MedicationWriteOptions = { changedAt?: string | null };
 
 /**
- * A create's options: `via` (server only, never from a device) is the
- * assistant a member added it through ("Claude"), put on the
- * "started" entry as `timelineEntryService.create` puts it on an entry.
+ * A create's or an edit's options: `via` (server only, never from a device)
+ * is the assistant a member saved it through ("Claude"), put on the change
+ * entry the save writes, as `timelineEntryService.create` puts it on an entry.
  */
-export type MedicationCreateOptions = MedicationWriteOptions & { via?: string | null };
+export type MedicationCreateOptions = MedicationWriteOptions & {
+  via?: string | null;
+  /**
+   * The add came in a device's upload (`upsert`): its `changedAt` is the
+   * device's clock, so it dates the medication at most
+   * `ADDED_AT_MAX_AGE_DAYS` back.
+   */
+  fromDevice?: boolean;
+};
 
 /** The save's change times: the device's for the entry's id, never later than now for its date. */
 const changeTimeOf = (opts: MedicationWriteOptions) => changeTimes(opts.changedAt);
@@ -266,8 +276,10 @@ export const list = async (
 
 /**
  * Add a medication, and its "started" entry on the timeline (with `via`
- * when an assistant added it). `id` may come from an offline device.
- * Writers only.
+ * when an assistant added it), dated as `startedEntryTime` says. `id` may
+ * come from an offline device, its `created_at` the device's add
+ * (`changedAt`; from a device's upload, at most `ADDED_AT_MAX_AGE_DAYS`
+ * back). Writers only.
  */
 export const create = (
   ctx: ServiceContext,
@@ -287,17 +299,31 @@ export const create = (
     const schedule = await checkPasses(tx, data.groupId, data.schedule);
     if (isError(schedule)) return schedule;
 
+    // Made when the device added it (an offline add uploads later), and its
+    // "started" entry dated the day it started when that was before then.
+    const saved = changeTimeOf(opts);
     const created = await medicationModel.create({
       ...ctx,
       tx,
       data: { ...data, schedule, recipientId: recipient.id },
     });
     if (isError(created) || !created) return created;
+    const createdAt = await medicationModel.stampAddedAt(
+      created.id,
+      saved.date,
+      tx,
+      opts.fromDevice ? medicationModel.ADDED_AT_MAX_AGE_DAYS : null,
+    );
+    if (isError(createdAt)) return createdAt;
+    if (createdAt) created.createdAt = createdAt;
+    // The add as stored: a device's time too far back moved up to its bound.
+    const stamped = createdAt ? toChangeTime(createdAt) : null;
+    const addedAt = stamped && stamped > saved.date ? stamped : saved.date;
 
     const change = await writeChange(ctx, tx, {
       before: null,
       after: created,
-      changedAt: changeTimeOf(opts),
+      changedAt: { ...saved, date: startedEntryTime(created, addedAt, recipient.timeZone) },
       timeZone: recipient.timeZone,
       via: opts.via,
     });
@@ -309,13 +335,14 @@ export const create = (
  * Edit a medication, including stopping and restarting it (`status`). The
  * group and recipient are fixed. The merged medication must be valid (a
  * discontinued one needs a reason), a changed prescriber or pharmacy is
- * checked, and what changed is recorded on the timeline (see `writeChange`).
+ * checked, and what changed is recorded on the timeline (see `writeChange`),
+ * with `via` when an assistant saved it.
  */
 export const update = (
   ctx: ServiceContext,
   id: string,
   input: MedicationUpdateInput,
-  opts: MedicationWriteOptions = {},
+  opts: MedicationCreateOptions = {},
 ) =>
   withTransaction(async (tx) => {
     const parsed = medicationUpdateZSchema.safeParse(input);
@@ -363,6 +390,7 @@ export const update = (
       after,
       changedAt: changeTimeOf(opts),
       timeZone: recipient?.timeZone ?? "UTC",
+      via: opts.via,
     });
     if (isError(change)) return change;
     return after;
@@ -393,7 +421,7 @@ export const upsert = (
       id,
       // The device's own input, not the parsed one: `create` parses it again.
       // A device's create: never a `via`.
-      create: () => create({ ...ctx, tx }, input, { changedAt: opts.changedAt }),
+      create: () => create({ ...ctx, tx }, input, { changedAt: opts.changedAt, fromDevice: true }),
       immutable: (visible) =>
         visible.groupId !== groupId || (recipientId !== undefined && visible.recipientId !== recipientId)
           ? newError({ code: "medicationService:immutable" })

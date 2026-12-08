@@ -48,6 +48,7 @@ import {
 import { isSystemUser, rejectError } from "../permissions";
 import { asCreated, unchanged } from "./upserted";
 import { invalid } from "./invalid";
+import { fillVisit, fillVisits } from "./seriesRoleService";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 import {
   ensure as ensureSymptomType,
@@ -435,7 +436,7 @@ export const scheduleChanges = async (
   ctx: ServiceContext,
   { groupId, from }: { groupId: string; from: string },
 ) => {
-  const changes: { id: string; occurredAt: string; details: unknown }[] = [];
+  const changes: { id: string; occurredAt: string; timeZone: string; details: unknown }[] = [];
   let cursor: string | null = null;
   do {
     const page = await timelineEntryModel.listPage({
@@ -450,8 +451,8 @@ export const scheduleChanges = async (
       limit: 500,
     });
     if (isError(page)) return page;
-    for (const { id, occurredAt, details } of page.data)
-      changes.push({ id, occurredAt: new Date(occurredAt).toISOString(), details });
+    for (const { id, occurredAt, timeZone, details } of page.data)
+      changes.push({ id, occurredAt: new Date(occurredAt).toISOString(), timeZone, details });
     cursor = page.nextCursor;
   } while (cursor);
   return changes;
@@ -523,9 +524,10 @@ export const latestVitals = (ctx: ServiceContext, { groupId }: { groupId: string
 /**
  * Server-only write options, never from a device: `via` is the assistant an
  * entry was written through ("Claude"), set only by
- * `assistantActionService.run`.
+ * `assistantActionService.run`. `now` is the clock (tests): which new visits
+ * are still upcoming, so their series' roles fill them.
  */
-export type EntryWriteOptions = { via?: string | null };
+export type EntryWriteOptions = { via?: string | null; now?: Date };
 
 /** Add an entry. Content is validated per kind; `id` may come from an offline client. */
 export const create = (ctx: ServiceContext, input: TimelineEntryCreateInput, opts: EntryWriteOptions = {}) =>
@@ -703,6 +705,14 @@ export const createMany = (
 
     const created = await timelineEntryModel.createMany({ ...ctx, tx, data: entries });
     if (isError(created)) return created;
+    // New visits take their series' needs and standing takers.
+    const filled = await fillVisits(
+      ctx,
+      tx,
+      created.filter((e) => e.seriesId),
+      opts.now,
+    );
+    if (filled) return filled;
     // Appointments and reminders reach members' Google calendars:
     // the same job create queues, once per group.
     for (const groupId of new Set(created.filter((e) => e.kind === "event").map((e) => e.groupId))) {
@@ -1007,6 +1017,11 @@ export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
         ? { ...parsed.data, occurredAt: changeTimes(occurredAt).date }
         : parsed.data;
       const created = await create({ ...ctx, tx }, data);
+      // A new visit takes its series' needs and standing takers; an update keeps its rows.
+      if (!isError(created) && created?.seriesId) {
+        const filled = await fillVisit(ctx, tx, created);
+        if (filled) return filled;
+      }
       if (isError(created) || kind !== "dose") return asCreated(created);
       const noted = await recordOwnDoseUpload(ctx, tx, id, groupId, scheduling, occurredAt);
       return noted ?? asCreated(created);

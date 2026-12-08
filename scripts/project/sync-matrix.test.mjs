@@ -10,6 +10,7 @@ import {
   ENTRY_TODO_NAMESPACE,
   GROUP_ROLE_NAMESPACE,
   RECORD_TAG_NAMESPACE,
+  SERIES_ROLE_NAMESPACE,
   TAG_NAMESPACE,
   MEDICATION_CONDITION_NAMESPACE,
   SERVER_SET_COLUMNS,
@@ -24,6 +25,7 @@ import {
   groupRoleId,
   matrixRoleName,
   recordTagId,
+  seriesRoleId,
   tagId,
   exceptionProblems,
   matrixSymptomName,
@@ -133,6 +135,14 @@ describe("the sync matrix", () => {
     const group = "0B6F3C1E-5D1A-4C2E-9A77-3F1D2BF01002";
     for (const name of [matrixRoleName("rt-abc123"), "  Night   SITTER "])
       expect(groupRoleId(group, name), name).toBe(data.groupRoleId(group, name));
+  });
+
+  it("derives a series role's id as packages/data does", async () => {
+    const data = await import("../../packages/data/src/db/schema/appointments/seriesRole.ts");
+    expect(SERIES_ROLE_NAMESPACE).toBe(data.SERIES_ROLE_NAMESPACE);
+    const [series, user] = ["0B6F3C1E-5D1A-4C2E-9A77-3F1D2B8C0004", "2f4e1d7a-0c3b-4a5e-9d8f-1a2b3c4d5e74"];
+    expect(seriesRoleId(series, "driver", null)).toBe(data.seriesRoleId(series, "driver", null));
+    expect(seriesRoleId(series, "driver", user)).toBe(data.seriesRoleId(series, "driver", user));
   });
 
   it("derives a medication's condition link id as packages/data does", async () => {
@@ -277,6 +287,33 @@ describe("the matrix's app writers (sync-writers.mjs)", async () => {
       for (const [, used] of source.matchAll(/ids\.([a-z_]+)/g))
         expect(order.indexOf(used), `${table} reads ${used}`).toBeLessThanOrEqual(last);
     }
+  });
+
+  it("marks the series role from a live visit, and names it by the derived id", async () => {
+    const series = "5e5e5e5e-0000-4000-8000-000000000001";
+    // A local database whose series has a soft-deleted visit before its live one.
+    const visits = [
+      { id: "deleted-visit", deleted_at: "2000-01-02T00:00:00.000Z" },
+      { id: "live-visit", deleted_at: null },
+    ];
+    const db = {
+      powersync: {
+        getAll: async (sql) =>
+          /deleted_at IS NULL/.test(sql) ? visits.filter((v) => !v.deleted_at) : visits,
+      },
+    };
+    const marked = [];
+    const needEveryVisit = async (_db, entryId) => {
+      marked.push(entryId);
+      return { ok: true, change: { added: { seriesRoles: [] } } };
+    };
+    const ids = { appointment_series: series };
+    const result = await SYNC_WRITERS.appointment_series_role.run({ seriesRoles: { needEveryVisit } }, db, {
+      ids,
+    });
+    expect(result.ok).toBe(true);
+    expect(marked).toEqual(["live-visit"]);
+    expect(writtenId("appointment_series_role", ids, result)).toBe(seriesRoleId(series, "driver", null));
   });
 
   it("builds a page expression from each writer's own source, and the link ids from their parents", () => {

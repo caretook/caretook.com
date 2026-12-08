@@ -47,7 +47,7 @@ const devFamilyProviderId = (index: number) =>
 const secondGroupProviderId = (index: number) =>
   `0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8f${String(1001 + index).padStart(4, "0")}`;
 
-/** Grandma Pat's providers (Dev Family). */
+/** Grandma Edie's providers (Dev Family). */
 export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
   {
     key: "westside",
@@ -82,7 +82,7 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     email: "e.alvarez@westsidefamily.example",
     isPrimary: true,
     notes: "Prefers questions sent through the portal two days before a visit.",
-    links: ["Primary care visit: Dr. Alvarez", "Follow-up with Dr. Alvarez"],
+    links: ["Primary care visit: Dr. Alvarez", "Pre-op checkup: Dr. Alvarez"],
   },
   {
     key: "patel",
@@ -129,7 +129,7 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     phones: [{ label: "Office", number: "(555) 010-6600" }],
     status: "past",
   },
-  // Appended for care periods (seeds/carePeriods.ts): where Grandma Pat's hospital stay was.
+  // Appended for care periods (seeds/carePeriods.ts): where Grandma Edie had her planned knee replacement.
   {
     key: "mercy",
     type: "practice",
@@ -137,7 +137,7 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     specialty: "Hospital",
     phones: [
       { label: "Main", number: "(555) 010-8800" },
-      { label: "Cardiac unit (4 West)", number: "(555) 010-8840" },
+      { label: "Orthopedics (3 East)", number: "(555) 010-8840" },
     ],
     address: "2500 Mercy Way\nSpringfield, CA 90000",
     website: "mercygeneral.example",

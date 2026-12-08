@@ -25,7 +25,7 @@ import {
 } from "../../../../../test/fixtures";
 
 // The profile's component tests share one fictional recipient, like the
-// seeds' Grandma Pat (profiles.mjs used her): Grandma June's basics and note,
+// seeds' Grandma Edie (profiles.mjs used her): Grandma June's basics and note,
 // her writers-only details (a home phone, email, address, two plans), and an
 // emergency list across members who share a phone and an outside contact.
 // The server is a small in-memory stand-in: each save updates it and syncs

@@ -458,7 +458,7 @@ test("deleting a group: it leaves another member's device on the next sync", asy
     `INSERT INTO care_group (id, name, created_by, updated_by) SELECT '${GROUP}', '${NAME}', ${owner}, ${owner}`,
   );
   psql(
-    `INSERT INTO care_recipient (group_id, name, time_zone, created_by, updated_by) SELECT '${GROUP}', 'Pat Delete', 'America/Los_Angeles', ${owner}, ${owner}`,
+    `INSERT INTO care_recipient (group_id, name, time_zone, created_by, updated_by) SELECT '${GROUP}', 'Edie Delete', 'America/Los_Angeles', ${owner}, ${owner}`,
   );
   for (const [email, role] of [
     ["member@example.com", "owner"],

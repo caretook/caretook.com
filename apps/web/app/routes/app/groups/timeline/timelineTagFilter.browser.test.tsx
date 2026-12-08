@@ -6,6 +6,7 @@ import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { tagRecord, untagRecord } from "~/lib/tags/tags.sync";
 import {
   activeChips,
+  clearAllButton,
   closeFilters,
   currentChips,
   filterButton,
@@ -13,7 +14,9 @@ import {
   openTimeline,
   rows,
   SAM,
+  sheetChips,
   TIMELINE_URL,
+  unfold,
 } from "./timelineWorld";
 
 // The timeline's tag filter: `?tag=` narrows the history to
@@ -65,15 +68,12 @@ const shown = () =>
   rows()
     .flatMap((li) => ALL.filter((text) => li.textContent?.includes(text)).slice(0, 1))
     .join(",");
-const tagChips = () => [
-  ...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Show entries tagged"] a'),
-];
+const tagChips = () => sheetChips("Tag");
 const tagChip = (label: string) => tagChips().find((a) => a.textContent?.trim() === label);
 const emptyLine = () => document.querySelector("[data-empty]")?.textContent ?? "";
-const clearButton = () => document.querySelector<HTMLElement>("[data-filter-clear]");
 const open = (query = "", options: Parameters<typeof openTimeline>[0] = {}) =>
   openTimeline({ query, fixtures: FIXTURES, ...options });
-const URGENT_CHIP = "Tagged Urgent: clear this filter";
+const URGENT_CHIP = "Urgent: clear this filter";
 
 describe("the tag filter", () => {
   test("?tag= shows only the live entries carrying it, with its chip; the chip clears it", async () => {
@@ -99,23 +99,24 @@ describe("the tag filter", () => {
     expect(filterButton().getAttribute("aria-label")).toBe("Filter");
   });
 
-  test("the sheet's Tag section: Any, then the group's tags A to Z; a choice applies at once, Clear takes it off", async () => {
+  test("the sheet's Tag section: the group's tags A to Z; a choice applies at once, a second tap or Clear all takes it off", async () => {
     const device = await open();
     await expect.poll(shown).toBe(ALL.join(","));
     await openFilters();
-    expect(tagChips().map((a) => a.textContent?.trim())).toEqual(["Any", "Knee", "Urgent"]);
-    expect(tagChip("Any")?.getAttribute("aria-current")).toBe("true");
+    await unfold("tag");
+    expect(tagChips().map((a) => a.textContent?.trim())).toEqual(["Knee", "Urgent"]);
+    expect(tagChip("Knee")?.getAttribute("aria-pressed")).toBe("false");
 
     await userEvent.click(await found(() => tagChip("Knee")));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?tag=${KNEE.id}`);
     await expect.poll(shown).toBe("Sam's visit notes,Sore knee");
-    await expect.poll(() => tagChip("Knee")?.getAttribute("aria-current")).toBe("true");
+    await expect.poll(() => tagChip("Knee")?.getAttribute("aria-pressed")).toBe("true");
 
-    await userEvent.click(await found(() => tagChip("Any")));
+    await userEvent.click(await found(() => tagChip("Knee")));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await userEvent.click(await found(() => tagChip("Urgent")));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?tag=${URGENT.id}`);
-    await userEvent.click(await found(clearButton));
+    await userEvent.click(await found(clearAllButton));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await closeFilters();
     await expect.poll(shown).toBe(ALL.join(","));
@@ -124,7 +125,7 @@ describe("the tag filter", () => {
   test("a group with no tags has no Tag section", async () => {
     await openTimeline({ fixtures: [WALK, PHARMACY] });
     await openFilters();
-    expect(tagChips()).toEqual([]);
+    expect(document.querySelector('[data-filter-section="tag"]')).toBeNull();
   });
 
   test("with a kind: both apply", async () => {
@@ -164,7 +165,7 @@ describe("the tag filter", () => {
     await open(`?kind=symptom&tag=${URGENT.id}&author=${SAM.id}`);
     await expect.poll(shown).toBe("Tired");
     expect(currentChips()).toBe(
-      `Symptoms: clear this filter,${URGENT_CHIP},By Sam Okafor: clear this filter`,
+      `Symptoms: clear this filter,Logged by: Sam Okafor: clear this filter,${URGENT_CHIP}`,
     );
   });
 });

@@ -44,6 +44,9 @@ apps/web/app/lib/timeline/symptomCatalogPage.sync.ts -
 # The Roles page in group settings: its query is a component test
 # (lib/timeline/rolesPage.sync.browser.test.tsx); no browser check reads it.
 apps/web/app/lib/timeline/rolesPage.sync.ts -
+# A member mentioned in a note's text added to the entry: component tests
+# (groups/entry/entryMemberMentions.browser.test.tsx); no browser check reads it.
+apps/web/app/lib/timeline/mentionMembers.sync.ts -
 apps/web/app/routes/app/groups/settings/symptoms/  -
 # The Roles page's screen: groups/settings/roleSettings.browser.test.tsx.
 apps/web/app/routes/app/groups/settings/roles/  -

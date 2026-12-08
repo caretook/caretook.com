@@ -11,6 +11,7 @@ import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
+import { sheetFits } from "../../../test/sheet";
 import * as timeline from "../../routes/app/groups/timeline/timelineWithBox";
 import { JOT } from "./quickEntryCopy";
 
@@ -72,6 +73,7 @@ const typed = async ({ sheet, reduced }: Place, line: string, kinds: string[]) =
         .join() === kinds.join(),
     "the cards",
   );
+  if (sheet) await sheetFits();
   return device;
 };
 

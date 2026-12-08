@@ -26,16 +26,16 @@ import { SECOND_GROUP_ID, SECOND_RECIPIENT_ID } from "./secondGroup";
 import { occurredAtOf } from "./timelineEntries";
 import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 
-// Fictional medication lists for both seeded groups: Grandma Pat's (four
+// Fictional medication lists for both seeded groups: Grandma Edie's (four
 // current, one completed course, one discontinued for side effects), about
 // a week of her doses, and the change entries each save would have written;
 // and Grandpa Lou's four (one every few hours). Every type is used, and Oxybutynin's isn't set (as
 // for a medication added before types). Everything here is made up.
 //
-// Grandma Pat's scheduled medications are in Dev Family's seeded passes
+// Grandma Edie's scheduled medications are in Dev Family's seeded passes
 // (Morning 08:00, Evening 20:00, `medicationPasses.ts`), with Latanoprost at
-// bedtime and Amoxicillin's midday dose as times of their own; her doses in a
-// pass name it (`passId`) as well as the time (`scheduledFor`).
+// bedtime as a time of its own; her doses in a pass name it (`passId`) as well
+// as the time (`scheduledFor`).
 //
 // Their own ids, following list order (append only):
 //   …3f1d2b9a… Dev Family's medications     …3f1d2b9b… Dev Family 2's
@@ -68,7 +68,7 @@ export type SeedMedication = {
 
 const { morning: MORNING_PASS, evening: EVENING_PASS } = DEV_FAMILY_PASS_IDS;
 
-/** Grandma Pat's medications (Dev Family). */
+/** Grandma Edie's medications (Dev Family). */
 export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
   {
     key: "lisinopril",
@@ -163,29 +163,27 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     ],
   },
   {
-    key: "amoxicillin",
+    // A short course before the knee replacement, from the pre-op checkup to the surgery morning.
+    key: "mupirocin",
     added: { daysAgo: 24, time: "17:30", author: "member@example.com" },
     content: {
-      name: "Amoxicillin (Amoxil)",
+      name: "Mupirocin (Bactroban)",
       type: "prescription",
-      strength: "500 mg",
-      form: "capsule",
-      dose: "1 capsule",
-      directions: "Three times a day for 10 days. Finish the whole course.",
-      reason: "Chest infection",
-      schedule: {
-        type: "scheduled",
-        slots: [{ passId: MORNING_PASS }, { time: "14:00" }, { passId: EVENING_PASS }],
-      },
+      strength: "2%",
+      form: "cream",
+      dose: "A small amount in each nostril",
+      directions: "Twice a day until the morning of the surgery.",
+      reason: "Before knee surgery",
+      schedule: { type: "scheduled", slots: [{ passId: MORNING_PASS }, { passId: EVENING_PASS }] },
     },
     prescriber: "alvarez",
     pharmacy: "cornerstone",
     saves: [
       {
-        daysAgo: 14,
-        time: "20:30",
+        daysAgo: 21,
+        time: "07:30",
         author: "caretaker@example.com",
-        stoppedDaysAgo: 14,
+        stoppedDaysAgo: 21,
         patch: { status: "completed" },
       },
     ],

@@ -2,12 +2,15 @@ import type { EntryMemberLink } from "@caretook/data/domain";
 import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { Computed } from "../sync/deviceRow";
 import type { careGroupMembers, DeviceRow } from "../sync/schema";
 import type { EntryFilters, EntryRow, LocalQuery } from "./timeline.sync";
 
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { useMemo } from "react";
 import { invalid, refuse } from "../core/api";
+import { useLiveQuery } from "../sync/index";
 import { timelineEntryMembers } from "../sync/schema";
 import {
   canWrite,
@@ -18,8 +21,9 @@ import {
   readRows,
   toTimelineEntry,
 } from "./timeline.sync";
-import { ENTRY_DEFAULT_ROLES, isDefaultRole } from "@caretook/data/domain";
+import { ENTRY_DEFAULT_ROLES, ENTRY_MEMBER_UNDO_FILL_METADATA, isDefaultRole } from "@caretook/data/domain";
 import { fitsEntry } from "./groupRoles.sync";
+import { foldName, TRIMMED_NAME } from "./timelineFilterQuery.sync";
 
 // The people on an entry, on this device (`timeline_entry_member`): a member
 // or a typed name, in a role. Writes queue for upload, where
@@ -93,6 +97,45 @@ export const roundMembersQuery = (groupId: string, passLogId: string): LocalQuer
   params: [groupId, passLogId],
 });
 
+export type TypedNameRow = Computed<{ name: string; first: string }>;
+
+/**
+ * The typed names (no account) on the group's live entries: names that
+ * differ only in ASCII letter case or outer white space are one (SQLite's `lower`),
+ * each as it was first typed (SQLite takes a bare column from `min`'s row);
+ * A to Z. `useGroupTypedNames` folds the rest as the Involved filter does.
+ */
+export const groupTypedNamesQuery = (groupId: string): LocalQuery => ({
+  sql: `SELECT ${TRIMMED_NAME} AS name, min(m.created_at) AS first FROM timeline_entry_member m
+        JOIN timeline_entry e ON e.id = m.entry_id AND e.group_id = m.group_id
+        WHERE m.group_id = ? AND m.user_id IS NULL AND coalesce(${TRIMMED_NAME}, '') != ''
+          AND e.deleted_at IS NULL
+        GROUP BY lower(${TRIMMED_NAME})
+        ORDER BY lower(${TRIMMED_NAME})`,
+  params: [groupId],
+});
+
+// One array for every render: `useLiveQuery` treats a new `initial` as new loader data.
+const NO_NAMES: TypedNameRow[] = [];
+
+/**
+ * The group's typed names, live (`groupTypedNamesQuery`): the Involved
+ * filter's choices beside the members, each once as `foldName` folds it
+ * (non-ASCII letter case too), as it was first typed.
+ */
+export function useGroupTypedNames(groupId: string): string[] {
+  const query = groupTypedNamesQuery(groupId);
+  const rows = useLiveQuery<TypedNameRow>(query.sql, query.params, NO_NAMES);
+  return useMemo(() => {
+    const once = new Map<string, TypedNameRow>();
+    for (const row of rows) {
+      const seen = once.get(foldName(row.name));
+      if (!seen || row.first < seen.first) once.set(foldName(row.name), row);
+    }
+    return [...once.values()].map((r) => r.name);
+  }, [rows]);
+}
+
 /** A row as `peopleOf` reads it, and whether the member took the role themselves. */
 export const toEntryMemberLink = (row: EntryMemberRow): EntryMemberLink & { claimed: boolean } => ({
   id: row.id,
@@ -150,19 +193,23 @@ export const entryMemberRow = (
   };
 };
 
+/** `linkMember`'s answer: the row's id, and whether it made the row. */
+export type LinkResult = { ok: true; id: string; created: boolean } | Refusal;
+
 /**
  * Put someone on an entry, in a role (writers). The entry must be live, the
  * role one that fits it (`fitsEntry`: a group's own on a note or an event),
  * and a member currently in the group. Idempotent: a
  * member, or a typed name in any case, already there in that role changes
- * nothing. Returns the row's id.
+ * nothing. Returns the row's id, and whether this made it (`created`): an
+ * Undo takes away only a row it made, not one another device put in first.
  */
 export const linkMember = async (
   db: SyncDb,
   entryId: string,
   role: EntryRole,
   person: { userId: string } | { name: string },
-): Promise<CreateResult> => {
+): Promise<LinkResult> => {
   const [row] = await readRows<EntryRow>(db, {
     sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
     params: [entryId],
@@ -184,14 +231,14 @@ export const linkMember = async (
   const same = there.find((l) =>
     userId ? l.user_id === userId : !l.user_id && folded(l.name) === folded(name),
   );
-  if (same) return { ok: true, id: same.id };
+  if (same) return { ok: true, id: same.id, created: false };
 
   if (!(await fitsEntry(db.drizzle, entry, role))) return wrongRole;
   if (userId && !(await isMember(db, groupId, userId))) return notMember;
 
   const added = entryMemberRow(db, { groupId, entryId, role, userId, name });
   await db.drizzle.insert(timelineEntryMembers).values(added);
-  return { ok: true, id: added.id };
+  return { ok: true, id: added.id, created: true };
 };
 
 /**
@@ -212,6 +259,29 @@ export const unlinkMember = async (db: SyncDb, linkIds: readonly string[]): Prom
       timelineEntryMembers.id,
       rows.map((r) => r.id),
     ),
+  );
+  return { ok: true };
+};
+
+/**
+ * Undo of a fill (writers): takes out the row `id`, its delete uploaded
+ * flagged (`ENTRY_MEMBER_UNDO_FILL_METADATA`). A member's row id is derived
+ * (`entryMemberId`), so two devices filling the same member offline both make
+ * it, and once synced it is one row, whoever's upload came first. The device
+ * can't tell whose fills the server still holds, so it always uploads, and the
+ * server leaves the row while another user's fill holds it (sync brings it
+ * back). A row already gone is fine.
+ */
+export const unlinkOwnMember = async (db: SyncDb, id: string): Promise<ActionResult> => {
+  const [row] = await readRows<DeviceRow<typeof timelineEntryMembers, "group_id">>(db, {
+    sql: "SELECT group_id FROM timeline_entry_member WHERE id = ?",
+    params: [id],
+  });
+  if (!row) return { ok: true };
+  if (!row.group_id || !(await canWrite(db, row.group_id))) return forbidden;
+  // `_deleted` and `_metadata` are PowerSync's, outside the Drizzle table: a delete with its flag.
+  await db.drizzle.run(
+    sql`UPDATE timeline_entry_member SET _deleted = TRUE, _metadata = ${ENTRY_MEMBER_UNDO_FILL_METADATA} WHERE id = ${id}`,
   );
   return { ok: true };
 };

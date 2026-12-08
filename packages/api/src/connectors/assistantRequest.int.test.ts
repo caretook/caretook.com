@@ -95,7 +95,7 @@ describe("asking the owners to turn assistants on", () => {
     for (const to of [w.owner, w.owner2]) {
       const mail = await askedMail(to.user.email);
       expect(mail).toHaveLength(1);
-      expect(mail[0]!.subject).toBe(`ar-${who} asked to turn on assistants for Pat Example's care group`);
+      expect(mail[0]!.subject).toBe(`ar-${who} asked to turn on assistants for Edith Example's care group`);
       expect(mail[0]!.text).toContain(`/app/groups/${w.groupId}/settings/assistants`);
     }
     // Admins and the asker get nothing: only owners can flip the switch.

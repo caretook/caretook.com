@@ -5,6 +5,7 @@ import { clearToasts, toast } from "~/components/ui";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
+import { expectGhostHover } from "../../../../test/ghostHover";
 import { PROBE } from "../../../../test/probe";
 
 // The Jot circle in the phone tab bar: between the two halves of the
@@ -57,6 +58,19 @@ describe("the Jot circle", () => {
 
     expect(shown(cornerJot()), "the corner button at 420").toBe(false);
     expect(headerJot(), "a header Jot button at 420").toBeNull();
+
+    // Hovered, the kit's ghost fill (B-1574).
+    // At rest the disc fills the button.
+    const disc = button.querySelector("[data-jot-icon]")!;
+    expect(disc.getBoundingClientRect().width).toBeCloseTo(c.width, 0);
+    await expectGhostHover(button);
+    // And the fill shows: hovered, the disc draws inside the button, leaving a
+    // ring of it (B-1657), while the button keeps its size.
+    await userEvent.hover(button);
+    await expect.poll(() => c.width - disc.getBoundingClientRect().width).toBeGreaterThanOrEqual(8);
+    expect(button.getBoundingClientRect().width).toBeCloseTo(68, 0);
+    expect(button.getBoundingClientRect().height).toBeCloseTo(68, 0);
+    await userEvent.unhover(button);
 
     await userEvent.click(circle());
     await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();

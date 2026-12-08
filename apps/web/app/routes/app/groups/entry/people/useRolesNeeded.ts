@@ -1,29 +1,44 @@
 import type { CustomRole, EntryPerson, EntryRole } from "@caretook/data/domain";
+import type { Filler } from "~/components/members/people/fillRole";
 import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { ActionResult } from "~/lib/core/api";
 import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
+import type { NeedScope } from "~/components/members/people/NeedScopeDialog";
 
 import { customRole, offeredRoles, readRole, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { groupRoleId, hereOnlyRoleId } from "@caretook/data/schema";
 import { useState } from "react";
 import { useClaimMoves } from "~/components/members/claim";
+import { fillWithUndo } from "~/components/members/people/fillRole";
 import { isLost } from "~/components/members/people/isLost";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
-import { refuse } from "~/lib/core/api";
+import {
+  everyVisitRole,
+  needEveryVisit,
+  undoEveryVisit,
+  unneedEveryVisit,
+} from "~/lib/appointments/seriesRoles.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
-import { linkMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
 import { roleText } from "~/lib/timeline/entryMembersText";
 import { addNeed, needsQuery, removeNeed } from "~/lib/timeline/entryNeeds.sync";
 import { addGroupRole, groupRoleFor } from "~/lib/timeline/groupRoles.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
-/** What a change of who's in a role is about: the role and one of their rows (none yet for a new person). */
-type MoveKey = `${EntryRole}:${string}`;
+/**
+ * What a change of who's in a role is about: the role and one of their rows,
+ * or (`+` first, as the entry page's) a role filled with someone, whose Undo
+ * is the same move.
+ */
+type MoveKey = `${EntryRole}:${string}` | `+${EntryRole}`;
+
+/** An event the roles are needed on: a repeating event's visit has its series. */
+export type NeedsEntry = EntryOfPeople & { seriesId?: string | null; seriesDetached?: boolean };
 
 /** A question before someone is taken out of a role for good. */
 type Confirming = { role: EntryRole; name: string; person: EntryPerson };
@@ -48,9 +63,15 @@ type Pending = { role: CustomRole; id: string; name: string; entry_id: string | 
  *
  * Focus follows each write (`useClaimMoves`): to the chip's × once someone is
  * in, and once they're out to "Fill it", another's ×, or the checkbox.
+ *
+ * On a visit of a repeating event (not one changed on its own), ticking or
+ * unticking a built-in role asks first (`asking`): only this visit, or every
+ * visit (the series' row and each upcoming visit's need, `needEveryVisit`),
+ * which says so with Undo of the whole write. A group's own role marks this
+ * visit alone, as the server takes only built-in roles on every visit.
  */
 export function useRolesNeeded(
-  entry: EntryOfPeople,
+  entry: NeedsEntry,
   ensureStored: () => Promise<boolean>,
   /** An Undo pressed once the panel is gone was refused: nothing here can say so. */
   onUndoRefused?: (error: string) => void,
@@ -76,7 +97,8 @@ export function useRolesNeeded(
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const report = (res: ActionResult) => {
+  const [asking, setAsking] = useState<{ role: EntryRole; on: boolean } | null>(null);
+  const report = <R extends ActionResult>(res: R) => {
     setError(res.ok ? null : res.error);
     return res;
   };
@@ -84,6 +106,7 @@ export function useRolesNeeded(
   const isOpen = (role: EntryRole) => open.some((need) => need.role === role);
   const peopleIn = (role: EntryRole) => roles.find((r) => r.role === role)?.people ?? [];
   const partsOf = (key: MoveKey) => {
+    if (key.startsWith("+")) return { role: toEntryRole(key.slice(1)), linkId: "" };
     const at = key.indexOf(":");
     return { role: toEntryRole(key.slice(0, at)), linkId: key.slice(at + 1) };
   };
@@ -106,7 +129,7 @@ export function useRolesNeeded(
     },
   });
 
-  const mark = async (role: EntryRole, on: boolean) => {
+  const markHere = async (role: EntryRole, on: boolean) => {
     if (!(await ensureStored())) return setError(t("need.notSaved"));
     const db = getSync();
     if (on) return void report(await addNeed(db, entry.id, role));
@@ -119,6 +142,34 @@ export function useRolesNeeded(
     }
     // None left to take away is unmarked too.
     setError(null);
+  };
+  const markEvery = async (role: EntryRole, on: boolean) => {
+    if (!(await ensureStored())) return setError(t("need.notSaved"));
+    const db = getSync();
+    const res = await (on ? needEveryVisit : unneedEveryVisit)(db, entry.id, role);
+    if (!report(res).ok || !res.ok) return;
+    // An unmark that ended another member's standing claim says so: Undo doesn't take it back.
+    const [ended] = res.ended ?? [];
+    const roleName = roleText(role, names, words);
+    toast({
+      message:
+        ended === undefined
+          ? t(on ? "need.everyMarked" : "need.everyUnmarked", { role: roleName })
+          : t("need.everyUnmarkedHolder", { role: roleName, name: ended }),
+      undo: () =>
+        void undoEveryVisit(db, res.change).then((undone) => {
+          if (undone.ok) return;
+          if (region.current) report(undone);
+          else onUndoRefused?.(undone.error);
+        }),
+      data: { "data-every-visit": on ? "marked" : "unmarked" },
+    });
+  };
+  const asksEvery = (role: EntryRole) => !!entry.seriesId && !entry.seriesDetached && everyVisitRole(role);
+  /** Ticks or unticks a role: on a series visit asks which visits first. */
+  const mark = (role: EntryRole, on: boolean) => {
+    if (asksEvery(role)) return setAsking({ role, on });
+    void markHere(role, on);
   };
   /**
    * Marks the role a typed name is: a built-in offered here, one of the
@@ -139,7 +190,7 @@ export function useRolesNeeded(
     if (found.type === "unfitting") return null;
     if (found.type !== "new") {
       const role = found.type === "builtIn" ? found.role : customRole(found.row.id);
-      void mark(role, true);
+      void markHere(role, true);
       return role;
     }
     const id = common ? groupRoleId(groupId, found.name) : hereOnlyRoleId(groupId, entry.id, found.name);
@@ -154,7 +205,7 @@ export function useRolesNeeded(
             ...(named.entry_id && { entryId: named.entry_id }),
           })
         : null;
-      if (res?.ok) return mark(named.role, true);
+      if (res?.ok) return markHere(named.role, true);
       // Refused, its row goes. Stored, it stays (the group's row too), so the
       // row never blinks out before the group's rows are read again.
       setError(res ? res.error : t("need.notSaved"));
@@ -162,11 +213,25 @@ export function useRolesNeeded(
     })();
     return named.role;
   };
-  const fill = (role: EntryRole, person: { userId: string } | { name: string }) =>
-    void move(`${role}:`, true, async () => {
-      if (!(await ensureStored())) return report(refuse(t("add.notSaved")));
-      const res = await linkMember(getSync(), entry.id, role, person);
-      return report(res.ok ? { ok: true } : res);
+  /** Put `person` in `role`, with Undo (`fillWithUndo`, as the entry page's Needs someone does). */
+  const fill = (role: EntryRole, person: Filler) =>
+    void fillWithUndo({
+      entryId: entry.id,
+      role,
+      person,
+      ensureStored,
+      notSaved: t("add.notSaved"),
+      message: t("sheet.needs.filled", {
+        name: "userId" in person ? nameOfMember(person.userId) : person.name,
+        role: roleText(role, names, words),
+      }),
+      move: (claimed, run) =>
+        move(`+${role}`, claimed, async () => {
+          const res = report(await run());
+          // An Undo once the panel is gone: nothing here can say so.
+          if (!res.ok && !region.current) onUndoRefused?.(res.error);
+          return res;
+        }),
     });
   const takeOut = async ({ role, name, person }: Confirming) => {
     const theirs = rows.filter(({ id }) => person.linkIds.includes(id));
@@ -214,6 +279,14 @@ export function useRolesNeeded(
     nameOfMember,
     error,
     mark,
+    /** The scope question's role and whether it's being marked, while it asks. */
+    asking,
+    choose: (scope: NeedScope) => {
+      const current = asking;
+      setAsking(null);
+      if (current) void (scope === "every" ? markEvery : markHere)(current.role, current.on);
+    },
+    stopAsking: () => setAsking(null),
     name,
     fill,
     remove,

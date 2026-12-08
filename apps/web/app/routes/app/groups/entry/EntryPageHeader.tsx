@@ -90,7 +90,13 @@ export function EntryPageHeader({
   if (asksDay && !canEditFields) setAsksDay(false);
 
   const people = {
-    entry: { id: entry.id, kind: entry.kind, createdBy: entry.createdBy },
+    entry: {
+      id: entry.id,
+      kind: entry.kind,
+      createdBy: entry.createdBy,
+      seriesId: entry.seriesId,
+      seriesDetached: entry.seriesDetached,
+    },
     ensureStored: live.ensureStored,
     needs: entry.kind === "event" && !entry.cancelledAt && isUpcoming(entry, new Date(now)),
   };

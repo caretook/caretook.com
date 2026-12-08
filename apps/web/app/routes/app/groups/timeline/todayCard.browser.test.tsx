@@ -14,6 +14,7 @@ import * as newDose from "./new-dose/route";
 import * as timeline from "./route";
 import { TIMELINE_URL } from "./timelineWorld";
 import { deviceTime } from "../../../../../test/zone";
+import { expectGhostHover } from "../../../../../test/ghostHover";
 
 // The Today card (B-169) on a fixed clock: 10:00 on
 // Wed Jun 9 2027 in Los Angeles, the recipient's zone (passes read in hers,
@@ -386,6 +387,8 @@ describe("collapsing the card", () => {
     // aria-controls names the collapsing region, which holds the rows.
     expect(region().contains(row("vitals"))).toBe(true);
     expect(row("vitals")?.checkVisibility({ visibilityProperty: true })).toBe(false);
+    // Hovered, the header takes the kit's ghost fill (B-1574).
+    await expectGhostHover(toggle());
 
     // Closed: inert, and Tab from the toggle goes past every row.
     expect(region().inert).toBe(true);
@@ -406,6 +409,17 @@ describe("collapsing the card", () => {
     await expect.poll(expanded).toBe("false");
     expect(region().inert).toBe(true);
     await expect.poll(() => row("vitals")?.checkVisibility({ visibilityProperty: true })).toBe(false);
+  });
+
+  test("the line counts only today's events, not the ones on later days", async () => {
+    // Cardiology (in an hour) is due soon; one more later today; two on later days.
+    await open([
+      ...EVERYTHING,
+      fx.event({ title: "Physio", occurredAt: clockMoment(3 * 60) }),
+      fx.event({ title: "Dentist", occurredAt: clockMoment(26 * 60) }),
+      fx.event({ title: "Podiatry", occurredAt: clockMoment(8 * 24 * 60) }),
+    ]);
+    await expect.poll(() => summary()?.textContent).toContain("BP 130/85 mmHg · 1 event · 1 todo today");
   });
 
   test("on a narrow phone the counts stay whole; the rest is cut off", async () => {

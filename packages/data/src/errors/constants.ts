@@ -202,6 +202,9 @@ export const MODEL_ERRORS = {
   "medicationModel:remove": {
     message: "Failed to delete the medication",
   },
+  "medicationModel:stampAddedAt": {
+    message: "Failed to date the medication's creation",
+  },
   "medicationPassModel:remove": {
     message: "Failed to delete the med time",
   },

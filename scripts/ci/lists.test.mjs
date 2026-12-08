@@ -176,6 +176,9 @@ describe("stale entries", () => {
   it.each([["a", 1]])("counts %s to $n", () => {});
   test(\`waits \${"long"}\`, () => {});
 });
+describe.each(["a"] as const)("table %s", () => {
+  it("holds", () => {});
+});
 `;
   const files = ["a/b.test.ts"];
   const read = () => source;
@@ -185,6 +188,7 @@ describe("stale entries", () => {
     expect(namesTest("suite breaks", source)).toBe(true);
     expect(namesTest("suite counts a to 1", source)).toBe(true);
     expect(namesTest("suite waits a while", source)).toBe(true);
+    expect(namesTest("table b holds", source)).toBe(true);
     expect(namesTest("suite mends", source)).toBe(false);
     expect(namesTest("suite", "no tests here")).toBe(false);
   });

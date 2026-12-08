@@ -107,7 +107,7 @@ export type PrintContact = {
 
 export type PrintSheet = {
   recipient: {
-    /** "Patricia Holloway (Grandma Pat)" when a preferred name differs, else the name. */
+    /** "Edith Marlowe (Grandma Edie)" when a preferred name differs, else the name. */
     name: string;
     /** "Mar 14, 1941", or null. */
     dateOfBirth: string | null;

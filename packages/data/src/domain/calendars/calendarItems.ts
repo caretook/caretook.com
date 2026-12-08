@@ -58,7 +58,7 @@ export type CalendarItem = {
   /** The zone its day and times are read in: the entry's own, or the recipient's for a todo. */
   timeZone: string;
   status: CalendarItemStatus;
-  /** The care recipient's name ("Pat"), for the generic wording. */
+  /** The care recipient's name ("Edie"), for the generic wording. */
   recipientName: string;
   title: string | null;
   place: string | null;

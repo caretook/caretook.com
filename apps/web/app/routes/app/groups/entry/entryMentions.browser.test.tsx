@@ -21,6 +21,8 @@ import {
 } from "../providers/providerWorld";
 import { found, waitUntil } from "../../../../../test/found";
 import { encodeNoteDoc, MENTION_NODE, NOTE_FRAGMENT } from "@caretook/data/domain";
+import { entryWords } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 
 // Mentions on the entry page, on the test device: typing `@` opens a popup
 // of the group's providers that narrows as you type; arrows and Enter (or a
@@ -28,10 +30,12 @@ import { encodeNoteDoc, MENTION_NODE, NOTE_FRAGMENT } from "@caretook/data/domai
 // the With row does (a draft is saved first). A provider already linked
 // stays one link; deleting the mention keeps the link. Writers' last row
 // adds the typed name as a clinician and links it. Viewers get chips that
-// open the provider's page, and no popup. Chips follow renames, and grey
+// open the provider's page, and no popup; an Easy helper the chips as
+// text, and no popup either. Chips follow renames, and grey
 // once a provider is deleted (or unknown here). The options' matching and
 // order are mentionOptions.test.ts's; a mention reaching another device is
-// live-notes's.
+// live-notes's. The "Members" section writers also get (after the
+// providers) is entryMemberMentions.browser.test.tsx's, so these read past it.
 
 const NEW_NOTE = `/app/groups/${GROUP}/entries/new?kind=note`;
 const VISIT = fx.event({ title: "Heart check", occurredAt: hoursAgo(5) });
@@ -41,15 +45,24 @@ const open = (url: string, options: Partial<Parameters<typeof renderWithDevice>[
 type Device = Awaited<ReturnType<typeof open>>;
 
 const POPUP = () => document.querySelector<HTMLElement>("[data-mention-popup]");
-const rows = () =>
-  [...document.querySelectorAll<HTMLElement>('[data-mention-popup] [role="option"]')].map(
-    (o) => o.firstElementChild!.textContent,
+const MEMBERS = textOf(entryWords)("mentions.members");
+/** Whether a popup row sits under the "Members" heading (another test file's). */
+const isMember = (o: Element) => {
+  const group = o.closest('[role="group"]');
+  return (
+    !!group && document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent === MEMBERS
   );
-/** The providers offered (the add row left out). */
+};
+/** Every row but the members'. */
+const rows = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-mention-popup] [role="option"]')]
+    .filter((o) => !isMember(o))
+    .map((o) => o.firstElementChild!.textContent);
+/** The providers offered (the add row and the members left out). */
 const shown = () =>
-  [
-    ...document.querySelectorAll<HTMLElement>('[data-mention-popup] [role="option"]:not([data-mention-add])'),
-  ].map((o) => o.firstElementChild!.textContent);
+  [...document.querySelectorAll<HTMLElement>('[data-mention-popup] [role="option"]:not([data-mention-add])')]
+    .filter((o) => !isMember(o))
+    .map((o) => o.firstElementChild!.textContent);
 const highlighted = () =>
   document.querySelector<HTMLElement>('[data-mention-popup] [role="option"][aria-selected="true"]')
     ?.firstElementChild?.textContent ?? null;
@@ -59,6 +72,9 @@ const mentionChips = () =>
     text: m.textContent.trim(),
     href: m.querySelector("a")?.getAttribute("href") ?? null,
   }));
+/** Whether the chip for `id` reads as gone (greyed). */
+const isGone = (id: string) =>
+  document.querySelector(`.ProseMirror [data-mention="${id}"]`)?.hasAttribute("data-mention-gone") ?? false;
 const addRow = () =>
   document.querySelector<HTMLElement>('[data-mention-popup] [role="option"][data-mention-add]');
 const linkedIds = async (device: Device, entryId: string) =>
@@ -309,6 +325,25 @@ describe("mentions on the entry page", () => {
     await expect.poll(() => device.location()).toBe(providerUrl(WESTSIDE.id));
   });
 
+  test("an Easy helper sees a live provider's chip as live, as text, and a deleted one's greyed, with no popup", async () => {
+    const device = await open(entryUrl(VISIT.id), {
+      role: "easy_helper",
+      fixtures: [directory(), VISIT, withMentions(VISIT.id, [WESTSIDE, "Westside Clinic"], [PATEL, "Patel"])],
+    });
+    const gone = () => mentionChips().map((c) => isGone(c.id));
+    await expect.poll(mentionChips).toEqual([
+      { id: WESTSIDE.id, text: "Westside Family Medicine", href: null },
+      { id: PATEL.id, text: "Dr. Samuel Patel", href: null },
+    ]);
+    expect(gone()).toEqual([false, false]);
+    await device.sync({ ...PATEL, row: { ...PATEL.row, deleted_at: hoursAgo(1) } });
+    await expect.poll(gone).toEqual([false, true]);
+
+    await typeInNotes(" @We");
+    await device.settle();
+    expect(POPUP()).toBeNull();
+  });
+
   test("the add row: last, for a name nobody has; Enter adds a clinician, links it and puts in its chip; none for a name the group has", async () => {
     const device = await open(entryUrl(VISIT.id));
     await typeInNotes("Saw @Dr. Sam");
@@ -383,16 +418,19 @@ describe("mentions on the entry page", () => {
 });
 
 describe("other groups' providers in the popup", () => {
+  /** The other groups' headings ("Members" left out). */
   const headings = () =>
-    [...document.querySelectorAll<HTMLElement>("[data-mention-popup] [data-mention-heading]")].map(
-      (h) => h.textContent,
-    );
+    [...document.querySelectorAll<HTMLElement>("[data-mention-popup] [data-mention-heading]")]
+      .map((h) => h.textContent)
+      .filter((h) => h !== MEMBERS);
   /** The rows under "From <group>": the group's `role="group"`, named by its heading. */
   const fromRows = () =>
-    [...document.querySelectorAll<HTMLElement>('[data-mention-popup] [role="group"]')].map((g) => ({
-      name: document.getElementById(g.getAttribute("aria-labelledby") ?? "")?.textContent ?? null,
-      rows: [...g.querySelectorAll('[role="option"]')].map((o) => o.firstElementChild?.textContent),
-    }));
+    [...document.querySelectorAll<HTMLElement>('[data-mention-popup] [role="group"]')]
+      .map((g) => ({
+        name: document.getElementById(g.getAttribute("aria-labelledby") ?? "")?.textContent ?? null,
+        rows: [...g.querySelectorAll('[role="option"]')].map((o) => o.firstElementChild?.textContent),
+      }))
+      .filter((g) => g.name !== MEMBERS);
   const copyOf = async (device: Device) =>
     (
       await device.query<{ id: string }>("SELECT id FROM provider WHERE group_id = ? AND name = ?", [

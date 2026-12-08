@@ -40,6 +40,8 @@ const UNSEEN: Record<string, string> = {
   "A link has a member or a name": "the app makes the link",
   "Only a member can have claimed a role": "the app makes the link",
   "A need's id comes from its entry and role": "the app makes the id",
+  "A series role's id comes from its series, role and member": "the app makes the id",
+  "Only a member's row is copied from another series": "the app makes the row",
   "A tag's id comes from its group and name": "the app makes the id",
   "A tag goes on exactly one record": "the app makes the link",
   "Duplicate id": "the app makes the ids",

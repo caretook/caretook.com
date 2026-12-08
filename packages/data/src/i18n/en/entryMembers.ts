@@ -35,11 +35,27 @@ export const entryMembers = defineNamespace("entryMembers", {
     none: "No members to add: type a name",
     typed: "Add “{{name}}” (not in the group)",
     notSaved: "Couldn't save this entry, so no one was added.",
+    // A member mentioned in the text, added to the entry: what a failed write says.
+    failed: "Couldn't add them. Try again.",
   },
   // A role an event needs someone in: its badge, and what marking one says when it fails.
   need: {
     open: "{{role}} needed",
     notSaved: "Couldn't save this event, so nothing was marked as needed.",
+    // Marking or unmarking a role on a visit of a repeating event asks which visits.
+    scope: {
+      markTitle: "Needed on which visits?",
+      unmarkTitle: "No longer needed on which visits?",
+      message:
+        "Only this visit, or every upcoming visit and the ones still to come? Past visits stay as they were.",
+      only: "Only this visit",
+      every: "Every visit",
+    },
+    // The toast after an every-visit change (with Undo).
+    everyMarked: "{{role}} needed on every visit",
+    everyUnmarked: "{{role}} no longer needed on every visit",
+    // The unmark ended another member's standing claim (Undo doesn't put it back).
+    everyUnmarkedHolder: "{{role}} no longer needed on every visit. {{name}} no longer takes every visit",
   },
   // Taking a role an event needs someone in, and giving it back (each with Undo).
   claim: {
@@ -50,6 +66,23 @@ export const entryMembers = defineNamespace("entryMembers", {
     failed: "Couldn't save that. Try again.",
     // A card's one open role, taken in one tap.
     one: "{{role}} needed · I'll take it",
+    // Taking a role on a visit of a repeating event asks which visits.
+    scope: "Take it on which visits?",
+    // Taking a role on every visit (a standing claim), and stopping (each with Undo).
+    every: {
+      taken_one: "Taken for {{count}} visit",
+      taken_other: "Taken for {{count}} visits",
+      // Some visits were someone else's already: they stay theirs.
+      takenHeld_one: "Taken for {{count}} visit. {{name}} has {{held}} of them",
+      takenHeld_other: "Taken for {{count}} visits. {{name}} has {{held}} of them",
+      takenHeldOthers_one: "Taken for {{count}} visit. Others have {{held}} of them",
+      takenHeldOthers_other: "Taken for {{count}} visits. Others have {{held}} of them",
+      holder: "{{name}} already has this",
+      stop: "Stop taking every visit",
+      // A standing claim of theirs on a visit they don't hold.
+      yours: "You take {{role}} on every visit",
+      stopped: "You stopped taking every visit: {{role}}",
+    },
   },
   // A role that one person holds (Gave, Measured).
   change: { button: "Change", label: "Change who: {{role}}" },
@@ -122,6 +155,8 @@ export const entryMembers = defineNamespace("entryMembers", {
       title: "Roles needed",
       fill: "Fill it",
       fillLabel: "Fill it: {{role}}",
+      // Said once a writer fills a needed role from the entry page (with Undo).
+      filled: "{{name}} fills it: {{role}}",
     },
   },
 });

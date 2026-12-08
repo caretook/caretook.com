@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { screenshotSrc, SCREENSHOT_SIZE, type ScreenshotRef } from "../site/screenshots";
+import { screenshotSources, SCREENSHOT_SIZE, type ScreenshotRef } from "../site/screenshots";
 import { MarketingIcon } from "./icons";
 import {
   BAND_ALT,
@@ -72,8 +72,14 @@ export function JumpLinks({ items }: { items: { id: string; heading: string }[] 
 }
 
 /**
- * An app screenshot (an SVG placeholder for now; see `site/screenshots.ts`).
- * Lazy unless `eager` (the first image on a page that shows it above the fold).
+ * An app picture from the image host, in the theme the page shows, each at
+ * 420 or 840 px for the 300 px frame. The first `<picture>` follows the
+ * device (`prefers-color-scheme`); the second is its opposite, and app.css
+ * swaps them when a stored theme (`data-theme`, set before paint) differs
+ * from the device. CSS alone, so prerendered HTML picks right with no
+ * JavaScript and no flash. The opposite is always lazy: hidden, it's never
+ * fetched. Lazy unless `eager` (the first image on a page that shows it
+ * above the fold).
  */
 export function Screenshot({
   image,
@@ -84,23 +90,48 @@ export function Screenshot({
   eager?: boolean;
   className?: string;
 }) {
+  const sources = screenshotSources(image.name);
+  const img = "h-auto w-full rounded-box border border-base-300 bg-base-100 shadow-lg";
   return (
     <figure className={`mx-auto w-full max-w-[300px] ${className}`}>
-      <img
-        src={screenshotSrc(image.name)}
-        width={SCREENSHOT_SIZE.width}
-        height={SCREENSHOT_SIZE.height}
-        alt={image.alt}
-        loading={eager ? "eager" : "lazy"}
-        decoding="async"
-        className="h-auto w-full rounded-box border border-base-300 bg-base-100 shadow-lg"
-      />
+      <picture data-shot="device">
+        <source media="(prefers-color-scheme: dark)" srcSet={sources.dark} sizes={SIZES} />
+        <img
+          src={sources.src}
+          srcSet={sources.light}
+          sizes={SIZES}
+          width={SCREENSHOT_SIZE.width}
+          height={SCREENSHOT_SIZE.height}
+          alt={image.alt}
+          loading={eager ? "eager" : "lazy"}
+          decoding="async"
+          className={img}
+        />
+      </picture>
+      <picture data-shot="opposite">
+        <source media="(prefers-color-scheme: dark)" srcSet={sources.light} sizes={SIZES} />
+        {/* `src` serves only browsers without `srcset`. */}
+        <img
+          src={sources.src}
+          srcSet={sources.dark}
+          sizes={SIZES}
+          width={SCREENSHOT_SIZE.width}
+          height={SCREENSHOT_SIZE.height}
+          alt={image.alt}
+          loading="lazy"
+          decoding="async"
+          className={img}
+        />
+      </picture>
       {image.caption && (
         <figcaption className="mt-3 text-center text-base text-base-content/70">{image.caption}</figcaption>
       )}
     </figure>
   );
 }
+
+/** The frame is at most 300 px wide, narrower only on the smallest phones. */
+const SIZES = "(max-width: 340px) 100vw, 300px";
 
 /**
  * One feature at length on its own band: text and points beside its

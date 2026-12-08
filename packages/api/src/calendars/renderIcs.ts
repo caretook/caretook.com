@@ -14,7 +14,7 @@ import { calendarText } from "@caretook/data/domain";
 // title, place or provider.
 
 export type IcsOptions = {
-  /** The calendar's name ("Caretook: Pat"). */
+  /** The calendar's name ("Caretook: Edie"). */
   calendarName: string;
   /** The app's origin (`APP_URL`): the UIDs' domain. */
   appUrl: string;

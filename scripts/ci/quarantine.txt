@@ -4,4 +4,5 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/components/quick-entry/quickEntryOnNewEntry.browser.test.tsx	a provider event, from the new-event page from a new note's page it's a page of its own, and Back is the note's	B-1581
+apps/web/app/routes/app/groups/providers/providerTags.browser.test.tsx	tags on a provider the edit sheet tags and untags at once, never through Save	B-1684
+apps/web/app/routes/app/settings/account/deleteAccount.browser.test.tsx	the Delete my account card a retry with nobody signed in signs out; one that can't tell doesn't	B-1685

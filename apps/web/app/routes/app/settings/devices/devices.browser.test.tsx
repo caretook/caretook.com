@@ -83,7 +83,7 @@ const authServer = (sessions: Session[], currentId: string, connections: Connect
     "/api/auth/get-session": () => {
       up();
       const current = server.sessions.find((s) => s.id === currentId);
-      return current ? { session: current, user: { id: "u", email: "pat@example.com" } } : null;
+      return current ? { session: current, user: { id: "u", email: "robin@example.com" } } : null;
     },
     "/api/auth/revoke-session": (input) => {
       up();
