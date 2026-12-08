@@ -20,7 +20,7 @@ import { appointmentSeriesSchema } from "./appointmentSeries";
 // Ids are derived (`seriesRoleId`), so two devices that write the same row
 // offline write the same id. `from_series_id` is the series a split copied a
 // holder row from: the server accepts another member's standing claim only
-// when that series holds them in the same role.
+// in the split's own write, when that series holds them in the same role.
 
 /** The namespace for the rows' ids (a fixed, random UUID; never change it). */
 export const SERIES_ROLE_NAMESPACE = "42d6d81c-d220-429b-9301-a0e4522822ef";

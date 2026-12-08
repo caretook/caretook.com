@@ -103,6 +103,14 @@ export const TIMELINE_ERRORS = {
     message: "Couldn't put the name back",
     statusCode: 500,
   },
+  "timelineEntryMemberModel:lockRow": {
+    message: "Couldn't lock the person on the entry",
+    statusCode: 500,
+  },
+  "timelineEntryMemberModel:setFillers": {
+    message: "Couldn't record who put the member on the entry",
+    statusCode: 500,
+  },
   "timelineEntryMemberModel:claimRow": {
     message: "Couldn't put the member on the event",
     statusCode: 500,

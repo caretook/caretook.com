@@ -34,6 +34,8 @@ export type ScheduleChange = {
   id: string;
   /** ISO 8601. */
   occurredAt: string;
+  /** The IANA zone it was written in; left out: the recipient's. */
+  timeZone?: string | null;
   details?: unknown;
 };
 
@@ -44,7 +46,7 @@ export type ScheduleHistoryMedication = {
   status: MedicationStatus;
   /** The usual dose now (`slotAmount`'s fallback); left out: none. */
   dose?: string | null;
-  /** ISO 8601: with history but no "started" entry, no slot before this moment. */
+  /** ISO 8601: no slot before this moment, unless its "started" entry, at a time of its own, is earlier. */
   createdAt?: string | null;
   /** "YYYY-MM-DD": while stopped, no slots from this day on (also when no entry records the stop). */
   stoppedOn?: string | null;
@@ -120,6 +122,8 @@ type Parsed =
       ms: number;
       id: string;
       change: string;
+      /** The zone it was written in, when the entry says. */
+      zone?: string;
       before: MedicationSchedule | null;
       /** The dose before it, when the change edited the dose. */
       beforeDose?: string | null;
@@ -131,7 +135,10 @@ const record = (value: unknown) =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : null;
 
 /** A change entry as the history reads it, or null when it doesn't concern this medication. */
-const parseChange = ({ id, occurredAt, details }: ScheduleChange, medicationId: string): Parsed | null => {
+const parseChange = (
+  { id, occurredAt, timeZone, details }: ScheduleChange,
+  medicationId: string,
+): Parsed | null => {
   const ms = new Date(occurredAt).getTime();
   const d = record(details);
   if (!d || Number.isNaN(ms)) return null;
@@ -156,6 +163,7 @@ const parseChange = ({ id, occurredAt, details }: ScheduleChange, medicationId: 
     ms,
     id,
     change: d.change,
+    ...(timeZone ? { zone: timeZone } : {}),
     before: before ? normalizeSchedule(before) : null,
   };
   if (!was || !("dose" in was)) return own;
@@ -251,10 +259,19 @@ export function scheduleHistory({
   spans.push({ from: Number.NEGATIVE_INFINITY, state });
   const stateAt = (ms: number) => spans.find((s) => s.from <= ms)?.state ?? state;
 
-  // A "started" entry already ends the history; without one, the row's own time does.
+  // No slot before the row was made. Its "started" entry may be dated
+  // earlier, at the start of the day it started, or be older than the
+  // changes read; one at a time of its own before the row's (a row stored at
+  // its upload, after a device added it offline) says when it started. A
+  // start of day is read in the zone the entry was written in, so a later
+  // change of the recipient's zone leaves it one.
   const created = medication.createdAt ? new Date(medication.createdAt).getTime() : Number.NaN;
+  const started = own.find((c) => c.change === "started");
+  const startOfItsDay = (ms: number, zone: string) =>
+    zonedInstant(dayInZone(new Date(ms), zone), "00:00", zone).getTime();
   const added =
-    hasHistory && !own.some((c) => c.change === "started") && !Number.isNaN(created)
+    !Number.isNaN(created) &&
+    (!started || started.ms >= created || started.ms === startOfItsDay(started.ms, started.zone ?? timeZone))
       ? created
       : Number.NEGATIVE_INFINITY;
 
@@ -266,10 +283,10 @@ export function scheduleHistory({
   const slotsOn = (day: string) => {
     if (!takenOn(day)) return [];
     const slots = timedSlots(endOf(day));
-    if (!hasHistory) return slots;
     return slots.filter((slot) => {
       const at = zonedInstant(day, slot.time, timeZone).getTime();
       if (at < added) return false;
+      if (!hasHistory) return true;
       const then = stateAt(at);
       return then.taking && timedSlots(then).some((s) => sameSlot(s, slot));
     });

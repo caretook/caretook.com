@@ -52,6 +52,26 @@ export const listForEntry = (ctx: ServiceContext, entryId: string) =>
   });
 
 /**
+ * A writer's fill of a member already in the role (two devices filled them
+ * offline; this upload came second): the row, now naming the actor as having
+ * filled it too (`updatedBy`), so an Undo of the first fill leaves it
+ * (`undoFill`). A replay of the first, or anyone else's, changes nothing.
+ */
+const fillAgain = async (ctx: ServiceContext, tx: Tx, row: TimelineEntryMember) => {
+  const actor = ctx.authUser?.id.toLowerCase();
+  if (!actor || row.createdBy === actor || row.updatedBy === actor) return row;
+  const role = await careGroupMemberModel.getRole(row.groupId, actor, { tx });
+  if (isError(role)) return role;
+  if (!isWriterRole(role)) return row;
+  const set = await timelineEntryMemberModel.setFillers(
+    row.id,
+    { createdBy: row.createdBy, updatedBy: actor },
+    tx,
+  );
+  return isError(set) ? set : (set ?? row);
+};
+
+/**
  * Put someone on an entry. Writers only. The entry must be live and in
  * `groupId`, the role one that fits it (a group's own, one of its group's), and a member currently in the group.
  * A group's own role made offline under a name it was renamed onto is stored
@@ -94,7 +114,8 @@ export const link = (
     const id = userId ? entryMemberId(entryId, role, userId) : (parsed.data.id ?? randomUUID());
 
     // A typed name's id is the device's own: never hand back a row it can't see, or another's.
-    const existing = await timelineEntryMemberModel.getById(id, system(tx));
+    // Locked, so an Undo of the fill already there (`undoFill`) decides before or after this.
+    const existing = await timelineEntryMemberModel.lockRow(id, tx);
     if (isError(existing)) return existing;
     if (existing) {
       const visible = await timelineEntryMemberModel.getById(id, { ...ctx, tx });
@@ -102,7 +123,8 @@ export const link = (
       if (!visible) return rejectError(ctx.authUser);
       const same =
         visible.entryId === entry.id && visible.role === role && (visible.userId ?? null) === userId;
-      return same ? visible : immutable();
+      if (!same) return immutable();
+      return userId ? fillAgain(ctx, tx, visible) : visible;
     }
 
     const fits = await fitsEntry({ ...ctx, tx }, entry, role);
@@ -265,13 +287,40 @@ const remove = async (ctx: ServiceContext, tx: Tx, id: string) => {
  * no row has may be a device's for a member it put on offline from their
  * role's rename: the row stored for it (`storedUnder`) is the one removed.
  */
+const unlinkIn = async (ctx: ServiceContext, tx: Tx, id: string) => {
+  const removed = await remove(ctx, tx, id);
+  if (removed) return removed;
+  const stored = await storedUnder(ctx, tx, id);
+  if (isError(stored)) return stored;
+  return (stored ? await remove(ctx, tx, stored) : null) ?? { ids: [] as string[] };
+};
+
 export const unlink = (ctx: ServiceContext, id: string) =>
+  withTransaction((tx) => unlinkIn(ctx, tx, id), ctx);
+
+/**
+ * Undo of filling a role with a member (the upload's
+ * `ENTRY_MEMBER_UNDO_FILL_METADATA`): takes back only the actor's own fill.
+ * A row another writer filled too (`fillAgain`) stays, as theirs; one another
+ * filled first stays as it is, the actor no longer named as filling it too.
+ * Any other row (theirs alone, a typed name's, none) is `unlink`'s.
+ */
+export const undoFill = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
-    const removed = await remove(ctx, tx, id);
-    if (removed) return removed;
-    const stored = await storedUnder(ctx, tx, id);
-    if (isError(stored)) return stored;
-    return (stored ? await remove(ctx, tx, stored) : null) ?? { ids: [] as string[] };
+    const actor = ctx.authUser?.id.toLowerCase();
+    const row = await timelineEntryMemberModel.lockRow(id, tx);
+    if (isError(row)) return row;
+    if (!actor || !row?.userId || (row.createdBy === actor && row.updatedBy === actor))
+      return unlinkIn(ctx, tx, id);
+    const role = await careGroupMemberModel.getRole(row.groupId, actor, { tx });
+    if (isError(role)) return role;
+    if (!isWriterRole(role)) return unlinkIn(ctx, tx, id);
+    const other = row.createdBy === actor ? row.updatedBy : row.createdBy;
+    if (row.createdBy === actor || row.updatedBy === actor) {
+      const set = await timelineEntryMemberModel.setFillers(id, { createdBy: other, updatedBy: other }, tx);
+      if (isError(set)) return set;
+    }
+    return { ids: [] as string[] };
   }, ctx);
 
 /**

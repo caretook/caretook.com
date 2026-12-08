@@ -44,11 +44,11 @@ const SERIES_NEED = seriesRole(DIALYSIS.id, "driver");
 const MY_EVERY = seriesRole(DIALYSIS.id, "driver", { userId: TEST_USER.id });
 const mine = (entryId: string) => entryMember(entryId, "driver", { userId: TEST_USER.id }, { claimed: 1 });
 
-const open = async (fixtures: Fixtures = []) => {
+const open = async (fixtures: Fixtures = [], needs: Fixtures = NEEDS) => {
   const device = await renderWithDevice({
     route: PLANNER_ROUTES,
     url: entryUrl(VISIT.id),
-    fixtures: [MEMBERS, DIALYSIS, VISITS, NEEDS, SERIES_NEED, fixtures],
+    fixtures: [MEMBERS, DIALYSIS, VISITS, needs, SERIES_NEED, fixtures],
   });
   for (const region of ["caretakers", "needs"]) if (sectionToggle(region)) await openSection(region);
   return device;
@@ -127,6 +127,20 @@ test("Stop taking every visit frees the upcoming visits and ends the standing cl
   expect(await standing(device)).toContain(TEST_USER.id.toLowerCase());
 });
 
+test("Undo of a stop once Judy has taken every visit since is refused with her name, and puts nothing back", async () => {
+  const device = await open([MY_EVERY, mine(VISIT.id), mine(NEXT.id)]);
+  await userEvent.click(page.getByRole("button", { name: claim.every.stop }));
+  await expect.poll(() => standing(device)).toEqual([null]);
+  await device.sync([seriesRole(DIALYSIS.id, "driver", { userId: JUDY.id })]);
+
+  const stopped = fill(claim.every.stopped, { role: roles.driver });
+  await userEvent.click(toastOf(stopped).getByRole("button", { name: "Undo" }));
+  await expect.element(page.getByText(fill(claim.every.holder, { name: JUDY_NAME }))).toBeVisible();
+  expect(await myDays(device)).toEqual([]);
+  expect(await standing(device)).not.toContain(TEST_USER.id.toLowerCase());
+  expect((await device.queued()).filter((w) => w.op === "PUT")).toEqual([]);
+});
+
 /** "Stop taking every visit" on its quiet line in `region`, the one there is on the page. */
 const stopFrom = async (region: string) => {
   await found(() => document.querySelector(`[data-region=${region}] [data-every-visit-mine=driver]`));
@@ -151,6 +165,19 @@ test("a standing Driver whose visit Judy holds stops from it, under Caretakers",
   await stopFrom("caretakers");
   await expect.poll(() => myDays(device)).toEqual([]);
   expect(await standing(device)).toEqual([null]);
+});
+
+test("a standing Driver who gave this visit back, its need then unmarked, stops from Caretakers; Undo puts it back", async () => {
+  const unmarked = VISITS.filter((v) => v !== VISIT).map((v) => entryNeed(v.id, "driver"));
+  const device = await open([MY_EVERY, mine(NEXT.id)], unmarked);
+  await stopFrom("caretakers");
+  await expect.poll(() => myDays(device)).toEqual([]);
+  expect(await standing(device)).toEqual([null]);
+
+  const stopped = fill(claim.every.stopped, { role: roles.driver });
+  await userEvent.click(toastOf(stopped).getByRole("button", { name: "Undo" }));
+  await expect.poll(() => myDays(device)).toEqual(["2026-11-23"]);
+  await found(() => document.querySelector("[data-region=caretakers] [data-every-visit-mine=driver]"));
 });
 
 test("a second member taking every visit is told who has it, and nothing is written", async () => {

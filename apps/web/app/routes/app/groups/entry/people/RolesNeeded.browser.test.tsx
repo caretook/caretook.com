@@ -179,6 +179,62 @@ describe("filling it", () => {
     await focusedOn(REMOVE("phoneSupport", "Ivo Marsh"));
   });
 
+  test("says so with Undo, as the entry page does: Undo takes them out, and the need is open again", async () => {
+    const device = await open(NEEDS_DRIVER);
+    await openPicker("driver");
+    await userEvent.click(option("Rosa Delgado"));
+    await shows(["driver", ["Rosa Delgado"], false]);
+    const toast = page.getByRole("alertdialog", {
+      name: fill(sheet.needs.filled, { name: "Rosa Delgado", role: roles.driver }),
+    });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await shows(["driver", [], true]);
+    expect(await people(device)).toEqual([]);
+    expect(await needIds(device)).toEqual([DRIVER_ID]);
+    await focusedOn(FILL("driver"));
+  });
+
+  test("Undo pressed before the fill shows: the rows show the fill, then the Undo, and focus ends on Fill it", async () => {
+    const device = await open(NEEDS_DRIVER);
+    await openPicker("driver");
+    // The screen's reads of the entry's people are shown only once the Undo is
+    // stored, and the Undo is pressed once one of them has read the fill: the
+    // rows then show the fill after the Undo was pressed, and the Undo after that.
+    const reads = device.db.powersync as unknown as {
+      executeReadOnly: (sql: string, params?: unknown[]) => Promise<unknown>;
+    };
+    const run = reads.executeReadOnly.bind(reads);
+    let release = () => undefined as void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let readFill = false;
+    let pressed = false;
+    const undoWhenRead = () => {
+      const button = document.querySelector<HTMLElement>("[data-need-filled] button");
+      if (pressed || !readFill || button?.textContent !== "Undo") return;
+      pressed = true;
+      early.disconnect();
+      button.click();
+    };
+    reads.executeReadOnly = async (sql, params) => {
+      const res = await run(sql, params);
+      if (!/FROM timeline_entry_member l\s+JOIN/.test(sql)) return res;
+      if (JSON.stringify(res).includes(ROSA.id)) readFill = true;
+      undoWhenRead();
+      await gate;
+      return res;
+    };
+    const early = new MutationObserver(undoWhenRead);
+    early.observe(document.body, { childList: true, subtree: true });
+    await userEvent.click(option("Rosa Delgado"));
+    await expect.poll(() => pressed).toBe(true);
+    await expect.poll(() => people(device)).toEqual([]);
+    reads.executeReadOnly = run;
+    release();
+    await device.settle();
+    await shows(["driver", [], true]);
+    await focusedOn(FILL("driver"));
+  });
+
   test("a need for With is filled as Going", async () => {
     const device = await open(entryNeed(VISIT.id, "with"));
     await openPicker("going");

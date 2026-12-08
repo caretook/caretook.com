@@ -86,7 +86,11 @@ describe("a person in a group's own role", () => {
     const entryId = event.id;
     const { db, people, writes } = await open();
     const id = entryMemberId(entryId, INTERPRETER, TEST_USER.id);
-    expect(await linkMember(db, entryId, INTERPRETER, { userId: TEST_USER.id })).toEqual({ ok: true, id });
+    expect(await linkMember(db, entryId, INTERPRETER, { userId: TEST_USER.id })).toEqual({
+      ok: true,
+      id,
+      created: true,
+    });
     expect(await linkMember(db, entryId, INTERPRETER, { name: "Ines Varga" })).toMatchObject({ ok: true });
     expect(await people(entryId)).toMatchObject([
       { id, role: INTERPRETER, user_id: TEST_USER.id, name: null },

@@ -1,6 +1,7 @@
 import type { EntryPeopleRead, EntryRole, OpenNeed } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
 import type { SyncDb } from "~/lib/sync";
+import type { Filler } from "./fillRole";
 
 import { customRoleId, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
@@ -10,8 +11,11 @@ import { toast } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { claimRole, releaseRole } from "~/lib/timeline/entryClaims.sync";
-import { linkMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
 import { useClaimMoves } from "../claim";
+import { fillWithUndo } from "./fillRole";
+
+/** Nothing to save first: the entry is stored. */
+const isStored = () => Promise.resolve(true);
 
 /** A move's key: a role this user takes or gives back, or (`+` first) a role a writer fills with someone. */
 type MoveKey = EntryRole | `+${EntryRole}`;
@@ -35,9 +39,11 @@ const filling = (key: MoveKey): EntryRole | null =>
  * never show on this entry (its focus is the caller's).
  * `acted` once either was pressed (or `act` called).
  *
- * `fill` puts someone else in an open role (writers), with Undo taking them
- * out again; focus goes on to the next "Fill it", or back to the role's once
- * Undo opens it again.
+ * `fill` puts someone else in an open role (writers; `fillRole`, a draft
+ * saved first with `ensureStored`), with Undo taking out the row it made;
+ * focus goes on to the next "Fill it", or back to the role's once Undo opens
+ * it again. When they were in it already (another device put them in first),
+ * it made nothing, so its toast says it's done with no Undo: the row stays.
  */
 export function useClaims({
   entryId,
@@ -46,6 +52,7 @@ export function useClaims({
   roleWord,
   scope,
   onGone,
+  ensureStored = isStored,
 }: {
   entryId: string;
   read: Pick<EntryPeopleRead, "roles" | "links" | "open" | "openWithout">;
@@ -56,6 +63,8 @@ export function useClaims({
   scope?: string;
   /** The region goes with the focus in it (`useClaimMoves`). */
   onGone?: (region: HTMLElement, role: EntryRole) => void;
+  /** Saves a draft before a fill; resolves true once the entry is stored. */
+  ensureStored?: () => Promise<boolean>;
 }) {
   const t = useText(entryMembersText);
   const [acted, setActed] = useState(false);
@@ -98,7 +107,7 @@ export function useClaims({
     setError(refusal);
     if (refusal && !region.current) toast({ message: refusal });
   };
-  const attempt = async (run: () => Promise<ActionResult>): Promise<{ ok: boolean }> => {
+  const attempt = async <R extends ActionResult>(run: () => Promise<R>): Promise<R | { ok: false }> => {
     try {
       const res = await run();
       report(res.ok ? null : res.error);
@@ -150,23 +159,16 @@ export function useClaims({
     });
   };
   /** Put `person` (named `name`) in the open role read as `role`, with Undo. */
-  const fill = async (role: EntryRole, person: { userId: string } | { name: string }, name: string) => {
-    const db = getSync();
+  const fill = (role: EntryRole, person: Filler, name: string) => {
     setActed(true);
-    const made = { id: "" };
-    const filled = await move(`+${role}`, true, () =>
-      attempt(async () => {
-        const res = await linkMember(db, entryId, role, person);
-        if (res.ok) made.id = res.id;
-        return res;
-      }),
-    );
-    if (!filled || !made.id) return;
-    const linkIds = [made.id];
-    toast({
+    return fillWithUndo({
+      entryId,
+      role,
+      person,
+      ensureStored,
+      notSaved: t("add.notSaved"),
       message: t("sheet.needs.filled", { name, role: roleWord(role) }),
-      undo: () => void move(`+${role}`, false, () => attempt(() => unlinkMember(db, linkIds))),
-      data: { "data-need-filled": role },
+      move: (claimed, run) => move(`+${role}`, claimed, () => attempt(run)),
     });
   };
   return {
@@ -178,7 +180,6 @@ export function useClaims({
     attempt,
     claim: (need: OpenNeed) => void claim(need),
     release: (role: EntryRole) => void release(role),
-    fill: (role: EntryRole, person: { userId: string } | { name: string }, name: string) =>
-      void fill(role, person, name),
+    fill: (role: EntryRole, person: Filler, name: string) => void fill(role, person, name),
   };
 }

@@ -36,6 +36,12 @@ export const ENTRY_MEMBER_COPY_METADATA = "entryMember:copy";
  */
 export const ENTRY_MEMBER_CLAIM_METADATA = "entryMember:claim";
 
+/**
+ * The upload's flag on an Undo of filling a role (the device's `_metadata`
+ * on that delete, `_deleted`): a row another user filled too stays, as theirs.
+ */
+export const ENTRY_MEMBER_UNDO_FILL_METADATA = "entryMember:undoFill";
+
 /** The roles that fit a kind, in display order; a dose that wasn't given has no Gave. */
 export const rolesFor = (
   kind: string,

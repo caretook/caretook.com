@@ -26,6 +26,20 @@ const NONE_BARE: readonly EntryRole[] = [];
 /** A repeating event's roles on every visit, as this visit's page reads them: those needed, and this member's. */
 export type EveryVisitRoles = { needed: ReadonlySet<string>; mine: ReadonlySet<string> };
 
+/**
+ * The reader's standing roles (`series.mine`) that the entry's people (`all`)
+ * show neither held nor needed on this visit: each a quiet "you take it on
+ * every visit" line, which also keeps the section showing them from reading empty.
+ */
+export function strayRoles(all: EntryPeopleRead, series: EveryVisitRoles | undefined): EntryRole[] {
+  return [...(series?.mine ?? [])].flatMap((stored) => {
+    const role = toEntryRole(stored);
+    return role && !all.roles.some((r) => r.role === role) && !all.open.some((n) => n.role === role)
+      ? [role]
+      : [];
+  });
+}
+
 /** "Fill it" and its picker, only where writers fill roles: a list's rows never load them. */
 const FillNeed = lazy(() => import("./FillNeed").then((m) => ({ default: m.FillNeed })));
 
@@ -64,7 +78,8 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
  *
  * With `fill`, a writer also has "Fill it" beside each open need
  * (`FillNeed`, as in the People sheet's Roles needed), which puts someone
- * else in it, with Undo. It asks no scope on a visit: this visit alone.
+ * else in it, with Undo (`useClaims`' fill, a draft saved first with its
+ * `ensureStored`). It asks no scope on a visit: this visit alone.
  */
 export function PeopleSummary({
   entryId,
@@ -77,7 +92,7 @@ export function PeopleSummary({
   scope,
   whole,
   series,
-  fill = false,
+  fill,
   onGone,
 }: {
   entryId: string;
@@ -97,8 +112,11 @@ export function PeopleSummary({
   whole?: EntryPeopleRead;
   /** The roles of the visit's repeating event, when it's a visit still on one. */
   series?: EveryVisitRoles;
-  /** Writers may fill an open need with someone (the entry page's Needs someone). */
-  fill?: boolean;
+  /**
+   * Writers may fill an open need with someone (the entry page's Needs
+   * someone): `ensureStored` saves a draft first, resolving true once it's stored.
+   */
+  fill?: { ensureStored: () => Promise<boolean> };
   /** It goes with the focus in it, after a claim or giving one back: a list whose filter drops the row moves focus on. */
   onGone?: (region: HTMLElement, role: EntryRole) => void;
 }) {
@@ -124,9 +142,10 @@ export function PeopleSummary({
     roleWord,
     scope,
     onGone,
+    ...(fill && { ensureStored: fill.ensureStored }),
   });
   const [asking, setAsking] = useState<OpenNeed | null>(null);
-  const fills = fill && canWrite;
+  const fills = !!fill && canWrite;
   const [picking, setPicking] = useState<EntryRole | null>(null);
   // Filled or unmarked meanwhile (on another device): open again, its picker is closed.
   if (picking && !(fills && read.open.some(({ role }) => role === picking))) setPicking(null);
@@ -151,16 +170,18 @@ export function PeopleSummary({
       const claimNext = region.current?.querySelector<HTMLElement>(`[data-open-need=${role}] [data-claim]`);
       (claimNext ?? region.current)?.focus({ preventScroll: true });
     }
+    /** A refusal naming who holds the role says so (as Undo of a stop does, when someone took it since). */
+    const named = (res: ActionResult): ActionResult => {
+      const holder = !res.ok && res.issues.find(({ path }) => path === "holder");
+      return holder ? refuse(t("claim.every.holder", { name: holder.message })) : res;
+    };
     void run(taking, async (): Promise<ActionResult> => {
       const { takeEveryVisit, releaseEveryVisit, undoEveryVisit } = await everyVisit();
       const db = getSync();
       const res = taking
         ? await takeEveryVisit(db, entryId, role)
         : { ...(await releaseEveryVisit(db, entryId, role)), taken: 0, held: { count: 0, names: [] } };
-      if (!res.ok) {
-        const holder = res.issues.find(({ path }) => path === "holder");
-        return holder ? refuse(t("claim.every.holder", { name: holder.message })) : res;
-      }
+      if (!res.ok) return named(res);
       const { taken: count, held } = res;
       const [name, ...more] = held.names;
       toast({
@@ -171,7 +192,7 @@ export function PeopleSummary({
             : name && !more.length
               ? t("claim.every.takenHeld", { count, name, held: String(held.count) })
               : t("claim.every.takenHeldOthers", { count, held: String(held.count) }),
-        undo: () => void run(!taking, () => undoEveryVisit(db, res.change)),
+        undo: () => void run(!taking, async () => named(await undoEveryVisit(db, res.change))),
         data: { "data-every-visit": taking ? "taken" : "stopped" },
       });
       return { ok: true };
@@ -180,14 +201,7 @@ export function PeopleSummary({
   const { roles, open, links, needed } = read;
   const all = whole ?? read;
   /** The reader's standing roles shown on neither part: with the part that doesn't fill. */
-  const strays = fill
-    ? []
-    : [...(series?.mine ?? [])].flatMap((stored) => {
-        const role = toEntryRole(stored);
-        return role && !all.roles.some((r) => r.role === role) && !all.open.some((n) => n.role === role)
-          ? [role]
-          : [];
-      });
+  const strays = fill ? [] : strayRoles(all, series);
   // Once used, it stays though empty, to hold focus and an error.
   if (!roles.length && !open.length && !strays.length && !acted && !error) return null;
 
