@@ -39,6 +39,7 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   const by = audited(owner.user.id);
   const common = { groupId, recipientId, ...by };
   const ids = {
+    series: randomUUID(),
     provider: randomUUID(),
     medication: randomUUID(),
     period: randomUUID(),
@@ -78,6 +79,7 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
     .values({ id: ids.condition, ...common, name: `Condition ${marker}` });
   await db.insert(schema.recipientAllergySchema).values({ ...common, substance: `Allergy ${marker}` });
   await db.insert(schema.appointmentSeriesSchema).values({
+    id: ids.series,
     ...common,
     kind: "event",
     rule: "FREQ=WEEKLY",
@@ -107,6 +109,9 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db
     .insert(schema.timelineEntryNeedSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, role: "driver", ...by });
+  await db
+    .insert(schema.appointmentSeriesRoleSchema)
+    .values({ id: randomUUID(), groupId, seriesId: ids.series, role: "driver", ...by });
   await db
     .insert(schema.medicationConditionSchema)
     .values({ id: randomUUID(), groupId, medicationId: ids.medication, conditionId: ids.condition, ...by });
