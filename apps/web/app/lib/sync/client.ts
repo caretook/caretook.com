@@ -27,6 +27,7 @@ import { releaseSyncLocksWhenCached } from "./pageCache";
 import { dropSearchTables } from "../search/searchTables.sync";
 import { drizzleSchema, powerSyncSchema } from "./schema";
 import { uploadQueued } from "./uploader";
+import { forgetUploadBookkeeping } from "./uploadTries";
 
 // The PowerSync database and its connection. Browser only: load it through
 // `openSync()` in ./index.ts, never import it statically (it starts workers).
@@ -143,6 +144,8 @@ const takeFile = async (powersync: AbstractPowerSyncDatabase, userId: string) =>
     // The search index holds the same text, outside PowerSync's tables.
     await dropSearchTables(powersync);
     await powersync.disconnectAndClear();
+    // The upload's bookkeeping was of the queue that just went.
+    forgetUploadBookkeeping();
     writeOwner(userId);
   }
   // Open for its owner again: no longer a kept copy.
@@ -261,6 +264,7 @@ export const clear = async (db: SyncDb | null, whose = wiping.whose ?? [readOwne
     // From here the file goes, and with it every connection.
     releaseCopy(powersync);
     await powersync.disconnectAndClear();
+    forgetUploadBookkeeping();
     await purgeFreedPages(powersync);
     await powersync.close();
     // Opened for someone else since: the owner and the file are theirs.
