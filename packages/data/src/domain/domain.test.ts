@@ -219,6 +219,7 @@ const DOMAIN_EXPORTS = [
   "sortConditions",
   "spamVerdict",
   "startOfDay",
+  "startedEntryTime",
   "subtaskProgress",
   "takesCustomRoles",
   "timeInZone",
