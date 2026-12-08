@@ -4,7 +4,7 @@ import type { TryStore } from "./uploadTries";
 
 import { OWN_DOSE_COPY_METADATA } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { closeSync, installTestDatabase } from "./index";
 import { SERIES_SENT_KEEP_MS, UploadFailedError, uploadQueued } from "./uploader";
 import { SET_ASIDE_SPAN_MS, seriesSentList, tryCounter } from "./uploadTries";
@@ -433,8 +433,8 @@ describe("uploadQueued: an op the server couldn't process (B-286)", () => {
     expect(await queuedIds(d)).toEqual([]);
   });
 
-  test("a split's claim copy retried past the window by a skewed device clock goes flagged; refused late, it's dropped unrecorded (B-1686)", async () => {
-    const d = await open();
+  /** The split's copy retried flagged past the window by the device's clock, refused `code`. */
+  const retryLate = async (d: SyncDb, code: string) => {
     await queueSplit(d);
     const store = memory();
     const tries = tryCounter(memory());
@@ -444,15 +444,34 @@ describe("uploadQueued: an op the server couldn't process (B-286)", () => {
     await expect(uploadQueued(d.powersync, call, first)).rejects.toBeInstanceOf(UploadFailedError);
 
     // The device's clock reads past the window; only the server's clock decides.
-    const late = server((op) => ({ id: op.id, status: "rejected", code: "seriesRoleService:notCopied" }));
+    const late = server((op) => ({ id: op.id, status: "rejected", code }));
     await uploadQueued(d.powersync, late.call, {
       tries,
       now: () => T0 + SPLIT_COPY_WINDOW_MS + 10 * 60_000,
       seriesSent: seriesSentList(store, SERIES_SENT_KEEP_MS),
     });
     expect(late.sent[0]?.ops).toMatchObject([{ id: COPY, metadata: SERIES_SENT_METADATA }]);
-    expect(await recorded(d)).toEqual([]);
     expect(await queuedIds(d)).toEqual([]);
+  };
+
+  test("a split's claim copy retried past the window by a skewed device clock goes flagged; refused too late, it's dropped unrecorded, with a console line (B-1686, B-1688)", async () => {
+    const d = await open();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await retryLate(d, "seriesRoleService:copyTooLate");
+      expect(warn.mock.calls.flat().join(" ")).toContain(COPY);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(await recorded(d)).toEqual([]);
+  });
+
+  test("a flagged claim copy refused for anything but time keeps its 'Changes not saved' line (B-1689)", async () => {
+    const d = await open();
+    await retryLate(d, "seriesRoleService:notCopied");
+    expect(await recorded(d)).toMatchObject([
+      { table_name: "appointment_series_role", row_id: COPY, code: "seriesRoleService:notCopied" },
+    ]);
   });
 });
 
