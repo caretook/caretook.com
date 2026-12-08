@@ -389,11 +389,11 @@ describe("uploadQueued: an op the server couldn't process (B-286)", () => {
     const applied = server((op) => ({ id: op.id, status: "applied" }));
     await uploadQueued(d.powersync, applied.call, options);
 
-    expect(sent[0]!.ops.map((op) => [op.id, op.metadata])).toEqual([
+    expect(sent[0]?.ops.map((op) => [op.id, op.metadata])).toEqual([
       [SERIES, undefined],
       [COPY, undefined],
     ]);
-    expect(applied.sent[0]!.ops).toMatchObject([{ id: COPY, metadata: SERIES_SENT_METADATA }]);
+    expect(applied.sent[0]?.ops).toMatchObject([{ id: COPY, metadata: SERIES_SENT_METADATA }]);
     expect(await queuedIds(d)).toEqual([]);
     expect([...seriesSent]).toEqual([]);
   });
