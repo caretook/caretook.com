@@ -498,6 +498,13 @@
       "when": 1796253492222,
       "tag": "0070_group_role_entry_id",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796697050230,
+      "tag": "0071_series_roles",
+      "breakpoints": true
     }
   ]
 }
