@@ -4,6 +4,7 @@ import {
   doseSlotIdFor,
   dueDoses,
   medicationChangeId,
+  medicationModel,
   medicationPassService,
   medicationService,
   noteDocumentService,
@@ -159,12 +160,18 @@ describe("sync.upload: medication", () => {
     const { owner, viewer, group, recipient, changesOf } = await setup();
     const id = randomUUID();
     const LA = "America/Los_Angeles";
-    const startedAt = zonedInstant("2026-11-01", "00:00", LA).toISOString();
-    // Added at 13:45 on the 17th in Los Angeles, uploaded weeks later.
+    // Added at 13:45 in Los Angeles 20 days ago, started 16 days before that, uploaded now.
+    const addedDay = addDays(dayInZone(new Date(), LA), -20);
+    const savedAt = zonedInstant(addedDay, "13:45", LA).toISOString();
+    const startedOn = addDays(addedDay, -16);
+    const startedAt = zonedInstant(startedOn, "00:00", LA).toISOString();
     const row = medicationRow(group.id, recipient.id, {
       schedule: JSON.stringify({ type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] }),
+      started_on: startedOn,
+      created_at: savedAt,
+      updated_at: savedAt,
     });
-    const entry = changeRow(group.id, recipient.id, id, SAVED_AT, {
+    const entry = changeRow(group.id, recipient.id, id, savedAt, {
       change: "started",
       after: { name: "Lisinopril" },
     });
@@ -178,19 +185,62 @@ describe("sync.upload: medication", () => {
 
     const [started, ...rest] = await changesOf(id);
     expect(rest).toEqual([]);
-    expect(started).toMatchObject({ id: medicationChangeId(id, SAVED_AT), details: { change: "started" } });
+    expect(started).toMatchObject({ id: medicationChangeId(id, savedAt), details: { change: "started" } });
     expect(new Date(started!.occurredAt).toISOString()).toBe(startedAt);
 
     const stored = ok(await medicationService.getById(viewer.ctx, id))!;
-    expect(toChangeTime(stored.createdAt)).toBe(toChangeTime(SAVED_AT));
+    expect(toChangeTime(stored.createdAt)).toBe(savedAt);
     const medication = { ...stored, createdAt: toChangeTime(stored.createdAt) };
     // With its started entry read, or older than the changes read: the 20:00 after the add counts
     // (a dose logged for it before the upload answers it), the 08:00 before it doesn't.
     const read = { id: started!.id, occurredAt: startedAt, details: started!.details };
     for (const changes of [[read], []]) {
       const history = scheduleHistory({ medication, changes, timeZone: LA });
-      expect(history.slotsOn("2026-11-16").map((s) => s.time)).toEqual([]);
-      expect(history.slotsOn("2026-11-17").map((s) => s.time)).toEqual(["20:00"]);
+      expect(history.slotsOn(addDays(addedDay, -1)).map((s) => s.time)).toEqual([]);
+      expect(history.slotsOn(addedDay).map((s) => s.time)).toEqual(["20:00"]);
+    }
+  });
+
+  it("a device clock far in the past dates the add at most the bound back, so the days before stay not due", async () => {
+    const { owner, viewer, group, recipient, changesOf } = await setup();
+    const id = randomUUID();
+    const LA = "America/Los_Angeles";
+    const savedAt = "2001-05-03T20:00:00.000Z";
+    const uploadedAt = Date.now();
+    const row = medicationRow(group.id, recipient.id, {
+      schedule: JSON.stringify({ type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] }),
+      started_on: null,
+      created_at: savedAt,
+      updated_at: savedAt,
+    });
+    const entry = changeRow(group.id, recipient.id, id, savedAt, {
+      change: "started",
+      after: { name: "Lisinopril" },
+    });
+    const res = await owner.api.sync.upload({
+      ops: [{ op: "PUT", table: "medication", id, data: row }, entry],
+    });
+    expect(res.results.map((r) => r.status)).toEqual(["applied", "applied"]);
+
+    const stored = ok(await medicationService.getById(viewer.ctx, id))!;
+    const createdAt = toChangeTime(stored.createdAt)!;
+    const bound = uploadedAt - medicationModel.ADDED_AT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+    expect(Date.parse(createdAt)).toBeGreaterThanOrEqual(bound - 60_000);
+    expect(Date.parse(createdAt)).toBeLessThan(bound + 60_000);
+    // Its "started" entry keeps the device's id and sits at the add as stored.
+    const [started, ...rest] = await changesOf(id);
+    expect(rest).toEqual([]);
+    expect(started).toMatchObject({ id: medicationChangeId(id, savedAt), details: { change: "started" } });
+    expect(new Date(started!.occurredAt).toISOString()).toBe(createdAt);
+
+    const today = dayInZone(new Date(), LA);
+    const medication = { ...stored, createdAt };
+    const read = { id: started!.id, occurredAt: createdAt, details: started!.details };
+    for (const changes of [[read], []]) {
+      const history = scheduleHistory({ medication, changes, timeZone: LA });
+      for (const day of ["2001-05-04", addDays(today, -60), addDays(today, -32)])
+        expect(history.slotsOn(day).map((s) => s.time)).toEqual([]);
+      expect(history.slotsOn(addDays(today, -2)).map((s) => s.time)).toEqual(["08:00", "20:00"]);
     }
   });
 
