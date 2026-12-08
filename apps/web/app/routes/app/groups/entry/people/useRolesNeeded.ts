@@ -9,6 +9,7 @@ import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { groupRoleId, hereOnlyRoleId } from "@caretook/data/schema";
 import { useState } from "react";
 import { useClaimMoves } from "~/components/members/claim";
+import { fillRole } from "~/components/members/people/fillRole";
 import { isLost } from "~/components/members/people/isLost";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { toast } from "~/components/ui";
@@ -19,11 +20,10 @@ import {
   undoEveryVisit,
   unneedEveryVisit,
 } from "~/lib/appointments/seriesRoles.sync";
-import { refuse } from "~/lib/core/api";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
-import { linkMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
+import { restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
 import { roleText } from "~/lib/timeline/entryMembersText";
 import { addNeed, needsQuery, removeNeed } from "~/lib/timeline/entryNeeds.sync";
 import { addGroupRole, groupRoleFor } from "~/lib/timeline/groupRoles.sync";
@@ -203,8 +203,7 @@ export function useRolesNeeded(
   };
   const fill = (role: EntryRole, person: { userId: string } | { name: string }) =>
     void move(`${role}:`, true, async () => {
-      if (!(await ensureStored())) return report(refuse(t("add.notSaved")));
-      const res = await linkMember(getSync(), entry.id, role, person);
+      const res = await fillRole(entry.id, role, person, ensureStored, t("add.notSaved"));
       return report(res.ok ? { ok: true } : res);
     });
   const takeOut = async ({ role, name, person }: Confirming) => {

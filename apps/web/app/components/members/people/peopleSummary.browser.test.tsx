@@ -168,6 +168,37 @@ describe("taking it and giving it back", () => {
   });
 });
 
+describe("a writer filling a need", () => {
+  test("with someone another device put in it first: done, with no Undo, and their row stays", async () => {
+    // Read before Mark's row came in from the other device: the need still shows open.
+    const read = readEntryPeople({
+      entry: ENTRY,
+      links: [],
+      needs: [{ role: "driver" }],
+      memberIds: new Set([TEST_USER.id, MARK.id]),
+      canNeed: true,
+    });
+    const device = await renderWithDevice({
+      element: (
+        <PeopleSummary
+          entryId={VISIT.id}
+          read={read}
+          members={members}
+          fill={{ ensureStored: () => Promise.resolve(true) }}
+        />
+      ),
+      url: `/app/groups/${TEST_GROUP.id}/planner`,
+      role: "caretaker",
+      fixtures: [MEMBERS, VISIT, NEEDS_DRIVER, MARK_DRIVER] as never,
+    });
+    await userEvent.click(await found(() => REGION()?.querySelector<HTMLElement>("[data-fill-need]")));
+    await userEvent.click(page.getByRole("option", { name: "Mark Delgado", exact: true }));
+    const filled = await found(() => document.querySelector("[data-need-filled=driver]"));
+    expect(filled.querySelector("[data-toast-action]")).toBeNull();
+    expect(await rowsOf(device)).toEqual([{ id: MARK_DRIVER.row.id, claimed: 0 }]);
+  });
+});
+
 describe("a write that fails", () => {
   test("refused with the region there: said in it, with no toast", async () => {
     const device = await open([NEEDS_DRIVER, ME]);

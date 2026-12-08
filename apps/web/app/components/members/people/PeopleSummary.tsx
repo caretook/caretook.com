@@ -64,7 +64,8 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
  *
  * With `fill`, a writer also has "Fill it" beside each open need
  * (`FillNeed`, as in the People sheet's Roles needed), which puts someone
- * else in it, with Undo. It asks no scope on a visit: this visit alone.
+ * else in it, with Undo (`useClaims`' fill, a draft saved first with its
+ * `ensureStored`). It asks no scope on a visit: this visit alone.
  */
 export function PeopleSummary({
   entryId,
@@ -77,7 +78,7 @@ export function PeopleSummary({
   scope,
   whole,
   series,
-  fill = false,
+  fill,
   onGone,
 }: {
   entryId: string;
@@ -97,8 +98,11 @@ export function PeopleSummary({
   whole?: EntryPeopleRead;
   /** The roles of the visit's repeating event, when it's a visit still on one. */
   series?: EveryVisitRoles;
-  /** Writers may fill an open need with someone (the entry page's Needs someone). */
-  fill?: boolean;
+  /**
+   * Writers may fill an open need with someone (the entry page's Needs
+   * someone): `ensureStored` saves a draft first, resolving true once it's stored.
+   */
+  fill?: { ensureStored: () => Promise<boolean> };
   /** It goes with the focus in it, after a claim or giving one back: a list whose filter drops the row moves focus on. */
   onGone?: (region: HTMLElement, role: EntryRole) => void;
 }) {
@@ -124,9 +128,10 @@ export function PeopleSummary({
     roleWord,
     scope,
     onGone,
+    ...(fill && { ensureStored: fill.ensureStored }),
   });
   const [asking, setAsking] = useState<OpenNeed | null>(null);
-  const fills = fill && canWrite;
+  const fills = !!fill && canWrite;
   const [picking, setPicking] = useState<EntryRole | null>(null);
   // Filled or unmarked meanwhile (on another device): open again, its picker is closed.
   if (picking && !(fills && read.open.some(({ role }) => role === picking))) setPicking(null);
