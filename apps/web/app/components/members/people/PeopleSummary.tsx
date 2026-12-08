@@ -5,7 +5,7 @@ import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Badge, Button, ChipList, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { refuse } from "~/lib/core/api";
@@ -24,6 +24,9 @@ const NONE_BARE: readonly EntryRole[] = [];
 
 /** A repeating event's roles on every visit, as this visit's page reads them: those needed, and this member's. */
 export type EveryVisitRoles = { needed: ReadonlySet<string>; mine: ReadonlySet<string> };
+
+/** "Fill it" and its picker, only where writers fill roles: a list's rows never load them. */
+const FillNeed = lazy(() => import("./FillNeed").then((m) => ({ default: m.FillNeed })));
 
 /** The every-visit writes, loaded with the first one: they stay out of the app's first load. */
 const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
@@ -53,6 +56,10 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
  * The entry page shows it in parts, one per section (`part`, given only the
  * roles of that section), with the section's own role unnamed (`bare`): its
  * heading says it.
+ *
+ * With `fill`, a writer also has "Fill it" beside each open need
+ * (`FillNeed`, as in the People sheet's Roles needed), which puts someone
+ * else in it, with Undo. It asks no scope on a visit: this visit alone.
  */
 export function PeopleSummary({
   entryId,
@@ -65,6 +72,7 @@ export function PeopleSummary({
   scope,
   whole,
   series,
+  fill = false,
   onGone,
 }: {
   entryId: string;
@@ -84,15 +92,26 @@ export function PeopleSummary({
   whole?: EntryPeopleRead;
   /** The roles of the visit's repeating event, when it's a visit still on one. */
   series?: EveryVisitRoles;
+  /** Writers may fill an open need with someone (the entry page's Needs someone). */
+  fill?: boolean;
   /** It goes with the focus in it, after a claim or giving one back: a list whose filter drops the row moves focus on. */
   onGone?: (region: HTMLElement, role: EntryRole) => void;
 }) {
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
-  const { meId, nameOf } = usePeopleNames(members);
+  const { meId, nameOf, nameOfMember } = usePeopleNames(members);
   const words = useWords();
   const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
-  const { region, acted, error, act, write, claim, release } = useClaims({
+  const {
+    region,
+    acted,
+    error,
+    act,
+    write,
+    claim,
+    release,
+    fill: fillWith,
+  } = useClaims({
     entryId,
     read: whole ?? read,
     meId,
@@ -101,6 +120,18 @@ export function PeopleSummary({
     onGone,
   });
   const [asking, setAsking] = useState<OpenNeed | null>(null);
+  const fills = fill && canWrite;
+  const [picking, setPicking] = useState<EntryRole | null>(null);
+  // Filled or unmarked meanwhile (on another device): open again, its picker is closed.
+  if (picking && !(fills && read.open.some(({ role }) => role === picking))) setPicking(null);
+  // Escape puts focus back on "Fill it" once the picker has gone.
+  const refocus = useRef<EntryRole | null>(null);
+  useEffect(() => {
+    if (picking || !refocus.current) return;
+    const role = refocus.current;
+    refocus.current = null;
+    region.current?.querySelector<HTMLElement>(`[data-open-need=${role}] [data-fill-need]`)?.focus();
+  }, [picking, region]);
   /** Take `role` on every visit, or stop (`taking` false): one move, with Undo of the whole. */
   const every = (role: EntryRole, taking: boolean) => {
     act();
@@ -200,6 +231,28 @@ export function PeopleSummary({
             onClaim={() => (series?.needed.has(role) ? setAsking({ role, stored }) : claim({ role, stored }))}
             onRelease={() => release(role)}
           />
+          {fills && (
+            <Suspense fallback={null}>
+              <FillNeed
+                role={role}
+                roleName={roleWord(role)}
+                picking={picking === role}
+                onOpen={() => setPicking(role)}
+                members={members}
+                meId={meId}
+                there={(whole ?? read).roles.find((r) => r.role === role)?.people ?? []}
+                nameOfMember={nameOfMember}
+                onPick={(person) => {
+                  setPicking(null);
+                  fillWith(role, person, "userId" in person ? nameOfMember(person.userId) : person.name);
+                }}
+                onClose={(reason) => {
+                  refocus.current = reason === "escape" ? role : null;
+                  setPicking(null);
+                }}
+              />
+            </Suspense>
+          )}
         </div>
       ))}
       {error && <Message tone="error">{error}</Message>}

@@ -151,6 +151,8 @@ export const entryMembers = defineNamespace("entryMembers", {
       title: "Roles needed",
       fill: "Fill it",
       fillLabel: "Fill it: {{role}}",
+      // Said once a writer fills a needed role from the entry page (with Undo).
+      filled: "{{name}} fills it: {{role}}",
     },
   },
 });

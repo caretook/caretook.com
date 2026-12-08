@@ -28,7 +28,8 @@ const NO_SERIES_ROLES: SeriesRoleRow[] = [];
  * this member took, so its × (giving it back) is. A section shows only when it holds
  * someone: Caretakers, once shown, stays, to hold focus after a role is given
  * back; Needs someone hides with its last need taken (still there for an
- * Undo). Focus follows a claim across them: to the role's chip in
+ * Undo). A writer also fills a need with someone else there ("Fill it",
+ * as in the People sheet). Focus follows a claim across them: to the role's chip in
  * Caretakers, and back to "I'll take it" when it's given back. Writers change the people with the People button
  * above the sections.
  * On a visit still on its repeating event, the series' roles go with them
@@ -121,6 +122,7 @@ export function EntryPeopleSections(sheet: PeopleButtonProps) {
             scope={SECTIONS}
             whole={read}
             series={series}
+            fill
           />
         </EntrySection>
       )}
