@@ -54,6 +54,8 @@ export const entryMembers = defineNamespace("entryMembers", {
     // The toast after an every-visit change (with Undo).
     everyMarked: "{{role}} needed on every visit",
     everyUnmarked: "{{role}} no longer needed on every visit",
+    // The unmark ended another member's standing claim (Undo doesn't put it back).
+    everyUnmarkedHolder: "{{role}} no longer needed on every visit. {{name}} no longer takes every visit",
   },
   // Taking a role an event needs someone in, and giving it back (each with Undo).
   claim: {

@@ -67,6 +67,10 @@ export const APPOINTMENTS_ERRORS = {
     message: "Couldn't lock the repeating event",
     statusCode: 500,
   },
+  "appointmentSeriesRoleModel:writtenInTx": {
+    message: "Couldn't read the repeating event",
+    statusCode: 500,
+  },
   "appointmentSeriesRoleModel:shareSeries": {
     message: "Couldn't lock the repeating event",
     statusCode: 500,

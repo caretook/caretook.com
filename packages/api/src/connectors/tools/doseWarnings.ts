@@ -22,7 +22,7 @@ import {
   type DueDoses,
   type PlannedDose,
 } from "@caretook/data/schema";
-import { addDays, dayInZone, dueFeedWindow, isDueFeedMedication } from "@caretook/data/domain";
+import { addDays, dayInZone, dueFeedWindow, isDueFeedMedication, titledWarning } from "@caretook/data/domain";
 import { entriesBetween } from "./readSupport";
 import { asMember } from "./shared";
 
@@ -153,8 +153,9 @@ export const doseWarningNotices = async (
 
 /**
  * A round's warnings at `at` as Today's Given all words them: each one after
- * its medication's title ("Ibuprofen 200 mg: …"), one per medication, so the
- * same text for two medications stays two warnings.
+ * its medication's title ("Ibuprofen 200 mg: …", `titledWarning`; alone for a
+ * medication not found), one per medication, so the same text for two
+ * medications stays two warnings.
  */
 export const roundWarningTexts = (
   round: {
@@ -168,7 +169,7 @@ export const roundWarningTexts = (
     const item = round.medications.find((a) => a.medication.id === medicationId);
     return item ? medicationTitle(item.medication) : "";
   };
-  return round.warnings(at).map((w) => `${titleOf(w.medicationId)}: ${doseWarningText(w, timeZone)}`);
+  return round.warnings(at).map((w) => titledWarning(titleOf(w.medicationId), doseWarningText(w, timeZone)));
 };
 
 /**

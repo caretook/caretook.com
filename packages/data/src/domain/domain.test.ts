@@ -220,6 +220,7 @@ const DOMAIN_EXPORTS = [
   "subtaskProgress",
   "takesCustomRoles",
   "timeInZone",
+  "titledWarning",
   "toBase64",
   "toEntryRole",
   "toFtsMatch",
