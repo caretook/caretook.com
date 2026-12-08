@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useId, useState } from "react";
-import { Chevron, Collapse, TITLE_SUB } from "~/components/ui";
+import { Chevron, Collapse, GHOST_BG, TITLE_SUB } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
 /**
@@ -68,7 +68,7 @@ export function EntrySection({
             aria-controls={`${id}-body`}
             aria-labelledby={`${id}-title`}
             aria-describedby={open ? undefined : `${id}-summary`}
-            className="flex min-h-9 w-full items-center gap-1.5 text-left"
+            className={`rounded-field flex min-h-9 w-full items-center gap-1.5 text-left ${GHOST_BG}`}
             onClick={() => {
               setToggled(true);
               setOpen(!open);

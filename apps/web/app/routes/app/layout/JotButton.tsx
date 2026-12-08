@@ -1,5 +1,6 @@
 import { JotIcon } from "~/components/quick-entry/JotIcon";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
+import { GHOST_BG } from "~/components/ui";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
 import { openQuickEntry, warmQuickEntry } from "~/lib/assistant/quickEntryOpen";
 
@@ -12,7 +13,9 @@ import { openQuickEntry, warmQuickEntry } from "~/lib/assistant/quickEntryOpen";
  * button styled here. Two places:
  *
  * - `bar`: the phone tab bar's raised circle (`data-tab-bar-jot`,
- *   `--tab-bar-jot` wide); `TabBar` places it.
+ *   `--tab-bar-jot` wide); `TabBar` places it. On hover, focus and press it
+ *   takes the kit's ghost fill (`GHOST_BG`), the one hover look of every quiet
+ *   control; the disc covers most of it, and its own look stays.
  * - `corner`: from `sm`, fixed lower right (`data-jot-corner`, 56px,
  *   1.5rem in plus the safe area), under modals (`z-40`). It hides while the
  *   on-screen keyboard is open (`useKeyboardOpen`), like the tab bar.
@@ -39,7 +42,7 @@ export function JotButton({ place, className = "" }: { place: "bar" | "corner"; 
           ? `fixed right-[calc(1.5rem+env(safe-area-inset-right,0px))] bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] z-40 size-14 max-sm:hidden print:hidden ${
               hidden ? "translate-y-[calc(100%+3rem)]" : "motion-safe:hover:scale-105"
             }`
-          : "size-(--tab-bar-jot)"
+          : `size-(--tab-bar-jot) ${GHOST_BG}`
       } ${className}`}
     >
       <JotIcon className="pointer-events-none size-full" />
