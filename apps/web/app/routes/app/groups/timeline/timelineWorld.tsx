@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import { at, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { cacheSettings } from "~/lib/app-shell/me";
 import * as editSheet from "./edit/route";
@@ -200,7 +201,10 @@ const filterSheet = () => document.querySelector('[role="dialog"]');
 export const openFilters = async () => {
   await waitUntil(() => !!filterButton(), "the Filter button");
   await userEvent.click(filterButton());
-  await waitUntil(() => chips().length > 0, "the Filter sheet");
+  await found(() => filterSheet()?.querySelector("[data-filter-section]"), {
+    message: "the open Filter sheet",
+  });
+  await waitUntil(() => chips().length > 0, "the Filter sheet's chips");
 };
 /** Open a folded section of the Filter sheet by its id (`when`, `author`, `with`, `tag`). */
 export const unfold = async (sectionId: string) => {
@@ -211,16 +215,16 @@ export const unfold = async (sectionId: string) => {
   await waitUntil(() => toggle.getAttribute("aria-expanded") === "true", `the ${sectionId} section`);
 };
 /** The footer's "Show N entries" button. */
-export const showButton = () =>
-  document.querySelector<HTMLButtonElement>("[data-filter-footer] button:last-child");
+const SHOW_BUTTON = "[data-filter-footer] button:last-child";
+export const showButton = () => document.querySelector<HTMLButtonElement>(SHOW_BUTTON);
 /** The footer's Clear all (only while a filter is on). */
 export const clearAllButton = () => {
   const buttons = document.querySelectorAll<HTMLButtonElement>("[data-filter-footer] button");
   return buttons.length > 1 ? buttons[0] : null;
 };
-/** Show N entries: close the Filter sheet. */
+/** Show N entries: close the Filter sheet (found by its footer, as its name changes with the live count). */
 export const closeFilters = async () => {
-  await userEvent.click(await found(showButton));
+  await userEvent.click(getByCss(SHOW_BUTTON));
   await waitUntil(() => !filterSheet(), "the Filter sheet to close");
 };
 export const iconOf = (li: Element) =>

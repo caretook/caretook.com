@@ -16,6 +16,7 @@ import { found } from "../../../test/found";
 import { condition, fx, hoursAgo, TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { openProfile, PROFILE_URL } from "~/routes/app/groups/profile/profileWorld";
+import { closeFilters } from "~/routes/app/groups/timeline/timelineWorld";
 
 // The ui/ primitives where the screens use them (ui.mjs's steps). First in
 // the /app frame on the probe route (test/probe.tsx), about no one screen: a
@@ -266,10 +267,7 @@ describe("at 420, light", () => {
     await userEvent.click(symptoms);
     await expect.poll(device.location).toBe(`${TIMELINE}?kind=symptom`);
     await expect.element(symptoms).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(
-      await found(() => document.querySelector<HTMLButtonElement>("[data-filter-footer] button:last-child")),
-    );
-    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
+    await closeFilters();
     await expect.poll(() => document.activeElement?.getAttribute("aria-label")).toBe("Filter, 1 on");
     const viewOptions = () => page.getByRole("button", { name: "View options" }).element() as HTMLElement;
     await menu(viewOptions, { name: "View options" });
