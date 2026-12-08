@@ -41,6 +41,16 @@ export default {
       conditionChange: "Mostrar solo cambios de afecciones",
       author: "Mostrar solo los registros de {{name}}",
     },
+    showingOnly: {
+      note: "Solo notas",
+      symptom: "Solo síntomas",
+      event: "Solo eventos",
+      vital: "Solo signos vitales",
+      dose: "Solo dosis",
+      medicationChange: "Solo cambios de medicamentos",
+      conditionChange: "Solo cambios de afecciones",
+      author: "Solo los registros de {{name}}",
+    },
     deleted: {
       note: "Nota eliminada",
       symptom: "Síntoma eliminado",

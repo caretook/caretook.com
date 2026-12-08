@@ -11,6 +11,7 @@ import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { useGroup } from "~/lib/app-shell/group";
 import { useFilterSectionsOpen } from "~/lib/app-shell/useFilterSectionsOpen";
 import { useGroupTypedNames } from "~/lib/timeline/entryMembers.sync";
+import { availableChoicesQuery, useAvailableChoices } from "~/lib/timeline/filterChoices.sync";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import { KIND_SECTION, writeChoices } from "~/lib/timeline/timelineFilterSet";
 import { useLiveQuery } from "~/lib/sync";
@@ -31,7 +32,10 @@ const kindIcon = (sectionId: string, option: FilterSheetOption) => {
  * sections (`timelineFilterSections`), with the group's members and typed
  * names read while it is open. Each change shows at once (the sheet's own
  * state) and replaces the URL's choices (`writeChoices`; the search and the
- * day stay); the footer counts what that state shows.
+ * day stay); the footer counts what that state shows. While open it also
+ * watches which people, tags and types have entries under the other
+ * sections' choices (`useAvailableChoices`, over the count's entries) and
+ * leaves the rest out once it knows.
  */
 export function TimelineFilterSheet({
   onClose,
@@ -41,7 +45,8 @@ export function TimelineFilterSheet({
 }: {
   onClose: () => void;
   choices: FilterState;
-  countQuery: (state: FilterState) => LocalQuery;
+  /** The count query a state shows; its `from` (`filteredCountQuery`'s), when there, checks the choices. */
+  countQuery: (state: FilterState) => LocalQuery & { from?: LocalQuery };
   data: Omit<Parameters<typeof timelineFilterSections>[0], "members" | "names">;
 }) {
   const { search } = useLocation();
@@ -54,9 +59,11 @@ export function TimelineFilterSheet({
   const [keepOpen, setKeepOpen] = useFilterSectionsOpen(userId);
   const count = countQuery(state);
   const [counted] = useLiveQuery<Computed<{ count: number }>>(count.sql, count.params, NO_COUNT);
+  const available = useAvailableChoices(availableChoicesQuery(state, (s) => countQuery(s).from));
   const sections = timelineFilterSections(
     { ...data, members: members.map((m) => ({ userId: m.user_id, name: m.name, image: m.image })), names },
     state,
+    available,
   );
   return (
     <FilterSheet

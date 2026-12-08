@@ -41,6 +41,9 @@ export type {
   FilterSheetSection,
   FilterState,
 } from "./filterModel";
+/** The filters on, under a list's tools: removable chips with Undo, and the result line. */
+export { ActiveFilters } from "./ActiveFilters";
+export type { ActiveExtraChip } from "./ActiveFilters";
 export { Sheet } from "./Sheet";
 export { UserAvatar } from "./UserAvatar";
 export { ChipList } from "./ChipList";

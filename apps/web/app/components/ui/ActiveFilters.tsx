@@ -1,0 +1,153 @@
+import type { ReactNode } from "react";
+import type { ActiveFilterChip, FilterRange, FilterSheetSection, FilterState } from "./filterModel";
+
+import { X } from "lucide-react";
+import { useRef } from "react";
+import { AvatarStack } from "./AvatarStack";
+import { Button } from "./Button";
+import { activeChips, clearAll, sectionsOn } from "./filterModel";
+import { toast } from "./toastQueue";
+import { common } from "@caretook/data/i18n";
+import { formatDate, formatList } from "~/lib/core/format";
+import { useText } from "~/lib/i18n/useText";
+
+/** A removable chip that isn't one of the sheet's choices (the search): put after them. */
+export type ActiveExtraChip = {
+  id: string;
+  label: string;
+  /** Its accessible name. Default: "<label>: clear this filter". */
+  name?: string;
+  leading?: ReactNode;
+  /** Its x: takes it off. */
+  remove: () => void;
+  /** Undo: puts it back. */
+  restore: () => void;
+};
+
+/** A filter on: a soft tint of the primary colour, its x at the end (one button, the whole chip). */
+const ON_CHIP =
+  "motion-press inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-primary/35 bg-primary/10 px-2.5 py-1 text-start text-sm font-semibold text-primary-ink hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+const X_ICON = <X className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />;
+
+/** A custom range's days, as a chip reads them ("Jun 1 – Jun 9", "From Jun 1"). */
+const dayText = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDay", "UTC");
+
+/**
+ * The filters on, under a list's tools (the shared sheet's `activeChips`):
+ * a wrapping row of tinted chips, one per choice and one per person section
+ * (its people as an `AvatarStack`, then their names), then `extra`; each
+ * chip's x takes it off. Below, while a section is on, a result line: the
+ * caller's `count` and Clear all. Every x and Clear all shows an Undo toast
+ * that puts back what was on. Nothing on, nothing shows. `onChange` gets the
+ * whole new state; `icon` gives a choice chip its icon (a kind's, a tag's).
+ * Once the last chip goes, `onEmptied` (the caller moves focus to its Filter button).
+ */
+export function ActiveFilters({
+  sections,
+  state,
+  onChange,
+  count,
+  icon,
+  extra = [],
+  onEmptied,
+}: {
+  sections: readonly FilterSheetSection[];
+  state: FilterState;
+  onChange: (next: FilterState) => void;
+  /** How many entries `state` shows; null while it is counted. */
+  count: number | null;
+  icon?: (chip: Extract<ActiveFilterChip, { type: "choice" }>) => ReactNode;
+  extra?: readonly ActiveExtraChip[];
+  onEmptied?: () => void;
+}) {
+  const t = useText(common);
+  const row = useRef<HTMLDivElement>(null);
+  const chips = activeChips(sections, state);
+  const on = sectionsOn(sections, state) > 0;
+  const left = chips.length + extra.length - 1;
+  // The x pressed goes with its chip: focus stays in the row, or goes to the caller once it is empty.
+  const after = (remaining: number) => {
+    if (remaining > 0) row.current?.focus({ preventScroll: true });
+    else onEmptied?.();
+  };
+  const take = (label: string, next: FilterState, remaining: number) => {
+    const before = state;
+    onChange(next);
+    after(remaining);
+    toast({ message: t("kit.activeFilters.removed", { label }), undo: () => onChange(before) });
+  };
+  const rangeText = (range: FilterRange) =>
+    range.from && range.to
+      ? `${dayText(range.from)} – ${dayText(range.to)}`
+      : range.from
+        ? `${t("kit.filterSheet.from")} ${dayText(range.from)}`
+        : `${t("kit.filterSheet.to")} ${dayText(range.to ?? "")}`;
+  const buttons = [
+    ...chips.map((chip) => {
+      const label =
+        chip.type === "people"
+          ? t("kit.activeFilters.people", {
+              section: chip.label,
+              names: formatList(chip.people.map((p) => p.name ?? "")),
+            })
+          : chip.range
+            ? rangeText(chip.range)
+            : chip.label;
+      const leading =
+        chip.type === "people" ? <AvatarStack label={label} people={chip.people} size="xs" /> : icon?.(chip);
+      return { id: chip.id, label, name: undefined, leading, press: () => take(label, chip.without, left) };
+    }),
+    ...extra.map((chip) => ({
+      ...chip,
+      press: () => {
+        chip.remove();
+        after(left);
+        toast({ message: t("kit.activeFilters.removed", { label: chip.label }), undo: chip.restore });
+      },
+    })),
+  ];
+  const clear = () => {
+    const before = state;
+    onChange(clearAll());
+    after(extra.length);
+    toast({ message: t("kit.activeFilters.cleared"), undo: () => onChange(before) });
+  };
+
+  return (
+    <div ref={row} tabIndex={-1} className="space-y-1 outline-none" data-active-filters="">
+      {buttons.length > 0 && (
+        <ul aria-label={t("kit.filtersOn")} className="flex flex-wrap gap-1.5">
+          {buttons.map((chip) => (
+            <li key={chip.id} className="max-w-full">
+              <button
+                type="button"
+                className={ON_CHIP}
+                aria-label={chip.name ?? t("kit.clearFilter", { label: chip.label })}
+                data-active-filter={chip.id}
+                onClick={chip.press}
+              >
+                {chip.leading}
+                <span className="min-w-0 break-words">{chip.label}</span>
+                {X_ICON}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {on && (
+        <div className="text-muted flex min-h-8 items-center justify-between gap-2 text-sm">
+          <span data-filter-result="">
+            {count === null
+              ? ""
+              : count === 0
+                ? t("kit.filterSheet.showNone")
+                : t("kit.activeFilters.result", { count })}
+          </span>
+          <Button variant="ghost" size="sm" onClick={clear} data-filter-clear-all="">
+            {t("kit.filterSheet.clearAll")}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
