@@ -9,6 +9,7 @@ import { buildNoteDoc, noteText } from "../domain/live-notes/noteYjs";
 import { isError, newError } from "../errors";
 import {
   appointmentSeriesModel,
+  appointmentSeriesRoleModel,
   careGroupConsentModel,
   careGroupMemberModel,
   careGroupModel,
@@ -118,6 +119,9 @@ export const EXPORT_SPEC = {
     }),
     timelineEntryNeedSchema: table(timelineEntryNeedModel, {
       parents: { entryId: "timelineEntrySchema" },
+    }),
+    appointmentSeriesRoleSchema: table(appointmentSeriesRoleModel, {
+      parents: { seriesId: "appointmentSeriesSchema" },
     }),
     todoSchema: table(todoModel),
     tagSchema: table(tagModel),

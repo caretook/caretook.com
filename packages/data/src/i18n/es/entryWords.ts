@@ -80,6 +80,7 @@ export default {
       list: "Profesionales de salud para mencionar",
       noMatch: "Ningún profesional de salud coincide",
       gone: "Ese profesional de salud ya no está en el otro grupo.",
+      members: "Miembros",
     },
     symptoms: {
       title: "Síntomas",

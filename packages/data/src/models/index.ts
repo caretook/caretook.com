@@ -175,3 +175,7 @@ export type * from "./timelineEntryMember/types";
 import * as timelineEntryNeedModel from "./timelineEntryNeed";
 export { timelineEntryNeedModel };
 export type * from "./timelineEntryNeed/types";
+
+import * as appointmentSeriesRoleModel from "./appointmentSeriesRole";
+export { appointmentSeriesRoleModel };
+export type * from "./appointmentSeriesRole/types";
