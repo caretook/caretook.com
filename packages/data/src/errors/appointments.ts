@@ -63,6 +63,10 @@ export const APPOINTMENTS_ERRORS = {
     message: "That person doesn't have this on the repeating event it was copied from",
     statusCode: 409,
   },
+  "seriesRoleService:copyTooLate": {
+    message: "It's too late to copy this onto the repeating event it was split into",
+    statusCode: 409,
+  },
   "appointmentSeriesRoleModel:lockSeries": {
     message: "Couldn't lock the repeating event",
     statusCode: 500,

@@ -19,6 +19,7 @@ const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 const UNAUTHORIZED = "permissions:unauthorized";
 const TAKEN = "seriesRoleService:taken";
 const NOT_COPIED = "seriesRoleService:notCopied";
+const TOO_LATE = "seriesRoleService:copyTooLate";
 const WRITERS = ["owner", "admin", "caretaker"] as const;
 const NON_WRITERS = ["viewer", "easy_helper", "easy_viewer"] as const;
 
@@ -299,7 +300,7 @@ describe("a split's copy of a standing claim", () => {
       userId: w.u.viewer.user.id,
       fromSeriesId: from.id,
     });
-    // Another writer, or the same one long after, can't.
+    // Another writer can't; the same one long after is told it's too late.
     const other = await w.series({ startsOn: "2026-12-01" });
     ok(await w.need(w.u.caretaker, other.id));
     expect(codeOf(await later(w.u.owner, other.id))).toBe(NOT_COPIED);
@@ -307,8 +308,26 @@ describe("a split's copy of a standing claim", () => {
       .update(appointmentSeriesSchema)
       .set({ createdAt: sql`now() - interval '1 day'` })
       .where(eq(appointmentSeriesSchema.id, other.id));
-    expect(codeOf(await later(w.u.caretaker, other.id))).toBe(NOT_COPIED);
+    expect(codeOf(await later(w.u.caretaker, other.id))).toBe(TOO_LATE);
+    expect(codeOf(await later(w.u.caretaker, other.id, false))).toBe(NOT_COPIED);
     expect((await w.rowsOf(other.id)).map((row) => row.userId)).toEqual([null]);
+
+    // Late and refused for another reason too, it's that reason: a source that
+    // doesn't hold the role, or one in another group.
+    const elsewhere = await setup();
+    const theirs = await elsewhere.open();
+    ok(await elsewhere.take(elsewhere.u.viewer, theirs.id));
+    const copyLate = (fromSeriesId: string, userId: string) =>
+      seriesRoleService.copyHolder(w.u.caretaker.ctx, {
+        groupId: w.groupId,
+        seriesId: other.id,
+        role: "driver",
+        userId,
+        fromSeriesId,
+        madeInUpload: true,
+      });
+    expect(codeOf(await copyLate(from.id, w.u.easy_helper.user.id))).toBe(NOT_COPIED);
+    expect(codeOf(await copyLate(theirs.id, elsewhere.u.viewer.user.id))).toBe(NOT_COPIED);
   });
 
   it("refuses a copy onto a series not split from the source, or from one deleted before", async () => {
