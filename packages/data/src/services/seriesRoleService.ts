@@ -1,16 +1,20 @@
-import type { AppointmentSeries, SeriesRoleInput, Tx } from "../db";
+import type { AppointmentSeries, AppointmentSeriesRole, SeriesRoleInput, TimelineEntry, Tx } from "../db";
 import type { EntryRole } from "../domain";
+import type { HeldMember } from "../models/careGroupMember/types";
 import type { ServiceContext } from "./types";
 
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
-import { seriesRoleId, seriesRoleZSchema } from "../db/schema";
-import { rolesForEntry } from "../domain";
+import { entryMemberId, entryNeedId, seriesRoleId, seriesRoleZSchema } from "../db/schema";
+import { isPastVisit } from "../db/schema/appointments/seriesEdit";
+import { openRoles, rolesForEntry } from "../domain";
 import { isError, newError } from "../errors";
 import {
   appointmentSeriesModel,
   appointmentSeriesRoleModel,
   careGroupMemberModel,
+  timelineEntryMemberModel,
+  timelineEntryNeedModel,
   userModel,
 } from "../models";
 import { rejectError } from "../permissions";
@@ -303,3 +307,155 @@ export const copyHolder = (ctx: ServiceContext, input: RoleOn & { userId: string
       },
     });
   }, ctx);
+
+/** A visit as the fill reads it: a new entry's own row. */
+export type FillableVisit = Pick<
+  TimelineEntry,
+  | "id"
+  | "groupId"
+  | "kind"
+  | "details"
+  | "createdBy"
+  | "occurredAt"
+  | "allDay"
+  | "timeZone"
+  | "seriesId"
+  | "seriesDetached"
+  | "cancelledAt"
+  | "deletedAt"
+>;
+
+/** Whether a visit takes its series' roles: a live, upcoming event still on its series. */
+const fillable = (visit: FillableVisit, now: Date) =>
+  visit.kind === "event" &&
+  !!visit.seriesId &&
+  !visit.seriesDetached &&
+  !visit.deletedAt &&
+  !visit.cancelledAt &&
+  !isPastVisit(
+    { occurredAt: new Date(visit.occurredAt).toISOString(), allDay: visit.allDay },
+    visit.timeZone,
+    now,
+  );
+
+/**
+ * Fill new visits from their series' roles, in `tx`: each need the series has
+ * becomes the visit's need (`entryNeedId`), then each standing taker whose role
+ * is still open on it (`openRoles`) is put on it as a claim (`entryMemberId`).
+ * A taker who has left the group is skipped. Only a live, upcoming event on a
+ * live series and not detached is filled; a row already there stays, so
+ * filling twice changes nothing. Written as the system: whoever wrote the
+ * visit (the cron, or a device's upload) is often not the taker. Reads each
+ * series' roles once; a batch with none costs one read.
+ */
+export const fillVisits = async (
+  _ctx: ServiceContext,
+  tx: Tx,
+  visits: readonly FillableVisit[],
+  now: Date = new Date(),
+) => {
+  const due = visits.filter((visit) => fillable(visit, now));
+  if (!due.length) return null;
+  const seriesIds = [...new Set(due.map((visit) => visit.seriesId!.toLowerCase()))];
+  const rows = await appointmentSeriesRoleModel.list({
+    ...system(tx),
+    filter: { seriesId: { type: "inArray", value: seriesIds } },
+    orderBy: [
+      { field: "createdAt", direction: "asc" },
+      { field: "id", direction: "asc" },
+    ],
+  });
+  if (isError(rows) || !rows.data.length) return isError(rows) ? rows : null;
+  // A deleted series keeps its roles; they fill nothing.
+  const live = await appointmentSeriesModel.list({
+    ...system(tx),
+    filter: { id: { type: "inArray", value: [...new Set(rows.data.map((row) => row.seriesId))] } },
+  });
+  if (isError(live)) return live;
+  const liveIds = new Set(live.data.map((series) => series.id));
+  const bySeries = new Map<string, AppointmentSeriesRole[]>();
+  for (const row of rows.data)
+    if (liveIds.has(row.seriesId)) bySeries.set(row.seriesId, [...(bySeries.get(row.seriesId) ?? []), row]);
+
+  const membersOf = new Map<string, ReadonlySet<string>>();
+  const held = new Map<string, HeldMember | null>();
+  for (const visit of due) {
+    const roles = bySeries.get(visit.seriesId!.toLowerCase());
+    if (!roles) continue;
+    const filled = await fillOne(tx, visit, roles, membersOf, held);
+    if (filled) return filled;
+  }
+  return null;
+};
+
+/** `fillVisits` for one visit. */
+export const fillVisit = (ctx: ServiceContext, tx: Tx, visit: FillableVisit, now?: Date) =>
+  fillVisits(ctx, tx, [visit], now);
+
+/** One visit's fill (`fillVisits`): an error, else null. Members and holds are cached across visits. */
+const fillOne = async (
+  tx: Tx,
+  visit: FillableVisit,
+  roles: readonly AppointmentSeriesRole[],
+  membersOf: Map<string, ReadonlySet<string>>,
+  held: Map<string, HeldMember | null>,
+) => {
+  const ctx = system(tx);
+  const onVisit = { entryId: { type: "eq" as const, value: visit.id } };
+  const needs = await timelineEntryNeedModel.list({ ...ctx, filter: onVisit });
+  if (isError(needs)) return needs;
+  const needed = needs.data.map(({ role }) => ({ role }));
+  for (const { role } of roles.filter((row) => row.userId === null)) {
+    if (needed.some((one) => one.role === role)) continue;
+    const id = entryNeedId(visit.id, role);
+    const made = await timelineEntryNeedModel.create({
+      ...ctx,
+      data: { id, groupId: visit.groupId, entryId: visit.id, role },
+    });
+    if (isError(made)) return made;
+    needed.push({ role });
+  }
+
+  const holders = roles.filter((row) => row.userId !== null);
+  if (!holders.length) return null;
+  let memberIds = membersOf.get(visit.groupId);
+  if (!memberIds) {
+    const members = await careGroupMemberModel.list({
+      ...ctx,
+      filter: { groupId: { type: "eq", value: visit.groupId } },
+    });
+    if (isError(members)) return members;
+    memberIds = new Set(members.data.map((member) => member.userId));
+    membersOf.set(visit.groupId, memberIds);
+  }
+  const links = await timelineEntryMemberModel.list({ ...ctx, filter: onVisit });
+  if (isError(links)) return links;
+  const people = [...links.data];
+  for (const { role, userId } of holders) {
+    if (!userId || !memberIds.has(userId)) continue;
+    if (!openRoles(visit, needed, people, memberIds).includes(role)) continue;
+    const key = `${visit.groupId}|${userId}`;
+    if (!held.has(key)) {
+      const hold = await careGroupMemberModel.holdCurrentMember(visit.groupId, userId, tx);
+      if (isError(hold)) return hold;
+      held.set(key, hold);
+    }
+    const holder = held.get(key);
+    if (!holder) continue;
+    const made = await timelineEntryMemberModel.create({
+      ...ctx,
+      data: {
+        id: entryMemberId(visit.id, role, holder),
+        groupId: visit.groupId,
+        entryId: visit.id,
+        role,
+        userId: holder,
+        name: null,
+        claimed: true,
+      },
+    });
+    if (isError(made)) return made;
+    if (made) people.push(made);
+  }
+  return null;
+};
