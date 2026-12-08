@@ -66,15 +66,18 @@ const NO_SEARCH_PERIODS: never[] = [];
  * The windows' filter choices as one condition (`EntryFilters.narrow`): a
  * tag counts only while it's one of the group's tags (`isTag`), a care
  * period by its range (none while it isn't on the track), a When preset
- * back from `now`.
+ * back from `now`, ending at `until` (the count's live moment) or, for the
+ * list, with no end: its history ends at the live cutoff itself, so an entry
+ * logged since `now` still lists.
  */
 const narrowFor = (
   choices: FilterState,
   now: Date,
   periodRange: WhenRange | null,
   isTag: (id: string) => boolean,
+  until: Date | null = null,
 ) => {
-  const query = queryChoices(choices, now, periodRange);
+  const query = queryChoices(choices, now, periodRange, until);
   return choicesCondition({ ...query, tags: query.tags.filter(isTag) });
 };
 
@@ -197,7 +200,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   const when = whenFor(loaderData.choices, new Date(loaderData.choicesAt), period.range);
   const data = useTimelineData({ groupId, userId, filters, day, when, initial: loaderData });
   // The sheet's count: what a state of its own (ahead of the URL) shows, the search included, from
-  // the list's inputs: its When presets count back from `choicesAt`, and a jump's window stops at its bound.
+  // the list's inputs: its When presets count back from `choicesAt` up to the live cutoff, and a jump's window stops at its bound.
   const countQuery = (state: FilterState) =>
     filteredCountQuery(
       groupId,
@@ -208,6 +211,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
           new Date(loaderData.choicesAt),
           findPeriodChoice(period.choices, choicePeriod(state))?.range ?? null,
           (id) => !!activeTag(id, tags),
+          data.now,
         ),
       },
       data.now,

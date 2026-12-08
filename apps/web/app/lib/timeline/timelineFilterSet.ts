@@ -301,13 +301,15 @@ export const choiceWhen = (state: FilterState): TimelineWhen | null => {
 
 /**
  * The choices as the query takes them (`choicesCondition`), When resolved
- * from `now` (presets) or the chosen care period's `periodRange` (null when
- * it isn't on the track: no When narrowing).
+ * from `now` (presets, ending at `until`; null for no end: `whenRange`) or
+ * the chosen care period's `periodRange` (null when it isn't on the track:
+ * no When narrowing).
  */
 export const queryChoices = (
   state: FilterState,
   now: Date,
   periodRange: WhenRange | null = null,
+  until: Date | null = now,
 ): TimelineChoices => {
   const { chosen } = clean(state);
   const ids = (section: string) => chosen[section] ?? [];
@@ -318,6 +320,6 @@ export const queryChoices = (
     loggedBy: ids(LOGGED_BY_SECTION),
     involved: ids(INVOLVED_SECTION).flatMap((id) => involvedChoice(id) ?? []),
     tags: ids(TAG_SECTION),
-    when: whenRange(choiceWhen(state), now, periodRange),
+    when: whenRange(choiceWhen(state), now, periodRange, until),
   };
 };
