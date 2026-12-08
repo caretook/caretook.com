@@ -20,6 +20,13 @@ export const SCREENSHOTS = {
   "live-now": "Someone writing a note",
   "live-note": "A note written together",
   members: "A care group's members",
+  medications: "Today's medication schedule",
+  todos: "The todo list",
+  planner: "The planner",
+  calendars: "Calendar and reminder settings",
+  providers: "The provider directory",
+  "care-periods": "Where care has happened",
+  profile: "The care recipient's profile",
 } as const satisfies Record<string, string>;
 
 export type ScreenshotName = keyof typeof SCREENSHOTS;

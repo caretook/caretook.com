@@ -16,6 +16,7 @@ const ALARMING = [
   /\bcardiac\b/i,
   /\bICU\b/i,
   /\b911\b/,
+  /\blightheaded\b/i,
 ];
 
 /** Each text holding an alarming word. */
