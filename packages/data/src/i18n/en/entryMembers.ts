@@ -64,6 +64,21 @@ export const entryMembers = defineNamespace("entryMembers", {
     failed: "Couldn't save that. Try again.",
     // A card's one open role, taken in one tap.
     one: "{{role}} needed · I'll take it",
+    // Taking a role on a visit of a repeating event asks which visits.
+    scope: "Take it on which visits?",
+    // Taking a role on every visit (a standing claim), and stopping (each with Undo).
+    every: {
+      taken_one: "Taken for {{count}} visit",
+      taken_other: "Taken for {{count}} visits",
+      // Some visits were someone else's already: they stay theirs.
+      takenHeld_one: "Taken for {{count}} visit. {{name}} has {{held}} of them",
+      takenHeld_other: "Taken for {{count}} visits. {{name}} has {{held}} of them",
+      takenHeldOthers_one: "Taken for {{count}} visit. Others have {{held}} of them",
+      takenHeldOthers_other: "Taken for {{count}} visits. Others have {{held}} of them",
+      holder: "{{name}} already has this",
+      stop: "Stop taking every visit",
+      stopped: "You stopped taking every visit: {{role}}",
+    },
   },
   // A role that one person holds (Gave, Measured).
   change: { button: "Change", label: "Change who: {{role}}" },

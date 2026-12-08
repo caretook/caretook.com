@@ -1,22 +1,32 @@
-import type { EntryPeopleRead, EntryPerson, EntryRole } from "@caretook/data/domain";
+import type { EntryPeopleRead, EntryPerson, EntryRole, OpenNeed } from "@caretook/data/domain";
 import type { ListChip } from "~/components/ui";
+import type { ActionResult } from "~/lib/core/api";
 import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { Badge, ChipList, Message, toast } from "~/components/ui";
+import { useState } from "react";
+import { Badge, Button, ChipList, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { refuse } from "~/lib/core/api";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { fromEntryMemberLink, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
 import { roleText } from "~/lib/timeline/entryMembersText";
+import { NeedScopeDialog } from "./NeedScopeDialog";
 import { personChip } from "./personChip";
 import { useClaims } from "./useClaims";
 import { usePeopleNames } from "./usePeopleNames";
 import { ClaimControl } from "../claim";
 
 const NONE_BARE: readonly EntryRole[] = [];
+
+/** A repeating event's roles on every visit, as this visit's page reads them: those needed, and this member's. */
+export type EveryVisitRoles = { needed: ReadonlySet<string>; mine: ReadonlySet<string> };
+
+/** The every-visit writes, loaded with the first one: they stay out of the app's first load. */
+const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
 
 /**
  * The people on a note or event, as everyone reads them: chips grouped by
@@ -31,6 +41,13 @@ const NONE_BARE: readonly EntryRole[] = [];
  * It runs no query: the caller reads the people (`readEntryPeople`) and the
  * group's members, so a list can show one on every row. Give it no roles and
  * none open until those are read.
+ *
+ * On a visit of a repeating event (`series`), "I'll take it" on a role
+ * needed on every visit asks which visits (`NeedScopeDialog`): every visit
+ * is a standing claim, taking each upcoming visit where the role is open
+ * (one someone else holds stays theirs, and the toast says so), with Undo of
+ * the whole. Their own standing claim has "Stop taking every visit" beside
+ * their chip; the chip's × still gives back this visit alone.
  *
  * A list imports it from here, not the folder's index, which has the adder.
  * The entry page shows it in parts, one per section (`part`, given only the
@@ -47,6 +64,7 @@ export function PeopleSummary({
   bare = NONE_BARE,
   scope,
   whole,
+  series,
   onGone,
 }: {
   entryId: string;
@@ -64,6 +82,8 @@ export function PeopleSummary({
   scope?: string;
   /** All the entry's people, when this shows a part: a claim shows in another part, and is seen there. */
   whole?: EntryPeopleRead;
+  /** The roles of the visit's repeating event, when it's a visit still on one. */
+  series?: EveryVisitRoles;
   /** It goes with the focus in it, after a claim or giving one back: a list whose filter drops the row moves focus on. */
   onGone?: (region: HTMLElement, role: EntryRole) => void;
 }) {
@@ -80,6 +100,36 @@ export function PeopleSummary({
     scope,
     onGone,
   });
+  const [asking, setAsking] = useState<OpenNeed | null>(null);
+  /** Take `role` on every visit, or stop (`taking` false): one move, with Undo of the whole. */
+  const every = (role: EntryRole, taking: boolean) => {
+    act();
+    void write(role, taking, async (): Promise<ActionResult> => {
+      const { takeEveryVisit, releaseEveryVisit, undoEveryVisit } = await everyVisit();
+      const db = getSync();
+      const res = taking
+        ? await takeEveryVisit(db, entryId, role)
+        : { ...(await releaseEveryVisit(db, entryId, role)), taken: 0, held: { count: 0, names: [] } };
+      if (!res.ok) {
+        const holder = res.issues.find(({ path }) => path === "holder");
+        return holder ? refuse(t("claim.every.holder", { name: holder.message })) : res;
+      }
+      const { taken: count, held } = res;
+      const [name, ...more] = held.names;
+      toast({
+        message: !taking
+          ? t("claim.every.stopped", { role: roleWord(role) })
+          : !held.count
+            ? t("claim.every.taken", { count })
+            : name && !more.length
+              ? t("claim.every.takenHeld", { count, name, held: String(held.count) })
+              : t("claim.every.takenHeldOthers", { count, held: String(held.count) }),
+        undo: () => void write(role, !taking, () => undoEveryVisit(db, res.change)),
+        data: { "data-every-visit": taking ? "taken" : "stopped" },
+      });
+      return { ok: true };
+    });
+  };
   const { roles, open, links, needed } = read;
   // Once used, it stays though empty, to hold focus and an error.
   if (!roles.length && !open.length && !acted && !error) return null;
@@ -132,6 +182,11 @@ export function PeopleSummary({
         <div key={role} className="flex flex-wrap items-center gap-1.5" data-people-role={role}>
           {!bare.includes(role) && <span className="text-muted text-sm">{roleWord(role)}</span>}
           <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
+          {series?.mine.has(role) && people.some((person) => ownClaims(person).length > 0) && (
+            <Button variant="ghost" size="xs" onClick={() => every(role, false)} data-stop-every="">
+              {t("claim.every.stop")}
+            </Button>
+          )}
         </div>
       ))}
       {open.map(({ role, stored }) => (
@@ -142,12 +197,25 @@ export function PeopleSummary({
             open
             mine={null}
             compact={compact}
-            onClaim={() => claim({ role, stored })}
+            onClaim={() => (series?.needed.has(role) ? setAsking({ role, stored }) : claim({ role, stored }))}
             onRelease={() => release(role)}
           />
         </div>
       ))}
       {error && <Message tone="error">{error}</Message>}
+      {series && (
+        <NeedScopeDialog
+          open={!!asking}
+          asks="take"
+          onChoose={(scope) => {
+            setAsking(null);
+            if (!asking) return;
+            if (scope === "every") every(asking.role, true);
+            else claim(asking);
+          }}
+          onClose={() => setAsking(null)}
+        />
+      )}
     </div>
   );
 }
