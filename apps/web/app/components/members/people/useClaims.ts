@@ -31,6 +31,8 @@ const filling = (key: MoveKey): EntryRole | null =>
  *
  * `write` runs a write of this user's place in a role read (taken, or given
  * back) as one move: what it refuses, or a throw, is the `error`.
+ * `attempt` runs a write the same way but as no move, for one whose rows may
+ * never show on this entry (its focus is the caller's).
  * `acted` once either was pressed (or `act` called).
  *
  * `fill` puts someone else in an open role (writers), with Undo taking them
@@ -173,6 +175,7 @@ export function useClaims({
     error,
     act: () => setActed(true),
     write,
+    attempt,
     claim: (need: OpenNeed) => void claim(need),
     release: (role: EntryRole) => void release(role),
     fill: (role: EntryRole, person: { userId: string } | { name: string }, name: string) =>
