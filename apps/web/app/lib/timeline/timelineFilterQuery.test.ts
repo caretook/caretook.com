@@ -1,7 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { summariesOff } from "./daySummary.sync";
-import { entryWindow, filteredCountQuery } from "./timeline.sync";
+import { historyCutoff } from "../appointments/upcoming";
+import { entryWindow, filteredCountQuery, historyQuery } from "./timeline.sync";
 import { choicesCondition, NO_CHOICES, whenRange } from "./timelineFilterQuery.sync";
 
 const GROUP = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
@@ -11,6 +12,7 @@ const TAG_A = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0ta1";
 const TAG_B = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0tb2";
 const one = (sql: string) => sql.replace(/\s+/g, " ").trim();
 const NOW = new Date("2026-11-18T18:01:30.000Z");
+const LATER = new Date("2026-11-18T18:10:00.000Z");
 
 const condition = (choices: Partial<typeof NO_CHOICES>) => {
   const c = choicesCondition({ ...NO_CHOICES, ...choices });
@@ -200,6 +202,8 @@ describe("on a device database", () => {
   // A note dated ahead waits for its time; an event past the horizon isn't upcoming yet.
   entry("note-ahead", "note", BEN, "2026-11-19T08:00:00.000000Z");
   entry("event-far", "event", BEN, "2027-06-01T17:00:00.000000Z");
+  // Logged after NOW, while the page stays open.
+  entry("note-later", "note", BEN, "2026-11-18T18:06:30.000000Z");
 
   const listed = (choices: Partial<typeof NO_CHOICES>) => {
     const window = entryWindow(
@@ -212,11 +216,11 @@ describe("on a device database", () => {
     }[];
     return rows.map((r) => r.id).sort();
   };
-  const counted = (narrow: typeof NO_CHOICES | null) => {
+  const counted = (narrow: typeof NO_CHOICES | null, now = NOW) => {
     const query = filteredCountQuery(
       GROUP,
       { kind: null, author: null, narrow: narrow && choicesCondition(narrow) },
-      NOW,
+      now,
     );
     return (db.prepare(query.sql).get(...(query.params as string[])) as { count: number }).count;
   };
@@ -254,9 +258,21 @@ describe("on a device database", () => {
     expect(counted({ ...NO_CHOICES, involved: [{ userId: BEN }] })).toBe(2);
   });
 
-  it("a preset counts the last 7 days up to now, not what is upcoming", () => {
-    // The note and the ongoing event; not next week's event, nor one before the 7 days.
-    const when = whenRange({ preset: "7d" }, NOW);
-    expect(counted({ ...NO_CHOICES, kinds: ["event", "note"], when })).toBe(2);
+  it("a preset counts the last 7 days up to the count's moment, not what is upcoming", () => {
+    // The 12th's note and two events, and the ongoing one; not next week's event, nor one before the 7 days.
+    const kinds = ["event", "note"] as const;
+    expect(counted({ ...NO_CHOICES, kinds, when: whenRange({ preset: "7d" }, NOW) })).toBe(4);
+    // Counted later, it ends at that moment: the note logged since counts too.
+    const when = whenRange({ preset: "7d" }, NOW, null, LATER);
+    expect(counted({ ...NO_CHOICES, kinds, when }, LATER)).toBe(5);
+  });
+
+  it("the list's preset has no end, so a note logged after the page's moment still lists", () => {
+    const narrow = choicesCondition({ ...NO_CHOICES, when: whenRange({ preset: "7d" }, NOW, null, null) });
+    const query = historyQuery(GROUP, { kind: null, author: null, narrow }, 100, historyCutoff(LATER));
+    const ids = (db.prepare(query.sql).all(...(query.params as string[])) as { id: string }[]).map(
+      (r) => r.id,
+    );
+    expect(ids).toContain("note-later");
   });
 });

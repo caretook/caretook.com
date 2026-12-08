@@ -239,10 +239,17 @@ const monthsBack = (now: Date, months: number) => {
 };
 
 /**
+ * Where a When preset ends at `now`: the history's cutoff (`historyCutoff`,
+ * where Upcoming starts), that end included as the history has it, so
+ * nothing ahead shows or counts under "the last N".
+ */
+export const presetEnd = (now: Date) => new Date(Date.parse(historyCutoff(now)) + 1).toISOString();
+
+/**
  * The range a When choice covers: a preset is "the last N", from `now` back
- * to the history's end (`historyCutoff`, where Upcoming starts; that end
- * included, as the history has it), so nothing just logged falls outside and
- * nothing ahead counts; custom days from the first's midnight
+ * to the history's end at `until` (`presetEnd`), or with no end for a null
+ * `until` (the list, whose history ends at its own live cutoff, so nothing
+ * logged since `now` falls outside); custom days from the first's midnight
  * to the midnight after the last, on this device's calendar (a range given
  * backwards is turned round); a care period's `periodRange`, handed in (null
  * when it isn't known). Null for no choice.
@@ -251,6 +258,7 @@ export const whenRange = (
   when: TimelineWhen | null,
   now: Date,
   periodRange: WhenRange | null = null,
+  until: Date | null = now,
 ): WhenRange | null => {
   if (!when) return null;
   if ("period" in when) return periodRange;
@@ -259,7 +267,7 @@ export const whenRange = (
       when.preset === "3m"
         ? monthsBack(now, 3)
         : new Date(now.getTime() - (when.preset === "7d" ? 7 : 30) * DAY_MS);
-    return { from: from.toISOString(), to: new Date(Date.parse(historyCutoff(now)) + 1).toISOString() };
+    return { from: from.toISOString(), to: until && presetEnd(until) };
   }
   const [first, last] =
     when.from && when.to && when.from > when.to ? [when.to, when.from] : [when.from, when.to];
