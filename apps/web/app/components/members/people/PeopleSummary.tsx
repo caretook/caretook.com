@@ -78,7 +78,7 @@ export function PeopleSummary({
   scope,
   whole,
   series,
-  fill = false,
+  fill,
   onGone,
 }: {
   entryId: string;
