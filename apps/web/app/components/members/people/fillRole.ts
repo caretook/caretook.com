@@ -1,6 +1,7 @@
 import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
 import type { SyncDb } from "~/lib/sync";
+import type { DeviceRow, timelineEntryMembers } from "~/lib/sync/schema";
 import type { LinkResult } from "~/lib/timeline/entryMembers.sync";
 
 import { toast } from "~/components/ui";
@@ -38,7 +39,7 @@ export const fillRole = async (
  * in, and nothing went wrong. A row already gone is fine too.
  */
 export const undoFill = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const [row] = await readRows<{ created_by: string | null }>(db, {
+  const [row] = await readRows<DeviceRow<typeof timelineEntryMembers, "created_by">>(db, {
     sql: "SELECT created_by FROM timeline_entry_member WHERE id = ?",
     params: [id],
   });
