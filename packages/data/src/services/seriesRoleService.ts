@@ -261,17 +261,20 @@ export const releaseEveryVisit = (ctx: ServiceContext, id: string) =>
 /**
  * Whether `to` is the series a split ("This and later") of `from` made. A
  * device uploads a split as one write: the new series, then its roles, so the
- * copy must come in the write that created `to`. `to` is `from`'s own kind and
- * recipient, starting no earlier; `from` is live, or deleted in that same
- * write (a split at its first visit).
+ * copy must come in the write that created `to`; or, for a write over the
+ * limit (sent op by op, each its own transaction), from the actor who created
+ * `to` shortly before. `to` is `from`'s own kind and recipient, starting no
+ * earlier; `from` is live, or deleted in that same write (a split at its
+ * first visit; op by op, the delete comes after the copy).
  */
-const splitOf = async (tx: Tx, from: AppointmentSeries, to: AppointmentSeries) => {
+const splitOf = async (tx: Tx, actorId: string | null, from: AppointmentSeries, to: AppointmentSeries) => {
   if (from.id === to.id || from.kind !== to.kind || from.recipientId !== to.recipientId) return false;
   if (to.startsOn < from.startsOn) return false;
-  const made = await appointmentSeriesRoleModel.seriesWrittenInTx(to.id, tx);
-  if (isError(made) || !made?.created) return isError(made) ? made : false;
+  const made = await appointmentSeriesRoleModel.seriesWrittenInTx(to.id, actorId, tx);
+  if (isError(made)) return made;
+  if (!made?.created && !made?.createdBy) return false;
   if (!from.deletedAt) return true;
-  const gone = await appointmentSeriesRoleModel.seriesWrittenInTx(from.id, tx);
+  const gone = await appointmentSeriesRoleModel.seriesWrittenInTx(from.id, actorId, tx);
   return isError(gone) ? gone : !!gone?.deleted;
 };
 
@@ -301,7 +304,7 @@ export const copyHolder = (ctx: ServiceContext, input: RoleOn & { userId: string
     const from = await appointmentSeriesModel.getById(fromSeriesId, { ...system(tx), includeDeleted: true });
     if (isError(from)) return from;
     if (!from || from.groupId !== series.groupId) return notCopied();
-    const split = await splitOf(tx, from, series);
+    const split = await splitOf(tx, ctx.authUser?.id ?? null, from, series);
     if (isError(split)) return split;
     if (!split) return notCopied();
     const source = await rowOf(tx, seriesRoleId(from.id, parsed.role, userId));

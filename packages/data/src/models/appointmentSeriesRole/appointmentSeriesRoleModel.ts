@@ -45,13 +45,18 @@ export const lockSeriesForTake = async (seriesId: string, tx: Tx) => {
   return rows[0]?.deletedAt === null;
 };
 
+/** How long after making a series its creator may still copy claims onto it in a later write. */
+export const SPLIT_COPY_WINDOW = "1 hour";
+
 /**
  * Whether series `seriesId` was created, and whether it was deleted, in `tx`:
  * its `created_at` (or `deleted_at`) is the transaction's `now()`, as the
- * column stores it (to the millisecond). Null when there's no such series. No
- * permission scope: the caller has checked the actor sees it.
+ * column stores it (to the millisecond). `createdBy`: whether `actorId` made it
+ * within `SPLIT_COPY_WINDOW` (a write over the limit commits op by op). Null
+ * when there's no such series. No permission scope: the caller has checked
+ * the actor sees it.
  */
-export const seriesWrittenInTx = async (seriesId: string, tx: Tx) => {
+export const seriesWrittenInTx = async (seriesId: string, actorId: string | null, tx: Tx) => {
   const t = appointmentSeriesSchema;
   const rows = await dbMayFail(
     () =>
@@ -59,6 +64,7 @@ export const seriesWrittenInTx = async (seriesId: string, tx: Tx) => {
         .select({
           created: sql<boolean>`${t.createdAt} = now()::timestamptz(3)`,
           deleted: sql<boolean>`coalesce(${t.deletedAt} = now()::timestamptz(3), false)`,
+          createdBy: sql<boolean>`coalesce(${t.createdBy} = ${actorId}::uuid AND ${t.createdAt} > now() - ${SPLIT_COPY_WINDOW}::interval, false)`,
         })
         .from(t)
         .where(eq(t.id, seriesId)),
