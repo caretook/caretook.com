@@ -186,11 +186,14 @@ export const pressedIn = (title: string) =>
   sheetChips(title)
     .filter((b) => b.getAttribute("aria-pressed") === "true")
     .map(chipLabel);
-/** The removable chips under the Filter button, one per filter on. */
+/** The removable chips under the Filter button: one per choice, one per person section, the search's. */
 export const activeChips = () => [
-  ...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Filters on"] a'),
+  ...document.querySelectorAll<HTMLButtonElement>("[data-active-filters] button[data-active-filter]"),
 ];
-/** The filters on, by their chips' names ("Symptoms: clear this filter,By …"); "" with none. */
+/** An active chip by its id (`author`, `with`, `kind:note`, `tag:<id>`, `when:7d`, `search`). */
+export const activeChip = (id: string) =>
+  document.querySelector<HTMLButtonElement>(`[data-active-filters] button[data-active-filter="${id}"]`);
+/** The filters on, by their chips' names ("Symptoms: clear this filter,Logged by: …"); "" with none. */
 export const currentChips = () =>
   activeChips()
     .map((a) => a.getAttribute("aria-label") ?? a.textContent?.trim())

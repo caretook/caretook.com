@@ -28,6 +28,7 @@ import { onlySheetChanged } from "./sheetGuard";
 import { COLUMN_CAP, TimelineEntryList } from "./TimelineEntryList";
 import { FilterChips } from "./TimelineFilters";
 import { TimelineHeader } from "./TimelineHeader";
+import { TimelineShowOnly } from "./TimelineShowOnly";
 import { TimelineViewMenu } from "./TimelineViewMenu";
 import { inRounds } from "./loaderRounds";
 import { loadTimelineRows } from "./timelineRows";
@@ -224,14 +225,10 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   const chips = (
     <div className={COLUMN_CAP}>
       <FilterChips
-        kind={kind}
-        author={author ? { userId: author, name: data.nameOf(author), image: data.imageOf(author) } : null}
         q={q}
-        vital={vital}
         vitalTypes={data.latestVitals.map((v) => v.reading.type)}
-        symptoms={symptoms}
-        tag={tag}
         tags={tags}
+        personOf={(id) => ({ name: data.nameOf(id), image: data.imageOf(id) })}
         period={period}
         choices={loaderData.choices}
         countQuery={countQuery}
@@ -250,58 +247,62 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   );
   if (mode.easy)
     return (
-      <EasyTimeline
-        data={data}
-        units={units}
-        mode={mode}
-        summaryMode={summaryMode}
-        chips={chips}
-        filters={{
-          kind,
-          author,
-          vital,
-          symptoms,
-          tag,
-          choices: loaderData.choices,
-          search: { q, state: search.state },
-        }}
-      >
-        {sheets}
-      </EasyTimeline>
+      <TimelineShowOnly>
+        <EasyTimeline
+          data={data}
+          units={units}
+          mode={mode}
+          summaryMode={summaryMode}
+          chips={chips}
+          filters={{
+            kind,
+            author,
+            vital,
+            symptoms,
+            tag,
+            choices: loaderData.choices,
+            search: { q, state: search.state },
+          }}
+        >
+          {sheets}
+        </EasyTimeline>
+      </TimelineShowOnly>
     );
 
   return (
-    <Page className="lg:max-w-none">
-      <div className={COLUMN_CAP}>
-        <TimelineHeader easyMode={mode} />
-      </div>
-      <TodayCard
-        groupId={groupId}
-        canWrite={canWrite}
-        latestVitals={data.latestVitals}
-        next={data.next}
-        now={data.now}
-        units={units}
-      />
-      <LiveNowBanner documents={data.liveDocuments} groupId={groupId} nameOf={data.nameOf} />
-      {chips}
-      <TimelineEntryList
-        data={data}
-        view={view}
-        summaryMode={summaryMode}
-        units={units}
-        groupId={groupId}
-        canWrite={canWrite}
-        kind={kind}
-        author={author}
-        vital={vital}
-        symptoms={symptoms}
-        tag={tag}
-        choices={loaderData.choices}
-        search={{ q, state: search.state }}
-        onAddEntry={canLog ? openQuickEntry : undefined}
-      />
-      {sheets}
-    </Page>
+    <TimelineShowOnly>
+      <Page className="lg:max-w-none">
+        <div className={COLUMN_CAP}>
+          <TimelineHeader easyMode={mode} />
+        </div>
+        <TodayCard
+          groupId={groupId}
+          canWrite={canWrite}
+          latestVitals={data.latestVitals}
+          next={data.next}
+          now={data.now}
+          units={units}
+        />
+        <LiveNowBanner documents={data.liveDocuments} groupId={groupId} nameOf={data.nameOf} />
+        {chips}
+        <TimelineEntryList
+          data={data}
+          view={view}
+          summaryMode={summaryMode}
+          units={units}
+          groupId={groupId}
+          canWrite={canWrite}
+          kind={kind}
+          author={author}
+          vital={vital}
+          symptoms={symptoms}
+          tag={tag}
+          choices={loaderData.choices}
+          search={{ q, state: search.state }}
+          onAddEntry={canLog ? openQuickEntry : undefined}
+        />
+        {sheets}
+      </Page>
+    </TimelineShowOnly>
   );
 }
