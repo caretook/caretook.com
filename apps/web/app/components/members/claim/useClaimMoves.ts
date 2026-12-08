@@ -118,13 +118,19 @@ export function useClaimMoves<Key extends string>({
   });
   useLayoutEffect(() => () => gone.current(), []);
 
-  /** Run `write`, a claim or a release of `key`, and see to focus; whether it was stored. */
-  const move = async (key: Key, claimed: boolean, write: () => Promise<{ ok: boolean }>) => {
+  /**
+   * Run `write`, a claim or a release of `key`, and see to focus; whether it
+   * was stored. One that left the rows as they were (`kept`: an Undo of a
+   * fill another user's fill keeps) never shows: it's settled now, focus on
+   * what stands for `key` as it is.
+   */
+  const move = async (key: Key, claimed: boolean, write: () => Promise<{ ok: boolean; kept?: boolean }>) => {
     const made = { key, claimed };
     moves.current.push(made);
     const res = await write();
-    if (res.ok) look.current(made);
+    if (res.ok && !res.kept) look.current(made);
     else moves.current = moves.current.filter((m) => m !== made);
+    if (res.ok && res.kept) focus(made);
     return res.ok;
   };
   return { region, move };

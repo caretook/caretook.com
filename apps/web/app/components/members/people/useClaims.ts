@@ -107,7 +107,7 @@ export function useClaims({
     setError(refusal);
     if (refusal && !region.current) toast({ message: refusal });
   };
-  const attempt = async (run: () => Promise<ActionResult>): Promise<{ ok: boolean }> => {
+  const attempt = async <R extends ActionResult>(run: () => Promise<R>): Promise<R | { ok: false }> => {
     try {
       const res = await run();
       report(res.ok ? null : res.error);

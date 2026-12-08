@@ -33,6 +33,7 @@ import {
 import {
   ENTRY_MEMBER_CLAIM_METADATA,
   ENTRY_MEMBER_COPY_METADATA,
+  ENTRY_MEMBER_UNDO_FILL_METADATA,
   ROLLUP_METADATA,
   TICK_NEXT_METADATA,
   TODO_CLAIM_METADATA,
@@ -839,6 +840,7 @@ const recordTag: UploadEntry = {
 // whole; a PATCH of anything else is.
 // `claimed` is set on a PUT only (a writer's copy of a claim). A PUT flagged
 // as a claim is the uploader taking an open role, whoever its row names.
+// A DELETE flagged as an Undo of a fill leaves a row another writer filled too.
 const NAME_PATCH_COLUMNS = new Set(["name", "updated_at", "updated_by"]);
 
 const entryMember: UploadEntry = {
@@ -850,7 +852,14 @@ const entryMember: UploadEntry = {
         return readOnly("timeline_entry_member", op.op);
       return outcome(await entryMemberService.restoreName(ctx, op.id, text(op.data?.name)));
     }
-    if (op.op === "DELETE") return outcome(await entryMemberService.unlink(ctx, op.id));
+    if (op.op === "DELETE")
+      return outcome(
+        await (
+          op.metadata === ENTRY_MEMBER_UNDO_FILL_METADATA
+            ? entryMemberService.undoFill
+            : entryMemberService.unlink
+        )(ctx, op.id),
+      );
     const of = (column: string) => text(op.data?.[column]);
     const place = {
       id: op.id,
