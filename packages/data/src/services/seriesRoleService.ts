@@ -9,6 +9,7 @@ import { entryMemberId, entryNeedId, seriesRoleId, seriesRoleZSchema } from "../
 import { isPastVisit } from "../db/schema/appointments/seriesEdit";
 import { openRoles, rolesForEntry } from "../domain";
 import { isError, newError } from "../errors";
+import { logSkip } from "../logging";
 import {
   appointmentSeriesModel,
   appointmentSeriesRoleModel,
@@ -309,7 +310,14 @@ export const copyHolder = (ctx: ServiceContext, input: RoleOn & { userId: string
     if (!source) return notCopied();
     const held = await careGroupMemberModel.holdCurrentMember(series.groupId, userId.toLowerCase(), tx);
     if (isError(held)) return held;
-    if (!held) return null;
+    if (!held) {
+      logSkip("seriesRoleService: a split's copy of a member who left was dropped", {
+        actorId: ctx.authUser?.id,
+        groupId: series.groupId,
+        recordId: id,
+      });
+      return null;
+    }
 
     const need = await needed(tx, series.id, parsed.role);
     if (isError(need)) return need;
