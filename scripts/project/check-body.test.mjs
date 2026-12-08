@@ -91,10 +91,11 @@ beforeAll(() => {
   mkdirSync(bin);
   writeFileSync(join(bin, "pnpm"), STUB);
   chmodSync(join(bin, "pnpm"), 0o755);
-  // The stub git: `git diff` lists $STUB_DIFF's comma-separated paths, or fails when it is "!".
+  // The stub git: `git diff` lists $STUB_DIFF's comma-separated paths, or fails when it is "!";
+  // with $STUB_GIT set it runs that git instead.
   writeFileSync(
     join(bin, "git"),
-    `#!/usr/bin/env bash\n[[ $STUB_DIFF == "!" ]] && exit 128\nprintf '%s\\n' "$STUB_DIFF" | tr , '\\n'\n`,
+    `#!/usr/bin/env bash\n[[ -n $STUB_GIT ]] && exec "$STUB_GIT" "$@"\n[[ $STUB_DIFF == "!" ]] && exit 128\nprintf '%s\\n' "$STUB_DIFF" | tr , '\\n'\n`,
   );
   chmodSync(join(bin, "git"), 0o755);
   // The check-areas lint a slice or quick check runs with node: an empty script here.
@@ -126,6 +127,7 @@ const body = (args, fail = "", extra = {}) => {
       STUB_RESULTS: "",
       STUB_CODE: "",
       STUB_DIFF: "docs/x.md",
+      STUB_GIT: "",
       RISA_CHECK_STATE: state,
       RISA_CHECK_COUNTS: "",
       ...extra,
@@ -331,6 +333,34 @@ describe("check-body.sh runs the build budget when the diff can change the bundl
   it("runs it when git can't list the diff", () => {
     const r = body(["slice", "base"], "", { STUB_DIFF: "!" });
     expect(afterStatic(r).at(-1)).toBe("build:budget");
+  });
+
+  it("runs it for a committed move of a file out of the app, which git's rename detection lists only by its new path", () => {
+    const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    const git = (...args) => {
+      const r = spawnSync(
+        real,
+        ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", ...args],
+        { cwd: root, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } },
+      );
+      expect(r.status, r.stderr).toBe(0);
+    };
+    try {
+      mkdirSync(join(root, "apps/web/app"), { recursive: true });
+      writeFileSync(join(root, "apps/web/app/moved.ts"), "export const moved = 1;\n");
+      git("init", "-q");
+      git("add", "apps/web/app/moved.ts");
+      git("commit", "-q", "--no-gpg-sign", "-m", "base");
+      git("tag", "base");
+      git("mv", "apps/web/app/moved.ts", "scripts/moved.ts");
+      git("commit", "-q", "--no-gpg-sign", "-m", "move");
+      const r = body(["slice", "base"], "", { STUB_GIT: real });
+      expect(r.status).toBe(0);
+      expect(afterStatic(r).at(-1)).toBe("build:budget");
+    } finally {
+      for (const f of [".git", "apps", "scripts/moved.ts"])
+        rmSync(join(root, f), { recursive: true, force: true });
+    }
   });
 });
 
