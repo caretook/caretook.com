@@ -45,7 +45,7 @@ const SINGLE = fx.event({ title: "Heart check", occurredAt: laTime(3, 9) });
 
 const SERIES_NEED = seriesRole(DIALYSIS.id, "driver");
 const ROSA_EVERY = seriesRole(DIALYSIS.id, "driver", { userId: ROSA.id });
-const ROSA_ON_NEXT = entryMember(NEXT.id, "driver", { userId: ROSA.id, claimed: 1 });
+const ROSA_ON_NEXT = entryMember(NEXT.id, "driver", { userId: ROSA.id }, { claimed: 1 });
 
 const open = (id: string, fixtures: Fixtures = []) =>
   renderWithDevice({
@@ -68,7 +68,7 @@ const choose = async (label: string) => {
   await userEvent.click(page.getByRole("button", { name: label, exact: true }));
 };
 /** The visits that need a driver, by series day. */
-const needingDriver = async (device: Device) =>
+const needingDriver = async (device: Pick<Device, "query">) =>
   (
     await device.query<{ day: string }>(
       `SELECT e.series_day AS day FROM timeline_entry_need n JOIN timeline_entry e ON e.id = n.entry_id
@@ -76,7 +76,7 @@ const needingDriver = async (device: Device) =>
       [DIALYSIS.id],
     )
   ).map((r) => r.day);
-const seriesRoles = async (device: Device, seriesId = DIALYSIS.id) =>
+const seriesRoles = async (device: Pick<Device, "query">, seriesId = DIALYSIS.id) =>
   device.query<{ id: string; user_id: string | null; from_series_id: string | null }>(
     "SELECT id, user_id, from_series_id FROM appointment_series_role WHERE series_id = ? ORDER BY user_id",
     [seriesId],

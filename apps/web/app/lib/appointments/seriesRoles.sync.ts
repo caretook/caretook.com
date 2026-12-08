@@ -1,7 +1,7 @@
 import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow } from "../sync/schema";
+import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import { isPastVisit, readRole, rolesForEntry } from "@caretook/data/domain";
@@ -76,7 +76,8 @@ const visitFor = async (db: SyncDb, visitId: string, role: EntryRole) => {
 const upcomingVisits = async (db: SyncDb, seriesId: string, now: Date) => {
   const rows = await readRows<EntryRow>(db, {
     sql: `SELECT * FROM timeline_entry WHERE series_id = ? AND kind = 'event' AND deleted_at IS NULL
-            AND cancelled_at IS NULL AND COALESCE(series_detached, 0) = 0`,
+            AND cancelled_at IS NULL AND COALESCE(series_detached, 0) = 0
+          ORDER BY series_day, id`,
     params: [seriesId],
   });
   return rows
@@ -93,7 +94,7 @@ const needsAs = async (db: SyncDb, visitIds: readonly string[], role: EntryRole)
   visitIds.length
     ? (
         await readRows<NeedRow>(db, {
-          sql: `SELECT * FROM timeline_entry_need WHERE entry_id IN (${visitIds.map(() => "?").join(", ")})`,
+          sql: `SELECT * FROM timeline_entry_need WHERE entry_id IN (${visitIds.map(() => "?").join(", ")}) ORDER BY id`,
           params: [...visitIds],
         })
       ).filter((need) => need.role && readRole("event", need.role as EntryRole) === role)
@@ -187,7 +188,8 @@ const writeRows = (db: SyncDb, put: Rows, drop: Rows) =>
       const there = await tx
         .select({ id: appointmentSeriesRoles.id })
         .from(appointmentSeriesRoles)
-        .where(eq(appointmentSeriesRoles.id, row.id));
+        .where(eq(appointmentSeriesRoles.id, row.id))
+        .orderBy(appointmentSeriesRoles.id);
       if (!there.length) await tx.insert(appointmentSeriesRoles).values(seriesRoleValues(row));
     }
     const ids = put.needs.map((row) => row.id);
@@ -198,6 +200,7 @@ const writeRows = (db: SyncDb, put: Rows, drop: Rows) =>
               .select({ id: timelineEntryNeeds.id })
               .from(timelineEntryNeeds)
               .where(inArray(timelineEntryNeeds.id, ids))
+              .orderBy(timelineEntryNeeds.id)
           ).map((row) => row.id)
         : [],
     );
@@ -241,8 +244,8 @@ export const undoEveryVisit = async (db: SyncDb, change: EveryVisitChange): Prom
   const live = new Set(
     entryIds.length
       ? (
-          await readRows<{ id: string }>(db, {
-            sql: `SELECT id FROM timeline_entry WHERE deleted_at IS NULL AND id IN (${entryIds.map(() => "?").join(", ")})`,
+          await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
+            sql: `SELECT id FROM timeline_entry WHERE deleted_at IS NULL AND id IN (${entryIds.map(() => "?").join(", ")}) ORDER BY id`,
             params: entryIds,
           })
         ).map((row) => row.id)
