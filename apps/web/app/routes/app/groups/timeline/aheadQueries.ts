@@ -11,17 +11,18 @@ import { choicesCondition, NO_CHOICES } from "../../../../lib/timeline/timelineF
 
 /**
  * The entries ahead (the whole group: it ignores the filter choices, but not
- * the search or a chosen care period's range, `period`), at `cutoff`
- * (`historyCutoff`).
+ * the search or the When choice's range, `when`), at `cutoff`
+ * (`historyCutoff`). Every When choice (a preset, custom days, a care period)
+ * is the same range here, so one ending before the cutoff leaves nothing ahead.
  */
 export const aheadQueries = (
   groupId: string,
   filters: EntryFilters,
   cutoff: string,
-  period: WhenRange | null = null,
+  when: WhenRange | null = null,
 ): { next: LocalQuery } => {
   const match = filters.match ?? null;
-  const narrow = period && choicesCondition({ ...NO_CHOICES, when: period });
+  const narrow = when && choicesCondition({ ...NO_CHOICES, when });
   return {
     next: upcomingQuery(
       groupId,
