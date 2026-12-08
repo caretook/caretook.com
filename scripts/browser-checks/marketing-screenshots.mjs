@@ -43,7 +43,7 @@ const PAGES = {
   calendars: ["settings/calendar", 'main [data-section="reminders"]'],
   providers: ["providers", "main li"],
   "care-periods": ["periods", "main li"],
-  profile: ["profile", "main [data-profile] h2"],
+  profile: ["profile", "main[data-profile] h2"],
 };
 const ALL = [
   "timeline-rows",
@@ -205,7 +205,7 @@ try {
     for (const [name, [path, ready]] of Object.entries(PAGES)) {
       if (!wanted(name)) continue;
       await m.goto(`/app/groups/${GROUP}/${path}`);
-      await m.locator(ready).first().waitFor({ timeout: 30_000 });
+      await m.locator(ready).first().waitFor({ state: "attached", timeout: 30_000 });
       await shoot(m, name, theme);
     }
   }
