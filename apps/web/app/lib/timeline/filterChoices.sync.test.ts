@@ -10,6 +10,7 @@ import {
   INVOLVED_SECTION,
   KIND_SECTION,
   LOGGED_BY_SECTION,
+  nameChoiceId,
   queryChoices,
   SYMPTOM_SECTION,
   TAG_SECTION,
@@ -74,6 +75,7 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
   entry("cough-ana", "symptom", ANA, null, COUGH);
   entry("event-ben", "event", BEN);
   role("event-ben", "going", { name: " Aunt Rosa" });
+  role("event-ben", "driver", { name: "ÓLAFUR\t" });
   tag("event-ben", TAG_B);
 
   const available = (s: FilterState) => {
@@ -106,7 +108,8 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
   it("a tag on: every tag in use stays offered, people only from its entries, typed names folded", () => {
     expect(available(state({ [TAG_SECTION]: [TAG_B] }))).toEqual({
       [LOGGED_BY_SECTION]: [BEN],
-      [INVOLVED_SECTION]: [BEN, "name:aunt rosa"],
+      // As the sheet's ids (`nameChoiceId`): a non-ASCII capital folded, a tab trimmed.
+      [INVOLVED_SECTION]: [BEN, nameChoiceId(" Aunt Rosa"), nameChoiceId("ólafur")],
       [TAG_SECTION]: [TAG_A, TAG_B],
       [VITAL_SECTION]: ["weight"],
       [SYMPTOM_SECTION]: [],

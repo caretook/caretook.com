@@ -78,6 +78,10 @@ const narrowFor = (
   return choicesCondition({ ...query, tags: query.tags.filter(isTag) });
 };
 
+/** The When choice's range, whichever kind (a preset, custom days, a care period): what's ahead keeps to it. */
+const whenFor = (choices: FilterState, now: Date, periodRange: WhenRange | null) =>
+  queryChoices(choices, now, periodRange).when;
+
 export function meta({ loaderData }: Route.MetaArgs) {
   return [{ title: loaderData?.title ?? pageTitle() }];
 }
@@ -131,7 +135,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
           db,
           params.groupId,
           { kind: null, author: null, match, narrow },
-          { before, period: searchPeriodRange(periods, periodId) },
+          { before, when: whenFor(choices, now, searchPeriodRange(periods, periodId)) },
         ),
         loadSettings(request, db.userId),
       ]);
@@ -190,8 +194,10 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
     (id) => !!activeTag(id, tags),
   );
   const filters = { kind: null, author: null, match: search.match, narrow };
-  const data = useTimelineData({ groupId, userId, filters, day, period: period.range, initial: loaderData });
-  // The sheet's count: what a state of its own (ahead of the URL) shows, the search included.
+  const when = whenFor(loaderData.choices, new Date(loaderData.choicesAt), period.range);
+  const data = useTimelineData({ groupId, userId, filters, day, when, initial: loaderData });
+  // The sheet's count: what a state of its own (ahead of the URL) shows, the search included, from
+  // the list's inputs: its When presets count back from `choicesAt`, and a jump's window stops at its bound.
   const countQuery = (state: FilterState) =>
     filteredCountQuery(
       groupId,
@@ -199,12 +205,13 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
         ...filters,
         narrow: narrowFor(
           state,
-          data.now,
+          new Date(loaderData.choicesAt),
           findPeriodChoice(period.choices, choicePeriod(state))?.range ?? null,
           (id) => !!activeTag(id, tags),
         ),
       },
       data.now,
+      data.jump?.before,
     );
   const [view, setView] = useTimelineView(userId, settings.timelineView);
   const [summaryMode, setSummaryMode] = useDaySummaryMode(userId, settings.daySummary);

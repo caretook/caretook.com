@@ -183,6 +183,15 @@ describe("on a device database", () => {
   entry("event-rosa", "event", BEN, "2026-11-11T14:00:00.000000Z");
   role("event-rosa", "going", { name: "  AUNT rosa" });
   entry("note-ben", "note", BEN, "2026-11-12T08:00:00.000000Z");
+  // Stray rows in a role that doesn't fit: a Measured on a dose, a Gave on a vital.
+  entry("given-measured-ben", "dose", ANA, "2026-11-12T09:00:00.000000Z", { details: dose("given") });
+  role("given-measured-ben", "measured", { userId: BEN });
+  entry("vital-gave-ben", "vital", ANA, "2026-11-12T10:00:00.000000Z", { details: { readings: [] } });
+  role("vital-gave-ben", "gave", { userId: BEN });
+  entry("event-olafur", "event", BEN, "2026-11-12T11:00:00.000000Z");
+  role("event-olafur", "going", { name: "Ólafur" });
+  entry("event-bea", "event", BEN, "2026-11-12T12:00:00.000000Z");
+  role("event-bea", "going", { name: "Bea\t\n" });
   // At NOW: an event under way since the morning, and one next week.
   entry("event-ongoing", "event", BEN, "2026-11-18T17:00:00.000000Z", {
     endsAt: "2026-11-18T19:00:00.000000Z",
@@ -213,8 +222,14 @@ describe("on a device database", () => {
   };
 
   it("Involved by a member: a role that fits, or a vital or given dose they logged with nobody in Gave or Measured", () => {
+    // A stray Measured on a dose or Gave on a vital leaves it the logger's.
     // The skipped dose shows no Gave, so its logger isn't on it; a refused dose's old Gave row shows no one.
-    expect(listed({ involved: [{ userId: ANA }] })).toEqual(["given-nobody", "vital-with-ben"]);
+    expect(listed({ involved: [{ userId: ANA }] })).toEqual([
+      "given-measured-ben",
+      "given-nobody",
+      "vital-gave-ben",
+      "vital-with-ben",
+    ]);
     expect(listed({ involved: [{ userId: BEN }] })).toEqual(["given-gave-ben", "vital-with-ben"]);
   });
 
@@ -223,10 +238,19 @@ describe("on a device database", () => {
     expect(choicesCondition({ ...NO_CHOICES, involved: [{ name: " " }] })).toBeNull();
   });
 
+  it("Involved by a typed name folds non-ASCII letters as the display does", () => {
+    expect(listed({ involved: [{ name: "ólafur" }] })).toEqual(["event-olafur"]);
+    expect(listed({ involved: [{ name: "ÓLAFUR" }] })).toEqual(["event-olafur"]);
+  });
+
+  it("Involved by a typed name trims a stored tab or line end as the display does", () => {
+    expect(listed({ involved: [{ name: "bea" }] })).toEqual(["event-bea"]);
+  });
+
   it("the count is the history and the upcoming window, each entry once", () => {
     // Everything but the note ahead and the event past the horizon; the ongoing event once.
-    expect(counted(null)).toBe(9);
-    expect(counted({ ...NO_CHOICES, kinds: ["event"] })).toBe(3);
+    expect(counted(null)).toBe(13);
+    expect(counted({ ...NO_CHOICES, kinds: ["event"] })).toBe(5);
     expect(counted({ ...NO_CHOICES, involved: [{ userId: BEN }] })).toBe(2);
   });
 

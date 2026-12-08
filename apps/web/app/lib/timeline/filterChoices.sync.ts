@@ -3,10 +3,11 @@ import type { LocalQuery } from "./timeline.sync";
 import type { Computed } from "~/lib/sync/deviceRow";
 
 import { useLiveQuery } from "~/lib/sync";
-import { FITTING_ROW, LOGGERS_OWN } from "./timelineFilterQuery.sync";
+import { FITTING_ROW, LOGGERS_OWN, TRIMMED_NAME } from "./timelineFilterQuery.sync";
 import {
   INVOLVED_SECTION,
   LOGGED_BY_SECTION,
+  nameChoiceId,
   SYMPTOM_SECTION,
   TAG_SECTION,
   VITAL_SECTION,
@@ -52,11 +53,12 @@ export const sectionChoicesQuery = (section: CheckedSection, listed: LocalQuery)
       // A member or typed name in a role that fits the entry, or the logger of
       // a vital or given dose with nobody in Gave or Measured (`choicesCondition`).
       return {
-        sql: `SELECT CASE WHEN m.user_id IS NULL THEN 'name:' || lower(trim(m.name)) ELSE lower(m.user_id) END AS id
+        // A typed name comes back trimmed, its letter case folded by `availableFromRow`.
+        sql: `SELECT CASE WHEN m.user_id IS NULL THEN 'name:' || ${TRIMMED_NAME} ELSE lower(m.user_id) END AS id
               FROM timeline_entry
               JOIN timeline_entry_member m ON m.entry_id = timeline_entry.id AND m.group_id = timeline_entry.group_id
               WHERE timeline_entry.id IN ${ids(listed)}
-                AND (m.user_id IS NOT NULL OR trim(coalesce(m.name, '')) <> '') AND ${FITTING_ROW}
+                AND (m.user_id IS NOT NULL OR coalesce(${TRIMMED_NAME}, '') <> '') AND ${FITTING_ROW}
               UNION
               SELECT lower(timeline_entry.created_by) FROM timeline_entry
               WHERE timeline_entry.id IN ${ids(listed)} AND ${LOGGERS_OWN} ORDER BY id`,
@@ -115,12 +117,15 @@ export const availableChoicesQuery = (state: FilterState, listed: ListedFrom): L
 /** `availableChoicesQuery`'s row: per section, its ids as a JSON array. */
 export type ChoiceRow = Computed<Partial<Record<CheckedSection, string | null>>>;
 
-/** `availableChoicesQuery`'s row as sets per section (a section with no ids has none). */
+/** A typed name's id as the sheet's (`nameChoiceId`); any other id as it is. */
+const sheetId = (id: string) => (id.startsWith("name:") ? nameChoiceId(id.slice("name:".length)) : id);
+
+/** `availableChoicesQuery`'s row as sets per section (a section with no ids has none), typed names folded. */
 export const availableFromRow = (row: ChoiceRow): AvailableChoices =>
   Object.fromEntries(
     CHECKED_SECTIONS.map((section) => {
       const ids = JSON.parse(row[section] ?? "[]") as (string | null)[];
-      return [section, new Set(ids.filter((id): id is string => id !== null))];
+      return [section, new Set(ids.filter((id): id is string => id !== null).map(sheetId))];
     }),
   );
 

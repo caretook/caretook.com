@@ -16,6 +16,8 @@ import {
   doseWarningText,
   intervalSlotFor,
   isIntervalPassSlot,
+  medicationTitle,
+  type AsNeededRound,
   type DoseSlot,
   type DueDoses,
   type PlannedDose,
@@ -150,9 +152,30 @@ export const doseWarningNotices = async (
 };
 
 /**
+ * A round's warnings at `at` as Today's Given all words them: each one after
+ * its medication's title ("Ibuprofen 200 mg: …"), one per medication, so the
+ * same text for two medications stays two warnings.
+ */
+export const roundWarningTexts = (
+  round: {
+    medications: readonly { medication: { id: string; name: string; strength?: string | null } }[];
+    warnings: AsNeededRound["warnings"];
+  },
+  at: Date,
+  timeZone: string,
+): string[] => {
+  const titleOf = (medicationId: string) => {
+    const item = round.medications.find((a) => a.medication.id === medicationId);
+    return item ? medicationTitle(item.medication) : "";
+  };
+  return round.warnings(at).map((w) => `${titleOf(w.medicationId)}: ${doseWarningText(w, timeZone)}`);
+};
+
+/**
  * The Dose sheet's warnings on giving an as-needed Med time's round at `at`,
  * in its words: any of its medications over the day's maximum or within its
- * least gap (`asNeededRounds`' `warnings`), each worded once. None for a
+ * least gap (`asNeededRounds`' `warnings`), each naming its medication
+ * (`roundWarningTexts`). None for a
  * clock or every-few-hours Med time, or a time before yesterday in the
  * recipient's zone (the days the due doses cover); read before the round is
  * saved.
@@ -171,5 +194,5 @@ export const asNeededRoundNotices = async (
   if (isError(loaded)) return loaded;
   const [round] = asNeededRounds(loaded.due, [pass]);
   if (!round) return [];
-  return [...new Set(round.warnings(at).map((w) => doseWarningText(w, timeZone)))];
+  return roundWarningTexts(round, at, timeZone);
 };
