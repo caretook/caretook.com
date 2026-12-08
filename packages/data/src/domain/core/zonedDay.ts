@@ -1,7 +1,7 @@
 // Days and times of day in an IANA time zone (the care recipient's), with
 // nothing but Intl: DST-safe, the same on any device. Pure; web:unit tests it.
 
-import { addDays } from "./entryTiming";
+import { addDays, localDate } from "./entryTiming";
 
 // A machine format: en-US only to read its parts, whatever the language.
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -77,6 +77,17 @@ export const zonedInstant = (day: string, time: string, timeZone: string) => {
 
 /** The moment a "YYYY-MM-DD" day starts in `timeZone`. */
 export const startOfDay = (day: string, timeZone: string) => zonedInstant(day, "00:00", timeZone);
+
+/**
+ * Whether a repeating event's visit has started by `now` (an all-day one
+ * lasts to the end of its day in `timeZone`). Past visits are never
+ * rewritten by a series edit, nor filled from their series' roles.
+ */
+export const isPastVisit = (visit: { occurredAt: string; allDay: boolean }, timeZone: string, now: Date) => {
+  if (!visit.allDay) return new Date(visit.occurredAt).getTime() < now.getTime();
+  const day = localDate(visit.occurredAt, timeZone);
+  return startOfDay(addDays(day, 1), timeZone).getTime() <= now.getTime();
+};
 
 /**
  * The day it is in `timeZone` at `now`, as `[from, to)` moments. A day is

@@ -357,6 +357,9 @@ export const fillVisits = async (
   const due = visits.filter((visit) => fillable(visit, now));
   if (!due.length) return null;
   const seriesIds = [...new Set(due.map((visit) => visit.seriesId!.toLowerCase()))];
+  // Held before the roles are read: a need or take on one of them waits for this fill.
+  const shared = await appointmentSeriesRoleModel.shareSeries(seriesIds, tx);
+  if (shared) return shared;
   const rows = await appointmentSeriesRoleModel.list({
     ...system(tx),
     filter: { seriesId: { type: "inArray", value: seriesIds } },
