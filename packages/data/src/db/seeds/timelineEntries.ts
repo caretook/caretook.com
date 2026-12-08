@@ -61,8 +61,8 @@ const ENTRIES: SeedEntry[] = [
     hoursAgo: 96,
     author: "member@example.com",
     kind: "event",
-    title: "Fall (no injury)",
-    body: "In the hallway at night. Added a nightlight.",
+    title: "Walk around the lake",
+    body: "Slow lap with the walker, about 30 minutes. Stopped at the bench halfway to watch the ducks.",
   },
   { hoursAgo: 100, author: "caretaker@example.com", kind: "note", body: "Appetite low at dinner." },
   {
@@ -159,7 +159,7 @@ const ENTRIES: SeedEntry[] = [
       "Called Maria at 6:15 for the end-of-day rundown, about 25 minutes. Notes as we talked:",
       "",
       "Morning",
-      '- Up at 7:40, a bit later than usual. Said she slept "in fits" and woke up around 3 to use the bathroom, then took a while to fall back asleep.',
+      '- Up at 7:40, a bit later than usual. Said she slept "in fits" and woke up around 3 to use the bathroom, then took a while to get back to sleep.',
       "- A little unsteady getting out of bed. Maria had her sit on the edge for a minute first like the PT showed us, and that helped.",
       "- Breakfast: half a bowl of oatmeal with banana, all of her coffee, a few bites of toast. Took morning pills with breakfast at 8:30, no trouble swallowing.",
       "- BP before breakfast was 132/84 sitting. Maria forgot the standing reading. I reminded her the nurse wants both, and she'll do it tomorrow.",
@@ -206,7 +206,7 @@ const ENTRIES: SeedEntry[] = [
       "Blood pressure",
       "- Dr. Alvarez is happy with the trend but wants it a bit lower. She's raising the evening dose slightly. The new prescription was sent to the pharmacy and should be ready tomorrow.",
       "- Asked us to take home readings twice a day for two weeks, sitting and then standing after a minute, and log them here. She's watching for a big drop when standing, since that could explain the dizziness.",
-      "- Warning signs to call about: dizzy enough to sit down, fainting, or BP under 100 on top. Go to the ER for chest pain or trouble breathing.",
+      "- Warning signs to call about: dizzy enough to sit down, fainting, or BP under 100 on top.",
       "",
       "Dizziness",
       "- Told her about the dizziness when getting up, mostly in the morning. She thinks it's likely blood pressure dropping when standing (orthostatic), possibly made worse by not drinking enough.",
@@ -225,7 +225,7 @@ const ENTRIES: SeedEntry[] = [
       "- Suggestions in the meantime: keep a regular daily routine, get daylight in the morning, limit naps to under an hour, and keep notes of when confusion happens and what helped.",
       "",
       "Sleep",
-      "- Grandma mentioned waking at night. Dr. Alvarez wants to slowly taper the over-the-counter sleep aid, because those can add to confusion and falls in older adults. Plan: half a tablet for a week, then stop. Call if sleep gets much worse.",
+      "- Grandma mentioned waking at night. Dr. Alvarez wants to slowly taper the over-the-counter sleep aid, because those can add to confusion and unsteadiness in older adults. Plan: half a tablet for a week, then stop. Call if sleep gets much worse.",
       "",
       "Medications reviewed",
       "- Went through the full list. Evening BP dose increased (above). Taper the sleep aid (above). Everything else stays the same.",
@@ -274,8 +274,9 @@ const ENTRIES: SeedEntry[] = [
 ];
 
 // About eight weeks before that: getting help in place, a home safety visit,
-// physical therapy, a urine infection that showed up as sudden confusion (an
-// ER visit logged as it happened), and the everyday admin of caregiving.
+// physical therapy, an ordinary week before a planned knee replacement (a
+// walk, a shared errand, the surgery consult, a pre-op checkup), and the
+// everyday admin of caregiving.
 const at = (daysAgo: number, time: `${number}:${number}`) => ({ daysAgo, time });
 const MORE_ENTRIES: SeedEntry[] = [
   {
@@ -313,7 +314,7 @@ const MORE_ENTRIES: SeedEntry[] = [
     kind: "event",
     title: "Physical therapy evaluation",
     body: [
-      "Devon (PT) did balance and strength tests. Timed up-and-go was 19 seconds, which puts her at higher risk of falling.",
+      "Devon (PT) did balance and strength tests. Timed up-and-go was 19 seconds, a little slow for her age, so the goal is steadier legs.",
       "",
       "Plan: twice a week for 8 weeks. Home exercises every day:",
       "- Sit-to-stands from a kitchen chair, 2 sets of 8",
@@ -388,7 +389,7 @@ const MORE_ENTRIES: SeedEntry[] = [
     at: at(36, "18:00"),
     author: "caretaker@example.com",
     kind: "note",
-    body: "Set up a new weekly pill organizer with morning and evening rows. Moved the evening pills to 6 PM instead of bedtime, so they don't get missed when she falls asleep in her chair.",
+    body: "Set up a new weekly pill organizer with morning and evening rows. Moved the evening pills to 6 PM instead of bedtime, so they don't get missed when she nods off in her chair.",
   },
   {
     at: at(34, "11:30"),
@@ -404,98 +405,96 @@ const MORE_ENTRIES: SeedEntry[] = [
     details: { name: "Low mood", severity: 4 },
     body: "Quiet and teary in the afternoon. Said she feels like a burden. We looked at old photos together, and she brightened up when Aunt June called.",
   },
-  // The urine infection.
+  // An ordinary week, and the knee replacement booked.
   {
-    at: at(30, "15:10"),
+    at: at(30, "13:10"),
     author: "caretaker@example.com",
     kind: "symptom",
-    details: { name: "Sudden confusion", severity: 7 },
-    body: "After her nap she didn't recognize the house and kept asking for her mother. Much worse than her usual late-afternoon muddle. No fever on the forehead thermometer, and no pain she can describe. Calling the nurse line.",
+    details: { name: "Stiff knee", severity: 3 },
+    body: "Stiff after her nap. Loosened up after a few laps of the hallway.",
   },
   {
     at: at(30, "15:25"),
     author: "caretaker@example.com",
     kind: "note",
-    title: "Nurse line call",
-    body: "The nurse said sudden confusion in an older adult is often an infection, most often a urine infection, even without fever or burning. Go to urgent care today. Go to the ER instead if she gets very drowsy, can't stay awake, or has a fever over 101.",
+    body: "Afternoon walk to the park bench at the corner with the walker, about 20 minutes in all. Sat for ten minutes watching the dogs. She wants to go again Thursday.",
   },
   {
-    at: at(30, "16:40"),
+    at: at(30, "16:00"),
     author: "caretaker@example.com",
     kind: "vital",
     details: {
       readings: [
-        { type: "temperature", value: 37.9 },
-        { type: "heartRate", value: 96 },
-        { type: "bloodPressure", systolic: 148, diastolic: 88 },
+        { type: "temperature", value: 36.8 },
+        { type: "heartRate", value: 72 },
+        { type: "bloodPressure", systolic: 126, diastolic: 78 },
       ],
     },
-    body: "At urgent care check-in.",
+    body: "Sitting, after the walk.",
   },
   {
-    at: at(30, "17:30"),
+    at: at(30, "10:00"),
     author: "caretaker@example.com",
     kind: "event",
-    title: "Urgent care, sent on to the ER",
-    body: "The urine dipstick shows an infection. They want bloodwork and a culture they can't do here, and with the confusion they'd rather she be seen in the ER. Driving over now. Called the family.",
+    title: "Shared errand: groceries and the library",
+    body: "Took her along for the weekly shop and a stop at the library. She picked the fruit and two large-print mysteries. Aunt June met us there and drove her home while I put the groceries away.",
   },
   {
-    at: at(30, "19:05"),
+    at: at(30, "18:30"),
     author: "caretaker@example.com",
     kind: "note",
-    body: "In a room at last. Blood drawn and IV fluids started. She's calmer with the lights dimmed and someone holding her hand.",
+    body: "Made soup together for dinner. She did the chopping sitting at the table and told the pie contest story again.",
   },
   {
     at: at(30, "20:40"),
-    author: "caretaker@example.com",
+    author: "member@example.com",
     kind: "note",
-    body: "The doctor came back: urine infection confirmed, kidney numbers fine, and no sign it has spread to her blood. First antibiotic dose by IV. They want to watch her for a few hours before deciding about going home.",
+    body: "Talked with Aunt June about the week of the knee surgery: June takes the first evening at the hospital, I drive her to rehab, and Maria keeps her usual mornings once she's home.",
   },
   {
-    at: at(30, "23:15"),
-    author: "caretaker@example.com",
+    at: at(31, "11:00"),
+    author: "member@example.com",
     kind: "event",
-    title: "Discharged from the ER",
+    title: "Knee replacement consult",
     body: [
-      "Home just before midnight. Instructions:",
-      "- Antibiotic twice a day with food for 7 days. Finish it even if she seems better.",
-      "- Push fluids through the day.",
-      "- The confusion can take a few days to clear.",
-      "- Come back for a fever over 101, vomiting that means she can't keep pills down, or if she gets more confused.",
-      "- See Dr. Alvarez within a week. The ER will send the culture results.",
+      "Met the surgeon at Mercy General. The left knee is worn enough that a replacement makes sense, and her heart and lungs are fine for it. Booked for ten days from now.",
+      "- Arrive at 6:00 on the day. Nothing to eat after midnight; morning pills with a sip of water.",
+      "- Pre-op checkup with Dr. Alvarez in the week before.",
+      "- About two nights in the hospital, then five days or so of rehab at Oak Hills.",
+      "- Bring her walker, slip-on shoes and the medication list.",
     ].join("\n"),
   },
   {
     at: at(29, "09:30"),
     author: "caretaker@example.com",
     kind: "note",
-    body: "Slept until 9. Still foggy but knew where she was. Took the antibiotic with breakfast and drank four glasses of water by lunch, with a lot of encouragement.",
+    body: "Slept until 8. Did the home exercises, then sorted the week's pills into the organizer together.",
   },
   {
     at: at(29, "14:00"),
     author: "caretaker@example.com",
     kind: "vital",
-    details: { readings: [{ type: "temperature", value: 37.2 }] },
+    details: { readings: [{ type: "temperature", value: 36.9 }] },
   },
   {
     at: at(27, "11:45"),
     author: "member@example.com",
     kind: "note",
-    title: "Culture results",
-    body: "The ER called: the antibiotic she's on works against this bacteria, so no change. Finish all 7 days.",
+    title: "Pre-op bloodwork back",
+    body: "The office called: her blood count and kidney numbers are normal, so the surgery date stands.",
   },
   {
     at: at(26, "15:30"),
     author: "caretaker@example.com",
     kind: "note",
-    body: "Much more herself today. Did the crossword and argued with the game show on TV, which is a good sign.",
+    body: "Did the crossword and argued with the game show on TV. A good, ordinary day.",
   },
   {
     at: at(24, "10:30"),
     author: "caretaker@example.com",
     kind: "event",
-    title: "Follow-up with Dr. Alvarez",
-    body: "The confusion has cleared. Urine recheck once the antibiotic is done. Prevention: spread fluids through the day, and treat a sudden change in behavior as the first sign of infection. Dr. Alvarez suggested writing down what's normal for her, so anyone helping can tell when she's off.",
+    title: "Pre-op checkup: Dr. Alvarez",
+    body: "Cleared for the knee replacement. BP 128/80, lungs clear. Keep the blood pressure pills as usual, and hold the calcium the morning of the surgery. Dr. Alvarez suggested writing down what's normal for her, so the hospital and rehab staff can tell when she's off.",
   },
   {
     at: at(23, "20:00"),
@@ -525,10 +524,10 @@ const MORE_ENTRIES: SeedEntry[] = [
     author: "member@example.com",
     kind: "note",
     title: "Family check-in call",
-    body: "Agreed on a rotation: I take Saturdays, Aunt June the first Sunday of each month, and Maria Tuesday and Thursday mornings. Everyone writes anything worth knowing here, especially changes in confusion, falls, or new medications.",
+    body: "Agreed on a rotation: I take Saturdays, Aunt June the first Sunday of each month, and Maria Tuesday and Thursday mornings. Everyone writes anything worth knowing here, especially changes in confusion, sleep, or new medications.",
   },
   {
-    at: at(16, "09:00"),
+    at: at(35, "09:00"),
     author: "caretaker@example.com",
     kind: "event",
     title: "Dentist cleaning",
@@ -581,8 +580,8 @@ const routineVitals = (): SeedEntry[] => {
   const out: SeedEntry[] = [];
   const author = "caretaker@example.com" as const;
   for (let day = 2; day <= 56; day++) {
-    // Short nights around the ER visit and the rough night.
-    const sleep = day === 30 ? 4.5 : day === 43 ? 4.75 : quarter(pick(5.75, 8.25));
+    // Short nights: before the knee surgery, and the rough night.
+    const sleep = day === 21 ? 4.5 : day === 43 ? 4.75 : quarter(pick(5.75, 8.25));
     out.push({
       at: at(day, "07:45"),
       author,
@@ -599,7 +598,7 @@ const routineVitals = (): SeedEntry[] => {
         details: { readings: [{ type: "bowelMovement", bristol }] },
       });
     }
-    if (day % 3 === 0 && day !== 30) {
+    if (day % 3 === 0 && day !== 21) {
       out.push({
         at: at(day, "08:20"),
         author,
