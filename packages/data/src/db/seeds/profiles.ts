@@ -17,7 +17,9 @@ import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisi
 // Profiles for "Dev Family": Grandma Edie's basics, note for helpers and
 // daily routine, her contact details and two insurance plans, an outside
 // emergency contact, contact details and sharing for member@ and
-// caretaker@, and the emergency list with a primary contact. All
+// caretaker@, and member@ as the primary contact. No member is on the
+// emergency list, so the Members page shows no "Emergency contact" badge
+// (it's what the marketing pictures show). All
 // fictional: 555-01xx numbers, @example.com addresses, made-up member IDs.
 //
 // Own ids (…3f1d2bc0…), following list order: append only.
@@ -69,7 +71,7 @@ export const OUTSIDE_CONTACTS: OutsideContact[] = [
     name: "Rosa Example",
     relationship: "Neighbour",
     phone: "(555) 010-4410",
-    emergencyRank: 3,
+    emergencyRank: 1,
   },
 ];
 
@@ -103,7 +105,7 @@ export const SEED_MEMBERS: SeedMember[] = [
     relationship: "Son",
     // Not the address: viewers see the phone and email only.
     sharedFields: ["phones", "email"],
-    emergencyRank: 1,
+    emergencyRank: null,
     isPrimaryContact: true,
   },
   {
@@ -116,7 +118,7 @@ export const SEED_MEMBERS: SeedMember[] = [
     },
     relationship: "Aide from Sunrise Home Care",
     sharedFields: ["phones"],
-    emergencyRank: 2,
+    emergencyRank: null,
     isPrimaryContact: false,
   },
 ];

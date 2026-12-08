@@ -565,7 +565,7 @@ const MORE_ENTRIES: SeedEntry[] = [
         { type: "heartRate", value: 84 },
       ],
     },
-    body: "Standing, after 1 minute. Said she felt a little lightheaded.",
+    body: "Standing, after 1 minute. Said she felt fine.",
   },
 ];
 
