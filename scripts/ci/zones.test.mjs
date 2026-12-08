@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import config from "../../vitest.config.ts";
+import config, { browserLaunchOptions } from "../../vitest.config.ts";
 import { DurationSequencer } from "./shard-sequencer.mjs";
 import { PRIMARY_ZONE, SECOND_ZONE, secondZoneEnv, testZone } from "./zones.mjs";
 
@@ -95,5 +95,15 @@ describe("the second zone's files (B-772)", () => {
 
   it("shards balance by the durations table", () => {
     expect(/** @type {any} */ (config).test.sequence.sequencer).toBe(DurationSequencer);
+  });
+});
+
+describe("the unthrottled browser switch", () => {
+  it("adds the frame-rate flags only when CARETOOK_BROWSER_UNTHROTTLED is set", () => {
+    expect(browserLaunchOptions({})).toBeUndefined();
+    expect(browserLaunchOptions({ CARETOOK_BROWSER_UNTHROTTLED: "1" })?.args).toEqual([
+      "--disable-frame-rate-limit",
+      "--disable-gpu-vsync",
+    ]);
   });
 });

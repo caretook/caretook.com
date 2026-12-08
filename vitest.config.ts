@@ -100,6 +100,17 @@ if (integrationWorkers === undefined) throw new Error("CARETOOK_INT_WORKERS must
 // so two overlapping checks ran ~18 test processes on 10 cores (B-542). Half the
 // cores, at most 4, unless set (1 to 64). The tooling projects keep the default.
 const MAX_UNIT_WORKERS = 64;
+/**
+ * Launch options for the component projects' Chromium. With
+ * CARETOOK_BROWSER_UNTHROTTLED set, the browser runs frame-rate-unlimited
+ * (a flake repro without rendering pacing); CI never sets it, so unset the
+ * options are exactly the default.
+ */
+export const browserLaunchOptions = (env: NodeJS.ProcessEnv = process.env) =>
+  env.CARETOOK_BROWSER_UNTHROTTLED
+    ? { args: ["--disable-frame-rate-limit", "--disable-gpu-vsync"] }
+    : undefined;
+
 export const unitWorkers = (
   value: string | undefined,
   cores = availableParallelism(),
@@ -226,7 +237,10 @@ const componentsProject = (
       headless: true,
       // The device's zone (the seeds' by default) and an English locale, so
       // times and dates read the same on every machine.
-      provider: playwright({ contextOptions: { timezoneId: zone, locale: "en-US" } }),
+      provider: playwright({
+        contextOptions: { timezoneId: zone, locale: "en-US" },
+        ...(browserLaunchOptions() && { launchOptions: browserLaunchOptions() }),
+      }),
       instances: [{ browser: "chromium" }],
       viewport: { width: 420, height: 900 },
       screenshotFailures: false,
