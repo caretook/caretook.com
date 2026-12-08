@@ -619,7 +619,6 @@ const SCHEMA_EXPORTS = [
   "staffCapabilities",
   "staffDeleteAccountZSchema",
   "staffReasonZSchema",
-  "startedEntryTime",
   "stoppedText",
   "storedOrDefault",
   "suppressionSearchZSchema",

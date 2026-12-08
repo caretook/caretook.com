@@ -27,7 +27,6 @@ import {
   medicationUpdateZSchema,
   medicationUpsertZSchema,
   schedulePassIds,
-  startedEntryTime,
   timelineEntryContentZSchema,
   withoutPass,
   changeTimes,
@@ -267,7 +266,7 @@ export const list = async (
 
 /**
  * Add a medication, and its "started" entry on the timeline (with `via`
- * when an assistant added it), dated as `startedEntryTime` says. `id` may come from an offline device.
+ * when an assistant added it). `id` may come from an offline device.
  * Writers only.
  */
 export const create = (
@@ -295,12 +294,10 @@ export const create = (
     });
     if (isError(created) || !created) return created;
 
-    // Its "started" entry is dated the day it started, when that was before today.
-    const saved = changeTimeOf(opts);
     const change = await writeChange(ctx, tx, {
       before: null,
       after: created,
-      changedAt: { ...saved, date: startedEntryTime(created.startedOn, saved.date, recipient.timeZone) },
+      changedAt: changeTimeOf(opts),
       timeZone: recipient.timeZone,
       via: opts.via,
     });
