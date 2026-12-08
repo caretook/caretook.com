@@ -29,7 +29,8 @@ const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 const profileId = (n: number) => `0b6f3c1e-5d1a-4c2e-9a77-3f1d2bc0${String(n).padStart(4, "0")}`;
 
 export const RECIPIENT_BASICS = {
-  codeStatus: "dnrPolst",
+  // Left unset: the profile picture shows no code status.
+  codeStatus: null,
   bloodType: "O+",
   primaryLanguage: "English",
   pronouns: "she/her",

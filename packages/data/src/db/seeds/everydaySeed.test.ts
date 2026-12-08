@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEV_FAMILY_APPOINTMENTS } from "./appointments";
 import { DEV_FAMILY_CARE_PERIODS } from "./carePeriods";
 import { DEV_FAMILY_PROVIDERS } from "./providers";
 import { DEV_FAMILY_TAGS } from "./tags";
@@ -17,6 +18,8 @@ const ALARMING = [
   /\bICU\b/i,
   /\b911\b/,
   /\blightheaded\b/i,
+  /\bhospice\b/i,
+  /\bDNR\b/,
 ];
 
 /** Each text holding an alarming word. */
@@ -33,6 +36,12 @@ describe("Dev Family's seed stays everyday", () => {
           e.details && "name" in e.details ? String(e.details.name) : null,
         ]),
       ),
+    ).toEqual([]);
+  });
+
+  it("in its events' titles, places, notes and cancel reasons", () => {
+    expect(
+      alarming(DEV_FAMILY_APPOINTMENTS.flatMap((a) => [a.title, a.place, a.text, a.cancelled?.reason])),
     ).toEqual([]);
   });
 

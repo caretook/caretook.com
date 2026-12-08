@@ -5,7 +5,7 @@
 // them on the image host and rewrites the site's manifest: generator, then
 // uploader, as ops/runbook.md's "Marketing pictures (Vercel Blob)" says.
 //
-//   BASE=http://localhost:<WEB_PORT> PG_CONTAINER=<container> [SHOTS=name,…] \
+//   BASE=http://localhost:<WEB_PORT> PG_CONTAINER=<container> [SHOTS=name,…] [SHOT_NOW=<ISO time>] \
 //     node scripts/browser-checks/marketing-screenshots.mjs
 //
 // SHOTS takes only the named pictures (the keys of `SCREENSHOTS` in
@@ -20,8 +20,13 @@
 // names, sizes and alt text the site uses are in site/screenshots.ts: keep the
 // two in step.
 //
-// The section screens (medications to profile) are each one page in Dev
-// Family, as member@ (an owner), once its first item shows.
+// The section screens (medications to profile, assistants, search) are each
+// one page in Dev Family, as member@ (an owner), once its first item shows.
+// The booklet is its print preview (print media: black on white in both
+// themes); quick-entry is Jot's sheet with a line typed, never saved;
+// easy-mode is the timeline as easyhelper@; offline is the timeline with
+// the browser offline and PowerSync stopped, so the header shows Offline
+// (every other picture waits for a connection, so shows none).
 //
 // For the live pictures it writes one note, a routine checkup (caretaker@ and
 // member@ typing in it, for the Live now banner and the editor), then
@@ -35,6 +40,9 @@ import { chromium } from "@playwright/test";
 import { SCREENSHOTS_DIR as OUT } from "../project/screenshots-upload.mjs";
 import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, waitFor } from "./fixtures.mjs";
 
+// The search page's everyday word, and the booklet pages pictured.
+const SEARCH = "pressure";
+const BOOKLET_PAGES = "front,routine";
 // A section's screen: its page in Dev Family, and what shows once its data has synced.
 const PAGES = {
   medications: ["medications/schedule", "main li"],
@@ -44,6 +52,8 @@ const PAGES = {
   providers: ["providers", "main li"],
   "care-periods": ["periods", "main li"],
   profile: ["profile", "main[data-profile] h2"],
+  assistants: ["settings/assistants", "main [data-guide-url]"],
+  search: [`search?q=${SEARCH}`, "main [data-result]"],
 };
 const ALL = [
   "timeline-rows",
@@ -53,6 +63,10 @@ const ALL = [
   "live-now",
   "live-note",
   ...Object.keys(PAGES),
+  "booklet",
+  "quick-entry",
+  "easy-mode",
+  "offline",
 ];
 const SHOTS =
   process.env.SHOTS?.split(",")
@@ -64,9 +78,23 @@ if (unknown.length) {
   process.exit(1);
 }
 const wanted = (...names) => names.some((n) => SHOTS.includes(n));
+// The phones' clock: SHOT_NOW starts it at that instant (it then runs on), for
+// a stack seeded as if then, so the pictures show daytime whenever they're
+// taken. The seed reads the clock (`Date`), with no "now" option of its own:
+// run the reset with a preload (NODE_OPTIONS=--import=<file>) whose `Date`
+// is shifted to just before SHOT_NOW.
+const SHOT_NOW = process.env.SHOT_NOW ? new Date(process.env.SHOT_NOW) : null;
+if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
+  console.log(`FAIL SHOT_NOW is no time: ${process.env.SHOT_NOW}`);
+  process.exit(1);
+}
 const WIDTH = 420;
 const HEIGHT = 840;
 const QUALITY = 78;
+// The public site's address, shown where a page would name this server's.
+const SITE = "https://caretook.com";
+// Jot's typed line: a walk and a reading, two everyday logs.
+const JOT_LINE = "Walked to the mailbox with the walker; bp 128/76";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 mkdirSync(OUT, { recursive: true });
@@ -90,6 +118,7 @@ async function openPhone(browser) {
     locale: "en-US",
     extraHTTPHeaders: { "x-forwarded-for": randomIp() },
   });
+  if (SHOT_NOW) await context.clock.install({ time: SHOT_NOW });
   const page = await context.newPage();
   page.cdp = await context.newCDPSession(page);
   return page;
@@ -107,15 +136,16 @@ async function capture(page, scale) {
   return Promise.race([shot, sleep(10_000).then(() => null)]);
 }
 
-async function shoot(page, name, theme) {
+async function shoot(page, name, theme, { offline = false, keepFocus = false } = {}) {
   if (!wanted(name)) return;
-  // Connected, so the header shows no "Offline" chip; then let fonts and
-  // transitions settle, and hide the caret.
-  await waitFor(page, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
-  await page.evaluate(() => {
-    document.activeElement?.blur?.();
+  // Connected, so the header shows no "Offline" chip (but in the offline
+  // picture); then let fonts and transitions settle, and hide the caret.
+  if (!offline)
+    await waitFor(page, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
+  await page.evaluate((keep) => {
+    if (!keep) document.activeElement?.blur?.();
     window.scrollTo(0, 0);
-  });
+  }, keepFocus);
   await sleep(800);
   for (const [scale, width] of [
     [1, 840],
@@ -206,11 +236,82 @@ try {
       if (!wanted(name)) continue;
       await m.goto(`/app/groups/${GROUP}/${path}`);
       await m.locator(ready).first().waitFor({ state: "attached", timeout: 30_000 });
+      // The connect address is this server's; the picture shows the site's own.
+      if (name === "assistants") {
+        await waitFor(m, () => document.querySelector("main [data-guide-url]")?.value.endsWith("/mcp"));
+        // A copy React doesn't track, so a re-render can't put the old address back.
+        await m.evaluate((address) => {
+          const input = document.querySelector("main [data-guide-url]");
+          const copy = input.cloneNode();
+          copy.value = address;
+          input.replaceWith(copy);
+        }, `${SITE}/mcp`);
+      }
       await shoot(m, name, theme);
+    }
+
+    // The booklet as it prints, from its first page.
+    if (wanted("booklet")) {
+      await m.goto(`/app/groups/${GROUP}/booklet?pages=${BOOKLET_PAGES}`);
+      await m.locator("main [data-booklet-page]").first().waitFor({ timeout: 30_000 });
+      await m.emulateMedia({ media: "print" });
+      await shoot(m, "booklet", theme);
+      await m.emulateMedia({ media: "screen" });
+    }
+
+    // Jot with a line typed and its cards showing; closed unsaved.
+    if (wanted("quick-entry")) {
+      setView("rows");
+      await m.goto(timeline);
+      await waitFor(m, rowsShown, { timeout: 30_000 });
+      await m.locator("[data-tab-bar-jot]").click();
+      const box = m.locator('[data-quick-entry] textarea[name="quickEntry"]');
+      await box.waitFor({ timeout: 10_000 });
+      await box.fill(JOT_LINE);
+      await m
+        .locator("[data-quick-entry] [data-quick-cards] [data-quick-card]")
+        .first()
+        .waitFor({ timeout: 10_000 });
+      await shoot(m, "quick-entry", theme, { keepFocus: true });
+      await box.fill("");
+      await m.keyboard.press("Escape");
     }
   }
 
-  // 2. A note written together: caretaker@ starts it, member@ sees Live now, then joins in.
+  // 2. Easy mode: the timeline as the easy helper (an easy role is always easy).
+  if (wanted("easy-mode")) {
+    const e = await openPhone(browser);
+    await signIn(e, "easyhelper@example.com", PW, { home: true });
+    await e.goto(timeline);
+    await waitFor(e, rowsShown, { timeout: 45_000 });
+    for (const theme of ["light", "dark"]) {
+      await scheme(e, theme);
+      await e.goto(timeline);
+      await waitFor(e, rowsShown, { timeout: 30_000 });
+      await shoot(e, "easy-mode", theme);
+    }
+    await e.context().close();
+  }
+
+  // 3. Offline: the timeline after the browser goes offline and PowerSync stops.
+  if (wanted("offline")) {
+    const o = await openPhone(browser);
+    await signIn(o, "member@example.com", PW, { home: true });
+    await o.goto(timeline);
+    await waitFor(o, rowsShown, { timeout: 45_000 });
+    await waitFor(o, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
+    await o.context().setOffline(true);
+    await o.evaluate(() => window.caretookSync.powersync.disconnect());
+    const chip = o.locator('header [role="status"]', { hasText: "Offline" });
+    for (const theme of ["light", "dark"]) {
+      await scheme(o, theme);
+      await chip.waitFor({ timeout: 15_000 });
+      await shoot(o, "offline", theme, { offline: true });
+    }
+    await o.context().close();
+  }
+
+  // 4. A note written together: caretaker@ starts it, member@ sees Live now, then joins in.
   if (wanted("live-now", "live-note")) {
     await signIn(c, "caretaker@example.com", PW, { home: true });
     await c.goto(`/app/groups/${GROUP}/entries/new?kind=note`);

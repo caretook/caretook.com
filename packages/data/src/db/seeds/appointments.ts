@@ -92,13 +92,13 @@ export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
     with: ["maria"],
   },
   {
-    key: "hospice",
+    key: "recliner",
     daysAhead: 9,
     time: "00:00",
     allDay: true,
     author: "member@example.com",
     kind: "event",
-    title: "Hospice intake visit",
+    title: "Delivery of the new recliner",
     text: "They'll call in the morning with a time window.",
   },
   {
