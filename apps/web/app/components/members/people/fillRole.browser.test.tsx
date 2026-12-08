@@ -4,15 +4,15 @@ import { renderWithDevice } from "../../../../test/device";
 import { entryMember, fx, hoursAgo } from "../../../../test/fixtures";
 import { linkMember, unlinkOwnMember } from "~/lib/timeline/entryMembers.sync";
 
-// Undo of "Fill it" on the device: it takes out only a row this user still
-// owns. Every name is made up.
+// Undo of "Fill it" on the device: it takes out the row and uploads its
+// delete flagged, for the server to decide. Every name is made up.
 
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a61", name: "Rosa Delgado" });
 const OTTO = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a62", name: "Otto Brandt" });
 const VISIT = fx.event({ title: "Heart check", occurredAt: hoursAgo(-24) });
 
 describe("unlinkOwnMember", () => {
-  test("takes out this user's fill, but leaves the same row once another user's fill synced in over it", async () => {
+  test("takes out this user's fill, flagged, even once another user's fill synced in over it", async () => {
     const device = await renderWithDevice({
       element: <p>Device</p>,
       fixtures: [ROSA, fx.member({ userId: ROSA.id }), OTTO, fx.member({ userId: OTTO.id }), VISIT],
@@ -39,7 +39,14 @@ describe("unlinkOwnMember", () => {
     expect(again).toMatchObject({ ok: true, id: mine.id, created: true });
     await device.sync(entryMember(VISIT.id, "driver", { userId: ROSA.id }, { createdBy: OTTO.id }));
     await device.settle();
-    expect(await unlinkOwnMember(db, mine.id)).toEqual({ ok: true, kept: true });
-    expect(await rows()).toEqual([{ id: mine.id }]);
+    // Uploaded all the same: the server takes out this user's fill, and only
+    // leaves the row (synced back) while Otto's still holds it.
+    expect(await unlinkOwnMember(db, mine.id)).toEqual({ ok: true });
+    expect(await rows()).toEqual([]);
+    expect((await device.queued()).at(-1)).toMatchObject({
+      op: "DELETE",
+      id: mine.id,
+      metadata: ENTRY_MEMBER_UNDO_FILL_METADATA,
+    });
   });
 });
