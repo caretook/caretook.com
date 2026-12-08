@@ -492,6 +492,41 @@ describe("add_medication", () => {
     ]);
   });
 
+  it("dates a current one's started entry the day it started, and one with no start day now", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const add = async (extra: Record<string, unknown>) =>
+      (
+        await callTool(handler, token, "add_medication", {
+          type: "prescription",
+          schedule: { type: "scheduled", slots: [{ medTime: "Morning" }] },
+          ...extra,
+        })
+      ).structuredContent.medicationId as string;
+    const since = await add({ name: "Lisinopril", startedOn: "2025-06-01" });
+    const from = Date.now();
+    const fresh = await add({ name: "Metformin" });
+    const to = Date.now();
+
+    const timeline = await callTool(handler, token, "list_timeline", {
+      kinds: ["medicationChange"],
+      from: "2025-01-01T00:00:00Z",
+    });
+    const entries = timeline.structuredContent.entries as {
+      occurredAt: string;
+      details: { medicationId?: string; change?: string };
+    }[];
+    const startedAt = (id: string) =>
+      entries
+        .filter((e) => e.details.medicationId === id && e.details.change === "started")
+        .map((e) => Date.parse(e.occurredAt));
+    expect(startedAt(since)).toEqual([zonedInstant("2025-06-01", "00:00", "America/Los_Angeles").getTime()]);
+    // The tool gives whole seconds.
+    const [now] = startedAt(fresh);
+    expect(now).toBeGreaterThanOrEqual(from - (from % 1000));
+    expect(now).toBeLessThanOrEqual(to);
+  });
+
   it("refuses a past one without its stop day or a discontinued one without a reason, writing nothing", async () => {
     const w = await world();
     const token = await w.connect();
