@@ -2,6 +2,7 @@ import type { RecipientConditionContent } from "./recipientCondition";
 
 import { z } from "zod";
 import { uuidV5 } from "../../../domain/core/uuidV5";
+import { startOfDay } from "../../../domain/core/zonedDay";
 import { toChangeTime } from "../medications/medication";
 import { CONDITION_STATUSES } from "./recipientCondition";
 
@@ -201,6 +202,26 @@ export const withManagersChange = (
     before: { ...beforeRest, managedBy: first },
     after: { ...afterRest, managedBy: names },
   };
+};
+
+/**
+ * When a new condition's "added" entry happened: the first day of its since
+ * month (1 January for a year alone), at that day's midnight in the
+ * recipient's zone (a date-only time), when that is before the save
+ * (`savedAt`, ISO 8601 or a device's text); else, and with no since, the
+ * save itself. The device and the server both date it here, so their copies
+ * agree. Its id still comes from the save's time (`conditionChangeId`).
+ */
+export const conditionAddedTime = (
+  since: { sinceYear?: number | null; sinceMonth?: number | null },
+  savedAt: string,
+  timeZone: string,
+): string => {
+  const saved = toChangeTime(savedAt) ?? savedAt;
+  if (since.sinceYear == null) return saved;
+  const month = String(since.sinceMonth ?? 1).padStart(2, "0");
+  const start = startOfDay(`${since.sinceYear}-${month}-01`, timeZone);
+  return start.getTime() < new Date(saved).getTime() ? start.toISOString() : saved;
 };
 
 /** The namespace for condition change entry ids (a fixed, random UUID; never change it). */
