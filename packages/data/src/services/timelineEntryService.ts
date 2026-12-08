@@ -436,7 +436,7 @@ export const scheduleChanges = async (
   ctx: ServiceContext,
   { groupId, from }: { groupId: string; from: string },
 ) => {
-  const changes: { id: string; occurredAt: string; details: unknown }[] = [];
+  const changes: { id: string; occurredAt: string; timeZone: string; details: unknown }[] = [];
   let cursor: string | null = null;
   do {
     const page = await timelineEntryModel.listPage({
@@ -451,8 +451,8 @@ export const scheduleChanges = async (
       limit: 500,
     });
     if (isError(page)) return page;
-    for (const { id, occurredAt, details } of page.data)
-      changes.push({ id, occurredAt: new Date(occurredAt).toISOString(), details });
+    for (const { id, occurredAt, timeZone, details } of page.data)
+      changes.push({ id, occurredAt: new Date(occurredAt).toISOString(), timeZone, details });
     cursor = page.nextCursor;
   } while (cursor);
   return changes;
