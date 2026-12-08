@@ -1,0 +1,90 @@
+import type { TodayCardData } from "./useTodayCard";
+
+import { timeline } from "@caretook/data/i18n";
+import { UserCheck, UserPlus } from "lucide-react";
+import { Link } from "react-router";
+import { RepeatMark } from "~/components/entry";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { nextEventTitle, upcomingWhen } from "~/lib/appointments/upcomingLabels";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { roleText } from "~/lib/timeline/entryMembersText";
+import { roleNamesOf, useGroupRoles } from "~/lib/timeline/groupRoles.sync";
+import { WHO_PARAM } from "~/lib/todos/todoList";
+import { TodayRow, TodayRowSkeleton } from "./TodayRow";
+
+/**
+ * The Today card's role lines: "Your next: Driver · Dialysis · Tue, Jun 15
+ * 9:00 AM" (the soonest event ahead you hold a role on; it opens the event,
+ * See all the Planner's `?who=mine`), then a line per role still open on
+ * events in the next week, "2 events need a driver" (it and See all open the
+ * Planner's `?who=unassigned`). Each hides when empty; remembered from
+ * earlier this session they're dimmed, and on a first visit a skeleton holds
+ * their place.
+ */
+export function TodayRoleRows({
+  groupId,
+  roles,
+  now,
+}: {
+  groupId: string;
+  roles: TodayCardData["roles"];
+  now: Date;
+}) {
+  const t = useText(timeline);
+  const words = useWords();
+  const language = useLanguage();
+  const roleNames = roleNamesOf(useGroupRoles(groupId));
+  if (!roles.ready) return <TodayRowSkeleton row="roles" />;
+  const stale = !roles.fresh;
+  const mine = appUrls.planner(groupId, { [WHO_PARAM]: "mine" });
+  const unassigned = appUrls.planner(groupId, { [WHO_PARAM]: "unassigned" });
+  const next = roles.next;
+
+  return (
+    <>
+      {next && (
+        <TodayRow
+          row="your-next"
+          status="neutral"
+          Icon={UserCheck}
+          stale={stale}
+          seeAll={mine}
+          seeAllLabel={t("today.yourNextAll")}
+        >
+          <Link
+            to={appUrls.entry(groupId, next.entry.id)}
+            className="link-hover"
+            data-your-next={next.entry.id}
+            data-role={next.role}
+          >
+            {t("today.yourNext", {
+              role: roleText(next.role, roleNames, words),
+              title: nextEventTitle(next.entry, now, language),
+              when: upcomingWhen(next.entry, now, {}, language),
+            })}
+          </Link>
+          <RepeatMark seriesId={next.entry.seriesId} className="text-muted ms-1" />
+        </TodayRow>
+      )}
+      {roles.needs.map(({ role, count }) => {
+        const name = roleText(role, roleNames, words);
+        return (
+          <TodayRow
+            key={role}
+            row="need"
+            status="neutral"
+            Icon={UserPlus}
+            stale={stale}
+            seeAll={unassigned}
+            seeAllLabel={t("today.needAll")}
+          >
+            <Link to={unassigned} className="link-hover" data-need-role={role} data-need-count={count}>
+              {t("today.need", { count, role: name, roleLower: name.toLocaleLowerCase(language) })}
+            </Link>
+          </TodayRow>
+        );
+      })}
+    </>
+  );
+}
