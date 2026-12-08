@@ -83,7 +83,10 @@ describe("manifestSource", () => {
     expect(read.SCREENSHOT_MANIFEST).toEqual(manifest);
   });
 
-  it("writes the committed module, byte for byte, for an empty manifest", async () => {
-    expect(await formatManifest(manifestSource({}))).toBe(readFileSync(MANIFEST_FILE, "utf8"));
+  it("writes the committed module, byte for byte, from its own manifest", async () => {
+    const { SCREENSHOT_MANIFEST } = await import(pathToFileURL(MANIFEST_FILE).href);
+    expect(await formatManifest(manifestSource(SCREENSHOT_MANIFEST))).toBe(
+      readFileSync(MANIFEST_FILE, "utf8"),
+    );
   });
 });

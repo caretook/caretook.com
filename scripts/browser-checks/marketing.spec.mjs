@@ -1,9 +1,10 @@
 // The marketing site on the built site, with production CSS and real headers:
 // home at 420 and 1280 in light and dark (no sideways scroll, the theme follows
 // the device), a stored theme before first paint, the head's tags as rendered,
-// no third-party requests and no /app or sync chunk, the header's call to
-// action scrolling to the waitlist band, every page loading with one h1 and
-// its screenshots served as SVG, sitemap.xml and robots.txt as files, and a
+// no third-party request but the app pictures' host (the manifest's
+// SCREENSHOT_ORIGIN, nothing else) and no /app or sync chunk, the header's
+// call to action scrolling to the waitlist band, every page loading with one
+// h1 and its pictures served as WebP from that host, sitemap.xml and robots.txt as files, and a
 // legal page's in-page links landing below the sticky header. No sign-in. The
 // forms through the server: joining stores the entry with its page and UTM
 // source (checked with psql), the 11th call a minute from one address is
@@ -19,6 +20,7 @@
 // The minimum time on a form is passed with Playwright's page clock, not a sleep.
 //
 // Every test fails on a console error or warning from its page.
+import { SCREENSHOT_ORIGIN } from "../../apps/web/app/routes/marketing/site/screenshotManifest.ts";
 import { BASE, expect, psql, test as checks, waitFor } from "./fixtures.mjs";
 
 const RUN = `mkt${Date.now().toString(36)}`;
@@ -131,12 +133,14 @@ test("the head carries the lockup's title and share image, the canonical URL, th
   expect([image.status(), image.headers()["content-type"]]).toEqual([200, "image/png"]);
 });
 
-test("home makes no third-party request and loads no /app or sync chunk", async ({ site }) => {
+test("home makes no third-party request but the pictures' host and loads no /app or sync chunk", async ({
+  site,
+}) => {
   await openHome(site.page);
   await site.page.waitForLoadState("networkidle");
   const urls = site.requested.filter((u) => !u.startsWith("data:"));
   expect(
-    urls.filter((u) => new URL(u).origin !== origin),
+    urls.filter((u) => ![origin, SCREENSHOT_ORIGIN].includes(new URL(u).origin)),
     "third-party requests",
   ).toEqual([]);
   expect(
@@ -162,7 +166,7 @@ test("the header's Join the waitlist scrolls the waitlist band into view", async
     .toBe(true);
 });
 
-test("every marketing page loads with one h1 and no /app or sync chunk; its screenshots serve as SVG", async ({
+test("every marketing page loads with one h1 and no /app or sync chunk; its pictures serve as WebP", async ({
   site,
 }) => {
   const imageUrls = new Set();
@@ -178,11 +182,15 @@ test("every marketing page loads with one h1 and no /app or sync chunk; its scre
   const missing = [];
   for (const u of [...imageUrls].filter(Boolean)) {
     const res = await fetch(u);
-    if (!res.ok || !res.headers.get("content-type")?.startsWith("image/svg+xml"))
-      missing.push(`${u} ${res.status}`);
+    if (
+      new URL(u).origin !== SCREENSHOT_ORIGIN ||
+      !res.ok ||
+      !res.headers.get("content-type")?.startsWith("image/webp")
+    )
+      missing.push(`${u} ${res.status} ${res.headers.get("content-type")}`);
   }
   expect(imageUrls.size).toBeGreaterThan(0);
-  expect(missing, "every screenshot placeholder serves as SVG").toEqual([]);
+  expect(missing, "every picture serves as WebP from the pictures' host").toEqual([]);
 });
 
 // What each lists is site/seo.test.ts's: here, that the build serves them.
