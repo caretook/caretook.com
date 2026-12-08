@@ -122,7 +122,7 @@ const disable = (id: string) =>
 const inbox = () => {
   const name = `robin${unique()}`;
   const to = `${name}@gmail.com`;
-  return { to, exactly: to, "by alias": `p.${name.slice(1)}+care@googlemail.com` };
+  return { to, exactly: to, "by alias": `r.${name.slice(1)}+care@googlemail.com` };
 };
 const WAYS = ["exactly", "by alias"] as const;
 
