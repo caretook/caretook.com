@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import { at, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { cacheSettings } from "~/lib/app-shell/me";
 import * as editSheet from "./edit/route";
@@ -214,27 +215,16 @@ export const unfold = async (sectionId: string) => {
   await waitUntil(() => toggle.getAttribute("aria-expanded") === "true", `the ${sectionId} section`);
 };
 /** The footer's "Show N entries" button. */
-export const showButton = () =>
-  document.querySelector<HTMLButtonElement>("[data-filter-footer] button:last-child");
+const SHOW_BUTTON = "[data-filter-footer] button:last-child";
+export const showButton = () => document.querySelector<HTMLButtonElement>(SHOW_BUTTON);
 /** The footer's Clear all (only while a filter is on). */
 export const clearAllButton = () => {
   const buttons = document.querySelectorAll<HTMLButtonElement>("[data-filter-footer] button");
   return buttons.length > 1 ? buttons[0] : null;
 };
-/**
- * Show N entries: close the Filter sheet. The click finds its button by its name, which
- * changes as the live count settles, so a click that misses a renamed button tries again.
- */
+/** Show N entries: close the Filter sheet (found by its footer, as its name changes with the live count). */
 export const closeFilters = async () => {
-  for (let tries = 0; ; tries++) {
-    try {
-      await userEvent.click(await found(showButton), { timeout: 2000 });
-      break;
-    } catch (error) {
-      if (!filterSheet()) break;
-      if (tries >= 5) throw error;
-    }
-  }
+  await userEvent.click(getByCss(SHOW_BUTTON));
   await waitUntil(() => !filterSheet(), "the Filter sheet to close");
 };
 export const iconOf = (li: Element) =>
