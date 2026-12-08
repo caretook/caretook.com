@@ -251,7 +251,7 @@ describe("the matrix's column comparison", () => {
 });
 
 describe("the matrix's app writers (sync-writers.mjs)", async () => {
-  const { SYNC_WRITERS, matrixIds, writerCall, writerCtx, writtenId } =
+  const { SYNC_WRITERS, matrixIds, writerCall, writtenId } =
     await import("../browser-checks/sync-writers.mjs");
   const uploads = uploadTables(read("../../packages/api/src/syncRegistry.ts"));
 
@@ -289,7 +289,7 @@ describe("the matrix's app writers (sync-writers.mjs)", async () => {
     }
   });
 
-  it("marks the series role from a live visit, and names the derived id when the role is already there", async () => {
+  it("marks the series role from a live visit, and names it by the derived id", async () => {
     const series = "5e5e5e5e-0000-4000-8000-000000000001";
     // A local database whose series has a soft-deleted visit before its live one.
     const visits = [
@@ -303,22 +303,17 @@ describe("the matrix's app writers (sync-writers.mjs)", async () => {
       },
     };
     const marked = [];
-    const needEveryVisit = (added) => async (_db, entryId, role) => {
+    const needEveryVisit = async (_db, entryId) => {
       marked.push(entryId);
-      return { ok: true, change: { added: { seriesRoles: added.map((id) => ({ id, role })) } } };
+      return { ok: true, change: { added: { seriesRoles: [] } } };
     };
-    const ctx = writerCtx("appointment_series_role", { ids: { appointment_series: series } });
-    const { run } = SYNC_WRITERS.appointment_series_role;
-    expect(await run({ seriesRoles: { needEveryVisit: needEveryVisit(["new-role"]) } }, db, ctx)).toEqual({
-      ok: true,
-      id: "new-role",
+    const ids = { appointment_series: series };
+    const result = await SYNC_WRITERS.appointment_series_role.run({ seriesRoles: { needEveryVisit } }, db, {
+      ids,
     });
-    // A replay: the role was there, so the change adds none.
-    expect(await run({ seriesRoles: { needEveryVisit: needEveryVisit([]) } }, db, ctx)).toEqual({
-      ok: true,
-      id: seriesRoleId(series, "driver", null),
-    });
-    expect(marked).toEqual(["live-visit", "live-visit"]);
+    expect(result.ok).toBe(true);
+    expect(marked).toEqual(["live-visit"]);
+    expect(writtenId("appointment_series_role", ids, result)).toBe(seriesRoleId(series, "driver", null));
   });
 
   it("builds a page expression from each writer's own source, and the link ids from their parents", () => {
