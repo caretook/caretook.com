@@ -7,6 +7,12 @@
 // different op starts over. A request that fails as a whole never comes here.
 // The record is kept in localStorage so it survives a reload; it holds queue
 // ids and times only, never care data.
+//
+// The series sent (B-1681) are kept the same way: the series whose PUT the
+// server applied, so a split's standing-claim copy retried in a later request,
+// even after a reload, is flagged onto it (`SERIES_SENT_METADATA`). Each is
+// kept only as long as the server would still take the copy
+// (`SPLIT_COPY_WINDOW_MS`), so a write set aside can't grow the list for good.
 
 export const SET_ASIDE_TRIES = 5;
 export const SET_ASIDE_SPAN_MS = 2 * 60_000;
@@ -65,15 +71,66 @@ export const tryCounter = (store: TryStore): TryCounter => ({
   },
 });
 
-const STORAGE_KEY = "caretook:upload-tries";
+/** The series sent, by id, each with when (epoch ms) the server applied its PUT. */
+type SentRecord = Record<string, number>;
 
-/** The device's store. Without storage the count lives only as long as the page. */
-export const localTryStore = (): TryStore => {
+const parseSent = (raw: string | null): SentRecord => {
+  if (!raw) return {};
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+    return Object.fromEntries(
+      Object.entries(value).filter((pair): pair is [string, number] => typeof pair[1] === "number"),
+    );
+  } catch {
+    return {};
+  }
+};
+
+export type SeriesSent = {
+  /** Whether the server applied series `id`'s PUT within the last `keepMs`. */
+  has(id: string, now: number): boolean;
+  /** The server applied these series' PUTs at `now`. */
+  add(ids: readonly string[], now: number): void;
+  /** Whether any series is kept, however old. */
+  any(): boolean;
+  /** Forget every series (the queue is empty). */
+  clear(): void;
+};
+
+export const seriesSentList = (store: TryStore, keepMs: number): SeriesSent => {
+  const fresh = (record: SentRecord, now: number) =>
+    Object.fromEntries(Object.entries(record).filter(([, at]) => now - at < keepMs));
+  return {
+    has(id, now) {
+      const record = parseSent(store.read());
+      return Object.hasOwn(record, id) && now - record[id]! < keepMs;
+    },
+    add(ids, now) {
+      if (!ids.length) return;
+      const record = fresh(parseSent(store.read()), now);
+      for (const id of ids) record[id] = now;
+      store.write(JSON.stringify(record));
+    },
+    any() {
+      return Object.keys(parseSent(store.read())).length > 0;
+    },
+    clear() {
+      store.write(null);
+    },
+  };
+};
+
+const STORAGE_KEY = "caretook:upload-tries";
+const SERIES_SENT_KEY = "caretook:series-sent";
+
+/** A localStorage entry. Without storage the value lives only as long as the page. */
+const localStore = (key: string): TryStore => {
   let memory: string | null = null;
   return {
     read() {
       try {
-        return localStorage.getItem(STORAGE_KEY);
+        return localStorage.getItem(key);
       } catch {
         return memory;
       }
@@ -81,11 +138,17 @@ export const localTryStore = (): TryStore => {
     write(value) {
       memory = value;
       try {
-        if (value === null) localStorage.removeItem(STORAGE_KEY);
-        else localStorage.setItem(STORAGE_KEY, value);
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
       } catch {
         // Kept in memory instead.
       }
     },
   };
 };
+
+/** The device's try record. */
+export const localTryStore = (): TryStore => localStore(STORAGE_KEY);
+
+/** The device's series sent, kept like the tries. */
+export const localSeriesSentStore = (): TryStore => localStore(SERIES_SENT_KEY);
