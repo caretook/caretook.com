@@ -7,6 +7,91 @@ import type { ScreenshotName } from "./screenshots";
 
 export type ScreenshotUrls = Record<"light" | "dark", Record<420 | 840, string>>;
 
-export const SCREENSHOT_ORIGIN: string | null = null;
+export const SCREENSHOT_ORIGIN: string | null = "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com";
 
-export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>> = {};
+export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>> = {
+  "live-note": {
+    light: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-light-420-84ee73a3.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-light-840-35c1b171.webp",
+    },
+    dark: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-dark-420-7a7ee4b5.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-dark-840-07cd5c8a.webp",
+    },
+  },
+  "live-now": {
+    light: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-light-420-df588367.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-light-840-45b78fac.webp",
+    },
+    dark: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-dark-420-0dffa463.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-dark-840-12579342.webp",
+    },
+  },
+  members: {
+    light: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-light-420-5adadcbb.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-light-840-25a0e861.webp",
+    },
+    dark: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-dark-420-fb4de4b6.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-dark-840-6aec3f61.webp",
+    },
+  },
+  "timeline-cards": {
+    light: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-light-420-000b29f9.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-light-840-7aa6843b.webp",
+    },
+    dark: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-dark-420-ec168d7d.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-dark-840-270d1b5e.webp",
+    },
+  },
+  "timeline-rows": {
+    light: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-light-420-612dc0ec.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-light-840-ab1c45c7.webp",
+    },
+    dark: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-dark-420-311c9754.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-dark-840-0cc82a01.webp",
+    },
+  },
+  vitals: {
+    light: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-light-420-1fbf696a.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-light-840-82ba3b8a.webp",
+    },
+    dark: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-dark-420-829493c8.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-dark-840-f38c9f66.webp",
+    },
+  },
+};
