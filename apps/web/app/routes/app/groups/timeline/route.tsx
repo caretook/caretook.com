@@ -191,7 +191,8 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   );
   const filters = { kind: null, author: null, match: search.match, narrow };
   const data = useTimelineData({ groupId, userId, filters, day, period: period.range, initial: loaderData });
-  // The sheet's count: what a state of its own (ahead of the URL) shows, the search included.
+  // The sheet's count: what a state of its own (ahead of the URL) shows, the search included, from
+  // the list's inputs: its When presets count back from `choicesAt`, and a jump's window stops at its bound.
   const countQuery = (state: FilterState) =>
     filteredCountQuery(
       groupId,
@@ -199,12 +200,13 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
         ...filters,
         narrow: narrowFor(
           state,
-          data.now,
+          new Date(loaderData.choicesAt),
           findPeriodChoice(period.choices, choicePeriod(state))?.range ?? null,
           (id) => !!activeTag(id, tags),
         ),
       },
       data.now,
+      data.jump?.before,
     );
   const [view, setView] = useTimelineView(userId, settings.timelineView);
   const [summaryMode, setSummaryMode] = useDaySummaryMode(userId, settings.daySummary);

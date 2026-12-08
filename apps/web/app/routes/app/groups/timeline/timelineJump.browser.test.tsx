@@ -7,7 +7,18 @@ import { historyQuery } from "~/lib/timeline/timeline.sync";
 import { jumpBound } from "~/lib/timeline/timelineJump";
 import { jumpNotice } from "~/lib/timeline/timelineJumpText";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
-import { button, frames, openTimeline, rows, rowWith, tapAt, TIMELINE_URL, world } from "./timelineWorld";
+import {
+  button,
+  frames,
+  openFilters,
+  openTimeline,
+  rows,
+  rowWith,
+  showButton,
+  tapAt,
+  TIMELINE_URL,
+  world,
+} from "./timelineWorld";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
 
 // Opening the timeline on a day (`?day=`): the bounded window, its notice,
@@ -87,6 +98,15 @@ describe("opening the timeline on a day", () => {
     expect(rowWith("Pharmacy pickup")).toBeUndefined();
     expect(notice()).toBeNull();
     expect(backToToday()).toBeTruthy();
+  });
+
+  // B-1611: the sheet counted the whole timeline, newer days and upcoming entries too.
+  test("the Filter sheet's Show count is the rows the jumped-to window lists", async () => {
+    await openTimeline({ fixtures: farWorld(), query: `?day=${key(40)}` });
+    await waitUntil(() => rows().length > 0);
+    await openFilters();
+    const shownCount = () => Number(/\d+/.exec(showButton()?.textContent ?? "")?.[0]);
+    await expect.poll(shownCount).toBe(rows().length);
   });
 
   // B-779: with nothing today, the Today card comes in above the landing when a todo due today does.
