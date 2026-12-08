@@ -76,6 +76,7 @@ export const entryWords = defineNamespace("entryWords", {
     list: "Providers to mention",
     noMatch: "No providers match",
     gone: "That provider is gone from the other group.",
+    members: "Members",
   },
   symptoms: {
     title: "Symptoms",

@@ -1,18 +1,21 @@
 import type { Fixture } from "../../../test/fixtures";
-import type { MentionAddResult } from "./useMentionPopup";
+import type { MentionMember } from "~/lib/providers/mentionOptions";
+import type { MentionAddResult, MentionKind } from "./useMentionPopup";
 
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import * as Y from "yjs";
 import { renderWithDevice } from "../../../test/device";
+import { entryWords } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 import { at, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { waitUntil } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import { useGroup } from "~/lib/app-shell/group";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { getSync } from "~/lib/sync";
-import { directory, PATEL } from "../../routes/app/groups/providers/providerWorld";
+import { directory, MARIA, PATEL } from "../../routes/app/groups/providers/providerWorld";
 import { LiveNotesEditor } from "./LiveNotesEditor";
 import { fromBase64, NOTE_FRAGMENT, toBase64 } from "@caretook/data/domain";
 
@@ -20,7 +23,9 @@ import { fromBase64, NOTE_FRAGMENT, toBase64 } from "@caretook/data/domain";
 // which share the path): the mention lands on the `@` that started it,
 // wherever edits since have moved it, and nowhere else. Edits in between,
 // a second popup and another device's typing leave it alone; if its `@`
-// text is gone, nothing is inserted. The popup's own behaviour is
+// text is gone, nothing is inserted. Members: an editor given the group's
+// members lists them after the providers and mentions them by user id; their
+// chips follow the member list. The popup's other behaviour is
 // entry/entryMentions.browser.test.tsx's.
 
 const DOC = newId();
@@ -38,10 +43,23 @@ const mentions = () =>
     .elements()
     .map((m) => (m as HTMLElement).dataset.mention);
 
-function Notes({ onAdd }: { onAdd: (name: string) => Promise<MentionAddResult> }) {
+/** Sets the editor's members (`Notes` given `members`), as a sync of the member list would. */
+let setMembers: (members: readonly MentionMember[]) => void = () => {};
+
+function Notes({
+  onAdd,
+  onMention,
+  members: initialMembers,
+}: {
+  onAdd: (name: string) => Promise<MentionAddResult>;
+  onMention?: (id: string, kind: MentionKind) => void;
+  members?: readonly MentionMember[];
+}) {
   const { id, canWrite } = useGroup();
   const [db] = useState(getSync);
   const providers = useMentionProviders(id);
+  const [members, set] = useState(initialMembers);
+  setMembers = set;
   return (
     <LiveNotesEditor
       label="Notes"
@@ -52,6 +70,8 @@ function Notes({ onAdd }: { onAdd: (name: string) => Promise<MentionAddResult> }
       initial={{ snapshot: null, updates: [] }}
       providers={providers}
       onAdd={onAdd}
+      onMention={onMention}
+      members={members}
     />
   );
 }
@@ -166,5 +186,74 @@ describe("a slow add from the @ popup", () => {
     await device.settle();
     expect(mentions()).toEqual([]);
     expect(notesText()).toBe("Saw @Dr. Lee");
+  });
+});
+
+describe("members in the @ popup", () => {
+  const JUDY = { userId: "5d2e8a71-3c4b-4f69-9a10-8e7f6d5c4b3a", name: "Judy Reyes" };
+  const OMAR = { userId: "a4c3b2d1-6e5f-4a7b-8c9d-0e1f2a3b4c5d", name: "Omar Haddad" };
+  /** The popup's rows, each under its heading (null for this group's providers and the add row). */
+  const sections = () =>
+    getByCss('[data-mention-popup] [role="option"]')
+      .elements()
+      .filter((o) => !o.hasAttribute("data-mention-add"))
+      .map((o) => {
+        const group = o.closest('[role="group"]');
+        const heading = group && document.getElementById(group.getAttribute("aria-labelledby") ?? "");
+        return { heading: heading?.textContent ?? null, label: o.firstElementChild?.textContent ?? "" };
+      });
+  const chips = () =>
+    getByCss(".ProseMirror [data-mention]")
+      .elements()
+      .map((m) => ({
+        id: (m as HTMLElement).dataset.mention,
+        text: m.textContent.trim(),
+        gone: m.hasAttribute("data-mention-gone"),
+        link: !!m.querySelector("a"),
+      }));
+  const MEMBERS = textOf(entryWords)("mentions.members");
+
+  test("given members, they're listed after the matching providers; a pick mentions the member and says so; the chip follows the member list", async () => {
+    const onMention = vi.fn();
+    await renderWithDevice({
+      element: <Notes onAdd={slowAdd().onAdd} onMention={onMention} members={[OMAR, JUDY]} />,
+      url: `/app/groups/${TEST_GROUP.id}`,
+      fixtures: [directory()],
+    });
+    await userEvent.click(NOTES());
+    await userEvent.keyboard("@Rey");
+    await waitUntil(() => sections().length === 2, "the matches");
+    expect(sections()).toEqual([
+      { heading: null, label: MARIA.row.name },
+      { heading: MEMBERS, label: "Judy Reyes" },
+    ]);
+
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}Ju");
+    await waitUntil(() => sections().length === 1, "Judy alone");
+    expect(sections()).toEqual([{ heading: MEMBERS, label: "Judy Reyes" }]);
+    await userEvent.keyboard("{Enter}");
+    await waitUntil(() => chips().length === 1, "the chip");
+    expect(chips()).toEqual([{ id: JUDY.userId, text: "Judy Reyes", gone: false, link: false }]);
+    expect(onMention.mock.calls).toEqual([[JUDY.userId, "member"]]);
+
+    // Renamed: the chip reads her current name. Gone from the group: greyed.
+    setMembers([OMAR, { ...JUDY, name: "Judy Reyes-Park" }]);
+    await expect.poll(() => chips()[0]?.text).toBe("Judy Reyes-Park");
+    expect(chips()[0]?.gone).toBe(false);
+    setMembers([OMAR]);
+    await expect.poll(() => chips()[0]?.gone).toBe(true);
+    expect(chips()[0]?.link).toBe(false);
+  });
+
+  test("without members, no Members section", async () => {
+    await renderWithDevice({
+      element: <Notes onAdd={slowAdd().onAdd} />,
+      url: `/app/groups/${TEST_GROUP.id}`,
+      fixtures: [directory()],
+    });
+    await userEvent.click(NOTES());
+    await userEvent.keyboard("@Rey");
+    await waitUntil(() => sections().length > 0, "the matches");
+    expect(sections()).toEqual([{ heading: null, label: MARIA.row.name }]);
   });
 });
