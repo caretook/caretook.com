@@ -331,7 +331,7 @@ describe("give_pass on an as-needed Med time: its round's warnings", () => {
 
     const second = await give({ passId: pass.id });
     expect(second.isError).toBeUndefined();
-    const warning = doseWarningText({ type: "overMax", count: 1, max: 1 }, LA);
+    const warning = `Comfort med: ${doseWarningText({ type: "overMax", count: 1, max: 1 }, LA)}`;
     expect(warningsOf(second)).toEqual([warning]);
     expect(textOf(second).split("\n").slice(0, 2)).toEqual([expect.stringMatching(/^Logged: /), warning]);
     // Given all the same: a round of its own.
@@ -348,7 +348,7 @@ describe("give_pass on an as-needed Med time: its round's warnings", () => {
 
     const second = await give({ passId: pass.id });
     expect(second.isError).toBeUndefined();
-    const warning = doseWarningText({ type: "tooSoon", givenAt, minMinutes: 240 }, LA);
+    const warning = `Pain med: ${doseWarningText({ type: "tooSoon", givenAt, minMinutes: 240 }, LA)}`;
     expect(warningsOf(second)).toEqual([warning]);
     expect(entryIdsOf(second)).toHaveLength(1);
   });

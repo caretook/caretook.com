@@ -140,13 +140,13 @@ export function useTimelineData({
   userId,
   filters,
   day = null,
-  period = null,
+  when = null,
   initial,
 }: {
   groupId: string;
   userId: string;
-  /** A chosen care period's range: what's ahead (the Today card) keeps to it. */
-  period?: WhenRange | null;
+  /** The When choice's range (a preset, custom days or a care period): what's ahead (the Today card) keeps to it. */
+  when?: WhenRange | null;
   filters: EntryFilters;
   /** The day jumped to (`?day=`); the loader's `before` is its window's bound. */
   day?: string | null;
@@ -251,7 +251,7 @@ export function useTimelineData({
   const roleNames = useMemo(() => roleNamesOf(roleRows), [roleRows]);
   const words = useWords();
   // What's ahead of the history: the Today card's appointment.
-  const ahead = aheadQueries(groupId, filters, cutoff, period);
+  const ahead = aheadQueries(groupId, filters, cutoff, when);
   const nextRows = useLiveQuery<EntryRow>(ahead.next.sql, ahead.next.params, initial.nextRows);
   const providersByEntry = useMemo(() => groupLinksByEntry(linkRows, fromLocalTimestamp), [linkRows]);
   const peopleByEntry = useMemo(() => {
