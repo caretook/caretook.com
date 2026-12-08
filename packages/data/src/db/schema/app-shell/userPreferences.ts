@@ -90,6 +90,8 @@ export const userPreferencesZSchema = z.strictObject({
   setupDismissed: z.array(z.uuid()).max(MAX_SETUP_DISMISSED).optional(),
   /** Each care group's setup record (opened, retired nudges). Only ever grows (`mergeGroupSetup`). */
   groupSetup: groupSetupZSchema.optional(),
+  /** "Keep sections open" on the filter sheet: every section unfolded when it opens; unset is off. */
+  filterSectionsOpen: z.boolean().optional(),
 });
 export type UserPreferences = z.infer<typeof userPreferencesZSchema>;
 
@@ -164,3 +166,7 @@ export const mergeGroupSetup = (
     }
   return Object.fromEntries(Object.entries(merged).slice(-MAX_GROUP_SETUP));
 };
+
+/** Whether the filter sheet opens with every section unfolded; off unless they turned it on. */
+export const resolveFilterSectionsOpen = (prefs: UserPreferences | null | undefined): boolean =>
+  prefs?.filterSectionsOpen === true;

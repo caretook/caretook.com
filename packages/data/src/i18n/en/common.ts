@@ -35,6 +35,17 @@ export const common = defineNamespace("common", {
     typeToSearch: "Type to search",
     undo: "Undo",
     via: "via {{name}}",
+    filterSheet: {
+      any: "Any",
+      clearAll: "Clear all",
+      from: "From",
+      keepOpen: "Keep sections open",
+      keepOpenHelp: "Show every section unfolded when this opens.",
+      show_one: "Show {{count}} entry",
+      show_other: "Show {{count}} entries",
+      showNone: "No entries match",
+      to: "To",
+    },
   },
   actions: {
     delete: "Delete",

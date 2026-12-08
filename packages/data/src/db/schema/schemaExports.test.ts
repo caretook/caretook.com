@@ -567,6 +567,7 @@ const SCHEMA_EXPORTS = [
   "resolveConditionActionZSchema",
   "resolveDaySummaryMode",
   "resolveEasyModeSetting",
+  "resolveFilterSectionsOpen",
   "resolveGroupSetup",
   "resolveInstallTip",
   "resolveLanguage",
