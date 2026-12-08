@@ -23,6 +23,7 @@ import {
   providerService,
   recipientAllergyService,
   recipientConditionService,
+  seriesRoleService,
   symptomTypeService,
   tagService,
   timelineEntryService,
@@ -876,6 +877,41 @@ const entryMember: UploadEntry = {
   },
 };
 
+// appointment_series_role: a repeating event's roles on every visit. A PUT
+// with no `user_id` marks a need (writers). One naming the uploader is their
+// own standing claim (`takeEveryVisit`), whoever's device it came from; one
+// naming another member only a writer's copy from the series it was split
+// from (`from_series_id`; none: `notCopied`), which the server checks. Rows
+// are never changed (PATCH: read-only); a DELETE unmarks a need or ends a
+// standing claim, by what the row is.
+const seriesRole: UploadEntry = {
+  columns: columnsOf({ fixed: words("group_id series_id role user_id from_series_id") }),
+  handle: async (ctx, op) => {
+    if (op.op === "PATCH") return readOnly("appointment_series_role", op.op);
+    if (op.op === "DELETE") {
+      // A need's row isn't a standing claim (`invalid`, nothing written): then it's an unmark.
+      const released = await seriesRoleService.releaseEveryVisit(ctx, op.id);
+      if (!isError(released) || released.code !== "seriesRoleService:invalid") return outcome(released);
+      return outcome(await seriesRoleService.unneedEveryVisit(ctx, op.id));
+    }
+    const of = (column: string) => text(op.data?.[column]);
+    const place = {
+      id: op.id,
+      groupId: of("group_id") ?? "",
+      seriesId: of("series_id") ?? "",
+      // Any text: the service refuses one that isn't a role (`seriesRoleService:invalid`).
+      role: of("role") as EntryRole,
+    };
+    const userId = of("user_id");
+    if (!userId) return outcome(await seriesRoleService.needEveryVisit(ctx, place));
+    if (userId.toLowerCase() === ctx.authUser.id.toLowerCase())
+      return outcome(await seriesRoleService.takeEveryVisit(ctx, place));
+    const fromSeriesId = of("from_series_id");
+    if (!fromSeriesId) return newError({ code: "seriesRoleService:notCopied" });
+    return outcome(await seriesRoleService.copyHolder(ctx, { ...place, userId, fromSeriesId }));
+  },
+};
+
 // care_recipient: read-only, except "No known allergies" and "No known
 // conditions": a PATCH of only one of them sets or clears it.
 const NO_KNOWN = {
@@ -962,6 +998,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["timeline_entry_member", entryMember],
   ["timeline_entry_need", entryNeed],
   ["group_role", groupRole],
+  ["appointment_series_role", seriesRole],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */

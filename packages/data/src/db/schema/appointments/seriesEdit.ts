@@ -19,8 +19,8 @@
 
 import type { SeriesKind } from "./appointmentSeries";
 
-import { addDays, localDate } from "../../../domain/core/entryTiming";
-import { dayInZone, startOfDay, timeInZone } from "../../../domain/core/zonedDay";
+import { addDays } from "../../../domain/core/entryTiming";
+import { dayInZone, isPastVisit, timeInZone } from "../../../domain/core/zonedDay";
 import { seriesCrossFieldIssues } from "./appointmentSeries";
 import {
   parseRule,
@@ -135,12 +135,9 @@ export type SeriesPlanResult = { ok: true; plan: SeriesPlan } | { ok: false; pro
 const fail = (problem: string): SeriesPlanResult => ({ ok: false, problem });
 const EMPTY: Omit<SeriesPlan, "entries"> = { newSeries: null, seriesPatch: null, deleteSeries: null };
 
-/** Whether a visit has started (an all-day one lasts to the end of its day). Past visits are never rewritten. */
-export const isPastVisit = (visit: Pick<PlanVisit, "occurredAt" | "allDay">, timeZone: string, now: Date) => {
-  if (!visit.allDay) return new Date(visit.occurredAt).getTime() < now.getTime();
-  const day = localDate(visit.occurredAt, timeZone);
-  return startOfDay(addDays(day, 1), timeZone).getTime() <= now.getTime();
-};
+// Whether a visit has started: client-safe in the domain (a device reads it
+// without rrule), and part of this entry as before.
+export { isPastVisit };
 
 /** The rule, ending on `until` (inclusive) instead of how it ended. */
 export const ruleUntil = (rule: string, until: string) => {

@@ -29,4 +29,6 @@ apps/web/app/lib/appointments/           -
 # The services and models the upload switch writes these tables through
 # (packages/api/src/syncRegistry.ts): roundtrip's sync matrix (6b) uploads each.
 packages/data/src/services/appointmentSeriesService.ts roundtrip
+packages/data/src/services/seriesRoleService.ts roundtrip
 packages/data/src/models/appointmentSeries/ roundtrip
+packages/data/src/models/appointmentSeriesRole/ roundtrip

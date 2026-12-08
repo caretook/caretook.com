@@ -690,6 +690,30 @@ export const groupRoles = sqliteTable(
 );
 
 /**
+ * A repeating event's roles on every visit, which new visits copy: a need
+ * (no `user_id`) or a member's standing claim (`from_series_id`: the series
+ * a split copied it from). The id comes from the series, role and member
+ * (`seriesRoleId`); removing one deletes the row. Never read as a visit's own
+ * needs or people.
+ */
+export const appointmentSeriesRoles = sqliteTable(
+  "appointment_series_role",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    seriesId: text("series_id"),
+    role: text("role"),
+    userId: text("user_id"),
+    fromSeriesId: text("from_series_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("appointment_series_role_series").on(t.seriesId)],
+);
+
+/**
  * Local only (never synced, never uploaded; cleared with the local copy): one
  * row per change the server didn't save (B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
@@ -752,6 +776,7 @@ export const drizzleSchema = {
   timelineEntryMembers,
   timelineEntryNeeds,
   groupRoles,
+  appointmentSeriesRoles,
   unsavedChanges,
 };
 

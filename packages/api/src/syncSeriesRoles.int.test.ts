@@ -1,0 +1,167 @@
+import type { EntryRole } from "@caretook/data/domain";
+
+import { appointmentSeriesService, seriesRoleId } from "@caretook/data";
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { getDb } from "../../data/src/db/client";
+import { SYNC_CONFIG_PATH } from "../../data/src/db/roles/applyRoles";
+import { parseYaml } from "../../data/src/db/roles/syncConfig";
+import { createWorld, ok } from "../../data/test/fixtures";
+import { clientFor, deleteOp, outcomes, patchOp, putOp, sqliteTime, upload } from "./testing";
+
+// sync.upload for a repeating event's roles on every visit
+// (appointment_series_role): a writer marks a need, a member takes it as
+// their own, a second taker is refused, and a row naming someone else lands
+// only as a writer's copy from the series it was split from. Every name is
+// made up.
+
+const TABLE = "appointment_series_role";
+const UNAUTHORIZED = "permissions:unauthorized";
+const NOT_COPIED = "seriesRoleService:notCopied";
+
+const setup = async () => {
+  const world = await createWorld({
+    members: ["admin", "caretaker", "viewer", "easy_viewer"],
+    names: { viewer: "Judy", caretaker: "Rosa" },
+  });
+  const { u, groupId } = world;
+  const series = async () =>
+    ok(
+      await appointmentSeriesService.create(u.caretaker.ctx, {
+        groupId,
+        kind: "event",
+        rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=TU",
+        startsOn: "2026-11-17",
+        startTime: "09:00",
+        timeZone: "America/Los_Angeles",
+        title: "Dialysis",
+        durationMinutes: 240,
+        toppedUpThrough: "2027-02-16",
+      }),
+    );
+  const audit = () => ({ created_at: sqliteTime(), updated_at: sqliteTime() });
+  /** A series role's row as a device writes it: the need, or `userId`'s standing claim. */
+  const row = (
+    seriesId: string,
+    userId: string | null = null,
+    { role = "driver", from = null }: { role?: EntryRole; from?: string | null } = {},
+  ) =>
+    putOp(TABLE, seriesRoleId(seriesId, role, userId), {
+      group_id: groupId,
+      series_id: seriesId,
+      role,
+      user_id: userId,
+      from_series_id: from,
+      ...audit(),
+    });
+  const api = {
+    admin: clientFor(u.admin.ctx.authUser),
+    caretaker: clientFor(u.caretaker.ctx.authUser),
+    viewer: clientFor(u.viewer.ctx.authUser),
+    easy_viewer: clientFor(u.easy_viewer.ctx.authUser),
+  };
+  return { ...world, series, row, api };
+};
+
+let w: Awaited<ReturnType<typeof setup>>;
+beforeAll(async () => {
+  w = await setup();
+});
+
+type Stream = { with: Record<string, string>; queries: string[] };
+
+/**
+ * The `appointment_series_role` rows the `care_groups` stream gives `userId`:
+ * its query from the real sync-config.yaml, run on the test database with the
+ * member as `auth.user_id()` (a fixture's UUID, so safe to inline).
+ */
+const streamed = async (userId: string, seriesId: string) => {
+  if (!/^[0-9a-f-]{36}$/.test(userId)) throw new Error("not a UUID");
+  const root = parseYaml(readFileSync(SYNC_CONFIG_PATH, "utf8")) as { streams: Record<string, Stream> };
+  const stream = root.streams.care_groups!;
+  const query = stream.queries.find((q) => /\bFROM appointment_series_role\b/.test(q));
+  if (!query) throw new Error("no appointment_series_role query in the care_groups stream");
+  const myGroups = stream.with.my_groups!.replace("auth.user_id()", `'${userId}'`);
+  const run = query.replace(/\bmy_groups\b/, `(${myGroups})`);
+  if (run.includes("auth.")) throw new Error("unexpected auth parameter in the query");
+  const rows = (await getDb().$client.query<Record<string, unknown>>(run)).rows;
+  return rows
+    .filter((r) => r.series_id === seriesId)
+    .map((r) => ({ role: r.role, user_id: r.user_id, from_series_id: r.from_series_id }))
+    .sort((a, b) => String(a.user_id).localeCompare(String(b.user_id)));
+};
+
+describe("sync.upload: appointment_series_role", () => {
+  it("lands a writer's need and a member's own take, streams both to another member, and removes each by its row", async () => {
+    const { u, row, api } = w;
+    const { id } = await w.series();
+    expect(await outcomes(api.caretaker, [row(id), row(id)])).toEqual(["applied", "applied"]);
+    expect(await outcomes(api.viewer, [row(id, u.viewer.user.id)])).toEqual(["applied"]);
+    expect(await streamed(u.easy_viewer.user.id, id)).toEqual([
+      { role: "driver", user_id: u.viewer.user.id, from_series_id: null },
+      { role: "driver", user_id: null, from_series_id: null },
+    ]);
+
+    // Rows are never changed; a DELETE ends the take, then unmarks the need.
+    const take = row(id, u.viewer.user.id);
+    expect(await outcomes(api.viewer, [patchOp(TABLE, take.id, { role: "going" })])).toEqual([
+      "sync:readOnlyTable",
+    ]);
+    expect(await outcomes(api.viewer, [deleteOp(TABLE, take.id), deleteOp(TABLE, take.id)])).toEqual([
+      "applied",
+      "applied",
+    ]);
+    expect(await streamed(u.easy_viewer.user.id, id)).toEqual([
+      { role: "driver", user_id: null, from_series_id: null },
+    ]);
+    expect(await outcomes(api.caretaker, [deleteOp(TABLE, row(id).id)])).toEqual(["applied"]);
+    expect(await streamed(u.easy_viewer.user.id, id)).toEqual([]);
+  });
+
+  it("refuses the second device's take of a role someone already takes, naming them", async () => {
+    const { u, row, api } = w;
+    const { id } = await w.series();
+    expect(await outcomes(api.caretaker, [row(id)])).toEqual(["applied"]);
+    expect(await outcomes(api.viewer, [row(id, u.viewer.user.id)])).toEqual(["applied"]);
+    const [second] = await upload(api.admin, [row(id, u.admin.user.id)]);
+    expect(second).toMatchObject({
+      status: "rejected",
+      code: "seriesRoleService:taken",
+      issues: [{ path: "holder", message: "Judy" }],
+    });
+    expect((await streamed(u.viewer.user.id, id)).map((r) => r.user_id)).toEqual([u.viewer.user.id, null]);
+  });
+
+  it("lands a row naming someone else only as a writer's copy from a series they take it on", async () => {
+    const { u, row, api } = w;
+    const judy = u.viewer.user.id;
+    const old = await w.series();
+    const other = await w.series();
+    const split = await w.series();
+    expect(
+      await outcomes(api.caretaker, [
+        row(old.id),
+        row(other.id),
+        row(split.id),
+        row(split.id, null, { role: "going" }),
+      ]),
+    ).toEqual(Array(4).fill("applied"));
+    expect(await outcomes(api.viewer, [row(old.id, judy)])).toEqual(["applied"]);
+
+    // A non-writer marks no need; a take for someone else, or a copy from where they don't take it, is refused.
+    expect(await outcomes(api.viewer, [row(split.id, null, { role: "with" })])).toEqual([UNAUTHORIZED]);
+    expect(await outcomes(api.caretaker, [row(split.id, judy)])).toEqual([NOT_COPIED]);
+    expect(await outcomes(api.caretaker, [row(split.id, judy, { from: other.id })])).toEqual([NOT_COPIED]);
+    expect(await outcomes(api.caretaker, [row(split.id, judy, { role: "going", from: old.id })])).toEqual([
+      NOT_COPIED,
+    ]);
+    // A non-writer's copy of someone else's take, even from where they take it.
+    expect(await outcomes(api.easy_viewer, [row(split.id, judy, { from: old.id })])).toEqual([UNAUTHORIZED]);
+    expect((await streamed(judy, split.id)).filter((r) => r.user_id)).toEqual([]);
+
+    expect(await outcomes(api.caretaker, [row(split.id, judy, { from: old.id })])).toEqual(["applied"]);
+    expect((await streamed(u.easy_viewer.user.id, split.id)).filter((r) => r.user_id)).toEqual([
+      { role: "driver", user_id: judy, from_series_id: old.id },
+    ]);
+  });
+});
