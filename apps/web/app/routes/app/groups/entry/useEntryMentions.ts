@@ -1,52 +1,20 @@
-import type { EntryRole } from "@caretook/data/domain";
 import type { MentionAddResult, MentionKind } from "~/components/notes/useMentionPopup";
 import type { MentionFromGroup, MentionMember } from "~/lib/providers/mentionOptions";
 import type { ImportSource } from "~/lib/providers/providerImport";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import type { SyncDb } from "~/lib/sync";
-import type { DeviceRow, timelineEntryMembers } from "~/lib/sync/schema";
-import type { MemberRow } from "~/lib/timeline/timeline.sync";
-
-import { readRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useText } from "~/lib/i18n/useText";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
-import { getSync, useLiveQuery } from "~/lib/sync";
-import { linkMember } from "~/lib/timeline/entryMembers.sync";
-import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
+import { getSync } from "~/lib/sync";
+import { addMentionedMember, mentionRole, useMentionMembers } from "~/lib/timeline/mentionMembers.sync";
 import { createAndLinkProvider, importAndLinkProvider, linkProvider } from "~/lib/providers/providers.sync";
 
 const NOT_STORED = "Couldn't save this entry, so the provider wasn't linked.";
 const WRITE_FAILED = "Couldn't link the provider. Try again.";
 
 type Failed = { ok: false; error: string };
-
-const NO_MEMBERS: MemberRow[] = [];
-
-/** The role a mentioned member is added in: an event's Going, a note's With; elsewhere none. */
-const mentionRole = (kind: string): EntryRole | null =>
-  kind === "event" ? "going" : kind === "note" ? "with" : null;
-
-/**
- * Adds a mentioned member to the entry in `role`, unless a row of theirs
- * already reads as that role (`readRole`: an event's stored With is Going,
- * a note's every role is With), so a second mention adds no second row.
- */
-const addMentioned = async (
-  db: SyncDb,
-  entry: { id: string; kind: string },
-  role: EntryRole,
-  userId: string,
-) => {
-  const rows = await readRows<DeviceRow<typeof timelineEntryMembers, "role">>(db, {
-    sql: "SELECT role FROM timeline_entry_member WHERE entry_id = ? AND user_id = ?",
-    params: [entry.id, userId.toLowerCase()],
-  });
-  if (rows.some((row) => !!row.role && readRole(entry.kind, row.role) === role)) return { ok: true as const };
-  return linkMember(db, entry.id, role, { userId });
-};
 
 /**
  * A link whose local write throws (the database closed under it at sign-out
@@ -100,12 +68,7 @@ export function useEntryMentions({
 } {
   const t = useText(entryMembersText);
   const providers = useMentionProviders(groupId);
-  const mq = membersQuery(groupId);
-  const memberRows = useLiveQuery<MemberRow>(mq.sql, mq.params, NO_MEMBERS);
-  const members = useMemo(
-    () => memberRows.map(({ user_id: userId, name }) => ({ userId, name })),
-    [memberRows],
-  );
+  const members = useMentionMembers(groupId);
   const [error, setError] = useState<string | null>(null);
 
   const onMention = (id: string, picked: MentionKind) => {
@@ -114,7 +77,7 @@ export function useEntryMentions({
       if (!role) return;
       void caught(async (): Promise<{ ok: true } | Failed> => {
         if (!(await ensureStored())) return { ok: false, error: t("add.notSaved") };
-        const res = await addMentioned(getSync(), { id: entryId, kind }, role, id);
+        const res = await addMentionedMember(getSync(), { id: entryId, kind }, role, id);
         return res.ok ? res : { ok: false, error: t("add.failed") };
       }, t("add.failed")).then((res) => setError(res.ok ? null : res.error));
       return;

@@ -21,7 +21,7 @@ const VISIT = fx.event({ title: "Dialysis", occurredAt: hoursAgo(-24) });
 const NOTE = fx.note({ text: "Quiet morning", occurredAt: hoursAgo(4) });
 
 /** The read the member's add makes first: whether a row of theirs is already there. */
-const THEIR_ROWS = "SELECT role FROM timeline_entry_member WHERE entry_id = ? AND user_id = ?";
+const THEIR_ROWS = "SELECT role FROM timeline_entry_member WHERE entry_id = ? AND user_id = ? ORDER BY id";
 
 const open = (url: string, options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
   renderWithDevice({ route: PROVIDER_ROUTES, url, fixtures: [directory(), JUDY, VISIT, NOTE], ...options });
