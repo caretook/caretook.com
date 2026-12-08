@@ -232,6 +232,23 @@ Members connect their own Google account per care group; Caretook makes a "Caret
    - **Connectors** ([connectors](../docs/domain/connectors.md)): as Dev Family's owner (its switch is seeded on), add `https://<staging host>/mcp` as a custom connector in Claude (Settings → Connectors) and in ChatGPT (developer mode). Each should register, send you to `/connect`, and come back connected. Ask it to read today's timeline, then to log a vital: the client asks before the write, and the entry shows "via <client>". Then disconnect in Settings → Devices, and the next call fails.
 5. Production: the same, by a PR from `staging` into `main`, then Grant staff for the dev keeper's account. No seed.
 
+## Marketing pictures (Vercel Blob)
+
+The public site's app pictures live on one public Vercel Blob store, shared by staging and production; the repo holds only their URLs (`apps/web/app/routes/marketing/site/screenshotManifest.ts`, written by the uploader). The pictures are fictional seed data, never health data.
+
+1. **The store, once:** in Vercel (Storage → Create → Blob), one store with **public** access, **not connected to any project**. Staging and production need nothing: the deployed site only reads the URLs, and the security policy allows the store's host from the manifest.
+2. **The token:** the store's read-write token as `BLOB_READ_WRITE_TOKEN=<token>` in the root `.env` of the machine that takes the pictures, and nowhere else (not GitHub, not Vercel, not CI). Rotate it in the store's settings; nothing deployed changes.
+3. **Taking pictures:** on a freshly reset stack (`pnpm datastore:reset`) with a check build running (`risa serve --built`), run the generator, then the uploader:
+
+   ```sh
+   BASE=http://localhost:<WEB_PORT> PG_CONTAINER=<container> node scripts/browser-checks/marketing-screenshots.mjs
+   node scripts/project/screenshots-upload.mjs [--only name,…]
+   ```
+
+   The generator writes WebP files to a `caretook-screenshots` folder in the OS temp folder; the uploader reads them (or `--dir`), refuses any over 150 KB, uploads each under a name with a hash of its bytes, and rewrites the manifest (the pictures not uploaded stay as they were). Commit the manifest: a new picture reaches staging and production only through the normal promotion.
+
+4. **Old uploads stay:** the tooling never deletes one, since an older release may still point at it. The store stays a few megabytes.
+
 ## Rotation
 
 Rotate on a schedule you choose, when someone with access leaves, and at once on any suspicion. Change the value in **both** GitHub and Vercel where it lives in both, then redeploy (Vercel's env changes only with a new deploy): re-run the last Deploy run, or push.
