@@ -41,11 +41,11 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
 export const MORE_USERS = [
-  { email: "trio@example.com", name: "Dev Trio" },
-  { email: "groupadmin@example.com", name: "Dev Group Admin" },
-  { email: "viewer2@example.com", name: "Dev Viewer Two" },
-  { email: "owner2@example.com", name: "Dev Owner Two" },
-  { email: "solo@example.com", name: "Dev Solo" },
+  { email: "trio@example.com", name: "Tess Morgan" },
+  { email: "groupadmin@example.com", name: "Grant Okafor" },
+  { email: "viewer2@example.com", name: "Nina Park" },
+  { email: "owner2@example.com", name: "Omar Haddad" },
+  { email: "solo@example.com", name: "Iris Novak" },
 ] as const satisfies readonly Pick<UserInsert, "email" | "name">[];
 
 type Email = (typeof MORE_USERS)[number]["email"];
