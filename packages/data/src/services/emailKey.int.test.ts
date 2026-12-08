@@ -33,7 +33,7 @@ const columnFor = async (email: string): Promise<string> => {
 
 const CASES: [email: string, key: string][] = [
   ["Robin.Lee@Gmail.com", "robinlee@gmail.com"],
-  ["p.a.t.lee+care@googlemail.com", "robinlee@gmail.com"],
+  ["r.o.b.i.n.lee+care@googlemail.com", "robinlee@gmail.com"],
   ["robinlee@gmail.com", "robinlee@gmail.com"],
   ["sam+x@example.com", "sam@example.com"],
   ["sam+x+y@example.com", "sam@example.com"],

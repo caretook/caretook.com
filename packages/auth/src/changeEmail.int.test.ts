@@ -122,7 +122,7 @@ describe("asking for a new address", () => {
     const exact = await createAccount();
     const name = `robin${unique()}`;
     const aliased = await createAccount(`${name}@gmail.com`);
-    const aliases = [`p.at${name.slice(3)}@gmail.com`, `${name}+care@googlemail.com`];
+    const aliases = [`r.obin${name.slice(5)}@gmail.com`, `${name}+care@googlemail.com`];
 
     for (const taken of [exact.email, exact.email.toUpperCase(), ...aliases]) {
       expect(await changeEmail(a.headers, taken)).toEqual(ACCEPTED);
