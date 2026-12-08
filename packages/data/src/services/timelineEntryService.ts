@@ -524,9 +524,10 @@ export const latestVitals = (ctx: ServiceContext, { groupId }: { groupId: string
 /**
  * Server-only write options, never from a device: `via` is the assistant an
  * entry was written through ("Claude"), set only by
- * `assistantActionService.run`.
+ * `assistantActionService.run`. `now` is the clock (tests): which new visits
+ * are still upcoming, so their series' roles fill them.
  */
-export type EntryWriteOptions = { via?: string | null };
+export type EntryWriteOptions = { via?: string | null; now?: Date };
 
 /** Add an entry. Content is validated per kind; `id` may come from an offline client. */
 export const create = (ctx: ServiceContext, input: TimelineEntryCreateInput, opts: EntryWriteOptions = {}) =>
@@ -709,6 +710,7 @@ export const createMany = (
       ctx,
       tx,
       created.filter((e) => e.seriesId),
+      opts.now,
     );
     if (filled) return filled;
     // Appointments and reminders reach members' Google calendars:
