@@ -23,6 +23,7 @@ import {
 // Every name is made up.
 
 const ZONE = "America/Los_Angeles";
+const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 // The database's clock: the fill reads "past" by real time.
 let now: Date;
 let today: string;
@@ -44,7 +45,8 @@ const setup = async () => {
     const input: AppointmentSeriesCreateInput = {
       groupId,
       kind: "event",
-      rule: "FREQ=WEEKLY;INTERVAL=1",
+      // Weekly on today's weekday.
+      rule: `FREQ=WEEKLY;INTERVAL=1;BYDAY=${WEEKDAYS[new Date(`${today}T12:00:00Z`).getUTCDay()]}`,
       startsOn: today,
       startTime: "09:00",
       timeZone: ZONE,
