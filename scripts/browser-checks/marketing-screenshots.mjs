@@ -20,6 +20,9 @@
 // names, sizes and alt text the site uses are in site/screenshots.ts: keep the
 // two in step.
 //
+// The section screens (medications to profile) are each one page in Dev
+// Family, as member@ (an owner), once its first item shows.
+//
 // For the live pictures it writes one note, a routine checkup (caretaker@ and
 // member@ typing in it, for the Live now banner and the editor), then
 // soft-deletes it; for the cards shot it sets member@'s timeline layout, then
@@ -32,7 +35,25 @@ import { chromium } from "@playwright/test";
 import { SCREENSHOTS_DIR as OUT } from "../project/screenshots-upload.mjs";
 import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, waitFor } from "./fixtures.mjs";
 
-const ALL = ["timeline-rows", "vitals", "timeline-cards", "members", "live-now", "live-note"];
+// A section's screen: its page in Dev Family, and what shows once its data has synced.
+const PAGES = {
+  medications: ["medications/schedule", "main li"],
+  todos: ["todos", "main li"],
+  planner: ["planner", "main li"],
+  calendars: ["settings/calendar", 'main [data-section="reminders"]'],
+  providers: ["providers", "main li"],
+  "care-periods": ["periods", "main li"],
+  profile: ["profile", "main [data-profile] h2"],
+};
+const ALL = [
+  "timeline-rows",
+  "vitals",
+  "timeline-cards",
+  "members",
+  "live-now",
+  "live-note",
+  ...Object.keys(PAGES),
+];
 const SHOTS =
   process.env.SHOTS?.split(",")
     .map((n) => n.trim())
@@ -179,6 +200,13 @@ try {
       await m.goto(members);
       await m.locator('[data-section="members"] li').first().waitFor({ timeout: 30_000 });
       await shoot(m, "members", theme);
+    }
+
+    for (const [name, [path, ready]] of Object.entries(PAGES)) {
+      if (!wanted(name)) continue;
+      await m.goto(`/app/groups/${GROUP}/${path}`);
+      await m.locator(ready).first().waitFor({ timeout: 30_000 });
+      await shoot(m, name, theme);
     }
   }
 
