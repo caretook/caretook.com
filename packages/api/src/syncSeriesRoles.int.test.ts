@@ -1,6 +1,7 @@
 import type { EntryRole } from "@caretook/data/domain";
 
 import { appointmentSeriesService, seriesRoleId } from "@caretook/data";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "../../data/src/db/client";
@@ -44,23 +45,45 @@ const setup = async () => {
   const row = (
     seriesId: string,
     userId: string | null = null,
-    { role = "driver", from = null }: { role?: EntryRole; from?: string | null } = {},
+    { role = "driver", from = null, write }: { role?: EntryRole; from?: string | null; write?: number } = {},
   ) =>
-    putOp(TABLE, seriesRoleId(seriesId, role, userId), {
-      group_id: groupId,
-      series_id: seriesId,
-      role,
-      user_id: userId,
-      from_series_id: from,
-      ...audit(),
-    });
+    putOp(
+      TABLE,
+      seriesRoleId(seriesId, role, userId),
+      { group_id: groupId, series_id: seriesId, role, user_id: userId, from_series_id: from, ...audit() },
+      write,
+    );
+  /** A split's new series as a device uploads it, from 2026-12-01, in `write`. */
+  const splitSeries = (id: string, write: number) =>
+    putOp(
+      "appointment_series",
+      id,
+      {
+        group_id: groupId,
+        recipient_id: world.recipient.id,
+        kind: "event",
+        rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=TU",
+        starts_on: "2026-12-01",
+        start_time: "09:00",
+        all_day: 0,
+        time_zone: "America/Los_Angeles",
+        title: "Dialysis",
+        duration_minutes: 240,
+        place: null,
+        provider_ids: "[]",
+        topped_up_through: "2027-02-16",
+        deleted_at: null,
+        ...audit(),
+      },
+      write,
+    );
   const api = {
     admin: clientFor(u.admin.ctx.authUser),
     caretaker: clientFor(u.caretaker.ctx.authUser),
     viewer: clientFor(u.viewer.ctx.authUser),
     easy_viewer: clientFor(u.easy_viewer.ctx.authUser),
   };
-  return { ...world, series, row, api };
+  return { ...world, series, row, splitSeries, api };
 };
 
 let w: Awaited<ReturnType<typeof setup>>;
@@ -132,36 +155,42 @@ describe("sync.upload: appointment_series_role", () => {
     expect((await streamed(u.viewer.user.id, id)).map((r) => r.user_id)).toEqual([u.viewer.user.id, null]);
   });
 
-  it("lands a row naming someone else only as a writer's copy from a series they take it on", async () => {
-    const { u, row, api } = w;
+  it("lands a row naming someone else only as a writer's copy in the split that made the series", async () => {
+    const { u, row, splitSeries, api } = w;
     const judy = u.viewer.user.id;
     const old = await w.series();
     const other = await w.series();
-    const split = await w.series();
-    expect(
-      await outcomes(api.caretaker, [
-        row(old.id),
-        row(other.id),
-        row(split.id),
-        row(split.id, null, { role: "going" }),
-      ]),
-    ).toEqual(Array(4).fill("applied"));
+    expect(await outcomes(api.caretaker, [row(old.id), row(other.id)])).toEqual(["applied", "applied"]);
     expect(await outcomes(api.viewer, [row(old.id, judy)])).toEqual(["applied"]);
 
-    // A non-writer marks no need; a take for someone else, or a copy from where they don't take it, is refused.
-    expect(await outcomes(api.viewer, [row(split.id, null, { role: "with" })])).toEqual([UNAUTHORIZED]);
-    expect(await outcomes(api.caretaker, [row(split.id, judy)])).toEqual([NOT_COPIED]);
-    expect(await outcomes(api.caretaker, [row(split.id, judy, { from: other.id })])).toEqual([NOT_COPIED]);
-    expect(await outcomes(api.caretaker, [row(split.id, judy, { role: "going", from: old.id })])).toEqual([
-      NOT_COPIED,
-    ]);
-    // A non-writer's copy of someone else's take, even from where they take it.
-    expect(await outcomes(api.easy_viewer, [row(split.id, judy, { from: old.id })])).toEqual([UNAUTHORIZED]);
-    expect((await streamed(judy, split.id)).filter((r) => r.user_id)).toEqual([]);
-
-    expect(await outcomes(api.caretaker, [row(split.id, judy, { from: old.id })])).toEqual(["applied"]);
-    expect((await streamed(u.easy_viewer.user.id, split.id)).filter((r) => r.user_id)).toEqual([
+    /** A split's write: its new series, the needs, then `copy`; the copy's outcome. */
+    const split = async (id: string, copy: ReturnType<typeof row>, write: number) =>
+      (
+        await outcomes(api.caretaker, [
+          splitSeries(id, write),
+          row(id, null, { write }),
+          row(id, null, { role: "going", write }),
+          { ...copy, write },
+        ])
+      ).at(-1);
+    const to = randomUUID();
+    // A take for someone else, or a copy from where they don't take it, is refused.
+    expect(await split(to, row(to, judy), 1)).toBe(NOT_COPIED);
+    expect(await split(to, row(to, judy, { from: other.id }), 2)).toBe(NOT_COPIED);
+    expect(await split(to, row(to, judy, { role: "going", from: old.id }), 3)).toBe(NOT_COPIED);
+    expect(await split(to, row(to, judy, { from: old.id }), 4)).toBe("applied");
+    expect((await streamed(u.easy_viewer.user.id, to)).filter((r) => r.user_id)).toEqual([
       { role: "driver", user_id: judy, from_series_id: old.id },
     ]);
+
+    // Outside the write that made the series, nobody's copy lands; a non-writer marks no need.
+    const made = await w.series();
+    expect(await outcomes(api.caretaker, [row(made.id), row(made.id, judy, { from: old.id })])).toEqual([
+      "applied",
+      NOT_COPIED,
+    ]);
+    expect(await outcomes(api.easy_viewer, [row(made.id, judy, { from: old.id })])).toEqual([NOT_COPIED]);
+    expect(await outcomes(api.viewer, [row(made.id, null, { role: "with" })])).toEqual([UNAUTHORIZED]);
+    expect((await streamed(judy, made.id)).filter((r) => r.user_id)).toEqual([]);
   });
 });
