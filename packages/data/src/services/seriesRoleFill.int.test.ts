@@ -4,6 +4,7 @@ import type { EntryRole } from "../domain";
 import { asc, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
+import { isError } from "../errors";
 import { getDb, timelineEntryMemberSchema, timelineEntryNeedSchema, timelineEntrySchema } from "../db";
 import { entryMemberId, entryNeedId, seriesRoleId } from "../db/schema";
 import { addDays } from "../domain/core/entryTiming";
@@ -220,5 +221,28 @@ describe("new visits come filled", () => {
     await w.upload(w.visit(id, day));
     const entryId = seriesVisitId(id, day);
     expect(await w.rowsOn(entryId)).toEqual({ needs: w.filledBy(entryId, w.u.viewer).needs, people: [] });
+  });
+
+  it("waits for a need or take deciding on the series before reading its roles", async () => {
+    const { id } = await w.series(addDays(today, 7));
+    const day = addDays(today, 49);
+    const visit = {
+      ...w.visit(id, day),
+      createdBy: w.u.caretaker.user.id,
+      allDay: false,
+      seriesDetached: false,
+      cancelledAt: null,
+      deletedAt: null,
+    } as Parameters<typeof seriesRoleService.fillVisits>[2][number];
+    // A take holds the series' lock; a fill beside it waits instead of reading
+    // roles the take is still deciding (here it gives up at once).
+    await getDb().transaction(async (take) => {
+      await take.execute(sql`SELECT id FROM appointment_series WHERE id = ${id} FOR NO KEY UPDATE`);
+      const filled = await getDb().transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL lock_timeout = '50ms'`);
+        return seriesRoleService.fillVisits(w.u.owner.ctx, tx, [visit]);
+      });
+      expect(isError(filled) && filled.code).toBe("appointmentSeriesRoleModel:shareSeries");
+    });
   });
 });

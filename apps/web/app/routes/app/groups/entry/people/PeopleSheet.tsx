@@ -1,5 +1,5 @@
-import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { Someone } from "./peopleList";
+import type { NeedsEntry } from "./useRolesNeeded";
 import type { PendingProviders } from "./useSheetRemovals";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
@@ -16,7 +16,8 @@ import { RoleStep } from "./RoleStep";
 import { focusRow, hasRow } from "./sheetFocus";
 
 type PeopleSheetProps = {
-  entry: EntryOfPeople;
+  /** A repeating event's visit has its series: Roles needed asks which visits. */
+  entry: NeedsEntry;
   /** A draft's providers, listed as linked until it's saved (then they are). */
   pending: PendingProviders;
   /** Saves a draft; resolves true once the entry is stored. */

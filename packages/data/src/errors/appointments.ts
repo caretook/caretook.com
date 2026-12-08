@@ -67,6 +67,10 @@ export const APPOINTMENTS_ERRORS = {
     message: "Couldn't lock the repeating event",
     statusCode: 500,
   },
+  "appointmentSeriesRoleModel:shareSeries": {
+    message: "Couldn't lock the repeating event",
+    statusCode: 500,
+  },
   "appointmentSeriesRoleModel:holderRow": {
     message: "Couldn't save who has the role on every visit",
     statusCode: 500,
