@@ -19,7 +19,7 @@ import { encodeNoteDoc, noteDocFromText } from "../../domain/live-notes/noteYjs"
 import { SERIES_AHEAD_DAYS, seriesVisitId } from "../../domain/appointments/repeatRule";
 
 // Fictional repeating series for Grandma Edie (Dev Family):
-// dialysis Mon, Wed and Fri at 6:00 with no end (started a week ago, so the
+// a walking group Mon, Wed and Fri at 9:30 with no end (started a week ago, so the
 // timeline has a few), twelve weekly physical therapy visits with one moved
 // on its own.
 // Placed by days from today in Los Angeles, with visits through today + 90,
@@ -44,18 +44,17 @@ export type SeedSeries = {
 
 export const DEV_FAMILY_SERIES: SeedSeries[] = [
   {
-    key: "dialysis",
+    key: "walk",
     startsIn: -7,
     content: {
       kind: "event",
       rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR",
-      startTime: "06:00",
+      startTime: "09:30",
       allDay: false,
-      title: "Dialysis",
-      durationMinutes: 240,
-      place: "Mercy General Hospital, dialysis unit (2nd floor)",
+      title: "Walking group",
+      durationMinutes: 45,
+      place: "Springfield Senior Center",
     },
-    with: ["mercy"],
   },
   {
     key: "pt",
