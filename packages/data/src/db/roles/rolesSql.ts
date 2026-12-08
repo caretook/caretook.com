@@ -141,6 +141,26 @@ $$;`;
 const tableList = (grants: TableColumns[]) =>
   grants.map((g) => `${ident(g.table)} (${g.columns.map(ident).join(", ")})`).join(",\n    ");
 
+/**
+ * LOCK … IN SHARE UPDATE EXCLUSIVE MODE (what CREATE and ALTER PUBLICATION
+ * take) on `grants`' tables and those `publication` lists now, in name order.
+ */
+const lockPublishedTables = (publication: string, grants: TableColumns[]) => `DO $$
+DECLARE
+  t text;
+BEGIN
+  FOR t IN
+    SELECT name FROM unnest(ARRAY[${grants.map((g) => literal(g.table)).join(", ")}]::text[]) AS name
+    UNION
+    SELECT tablename::text FROM pg_publication_tables
+    WHERE pubname = ${literal(publication)} AND schemaname = 'public'
+    ORDER BY 1
+  LOOP
+    EXECUTE format('LOCK TABLE public.%I IN SHARE UPDATE EXCLUSIVE MODE', t);
+  END LOOP;
+END
+$$;`;
+
 export type RolesSql = {
   /** The SQL, one statement per entry, to run in order in one transaction. */
   statements: string[];
@@ -179,6 +199,15 @@ export const rolesSql = ({
   const r = ident(repl);
 
   const statements = [
+    // First, before any GRANT or REVOKE rewrites a table's pg_class row: the
+    // lock the publication statement at the end takes, on every table it will
+    // name (the synced ones and any it publishes now). Taken late, it
+    // deadlocks with (auto)vacuum or ANALYZE: that holds this lock on a table
+    // while its pg_class update waits for this transaction's grant on the
+    // same row. Taken first, autovacuum skips the table and a manual VACUUM
+    // just waits.
+    lockPublishedTables(publication, replication),
+
     // The roles. LOGIN without a password: the runbook sets one.
     ensureRole(migrations, "LOGIN"),
     ensureRole(
