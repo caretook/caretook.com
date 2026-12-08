@@ -45,7 +45,11 @@ export function EntryPeopleSections(sheet: PeopleButtonProps) {
   const needed = useMemo((): EntryPeopleRead => ({ ...read, roles: [] }), [read]);
   const onSeries = (entry.seriesId && !entry.seriesDetached && entry.seriesId) || "";
   const sq = seriesRolesQuery(onSeries);
-  const { rows: seriesRows } = useLiveRows<SeriesRoleRow>(sq.sql, sq.params, NO_SERIES_ROLES);
+  const { rows: seriesRows, fresh: seriesRead } = useLiveRows<SeriesRoleRow>(
+    sq.sql,
+    sq.params,
+    NO_SERIES_ROLES,
+  );
   const series = useMemo(
     (): EveryVisitRoles | undefined =>
       onSeries
@@ -70,7 +74,8 @@ export function EntryPeopleSections(sheet: PeopleButtonProps) {
     ),
   );
   // Nothing until the people are read, so "None" never flashes before them.
-  if (!ready) return null;
+  // On a visit, the series' roles too: "I'll take it" read before them would take one visit without asking.
+  if (!ready || (onSeries && !seriesRead)) return null;
 
   return (
     <>
