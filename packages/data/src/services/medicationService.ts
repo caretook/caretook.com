@@ -27,7 +27,6 @@ import {
   medicationUpdateZSchema,
   medicationUpsertZSchema,
   schedulePassIds,
-  startedEntryTime,
   timelineEntryContentZSchema,
   withoutPass,
   changeTimes,
@@ -41,6 +40,7 @@ import {
   providerModel,
   timelineEntryModel,
 } from "../models";
+import { startedEntryTime } from "../domain";
 import { rejectError } from "../permissions";
 import { restoreChangeSummaries } from "./changeSummaries";
 import { invalid } from "./invalid";

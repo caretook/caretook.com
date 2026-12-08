@@ -19,7 +19,6 @@ import { careRecipientSchema } from "../profiles/careRecipient";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { providerSchema } from "../providers/provider";
 import { uuidV5 } from "../../../domain/core/uuidV5";
-import { dayInZone, startOfDay } from "../../../domain/core/zonedDay";
 import { MEDICATION_TYPES } from "../../../domain/medications/medicationTypeDisplay";
 import type { IntervalRule, IntervalRuleInput } from "./intervalRule";
 import { INTERVAL_LIMITS, intervalRuleZSchema } from "./intervalRule";
@@ -771,25 +770,6 @@ export const changeTimes = (changedAt?: string | Date | null, now: Date = new Da
   const key = changedAt ? toChangeTime(changedAt) : null;
   if (!key) return { key: nowTime, date: nowTime };
   return { key, date: key > nowTime ? nowTime : key };
-};
-
-/**
- * When a new medication's "started" entry happened: the start of the day it
- * started (a past one with no start day: the day it stopped), in the
- * recipient's zone, when that day is before the day it was added (`addedAt`,
- * ISO 8601 or a device's text); else the add itself. The device and the
- * server both date it here, so their copies agree. Its id stays the add's
- * (`medicationChangeId`), which is how `scheduleHistory` tells the add apart.
- */
-export const startedEntryTime = (
-  medication: { status?: string | null; startedOn?: string | null; stoppedOn?: string | null },
-  addedAt: string,
-  timeZone: string,
-): string => {
-  const added = toChangeTime(addedAt) ?? addedAt;
-  const day = medication.startedOn ?? (medication.status === "current" ? null : medication.stoppedOn);
-  if (!day || day >= dayInZone(new Date(added), timeZone)) return added;
-  return startOfDay(day, timeZone).toISOString();
 };
 
 /**

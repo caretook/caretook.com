@@ -2,7 +2,6 @@ import type { MedicationSchedule } from "./medication";
 import type { ScheduleChange, ScheduleHistoryMedication } from "./scheduleHistory";
 
 import { describe, expect, it } from "vitest";
-import { medicationChangeId } from "./medication";
 import { scheduleHistory } from "./scheduleHistory";
 
 // Los Angeles, November 2026 (PST, UTC-8): 10:00 local is 18:00 UTC.
@@ -119,7 +118,7 @@ describe("scheduleHistory", () => {
   it("one added at 15:00 with its started entry dated a past start day has no 08:00 slot that day", () => {
     const createdAt = "2026-11-18T23:00:00.000Z";
     const started: ScheduleChange = {
-      id: medicationChangeId(MED, createdAt),
+      id: "started",
       occurredAt: "2026-11-10T08:00:00.000Z",
       details: { medicationId: MED, change: "started" },
     };
