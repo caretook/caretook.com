@@ -368,10 +368,12 @@ export const takeEveryVisit = async (
   const seriesRoles: SeriesRoleRow[] = rows.some((row) => row.id === id)
     ? []
     : [{ id, group_id: groupId, series_id: seriesId, role, user_id: me, from_series_id: null, ...audit }];
-  // One claim per visit, in the role the visit's need is stored as.
-  const claims = (await needsAs(db, [...byId.keys()], role)).map(
-    (need) => ({ entry_id: need.entry_id, role: need.role }) as ClaimRow,
-  );
+  // One claim per visit, in the role the visit's need is stored as, soonest visit first
+  // (the needs come back in id order, which says nothing about when a visit is).
+  const order = new Map(visits.map((visit, at) => [visit.id, at] as const));
+  const claims = (await needsAs(db, [...byId.keys()], role))
+    .sort((a, b) => (order.get(a.entry_id ?? "") ?? 0) - (order.get(b.entry_id ?? "") ?? 0))
+    .map((need) => ({ entry_id: need.entry_id, role: need.role }) as ClaimRow);
   const before = await claimsOf(db, [...byId.keys()], role);
   const { claimed, held } = await writeRows(
     db,
