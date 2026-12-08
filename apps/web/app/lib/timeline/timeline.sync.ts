@@ -396,14 +396,25 @@ export type CountQuery = LocalQuery & { from: LocalQuery };
  * (`historyWindow`, ending at `historyCutoff(now)`) and the upcoming window
  * (`upcomingWindow`'s candidates), each entry once. Uncapped. `from` is
  * those entries, for queries over them (`lib/timeline/filterChoices.sync`).
+ * `before` is a jump's bound (`historyWindow`'s): the list then stops short
+ * of it, upcoming entries and all.
  */
-export const filteredCountQuery = (groupId: string, filters: EntryFilters, now: Date): CountQuery => {
+export const filteredCountQuery = (
+  groupId: string,
+  filters: EntryFilters,
+  now: Date,
+  before?: string | null,
+): CountQuery => {
   const { conditions, params } = filterConditions(groupId, filters, null);
   const times = upcomingTimes(now, UPCOMING_HORIZON_DAYS);
   conditions.push(
     `((NOT ${HISTORY_ENDS_SQL} OR occurred_at <= ?) OR (kind IN (${FUTURE_KINDS.map(() => "?").join(", ")}) AND ${times.sql}))`,
   );
   params.push(toLocalTimestamp(historyCutoff(now)), ...FUTURE_KINDS, ...times.params);
+  if (before) {
+    conditions.push("occurred_at < ?");
+    params.push(toLocalTimestamp(before));
+  }
   const from = { sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")}`, params };
   return { sql: `SELECT count(*) AS count ${from.sql}`, params, from };
 };
