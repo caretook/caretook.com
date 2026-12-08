@@ -73,9 +73,36 @@ export const FITTING_ROW = `(${TIMELINE_KINDS.flatMap((kind) => {
 
 /**
  * A dose or vital whose Gave or Measured is its logger's (`peopleOf`): a
- * vital, or a given dose, with no row in that role.
+ * vital, or a given dose, with no row in that role that fits it (a stray
+ * Measured on a dose, or Gave on a vital, names no one).
  */
-export const LOGGERS_OWN = `((timeline_entry.kind = 'vital' OR (timeline_entry.kind = 'dose' AND ${DOSE_GIVEN})) AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND m.role IN (${quoted(ENTRY_DEFAULT_ROLES)})))`;
+export const LOGGERS_OWN = `((timeline_entry.kind = 'vital' OR (timeline_entry.kind = 'dose' AND ${DOSE_GIVEN})) AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND m.role IN (${quoted(ENTRY_DEFAULT_ROLES)}) AND ${FITTING_ROW}))`;
+
+/** The characters JS `trim()` takes off (white space and line ends), as SQLite's `char()`. */
+const TRIM_CHARS = `char(${[
+  0x9, 0xa, 0xb, 0xc, 0xd, 0x20, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
+  0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff,
+].join(", ")})`;
+
+/** A role row's typed name `m.name`, trimmed as `foldName` trims it. */
+export const TRIMMED_NAME = `trim(m.name, ${TRIM_CHARS})`;
+
+/** A typed name as the Involved filter compares it: trimmed, in lower case (any letter, not just ASCII). */
+export const foldName = (name: string) => name.trim().toLowerCase();
+
+/**
+ * A GLOB that a trimmed name matches when it folds to `folded`, a character
+ * at a time (SQLite's `lower` folds ASCII letters only): a letter matches
+ * itself or its capital, a GLOB sign only itself.
+ */
+const foldedGlob = (folded: string) =>
+  [...folded]
+    .map((ch) => {
+      const upper = ch.toUpperCase();
+      if (upper !== ch && [...upper].length === 1) return `[${ch}${upper}]`;
+      return "*?[".includes(ch) ? `[${ch}]` : ch;
+    })
+    .join("");
 
 const kindsCondition = ({ kinds, vitals, symptoms }: TimelineChoices): EntryCondition | null => {
   if (!kinds.length) return null;
@@ -105,13 +132,13 @@ const kindsCondition = ({ kinds, vitals, symptoms }: TimelineChoices): EntryCond
 
 /**
  * Involved: a role row naming one of the members, or one of the typed names
- * (trimmed, in any letter case: SQLite's `lower` folds ASCII letters only);
- * in a role that fits the entry; or a vital or given dose one of the members
- * logged, with no Gave or Measured row.
+ * (as `foldName` folds them, on both sides); in a role that fits the entry;
+ * or a vital or given dose one of the members logged, with no Gave or
+ * Measured row that fits it.
  */
 const involvedCondition = (involved: readonly InvolvedChoice[]): EntryCondition | null => {
   const users = involved.flatMap((c) => ("userId" in c ? [c.userId] : []));
-  const names = involved.flatMap((c) => ("name" in c && c.name.trim() ? [c.name.trim()] : []));
+  const names = involved.flatMap((c) => ("name" in c && foldName(c.name) ? [foldName(c.name)] : []));
   const terms: string[] = [];
   const params: unknown[] = [];
   if (users.length) {
@@ -123,9 +150,9 @@ const involvedCondition = (involved: readonly InvolvedChoice[]): EntryCondition 
   }
   if (names.length) {
     terms.push(
-      `EXISTS (SELECT 1 ${MEMBER_ROW} AND m.user_id IS NULL AND lower(trim(m.name)) IN (${names.map(() => "lower(?)").join(", ")}) AND ${FITTING_ROW})`,
+      `EXISTS (SELECT 1 ${MEMBER_ROW} AND m.user_id IS NULL AND (${names.map(() => `${TRIMMED_NAME} GLOB ?`).join(" OR ")}) AND ${FITTING_ROW})`,
     );
-    params.push(...names);
+    params.push(...names.map(foldedGlob));
   }
   if (!terms.length) return null;
   return { sql: `(${terms.join(" OR ")})`, params };
