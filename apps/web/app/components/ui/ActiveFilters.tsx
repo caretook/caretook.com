@@ -40,7 +40,9 @@ const dayText = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDay", 
  * caller's `count` and Clear all. Every x and Clear all shows an Undo toast
  * that puts back what was on. Nothing on, nothing shows. `onChange` gets the
  * whole new state; `icon` gives a choice chip its icon (a kind's, a tag's).
- * Once the last chip goes, `onEmptied` (the caller moves focus to its Filter button).
+ * After an x, focus stays in the row while the new state still shows a chip
+ * (a section's last sub-choice leaves its parent's), else `onEmptied` (the
+ * caller moves focus to its Filter button).
  */
 export function ActiveFilters({
   sections,
@@ -64,16 +66,15 @@ export function ActiveFilters({
   const row = useRef<HTMLDivElement>(null);
   const chips = activeChips(sections, state);
   const on = sectionsOn(sections, state) > 0;
-  const left = chips.length + extra.length - 1;
-  // The x pressed goes with its chip: focus stays in the row, or goes to the caller once it is empty.
+  // The x pressed goes with its chip: focus stays in the row while the new state shows any, else the caller's.
   const after = (remaining: number) => {
     if (remaining > 0) row.current?.focus({ preventScroll: true });
     else onEmptied?.();
   };
-  const take = (label: string, next: FilterState, remaining: number) => {
+  const take = (label: string, next: FilterState) => {
     const before = state;
     onChange(next);
-    after(remaining);
+    after(activeChips(sections, next).length + extra.length);
     toast({ message: t("kit.activeFilters.removed", { label }), undo: () => onChange(before) });
   };
   const rangeText = (range: FilterRange) =>
@@ -95,13 +96,13 @@ export function ActiveFilters({
             : chip.label;
       const leading =
         chip.type === "people" ? <AvatarStack label={label} people={chip.people} size="xs" /> : icon?.(chip);
-      return { id: chip.id, label, name: undefined, leading, press: () => take(label, chip.without, left) };
+      return { id: chip.id, label, name: undefined, leading, press: () => take(label, chip.without) };
     }),
     ...extra.map((chip) => ({
       ...chip,
       press: () => {
         chip.remove();
-        after(left);
+        after(chips.length + extra.length - 1);
         toast({ message: t("kit.activeFilters.removed", { label: chip.label }), undo: chip.restore });
       },
     })),
