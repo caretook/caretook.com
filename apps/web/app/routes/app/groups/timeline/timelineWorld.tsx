@@ -160,7 +160,11 @@ export const openTimeline = ({
 
 // --- DOM helpers (the same selectors phase2.mjs used) ------------------------
 
-export const rows = () => [...document.querySelectorAll<HTMLLIElement>("ol > li:not([data-marker])")];
+/** The list's rows (a toast's list item isn't one: a filter's Undo toast shows over the list). */
+export const rows = () =>
+  [...document.querySelectorAll<HTMLLIElement>("ol > li:not([data-marker])")].filter(
+    (li) => !li.closest("[data-toast-region]"),
+  );
 /** The first row of a kind, by its sr-only "Note: " prefix. */
 export const rowOf = (label: string) =>
   rows().find((li) => li.querySelector(".sr-only")?.textContent === `${label}: `);

@@ -79,7 +79,7 @@ describe("the symptom-type filter", () => {
 
     await closeFilters();
     expect(buttonName()).toBe("Filter, 1 on");
-    expect(activeChips().map((a) => a.textContent?.trim())).toEqual(["Nausea", "Fall"]);
+    expect(activeChips().map((a) => a.textContent?.trim())).toEqual(["Fall", "Nausea"]);
 
     // Off one of two: the other's entries stay.
     await userEvent.click(device.screen.getByRole("button", { name: "Nausea: clear this filter" }));
