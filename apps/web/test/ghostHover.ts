@@ -26,7 +26,7 @@ async function kitGhostHover() {
  * Hovers `el` and expects the kit ghost button's hover fill as its background:
  * one that shows on the page (`body`'s `base-200`).
  */
-export async function expectGhostHover(el: HTMLElement) {
+export async function expectGhostHover(el: Element) {
   const kit = await kitGhostHover();
   expect(kit).not.toBe(bg(document.body));
   await userEvent.hover(el);
