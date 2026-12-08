@@ -229,6 +229,6 @@ describe("the group's typed names", () => {
         entryMember(event.id, "with", { name: "Zed Moss" }),
       ],
     });
-    await expect.element(screen.getByText("Names: Élan Ray|Zed Moss")).toBeVisible();
+    await expect.element(screen.getByText("Names: Zed Moss|Élan Ray")).toBeVisible();
   });
 });
