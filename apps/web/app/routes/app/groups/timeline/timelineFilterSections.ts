@@ -20,7 +20,7 @@ import {
   WHEN_SECTION,
 } from "~/lib/timeline/timelineFilterSet";
 
-// The timeline's filter sheet as the shared model's sections (`ui/FilterSheet`),
+// The timeline's filter sheet as the shared model's sections (`ui/filters`),
 // from the group's data: Kind (vital types under Vitals, symptom types under
 // Symptoms), When (presets, care periods, custom dates), Logged by, Involved
 // (members, then typed names) and Tag (while the group has tags). Option ids are the URL's

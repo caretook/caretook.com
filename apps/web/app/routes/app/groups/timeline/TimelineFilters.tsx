@@ -1,32 +1,17 @@
 import type { TimelineEntryKind, VitalType } from "@caretook/data/schema";
-import type { FilterSheetOption, FilterState, LinkChip } from "~/components/ui";
+import type { FilterState, LinkChip } from "~/components/ui";
 import type { PeriodChoice } from "~/lib/care-periods/periodSearch";
-import type { LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
-import type { Computed } from "~/lib/sync/deviceRow";
+import type { LocalQuery } from "~/lib/timeline/timeline.sync";
 import type { ReactNode } from "react";
 
 import { VITALS } from "@caretook/data/schema";
 import { CalendarRange, ListFilter, Search, Tag, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { MemberAvatar } from "~/components/members";
-import {
-  ChipGroup,
-  CIRCLE,
-  Collapse,
-  Field,
-  FilterSheet,
-  ICON_SM,
-  IconButton,
-  SEARCH_PLACEHOLDER,
-} from "~/components/ui";
+import { ChipGroup, CIRCLE, Collapse, Field, ICON_SM, IconButton, SEARCH_PLACEHOLDER } from "~/components/ui";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { useGroup } from "~/lib/app-shell/group";
-import { useFilterSectionsOpen } from "~/lib/app-shell/useFilterSectionsOpen";
-import { useGroupTypedNames } from "~/lib/timeline/entryMembers.sync";
-import { membersQuery } from "~/lib/timeline/timeline.sync";
-import { KIND_SECTION, writeChoices } from "~/lib/timeline/timelineFilterSet";
-import { useLiveQuery } from "~/lib/sync";
 import { duringChipName, duringText } from "~/lib/care-periods/periodSearch";
 import { recordSearch } from "~/lib/search/recentSearches";
 import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
@@ -39,9 +24,13 @@ import {
   clearVital,
   removeSymptom,
 } from "~/lib/timeline/timelineFilters";
-import { TIMELINE_ANY_LABELS, timelineFilterSections } from "./timelineFilterSections";
 import { TimelineDayPicker } from "./TimelineDayPicker";
 import { useSearchField } from "./useSearchField";
+
+// The sheet loads only when it opens.
+const TimelineFilterSheet = lazy(() =>
+  import("./TimelineFilterSheet").then((m) => ({ default: m.TimelineFilterSheet })),
+);
 
 const X_ICON = <X className={ICON_SM} aria-hidden="true" />;
 const NO_SYMPTOMS: readonly string[] = [];
@@ -240,12 +229,14 @@ export function FilterChips({
       </div>
       {active.length > 0 && <ChipGroup label="Filters on" replace preventScrollReset links={active} />}
       {sheetOpen && (
-        <TimelineFilterSheet
-          onClose={() => setSheetOpen(false)}
-          choices={choices}
-          countQuery={countQuery}
-          data={{ vitalTypes, symptomTypes, periods: period.choices, tags }}
-        />
+        <Suspense fallback={null}>
+          <TimelineFilterSheet
+            onClose={() => setSheetOpen(false)}
+            choices={choices}
+            countQuery={countQuery}
+            data={{ vitalTypes, symptomTypes, periods: period.choices, tags }}
+          />
+        </Suspense>
       )}
     </div>
   );
@@ -263,65 +254,3 @@ const removable = (id: string, label: string, search: string): LinkChip => ({
 
 /** The search as its chip shows it: long text is cut short (the chip's name has it all). */
 const chipText = (q: string) => (q.length > 32 ? `${q.slice(0, 31).trimEnd()}…` : q);
-
-const NO_COUNT: Computed<{ count: number }>[] = [];
-const NO_MEMBERS: MemberRow[] = [];
-
-/** A kind chip's icon (the row's), while it is off. */
-const kindIcon = (sectionId: string, option: FilterSheetOption) => {
-  if (sectionId !== KIND_SECTION || !(option.id in KIND_META)) return null;
-  const { Icon } = KIND_META[option.id as TimelineEntryKind];
-  return <Icon className={ICON_SM} aria-hidden="true" />;
-};
-
-/**
- * The Filter button's sheet: the shared `FilterSheet` over the timeline's
- * sections (`timelineFilterSections`), with the group's members and typed
- * names read while it is open. Each change shows at once (the sheet's own
- * state) and replaces the URL's choices (`writeChoices`; the search and the
- * day stay); the footer counts what that state shows.
- */
-function TimelineFilterSheet({
-  onClose,
-  choices,
-  countQuery,
-  data,
-}: {
-  onClose: () => void;
-  choices: FilterState;
-  countQuery: (state: FilterState) => LocalQuery;
-  data: Omit<Parameters<typeof timelineFilterSections>[0], "members" | "names">;
-}) {
-  const { search } = useLocation();
-  const navigate = useNavigate();
-  const { id: groupId, userId } = useGroup();
-  const [state, setState] = useState(choices);
-  const membersSql = membersQuery(groupId);
-  const members = useLiveQuery<MemberRow>(membersSql.sql, membersSql.params, NO_MEMBERS);
-  const names = useGroupTypedNames(groupId);
-  const [keepOpen, setKeepOpen] = useFilterSectionsOpen(userId);
-  const count = countQuery(state);
-  const [counted] = useLiveQuery<Computed<{ count: number }>>(count.sql, count.params, NO_COUNT);
-  const sections = timelineFilterSections(
-    { ...data, members: members.map((m) => ({ userId: m.user_id, name: m.name, image: m.image })), names },
-    state,
-  );
-  return (
-    <FilterSheet
-      isOpen
-      onOpenChange={(open) => !open && onClose()}
-      title="Filter entries"
-      sections={sections}
-      state={state}
-      onChange={(next) => {
-        setState(next);
-        void navigate({ search: writeChoices(search, next) }, { replace: true, preventScrollReset: true });
-      }}
-      count={counted?.count ?? 0}
-      anyLabels={TIMELINE_ANY_LABELS}
-      optionIcon={kindIcon}
-      keepOpen={keepOpen}
-      onKeepOpenChange={setKeepOpen}
-    />
-  );
-}

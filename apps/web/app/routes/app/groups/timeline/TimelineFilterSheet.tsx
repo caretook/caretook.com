@@ -1,0 +1,79 @@
+import type { TimelineEntryKind } from "@caretook/data/schema";
+import type { FilterSheetOption, FilterState } from "~/components/ui/filterModel";
+import type { LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
+import type { Computed } from "~/lib/sync/deviceRow";
+
+import { useState } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { FilterSheet } from "~/components/ui/filters";
+import { ICON_SM } from "~/components/ui";
+import { KIND_META } from "~/lib/timeline/entryDisplay";
+import { useGroup } from "~/lib/app-shell/group";
+import { useFilterSectionsOpen } from "~/lib/app-shell/useFilterSectionsOpen";
+import { useGroupTypedNames } from "~/lib/timeline/entryMembers.sync";
+import { membersQuery } from "~/lib/timeline/timeline.sync";
+import { KIND_SECTION, writeChoices } from "~/lib/timeline/timelineFilterSet";
+import { useLiveQuery } from "~/lib/sync";
+import { TIMELINE_ANY_LABELS, timelineFilterSections } from "./timelineFilterSections";
+
+const NO_COUNT: Computed<{ count: number }>[] = [];
+const NO_MEMBERS: MemberRow[] = [];
+
+/** A kind chip's icon (the row's), while it is off. */
+const kindIcon = (sectionId: string, option: FilterSheetOption) => {
+  if (sectionId !== KIND_SECTION || !(option.id in KIND_META)) return null;
+  const { Icon } = KIND_META[option.id as TimelineEntryKind];
+  return <Icon className={ICON_SM} aria-hidden="true" />;
+};
+
+/**
+ * The Filter button's sheet: the shared `FilterSheet` over the timeline's
+ * sections (`timelineFilterSections`), with the group's members and typed
+ * names read while it is open. Each change shows at once (the sheet's own
+ * state) and replaces the URL's choices (`writeChoices`; the search and the
+ * day stay); the footer counts what that state shows.
+ */
+export function TimelineFilterSheet({
+  onClose,
+  choices,
+  countQuery,
+  data,
+}: {
+  onClose: () => void;
+  choices: FilterState;
+  countQuery: (state: FilterState) => LocalQuery;
+  data: Omit<Parameters<typeof timelineFilterSections>[0], "members" | "names">;
+}) {
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  const { id: groupId, userId } = useGroup();
+  const [state, setState] = useState(choices);
+  const membersSql = membersQuery(groupId);
+  const members = useLiveQuery<MemberRow>(membersSql.sql, membersSql.params, NO_MEMBERS);
+  const names = useGroupTypedNames(groupId);
+  const [keepOpen, setKeepOpen] = useFilterSectionsOpen(userId);
+  const count = countQuery(state);
+  const [counted] = useLiveQuery<Computed<{ count: number }>>(count.sql, count.params, NO_COUNT);
+  const sections = timelineFilterSections(
+    { ...data, members: members.map((m) => ({ userId: m.user_id, name: m.name, image: m.image })), names },
+    state,
+  );
+  return (
+    <FilterSheet
+      isOpen
+      onOpenChange={(open) => !open && onClose()}
+      title="Filter entries"
+      sections={sections}
+      state={state}
+      onChange={(next) => {
+        setState(next);
+        void navigate({ search: writeChoices(search, next) }, { replace: true, preventScrollReset: true });
+      }}
+      count={counted?.count ?? 0}
+      anyLabels={TIMELINE_ANY_LABELS}
+      optionIcon={kindIcon}
+      keepOpen={keepOpen}
+      onKeepOpenChange={setKeepOpen}
+    />
+  );
+}
