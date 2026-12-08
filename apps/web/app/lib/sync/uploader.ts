@@ -54,12 +54,18 @@ import { localSeriesSentStore, localTryStore, seriesSentList, tryCounter, tryKey
 // (the server checks it). Sent op by op, the series can go in an earlier
 // request than the copy (a write over the limit resent after a 400, or a
 // retry after a failure, even after a reload), so the device keeps the series
-// the server applied (./uploadTries, in localStorage) until the queue empties
-// or the server's window for the copy has passed, and flags a copy onto one of
-// them (`SERIES_SENT_METADATA`).
+// the server applied (./uploadTries, in localStorage) until the queue empties,
+// and flags a copy onto one of them (`SERIES_SENT_METADATA`). The server's
+// window for the copy runs on its own clock, so the device keeps a series well
+// past it (`SERIES_SENT_KEEP_MS`) and lets the server decide: a flagged copy
+// it refuses `notCopied` came too late (or no longer applies), and is dropped
+// quietly, unrecorded, as the server drops a departed member's copy (B-1686).
 
 /** Ops per upload request. Matches SYNC_BATCH_LIMIT in packages/api/src/sync.ts. */
 export const UPLOAD_BATCH = 100;
+
+/** How long the device keeps a series it sent: the server's copy window, plus a day for a skewed clock. */
+export const SERIES_SENT_KEEP_MS = SPLIT_COPY_WINDOW_MS + 24 * 60 * 60_000;
 
 export type UploadInput = InferRouterInputs<Router>["sync"]["upload"];
 export type UploadOutput = ApiOutputs["sync"]["upload"];
@@ -327,10 +333,15 @@ const resultOf = (entries: CrudEntry[], results: UploadResult[], i: number) => {
 };
 
 /** The ops the server refused, each with its result; one refused op's write answers `sync:writeRefused` too. */
-const refusalsOf = (entries: CrudEntry[], results: UploadResult[]): Unsaved[] =>
+/** A copy the device flagged that the server refused `notCopied`: too late by the server's clock, dropped unrecorded. */
+const lateCopy = (sent: UploadOp | undefined, result: Refusal) =>
+  sent?.metadata === SERIES_SENT_METADATA && result.code === "seriesRoleService:notCopied";
+
+/** The refused ops among `entries`, as `sent` (aligned with them) went; a late copy isn't one. */
+const refusalsOf = (entries: CrudEntry[], results: UploadResult[], sent: readonly UploadOp[]): Unsaved[] =>
   entries.flatMap((entry, i) => {
     const result = resultOf(entries, results, i);
-    return result?.status === "rejected" ? [[entry, result]] : [];
+    return result?.status === "rejected" && !lateCopy(sent[i], result) ? [[entry, result]] : [];
   });
 
 const warnRefusals = (unsaved: Unsaved[]) => {
@@ -451,9 +462,10 @@ const uploadWriteByWrite = async (
     const start = at;
     at += write.length;
     let results: UploadResult[];
+    const sent = flagSeriesSent(ops.slice(start, at), seriesSent, now());
     try {
       if (writes.length === 1) throw refused;
-      ({ results } = await upload({ ops: flagSeriesSent(ops.slice(start, at), seriesSent, now()) }));
+      ({ results } = await upload({ ops: sent }));
     } catch (e) {
       if (!isBadRequest(e)) {
         await stopAt(start);
@@ -472,7 +484,7 @@ const uploadWriteByWrite = async (
       unsaved.push(...setAsideAll(write, failure.result));
       continue;
     }
-    const refusals = refusalsOf(write, results);
+    const refusals = refusalsOf(write, results, sent);
     warnRefusals(refusals);
     unsaved.push(...refusals);
   }
@@ -495,7 +507,7 @@ export const uploadQueued = async (
   {
     tries = (deviceTries ??= tryCounter(localTryStore())),
     now = Date.now,
-    seriesSent = (deviceSeriesSent ??= seriesSentList(localSeriesSentStore(), SPLIT_COPY_WINDOW_MS)),
+    seriesSent = (deviceSeriesSent ??= seriesSentList(localSeriesSentStore(), SERIES_SENT_KEEP_MS)),
   }: UploadOptions = {},
 ) => {
   const batch = await nextBatch(db);
@@ -504,8 +516,9 @@ export const uploadQueued = async (
   const ownDoses = await ownDosePatches(db, entries);
   const ops = entries.map((entry) => toOp(batch, entry, ownDoses));
   let results: UploadResult[];
+  const sent = flagSeriesSent(ops, seriesSent, now());
   try {
-    ({ results } = await upload({ ops: flagSeriesSent(ops, seriesSent, now()) }));
+    ({ results } = await upload({ ops: sent }));
   } catch (e) {
     if (!isBadRequest(e)) throw e;
     console.warn("Sync: the server refused an upload as a whole; sending its writes one at a time", e);
@@ -516,7 +529,7 @@ export const uploadQueued = async (
   // The server answers `failed` at the write's first op; the write is every op of it.
   const write = failure ? (batch.writes.find((ops) => ops.includes(entries[failure.index]!)) ?? []) : [];
   const failedAt = failure ? entries.indexOf(write[0]!) : entries.length;
-  const unsaved = refusalsOf(entries.slice(0, failedAt), results);
+  const unsaved = refusalsOf(entries.slice(0, failedAt), results, sent);
   warnRefusals(unsaved);
   noteSeriesSent(seriesSent, entries.slice(0, failedAt), results, now());
 

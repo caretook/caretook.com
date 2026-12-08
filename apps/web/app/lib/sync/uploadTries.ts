@@ -11,8 +11,8 @@
 // The series sent (B-1681) are kept the same way: the series whose PUT the
 // server applied, so a split's standing-claim copy retried in a later request,
 // even after a reload, is flagged onto it (`SERIES_SENT_METADATA`). Each is
-// kept only as long as the server would still take the copy
-// (`SPLIT_COPY_WINDOW_MS`), so a write set aside can't grow the list for good.
+// kept only for `keepMs` (the server's copy window and a margin for a skewed
+// clock), so a write set aside can't grow the list for good.
 
 export const SET_ASIDE_TRIES = 5;
 export const SET_ASIDE_SPAN_MS = 2 * 60_000;
