@@ -32,6 +32,19 @@ const X_ICON = <X className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
 /** A custom range's days, as a chip reads them ("Jun 1 – Jun 9", "From Jun 1"). */
 const dayText = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDay", "UTC");
 
+/** `state` with its sections and their choices in the order `before` had them, new ones after. */
+function inOrderOf(state: FilterState, before: FilterState): FilterState {
+  const ordered = (first: readonly string[], all: readonly string[]) => [
+    ...first.filter((id) => all.includes(id)),
+    ...all.filter((id) => !first.includes(id)),
+  ];
+  const keys = ordered(Object.keys(before.chosen), Object.keys(state.chosen));
+  const chosen = Object.fromEntries(
+    keys.map((key) => [key, ordered(before.chosen[key] ?? [], state.chosen[key] ?? [])]),
+  );
+  return { ...state, chosen };
+}
+
 /**
  * The filters on, under a list's tools (the shared sheet's `activeChips`):
  * a wrapping row of tinted chips, one per choice and one per person section
@@ -73,25 +86,30 @@ export function ActiveFilters({
     if (remaining > 0) row.current?.focus({ preventScroll: true });
     else onEmptied?.();
   };
-  // The props in effect now, for an Undo pressed after later changes.
-  const latest = useRef({ sections, state, onChange });
+  // The state and writer in effect now, for an Undo pressed after later changes.
+  const latest = useRef({ state, onChange });
   useLayoutEffect(() => {
-    latest.current = { sections, state, onChange };
-  }, [sections, state, onChange]);
+    latest.current = { state, onChange };
+  }, [state, onChange]);
   const take = (chip: ActiveFilterChip, label: string) => {
+    // What the x left, and the sections that still name the chip's options (a person section's options
+    // are the people on, so a later render's no longer has them).
+    const before = state;
+    const named = sections;
     // The options this chip stands for (a person section's chip: each person on), and its range.
-    const ids = chip.type === "people" ? (state.chosen[chip.sectionId] ?? []) : [chip.optionId];
+    const ids = chip.type === "people" ? (before.chosen[chip.sectionId] ?? []) : [chip.optionId];
     const range = chip.type === "choice" ? chip.range : undefined;
     const putBack = () => {
       const now = latest.current;
       let next = now.state;
       for (const id of ids) {
-        if (!(next.chosen[chip.sectionId] ?? []).includes(id))
-          next = toggle(now.sections, next, chip.sectionId, id);
+        if (!(next.chosen[chip.sectionId] ?? []).includes(id)) next = toggle(named, next, chip.sectionId, id);
       }
-      now.onChange(range ? { ...next, range } : next);
+      now.onChange(inOrderOf(range ? { ...next, range } : next, before));
     };
     onChange(chip.without);
+    // The caller may unmount this row with its last chip: an Undo then starts from what the x left.
+    latest.current = { state: chip.without, onChange };
     after(activeChips(sections, chip.without).length + extra.length);
     toast({ message: t("kit.activeFilters.removed", { label }), undo: putBack });
   };
