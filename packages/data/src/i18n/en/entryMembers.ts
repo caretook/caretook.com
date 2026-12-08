@@ -35,11 +35,25 @@ export const entryMembers = defineNamespace("entryMembers", {
     none: "No members to add: type a name",
     typed: "Add “{{name}}” (not in the group)",
     notSaved: "Couldn't save this entry, so no one was added.",
+    // A member mentioned in the text, added to the entry: what a failed write says.
+    failed: "Couldn't add them. Try again.",
   },
   // A role an event needs someone in: its badge, and what marking one says when it fails.
   need: {
     open: "{{role}} needed",
     notSaved: "Couldn't save this event, so nothing was marked as needed.",
+    // Marking or unmarking a role on a visit of a repeating event asks which visits.
+    scope: {
+      markTitle: "Needed on which visits?",
+      unmarkTitle: "No longer needed on which visits?",
+      message:
+        "Only this visit, or every upcoming visit and the ones still to come? Past visits stay as they were.",
+      only: "Only this visit",
+      every: "Every visit",
+    },
+    // The toast after an every-visit change (with Undo).
+    everyMarked: "{{role}} needed on every visit",
+    everyUnmarked: "{{role}} no longer needed on every visit",
   },
   // Taking a role an event needs someone in, and giving it back (each with Undo).
   claim: {

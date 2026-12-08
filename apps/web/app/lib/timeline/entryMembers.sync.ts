@@ -23,6 +23,7 @@ import {
 } from "./timeline.sync";
 import { ENTRY_DEFAULT_ROLES, isDefaultRole } from "@caretook/data/domain";
 import { fitsEntry } from "./groupRoles.sync";
+import { foldName } from "./timelineFilterQuery.sync";
 
 // The people on an entry, on this device (`timeline_entry_member`): a member
 // or a typed name, in a role. Writes queue for upload, where
@@ -96,13 +97,13 @@ export const roundMembersQuery = (groupId: string, passLogId: string): LocalQuer
   params: [groupId, passLogId],
 });
 
-export type TypedNameRow = Computed<{ name: string }>;
+export type TypedNameRow = Computed<{ name: string; first: string }>;
 
 /**
- * The typed names (no account) on the group's live entries, each once:
- * names that differ only in letter case or outer spaces are one (SQLite's
- * `lower` folds ASCII letters, as the Involved filter matches them), each
- * as it was first typed (SQLite takes a bare column from `min`'s row); A to Z.
+ * The typed names (no account) on the group's live entries: names that
+ * differ only in ASCII letter case or outer spaces are one (SQLite's `lower`),
+ * each as it was first typed (SQLite takes a bare column from `min`'s row);
+ * A to Z. `useGroupTypedNames` folds the rest as the Involved filter does.
  */
 export const groupTypedNamesQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT trim(l.name) AS name, min(l.created_at) AS first FROM timeline_entry_member l
@@ -117,11 +118,22 @@ export const groupTypedNamesQuery = (groupId: string): LocalQuery => ({
 // One array for every render: `useLiveQuery` treats a new `initial` as new loader data.
 const NO_NAMES: TypedNameRow[] = [];
 
-/** The group's typed names, live (`groupTypedNamesQuery`): the Involved filter's choices beside the members. */
+/**
+ * The group's typed names, live (`groupTypedNamesQuery`): the Involved
+ * filter's choices beside the members, each once as `foldName` folds it
+ * (non-ASCII letter case too), as it was first typed.
+ */
 export function useGroupTypedNames(groupId: string): string[] {
   const query = groupTypedNamesQuery(groupId);
   const rows = useLiveQuery<TypedNameRow>(query.sql, query.params, NO_NAMES);
-  return useMemo(() => rows.map((r) => r.name), [rows]);
+  return useMemo(() => {
+    const once = new Map<string, TypedNameRow>();
+    for (const row of rows) {
+      const seen = once.get(foldName(row.name));
+      if (!seen || row.first < seen.first) once.set(foldName(row.name), row);
+    }
+    return [...once.values()].map((r) => r.name);
+  }, [rows]);
 }
 
 /** A row as `peopleOf` reads it, and whether the member took the role themselves. */

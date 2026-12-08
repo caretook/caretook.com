@@ -35,10 +35,21 @@ export default {
       none: "No hay miembros para agregar: escribe un nombre",
       typed: "Agregar “{{name}}” (no está en el grupo)",
       notSaved: "No se pudo guardar este registro, así que no se agregó a nadie.",
+      failed: "No se pudo agregar. Inténtalo de nuevo.",
     },
     need: {
       open: "{{role}}: se necesita a alguien",
       notSaved: "No se pudo guardar este evento, así que no se marcó nada como necesario.",
+      scope: {
+        markTitle: "¿En qué visitas se necesita?",
+        unmarkTitle: "¿En qué visitas ya no se necesita?",
+        message:
+          "¿Solo en esta visita, o en todas las próximas y las que vengan? Las visitas pasadas se quedan como estaban.",
+        only: "Solo esta visita",
+        every: "Todas las visitas",
+      },
+      everyMarked: "{{role}}: se necesita en todas las visitas",
+      everyUnmarked: "{{role}}: ya no se necesita en todas las visitas",
     },
     claim: {
       button: "Yo me encargo",

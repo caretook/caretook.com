@@ -173,8 +173,9 @@ const linkableProviders = async (tx: Tx, series: AppointmentSeries) => {
  * actor, skipping days that already have one: an ordinary note or event
  * from the template, its provider links (deleted providers left out) and an
  * empty live document. Each table's rows go in one statement, entries, then
- * documents, then links, through their services' checks (B-755). Returns
- * the ids written.
+ * documents, then links, through their services' checks (B-755); `now`
+ * decides which new visits are upcoming, so their series' roles fill them.
+ * Returns the ids written.
  */
 const writeVisits = async (
   ctx: ServiceContext,
@@ -182,6 +183,7 @@ const writeVisits = async (
   series: AppointmentSeries,
   from: string,
   to: string,
+  now: Date,
 ) => {
   const event = series.kind === "event";
   const providerIds = await linkableProviders(tx, series);
@@ -210,6 +212,7 @@ const writeVisits = async (
           // The schema checks the kind's rules (an event's title, a note's lack of place).
         }) as TimelineEntryCreateInput,
     ),
+    { now },
   );
   if (isError(entries)) return entries;
   const ids = slots.map((slot) => slot.id);
@@ -273,7 +276,8 @@ export const create = (
     const providers = await checkProviders(ctx, tx, data.groupId, data.providerIds);
     if (providers) return providers;
 
-    const today = dayInZone(opts.now ?? new Date(), data.timeZone);
+    const now = opts.now ?? new Date();
+    const today = dayInZone(now, data.timeZone);
     const through = data.toppedUpThrough ?? addDays(today, SERIES_AHEAD_DAYS);
     const created = await appointmentSeriesModel.create({
       ...ctx,
@@ -285,7 +289,7 @@ export const create = (
 
     if (!data.toppedUpThrough) {
       const from = data.startsOn > today ? data.startsOn : today;
-      const visits = await writeVisits(ctx, tx, created, from, through);
+      const visits = await writeVisits(ctx, tx, created, from, through, now);
       if (isError(visits)) return visits;
     }
     return created;
@@ -512,7 +516,7 @@ export const topUp = async (
       result.checked++;
 
       const done = await withTransaction(async (tx) => {
-        const written = await writeVisits(ctx, tx, series, from, through);
+        const written = await writeVisits(ctx, tx, series, from, through, now);
         if (isError(written)) return written;
         const updated = await appointmentSeriesModel.update({
           ...ctx,

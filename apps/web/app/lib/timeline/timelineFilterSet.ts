@@ -9,7 +9,7 @@ import type {
 
 import { TAG_PARAM, VITAL_TYPES } from "@caretook/data/schema";
 import { clearAll, clearSection, showOnly, toggle } from "~/components/ui/filterModel";
-import { WHEN_PRESETS, whenRange } from "./timelineFilterQuery.sync";
+import { foldName, WHEN_PRESETS, whenRange } from "./timelineFilterQuery.sync";
 import {
   AUTHOR_PARAM,
   isRowId,
@@ -69,8 +69,8 @@ const CHOICE_PARAMS = [
 
 const QUERY_PARAM = "q";
 
-/** An Involved option's id for a typed name: `name:` and the name, trimmed, ASCII letters in lower case (as SQLite's `lower`). */
-export const nameChoiceId = (name: string) => `name:${name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase())}`;
+/** An Involved option's id for a typed name: `name:` and the name as the filter folds it (`foldName`). */
+export const nameChoiceId = (name: string) => `name:${foldName(name)}`;
 
 const NAME_PREFIX = "name:";
 
@@ -301,13 +301,15 @@ export const choiceWhen = (state: FilterState): TimelineWhen | null => {
 
 /**
  * The choices as the query takes them (`choicesCondition`), When resolved
- * from `now` (presets) or the chosen care period's `periodRange` (null when
- * it isn't on the track: no When narrowing).
+ * from `now` (presets, ending at `until`; null for no end: `whenRange`) or
+ * the chosen care period's `periodRange` (null when it isn't on the track:
+ * no When narrowing).
  */
 export const queryChoices = (
   state: FilterState,
   now: Date,
   periodRange: WhenRange | null = null,
+  until: Date | null = now,
 ): TimelineChoices => {
   const { chosen } = clean(state);
   const ids = (section: string) => chosen[section] ?? [];
@@ -318,6 +320,6 @@ export const queryChoices = (
     loggedBy: ids(LOGGED_BY_SECTION),
     involved: ids(INVOLVED_SECTION).flatMap((id) => involvedChoice(id) ?? []),
     tags: ids(TAG_SECTION),
-    when: whenRange(choiceWhen(state), now, periodRange),
+    when: whenRange(choiceWhen(state), now, periodRange, until),
   };
 };

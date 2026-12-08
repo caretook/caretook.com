@@ -343,7 +343,8 @@ const patched = (entry: TimelineEntry, patch: Record<string, unknown>) =>
  * (`planSeriesEdit`). Only this visit is the ordinary single write (the
  * visit detached): an update, the cancel and reschedule writes, or a soft
  * delete. This and later runs the whole plan in **one local transaction**:
- * the new series, the old one ended (or deleted), then the visits moved,
+ * the new series with a copy of the old one's every-visit roles
+ * (`copySeriesRoles`), the old one ended (or deleted), then the visits moved,
  * detached, deleted and added (each new one with its provider links and an
  * empty document). Past visits are never written. Writers only.
  */
@@ -459,6 +460,8 @@ export const applySeriesEdit = async (
         }
       : undefined;
 
+  // Loaded only for a split: the series' roles go with the new series.
+  const copyRoles = next ? (await import("./seriesRoles.sync")).copySeriesRoles : null;
   const at = nowTimestamp();
   const audit = { createdAt: at, updatedAt: at, createdBy: db.userId, updatedBy: db.userId };
   const changed = { updatedAt: at, updatedBy: db.userId };
@@ -482,6 +485,8 @@ export const applySeriesEdit = async (
         deletedAt: null,
         ...audit,
       });
+      // Before any visit's write, so the server has them when it fills the new visits.
+      await copyRoles?.(tx, series.id, next.id, audit);
     }
     if (plan.seriesPatch) {
       await tx

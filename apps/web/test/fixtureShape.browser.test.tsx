@@ -21,6 +21,7 @@ import {
   recipientDetails,
   recordTag,
   series,
+  seriesRole,
   symptomType,
   tag,
   todo,
@@ -37,6 +38,7 @@ const medicationId = newId();
 const conditionId = newId();
 const providerId = newId();
 const entryId = newId();
+const seriesId = newId();
 
 /** Every builder's default, by table (each timeline kind on its own). */
 const DEFAULTS: Record<string, Fixture[]> = {
@@ -78,6 +80,10 @@ const DEFAULTS: Record<string, Fixture[]> = {
   ],
   timeline_entry_need: [entryNeed(entryId, "driver")],
   group_role: [groupRole()],
+  appointment_series_role: [
+    seriesRole(seriesId, "driver"),
+    seriesRole(seriesId, "driver", { userId: TEST_USER.id }),
+  ],
 };
 
 /** Synced tables with a server schema but no builder, each with why. */
