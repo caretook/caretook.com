@@ -145,11 +145,12 @@ export function useRolesNeeded(
     if (!report(res).ok || !res.ok) return;
     // An unmark that ended another member's standing claim says so: Undo doesn't take it back.
     const [ended] = res.ended ?? [];
+    const roleName = roleText(role, names, words);
     toast({
-      message: t(on ? "need.everyMarked" : ended ? "need.everyUnmarkedHolder" : "need.everyUnmarked", {
-        role: roleText(role, names, words),
-        name: ended,
-      }),
+      message:
+        ended === undefined
+          ? t(on ? "need.everyMarked" : "need.everyUnmarked", { role: roleName })
+          : t("need.everyUnmarkedHolder", { role: roleName, name: ended }),
       undo: () =>
         void undoEveryVisit(db, res.change).then((undone) => {
           if (undone.ok) return;
