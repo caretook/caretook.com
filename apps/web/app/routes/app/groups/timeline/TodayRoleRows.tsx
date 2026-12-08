@@ -80,7 +80,7 @@ export function TodayRoleRows({
             seeAllLabel={t("today.needAll")}
           >
             <Link to={unassigned} className="link-hover" data-need-role={role} data-need-count={count}>
-              {t("today.need", { count, role: name, roleLower: name.toLocaleLowerCase(language) })}
+              {t("today.need", { count, role: name.toLocaleLowerCase(language) })}
             </Link>
           </TodayRow>
         );

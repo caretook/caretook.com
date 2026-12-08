@@ -121,7 +121,7 @@ describe("the Today card's role lines", () => {
     expect(rows("need")).toHaveLength(1);
     expect([link.dataset.needRole, link.dataset.needCount]).toEqual(["driver", "2"]);
     expect(link.textContent).toBe(
-      textOf(timelineWords)("today.need", { count: 2, role: driver, roleLower: driver.toLowerCase() }),
+      textOf(timelineWords)("today.need", { count: 2, role: driver.toLowerCase() }),
     );
     // Nobody holds a role: no "Your next".
     expect(rows("your-next")).toHaveLength(0);
