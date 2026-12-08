@@ -160,7 +160,11 @@ export const openTimeline = ({
 
 // --- DOM helpers (the same selectors phase2.mjs used) ------------------------
 
-export const rows = () => [...document.querySelectorAll<HTMLLIElement>("ol > li:not([data-marker])")];
+/** The list's rows (a toast's list item isn't one: a filter's Undo toast shows over the list). */
+export const rows = () =>
+  [...document.querySelectorAll<HTMLLIElement>("ol > li:not([data-marker])")].filter(
+    (li) => !li.closest("[data-toast-region]"),
+  );
 /** The first row of a kind, by its sr-only "Note: " prefix. */
 export const rowOf = (label: string) =>
   rows().find((li) => li.querySelector(".sr-only")?.textContent === `${label}: `);
@@ -186,11 +190,14 @@ export const pressedIn = (title: string) =>
   sheetChips(title)
     .filter((b) => b.getAttribute("aria-pressed") === "true")
     .map(chipLabel);
-/** The removable chips under the Filter button, one per filter on. */
+/** The removable chips under the Filter button: one per choice, one per person section, the search's. */
 export const activeChips = () => [
-  ...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Filters on"] a'),
+  ...document.querySelectorAll<HTMLButtonElement>("[data-active-filters] button[data-active-filter]"),
 ];
-/** The filters on, by their chips' names ("Symptoms: clear this filter,By …"); "" with none. */
+/** An active chip by its id (`author`, `with`, `kind:note`, `tag:<id>`, `when:7d`, `search`). */
+export const activeChip = (id: string) =>
+  document.querySelector<HTMLButtonElement>(`[data-active-filters] button[data-active-filter="${id}"]`);
+/** The filters on, by their chips' names ("Symptoms: clear this filter,Logged by: …"); "" with none. */
 export const currentChips = () =>
   activeChips()
     .map((a) => a.getAttribute("aria-label") ?? a.textContent?.trim())

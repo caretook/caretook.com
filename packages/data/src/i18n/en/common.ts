@@ -46,6 +46,13 @@ export const common = defineNamespace("common", {
       showNone: "No entries match",
       to: "To",
     },
+    activeFilters: {
+      cleared: "Filters cleared",
+      people: "{{section}}: {{names}}",
+      removed: "Filter off: {{label}}",
+      result_one: "{{count}} entry",
+      result_other: "{{count}} entries",
+    },
   },
   actions: {
     delete: "Delete",

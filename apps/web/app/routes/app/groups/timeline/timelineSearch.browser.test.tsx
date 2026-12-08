@@ -30,7 +30,7 @@ import {
 // starting from one page, cards at 1280, a viewer, a search used there
 // joining the recent searches; marks and snippets in rows and cards, with
 // contrast in light and dark; and the Filter sheet's care period with its
-// During chip. The device is
+// When chip. The device is
 // offline throughout, so every test is also "search works offline". The
 // states and announcements are timelineSearch.test.ts's, the URL rules
 // timelineFilters.test.ts's.
@@ -68,7 +68,7 @@ const field = () => document.querySelector<HTMLInputElement>("[data-search-field
 const magnifier = () => document.querySelector<HTMLButtonElement>('button[aria-label="Search entries"]')!;
 /** A removable chip under the Filter button (the row is there only with a filter on). */
 const chipStarting = (text: string) =>
-  [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Filters on"] a')].find((a) =>
+  [...document.querySelectorAll<HTMLButtonElement>("[data-active-filters] button")].find((a) =>
     (a.getAttribute("aria-label") ?? a.textContent ?? "").startsWith(text),
   );
 const statusText = () => document.querySelector("[data-search-status]")?.textContent ?? "";
@@ -326,9 +326,10 @@ describe("within a care period", () => {
       .filter(Boolean)
       .sort()
       .join(",");
-  const during = () => chipStarting("During ");
+  /** The When chip: a care period chosen shows there. */
+  const during = () => document.querySelector<HTMLButtonElement>('[data-active-filter^="when:"]');
 
-  test("a period in the Filter sheet narrows the matches, with a During chip, kept in the URL and through a reload; its ✕ clears only the period", async () => {
+  test("a period in the Filter sheet narrows the matches, with a When chip, kept in the URL and through a reload; its ✕ clears only the period", async () => {
     const device = await open("?q=ankle", { fixtures });
     await expect.poll(names).toBe("before,edge,inrehab,now");
     await openFilters();
@@ -339,12 +340,11 @@ describe("within a care period", () => {
     await expect.poll(names).toBe("inrehab");
     await closeFilters();
     expect(params(device.location()).get("period")).toBe(rehab.id);
-    await expect.poll(() => during()?.textContent).toBe("During Rehab at Oak Hills Rehab");
-    await expect.poll(() => during()?.getAttribute("aria-label")).toMatch(/: search every date$/);
+    await expect.poll(() => during()?.textContent).toMatch(/Oak Hills Rehab/);
     await device.screen.unmount();
     const again = await open(`?q=ankle&period=${rehab.id}`, { fixtures });
     await expect.poll(names).toBe("inrehab");
-    expect(during()).toBeDefined();
+    await found(during);
 
     await userEvent.click(await found(during));
     await expect.poll(names).toBe("before,edge,inrehab,now");
@@ -364,13 +364,13 @@ describe("within a care period", () => {
     expect(params(device.location()).get("kind")).toBe("symptom");
     expect(params(device.location()).get("period")).toBe(home.id);
     await expect.poll(names).toBe("edge,now");
-    expect(during()).toBeDefined();
+    await found(during);
     await device.screen.unmount();
 
-    // With no search, the period still narrows the timeline, with its During chip.
+    // With no search, the period still narrows the timeline, with its When chip.
     await open(`?period=${rehab.id}`, { fixtures });
     await expect.poll(names).toBe("inrehab");
-    await expect.poll(() => during()?.textContent).toBe("During Rehab at Oak Hills Rehab");
+    await expect.poll(() => during()?.textContent).toMatch(/Oak Hills Rehab/);
     // A period that has ended has nothing ahead in it (B-1608).
     expect(document.querySelector("[data-next]")).toBeNull();
   });

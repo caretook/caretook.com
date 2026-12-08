@@ -10,6 +10,7 @@ import {
   TEST_USER,
 } from "../../../../../test/fixtures";
 import {
+  activeChip,
   activeChips,
   authorOf,
   chip,
@@ -62,16 +63,15 @@ const KNOWN = [
   "Show only medication changes",
 ];
 const vitalsLine = () => document.querySelector('[data-today-row="vitals"]')?.textContent;
-const authorChip = () =>
-  document.querySelector<HTMLAnchorElement>('nav[aria-label="Filters on"] a[aria-label^="By "]');
+const authorChip = () => activeChip("author");
 /** The kind's chip: the first one that isn't the author's. */
-const kindChip = () => activeChips().find((a) => !a.getAttribute("aria-label")?.startsWith("By "));
+const kindChip = () => activeChips().find((a) => a.dataset.activeFilter !== "author");
 const SYMPTOMS = "Symptoms: clear this filter";
 const samLink = () =>
   rows()
     .map(authorOf)
     .find((a) => a?.getAttribute("aria-label") === "Show only Sam Okafor's entries")!;
-const BY_SAM = "By Sam Okafor: clear this filter";
+const BY_SAM = "Logged by: Sam Okafor: clear this filter";
 const SAM_NAME = "Sam Okafor";
 
 describe("the kind icon", () => {
@@ -237,7 +237,7 @@ describe("the author filter", () => {
     const device = await openTimeline({ query: `?kind=symptom&author=${TEST_USER.id}` });
     await expect.element(device.screen.getByText(emptyTimelineText("symptom", TEST_USER.name))).toBeVisible();
     expect(rows().length).toBe(0);
-    expect(currentChips()).toBe(`${SYMPTOMS},By ${TEST_USER.name}: clear this filter`);
+    expect(currentChips()).toBe(`${SYMPTOMS},Logged by: ${TEST_USER.name}: clear this filter`);
   });
 });
 
@@ -247,13 +247,13 @@ describe("the Filter button and its sheet", () => {
   /** The button's name: "Filter", or "Filter, N on" (its badge shows N). */
   const buttonName = () => filterButton().getAttribute("aria-label");
   const badge = () => filterButton().querySelector("[data-count]")?.textContent ?? null;
-  const chipRow = () => document.querySelector('nav[aria-label="Filters on"]');
+  const chipRow = () => document.querySelector("[data-active-filters] ul");
   const labels = (title: string) => sheetChips(title).map(chipLabel);
   const pressed = (el: Element | undefined) => el?.getAttribute("aria-pressed") === "true";
   const ofKind = (label: string) =>
     rows().filter((li) => li.querySelector(".sr-only")?.textContent === `${label}: `);
 
-  test("Vitals, then Blood pressure under it: both apply at once, the button counts 2, both chips show; Show closes it, focus back on the button", async () => {
+  test("Vitals, then Blood pressure under it: both apply at once, the button counts 1 section, the type's chip stands for its kind; Show closes it, focus back on the button", async () => {
     const device = await openTimeline();
     await waitUntil(() => rows().length > 0);
     await openFilters();
@@ -274,8 +274,8 @@ describe("the Filter button and its sheet", () => {
 
     await closeFilters();
     expect(document.activeElement).toBe(filterButton());
-    expect(buttonName()).toBe("Filter, 2 on");
-    expect(activeChips().map((a) => a.textContent?.trim())).toEqual(["Vitals", "Blood pressure"]);
+    expect(buttonName()).toBe("Filter, 1 on");
+    expect(activeChips().map((a) => a.textContent?.trim())).toEqual(["Blood pressure"]);
   });
 
   test("Blood pressure under Vitals keeps doses: Doses on beside it lists every dose and only that vital type", async () => {
@@ -393,10 +393,10 @@ describe("the Filter button and its sheet", () => {
     await expect.poll(() => pressedIn("Symptom")).toEqual(["Dizzy when standing"]);
   });
 
-  test("removing a chip updates the URL and the count; the kind's chip takes its vital type with it", async () => {
+  test("removing a chip updates the URL and the count; the vital type's chip leaves its kind's", async () => {
     const device = await openTimeline({ query: `?kind=vital&author=${SAM.id}&vital=bloodPressure` });
-    await waitUntil(() => activeChips().length === 3);
-    expect(buttonName()).toBe("Filter, 3 on");
+    await waitUntil(() => activeChips().length === 2);
+    expect(buttonName()).toBe("Filter, 2 on");
 
     await userEvent.click(
       await found(() => activeChips().find((a) => a.textContent?.trim() === "Blood pressure")),
@@ -405,11 +405,11 @@ describe("the Filter button and its sheet", () => {
     await expect.poll(buttonName).toBe("Filter, 2 on");
     expect(currentChips()).toBe(`Vitals: clear this filter,${BY_SAM}`);
 
-    await userEvent.click(device.screen.getByRole("link", { name: BY_SAM }));
+    await userEvent.click(device.screen.getByRole("button", { name: BY_SAM }));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=vital`);
     await expect.poll(buttonName).toBe("Filter, 1 on");
 
-    await userEvent.click(device.screen.getByRole("link", { name: "Vitals: clear this filter" }));
+    await userEvent.click(device.screen.getByRole("button", { name: "Vitals: clear this filter" }));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await expect.poll(buttonName).toBe("Filter");
     expect(chipRow()).toBeNull();

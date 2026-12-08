@@ -123,7 +123,7 @@ describe("the day summary", () => {
     await waitUntil(() => rows().length > 0 || !!document.querySelector("[data-empty]"));
     expect(summaries()).toHaveLength(0);
 
-    await userEvent.click(device.screen.getByRole("link", { name: clear }));
+    await userEvent.click(device.screen.getByRole("button", { name: clear }));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await waitUntil(() => summaries().length === 2, "summaries back");
   });

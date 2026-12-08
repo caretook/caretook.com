@@ -49,6 +49,14 @@ export default {
         showNone: "Ningún registro coincide",
         to: "Hasta",
       },
+      activeFilters: {
+        cleared: "Filtros quitados",
+        people: "{{section}}: {{names}}",
+        removed: "Filtro quitado: {{label}}",
+        result_one: "{{count}} registro",
+        result_many: "{{count}} registros",
+        result_other: "{{count}} registros",
+      },
     },
     actions: {
       delete: "Eliminar",

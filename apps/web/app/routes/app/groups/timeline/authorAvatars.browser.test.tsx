@@ -104,7 +104,7 @@ describe("on the Timeline", () => {
   test("the filter chip and the tooltip match the row", async () => {
     await openTimeline({ fixtures: [PEOPLE, NOTES], query: `?author=${ROSA_ID}`, width: 1280 });
     const chip = await found(() =>
-      document.querySelector('a[aria-label="By Rosa Delgado: clear this filter"]'),
+      document.querySelector('button[aria-label="Logged by: Rosa Delgado: clear this filter"]'),
     );
     await waitUntil(() => avatarIn(chip)?.dataset.avatarIcon === "bird", "the chip's look");
     expectRosa(avatarIn(chip));
