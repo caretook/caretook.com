@@ -35,6 +35,7 @@ export default {
       none: "No hay miembros para agregar: escribe un nombre",
       typed: "Agregar “{{name}}” (no está en el grupo)",
       notSaved: "No se pudo guardar este registro, así que no se agregó a nadie.",
+      failed: "No se pudo agregar. Inténtalo de nuevo.",
     },
     need: {
       open: "{{role}}: se necesita a alguien",

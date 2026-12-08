@@ -35,6 +35,8 @@ export const entryMembers = defineNamespace("entryMembers", {
     none: "No members to add: type a name",
     typed: "Add “{{name}}” (not in the group)",
     notSaved: "Couldn't save this entry, so no one was added.",
+    // A member mentioned in the text, added to the entry: what a failed write says.
+    failed: "Couldn't add them. Try again.",
   },
   // A role an event needs someone in: its badge, and what marking one says when it fails.
   need: {
