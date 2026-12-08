@@ -179,6 +179,21 @@ describe("filling it", () => {
     await focusedOn(REMOVE("phoneSupport", "Ivo Marsh"));
   });
 
+  test("says so with Undo, as the entry page does: Undo takes them out, and the need is open again", async () => {
+    const device = await open(NEEDS_DRIVER);
+    await openPicker("driver");
+    await userEvent.click(option("Rosa Delgado"));
+    await shows(["driver", ["Rosa Delgado"], false]);
+    const toast = page.getByRole("alertdialog", {
+      name: fill(sheet.needs.filled, { name: "Rosa Delgado", role: roles.driver }),
+    });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await shows(["driver", [], true]);
+    expect(await people(device)).toEqual([]);
+    expect(await needIds(device)).toEqual([DRIVER_ID]);
+    await focusedOn(FILL("driver"));
+  });
+
   test("a need for With is filled as Going", async () => {
     const device = await open(entryNeed(VISIT.id, "with"));
     await openPicker("going");

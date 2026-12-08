@@ -38,10 +38,15 @@ describe("linkMember", () => {
     const { db, people, queued } = await open([event]);
     const id = entryMemberId(event.id, "going", TEST_USER.id);
     const member = { userId: TEST_USER.id.toUpperCase() };
-    expect(await linkMember(db, event.id, "going", member)).toEqual({ ok: true, id });
-    expect(await linkMember(db, event.id, "going", member)).toEqual({ ok: true, id });
+    // Only the first made the row: an Undo of the second must take nothing away.
+    expect(await linkMember(db, event.id, "going", member)).toEqual({ ok: true, id, created: true });
+    expect(await linkMember(db, event.id, "going", member)).toEqual({ ok: true, id, created: false });
     const named = await linkMember(db, event.id, "driver", { name: "  Judy Lark " });
-    expect(await linkMember(db, event.id, "driver", { name: "judy lark" })).toEqual(named);
+    expect(named).toMatchObject({ ok: true, created: true });
+    expect(await linkMember(db, event.id, "driver", { name: "judy lark" })).toEqual({
+      ...named,
+      created: false,
+    });
     expect(await people(event.id)).toMatchObject([
       { id, role: "going", user_id: TEST_USER.id, name: null },
       { role: "driver", user_id: null, name: "Judy Lark" },
