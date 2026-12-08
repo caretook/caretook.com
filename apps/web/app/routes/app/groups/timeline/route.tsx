@@ -78,6 +78,10 @@ const narrowFor = (
   return choicesCondition({ ...query, tags: query.tags.filter(isTag) });
 };
 
+/** The When choice's range, whichever kind (a preset, custom days, a care period): what's ahead keeps to it. */
+const whenFor = (choices: FilterState, now: Date, periodRange: WhenRange | null) =>
+  queryChoices(choices, now, periodRange).when;
+
 export function meta({ loaderData }: Route.MetaArgs) {
   return [{ title: loaderData?.title ?? pageTitle() }];
 }
@@ -131,7 +135,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
           db,
           params.groupId,
           { kind: null, author: null, match, narrow },
-          { before, period: searchPeriodRange(periods, periodId) },
+          { before, when: whenFor(choices, now, searchPeriodRange(periods, periodId)) },
         ),
         loadSettings(request, db.userId),
       ]);
@@ -190,7 +194,8 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
     (id) => !!activeTag(id, tags),
   );
   const filters = { kind: null, author: null, match: search.match, narrow };
-  const data = useTimelineData({ groupId, userId, filters, day, period: period.range, initial: loaderData });
+  const when = whenFor(loaderData.choices, new Date(loaderData.choicesAt), period.range);
+  const data = useTimelineData({ groupId, userId, filters, day, when, initial: loaderData });
   // The sheet's count: what a state of its own (ahead of the URL) shows, the search included.
   const countQuery = (state: FilterState) =>
     filteredCountQuery(
