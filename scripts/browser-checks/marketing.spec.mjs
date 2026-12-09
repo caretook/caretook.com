@@ -64,6 +64,7 @@ test.beforeAll(async () => {
     const why = err?.cause?.code ?? err?.cause?.message ?? err?.message ?? String(err);
     throw new Error(
       `The pictures' host ${SCREENSHOT_ORIGIN} is unreachable (${why}): a network fault, not a picture fault.`,
+      { cause: err },
     );
   }
 });
