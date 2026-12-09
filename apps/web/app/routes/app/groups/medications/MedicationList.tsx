@@ -78,17 +78,7 @@ export function MedicationList({
 }) {
   const t = useText(medicationPages);
   const shown = list.current.length + list.stopped.length;
-  const what =
-    status && type
-      ? t("list.what.both", {
-          status: t(`list.statusAdjective.${status}`),
-          type: t(`list.typeAdjective.${type}`),
-        })
-      : status
-        ? t("list.what.status", { status: t(`list.statusAdjective.${status}`) })
-        : type
-          ? t("list.what.type", { type: t(`list.typeAdjective.${type}`) })
-          : t("list.what.plain");
+  const what = t(`list.what.${status ?? "all"}.${type ?? "all"}`);
   const { easyRole, canWrite } = useGroup();
   const logging = { canWrite, due, dueReady };
   const filtered = !!text.trim() || !!status || !!type || tagged;

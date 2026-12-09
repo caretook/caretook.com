@@ -25,5 +25,5 @@ test("the list says its labels and its count in Spanish, and keeps the typed dos
 
 test("a filter with nothing in it names the kind of medication in Spanish", async () => {
   await open(`${LIST}?type=supplement`);
-  await expect.poll(MAIN).toContain("No hay medicamentos de tipo suplemento.");
+  await expect.poll(MAIN).toContain("No hay suplementos.");
 });

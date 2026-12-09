@@ -33,21 +33,38 @@ export const medicationPages = defineNamespace("medicationPages", {
     count_one: "{{count}} medication",
     count_other: "{{count}} medications",
     none: "No medications yet.",
-    // `what` is the filtered kind of medication ("current prescription medications").
+    // `what` is the filtered kind of medication, by status then type ("current prescription medications").
     noMatch: "No {{what}} match “{{text}}”.",
     noneShown: "No {{what}}.",
     what: {
-      plain: "medications",
-      status: "{{status}} medications",
-      type: "{{type}} medications",
-      both: "{{status}} {{type}} medications",
-    },
-    statusAdjective: { current: "current", completed: "completed", discontinued: "discontinued" },
-    typeAdjective: {
-      prescription: "prescription",
-      otc: "over the counter",
-      supplement: "supplement",
-      other: "other",
+      all: {
+        all: "medications",
+        prescription: "prescription medications",
+        otc: "over the counter medications",
+        supplement: "supplement medications",
+        other: "other medications",
+      },
+      current: {
+        all: "current medications",
+        prescription: "current prescription medications",
+        otc: "current over the counter medications",
+        supplement: "current supplement medications",
+        other: "current other medications",
+      },
+      completed: {
+        all: "completed medications",
+        prescription: "completed prescription medications",
+        otc: "completed over the counter medications",
+        supplement: "completed supplement medications",
+        other: "completed other medications",
+      },
+      discontinued: {
+        all: "discontinued medications",
+        prescription: "discontinued prescription medications",
+        otc: "discontinued over the counter medications",
+        supplement: "discontinued supplement medications",
+        other: "discontinued other medications",
+      },
     },
     heading: {
       all: "All medications",
