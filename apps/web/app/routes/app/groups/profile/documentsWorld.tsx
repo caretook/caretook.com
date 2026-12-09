@@ -1,7 +1,13 @@
 import type { DocumentKind, DocumentMime } from "@caretook/data/domain";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { DOCUMENT_KINDS, documentVisibleTo, MAX_SEALED_BYTES } from "@caretook/data/domain";
+import {
+  DOCUMENT_KINDS,
+  documentVisibleTo,
+  GROUP_STORAGE_LIMIT,
+  MAX_SEALED_BYTES,
+  PERSON_STORAGE_LIMIT,
+} from "@caretook/data/domain";
 import { isWriterRole } from "@caretook/data/permissions";
 import { FILE_AAD, newFileKey, PREVIEW_AAD, seal, wrapFileKey } from "~/lib/documents/documentFile";
 import { refusal } from "../../../../../test/api";
@@ -219,8 +225,8 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         .filter((d) => !d.deletedAt)
         .reduce((sum, d) => sum + d.fileBytes + (d.previewBytes ?? 0), 0);
       return {
-        group: { bytes, limit: 1024 * 1024 * 1024 },
-        person: { bytes, limit: 2048 * 1024 * 1024 },
+        group: { bytes, limit: GROUP_STORAGE_LIMIT },
+        person: { bytes, limit: PERSON_STORAGE_LIMIT },
       };
     },
   };
