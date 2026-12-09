@@ -15,6 +15,7 @@ export * from "./care-groups";
 export * from "./care-periods";
 export * from "./connectors";
 export * from "./core";
+export * from "./documents";
 export * from "./live-notes";
 export * from "./marketing";
 export * from "./medications";

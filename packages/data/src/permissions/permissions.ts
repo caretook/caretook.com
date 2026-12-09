@@ -20,6 +20,7 @@ import { CARE_GROUPS_PERMISSIONS } from "./care-groups";
 import { CARE_PERIODS_PERMISSIONS } from "./care-periods";
 import { CONNECTORS_PERMISSIONS } from "./connectors";
 import { CORE_PERMISSIONS } from "./core";
+import { DOCUMENTS_PERMISSIONS } from "./documents";
 import { LIVE_NOTES_PERMISSIONS } from "./live-notes";
 import { MARKETING_PERMISSIONS } from "./marketing";
 import { MEDICATIONS_PERMISSIONS } from "./medications";
@@ -76,6 +77,7 @@ export const PERMISSIONS: Permissions = {
   ...CARE_PERIODS_PERMISSIONS,
   ...CONNECTORS_PERMISSIONS,
   ...CORE_PERMISSIONS,
+  ...DOCUMENTS_PERMISSIONS,
   ...LIVE_NOTES_PERMISSIONS,
   ...MARKETING_PERMISSIONS,
   ...MEDICATIONS_PERMISSIONS,
