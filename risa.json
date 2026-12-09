@@ -143,6 +143,11 @@
         "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.ts.net",
         "VITE_CACHE_DIR=node_modules/.vite-web-phone"
       ]
+    },
+    "web-local": {
+      "command": "pnpm --filter @caretook/web exec react-router dev --port \"$PORT\" --strictPort",
+      "health": "curl -fsS -m 4 -o /dev/null \"http://127.0.0.1:$PORT/sign-in\"",
+      "env": ["VITE_CACHE_DIR=node_modules/.vite-web-local"]
     }
   }
 }
