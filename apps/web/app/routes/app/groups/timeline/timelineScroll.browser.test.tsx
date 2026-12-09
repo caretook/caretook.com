@@ -257,6 +257,10 @@ describe("off-screen rows", () => {
     // A row of the third page, on screen, with a text line to tap (a vitals row has none).
     window.scrollTo(0, rows()[75]!.getBoundingClientRect().top + scrollY - 300);
     await frames();
+    // The sentinel was in range when the third page landed, so a fourth may have started before the
+    // scroll away (B-790): let it land before counting the pages, or it lands during the sheet.
+    await waitUntil(() => status()?.textContent !== LOADING, "any page still loading");
+    await device.settle();
     const row = rows().find((li) => {
       const r = li.getBoundingClientRect();
       return (
