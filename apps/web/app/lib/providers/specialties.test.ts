@@ -1,3 +1,5 @@
+import type { Language } from "@caretook/data/language";
+
 import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { providers, wordsOf } from "@caretook/data/i18n";
 import { LANGUAGES } from "@caretook/data/language";
