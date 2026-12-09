@@ -40,12 +40,8 @@ describe("aheadQueries with a search", () => {
 });
 
 describe("aheadQueries with a care period", () => {
-  it("keeps to the period's range, the search's too", () => {
-    const match = { sql: "timeline_entry.id IN (SELECT 1)", params: ["fall*", GROUP] };
-    const period = { from: "2026-11-08T18:00:00.000Z", to: "2026-11-20T18:00:00.000Z" };
-    const { next } = aheadQueries(GROUP, { ...NONE, match }, CUTOFF, period);
-    expect(next.sql).toContain("timeline_entry.occurred_at >= ? AND timeline_entry.occurred_at < ?");
-    expect(next.params).toEqual(expect.arrayContaining(["2026-11-20T18:00:00.000000Z", "fall*"]));
+  // The range's SQL is covered by the timelineSearch browser test (B-1608).
+  it("no period is no condition", () => {
     expect(aheadQueries(GROUP, NONE, CUTOFF, null)).toEqual(aheadQueries(GROUP, NONE, CUTOFF));
   });
 });
