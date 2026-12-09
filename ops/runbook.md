@@ -252,7 +252,7 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
    BLOB_READ_WRITE_TOKEN="$(sed -n 's/^BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN=//p' "$(git rev-parse --path-format=absolute --git-common-dir)/../apps/web/.env" | tr -d '"')" node scripts/project/screenshots-upload.mjs [--only name,…]
    ```
 
-   The generator writes WebP files to a `caretook-screenshots` folder in the OS temp folder; the uploader reads them (or `--dir`), refuses any over 150 KB, uploads each under a name with a hash of its bytes, and rewrites the manifest (the pictures not uploaded stay as they were). Commit the manifest: a new picture reaches staging and production only through the normal promotion.
+   The generator writes WebP files to a `caretook-screenshots` folder in the OS temp folder; the uploader reads them (or `--dir`: an agent's capture lands in its own session temp folder, so its upload ask gives the command with `--dir <that folder>`), refuses any over 150 KB, uploads each under a name with a hash of its bytes, and rewrites the manifest (the pictures not uploaded stay as they were). Commit the manifest: a new picture reaches staging and production only through the normal promotion.
 
 4. **Old uploads stay:** the tooling never deletes one, since an older release may still point at it. The store stays a few megabytes.
 

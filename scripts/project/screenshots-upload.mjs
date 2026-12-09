@@ -89,14 +89,27 @@ export function uploadName(file, bytes) {
  * @returns {string[]}
  */
 export function pictureNames(source) {
+  return Object.keys(pictureFrames(source));
+}
+
+/**
+ * Each picture's frame in site/screenshots.ts's source, read as text as
+ * `pictureNames` is: its entry's `frame`, else "phone".
+ * @param {string} source
+ * @returns {Record<string, string>}
+ */
+export function pictureFrames(source) {
   const body = /export const SCREENSHOTS = \{\n([\s\S]*?)\n\} as const/.exec(source)?.[1];
   if (body === undefined)
     throw new Error("site/screenshots.ts: no `export const SCREENSHOTS = { … } as const`");
-  return body.split("\n").map((line) => {
-    const key = /^\s*(?:"([a-z0-9-]+)"|([a-z0-9]+)):/.exec(line);
-    if (!key) throw new Error(`site/screenshots.ts: not a picture line in SCREENSHOTS: ${line.trim()}`);
-    return key[1] ?? key[2] ?? "";
-  });
+  return Object.fromEntries(
+    body.split("\n").map((line) => {
+      const key = /^\s*(?:"([a-z0-9-]+)"|([a-z0-9]+)):/.exec(line);
+      if (!key) throw new Error(`site/screenshots.ts: not a picture line in SCREENSHOTS: ${line.trim()}`);
+      const frame = /\bframe: "([a-z]+)"/.exec(line)?.[1] ?? "phone";
+      return [key[1] ?? key[2] ?? "", frame];
+    }),
+  );
 }
 
 /**

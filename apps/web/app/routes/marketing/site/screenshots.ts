@@ -26,7 +26,8 @@ export const SCREENSHOTS = {
   vitals: { label: "Every latest vital" },
   "live-now": { label: "Someone writing a note" },
   "live-note": { label: "A note written together" },
-  members: { label: "A care group's members" },
+  "note-full": { label: "A note written together, full screen" },
+  members: { label: "The timeline as an easy viewer sees it" },
   medications: { label: "Today's medication schedule" },
   todos: { label: "The todo list" },
   planner: { label: "The planner" },
@@ -34,11 +35,11 @@ export const SCREENSHOTS = {
   providers: { label: "The provider directory" },
   "care-periods": { label: "Where care has happened" },
   profile: { label: "The care recipient's profile" },
-  booklet: { label: "The printable care booklet" },
+  booklet: { label: "The printable care booklet", frame: "desktop" },
   search: { label: "Search results across the group" },
   "quick-entry": { label: "Jot with a line typed" },
   "easy-mode": { label: "The timeline in Easy mode" },
-  assistants: { label: "Settings for AI assistants" },
+  assistants: { label: "A chat with Claude using Caretook" },
   offline: { label: "The timeline while offline" },
 } as const satisfies Record<string, ScreenshotEntry>;
 
