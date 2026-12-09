@@ -24,7 +24,7 @@ const PASSWORD_SUBMIT = {
   enable: "twoFactor.continue",
   codes: "twoFactor.makeCodes",
   disable: "twoFactor.turnOff",
-} satisfies Record<PasswordAction, string>;
+} as const satisfies Record<PasswordAction, string>;
 
 /**
  * Two-factor sign-in: an authenticator app's code after the password or the
