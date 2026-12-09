@@ -35,6 +35,7 @@ import marketing from "./translated/marketing.mjs";
 import entrySections from "./translated/entrySections.mjs";
 import timelineFilters from "./translated/timelineFilters.mjs";
 import connectPage from "./translated/connectPage.mjs";
+import publicForms from "./translated/publicForms.mjs";
 import bookletLogs from "./translated/bookletLogs.mjs";
 import emergencySheet from "./translated/emergencySheet.mjs";
 import visitPrepSheet from "./translated/visitPrepSheet.mjs";
@@ -82,6 +83,7 @@ export const TRANSLATED_FILES = [
   ...entrySections,
   ...timelineFilters,
   ...connectPage,
+  ...publicForms,
   ...bookletLogs,
   ...emergencySheet,
   ...visitPrepSheet,

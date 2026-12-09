@@ -5,6 +5,10 @@ import { fixClock } from "../../../../test/found";
 import { openMarketing } from "../marketingWorld";
 import { content } from "./content";
 import { labelled } from "../../../../test/required";
+import { renderWithDevice } from "../../../../test/device";
+import { applyLanguage } from "~/lib/i18n/language";
+import { FORM_MESSAGES } from "../sections/forms";
+import { ContactForm } from "./ContactForm";
 import { HONEYPOT_FIELD, MIN_FORM_MS } from "@caretook/data/domain";
 
 // The contact page's form on one device (moved down from marketing.spec.mjs):
@@ -57,5 +61,29 @@ describe("the contact form", () => {
       [HONEYPOT_FIELD]: "",
     });
     expect(sent?.elapsedMs).toBeGreaterThanOrEqual(MIN_FORM_MS);
+  });
+
+  test("its failure lines are in the page's language, not the device's: an English page on a Spanish device", async () => {
+    await applyLanguage("es");
+    const invalid = Response.json(
+      {
+        json: {
+          defined: false,
+          code: "BAD_REQUEST",
+          status: 400,
+          message: "Input validation failed",
+          data: { issues: [{ path: ["email"], message: "Enter an email address" }] },
+        },
+        meta: [],
+      },
+      { status: 400 },
+    );
+    const { screen } = await renderWithDevice({
+      element: <ContactForm copy={copy} language="en" />,
+      api: { [SEND]: () => invalid },
+    });
+    await userEvent.click(screen.getByRole("button", { name: copy.submit }));
+    await expect.element(screen.getByText(FORM_MESSAGES.invalid)).toBeVisible();
+    await expect.element(screen.getByText("Enter an email address")).toBeVisible();
   });
 });
