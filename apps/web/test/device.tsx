@@ -6,7 +6,7 @@ import type { SyncDb } from "~/lib/sync";
 import type { Fixture, Fixtures, GroupRole } from "./fixtures";
 
 import { mergeGroupSetup, SETUP_NUDGES } from "@caretook/data/schema";
-import { useLayoutEffect } from "react";
+import { Profiler, useLayoutEffect } from "react";
 import { createRoutesStub, Outlet, RouterContextProvider, useLocation } from "react-router";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -17,6 +17,7 @@ import { searchIndexSettled } from "~/lib/search/search.sync";
 import * as appLayout from "~/routes/app/layout/route";
 import * as groupLayout from "~/routes/app/groups/layout/route";
 import {
+  noteCommit,
   openSpareDatabase,
   openTestDatabase,
   queuedWrites,
@@ -514,7 +515,12 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
     await settle(db, settleOptions);
   };
   if (options.search) await searchIndexSettled();
-  const screen = await render(<Stub initialEntries={[url]} />);
+  // Every commit counted, for settle.
+  const screen = await render(
+    <Profiler id="device" onRender={noteCommit}>
+      <Stub initialEntries={[url]} />
+    </Profiler>,
+  );
   if (options.settle ?? true) {
     // Loaders read the device before the route mounts, and settle can go quiet in between. A load that
     // never finishes isn't this wait's failure: carry on, and the test's own read reports it.
