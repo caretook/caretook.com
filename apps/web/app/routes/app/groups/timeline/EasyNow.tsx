@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 
+import { timelineToday } from "@caretook/data/i18n";
 import { CalendarClock, CheckCheck } from "lucide-react";
 import { useMemo } from "react";
 import { PassUndoStatus, usePassLog } from "~/components/medications";
 import { Button, ICON_LG, Message, Skeleton } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { EASY_BLOCK, EASY_HEADING, STALE } from "./layout";
 import { duePasses, isPassDueNow, givePassText, medicationCountText, passTitle } from "@caretook/data/schema";
@@ -34,6 +37,8 @@ export function EasyNow({
   next?: ReactNode;
   className?: string;
 }) {
+  const t = useText(timelineToday);
+  const words = useWords();
   const { due, ready, fresh, passes } = useDueDoses(groupId);
   const dueNow = useMemo(
     () => (ready ? duePasses(due, passes).filter(isPassDueNow) : []),
@@ -48,14 +53,14 @@ export function EasyNow({
   const shows = dueNow.length > 0 || !!next || !ready;
   return (
     <section
-      aria-label="Upcoming"
+      aria-label={t("now.heading")}
       className={`space-y-3 ${shows ? EASY_BLOCK : ""} ${className}`}
       data-easy-now=""
     >
       {shows && (
         <h2 className={EASY_HEADING}>
           <CalendarClock aria-hidden="true" className={`text-primary-ink ${ICON_LG}`} />
-          Upcoming
+          {t("now.heading")}
         </h2>
       )}
       {!ready && (
@@ -65,7 +70,11 @@ export function EasyNow({
       )}
       {dueNow.length > 0 &&
         (canWrite ? (
-          <ul className={`space-y-2 ${stale}`} aria-label="Due now" data-stale={fresh ? undefined : ""}>
+          <ul
+            className={`space-y-2 ${stale}`}
+            aria-label={t("now.dueList")}
+            data-stale={fresh ? undefined : ""}
+          >
             {dueNow.map((pass) => (
               <li key={pass.key}>
                 <Button
@@ -78,7 +87,7 @@ export function EasyNow({
                   data-easy-give={pass.key}
                   onClick={() => void givenAll(pass, { place: EASY_NOW_UNDO })}
                 >
-                  {givePassText(pass)}
+                  {givePassText(pass, words)}
                 </Button>
               </li>
             ))}
@@ -86,13 +95,15 @@ export function EasyNow({
         ) : (
           <ul
             className={`space-y-1 text-xl ${stale}`}
-            aria-label="Due now"
+            aria-label={t("now.dueList")}
             data-stale={fresh ? undefined : ""}
           >
             {dueNow.map((pass) => (
               <li key={pass.key} data-easy-due={pass.key}>
-                {pass.state === "overdue" ? "Overdue" : "Due now"}: {passTitle(pass)} ·{" "}
-                {medicationCountText(pass.open.length)}
+                {t(pass.state === "overdue" ? "now.overdueLine" : "now.dueLine", {
+                  pass: passTitle(pass),
+                  medications: medicationCountText(pass.open.length, words),
+                })}
               </li>
             ))}
           </ul>
