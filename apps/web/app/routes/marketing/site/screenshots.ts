@@ -1,3 +1,4 @@
+import { SCREENSHOT_FRAMES, type ScreenshotFrame } from "./screenshotFrames";
 import { SCREENSHOT_MANIFEST } from "./screenshotManifest";
 
 /**
@@ -10,16 +11,7 @@ import { SCREENSHOT_MANIFEST } from "./screenshotManifest";
  * Pure: content modules and tests import it.
  */
 
-/**
- * The frames a picture is taken in, by their viewport (CSS pixels): a phone
- * (portrait) or a desktop screen (landscape).
- */
-export const SCREENSHOT_FRAMES = {
-  phone: { width: 420, height: 840 },
-  desktop: { width: 1280, height: 800 },
-} as const;
-
-export type ScreenshotFrame = keyof typeof SCREENSHOT_FRAMES;
+export { SCREENSHOT_FRAMES, type ScreenshotFrame } from "./screenshotFrames";
 
 /** A picture's entry: what it shows, and its frame when not a phone. */
 export type ScreenshotEntry = { label: string; frame?: ScreenshotFrame };
