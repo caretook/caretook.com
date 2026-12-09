@@ -3,6 +3,8 @@ import type { EmergencySheetRows } from "~/components/print/emergency";
 
 import { EmergencySheet, loadEmergencySheetRows, useEmergencySheet } from "~/components/print/emergency";
 import { canReadRecipient } from "@caretook/data/domain";
+import { booklet } from "@caretook/data/i18n";
+import { describedPage } from "~/lib/booklet/booklet";
 
 // The emergency sheet as a booklet page: the profile's printable sheet as it
 // is (its own header carries the name and printed date), from the device's
@@ -17,9 +19,10 @@ function EmergencyPage({ groupId, initial }: BookletSheetProps<EmergencySheetRow
 export const page: BookletPage<EmergencySheetRows> = {
   id: "emergency",
   order: 40,
-  title: "Emergency sheet",
-  purpose: "For an emergency: code status, who to call, insurance, medications, allergies and the care team.",
-  marks: null,
+  ...describedPage((words) => {
+    const t = words.of(booklet);
+    return { title: t("pages.emergency.title"), purpose: t("pages.emergency.purpose"), marks: null };
+  }),
   orientation: "portrait",
   visible: (role) => canReadRecipient(role, "details"),
   load: (db, groupId) => loadEmergencySheetRows(db, groupId),
