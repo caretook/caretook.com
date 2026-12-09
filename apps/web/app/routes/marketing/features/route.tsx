@@ -1,6 +1,7 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
+import { FRAME_WORDS } from "../layout/frameWords";
 import { JumpLinks, PageIntro, Showcase } from "../sections/PageSections";
 import { CtaBand } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
@@ -21,11 +22,12 @@ export function meta({ matches }: Route.MetaArgs) {
 }
 
 export default function Features() {
-  const words = CONTENT[useSiteLanguage()];
+  const language = useSiteLanguage();
+  const words = CONTENT[language];
   return (
     <>
       <PageIntro content={words.intro} />
-      <JumpLinks items={words.showcases} />
+      <JumpLinks items={words.showcases} words={FRAME_WORDS[language].sections} />
       {words.showcases.map((showcase, i) => (
         // The first screenshot is near the fold on wide screens: load it at once.
         // Blocks alternate sides and bands, the first set apart from the jump links.

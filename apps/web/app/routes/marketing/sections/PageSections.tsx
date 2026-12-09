@@ -1,7 +1,6 @@
 import { Link } from "react-router";
 
-import { FRAME_WORDS } from "../layout/frameWords";
-import { useSiteLanguage } from "../site/language";
+import type { LayoutContent } from "../layout/content";
 import { screenshotFrame, screenshotSize, screenshotSources, type ScreenshotRef } from "../site/screenshots";
 import { MarketingIcon } from "./icons";
 import {
@@ -49,8 +48,14 @@ export function PageIntro({ content }: { content: PageIntroContent }) {
  * the legal pages (marketing.md: a native hash jump confuses
  * `ScrollRestoration`).
  */
-export function JumpLinks({ items }: { items: { id: string; heading: string }[] }) {
-  const words = FRAME_WORDS[useSiteLanguage()].sections;
+export function JumpLinks({
+  items,
+  words,
+}: {
+  items: { id: string; heading: string }[];
+  /** The frame's words in the page's language (`FRAME_WORDS`). */
+  words: LayoutContent["sections"];
+}) {
   return (
     <nav aria-labelledby="jump-heading" className={`${BAND_PAGE} border-b border-base-300`}>
       <div className={`${CONTAINER} py-6`}>
@@ -258,8 +263,7 @@ export function Gallery({ content }: { content: GalleryContent }) {
 }
 
 /** A heading and paragraphs; placeholder copy is marked so it can't pass for final. */
-export function Prose({ content }: { content: ProseContent }) {
-  const words = FRAME_WORDS[useSiteLanguage()].sections;
+export function Prose({ content, words }: { content: ProseContent; words: LayoutContent["sections"] }) {
   return (
     <section
       id={content.id}
