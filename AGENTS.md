@@ -41,11 +41,11 @@ Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offli
 
 ## Compliance
 
-✅ **Outside HIPAA scope** (no BAAs or covered entities). The FTC Health Breach Notification Rule and state laws (Washington's MHMDA) apply: no ad or analytics tools that can see health data; consent before sharing; user data deletion; encryption at rest; AI vendors that don't retain or train on our data.
+✅ **Outside HIPAA scope** (no BAAs or covered entities). The FTC Health Breach Notification Rule and state laws (Washington's MHMDA) apply: no ad or analytics tools that can see health data; consent before sharing; user data deletion; encryption at rest (native: SQLCipher; B-145); AI vendors that don't retain or train on our data.
 
 ## Open questions
 
-- ❓ Native token storage. Hosting's: [`ops/`](ops/runbook.md).
+- ❓ Hosting's: [`ops/`](ops/runbook.md).
 
 ## Commands
 
