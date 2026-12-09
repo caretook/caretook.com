@@ -1,5 +1,6 @@
 import type { TimelineData } from "./useTimelineData";
 
+import { timelineToday } from "@caretook/data/i18n";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import { Chevron, Collapse, ICON_LG, LINK, Skeleton } from "~/components/ui";
@@ -12,6 +13,7 @@ import {
   upcomingWhen,
 } from "~/lib/appointments/upcomingLabels";
 import { TodoTree } from "~/components/todos";
+import { useText } from "~/lib/i18n/useText";
 import { isPlannerTree } from "~/lib/todos/plannerTodos";
 import { useEasyUpcoming } from "./useEasyUpcoming";
 
@@ -70,6 +72,7 @@ export function EasyNext({
 
 /** The opened list: the next five, then See all. A skeleton until the device answers. */
 function EasyUpcomingList({ groupId, nameOf }: { groupId: string; nameOf: (userId: string) => string }) {
+  const t = useText(timelineToday);
   const { items, ready, now, todoZone } = useEasyUpcoming(groupId);
   if (!ready)
     return (
@@ -79,7 +82,7 @@ function EasyUpcomingList({ groupId, nameOf }: { groupId: string; nameOf: (userI
     );
   return (
     <>
-      <ul aria-label="Next upcoming">
+      <ul aria-label={t("next.list")}>
         {items.map((item) =>
           isPlannerTree(item) ? (
             <li key={item.key} data-easy-upcoming-item={item.key}>
@@ -111,7 +114,7 @@ function EasyUpcomingList({ groupId, nameOf }: { groupId: string; nameOf: (userI
       </ul>
       <p className="text-xl">
         <Link to={appUrls.planner(groupId)} className={LINK} data-easy-upcoming-all="">
-          See all
+          {t("next.seeAll")}
         </Link>
       </p>
     </>
