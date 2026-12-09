@@ -251,7 +251,7 @@ describe("the browser lease helper", () => {
       `import { holdForRun } from ${JSON.stringify(fileURLToPath(new URL("./browserLease.ts", import.meta.url)))};
 let release: (() => Promise<void>) | undefined;
 export async function setup(project: { vitest: object }) {
-  release = await holdForRun(project.vitest, ${JSON.stringify({ repo, main, env: { PATH: process.env.PATH } })});
+  release = await holdForRun(project.vitest, ${JSON.stringify({ repo, main, env: { PATH: env.PATH } })});
 }
 export async function teardown() { await release?.(); }
 `,
