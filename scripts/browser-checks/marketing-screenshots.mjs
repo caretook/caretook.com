@@ -49,6 +49,8 @@ import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, wait
 // The search page's everyday word, and the booklet page pictured (its weekly dose chart).
 const SEARCH = "pressure";
 const BOOKLET_PAGES = "weekly";
+// The margin round the booklet's sheet in its picture (CSS pixels).
+const BOOKLET_MARGIN = 32;
 // A section's screen: its page in Dev Family, and what shows once its data has synced.
 const PAGES = {
   medications: ["medications/schedule", "main li"],
@@ -283,6 +285,8 @@ try {
     await d.goto(`/app/groups/${GROUP}/booklet?pages=${BOOKLET_PAGES}`);
     await d.locator("main [data-booklet-page]").first().waitFor({ timeout: 45_000 });
     await d.emulateMedia({ media: "print" });
+    // A print-like margin round the sheet (print media alone leaves it to `@page`, which a capture skips).
+    await d.addStyleTag({ content: `@media print { body { padding: ${BOOKLET_MARGIN}px !important; } }` });
     for (const theme of ["light", "dark"]) {
       await scheme(d, theme);
       await shoot(d, "booklet", theme);
