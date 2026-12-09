@@ -113,6 +113,34 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
     expect(held()).toBe(true);
   });
 
+  it("is one slot for a run's two component projects, held until both release", async () => {
+    const two = { ...env, RISA_BROWSER_SLOTS: "2" };
+    const first = await hold({ env: two, label: "web:components" });
+    const second = await hold({ env: two, label: "web:components:ny" });
+    expect([first.held, second.held]).toEqual([true, true]);
+    expect([held(1), held(2)]).toEqual([true, false]);
+    await first.release();
+    expect(held(1)).toBe(true);
+    await second.release();
+    await until(() => !held(1));
+  });
+
+  it("gives up at CARETOOK_BROWSER_LEASE_WAIT behind another worktree's lease, naming the wait", async () => {
+    const other = spawn(
+      "sh",
+      ["-c", `${LEASE} "$@"`, "lease", "browser", "--label", "pnpm check", "--worktree", join(root, "other")],
+      { cwd: REPO, env: { ...env }, stdio: ["pipe", "pipe", "inherit"] },
+    );
+    children.push(other);
+    let out = "";
+    other.stdout.on("data", (d: Buffer) => (out += d.toString()));
+    await until(() => /^lease 1 /m.test(out));
+    await expect(hold({ env: { ...env, CARETOOK_BROWSER_LEASE_WAIT: "1" } })).rejects.toThrow(
+      /gave up waiting 1 s for a free slot/,
+    );
+    expect(held(2)).toBe(false);
+  });
+
   it("is released when the process it lives for exits", async () => {
     const vitest = spawn("sleep", ["60"], { stdio: "ignore" });
     children.push(vitest);

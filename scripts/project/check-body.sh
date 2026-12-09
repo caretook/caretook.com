@@ -23,7 +23,9 @@
 # unhandled error (no file owns it) or past CARETOOK_CHECK_RERUN_MAX failed files
 # (20: that many is a real break). Nor of a component file whose tests (three or
 # more) all failed the same way (not by a timeout), a real break too: the other failed files still
-# rerun, and the check fails with the first run's code.
+# rerun, and the check fails with the first run's code. The components step waits
+# at most CARETOOK_BROWSER_LEASE_WAIT (300 s) for the browser lease, then fails
+# naming the wait.
 # $RISA_CHECK_STATE, a directory, when set, gets the current `step` and the
 # `failed` and `flaky` files, one per line; `times`, each step's seconds once it
 # ends (`<seconds> <step>` lines: typegen, static, unit, integration, components,
@@ -207,6 +209,10 @@ else
   if ((${#own_browser[@]})); then
     projects=(--project web:components) targets=("${own_browser[@]}")
     ((ny == 0)) || projects+=(--project web:components:ny)
+    # The browser lease's wait is bounded well inside the check's own limit: a
+    # full run elsewhere holds a slot for its whole length, and waiting it out
+    # silently ran a slice check into that limit (apps/web/test/browserLease.ts).
+    export CARETOOK_BROWSER_LEASE_WAIT=${CARETOOK_BROWSER_LEASE_WAIT:-300}
     tests components
     targets=()
   fi
