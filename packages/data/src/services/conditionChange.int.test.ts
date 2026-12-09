@@ -114,6 +114,23 @@ describe("recipientConditionService: condition changes", () => {
     );
   });
 
+  it("dates an added entry by the since against the device's own time, ahead of the server's", async () => {
+    const { caretaker, group, changes } = await setup();
+    // 01:00 on 1 March 2099 in Los Angeles on the device, long after the server's now.
+    const changedAt = "2099-03-01T09:00:00.000Z";
+    const condition = ok(
+      await recipientConditionService.create(
+        caretaker.ctx,
+        { groupId: group.id, name: "Gout", sinceYear: 2099, sinceMonth: 3 },
+        { changedAt },
+      ),
+    )!;
+    const [entry] = await changes();
+    // As the device dates its own copy: midnight on the since's first day, not the server's now.
+    expect(new Date(entry!.occurredAt).toISOString()).toBe("2099-03-01T08:00:00.000Z");
+    expect(entry!.id).toBe(conditionChangeId(condition.id, changedAt));
+  });
+
   it("records nothing for an edit that changes nothing, a replay, a delete or a refused write", async () => {
     const { caretaker, viewer, group, changes } = await setup();
     const condition = ok(
