@@ -14,6 +14,7 @@ import { CalendarRange, Tag } from "lucide-react";
 import { ActiveFilters, ICON_SM } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useMemberLookOf } from "~/lib/care-groups/useMemberLooks";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { useGroupTypedNames } from "~/lib/timeline/entryMembers.sync";
@@ -93,6 +94,7 @@ export function TimelineActiveFilters({
   onEmptied: () => void;
 }) {
   const { id: groupId } = useGroup();
+  const words = useWords();
   const names = useGroupTypedNames(groupId);
   const lookOf = useMemberLookOf();
   const count = countQuery(choices);
@@ -101,7 +103,10 @@ export function TimelineActiveFilters({
     ...new Set([...(choices.chosen[LOGGED_BY_SECTION] ?? []), ...(choices.chosen[INVOLVED_SECTION] ?? [])]),
   ].filter((id) => !id.startsWith("name:"));
   const members = people.map((userId) => ({ userId, ...personOf(userId) }));
-  const sections = withLooks(timelineFilterSections({ ...data, members, names }, choices), lookOf);
+  const sections = withLooks(
+    timelineFilterSections({ ...data, members, names }, choices, null, words),
+    lookOf,
+  );
   return (
     <ActiveFilters
       sections={sections}

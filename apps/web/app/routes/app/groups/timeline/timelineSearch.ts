@@ -3,6 +3,8 @@ import type { SearchIndexStatus } from "../../../../lib/search/search.sync";
 
 import { entryMatchCondition } from "../../../../lib/search/search.sync";
 import { parseSearch } from "@caretook/data/domain";
+import { timelineFilters, type Words } from "@caretook/data/i18n";
+import { activeWords } from "~/lib/i18n/useWords";
 
 // The timeline's search (`?q=`) as its queries take it: a condition on the
 // entry's id for every window (`EntryFilters.match`), and what the screen
@@ -38,18 +40,20 @@ export const timelineSearch = (groupId: string, q: string, status: SearchIndexSt
   return { state: "ready", match };
 };
 
-/** What the list says at its end while searching (else the timeline's own). */
-export const SEARCH_END_TEXT = "That's every match.";
+/** What the list says at its end while searching (else the timeline's own). `words`: the language in use unless given. */
+export const searchEndText = (words: Words = activeWords()) => words.of(timelineFilters)("search.end");
 
 /** The status line's words for a state that shows no entries, or null. */
-export const searchStateText = (state: TimelineSearchState) =>
-  state === "preparing"
-    ? "Preparing search…"
+export const searchStateText = (state: TimelineSearchState, words: Words = activeWords()) => {
+  const t = words.of(timelineFilters);
+  return state === "preparing"
+    ? t("search.preparing")
     : state === "unavailable"
-      ? "Search isn't available on this device."
+      ? t("search.unavailable")
       : state === "empty"
-        ? "Add a word to search for: exclusions alone match nothing."
+        ? t("search.exclusionsOnly")
         : null;
+};
 
 /**
  * The polite announcement of a search's result: how many entries the list
@@ -62,21 +66,21 @@ export const searchAnnouncement = ({
   shown,
   hasOlder,
   emptyText,
+  words = activeWords(),
 }: {
   q: string;
   state: TimelineSearchState;
   shown: number;
   hasOlder: boolean;
   emptyText: string;
+  words?: Words;
 }) => {
   if (state === "none" || !q) return null;
-  const stateText = searchStateText(state);
+  const stateText = searchStateText(state, words);
   if (stateText) return stateText;
   if (shown === 0) return emptyText;
-  const count = hasOlder
-    ? `${shown}+ entries match`
-    : shown === 1
-      ? "1 entry matches"
-      : `${shown} entries match`;
-  return `${count} “${q}”.`;
+  const t = words.of(timelineFilters);
+  return hasOlder
+    ? t("search.matchMore", { count: shown, text: q })
+    : t("search.match", { count: shown, text: q });
 };
