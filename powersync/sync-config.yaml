@@ -186,6 +186,15 @@ streams:
       - >-
         SELECT id, group_id, series_id, role, user_id, from_series_id, created_at, updated_at, created_by, updated_by
         FROM appointment_series_role WHERE group_id IN my_groups
+      # The recipient's documents every member sees (a DNR or advance directive,
+      # and "other"), once stored (`state` ready), removed ones included (so
+      # deletes reach devices, and Undo). The wrapped key is useless without
+      # the group's key, which never syncs. ID and insurance cards are writers' only.
+      - >-
+        SELECT id, group_id, recipient_id, kind, name, mime, file_bytes, preview_bytes, file_key, preview_key,
+        wrapped_key, state, deleted_at, created_at, updated_at, created_by, updated_by
+        FROM recipient_document WHERE group_id IN my_groups
+        AND (kind = 'directive' OR kind = 'other') AND state = 'ready'
 
   # The recipient's sensitive details (phones, email, address, insurance,
   # outside contacts) for owners, admins and caretakers only (WRITER_ROLES in
@@ -204,6 +213,13 @@ streams:
         SELECT id, group_id, recipient_id, phones, email, address, insurance, outside_contacts, updated_at,
         created_at, created_by, updated_by
         FROM care_recipient_details WHERE group_id IN writer_groups
+      # The recipient's ID and insurance cards (documents), once stored: as the
+      # details above, writers' devices only.
+      - >-
+        SELECT id, group_id, recipient_id, kind, name, mime, file_bytes, preview_bytes, file_key, preview_key,
+        wrapped_key, state, deleted_at, created_at, updated_at, created_by, updated_by
+        FROM recipient_document WHERE group_id IN writer_groups
+        AND (kind = 'id' OR kind = 'insurance') AND state = 'ready'
 
   # Co-members' public profiles (name, picture and avatar choice) for author names.
   member_profiles:

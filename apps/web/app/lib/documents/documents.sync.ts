@@ -1,0 +1,83 @@
+import type { DocumentKind, DocumentMime } from "@caretook/data/domain";
+import type { DeviceRow, recipientDocuments } from "../sync/schema";
+import type { LocalQuery } from "../timeline/timeline.sync";
+
+import { DOCUMENT_KINDS, DOCUMENT_MIMES } from "@caretook/data/domain";
+import { useMemo } from "react";
+import { useLiveQuery } from "../sync/index";
+import { fromLocalTimestamp } from "../timeline/timeline.sync";
+
+// The recipient's documents on this device: the rows the streams bring (a
+// directive or "other" for every member, an ID or insurance card for writers
+// only), read for the profile's Documents section. Down only: adding and
+// removing go through the server. The bytes are never here, only the store's
+// keys and the file's wrapped key.
+
+/** A `recipient_document` row as `SELECT *` returns it. */
+export type DocumentRow = DeviceRow<typeof recipientDocuments>;
+
+export type LocalDocument = {
+  id: string;
+  groupId: string;
+  recipientId: string;
+  kind: DocumentKind;
+  name: string;
+  mime: DocumentMime;
+  fileBytes: number;
+  previewBytes: number | null;
+  fileKey: string;
+  previewKey: string | null;
+  /** The file's key, wrapped by the group's key (base64). */
+  wrappedKey: string;
+  /** ISO 8601. */
+  createdAt: string;
+  createdBy: string;
+};
+
+const isKind = (value: string | null): value is DocumentKind => DOCUMENT_KINDS.some((kind) => kind === value);
+const isMime = (value: string | null): value is DocumentMime => DOCUMENT_MIMES.some((mime) => mime === value);
+
+/**
+ * A local row as a document, or null for a half-synced or deleted one, or one
+ * this build can't open (a file type it doesn't know). A kind from a newer
+ * build shows as Other.
+ */
+export const toDocument = (row: DocumentRow): LocalDocument | null => {
+  if (row.deleted_at || !row.group_id || !row.name || !row.file_key || !row.wrapped_key) return null;
+  if (!isMime(row.mime) || !row.file_bytes) return null;
+  return {
+    id: row.id,
+    groupId: row.group_id,
+    recipientId: row.recipient_id ?? "",
+    kind: isKind(row.kind) ? row.kind : "other",
+    name: row.name,
+    mime: row.mime,
+    fileBytes: row.file_bytes,
+    previewBytes: row.preview_key ? row.preview_bytes : null,
+    fileKey: row.file_key,
+    previewKey: row.preview_key,
+    wrappedKey: row.wrapped_key,
+    createdAt: row.created_at ? fromLocalTimestamp(row.created_at) : "",
+    createdBy: row.created_by ?? "",
+  };
+};
+
+export const toDocuments = (rows: readonly DocumentRow[]) =>
+  rows.map(toDocument).filter((d): d is LocalDocument => d !== null);
+
+/** The group's live, stored documents, newest first. */
+export const documentsQuery = (groupId: string): LocalQuery => ({
+  sql: `SELECT * FROM recipient_document
+        WHERE group_id = ? AND deleted_at IS NULL AND state = 'ready'
+        ORDER BY created_at DESC, id DESC`,
+  params: [groupId],
+});
+
+const NO_ROWS: DocumentRow[] = [];
+
+/** The group's documents, live (another member's add or remove shows at once). */
+export function useDocuments(groupId: string, initial: DocumentRow[] = NO_ROWS): LocalDocument[] {
+  const query = documentsQuery(groupId);
+  const rows = useLiveQuery<DocumentRow>(query.sql, query.params, initial);
+  return useMemo(() => toDocuments(rows), [rows]);
+}

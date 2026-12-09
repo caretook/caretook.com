@@ -419,6 +419,14 @@ export const SYNC_MATRIX = [
     "care_recipient_details",
     (ctx) => `SELECT id FROM care_recipient_details WHERE group_id = '${ctx.groupId}' ORDER BY id LIMIT 1`,
   ),
+  // A stored document (written as the documents service confirms one; no
+  // bytes): a directive, so every member's stream carries it. Writers also
+  // get ID and insurance cards, through their own stream.
+  server(
+    "recipient_document",
+    (ctx) =>
+      `WITH added AS (INSERT INTO recipient_document (group_id, recipient_id, kind, name, mime, file_bytes, file_key, wrapped_key, state, created_by, updated_by) VALUES ('${ctx.groupId}', '${ctx.recipientId}', 'directive', '${ctx.tag} matrix document', 'application/pdf', 1024, '${ctx.tag}-file', 'AAAA', 'ready', '${ctx.userId}', '${ctx.userId}') RETURNING id) SELECT id FROM added`,
+  ),
   // A new name in the group's symptom catalog (its id derived from the group and the name).
   device(
     "symptom_type",
@@ -585,6 +593,7 @@ export const cleanupSql = (ctx, recordedAt) =>
     // The catalog row (never soft-deleted), after the symptom that added it lets go of it.
     `UPDATE timeline_entry SET deleted_at = coalesce(deleted_at, now()), symptom_type_id = NULL WHERE symptom_type_id = '${ctx.ids.symptomType}'`,
     `DELETE FROM symptom_type WHERE id = '${ctx.ids.symptomType}'`,
+    `DELETE FROM recipient_document WHERE group_id = '${ctx.groupId}' AND name = '${ctx.tag} matrix document'`,
     `UPDATE care_recipient SET no_known_allergies_at = ${recordedAt ? `'${recordedAt}'` : "NULL"} WHERE id = '${ctx.recipientId}' AND no_known_allergies_at IS DISTINCT FROM ${recordedAt ? `'${recordedAt}'::timestamptz` : "NULL"}`,
   ].join(";\n");
 
