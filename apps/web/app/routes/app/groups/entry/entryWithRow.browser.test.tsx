@@ -7,6 +7,7 @@ import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, entryMember, entryNeed, fx, hoursAgo } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import {
   ADD_LINK,
   addLink,
@@ -143,7 +144,12 @@ describe("the People button", () => {
 
 describe("the sheet's Roles needed tab", () => {
   const GROUPS = ["going", "driver", "phoneSupport"] as const;
-  const FILL = () => SHEET()?.querySelector<HTMLElement>("[data-need-role=driver] [data-fill-need]") ?? null;
+  const FILL_IN_SHEET = "[role=dialog] [data-need-role=driver] [data-fill-need]";
+  const FILL = () => document.querySelector<HTMLElement>(FILL_IN_SHEET);
+  // The page behind the sheet has its own "Fill it: Driver" (Needs someone), drawn late (a lazy
+  // FillNeed): a click given the element names it by a selector made at that moment, which can
+  // match both once the page's draws. This one names the sheet's every time.
+  const clickFill = () => userEvent.click(getByCss(FILL_IN_SHEET));
   const INPUT = () => SHEET()?.querySelector<HTMLElement>("[data-person-picker] input") ?? null;
   const LIST = () => document.querySelector('[role="listbox"]');
   const openTab = async (name: string) => {
@@ -165,7 +171,7 @@ describe("the sheet's Roles needed tab", () => {
   test('Escape in a "Fill it" picker, its list open or closed, closes the picker and not the sheet', async () => {
     await open(entryUrl(UPCOMING.id), { fixtures: [ENTRIES, entryNeed(UPCOMING.id, "driver")] });
     await openTab(sheet.needs.title);
-    await userEvent.click(await found(FILL));
+    await clickFill();
     await focusedOn(INPUT);
     await found(LIST);
     await userEvent.keyboard("{Escape}");
@@ -173,7 +179,7 @@ describe("the sheet's Roles needed tab", () => {
     await focusedOn(FILL);
     expect(document.querySelector("[data-closing]")).toBeNull();
 
-    await userEvent.click(await found(FILL));
+    await clickFill();
     await focusedOn(INPUT);
     await found(LIST);
     // A scroll closes the list alone.
