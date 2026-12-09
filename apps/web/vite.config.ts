@@ -69,7 +69,9 @@ const textChunks = (): Plugin => ({
     handler() {
       if (this.environment.name === "client") return null;
       const { root, environments } = this.environment.getTopLevelConfig();
-      const file = resolve(root, environments.client.build.outDir, TEXT_CHUNKS_FILE);
+      const client = environments.client;
+      if (!client) throw new Error("no client build to read the text chunks of");
+      const file = resolve(root, client.build.outDir, TEXT_CHUNKS_FILE);
       // Missing, the build fails: the client build always writes it first.
       return `export const TEXT_CHUNKS = ${readFileSync(file, "utf8")};`;
     },
