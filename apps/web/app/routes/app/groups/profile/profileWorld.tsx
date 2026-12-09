@@ -16,6 +16,14 @@ import * as profile from "./route";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import {
+  documentHandlers,
+  documentRows,
+  newDocumentStore,
+  sealDocument,
+  type DocumentStore,
+  type SeededDocument,
+} from "./documentsWorld";
+import {
   contactShare,
   fx,
   recipientDetails,
@@ -140,11 +148,14 @@ export type ProfileServer = {
   recipient: typeof JUNE & Record<string, unknown>;
   details: typeof DETAILS & Record<string, unknown>;
   members: MemberState[];
+  /** The documents and their sealed files. */
+  documents: DocumentStore;
 };
 
 const startingServer = (role: GroupRole): ProfileServer => ({
   recipient: { ...JUNE },
   details: structuredClone(DETAILS),
+  documents: newDocumentStore(),
   members: [
     {
       membershipId: MEMBERSHIP.me,
@@ -205,6 +216,7 @@ export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
       }),
   ]),
   isWriterRole(role) && recipientDetails(server.details),
+  documentRows(server.documents, role),
 ];
 
 type Input = Record<string, unknown> & { groupId: string };
@@ -213,6 +225,8 @@ export type ProfileDevice = Device & {
   server: ProfileServer;
   /** Every call the screen made, by procedure. */
   calls: ReturnType<typeof apiCalls>;
+  /** Seal a document into the server and sync it down. */
+  seedDocument: (seed?: SeededDocument) => Promise<string>;
 };
 
 /**
@@ -224,13 +238,17 @@ export const openProfile = async ({
   url = PROFILE_URL,
   connected = true,
   routes = [],
+  documents = [],
   ...options
 }: Omit<DeviceOptions, "route" | "role" | "bareDevice"> & {
   role?: GroupRole;
+  /** Documents the server already holds, sealed with the real envelope. */
+  documents?: SeededDocument[];
   /** More routes beside the profile's (the Members page). */
   routes?: DeviceRoute[];
 } = {}) => {
   const server = startingServer(role);
+  for (const seed of documents) server.documents.documents.push(await sealDocument(server.documents, seed));
   const calls = apiCalls();
   let device: Device | null = null;
   const push = () => device!.sync(rowsFor(server, role));
@@ -278,6 +296,7 @@ export const openProfile = async ({
       await push();
       return null;
     },
+    ...documentHandlers(server.documents, role, push),
     ...options.api,
   });
 
@@ -291,7 +310,13 @@ export const openProfile = async ({
     api,
     fixtures: [rowsFor(server, role), options.fixtures],
   });
-  return { ...device, server, calls } satisfies ProfileDevice;
+  const seedDocument = async (seed?: SeededDocument) => {
+    const stored = await sealDocument(server.documents, seed);
+    server.documents.documents.push(stored);
+    await push();
+    return stored.id;
+  };
+  return { ...device, server, calls, seedDocument } satisfies ProfileDevice;
 };
 
 // --- DOM helpers (profiles.mjs's selectors) ----------------------------------
