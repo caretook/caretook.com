@@ -15,6 +15,7 @@ import { registerServiceWorker, tellWorkerLanguage } from "./lib/app-shell/servi
 import { watchStaleChunks } from "./lib/app-shell/staleChunk";
 import { startLanguage } from "./lib/i18n/language";
 import { deviceText } from "./lib/i18n/text";
+import { browserPage } from "./routes/marketing/site/browserPage";
 
 // Production only: the dev server reloads for its own reasons (a module that doesn't compile).
 const instrumentations = import.meta.env.PROD ? watchStaleChunks(import.meta.env.BUILD_TARGET, window) : [];
@@ -34,10 +35,21 @@ const start = () =>
 // The browser can offer its install prompt before the page is up, so it is caught from the start.
 if (import.meta.env.BUILD_TARGET === "web") watchInstall(window);
 
-// Another language's text loads first, so the page doesn't flash English; English starts at once.
-const language = startLanguage();
-if (language) void language.then(start);
-else start();
+// A public page follows the browser's language (B-1776): the prerendered file is replaced by its
+// other-language address before anything starts. Only the page list is read, no page content.
+const elsewhere =
+  import.meta.env.BUILD_TARGET === "web"
+    ? browserPage(location.pathname, navigator.languages, navigator.userAgent)
+    : null;
+
+if (elsewhere) {
+  location.replace(elsewhere + location.search + location.hash);
+} else {
+  // Another language's text loads first, so the page doesn't flash English; English starts at once.
+  const language = startLanguage();
+  if (language) void language.then(start);
+  else start();
+}
 
 if (import.meta.env.PROD && import.meta.env.BUILD_TARGET === "web" && "serviceWorker" in navigator) {
   const register = () =>
