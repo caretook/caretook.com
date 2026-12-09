@@ -144,6 +144,7 @@ const body = (args, fail = "", extra = {}) => {
   return {
     status: r.status,
     out: r.stdout,
+    err: r.stderr,
     ran: readFileSync(calls, "utf8").trimEnd().split("\n").filter(Boolean),
     step: read("step")[0],
     failed: read("failed"),
@@ -363,6 +364,16 @@ describe("check-body.sh", () => {
       "exec vitest run --project web:components b.browser.test.tsx",
       "docs:budget",
     ]);
+  });
+
+  it("a quick check whose related tests can't be listed runs every integration test and says so", () => {
+    writeFileSync(join(root, "a.int.test.ts"), "");
+    const r = body(["quick", "base", "a.int.test.ts"], "--changed");
+    expect(r.status).toBe(0);
+    expect(afterStatic(r)).toContain("exec vitest run --project integration");
+    expect(afterStatic(r).join("\n")).not.toMatch(/--changed/);
+    expect(r.err).toMatch(/Can't list the integration tests related to the diff against base: running every/);
+    expect(r.out).toMatch(/the diff couldn't be listed/);
   });
 
   it("a quick check adds the companions its --changed run doesn't reach, after it (B-1820)", () => {
