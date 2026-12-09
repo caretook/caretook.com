@@ -44,14 +44,16 @@ export function usePreview(document: Pick<LocalDocument, "id" | "groupId" | "pre
         const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
         if (!links.previewUrl) return;
         const response = await fetch(links.previewUrl);
-        if (!response.ok) return;
+        if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
         const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
         const bytes = await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(id));
         if (cancelled) return;
         made = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
         setUrl(made);
-      } catch {
-        // No preview (offline, expired link, wrong key): the icon stays.
+      } catch (e) {
+        // No preview (offline, expired link, wrong key): the icon stays. Only
+        // the document's id and the error are logged, never a key or its bytes.
+        if (!cancelled) console.error(`Couldn't show document ${id}'s preview`, e);
       }
     })();
     return () => {

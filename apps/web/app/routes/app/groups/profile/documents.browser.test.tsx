@@ -1,6 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { getByCss } from "../../../../../test/locators";
+import { documentHandlers, newDocumentStore, sealDocument } from "./documentsWorld";
 import { openProfile } from "./profileWorld";
 
 // The profile's Documents band: a writer sees every kind and Add; a viewer
@@ -21,6 +22,10 @@ const SEEDS = [
 
 const rowOf = (id: string) => getByCss(`[data-document="${id}"]`);
 const names = () => [...document.querySelectorAll("[data-document-name]")].map((el) => el.textContent);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("the Documents band", () => {
   test("a writer sees all four kinds and Add; a photo shows its decrypted preview, a PDF its icon", async () => {
@@ -58,5 +63,22 @@ describe("the Documents band", () => {
     await openProfile({ role: "caretaker" });
     await expect.element(getByCss("[data-section=documents] [data-no-documents]")).toBeVisible();
     await expect.element(page.getByRole("link", { name: /^Add a document/ })).toBeVisible();
+  });
+
+  test("a preview whose download fails keeps the icon and is reported", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // Links into a store that has lost the preview's object, so its download answers 404.
+    const lost = newDocumentStore();
+    const stored = await sealDocument(lost, SEEDS[0]);
+    lost.documents.push(stored);
+    lost.objects.delete(stored.previewKey!);
+    const lostLinks = documentHandlers(lost, "owner", async () => {})["documents.links"];
+    await openProfile({ documents: [SEEDS[0]], api: { "documents.links": lostLinks } });
+
+    await expect
+      .poll(() => error.mock.calls.some(([message]) => String(message).includes(SEEDS[0].id)))
+      .toBe(true);
+    await expect.element(getByCss("[data-document-icon]", { within: rowOf(SEEDS[0].id) })).toBeVisible();
+    expect(rowOf(SEEDS[0].id).element().querySelector("img")).toBeNull();
   });
 });
