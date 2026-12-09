@@ -35,10 +35,12 @@ import marketing from "./translated/marketing.mjs";
 import entrySections from "./translated/entrySections.mjs";
 import timelineFilters from "./translated/timelineFilters.mjs";
 import connectPage from "./translated/connectPage.mjs";
+import publicForms from "./translated/publicForms.mjs";
 import bookletLogs from "./translated/bookletLogs.mjs";
 import emergencySheet from "./translated/emergencySheet.mjs";
 import visitPrepSheet from "./translated/visitPrepSheet.mjs";
 import jotHelp from "./translated/jotHelp.mjs";
+import emails from "./translated/emails.mjs";
 
 /** The files that are translated: their words come from the catalogs. An area adds its own to its list in translated/. */
 export const TRANSLATED_FILES = [
@@ -82,10 +84,12 @@ export const TRANSLATED_FILES = [
   ...entrySections,
   ...timelineFilters,
   ...connectPage,
+  ...publicForms,
   ...bookletLogs,
   ...emergencySheet,
   ...visitPrepSheet,
   ...jotHelp,
+  ...emails,
 ];
 
 /** The attributes that hold words people read or hear. */

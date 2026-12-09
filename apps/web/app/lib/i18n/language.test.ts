@@ -101,11 +101,12 @@ describe("the device's text", () => {
 
 describe("the text a page loads", () => {
   /** The module as a page of its own has it, at `pathname`. */
-  const pageAt = async (pathname: string) => {
+  /** `lang` is `<html lang>`, the language the server rendered the page in. */
+  const pageAt = async (pathname: string, lang = "en") => {
     vi.resetModules();
     vi.stubGlobal("location", { pathname, protocol: "https:" });
     vi.stubGlobal("localStorage", { setItem: vi.fn() });
-    vi.stubGlobal("document", { cookie: "" });
+    vi.stubGlobal("document", { cookie: "", documentElement: { lang } });
     return {
       ...(await import("./language")),
       ...(await import("./chooseLanguage")),
@@ -138,6 +139,20 @@ describe("the text a page loads", () => {
     await page.chooseLanguage("en");
     expect(await page.chooseLanguage("es")).toBe("shown");
     expect(asked()).toEqual(["public"]);
+  });
+
+  it("is the rendered language's public text at a start on a translated page, the device staying in its own", async () => {
+    const page = await pageAt("/es/contact", "es");
+    await page.startLanguage(inputs({ browserLanguages: ["en-US"] }));
+    expect(page.text.language).toBe("en");
+    expect(page.text.hasResourceBundle("es", "publicForms")).toBe(true);
+    expect(asked()).toEqual(["public"]);
+  });
+
+  it("is nothing at a start on an English device where the server rendered English, an /es/ page without Spanish", async () => {
+    const page = await pageAt("/es/privacy", "en");
+    expect(page.startLanguage(inputs({ browserLanguages: ["en-US"] }))).toBeNull();
+    expect(asked()).toEqual([]);
   });
 
   it("is all of it at a start in the app, and on the pages that lead into it", async () => {

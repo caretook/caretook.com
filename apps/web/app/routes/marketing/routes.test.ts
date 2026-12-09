@@ -12,7 +12,7 @@ describe("the marketing routes", () => {
     const routes = pages.filter((r) => r.id?.startsWith("es/"));
     expect(routes.map((r) => `/${r.path}`).sort()).toEqual(spanish.map((p) => pagePath(p.id, "es")).sort());
     for (const page of spanish) {
-      const english = pages.find((r) => r.path === page.path.slice(1));
+      const english = pages.find((r) => (page.path === "/" ? r.index : r.path === page.path.slice(1)));
       expect(routes.find((r) => r.id === `es/${page.id}`)?.file).toBe(english?.file);
     }
   });

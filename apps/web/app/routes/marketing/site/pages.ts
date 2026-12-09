@@ -25,11 +25,11 @@ export type MarketingPage = {
 };
 
 export const MARKETING_PAGES = [
-  { id: "home", path: "/", label: "Home", area: "site" },
-  { id: "features", path: "/features", label: "Features", area: "site", header: true },
-  { id: "faq", path: "/faq", label: "FAQ", area: "site", header: true },
+  { id: "home", path: "/", label: "Home", area: "site", translations: ["es"] },
+  { id: "features", path: "/features", label: "Features", area: "site", header: true, translations: ["es"] },
+  { id: "faq", path: "/faq", label: "FAQ", area: "site", header: true, translations: ["es"] },
   { id: "about", path: "/about", label: "About", area: "site", header: true, translations: ["es"] },
-  { id: "contact", path: "/contact", label: "Contact", area: "site" },
+  { id: "contact", path: "/contact", label: "Contact", area: "site", translations: ["es"] },
   { id: "privacy", path: "/privacy", label: "Privacy policy", area: "legal" },
   { id: "terms", path: "/terms", label: "Terms", area: "legal" },
   {
@@ -38,7 +38,7 @@ export const MARKETING_PAGES = [
     label: "Consumer health data notice",
     area: "legal",
   },
-  { id: "accessibility", path: "/accessibility", label: "Accessibility", area: "site" },
+  { id: "accessibility", path: "/accessibility", label: "Accessibility", area: "site", translations: ["es"] },
 ] as const satisfies readonly MarketingPage[];
 
 export type MarketingPageId = (typeof MARKETING_PAGES)[number]["id"];
@@ -100,5 +100,5 @@ export const MARKETING_LINKS = {
   waitlist: "/#waitlist",
 } as const;
 
-/** The waitlist band on home in a language (English home's until home is translated). */
+/** The waitlist band on home in a language (English home's for a language home isn't written in). */
 export const waitlistPath = (language: Language = ENGLISH) => `${pagePath("home", language)}#waitlist`;

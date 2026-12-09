@@ -7,6 +7,7 @@ import { CONTACT_TOPIC_LABELS, CONTACT_TOPICS } from "@caretook/data/domain";
 // address (SUPPORT_EMAIL). It carries what the visitor
 // typed, which is the point of it, and goes only to the team. Privacy topics
 // are flagged in the subject so they can be filtered and answered first.
+// Mail to the team stays English, whatever the visitor's language.
 
 export const PRIVACY_SUBJECT_FLAG = "[Privacy]";
 
@@ -26,7 +27,7 @@ export const contactMessage = defineNotification({
   email: (data) => ({
     subject: contactSubject(data),
     react: (
-      <EmailLayout preview={`${CONTACT_TOPIC_LABELS[data.topic]}, from ${data.name}`}>
+      <EmailLayout language="en" preview={`${CONTACT_TOPIC_LABELS[data.topic]}, from ${data.name}`}>
         <Paragraph>
           {data.name} ({data.email}) wrote through the contact form about: {CONTACT_TOPIC_LABELS[data.topic]}.
         </Paragraph>
