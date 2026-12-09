@@ -1,5 +1,7 @@
+import type { Language } from "@caretook/data/language";
 import type { ActionResult } from "~/lib/core/api";
 
+import { parseLanguage } from "@caretook/data/language";
 import { isManagerRole } from "@caretook/data/permissions";
 import { members, type Words } from "@caretook/data/i18n";
 import { invitableRoles, inviteEmailZ } from "@caretook/data/schema";
@@ -74,13 +76,19 @@ type Failure = Extract<ActionResult, { ok: false }>;
 
 /**
  * A submitted invite: a valid address, a role the member may offer, and the
- * attestation ticked. Otherwise the fields' errors.
+ * attestation ticked. Otherwise the fields' errors. A language we speak goes
+ * with it; anything else, or none, is left out.
  */
 export const parseInviteForm = (
-  values: { email: string; role: string; attested: string },
+  values: { email: string; role: string; attested: string; language?: string },
   myRole: string | null,
   words: Words = activeWords(),
-): { ok: true; data: { email: string; role: ReturnType<typeof emailInviteRoles>[number] } } | Failure => {
+):
+  | {
+      ok: true;
+      data: { email: string; role: ReturnType<typeof emailInviteRoles>[number]; language?: Language };
+    }
+  | Failure => {
   const t = words.of(members);
   const issues: Failure["issues"] = [];
   const email = values.email.trim();
@@ -89,7 +97,8 @@ export const parseInviteForm = (
   if (!role) issues.push({ path: "role", message: t("chooseRole") });
   if (values.attested !== "on") issues.push({ path: "attested", message: t("invite.confirmFirst") });
   if (issues.length || !role) return { ok: false, error: t("invite.check"), issues };
-  return { ok: true, data: { email, role } };
+  const language = parseLanguage(values.language);
+  return { ok: true, data: { email, role, ...(language ? { language } : {}) } };
 };
 
 /**

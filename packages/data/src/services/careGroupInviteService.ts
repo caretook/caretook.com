@@ -2,7 +2,7 @@ import type { GroupRoleName } from "../constants";
 import type { Tx } from "../db";
 import type { AppError } from "../errors";
 import type { CareGroupInviteModel } from "../models";
-import type { LinkInviteOptions } from "../db/schema";
+import type { Language, LinkInviteOptions } from "../db/schema";
 import type { JoinMailer } from "./joinRequestService";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
 
@@ -148,6 +148,12 @@ export type InviteCreateData = {
    * records who confirmed it, when, and the consent version.
    */
   attested: boolean;
+  /**
+   * The language the inviter chose for the invitee: the email's when their
+   * address has no saved language, and a new account's starting one. Left
+   * out: none (the account's own, else English).
+   */
+  language?: Language;
 };
 
 /**
@@ -228,7 +234,14 @@ export const createEmail = (
     const invite = await careGroupInviteModel.create({
       ...ctx,
       tx,
-      data: { groupId: data.groupId, email: data.email, role: data.role, kind: "email", ...fields },
+      data: {
+        groupId: data.groupId,
+        email: data.email,
+        role: data.role,
+        kind: "email",
+        language: data.language ?? null,
+        ...fields,
+      },
     });
     if (isError(invite)) return invite;
     if (!invite) return newError({ code: "careGroupInviteService:notFound" });

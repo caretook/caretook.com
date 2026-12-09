@@ -9,11 +9,12 @@ import {
   newError,
   SYSTEM_USER,
   userModel,
+  userService,
 } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createGroup, createUser } from "../../../data/test/fixtures";
+import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { createRpcHandler } from "../handler";
 import { clientFor, codeOf, codesOf } from "../testing";
 
@@ -115,6 +116,77 @@ describe("invite.createEmail and the email", () => {
     expect(second.token).not.toBe(first.token);
     expect(await anonymous.invite.preview({ token: first.token })).toEqual({ state: "notFound" });
     expect(await anonymous.invite.preview({ token: second.token })).toMatchObject({ state: "usable" });
+  });
+});
+
+describe("the invite's language", () => {
+  /** The language a groupInvite mail to `email` was written in (its `<html lang>`). */
+  const mailLanguage = async (email: string) =>
+    (await tokenFrom(email)).mail.html.match(/<html[^>]*lang="(\w+)"/)?.[1];
+  const preferredLanguage = async (email: string) => {
+    const user = await userModel.getByEmail(email, { authUser: SYSTEM_USER });
+    if (isError(user)) throw new Error(user.code);
+    return { id: user.id, language: user.preferences.language };
+  };
+
+  it("writes the email in it, and starts a new account in it, which the person can change", async () => {
+    const s = await setup();
+    const email = newAddress("es");
+    await s.owner.api.invite.createEmail({
+      groupId: s.groupId,
+      email,
+      role: "caretaker",
+      attested: true,
+      language: "es",
+    });
+    expect(await mailLanguage(email)).toBe("es");
+    const { token } = await tokenFrom(email);
+
+    await anonymous.invite.signUp({ token, name: "Rosa Nueva", email, password: PASSWORD, legal: true });
+    const joiner = await preferredLanguage(email);
+    expect(joiner.language).toBe("es");
+    const api = clientFor({ id: joiner.id, roleNames: ["member"] });
+    await api.invite.accept({ token, consent: true, legal: true });
+    expect((await preferredLanguage(email)).language).toBe("es");
+
+    // Changed later in Settings, it stays changed.
+    ok(
+      await userService.updateOwnPreferences(
+        { authUser: { id: joiner.id, roleNames: ["member"] } },
+        { language: "en" },
+      ),
+    );
+    await api.invite.accept({ token, consent: true, legal: true });
+    expect((await preferredLanguage(email)).language).toBe("en");
+  });
+
+  it("never changes an existing account's language, which also writes its email", async () => {
+    const s = await setup();
+    const existing = await createUser("api-existing");
+    const ctx = existing.ctx;
+    ok(await userService.updateOwnPreferences(ctx, { language: "en" }));
+    const email = existing.user.email;
+    await s.owner.api.invite.createEmail({
+      groupId: s.groupId,
+      email,
+      role: "viewer",
+      attested: true,
+      language: "es",
+    });
+    expect(await mailLanguage(email)).toBe("en");
+    const { token } = await tokenFrom(email);
+    await clientFor(ctx.authUser).invite.accept({ token, consent: true, legal: true });
+    expect((await preferredLanguage(email)).language).toBe("en");
+  });
+
+  it("without one, the email is English and a new account has none saved, as before", async () => {
+    const s = await setup();
+    const email = newAddress("none");
+    await s.owner.api.invite.createEmail({ groupId: s.groupId, email, role: "viewer", attested: true });
+    expect(await mailLanguage(email)).toBe("en");
+    const { token } = await tokenFrom(email);
+    await anonymous.invite.signUp({ token, name: "Lee Plain", email, password: PASSWORD, legal: true });
+    expect((await preferredLanguage(email)).language).toBeUndefined();
   });
 });
 
