@@ -1,0 +1,5 @@
+# check-areas: a recipient's documents. The device's file module (type
+# sniffing, photo re-encoding, the envelope) is a component test
+# (lib/documents/documentFile.browser.test.tsx): no browser check.
+# Directory defaults: a new file here needs no rule.
+apps/web/app/lib/documents/              -
