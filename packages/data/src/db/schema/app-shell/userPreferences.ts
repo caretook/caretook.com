@@ -4,7 +4,7 @@ import type { UnitChoices } from "../timeline/vitals";
 
 import { z } from "zod";
 import { DEFAULT_EASY_MODE_SETTING, EASY_MODE_SETTINGS } from "./easyMode";
-import { LANGUAGES, parseLanguage } from "./language";
+import { DEFAULT_LANGUAGE, LANGUAGES, parseLanguage } from "./language";
 import { UNIT_OPTIONS } from "../timeline/vitals";
 
 // Per-user settings, stored as jsonb on `user.preferences`. Every field is
@@ -122,6 +122,10 @@ export const resolveDaySummaryMode = (prefs: UserPreferences | null | undefined)
 /** The language they chose, or undefined: the browser decides then (`resolveLanguage`). */
 export const resolveLanguagePreference = (prefs: UserPreferences | null | undefined): Language | undefined =>
   parseLanguage(prefs?.language) ?? undefined;
+
+/** The language they chose, else the default: the one rule for anything with no browser to ask (mail, reminders, feeds). */
+export const savedOrDefault = (prefs: UserPreferences | null | undefined): Language =>
+  resolveLanguagePreference(prefs) ?? DEFAULT_LANGUAGE;
 
 /** Whether they said never to show the install tip; anything else reads as unset. */
 export const resolveInstallTip = (prefs: UserPreferences | null | undefined): "never" | undefined => {
