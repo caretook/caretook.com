@@ -24,9 +24,10 @@
 // integration tests and the rest of its close don't keep a slot. The teardown
 // frees whatever is still held (a cancelled run). In watch mode the lease stays
 // held to the close, since Vitest runs the global setup only once per process.
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, type ChildProcessByStdio } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import type { Reporter, TestProject, TestSpecification, Vitest } from "vitest/node";
@@ -129,7 +130,7 @@ export function holdLease({
     cwd: repo,
     env,
     stdio: ["pipe", "pipe", stderr ? "pipe" : "inherit"],
-  });
+  }) as ChildProcessByStdio<Writable, Readable, Readable | null>;
   if (stderr && child.stderr) {
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", stderr);
