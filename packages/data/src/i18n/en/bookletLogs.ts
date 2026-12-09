@@ -34,7 +34,7 @@ export const bookletLogs = defineNamespace("bookletLogs", {
     title: "Todos",
     purpose: "The open todos to tick off by hand, with blank lines for new ones.",
     marks: "Tick the box when it's done and add your initials. Write new todos on the blank lines.",
-    columns: { done: "Done", todo: "Todo", due: "Due", who: "Who", initials: "Initials" },
+    columns: { todo: "Todo", due: "Due", who: "Who" },
     // A due day and its time.
     dueAt: "{{day}} {{time}}",
     overdue: "Overdue · {{when}}",
@@ -47,14 +47,12 @@ export const bookletLogs = defineNamespace("bookletLogs", {
     marks:
       "Write one row each time you check in: the time, pain from 0 to 10, any readings, what was eaten and drunk, symptoms and notes, and your initials. Fill in the handoff box at the end of a shift.",
     columns: {
-      time: "Time",
       pain: "Pain (0–10)",
       temperature: "Temperature",
       "blood-pressure": "Blood pressure",
       meals: "Meals",
       fluids: "Fluids",
       notes: "Symptoms and notes",
-      initials: "Initials",
     },
     temperatureIn: "{{label}} ({{unit}})",
     key: {
@@ -69,7 +67,6 @@ export const bookletLogs = defineNamespace("bookletLogs", {
       title: "Shift handoff",
       from: "From",
       to: "To",
-      time: "Time",
       next: "What the next person needs to know",
     },
   },
@@ -81,13 +78,11 @@ export const bookletLogs = defineNamespace("bookletLogs", {
       "Write one row for each as-needed dose given: the date and time, the medicine, the dose, why it was given and your initials. Later, tick whether it helped.",
     none: "No as-needed medications",
     columns: {
-      date: "Date",
       time: "Time given",
       medicine: "Medicine",
       dose: "Dose",
       reason: "Reason",
       helped: "Helped?",
-      initials: "Initials",
     },
     helped: { yes: "Yes", "a-little": "A little", no: "No" },
   },

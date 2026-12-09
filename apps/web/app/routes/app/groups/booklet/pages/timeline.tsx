@@ -3,7 +3,7 @@ import type { UnitChoices } from "@caretook/data/schema";
 import type { Filled } from "~/lib/sync/deviceRow";
 import type { DeviceRow, symptomTypes } from "~/lib/sync/schema";
 
-import { bookletLogs } from "@caretook/data/i18n";
+import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { UNIT_LABEL } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
 import { cachedSettings } from "~/lib/app-shell/me";
@@ -61,6 +61,7 @@ const CELL = "border-base-content/40 border px-2 py-1 align-middle";
 function TimelineSheet({ groupId, initial, now }: BookletSheetProps<TimelineRows>) {
   const headingId = useId();
   const t = useText(bookletLogs);
+  const shared = useText(booklet);
   const { locale } = useFormat();
   const query = symptomTypesQuery(groupId);
   const symptomRows = useLiveQuery<SymptomRow>(query.sql, query.params, initial.symptomRows);
@@ -101,7 +102,9 @@ function TimelineSheet({ groupId, initial, now }: BookletSheetProps<TimelineRows
               <th key={column.id} className={`${CELL} ${column.className}`}>
                 {column.id === "temperature"
                   ? t("timeline.temperatureIn", { label: t("timeline.columns.temperature"), unit })
-                  : t(`timeline.columns.${column.id}`)}
+                  : column.id === "time" || column.id === "initials"
+                    ? shared(`writeIn.${column.id}`)
+                    : t(`timeline.columns.${column.id}`)}
               </th>
             ))}
           </tr>
@@ -127,7 +130,7 @@ function TimelineSheet({ groupId, initial, now }: BookletSheetProps<TimelineRows
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
           {HANDOFF_FIELDS.map((field) => (
             <span key={field.id} className="flex items-end gap-2">
-              {t(`timeline.handoff.${field.id}`)}
+              {field.id === "time" ? shared("writeIn.time") : t(`timeline.handoff.${field.id}`)}
               <span
                 className="border-base-content/60 inline-block h-7 w-40 border-b"
                 aria-hidden="true"
