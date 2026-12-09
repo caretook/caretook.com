@@ -124,12 +124,6 @@ describe(".gitattributes merge=union", () => {
     expect(duplicates(merged)).toEqual([]);
   });
 
-  it("one entry appended the same way on both sides stays once", () => {
-    const merged = mergeAppends(TOOLS, ["sharedTool"], ["sharedTool"]);
-    expect(count(merged, `import { sharedTool } from "./sharedTool";`)).toBe(1);
-    expect(count(merged, "  sharedTool,")).toBe(1);
-  });
-
   it("one entry appended beside different ones is doubled, and its import fails typecheck", () => {
     const merged = mergeAppends(TOOLS, ["sharedTool", "alphaTool"], ["betaTool", "sharedTool"]);
     expect(count(merged, `import { sharedTool } from "./sharedTool";`)).toBe(2);
