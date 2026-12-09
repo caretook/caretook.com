@@ -38,6 +38,7 @@ import * as googleConnectionService from "./googleConnectionService";
 import * as providerService from "./providerService";
 import * as todoService from "./todoService";
 import * as timelineEntryService from "./timelineEntryService";
+import * as userService from "./userService";
 
 // Google Calendar, connect and push, against the
 // in-memory fake. Pushes run as they do in production: queued in the
@@ -388,6 +389,27 @@ describe("pushing", () => {
     await settled();
     expect(summaries(conn.calendarId)).toEqual(["Event for Edith Example", "Todo for Edith Example"]);
     expect(JSON.stringify(google.events(conn.calendarId))).not.toMatch(/Dialysis|Riverside|walker/);
+  });
+
+  it("rewrites a member's events in a new language: one push per live connection, none without Google", async () => {
+    const { owner, caretaker, viewer, group } = await setup();
+    const conn = await connect(caretaker, group.id);
+    const other = await createGroup(caretaker);
+    const otherConn = await connect(caretaker, other.group.id);
+    const ownerConn = await connect(owner, group.id);
+
+    ok(await userService.updateOwnPreferences(viewer.ctx, { language: "es" }));
+    ok(await userService.updateOwnPreferences(caretaker.ctx, { language: "es" }));
+    const byConnection = await getDb()
+      .select({ connectionId: calendarSyncJobSchema.connectionId })
+      .from(calendarSyncJobSchema)
+      .where(inArray(calendarSyncJobSchema.connectionId, [conn.id, otherConn.id, ownerConn.id]));
+    expect(byConnection.map((j) => j.connectionId).sort()).toEqual([conn.id, otherConn.id].sort());
+
+    await settled();
+    expect(summaries(conn.calendarId)).toEqual(["Evento para Edith Example", "Tarea para Edith Example"]);
+    expect(google.events(conn.calendarId)[0]!.description).toContain("Abrir en Caretook");
+    expect(summaries(ownerConn.calendarId)).toEqual(["Event for Edith Example", "Todo for Edith Example"]);
   });
 
   it("goes generic when the consent wording changed, until the member agrees again", async () => {
