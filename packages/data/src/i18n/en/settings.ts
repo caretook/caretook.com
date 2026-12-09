@@ -96,12 +96,6 @@ export const settings = defineNamespace("settings", {
     none: "You haven't connected an AI assistant to a care group.",
     // Stands for a group whose name isn't known, inside the sentences below.
     unnamedGroup: "a care group",
-    // CONNECTOR_SCOPE_LABELS and CONNECTOR_READ_ONLY_BY_OWNER_LABEL
-    scope: {
-      read: "Read only",
-      readWrite: "Read and add entries",
-      readOnlyByOwner: "Read only, set by the group owner",
-    },
     connected: "Connected {{when}}",
     lastUsed: "Last used {{when}}",
     notUsed: "Not used yet",

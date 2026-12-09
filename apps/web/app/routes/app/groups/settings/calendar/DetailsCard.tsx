@@ -1,15 +1,15 @@
 import type { CalendarCardProps } from "./calendarPage";
 
-import { DETAILS_CONSENT_TEXT } from "@caretook/data/schema";
+import { connections, consents } from "@caretook/data/i18n";
 import { SettingsCard } from "~/components/settings";
 import { ToggleField } from "~/components/ui";
+import { formatDayFirst } from "~/lib/core/format";
 import { detailsConsentChange } from "~/lib/calendars/calendarSettings";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { CalendarSaveLine } from "./CalendarSaveLine";
 import { detailsCardState, detailsExplained, detailsStaleNote } from "./calendarPage";
 import { useCalendarSave } from "./useCalendarSave";
-
-const agreedOn = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /**
  * Details outside Caretook: the member's consent to titles, places and
@@ -25,21 +25,26 @@ export function DetailsCard({
   allowed,
   recipient,
 }: CalendarCardProps & { allowed: boolean | null; recipient: string }) {
-  const state = detailsCardState({ settings, allowed });
+  const t = useText(connections);
+  const consent = useText(consents);
+  const words = useWords();
+  const language = useLanguage();
+  const agreedOn = (iso: string) => formatDayFirst(iso, "day", undefined, language);
+  const state = detailsCardState({ settings, allowed, words });
   const { status, save } = useCalendarSave(userId, groupId);
 
   return (
-    <SettingsCard id="details-outside" title="Details outside Caretook">
-      <p className="text-muted text-sm">{detailsExplained(recipient)}</p>
+    <SettingsCard id="details-outside" title={t("calendar.details.title")}>
+      <p className="text-muted text-sm">{detailsExplained(recipient, words)}</p>
       {state.kind === "unknown" ? (
         <p className="text-sm" data-details-unknown="">
-          Needs a connection to show your choice.
+          {t("calendar.details.unknown")}
         </p>
       ) : (
         <>
           <ToggleField
-            label="Include titles, places and providers"
-            help={DETAILS_CONSENT_TEXT}
+            label={t("calendar.details.toggle")}
+            help={consent("calendarDetails")}
             checked={state.on}
             disabled={state.disabled}
             data-details-consent=""
@@ -52,12 +57,12 @@ export function DetailsCard({
           )}
           {state.stale && settings?.detailsConsentAt && (
             <p className="text-sm" data-details-stale="">
-              {detailsStaleNote(agreedOn(settings.detailsConsentAt))}
+              {detailsStaleNote(agreedOn(settings.detailsConsentAt), words)}
             </p>
           )}
           {state.on && settings?.detailsConsentAt && (
             <p className="text-muted text-sm" data-details-agreed="">
-              You agreed on {agreedOn(settings.detailsConsentAt)}.
+              {t("calendar.details.agreed", { date: agreedOn(settings.detailsConsentAt) })}
             </p>
           )}
         </>

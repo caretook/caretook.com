@@ -1,17 +1,15 @@
 import type { ConnectGroup, ConnectPage } from "~/.server/connectors";
 
-import { common } from "@caretook/data/i18n";
+import { common, connectPage } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { CONNECTOR_CONSENT_TEXT, CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
-import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import {
-  CONNECT_RETURN_DELAY_MS,
-  CONNECT_SUCCESS_EXAMPLES,
-  connectedTitle,
-  returningNote,
-} from "~/lib/connectors/connectSuccess";
-import { ASK_OWNERS, ASKED_NOTE, askedOn } from "~/lib/connectors/connectGuide";
+import { CONNECT_RETURN_DELAY_MS } from "~/lib/connectors/connectSuccess";
+import { askedOn } from "~/lib/connectors/connectGuide";
+import { formatDate, localTimeZone } from "~/lib/core/format";
+import { applyLanguage } from "~/lib/i18n/language";
 import { textOf } from "~/lib/i18n/text";
 import { apiCalls } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
@@ -87,6 +85,14 @@ const open = async (
   });
   return { device, posts };
 };
+
+/** /connect's own words, in English. */
+const words = () => textOf(connectPage);
+const ASK_OWNERS = connectPage.text.ask.button;
+const ASKED_NOTE = connectPage.text.ask.note;
+const connectedTitle = (group: string) => words()("success.title", { group });
+const returningNote = (client: string) =>
+  words()("success.returningIn", { client, count: CONNECT_RETURN_DELAY_MS / 1000 });
 
 const CONNECTED = {
   groupName: "Dev Family",
@@ -343,7 +349,7 @@ describe("/connect", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toHaveTextContent(connectedTitle(CONNECTED.groupName));
     const examples = [...document.querySelectorAll("[data-connect-examples] li")].map((li) => li.textContent);
-    expect(examples).toEqual([...CONNECT_SUCCESS_EXAMPLES]);
+    expect(examples).toEqual(Object.values(connectPage.text.success.examples));
     expect(document.querySelector("[data-connect-form]")).toBeNull();
     await expect.element(page.getByRole("status")).toHaveTextContent(returningNote(CONNECTED.clientName));
     expect(go).not.toHaveBeenCalled();
@@ -447,5 +453,48 @@ describe("ConnectSuccess's auto-return", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("/connect in Spanish", () => {
+  // Only the public text, as /connect loads it: words from the app's would stay English.
+  beforeEach(() => applyLanguage("es", ["public"]));
+  afterEach(() => applyLanguage("en"));
+
+  test("shows the Spanish consent and posts what English posts; a group that's off offers the ask in Spanish", async () => {
+    const es = serverText("es");
+    const consentEs = es.getFixedT("es", "consents");
+    const pageEs = es.getFixedT("es", "connectPage");
+    let shown: ConnectPage = oneGroup;
+    const { posts } = await open(
+      () => shown,
+      () => {
+        // The group was turned off meanwhile: the page comes back with it among the groups that are off.
+        shown = { ...offPage, offGroups: offPage.offGroups.slice(0, 2) };
+        return { error: "" };
+      },
+    );
+    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Conectar Claude");
+    expect(consentEs("connector")).not.toBe(CONNECTOR_CONSENT_TEXT);
+    await userEvent.click(page.getByRole("checkbox", { name: consentEs("connector"), exact: true }));
+    await userEvent.click(radio("Lectura y agregar registros"));
+    await userEvent.click(page.getByRole("button", { name: "Conectar", exact: true }));
+    await expect
+      .poll(() => posts)
+      .toEqual([
+        {
+          forUser: TEST_USER.id,
+          groupId: [DEV_FAMILY.id],
+          [`scope:${DEV_FAMILY.id}`]: "readWrite",
+          consent: "on",
+          intent: "connect",
+        },
+      ]);
+
+    await expect.element(page.getByRole("button", { name: pageEs("ask.button"), exact: true })).toBeVisible();
+    const asked = await found(() => offRow("g-2"));
+    const day = formatDate(ASKED_AT, "longMonthDay", localTimeZone(), "es");
+    expect(asked.querySelector("[data-asked-on]")?.textContent).toBe(pageEs("ask.asked", { date: day }));
+    expect(asked.textContent).toContain(pageEs("ask.note"));
   });
 });

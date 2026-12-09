@@ -74,7 +74,11 @@ export const openMarketing = (
         path: "/",
         module: scrolls ? scrollingLayout : layout,
         loaderData: { siteUrl: SITE_URL },
-        children: PAGES.map(([path, module]) => ({ path, module })),
+        children: [
+          ...PAGES.map(([path, module]) => ({ path, module })),
+          // A translated page: its own module again, under an id naming its language (routes.ts).
+          { id: "es/about", path: "/es/about", module: about },
+        ],
       },
       ...OUTSIDE.map(([path, module]) => ({ path, module })),
     ],

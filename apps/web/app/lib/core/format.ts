@@ -38,9 +38,10 @@ const shortDayFormat = (language: Language) =>
 const timeFormat = (language: Language, timeZone?: string) =>
   dateFormat(language, "time", { hour: "numeric", minute: "2-digit", timeZone });
 
-/** A date as a row, a heading or a notice names it: "Jun 9", "Jun 9, 2026", "Wed, Nov 18", "Wed, Nov 18, 2026". */
+/** A date as a row, a heading or a notice names it: "Jun 9", "June 9", "Jun 9, 2026", "Wed, Nov 18", "Wed, Nov 18, 2026". */
 const DATE_STYLES = {
   monthDay: { month: "short", day: "numeric" },
+  longMonthDay: { month: "long", day: "numeric" },
   monthDayYear: { month: "short", day: "numeric", year: "numeric" },
   weekday: { weekday: "short", month: "short", day: "numeric" },
   weekdayYear: { weekday: "short", month: "short", day: "numeric", year: "numeric" },
@@ -129,18 +130,33 @@ export const formatList = (items: readonly string[], language = activeLanguage()
   return textOf(common)("time.and", { first, last: items.at(-1) ?? "", lng: language });
 };
 
+/** English as `en-GB` writes it, whatever the device's (the day before the month, no comma before a list's last). */
+const britishFor = (language: Language) => (language === "en" ? "en-GB" : localeFor(language));
+
 const orLists = new Map<Language, Intl.ListFormat>();
 
 /** "a", "a or b", "a, b or c". English is `en-GB`'s, whatever the device's: no comma before the last. */
 export const formatOrList = (items: readonly string[], language = activeLanguage()) => {
   let format = orLists.get(language);
   if (!format) {
-    const locale = language === "en" ? "en-GB" : localeFor(language);
-    format = new Intl.ListFormat(locale, { type: "disjunction" });
+    format = new Intl.ListFormat(britishFor(language), { type: "disjunction" });
     orLists.set(language, format);
   }
   return format.format(items);
 };
+
+const DAY_FIRST = {
+  day: { day: "numeric", month: "short", year: "numeric" },
+  moment: { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+/** A day ("2 Mar 2026") or a moment ("19 Nov, 9:05") with the day first in English, in `timeZone` (else the device's). */
+export const formatDayFirst = (
+  at: string,
+  style: keyof typeof DAY_FIRST,
+  timeZone?: string,
+  language = activeLanguage(),
+) => new Date(at).toLocaleString(britishFor(language), { ...DAY_FIRST[style], timeZone });
 
 /** A number, to `digits` decimals at most. */
 export const formatNumber = (value: number, digits = 1, language = activeLanguage()) =>

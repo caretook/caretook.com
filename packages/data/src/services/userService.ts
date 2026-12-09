@@ -4,9 +4,10 @@ import type { ServiceContext, ServiceInsert, ServiceSelectArgs, ServiceUpdateArg
 import { eq } from "drizzle-orm";
 import { DEFAULT_PAGE_SIZE } from "../constants";
 import { dbMayFail, withTransaction } from "../db";
-import { mergeGroupSetup, mergeSetupDismissed, userSchema } from "../db/schema";
+import { mergeGroupSetup, mergeSetupDismissed, resolveLanguagePreference, userSchema } from "../db/schema";
 import { isError } from "../errors";
 import { userModel } from "../models";
+import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 
 export const schemaName = userModel.schemaName;
 
@@ -75,8 +76,9 @@ export const updateOwnName = async (ctx: ServiceContext, name: string) => {
 
 /**
  * Change your own settings; fields left out keep their value. The row stays
- * locked from read to write, so two saves at once both count. Null when the
- * account is gone.
+ * locked from read to write, so two saves at once both count. A new language
+ * queues a push to each of your live Google calendars, so their events are
+ * rewritten in it. Null when the account is gone.
  */
 export const updateOwnPreferences = async (ctx: ServiceContext, change: UserPreferences) => {
   const id = ctx.authUser?.id;
@@ -112,7 +114,13 @@ export const updateOwnPreferences = async (ctx: ServiceContext, change: UserPref
         filter: { id: { type: "eq", value: id } },
         data: { preferences },
       });
-      return isError(updated) ? updated : preferences;
+      if (isError(updated)) return updated;
+      if (resolveLanguagePreference(preferences) !== resolveLanguagePreference(user.preferences)) {
+        // What a member reads changed, as when their consent does: the same reason.
+        const queued = await enqueueCalendarPush(tx, { memberId: id }, "consent");
+        if (isError(queued)) return queued;
+      }
+      return preferences;
     },
     { tx: ctx.tx },
   );

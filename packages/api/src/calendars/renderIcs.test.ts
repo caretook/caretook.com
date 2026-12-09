@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { serverWords } from "@caretook/data/i18n/server";
 import { renderIcs } from "./renderIcs";
 import type { CalendarItem } from "@caretook/data/domain";
 
@@ -92,6 +93,11 @@ describe("renderIcs", () => {
   it("renders the details feed", async () => {
     const ics = renderIcs(ITEMS, "details", options);
     await expect(lf(ics)).toMatchFileSnapshot("./renderIcs.golden/details.ics");
+  });
+
+  it("renders a Spanish member's feed in Spanish", async () => {
+    const ics = renderIcs(ITEMS, "details", { ...options, words: serverWords("es") });
+    await expect(lf(ics)).toMatchFileSnapshot("./renderIcs.golden/details.es.ics");
   });
 
   it("never lets a title, place or provider into the generic feed", () => {

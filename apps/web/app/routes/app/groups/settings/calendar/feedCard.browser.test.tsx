@@ -4,14 +4,20 @@ import type { CalendarSettings } from "~/lib/calendars/calendarSettings";
 
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { connections } from "@caretook/data/i18n";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
 import * as settingsLayout from "../layout/route";
-import { FEED_SAYS, FEED_SECRET, REGENERATE_WARNING } from "./FeedCard";
 import * as calendar from "./route";
 import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
+
+const {
+  says: FEED_SAYS,
+  secret: FEED_SECRET,
+  regenerateWarning: REGENERATE_WARNING,
+} = connections.text.calendar.feed;
 
 // The Calendar feed card: create, the
 // link shown once with Copy and the Add to… links, regenerate behind a

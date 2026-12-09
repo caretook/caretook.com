@@ -2,16 +2,19 @@ import { Link } from "react-router";
 
 import { FullLogo } from "~/components/brand";
 import { BAND_ALT, CONTAINER } from "../sections/look";
-import { MARKETING_LINKS, MARKETING_PAGES } from "../site/pages";
-import { layoutContent } from "./content";
+import { useSiteLanguage } from "../site/language";
+import { MARKETING_LINKS, MARKETING_PAGES, pagePath } from "../site/pages";
+import { FRAME_WORDS } from "./frameWords";
 
 const SITE_PAGES = MARKETING_PAGES.filter((p) => p.area === "site");
 const LEGAL_PAGES = MARKETING_PAGES.filter((p) => p.area === "legal");
 
-const words = layoutContent.footer;
 const linkClass = "link link-hover text-base-content/80";
 
+/** The footer, in the page's language; a page not written in it is linked at its English address. */
 export function MarketingFooter() {
+  const language = useSiteLanguage();
+  const { footer: words, pages } = FRAME_WORDS[language];
   return (
     <footer className={`border-t border-base-300 ${BAND_ALT}`}>
       <div className={`${CONTAINER} grid gap-8 py-10 sm:grid-cols-3`}>
@@ -24,8 +27,8 @@ export function MarketingFooter() {
           <ul className="mt-2 space-y-1 text-base">
             {SITE_PAGES.map((page) => (
               <li key={page.id}>
-                <Link to={page.path} className={linkClass}>
-                  {page.label}
+                <Link to={pagePath(page.id, language)} className={linkClass}>
+                  {pages[page.id]}
                 </Link>
               </li>
             ))}
@@ -41,8 +44,8 @@ export function MarketingFooter() {
           <ul className="mt-2 space-y-1 text-base">
             {LEGAL_PAGES.map((page) => (
               <li key={page.id}>
-                <Link to={page.path} className={linkClass}>
-                  {page.label}
+                <Link to={pagePath(page.id, language)} className={linkClass}>
+                  {pages[page.id]}
                 </Link>
               </li>
             ))}

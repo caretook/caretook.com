@@ -2,31 +2,17 @@ import type { CalendarCardProps } from "./calendarPage";
 import type { ShareOutcome } from "../members/linkRules";
 import type { FeedActionResult } from "./feedActions";
 
+import { connections } from "@caretook/data/i18n";
 import { Copy, Link2Off, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, Message } from "~/components/ui";
+import { formatDayFirst } from "~/lib/core/format";
 import { feedLinks } from "~/lib/calendars/feedLinks";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { FOR_USER_FIELD } from "../members/forUser";
 import { copyLinkText } from "../members/linkRules";
-
-export const FEED_EXPLAINED =
-  "A private link that shows this group's events and todos with a due day in your own calendar app (Apple, Google, Outlook), from 90 days back to 90 days ahead.";
-
-export const FEED_SECRET =
-  "Anyone with the link can see the calendar, so keep it private. It's shown only now: if you lose it, regenerate one.";
-
-export const FEED_SAYS = {
-  generic: 'It says only "Event for …", the time and a link back to Caretook.',
-  details: "It includes titles, places and providers, as you chose under Details outside Caretook.",
-} as const;
-
-export const REGENERATE_WARNING =
-  "The old link stops working: calendars using it stop updating until you add the new one.";
-
-const madeOn = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /**
  * The member's calendar feed (calendars): make it, copy its
@@ -37,6 +23,8 @@ const madeOn = (iso: string) =>
  * only (the posts are oRPC).
  */
 export function FeedCard({ userId, settings, online }: CalendarCardProps) {
+  const t = useText(connections);
+  const language = useLanguage();
   const fetcher = useFetcher<FeedActionResult>();
   const busy = fetcher.state !== "idle";
   const result = fetcher.data;
@@ -60,16 +48,16 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
 
   return (
     <>
-      <SettingsCard id="calendar-feed" title="Calendar feed">
-        <p className="text-muted text-sm">{FEED_EXPLAINED}</p>
+      <SettingsCard id="calendar-feed" title={t("calendar.feed.title")}>
+        <p className="text-muted text-sm">{t("calendar.feed.explained")}</p>
         {!settings ? (
           <p className="text-sm" data-feed-unknown="">
-            Needs a connection to show your feed.
+            {t("calendar.feed.unknown")}
           </p>
         ) : (
           <>
             <p className="text-muted text-sm" data-feed-says="">
-              {FEED_SAYS[settings.shareLevel]}
+              {t(`calendar.feed.says.${settings.shareLevel}`)}
             </p>
             {!active && (
               <div>
@@ -77,11 +65,11 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                   variant="primary"
                   disabled={!online}
                   busy={busy}
-                  busyLabel="Creating…"
+                  busyLabel={t("calendar.feed.creating")}
                   data-feed-create=""
                   onClick={() => send("feedCreate")}
                 >
-                  Create calendar feed
+                  {t("calendar.feed.create")}
                 </Button>
               </div>
             )}
@@ -90,7 +78,7 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                 {url && links ? (
                   <div className="space-y-3" data-feed-link="">
                     <label className="block text-sm font-medium">
-                      Your feed link
+                      {t("calendar.feed.linkLabel")}
                       <input
                         readOnly
                         value={url}
@@ -99,7 +87,7 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                       />
                     </label>
                     <p className="text-sm" data-feed-secret="">
-                      {FEED_SECRET}
+                      {t("calendar.feed.secret")}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -107,30 +95,28 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                         icon={Copy}
                         onClick={() => void copyLinkText(navigator, url).then(setCopied)}
                       >
-                        Copy link
+                        {t("calendar.feed.copy")}
                       </Button>
                       <Button size="sm" href={links.apple}>
-                        Add to Apple
+                        {t("calendar.feed.addApple")}
                       </Button>
                       <Button size="sm" href={links.google} target="_blank" rel="noreferrer">
-                        Add to Google
+                        {t("calendar.feed.addGoogle")}
                       </Button>
                       <Button size="sm" href={links.outlook} target="_blank" rel="noreferrer">
-                        Add to Outlook
+                        {t("calendar.feed.addOutlook")}
                       </Button>
                     </div>
-                    {copied === "copied" && <Message tone="success">Link copied.</Message>}
-                    {copied === "failed" && (
-                      <Message tone="error">
-                        Couldn't copy the link. Select it above and copy it by hand.
-                      </Message>
-                    )}
+                    {copied === "copied" && <Message tone="success">{t("calendar.feed.copied")}</Message>}
+                    {copied === "failed" && <Message tone="error">{t("calendar.feed.copyFailed")}</Message>}
                   </div>
                 ) : (
                   <p className="text-sm" data-feed-active="">
-                    Your feed is on
-                    {settings.feed.rotatedAt ? ` (link made ${madeOn(settings.feed.rotatedAt)})` : ""}. For
-                    safety the link is shown only when it's made. Regenerate it to get a new one.
+                    {settings.feed.rotatedAt
+                      ? t("calendar.feed.activeMade", {
+                          date: formatDayFirst(settings.feed.rotatedAt, "day", undefined, language),
+                        })
+                      : t("calendar.feed.active")}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
@@ -141,7 +127,7 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                     data-feed-regenerate=""
                     onClick={() => setConfirming(true)}
                   >
-                    Regenerate
+                    {t("calendar.feed.regenerate")}
                   </Button>
                   <Button
                     variant="ghost"
@@ -151,21 +137,21 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                     data-feed-revoke=""
                     onClick={() => send("feedRevoke")}
                   >
-                    Revoke
+                    {t("calendar.feed.revoke")}
                   </Button>
                 </div>
               </>
             )}
           </>
         )}
-        <Message>{busy ? "Working…" : ""}</Message>
+        <Message>{busy ? t("calendar.feed.working") : ""}</Message>
         {failed && <Message tone="error">{failed}</Message>}
       </SettingsCard>
       <ConfirmDialog
         open={confirming}
-        title="Regenerate the feed link?"
-        message={REGENERATE_WARNING}
-        confirmLabel="Regenerate"
+        title={t("calendar.feed.regenerateTitle")}
+        message={t("calendar.feed.regenerateWarning")}
+        confirmLabel={t("calendar.feed.regenerate")}
         onClose={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);

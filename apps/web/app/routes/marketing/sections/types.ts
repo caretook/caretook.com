@@ -151,3 +151,16 @@ export type ContactPageContent = {
   /** Short notes beside the form (privacy requests, response times). */
   notes: { heading: string; body: string }[];
 };
+
+/**
+ * A page's content in another language: the English module's shape with any
+ * words. A list the English types as a tuple keeps its length, so a section
+ * left out of a translation fails `typecheck`.
+ */
+export type Translated<T> = T extends string
+  ? string
+  : T extends readonly unknown[]
+    ? { [K in keyof T]: Translated<T[K]> }
+    : T extends object
+      ? { [K in keyof T]: Translated<T[K]> }
+      : T;
