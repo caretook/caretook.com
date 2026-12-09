@@ -192,12 +192,8 @@ describe("update_medication", () => {
       }),
     )!;
     const token = await w.connect();
-    const scheduleOf = async () => {
-      const listed = await callTool(handler, token, "list_medications");
-      return (listed.structuredContent.medications as { id: string; schedule: string | null }[]).find(
-        (m) => m.id === med.id,
-      )?.schedule;
-    };
+    const passes = ok(await medicationPassService.list(w.owner.ctx, { groupId: w.group.id })).data;
+    const evening = passes.find((p) => p.name === "Evening")!;
     const changes = async () => (await changesOf(token, med.id)).filter(([c]) => c === "changed");
 
     const named = await callTool(handler, token, "update_medication", {
@@ -205,8 +201,9 @@ describe("update_medication", () => {
       schedule: { type: "scheduled", slots: [{ medTime: "evening" }] },
     });
     expect(named.isError).toBeFalsy();
-    expect(textOf(named)).toContain("Schedule: Evening");
-    expect(await scheduleOf()).toBe("Evening");
+    expect(await w.stored(med.id)).toMatchObject({
+      schedule: { type: "scheduled", slots: [{ passId: evening.id }] },
+    });
     expect(await changes()).toHaveLength(1);
 
     const interval = await callTool(handler, token, "update_medication", {
@@ -214,7 +211,9 @@ describe("update_medication", () => {
       schedule: { type: "interval", everyHours: 6, from: "given" },
     });
     expect(interval.isError).toBeFalsy();
-    expect(await scheduleOf()).toBe("Every 6 hours, from when given");
+    expect(await w.stored(med.id)).toMatchObject({
+      schedule: { type: "interval", everyMinutes: 360, from: "given" },
+    });
     expect(await changes()).toHaveLength(2);
 
     const asNeeded = await callTool(handler, token, "update_medication", {
@@ -222,9 +221,8 @@ describe("update_medication", () => {
       schedule: { type: "asNeeded", maxPerDay: 3 },
     });
     expect(asNeeded.isError).toBeFalsy();
-    expect(await scheduleOf()).toBe("As needed, up to 3 a day");
-    expect(await changes()).toHaveLength(3);
     expect(await w.stored(med.id)).toMatchObject({ schedule: { type: "asNeeded", maxPerDay: 3 } });
+    expect(await changes()).toHaveLength(3);
   });
 
   it("refuses an unknown Med time and a timed Med time beside a clock time at schedule.slots, changing nothing", async () => {
