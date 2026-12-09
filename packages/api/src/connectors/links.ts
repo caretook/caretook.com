@@ -1,6 +1,6 @@
 // Links in tool answers to what a write made, on our own origin. The paths
 // are the app's (apps/web `appUrls`: `entry`, `editSheet`, `passSheet`,
-// `todo`, `profile`, `provider`, `medication`), which this package can't
+// `todo`, `profile`, `provider`, `medication`, `periods`, `period`), which this package can't
 // import; links.test.ts keeps them equal.
 
 const groupPath = (groupId: string) => `/app/groups/${encodeURIComponent(groupId)}`;
@@ -38,6 +38,16 @@ export const providerPath = (groupId: string, providerId: string) =>
 /** A medication's page. */
 export const medicationPath = (groupId: string, medicationId: string) =>
   `${groupPath(groupId)}/medications/${encodeURIComponent(medicationId)}`;
+
+/** The group's Med times page. */
+export const medTimesPath = (groupId: string) => `${groupPath(groupId)}/medications/passes`;
+
+/** The group's care periods page. */
+export const periodsPath = (groupId: string) => `${groupPath(groupId)}/periods`;
+
+/** A care period's page. */
+export const periodPath = (groupId: string, periodId: string) =>
+  `${groupPath(groupId)}/periods/${encodeURIComponent(periodId)}`;
 
 /** `path` on `origin` (a bare path when there's none). */
 export const linkTo = (origin: string | undefined, path: string) => `${origin ?? ""}${path}`;

@@ -121,7 +121,7 @@ export function TodoRow({
   const state = todoState(todo, now, timeZone);
   const assignee = assigneeLabel(todo, nameOf, words);
   const line = todo.doneAt
-    ? doneText(todo, nameOf, now, timeZone, words)
+    ? doneText(todo, nameOf, now, timeZone, group.userId, words)
     : dueText(todo, now, timeZone, words);
   const progress = progressOf?.(todo.id);
   const parent = todo.parentId ? parentOf?.(todo.parentId) : undefined;

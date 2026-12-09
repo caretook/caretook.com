@@ -236,7 +236,7 @@ describe("helper groups (B-965)", () => {
     expect(fresh(a, get)).toBeNull();
   });
 
-  it("keeps text out, and what brings it: the English namespaces, RichText and entryDisplay", () => {
+  it("keeps text out, and what brings it: the English namespaces, RichText, entryDisplay and specialties", () => {
     const groupLayout = route("routes/app/groups/layout/route.tsx");
     for (const id of [
       "/r/packages/data/src/i18n/en/medicationText.ts",
@@ -244,6 +244,7 @@ describe("helper groups (B-965)", () => {
       "/r/packages/data/src/i18n/words.ts",
       app("lib/i18n/RichText.tsx"),
       app("lib/timeline/entryDisplay.ts"),
+      app("lib/providers/specialties.ts"),
     ]) {
       for (const importer of [groupLayout, timeline])
         expect(helperGroups()(id, graph({ [id]: { importers: [importer] } })), id).toBeNull();

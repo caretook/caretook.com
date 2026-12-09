@@ -105,13 +105,15 @@ export const doneByLine = (
   nameOf: (userId: string) => string,
   now: Date | number,
   timeZone: string,
+  me?: string,
   words: Words = activeWords(),
 ): string | null => {
   if (!todo.doneAt) return null;
   const t = words.of(todoPages);
-  return t("page.doneBy", {
-    name: todo.doneBy ? nameOf(todo.doneBy) : t("page.someone"),
+  const when = {
     day: shortDay(localDate(todo.doneAt, timeZone), localDate(now, timeZone), words),
     time: clock(todo.doneAt, timeZone, words),
-  });
+  };
+  if (todo.doneBy && todo.doneBy === me) return t("page.doneByMe", when);
+  return t("page.doneBy", { name: todo.doneBy ? nameOf(todo.doneBy) : t("page.someone"), ...when });
 };

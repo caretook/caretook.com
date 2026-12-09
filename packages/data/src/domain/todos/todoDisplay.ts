@@ -85,17 +85,19 @@ export const dueText = (
   return todo.dueTime ? t("todo.dueAt", { day, time: todo.dueTime }) : t("todo.due", { day });
 };
 
-/** "Done by Sam · Tue", "Done by you · today". `nameOf` gives a member's name ("you" for me). */
+/** "Done by Sam · Tue", "Done by you · today" (its own phrase when `me`, the viewer's id, did it). */
 export const doneText = (
   todo: Pick<TodoRuleFields, "doneAt"> & { doneBy: string | null },
   nameOf: (userId: string) => string,
   now: Date | number,
   timeZone: string,
+  me?: string,
   words: Words = ENGLISH,
 ): string | null => {
   const t = words.of(planText);
   if (!todo.doneAt) return null;
   const day = shortDay(localDate(todo.doneAt, timeZone), localDate(now, timeZone), words);
+  if (todo.doneBy && todo.doneBy === me) return t("todo.doneByMe", { day });
   return t("todo.done", { name: todo.doneBy ? nameOf(todo.doneBy) : t("todo.someone"), day });
 };
 

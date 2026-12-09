@@ -64,6 +64,7 @@ export default {
       late_other: "Vencida · {{count}} días",
       lateSince: "Vencida · desde: {{time}}",
       done: "Hecha por {{name}} · {{day}}",
+      doneByMe: "Hecha por ti · {{day}}",
       someone: "alguien",
       unassigned: "Sin asignar",
       removed: "{{name}} (se eliminó)",

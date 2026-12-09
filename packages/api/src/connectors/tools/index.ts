@@ -1,7 +1,9 @@
 import type { Tool } from "../registry";
 
 import { addMedication } from "./addMedication";
+import { addCarePeriod, listCarePeriods, removeCarePeriod, updateCarePeriod } from "./carePeriods";
 import { addProvider } from "./addProvider";
+import { cancelEvent } from "./cancelEvent";
 import { removeCondition, setConditionProviders } from "./conditionWrites";
 import { groupOverview } from "./groupOverview";
 import { listGroups } from "./listGroups";
@@ -11,6 +13,7 @@ import { listProviders } from "./listProviders";
 import { listTags } from "./listTags";
 import { listTodos } from "./listTodos";
 import { listTimeline } from "./listTimeline";
+import { addMedTime, listMedTimes, removeMedTime, restoreMedTime, updateMedTime } from "./medTimes";
 import { logPastDoses } from "./logPastDoses";
 import {
   addAllergy,
@@ -30,6 +33,7 @@ import {
   removeOutsideContact,
   updateOutsideContact,
 } from "./outsideContacts";
+import { emergencyContacts, setEmergencyContacts } from "./emergencyContacts";
 import { pastDoses } from "./pastDoses";
 import { removeProvider, updateProvider } from "./providerWrites";
 import { todaysDoses } from "./todaysDoses";
@@ -70,6 +74,9 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   listTags,
   taggedItems,
   listOutsideContacts,
+  listMedTimes,
+  listCarePeriods,
+  emergencyContacts,
   // Writes
   logVitals,
   logSymptom,
@@ -101,4 +108,13 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   addOutsideContact,
   updateOutsideContact,
   removeOutsideContact,
+  addMedTime,
+  updateMedTime,
+  cancelEvent,
+  addCarePeriod,
+  updateCarePeriod,
+  removeCarePeriod,
+  setEmergencyContacts,
+  removeMedTime,
+  restoreMedTime,
 ];
