@@ -3,6 +3,7 @@ import type { ActionResult } from "~/lib/core/api";
 import type { CarePeriodRow } from "~/lib/care-periods/carePeriods.sync";
 import type { PeriodPrefillValues } from "~/lib/care-periods/periodSheets";
 
+import { setup } from "@caretook/data/i18n";
 import { useCallback, useId, useMemo, useState } from "react";
 import { PeriodForm, PeriodList } from "~/components/care-periods";
 import { Card, TITLE_SUB } from "~/components/ui";
@@ -11,6 +12,7 @@ import { sessionContext } from "~/lib/auth/session";
 import { carePeriodsQuery, createCarePeriod, toPeriodSpans } from "~/lib/care-periods/carePeriods.sync";
 import { periodFromForm } from "~/lib/care-periods/periodFormData";
 import { loadPlaceRows, usePlaceChoices } from "~/lib/care-periods/placeChoices";
+import { useText } from "~/lib/i18n/useText";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -54,6 +56,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function SetupPeriod({ loaderData }: Route.ComponentProps) {
+  const t = useText(setup);
   const { id: groupId, recipient } = useGroup();
   const query = carePeriodsQuery(groupId);
   const rows = useLiveQuery<CarePeriodRow>(query.sql, query.params, loaderData.rows);
@@ -71,7 +74,7 @@ export default function SetupPeriod({ loaderData }: Route.ComponentProps) {
   const addedId = useId();
   return (
     <>
-      <Card title="Add a care period">
+      <Card title={t("add.period")}>
         <PeriodForm
           key={formKey}
           prefill={SETUP_PERIOD_PREFILL}
@@ -84,7 +87,7 @@ export default function SetupPeriod({ loaderData }: Route.ComponentProps) {
       {spans.length > 0 && (
         <section aria-labelledby={addedId} className="space-y-2" data-setup-added="">
           <h2 id={addedId} className={TITLE_SUB}>
-            Added
+            {t("added.title")}
           </h2>
           <PeriodList groupId={groupId} spans={spans} places={places} timeZone={timeZone} now={now} />
         </section>

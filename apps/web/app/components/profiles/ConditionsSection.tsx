@@ -2,11 +2,15 @@ import type { ActionResult } from "~/lib/core/api";
 import type { ConditionState } from "~/lib/profiles/conditions";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 
+import { profile, setup } from "@caretook/data/i18n";
 import { ChevronRight } from "lucide-react";
 import { Link, useFetcher } from "react-router";
 import { Button, EmptyState, ICON, List, Message, Section, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { CONDITIONS_NOT_RECORDED, NO_KNOWN_CONDITIONS, sinceText } from "~/lib/profiles/conditions";
+import { RichText } from "~/lib/i18n/RichText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { sinceText } from "~/lib/profiles/conditions";
 import { CONDITION_FIELD } from "~/lib/profiles/conditionActions";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 
@@ -26,6 +30,8 @@ export function ConditionsSection({
   state: ConditionState<LocalCondition>;
   canWrite: boolean;
 }) {
+  const t = useText(setup);
+  const shared = useText(profile);
   const fetcher = useFetcher<ActionResult>();
   const refusal = fetcher.state === "idle" && fetcher.data && !fetcher.data.ok ? fetcher.data.error : null;
   const setNoKnown = (on: boolean) =>
@@ -37,7 +43,7 @@ export function ConditionsSection({
   return (
     <Section
       id="conditions"
-      title="Conditions"
+      title={t("conditions.title")}
       actions={
         canWrite && (
           <Button
@@ -50,7 +56,7 @@ export function ConditionsSection({
             size="sm"
             data-add-condition=""
           >
-            Add<span className="sr-only"> a condition</span>
+            <RichText of={setup} k="conditions.add" parts={{ hidden: <span className="sr-only" /> }} />
           </Button>
         )
       }
@@ -60,18 +66,18 @@ export function ConditionsSection({
           {state.active.length ? (
             <ConditionList groupId={groupId} conditions={state.active} list="active" />
           ) : (
-            <EmptyState data-no-active-conditions="">No active conditions.</EmptyState>
+            <EmptyState data-no-active-conditions="">{t("conditions.noActive")}</EmptyState>
           )}
           {state.past.length > 0 && (
             <div className="space-y-1">
-              <h3 className={`${TITLE_SUB} text-muted`}>Past</h3>
+              <h3 className={`${TITLE_SUB} text-muted`}>{t("conditions.past")}</h3>
               <ConditionList groupId={groupId} conditions={state.past} list="past" />
             </div>
           )}
         </>
       ) : state.kind === "none" ? (
         <div className="flex items-center justify-between gap-2" data-no-known-conditions="">
-          <p className="font-semibold">{NO_KNOWN_CONDITIONS}</p>
+          <p className="font-semibold">{shared("conditions.none")}</p>
           {canWrite && (
             <Button
               variant="ghost"
@@ -79,16 +85,16 @@ export function ConditionsSection({
               onClick={() => setNoKnown(false)}
               data-clear-no-known-conditions=""
             >
-              Clear<span className="sr-only"> No known conditions</span>
+              <RichText of={setup} k="conditions.clear" parts={{ hidden: <span className="sr-only" /> }} />
             </Button>
           )}
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2" data-conditions-not-recorded="">
-          <p className="text-muted text-sm">{CONDITIONS_NOT_RECORDED}</p>
+          <p className="text-muted text-sm">{shared("conditions.notRecorded")}</p>
           {canWrite && (
             <Button size="sm" onClick={() => setNoKnown(true)} data-record-no-known-conditions="">
-              {NO_KNOWN_CONDITIONS}
+              {shared("conditions.none")}
             </Button>
           )}
         </div>
@@ -107,10 +113,11 @@ function ConditionList({
   conditions: LocalCondition[];
   list: "active" | "past";
 }) {
+  const words = useWords();
   return (
     <List data-condition-list={list}>
       {conditions.map((condition) => {
-        const since = sinceText(condition);
+        const since = sinceText(condition, words);
         return (
           <li key={condition.id} data-condition={condition.id}>
             <Link

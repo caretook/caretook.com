@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 import type { CreateResult } from "~/lib/core/api";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
+import { setup } from "@caretook/data/i18n";
 import { isPracticeType } from "@caretook/data/schema";
 import { useCallback, useId, useMemo, useState } from "react";
 import { ProviderForm, ProviderListItem } from "~/components/providers";
@@ -9,6 +10,7 @@ import { useGroupRecordTags } from "~/components/tags";
 import { Card, List, TITLE_SUB } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { useText } from "~/lib/i18n/useText";
 import { issuesForRows, providerFromForm } from "~/lib/providers/providerFormData";
 import { createProvider, providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
@@ -37,6 +39,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function SetupProviders({ loaderData }: Route.ComponentProps) {
+  const t = useText(setup);
   const { id: groupId } = useGroup();
   const query = providersQuery(groupId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, loaderData.rows);
@@ -50,15 +53,15 @@ export default function SetupProviders({ loaderData }: Route.ComponentProps) {
   const addedId = useId();
   return (
     <>
-      <Card title="Add a provider">
+      <Card title={t("add.provider")}>
         <ProviderForm key={formKey} practices={practices} onDone={added} />
       </Card>
       {providers.length > 0 && (
         <section aria-labelledby={addedId} className="space-y-2" data-setup-added="">
           <h2 id={addedId} className={TITLE_SUB}>
-            Added
+            {t("added.title")}
           </h2>
-          <List label="Added providers">
+          <List label={t("added.providers")}>
             {providers.map((p) => (
               <ProviderListItem
                 key={p.id}
