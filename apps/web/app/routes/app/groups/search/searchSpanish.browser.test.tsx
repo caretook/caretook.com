@@ -6,12 +6,12 @@ import { found } from "../../../../../test/found";
 import { fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
 import * as search from "./route";
 
-// The search page in Spanish: its own words and the kinds' names, with matching unchanged (the English
-// word in the note is still found).
+// The search page in Spanish: its own words and the kinds' names, with matching unchanged (English
+// stemming still joins another form of a word in the note: "gardens" finds "garden").
 
 afterEach(() => applyLanguage("en"));
 
-test("the page and its results are in Spanish, and an English word still matches", async () => {
+test("the page and its results are in Spanish, and an English-stemmed word still matches", async () => {
   await applyLanguage("es");
   const note = fx.note({ occurredAt: hoursAgo(2), text: "Sat in the garden with tea." });
   await renderWithDevice({
@@ -26,12 +26,11 @@ test("the page and its results are in Spanish, and an English word still matches
   expect(field.placeholder).toContain("Busca notas");
   expect(document.querySelector("[data-search-tips]")?.textContent).toContain("Consejo");
 
-  await userEvent.fill(field, "garden");
-  const status = await found(() => {
-    const line = document.querySelector<HTMLElement>("[data-search-status]");
-    return line?.dataset.for === "garden" && line.textContent ? line : null;
-  });
-  expect(status.textContent).toBe("1 registro");
+  await userEvent.fill(field, "gardens");
+  // The entries' section shows once "gardens" found the note; the line above it then counts it.
   const section = await found(() => document.querySelector("[data-section=entry] h2"));
   expect(section.textContent).toContain("Registros de la cronología");
+  const status = document.querySelector<HTMLElement>("[data-search-status]");
+  expect(status?.dataset.for).toBe("gardens");
+  expect(status?.textContent).toBe("1 registro");
 });
