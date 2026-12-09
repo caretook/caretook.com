@@ -2,10 +2,11 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { Answered } from "../../settings/account/refusedFor";
 
+import { members } from "@caretook/data/i18n";
 import { load, toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { refusedFor } from "../../settings/account/refusedFor";
-import { NEEDS_CONNECTION } from "./groupSettings";
+import { textOf } from "~/lib/i18n/text";
 
 // How the group's settings subpages (`details`, `members`) talk to the
 // server. Names, members and roles come from the device's local copy; the
@@ -34,7 +35,7 @@ export const loadRecipientProfile = (request: Request, groupId: string, forUser:
  * message when it has one for the error, else the API's error.
  */
 export const failedSave = (e: unknown, refusal?: (e: unknown) => string | null): ActionResult => {
-  if (isNetworkError(e)) return { ok: false, error: NEEDS_CONNECTION, issues: [] };
+  if (isNetworkError(e)) return { ok: false, error: textOf(members)("offline"), issues: [] };
   const refused = refusal?.(e);
   if (refused) return { ok: false, error: refused, issues: [] };
   return toActionResult(e);
