@@ -4,3 +4,4 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
+apps/web/app/routes/app/groups/layout/connectNudge.browser.test.tsx	the connect nudge a focus at a due slot doesn't skip connect while it's read again	B-1759
