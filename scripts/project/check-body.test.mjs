@@ -293,6 +293,10 @@ describe("check-body.sh", () => {
           "build:budget",
         ]);
       expect(afterStatic(body(["slice", "base"]))).toEqual([UNIT, "docs:budget"]);
+      // A diff git can't list runs every companion test rather than none.
+      const unlisted = body(["slice", "base"], "", { STUB_DIFF: "!" });
+      expect(unlisted.status).toBe(0);
+      expect(afterStatic(unlisted)).toContain(`exec vitest run --project integration ${readTools}`);
     } finally {
       rmSync(join(root, "packages"), { recursive: true, force: true });
     }
