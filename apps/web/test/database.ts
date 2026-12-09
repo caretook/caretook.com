@@ -3,6 +3,7 @@ import type { Fixture } from "./fixtures";
 
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
 import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger, WASQLiteVFS } from "@powersync/web";
+import { probeResultFlushes } from "~/lib/sync";
 import { drizzleSchema, powerSyncSchema } from "~/lib/sync/schema";
 import { WAIT_TIMEOUT } from "./found";
 
@@ -219,6 +220,16 @@ export const noteCommit = () => {
   commits += 1;
 };
 
+/**
+ * Flushes of watch results to the screen (`lib/sync` hands a frame's results
+ * over together), counted as commits are: results a flush hands over can
+ * change no DOM yet still run a hook's effects. `resultsQueued` says whether
+ * results still wait for their flush (a frame on, or held while a new
+ * watch's first result is owed), which `settle` waits out.
+ */
+let flushes = 0;
+const { queued: resultsQueued } = probeResultFlushes(() => (flushes += 1));
+
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
@@ -235,7 +246,8 @@ const nextTask = () =>
 
 /**
  * Wait until the screen has caught up with the database: every live query
- * whose tables changed has rerun and reported, and the DOM then stays
+ * whose tables changed has rerun and reported, its result has been handed to
+ * the screen (none queued for the next flush), and the DOM then stays
  * unchanged for a whole frame. Use it after a stored write, `sync()` or
  * `unsync()`, before reading the screen. Throws after `timeout` ms, saying
  * what was still moving.
@@ -252,24 +264,30 @@ export const settle = async (db: SyncDb, { timeout = WAIT_TIMEOUT }: { timeout?:
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
   try {
     // One quiet frame and the task after it: no pending query, no DOM change,
-    // no React commit, no watch activity. A result's render commits in a task of its own, so a
-    // frame that saw it isn't quiet; waiting for a second quiet frame cost a
-    // frame per settle and caught nothing more.
+    // no React commit, no flush, no watch activity, no result queued. A
+    // result's render commits in a task of its own, so a frame that saw it
+    // isn't quiet; waiting for a second quiet frame cost a frame per settle
+    // and caught nothing more.
     for (;;) {
       const before = tracker.lastActivity();
       const committed = commits;
+      const flushed = flushes;
       mutated = false;
       await nextFrame();
       await nextTask();
       const still = tracker.pending();
-      const quiet = !mutated && commits === committed && tracker.lastActivity() === before;
-      if (still.length === 0 && quiet) return;
+      const queued = resultsQueued();
+      const quiet =
+        !mutated && commits === committed && flushes === flushed && tracker.lastActivity() === before;
+      if (still.length === 0 && !queued && quiet) return;
       if (performance.now() - start > timeout) {
         const why = still.length
           ? `${still.length} live ${still.length === 1 ? "query" : "queries"} still owed a result (${still
               .map((w) => w.sql.replace(/\s+/g, " ").slice(0, 80))
               .join("; ")})`
-          : "the screen kept changing (the DOM changed in every frame)";
+          : queued
+            ? "watch results still queued for the screen"
+            : "the screen kept changing (the DOM changed in every frame)";
         throw new Error(`settle: the screen didn't settle within ${timeout} ms: ${why}.`);
       }
     }
