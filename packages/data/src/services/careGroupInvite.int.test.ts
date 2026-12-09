@@ -105,6 +105,25 @@ describe("creating an email invite", () => {
     expect(sent[0]).toMatchObject({ token: res.token, groupName: "Edith Example", inviterName: "inv-admin" });
   });
 
+  it("keeps the invitee's language for its email, a resend's too; none is null", async () => {
+    const s = await setup();
+    const { sent, mail } = recordingMailer();
+    const data = { groupId: s.groupId, role: "viewer" as const, attested: true };
+    const spanish = ok(
+      await careGroupInviteService.createEmail(
+        s.owner.ctx,
+        { ...data, email: newAddress("es"), language: "es" },
+        { mail },
+      ),
+    );
+    ok(await careGroupInviteService.resend(s.owner.ctx, spanish.invite.id, { mail }));
+    expect(sent.map((e) => e.invite.language)).toEqual(["es", "es"]);
+    const plain = ok(
+      await careGroupInviteService.createEmail(s.owner.ctx, { ...data, email: newAddress("en") }),
+    );
+    expect(plain.invite.language).toBeNull();
+  });
+
   it("refuses without the attestation", async () => {
     const s = await setup();
     expect(

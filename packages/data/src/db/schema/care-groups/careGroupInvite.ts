@@ -9,6 +9,7 @@ import { GROUP_ROLE_NAMES } from "../../../constants/roles";
 import { careGroupSchema } from "./careGroup";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { INVITE_KINDS, LINK_ROLES } from "./inviteRules";
+import { LANGUAGES } from "../app-shell/language";
 import { userSchema } from "../auth/user";
 
 export const INVITE_STATUSES = ["pending", "accepted", "declined", "revoked"] as const;
@@ -49,6 +50,10 @@ export const careGroupInviteSchema = pgTable(
     consentAttestedBy: uuid("consent_attested_by").references(() => userSchema.id, { onDelete: "set null" }),
     consentAttestedAt: timestamp("consent_attested_at", { precision: 3, mode: "string", withTimezone: true }),
     consentVersion: text("consent_version"),
+    // Email invites: the language the inviter chose for the invitee, which
+    // writes the email (when the address has no saved language) and starts a
+    // new account in it. Null: as before, the account's own or English.
+    language: text("language", { enum: LANGUAGES }),
     ...timestamps,
     ...audits,
   },
@@ -61,6 +66,7 @@ export const careGroupInviteSchema = pgTable(
     enumCheck("care_group_invite_role_check", t.role, GROUP_ROLE_NAMES),
     enumCheck("care_group_invite_status_check", t.status, INVITE_STATUSES),
     enumCheck("care_group_invite_kind_check", t.kind, INVITE_KINDS),
+    enumCheck("care_group_invite_language_check", t.language, LANGUAGES),
     // An email invite names its address and records the inviter's attestation.
     // A link never makes an owner or admin.
     check(

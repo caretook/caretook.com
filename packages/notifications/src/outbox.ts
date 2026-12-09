@@ -133,6 +133,11 @@ export type NotifyOptions<N extends NotificationName> = {
    * with this inbox, else English (an address with no account, mail to staff).
    */
   language?: Language;
+  /**
+   * With no `language`, the language for an address whose account has none
+   * saved (or that has no account), instead of English: an invite's.
+   */
+  fallbackLanguage?: Language;
   /** The caller's transaction: the row commits or rolls back with it. */
   tx?: Tx;
   /**
@@ -146,15 +151,19 @@ export type Queued = { id: string; created: boolean };
 
 const recipientZ = z.email();
 
-/** The saved language of the account with `address`'s inbox, else English. */
-export const recipientLanguage = async (address: string, tx?: Tx): Promise<Language | AppError> =>
+/** The saved language of the account with `address`'s inbox, else `fallback` (English). */
+export const recipientLanguage = async (
+  address: string,
+  tx?: Tx,
+  fallback: Language = "en",
+): Promise<Language | AppError> =>
   dbMayFail(async () => {
     const [row] = await txOrDb(tx)
       .select({ preferences: userSchema.preferences })
       .from(userSchema)
       .where(eq(userSchema.emailKey, emailKey(address)))
       .limit(1);
-    return resolveLanguagePreference(row?.preferences) ?? "en";
+    return resolveLanguagePreference(row?.preferences) ?? fallback;
   }, "notify:enqueue");
 
 /**
@@ -164,7 +173,17 @@ export const recipientLanguage = async (address: string, tx?: Tx): Promise<Langu
  */
 export const notify = async <N extends NotificationName>(
   name: N,
-  { to, actor, data, idempotencyKey, expiresAt, language, tx, deliver = true }: NotifyOptions<N>,
+  {
+    to,
+    actor,
+    data,
+    idempotencyKey,
+    expiresAt,
+    language,
+    fallbackLanguage,
+    tx,
+    deliver = true,
+  }: NotifyOptions<N>,
 ): Promise<Queued | AppError> => {
   const recipient = to.trim();
   if (!recipientZ.safeParse(recipient).success) {
@@ -181,7 +200,7 @@ export const notify = async <N extends NotificationName>(
   }
 
   const config = getMailConfig();
-  const written = language ?? (await recipientLanguage(recipient, tx));
+  const written = language ?? (await recipientLanguage(recipient, tx, fallbackLanguage));
   if (isError(written)) return written;
   const rendered = await renderNotification(name, data, {
     recipient,
