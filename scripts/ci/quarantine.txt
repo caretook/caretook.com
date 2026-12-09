@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/profile/allergies.browser.test.tsx	the sheet offline: add (clearing No known allergies), edit and remove at once (soft, no dialog); Done closes back to the profile	B-1763
