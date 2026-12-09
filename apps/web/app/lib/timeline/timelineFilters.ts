@@ -173,9 +173,6 @@ export const setKind = (search: string, kind: TimelineEntryKind) =>
 export const setAuthor = (search: string, author: string) =>
   isAuthor(author) ? change(search, { author: author.toLowerCase() }) : search;
 
-/** Every kind again; the author filter stays. */
-export const clearKind = (search: string) => change(search, { kind: null });
-
 /** Everyone's entries again; the kind filter stays. */
 export const clearAuthor = (search: string) => change(search, { author: null });
 
@@ -225,9 +222,6 @@ const vitalType = (value: string | null): VitalType | null =>
 export const setVital = (search: string, vital: VitalType) =>
   vitalType(vital) ? change(search, { kind: "vital", vital }) : search;
 
-/** Every vital type again; the kind (vitals) stays. */
-export const clearVital = (search: string) => change(search, { vital: null });
-
 /** Valid catalog ids, lower-case, each once, in order; anything else is dropped. */
 const symptomIds = (values: readonly string[]) => [
   ...new Set(values.filter((v) => isRowId(v)).map((v) => v.toLowerCase())),
@@ -248,12 +242,6 @@ export const addSymptom = (search: string, id: string) => {
   return change(search, { kind: "symptom", symptoms: symptomIds([...current, id]) });
 };
 
-/** Take one symptom type off the filter; the kind (symptoms) and the others stay. */
-export const removeSymptom = (search: string, id: string) => {
-  const { symptoms } = parseFilters(search);
-  return change(search, { symptoms: symptoms.filter((s) => s !== id.toLowerCase()) });
-};
-
 /** Every symptom type again; the kind (symptoms) stays. */
 export const clearSymptoms = (search: string) => change(search, { symptoms: [] });
 /**
@@ -269,9 +257,6 @@ export const setPeriod = (search: string, period: string) => {
   const text = params.toString();
   return change(text ? `?${text}` : "", { period: period.toLowerCase() }, true);
 };
-
-/** Every date again; the search and every other choice stay. */
-export const clearPeriod = (search: string) => change(search, { period: null }, true);
 
 /** A real calendar day written `YYYY-MM-DD` ("2026-02-30" isn't). */
 const isCalendarDay = (value: string | null): value is string => {
