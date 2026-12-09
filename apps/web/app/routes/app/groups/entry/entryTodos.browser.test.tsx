@@ -39,7 +39,8 @@ const EMPTY_NOTE = fx.note({ id: id(12), title: "Slept well", text: "Fine night.
 const t = (n: number, v: Parameters<typeof todo>[0]) => todo({ id: id(100 + n), ...v });
 const LATER = t(1, { title: "Ask about the stress test", dueOn: addDays(today, 3), assigneeId: SAM_ID });
 const MINE = t(2, { title: "Call the pharmacy back", dueOn: addDays(today, -1), assigneeId: TEST_USER.id });
-const DONE = t(3, { title: "Fax the referral", doneAt: at(), doneBy: SAM_ID });
+// Done an hour ago: a tick in the test, even in its first milliseconds, is newer (the clock restarts each test).
+const DONE = t(3, { title: "Fax the referral", doneAt: at(new Date(Date.now() - DAY / 24)), doneBy: SAM_ID });
 const GONE = t(4, { title: "Deleted one", deletedAt: at() });
 const LOOSE = t(5, { title: "Book the ride", dueOn: addDays(today, 1) });
 const OTHER = t(6, { title: "Renew the parking permit" });
