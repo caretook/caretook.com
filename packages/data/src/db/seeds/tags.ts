@@ -218,7 +218,12 @@ type TagGroup = {
 const index = (key: string) => (/^#\d+$/.test(key) ? Number(key.slice(1)) : null);
 
 /** Dev Family and Dev Family 2 share their seeds' lookups. */
-const devLike = (groupId: string, entryIdAt: (i: number) => string, tags: SeedTag[]): TagGroup => ({
+const devLike = (
+  groupId: string,
+  entryIdAt: (i: number) => string,
+  tags: SeedTag[],
+  now: number,
+): TagGroup => ({
   groupId,
   author: "member@example.com",
   tags,
@@ -231,7 +236,7 @@ const devLike = (groupId: string, entryIdAt: (i: number) => string, tags: SeedTa
         return PROVIDER_GROUPS.find((g) => g.groupId === groupId)?.entryIds.get(key);
       }
       case "todo":
-        return todoRows().find((t) => t.groupId === groupId && t.title === key)?.id;
+        return todoRows(now).find((t) => t.groupId === groupId && t.title === key)?.id;
       case "provider": {
         const group = PROVIDER_GROUPS.find((g) => g.groupId === groupId);
         const at = group?.providers.findIndex((p) => p.key === key) ?? -1;
@@ -246,8 +251,8 @@ const devLike = (groupId: string, entryIdAt: (i: number) => string, tags: SeedTa
   },
 });
 
-const tedderGroup = (): TagGroup => {
-  const rows = tedderRows();
+const tedderGroup = (now: number): TagGroup => {
+  const rows = tedderRows(now);
   const at = <T extends { key: string }>(list: T[], key: string) => {
     const i = list.findIndex((x) => x.key === key);
     return i < 0 ? undefined : i;
@@ -305,16 +310,16 @@ const moreGroups = (): TagGroup[] =>
   }));
 
 /** Every seed group's tags, with how to find their records. */
-export const tagGroups = (): TagGroup[] => [
-  devLike(DEV_GROUP_ID, devEntryId, DEV_FAMILY_TAGS),
-  devLike(SECOND_GROUP_ID, secondEntryId, SECOND_GROUP_TAGS),
+export const tagGroups = (now: number): TagGroup[] => [
+  devLike(DEV_GROUP_ID, devEntryId, DEV_FAMILY_TAGS, now),
+  devLike(SECOND_GROUP_ID, secondEntryId, SECOND_GROUP_TAGS, now),
   ...moreGroups(),
-  tedderGroup(),
+  tedderGroup(now),
 ];
 
 /** The seeded tags and links as rows, their author by email. */
-export const seedRows = () => {
-  const groups = tagGroups();
+export const seedRows = (now: number) => {
+  const groups = tagGroups(now);
   const tags = groups.flatMap(({ groupId, author, tags }) =>
     tags.map(({ name, color }) => ({
       id: tagId(groupId, name),
@@ -344,9 +349,9 @@ export const seedRows = () => {
   return { tags, links };
 };
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
-  const { tags, links } = seedRows();
+  const { tags, links } = seedRows(now);
   const emails = [...new Set(tags.map((t) => t.author))];
   const users = await db
     .select({ id: userSchema.id, email: userSchema.email })

@@ -60,7 +60,7 @@ export const SECOND_GROUP_ENTRIES: SeedEntry[] = [
   { hoursAgo: 74, author: OWNER_EMAIL, kind: "note", body: "Asked for crossword books." },
 ];
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
 
   await db
@@ -92,7 +92,6 @@ export const seed = async () => {
     .values({ groupId: SECOND_GROUP_ID, userId: owner.id, role: "owner", ...seedAudits })
     .onConflictDoNothing({ target: [careGroupMemberSchema.groupId, careGroupMemberSchema.userId] });
 
-  const now = Date.now();
   for (const [index, entry] of SECOND_GROUP_ENTRIES.entries()) {
     const id = entryId(index);
     const occurredAt = occurredAtOf(entry, now).toISOString();

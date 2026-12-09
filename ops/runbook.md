@@ -246,6 +246,8 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
    node scripts/project/screenshots-upload.mjs [--only name,…]
    ```
 
+   For daytime pictures whenever they're taken, seed and shoot at one instant: `SEED_NOW=<ISO time> pnpm datastore:reset`, then the generator with `SHOT_NOW=<the same time>` (the seed lays its rows around `SEED_NOW`; the phones' clock starts at `SHOT_NOW`).
+
    The uploader reads the token itself; to set it explicitly instead (from any checkout of the repo, never echoing it):
 
    ```sh

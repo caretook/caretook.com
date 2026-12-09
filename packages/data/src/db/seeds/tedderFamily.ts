@@ -585,7 +585,7 @@ const whenAt = (daysAgo: number, time: LocalTime, now: number) =>
   occurredAtOf({ at: { daysAgo, time }, kind: "note" }, now).toISOString();
 
 /** Every Tedder Family row, ids resolved; people still by email. */
-export const seedRows = (now = Date.now()) => {
+export const seedRows = (now: number) => {
   const today = localDate(now, TIME_ZONE);
 
   const entries = TEDDER_ENTRIES.map((entry, i) => {
@@ -810,7 +810,7 @@ export const seedRows = (now = Date.now()) => {
 // Seed
 // ---------------------------------------------------------------------------
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   await db
     .insert(userSchema)
@@ -842,7 +842,6 @@ export const seed = async () => {
       .onConflictDoNothing({ target: [accountSchema.providerId, accountSchema.accountId] });
   }
 
-  const now = Date.now();
   const rows = seedRows(now);
   const owner = by(OWNER);
   // Notes and documents last edited a couple of days ago, so nobody shows as typing.
