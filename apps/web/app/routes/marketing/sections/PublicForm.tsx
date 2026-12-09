@@ -78,7 +78,7 @@ export function usePublicForm(
       (error: unknown) =>
         // Without the page's text (it couldn't load) the failure shows in English.
         pageText(language)
-          .catch(() => undefined)
+          .catch((e: unknown) => console.warn("Couldn't load the page's text", e))
           .then(() => setState({ status: "idle", failure: formFailure(error, language) })),
     );
   };

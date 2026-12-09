@@ -7,6 +7,7 @@ import { content } from "./content";
 import { labelled } from "../../../../test/required";
 import { renderWithDevice } from "../../../../test/device";
 import { applyLanguage } from "~/lib/i18n/language";
+import { deviceText } from "~/lib/i18n/text";
 import spanish from "../../../../../../packages/data/src/i18n/es/publicForms";
 import { FORM_MESSAGES } from "../sections/forms";
 import { ContactForm } from "./ContactForm";
@@ -63,6 +64,7 @@ describe("the contact form", () => {
 
   // Before any test loads Spanish onto the device: an English device has none of it.
   test("its errors are in the page's language on a device in another: a Spanish page", async () => {
+    expect(deviceText.hasResourceBundle("es", "publicForms")).toBe(false);
     const screen = await refusedIn("es");
     await expect.element(screen.getByText(spanish.text.failure.invalid)).toBeVisible();
     await expect.element(screen.getByRole("textbox", { name: labelled(copy.email.label) })).toHaveFocus();

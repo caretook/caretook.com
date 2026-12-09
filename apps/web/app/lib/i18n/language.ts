@@ -4,8 +4,8 @@
 import {
   DEFAULT_LANGUAGE,
   LANGUAGE_COOKIE,
-  LANGUAGES,
   languageFromCookies,
+  parseLanguage,
   resolveLanguage,
   type Language,
 } from "@caretook/data/language";
@@ -124,11 +124,12 @@ export const enterApp = async () => {
   if (deviceText.language !== DEFAULT_LANGUAGE || pageGroups() !== GROUPS) await startIn(opensIn);
 };
 
-/** The language a translated public page's address is in (`/es/about`), whatever the device's; null for any other. */
-export const addressLanguage = (pathname: string): Language | null =>
-  LANGUAGES.find(
-    (code) => code !== DEFAULT_LANGUAGE && (pathname === `/${code}` || pathname.startsWith(`/${code}/`)),
-  ) ?? null;
+/**
+ * The language the server rendered the page in: `<html lang>`, which the
+ * route sets (`documentLanguage`), so a translated public page's (`/es/about`)
+ * whatever the device's.
+ */
+const renderedLanguage = () => parseLanguage(globalThis.document?.documentElement?.lang);
 
 /** The signed-out text of each language a page has asked for, loading or here. */
 const pageTexts = new Map<Language, Promise<void>>();
@@ -167,10 +168,10 @@ const startPage = (language: Language) =>
  */
 export const startLanguage = (inputs: DeviceInputs = readDevice()): Promise<unknown> | null => {
   const language = deviceLanguage(inputs);
-  const page = addressLanguage(globalThis.location?.pathname ?? "");
+  const page = renderedLanguage();
   const starts = [
     language === DEFAULT_LANGUAGE ? null : startIn(language, pageGroups()),
-    page && page !== language ? startPage(page) : null,
+    page && page !== DEFAULT_LANGUAGE && page !== language ? startPage(page) : null,
   ].filter((start) => start !== null);
   return starts.length ? Promise.all(starts) : null;
 };
