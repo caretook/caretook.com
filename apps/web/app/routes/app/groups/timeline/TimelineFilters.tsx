@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { common, timelineFilters } from "@caretook/data/i18n";
 import { ListFilter, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import { CIRCLE, Collapse, Field, IconButton, SEARCH_PLACEHOLDER, sectionsOn } from "~/components/ui";
+import { CIRCLE, Collapse, Field, IconButton, sectionsOn } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { recordSearch } from "~/lib/search/recentSearches";
 import { useText } from "~/lib/i18n/useText";
@@ -146,7 +146,7 @@ export function FilterChips({
                 type="search"
                 autoComplete="off"
                 enterKeyHint="search"
-                placeholder={SEARCH_PLACEHOLDER}
+                placeholder={tCommon("kit.typeToSearch")}
                 className="input input-sm w-full rounded-full"
                 value={field.value}
                 onChange={(e) => field.change(e.currentTarget.value)}
