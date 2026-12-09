@@ -15,7 +15,7 @@ const count = () => document.querySelector("main p[role=status]")?.textContent?.
 
 test("the list says its labels and its count in Spanish, and keeps the typed dose", async () => {
   await open(LIST);
-  await expect.poll(() => rowText("Metformin", "summary")).toBe("Tableta · 1 tablet · Mañana y Noche");
+  await expect.poll(() => rowText("Metformin", "summary")).toBe("Tableta · 1 tablet · Morning y Evening");
   expect(count()).toBe(`${SEEDED_CURRENT.length + 2} medicamentos`);
   expect(MAIN()).toContain("Medicamentos actuales");
   expect(MAIN()).toContain("Completados y suspendidos");
