@@ -155,12 +155,16 @@ export type ContactPageContent = {
 /**
  * A page's content in another language: the English module's shape with any
  * words. A list the English types as a tuple keeps its length, so a section
- * left out of a translation fails `typecheck`.
+ * left out of a translation fails `typecheck`. A word choice from a closed
+ * set (an icon, a picture's name) stays that choice; a link's `href` is the
+ * translation's own address.
  */
 export type Translated<T> = T extends string
-  ? string
+  ? string extends T
+    ? string
+    : T
   : T extends readonly unknown[]
     ? { [K in keyof T]: Translated<T[K]> }
     : T extends object
-      ? { [K in keyof T]: Translated<T[K]> }
+      ? { [K in keyof T]: K extends "href" ? string : Translated<T[K]> }
       : T;

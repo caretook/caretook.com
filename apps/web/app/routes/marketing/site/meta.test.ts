@@ -197,10 +197,10 @@ describe("a page's languages in its head", () => {
   });
 
   it("gives a page without Spanish no alternates", () => {
-    const tags = head("faq", "en");
+    const tags = head("privacy", "en");
     expect(alternates(tags)).toEqual({});
     expect(find(tags, "property", "og:locale:alternate")).toBeUndefined();
-    expect(canonical(tags)).toEqual([`${siteUrl}/faq`]);
+    expect(canonical(tags)).toEqual([`${siteUrl}/privacy`]);
   });
 
   it("follows the route: About's /es/ route has the Spanish title and address", () => {

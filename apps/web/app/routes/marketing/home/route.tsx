@@ -1,31 +1,39 @@
+import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
 import { Gallery } from "../sections/PageSections";
 import { CtaBand, FeatureGrid, Hero, PromiseSection, Steps } from "../sections/Sections";
-import { marketingMeta, organizationJsonLd, siteUrlFrom } from "../site/meta";
+import { metaLanguage, useSiteLanguage } from "../site/language";
+import { marketingMeta, organizationJsonLd, pageMeta, siteUrlFrom } from "../site/meta";
 import { homeContent } from "./content";
+import { homeContentEs } from "./content.es";
 import { WaitlistBand } from "./WaitlistBand";
+
+/** The page in each language; the route (`/` or `/es`) says which. */
+const CONTENT: Record<Language, typeof homeContentEs> = { en: homeContent, es: homeContentEs };
 
 export function meta({ matches }: Route.MetaArgs) {
   const siteUrl = siteUrlFrom(matches);
+  const language = metaLanguage(matches);
   return marketingMeta({
-    ...homeContent.meta,
-    path: "/",
+    ...CONTENT[language].meta,
+    ...pageMeta("home", language),
     siteUrl,
     jsonLd: [organizationJsonLd(siteUrl)],
   });
 }
 
 export default function Home() {
+  const words = CONTENT[useSiteLanguage()];
   return (
     <>
-      <Hero content={homeContent.hero} />
-      <FeatureGrid content={homeContent.helps} />
-      <Gallery content={homeContent.gallery} />
-      <Steps content={homeContent.steps} />
-      <PromiseSection content={homeContent.promise} />
-      <CtaBand content={homeContent.price} />
-      <WaitlistBand content={homeContent.waitlist} />
+      <Hero content={words.hero} />
+      <FeatureGrid content={words.helps} />
+      <Gallery content={words.gallery} />
+      <Steps content={words.steps} />
+      <PromiseSection content={words.promise} />
+      <CtaBand content={words.price} />
+      <WaitlistBand content={words.waitlist} />
     </>
   );
 }
