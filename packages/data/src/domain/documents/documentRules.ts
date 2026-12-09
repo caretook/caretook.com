@@ -1,0 +1,40 @@
+import type { GroupRoleName } from "../../constants/roles";
+
+import { canReadRecipient } from "../profiles/profileVisibility";
+
+// What a care recipient's documents may be and who sees them: the kinds, the
+// file types the store keeps and the size limits. Pure and client-safe:
+// screens, services and the schema's checks all use it.
+
+/** What a document is: an ID, an insurance card, a DNR or advance directive, or anything else. */
+export const DOCUMENT_KINDS = ["id", "insurance", "directive", "other"] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+
+/** The kinds only those who read the recipient's details see (as insurance on the profile). */
+export const WRITERS_ONLY_KINDS = ["id", "insurance"] as const satisfies readonly DocumentKind[];
+
+type Role = GroupRoleName | null | undefined;
+
+/**
+ * Whether a member with `role` sees documents of `kind`: every kind for those
+ * who read the recipient's details, else all but the writers-only kinds.
+ * Non-members see none.
+ */
+export const documentVisibleTo = (kind: DocumentKind, role: Role) => {
+  if (!role) return false;
+  if (canReadRecipient(role, "details")) return true;
+  return !WRITERS_ONLY_KINDS.some((k) => k === kind);
+};
+
+/** The file types stored: photos are re-encoded to one of these, PDFs kept as they are. */
+export const DOCUMENT_MIMES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
+export type DocumentMime = (typeof DOCUMENT_MIMES)[number];
+
+const MB = 1024 * 1024;
+
+/** The largest file a document may hold, in bytes. */
+export const MAX_FILE_BYTES = 20 * MB;
+/** A group's live documents' bytes at most. */
+export const GROUP_STORAGE_LIMIT = 1024 * MB;
+/** The live documents' bytes one person added, across their groups, at most. */
+export const PERSON_STORAGE_LIMIT = 2048 * MB;
