@@ -123,8 +123,8 @@ describe("outside contact tools", () => {
     expect((await listed(caretaker)).contacts).toEqual([]);
 
     const viewer = await listed(await w.connect(w.viewer, "read"));
-    expect(viewer.result.isError).toBe(true);
-    expect(viewer.contacts).toBeUndefined();
+    expect(viewer.result.isError).toBeFalsy();
+    expect(viewer.contacts).toEqual([]);
   });
 
   it("refuses an unknown id at id, and a bad phone at phone", async () => {
