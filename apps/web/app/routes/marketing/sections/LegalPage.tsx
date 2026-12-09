@@ -6,7 +6,7 @@ import { Notice } from "~/components/ui/plain";
 import { FRAME_WORDS } from "../layout/frameWords";
 import { ENGLISH, pagePath, type MarketingPageId } from "../site/pages";
 import { CONTAINER, H1, H2, SECTION } from "./look";
-import { formatLegalDate, inlineParts, TOC_MIN_SECTIONS } from "./legal";
+import { fillWords, formatLegalDate, inlineParts, TOC_MIN_SECTIONS } from "./legal";
 import type { LegalBlock, LegalPageContent } from "./legal";
 
 /**
@@ -78,7 +78,7 @@ export function LegalPage({
         {language !== ENGLISH && (
           <div role="note" data-governing className="mb-8">
             <Notice tone="info">
-              <Inline text={words.governing.replace("{path}", pagePath(id))} />
+              <Inline text={fillWords(words.governing, { path: pagePath(id) })} />
             </Notice>
           </div>
         )}
@@ -128,7 +128,7 @@ export function LegalPage({
               <Link
                 to={`#${s.id}`}
                 className="ml-2 rounded-field font-normal text-base-content/50 no-underline hover:text-primary-ink focus-visible:text-primary-ink"
-                aria-label={words.sectionLink.replace("{heading}", s.heading)}
+                aria-label={fillWords(words.sectionLink, { heading: s.heading })}
                 data-anchor
               >
                 #

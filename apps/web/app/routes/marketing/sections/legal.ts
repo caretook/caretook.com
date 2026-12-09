@@ -41,6 +41,10 @@ export type LegalPageContent = {
 /** Pages with at least this many sections get a table of contents. */
 export const TOC_MIN_SECTIONS = 4;
 
+/** A words string with its `{name}` slots filled in. */
+export const fillWords = (words: string, values: Record<string, string>): string =>
+  words.replace(/\{(\w+)\}/g, (slot, name: string) => values[name] ?? slot);
+
 export type InlinePart = string | { text: string; href: string };
 
 const LINK = /\[([^\]]+)\]\(((?:\/|#)[^)\s]*)\)/g;
