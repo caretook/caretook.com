@@ -1,6 +1,9 @@
 import type { EmergencySection, EmergencySheet as Sheet, SheetPhone } from "./emergencyPrintSheet";
 import type { ReactNode } from "react";
 
+import { emergencySheet } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
+
 // The emergency sheet itself: whose it is and when it was printed, then each
 // section with something in it, two to a row where they're short (the
 // contacts and medications span the row). Compact type, so the seeded profile
@@ -33,6 +36,7 @@ const Phones = ({ phones }: { phones: SheetPhone[] }) =>
   ) : null;
 
 function SectionBody({ section }: { section: EmergencySection }) {
+  const t = useText(emergencySheet);
   switch (section.id) {
     case "basics":
       return (
@@ -70,8 +74,8 @@ function SectionBody({ section }: { section: EmergencySection }) {
             <li key={plan.id} data-sheet-plan={plan.id}>
               <span className="font-semibold">{plan.title}</span> <Muted>({plan.rank})</Muted>
               <span className="block">
-                Member ID {plan.memberId}
-                {plan.groupNumber && ` · Group ${plan.groupNumber}`}
+                {t("insurance.memberId", { id: plan.memberId })}
+                {plan.groupNumber && ` · ${t("insurance.group", { number: plan.groupNumber })}`}
                 {plan.phone && (
                   <>
                     {" · "}
@@ -104,7 +108,7 @@ function SectionBody({ section }: { section: EmergencySection }) {
                     className="ml-1.5 rounded border px-1 text-xs font-semibold"
                     data-sheet-badge="primary"
                   >
-                    Primary contact
+                    {t("emergency.primary")}
                   </span>
                 )}
                 <Phones phones={c.phones} />
@@ -181,6 +185,7 @@ function SectionBody({ section }: { section: EmergencySection }) {
 }
 
 export function EmergencySheet({ sheet }: { sheet: Sheet }) {
+  const t = useText(emergencySheet);
   return (
     <article
       className="rounded-box border-base-300 bg-base-100 space-y-4 border p-4 text-sm wrap-break-word sm:p-6 print:space-y-3 print:rounded-none print:border-0 print:p-0 print:text-[10.5pt] print:leading-snug"
@@ -189,25 +194,25 @@ export function EmergencySheet({ sheet }: { sheet: Sheet }) {
     >
       <header className="border-base-300 space-y-0.5 border-b-2 pb-2">
         <h1 id="sheet-title" className="text-base font-semibold tracking-wide uppercase">
-          Emergency information
+          {t("header.title")}
         </h1>
         <p className="text-xl font-semibold" data-sheet-field="name">
-          {sheet.recipient.name || "Not recorded"}
+          {sheet.recipient.name || t("header.notRecorded")}
         </p>
         <p className="flex flex-wrap gap-x-4">
           {(sheet.recipient.born || sheet.recipient.age) && (
             <span data-sheet-field="born">
-              {[sheet.recipient.born && `Born ${sheet.recipient.born}`, sheet.recipient.age]
+              {[sheet.recipient.born && t("header.born", { date: sheet.recipient.born }), sheet.recipient.age]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
           )}
-          <span data-sheet-field="printed">Printed {sheet.printedOn}</span>
+          <span data-sheet-field="printed">{t("header.printed", { date: sheet.printedOn })}</span>
         </p>
       </header>
 
       {sheet.sections.length === 0 ? (
-        <p className="text-base-content/70">Nothing else is recorded yet.</p>
+        <p className="text-base-content/70">{t("header.empty")}</p>
       ) : (
         <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 print:grid-cols-2">
           {sheet.sections.map((section) => (
