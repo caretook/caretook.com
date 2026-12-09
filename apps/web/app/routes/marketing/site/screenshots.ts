@@ -26,6 +26,7 @@ export const SCREENSHOTS = {
   vitals: { label: "Every latest vital" },
   "live-now": { label: "Someone writing a note" },
   "live-note": { label: "A note written together" },
+  "note-full": { label: "A note written together, full screen" },
   members: { label: "A care group's members" },
   medications: { label: "Today's medication schedule" },
   todos: { label: "The todo list" },
