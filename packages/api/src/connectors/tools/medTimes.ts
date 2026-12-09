@@ -324,7 +324,7 @@ export const removeMedTime = defineTool({
     const inside = meds.data.flatMap((m) => {
       const schedule = normalizeSchedule(m.schedule);
       return schedule && medicationsInPass([{ ...m, schedule }], existing.id).length
-        ? [{ id: m.id, name: m.name, schedule: m.schedule as unknown as Record<string, unknown> }]
+        ? [{ id: m.id, name: m.name, schedule: m.schedule }]
         : [];
     });
     const schedules: KeptSchedule[] = inside.map((m) => ({ medicationId: m.id, schedule: m.schedule }));
