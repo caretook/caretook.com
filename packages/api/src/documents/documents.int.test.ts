@@ -1,0 +1,217 @@
+import type * as DocumentRules from "../../../data/src/domain/documents/documentRules";
+import type { Api } from "../testing";
+
+import { asLocalFileStore, exportService, fileStore, writeLocal } from "@caretook/data";
+import { randomUUID } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createGroup, createWorld, ok } from "../../../data/test/fixtures";
+import { clientFor, codesOf } from "../testing";
+
+// Documents through the API, on the local file store and key stand-ins: the
+// group's key, adding (begin, upload, confirm), the limits, links by kind,
+// remove and its Undo, and the data export. The limits are lowered here so a
+// few small files reach them.
+
+vi.mock("../../../data/src/domain/documents/documentRules", async (importOriginal) => ({
+  ...(await importOriginal<typeof DocumentRules>()),
+  GROUP_STORAGE_LIMIT: 10_000,
+  PERSON_STORAGE_LIMIT: 15_000,
+}));
+
+beforeEach(async () => {
+  vi.stubEnv("FILES_DIR", await mkdtemp(join(tmpdir(), "documents-int-")));
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+const storeDir = () => asLocalFileStore(fileStore())!.dir;
+const keyOf = (url: string) => new URL(url, "http://x").pathname.split("/").pop()!;
+
+const world = async () => {
+  const w = await createWorld({ extras: ["outsider"] });
+  const api = (key: keyof typeof w.u) => clientFor(w.u[key].ctx.authUser);
+  return {
+    ...w,
+    owner: api("owner"),
+    caretaker: api("caretaker"),
+    viewer: api("viewer"),
+    outsider: api("outsider"),
+  };
+};
+
+type Add = {
+  kind?: "id" | "insurance" | "directive" | "other";
+  bytes?: number;
+  preview?: number;
+  mime?: string;
+};
+
+const begin = (
+  api: Api,
+  groupId: string,
+  { kind = "directive", bytes = 100, preview, mime = "image/jpeg" }: Add = {},
+) =>
+  api.documents.begin({
+    id: randomUUID(),
+    groupId,
+    kind,
+    name: kind === "directive" ? "DNR for Grandma Edie" : "Insurance card",
+    mime,
+    fileBytes: bytes,
+    previewBytes: preview ?? null,
+    wrappedKey: "wrapped-file-key",
+  });
+
+/** Begin, store exactly the declared bytes (`short` stores fewer), and confirm. */
+const add = async (api: Api, groupId: string, options: Add & { short?: boolean } = {}) => {
+  const started = await begin(api, groupId, options);
+  const bytes = started.document.fileBytes - (options.short ? 1 : 0);
+  await writeLocal(storeDir(), keyOf(started.fileUploadUrl), new Uint8Array(bytes));
+  if (started.previewUploadUrl)
+    await writeLocal(
+      storeDir(),
+      keyOf(started.previewUploadUrl),
+      new Uint8Array(started.document.previewBytes!),
+    );
+  return { started, confirm: () => api.documents.confirm({ id: started.document.id }) };
+};
+
+describe("documents.groupKey", () => {
+  it("makes the group's key once, for any member, and refuses a non-member", async () => {
+    const w = await world();
+    const first = await w.viewer.documents.groupKey({ groupId: w.groupId });
+    expect(Buffer.from(first.key, "base64url")).toHaveLength(32);
+    expect(await w.owner.documents.groupKey({ groupId: w.groupId })).toEqual(first);
+    expect(await w.viewer.documents.groupKey({ groupId: w.groupId })).toEqual(first);
+    expect(await codesOf(w.outsider.documents.groupKey({ groupId: w.groupId }))).toBe(
+      "NOT_FOUND:documentService:notFound",
+    );
+  });
+});
+
+describe("adding a document", () => {
+  it("is begin, upload, confirm for a writer; a viewer is refused", async () => {
+    const w = await world();
+    const { started, confirm } = await add(w.caretaker, w.groupId, { bytes: 300, preview: 40 });
+    expect(started.document.state).toBe("pending");
+    expect(JSON.stringify(started.document)).not.toContain(keyOf(started.fileUploadUrl));
+    expect(await confirm()).toMatchObject({ id: started.document.id, state: "ready", kind: "directive" });
+    expect(await codesOf(begin(w.viewer, w.groupId))).toBe("FORBIDDEN:documentService:notAllowed");
+  });
+
+  it("removes the row and its objects when a stored size doesn't match", async () => {
+    const w = await world();
+    const { started, confirm } = await add(w.caretaker, w.groupId, { bytes: 300, preview: 40, short: true });
+    expect(await codesOf(confirm())).toBe("CONFLICT:documentService:sizeMismatch");
+    const store = fileStore()!;
+    expect(await store.head(keyOf(started.fileUploadUrl))).toBeNull();
+    expect(await store.head(keyOf(started.previewUploadUrl!))).toBeNull();
+    expect(await codesOf(confirm())).toBe("NOT_FOUND:documentService:notFound");
+  });
+
+  it("refuses a file over 20 MB and a type off the list", async () => {
+    const w = await world();
+    expect(await codesOf(begin(w.caretaker, w.groupId, { bytes: 21 * 1024 * 1024 }))).toBe(
+      "BAD_REQUEST:documentService:tooLarge",
+    );
+    expect(await codesOf(begin(w.caretaker, w.groupId, { mime: "image/heic" }))).toBe(
+      "BAD_REQUEST:documentService:notAllowedType",
+    );
+  });
+
+  it("refuses past the group's limit, counting a pending file, until a removal frees its bytes", async () => {
+    const w = await world();
+    const { started, confirm } = await add(w.caretaker, w.groupId, { bytes: 5000 });
+    await confirm();
+    await begin(w.owner, w.groupId, { bytes: 3000 });
+    expect(await codesOf(begin(w.caretaker, w.groupId, { bytes: 2500 }))).toBe(
+      "CONFLICT:documentService:groupFull",
+    );
+    expect((await w.viewer.documents.usage({ groupId: w.groupId })).group).toEqual({
+      bytes: 8000,
+      limit: 10_000,
+    });
+    await w.caretaker.documents.remove({ id: started.document.id });
+    expect(await codesOf(begin(w.caretaker, w.groupId, { bytes: 2500 }))).toBe("ok");
+  });
+
+  it("refuses past the person's limit, across their groups", async () => {
+    const w = await world();
+    const other = await createGroup(w.u.owner, [{ user: w.u.caretaker.user, role: "caretaker" }]);
+    await (await add(w.caretaker, w.groupId, { bytes: 8000 })).confirm();
+    expect(await codesOf(begin(w.caretaker, other.group.id, { bytes: 8000 }))).toBe(
+      "CONFLICT:documentService:personFull",
+    );
+    expect(await codesOf(begin(w.owner, other.group.id, { bytes: 8000 }))).toBe("ok");
+    expect((await w.caretaker.documents.usage({ groupId: other.group.id })).person.bytes).toBe(8000);
+  });
+
+  it("is storageUnavailable deployed with no store", async () => {
+    const w = await world();
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("FILES_MASTER_KEY", "");
+    expect(await codesOf(begin(w.caretaker, w.groupId))).toBe("CONFLICT:documentService:storageUnavailable");
+  });
+});
+
+describe("documents.links", () => {
+  it("gives a viewer a directive's links but not an insurance card's; a writer gets both", async () => {
+    const w = await world();
+    const dnr = (await add(w.caretaker, w.groupId, { kind: "directive", preview: 20 })).started.document.id;
+    const card = (await add(w.caretaker, w.groupId, { kind: "insurance" })).started.document.id;
+    await w.caretaker.documents.confirm({ id: dnr });
+    await w.caretaker.documents.confirm({ id: card });
+
+    const links = await w.viewer.documents.links({ id: dnr });
+    expect(links.fileUrl).toMatch(/^\/dev\/files\//);
+    expect(links.previewUrl).toMatch(/^\/dev\/files\//);
+    expect(await codesOf(w.viewer.documents.links({ id: card }))).toBe("NOT_FOUND:documentService:notFound");
+    expect(await codesOf(w.owner.documents.links({ id: card }))).toBe("ok");
+    expect(await codesOf(w.outsider.documents.links({ id: dnr }))).toBe("NOT_FOUND:documentService:notFound");
+  });
+});
+
+describe("documents.remove and restore", () => {
+  it("brings back the remover's own removal, and refuses another writer's restore", async () => {
+    const w = await world();
+    const { started, confirm } = await add(w.caretaker, w.groupId);
+    await confirm();
+    const id = started.document.id;
+
+    await w.caretaker.documents.remove({ id });
+    expect(await codesOf(w.caretaker.documents.links({ id }))).toBe("NOT_FOUND:documentService:notFound");
+    expect(await codesOf(w.owner.documents.restore({ id }))).toBe("FORBIDDEN:documentService:notYours");
+    expect(await w.caretaker.documents.restore({ id })).toMatchObject({
+      id,
+      deletedAt: null,
+      state: "ready",
+    });
+    expect(await codesOf(w.viewer.documents.links({ id }))).toBe("ok");
+    expect(await codesOf(w.viewer.documents.remove({ id }))).toBe("FORBIDDEN:documentService:notAllowed");
+  });
+});
+
+describe("the data export", () => {
+  it("lists a viewer's documents by name, kind, type and dates, with no card and no key", async () => {
+    const w = await world();
+    const dnr = await add(w.caretaker, w.groupId, { kind: "directive", mime: "application/pdf" });
+    await dnr.confirm();
+    await (await add(w.caretaker, w.groupId, { kind: "insurance" })).confirm();
+
+    const file = ok(await exportService.forAccount(w.u.viewer.ctx));
+    const rows = file.groups.find((g) => g.group.id === w.groupId)!.tables.recipientDocumentSchema;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: dnr.started.document.id,
+      name: "DNR for Grandma Edie",
+      kind: "directive",
+      mime: "application/pdf",
+    });
+    expect(rows[0]).toHaveProperty("createdAt");
+    for (const key of ["wrappedKey", "fileKey", "previewKey"]) expect(rows[0]).not.toHaveProperty(key);
+  });
+});

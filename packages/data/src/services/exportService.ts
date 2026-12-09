@@ -29,6 +29,7 @@ import {
   providerModel,
   recipientAllergyModel,
   recipientConditionModel,
+  recipientDocumentModel,
   recordTagModel,
   reminderOverrideModel,
   symptomTypeModel,
@@ -147,6 +148,10 @@ export const EXPORT_SPEC = {
     // The member's own rows only.
     memberCalendarSettingSchema: table(memberCalendarSettingModel, { omit: ["feedTokenHash"] }),
     reminderOverrideSchema: table(reminderOverrideModel, { parents: { entryId: "timelineEntrySchema" } }),
+    // A list of the documents the member sees (the model narrows by kind); never a key. The files aren't in it.
+    recipientDocumentSchema: table(recipientDocumentModel, {
+      omit: ["wrappedKey", "fileKey", "previewKey", "state"],
+    }),
   },
   never: {
     noteUpdateSchema: "pending edits, folded into the document's text",
@@ -160,7 +165,6 @@ export const EXPORT_SPEC = {
     googleOauthStateSchema: "sealed sign-in secrets",
     calendarSyncJobSchema: "a job queue",
     groupFileKeySchema: "a wrapped group key",
-    recipientDocumentSchema: "not yet: listed once its model narrows it by kind",
   },
 } as const satisfies {
   exported: Partial<Record<DbSchemaName, ExportedTable>>;
