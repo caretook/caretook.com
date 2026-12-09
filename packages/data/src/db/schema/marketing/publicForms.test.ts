@@ -7,7 +7,6 @@ import {
   MIN_FORM_MS,
   spamVerdict,
 } from "../../../domain/marketing/publicFormRules";
-import { publicForms as publicFormsText } from "../../../i18n/en/publicForms";
 import { contactSendZSchema, waitlistJoinZSchema } from "./publicForms";
 
 const human = { elapsedMs: MIN_FORM_MS + 500 };
