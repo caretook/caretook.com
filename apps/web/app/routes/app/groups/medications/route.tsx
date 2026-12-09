@@ -1,11 +1,15 @@
 import type { Route } from "./+types/route";
 
 import { useMemo } from "react";
+import { medicationPages } from "@caretook/data/i18n";
 import { Outlet, PrefetchPageLinks, useLocation } from "react-router";
 import { Page, PageHeader, TabNav } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { medicationTabOf } from "~/lib/medications/medicationSheets";
 import { PrintMenu } from "./PrintMenu";
 import { useAddMenu } from "./useAddMenu";
@@ -19,36 +23,42 @@ import { useAddMenu } from "./useAddMenu";
 // children), the add-pass sheet over Passes. Plain `medications` has no tab
 // of its own: every link goes to one.
 
-export const meta = () => [{ title: "Medications · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(medicationPages)("title")) }];
 
 export default function Medications({ params }: Route.ComponentProps) {
   const group = useGroup();
+  const t = useText(medicationPages);
   const section = sectionAccent("medications", { easy: group.easyRole });
   const { pathname, search } = useLocation();
   const add = useAddMenu(params.groupId, medicationTabOf(params.groupId, pathname), search);
   const tabs = useMemo(
     () => [
-      { label: "Schedule", to: appUrls.medicationSchedule(params.groupId) },
-      { label: "Medications", to: appUrls.medicationList(params.groupId) },
-      { label: "Med times", to: appUrls.medicationPasses(params.groupId) },
+      { label: t("tabs.schedule"), to: appUrls.medicationSchedule(params.groupId) },
+      { label: t("tabs.list"), to: appUrls.medicationList(params.groupId) },
+      { label: t("tabs.passes"), to: appUrls.medicationPasses(params.groupId) },
     ],
-    [params.groupId],
+    [params.groupId, t],
   );
 
   return (
     <Page>
       <PageHeader
-        title="Medications"
+        title={t("title")}
         {...section}
         actions={<PrintMenu groupId={params.groupId} />}
         add={
-          group.canWrite && { label: "Add", menuLabel: "Add", items: add.items, "data-add-medication": "" }
+          group.canWrite && {
+            label: t("add"),
+            menuLabel: t("add"),
+            items: add.items,
+            "data-add-medication": "",
+          }
         }
       />
       {/* The sheets' modules, loaded ahead, so they open offline too. */}
       {group.canWrite && add.prefetch.map((page) => <PrefetchPageLinks key={page} page={page} />)}
 
-      <TabNav label="Medications tabs" tabs={tabs} accent={section?.accent} />
+      <TabNav label={t("tabs.label")} tabs={tabs} accent={section?.accent} />
 
       {/* The tab, and any sheet over it. */}
       <Outlet />
