@@ -5,13 +5,17 @@ import type { LocalPass, PassRow } from "~/lib/medications/medicationPasses.sync
 import type { SyncDb } from "~/lib/sync";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
+import { medicationPages } from "@caretook/data/i18n";
 import { useState } from "react";
 import { Outlet } from "react-router";
 import { Sheet } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { sessionContext } from "~/lib/auth/session";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { loadDueDoses } from "~/lib/medications/dueDoses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
 import { deletePass } from "~/lib/medications/deletePass";
@@ -33,7 +37,10 @@ import { byRound, loadPasses, usePasses, usePassZoneNote, useTodayPasses } from 
 // and add one in the add-pass sheet (`new`, a child route, opened from the
 // header's `+`). Viewers read only.
 
-export const meta = () => [{ title: "Med times · Medications · Caretook" }];
+export const meta = () => {
+  const t = textOf(medicationPages);
+  return [{ title: pageTitle(t("passes.title"), t("title")) }];
+};
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
@@ -46,7 +53,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const action = passActionFromForm(await request.formData());
-  if (!action) return { ok: false, error: "Nothing to do", issues: [] };
+  if (!action) return { ok: false, error: textOf(medicationPages)("nothingToDo"), issues: [] };
   switch (action.intent) {
     case "create":
       return createPass(db, group.id, { name: action.name, time: action.time, timing: action.timing });
@@ -106,7 +113,17 @@ export function shouldRevalidate({
   return defaultShouldRevalidate;
 }
 
+const descriptionKey = (canWrite: boolean, zone: boolean) =>
+  canWrite
+    ? zone
+      ? "passes.description.zone"
+      : "passes.description.base"
+    : zone
+      ? "passes.description.viewZone"
+      : "passes.description.viewBase";
+
 export default function MedicationPasses({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(medicationPages);
   const group = useGroup();
   const passes = usePasses(params.groupId, loaderData);
   const { today, timeZone, anchorsOf } = useTodayPasses(params.groupId, loaderData.due);
@@ -124,9 +141,7 @@ export default function MedicationPasses({ loaderData, params }: Route.Component
   return (
     <div className="space-y-4" data-passes-page>
       <p className="text-muted text-sm" data-passes-description>
-        When medications are given.
-        {zoneNote && ` ${zoneNote}.`}
-        {!group.canWrite && " You can view the med times."}
+        {t(descriptionKey(group.canWrite, !!zoneNote), { note: zoneNote ?? "" })}
       </p>
 
       <PassList
@@ -144,7 +159,7 @@ export default function MedicationPasses({ loaderData, params }: Route.Component
           guardChanges
           isOpen
           onOpenChange={(open) => !open && close()}
-          title={`Edit ${editing.pass.name}`}
+          title={t("passes.edit", { name: editing.pass.name })}
         >
           <PassForm
             pass={editing.pass}
