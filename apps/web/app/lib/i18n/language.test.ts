@@ -140,6 +140,14 @@ describe("the text a page loads", () => {
     expect(asked()).toEqual(["public"]);
   });
 
+  it("is the address's language's public text at a start on a translated page, the device staying in its own", async () => {
+    const page = await pageAt("/es/contact");
+    await page.startLanguage(inputs({ browserLanguages: ["en-US"] }));
+    expect(page.text.language).toBe("en");
+    expect(page.text.hasResourceBundle("es", "publicForms")).toBe(true);
+    expect(asked()).toEqual(["public"]);
+  });
+
   it("is all of it at a start in the app, and on the pages that lead into it", async () => {
     const page = await pageAt("/app/groups/1/timeline");
     await page.startLanguage(inputs({ saved: "es" }));

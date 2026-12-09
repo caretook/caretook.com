@@ -3,6 +3,7 @@ import type { WaitlistBandContent } from "../sections/types";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { waitlistSource } from "../sections/forms";
+import { useSiteLanguage } from "../site/language";
 import { PublicFormFrame, SelectField, SubmitButton, TextField, usePublicForm } from "../sections/PublicForm";
 import { BAND_ACCENT, CONTAINER, H2, SECTION } from "../sections/look";
 import { CTA_ON_ACCENT, CtaLink } from "../sections/Sections";
@@ -17,15 +18,17 @@ const CARING_FOR_OPTIONS = CARING_FOR.map((value) => ({ value, label: CARING_FOR
  */
 export function WaitlistBand({ content }: { content: WaitlistBandContent }) {
   const copy = content.form;
-  const form = usePublicForm((data, guard) =>
-    rpc.public.waitlist.join({
-      email: formString(data, "email"),
-      firstName: formString(data, "firstName"),
-      caringFor: formString(data, "caringFor") as (typeof CARING_FOR)[number] | "",
-      heardFrom: formString(data, "heardFrom"),
-      source: waitlistSource(window.location.pathname, window.location.search),
-      ...guard,
-    }),
+  const form = usePublicForm(
+    (data, guard) =>
+      rpc.public.waitlist.join({
+        email: formString(data, "email"),
+        firstName: formString(data, "firstName"),
+        caringFor: formString(data, "caringFor") as (typeof CARING_FOR)[number] | "",
+        heardFrom: formString(data, "heardFrom"),
+        source: waitlistSource(window.location.pathname, window.location.search),
+        ...guard,
+      }),
+    useSiteLanguage(),
   );
 
   return (
