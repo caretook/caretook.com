@@ -1,6 +1,8 @@
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync";
 
+import { profilePages } from "@caretook/data/i18n";
+import { textOf } from "../i18n/text";
 import { recordAction } from "../app-shell/recentActions";
 import { removeAllergy, restoreAllergy } from "./allergies.sync";
 
@@ -17,7 +19,7 @@ export async function deleteAllergy(db: SyncDb, allergyId: string): Promise<Acti
   if (kept)
     recordAction({
       groupId: kept.groupId,
-      label: `Deleted: ${kept.substance}`,
+      label: textOf(profilePages)("undo.allergyDeleted", { substance: kept.substance }),
       toastData: { "data-allergy-removed": kept.id },
       undo: () => restoreAllergy(db, kept),
     });

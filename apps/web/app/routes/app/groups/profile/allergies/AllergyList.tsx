@@ -2,10 +2,13 @@ import type { AllergyState } from "~/lib/medications/allergies";
 import type { ActionResult } from "~/lib/core/api";
 import type { LocalAllergy } from "~/lib/medications/allergies.sync";
 
+import { medications, profilePages } from "@caretook/data/i18n";
 import { Pencil, Trash2 } from "lucide-react";
 import { useFetcher } from "react-router";
 import { Button, IconButton, List, ListRow, Message } from "~/components/ui";
-import { allergyText, NO_KNOWN_ALLERGIES } from "~/lib/medications/allergies";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { allergyText } from "~/lib/medications/allergies";
 import { ALLERGY_FIELD } from "~/lib/medications/allergyActions";
 
 /**
@@ -20,6 +23,9 @@ export function AllergyList({
   state: AllergyState<LocalAllergy>;
   onEdit: (allergy: LocalAllergy) => void;
 }) {
+  const t = useText(profilePages);
+  const meds = useText(medications);
+  const words = useWords();
   const fetcher = useFetcher<ActionResult>();
   const post = (fields: Record<string, string>) => void fetcher.submit(fields, { method: "post" });
   const refusal = fetcher.state === "idle" && fetcher.data && !fetcher.data.ok ? fetcher.data.error : null;
@@ -35,12 +41,12 @@ export function AllergyList({
               trailing={
                 <>
                   <IconButton
-                    label={`Edit ${allergy.substance}`}
+                    label={t("allergies.edit", { substance: allergy.substance })}
                     icon={Pencil}
                     onPress={() => onEdit(allergy)}
                   />
                   <IconButton
-                    label={`Remove ${allergy.substance}`}
+                    label={t("allergies.remove", { substance: allergy.substance })}
                     icon={Trash2}
                     onPress={() =>
                       post({ [ALLERGY_FIELD.intent]: "remove", [ALLERGY_FIELD.allergyId]: allergy.id })
@@ -49,31 +55,31 @@ export function AllergyList({
                 </>
               }
             >
-              <span className="wrap-break-word">{allergyText(allergy)}</span>
+              <span className="wrap-break-word">{allergyText(allergy, words)}</span>
             </ListRow>
           ))}
         </List>
       ) : state.kind === "none" ? (
         <div className="flex items-center justify-between gap-2" data-no-known-allergies>
-          <p className="font-semibold">{NO_KNOWN_ALLERGIES}</p>
+          <p className="font-semibold">{meds("allergies.none")}</p>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => post({ [ALLERGY_FIELD.intent]: "noKnown", [ALLERGY_FIELD.on]: "0" })}
             data-clear-no-known=""
           >
-            Clear
+            {t("allergies.clear")}
           </Button>
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2" data-allergies-not-recorded>
-          <p className="text-muted text-sm">Nothing recorded yet. Add an allergy below, or:</p>
+          <p className="text-muted text-sm">{t("allergies.notRecorded")}</p>
           <Button
             size="sm"
             onClick={() => post({ [ALLERGY_FIELD.intent]: "noKnown", [ALLERGY_FIELD.on]: "1" })}
             data-record-no-known=""
           >
-            {NO_KNOWN_ALLERGIES}
+            {meds("allergies.none")}
           </Button>
         </div>
       )}
