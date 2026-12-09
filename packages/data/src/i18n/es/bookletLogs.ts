@@ -36,7 +36,7 @@ export default {
       purpose: "Las tareas abiertas para marcar a mano, con líneas en blanco para las nuevas.",
       marks:
         "Marca la casilla cuando esté lista y escribe tus iniciales. Escribe las tareas nuevas en las líneas en blanco.",
-      columns: { done: "Lista", todo: "Tarea", due: "Vence", who: "Quién", initials: "Iniciales" },
+      columns: { todo: "Tarea", due: "Vence", who: "Quién" },
       dueAt: "{{day}} {{time}}",
       overdue: "Vencida · {{when}}",
       formerMember: "Miembro anterior",
@@ -48,14 +48,12 @@ export default {
       marks:
         "Escribe una fila cada vez que revises: la hora, el dolor de 0 a 10, las mediciones, lo que se comió y se bebió, los síntomas y notas, y tus iniciales. Llena el cuadro de relevo al final del turno.",
       columns: {
-        time: "Hora",
         pain: "Dolor (0–10)",
         temperature: "Temperatura",
         "blood-pressure": "Presión arterial",
         meals: "Comidas",
         fluids: "Líquidos",
         notes: "Síntomas y notas",
-        initials: "Iniciales",
       },
       temperatureIn: "{{label}} ({{unit}})",
       key: {
@@ -70,7 +68,6 @@ export default {
         title: "Relevo de turno",
         from: "De",
         to: "Para",
-        time: "Hora",
         next: "Lo que la siguiente persona necesita saber",
       },
     },
@@ -82,13 +79,11 @@ export default {
         "Escribe una fila por cada dosis según sea necesario que se dio: la fecha y la hora, el medicamento, la dosis, el motivo y tus iniciales. Después, marca si ayudó.",
       none: "No hay medicamentos según sea necesario",
       columns: {
-        date: "Fecha",
         time: "Hora de la dosis",
         medicine: "Medicamento",
         dose: "Dosis",
         reason: "Motivo",
         helped: "¿Ayudó?",
-        initials: "Iniciales",
       },
       helped: { yes: "Sí", "a-little": "Un poco", no: "No" },
     },

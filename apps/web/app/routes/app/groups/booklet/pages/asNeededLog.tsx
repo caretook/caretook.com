@@ -2,7 +2,7 @@ import type { Words } from "@caretook/data/i18n";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { LocalMedication, MedicationRow } from "~/lib/medications/medications.sync";
 
-import { bookletLogs } from "@caretook/data/i18n";
+import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { medicationTitle, scheduleText } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
@@ -64,6 +64,7 @@ type AsNeededRows = MedicationRow[];
 function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededRows>) {
   const headingId = useId();
   const t = useText(bookletLogs);
+  const shared = useText(booklet);
   const words = useWords();
   const { locale } = useFormat();
   const query = medicationsQuery(groupId, { status: "current" });
@@ -108,7 +109,9 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
           <tr>
             {AS_NEEDED_LOG_COLUMNS.map((column) => (
               <th key={column.id} className={`${CELL} ${column.className}`}>
-                {t(`asNeeded.columns.${column.id}`)}
+                {column.id === "date" || column.id === "initials"
+                  ? shared(`writeIn.${column.id}`)
+                  : t(`asNeeded.columns.${column.id}`)}
               </th>
             ))}
           </tr>

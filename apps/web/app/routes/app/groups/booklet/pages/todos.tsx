@@ -6,7 +6,7 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { assigneeOf, todoState } from "@caretook/data/domain";
 import { formatDate } from "@caretook/data/schema";
-import { bookletLogs } from "@caretook/data/i18n";
+import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { textOf } from "~/lib/i18n/text";
@@ -85,6 +85,7 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
   const headingId = useId();
   const group = useGroup();
   const t = useText(bookletLogs);
+  const shared = useText(booklet);
   const words = useWords();
   const timeZone = group.recipient?.timeZone || "UTC";
   const tq = todosQuery(groupId);
@@ -117,12 +118,12 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
           <thead className="text-base-content/70 text-sm">
             <tr>
               <th className={`${CELL} w-10`}>
-                <span className="sr-only">{t("todos.columns.done")}</span>
+                <span className="sr-only">{shared("writeIn.done")}</span>
               </th>
               <th className={CELL}>{t("todos.columns.todo")}</th>
               <th className={CELL}>{t("todos.columns.due")}</th>
               <th className={CELL}>{t("todos.columns.who")}</th>
-              <th className={`${CELL} w-20`}>{t("todos.columns.initials")}</th>
+              <th className={`${CELL} w-20`}>{shared("writeIn.initials")}</th>
             </tr>
           </thead>
           <tbody>
