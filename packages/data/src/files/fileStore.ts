@@ -90,8 +90,8 @@ export const localFileStore = (dir: string, env: NodeJS.ProcessEnv = process.env
   };
   return {
     dir,
-    uploadUrl: async (key, { expiresIn }) => link(key, "PUT", expiresIn),
-    downloadUrl: async (key, expiresIn) => link(key, "GET", expiresIn),
+    uploadUrl: (key, { expiresIn }) => Promise.resolve(link(key, "PUT", expiresIn)),
+    downloadUrl: (key, expiresIn) => Promise.resolve(link(key, "GET", expiresIn)),
     head: async (key) => {
       try {
         return (await stat(pathFor(dir, key))).size;

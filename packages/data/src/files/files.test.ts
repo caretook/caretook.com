@@ -2,7 +2,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { fileStore, localFileStore, verifyLocalToken, writeLocal } from "./fileStore";
 import { keyService } from "./keyService";
@@ -12,11 +12,13 @@ const tokenOf = (url: string) => new URL(url, "http://x").searchParams.get("t");
 
 describe("local file store links", () => {
   it("verifies for its key and method within its window, and no other", async () => {
+    const now = new Date("2026-01-01T12:00:00Z").getTime();
+    vi.useFakeTimers({ now });
     const store = localFileStore(await mkdtemp(join(tmpdir(), "files-")), env)!;
     const url = await store.uploadUrl("abc123", { type: "image/jpeg", bytes: 10, expiresIn: 600 });
     expect(url).toMatch(/^\/dev\/files\/abc123\?t=/);
     const token = tokenOf(url);
-    const now = Date.now();
+    vi.useRealTimers();
     expect(verifyLocalToken(token, "abc123", "PUT", env, now)).toBe(true);
     expect(verifyLocalToken(token, "abc123", "PUT", env, now + 599_000)).toBe(true);
     expect(verifyLocalToken(token, "abc123", "PUT", env, now + 601_000)).toBe(false);
