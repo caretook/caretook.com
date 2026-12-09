@@ -383,6 +383,7 @@ describe("a session check a test leaves running", () => {
       api: {
         "/api/auth/get-session": () => {
           asked++;
+          // eslint-disable-next-line caretook/no-fixed-sleep -- an answer that comes after the test has ended
           return new Promise((resolve) => setTimeout(() => resolve(answer), 150));
         },
       },

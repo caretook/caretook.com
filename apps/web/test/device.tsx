@@ -12,6 +12,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { ToastRegion } from "~/components/ui";
 import { cacheSessionUser, cachedSessionUser, sessionChecksDone, sessionContext } from "~/lib/auth/session";
+import { withTimeout } from "~/lib/auth/sessionRules";
 import { installTestDatabase } from "~/lib/sync";
 import { searchIndexSettled } from "~/lib/search/search.sync";
 import * as appLayout from "~/routes/app/layout/route";
@@ -601,24 +602,14 @@ export const renderInRouter = async (
  * Vitest's own frame, so the file hangs. Resolves a message naming the wait if
  * it isn't over within `WAIT_TIMEOUT`, else null.
  */
-const sessionWorkEnded = async (): Promise<string | null> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<string>((resolve) => {
-    timer = setTimeout(
-      () =>
-        resolve(
-          `closeDevices: a session check the test started was still running after ${WAIT_TIMEOUT} ms ` +
-            "(an answer that never came, or a timer the test faked); the next test would have inherited it.",
-        ),
-      WAIT_TIMEOUT,
-    );
-  });
-  try {
-    return await Promise.race([sessionChecksDone().then(() => null), late]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
+const sessionWorkEnded = (): Promise<string | null> =>
+  withTimeout(
+    sessionChecksDone().then(() => null),
+    WAIT_TIMEOUT,
+    () =>
+      `closeDevices: a session check the test started was still running after ${WAIT_TIMEOUT} ms ` +
+      "(an answer that never came, or a timer the test faked); the next test would have inherited it.",
+  );
 
 /** After each test: unmount first (test/setup.ts), then dispose of the routers, close every device and reset the page. */
 export const closeDevices = async () => {
