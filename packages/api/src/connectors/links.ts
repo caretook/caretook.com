@@ -25,6 +25,9 @@ export const todoPath = (groupId: string, todoId: string) =>
 /** The care recipient's profile page (where a condition's conditions card is). */
 export const profilePath = (groupId: string) => `${groupPath(groupId)}/profile`;
 
+/** The recipient's emergency sheet (the profile's emergency order and outside contacts). */
+export const emergencySheetPath = (groupId: string) => `${profilePath(groupId)}/emergency`;
+
 /** The group's provider directory. */
 export const providersPath = (groupId: string) => `${groupPath(groupId)}/providers`;
 

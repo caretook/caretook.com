@@ -24,6 +24,12 @@ import { search } from "./search";
 import { taggedItems } from "./taggedItems";
 import { tagRecord, untagRecord } from "./tagWrites";
 import { doseSchedule } from "./doseSchedule";
+import {
+  addOutsideContact,
+  listOutsideContacts,
+  removeOutsideContact,
+  updateOutsideContact,
+} from "./outsideContacts";
 import { pastDoses } from "./pastDoses";
 import { removeProvider, updateProvider } from "./providerWrites";
 import { todaysDoses } from "./todaysDoses";
@@ -63,6 +69,7 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   recipientProfile,
   listTags,
   taggedItems,
+  listOutsideContacts,
   // Writes
   logVitals,
   logSymptom,
@@ -91,4 +98,7 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   removeProvider,
   removeCondition,
   setConditionProviders,
+  addOutsideContact,
+  updateOutsideContact,
+  removeOutsideContact,
 ];
