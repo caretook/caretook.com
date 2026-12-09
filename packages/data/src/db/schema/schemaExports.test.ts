@@ -585,6 +585,7 @@ const SCHEMA_EXPORTS = [
   "roleKey",
   "roleName",
   "sameSchedule",
+  "savedOrDefault",
   "scheduleChangeParts",
   "scheduleHasPass",
   "scheduleHistory",
