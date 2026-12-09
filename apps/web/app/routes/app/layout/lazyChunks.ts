@@ -6,3 +6,4 @@
 export const installTip = () => import("./useInstallTip").then((m) => m.InstallTip);
 export const pullToRefresh = () => import("./PullToRefreshView").then((m) => m.PullToRefreshView);
 export const setupMenuStep = () => import("./SetupMenuStep").then((m) => m.SetupMenuStep);
+export const groupMenuPeriod = () => import("./GroupMenuPeriod").then((m) => m.GroupMenuPeriod);
