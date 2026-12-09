@@ -14,11 +14,4 @@ export default [
   "apps/web/app/routes/marketing/accessibility/route.tsx",
   "apps/web/app/routes/marketing/sections/Sections.tsx",
   "apps/web/app/routes/marketing/sections/PageSections.tsx",
-  "apps/web/app/routes/marketing/sections/LegalPage.tsx",
-  "apps/web/app/routes/marketing/sections/icons.tsx",
-  "apps/web/app/routes/marketing/layout/MarketingAnalytics.tsx",
-  "apps/web/app/routes/marketing/privacy/route.tsx",
-  "apps/web/app/routes/marketing/terms/route.tsx",
-  "apps/web/app/routes/marketing/health-data-privacy/route.tsx",
-  "apps/web/app/lib/marketing/noindex.ts",
 ];

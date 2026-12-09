@@ -20,6 +20,5 @@ export function meta({ matches }: Route.MetaArgs) {
 }
 
 export default function Page() {
-  const language = useSiteLanguage();
-  return <LegalPage id="accessibility" content={CONTENT[language]} language={language} />;
+  return <LegalPage content={CONTENT[useSiteLanguage()]} />;
 }

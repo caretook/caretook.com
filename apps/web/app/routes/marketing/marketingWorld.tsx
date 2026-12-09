@@ -41,9 +41,6 @@ const SPANISH: [string, string, RouteModule][] = [
   ["about", "/es/about", about],
   ["contact", "/es/contact", contact],
   ["accessibility", "/es/accessibility", accessibility],
-  ["privacy", "/es/privacy", privacy],
-  ["terms", "/es/terms", terms],
-  ["health-data-privacy", "/es/health-data-privacy", healthDataPrivacy],
 ];
 
 /** Where the site's links leave it (sign-in, access codes): a stand-in page each, so `location()` follows. */

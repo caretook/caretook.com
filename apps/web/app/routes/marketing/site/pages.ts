@@ -30,14 +30,13 @@ export const MARKETING_PAGES = [
   { id: "faq", path: "/faq", label: "FAQ", area: "site", header: true, translations: ["es"] },
   { id: "about", path: "/about", label: "About", area: "site", header: true, translations: ["es"] },
   { id: "contact", path: "/contact", label: "Contact", area: "site", translations: ["es"] },
-  { id: "privacy", path: "/privacy", label: "Privacy policy", area: "legal", translations: ["es"] },
-  { id: "terms", path: "/terms", label: "Terms", area: "legal", translations: ["es"] },
+  { id: "privacy", path: "/privacy", label: "Privacy policy", area: "legal" },
+  { id: "terms", path: "/terms", label: "Terms", area: "legal" },
   {
     id: "health-data-privacy",
     path: "/health-data-privacy",
     label: "Consumer health data notice",
     area: "legal",
-    translations: ["es"],
   },
   { id: "accessibility", path: "/accessibility", label: "Accessibility", area: "site", translations: ["es"] },
 ] as const satisfies readonly MarketingPage[];

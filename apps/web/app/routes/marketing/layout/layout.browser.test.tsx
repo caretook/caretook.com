@@ -309,7 +309,7 @@ describe("home's head", () => {
 });
 
 describe("the site in Spanish", () => {
-  test("/es/about is in Spanish, links the Spanish pages at their /es/ address, and switches to English, keeping the choice", async () => {
+  test("/es/about is in Spanish, links a page without Spanish at its English address, and switches to English, keeping the choice", async () => {
     document.cookie = `${LANGUAGE_COOKIE}=; Path=/; Max-Age=0`;
     const { screen } = await openMarketing("/es/about", { width: 1280 });
     const banner = screen.getByRole("banner");
@@ -322,7 +322,7 @@ describe("the site in Spanish", () => {
       .toHaveAttribute("href", "/es/about");
     await expect
       .element(screen.getByRole("contentinfo").getByRole("link", { name: words.privacy }))
-      .toHaveAttribute("href", "/es/privacy");
+      .toHaveAttribute("href", "/privacy");
 
     const toEnglish = banner.getByRole("link", { name: LANGUAGE_NAMES.en });
     await expect.element(toEnglish).toHaveAttribute("href", "/about");
@@ -333,9 +333,9 @@ describe("the site in Spanish", () => {
       .element(banner.getByRole("link", { name: LANGUAGE_NAMES.es }))
       .toHaveAttribute("href", "/es/about");
 
-    // The privacy policy is written in both: its switch goes to the Spanish one.
+    // The privacy policy has no Spanish: no switch there.
     await screen.getByRole("contentinfo").getByRole("link", { name: "Privacy policy" }).click();
     await expect.element(screen.getByRole("heading", { level: 1, name: privacy.heading })).toBeVisible();
-    expect(document.querySelector("[data-language-switch]")?.getAttribute("href")).toBe("/es/privacy");
+    expect(document.querySelector("[data-language-switch]")).toBeNull();
   });
 });

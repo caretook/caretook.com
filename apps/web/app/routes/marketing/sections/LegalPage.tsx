@@ -1,12 +1,8 @@
-import type { Language } from "@caretook/data/language";
-
 import { Link } from "react-router";
 import { Notice } from "~/components/ui/plain";
 
-import { FRAME_WORDS } from "../layout/frameWords";
-import { ENGLISH, pagePath, type MarketingPageId } from "../site/pages";
 import { CONTAINER, H1, H2, SECTION } from "./look";
-import { fillWords, formatLegalDate, inlineParts, TOC_MIN_SECTIONS } from "./legal";
+import { formatLegalDate, inlineParts, TOC_MIN_SECTIONS } from "./legal";
 import type { LegalBlock, LegalPageContent } from "./legal";
 
 /**
@@ -58,34 +54,17 @@ function Block({ block }: { block: LegalBlock }) {
   return <h3 className="pt-2 text-lg font-semibold text-base-content">{block.subheading}</h3>;
 }
 
-export function LegalPage({
-  id,
-  content,
-  language = ENGLISH,
-}: {
-  /** The page, so a translation can link to its English text. */
-  id: MarketingPageId;
-  content: LegalPageContent;
-  /** The language the page's text is in (the address's). */
-  language?: Language;
-}) {
-  const words = FRAME_WORDS[language].legal;
+export function LegalPage({ content }: { content: LegalPageContent }) {
   const toc = content.sections.length >= TOC_MIN_SECTIONS;
   return (
     // The site's container, with the text kept to a reading width inside it.
     <article aria-labelledby="page-heading" className={`${CONTAINER} ${SECTION}`}>
       <div className="mx-auto max-w-3xl">
-        {language !== ENGLISH && (
-          <div role="note" data-governing className="mb-8">
-            <Notice tone="info">
-              <Inline text={fillWords(words.governing, { path: pagePath(id) })} />
-            </Notice>
-          </div>
-        )}
         {content.draft && (
           <div role="note" data-draft className="mb-8">
             <Notice tone="warning">
-              <strong>{words.draftTitle}</strong> {words.draftBody}
+              <strong>DRAFT, not yet reviewed.</strong> This text is a draft for legal review. It isn&apos;t
+              final and may change before Caretook opens to the public.
             </Notice>
           </div>
         )}
@@ -93,8 +72,7 @@ export function LegalPage({
           {content.heading}
         </h1>
         <p className="mt-3 text-base text-base-content/70" data-last-updated>
-          {words.lastUpdated}{" "}
-          <time dateTime={content.lastUpdated}>{formatLegalDate(content.lastUpdated, language)}</time>
+          Last updated <time dateTime={content.lastUpdated}>{formatLegalDate(content.lastUpdated)}</time>
         </p>
         <div className="mt-6 space-y-4 leading-relaxed">
           {content.intro.map((p) => (
@@ -107,7 +85,7 @@ export function LegalPage({
         {toc && (
           <nav aria-labelledby="toc-heading" className="mt-10 rounded-box bg-base-200 p-5 sm:p-6">
             <h2 id="toc-heading" className="font-semibold">
-              {FRAME_WORDS[language].sections.onThisPage}
+              On this page
             </h2>
             <ol className="mt-3 list-decimal space-y-1 pl-6 text-base">
               {content.sections.map((s) => (
@@ -128,16 +106,14 @@ export function LegalPage({
               <Link
                 to={`#${s.id}`}
                 className="ml-2 rounded-field font-normal text-base-content/50 no-underline hover:text-primary-ink focus-visible:text-primary-ink"
-                aria-label={fillWords(words.sectionLink, { heading: s.heading })}
+                aria-label={`Link to this section: ${s.heading}`}
                 data-anchor
               >
                 #
               </Link>
             </h2>
             <div className="mt-4 rounded-box border-l-4 border-primary bg-primary/5 p-4 sm:p-5">
-              <p className="text-sm font-semibold tracking-wide text-primary-ink uppercase">
-                {words.inPlainWords}
-              </p>
+              <p className="text-sm font-semibold tracking-wide text-primary-ink uppercase">In plain words</p>
               <p className="mt-1 leading-relaxed">
                 <Inline text={s.summary} />
               </p>
