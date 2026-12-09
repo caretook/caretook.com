@@ -44,7 +44,12 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
 import { SCREENSHOT_FRAMES } from "../../apps/web/app/routes/marketing/site/screenshotFrames.ts";
-import { SCREENSHOTS_DIR as OUT, WIDTHS } from "../project/screenshots-upload.mjs";
+import {
+  SCREENSHOTS_DIR as OUT,
+  SCREENSHOTS_FILE,
+  WIDTHS,
+  pictureFrames,
+} from "../project/screenshots-upload.mjs";
 import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, waitFor } from "./fixtures.mjs";
 
 // The search page's everyday word, and the booklet page pictured (its weekly dose chart).
@@ -104,6 +109,8 @@ const FRAMES = {
   phone: { ...SCREENSHOT_FRAMES.phone, scale: 2, mobile: true },
   desktop: { ...SCREENSHOT_FRAMES.desktop, scale: 1, mobile: false },
 };
+// Each picture's frame, from site/screenshots.ts (read as text: plain Node can't load it).
+const FRAME_OF = pictureFrames(readFileSync(SCREENSHOTS_FILE, "utf8"));
 const QUALITY = 78;
 // The staged chat the assistants picture shows, and the seeded note note-full opens.
 const CHAT = readFileSync(new URL("marketing-chat.html", import.meta.url), "utf8");
@@ -122,10 +129,13 @@ const BANNER = 'main section[aria-label="Live now"]';
 const rowsShown = () => document.querySelectorAll("main ol > li").length > 3;
 
 /**
- * A phone at 2x (so one render gives both sizes), or a desktop screen; each
- * with its own client IP for the sign-in limits.
+ * The device for a picture, in its frame from site/screenshots.ts: a phone at
+ * 2x (so one render gives both sizes), or a desktop screen; each with its own
+ * client IP for the sign-in limits. A device can shoot other pictures with the
+ * same frame.
  */
-async function openDevice(browser, frame = FRAMES.phone) {
+async function openDevice(browser, name) {
+  const frame = FRAMES[FRAME_OF[name]];
   const context = await browser.newContext({
     baseURL: BASE,
     viewport: { width: frame.width, height: frame.height },
@@ -158,6 +168,11 @@ async function capture(page, width) {
 
 async function shoot(page, name, theme, { connected = true, keepFocus = false } = {}) {
   if (!wanted(name)) return;
+  if (page.frame !== FRAMES[FRAME_OF[name]]) {
+    console.log(`FAIL ${name}: shot on a device not in its frame (${FRAME_OF[name]})`);
+    failures++;
+    return;
+  }
   // Connected, so the header shows no "Offline" chip (but in the offline and
   // chat pictures); then let fonts and transitions settle, and hide the caret.
   if (connected)
@@ -211,8 +226,8 @@ const browser = await chromium.launch();
 let noteId = null;
 let eventId = null;
 try {
-  const m = await openDevice(browser);
-  const c = await openDevice(browser);
+  const m = await openDevice(browser, "timeline-rows");
+  const c = await openDevice(browser, "timeline-rows");
   setView("rows");
   // Straight to Dev Family's timeline by URL (member@ also has Dev Family 2).
   await signIn(m, "member@example.com", PW, { home: true });
@@ -277,9 +292,9 @@ try {
     }
   }
 
-  // The booklet's weekly dose chart as it prints, on a desktop screen.
+  // The booklet's weekly dose chart as it prints, in its frame (a desktop screen).
   if (wanted("booklet")) {
-    const d = await openDevice(browser, FRAMES.desktop);
+    const d = await openDevice(browser, "booklet");
     await signIn(d, "member@example.com", PW, { home: true });
     await d.goto(`/app/groups/${GROUP}/booklet?pages=${BOOKLET_PAGES}`);
     await d.locator("main [data-booklet-page]").first().waitFor({ timeout: 45_000 });
@@ -295,7 +310,7 @@ try {
 
   // 2. Easy mode: the timeline as the easy helper (an easy role is always easy).
   if (wanted("easy-mode")) {
-    const e = await openDevice(browser);
+    const e = await openDevice(browser, "easy-mode");
     await signIn(e, "easyhelper@example.com", PW, { home: true });
     await e.goto(timeline);
     await waitFor(e, rowsShown, { timeout: 45_000 });
@@ -310,7 +325,7 @@ try {
 
   // Family with the right access: the timeline as the easy viewer (easy mode, read only).
   if (wanted("members")) {
-    const v = await openDevice(browser);
+    const v = await openDevice(browser, "members");
     await signIn(v, "easyviewer@example.com", PW, { home: true });
     await v.goto(timeline);
     await waitFor(v, rowsShown, { timeout: 45_000 });
@@ -325,7 +340,7 @@ try {
 
   // The staged chat: a static page, no app, no sign-in.
   if (wanted("assistants")) {
-    const a = await openDevice(browser);
+    const a = await openDevice(browser, "assistants");
     await a.setContent(CHAT);
     for (const theme of ["light", "dark"]) {
       await scheme(a, theme);
@@ -336,7 +351,7 @@ try {
 
   // 3. Offline: the timeline after the browser goes offline and PowerSync stops.
   if (wanted("offline")) {
-    const o = await openDevice(browser);
+    const o = await openDevice(browser, "offline");
     await signIn(o, "member@example.com", PW, { home: true });
     await o.goto(timeline);
     await waitFor(o, rowsShown, { timeout: 45_000 });

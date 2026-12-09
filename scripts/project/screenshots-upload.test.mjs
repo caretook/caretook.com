@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { SCREENSHOTS } from "../../apps/web/app/routes/marketing/site/screenshots";
+import { SCREENSHOTS, screenshotFrame } from "../../apps/web/app/routes/marketing/site/screenshots";
 import {
   MANIFEST_FILE,
   MAX_BYTES,
@@ -14,6 +14,7 @@ import {
   formatManifest,
   manifestSource,
   mergeManifest,
+  pictureFrames,
   pictureNames,
   uploadName,
 } from "./screenshots-upload.mjs";
@@ -98,6 +99,14 @@ describe("manifestSource", () => {
 describe("the picture names", () => {
   it("are SCREENSHOTS' keys, read from the source without loading it", () => {
     expect(pictureNames(readFileSync(SCREENSHOTS_FILE, "utf8"))).toEqual(Object.keys(SCREENSHOTS));
+  });
+
+  // The generator opens each picture's device from these: a misread frame shoots it at the wrong size.
+  it("have the frames screenshotFrame gives, read from the source", () => {
+    const names = /** @type {(keyof typeof SCREENSHOTS)[]} */ (Object.keys(SCREENSHOTS));
+    expect(pictureFrames(readFileSync(SCREENSHOTS_FILE, "utf8"))).toEqual(
+      Object.fromEntries(names.map((name) => [name, screenshotFrame(name)])),
+    );
   });
 
   // The empty --dir means nothing could upload even if the name check broke.
