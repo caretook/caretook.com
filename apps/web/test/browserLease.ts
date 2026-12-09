@@ -24,9 +24,10 @@
 // integration tests and the rest of its close don't keep a slot. The teardown
 // frees whatever is still held (a cancelled run). In watch mode the lease stays
 // held to the close, since Vitest runs the global setup only once per process.
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, type ChildProcessByStdio } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import type { Reporter, TestProject, TestSpecification, Vitest } from "vitest/node";
@@ -77,6 +78,8 @@ export type HoldOptions = {
   /** Seconds to wait for a free slot (default: CARETOOK_BROWSER_LEASE_WAIT, else the tool's). */
   wait?: number;
   env?: NodeJS.ProcessEnv;
+  /** Where the command's own messages go (default: this process's stderr). */
+  stderr?: (text: string) => void;
 };
 
 /**
@@ -108,6 +111,7 @@ export function holdLease({
   watch = process.pid,
   env = process.env,
   wait = leaseWait(env),
+  stderr,
 }: HoldOptions = {}): Promise<{ held: boolean; release: Release }> {
   if (!main || !existsSync(join(main, ".loops"))) {
     return Promise.resolve({ held: false, release: async () => {} });
@@ -125,8 +129,12 @@ export function holdLease({
   const child = spawn("sh", ["-c", `${command} "$@"`, "lease", ...args], {
     cwd: repo,
     env,
-    stdio: ["pipe", "pipe", "inherit"],
-  });
+    stdio: ["pipe", "pipe", stderr ? "pipe" : "inherit"],
+  }) as ChildProcessByStdio<Writable, Readable, Readable | null>;
+  if (stderr && child.stderr) {
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", stderr);
+  }
   let exited = false;
   const gone = new Promise<void>((resolve) =>
     child.once("exit", () => {

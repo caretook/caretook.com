@@ -257,12 +257,14 @@ describe("settle", () => {
     const watchWithCallback = powersync.watchWithCallback.bind(powersync);
     powersync.watchWithCallback = (sql, params, handler, options) =>
       watchWithCallback(sql, params, sql === held ? { onResult: () => undefined } : handler, options);
-    const stop = watchLiveQuery(JSON.stringify([held, []]), () => undefined);
+    const heldKey = JSON.stringify([held, []]);
+    const stop = watchLiveQuery(heldKey, () => undefined);
     try {
       await createEntry(device.db, TEST_GROUP.id, SORE_KNEE);
-      // The hold took: the write's results wait behind the owed first result. A held watch that
-      // answers (PowerSync no longer watching through watchWithCallback) holds nothing to wait out.
-      await expect.poll(resultsHeld).toBe(true);
+      // The hold took: the write's results wait behind this watch's owed first result. A held watch
+      // that answers (PowerSync no longer watching through watchWithCallback) holds nothing to wait
+      // out, and another watch still owed its first result isn't this one.
+      await expect.poll(() => resultsHeld(heldKey)).toBe(true);
       await device.settle();
       expect(device.screen.getByText("Sore knee").query()).not.toBeNull();
     } finally {
