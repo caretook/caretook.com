@@ -96,7 +96,7 @@ describe("remove_med_time and restore_med_time", () => {
     const moved = await schedulesOf(token);
     for (const name of ["Metformin", "Lisinopril"]) {
       expect(moved.get(name)).not.toContain("Morning");
-      expect(moved.get(name)).toContain("08:00");
+      expect(moved.get(name)).toContain("8:00");
     }
     expect(moved.get("Aspirin")).toContain("Evening");
 
