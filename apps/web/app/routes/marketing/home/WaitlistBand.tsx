@@ -1,9 +1,7 @@
-import type { Language } from "@caretook/data/language";
 import type { WaitlistBandContent } from "../sections/types";
 
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
-import { useSiteLanguage } from "../site/language";
 import { waitlistSource } from "../sections/forms";
 import { PublicFormFrame, SelectField, SubmitButton, TextField, usePublicForm } from "../sections/PublicForm";
 import { BAND_ACCENT, CONTAINER, H2, SECTION } from "../sections/look";
@@ -17,21 +15,17 @@ const CARING_FOR_OPTIONS = CARING_FOR.map((value) => ({ value, label: CARING_FOR
  * A link to it moves focus here (`useHashMotion`), so Tab goes on to the form.
  * The page and any UTM parameters go with the entry as its source.
  */
-export function WaitlistBand({ content, language }: { content: WaitlistBandContent; language?: Language }) {
-  const site = useSiteLanguage();
-  const pageLanguage = language ?? site;
+export function WaitlistBand({ content }: { content: WaitlistBandContent }) {
   const copy = content.form;
-  const form = usePublicForm(
-    (data, guard) =>
-      rpc.public.waitlist.join({
-        email: formString(data, "email"),
-        firstName: formString(data, "firstName"),
-        caringFor: formString(data, "caringFor") as (typeof CARING_FOR)[number] | "",
-        heardFrom: formString(data, "heardFrom"),
-        source: waitlistSource(window.location.pathname, window.location.search),
-        ...guard,
-      }),
-    pageLanguage,
+  const form = usePublicForm((data, guard) =>
+    rpc.public.waitlist.join({
+      email: formString(data, "email"),
+      firstName: formString(data, "firstName"),
+      caringFor: formString(data, "caringFor") as (typeof CARING_FOR)[number] | "",
+      heardFrom: formString(data, "heardFrom"),
+      source: waitlistSource(window.location.pathname, window.location.search),
+      ...guard,
+    }),
   );
 
   return (
@@ -53,7 +47,7 @@ export function WaitlistBand({ content, language }: { content: WaitlistBandConte
             ))}
           </div>
         </div>
-        <PublicFormFrame label={content.heading} form={form} language={pageLanguage} thanks={copy.thanks}>
+        <PublicFormFrame label={content.heading} form={form} thanks={copy.thanks}>
           <TextField
             name="email"
             type="email"
