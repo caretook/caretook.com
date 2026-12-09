@@ -37,6 +37,7 @@ const WRITER_SECTIONS = [
   "basics",
   "allergies",
   "conditions",
+  "documents",
   "note",
   "routine",
   "contact",
