@@ -1,9 +1,11 @@
 import type { TodoTickProgress, TodoTickWho } from "~/components/todos";
 
 import { Check, RotateCcw } from "lucide-react";
+import { todoPages, todos } from "@caretook/data/i18n";
 import { useId } from "react";
 import { waitsOnSubtasks } from "~/components/todos";
 import { Button, Message, Section } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * The complete or reopen button, for whoever may complete the todo
@@ -33,20 +35,22 @@ export function TodoCompletion({
   onComplete: () => void;
   onReopen: () => void;
 }) {
+  const t = useText(todoPages);
+  const tt = useText(todos);
   const waiting = waitsOnSubtasks(done, progress, who);
   const waitsId = useId();
   return (
-    <Section title="Status" id="completion">
+    <Section title={t("page.status.title")} id="completion">
       {done ? (
         <Button
           size="sm"
           icon={RotateCcw}
           disabled={busy}
-          aria-label={`Reopen “${title}”`}
+          aria-label={tt("tick.reopen", { title })}
           onClick={onReopen}
           data-todo-reopen=""
         >
-          Reopen
+          {tt("menu.reopen")}
         </Button>
       ) : (
         <Button
@@ -54,17 +58,17 @@ export function TodoCompletion({
           size="sm"
           icon={Check}
           disabled={busy || waiting}
-          aria-label={`Mark “${title}” done`}
+          aria-label={tt("tick.done", { title })}
           aria-describedby={waiting ? waitsId : undefined}
           onClick={onComplete}
           data-todo-complete=""
         >
-          Mark done
+          {tt("tick.markDone")}
         </Button>
       )}
       {waiting && (
         <p id={waitsId} className="text-muted text-sm" data-completion-progress="">
-          {progress?.done} of {progress?.total} subtasks done. It's done when they are.
+          {t("page.status.waiting", { done: progress?.done ?? 0, count: progress?.total ?? 0 })}
         </p>
       )}
       {error && <Message tone="error">{error}</Message>}

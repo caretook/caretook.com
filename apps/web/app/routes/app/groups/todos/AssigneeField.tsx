@@ -1,5 +1,6 @@
 import type { AssigneeMember } from "~/lib/care-groups/memberOptions";
 
+import { groupPages, todoPages } from "@caretook/data/i18n";
 import { useId, useMemo, useState } from "react";
 import { ChipList, ComboBox, Message } from "~/components/ui";
 import {
@@ -8,6 +9,7 @@ import {
   memberName,
   UNASSIGNED_OPTION,
 } from "~/lib/care-groups/memberOptions";
+import { useText } from "~/lib/i18n/useText";
 import { FIELD } from "./todoFormData";
 
 export type AssigneeChoice =
@@ -43,19 +45,21 @@ export function AssigneeField({
   onlyChanged?: boolean;
   error?: string;
 }) {
+  const t = useText(todoPages);
+  const names = useText(groupPages);
   const labelId = useId();
   const [opened] = useState<AssigneeChoice>(initial);
   const [choice, setChoice] = useState<AssigneeChoice>(opened);
   const [text, setText] = useState("");
-  const options = useMemo(() => assigneeOptions(members, text, meId), [members, text, meId]);
+  const options = useMemo(() => assigneeOptions(members, text, meId, names), [members, text, meId, names]);
 
   const chosenMember = choice.kind === "member" ? members.find((m) => m.userId === choice.userId) : null;
   const chipLabel =
     choice.kind === "name"
-      ? `${choice.name} (not in the group)`
+      ? t("assignee.outside", { name: choice.name })
       : chosenMember
-        ? memberName(chosenMember, meId)
-        : "Former member";
+        ? memberName(chosenMember, meId, names)
+        : names("members.former");
 
   // Disabled, they aren't posted but stay where the sheet's unsaved-changes guard reads them.
   const unposted = onlyChanged && sameChoice(choice, opened);
@@ -63,13 +67,13 @@ export function AssigneeField({
   return (
     <div className="fieldset" data-assignee-field>
       <span id={labelId} className="fieldset-legend">
-        Assigned to
+        {t("assignee.legend")}
       </span>
       {choice.kind === "none" ? (
         <div role="group" aria-labelledby={labelId}>
           <ComboBox
-            label="Assign to"
-            placeholder="Unassigned: anyone can do it"
+            label={t("assignee.label")}
+            placeholder={t("assignee.placeholder")}
             options={options}
             inputValue={text}
             onInputChange={setText}
@@ -77,25 +81,25 @@ export function AssigneeField({
               setChoice(id === UNASSIGNED_OPTION ? { kind: "none" } : { kind: "member", userId: id });
               setText("");
             }}
-            emptyText="No members match"
+            emptyText={t("assignee.noMembers")}
             {...(canAssignName(members, text) && {
               onCreate: (name: string) => {
                 setChoice({ kind: "name", name });
                 setText("");
               },
-              createLabel: (typed: string) => `Assign to "${typed}" (not in the group)`,
+              createLabel: (typed: string) => t("assignee.create", { name: typed }),
             })}
           />
         </div>
       ) : (
         <ChipList
-          label="Assigned to"
+          label={t("assignee.legend")}
           chips={[
             {
               id: choice.kind === "member" ? choice.userId : "name",
               label: chipLabel,
               to: null,
-              removeLabel: "Clear the assignee",
+              removeLabel: t("assignee.clear"),
               onRemove: () => setChoice({ kind: "none" }),
             },
           ]}
