@@ -299,6 +299,7 @@ const SCHEMA_EXPORTS = [
   "conditionChangeDetailsZSchema",
   "conditionChangeId",
   "conditionChangeText",
+  "conditionEntryZone",
   "conditionManagerId",
   "conditionManagerLinkZSchema",
   "conditionManagerSchema",
