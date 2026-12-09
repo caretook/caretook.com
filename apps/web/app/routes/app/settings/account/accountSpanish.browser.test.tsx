@@ -23,7 +23,7 @@ const open = async (waiting = 0) => {
     "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }),
     "account.deleteBlockers": () => [],
   });
-  const device = await renderWithDevice({ route: ROUTES, url: URL_PATH, api });
+  const device = await renderWithDevice({ route: ROUTES, url: URL_PATH, api, connected: true });
   for (let i = 0; i < waiting; i++)
     await device.db.powersync.execute(
       `INSERT INTO timeline_entry (id, group_id, recipient_id, kind, occurred_at, title)
@@ -52,8 +52,8 @@ describe("the account page, in Spanish", () => {
       "Eliminar mi cuenta",
     ])
       await expect.element(page.getByRole("region", { name })).toBeVisible();
-    await expect.element(page.getByLabelText("Tu nombre")).toBeVisible();
-    await expect.element(page.getByLabelText("Contraseña actual")).toBeVisible();
+    await expect.element(page.getByLabelText(/^Tu nombre/)).toBeVisible();
+    await expect.element(page.getByLabelText(/^Contraseña actual/)).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
     await expect.element(page.getByRole("link", { name: "Restablécela por correo" })).toBeVisible();
     await expect.element(page.getByRole("radio", { name: "Musgo" })).toBeVisible();
@@ -63,7 +63,9 @@ describe("the account page, in Spanish", () => {
     await open(2);
     const card = page.getByRole("region", { name: "Eliminar mi cuenta" });
     await expect.element(card.getByText(/Esto no se puede deshacer/).first()).toBeVisible();
-    await userEvent.click(card.getByRole("button", { name: "Eliminar cuenta" }).first());
+    const remove = card.getByRole("button", { name: "Eliminar cuenta" }).first();
+    await expect.element(remove).toBeVisible();
+    await userEvent.click(remove);
     const dialog = card.getByRole("dialog");
     await expect.element(dialog.getByRole("heading", { name: "¿Eliminar tu cuenta?" })).toBeVisible();
     await expect.element(dialog.getByText(/Esto no se puede deshacer/)).toBeVisible();
