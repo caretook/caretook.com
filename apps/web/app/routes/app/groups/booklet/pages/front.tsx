@@ -5,7 +5,7 @@ import type { RecipientProfile, RecipientProfileRow } from "~/lib/profiles/profi
 
 import type { Words } from "@caretook/data/i18n";
 
-import { booklet } from "@caretook/data/i18n";
+import { booklet, medicationPrint, profilePages } from "@caretook/data/i18n";
 import { useId } from "react";
 import { PrintAllergies, PrintConditions } from "~/components/medications";
 import { describedPage } from "~/lib/booklet/booklet";
@@ -31,18 +31,24 @@ type Line = { id: string; label: string; value: string; spoken?: string };
 /** The lines under the header, each only when set. */
 const frontLines = (recipient: RecipientProfile | null, now: Date, words: Words, locale: string): Line[] => {
   const t = words.of(booklet);
-  if (!recipient) return [{ id: "name", label: t("front.name"), value: t("front.notRecorded") }];
+  const form = words.of(profilePages);
+  const notRecorded = words.of(medicationPrint)("sheet.notRecorded");
+  if (!recipient) return [{ id: "name", label: form("basicsForm.name"), value: notRecorded }];
   const lines: Line[] = [
-    { id: "name", label: t("front.name"), value: recipient.name || t("front.notRecorded") },
+    { id: "name", label: form("basicsForm.name"), value: recipient.name || notRecorded },
   ];
   if (recipient.preferredName && recipient.preferredName !== recipient.name)
-    lines.push({ id: "preferredName", label: t("front.preferredName"), value: recipient.preferredName });
+    lines.push({
+      id: "preferredName",
+      label: form("basicsForm.preferredName"),
+      value: recipient.preferredName,
+    });
   if (recipient.dateOfBirth) {
     const age = ageText(recipient.dateOfBirth, recipient.timeZone, now, words);
     const born = birthdayText(recipient.dateOfBirth, locale, words.language);
     lines.push({
       id: "birthday",
-      label: t("front.birthday"),
+      label: form("basicsForm.birthday"),
       value: age ? t("front.birthdayAge", { born, age }) : born,
     });
   }
@@ -51,7 +57,7 @@ const frontLines = (recipient: RecipientProfile | null, now: Date, words: Words,
 
 function FrontSheet({ groupId, initial, now }: BookletSheetProps<FrontRows>) {
   const headingId = useId();
-  const t = useText(booklet);
+  const t = useText(profilePages);
   const words = useWords();
   const { locale } = useFormat();
   const recipient = useRecipientProfile(groupId, initial.profileRows);
@@ -65,7 +71,7 @@ function FrontSheet({ groupId, initial, now }: BookletSheetProps<FrontRows>) {
       aria-labelledby={headingId}
       data-booklet-front=""
     >
-      <BookletPageHeader title={t("pages.front.title")} headingId={headingId} now={now} />
+      <BookletPageHeader title={t("title")} headingId={headingId} now={now} />
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         {frontLines(recipient, now, words, locale).map((line) => (
           <div key={line.id} className="contents" data-front-line={line.id}>
@@ -92,7 +98,7 @@ function FrontSheet({ groupId, initial, now }: BookletSheetProps<FrontRows>) {
       {note && (
         <section aria-labelledby={`${headingId}-note`} className="space-y-1" data-front-note="">
           <h2 id={`${headingId}-note`} className="text-base font-semibold">
-            {t("front.noteForHelpers")}
+            {t("sections.note")}
           </h2>
           <p className="whitespace-pre-line">{note}</p>
         </section>
@@ -105,8 +111,11 @@ export const page: BookletPage<FrontRows> = {
   id: "front",
   order: 10,
   ...describedPage((words) => {
-    const t = words.of(booklet);
-    return { title: t("pages.front.title"), purpose: t("pages.front.purpose"), marks: null };
+    return {
+      title: words.of(profilePages)("title"),
+      purpose: words.of(booklet)("pages.front.purpose"),
+      marks: null,
+    };
   }),
   orientation: "portrait",
   visible: () => true,

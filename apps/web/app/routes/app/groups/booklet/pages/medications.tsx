@@ -2,7 +2,7 @@ import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { AllergyRows } from "~/lib/medications/allergies.sync";
 import type { ConditionRows } from "~/lib/profiles/conditions.sync";
 
-import { booklet } from "@caretook/data/i18n";
+import { booklet, medicationPrint } from "@caretook/data/i18n";
 import { PrintAllergies, PrintConditions } from "~/components/medications";
 import { loadPrintData, MedicationSheet, usePrintSheet } from "~/components/print/medications";
 import { describedPage } from "~/lib/booklet/booklet";
@@ -40,8 +40,11 @@ export const page: BookletPage<MedicationRows> = {
   id: "medications",
   order: 20,
   ...describedPage((words) => {
-    const t = words.of(booklet);
-    return { title: t("pages.medications.title"), purpose: t("pages.medications.purpose"), marks: null };
+    return {
+      title: words.of(medicationPrint)("list.title"),
+      purpose: words.of(booklet)("pages.medications.purpose"),
+      marks: null,
+    };
   }),
   orientation: "portrait",
   visible: () => true,

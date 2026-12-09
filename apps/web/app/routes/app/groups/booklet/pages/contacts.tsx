@@ -6,7 +6,7 @@ import type { ContactsPhone, ContactsSection } from "../contactsSheet";
 import type { ReactNode } from "react";
 
 import { canReadRecipient } from "@caretook/data/domain";
-import { booklet } from "@caretook/data/i18n";
+import { booklet, careText, providerShell } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { describedPage } from "~/lib/booklet/booklet";
@@ -63,7 +63,8 @@ const COLUMNS = "grid gap-x-6 gap-y-4 sm:grid-cols-2 print:grid-cols-2";
 const PAIRED = new Set<ContactsSection["id"]>(["callFirst", "careTeam"]);
 
 function SectionBody({ section, headingId }: { section: ContactsSection; headingId: string }) {
-  const t = useText(booklet);
+  const care = useText(careText);
+  const shell = useText(providerShell);
   switch (section.id) {
     case "callFirst":
       return (
@@ -86,7 +87,7 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
                     className="ml-1.5 rounded border px-1 text-xs font-semibold"
                     data-contacts-badge="primary"
                   >
-                    {t("contacts.primary")}
+                    {care("emergency.primaryBadge")}
                   </span>
                 )}
                 <Phones phones={e.phones} />
@@ -130,7 +131,7 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
               data-contacts-after-hours=""
             >
               <h4 id={`${headingId}-after-hours`} className="font-semibold">
-                {t("contacts.afterHours")}
+                {shell("phone.afterHours")}
               </h4>
               <ul className={LIST}>
                 {section.afterHours.map((a) => (
