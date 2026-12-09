@@ -11,7 +11,6 @@ import * as account from "./route";
 import { sessionOf, switchSession } from "./sessionWorld";
 import { BLOCKERS_FAILED, DELETE_UNANSWERED } from "./useDeleteAccount";
 import { apiCalls, refusal } from "../../../../../test/api";
-import { storedDatabases } from "../../../../../test/database";
 import { renderWithDevice } from "../../../../../test/device";
 import { waitUntil } from "../../../../../test/found";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
@@ -21,10 +20,6 @@ import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtu
 // `account.delete` and the app's own sign-out; a refusal's message, and what
 // happens when the server's answer was lost. What deletion does is the
 // server's, pinned in its integration tests; the wipe is the sign-out route's.
-
-// In IndexedDB: in memory this file hung in CI once (run 48287776655) and passed every run here, so its
-// race is still unfound; filed in the backlog.
-storedDatabases();
 
 const URL_PATH = "/app/settings/account";
 

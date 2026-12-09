@@ -4,12 +4,13 @@ import { Form, useActionData, useLoaderData, useLocation } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
+import { checkSessionNow } from "~/lib/auth/session";
 import { searchEntryIds, searchIndexStatus } from "~/lib/search/search.sync";
 import { createEntry, removeEntry } from "~/lib/timeline/timeline.sync";
 import { closeDevices, renderWithDevice } from "./device";
 import { found, WAIT_TIMEOUT } from "./found";
 import { getByCss } from "./locators";
-import { fx, TEST_GROUP } from "./fixtures";
+import { fx, TEST_GROUP, TEST_USER } from "./fixtures";
 import { PROBE } from "./probe";
 import { parseSearch } from "@caretook/data/domain";
 import { LogLevels } from "@powersync/web";
@@ -365,5 +366,35 @@ describe("a closed device is let go, so a file can open any number of them", () 
         return opened.deref() === undefined;
       })
       .toBe(true);
+  });
+});
+
+describe("a session check a test leaves running", () => {
+  let ended = false;
+
+  test("starts one whose answer comes after the test", async () => {
+    let asked = 0;
+    const { id, name, email } = TEST_USER;
+    const answer = {
+      session: { id: "session-fictional", userId: id },
+      user: { id, name, email, emailVerified: true },
+    };
+    await open({
+      api: {
+        "/api/auth/get-session": () => {
+          asked++;
+          // eslint-disable-next-line caretook/no-fixed-sleep -- an answer that comes after the test has ended
+          return new Promise((resolve) => setTimeout(() => resolve(answer), 150));
+        },
+      },
+    });
+    void checkSessionNow(id).then(() => (ended = true));
+    await expect.poll(() => asked).toBe(1);
+  });
+
+  // Left running past the reset, it asked again on the next test's answers or none, and a
+  // signed-out answer took Vitest's frame to /sign-in (the file hung).
+  test("ends on that test's own answer before the next one starts", () => {
+    expect(ended).toBe(true);
   });
 });

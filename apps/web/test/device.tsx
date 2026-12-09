@@ -11,7 +11,8 @@ import { createRoutesStub, Outlet, RouterContextProvider, useLocation } from "re
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { ToastRegion } from "~/components/ui";
-import { cacheSessionUser, cachedSessionUser, sessionContext } from "~/lib/auth/session";
+import { cacheSessionUser, cachedSessionUser, sessionChecksDone, sessionContext } from "~/lib/auth/session";
+import { withTimeout } from "~/lib/auth/sessionRules";
 import { installTestDatabase } from "~/lib/sync";
 import { searchIndexSettled } from "~/lib/search/search.sync";
 import * as appLayout from "~/routes/app/layout/route";
@@ -27,7 +28,7 @@ import {
   syncRemove,
 } from "./database";
 import { flattenFixtures, fx, TEST_GROUP, TEST_USER } from "./fixtures";
-import { waitUntil } from "./found";
+import { WAIT_TIMEOUT, waitUntil } from "./found";
 
 // The test device: a screen rendered as it runs on a phone, with the real
 // route modules (middleware, loaders, actions, components), the real live
@@ -598,8 +599,27 @@ export const renderInRouter = async (
   return { screen, location: () => currentLocation };
 };
 
+/**
+ * Wait for the session work a test left running (a check the screen started
+ * as the test ended) to finish on that test's answers, storage and database.
+ * Left to run past the reset below, its answer would find the cached user
+ * gone and ask again, on the next test's answers or none: with no one cached
+ * and no answer it is signed out, and the app's navigation to /sign-in takes
+ * Vitest's own frame, so the file hangs. Resolves a message naming the wait if
+ * it isn't over within `WAIT_TIMEOUT`, else null.
+ */
+const sessionWorkEnded = (): Promise<string | null> =>
+  withTimeout(
+    sessionChecksDone().then(() => null),
+    WAIT_TIMEOUT,
+    () =>
+      `closeDevices: a session check the test started was still running after ${WAIT_TIMEOUT} ms ` +
+      "(an answer that never came, or a timer the test faked); the next test would have inherited it.",
+  );
+
 /** After each test: unmount first (test/setup.ts), then dispose of the routers, close every device and reset the page. */
 export const closeDevices = async () => {
+  const stuck = await sessionWorkEnded();
   for (const router of routers) router.dispose();
   routers.clear();
   await installTestDatabase(null);
@@ -612,4 +632,5 @@ export const closeDevices = async () => {
   } catch {
     // No storage: nothing kept.
   }
+  if (stuck) throw new Error(stuck);
 };
