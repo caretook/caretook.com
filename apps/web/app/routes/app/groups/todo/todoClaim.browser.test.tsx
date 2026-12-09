@@ -8,7 +8,6 @@ import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { todoQuery } from "~/lib/todos/todos.sync";
 import * as todoRoute from "./route";
-import { storedDatabases } from "../../../../../test/database";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
@@ -26,11 +25,6 @@ type Values = NonNullable<Parameters<typeof todo>[0]>;
 const it = (v: Values = {}) => todo({ id: ID, title: TITLE, ...v });
 const mine: Values = { assigneeId: TEST_USER.id, claimed: 1 };
 const judys: Values = { assigneeId: JUDY_ID, claimed: 1 };
-
-// In IndexedDB: in memory, "Undo once it's done" finds focus on the todo's Reopen, not by who has it.
-// Where focus lands after a claim's Undo depends on whether its write answers before the toast hands
-// focus back (`useClaimMoves`), an app race filed in the backlog.
-storedDatabases();
 
 const open = (v: Values = {}, role: GroupRole = "viewer") =>
   renderWithDevice({
