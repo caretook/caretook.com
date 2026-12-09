@@ -2,12 +2,17 @@ import type { Route } from "./+types/route";
 import type { Answered } from "../../../settings/account/refusedFor";
 import type { ApiOutputs } from "~/lib/core/rpc";
 
-import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
+import { connectPage, connections as connectionsText } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { Link } from "react-router";
 import { ConnectGuide } from "~/components/connectors";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { LINK } from "~/components/ui";
+import { RichText } from "~/lib/i18n/RichText";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -18,13 +23,7 @@ import { loadAssistantsSwitch, useAssistantsSetting } from "~/lib/care-groups/as
 import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 import { failedSaveFor } from "../api";
 import { AssistantsSwitch } from "./AssistantsSwitch";
-import {
-  assistantsAccess,
-  assistantsExplained,
-  assistantsIntent,
-  assistantsStatus,
-  OFFLINE_ASSISTANTS,
-} from "./assistants";
+import { assistantsAccess, assistantsExplained, assistantsIntent, assistantsStatus } from "./assistants";
 import { GroupConnections } from "./GroupConnections";
 import { ReadOnlySwitch } from "./ReadOnlySwitch";
 import { useConnectionsFollowReadOnly } from "./useConnectionsFollowReadOnly";
@@ -44,7 +43,10 @@ import { useConnectionsFollowReadOnly } from "./useConnectionsFollowReadOnly";
 // assistants are on, owners choose read only and everyone
 // else sees it, from the same local row.
 
-export const meta = () => [{ title: "Assistants · Group settings · Caretook" }];
+export const meta = () => {
+  const t = textOf(connectionsText);
+  return [{ title: pageTitle(t("meta.assistants"), t("meta.section")) }];
+};
 
 export { shouldRevalidate } from "../api";
 
@@ -93,7 +95,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
       await rpc.connector.revoke({ grantId: intent.id }, asShownTo);
       return { ok: true };
     }
-    return { ok: false, error: "Unknown action.", issues: [] };
+    return { ok: false, error: textOf(connectionsText)("unknownAction"), issues: [] };
   } catch (e) {
     // Already disconnected (by its member, another manager, or the switch): done.
     if (intent?.intent === "disconnect" && e instanceof ORPCError && e.code === "NOT_FOUND")
@@ -104,6 +106,9 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
 
 export default function GroupAssistants({ loaderData }: Route.ComponentProps) {
   const { userId, switchRows, connections, online } = loaderData;
+  const t = useText(connectionsText);
+  const tScope = useText(connectPage);
+  const words = useWords();
   const group = useGroup();
   const access = assistantsAccess(group.role);
   const { enabled, readOnly } = useAssistantsSetting(group.id, switchRows);
@@ -113,31 +118,31 @@ export default function GroupAssistants({ loaderData }: Route.ComponentProps) {
     // Another user is another page: nothing asked or loaded for the last one is left in it.
     <SettingsPage
       key={userId}
-      title="Assistants"
-      offlineNotice={access.manage && !online ? OFFLINE_ASSISTANTS : undefined}
+      title={t("assistants.title")}
+      offlineNotice={access.manage && !online ? t("assistants.offline") : undefined}
     >
-      <SettingsCard id="assistants-switch" title="AI assistants">
-        <p className="text-muted text-sm">{assistantsExplained(enabled && readOnly)}</p>
+      <SettingsCard id="assistants-switch" title={t("assistants.card")}>
+        <p className="text-muted text-sm">{assistantsExplained(enabled && readOnly, words)}</p>
         {access.toggle && online ? (
           <AssistantsSwitch userId={userId} enabled={enabled} connected={connections?.length ?? 0} />
         ) : (
           <p data-assistants-status="" className="text-sm">
-            {assistantsStatus(enabled, access.toggle)}
+            {assistantsStatus(enabled, access.toggle, words)}
           </p>
         )}
         {enabled && access.toggle && online && <ReadOnlySwitch userId={userId} readOnly={readOnly} />}
         {enabled && readOnly && !(access.toggle && online) && (
           <p data-assistants-read-only="" className="text-sm">
-            {CONNECTOR_READ_ONLY_BY_OWNER_LABEL}
+            {tScope("scope.readOnlyByOwner")}
           </p>
         )}
         {!access.manage && (
           <p className="text-sm" data-devices-link="">
-            Your own connected assistants are in{" "}
-            <Link to={appUrls.settings("devices")} className={LINK}>
-              Settings → Devices
-            </Link>
-            .
+            <RichText
+              of={connectionsText}
+              k="assistants.devicesLink"
+              parts={{ devices: <Link to={appUrls.settings("devices")} className={LINK} /> }}
+            />
           </p>
         )}
       </SettingsCard>

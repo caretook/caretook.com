@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { GOOGLE_ERROR_TEXT, googleCardView, googleConnectHref, showsGoogleCard } from "./googleCardView";
+import { connections } from "@caretook/data/i18n";
+import { googleCardView, googleConnectHref, showsGoogleCard } from "./googleCardView";
+
+const GOOGLE_ERROR_TEXT = connections.text.calendar.google.error;
 
 // The Google Calendar card's pure parts.
 

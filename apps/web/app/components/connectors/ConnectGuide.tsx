@@ -1,18 +1,14 @@
 import type { GuideGroup, GuidePlace } from "~/lib/connectors/connectGuide";
 import { AskOwners } from "./ask";
 
+import { connections } from "@caretook/data/i18n";
 import { Copy, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SettingsCard } from "~/components/settings";
 import { Button, Field, ICON_SM, LINK, Message, TITLE_SUB } from "~/components/ui/plain";
-import {
-  CONNECT_CLIENTS,
-  COPIED,
-  COPY_FAILED,
-  GUIDE_INTRO,
-  guideView,
-  mcpUrl,
-} from "~/lib/connectors/connectGuide";
+import { connectClients, guideView, mcpUrl } from "~/lib/connectors/connectGuide";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 
 type CopyState = "copied" | "failed" | null;
 
@@ -38,7 +34,9 @@ export function ConnectGuide({
   /** The user the page was loaded for, whom asking names. */
   userId?: string;
 }) {
-  const view = guideView(place, groups, canToggle);
+  const t = useText(connections);
+  const words = useWords();
+  const view = guideView(place, groups, canToggle, words);
   // Native apps give the web address, not `capacitor://localhost`.
   const url = mcpUrl(import.meta.env.VITE_API_ORIGIN, window.location.origin);
   const [copy, setCopy] = useState<CopyState>(null);
@@ -61,7 +59,7 @@ export function ConnectGuide({
   if (view.show === "none") return null;
 
   return (
-    <SettingsCard id="connect-guide" title="Connect your assistant">
+    <SettingsCard id="connect-guide" title={t("guide.title")}>
       {view.show === "off" ? (
         <div className="space-y-3">
           <p className="text-sm" data-guide-note="off">
@@ -71,14 +69,14 @@ export function ConnectGuide({
         </div>
       ) : (
         <div className="space-y-4">
-          <p className="text-muted text-sm">{GUIDE_INTRO}</p>
+          <p className="text-muted text-sm">{t("guide.intro")}</p>
           {view.viewerNote && (
             <p className="text-sm" data-guide-note="viewer">
               {view.viewerNote}
             </p>
           )}
           <div className="space-y-2">
-            <Field kind="input" label="Address">
+            <Field kind="input" label={t("guide.address")}>
               {(control) => (
                 <div className="flex gap-2">
                   <input
@@ -90,17 +88,17 @@ export function ConnectGuide({
                     onFocus={(e) => e.currentTarget.select()}
                   />
                   <Button icon={Copy} onClick={() => void copyUrl()}>
-                    Copy
+                    {t("guide.copy")}
                   </Button>
                 </div>
               )}
             </Field>
             <Message tone="success" data-guide-status="">
-              {copy === "copied" ? COPIED : ""}
+              {copy === "copied" ? t("guide.copied") : ""}
             </Message>
-            {copy === "failed" && <Message tone="error">{COPY_FAILED}</Message>}
+            {copy === "failed" && <Message tone="error">{t("guide.copyFailed")}</Message>}
           </div>
-          {CONNECT_CLIENTS.map((client) => (
+          {connectClients(words).map((client) => (
             <section
               key={client.id}
               data-guide-client={client.id}
