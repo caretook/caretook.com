@@ -1,9 +1,12 @@
 import type { TodoRepeatDraft } from "./todoFormData";
 
 import { Repeat } from "lucide-react";
+import { todoPages } from "@caretook/data/i18n";
 import { lazy, Suspense, useId, useState } from "react";
 import { Button } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { defaultChoice } from "~/lib/appointments/repeatChoice";
 import { FIELD } from "./todoFormData";
 import { todoRepeatLine } from "@caretook/data/domain";
@@ -33,23 +36,25 @@ export function TodoRepeat({
   onChange: (draft: TodoRepeatDraft) => void;
   error?: string;
 }) {
+  const t = useText(todoPages);
+  const words = useWords();
   const { recipient } = useGroup();
   const [open, setOpen] = useState(false);
   const helpId = useId();
   const label = draft
-    ? (todoRepeatLine({ repeatRule: draft.rule, repeatStartsOn: day }) ?? "Repeats")
-    : "Doesn't repeat";
-  const help = error ?? (day ? null : "Choose a due day to repeat");
+    ? (todoRepeatLine({ repeatRule: draft.rule, repeatStartsOn: day }, words) ?? t("repeat.some"))
+    : t("repeat.none");
+  const help = error ?? (day ? null : t("repeat.needsDay"));
 
   return (
     <div className="fieldset" data-todo-repeat>
-      <span className="fieldset-legend text-sm">Repeat</span>
+      <span className="fieldset-legend text-sm">{t("repeat.legend")}</span>
       <Button
         variant="ghost"
         size="sm"
         icon={Repeat}
         className="border-base-300 justify-start gap-2 font-normal [&>svg]:shrink-0"
-        aria-label={`Repeat: ${label}`}
+        aria-label={t("repeat.button", { label })}
         aria-describedby={help ? helpId : undefined}
         disabled={!day}
         onClick={() => setOpen(true)}

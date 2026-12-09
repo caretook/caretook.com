@@ -1,6 +1,8 @@
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync";
 
+import { setup } from "@caretook/data/i18n";
+import { textOf } from "../i18n/text";
 import { recordAction } from "../app-shell/recentActions";
 import { removeCondition, restoreCondition } from "./conditions.sync";
 
@@ -17,7 +19,7 @@ export async function deleteCondition(db: SyncDb, conditionId: string): Promise<
   if (kept)
     recordAction({
       groupId: kept.groupId,
-      label: `Deleted: ${kept.name}`,
+      label: textOf(setup)("conditions.undo.deleted", { name: kept.name }),
       toastData: { "data-condition-removed": kept.id },
       undo: () => restoreCondition(db, kept),
     });

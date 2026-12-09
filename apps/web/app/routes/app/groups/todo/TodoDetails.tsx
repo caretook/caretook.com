@@ -2,7 +2,10 @@ import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import { Repeat } from "lucide-react";
 import { TodoClaim } from "~/components/todos/TodoClaim";
+import { todoPages } from "@caretook/data/i18n";
 import { Section } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { assigneeText, doneByLine, dueLines } from "./todoPage";
 import { todoState, todoRepeatLine } from "@caretook/data/domain";
 
@@ -24,20 +27,22 @@ export function TodoDetails({
   timeZone: string;
   zoneNote: string | null;
 }) {
-  const due = dueLines(todo, now, timeZone);
-  const doneBy = doneByLine(todo, nameOf, now, timeZone);
+  const t = useText(todoPages);
+  const words = useWords();
+  const due = dueLines(todo, now, timeZone, words);
+  const doneBy = doneByLine(todo, nameOf, now, timeZone, words);
   const overdue = todoState(todo, now, timeZone) === "overdue";
-  const repeats = todoRepeatLine(todo);
+  const repeats = todoRepeatLine(todo, words);
   return (
-    <Section title="Details" id="details">
+    <Section title={t("page.details.title")} id="details">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted">Assigned to</dt>
+        <dt className="text-muted">{t("page.details.assigned")}</dt>
         <dd data-todo-assignee>
           <TodoClaim todo={todo} nameOf={nameOf}>
-            {assigneeText(todo, nameOf)}
+            {assigneeText(todo, nameOf, words)}
           </TodoClaim>
         </dd>
-        <dt className="text-muted">Due</dt>
+        <dt className="text-muted">{t("page.details.due")}</dt>
         <dd data-todo-due>
           <span>{due.day}</span>
           {due.status && (

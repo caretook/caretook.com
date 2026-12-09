@@ -1,6 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
+import { members } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsIndex from "./index/route";
@@ -11,7 +12,6 @@ import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, symptomType, TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
-import { NEEDS_CONNECTION } from "./groupSettings";
 
 // The Symptoms page in group settings: the
 // group's symptoms A to Z with a live count of the live entries using each,
@@ -191,13 +191,13 @@ describe("the Symptoms page", () => {
     await found(() => LIST("active"));
     await userEvent.click(page.getByRole("button", { name: "Archive Nausea" }));
     const row = LIST("active")!.querySelector(`[data-symptom-row="${NAUSEA.id}"]`)!;
-    await expect.poll(() => row.textContent).toContain(NEEDS_CONNECTION);
+    await expect.poll(() => row.textContent).toContain(members.text.offline);
     const all = ["Nausea · 2 entries", "Nauseous · 2 entries", "Sore knee · 0 entries"];
     expect(listed("active")).toEqual(all);
 
     const confirm = await deleteNauseousIntoNausea();
     await userEvent.click(confirm);
-    await expect.poll(() => DIALOG()?.textContent).toContain(NEEDS_CONNECTION);
+    await expect.poll(() => DIALOG()?.textContent).toContain(members.text.offline);
     expect(listed("active")).toEqual(all);
   });
 });

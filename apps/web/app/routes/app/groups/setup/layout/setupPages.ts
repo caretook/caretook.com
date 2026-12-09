@@ -1,5 +1,6 @@
 import type { GroupSetupStep } from "../../../../../lib/app-shell/groupSetup";
 
+import { setup } from "@caretook/data/i18n";
 import { appUrls } from "../../../../../lib/app-shell/appUrls";
 
 // The setup steps that have a page, in flow order, and what each page is
@@ -18,30 +19,12 @@ export type SetupPage = (typeof SETUP_PAGES)[number];
 const isSetupPage = (value: unknown): value is SetupPage =>
   (SETUP_PAGES as readonly unknown[]).includes(value);
 
-/** Each step's progress label and its page's heading and line under it. */
+/**
+ * Each step's progress label and its page's heading and line under it, in English (the `setup` catalog's
+ * `steps`): the screens say `steps.<step>.label`, `.title` and `.description` in the language in use.
+ */
 export const SETUP_STEP_META: Record<GroupSetupStep, { label: string; title: string; description: string }> =
-  {
-    providers: {
-      label: "Providers",
-      title: "Who helps with their care?",
-      description: "Doctors, clinics, pharmacies and anyone else. Medications and visits can link to them.",
-    },
-    profile: {
-      label: "Allergies and conditions",
-      title: "Allergies and conditions",
-      description: "What everyone helping should know.",
-    },
-    medications: {
-      label: "Medications",
-      title: "Medications",
-      description: "What they take, and who prescribed it.",
-    },
-    period: {
-      label: "Care period",
-      title: "Where is care happening?",
-      description: "At home, in a hospital or somewhere else.",
-    },
-  };
+  setup.text.steps;
 
 /** The page a setup path is on (its last segment), or null for anything else. */
 export const setupPageAt = (pathname: string): SetupPage | null => {

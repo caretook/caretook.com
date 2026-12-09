@@ -1,21 +1,25 @@
 import type { LinkedEntry } from "./useTodoEntryLinks";
 
+import { todoPages } from "@caretook/data/i18n";
 import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { X } from "lucide-react";
 import { TimelineEntryRow } from "~/components/entry";
 import { IconButton, ListRow } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useEntryOpenerState } from "~/lib/timeline/entryOrigin";
 import { linkedEntryName } from "~/lib/todos/entryTodoDisplay";
-import { REMOVED_ITEM } from "../todos/todoLinks";
+import { removedItem } from "../todos/todoLinks";
 
 type RowTag = { id: string; name: string; color?: string | null };
 
 /** A link row's Remove (writers): unlinks it, leaving both sides. */
 export function RemoveLink({ name, onRemove }: { name: string; onRemove: () => void }) {
+  const t = useText(todoPages);
   return (
     <IconButton
-      label={`Remove link to ${name}`}
+      label={t("links.remove", { name })}
       icon={X}
       onPress={onRemove}
       className="relative z-10"
@@ -43,15 +47,16 @@ export function RemovedLinkRow({
   /** Writers: clear the slot. */
   onRemove?: () => void;
 }) {
+  const removed = removedItem(useWords());
   return (
     <ListRow
-      trailing={onRemove && <RemoveLink name={REMOVED_ITEM} onRemove={onRemove} />}
+      trailing={onRemove && <RemoveLink name={removed} onRemove={onRemove} />}
       data-todo-link={kind}
       data-removed=""
     >
       <p className="text-muted text-xs">{label}</p>
       <p className="text-faint" data-removed-link-name="">
-        {REMOVED_ITEM}
+        {removed}
       </p>
     </ListRow>
   );
@@ -87,6 +92,7 @@ export function EntryLinkRow({
   onRemove?: () => void;
 }) {
   const opener = useEntryOpenerState();
+  const words = useWords();
   return (
     <TimelineEntryRow
       entry={{ ...entry, body: text || null }}
@@ -98,7 +104,7 @@ export function EntryLinkRow({
       tags={tags}
       tagsReadOnly={tagsReadOnly}
       elsewhere
-      trailing={onRemove && <RemoveLink name={linkedEntryName(entry, text)} onRemove={onRemove} />}
+      trailing={onRemove && <RemoveLink name={linkedEntryName(entry, text, words)} onRemove={onRemove} />}
       data-todo-link={entry.kind}
     />
   );

@@ -6,9 +6,7 @@ import {
   parseGroupName,
   parseRecipientTimeZone,
   parseEasyTilesChoice,
-  roleDescription,
   roleGroups,
-  roleLabel,
   sortMembers,
   symptomCatalogAccess,
   timeZoneLabel,
@@ -189,45 +187,21 @@ describe("sortMembers", () => {
   });
 });
 
-describe("roleGroups and roleDescription", () => {
+describe("roleGroups", () => {
   it("groups a picker's roles: the regular ones, then the easy ones under Easier to use", () => {
     expect(roleGroups(["admin", "caretaker", "viewer", "easy_helper", "easy_viewer"])).toEqual([
-      { id: "regular", label: "Regular roles", roles: ["admin", "caretaker", "viewer"] },
-      { id: "easier", label: "Easier to use", roles: ["easy_helper", "easy_viewer"] },
+      { id: "regular", roles: ["admin", "caretaker", "viewer"] },
+      { id: "easier", roles: ["easy_helper", "easy_viewer"] },
     ]);
   });
 
   it("leaves out an empty group and roles this build doesn't know", () => {
-    expect(roleGroups(["caretaker", "guest"])).toEqual([
-      { id: "regular", label: "Regular roles", roles: ["caretaker"] },
-    ]);
+    expect(roleGroups(["caretaker", "guest"])).toEqual([{ id: "regular", roles: ["caretaker"] }]);
     expect(roleGroups([])).toEqual([]);
-  });
-
-  it("describes each role from GROUP_ROLES, who the easy ones are for included", () => {
-    expect(roleDescription("viewer")).toBe(
-      "Sees care information but can't change it, apart from ticking off todos assigned to them.",
-    );
-    expect(roleDescription("easy_helper")).toMatch(
-      /^For someone who isn't comfortable with apps or who has memory or thinking difficulties\./,
-    );
-    expect(roleDescription("guest")).toBe("");
   });
 });
 
-describe("roleLabel and memberName", () => {
-  it("names the known roles, and shows an unknown one as it is", () => {
-    expect(["owner", "admin", "caretaker", "viewer", "easy_helper", "easy_viewer"].map(roleLabel)).toEqual([
-      "Owner",
-      "Admin",
-      "Caretaker",
-      "Viewer",
-      "Easy helper",
-      "Easy viewer",
-    ]);
-    expect(roleLabel("guest")).toBe("guest");
-    expect(roleLabel(null)).toBe("Member");
-  });
+describe("memberName", () => {
   it("falls back to Member for a missing or blank name", () => {
     expect(memberName(" Sam Example ")).toBe("Sam Example");
     expect(memberName("  ")).toBe("Member");
