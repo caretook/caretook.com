@@ -36,11 +36,16 @@ const ids = () =>
       li.textContent,
   );
 
-/** Scroll down until at least `count` rows are loaded and no page is loading. */
+/**
+ * Scroll down until at least `count` rows are loaded and no page is loading. It scrolls only while rows
+ * are missing: a scroll to the bottom once they're in leaves the sentinel in range, and another page
+ * loads behind the test's back.
+ */
 const scrollTo = async (count: number) => {
   await waitUntil(() => {
+    if (rows().length >= count) return true;
     window.scrollTo(0, document.documentElement.scrollHeight);
-    return rows().length >= count;
+    return false;
   }, `${count} rows`);
   await waitUntil(() => status()?.textContent !== LOADING, "the page to load");
   expect(rows().length).toBeGreaterThanOrEqual(count);
@@ -63,6 +68,8 @@ describe("back from the entry page", () => {
     await scrollTo(3 * PAGE_SIZE);
     await device.settle();
     const before = ids();
+    // Exactly the three pages: a fourth loading after this read would make Back restore more than it left.
+    expect(before).toHaveLength(3 * PAGE_SIZE);
 
     await openLastNote(2 * PAGE_SIZE);
     expect(device.location()).toMatch(/\/entries\/[0-9a-f-]{36}$/);
