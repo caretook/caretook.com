@@ -97,7 +97,7 @@ describe("a todo, in English and Spanish", () => {
 
   it("done, unassigned and removed", () => {
     const done = { doneAt: NOW.toISOString(), doneBy: null };
-    expect(both((w) => todos.doneText(done, (id) => id, NOW, ZONE, w))).toEqual([
+    expect(both((w) => todos.doneText(done, (id) => id, NOW, ZONE, undefined, w))).toEqual([
       "Done by someone · today",
       "Hecha por alguien · hoy",
     ]);
