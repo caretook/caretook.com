@@ -196,11 +196,17 @@ describe("a page's languages in its head", () => {
     expect(content(spanish, "property", "og:locale:alternate")).toBe("en_US");
   });
 
-  it("gives a page without Spanish no alternates", () => {
-    const tags = head("privacy", "en");
+  it("gives a page in one language no alternates", () => {
+    const tags = marketingMeta({
+      title: "Notes",
+      description: "A page with no translation.",
+      path: "/notes",
+      siteUrl,
+      alternates: [{ language: "en", path: "/notes" }],
+    });
     expect(alternates(tags)).toEqual({});
     expect(find(tags, "property", "og:locale:alternate")).toBeUndefined();
-    expect(canonical(tags)).toEqual([`${siteUrl}/privacy`]);
+    expect(canonical(tags)).toEqual([`${siteUrl}/notes`]);
   });
 
   it("follows the route: About's /es/ route has the Spanish title and address", () => {
