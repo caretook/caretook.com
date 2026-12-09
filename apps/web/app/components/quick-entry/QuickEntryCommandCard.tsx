@@ -1,15 +1,20 @@
 import type { QuickEntryCommand } from "@caretook/data/domain";
 
 import { CalendarDays, ExternalLink, SquareArrowRight } from "lucide-react";
+import { jot } from "@caretook/data/i18n";
 import { Badge, IconChip } from "~/components/ui";
 import { inNewTab } from "~/lib/assistant/runCommand";
-import { commandTarget, GO_TO_AHEAD, IN_NEW_TAB } from "./quickEntryCopy";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { commandTarget } from "./quickEntryText";
 
 /**
  * A line that is a command (`readCommand`): what Go will do, a page or the
  * timeline on a day, here or in a new tab. It saves nothing; a day ahead is blocked.
  */
 export function QuickEntryCommandCard({ command }: { command: QuickEntryCommand }) {
+  const t = useText(jot);
+  const words = useWords();
   const ahead = command.kind === "day" && command.ahead;
   const newTab = inNewTab(command);
   return (
@@ -25,13 +30,13 @@ export function QuickEntryCommandCard({ command }: { command: QuickEntryCommand 
       />
       <div className="min-w-0 flex-1">
         <p className="text-sm">
-          <Badge>Go to</Badge>
+          <Badge>{t("command.goTo")}</Badge>
         </p>
-        <p className="font-medium">{commandTarget(command)}</p>
-        {newTab && <p className="text-muted text-sm">{IN_NEW_TAB}</p>}
+        <p className="font-medium">{commandTarget(command, words)}</p>
+        {newTab && <p className="text-muted text-sm">{t("command.inNewTab")}</p>}
         {ahead && (
           <p className="text-error-ink mt-2 text-sm" data-quick-blocking>
-            {GO_TO_AHEAD}
+            {t("command.ahead")}
           </p>
         )}
       </div>
