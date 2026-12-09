@@ -298,6 +298,21 @@ export default {
         entryNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
         wrongRole: "Ese papel no se puede pedir en este tipo de registro",
       },
+      documentService: {
+        invalid: "Revisa el documento e inténtalo de nuevo",
+        notFound: "No encontramos el documento",
+        notAllowed: "Solo los propietarios, administradores y cuidadores pueden agregar o quitar documentos",
+        notAdder: "Solo el miembro que agregó este documento puede terminar de agregarlo",
+        notYours: "Solo el miembro que quitó este documento puede recuperarlo",
+        exists: "Este documento ya se agregó",
+        storageUnavailable: "El almacenamiento de archivos aún no está configurado",
+        tooLarge: "Este archivo pesa más de 20 MB",
+        notAllowedType: "Solo se pueden agregar fotos (JPEG, PNG, WebP) y PDF",
+        groupFull:
+          "El almacenamiento de este grupo de cuidado está lleno. Quita un documento para hacer espacio.",
+        personFull: "Usaste todo tu almacenamiento. Quita un documento que agregaste para hacer espacio.",
+        sizeMismatch: "La subida no terminó. Intenta agregar el documento de nuevo.",
+      },
       groupRoleService: {
         invalid: "El nombre del papel no es válido",
         notFound: "Ese papel no está en este grupo de cuidado",
