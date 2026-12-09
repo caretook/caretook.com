@@ -1,3 +1,4 @@
+import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { Page, PageHeader, Section } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
@@ -11,7 +12,9 @@ import { useMemo } from "react";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { loadSettings } from "~/lib/app-shell/me";
-import { VIEWER_DETAILS_LINE } from "~/lib/profiles/recipientDisplay";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
 import { loadMemberDetailRows, memberDetailsQuery } from "~/lib/care-groups/members.sync";
@@ -40,7 +43,7 @@ import { canEditRecipient, canManageEmergencyContacts, canReadRecipient } from "
 // Allergies and conditions are written on the device, so they work offline.
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: loaderData?.title ? `${loaderData.title} · Profile · Caretook` : "Profile · Caretook" }];
+  return [{ title: pageTitle(loaderData?.title, textOf(profilePages)("title")) }];
 }
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
@@ -87,7 +90,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   if (allergy?.intent === "noKnown") return setNoKnownAllergies(db, group.id, allergy.on);
   const condition = conditionActionFromForm(form);
   if (condition?.intent === "noKnownConditions") return setNoKnownConditions(db, group.id, condition.on);
-  return { ok: false, error: "Nothing to do", issues: [] };
+  return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
 }
 
 /** A viewer's details rows: none (a module constant, so the live query's `initial` keeps its identity). */
@@ -114,6 +117,8 @@ export function shouldRevalidate({
 
 export default function Profile({ loaderData, params }: Route.ComponentProps) {
   const group = useGroup();
+  const t = useText(profilePages);
+  const viewer = useText(profileText);
   const profile = useRecipientProfile(params.groupId, loaderData.rows);
   const details = useRecipientDetails(params.groupId, loaderData.detailsRows);
   // Live: a member demoted to viewer loses the writers' sections as the role syncs.
@@ -134,7 +139,7 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
     <Page bands data-profile="">
       {!profile ? (
         <Section>
-          <PageHeader title={group.displayName} description="This care group has no care recipient yet." />
+          <PageHeader title={group.displayName} description={t("noRecipient")} />
         </Section>
       ) : (
         <>
@@ -166,7 +171,7 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
           ) : (
             <Section>
               <p className="text-muted text-sm" data-viewer-more="">
-                {VIEWER_DETAILS_LINE}
+                {viewer("viewerDetails")}
               </p>
             </Section>
           )}

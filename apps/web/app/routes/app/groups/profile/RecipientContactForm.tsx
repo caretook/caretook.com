@@ -1,11 +1,13 @@
 import type { ActionResult } from "~/lib/core/api";
 import type { RecipientDetails } from "~/lib/profiles/recipientDetails";
 
+import { profilePages } from "@caretook/data/i18n";
 import { CONTACT_LIMITS } from "@caretook/data/schema";
 import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
 import { PhoneFields } from "~/components/contact";
 import { Field } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { RECIPIENT_CONTACT_FIELD } from "./detailsFormData";
 import { SheetButtons } from "./SheetButtons";
 
@@ -23,6 +25,7 @@ export function RecipientContactForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const t = useText(profilePages);
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
@@ -43,9 +46,9 @@ export function RecipientContactForm({
       <PhoneFields
         initial={details.phones.length ? details.phones : undefined}
         issues={issues}
-        labelPlaceholder="Mobile"
+        labelPlaceholder={t("contactForm.mobile")}
       />
-      <Field kind="input" label="Email" error={emailError}>
+      <Field kind="input" label={t("contactForm.email")} error={emailError}>
         {(control) => (
           <input
             {...control}
@@ -57,7 +60,7 @@ export function RecipientContactForm({
           />
         )}
       </Field>
-      <Field kind="textarea" label="Address" error={addressError}>
+      <Field kind="textarea" label={t("contactForm.address")} error={addressError}>
         {(control) => (
           <textarea
             {...control}

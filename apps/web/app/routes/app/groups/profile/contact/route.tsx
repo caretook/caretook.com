@@ -1,7 +1,9 @@
 import type { Route } from "./+types/route";
 import type { ProfileSaved } from "../profileSheet";
 
+import { profilePages } from "@caretook/data/i18n";
 import { Sheet } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { formString } from "~/lib/core/form";
 import { issuesForRows, phonesFromForm } from "~/lib/core/contactForm";
 import { parseRecipientContact } from "../detailsFormData";
@@ -35,8 +37,9 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function ContactSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseProfileSheet(params.groupId);
+  const t = useText(profilePages);
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Edit contact">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("edit.contact")}>
       <RecipientContactForm
         key={loaderData.userId}
         details={loaderData.details}

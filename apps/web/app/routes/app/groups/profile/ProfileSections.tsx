@@ -1,7 +1,8 @@
 import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 
-import { profile as profileText } from "@caretook/data/i18n";
+import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { EmptyState, Section } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { basicLines, routineLines } from "~/lib/profiles/recipientDisplay";
 
@@ -11,9 +12,11 @@ import { basicLines, routineLines } from "~/lib/profiles/recipientDisplay";
 
 /** Code status, blood type, language and pronouns: each only when set. */
 export function BasicsSection({ profile }: { profile: RecipientProfile }) {
-  const lines = basicLines(profile);
+  const t = useText(profilePages);
+  const words = useWords();
+  const lines = basicLines(profile, words);
   return (
-    <Section id="basics" title="Basics">
+    <Section id="basics" title={t("sections.basics")}>
       {lines.length ? (
         <dl className="grid grid-cols-2 gap-3">
           {lines.map((line) => (
@@ -33,7 +36,7 @@ export function BasicsSection({ profile }: { profile: RecipientProfile }) {
           ))}
         </dl>
       ) : (
-        <EmptyState>Nothing added yet.</EmptyState>
+        <EmptyState>{t("empty.basics")}</EmptyState>
       )}
     </Section>
   );
@@ -41,17 +44,16 @@ export function BasicsSection({ profile }: { profile: RecipientProfile }) {
 
 /** The note for helpers ("hard of hearing on the left; uses a walker"), as written. */
 export function NoteSection({ profile, canEdit }: { profile: RecipientProfile; canEdit: boolean }) {
+  const t = useText(profilePages);
   if (!profile.notes && !canEdit) return null;
   return (
-    <Section id="note" title="Note for helpers">
+    <Section id="note" title={t("sections.note")}>
       {profile.notes ? (
         <p className="whitespace-pre-line" data-note="">
           {profile.notes}
         </p>
       ) : (
-        <EmptyState>
-          No note yet. Add what anyone helping should know, such as how they hear or get around.
-        </EmptyState>
+        <EmptyState>{t("empty.note")}</EmptyState>
       )}
     </Section>
   );
