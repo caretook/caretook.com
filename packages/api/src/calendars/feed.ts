@@ -2,6 +2,7 @@ import type { RateLimiter } from "../rateLimit";
 
 import { clientIpKey } from "@caretook/auth";
 import { calendarFeedService, isError, logError } from "@caretook/data";
+import { serverWords } from "@caretook/data/i18n/server";
 import { createRateLimiter, defaultStore } from "../rateLimit";
 import { renderIcs } from "./renderIcs";
 
@@ -77,6 +78,7 @@ export const createFeedHandler = ({
       calendarName: feed.calendarName,
       appUrl: appUrl(),
       now: now(),
+      words: serverWords(feed.language),
     });
     return new Response(body, {
       status: 200,

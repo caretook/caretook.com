@@ -9,6 +9,7 @@ import {
   todoService,
   timelineEntryModel,
   timelineEntryService,
+  userService,
 } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok, system } from "../../../data/test/fixtures";
@@ -230,6 +231,17 @@ describe("GET /api/calendar/<token>.ics", () => {
     const { file } = await makeFeed(s, "viewer");
     const ics = await (await fetchFeed(s.handler(), file)).text();
     expect(ics).toContain("SUMMARY:Event for Edith Example");
+  });
+
+  it("is in the member's saved language, the others' still in English", async () => {
+    const s = await setup();
+    await s.entry({});
+    ok(await userService.updateOwnPreferences(s.ctx("viewer"), { language: "es" }));
+    const spanish = await (await fetchFeed(s.handler(), (await makeFeed(s, "viewer")).file)).text();
+    expect(spanish).toContain("SUMMARY:Evento para Edith Example");
+    expect(spanish).toContain("PRODID:-//caretook.com//caretook//ES");
+    const english = await (await fetchFeed(s.handler(), (await makeFeed(s, "caretaker")).file)).text();
+    expect(english).toContain("SUMMARY:Event for Edith Example");
   });
 
   it("holds appointments and dated open todos from 90 days back to 90 ahead", async () => {
