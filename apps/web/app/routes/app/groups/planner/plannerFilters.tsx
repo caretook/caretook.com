@@ -3,8 +3,12 @@ import type { UpcomingShow } from "./upcomingFilters";
 import type { TagsTabKind } from "./tags/tagsTabFilters";
 import type { TodoView } from "~/lib/todos/todoView";
 import type { TodoWho } from "~/lib/todos/todoList";
+import type { Words } from "@caretook/data/i18n";
 
+import { common, labelWords, planner } from "@caretook/data/i18n";
+import { filterAny, filterName } from "@caretook/data/labels/filters";
 import { MemberAvatar } from "~/components/members";
+import { activeWords } from "~/lib/i18n/useWords";
 import { clearAuthor, setAuthor, setQuery } from "~/lib/timeline/timelineFilters";
 import { setTagFilter } from "~/lib/tags/tagFilter";
 import { clearWho } from "~/lib/todos/todoList";
@@ -29,9 +33,10 @@ type BarText = { value: string; urlQuery: string; onChange: (value: string) => v
 const barOf = (
   text: BarText,
   filters: (search: string) => FilterMenuProps,
+  words: Words,
   withQuery: SearchFilterBarProps["withQuery"] = setQuery,
 ): SearchFilterBarProps => ({
-  searchLabel: "Search the Planner",
+  searchLabel: words.of(planner)("filters.search"),
   ...text,
   withQuery,
   filters,
@@ -45,31 +50,38 @@ export const upcomingFilterBar = (
   tags: readonly Named[] = [],
   view: TodoView = "tree",
   who: TodoWho = "everyone",
+  words: Words = activeWords(),
 ): SearchFilterBarProps =>
-  barOf(text, (search) => ({
-    label: "Filter the Planner",
-    clear: setTodoView(setTagFilter(clearWho(setShow(search, "all")), null), "tree"),
-    sections: upcomingFilterSections(search, show, tags, view, who),
-    chips: author
-      ? [
-          {
-            id: "author",
-            label: `By ${author.name}`,
-            name: `By ${author.name}: clear this filter`,
-            search: clearAuthor(search),
-            leading: (
-              <MemberAvatar
-                userId={author.userId}
-                name={author.name}
-                image={author.image}
-                size="xs"
-                className="-ml-1.5"
-              />
-            ),
-          },
-        ]
-      : [],
-  }));
+  barOf(
+    text,
+    (search) => ({
+      label: words.of(planner)("filters.upcoming"),
+      clear: setTodoView(setTagFilter(clearWho(setShow(search, "all")), null), "tree"),
+      sections: upcomingFilterSections(search, show, tags, view, who, words),
+      chips: author
+        ? [
+            {
+              id: "author",
+              label: words.of(planner)("filters.by", { name: author.name }),
+              name: words.of(common)("kit.clearFilter", {
+                label: words.of(planner)("filters.by", { name: author.name }),
+              }),
+              search: clearAuthor(search),
+              leading: (
+                <MemberAvatar
+                  userId={author.userId}
+                  name={author.name}
+                  image={author.image}
+                  size="xs"
+                  className="-ml-1.5"
+                />
+              ),
+            },
+          ]
+        : [],
+    }),
+    words,
+  );
 
 /** The default of Past's By section: anyone's events. */
 const ANYONE = "anyone";
@@ -83,42 +95,53 @@ export const pastFilterBar = (
   members: readonly { userId: string; name: string }[],
   author: { userId: string; name: string } | null,
   tag: Named | null = null,
+  words: Words = activeWords(),
 ): SearchFilterBarProps =>
-  barOf(text, (search) => {
-    const choices =
-      author && !members.some((m) => m.userId === author.userId) ? [...members, author] : members;
-    return {
-      label: "Filter past events",
-      clear: setTagFilter(clearAuthor(search), null),
-      chips: pastTagChip(search, tag),
-      sections: [
-        {
-          id: "author",
-          title: "By",
-          current: author?.userId ?? ANYONE,
-          defaultId: ANYONE,
-          chipLabel: author ? `By ${author.name}` : undefined,
-          options: [
-            { id: ANYONE, label: "Anyone", search: clearAuthor(search) },
-            ...choices.map((m) => ({ id: m.userId, label: m.name, search: setAuthor(search, m.userId) })),
-          ],
-        },
-      ],
-    };
-  });
+  barOf(
+    text,
+    (search) => {
+      const t = words.of(planner);
+      const choices =
+        author && !members.some((m) => m.userId === author.userId) ? [...members, author] : members;
+      return {
+        label: t("filters.past"),
+        clear: setTagFilter(clearAuthor(search), null),
+        chips: pastTagChip(search, tag, words),
+        sections: [
+          {
+            id: "author",
+            title: labelWords({ filterName }, "author", words),
+            current: author?.userId ?? ANYONE,
+            defaultId: ANYONE,
+            chipLabel: author ? t("filters.by", { name: author.name }) : undefined,
+            options: [
+              { id: ANYONE, label: labelWords({ filterAny }, "author", words), search: clearAuthor(search) },
+              ...choices.map((m) => ({ id: m.userId, label: m.name, search: setAuthor(search, m.userId) })),
+            ],
+          },
+        ],
+      };
+    },
+    words,
+  );
 
 /**
  * The Tags tab's bar: one section, Show (`?kind=`); Clear filters drops the
  * kind and keeps the box's text. Its box keeps `?kind=` (the timeline's
  * setter reads `?kind=` as an entry kind and drops a record kind).
  */
-export const tagsFilterBar = (text: BarText, kind: TagsTabKind): SearchFilterBarProps =>
+export const tagsFilterBar = (
+  text: BarText,
+  kind: TagsTabKind,
+  words: Words = activeWords(),
+): SearchFilterBarProps =>
   barOf(
     text,
     (search) => ({
-      label: "Filter tags",
+      label: words.of(planner)("filters.tags"),
       clear: clearTagsTabFilters(search),
-      sections: [tagsKindSection(search, kind)],
+      sections: [tagsKindSection(search, kind, words)],
     }),
+    words,
     setTagsTabQuery,
   );
