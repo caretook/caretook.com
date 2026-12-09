@@ -319,7 +319,7 @@ describe("the site in Spanish", () => {
     await expect
       .element(banner.getByRole("link", { name: words.about }))
       .toHaveAttribute("href", "/es/about");
-    await expect.element(banner.getByRole("link", { name: words.faq })).toHaveAttribute("href", "/faq");
+    await expect.element(banner.getByRole("link", { name: words.faq })).toHaveAttribute("href", "/es/faq");
 
     const toEnglish = banner.getByRole("link", { name: LANGUAGE_NAMES.en });
     await expect.element(toEnglish).toHaveAttribute("href", "/about");
@@ -330,9 +330,9 @@ describe("the site in Spanish", () => {
       .element(banner.getByRole("link", { name: LANGUAGE_NAMES.es }))
       .toHaveAttribute("href", "/es/about");
 
-    // FAQ has no Spanish: no switch there.
-    await banner.getByRole("link", { name: "FAQ" }).click();
-    await expect.element(banner.getByRole("link", { name: "FAQ" })).toHaveAttribute("aria-current", "page");
+    // The privacy policy has no Spanish: no switch there.
+    await screen.getByRole("contentinfo").getByRole("link", { name: "Privacy policy" }).click();
+    await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
     expect(document.querySelector("[data-language-switch]")).toBeNull();
   });
 });

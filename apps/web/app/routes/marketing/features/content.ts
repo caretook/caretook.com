@@ -18,6 +18,8 @@ export const content = {
       "What's in Caretook, the free shared care journal: a timeline, logging in seconds, an easy mode, a printable care booklet, notes written together, medications, todos, providers and sharing.",
   } satisfies PageMeta,
 
+  jumpHeading: "On this page",
+
   intro: {
     eyebrow: PRICE_HEADLINE,
     heading: "Everything your family needs to keep track, in one place",

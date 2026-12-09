@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { isNoindex, robotsMeta, ROBOTS_NOINDEX } from "../../../lib/marketing/noindex";
-import { MARKETING_PAGES, pageLanguages, PRERENDER_PATHS } from "./pages";
+import { MARKETING_PAGES, pageLanguages, pagePath, PRERENDER_PATHS } from "./pages";
 import { isDisallowed, robotsTxt, ROBOTS_DISALLOW, sitemapPaths, sitemapXml } from "./seo";
 
 /** The pages written in Spanish, by `pages.ts`'s own list: what every list of Spanish addresses must equal. */
-const SPANISH = MARKETING_PAGES.filter((p) => pageLanguages(p.id).includes("es")).map((p) => `/es${p.path}`);
+const SPANISH = MARKETING_PAGES.filter((p) => pageLanguages(p.id).includes("es")).map((p) =>
+  pagePath(p.id, "es"),
+);
 /** Every page's English address, then the Spanish ones. */
 const SITE = [...MARKETING_PAGES.map((p) => p.path), ...SPANISH];
 const sorted = (paths: readonly (string | undefined)[]) => [...paths].sort();

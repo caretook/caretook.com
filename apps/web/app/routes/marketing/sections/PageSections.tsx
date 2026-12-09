@@ -47,12 +47,18 @@ export function PageIntro({ content }: { content: PageIntroContent }) {
  * the legal pages (marketing.md: a native hash jump confuses
  * `ScrollRestoration`).
  */
-export function JumpLinks({ items }: { items: { id: string; heading: string }[] }) {
+export function JumpLinks({
+  items,
+  heading = "On this page",
+}: {
+  items: { id: string; heading: string }[];
+  heading?: string;
+}) {
   return (
     <nav aria-labelledby="jump-heading" className={`${BAND_PAGE} border-b border-base-300`}>
       <div className={`${CONTAINER} py-6`}>
         <h2 id="jump-heading" className="text-sm font-semibold tracking-wide text-base-content/70 uppercase">
-          On this page
+          {heading}
         </h2>
         <ul className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
           {items.map((item) => (
