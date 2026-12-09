@@ -445,7 +445,6 @@ describe("the vital type (?vital=)", () => {
 describe("the symptom types (?symptom=, repeated)", () => {
   const NAUSEA = "a1b2c3d4-0000-5000-8000-000000000001";
   const FALL = "a1b2c3d4-0000-5000-8000-000000000002";
-  const PAIN = "a1b2c3d4-0000-5000-8000-000000000003";
 
   it("reads every valid id under kind=symptom only, lower-case, each once, in order", () => {
     expect(parseFilters(`?kind=symptom&symptom=${NAUSEA}&symptom=${FALL}`).symptoms).toEqual([NAUSEA, FALL]);
