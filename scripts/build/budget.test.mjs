@@ -145,6 +145,7 @@ describe("checkBudget: chunk shape (B-960, B-966)", () => {
     // The root route and our shared code aren't route modules.
     expect(isRouteModule("/r/apps/web/app/root.tsx")).toBe(false);
     expect(isRouteModule("/r/apps/web/app/lib/core/api.ts")).toBe(false);
+    expect(isRouteModule("/r/apps/web/app/routes/marketing/site/pages.ts")).toBe(false);
   });
 });
 

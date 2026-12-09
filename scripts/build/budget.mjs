@@ -42,8 +42,13 @@ export function namespaceOf(id) {
   return /^packages\/data\/src\/i18n\/en\/(?!labels\/)(.+?)\.ts(?:\?|$)/.exec(repoPath(id))?.[1] ?? null;
 }
 
-/** A module of a route (apps/web/app/routes/…, React Router's route chunks included). */
-export const isRouteModule = (id) => /(^|[\\/])app[\\/]routes[\\/]/.test(id);
+/**
+ * A module of a route (apps/web/app/routes/…, React Router's route chunks included).
+ * Not the marketing page list: pure data (a type-only import), which the client entry reads
+ * to start an `/es/` page's text (lib/i18n/language.ts) and to follow the browser's language.
+ */
+export const isRouteModule = (id) =>
+  /(^|[\\/])app[\\/]routes[\\/]/.test(id) && !/[\\/]routes[\\/]marketing[\\/]site[\\/]pages\.ts$/.test(id);
 
 /** A chunk's name: its file name less the directory, the hash and `.js` (`assets/icons-C02J4h90.js`: `icons`). */
 export const chunkName = (file) => file.replace(/^.*\//, "").replace(/-[\w-]{8}\.js$/, "");
