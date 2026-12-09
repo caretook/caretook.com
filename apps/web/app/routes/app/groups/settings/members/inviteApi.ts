@@ -57,6 +57,7 @@ export const inviteAction = async (
           email: formString(form, "email"),
           role: formString(form, "role"),
           attested: formString(form, "attested"),
+          language: formString(form, "language"),
         },
         myRole,
       );

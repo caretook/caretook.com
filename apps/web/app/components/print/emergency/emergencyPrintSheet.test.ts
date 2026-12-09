@@ -7,8 +7,10 @@ import type {
   EmergencySection,
 } from "./emergencyPrintSheet";
 
+import { serverWords } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import { allergyState } from "~/lib/medications/allergies";
+import { profile } from "@caretook/data/i18n";
 import { conditionState } from "~/lib/profiles/conditions";
 import { EMERGENCY_SECTION_ORDER, emergencySheet } from "./emergencyPrintSheet";
 
@@ -440,5 +442,47 @@ describe("emergencySheet", () => {
       now: NOW,
     });
     expect(sheet.sections.map((s) => s.id)).toEqual(["note", "medications"]);
+  });
+});
+
+describe("emergencySheet in Spanish", () => {
+  const words = serverWords("es");
+  const sheet = (conditions: ReturnType<typeof conditionState>, allergies: ReturnType<typeof allergyState>) =>
+    emergencySheet({
+      recipient,
+      details,
+      members,
+      medications,
+      providers,
+      conditions,
+      allergies,
+      now: NOW,
+      words,
+    });
+
+  it("writes the code status, the titles and the care team in Spanish", () => {
+    const es = sheet(conditionState([], "2026-11-01 10:00:00"), allergyState([], null));
+    expect(section(es, "basics")?.lines[0]).toMatchObject({
+      id: "codeStatus",
+      value: "No reanimar (DNR/POLST)",
+    });
+    expect(section(es, "careTeam")?.providers.map((p) => p.role)).toEqual([
+      "Primary care",
+      "Consultorio",
+      "Farmacia",
+    ]);
+    expect(section(es, "insurance")?.plans[0]?.rank).toBe("Principal");
+    expect(es.sections.map((s) => s.title)).not.toContain("Conditions");
+  });
+
+  it("keeps 'no known' and 'not recorded' as two different lines, for conditions and allergies", () => {
+    const none = sheet(conditionState([], "2026-11-01 10:00:00"), allergyState([], "2026-11-01 10:00:00"));
+    const unrecorded = sheet(conditionState([], null), allergyState([], null));
+    expect(section(none, "conditions")?.empty).toBe("Sin afecciones conocidas");
+    expect(section(none, "allergies")?.empty).toBe("Sin alergias conocidas");
+    expect(section(unrecorded, "conditions")).toBeUndefined();
+    expect(section(unrecorded, "allergies")?.empty).toBe("Alergias sin registrar");
+    expect(section(none, "allergies")?.empty).not.toBe(section(unrecorded, "allergies")?.empty);
+    expect(words.of(profile)("conditions.none")).not.toBe(words.of(profile)("conditions.notRecorded"));
   });
 });
