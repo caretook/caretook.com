@@ -15,7 +15,7 @@ export const homeContentEs = {
   meta: {
     title: `${BRAND.name}: ${BRAND.tagline}`,
     description:
-      "Caretook, el diario de cuidado compartido y gratuito: un lugar para llevar el registro del cuidado de un ser querido, con notas diarias, síntomas y signos vitales, medicamentos y visitas. En cualquier teléfono, incluso sin conexión.",
+      "Caretook, el diario de cuidado compartido y gratuito: notas diarias, síntomas, signos vitales, medicamentos y visitas de un ser querido, en un lugar. En cualquier teléfono, incluso sin conexión.",
   },
 
   hero: {
@@ -23,7 +23,7 @@ export const homeContentEs = {
     lockup: {
       descriptor: "Un diario de cuidado compartido, hecho por quienes han cuidado antes.",
     },
-    lead: "Con señal o sin ella, quienes cuidan pueden agregar las notas de hoy, los medicamentos, las visitas y los teléfonos de los médicos, y le llega a todo el grupo de cuidado.",
+    lead: "Con señal o sin ella, quienes cuidan pueden agregar las notas de hoy, los medicamentos, las visitas y los teléfonos de los médicos, y todo le llega a cada persona del grupo de cuidado.",
     primary: { label: "Únete a la lista de espera", href: waitlistPath("es") },
     secondary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
   },

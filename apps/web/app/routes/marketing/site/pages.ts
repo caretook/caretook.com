@@ -100,5 +100,5 @@ export const MARKETING_LINKS = {
   waitlist: "/#waitlist",
 } as const;
 
-/** The waitlist band on home in a language (English home's until home is translated). */
+/** The waitlist band on home in a language (English home's for a language home isn't written in). */
 export const waitlistPath = (language: Language = ENGLISH) => `${pagePath("home", language)}#waitlist`;

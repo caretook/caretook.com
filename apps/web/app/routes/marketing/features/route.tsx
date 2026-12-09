@@ -25,7 +25,7 @@ export default function Features() {
   return (
     <>
       <PageIntro content={words.intro} />
-      <JumpLinks items={words.showcases} heading={words.jumpHeading} />
+      <JumpLinks items={words.showcases} />
       {words.showcases.map((showcase, i) => (
         // The first screenshot is near the fold on wide screens: load it at once.
         // Blocks alternate sides and bands, the first set apart from the jump links.

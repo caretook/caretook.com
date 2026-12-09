@@ -13,10 +13,8 @@ export const contentEs = {
   meta: {
     title: "Funciones",
     description:
-      "Qué incluye Caretook, el diario de cuidado compartido y gratuito: una cronología, registros en segundos, un modo fácil, una libreta de cuidado para imprimir, notas escritas en conjunto, medicamentos, tareas, profesionales de salud y acceso para la familia.",
+      "Qué incluye Caretook, el diario de cuidado compartido y gratuito: cronología, registros en segundos, modo fácil, libreta de cuidado para imprimir, notas en conjunto, medicamentos, tareas y más.",
   },
-
-  jumpHeading: "En esta página",
 
   intro: {
     eyebrow: PRICE_HEADLINE_ES,
@@ -77,7 +75,7 @@ export const contentEs = {
       ],
       image: {
         name: "easy-mode",
-        alt: "La cronología en modo fácil: el próximo evento, botones grandes para sus medicamentos, el sueño, una nota sobre su día y la evacuación, un cuadro para anotar lo que pasó y después los registros de hoy.",
+        alt: "La cronología en modo fácil: el próximo evento, botones grandes para sus medicamentos, el sueño, una nota sobre su día y la evacuación intestinal, un cuadro para anotar lo que pasó y después los registros de hoy.",
       },
     },
     {
@@ -90,9 +88,9 @@ export const contentEs = {
         "Conecta tu propio Claude o ChatGPT y el papel vuelve a la app: fotografía una hoja semanal de medicamentos ya llenada y tu asistente registra sus dosis de las últimas dos semanas, agregando solo lo que aún no está registrado y avisándote de lo que no coincida.",
       ],
       points: [
-        "El perfil: cumpleaños, estado de reanimación, alergias, afecciones y una nota para quienes ayudan",
+        "El perfil: cumpleaños, indicación de reanimación, alergias, afecciones y una nota para quienes ayudan",
         "La lista de medicamentos y una hoja semanal para la mesa de noche, con una casilla para cada dosis",
-        "Una hoja de emergencia: estado de reanimación, a quién llamar, el seguro y el equipo de cuidado",
+        "Una hoja de emergencia: indicación de reanimación, a quién llamar, el seguro y el equipo de cuidado",
         "Profesionales de salud, contactos del equipo de cuidado y las tareas, con líneas en blanco para escribir nuevas",
       ],
       image: {
@@ -105,7 +103,7 @@ export const contentEs = {
       icon: "notes",
       heading: "Notas y eventos, escritos en conjunto",
       paragraphs: [
-        "Empieza una nota con un toque y solo escribe: se guarda sobre la marcha. Tu hermana puede abrir la misma nota y agregar al mismo tiempo, y ambas ven aparecer las palabras de la otra.",
+        "Empieza una nota con un toque y solo escribe: se guarda sobre la marcha. Tu hermana puede abrir la misma nota y agregar al mismo tiempo, y las dos personas ven aparecer lo que escribe la otra.",
         "Cuando alguien está escribiendo, la cronología lo indica, con un botón para unirte, así las notas de una visita quedan en un solo lugar en vez de tres chats.",
       ],
       points: [
@@ -140,7 +138,7 @@ export const contentEs = {
       ],
       image: {
         name: "vitals",
-        alt: "Todos los signos vitales más recientes abiertos sobre la cronología: presión arterial, frecuencia cardíaca, oxígeno, temperatura, evacuación, orina, sueño, peso, glucosa y frecuencia respiratoria, cada uno con cuánto tiempo hace que se tomó.",
+        alt: "Todos los signos vitales más recientes abiertos sobre la cronología: presión arterial, frecuencia cardíaca, oxígeno, temperatura, evacuación intestinal, orina, sueño, peso, glucosa y frecuencia respiratoria, cada uno con cuánto tiempo hace que se tomó.",
       },
     },
     {
@@ -272,7 +270,7 @@ export const contentEs = {
       icon: "profile",
       heading: "Un perfil de la persona a tu cuidado",
       paragraphs: [
-        "Una página con los datos que la gente siempre pide: nombre, cumpleaños y edad, grupo sanguíneo, estado de reanimación, idioma, afecciones y alergias, y una nota para quienes ayudan.",
+        "Una página con los datos que la gente siempre pide: nombre, cumpleaños y edad, grupo sanguíneo, indicación de reanimación, idioma, afecciones y alergias, y una nota para quienes ayudan.",
         "Su teléfono, dirección y seguro también están ahí, y solo los ven los propietarios, administradores y ayudantes.",
       ],
       points: [
@@ -340,7 +338,7 @@ export const contentEs = {
 
   cta: {
     id: "get-started",
-    heading: "Lista cuando tu familia lo esté",
+    heading: "Aquí, cuando tu familia lo necesite",
     body: "Caretook es gratis para las familias. Únete a la lista de espera, o usa tu código de acceso si tienes uno.",
     actions: [
       { label: "Únete a la lista de espera", href: waitlistPath("es") },

@@ -320,7 +320,9 @@ describe("the site in Spanish", () => {
     await expect
       .element(banner.getByRole("link", { name: words.about }))
       .toHaveAttribute("href", "/es/about");
-    await expect.element(banner.getByRole("link", { name: words.faq })).toHaveAttribute("href", "/es/faq");
+    await expect
+      .element(screen.getByRole("contentinfo").getByRole("link", { name: words.privacy }))
+      .toHaveAttribute("href", "/privacy");
 
     const toEnglish = banner.getByRole("link", { name: LANGUAGE_NAMES.en });
     await expect.element(toEnglish).toHaveAttribute("href", "/about");

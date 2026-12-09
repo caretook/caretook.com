@@ -65,7 +65,7 @@ export const contentEs = {
         {
           question: "¿Cuál es la diferencia entre un observador y un ayudante?",
           answer: [
-            "Los ayudantes pueden agregar, editar y eliminar registros y escribir notas. Los observadores pueden seguir la cronología, los medicamentos y el Planificador, pero no cambiarlos, salvo marcar una tarea que les asignaron, lo que le viene bien a un pariente que quiere estar al tanto. Un observador no ve el teléfono, la dirección ni el seguro de la persona a cuidado.",
+            "Los ayudantes pueden agregar, editar y eliminar registros y escribir notas. Los observadores pueden seguir la cronología, los medicamentos y el Planificador, pero no cambiarlos, salvo marcar una tarea que les asignaron, lo que le viene bien a un pariente que quiere estar al tanto. Un observador no ve el teléfono, la dirección ni el seguro de la persona a tu cuidado.",
             "Los propietarios y administradores también gestionan el grupo: le cambian el nombre, actualizan el perfil de la persona a su cuidado, cambian roles y quitan miembros.",
           ],
         },
@@ -115,7 +115,7 @@ export const contentEs = {
           ],
         },
         {
-          question: "¿Podemos dos personas escribir la misma nota a la vez?",
+          question: "¿Pueden dos personas escribir la misma nota a la vez?",
           answer: [
             "Sí. Las notas y los eventos se escriben en conjunto: todos ven aparecer las palabras de los demás, y nada de lo que alguien escribe se pierde, aunque alguien estuviera sin conexión.",
           ],
@@ -136,7 +136,7 @@ export const contentEs = {
           question: "¿Cómo elimino mis datos?",
           answer: [
             "Puedes eliminar tu cuenta directamente, en cualquier momento en que tengas conexión: abre Configuración, ve a Cuenta y elige Eliminar cuenta. Cualquier grupo de cuidado en el que solo estés tú se elimina con ella. Esto no se puede deshacer.",
-            'En los grupos de cuidado que compartes, los registros que agregaste se quedan para los demás miembros, con la leyenda "Exmiembro". Si eres el único propietario de un grupo compartido, primero haz propietario a otra persona o elimina el grupo.',
+            'En los grupos de cuidado que compartes, los registros que agregaste se quedan para los demás miembros, con la leyenda "Exmiembro". Si un grupo compartido no tiene más propietarios que tú, primero haz propietaria a otra persona o elimina el grupo.',
           ],
         },
         {

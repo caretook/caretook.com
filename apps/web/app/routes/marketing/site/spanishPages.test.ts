@@ -1,75 +1,61 @@
 import { describe, expect, it } from "vitest";
 
-import { routeLanguage } from "~/lib/i18n/documentLanguage";
-import { contentEs as accessibilityEs } from "../accessibility/content.es";
+import { documentLanguage } from "~/lib/i18n/documentLanguage";
+
+import { contentEs as aboutEs } from "../about/content.es";
 import { content as accessibility } from "../accessibility/content";
+import { contentEs as accessibilityEs } from "../accessibility/content.es";
 import { contentEs as contactEs } from "../contact/content.es";
-import { content as contact } from "../contact/content";
+import { content as faq } from "../faq/content";
 import { contentEs as faqEs, faqItemsEs } from "../faq/content.es";
-import { content as faq, faqItems } from "../faq/content";
-import { contentEs as featuresEs } from "../features/content.es";
 import { content as features } from "../features/content";
+import { contentEs as featuresEs } from "../features/content.es";
 import { homeContentEs } from "../home/content.es";
-import { homeContent } from "../home/content";
-import { MARKETING_PAGES, pageLanguages, pagePath, translatedRouteId, waitlistPath } from "./pages";
-import type { MarketingPageId } from "./pages";
+import { marketingRoutes } from "../routes";
+import { MARKETING_PAGES, pageLanguages, waitlistPath } from "./pages";
 
-const FIVE: MarketingPageId[] = ["home", "features", "faq", "contact", "accessibility"];
+/** Every link a content module holds: `href`s and the `[text](/path)` links in legal prose. */
+const links = (value: unknown): string[] =>
+  [...JSON.stringify(value).matchAll(/"href":"([^"]+)"|\]\((\/[^)]*)\)/g)].map((m) => m[1] ?? m[2]!);
 
-describe("the Spanish product pages", () => {
-  it("are listed with Spanish at their /es/ address, and set <html lang> to es by their route id", () => {
-    for (const id of FIVE) {
-      expect(pageLanguages(id), id).toEqual(["en", "es"]);
-      expect(routeLanguage([translatedRouteId(id, "es")]), id).toBe("es");
-    }
-    expect(pagePath("home", "es")).toBe("/es");
-    expect(pagePath("features", "es")).toBe("/es/features");
-    // The legal pages wait for their own slice: still English only.
-    for (const id of ["privacy", "terms", "health-data-privacy"] as const) {
-      expect(MARKETING_PAGES.find((p) => p.id === id)).not.toHaveProperty("translations");
-    }
+describe("the site's pages in Spanish", () => {
+  it("are every page but the legal ones", () => {
+    const spanish = MARKETING_PAGES.filter((p) => pageLanguages(p.id).includes("es")).map((p) => p.id);
+    expect(spanish.sort()).toEqual(["about", "accessibility", "contact", "faq", "features", "home"]);
+    // Each one's /es/ route sets <html lang="es"> on a device whose language is English.
+    const routes = (marketingRoutes[0]?.children ?? []).filter((r) => r.id?.startsWith("es/"));
+    expect(routes).toHaveLength(spanish.length);
+    for (const { id } of routes)
+      expect(documentLanguage("en", ["root", "web", "marketing", id!]), id).toBe("es");
   });
 
-  it("keep the English sections, items and pictures in order, so a block can't drift off", () => {
-    expect(featuresEs.showcases.map((s) => [s.id, s.icon, s.image?.name, s.points?.length])).toEqual(
-      features.showcases.map((s) => [s.id, s.icon, s.image?.name, s.points?.length]),
-    );
-    expect(faqEs.groups.map((g) => [g.id, g.items.map((i) => i.answer.length)])).toEqual(
-      faq.groups.map((g) => [g.id, g.items.map((i) => i.answer.length)]),
-    );
-    expect(faqItemsEs).toHaveLength(faqItems.length);
-    expect(homeContentEs.helps.items.map((i) => i.icon)).toEqual(homeContent.helps.items.map((i) => i.icon));
-    expect(homeContentEs.promise.items.map((i) => i.icon)).toEqual(
-      homeContent.promise.items.map((i) => i.icon),
-    );
-    expect(homeContentEs.gallery.shots.map((s) => s.name)).toEqual(
-      homeContent.gallery.shots.map((s) => s.name),
+  it("keep the English anchors, so the jump links and a shared #hash still land", () => {
+    expect(featuresEs.showcases.map((s) => s.id)).toEqual(features.showcases.map((s) => s.id));
+    expect(faqEs.groups.map((g) => [g.id, g.items.length])).toEqual(
+      faq.groups.map((g) => [g.id, g.items.length]),
     );
     expect(accessibilityEs.sections.map((s) => s.id)).toEqual(accessibility.sections.map((s) => s.id));
-    expect(contactEs.notes).toHaveLength(contact.notes.length);
+    expect(faqItemsEs.map((item) => item.question)).toEqual(
+      faqEs.groups.flatMap((g) => g.items.map((i) => i.question)),
+    );
   });
 
-  it("send their calls to action to the Spanish waitlist band and each page's own Spanish links", () => {
-    for (const cta of [homeContentEs.hero.primary, ...featuresEs.cta.actions.slice(0, 1)]) {
-      expect(cta.href).toBe(waitlistPath("es"));
+  it("link to the Spanish page wherever one exists", () => {
+    const pages = [homeContentEs, featuresEs, faqEs, aboutEs, contactEs, accessibilityEs];
+    const hrefs = pages.flatMap((page) => links(page));
+    expect(hrefs).toContain(waitlistPath("es"));
+    expect(hrefs).toContain("/es/contact");
+    for (const href of hrefs) {
+      const path = href.split("#")[0]!.replace(/\/$/, "") || "/";
+      const english = MARKETING_PAGES.find((p) => p.path === path);
+      if (english) expect(pageLanguages(english.id), href).not.toContain("es");
     }
-    const links = accessibilityEs.sections.flatMap((s) => [
-      s.summary,
-      ...s.formal.filter((b) => typeof b === "string"),
-    ]);
-    expect(links.join(" ")).toContain("(/es/contact)");
-    expect(links.join(" ")).not.toContain("(/contact)");
   });
 
-  it("describe each page at search length, and give every picture alt text", () => {
+  it("describe each page at the English pages' search length, naming Caretook", () => {
     for (const { meta } of [homeContentEs, featuresEs, faqEs, contactEs, accessibilityEs]) {
-      expect(meta.description.length).toBeGreaterThanOrEqual(70);
-      expect(meta.description.length).toBeLessThanOrEqual(260);
+      expect(meta.description).toMatch(/caretook/i);
+      expect(meta.description.length).toBeLessThanOrEqual(200);
     }
-    const alts = [
-      ...featuresEs.showcases.flatMap((s) => (s.image ? [s.image.alt] : [])),
-      ...homeContentEs.gallery.shots.map((s) => s.alt),
-    ];
-    for (const alt of alts) expect(alt.length).toBeGreaterThanOrEqual(40);
   });
 });

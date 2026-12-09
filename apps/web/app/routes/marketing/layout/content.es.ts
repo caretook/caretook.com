@@ -22,6 +22,10 @@ export const layoutContentEs = {
     owner: "Caretook",
   },
   skipLink: "Saltar al contenido",
+  sections: {
+    onThisPage: "En esta página",
+    toBeWritten: "Por escribir",
+  },
   pages: {
     home: "Inicio",
     features: "Funciones",
