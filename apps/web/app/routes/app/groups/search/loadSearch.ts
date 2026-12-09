@@ -116,7 +116,7 @@ const readEntries = async (db: SyncDb, groupId: string, ids: string) => {
         passes,
       ),
       providers: providersByEntry.get(entry.id) ?? [],
-      authorName: authorById.get(entry.createdBy) ?? "",
+      authorName: authorById.get(entry.createdBy) || "Former member",
     })),
   );
 };

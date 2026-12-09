@@ -1,9 +1,7 @@
 import { History } from "lucide-react";
-import { search } from "@caretook/data/i18n";
 import { Link } from "react-router";
 import { TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { useText } from "~/lib/i18n/useText";
 import { recordSearch, useRecentSearches } from "~/lib/search/recentSearches";
 
 /**
@@ -11,14 +9,13 @@ import { recordSearch, useRecentSearches } from "~/lib/search/recentSearches";
  * tap runs one again) and one line on the query language.
  */
 export function RecentSearches({ groupId, userId }: { groupId: string; userId: string }) {
-  const t = useText(search);
   const recent = useRecentSearches(userId);
   return (
     <div className="space-y-4">
       {recent.length > 0 && (
         <section aria-labelledby="recent-searches" data-recent-searches>
           <h2 id="recent-searches" className={`${TITLE_SECTION} mb-1 px-1`}>
-            {t("recent.title")}
+            Recent searches
           </h2>
           <ul className="divide-base-300 border-base-300 divide-y rounded-box border">
             {recent.map((q) => (
@@ -40,7 +37,7 @@ export function RecentSearches({ groupId, userId }: { groupId: string; userId: s
         </section>
       )}
       <p className="text-muted px-1 text-sm" data-search-tips>
-        {t("recent.tip")}
+        Tip: put a phrase in &ldquo;quotes&rdquo;, and use -word to leave out entries with that word.
       </p>
     </div>
   );

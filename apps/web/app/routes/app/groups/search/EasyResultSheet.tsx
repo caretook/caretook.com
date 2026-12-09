@@ -6,17 +6,12 @@ import type { EasyOpenedRef } from "./useEasyOpened";
 
 import { ContactDetails } from "~/components/providers";
 import { Button, Sheet } from "~/components/ui";
-import { common, labelWords, search } from "@caretook/data/i18n";
-import { conditionStatus } from "@caretook/data/labels/conditions";
-import { medicationStatus } from "@caretook/data/labels/medications";
-import { providerType } from "@caretook/data/labels/providers";
-import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
-import { sinceDate } from "~/lib/profiles/conditions";
+import { CONDITION_STATUS_LABELS, sinceDate } from "~/lib/profiles/conditions";
 import { contactDetails } from "~/lib/providers/contactActions";
+import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
 import { useEasyOpened } from "./useEasyOpened";
 import type { SchedulePass } from "@caretook/data/schema";
-import { medicationSummaryLine, medicationTitle } from "@caretook/data/schema";
+import { medicationSummaryLine, medicationTitle, STATUS_LABELS } from "@caretook/data/schema";
 
 /** A provider, medication or condition result an easy role opened. */
 export type EasyOpened =
@@ -35,17 +30,16 @@ function Fact({ label, line, children }: { label: string; line: string; children
 }
 
 function ProviderFacts({ provider }: { provider: ProviderResult }) {
-  const t = useText(search);
-  const words = useWords();
-  const role = [labelWords({ providerType }, provider.type, words), provider.specialty, provider.practiceName]
+  const role = [PROVIDER_TYPE_META[provider.type].label, provider.specialty, provider.practiceName]
     .filter(Boolean)
     .join(" · ");
-  const details = contactDetails(provider, words);
+  const details = contactDetails(provider);
   return (
     <>
       <dl className="space-y-3">
-        <Fact label={t("easy.who")} line="role">
-          {provider.status === "past" ? t("easy.whoPast", { role }) : role}
+        <Fact label="Who" line="role">
+          {role}
+          {provider.status === "past" && " (past)"}
         </Fact>
       </dl>
       {details.length > 0 && <ContactDetails details={details} />}
@@ -60,19 +54,17 @@ function MedicationFacts({
   medication: LocalMedication;
   passes: readonly SchedulePass[];
 }) {
-  const t = useText(search);
-  const words = useWords();
-  const summary = medicationSummaryLine(medication, passes, words);
+  const summary = medicationSummaryLine(medication, passes);
   return (
     <dl className="space-y-3">
       {summary && (
-        <Fact label={t("easy.schedule")} line="schedule">
+        <Fact label="Dose and schedule" line="schedule">
           {summary}
         </Fact>
       )}
       {medication.status !== "current" && (
-        <Fact label={t("easy.status")} line="status">
-          {labelWords({ medicationStatus }, medication.status, words)}
+        <Fact label="Status" line="status">
+          {STATUS_LABELS[medication.status]}
         </Fact>
       )}
     </dl>
@@ -80,21 +72,19 @@ function MedicationFacts({
 }
 
 function ConditionFacts({ condition }: { condition: LocalCondition }) {
-  const t = useText(search);
-  const words = useWords();
-  const since = sinceDate(condition, words);
+  const since = sinceDate(condition);
   return (
     <dl className="space-y-3">
-      <Fact label={t("easy.status")} line="status">
-        {labelWords({ conditionStatus }, condition.status, words)}
+      <Fact label="Status" line="status">
+        {CONDITION_STATUS_LABELS[condition.status]}
       </Fact>
       {since && (
-        <Fact label={t("easy.since")} line="since">
+        <Fact label="Since" line="since">
           {since}
         </Fact>
       )}
       {condition.note && (
-        <Fact label={t("easy.note")} line="note">
+        <Fact label="Note" line="note">
           {condition.note}
         </Fact>
       )}
@@ -108,6 +98,12 @@ const titleOf = (opened: EasyOpened) =>
     : opened.type === "medication"
       ? medicationTitle(opened.medication)
       : opened.condition.name;
+
+const GONE_TITLES: Record<EasyOpened["type"], string> = {
+  provider: "Provider removed",
+  medication: "Medication removed",
+  condition: "Condition removed",
+};
 
 /**
  * What an easy role sees when they open a provider, medication or condition
@@ -133,23 +129,21 @@ export function EasyResultSheet({
   passes: readonly SchedulePass[];
   onClose: () => void;
 }) {
-  const t = useText(search);
-  const tCommon = useText(common);
   const opened = useEasyOpened(groupId, openedRef, data);
   return (
     <Sheet
       isOpen
       onOpenChange={(open) => !open && onClose()}
-      title={opened ? titleOf(opened) : t(`easy.goneTitle.${openedRef.type}`)}
+      title={opened ? titleOf(opened) : GONE_TITLES[openedRef.type]}
     >
       <div className="space-y-4 pt-2" data-easy-sheet={openedRef.type} data-gone={opened ? undefined : ""}>
-        {!opened && <p>{t(`easy.gone.${openedRef.type}`)}</p>}
+        {!opened && <p>This {openedRef.type} was removed from the care group, so there's nothing to show.</p>}
         {opened?.type === "provider" && <ProviderFacts provider={opened.provider} />}
         {opened?.type === "medication" && <MedicationFacts medication={opened.medication} passes={passes} />}
         {opened?.type === "condition" && <ConditionFacts condition={opened.condition} />}
         <div className="flex justify-end">
           <Button variant="primary" onClick={onClose}>
-            {tCommon("actions.done")}
+            Done
           </Button>
         </div>
       </div>

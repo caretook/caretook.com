@@ -1,10 +1,8 @@
 import { Search } from "lucide-react";
-import { search } from "@caretook/data/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Field } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { useText } from "~/lib/i18n/useText";
 
 /** Wait this long after the last keystroke before searching (and writing `?q=`). */
 const DEBOUNCE_MS = 200;
@@ -39,7 +37,6 @@ export function SearchField({
   /** The search was used: the field was left, or submitted, with text in it. */
   onUsed: (q: string) => void;
 }) {
-  const t = useText(search);
   const location = useLocation();
   const navigate = useNavigate();
   const [text, setText] = useState(urlQuery);
@@ -91,7 +88,7 @@ export function SearchField({
               ref={input}
               type="search"
               name="q"
-              placeholder={t("field.placeholder")}
+              placeholder="Search notes, providers, medications, todos…"
               autoComplete="off"
               enterKeyHint="search"
               value={text}

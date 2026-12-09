@@ -7,14 +7,10 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { labelWords, search as searchText } from "@caretook/data/i18n";
-import { searchKind } from "@caretook/data/labels/search";
 import { useGroupRecordTags } from "~/components/tags";
 import { LINK, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
-import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
 import { resultCountText } from "~/lib/search/searchResults";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useLiveQuery } from "~/lib/sync";
@@ -57,8 +53,6 @@ export function SearchResults({
   preparing: boolean;
   unavailable: boolean;
 }) {
-  const t = useText(searchText);
-  const words = useWords();
   const text = data.q.trim() !== "";
   // A tag with no text lists what carries it (`loadSearch`), without the index.
   const listing = !text && !!data.tag;
@@ -78,7 +72,7 @@ export function SearchResults({
   const tagsOf = (byRecord: Map<string, GroupTagRow[]>, id: string) =>
     namedFirst(byRecord.get(id) ?? NO_TAGS, data.namedTags[id]?.map((t) => t.id) ?? NO_IDS);
   const members = useMembers(groupId);
-  const nameOf = (userId: string) => members.get(userId)?.name ?? t("formerMember");
+  const nameOf = (userId: string) => members.get(userId)?.name ?? "Former member";
   const imageOf = (userId: string) => members.get(userId)?.image ?? null;
   const tagsReadOnly = group.easyRole;
   // The easy roles' read-only sheet, when one is open.
@@ -86,16 +80,16 @@ export function SearchResults({
   const [opened, setOpened] = useState<EasyOpenedRef | null>(null);
   const open = (item: EasyOpenedRef) => (group.easyRole ? () => setOpened(item) : undefined);
   const status = listing
-    ? resultCountText(data.sections, data.q, data.tagName, words)
+    ? resultCountText(data.sections, data.q, data.tagName)
     : unavailable
-      ? t("status.unavailable")
+      ? "Search isn't available on this device right now."
       : preparing && !data.sections.length
-        ? t("status.preparing")
+        ? "Preparing search…"
         : !text
           ? ""
           : data.empty
-            ? t("status.onlyExclusions")
-            : resultCountText(data.sections, data.q, data.tagName, words);
+            ? "Add a word to search for: a search of only -exclusions matches nothing."
+            : resultCountText(data.sections, data.q, data.tagName);
 
   return (
     <>
@@ -105,7 +99,7 @@ export function SearchResults({
       {data.sections.map((section) => (
         <section key={section.type} aria-labelledby={`results-${section.type}`} data-section={section.type}>
           <h2 id={`results-${section.type}`} className="mb-1 flex items-baseline justify-between gap-2 px-1">
-            <span className={TITLE_SECTION}>{labelWords({ searchKind }, section.type, words)}</span>
+            <span className={TITLE_SECTION}>{section.label}</span>
             <span className="text-faint text-sm">{section.total}</span>
           </h2>
           {/* Todos are the Todos page's rows, which leave the sides to their list. */}
@@ -250,14 +244,11 @@ function SectionLinks({
   /** Whether entries offer "See all N in timeline". */
   timeline: boolean;
 }) {
-  const t = useText(searchText);
-  const words = useWords();
-  const label = labelWords({ searchKind }, section.type, words);
   const toggle = section.full
-    ? { label: t("results.showFewer"), to: appUrls.search(groupId, q, { period, tag }) }
+    ? { label: "Show fewer", to: appUrls.search(groupId, q, { period, tag }) }
     : section.hidden > 0
       ? {
-          label: t("results.showAll", { count: section.total }),
+          label: `Show all ${section.total}`,
           to: appUrls.search(groupId, q, { all: section.type, period, tag }),
         }
       : null;
@@ -274,7 +265,7 @@ function SectionLinks({
           data-show-all={section.type}
         >
           {toggle.label}
-          <span className="sr-only"> {label.toLowerCase()}</span>
+          <span className="sr-only"> {section.label.toLowerCase()}</span>
         </Link>
       )}
       {timeline && (
@@ -283,7 +274,7 @@ function SectionLinks({
           className={`${LINK} link-hover`}
           data-see-timeline
         >
-          {t("results.seeTimeline", { count: section.total })}
+          See all {section.total} in timeline
         </Link>
       )}
     </p>

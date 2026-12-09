@@ -6,10 +6,7 @@ import { MedicationCard } from "~/components/medications";
 import { Badge, STATUS_TONE } from "~/components/ui";
 import type { ParsedSearch } from "@caretook/data/domain";
 import { notesSnippet } from "@caretook/data/domain";
-import { labelWords } from "@caretook/data/i18n";
-import { medicationStatus } from "@caretook/data/labels/medications";
-import { medicationSummaryLine, medicationTitle } from "@caretook/data/schema";
-import { useWords } from "~/lib/i18n/useWords";
+import { medicationSummaryLine, medicationTitle, STATUS_LABELS } from "@caretook/data/schema";
 import { QuickTags } from "~/components/tags";
 import { ROW_CHIPS } from "~/lib/tags/tagPicker";
 import { Marked, NotesSnippet } from "./resultParts";
@@ -41,10 +38,9 @@ export function MedicationResultItem({
   /** Opens its read-only sheet instead of its page (the easy roles). */
   onOpen?: () => void;
 }) {
-  const words = useWords();
   const stopped = medication.status !== "current";
   const title = medicationTitle(medication);
-  const summary = medicationSummaryLine(medication, passes, words);
+  const summary = medicationSummaryLine(medication, passes);
   const snippet = notesSnippet([title, summary], notes, search);
   return (
     <MedicationCard
@@ -56,7 +52,7 @@ export function MedicationResultItem({
       badge={
         stopped && (
           <Badge tone={STATUS_TONE.past} className="shrink-0" data-marker="">
-            {labelWords({ medicationStatus }, medication.status, words)}
+            {STATUS_LABELS[medication.status]}
           </Badge>
         )
       }
