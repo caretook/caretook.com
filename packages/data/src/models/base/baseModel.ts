@@ -11,7 +11,7 @@ import type {
   QueryUpdateArgs,
 } from "./queryHelpers";
 
-import { count, eq, or, sql } from "drizzle-orm";
+import { and, count, eq, or, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { dbMayFail, getSchema, txOrDb } from "../../db";
 import { PROTECTED_FIELDS } from "../../db/schema";
@@ -33,6 +33,12 @@ export type BaseModelArgs<K extends DbSchemaName, TRow, TModel> = {
   dbToModel: (row: TRow) => TModel;
   /** Relations loaded by default on reads. */
   getWith?: () => DbQueryWith<K>;
+  /**
+   * What reads add to the permission scope for `authUser`: for a table whose
+   * rows a role sees only some of (by a column, not a field). Undefined adds
+   * nothing.
+   */
+  readWhere?: (authUser: AuthUser | null) => SQL | undefined;
 };
 
 // ---------------------------------------------------------------------------
@@ -106,14 +112,22 @@ const idsFilter = <K extends DbSchemaName>(ids: string[]) =>
 // Reads
 // ---------------------------------------------------------------------------
 
+/** The read's WHERE: the filter, the permission scope and the model's `readWhere`. */
+const readQueryWhere = <K extends DbSchemaName, TRow, TModel>(
+  { schemaName, readWhere }: BaseModelArgs<K, TRow, TModel>,
+  permission: "read" | "list",
+  args: QuerySelectArgs<K>,
+) => {
+  const where = generateQueryWhere(schemaName, permission, args);
+  if (isError(where) || !readWhere) return where;
+  return and(where, readWhere(args.authUser));
+};
+
 export const get =
-  <K extends DbSchemaName, TRow, TModel>({
-    schemaName,
-    dbToModel,
-    getWith,
-  }: BaseModelArgs<K, TRow, TModel>) =>
+  <K extends DbSchemaName, TRow, TModel>(model: BaseModelArgs<K, TRow, TModel>) =>
   async (args: QuerySelectArgs<K>) => {
-    const where = generateQueryWhere(schemaName, "read", args);
+    const { schemaName, dbToModel, getWith } = model;
+    const where = readQueryWhere(model, "read", args);
     if (isError(where)) return where;
     const limited = limitedSelection(schemaName, "read", args.authUser);
 
@@ -139,13 +153,10 @@ export const getById =
     get(model)({ ...args, filter: idFilter<K>(id) });
 
 export const list =
-  <K extends DbSchemaName, TRow, TModel>({
-    schemaName,
-    dbToModel,
-    getWith,
-  }: BaseModelArgs<K, TRow, TModel>) =>
+  <K extends DbSchemaName, TRow, TModel>(model: BaseModelArgs<K, TRow, TModel>) =>
   async (args: QuerySelectArgs<K>) => {
-    const where = generateQueryWhere(schemaName, "list", args);
+    const { schemaName, dbToModel, getWith } = model;
+    const where = readQueryWhere(model, "list", args);
     if (isError(where)) return where;
 
     const orderBy = generateOrderBy(schemaName, args.orderBy);

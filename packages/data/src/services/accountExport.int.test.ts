@@ -127,6 +127,16 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
     address: `1 ${marker} Street`,
     email: `${marker.toLowerCase()}@example.com`,
   });
+  await db.insert(schema.recipientDocumentSchema).values({
+    ...common,
+    kind: "directive",
+    name: `DNR ${marker}`,
+    mime: "application/pdf",
+    fileBytes: 100,
+    fileKey: randomUUID(),
+    wrappedKey: "wrapped-file-key",
+    state: "ready",
+  });
   ok(await noteDocumentService.create(owner.ctx, { id: ids.entry, groupId }));
   return ids;
 };

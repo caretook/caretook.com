@@ -714,6 +714,38 @@ export const appointmentSeriesRoles = sqliteTable(
 );
 
 /**
+ * The recipient's documents (an ID, an insurance card, a DNR or advance
+ * directive, another paper), once stored: a directive or "other" on every
+ * member's device, an ID or insurance card on writers' only. Down only: the
+ * services add and remove them. `file_key` and `preview_key` are the store's
+ * random ids; `wrapped_key` is the file's key wrapped by the group's key,
+ * which never reaches the local database. Deletes are soft.
+ */
+export const recipientDocuments = sqliteTable(
+  "recipient_document",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    recipientId: text("recipient_id"),
+    kind: text("kind"),
+    name: text("name"),
+    mime: text("mime"),
+    fileBytes: integer("file_bytes"),
+    previewBytes: integer("preview_bytes"),
+    fileKey: text("file_key"),
+    previewKey: text("preview_key"),
+    wrappedKey: text("wrapped_key"),
+    state: text("state"),
+    deletedAt: text("deleted_at"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("recipient_document_group").on(t.groupId)],
+);
+
+/**
  * Local only (never synced, never uploaded; cleared with the local copy): one
  * row per change the server didn't save (B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
@@ -777,6 +809,7 @@ export const drizzleSchema = {
   timelineEntryNeeds,
   groupRoles,
   appointmentSeriesRoles,
+  recipientDocuments,
   unsavedChanges,
 };
 

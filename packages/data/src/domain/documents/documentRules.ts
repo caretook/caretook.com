@@ -38,3 +38,14 @@ export const MAX_FILE_BYTES = 20 * MB;
 export const GROUP_STORAGE_LIMIT = 1024 * MB;
 /** The live documents' bytes one person added, across their groups, at most. */
 export const PERSON_STORAGE_LIMIT = 2048 * MB;
+
+// The file envelope (AES-256-GCM), as the device seals and the server checks it.
+
+/** A key's length in bytes: each file's key and the group's key that wraps it (AES-256). */
+export const FILE_KEY_BYTES = 32;
+/** The random IV a sealed file starts with. */
+export const SEAL_IV_BYTES = 12;
+/** The GCM authentication tag a sealed file ends with. */
+export const SEAL_TAG_BYTES = 16;
+/** A sealed file's bytes beyond the plain file's. */
+export const SEAL_OVERHEAD = SEAL_IV_BYTES + SEAL_TAG_BYTES;
