@@ -34,6 +34,8 @@ export const todoPages = defineNamespace("todoPages", {
   repeat: {
     legend: "Repeat",
     none: "Doesn't repeat",
+    // A repeat it can't put in words.
+    some: "Repeats",
     button: "Repeat: {{label}}",
     needsDay: "Choose a due day to repeat",
   },

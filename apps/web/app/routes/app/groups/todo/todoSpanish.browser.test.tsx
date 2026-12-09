@@ -1,6 +1,6 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
-import { beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import { bandNames } from "../../../../../test/bands";
 import { renderWithDevice } from "../../../../../test/device";
 import { todo, TEST_GROUP } from "../../../../../test/fixtures";
@@ -18,6 +18,7 @@ const ROUTES: DeviceRoute[] = [
 const OPEN = todo({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7d31", title: "Water the plants" });
 
 beforeEach(() => applyLanguage("es"));
+afterEach(() => applyLanguage("en"));
 
 test("the bands, the assignee and the due row are Spanish", async () => {
   await renderWithDevice({

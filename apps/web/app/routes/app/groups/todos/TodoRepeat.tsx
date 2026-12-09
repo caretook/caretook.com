@@ -42,7 +42,7 @@ export function TodoRepeat({
   const [open, setOpen] = useState(false);
   const helpId = useId();
   const label = draft
-    ? (todoRepeatLine({ repeatRule: draft.rule, repeatStartsOn: day }, words) ?? "")
+    ? (todoRepeatLine({ repeatRule: draft.rule, repeatStartsOn: day }, words) ?? t("repeat.some"))
     : t("repeat.none");
   const help = error ?? (day ? null : t("repeat.needsDay"));
 

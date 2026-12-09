@@ -37,6 +37,7 @@ export default {
     repeat: {
       legend: "Repetición",
       none: "No se repite",
+      some: "Se repite",
       button: "Repetición: {{label}}",
       needsDay: "Elige una fecha límite para repetirla",
     },

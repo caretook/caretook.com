@@ -3,5 +3,4 @@
 export default [
   "apps/web/app/routes/app/groups/todo/**/*.{ts,tsx}",
   "apps/web/app/routes/app/groups/todos/**/*.{ts,tsx}",
-  "apps/web/app/lib/care-groups/memberOptions.ts",
 ];
