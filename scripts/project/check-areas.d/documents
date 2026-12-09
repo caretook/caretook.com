@@ -1,0 +1,3 @@
+# check-areas: documents. The device's documents (lib/documents/*.sync.ts)
+# come down the streams: roundtrip's sync matrix has a recipient_document row.
+apps/web/app/lib/documents/*.sync.ts     roundtrip
