@@ -13,13 +13,6 @@ export type LinkedProviderName = {
   type?: ProviderType | null;
 };
 
-/**
- * What a deleted provider or practice reads as, everywhere it's named: never
- * its name, which a delete scrubs (and which a row deleted before the scrub
- * reached this device still has).
- */
-export const REMOVED_PROVIDER = "Removed provider";
-
 /** How many names the timeline's "with …" line shows before "+N". */
 export const WITH_NAMES_SHOWN = 2;
 

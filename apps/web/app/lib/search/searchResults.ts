@@ -5,7 +5,7 @@ import { isSearchItemType, SEARCH_ALL_PARAM, SEARCH_PERIOD_PARAM, SEARCH_QUERY_P
 import { isRowId } from "../timeline/timelineFilters";
 import { SEARCH_MAX_LENGTH } from "@caretook/data/domain";
 import { ENGLISH, findText, labelWords, listWords, type Words } from "@caretook/data/i18n";
-import { searchCount, searchKind } from "@caretook/data/labels/search";
+import { searchCount } from "@caretook/data/labels/search";
 
 // The search page's results: what its URL asks for, which sections it shows
 // in what order, the order of results inside each, how many each shows, and
@@ -51,8 +51,6 @@ export const SECTION_SIZE = 5;
 
 /** How many a section shows in full (`?all=`); the timeline has the rest of the entries. */
 export const FULL_SECTION_SIZE = 100;
-
-export const SECTION_LABELS: Record<SearchItemType, string> = searchKind;
 
 /**
  * `?q=` (capped at the parser's length), `?all=` (only a known type, with a
@@ -100,7 +98,6 @@ export const compareHits = (a: RankedHit, b: RankedHit) =>
 
 export type ResultSection = {
   type: SearchItemType;
-  label: string;
   /** The results shown, best first. */
   hits: RankedHit[];
   /** How many match in all. */
@@ -128,7 +125,6 @@ export const searchSections = (
     return [
       {
         type,
-        label: SECTION_LABELS[type],
         hits,
         total: section.total,
         hidden: section.total - hits.length,

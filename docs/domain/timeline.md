@@ -4,7 +4,7 @@
   - `group_id` and `recipient_id` are on the row (streams filter on them); the composite FK to `care_recipient` is `NO ACTION` (a recipient with entries can't go; a group's delete cascades).
   - `occurred_at`, the device's IANA `time_zone`; optional `title`, `body`, `details` jsonb (a Zod union per kind).
 - **Rules:**
-  - **Soft delete** (`deleted_at`, delete permission; [data-layer](data-layer.md#scrub)) scrubs the row. **Schedule history** is the carve-out: a deleted dose keeps slot and time, a deleted change line its schedule, while its medication is live; deleting the medication clears both. Labels `REMOVED_MEDICATION`, `REMOVED_CONDITION`, "Removed medication changed". Reads hide deleted rows unless `includeDeleted`.
+  - **Soft delete** (`deleted_at`, delete permission; [data-layer](data-layer.md#scrub)) scrubs the row. **Schedule history** is the carve-out: a deleted dose keeps slot and time, a deleted change line its schedule, while its medication is live; deleting the medication clears both. Labels "Removed medication" (`medications`' `card.removed`), `REMOVED_CONDITION`, "Removed medication changed". Reads hide deleted rows unless `includeDeleted`.
   - Keyset pages on `(occurred_at, id)`.
   - `create` defaults `recipientId`, checks the group first. `update` validates the **merged** row.
   - `occurredAt` reads back as text.

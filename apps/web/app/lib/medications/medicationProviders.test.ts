@@ -1,7 +1,7 @@
-import type { PickableProvider } from "./medicationProviders";
-
 import { describe, expect, it } from "vitest";
-import { canAddProvider, chosenLabel, fitsRole, providerOptions } from "./medicationProviders";
+import type { PickableProvider, ProviderRole } from "./medicationProviders";
+import { pickerOptions } from "../providers/providerPicker";
+import { canAddProvider, chosenLabel, fitsRole, PICKER_LIMIT } from "./medicationProviders";
 
 const provider = (
   id: string,
@@ -47,7 +47,15 @@ describe("fitsRole", () => {
   });
 });
 
-describe("providerOptions", () => {
+/** A picker's choices for the role, as the medication form's pickers ask the shared picker. */
+const providerOptions = (
+  providers: readonly PickableProvider[],
+  role: ProviderRole,
+  text: string,
+  limit = PICKER_LIMIT,
+) => pickerOptions(providers, (type) => fitsRole(role, type), text, { limit });
+
+describe("a role's picker choices", () => {
   it("offers live providers that fit the role, current before past", () => {
     expect(providerOptions(GROUP, "prescriber", "").map((o) => o.id)).toEqual([
       "alv",

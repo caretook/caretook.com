@@ -1,10 +1,10 @@
 import type { ConditionLike } from "./conditions";
 
 import { recipientConditionContentZSchema } from "@caretook/data/schema";
-import { wordsOf } from "@caretook/data/i18n";
+import { ENGLISH, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { conditionState, conditionText, MONTH_NAMES, monthNames, sinceText } from "./conditions";
+import { conditionState, conditionText, monthNames, sinceText } from "./conditions";
 import { sortConditions } from "@caretook/data/domain";
 
 let n = 0;
@@ -124,6 +124,7 @@ describe("a condition in Spanish", () => {
   it("lists the months, January first", () => {
     expect(monthNames(SPANISH)).toHaveLength(12);
     expect(monthNames(SPANISH)[0]).toBe("enero");
-    expect([MONTH_NAMES[0], MONTH_NAMES[11]]).toEqual(["January", "December"]);
+    const english = monthNames(ENGLISH);
+    expect([english[0], english[11]]).toEqual(["January", "December"]);
   });
 });

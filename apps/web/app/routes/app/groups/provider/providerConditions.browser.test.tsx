@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
-import { CONDITION_STATUS_LABELS } from "~/lib/profiles/conditions";
+import { conditionStatus } from "@caretook/data/labels/conditions";
 import { waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
@@ -75,7 +75,7 @@ describe("the provider page's conditions", () => {
       document.querySelector<HTMLElement>(
         `main [data-provider-conditions] a[data-condition-id="${PNEUMONIA.id}"]`,
       )?.textContent,
-    ).toContain(CONDITION_STATUS_LABELS.resolved);
+    ).toContain(conditionStatus.resolved);
     await userEvent.click(getByCss(`main [data-provider-conditions] a[data-condition-id="${HBP.id}"]`));
     await expect.poll(device.location).toBe(`/app/groups/${GROUP}/profile/conditions/${HBP.id}`);
   });
