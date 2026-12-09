@@ -1,5 +1,7 @@
+import { emails } from "@caretook/data/i18n/server";
 import { z } from "zod";
 import { defineNotification } from "../define";
+import { greeting } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 
 // A member asked the group's owners to turn assistants on
@@ -13,24 +15,21 @@ export const assistantsRequested = defineNotification({
     groupName: z.string().trim().min(1).max(200),
     memberName: z.string().trim().min(1).max(254),
   }),
-  email: (data, { link }) => ({
-    subject: `${data.memberName} asked to turn on assistants for ${data.groupName}'s care group`,
-    react: (
-      <EmailLayout preview={`${data.memberName} would like to connect their AI assistant.`}>
-        <Paragraph>Hi,</Paragraph>
-        <Paragraph>
-          {data.memberName} would like to connect their own AI assistant, such as Claude or ChatGPT, to{" "}
-          {data.groupName}'s care group on Caretook. Only an owner can allow that, in the group's settings
-          under Assistants.
-        </Paragraph>
-        <ButtonLink href={link(`/app/groups/${data.groupId}/settings/assistants`)}>
-          Open Assistants
-        </ButtonLink>
-        <Muted>
-          Nothing changes unless you turn it on. You can turn it off again at any time, which disconnects
-          every assistant.
-        </Muted>
-      </EmailLayout>
-    ),
-  }),
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
+    const names = { member: data.memberName, group: data.groupName };
+    return {
+      subject: t("assistantsRequested.subject", names),
+      react: (
+        <EmailLayout language={language} preview={t("assistantsRequested.preview", names)}>
+          <Paragraph>{greeting(undefined, words)}</Paragraph>
+          <Paragraph>{t("assistantsRequested.body", names)}</Paragraph>
+          <ButtonLink href={link(`/app/groups/${data.groupId}/settings/assistants`)}>
+            {t("assistantsRequested.button")}
+          </ButtonLink>
+          <Muted>{t("assistantsRequested.footer")}</Muted>
+        </EmailLayout>
+      ),
+    };
+  },
 });

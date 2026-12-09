@@ -1,5 +1,7 @@
+import { emails } from "@caretook/data/i18n/server";
 import { z } from "zod";
 import { defineNotification } from "../define";
+import { greeting } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 
 // A harmless message for tests and the dev mailbox (`/dev/mail`).
@@ -14,16 +16,17 @@ export const testMessage = defineNotification({
       .regex(/^\/(?!\/)/, "An app path starting with /")
       .default("/app"),
   }),
-  email: (data, { link }) => {
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
     const href = link(data.path);
     return {
-      subject: `A test message for ${data.name}`,
+      subject: t("testMessage.subject", { name: data.name }),
       react: (
-        <EmailLayout preview={data.message}>
-          <Paragraph>Hi {data.name},</Paragraph>
+        <EmailLayout language={language} preview={data.message}>
+          <Paragraph>{greeting(data.name, words)}</Paragraph>
           <Paragraph>{data.message}</Paragraph>
-          <ButtonLink href={href}>Open Caretook</ButtonLink>
-          <Muted>This is a test message from Caretook. You can ignore it.</Muted>
+          <ButtonLink href={href}>{t("testMessage.button")}</ButtonLink>
+          <Muted>{t("testMessage.footer")}</Muted>
         </EmailLayout>
       ),
     };

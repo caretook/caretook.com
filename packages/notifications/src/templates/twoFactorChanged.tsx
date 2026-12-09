@@ -1,3 +1,4 @@
+import { emails } from "@caretook/data/i18n/server";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { greeting } from "./appPath";
@@ -8,22 +9,6 @@ import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 // make. No token (so it isn't sensitive), no health details, and no group or
 // staff names. The support address is text, so the button is the one link.
 
-const CHANGES = {
-  on: {
-    subject: "Two-factor is on for your Caretook account",
-    sentence: "Two-factor was turned on for your Caretook account.",
-  },
-  off: {
-    subject: "Two-factor is off for your Caretook account",
-    sentence: "Two-factor was turned off for your Caretook account.",
-  },
-  staffReset: {
-    subject: "Caretook staff turned off your two-factor",
-    sentence:
-      "The Caretook team turned off two-factor for your account and signed out every device, so signing in no longer asks for a code.",
-  },
-} as const;
-
 export const twoFactorChanged = defineNotification({
   name: "twoFactorChanged",
   data: z.object({
@@ -32,19 +17,17 @@ export const twoFactorChanged = defineNotification({
     /** Where to write if it wasn't them (the team's support address). */
     supportEmail: z.email().max(254),
   }),
-  email: (data, { link }) => {
-    const { subject, sentence } = CHANGES[data.change];
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
+    const sentence = t(`twoFactorChanged.${data.change}.sentence`);
     return {
-      subject,
+      subject: t(`twoFactorChanged.${data.change}.subject`),
       react: (
-        <EmailLayout preview={sentence}>
-          <Paragraph>{greeting(data.name)}</Paragraph>
+        <EmailLayout language={language} preview={sentence}>
+          <Paragraph>{greeting(data.name, words)}</Paragraph>
           <Paragraph>{sentence}</Paragraph>
-          <ButtonLink href={link("/app/settings/account")}>Open account settings</ButtonLink>
-          <Muted>
-            If this wasn't you, or you didn't expect it, change your password and write to {data.supportEmail}{" "}
-            so we can look into it.
-          </Muted>
+          <ButtonLink href={link("/app/settings/account")}>{t("twoFactorChanged.button")}</ButtonLink>
+          <Muted>{t("twoFactorChanged.footer", { support: data.supportEmail })}</Muted>
         </EmailLayout>
       ),
     };

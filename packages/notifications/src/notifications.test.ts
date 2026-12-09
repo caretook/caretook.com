@@ -1,3 +1,4 @@
+import { calendar, emails } from "@caretook/data/i18n/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEV_SUPPORT_EMAIL, getMailConfig, getSupportEmail, isCheckBuild, parseAllowlist } from "./config";
 import { contactSubject, PRIVACY_SUBJECT_FLAG } from "./templates/contactMessage";
@@ -80,6 +81,26 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
 // Notifications whose email carries no link.
 const LINKLESS = new Set<keyof typeof NOTIFICATIONS>(["contactMessage"]);
 
+// Mail to the team, which stays English.
+const TEAM_MAIL = new Set<keyof typeof NOTIFICATIONS>(["contactMessage"]);
+
+type Text = { readonly [key: string]: string | Text };
+
+/** Every sentence of a namespace, cut at its placeholders: the English a translated email may not show. */
+const englishPieces = (text: Text): string[] =>
+  Object.values(text).flatMap((value) =>
+    typeof value === "string"
+      ? value
+          .split(/\{\{\w+\}\}/)
+          .map((piece) => piece.trim())
+          .filter((piece) => piece.length >= 12)
+      : englishPieces(value),
+  );
+/** The `lang` of an email's `<html>`. */
+const langOf = (html: string) => /<html[^>]*\slang="([\w-]+)"/.exec(html)?.[1];
+
+const ENGLISH_PIECES = [...englishPieces(emails.text), ...englishPieces(calendar.text)];
+
 describe("the registry", () => {
   it("has a sample for every notification, keyed by its own name", () => {
     expect(Object.keys(SAMPLES).sort()).toEqual(Object.keys(NOTIFICATIONS).sort());
@@ -109,6 +130,30 @@ describe("the registry", () => {
       for (const link of links) expect(out.text).toContain(link);
     },
   );
+
+  it.each((Object.keys(SAMPLES) as (keyof typeof SAMPLES)[]).filter((name) => !TEAM_MAIL.has(name)))(
+    "%s is written in the recipient's language, English by default",
+    async (name) => {
+      const english = await renderNotification(name, SAMPLES[name], ctx);
+      const spanish = await renderNotification(name, SAMPLES[name], { ...ctx, language: "es" });
+      if ("code" in english || "code" in spanish) throw new Error("render failed");
+      expect(langOf(english.html)).toBe("en");
+      expect(langOf(spanish.html)).toBe("es");
+      expect(spanish.text).not.toBe(english.text);
+      for (const piece of ENGLISH_PIECES) {
+        expect(`${spanish.subject}\n${spanish.text}\n${spanish.html}`).not.toContain(piece);
+      }
+    },
+  );
+
+  it("keeps mail to the team in English, whatever the language asked for", async () => {
+    const out = await renderNotification("contactMessage", SAMPLES.contactMessage, {
+      ...ctx,
+      language: "es",
+    });
+    if ("code" in out) throw new Error(String(out.code));
+    expect(langOf(out.html)).toBe("en");
+  });
 
   it("puts each account email's secret where the reader needs it", async () => {
     const render = async <N extends keyof typeof SAMPLES>(name: N) => {

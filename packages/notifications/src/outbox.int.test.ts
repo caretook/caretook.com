@@ -4,6 +4,7 @@ import {
   isError,
   newError,
   notificationOutboxSchema as outbox,
+  userService,
   withTransaction,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
@@ -109,6 +110,37 @@ describe("notify", () => {
     });
     const rows = await getDb().select().from(outbox).where(eq(outbox.idempotencyKey, idempotencyKey));
     expect(rows).toHaveLength(0);
+  });
+});
+
+describe("the recipient's language", () => {
+  const langOf = (html: string | undefined) => /<html[^>]*\slang="([\w-]+)"/.exec(html ?? "")?.[1];
+  const queueTo = async (to: string, language?: "en" | "es") => {
+    const queued = await notify("testMessage", { to, data, idempotencyKey: key(), language, deliver: false });
+    if (isError(queued)) throw new Error(String(queued.code));
+    return rowOf(queued.id);
+  };
+
+  it("writes in the saved language of the account with that inbox, else English", async () => {
+    const spanish = await createUser("lang-es");
+    ok(await userService.updateOwnPreferences(spanish.ctx, { language: "es" }));
+    const unset = await createUser("lang-unset");
+
+    const es = await queueTo(spanish.user.email);
+    const en = await queueTo(unset.user.email);
+    expect(langOf(es?.html)).toBe("es");
+    expect(langOf(en?.html)).toBe("en");
+    expect(es?.subject).not.toBe(en?.subject);
+    // Another spelling of the same inbox is the same account.
+    expect(langOf((await queueTo(spanish.user.email.replace("@", "+tag@")))?.html)).toBe("es");
+    // An address with no account (an invite to someone new): English.
+    expect(langOf((await queueTo(`nobody-${run}@example.com`))?.html)).toBe("en");
+  });
+
+  it("writes in the language it's given over the saved one", async () => {
+    const spanish = await createUser("lang-given");
+    ok(await userService.updateOwnPreferences(spanish.ctx, { language: "es" }));
+    expect(langOf((await queueTo(spanish.user.email, "en"))?.html)).toBe("en");
   });
 });
 

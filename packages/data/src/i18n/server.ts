@@ -75,6 +75,8 @@ import esPublic from "./es/text-es-public";
 import esServer from "./es/serverOnly";
 
 export { translatedMessage } from "./messageText";
+/** The namespaces only servers read (no screen imports them): the emails' words. */
+export { emails, calendar };
 
 // Every language, in memory: for servers and tests, never the client bundle.
 
