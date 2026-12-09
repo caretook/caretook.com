@@ -230,7 +230,9 @@ describe("the whole flow", () => {
     // The last step's Next goes to Try Jot: lines from the records just added, no step of its own.
     await next();
     await expect.poll(device.location).toBe(JOT_PAGE);
-    await expect.element(page.getByRole("heading", { name: jotText.text.tryJot.title, level: 1 })).toBeVisible();
+    await expect
+      .element(page.getByRole("heading", { name: jotText.text.tryJot.title, level: 1 }))
+      .toBeVisible();
     await expect.poll(lines).toEqual(
       tryJotLines({
         providers: [{ name: "Dr. Imani Castellanos", type: "clinician" }],

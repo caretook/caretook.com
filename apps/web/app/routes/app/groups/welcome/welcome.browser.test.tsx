@@ -164,7 +164,9 @@ describe("the install page", () => {
       await next();
       if (isLoggerRole(role)) {
         await expect.poll(device.location).toBe(JOT_PAGE);
-        await expect.element(page.getByRole("heading", { name: jotText.text.tryJot.title, level: 1 })).toBeVisible();
+        await expect
+          .element(page.getByRole("heading", { name: jotText.text.tryJot.title, level: 1 }))
+          .toBeVisible();
         await expect.poll(tryJot).not.toBeNull();
         const hint = getByCss("[data-try-jot]").getByText(jotText.text.box.dictationHint);
         if (role === "easy_helper") await expect.element(hint).toBeVisible();

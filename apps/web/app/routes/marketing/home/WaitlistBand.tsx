@@ -71,7 +71,10 @@ export function WaitlistBand({ content }: { content: WaitlistBandContent }) {
             name="caringFor"
             copy={copy.caringFor}
             none={copy.caringFor.none}
-            options={CARING_FOR.map((value) => ({ value, label: t(`caringFor.${value}`, { lng: form.language }) }))}
+            options={CARING_FOR.map((value) => ({
+              value,
+              label: t(`caringFor.${value}`, { lng: form.language }),
+            }))}
             error={form.error("caringFor")}
           />
           <TextField

@@ -4,7 +4,10 @@
 // name a component so. Seeds are outside these globs (packages/data); tests and test worlds are skipped too.
 
 /** The guarded files: the whole web app and the emails' templates. A new folder is under the guard at once. */
-export const TRANSLATED_FILES = ["apps/web/app/**/*.{ts,tsx}", "packages/notifications/src/templates/**/*.tsx"];
+export const TRANSLATED_FILES = [
+  "apps/web/app/**/*.{ts,tsx}",
+  "packages/notifications/src/templates/**/*.tsx",
+];
 
 /** What stays English, each with its reason; nothing else is switched off. */
 export const UNTRANSLATED = [

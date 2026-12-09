@@ -58,7 +58,10 @@ export function ContactForm({ copy, language }: { copy: ContactPageContent["form
         required
         copy={copy.topic}
         none={copy.topic.none}
-        options={CONTACT_TOPICS.map((value) => ({ value, label: t(`topic.${value}`, { lng: form.language }) }))}
+        options={CONTACT_TOPICS.map((value) => ({
+          value,
+          label: t(`topic.${value}`, { lng: form.language }),
+        }))}
         error={form.error("topic")}
       />
       <TextAreaField

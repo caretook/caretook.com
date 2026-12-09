@@ -407,7 +407,9 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
 
     // The pages are in the member's saved language.
     ok(await userService.updateOwnPreferences(ana.ctx, { language: "es" }));
-    const inSpanish = await (await handleReminderUnsubscribe(new Request(url, { method: "GET" }), token)).text();
+    const inSpanish = await (
+      await handleReminderUnsubscribe(new Request(url, { method: "GET" }), token)
+    ).text();
     expect(inSpanish).toContain('<html lang="es">');
   });
 

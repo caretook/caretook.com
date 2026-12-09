@@ -169,7 +169,12 @@ const page = (words: Words, title: string, body: string, status = 200) =>
 /** A page with a title and one paragraph, from `emails`' `unsubscribe.<which>`. */
 const simplePage = (words: Words, which: "notValid" | "failed", status: number) => {
   const t = words.of(emails);
-  return page(words, t(`unsubscribe.${which}.title`), `<p>${escape(t(`unsubscribe.${which}.body`))}</p>`, status);
+  return page(
+    words,
+    t(`unsubscribe.${which}.title`),
+    `<p>${escape(t(`unsubscribe.${which}.body`))}</p>`,
+    status,
+  );
 };
 
 /**
