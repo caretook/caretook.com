@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/timeline/timelineBack.browser.test.tsx	back from the entry page three pages down, an entry's page and Back: all three pages' rows are there at once, and the next page still loads	B-1808
