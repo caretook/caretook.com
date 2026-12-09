@@ -1,6 +1,7 @@
 import type { Tool } from "../registry";
 
 import { addMedication } from "./addMedication";
+import { addCarePeriod, listCarePeriods, removeCarePeriod, updateCarePeriod } from "./carePeriods";
 import { addProvider } from "./addProvider";
 import { cancelEvent } from "./cancelEvent";
 import { removeCondition, setConditionProviders } from "./conditionWrites";
@@ -73,6 +74,7 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   taggedItems,
   listOutsideContacts,
   listMedTimes,
+  listCarePeriods,
   // Writes
   logVitals,
   logSymptom,
@@ -107,4 +109,7 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   addMedTime,
   updateMedTime,
   cancelEvent,
+  addCarePeriod,
+  updateCarePeriod,
+  removeCarePeriod,
 ];
