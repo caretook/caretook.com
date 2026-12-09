@@ -21,7 +21,7 @@ import {
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
-import { SPECIALTY_SUGGESTIONS } from "~/lib/providers/specialties";
+import { specialtySuggestions } from "~/lib/providers/specialties";
 import { FIELD, hasPractice } from "~/lib/providers/providerFormData";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
@@ -146,7 +146,7 @@ export function ProviderForm({
                 </Field>
                 {/* Suggestions only (B-923): a typed value saves as typed. */}
                 <datalist id={specialtyListId} data-specialty-suggestions>
-                  {SPECIALTY_SUGGESTIONS[type].map((s) => (
+                  {specialtySuggestions(type, words).map((s) => (
                     <option key={s} value={s} />
                   ))}
                 </datalist>

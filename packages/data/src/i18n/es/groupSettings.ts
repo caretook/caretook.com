@@ -52,12 +52,12 @@ export default {
           "El nombre, la fecha de nacimiento y los detalles de {{name}} están en <profile>el perfil de {{name}}</profile>.",
       },
       easy: {
-        title: "Mosaicos del modo fácil",
+        title: "Botones del modo fácil",
         about: "El modo fácil muestra cuatro botones grandes que abren cada uno un formulario corto.",
-        tiles: "Mosaicos",
+        tiles: "Botones",
         picked: "Elegidos",
         shown: "Mostrados",
-        tile: "Mosaico {{number}}",
+        tile: "Botón {{number}}",
         mode: {
           learned: "Aprendidos del uso",
           fixed: "Un conjunto fijo",
@@ -91,9 +91,9 @@ export default {
         chooseZone: "Elige una zona horaria de la lista.",
         checkName: "Revisa el nombre del grupo de cuidado.",
         checkZone: "Revisa la zona horaria de la persona a tu cuidado.",
-        chooseTileMode: "Elige cómo se escogen los mosaicos.",
-        pickFour: "Elige cuatro mosaicos.",
-        pickDifferent: "Elige cuatro mosaicos distintos.",
+        chooseTileMode: "Elige cómo se escogen los botones.",
+        pickFour: "Elige cuatro botones.",
+        pickDifferent: "Elige cuatro botones distintos.",
       },
     },
     calendar: {
