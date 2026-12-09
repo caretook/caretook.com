@@ -2,6 +2,7 @@ import type { InviteActionResult } from "./inviteApi";
 import type { LinkActionResult } from "./linkApi";
 import type { InviteOptions, LinkRow, ShareOutcome } from "./linkRules";
 
+import { members } from "@caretook/data/i18n";
 import { Copy, Link2, Share2 } from "lucide-react";
 import { ORPCError } from "@orpc/client";
 import { useEffect, useRef, useState } from "react";
@@ -22,14 +23,14 @@ import { accountUrls } from "~/lib/auth/accountUrls";
 import { checkSessionNow } from "~/lib/auth/session";
 import { twoFactorRefusal } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
-import { roleDescription, roleLabel } from "../groupSettings";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
 import {
   copyLinkText,
   DEFAULT_INVITE_OPTIONS,
   inviteLinkUrl,
-  INVITES_UNAVAILABLE,
-  LINK_NOT_LOADED,
   LINK_TTL_MIN_DAYS,
   linkActive,
   linkRoles,
@@ -38,6 +39,7 @@ import {
 } from "./linkRules";
 import { RoleHelp } from "./RoleHelp";
 import { RoleOptions } from "./RoleOptions";
+import { roleAbout, roleName } from "./roleText";
 
 // The Members page's invite links (owners and admins, online): "Create a
 // link" (a role of caretaker, viewer or an easy role, how long it works, and an optional
@@ -58,6 +60,8 @@ export function CreateLinkButton({
   /** Whether links are switched on, and the limits a new one follows (admin settings). */
   options?: InviteOptions;
 }) {
+  const t = useText(members);
+  const words = useWords();
   const limits = options.link;
   const roles = linkRoles(myRole);
   const [open, setOpen] = useState(false);
@@ -87,16 +91,14 @@ export function CreateLinkButton({
         aria-describedby={online && !options.linkInvites ? "links-unavailable" : undefined}
         onClick={() => setOpen(true)}
       >
-        Create a link
+        {t("link.button")}
       </Button>
       {online && !options.linkInvites && (
         <p id="links-unavailable" className="text-muted text-sm">
-          {INVITES_UNAVAILABLE.link}
+          {t("link.unavailable")}
         </p>
       )}
-      {created && !open && (
-        <Notice tone="success">Link created. Copy or share it from Invite links below.</Notice>
-      )}
+      {created && !open && <Notice tone="success">{t("link.created")}</Notice>}
       {open && (
         <Sheet
           guardChanges
@@ -106,19 +108,16 @@ export function CreateLinkButton({
             // A discarded role doesn't come back with the next open.
             if (!next) setRole("viewer");
           }}
-          title="Create an invite link"
+          title={t("link.title")}
         >
           <fetcher.Form method="post" className="space-y-2" data-link-sheet="">
             <input type="hidden" name="intent" value="createLink" />
             <input type="hidden" name={FOR_USER_FIELD} value={userId} />
-            <p className="text-muted text-sm">
-              Anyone with the link can ask to join. You or another owner or admin approves each request, and
-              they see nothing until then.
-            </p>
+            <p className="text-muted text-sm">{t("link.intro")}</p>
             <div className="relative">
               {/* Beside the label: the label is short, so the link fits on its line. */}
               <RoleHelp className="absolute end-0 top-1.5" />
-              <Field kind="select" label="Role" help={roleDescription(role)} error={issue("role")}>
+              <Field kind="select" label={t("roleField")} help={roleAbout(role, words)} error={issue("role")}>
                 {(control) => (
                   <select
                     {...control}
@@ -133,8 +132,8 @@ export function CreateLinkButton({
             </div>
             <Field
               kind="input"
-              label="Works for (days)"
-              help={`${LINK_TTL_MIN_DAYS} to ${limits.maxDays} days.`}
+              label={t("link.days")}
+              help={t("link.daysHelp", { min: LINK_TTL_MIN_DAYS, max: limits.maxDays })}
               error={issue("expiresInDays")}
             >
               {(control) => (
@@ -152,8 +151,8 @@ export function CreateLinkButton({
             </Field>
             <Field
               kind="input"
-              label="Most people who can use it"
-              help="Leave empty for no limit."
+              label={t("link.maxUses")}
+              help={t("link.maxUsesHelp")}
               error={issue("maxUses")}
             >
               {(control) => (
@@ -164,13 +163,13 @@ export function CreateLinkButton({
                   name="maxUses"
                   min={1}
                   max={limits.maxUses}
-                  placeholder="No limit"
+                  placeholder={t("link.noLimit")}
                 />
               )}
             </Field>
             {result && !result.ok && !result.issues.length && <Message tone="error">{result.error}</Message>}
-            <Button type="submit" variant="primary" block busy={busy} busyLabel="Creating…">
-              Create link
+            <Button type="submit" variant="primary" block busy={busy} busyLabel={t("link.creating")}>
+              {t("link.submit")}
             </Button>
           </fetcher.Form>
         </Sheet>
@@ -189,6 +188,7 @@ export function InviteLinks({
   links: LinkRow[];
   groupName: string;
 }) {
+  const t = useText(members);
   const [revoking, setRevoking] = useState<LinkRow | null>(null);
   const revokeFetcher = useFetcher<InviteActionResult>();
   const confirmRevoke = () => {
@@ -202,7 +202,7 @@ export function InviteLinks({
   const revokeResult = revokeFetcher.state === "idle" ? revokeFetcher.data : undefined;
 
   return (
-    <Card title="Invite links" data-invite-links="">
+    <Card title={t("link.listTitle")} data-invite-links="">
       {links.length ? (
         <List>
           {links.map((link) => (
@@ -217,13 +217,13 @@ export function InviteLinks({
           ))}
         </List>
       ) : (
-        <EmptyState>No links. Create one to share by text or chat.</EmptyState>
+        <EmptyState>{t("link.empty")}</EmptyState>
       )}
       {revokeResult && !revokeResult.ok && <Message tone="error">{revokeResult.error}</Message>}
       <ConfirmDialog
         open={!!revoking}
-        title="Revoke this invite link? It stops working at once, for everyone it was shared with."
-        confirmLabel="Revoke"
+        title={t("link.revokeConfirm")}
+        confirmLabel={t("link.revoke")}
         onConfirm={confirmRevoke}
         onClose={() => setRevoking(null)}
       />
@@ -241,7 +241,8 @@ export function InviteLinks({
 const useLinkUrl = (userId: string, link: LinkRow) => {
   const active = linkActive(link);
   const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  /** Why it couldn't be fetched: the refusal's own words, or none (then the screen says so). */
+  const [failed, setFailed] = useState<{ message: string | null } | null>(null);
   const asked = useRef(false);
   useEffect(() => {
     if (!active) return;
@@ -255,7 +256,7 @@ const useLinkUrl = (userId: string, link: LinkRow) => {
       },
       (e: unknown) => {
         if (!live) return;
-        setFailed(twoFactorRefusal(e) ?? LINK_NOT_LOADED);
+        setFailed({ message: twoFactorRefusal(e) });
         if (asked.current || !(e instanceof ORPCError) || e.code !== "UNAUTHORIZED") return;
         asked.current = true;
         void checkSessionNow(userId);
@@ -281,10 +282,16 @@ function InviteLink({
   revoking: boolean;
   onRevoke: () => void;
 }) {
+  const t = useText(members);
+  const words = useWords();
+  const format = useFormat();
   const active = linkActive(link);
   const { url, failed } = useLinkUrl(userId, link);
   const [outcome, setOutcome] = useState<ShareOutcome | null>(null);
-  const label = `${roleLabel(link.role)} link`;
+  const role = roleName(link.role, words);
+  const label = t("link.name", { role });
+  // Inside a sentence the role reads in lower case ("Copy the owner link").
+  const inSentence = role.toLocaleLowerCase(format.locale);
 
   // "Link copied" fades after a moment; a failure stays so the link can be copied by hand.
   useEffect(() => {
@@ -297,8 +304,8 @@ function InviteLink({
   const share = () =>
     url &&
     void shareLinkText(navigator, {
-      title: "Join our care group on Caretook",
-      text: `Join ${groupName}'s care group on Caretook:`,
+      title: t("link.shareTitle"),
+      text: t("link.shareText", { group: groupName }),
       url,
     }).then(setOutcome);
 
@@ -312,8 +319,8 @@ function InviteLink({
             <div className="min-w-0 flex-1 wrap-anywhere" data-link-details="">
               <p className="font-medium">{label}</p>
               <p className="text-muted text-sm" data-link-uses="">
-                {linkStatusLine(link)}
-                {link.sentBy?.name ? ` · Made by ${link.sentBy.name}` : ""}
+                {linkStatusLine(link, undefined, words)}
+                {link.sentBy?.name ? ` · ${t("history.madeBy", { name: link.sentBy.name })}` : ""}
               </p>
             </div>
             <div data-link-actions="" className="flex shrink-0 flex-wrap items-center gap-2">
@@ -323,19 +330,19 @@ function InviteLink({
                     size="sm"
                     icon={Copy}
                     disabled={!url || revoking}
-                    aria-label={`Copy the ${label.toLowerCase()}`}
+                    aria-label={t("link.copyLabel", { role: inSentence })}
                     onClick={copy}
                   >
-                    Copy
+                    {t("link.copy")}
                   </Button>
                   <Button
                     size="sm"
                     icon={Share2}
                     disabled={!url || revoking}
-                    aria-label={`Share the ${label.toLowerCase()}`}
+                    aria-label={t("link.shareLabel", { role: inSentence })}
                     onClick={share}
                   >
-                    Share
+                    {t("link.share")}
                   </Button>
                 </>
               )}
@@ -343,32 +350,32 @@ function InviteLink({
                 variant="ghost"
                 size="sm"
                 busy={revoking}
-                busyLabel="Revoking…"
-                aria-label={`Revoke the ${label.toLowerCase()}`}
+                busyLabel={t("link.revoking")}
+                aria-label={t("link.revokeLabel", { role: inSentence })}
                 onClick={onRevoke}
               >
-                Revoke
+                {t("link.revoke")}
               </Button>
             </div>
           </div>
         </div>
       </div>
       <Message tone="success">
-        {outcome === "copied" ? "Link copied." : outcome === "shared" ? "Link shared." : null}
+        {outcome === "copied" ? t("link.copied") : outcome === "shared" ? t("link.shared") : null}
       </Message>
       {outcome === "failed" && url && (
         <div className="text-sm">
-          <p>Couldn't copy the link. Copy it here:</p>
+          <p>{t("link.copyFailed")}</p>
           <input
             readOnly
-            aria-label={`The ${label.toLowerCase()}`}
+            aria-label={t("link.field", { role: inSentence })}
             value={url}
             onFocus={(e) => e.currentTarget.select()}
             className="input input-sm mt-1 w-full"
           />
         </div>
       )}
-      {failed && <Message tone="error">{failed}</Message>}
+      {failed && <Message tone="error">{failed.message ?? t("link.notLoaded")}</Message>}
     </ListRow>
   );
 }
