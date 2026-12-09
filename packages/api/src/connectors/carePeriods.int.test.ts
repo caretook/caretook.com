@@ -22,8 +22,11 @@ import {
 
 const handler = mcpHandler();
 const byId = (id: string) => ({ id: { type: "eq" as const, value: id } });
-const DAY = 86_400_000;
-const daysAgo = (n: number) => new Date(Date.now() - n * DAY);
+// Fixed dates: past ones are always allowed, and 2099 is always the future.
+const PAST = { home: "2026-01-10", hospital: "2026-02-01T15:00:00Z", moved: "2026-01-25T15:00:00Z" };
+const FUTURE = "2099-01-01";
+const periodOf = (result: { structuredContent: unknown }) =>
+  (result.structuredContent as { period: { id: string } }).period;
 
 type Listed = {
   id: string;
@@ -67,13 +70,11 @@ describe("care period tools", () => {
 
     const home = await callTool(handler, token, "add_care_period", {
       type: "home",
-      startedOn: daysAgo(60).toISOString().slice(0, 10),
+      startedOn: PAST.home,
     });
     expect(home.isError).toBeFalsy();
-    expect(textOf(home)).toContain(
-      `${TEST_ORIGIN}${appUrls.period(w.group.id, home.structuredContent.period.id)}`,
-    );
-    const hospitalStart = daysAgo(3).toISOString();
+    expect(textOf(home)).toContain(`${TEST_ORIGIN}${appUrls.period(w.group.id, periodOf(home).id)}`);
+    const hospitalStart = PAST.hospital;
     const admitted = await callTool(handler, token, "add_care_period", {
       type: "hospital",
       placeProviderId: w.hospital.id,
@@ -81,8 +82,8 @@ describe("care period tools", () => {
       startedAt: hospitalStart,
     });
     expect(admitted.isError).toBeFalsy();
-    const homeId = home.structuredContent.period.id as string;
-    const hospitalId = admitted.structuredContent.period.id as string;
+    const homeId = periodOf(home).id;
+    const hospitalId = periodOf(admitted).id;
 
     let periods = await listed(token);
     expect(periods.map((p) => p.id)).toEqual([hospitalId, homeId]);
@@ -98,7 +99,7 @@ describe("care period tools", () => {
     expect(at(periods[0]!.startedAt)).toBe(at(hospitalStart));
 
     // A correction moves the start and the list follows (home's end moves with it).
-    const moved = daysAgo(5).toISOString();
+    const moved = PAST.moved;
     const updated = await callTool(handler, token, "update_care_period", {
       periodId: hospitalId,
       startedAt: moved,
@@ -121,7 +122,7 @@ describe("care period tools", () => {
     const token = await w.connect();
     const future = await callTool(handler, token, "add_care_period", {
       type: "hospital",
-      startedAt: new Date(Date.now() + 3 * DAY).toISOString(),
+      startedAt: `${FUTURE}T10:00:00Z`,
     });
     expect(future.isError).toBe(true);
     expect(future.structuredContent).toMatchObject({
@@ -129,14 +130,14 @@ describe("care period tools", () => {
     });
     const futureDay = await callTool(handler, token, "add_care_period", {
       type: "hospital",
-      startedOn: daysAgo(-3).toISOString().slice(0, 10),
+      startedOn: FUTURE,
     });
     expect(futureDay.structuredContent).toMatchObject({ error: { issues: [{ path: "startedOn" }] } });
 
     const place = await callTool(handler, token, "add_care_period", {
       type: "hospital",
       placeProviderId: w.elsewhere.id,
-      startedAt: daysAgo(1).toISOString(),
+      startedAt: PAST.hospital,
     });
     expect(place.isError).toBe(true);
     expect(place.structuredContent).toMatchObject({
@@ -165,7 +166,7 @@ describe("care period tools", () => {
       startedOn: "2026-01-01",
     });
     expect(theirs.isError).toBeFalsy();
-    const elsewhereId = theirs.structuredContent.period.id as string;
+    const elsewhereId = periodOf(theirs).id;
 
     for (const [tool, args] of [
       ["update_care_period", { periodId: elsewhereId, type: "home" }],
@@ -188,11 +189,11 @@ describe("care period tools", () => {
       startedOn: "2026-01-01",
     });
     const reader = await w.connect("read");
-    expect(await listed(reader)).toMatchObject([{ id: added.structuredContent.period.id }]);
+    expect(await listed(reader)).toMatchObject([{ id: periodOf(added).id }]);
     for (const [tool, args] of [
-      ["add_care_period", { type: "hospital", startedAt: daysAgo(1).toISOString() }],
-      ["update_care_period", { periodId: added.structuredContent.period.id, type: "rehab" }],
-      ["remove_care_period", { periodId: added.structuredContent.period.id }],
+      ["add_care_period", { type: "hospital", startedAt: PAST.hospital }],
+      ["update_care_period", { periodId: periodOf(added).id, type: "rehab" }],
+      ["remove_care_period", { periodId: periodOf(added).id }],
     ] as const) {
       const refused = await mcpPost(handler, reader, toolRequest(tool, args));
       expect(refused.status).toBe(403);
@@ -210,7 +211,7 @@ describe("care period tools", () => {
       type: "home",
       startedOn: "2026-01-01",
     });
-    const id = added.structuredContent.period.id as string;
+    const id = periodOf(added).id;
     expect(added.structuredContent.url).toBe(`${TEST_ORIGIN}${appUrls.period(w.group.id, id)}`);
     const updated = await callTool(handler, token, "update_care_period", {
       periodId: id,

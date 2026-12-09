@@ -53,7 +53,7 @@ const named = (error: AppError, usedDate: boolean): AppError => {
   return newError({
     code: error.code,
     meta: { issues: issues.map((i) => (i.path === "startedAt" ? { ...i, path: "startedOn" } : i)) },
-  } as Parameters<typeof newError>[0]);
+  });
 };
 
 /** A live period in the grant's group, else the service's not-found (another group's id too). */
@@ -192,6 +192,7 @@ export const addCarePeriod = defineTool({
       dateOnly: usedDate,
     });
     if (isError(created)) return named(created, usedDate);
+    if (!created) return notFound();
 
     const period = await shown(ctx, created, loaded.timeZone);
     if (isError(period)) return period;
