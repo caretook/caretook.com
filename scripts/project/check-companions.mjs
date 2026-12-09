@@ -19,9 +19,10 @@ export const COMPANIONS = [
   },
   {
     // The router, the procedure builders, the sync upload procedure, and the modules
-    // directly in an area's folder, where its procedures live (not its tests, nor
-    // the connector tools' folder).
-    match: /^packages\/api\/src\/(?:(?:router|procedures|sync)\.ts|[^/]+\/[^/.]+\.ts)$/,
+    // directly in an area's folder, where its procedures live (not its tests). The
+    // connectors' folder is the MCP server's: only its connector.ts is oRPC.
+    match:
+      /^packages\/api\/src\/(?:(?:router|procedures|sync)\.ts|connectors\/connector\.ts|(?!connectors\/)[^/]+\/[^/.]+\.ts)$/,
     tests: ["packages/api/src/callLimits.int.test.ts"],
     why: "every oRPC procedure the router serves needs a call limit in CALL_LIMITS",
   },
