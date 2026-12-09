@@ -1,16 +1,15 @@
 import type { DaySummaryMode, TimelineView } from "@caretook/data/schema";
 
+import { settings, timelineFilters } from "@caretook/data/i18n";
 import { Eye } from "lucide-react";
 import { layoutSection } from "~/components/settings";
 import { CIRCLE, ICON, Menu } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
-const MODE_ITEMS: { id: DaySummaryMode; label: string; description: string }[] = [
-  { id: "highlights", label: "Highlights", description: "What stands out" },
-  { id: "full", label: "Full", description: "Everything logged" },
-  { id: "off", label: "Off", description: "No summaries" },
-];
+/** The day summary modes, named by `view.<id>`. */
+const MODES: DaySummaryMode[] = ["highlights", "full", "off"];
 
-const isMode = (id: string): id is DaySummaryMode => MODE_ITEMS.some((m) => m.id === id);
+const isMode = (id: string): id is DaySummaryMode => MODES.some((mode) => mode === id);
 
 /**
  * The full timeline's "View options" (an eye icon), at the right end of the
@@ -30,21 +29,27 @@ export function TimelineViewMenu({
   summaryMode: DaySummaryMode;
   onSummaryModeChange: (mode: DaySummaryMode) => void;
 }) {
+  const t = useText(timelineFilters);
+  const tSettings = useText(settings);
   return (
     <Menu
-      label="View options"
+      label={tSettings("layout.options")}
       variant="ghost"
       size="sm"
       shape="square"
       className={CIRCLE}
       width="md"
       items={[
-        layoutSection(view, onViewChange),
+        layoutSection(view, onViewChange, tSettings),
         {
           type: "section",
           id: "day-summaries",
-          title: "Day summaries",
-          items: MODE_ITEMS,
+          title: t("view.daySummaries"),
+          items: MODES.map((id) => ({
+            id,
+            label: t(`view.${id}.label`),
+            description: t(`view.${id}.description`),
+          })),
           selection: { selected: summaryMode, onChange: (id) => isMode(id) && onSummaryModeChange(id) },
         },
       ]}

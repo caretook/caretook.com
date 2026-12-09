@@ -2,16 +2,21 @@ import type { InsurancePlan, InsuranceRank } from "@caretook/data/schema";
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
 import type { PlanField } from "./detailsFormData";
 
+import { labelWords, profilePages, type Words } from "@caretook/data/i18n";
+import { insuranceRank } from "@caretook/data/labels/profiles";
 import { DETAILS_LIMITS, INSURANCE_RANKS, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { Button, ChoiceGroup, Field, IconButton } from "~/components/ui";
-import { INSURANCE_RANK_LABELS, plansByRank } from "~/lib/profiles/recipientDetails";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { plansByRank } from "~/lib/profiles/recipientDetails";
 import { nextRank, PLAN_KEY, planFieldName } from "./detailsFormData";
 import { SheetButtons } from "./SheetButtons";
 
-const RANK_OPTIONS = INSURANCE_RANKS.map((value) => ({ value, label: INSURANCE_RANK_LABELS[value] }));
+const rankOptions = (words: Words) =>
+  INSURANCE_RANKS.map((value) => ({ value, label: labelWords({ insuranceRank }, value, words) }));
 
 /** A plan's row: keyed, so removing one keeps the others' typed values. Only the rank is controlled. */
 type PlanRow = { key: number; plan: InsurancePlan | null; rank: InsuranceRank };
@@ -39,6 +44,7 @@ export function InsuranceForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const t = useText(profilePages);
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
@@ -82,9 +88,13 @@ export function InsuranceForm({
           onClick={() => setRows((all) => [...all, planRow(null, nextRank(all.map((r) => r.rank)))])}
           data-add-plan=""
         >
-          Add a plan
+          {t("insurance.add")}
         </Button>
-        {full && <span className="text-muted text-sm">{DETAILS_LIMITS.insurance} plans is the most</span>}
+        {full && (
+          <span className="text-muted text-sm">
+            {t("insurance.most", { limit: DETAILS_LIMITS.insurance })}
+          </span>
+        )}
       </div>
       {listError && (
         <p className="text-error-ink text-sm" data-plans-error="">
@@ -110,9 +120,11 @@ function PlanFields({
   onRank: (rank: InsuranceRank) => void;
   onRemove: () => void;
 }) {
+  const t = useText(profilePages);
+  const options = rankOptions(useWords());
   const error = (field: PlanField) =>
     issues.find((issue) => issue.path === planFieldName(row.key, field))?.message;
-  const text = (field: PlanField, label: string, max: number, type = "text") => {
+  const text = (field: PlanField, label: string, max: number, tel = false) => {
     const message = error(field);
     const value = row.plan?.[field];
     return (
@@ -121,7 +133,7 @@ function PlanFields({
           <input
             {...control}
             name={planFieldName(row.key, field)}
-            type={type}
+            type={tel ? "tel" : "text"}
             defaultValue={typeof value === "string" ? value : ""}
             maxLength={max + 20}
             autoComplete="off"
@@ -135,24 +147,24 @@ function PlanFields({
     <li className="border-base-300 rounded-box border p-3" data-plan-row="">
       <fieldset>
         <div className="flex items-center justify-between gap-2">
-          <legend className="font-medium">Plan {n}</legend>
-          <IconButton label={`Remove plan ${n}`} icon={X} onPress={onRemove} />
+          <legend className="font-medium">{t("insurance.plan", { n })}</legend>
+          <IconButton label={t("insurance.removePlan", { n })} icon={X} onPress={onRemove} />
         </div>
         <input type="hidden" name={PLAN_KEY} value={row.key} />
         {row.plan?.id && <input type="hidden" name={planFieldName(row.key, "id")} value={row.plan.id} />}
         <ChoiceGroup
-          label="Coverage"
+          label={t("insurance.coverage")}
           name={planFieldName(row.key, "rank")}
-          options={RANK_OPTIONS}
+          options={options}
           value={row.rank}
           onChange={onRank}
           error={error("rank")}
         />
-        {text("insurer", "Insurer", DETAILS_LIMITS.insurer)}
-        {text("planName", "Plan name", DETAILS_LIMITS.planName)}
-        {text("memberId", "Member ID", DETAILS_LIMITS.memberId)}
-        {text("groupNumber", "Group number", DETAILS_LIMITS.groupNumber)}
-        {text("phone", "Insurer's phone", PROVIDER_LIMITS.phoneNumber, "tel")}
+        {text("insurer", t("insurance.insurer"), DETAILS_LIMITS.insurer)}
+        {text("planName", t("insurance.planName"), DETAILS_LIMITS.planName)}
+        {text("memberId", t("insurance.memberId"), DETAILS_LIMITS.memberId)}
+        {text("groupNumber", t("insurance.groupNumber"), DETAILS_LIMITS.groupNumber)}
+        {text("phone", t("insurance.phone"), PROVIDER_LIMITS.phoneNumber, true)}
       </fieldset>
     </li>
   );

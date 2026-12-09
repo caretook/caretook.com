@@ -78,7 +78,40 @@ describe("recipientConditionService: condition changes", () => {
       { conditionId: condition.id, conditionName: "Type 2 diabetes", change: "resolved" },
       { conditionId: condition.id, conditionName: "Type 2 diabetes", change: "reactivated" },
     ]);
-    expect(new Date(entries[0]!.occurredAt).toISOString()).toBe(at(1));
+    // Added with a since of 2015: dated 1 January 2015, at midnight in Los Angeles.
+    expect(new Date(entries[0]!.occurredAt).toISOString()).toBe("2015-01-01T08:00:00.000Z");
+    expect(new Date(entries[1]!.occurredAt).toISOString()).toBe(at(2));
+  });
+
+  it("dates an added entry the first of its since month (1 January for a year alone), else when it was added", async () => {
+    const { caretaker, group, recipient, changes } = await setup();
+    expect(recipient.timeZone).toBe("America/Los_Angeles");
+    const add = async (minute: number, since: { sinceYear?: number; sinceMonth?: number }) =>
+      ok(
+        await recipientConditionService.create(
+          caretaker.ctx,
+          { groupId: group.id, name: `Condition ${minute}`, ...since },
+          { changedAt: at(minute) },
+        ),
+      )!.id;
+    const ids = [
+      await add(1, { sinceYear: 2024, sinceMonth: 3 }),
+      await add(2, { sinceYear: 2024 }),
+      await add(3, {}),
+    ];
+
+    const entries = await changes();
+    const byCondition = (id: string) =>
+      entries.find((e) => (e.details as { conditionId: string }).conditionId === id)!;
+    expect(ids.map((id) => new Date(byCondition(id).occurredAt).toISOString())).toEqual([
+      "2024-03-01T08:00:00.000Z",
+      "2024-01-01T08:00:00.000Z",
+      at(3),
+    ]);
+    // The id still comes from when it was added, so the device's copy is the same row.
+    expect(ids.map((id) => byCondition(id).id)).toEqual(
+      [1, 2, 3].map((m, i) => conditionChangeId(ids[i]!, at(m))),
+    );
   });
 
   it("records nothing for an edit that changes nothing, a replay, a delete or a refused write", async () => {

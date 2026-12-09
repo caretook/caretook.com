@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 import type { TodoDue, TodoRow } from "~/lib/todos/todos.sync";
 
+import { todoPages } from "@caretook/data/i18n";
 import { useEffect } from "react";
 import { redirect } from "react-router";
 import { QuickTags } from "~/components/tags";
@@ -9,6 +10,8 @@ import { Sheet } from "~/components/ui";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import {
   linkedLiveEntries,
@@ -123,6 +126,8 @@ export async function clientAction({
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditTodoSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(todoPages);
+  const words = useWords();
   const close = useCloseTodoSheet();
   const group = useGroup();
   const members = useAssigneeMembers(params.groupId, loaderData.memberRows);
@@ -142,7 +147,7 @@ export default function EditTodoSheet({ loaderData, params }: Route.ComponentPro
   }, [gone, close]);
 
   return (
-    <Sheet guardChanges={!gone} isOpen onOpenChange={(open) => !open && close()} title="Edit todo">
+    <Sheet guardChanges={!gone} isOpen onOpenChange={(open) => !open && close()} title={t("sheet.editTitle")}>
       <TodoForm
         key={loaderData.todo.id}
         todo={loaderData.todo}
@@ -152,6 +157,7 @@ export default function EditTodoSheet({ loaderData, params }: Route.ComponentPro
         zoneNote={scheduleZoneNote(
           group.recipient?.timeZone ?? null,
           Intl.DateTimeFormat().resolvedOptions().timeZone,
+          words,
         )}
         repeatable={repeatable}
         onDone={close}

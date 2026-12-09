@@ -1,7 +1,9 @@
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { TodoTree as Tree } from "~/lib/todos/todoTreeView";
 
+import { todoPages } from "@caretook/data/i18n";
 import { Button, TITLE_SUB } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { TodoTree } from "~/components/todos";
 
 type TreeProps = Omit<
@@ -22,16 +24,17 @@ export function DoneTodos({
   onMore,
   ...row
 }: { trees: readonly Tree<LocalTodo>[]; more: boolean; onMore: () => void } & TreeProps) {
+  const t = useText(todoPages);
   if (!trees.length) return null;
   return (
     <section aria-labelledby="todos-done" className="border-base-300 border-t pt-4" data-todo-section="done">
       <h2 id="todos-done" className={`${TITLE_SUB} text-muted`}>
-        Done
+        {t("list.done")}
       </h2>
       <TodoTree trees={trees} className="divide-base-300 divide-y" {...row} />
       {more && (
         <Button variant="ghost" size="sm" className="mt-2" onClick={onMore} data-done-more="">
-          Show more
+          {t("list.showMore")}
         </Button>
       )}
     </section>

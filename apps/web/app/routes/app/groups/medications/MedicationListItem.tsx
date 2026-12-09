@@ -1,15 +1,18 @@
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
+import { labelWords, medicationPages } from "@caretook/data/i18n";
+import { medicationType, medicationTypeBadge } from "@caretook/data/labels/medicationTypes";
 import { Plus } from "lucide-react";
 import { useLocation } from "react-router";
 import { MedicationCard } from "~/components/medications";
 import { QuickTags } from "~/components/tags";
 import { Badge, Button, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
 import { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
 import type { DueDoses, SchedulePass } from "@caretook/data/schema";
-import { MEDICATION_TYPE_LABELS, medicationTypeBadge } from "@caretook/data/domain";
 import {
   medicationSummaryLine,
   medicationTitle,
@@ -47,8 +50,10 @@ export function MedicationListItem({
   dueReady: boolean;
   tags?: readonly { id: string; name: string }[];
 }) {
-  const stopped = stoppedText(medication);
-  const badge = medicationTypeBadge(medication.type);
+  const t = useText(medicationPages);
+  const words = useWords();
+  const stopped = stoppedText(medication, undefined, words);
+  const typeLabel = medication.type ? labelWords({ medicationType }, medication.type, words) : null;
   const logging = useAsNeededLog(medication.groupId, due, medication);
   const canLog = canWrite && medication.status === "current";
   const title = medicationTitle(medication);
@@ -65,10 +70,10 @@ export function MedicationListItem({
       to={appUrls.medicationListDose(medication.groupId, medication.id, search)}
       state={SHEET_LINK_STATE}
       preventScrollReset
-      aria-label={`Log a dose of ${title}`}
+      aria-label={t("log.doseOf", { medication: title })}
       data-log-dose=""
     >
-      Log
+      {t("log.button")}
     </Button>
   );
 
@@ -79,16 +84,15 @@ export function MedicationListItem({
       stopped={!!stopped}
       data-medication-id={medication.id}
       badge={
-        badge &&
         medication.type && (
           <span
             className="mt-0.5 flex shrink-0"
-            title={MEDICATION_TYPE_LABELS[medication.type]}
+            title={typeLabel ?? undefined}
             data-medication-type={medication.type}
           >
             <Badge>
-              <span aria-hidden="true">{badge}</span>
-              <span className="sr-only">{MEDICATION_TYPE_LABELS[medication.type]}</span>
+              <span aria-hidden="true">{labelWords({ medicationTypeBadge }, medication.type, words)}</span>
+              <span className="sr-only">{typeLabel}</span>
             </Badge>
           </span>
         )
@@ -97,11 +101,11 @@ export function MedicationListItem({
       notes={logging.error && <Message tone="error">{logging.error}</Message>}
     >
       <p className="text-muted text-sm" data-medication-summary>
-        {medicationSummaryLine(medication, passes)}
+        {medicationSummaryLine(medication, passes, words)}
       </p>
       {medication.reason && (
         <p className="text-muted text-sm" data-medication-reason>
-          <span className="sr-only">Reason: </span>
+          <span className="sr-only">{t("list.reason")} </span>
           {medication.reason}
         </p>
       )}

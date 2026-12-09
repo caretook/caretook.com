@@ -1,11 +1,13 @@
+import { jot } from "@caretook/data/i18n";
 import { Link } from "react-router";
 import { LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { useText } from "~/lib/i18n/useText";
 
-/** The link's words. */
-export const QUICK_ENTRY_HELP = "What can I say?";
+/** The link's words, in English. */
+export const QUICK_ENTRY_HELP = jot.text.help.link;
 
 /**
  * The tips' link to the cheat sheet, for anyone who can log (readers have no Jot,
@@ -14,6 +16,7 @@ export const QUICK_ENTRY_HELP = "What can I say?";
  */
 export function QuickEntryHelpLink() {
   const group = useGroup();
+  const t = useText(jot);
   if (!group.canLog) return null;
   return (
     <Link
@@ -22,7 +25,7 @@ export function QuickEntryHelpLink() {
       className={`${LINK} inline-flex min-h-11 items-center text-sm`}
       data-quick-help=""
     >
-      {QUICK_ENTRY_HELP}
+      {t("help.link")}
     </Link>
   );
 }

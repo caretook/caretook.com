@@ -40,7 +40,7 @@ export const content = {
       ],
       image: {
         name: "timeline-rows",
-        alt: "Grandma Edie's timeline on a phone: today's entries, with a note about lunch and blood pressure readings, and buttons to add a note, symptom, event or vitals.",
+        alt: "Grandma Edie's timeline on a phone: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries: a lunch note, knee pain, physical therapy and a blood pressure reading.",
       },
     },
     {
@@ -98,7 +98,7 @@ export const content = {
       // The printed page is always white, so its light and dark files are the same picture (one hash).
       image: {
         name: "booklet",
-        alt: "The care booklet's print preview: Grandma Edie's profile page with her name, birthday, blood type, language, allergies, conditions and a note for helpers, then her daily routine.",
+        alt: "The care booklet's weekly medication chart for Grandma Edie: each morning, evening and bedtime dose by day of the week, with boxes to mark given, skipped or refused, and spaces to write the time of a medicine taken only when needed.",
       },
     },
     {
@@ -116,7 +116,7 @@ export const content = {
       ],
       image: {
         name: "live-note",
-        alt: "A note titled Cardiology follow-up, open on a phone, with notes from the visit and the next steps, and the initials of the other person writing it at the top.",
+        alt: "An event titled Family lunch at the lake, open on a phone: today at 4:30 PM at the lake house, with the plans for the day, and the initials of the other person writing it at the top.",
       },
     },
     {
@@ -128,7 +128,7 @@ export const content = {
       ],
       image: {
         name: "live-now",
-        alt: "The timeline in dark mode with a banner saying Dev Caretaker is writing Cardiology follow-up, a Join button, and the note at the top of today's entries.",
+        alt: "The timeline with a banner saying Jordan Ellis is writing Yearly checkup, a Join button, and the note at the top of today's entries.",
       },
     },
     {
@@ -228,7 +228,7 @@ export const content = {
       ],
       image: {
         name: "members",
-        alt: "A care group's members screen: three people, an owner, a caretaker and a viewer, each with their role.",
+        alt: "Grandma Edie's timeline as a family member with an easy viewer's role sees it: the next event and today's entries, with nothing to add or change.",
       },
     },
     {
@@ -322,7 +322,7 @@ export const content = {
       ],
       image: {
         name: "assistants",
-        alt: "Group settings for AI assistants: a switch letting members connect their own assistant such as Claude or ChatGPT, a read-only switch, and the address to give the assistant.",
+        alt: "A chat with Claude, connected to Caretook: asked what changed with Grandma Edie this week, it answers from the family's timeline with her doctor's visit, afternoons of confusion, new ankle swelling and some good news, and a refill due in about five days.",
       },
     },
     {
@@ -334,7 +334,7 @@ export const content = {
       ],
       image: {
         name: "offline",
-        alt: "Grandma Edie's timeline on a phone with an Offline badge in the header, still showing today's lunch note and blood pressure readings, saved on the device until it reconnects.",
+        alt: "Grandma Edie's timeline on a phone while offline: an Offline badge in the header and a banner saying changes save on the device and sync on reconnecting, with today's entries still showing.",
       },
     },
   ] satisfies ShowcaseContent[],

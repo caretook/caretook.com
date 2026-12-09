@@ -6,6 +6,43 @@ export default {
   reviewed: false,
   text: {
     emptyUpcoming: {
+      everyone: {
+        all: {
+          plain: "No hay eventos ni tareas próximos.",
+          author: "No hay eventos ni tareas próximos creados por {{author}}.",
+          tag: "No hay eventos ni tareas próximos con la etiqueta “{{tag}}”.",
+          text: "No hay eventos ni tareas próximos que coincidan con “{{text}}”.",
+          authorTag: "No hay eventos ni tareas próximos creados por {{author}} con la etiqueta “{{tag}}”.",
+          authorText:
+            "No hay eventos ni tareas próximos creados por {{author}} que coincidan con “{{text}}”.",
+          tagText:
+            "No hay eventos ni tareas próximos con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
+          authorTagText:
+            "No hay eventos ni tareas próximos creados por {{author}} con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
+        },
+        event: {
+          plain: "No hay eventos próximos.",
+          author: "No hay eventos próximos creados por {{author}}.",
+          tag: "No hay eventos próximos con la etiqueta “{{tag}}”.",
+          text: "No hay eventos próximos que coincidan con “{{text}}”.",
+          authorTag: "No hay eventos próximos creados por {{author}} con la etiqueta “{{tag}}”.",
+          authorText: "No hay eventos próximos creados por {{author}} que coincidan con “{{text}}”.",
+          tagText: "No hay eventos próximos con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
+          authorTagText:
+            "No hay eventos próximos creados por {{author}} con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
+        },
+        todos: {
+          plain: "No hay tareas próximas.",
+          author: "No hay tareas próximas creadas por {{author}}.",
+          tag: "No hay tareas próximas con la etiqueta “{{tag}}”.",
+          text: "No hay tareas próximas que coincidan con “{{text}}”.",
+          authorTag: "No hay tareas próximas creadas por {{author}} con la etiqueta “{{tag}}”.",
+          authorText: "No hay tareas próximas creadas por {{author}} que coincidan con “{{text}}”.",
+          tagText: "No hay tareas próximas con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
+          authorTagText:
+            "No hay tareas próximas creadas por {{author}} con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
+        },
+      },
       mine: {
         all: {
           plain: "No tienes eventos ni tareas próximos asignados.",
@@ -94,6 +131,48 @@ export default {
             "No hay tareas próximas creadas por {{author}} con la etiqueta “{{tag}}” que coincidan con “{{text}}” y que necesiten a alguien.",
         },
       },
+    },
+    title: "Planificador",
+    tabs: {
+      label: "Próximos, pasados, tareas o etiquetas",
+      upcoming: "Próximos",
+      past: "Pasados",
+      todos: "Tareas",
+      tags: "Etiquetas",
+    },
+    add: { label: "Agregar", event: "Evento", todo: "Tarea" },
+    list: { upcoming: "Próximos", past: "Eventos pasados" },
+    filters: {
+      search: "Buscar en el Planificador",
+      upcoming: "Filtrar el Planificador",
+      past: "Filtrar eventos pasados",
+      tags: "Filtrar etiquetas",
+      by: "Por {{name}}",
+    },
+    show: { all: "Todo", event: "Eventos", todos: "Tareas" },
+    row: { call: "Llamar", directions: "Cómo llegar", directionsTo: "Cómo llegar a {{place}}" },
+    pastEnd: "Ese es el primer evento",
+    names: { you: "tú", former: "Exmiembro" },
+    tagsTab: {
+      kind: { entry: "Cronología", todo: "Tareas", provider: "Profesionales", medication: "Medicamentos" },
+      noItems: "Sin elementos",
+      items_one: "{{count}} elemento",
+      items_many: "{{count}} de elementos",
+      items_other: "{{count}} elementos",
+      seeAll: "Ver los {{count}}<hidden> con la etiqueta {{name}}</hidden>",
+      noMatch: "Ninguna etiqueta coincide con estos filtros.",
+      none: "Aún no hay etiquetas. Agrega una con “Agregar etiqueta” en cualquier registro.",
+    },
+    emptyPast: {
+      plain: "Todavía no hay eventos pasados.",
+      author: "No hay eventos pasados creados por {{author}}.",
+      tag: "No hay eventos pasados con la etiqueta “{{tag}}”.",
+      text: "No hay eventos pasados que coincidan con “{{text}}”.",
+      authorTag: "No hay eventos pasados creados por {{author}} con la etiqueta “{{tag}}”.",
+      authorText: "No hay eventos pasados creados por {{author}} que coincidan con “{{text}}”.",
+      tagText: "No hay eventos pasados con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
+      authorTagText:
+        "No hay eventos pasados creados por {{author}} con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
     },
   },
 } satisfies Translation<typeof planner>;

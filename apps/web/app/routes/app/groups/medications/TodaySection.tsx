@@ -1,10 +1,13 @@
 import type { Marking } from "~/components/medications";
 import type { PassLike, DoseSlot, DueDoses, DuePass } from "@caretook/data/schema";
 
+import { common, medications } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
 import { List, TITLE_SECTION, TITLE_SUB } from "~/components/ui";
 import { DoseSlotRow, MarkDoseDialog, PassCard, UndoToastProvider } from "~/components/medications";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { AsNeededPassGroup } from "./AsNeededPassGroup";
 import { AsNeededRow } from "./AsNeededRow";
 import {
@@ -60,22 +63,25 @@ export function TodaySection({
   userId: string;
   canWrite: boolean;
 }) {
+  const t = useText(medications);
+  const shared = useText(common);
+  const words = useWords();
   const [marking, setMarking] = useState<Marking | null>(null);
   const nameOf = useMemberNames(groupId, userId);
   const blocks = useMemo(() => blocksOf(duePasses(due, passes)), [due, passes]);
   const rounds = useMemo(() => asNeededRounds(due, sortPasses(passes)), [due, passes]);
   const inRounds = new Set(rounds.flatMap((r) => r.medications.map((a) => a.medication.id)));
   const ownAsNeeded = due.asNeeded.filter((a) => !inRounds.has(a.medication.id));
-  const missed = missedText(due.missed);
+  const missed = missedText(due.missed, words);
   if (!due.slots.length && !due.asNeeded.length && !missed) return null;
-  const zoneNote = scheduleZoneNote(due.timeZone, deviceZone());
+  const zoneNote = scheduleZoneNote(due.timeZone, deviceZone(), words);
 
   return (
     <UndoToastProvider value={true}>
       <section aria-labelledby="today-heading" className="space-y-3" data-today>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
           <h2 id="today-heading" className={TITLE_SECTION}>
-            Today
+            {shared("time.today")}
           </h2>
           {zoneNote && <p className="text-muted text-sm">{zoneNote}</p>}
         </div>
@@ -121,7 +127,7 @@ export function TodaySection({
         {due.asNeeded.length > 0 && (
           <section aria-labelledby="today-as-needed" className="space-y-2">
             <h3 id="today-as-needed" className={`${TITLE_SUB} text-muted`}>
-              As needed
+              {t("schedule.asNeeded")}
             </h3>
             {rounds.map((round) => (
               <AsNeededPassGroup

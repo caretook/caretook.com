@@ -1,12 +1,19 @@
 import type { FocusEvent, RefObject } from "react";
 
+import { common, jot } from "@caretook/data/i18n";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { IconButton, LINK, ScrollFade, SHEET_BLEED, SURFACE } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { dismissTips, takeTipsFocus } from "~/lib/assistant/quickEntryTips";
+import { useText } from "~/lib/i18n/useText";
 import { QuickEntryHelpLink } from "./QuickEntryHelpLink";
+import { mark, nodesIn } from "./nodesIn";
+
+/** The prefixes the parser reads for a note and an event (the shorthand the tips name). */
+const NOTE_PREFIX = "n:";
+const EVENT_PREFIX = "e:";
 
 /** How soon after a press on the field, or a Tab, its focus counts as the user's own. */
 const GESTURE_MS = 1000;
@@ -123,9 +130,6 @@ const PLACE = {
   flowTyped: `relative max-h-40 ${SHEET_BLEED}`,
 };
 
-/** The panel's heading, and its examples' name. */
-const TIPS_CAPTION = "Why don’t you try";
-
 /**
  * "Why don't you try": the six example lines (`quickEntryExamples`, naming
  * the group's own provider and medication; a tap puts one in the box; they
@@ -167,6 +171,8 @@ export function QuickEntryTips({
   /** The X: for good when it showed by itself, a plain close when `asked`. */
   onClose: () => void;
 }) {
+  const t = useText(jot);
+  const c = useText(common);
   const wordsHidden = asked ? undefined : "true";
   const [entering, setEntering] = useState(true);
   useEffect(() => {
@@ -186,14 +192,14 @@ export function QuickEntryTips({
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="absolute top-2 right-2 z-10">
-        <IconButton label={asked ? "Close" : "Hide these tips for good"} icon={X} onPress={onClose} hitArea />
+        <IconButton label={asked ? c("kit.close") : t("tips.hide")} icon={X} onPress={onClose} hitArea />
       </div>
       <ScrollFade className="py-3 pr-12 pl-3">
         <div className="space-y-2 text-sm">
           <p aria-hidden={wordsHidden} className="font-semibold">
-            {TIPS_CAPTION}
+            {t("tips.caption")}
           </p>
-          <ul aria-label={TIPS_CAPTION}>
+          <ul aria-label={t("tips.caption")}>
             {examples.map((line) => (
               <li key={line}>
                 <button
@@ -208,9 +214,10 @@ export function QuickEntryTips({
             ))}
           </ul>
           <p aria-hidden={wordsHidden} className="text-muted">
-            <span className="font-mono">n:</span> for a note, <span className="font-mono">e:</span> for an
-            event. Commas, “and”, “&” and “+” log several at once when each part is its own log; a line with
-            none splits too, where each log begins.
+            {nodesIn(t("tips.shorthand", { note: mark("note"), event: mark("event") }), {
+              note: <span className="font-mono">{NOTE_PREFIX}</span>,
+              event: <span className="font-mono">{EVENT_PREFIX}</span>,
+            })}
           </p>
           {hint && (
             <p aria-hidden={wordsHidden} className="text-muted">

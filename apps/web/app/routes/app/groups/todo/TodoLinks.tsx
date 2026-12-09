@@ -5,6 +5,7 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { loadTodo } from "./loadTodo";
 
+import { groupPages, todoPages } from "@caretook/data/i18n";
 import { useMemo } from "react";
 import { MedicationCard } from "~/components/medications";
 import { ContactActions, ProviderCard } from "~/components/providers";
@@ -13,6 +14,8 @@ import { LinkToBox } from "~/components/todos";
 import { List, Message, Section } from "~/components/ui";
 import { quickActions } from "~/lib/providers/contactActions";
 import { useGroup } from "~/lib/app-shell/group";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { medicationQuery, toMedication } from "~/lib/medications/medications.sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
@@ -54,18 +57,19 @@ function ProviderLink({
   tagsReadOnly,
   onRemove,
 }: LinkRowProps & { loaded: ProviderRow[] }) {
+  const t = useText(todoPages);
   const q = providerQuery(id);
   const rows = useLiveQuery<ProviderRow>(q.sql, q.params, loaded);
   // Deleted is read off the row, before `toProvider`: a scrubbed row has no name left, which it drops.
   if (rows[0]?.deleted_at && rows[0].group_id === groupId)
-    return <RemovedLinkRow kind="provider" label="Provider" onRemove={onRemove} />;
+    return <RemovedLinkRow kind="provider" label={t("links.provider")} onRemove={onRemove} />;
   const provider = rows[0] ? toProvider(rows[0]) : null;
   if (!provider || provider.groupId !== groupId) return null;
   return (
     <ProviderCard
       provider={provider}
       look="condensed"
-      label="Provider"
+      label={t("links.provider")}
       open={linked ? undefined : null}
       actions={<ContactActions actions={quickActions(provider)} />}
       trailing={onRemove && <RemoveLink name={provider.name} onRemove={onRemove} />}
@@ -86,11 +90,13 @@ function MedicationLink({
   tagsReadOnly,
   onRemove,
 }: LinkRowProps & { loaded: MedicationRow[] }) {
+  const t = useText(todoPages);
+  const format = useFormat();
   const q = medicationQuery(id);
   const rows = useLiveQuery<MedicationRow>(q.sql, q.params, loaded);
   // As for a provider: deleted before `toMedication`, which drops a scrubbed row.
   if (rows[0]?.deleted_at && rows[0].group_id === groupId)
-    return <RemovedLinkRow kind="medication" label="Medication" onRemove={onRemove} />;
+    return <RemovedLinkRow kind="medication" label={t("links.medication")} onRemove={onRemove} />;
   const medication = rows[0] ? toMedication(rows[0]) : null;
   if (!medication || medication.groupId !== groupId) return null;
   const stopped = medication.status !== "current";
@@ -101,13 +107,15 @@ function MedicationLink({
       groupId={groupId}
       stopped={stopped}
       open={linked ? undefined : null}
-      label="Medication"
+      label={t("links.medication")}
       trailing={onRemove && <RemoveLink name={title} onRemove={onRemove} />}
       data-todo-link="medication"
       data-medication-id={medication.id}
     >
       {stopped && medication.stoppedOn && (
-        <p className="text-muted text-sm">Stopped {formatDate(medication.stoppedOn)}</p>
+        <p className="text-muted text-sm">
+          {t("links.stopped", { date: formatDate(medication.stoppedOn, format.locale) })}
+        </p>
       )}
       <QuickTags
         target="medication"
@@ -151,6 +159,8 @@ export function TodoLinks({
   linkPages?: boolean;
 }) {
   const { providerId, medicationId } = todo;
+  const t = useText(todoPages);
+  const names = useText(groupPages);
   const group = useGroup();
   const writer = isTodoWriter(group.role);
   const initial = useMemo(
@@ -177,7 +187,7 @@ export function TodoLinks({
   );
   if (!any && !writer) return null;
   return (
-    <Section title="Linked to" id="links" data-todo-links="">
+    <Section title={t("links.title")} id="links" data-todo-links="">
       {any && (
         <List>
           {providerId && (
@@ -198,7 +208,7 @@ export function TodoLinks({
               groupId={groupId}
               entry={entry}
               text={textOf(entry.id)}
-              authorName={members.get(entry.createdBy)?.name ?? "Former member"}
+              authorName={members.get(entry.createdBy)?.name ?? names("members.former")}
               authorImage={members.get(entry.createdBy)?.image ?? null}
               tags={entryTags.get(entry.id)}
               tagsReadOnly={tagsReadOnly}

@@ -1,5 +1,4 @@
 import { settings } from "@caretook/data/i18n";
-import { deviceLabel } from "../../../../lib/auth/deviceLabel";
 import { formString } from "../../../../lib/core/form";
 
 // The Devices page's pure parts: Better Auth's sessions as the rows it shows
@@ -15,7 +14,8 @@ export type SessionLike = {
 
 export type DeviceRow = {
   id: string;
-  label: string;
+  /** What the session reported of itself: the page names the device from it, in its language. */
+  userAgent: string | null;
   /** ISO 8601: when the session was last refreshed (about once a day while it's used). */
   lastActive: string;
   current: boolean;
@@ -29,7 +29,7 @@ export const deviceRows = (sessions: readonly SessionLike[], currentId: string |
   sessions
     .map((s) => ({
       id: s.id,
-      label: deviceLabel(s.userAgent),
+      userAgent: s.userAgent ?? null,
       lastActive: iso(later(s.updatedAt, s.createdAt)),
       current: s.id === currentId,
     }))

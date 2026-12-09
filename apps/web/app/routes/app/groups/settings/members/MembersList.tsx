@@ -3,13 +3,15 @@ import type { ActionResult } from "~/lib/core/api";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { MemberStatuses } from "./memberStatus";
 
+import { members as membersText } from "@caretook/data/i18n";
 import { isManagerRole } from "@caretook/data/permissions";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { ConfirmDialog, List } from "~/components/ui";
 import { useLiveQuery } from "~/lib/sync";
 import { memberDetailsQuery } from "~/lib/care-groups/members.sync";
-import { memberAccess, memberName, sortMembers } from "../groupSettings";
+import { useText } from "~/lib/i18n/useText";
+import { memberAccess, sortMembers } from "../groupSettings";
 import { FOR_USER_FIELD } from "./forUser";
 import { MemberItem } from "./MemberItem";
 import { RoleHelp } from "./RoleHelp";
@@ -49,6 +51,7 @@ export function Members({
   statuses: MemberStatuses;
   recipientName: string;
 }) {
+  const t = useText(membersText);
   const [seed] = useState(initial);
   const query = memberDetailsQuery(groupId);
   const members = sortMembers(useLiveQuery<MemberDetailRow>(query.sql, query.params, seed));
@@ -94,7 +97,11 @@ export function Members({
               removing={mine && busy}
               removeError={mine && result && !result.ok ? result.error : undefined}
               onRemove={() =>
-                setConfirming({ userId: member.user_id, name: memberName(member.name), isSelf })
+                setConfirming({
+                  userId: member.user_id,
+                  name: member.name?.trim() || t("fallbackName"),
+                  isSelf,
+                })
               }
             />
           );
@@ -106,10 +113,10 @@ export function Members({
           open={!!confirming}
           title={
             confirming?.isSelf
-              ? "Leave this care group? You'll lose access to its timeline."
-              : `Remove ${confirming?.name ?? "this member"} from this care group? They'll lose access to its timeline.`
+              ? t("list.leaveConfirm")
+              : t("list.removeConfirm", { name: confirming?.name ?? t("list.thisMember") })
           }
-          confirmLabel={confirming?.isSelf ? "Leave" : "Remove"}
+          confirmLabel={confirming?.isSelf ? t("list.leave") : t("list.remove")}
           onConfirm={confirm}
           onClose={() => setConfirming(null)}
         />

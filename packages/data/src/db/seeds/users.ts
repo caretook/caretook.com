@@ -8,13 +8,13 @@ const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
 // Development accounts only. Never seed real people's data.
 export const USERS: UserInsert[] = [
-  { email: "admin@example.com", name: "Dev Admin", role: "admin", emailVerified: true },
-  { email: "member@example.com", name: "Dev Member", role: "member", emailVerified: true },
-  { email: "caretaker@example.com", name: "Dev Caretaker", role: "member", emailVerified: true },
-  { email: "viewer@example.com", name: "Dev Viewer", role: "member", emailVerified: true },
+  { email: "admin@example.com", name: "Avery Brooks", role: "admin", emailVerified: true },
+  { email: "member@example.com", name: "Maya Chen", role: "member", emailVerified: true },
+  { email: "caretaker@example.com", name: "Jordan Ellis", role: "member", emailVerified: true },
+  { email: "viewer@example.com", name: "Leo Martins", role: "member", emailVerified: true },
   // Dev Family's Easy helper and Easy viewer, appended.
-  { email: "easyhelper@example.com", name: "Dev Easy Helper", role: "member", emailVerified: true },
-  { email: "easyviewer@example.com", name: "Dev Easy Viewer", role: "member", emailVerified: true },
+  { email: "easyhelper@example.com", name: "Rosa Delgado", role: "member", emailVerified: true },
+  { email: "easyviewer@example.com", name: "Walter Hughes", role: "member", emailVerified: true },
 ];
 
 export const seed = async () => {

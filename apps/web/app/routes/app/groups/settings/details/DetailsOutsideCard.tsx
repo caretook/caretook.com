@@ -1,13 +1,12 @@
 import type { ActionResult } from "~/lib/core/api";
 
+import { common, groupSettings, settings } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Message, ToggleField } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
-
-export const DETAILS_OUTSIDE_EXPLAINED =
-  "Members can choose to include titles, places and providers in their own reminder emails, calendar feeds and Google Calendar. Turn this off to keep what leaves Caretook generic for everyone.";
 
 /**
  * The owners' "Details outside Caretook" switch (calendars):
@@ -26,6 +25,9 @@ export function DetailsOutsideCard({
   allowed: boolean;
   editable: boolean;
 }) {
+  const t = useText(groupSettings);
+  const shared = useText(common);
+  const saved = useText(settings);
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const failed = !busy && fetcher.data?.ok === false ? fetcher.data.error : null;
@@ -43,11 +45,11 @@ export function DetailsOutsideCard({
   };
 
   return (
-    <SettingsCard id="details-outside-allowed" title="Details outside Caretook">
-      <p className="text-muted text-sm">{DETAILS_OUTSIDE_EXPLAINED}</p>
+    <SettingsCard id="details-outside-allowed" title={t("details.outside.title")}>
+      <p className="text-muted text-sm">{t("details.outside.explained")}</p>
       {editable ? (
         <ToggleField
-          label="Let members include details"
+          label={t("details.outside.label")}
           checked={shown}
           disabled={busy}
           data-details-allowed=""
@@ -55,10 +57,10 @@ export function DetailsOutsideCard({
         />
       ) : (
         <p className="text-sm" data-details-allowed-status="">
-          {allowed ? "Members may include details." : "Details stay private for everyone."}
+          {allowed ? t("details.outside.on") : t("details.outside.off")}
         </p>
       )}
-      <Message>{busy ? "Saving…" : fetcher.data?.ok ? "Saved." : ""}</Message>
+      <Message>{busy ? shared("actions.saving") : fetcher.data?.ok ? saved("saved.done") : ""}</Message>
       {failed && <Message tone="error">{failed}</Message>}
     </SettingsCard>
   );

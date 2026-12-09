@@ -1,0 +1,51 @@
+import type { timelineFilters } from "../en/timelineFilters";
+import type { Translation } from "../namespace";
+
+export default {
+  ns: "timelineFilters",
+  reviewed: false,
+  text: {
+    title: "Filtrar registros",
+    any: {
+      kind: "Todos los tipos",
+      when: "Cualquier fecha",
+      loggedBy: "Cualquiera",
+      involved: "Cualquiera",
+      tag: "Cualquier etiqueta",
+    },
+    sections: { when: "Cuándo", loggedBy: "Registrado por", involved: "Participa" },
+    when: {
+      last7d: "Últimos 7 días",
+      last30d: "Últimos 30 días",
+      last3m: "Últimos 3 meses",
+      custom: "Fechas personalizadas",
+    },
+    former: "Exmiembro",
+    removedSymptom: "Síntoma eliminado",
+    day: {
+      goTo: "Ir a un día",
+      label: "Día",
+      future: "La cronología termina hoy.",
+      go: "Ir",
+    },
+    search: {
+      open: "Buscar registros",
+      chip: "Coincide con “{{text}}”",
+      chipName: "Coincide con “{{text}}”: quitar la búsqueda",
+      end: "Esas son todas las coincidencias.",
+      preparing: "Preparando la búsqueda…",
+      unavailable: "La búsqueda no está disponible en este dispositivo.",
+      exclusionsOnly: "Agrega una palabra para buscar: solo con exclusiones no hay coincidencias.",
+      match_one: "{{count}} registro coincide con “{{text}}”.",
+      match_many: "{{count}} registros coinciden con “{{text}}”.",
+      match_other: "{{count}} registros coinciden con “{{text}}”.",
+      matchMore: "{{count}}+ registros coinciden con “{{text}}”.",
+    },
+    view: {
+      daySummaries: "Resúmenes del día",
+      highlights: { label: "Destacados", description: "Lo que más resalta" },
+      full: { label: "Completo", description: "Todo lo registrado" },
+      off: { label: "Apagados", description: "Sin resúmenes" },
+    },
+  },
+} satisfies Translation<typeof timelineFilters>;

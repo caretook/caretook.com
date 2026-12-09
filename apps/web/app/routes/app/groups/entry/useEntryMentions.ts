@@ -3,16 +3,13 @@ import type { MentionFromGroup, MentionMember } from "~/lib/providers/mentionOpt
 import type { ImportSource } from "~/lib/providers/providerImport";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { entryMembers as entryMembersText, entryPage } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useText } from "~/lib/i18n/useText";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { getSync } from "~/lib/sync";
 import { addMentionedMember, mentionRole, useMentionMembers } from "~/lib/timeline/mentionMembers.sync";
 import { createAndLinkProvider, importAndLinkProvider, linkProvider } from "~/lib/providers/providers.sync";
-
-const NOT_STORED = "Couldn't save this entry, so the provider wasn't linked.";
-const WRITE_FAILED = "Couldn't link the provider. Try again.";
 
 type Failed = { ok: false; error: string };
 
@@ -23,7 +20,7 @@ type Failed = { ok: false; error: string };
  */
 async function caught<T extends { ok: boolean }>(
   write: () => Promise<T>,
-  failed = WRITE_FAILED,
+  failed: string,
 ): Promise<T | Failed> {
   try {
     return await write();
@@ -67,6 +64,7 @@ export function useEntryMentions({
   error: string | null;
 } {
   const t = useText(entryMembersText);
+  const page = useText(entryPage);
   const providers = useMentionProviders(groupId);
   const members = useMentionMembers(groupId);
   const [error, setError] = useState<string | null>(null);
@@ -83,22 +81,22 @@ export function useEntryMentions({
       return;
     }
     void caught(async (): Promise<{ ok: true } | Failed> => {
-      if (!(await ensureStored())) return { ok: false, error: NOT_STORED };
+      if (!(await ensureStored())) return { ok: false, error: page("mention.notStored") };
       return linkProvider(getSync(), entryId, id);
-    }).then((res) => setError(res.ok ? null : res.error));
+    }, page("mention.failed")).then((res) => setError(res.ok ? null : res.error));
   };
 
   const onAdd = (name: string): Promise<MentionAddResult> =>
     caught(async (): Promise<MentionAddResult> => {
-      if (!(await ensureStored())) return { ok: false, error: NOT_STORED };
+      if (!(await ensureStored())) return { ok: false, error: page("mention.notStored") };
       return createAndLinkProvider(getSync(), entryId, { type: "clinician", name });
-    });
+    }, page("mention.failed"));
 
   const onImport = (choice: MentionFromGroup, source: readonly ImportSource[]): Promise<MentionAddResult> =>
     caught(async (): Promise<MentionAddResult> => {
-      if (!(await ensureStored())) return { ok: false, error: NOT_STORED };
+      if (!(await ensureStored())) return { ok: false, error: page("mention.notStored") };
       return importAndLinkProvider(getSync(), entryId, source, choice.id);
-    });
+    }, page("mention.failed"));
 
   return { providers, members, onMention, onAdd, onImport, error };
 }

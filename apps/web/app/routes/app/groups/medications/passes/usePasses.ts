@@ -6,6 +6,7 @@ import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
 import { useMemo } from "react";
+import { useWords } from "~/lib/i18n/useWords";
 import { useGroup } from "~/lib/app-shell/group";
 import { passIntervalAnchors } from "~/lib/medications/medicationFormData";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
@@ -76,9 +77,11 @@ export function byRound<Row extends { pass: LocalPass }>(
 /** "Times are Los Angeles time", when this device is in another zone than the recipient (the tab and its sheets say it). */
 export function usePassZoneNote() {
   const group = useGroup();
+  const words = useWords();
   return scheduleZoneNote(
     group.recipient?.timeZone ?? null,
     Intl.DateTimeFormat().resolvedOptions().timeZone,
+    words,
   );
 }
 

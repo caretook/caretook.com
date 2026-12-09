@@ -4,7 +4,11 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import { PrintAllergies, PrintConditions } from "~/components/medications";
 import { PrintControls } from "~/components/print/controls";
 import { loadPrintData, MedicationSheet, usePrintSheet } from "~/components/print/medications";
+import { medicationPrint } from "@caretook/data/i18n";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
@@ -17,7 +21,7 @@ import { loadConditions, useConditions } from "~/lib/profiles/conditions.sync";
 // frame, the `@media print` block in app.css) leaves just the sheet, black
 // on white. Printing is the browser's (Print, or Save as PDF).
 
-export const meta = () => [{ title: "Medication list · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(medicationPrint)("list.title")) }];
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
@@ -41,6 +45,7 @@ export function shouldRevalidate({
 }
 
 export default function MedicationsPrint({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(medicationPrint);
   const sheet = usePrintSheet(params.groupId, loaderData);
   const { state: allergies } = useAllergies(params.groupId, loaderData.allergies);
   const { state: conditions } = useConditions(params.groupId, loaderData.conditions);
@@ -49,7 +54,7 @@ export default function MedicationsPrint({ loaderData, params }: Route.Component
     <main className="mx-auto max-w-4xl space-y-4 px-4 py-5 print:max-w-none print:p-0" data-print-page>
       <PrintControls
         groupId={params.groupId}
-        back={{ to: appUrls.medicationList(params.groupId), label: "Medications" }}
+        back={{ to: appUrls.medicationList(params.groupId), label: t("list.back") }}
       />
       <MedicationSheet
         sheet={sheet}

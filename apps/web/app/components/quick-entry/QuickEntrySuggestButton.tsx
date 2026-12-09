@@ -1,8 +1,10 @@
 import type { ComponentProps } from "react";
 import type { QuickEntrySize } from "./QuickEntryBox";
 
+import { jot } from "@caretook/data/i18n";
 import { Sparkles } from "lucide-react";
 import { ICON_LG, Popover } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { QuickEntrySuggestions } from "./QuickEntrySuggestions";
 
 const BUTTON_SIZE = { md: "sm", lg: "md" } as const;
@@ -25,11 +27,12 @@ export function QuickEntrySuggestButton({
   size,
   ...rows
 }: { size: QuickEntrySize } & Omit<ComponentProps<typeof QuickEntrySuggestions>, "close">) {
+  const t = useText(jot);
   const due = !!rows.onGivePass && !!rows.duePasses?.length;
   return (
     <Popover
-      label={due ? "Suggestions, a med time is due" : "Suggestions"}
-      dialogLabel="Suggestions"
+      label={due ? t("suggest.labelDue") : t("suggest.label")}
+      dialogLabel={t("suggest.label")}
       placement="bottom end"
       variant="ghost"
       size={BUTTON_SIZE[size]}

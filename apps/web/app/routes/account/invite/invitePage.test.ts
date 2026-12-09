@@ -79,7 +79,7 @@ describe("wording", () => {
 
   it("says what each role lets the new member do, never who it's for", () => {
     const roles = ["caretaker", "viewer", "admin", "easy_helper", "easy_viewer"];
-    expect(new Set(roles.map(roleMeaning)).size).toBe(roles.length);
+    expect(new Set(roles.map((role) => roleMeaning(role))).size).toBe(roles.length);
     expect(roleMeaning("mystery")).toBe(roleMeaning("admin"));
     for (const role of ["easy_helper", "easy_viewer"])
       expect(roleMeaning(role)).not.toMatch(/memory|thinking|apps/);

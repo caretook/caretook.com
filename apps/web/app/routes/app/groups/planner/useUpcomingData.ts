@@ -1,4 +1,6 @@
 import type { TimelineEntry } from "~/lib/core/rpc";
+import { planner } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { EntryFilters, EntryRow, LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
 import type { EntryPeopleRead } from "@caretook/data/domain";
@@ -151,6 +153,7 @@ function useListSupport(
   contactRows: ContactRow[],
   previews: ReadonlyMap<string, string>,
 ) {
+  const former = useText(planner)("names.former");
   const membersSql = membersQuery(groupId);
   const memberResult = useLiveRows<MemberRow>(membersSql.sql, membersSql.params, initial.memberRows);
   const membersKnown = useCurrentRows(membersSql, initial.memberRows, memberResult);
@@ -182,8 +185,8 @@ function useListSupport(
       ),
     memberRows,
     membersKnown,
-    members: members.map((m) => ({ userId: m.userId, name: m.name ?? "Former member" })),
-    nameOf: (id: string) => members.find((m) => m.userId === id)?.name ?? "Former member",
+    members: members.map((m) => ({ userId: m.userId, name: m.name ?? former })),
+    nameOf: (id: string) => members.find((m) => m.userId === id)?.name ?? former,
     imageOf: (id: string) => members.find((m) => m.userId === id)?.image ?? null,
     contactsOf: (id: string) => contacts.get(id),
     rescheduledOf: (entry: TimelineEntry) =>

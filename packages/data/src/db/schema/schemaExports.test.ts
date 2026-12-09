@@ -297,6 +297,7 @@ const SCHEMA_EXPORTS = [
   "clockTime",
   "codeState",
   "conditionActionZSchema",
+  "conditionAddedTime",
   "conditionChange",
   "conditionChangeDetailsZSchema",
   "conditionChangeId",

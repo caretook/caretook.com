@@ -1,7 +1,9 @@
 import type { EasyModeState } from "~/lib/assistant/useEasyMode";
 
 import { LayoutGrid, Type } from "lucide-react";
+import { timelineToday } from "@caretook/data/i18n";
 import { Button } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * The one control that flips this device between the full timeline and easy
@@ -11,6 +13,7 @@ import { Button } from "~/components/ui";
  * (`canToggle` is false for an easy role: `resolveEasyMode`).
  */
 export function EasyModeToggle({ mode }: { mode: EasyModeState }) {
+  const t = useText(timelineToday);
   if (!mode.canToggle) return null;
   return (
     <Button
@@ -20,7 +23,7 @@ export function EasyModeToggle({ mode }: { mode: EasyModeState }) {
       onClick={mode.toggle}
       data-easy-toggle={mode.easy ? "full" : "easy"}
     >
-      {mode.easy ? "Full app" : "Easy mode"}
+      {mode.easy ? t("toggle.full") : t("toggle.easy")}
     </Button>
   );
 }

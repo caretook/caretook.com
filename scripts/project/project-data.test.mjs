@@ -66,6 +66,7 @@ describe("this checkout's role docs", () => {
       "planner",
       "project-config",
       "recovery",
+      "slice-rules",
     ]);
   });
 

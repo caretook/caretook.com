@@ -1,4 +1,5 @@
 import { ExtraDoseWarning } from "~/components/medications";
+import { useWords } from "~/lib/i18n/useWords";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { extraDoseText, nextAllowedText, overMaxText } from "@caretook/data/schema";
 
@@ -12,13 +13,16 @@ import { extraDoseText, nextAllowedText, overMaxText } from "@caretook/data/sche
  */
 export function MedicationExtraDoses({ groupId, medicationId }: { groupId: string; medicationId: string }) {
   const { due, ready } = useDueDoses(groupId);
+  const words = useWords();
   if (!ready) return null;
   const asNeeded = due.asNeeded.filter((a) => a.medication.id === medicationId);
   const texts = [
-    ...due.slots.filter((s) => s.medication.id === medicationId).map((s) => extraDoseText(s, due.timeZone)),
-    ...asNeeded.map((a) => overMaxText(a, due.timeZone)),
+    ...due.slots
+      .filter((s) => s.medication.id === medicationId)
+      .map((s) => extraDoseText(s, due.timeZone, words)),
+    ...asNeeded.map((a) => overMaxText(a, due.timeZone, words)),
   ].filter((t): t is string => !!t);
-  const next = asNeeded.map((a) => nextAllowedText(a, due)).find((t) => !!t);
+  const next = asNeeded.map((a) => nextAllowedText(a, due, words)).find((t) => !!t);
   if (!texts.length && !next) return null;
   return (
     <div className="mt-3 space-y-1" data-medication-extra-doses="">

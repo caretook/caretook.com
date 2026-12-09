@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { ICON_SM } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { markerSentence, markerText, periodTypeMeta } from "~/lib/care-periods/periodDisplay";
+import { useLanguage } from "~/lib/i18n/useText";
 
 const ITEM_CLASS: Record<TimelineView, string> = {
   rows: "bg-base-200/50",
@@ -31,20 +32,21 @@ export function PeriodMarkerItem({
   timeZone: string;
   view: TimelineView;
 }) {
+  const language = useLanguage();
   const words = { from: marker.from, to: marker.to };
   const Icon = periodTypeMeta(marker.to.type).icon;
   return (
     <li className={ITEM_CLASS[view]} data-marker={marker.id} data-at={marker.at}>
       <Link
         to={appUrls.period(groupId, marker.id)}
-        aria-label={markerSentence(words, timeZone)}
+        aria-label={markerSentence(words, timeZone, language)}
         className="hover:bg-base-200 focus-visible:outline-primary flex items-center gap-2.5 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
         <span className="bg-base-300/70 text-muted inline-flex size-6 shrink-0 items-center justify-center rounded-full">
           <Icon className={ICON_SM} strokeWidth={2.25} aria-hidden="true" />
         </span>
         <span className="min-w-0 break-words" aria-hidden="true">
-          {markerText(words, timeZone)}
+          {markerText(words, timeZone, language)}
         </span>
       </Link>
     </li>

@@ -2,11 +2,13 @@ import type { Route } from "./+types/route";
 import type { CreateResult } from "~/lib/core/api";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 
+import { setup } from "@caretook/data/i18n";
 import { useCallback, useId, useMemo, useState } from "react";
 import { MedicationCard, MedicationForm } from "~/components/medications";
 import { Card, List, TITLE_SUB } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { useText } from "~/lib/i18n/useText";
 import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicationFormData";
 import { loadFormSources, useMedicationFormSources } from "~/lib/medications/medicationFormSources";
 import { createMedication, medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
@@ -47,6 +49,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function SetupMedications({ loaderData }: Route.ComponentProps) {
+  const t = useText(setup);
   const { id: groupId, recipient } = useGroup();
   const { providers, names, passes, conditions } = useMedicationFormSources(groupId, loaderData);
   const query = medicationsQuery(groupId);
@@ -62,7 +65,7 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
   const addedId = useId();
   return (
     <>
-      <Card title="Add a medication">
+      <Card title={t("add.medication")}>
         <MedicationForm
           key={formKey}
           providers={providers}
@@ -76,9 +79,9 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
       {medications.length > 0 && (
         <section aria-labelledby={addedId} className="space-y-2" data-setup-added="">
           <h2 id={addedId} className={TITLE_SUB}>
-            Added
+            {t("added.title")}
           </h2>
-          <List label="Added medications">
+          <List label={t("added.medications")}>
             {medications.map((m) => (
               <MedicationCard key={m.id} medication={m} groupId={groupId} stopped={m.status !== "current"} />
             ))}

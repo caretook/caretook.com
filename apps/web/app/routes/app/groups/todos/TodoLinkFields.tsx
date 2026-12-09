@@ -1,14 +1,18 @@
+import type { Words } from "@caretook/data/i18n";
 import type { LinkChoices } from "./todoSheet";
 import type { ListChip } from "~/components/ui";
 import type { LinkPick } from "~/lib/todos/linkOptions";
 import type { ChosenEntryRow } from "~/lib/todos/todos.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
+import { todoPages } from "@caretook/data/i18n";
 import { canHaveNoteDocument, medicationTitle } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { LinkToBox } from "~/components/todos";
 import { ChipList, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
 import { previewText } from "~/lib/live-notes/notes.sync";
 import { useLiveQuery } from "~/lib/sync";
@@ -32,10 +36,11 @@ function useLinkedEntryIds(todoId: string | null) {
 }
 
 /** The chosen notes' and events' chips, live: those of `ids` that are live notes or events in the group. */
-function useEntryChips(groupId: string, ids: readonly string[]) {
+function useEntryChips(groupId: string, ids: readonly string[], words: Words) {
   const q = chosenEntriesQuery(groupId, ids);
   const rows = useLiveQuery<ChosenEntryRow>(q.sql, q.params, NO_ROWS);
   return useMemo(() => {
+    const t = words.of(todoPages);
     // The text with this device's pending edits (B-991): an untitled note's first line names it.
     const texts = new Map(
       rows.map((r) => [
@@ -54,13 +59,20 @@ function useEntryChips(groupId: string, ids: readonly string[]) {
         e.id,
         e.kind === "event"
           ? chosenLinkChip(
-              { label: `${upcomingTitle(e)} · ${eventWhen(e, now)}`, cancelled: !!e.cancelledAt },
+              {
+                label: t("links.eventChip", {
+                  title: upcomingTitle(e, words.language),
+                  when: eventWhen(e, now, {}, words),
+                }),
+                cancelled: !!e.cancelledAt,
+              },
               "",
+              words,
             )
-          : chosenLinkChip({ label: linkedEntryName(e, texts.get(e.id)) }, ""),
+          : chosenLinkChip({ label: linkedEntryName(e, texts.get(e.id), words) }, "", words),
       ]),
     );
-  }, [rows]);
+  }, [rows, words]);
 }
 
 /**
@@ -91,6 +103,8 @@ export function TodoLinkFields({
   cameFrom?: LinkPick | null;
   errors: Partial<Record<"providerId" | "medicationId", string>>;
 }) {
+  const t = useText(todoPages);
+  const words = useWords();
   const { id: groupId } = useGroup();
   const [providerId, setProviderId] = useState(initial.providerId);
   const [medicationId, setMedicationId] = useState(initial.medicationId);
@@ -109,7 +123,7 @@ export function TodoLinkFields({
     setAdded((ids) => ids.filter((x) => x !== id));
     if (linked.includes(id)) setRemoved((ids) => (ids.includes(id) ? ids : [...ids, id]));
   };
-  const entryChips = useEntryChips(groupId, entryIds);
+  const entryChips = useEntryChips(groupId, entryIds, words);
 
   const chip = (id: string, shown: { label: string; muted: boolean }, onRemove: () => void): ListChip => ({
     id,
@@ -117,7 +131,7 @@ export function TodoLinkFields({
     // Plain text: a link would leave the form unsaved.
     to: null,
     muted: shown.muted,
-    removeLabel: `Remove link to ${shown.label}`,
+    removeLabel: t("links.remove", { name: shown.label }),
     onRemove,
   });
   const provider = choices.providers.find((p) => p.id === providerId);
@@ -129,7 +143,8 @@ export function TodoLinkFields({
             providerId,
             chosenLinkChip(
               provider ? { label: provider.name, deleted: !!provider.deletedAt } : null,
-              "Chosen provider",
+              t("links.chosenProvider"),
+              words,
             ),
             () => setProviderId(null),
           ),
@@ -145,7 +160,8 @@ export function TodoLinkFields({
             medicationId,
             chosenLinkChip(
               medication ? { label: medicationTitle(medication), deleted: !!medication.deletedAt } : null,
-              "Chosen medication",
+              t("links.chosenMedication"),
+              words,
             ),
             () => setMedicationId(null),
           ),
@@ -157,7 +173,7 @@ export function TodoLinkFields({
 
   return (
     <div className="fieldset" data-todo-links="" data-link-picker="links">
-      {chips.length > 0 && <ChipList label="Linked to" chips={chips} />}
+      {chips.length > 0 && <ChipList label={t("links.title")} chips={chips} />}
       <LinkToBox
         groupId={groupId}
         linked={linkedIds}

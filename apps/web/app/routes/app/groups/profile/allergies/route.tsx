@@ -2,12 +2,15 @@ import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 import type { LocalAllergy } from "~/lib/medications/allergies.sync";
 
+import { common as commonText, profilePages } from "@caretook/data/i18n";
 import { useCallback, useState } from "react";
 import { redirect } from "react-router";
 import { Button, Sheet, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { sessionContext } from "~/lib/auth/session";
 import {
   addAllergy,
@@ -44,7 +47,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const action = allergyActionFromForm(await request.formData());
-  if (!action) return { ok: false, error: "Nothing to do", issues: [] };
+  if (!action) return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
   switch (action.intent) {
     case "create": {
       const { substance, reaction, severity } = action;
@@ -79,6 +82,8 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 export default function AllergiesSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseProfileSheet(params.groupId);
   const { recipient } = useGroup();
+  const t = useText(profilePages);
+  const common = useText(commonText);
   const { allergies, state } = useAllergies(params.groupId, loaderData);
   const [editing, setEditing] = useState<LocalAllergy | null>(null);
   // Each add starts a fresh form.
@@ -92,13 +97,13 @@ export default function AllergiesSheet({ loaderData, params }: Route.ComponentPr
       guardChanges="[data-allergy-form]"
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={who ? `${who}'s allergies` : "Allergies"}
+      title={who ? t("allergies.titleFor", { name: who }) : t("allergies.title")}
     >
       <div className="space-y-5" data-allergies-sheet>
         <AllergyList state={state} onEdit={setEditing} />
         <section aria-labelledby="allergy-form-heading" className="space-y-1">
           <h3 id="allergy-form-heading" className={TITLE_SECTION}>
-            {editing ? `Edit ${editing.substance}` : "Add an allergy"}
+            {editing ? t("allergies.edit", { substance: editing.substance }) : t("allergies.add")}
           </h3>
           {editing ? (
             <AllergyForm
@@ -114,7 +119,7 @@ export default function AllergiesSheet({ loaderData, params }: Route.ComponentPr
         </section>
         <div className="flex justify-end">
           <Button onClick={() => close()} data-allergies-done="">
-            Done
+            {common("actions.done")}
           </Button>
         </div>
       </div>

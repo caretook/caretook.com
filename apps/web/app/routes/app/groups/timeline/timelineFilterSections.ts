@@ -3,9 +3,13 @@ import type { PeriodChoice } from "~/lib/care-periods/periodSearch";
 import type { AvailableChoices } from "~/lib/timeline/filterChoices.sync";
 import type { WhenPreset } from "~/lib/timeline/timelineFilterQuery.sync";
 
-import { VITAL_TYPES, VITALS } from "@caretook/data/schema";
+import { labelWords, timelineFilters, type Words } from "@caretook/data/i18n";
+import { filterName } from "@caretook/data/labels/filters";
+import { entryKinds } from "@caretook/data/labels/timeline";
+import { vital } from "@caretook/data/labels/vitals";
+import { VITAL_TYPES } from "@caretook/data/schema";
 import { choiceText } from "~/lib/care-periods/periodSearch";
-import { KIND_META } from "~/lib/timeline/entryDisplay";
+import { activeWords } from "~/lib/i18n/useWords";
 import { keepAvailable } from "~/lib/timeline/filterChoices.sync";
 import { WHEN_PRESETS } from "~/lib/timeline/timelineFilterQuery.sync";
 import { TIMELINE_KINDS } from "~/lib/timeline/timelineFilters";
@@ -48,25 +52,26 @@ export type TimelineSectionData = {
   tags: readonly { id: string; name: string }[];
 };
 
-export const WHEN_LABELS: Record<WhenPreset, string> = {
-  "7d": "Last 7 days",
-  "30d": "Last 30 days",
-  "3m": "Last 3 months",
+/** The When presets' names (`words`: the language in use unless given). */
+export const whenLabels = (words: Words = activeWords()): Record<WhenPreset, string> => {
+  const t = words.of(timelineFilters);
+  return { "7d": t("when.last7d"), "30d": t("when.last30d"), "3m": t("when.last3m") };
 };
 
 /** A folded section's line while nothing is on in it. */
-export const TIMELINE_ANY_LABELS: Readonly<Record<string, string>> = {
-  [KIND_SECTION]: "All kinds",
-  [WHEN_SECTION]: "Any time",
-  [LOGGED_BY_SECTION]: "Anyone",
-  [INVOLVED_SECTION]: "Anyone",
-  [TAG_SECTION]: "Any tag",
+export const timelineAnyLabels = (words: Words = activeWords()): Readonly<Record<string, string>> => {
+  const t = words.of(timelineFilters);
+  return {
+    [KIND_SECTION]: t("any.kind"),
+    [WHEN_SECTION]: t("any.when"),
+    [LOGGED_BY_SECTION]: t("any.loggedBy"),
+    [INVOLVED_SECTION]: t("any.involved"),
+    [TAG_SECTION]: t("any.tag"),
+  };
 };
 
-const FORMER_MEMBER = "Former member";
-const REMOVED_SYMPTOM = "Removed symptom";
-
-const byName = (a: FilterMember, b: FilterMember) => (a.name ?? "").localeCompare(b.name ?? "");
+const byName = (locale: string | undefined) => (a: FilterMember, b: FilterMember) =>
+  (a.name ?? "").localeCompare(b.name ?? "", locale);
 
 /**
  * `options`, then an option for each id on in `sectionId` that none of them is
@@ -84,14 +89,14 @@ const withChosen = (
   ),
 ];
 
-const memberOption = (m: FilterMember, id: string): FilterSheetOption => {
-  const name = m.name || FORMER_MEMBER;
+const memberOption = (m: FilterMember, id: string, former: string): FilterSheetOption => {
+  const name = m.name || former;
   return { id, label: name, person: { id: m.userId, name, image: m.image } };
 };
 
 /** A member no longer in the group, still chosen: named as a former one. */
-const formerOption = (id: string): FilterSheetOption | null =>
-  id.startsWith("name:") ? null : { id, label: FORMER_MEMBER, person: { id, name: FORMER_MEMBER } };
+const formerOption = (id: string, former: string): FilterSheetOption | null =>
+  id.startsWith("name:") ? null : { id, label: former, person: { id, name: former } };
 
 const sub = (id: string, title: string, options: FilterSheetOption[]): FilterSheetSection | undefined =>
   options.length ? { id, title, pick: "any", options } : undefined;
@@ -101,35 +106,40 @@ export function timelineFilterSections(
   data: TimelineSectionData,
   state: FilterState,
   available: AvailableChoices | null = null,
+  words: Words = activeWords(),
 ): FilterSheetSection[] {
+  const t = words.of(timelineFilters);
+  const former = t("former");
   const chosen = (section: string) => state.chosen[section] ?? [];
-  const vitals = VITAL_TYPES.filter((t) => data.vitalTypes.includes(t) || chosen(VITAL_SECTION).includes(t));
+  const vitals = VITAL_TYPES.filter(
+    (type) => data.vitalTypes.includes(type) || chosen(VITAL_SECTION).includes(type),
+  );
   const chosenSymptoms = chosen(SYMPTOM_SECTION).map((id) => id.toLowerCase());
   const symptoms = withChosen(
     data.symptomTypes
-      .filter((t) => t.used || chosenSymptoms.includes(t.id.toLowerCase()))
-      .map((t) => ({ id: t.id.toLowerCase(), label: t.name })),
+      .filter((type) => type.used || chosenSymptoms.includes(type.id.toLowerCase()))
+      .map((type) => ({ id: type.id.toLowerCase(), label: type.name })),
     state,
     SYMPTOM_SECTION,
-    (id) => ({ id, label: REMOVED_SYMPTOM }),
+    (id) => ({ id, label: t("removedSymptom") }),
   );
   const kinds = TIMELINE_KINDS.map((kind): FilterSheetOption => {
     const nested =
       kind === "vital"
         ? sub(
             VITAL_SECTION,
-            "Vital type",
-            vitals.map((t) => ({ id: t, label: VITALS[t].label })),
+            labelWords({ filterName }, "vital", words),
+            vitals.map((type) => ({ id: type, label: labelWords({ vital }, type, words) })),
           )
         : kind === "symptom"
-          ? sub(SYMPTOM_SECTION, "Symptom", symptoms)
+          ? sub(SYMPTOM_SECTION, labelWords({ filterName }, "symptom", words), symptoms)
           : undefined;
-    return { id: kind, label: KIND_META[kind].plural, ...(nested && { sub: nested }) };
+    return { id: kind, label: labelWords({ entryKinds }, kind, words), ...(nested && { sub: nested }) };
   });
-  const members = [...data.members].sort(byName);
+  const members = [...data.members].sort(byName(words.locale));
   const involved = withChosen(
     [
-      ...members.map((m) => memberOption(m, involvedChoiceId({ userId: m.userId }))),
+      ...members.map((m) => memberOption(m, involvedChoiceId({ userId: m.userId }), former)),
       ...data.names.map((name) => ({
         id: nameChoiceId(name),
         label: name,
@@ -141,36 +151,45 @@ export function timelineFilterSections(
     (id) =>
       id.startsWith("name:")
         ? { id, label: id.slice("name:".length), person: { id, name: id.slice("name:".length) } }
-        : formerOption(id),
+        : formerOption(id, former),
   );
-  const tags = data.tags.map((t) => ({ id: t.id.toLowerCase(), label: t.name }));
+  const tags = data.tags.map((tag) => ({ id: tag.id.toLowerCase(), label: tag.name }));
   const sections: FilterSheetSection[] = [
-    { id: KIND_SECTION, title: "Kind", pick: "any", options: kinds },
+    { id: KIND_SECTION, title: labelWords({ filterName }, "kind", words), pick: "any", options: kinds },
     {
       id: WHEN_SECTION,
-      title: "When",
+      title: t("sections.when"),
       pick: "one",
       options: [
-        ...WHEN_PRESETS.map((id) => ({ id, label: WHEN_LABELS[id] })),
+        ...WHEN_PRESETS.map((id) => ({ id, label: whenLabels(words)[id] })),
         ...data.periods.map((p) => ({ id: p.id.toLowerCase(), label: choiceText(p) })),
-        { id: CUSTOM_WHEN, label: "Custom dates", range: true },
+        { id: CUSTOM_WHEN, label: t("when.custom"), range: true },
       ],
     },
     {
       id: LOGGED_BY_SECTION,
-      title: "Logged by",
+      title: t("sections.loggedBy"),
       pick: "any",
       people: true,
       options: withChosen(
-        members.map((m) => memberOption(m, m.userId.toLowerCase())),
+        members.map((m) => memberOption(m, m.userId.toLowerCase(), former)),
         state,
         LOGGED_BY_SECTION,
-        formerOption,
+        (id) => formerOption(id, former),
       ),
     },
-    { id: INVOLVED_SECTION, title: "Involved", pick: "any", people: true, options: involved },
+    { id: INVOLVED_SECTION, title: t("sections.involved"), pick: "any", people: true, options: involved },
     // No tags, no Tag section.
-    ...(tags.length ? [{ id: TAG_SECTION, title: "Tag", pick: "any" as const, options: tags }] : []),
+    ...(tags.length
+      ? [
+          {
+            id: TAG_SECTION,
+            title: labelWords({ filterName }, "tag", words),
+            pick: "any" as const,
+            options: tags,
+          },
+        ]
+      : []),
   ];
   return keepAvailable(sections, available, state);
 }

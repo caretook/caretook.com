@@ -1,0 +1,43 @@
+import { defineNamespace } from "../namespace";
+
+// The timeline's filters, view menu, day picker and search. The shared sheet's own words are `common.kit`, the
+// filters' names `labels.filterName`, the kinds' `labels.entryKinds`.
+export const timelineFilters = defineNamespace("timelineFilters", {
+  // The Filter button's sheet.
+  title: "Filter entries",
+  // A folded section's line while nothing is on in it.
+  any: { kind: "All kinds", when: "Any time", loggedBy: "Anyone", involved: "Anyone", tag: "Any tag" },
+  sections: { when: "When", loggedBy: "Logged by", involved: "Involved" },
+  when: { last7d: "Last 7 days", last30d: "Last 30 days", last3m: "Last 3 months", custom: "Custom dates" },
+  // A person chosen who is no longer in the group; a symptom type chosen that is gone from the catalog.
+  former: "Former member",
+  removedSymptom: "Removed symptom",
+  // The date button's popover.
+  day: {
+    goTo: "Go to a day",
+    label: "Day",
+    future: "The timeline ends today.",
+    go: "Go",
+  },
+  // The search field, its chip and what the list says about it.
+  search: {
+    open: "Search entries",
+    chip: "Matching “{{text}}”",
+    chipName: "Matching “{{text}}”: clear the search",
+    end: "That's every match.",
+    preparing: "Preparing search…",
+    unavailable: "Search isn't available on this device.",
+    exclusionsOnly: "Add a word to search for: exclusions alone match nothing.",
+    match_one: "{{count}} entry matches “{{text}}”.",
+    match_other: "{{count}} entries match “{{text}}”.",
+    // More entries are still to load.
+    matchMore: "{{count}}+ entries match “{{text}}”.",
+  },
+  // The full timeline's View options menu (its title and Layout section are `settings.layout`).
+  view: {
+    daySummaries: "Day summaries",
+    highlights: { label: "Highlights", description: "What stands out" },
+    full: { label: "Full", description: "Everything logged" },
+    off: { label: "Off", description: "No summaries" },
+  },
+});
