@@ -54,6 +54,14 @@ import { setup } from "./en/setup";
 import { connections } from "./en/connections";
 import { groupPages } from "./en/groupPages";
 import { accountSettings } from "./en/accountSettings";
+import { visitPrepSheet } from "./en/visitPrepSheet";
+import { jotHelp } from "./en/jotHelp";
+import { entrySections } from "./en/entrySections";
+import { timelineFilters } from "./en/timelineFilters";
+import { connectPage } from "./en/connectPage";
+import { publicForms } from "./en/publicForms";
+import { bookletLogs } from "./en/bookletLogs";
+import { emergencySheet } from "./en/emergencySheet";
 import { joining } from "./en/joining";
 import { consents } from "./en/consents";
 import { marketing } from "./en/marketing";
@@ -118,6 +126,14 @@ export const ENGLISH: readonly Namespace[] = [
   connections,
   groupPages,
   accountSettings,
+  visitPrepSheet,
+  jotHelp,
+  entrySections,
+  timelineFilters,
+  connectPage,
+  publicForms,
+  bookletLogs,
+  emergencySheet,
   joining,
   consents,
   marketing,
