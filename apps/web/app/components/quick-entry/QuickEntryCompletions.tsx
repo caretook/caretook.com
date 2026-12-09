@@ -2,7 +2,9 @@ import type { FocusEvent, KeyboardEvent, RefObject } from "react";
 import type { Completion } from "~/lib/assistant/quickEntryCompletion";
 
 import { useLayoutEffect, useRef, useState } from "react";
+import { jot } from "@caretook/data/i18n";
 import { ChipGroup, SURFACE } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 /** The overlay's gap from the field, in px (Tailwind's `mb-1`). */
 const GAP = 4;
@@ -95,6 +97,7 @@ export function QuickEntryCompletions({
   /** `useCompletionsOverlay`'s `overlayRef`, for its Tab. */
   overlayRef: RefObject<HTMLDivElement | null>;
 }) {
+  const t = useText(jot);
   const [below, setBelow] = useState(false);
   useLayoutEffect(() => {
     const el = overlayRef.current;
@@ -115,7 +118,7 @@ export function QuickEntryCompletions({
       onMouseDown={(e) => e.preventDefault()}
     >
       <ChipGroup
-        label="Matching names"
+        label={t("completions.label")}
         actions={completions.map((c) => ({
           id: `${c.kind}:${c.id}`,
           label: c.name,
