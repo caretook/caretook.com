@@ -35,15 +35,6 @@ export default {
       failed: "No se pudo guardar. Vuelve a intentarlo.",
     },
     notSet: "Sin especificar",
-    storage: {
-      group: { title: "Almacenamiento de documentos", about: "Documentos añadidos a este grupo de cuidado." },
-      person: {
-        title: "Tu almacenamiento de documentos",
-        about: "Documentos que has añadido, en todos tus grupos de cuidado.",
-      },
-      used: "{{used}} de {{limit}}",
-      bar: "Almacenamiento usado",
-    },
     layout: {
       title: "Diseño",
       options: "Opciones de vista",
