@@ -17,7 +17,7 @@ test("the list says its labels and its count in Spanish, and keeps the typed dos
   await open(LIST);
   await expect.poll(() => rowText("Metformin", "summary")).toBe("Tableta · 1 tablet · Morning y Evening");
   expect(count()).toBe(`${SEEDED_CURRENT.length + 2} medicamentos`);
-  expect(MAIN()).toContain("Medicamentos actuales");
+  expect(document.querySelector('main ul[aria-label="Medicamentos actuales"]')).not.toBeNull();
   expect(MAIN()).toContain("Completados y suspendidos");
   expect(rowText("Oxybutynin", "stopped")).toMatch(/^Suspendido el .+ · Efectos secundarios$/);
   expect(document.querySelector("[data-medication-type=otc]")?.textContent).toContain("Sin receta");
