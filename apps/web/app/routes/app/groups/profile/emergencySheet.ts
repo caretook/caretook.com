@@ -4,6 +4,7 @@ import type { EmergencySave } from "~/lib/profiles/emergencyList";
 import type { SyncDb } from "~/lib/sync";
 import type { ProfileSaved } from "./profileSheet";
 
+import { profilePages } from "@caretook/data/i18n";
 import { outsideContactsZSchema } from "@caretook/data/schema";
 import { redirect } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -22,6 +23,7 @@ import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
 import { loadMemberDetailRows, waitForEmergencyList } from "~/lib/care-groups/members.sync";
 import { loadRecipientDetailsRows } from "~/lib/profiles/recipientDetails.sync";
+import { textOf } from "~/lib/i18n/text";
 import { failedProfileSave, FOR_USER_FIELD } from "./profileSheet";
 import { editUndoGuard, sameValue } from "~/lib/app-shell/editUndo";
 import { recordProfileEdit } from "./profileUndo";
@@ -78,7 +80,7 @@ const withStoredOutsideOrder = (before: EmergencySave, save: EmergencySave): Eme
 
 const invalid = (issues: { path: string; message: string }[]): ActionResult => ({
   ok: false,
-  error: "Check the highlighted fields.",
+  error: textOf(profilePages)("errors.check"),
   issues,
 });
 
@@ -90,7 +92,7 @@ export async function saveEmergencySheet(
 ): Promise<ProfileSaved> {
   getGroup(context);
   const save: EmergencySave | null = parseEmergencySave(form.get(EMERGENCY_FIELD));
-  if (!save) return { ok: false, error: "Something went wrong. Try again.", issues: [] };
+  if (!save) return { ok: false, error: textOf(profilePages)("errors.wentWrong"), issues: [] };
 
   // The outside contacts' fields, checked here first so errors show on their rows.
   const parsed = outsideContactsZSchema.safeParse(save.outside);

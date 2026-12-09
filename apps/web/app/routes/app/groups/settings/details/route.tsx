@@ -1,6 +1,8 @@
 import type { Route } from "./+types/route";
+import type { ReactNode } from "react";
 import type { Answered } from "../../../settings/account/refusedFor";
 
+import { groupSettings, members } from "@caretook/data/i18n";
 import { isOwnerRole } from "@caretook/data/permissions";
 import { EASY_TILE_COUNT } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
@@ -9,6 +11,7 @@ import { Link, redirect } from "react-router";
 import { Detail, Details, SettingsCard, SettingsPage } from "~/components/settings";
 import { EmptyState, LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { formString } from "~/lib/core/form";
 import { editUndoGuard, recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -24,7 +27,6 @@ import { DetailsOutsideCard } from "./DetailsOutsideCard";
 import { EasyTilesCard } from "./EasyTilesCard";
 import {
   groupSettingsAccess,
-  NEEDS_CONNECTION,
   parseGroupName,
   parseRecipientTimeZone,
   parseEasyTilesChoice,
@@ -32,6 +34,9 @@ import {
   timeZoneLabel,
 } from "../groupSettings";
 import { errorText } from "~/lib/i18n/errorText";
+import { RichText } from "~/lib/i18n/RichText";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 
 // `…/settings/details`. Shared by web + native. The group's name and the
 // recipient's time zone come from the device's local copy (live, so they work
@@ -45,7 +50,10 @@ import { errorText } from "~/lib/i18n/errorText";
 // same call, as the same user, and only while that user still holds the
 // device (`editUndoGuard`).
 
-export const meta = () => [{ title: "Details · Group settings · Caretook" }];
+export const meta = () => {
+  const t = textOf(groupSettings);
+  return [{ title: pageTitle(t("details.title"), t("title")) }];
+};
 
 export { shouldRevalidate } from "../api";
 
@@ -115,7 +123,7 @@ export async function clientAction({ request, params, context }: Route.ClientAct
     }
     if (intent === "detailsOutside") {
       const allowed = formString(form, "allowed");
-      if (allowed !== "on" && allowed !== "off") return { ok: false, error: "Unknown action.", issues: [] };
+      if (allowed !== "on" && allowed !== "off") return { ok: false, error: unknownAction(), issues: [] };
       await rpc.calendars.group.setDetailsAllowed({ groupId, allowed: allowed === "on" }, asShownTo);
       return { ok: true };
     }
@@ -126,11 +134,14 @@ export async function clientAction({ request, params, context }: Route.ClientAct
       await waitForMembershipGone(db, { groupId, userId: forUser });
       throw redirect(appUrls.home());
     }
-    return { ok: false, error: "Unknown action.", issues: [] };
+    return { ok: false, error: unknownAction(), issues: [] };
   } catch (e) {
     return failedSaveFor(e, forUser, groupRefusal);
   }
 }
+
+/** What an unknown intent says, in the language in use now. */
+const unknownAction = () => textOf(members)("unknownAction");
 
 /** An Undo's write through the API: a refusal or no connection fails the Undo. */
 const undoWith = async (send: () => Promise<unknown>): Promise<{ ok: boolean }> => {
@@ -149,8 +160,20 @@ const groupRefusal = (e: unknown): string | null => {
   return typeof code === "string" && code.startsWith("careGroupService:") ? errorText(e) : null;
 };
 
+/** The link to the recipient's profile: the words are the translated text's, the icon is the page's. */
+function ProfileLink({ to, children }: { to: string; children?: ReactNode }) {
+  return (
+    <Link to={to} className={`${LINK} inline-flex items-center gap-1`}>
+      <UserRound className="size-4" aria-hidden="true" />
+      {children}
+    </Link>
+  );
+}
+
 export default function GroupDetails({ loaderData }: Route.ComponentProps) {
   const { userId, online, allowedRows } = loaderData;
+  const t = useText(groupSettings);
+  const offline = useText(members)("offline");
 
   // Live from the device: a rename or a changed role shows without a reload.
   const group = useGroup();
@@ -159,21 +182,21 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
 
   return (
     // Another user is another page: nothing typed or loaded for the last one is left in it.
-    <SettingsPage key={userId} title="Details" offlineNotice={online ? undefined : NEEDS_CONNECTION}>
+    <SettingsPage key={userId} title={t("details.title")} offlineNotice={online ? undefined : offline}>
       {/* Each part of the page is one <section> card; later parts are appended after the last one. */}
-      <SettingsCard id="group-details" title="Care group">
+      <SettingsCard id="group-details" title={t("details.group.title")}>
         {online && access.renameGroup ? (
           <GroupNameForm userId={userId} name={group.name} />
         ) : (
           <Details>
-            <Detail label="Name" value={group.name} />
+            <Detail label={t("details.group.name")} value={group.name} />
           </Details>
         )}
       </SettingsCard>
 
-      <SettingsCard id="care-recipient" title="Care recipient">
+      <SettingsCard id="care-recipient" title={t("details.recipient.title")}>
         {!group.recipient ? (
-          <EmptyState>This care group has no care recipient yet.</EmptyState>
+          <EmptyState>{t("details.recipient.none")}</EmptyState>
         ) : (
           <>
             {online && access.editRecipient ? (
@@ -181,18 +204,18 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
             ) : (
               <Details>
                 <Detail
-                  label="Time zone"
+                  label={t("details.recipient.timeZone")}
                   value={group.recipient.timeZone ? timeZoneLabel(group.recipient.timeZone) : null}
                 />
               </Details>
             )}
             <p className="text-sm" data-profile-note="">
-              {group.recipient.displayName}'s name, birthday and details are on{" "}
-              <Link to={appUrls.profile(group.id)} className={`${LINK} inline-flex items-center gap-1`}>
-                <UserRound className="size-4" aria-hidden="true" />
-                {group.recipient.displayName}'s profile
-              </Link>
-              .
+              <RichText
+                of={groupSettings}
+                k="details.recipient.profileNote"
+                values={{ name: group.recipient.displayName }}
+                parts={{ profile: <ProfileLink to={appUrls.profile(group.id)} /> }}
+              />
             </p>
           </>
         )}

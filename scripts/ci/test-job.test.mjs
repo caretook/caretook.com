@@ -220,19 +220,15 @@ describe("a timed step", () => {
     expect(f.lines).toContain(r.lines[0]);
   });
 
-  it("fails an armed breach with `time`, every test passing", () => {
-    const gates = gatesWith({ measures: { components: { armed: true } } });
-    const f = fake({ seconds: [400], texts: { [COMP]: timedReport(3) }, gates });
-    expect(runStep(TIMED, f.io)).not.toBe(0);
-    expect(result(f.written)).toMatchObject({ seconds: 400, verdict: "fail", armed: true });
-    expect(f.lines.at(-1)).toMatch(/^time: the components step took 400 s, past its armed cutoff of 360 s$/);
-    expect(f.runs).toHaveLength(1);
-  });
-
-  it("an unarmed breach past the cutoff only warns, saying so", () => {
-    const f = fake({ seconds: [400], texts: { [COMP]: timedReport(3) } });
-    expect(runStep(TIMED, f.io)).toBe(0);
-    expect(result(f.written).lines[0]).toContain("not armed");
+  it("only warns on a breach past the cutoff, armed or not, every test passing", () => {
+    for (const gates of [gatesWith({ measures: { components: { armed: true } } }), gatesWith()]) {
+      const f = fake({ seconds: [400], texts: { [COMP]: timedReport(3) }, gates });
+      expect(runStep(TIMED, f.io)).toBe(0);
+      const r = result(f.written);
+      expect(r).toMatchObject({ seconds: 400, verdict: "warn" });
+      expect(r.lines[0]).toContain("WARN, 40 s past the cutoff");
+      expect(f.runs).toHaveLength(1);
+    }
   });
 
   it("doesn't count a failing step's rerun", () => {
@@ -247,7 +243,7 @@ describe("a timed step", () => {
     const gates = gatesWith({ measures: { components: { armed: true } } });
     const f = fake({ codes: [3, 1], seconds: [400, 10], texts: { [COMP]: timedReport(3, true) }, gates });
     expect(runStep(TIMED, f.io)).toBe(3);
-    expect(result(f.written).verdict).toBe("fail");
+    expect(result(f.written).verdict).toBe("warn");
   });
 
   it("times the unit step as the unit measure", () => {
@@ -300,28 +296,31 @@ describe("a timed step", () => {
       expect(runStep(TIMED, f.io)).toBe(0);
       const r = result(f.written);
       expect(r).toMatchObject({ seconds: 380, pace: 1.2, verdict: "warn" });
-      expect(r.lines[0]).toMatch(/WARN, 20 s past the cutoff at runner pace 1\.2; 317 s at table pace/);
+      expect(r.lines[0]).toContain("WARN, 20 s past the cutoff");
+      expect(r.lines[1]).toBe("  runner pace 1.2: 317 s at table pace, under the cutoff");
       expect(f.summary.join("")).toContain("components, 380 s, warn");
     });
 
-    it("fails the same step at pace 1", () => {
+    it("warns the same step at pace 1, naming no pace", () => {
       const f = step(380, tableAt(1));
-      expect(runStep(TIMED, f.io)).toBe(1);
-      expect(result(f.written)).toMatchObject({ pace: 1, verdict: "fail" });
+      expect(runStep(TIMED, f.io)).toBe(0);
+      const r = result(f.written);
+      expect(r).toMatchObject({ pace: 1, verdict: "warn" });
+      expect(r.lines.join("\n")).not.toContain("runner pace");
     });
 
-    it("judges a measured pace of 1.6 at 1.35, failing a step still past the cutoff", () => {
+    it("judges a measured pace of 1.6 at 1.35, warning a step still past the cutoff", () => {
       const f = step(500, tableAt(1.6));
-      expect(runStep(TIMED, f.io)).toBe(1);
+      expect(runStep(TIMED, f.io)).toBe(0);
       const r = result(f.written);
-      expect(r).toMatchObject({ pace: 1.35, verdict: "fail" });
+      expect(r).toMatchObject({ pace: 1.35, verdict: "warn" });
       expect(r.lines[1]).toBe("  runner pace 1.35: 370 s at table pace, still past the cutoff");
     });
 
     it("judges a step with no tabled files at its raw seconds", () => {
       const f = step(380, tableAt(1.2, "app/another.browser.test.tsx"));
-      expect(runStep(TIMED, f.io)).toBe(1);
-      expect(result(f.written)).toMatchObject({ pace: 1, verdict: "fail" });
+      expect(runStep(TIMED, f.io)).toBe(0);
+      expect(result(f.written)).toMatchObject({ pace: 1, verdict: "warn" });
     });
 
     it("books a file by the longest tail one of the step's projects has", () => {

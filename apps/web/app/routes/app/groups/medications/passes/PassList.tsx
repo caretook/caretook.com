@@ -2,6 +2,7 @@ import type { MenuEntry } from "~/components/ui";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
+import { common, medicationPages, medications as medicationsText } from "@caretook/data/i18n";
 import { CheckCheck, Clock, Ellipsis, Pencil, Trash2 } from "lucide-react";
 import { Link, useFetcher } from "react-router";
 import { PASS_TONE, PassExtraDoseWarnings, PassUndoStatus, usePassLog } from "~/components/medications";
@@ -9,6 +10,8 @@ import { Badge, Button, EmptyState, LINK, List, ListRow, Menu, Message, SEPARATO
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { PASS_FIELD } from "./passActions";
 import type { DuePass } from "@caretook/data/schema";
@@ -61,11 +64,12 @@ export function PassList({
   const fetcher = useFetcher();
   const post = (fields: Record<string, string>) => void fetcher.submit(fields, { method: "post" });
   const { easyRole } = useGroup();
+  const t = useText(medicationPages);
 
   if (!passes.length)
     return (
       <EmptyState {...sectionAccent("medications", { easy: easyRole })} data-passes-empty="">
-        No med times yet.
+        {t("passes.none")}
       </EmptyState>
     );
 
@@ -113,13 +117,23 @@ function PassRow({
   onEdit: (pass: LocalPass) => void;
   onDelete: (pass: LocalPass) => void;
 }) {
+  const t = useText(medicationPages);
+  const shared = useText(common);
+  const meds = useText(medicationsText);
+  const words = useWords();
   const { givenAll, busy, error } = usePassLog(groupId);
   const linkState = useMedicationLinkState();
-  const logged = today && passLoggedText(today, nameOf);
+  const logged = today && passLoggedText(today, nameOf, words);
   const menu: MenuEntry[] = [
-    { id: "edit", label: "Edit", icon: Pencil, onAction: () => onEdit(pass) },
+    { id: "edit", label: shared("actions.edit"), icon: Pencil, onAction: () => onEdit(pass) },
     SEPARATOR,
-    { id: "delete", label: "Delete", icon: Trash2, tone: "danger", onAction: () => onDelete(pass) },
+    {
+      id: "delete",
+      label: shared("actions.delete"),
+      icon: Trash2,
+      tone: "danger",
+      onAction: () => onDelete(pass),
+    },
   ];
 
   return (
@@ -141,7 +155,7 @@ function PassRow({
             <span className="text-muted font-normal">
               {" · "}
               {pass.timing ? (
-                <span data-pass-timing>{passTimingText(pass.timing)}</span>
+                <span data-pass-timing>{passTimingText(pass.timing, words)}</span>
               ) : (
                 <time data-pass-time dateTime={pass.time}>
                   {clockTime(pass.time)}
@@ -151,12 +165,12 @@ function PassRow({
           </span>
           {today && (
             <Badge tone={PASS_TONE[today.state]} className="shrink-0" data-pass-badge="">
-              {passStateText(today)}
+              {passStateText(today, words)}
             </Badge>
           )}
         </p>
         {medications.length ? (
-          <ul className="text-sm" aria-label={`Medications in ${pass.name}`} data-pass-medications>
+          <ul className="text-sm" aria-label={t("passes.inPass", { pass: pass.name })} data-pass-medications>
             {medications.map((m) => (
               <li key={m.id} className="inline after:content-[',_'] last:after:content-none">
                 <Link
@@ -172,7 +186,7 @@ function PassRow({
           </ul>
         ) : (
           <p className="text-muted text-sm" data-pass-medications-none>
-            No medications yet
+            {t("passes.noMedications")}
           </p>
         )}
         {logged && (
@@ -190,15 +204,15 @@ function PassRow({
               size="sm"
               icon={CheckCheck}
               disabled={busy}
-              aria-label={givenAllLabel(today)}
+              aria-label={givenAllLabel(today, words)}
               data-given-all=""
               onClick={() => void givenAll(today, { place: PASSES_UNDO })}
             >
-              Given all
+              {meds("pass.givenAll")}
             </Button>
           )}
           <Menu
-            label={`Actions for ${pass.name}`}
+            label={t("passes.actions", { pass: pass.name })}
             items={menu}
             variant="ghost"
             size="sm"

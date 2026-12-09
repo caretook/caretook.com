@@ -11,7 +11,7 @@ import { PROBE } from "../../../test/probe";
 import { sheetFits } from "../../../test/sheet";
 import * as timeline from "../../routes/app/groups/timeline/timelineWithBox";
 import { Sheet } from "../ui";
-import { DICTATION_HINT } from "./QuickEntryBox";
+import { jot as jotText } from "@caretook/data/i18n";
 import { QUICK_TIPS } from "./QuickEntryHelpRow";
 import { TryJot } from "./TryJot";
 
@@ -98,7 +98,7 @@ afterEach(() => {
 /** The places on screen that say it: the box's hidden description isn't one. */
 const said = () =>
   [...document.querySelectorAll<HTMLElement>("p")].filter(
-    (p) => p.textContent === DICTATION_HINT && !p.classList.contains("sr-only"),
+    (p) => p.textContent === jotText.text.box.dictationHint && !p.classList.contains("sr-only"),
   );
 
 describe("the ? in the sheet's header", () => {

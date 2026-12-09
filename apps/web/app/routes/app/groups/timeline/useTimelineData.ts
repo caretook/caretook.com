@@ -1,3 +1,4 @@
+import type { Words } from "@caretook/data/i18n";
 import type { EntryProviderLinkRow, LinkedProviderName } from "~/lib/providers/entryProviders";
 import type { LiveDocument } from "~/lib/live-notes/liveNow";
 import type { LatestVital, TimelineEntry } from "~/lib/core/rpc";
@@ -17,7 +18,9 @@ import type { WhenRange } from "~/lib/timeline/timelineFilterQuery.sync";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavigationType, useLocation, useNavigationType } from "react-router";
-import { isEntryKind, KIND_META } from "~/lib/timeline/entryDisplay";
+import { entryMembers, labelWords, timeline } from "@caretook/data/i18n";
+import { entryKind } from "@caretook/data/labels/timeline";
+import { isEntryKind } from "~/lib/timeline/entryDisplay";
 import { groupLinksByEntry } from "~/lib/providers/entryProviders";
 import { localTimeZone } from "~/lib/core/format";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
@@ -94,8 +97,8 @@ export type TimelineData = {
   passNameOf: (passId: string | null) => string | null;
   /** Where the history ends (`historyCutoff`); what's ahead is worked out at this moment. */
   now: Date;
-  /** The Today card's appointment: the group's first live item ahead (cancelled ones skipped), and how many more. Ignores the kind, author and tag filters, not the search. */
-  next: { next: TimelineEntry | null; more: number };
+  /** The Today card's appointment: the group's first live item ahead (cancelled ones skipped), how many more, and how many of them all are today's (the viewer's day). Ignores the kind, author and tag filters, not the search. */
+  next: { next: TimelineEntry | null; more: number; today: number };
   /** The care periods' track and their places' names (the current-period line). Ignores the filters. */
   periods: TimelinePeriods;
   /** The boundary markers in the loaded window, newest first (all older ones once the beginning is loaded). Ignore the filters. */
@@ -122,8 +125,9 @@ export type TimelineData = {
 };
 
 /** A live document's title: its entry's, else its kind ("Note"). */
-const liveTitle = (row: { kind: string; title: string | null }) =>
-  row.title?.trim() || (isEntryKind(row.kind) ? KIND_META[row.kind].label : "Entry");
+const liveTitle = (words: Words) => (row: { kind: string; title: string | null }) =>
+  row.title?.trim() ||
+  (isEntryKind(row.kind) ? labelWords({ entryKind }, row.kind, words) : words.of(timeline)("liveEntry"));
 
 /**
  * Everything the timeline shows, live. Paging is here: scrolling near the end
@@ -314,11 +318,18 @@ export function useTimelineData({
     meId: userId,
     roleNames,
   };
-  const nameOf = (id: string) => members.find((m) => m.userId === id)?.name ?? "Former member";
+  const nameOf = (id: string) =>
+    members.find((m) => m.userId === id)?.name ?? words.of(entryMembers)("person.former");
 
-  const liveDocuments = useLiveDocuments(groupId, userId, liveTitle);
+  const liveDocuments = useLiveDocuments(groupId, userId, liveTitle(words));
   const liveLabels = new Map(
-    liveDocuments.map((d) => [d.id, liveDotLabel(d.editors.map((e) => nameOf(e.userId)))]),
+    liveDocuments.map((d) => [
+      d.id,
+      liveDotLabel(
+        d.editors.map((e) => nameOf(e.userId)),
+        words,
+      ),
+    ]),
   );
 
   // A note's or event's text is its live document: its preview is the body.
@@ -373,7 +384,7 @@ export function useTimelineData({
     documentRows,
   ]);
 
-  const days = groupByDay(shown, zone, new Date());
+  const days = groupByDay(shown, zone, new Date(), words.language);
 
   // Reading where the window moves next, off the device.
   const [readingNewer, setReadingNewer] = useState(false);
@@ -437,10 +448,10 @@ export function useTimelineData({
       passPeopleLine(doses, (id) => peopleByEntry.get(id) ?? [], reader, words) || undefined,
     passNameOf: (id) => {
       const pass = id ? passes.find((p) => p.id === id) : undefined;
-      return pass ? passLabel(pass) : null;
+      return pass ? passLabel(pass, words) : null;
     },
     now,
-    next: nextUp(toTimelineEntries(nextRows), now),
+    next: nextUp(toTimelineEntries(nextRows), now, zone),
     periods,
     markers,
     summaryEntries: summariesHidden ? null : toTimelineEntries(summaryRows),
@@ -455,6 +466,7 @@ export function useTimelineData({
             ? jumpNotice({
                 day,
                 shownDay: landedDay,
+                language: words.language,
                 filtered: !!(
                   filters.kind ||
                   filters.author ||

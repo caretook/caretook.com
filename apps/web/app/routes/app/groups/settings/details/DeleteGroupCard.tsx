@@ -1,5 +1,6 @@
 import type { ActionResult } from "~/lib/core/api";
 
+import { groupSettings } from "@caretook/data/i18n";
 import { confirmsGroupName } from "@caretook/data/schema";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -7,10 +8,11 @@ import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, Message } from "~/components/ui";
 import { TypedConfirmDialog } from "~/components/ui/typed";
+import { useText } from "~/lib/i18n/useText";
 import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 
-export const DELETE_GROUP_EXPLAINED =
-  "Deleting the care group removes everything in it for every member: the timeline, medications, providers, todos and settings. Members' assistants stop, and Caretook's calendars, anything typed into them included, are removed from the Google accounts still connected. This can't be undone.";
+/** The warning, in English (tests read it). */
+export const DELETE_GROUP_EXPLAINED = groupSettings.text.details.delete.explained;
 
 /**
  * The owners' "Delete care group" card: a confirm that asks
@@ -28,6 +30,7 @@ export function DeleteGroupCard({
   name: string;
   editable: boolean;
 }) {
+  const t = useText(groupSettings);
   const fetcher = useFetcher<ActionResult>();
   const [open, setOpen] = useState(false);
   const busy = fetcher.state !== "idle";
@@ -42,18 +45,18 @@ export function DeleteGroupCard({
   };
 
   return (
-    <SettingsCard id="delete-group" title="Delete care group">
-      <p className="text-muted text-sm">{DELETE_GROUP_EXPLAINED}</p>
+    <SettingsCard id="delete-group" title={t("details.delete.title")}>
+      <p className="text-muted text-sm">{t("details.delete.explained")}</p>
       {editable && (
         <div>
           <Button
             variant="dangerQuiet"
             icon={Trash2}
             busy={busy}
-            busyLabel="Deleting…"
+            busyLabel={t("details.delete.deleting")}
             onClick={() => setOpen(true)}
           >
-            Delete care group
+            {t("details.delete.title")}
           </Button>
         </div>
       )}
@@ -61,12 +64,12 @@ export function DeleteGroupCard({
       {editable && (
         <TypedConfirmDialog
           open={open}
-          title={`Delete ${name}?`}
-          message={DELETE_GROUP_EXPLAINED}
-          confirmLabel="Delete care group"
+          title={t("details.delete.confirmTitle", { name })}
+          message={t("details.delete.explained")}
+          confirmLabel={t("details.delete.title")}
           confirmDisabled={busy}
           typed={{
-            label: `Type ${name} to confirm`,
+            label: t("details.delete.typeName", { name }),
             matches: (text) => confirmsGroupName(text, name),
             name: "confirmName",
           }}

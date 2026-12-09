@@ -1,3 +1,4 @@
+import { emails } from "@caretook/data/i18n/server";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { appPathZ, greeting, tokenZ } from "./appPath";
@@ -13,18 +14,17 @@ export const verifyEmail = defineNotification({
     /** Where to go once verified. */
     next: appPathZ.optional(),
   }),
-  email: (data, { link }) => {
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
     const href = link("/verify-email", { token: data.token, ...(data.next ? { next: data.next } : {}) });
     return {
-      subject: "Confirm your email for Caretook",
+      subject: t("verifyEmail.subject"),
       react: (
-        <EmailLayout preview="Confirm your email address to start using Caretook.">
-          <Paragraph>{greeting(data.name)}</Paragraph>
-          <Paragraph>
-            Confirm this is your email address to finish setting up your Caretook account.
-          </Paragraph>
-          <ButtonLink href={href}>Confirm my email</ButtonLink>
-          <Muted>This link works for one hour. If you didn't ask for it, you can ignore this email.</Muted>
+        <EmailLayout language={language} preview={t("verifyEmail.preview")}>
+          <Paragraph>{greeting(data.name, words)}</Paragraph>
+          <Paragraph>{t("verifyEmail.body")}</Paragraph>
+          <ButtonLink href={href}>{t("verifyEmail.button")}</ButtonLink>
+          <Muted>{t("verifyEmail.footer")}</Muted>
         </EmailLayout>
       ),
     };

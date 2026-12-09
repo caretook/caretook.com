@@ -67,8 +67,6 @@ export const carePeriods = defineNamespace("carePeriods", {
   // Searching within one period.
   search: {
     where: "{{period}} at {{place}}",
-    during: "During {{period}}",
-    chip: "During {{period}}, {{dates}}: search every date",
   },
   // What an event's page offers, by the period's type.
   suggest: {

@@ -1,6 +1,11 @@
 import type { EasyTile, EasyTiles, VitalType } from "@caretook/data/schema";
 
-import { EASY_TILE_COUNT, easyTilesZSchema, VITAL_TYPES, VITALS } from "@caretook/data/schema";
+import type { Words } from "@caretook/data/i18n";
+
+import { jot, labelWords } from "@caretook/data/i18n";
+import { vital } from "@caretook/data/labels/vitals";
+import { EASY_TILE_COUNT, easyTilesZSchema, VITAL_TYPES } from "@caretook/data/schema";
+import { activeWords } from "~/lib/i18n/useWords";
 
 // Easy mode's four tiles: which four a group shows, and
 // what they say. Pure, so web:unit tests it.
@@ -100,17 +105,12 @@ export const groupTiles = (
 };
 
 /** How labels talk about the recipient: pronouns we know, else their name. */
-export type RecipientWords =
-  | { pronoun: "she" | "he" | "they"; possessive: string; name?: never }
-  | { name: string; pronoun?: never; possessive?: never };
+export type RecipientWords = { pronoun: Pronoun; name?: never } | { name: string; pronoun?: never };
 
-const PRONOUNS = {
-  she: { pronoun: "she", possessive: "her" },
-  he: { pronoun: "he", possessive: "his" },
-  they: { pronoun: "they", possessive: "their" },
-} as const;
+/** The pronoun sets the tile sentences have a form for (`jot`'s `tiles.<sentence>.<pronoun>`). */
+type Pronoun = "she" | "he" | "they";
 
-const PRONOUN_SET: Record<string, keyof typeof PRONOUNS> = {
+const PRONOUN_SET: Record<string, Pronoun> = {
   she: "she",
   her: "she",
   hers: "she",
@@ -126,7 +126,7 @@ const PRONOUN_SET: Record<string, keyof typeof PRONOUNS> = {
 /**
  * The words for the recipient from their profile's pronouns ("she/her",
  * "He", "they/them"): only she, he and they are used, so anything else
- * (two sets, neopronouns, a note) falls back to their name, which is never wrong.
+ * (two sets, neopronouns, a note) falls back to their name, which is never wrong (with none, "they").
  */
 export const recipientWords = (displayName: string, pronouns: string | null | undefined): RecipientWords => {
   const words = (pronouns ?? "")
@@ -135,32 +135,44 @@ export const recipientWords = (displayName: string, pronouns: string | null | un
     .filter(Boolean);
   const sets = new Set(words.map((word) => PRONOUN_SET[word] ?? "other"));
   const [only] = sets;
-  if (sets.size === 1 && only && only !== "other") return { ...PRONOUNS[only] };
-  return { name: displayName.trim() || "them" };
+  if (sets.size === 1 && only && only !== "other") return { pronoun: only };
+  const name = displayName.trim();
+  // No name either: the sentences' "they" form, which every language has.
+  return name ? { name } : { pronoun: "they" };
 };
 
-const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** The three sentences about the recipient, each with a form per pronoun and one with their name. */
+type TileSentence = "feel" | "medicines" | "note";
+
+/**
+ * A tile's sentence about the recipient, in `text`'s language (the one in use unless given): the form
+ * for their pronoun, else with their name.
+ */
+const aboutRecipient = (sentence: TileSentence, recipient: RecipientWords, text: Words) => {
+  const t = text.of(jot);
+  return recipient.name !== undefined
+    ? t(`tiles.${sentence}.name`, { name: recipient.name })
+    : t(`tiles.${sentence}.${recipient.pronoun}`);
+};
 
 /** "How she feels", "How they feel", "How Grandma June feels". */
-export const feelLabel = (words: RecipientWords) =>
-  words.name !== undefined
-    ? `How ${words.name} feels`
-    : `How ${words.pronoun} ${words.pronoun === "they" ? "feel" : "feels"}`;
+export const feelLabel = (recipient: RecipientWords, text: Words = activeWords()) =>
+  aboutRecipient("feel", recipient, text);
 
 /** "Her medicines", "Grandma June's medicines". */
-export const medicinesLabel = (words: RecipientWords) =>
-  words.name !== undefined ? `${words.name}'s medicines` : `${capitalise(words.possessive)} medicines`;
+export const medicinesLabel = (recipient: RecipientWords, text: Words = activeWords()) =>
+  aboutRecipient("medicines", recipient, text);
 
 /** "A note about her day", "A note about Grandma June's day". */
-export const noteLabel = (words: RecipientWords) =>
-  `A note about ${words.name !== undefined ? `${words.name}'s` : words.possessive} day`;
+export const noteLabel = (recipient: RecipientWords, text: Words = activeWords()) =>
+  aboutRecipient("note", recipient, text);
 
 /** A tile's words, in plain language about the recipient. A vital is its type's name ("Blood sugar"). */
-export const tileLabel = (tile: EasyTile, words: RecipientWords): string => {
-  if (tile.kind === "vital") return VITALS[tile.vitalType].label;
-  if (tile.kind === "symptom") return feelLabel(words);
-  if (tile.kind === "dose") return medicinesLabel(words);
-  return noteLabel(words);
+export const tileLabel = (tile: EasyTile, recipient: RecipientWords, text: Words = activeWords()): string => {
+  if (tile.kind === "vital") return labelWords({ vital }, tile.vitalType, text);
+  if (tile.kind === "symptom") return feelLabel(recipient, text);
+  if (tile.kind === "dose") return medicinesLabel(recipient, text);
+  return noteLabel(recipient, text);
 };
 
 /** The name a symptom saved from the feelings scale gets when nothing more is typed. */

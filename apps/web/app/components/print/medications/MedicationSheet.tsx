@@ -1,7 +1,9 @@
 import type { PrintSheet } from "./printSheet";
 import type { ReactNode } from "react";
 
+import { medicationPrint } from "@caretook/data/i18n";
 import { EmptyState } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { RECENTLY_STOPPED_DAYS } from "./printSheet";
 
 // The sheet itself: a header that says whose list it is and when it was
@@ -31,6 +33,7 @@ const Muted = ({ children }: { children: ReactNode }) => (
 
 /** `allergies` is the allergies and conditions blocks, shown first under the header. */
 export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; allergies?: ReactNode }) {
+  const t = useText(medicationPrint);
   return (
     <article
       className="rounded-box border-base-300 bg-base-100 space-y-5 border p-4 sm:p-6 print:rounded-none print:border-0 print:p-0"
@@ -39,25 +42,25 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
     >
       <header className="space-y-2">
         <h1 id="print-title" className="text-xl font-semibold">
-          Medication list
+          {t("list.title")}
         </h1>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[auto_1fr_auto_1fr]">
-          <dt className="font-semibold">Name</dt>
-          <dd data-print-field="name">{sheet.recipient.name || "Not recorded"}</dd>
-          <dt className="font-semibold">Date of birth</dt>
-          <dd data-print-field="dateOfBirth">{sheet.recipient.dateOfBirth ?? "Not recorded"}</dd>
-          <dt className="font-semibold">Care group</dt>
+          <dt className="font-semibold">{t("sheet.name")}</dt>
+          <dd data-print-field="name">{sheet.recipient.name || t("sheet.notRecorded")}</dd>
+          <dt className="font-semibold">{t("sheet.dateOfBirth")}</dt>
+          <dd data-print-field="dateOfBirth">{sheet.recipient.dateOfBirth ?? t("sheet.notRecorded")}</dd>
+          <dt className="font-semibold">{t("sheet.careGroup")}</dt>
           <dd data-print-field="group">{sheet.groupName}</dd>
-          <dt className="font-semibold">Printed</dt>
+          <dt className="font-semibold">{t("sheet.printed")}</dt>
           <dd data-print-field="printed">{sheet.printedOn}</dd>
         </dl>
       </header>
 
       {allergies}
 
-      <Section id="print-current" title="Current medications">
+      <Section id="print-current" title={t("list.current.title")}>
         {sheet.current.length === 0 ? (
-          <EmptyState>No current medications.</EmptyState>
+          <EmptyState>{t("list.current.none")}</EmptyState>
         ) : (
           sheet.currentGroups.map((group) => (
             <div key={group.type ?? "none"} className="space-y-1" data-print-group={group.type ?? "none"}>
@@ -73,19 +76,19 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
                 <thead>
                   <tr>
                     <th scope="col" className={TH}>
-                      Medication
+                      {t("list.current.medication")}
                     </th>
                     <th scope="col" className={TH}>
-                      How it's taken
+                      {t("list.current.how")}
                     </th>
                     <th scope="col" className={TH}>
-                      For
+                      {t("list.current.for")}
                     </th>
                     <th scope="col" className={TH}>
-                      Prescriber
+                      {t("list.current.prescriber")}
                     </th>
                     <th scope="col" className={TH}>
-                      Started
+                      {t("list.current.started")}
                     </th>
                   </tr>
                 </thead>
@@ -114,9 +117,9 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
         )}
       </Section>
 
-      <Section id="print-stopped" title={`Stopped in the last ${RECENTLY_STOPPED_DAYS} days`}>
+      <Section id="print-stopped" title={t("list.stopped.title", { count: RECENTLY_STOPPED_DAYS })}>
         {sheet.stopped.length === 0 ? (
-          <EmptyState>None stopped in the last {RECENTLY_STOPPED_DAYS} days.</EmptyState>
+          <EmptyState>{t("list.stopped.none", { count: RECENTLY_STOPPED_DAYS })}</EmptyState>
         ) : (
           <table className={TABLE}>
             <colgroup>
@@ -127,13 +130,13 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
             <thead>
               <tr>
                 <th scope="col" className={TH}>
-                  Medication
+                  {t("list.stopped.medication")}
                 </th>
                 <th scope="col" className={TH}>
-                  Stopped
+                  {t("list.stopped.stopped")}
                 </th>
                 <th scope="col" className={TH}>
-                  Why
+                  {t("list.stopped.why")}
                 </th>
               </tr>
             </thead>
@@ -144,7 +147,7 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
                     {m.title}
                   </th>
                   <td className={TD} data-print-when>
-                    {m.statusLabel} {m.stopped}
+                    {t("list.stopped.when", { status: m.statusLabel, date: m.stopped })}
                   </td>
                   <td className={TD} data-print-why>
                     {m.why}
@@ -156,9 +159,9 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
         )}
       </Section>
 
-      <Section id="print-contacts" title="Prescribers and pharmacies">
+      <Section id="print-contacts" title={t("list.contacts.title")}>
         {sheet.contacts.length === 0 ? (
-          <EmptyState>No prescriber or pharmacy recorded.</EmptyState>
+          <EmptyState>{t("list.contacts.none")}</EmptyState>
         ) : (
           <table className={TABLE}>
             <colgroup>
@@ -169,13 +172,13 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
             <thead>
               <tr>
                 <th scope="col" className={TH}>
-                  Name
+                  {t("list.contacts.name")}
                 </th>
                 <th scope="col" className={TH}>
-                  Role
+                  {t("list.contacts.role")}
                 </th>
                 <th scope="col" className={TH}>
-                  Phone
+                  {t("list.contacts.phone")}
                 </th>
               </tr>
             </thead>
@@ -193,7 +196,7 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
                         {c.phone.label && <Muted>{c.phone.label}</Muted>}
                       </>
                     ) : (
-                      "Not recorded"
+                      t("sheet.notRecorded")
                     )}
                   </td>
                 </tr>

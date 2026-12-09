@@ -284,8 +284,8 @@ const firstSyncDoneSnapshot = () => !!ready && isFirstSyncDone(ready);
 // CI runner; held, 0.5 s and 1.9 s). Loader data is on screen meanwhile.
 let waiting: (() => void)[] | null = null;
 let waitingSince = 0;
-/** Watches whose first result hasn't come in yet (cleared at sign-out). */
-const owedFirst = new Set<object>();
+/** Watches whose first result hasn't come in yet, each by its `key` (cleared at sign-out). */
+const owedFirst = new Set<{ key: string }>();
 const FRAMELESS_FLUSH_MS = 100;
 const FIRST_RESULTS_HOLD_MS = 500;
 /** The latest frame-and-timer pair: the one that runs first wins, the other does nothing. */
@@ -304,6 +304,29 @@ const flushResults = () => {
   const due = waiting;
   waiting = null;
   for (const hand of due ?? []) hand();
+  if (due) flushProbe?.();
+};
+
+/** Told after each flush that handed results over; set by `probeResultFlushes` (component tests only). */
+let flushProbe: (() => void) | null = null;
+
+/**
+ * The test seam for the test device's `settle` (component tests only): `onFlush`
+ * is called after each flush hands queued watch results over (null stops it),
+ * the returned `queued()` says whether results still wait for a flush, and
+ * `held(key)` whether they're held past their frame because the watch of that
+ * `key` (`watchLiveQuery`'s) still owes its first result. The app never sets
+ * it, so a flush tells no one.
+ */
+export const probeResultFlushes = (
+  onFlush: (() => void) | null,
+): { queued: () => boolean; held: (key: string) => boolean } => {
+  if (import.meta.env.MODE !== "test") throw new Error("probeResultFlushes is for component tests only.");
+  flushProbe = onFlush;
+  return {
+    queued: () => waiting !== null,
+    held: (key) => waiting !== null && [...owedFirst].some((owed) => owed.key === key),
+  };
 };
 const nextFrameResult = (hand: () => void) => {
   if (waiting) return void waiting.push(hand);
@@ -354,7 +377,7 @@ const openWatch = (db: SyncDb, key: string): SharedWatch => {
   const shared: SharedWatch = { controller: new AbortController(), subscribers: new Set(), rows: null };
   const { signal } = shared.controller;
   const [watchSql, watchParams] = JSON.parse(key) as [string, unknown[]];
-  const first = {};
+  const first = { key };
   owedFirst.add(first);
   signal.addEventListener("abort", () => owedFirst.delete(first));
   db.powersync.watch(

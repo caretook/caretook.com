@@ -1,11 +1,13 @@
 import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 
+import { profilePages } from "@caretook/data/i18n";
 import { AllergiesSection, ConditionsSection } from "~/components/profiles";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { allergyActionFromForm } from "~/lib/medications/allergyActions";
 import { loadAllergies, setNoKnownAllergies, useAllergies } from "~/lib/medications/allergies.sync";
+import { textOf } from "~/lib/i18n/text";
 import { conditionActionFromForm } from "~/lib/profiles/conditionActions";
 import { loadConditions, setNoKnownConditions, useConditions } from "~/lib/profiles/conditions.sync";
 
@@ -34,7 +36,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   if (allergy?.intent === "noKnown") return setNoKnownAllergies(db, group.id, allergy.on);
   const condition = conditionActionFromForm(form);
   if (condition?.intent === "noKnownConditions") return setNoKnownConditions(db, group.id, condition.on);
-  return { ok: false, error: "Nothing to do", issues: [] };
+  return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
 }
 
 export { shouldRevalidate } from "~/lib/core/revalidate";

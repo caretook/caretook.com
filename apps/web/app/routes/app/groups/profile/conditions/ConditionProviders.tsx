@@ -1,17 +1,21 @@
 import type { ConditionProviders as Providers } from "~/lib/profiles/conditionProviders.sync";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
+import { labelWords, shellText } from "@caretook/data/i18n";
+import { conditionField } from "@caretook/data/labels/conditions";
 import { Link } from "react-router";
 import { LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { REMOVED_PROVIDER } from "~/lib/providers/entryProviders";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 
 /** A provider's name: a link to their page, or greyed "Removed provider" text once deleted. */
 function ProviderName({ groupId, provider }: { groupId: string; provider: LocalProvider }) {
+  const t = useText(shellText);
   if (provider.deletedAt)
     return (
       <span className="text-faint" data-condition-provider={provider.id} data-removed="">
-        {REMOVED_PROVIDER}
+        {t("removedProvider")}
       </span>
     );
   return (
@@ -31,13 +35,14 @@ function ProviderName({ groupId, provider }: { groupId: string; provider: LocalP
  * "Removed provider" and not a link. Each line is left out when nobody is named.
  */
 export function ConditionProviders({ groupId, providers }: { groupId: string; providers: Providers }) {
+  const words = useWords();
   const { diagnosedBy, managers } = providers;
   if (!diagnosedBy && !managers.length) return null;
   return (
     <dl className="grid grid-cols-2 gap-3" data-condition-providers="">
       {diagnosedBy && (
         <div data-condition-line="diagnosedBy">
-          <dt className="text-muted text-sm">Diagnosed by</dt>
+          <dt className="text-muted text-sm">{labelWords({ conditionField }, "diagnosedBy", words)}</dt>
           <dd>
             <ProviderName groupId={groupId} provider={diagnosedBy} />
           </dd>
@@ -45,7 +50,7 @@ export function ConditionProviders({ groupId, providers }: { groupId: string; pr
       )}
       {managers.length > 0 && (
         <div data-condition-line="managedBy">
-          <dt className="text-muted text-sm">Managed by</dt>
+          <dt className="text-muted text-sm">{labelWords({ conditionField }, "managedBy", words)}</dt>
           <dd>
             <ul className="space-y-0.5">
               {managers.map((m) => (

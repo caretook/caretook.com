@@ -1,6 +1,6 @@
 import type { MedicationRow, RecipientRow } from "./medications.sync";
 
-import { doseSlotId, PASS_REWRITE_METADATA } from "@caretook/data/schema";
+import { doseSlotId, medicationChangeId, PASS_REWRITE_METADATA, toChangeTime } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../test/device";
 import { newId } from "../../../test/fixtures";
@@ -35,7 +35,7 @@ import {
   updateDose,
   updateMedication,
 } from "./medications.sync";
-import { dayBounds } from "@caretook/data/domain";
+import { dayBounds, zonedInstant } from "@caretook/data/domain";
 
 // The medications device module on the test device (medications.mjs's
 // device steps, which drove it through `window.caretookModules()`): the list
@@ -127,6 +127,25 @@ describe("a writer's medication", () => {
       type: "scheduled",
       slots: [{ time: "08:00" }, { time: "20:00" }],
     });
+  });
+
+  test("one started on a past day has its Started entry on that day, its id from when it was added", async () => {
+    const { db } = await device();
+    const made = await createMedication(db, GROUP, {
+      name: "Sertraline",
+      startedOn: "2025-06-01",
+      schedule: { type: "scheduled", slots: [{ time: "08:00" }] },
+    });
+    expect(made.ok).toBe(true);
+    if (!made.ok) return;
+    const entries = await db.powersync.getAll<{ id: string; occurred_at: string }>(
+      "SELECT id, occurred_at FROM timeline_entry WHERE kind = 'medicationChange' AND json_extract(details, '$.medicationId') = ?",
+      [made.id],
+    );
+    const addedAt = (await row(db, made.id)).created_at ?? "";
+    expect(entries.map((e) => [e.id, toChangeTime(e.occurred_at)])).toEqual([
+      [medicationChangeId(made.id, addedAt), zonedInstant("2025-06-01", "00:00", ZONE).toISOString()],
+    ]);
   });
 
   test("a refill edit writes no entry; a dose change, a discontinue (with a reason, dated today in the recipient's zone) and a restart write one each", async () => {

@@ -1,7 +1,10 @@
+import { timelineForms } from "@caretook/data/i18n";
 import { useEffect, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { dismissToast, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import {
   addedNoticeAt,
   addedNoticeSnapshot,
@@ -25,6 +28,8 @@ export function AddedMedicationToast({ groupId }: { groupId: string }) {
   const notice = useSyncExternalStore(subscribeAddedNotice, addedNoticeSnapshot, noNotice);
   const { pathname, key } = useLocation();
   const navigate = useNavigate();
+  const t = useText(timelineForms);
+  const words = useWords();
   const shown = notice ? addedNoticeAt(groupId, { pathname, locationKey: key }) : null;
 
   useEffect(() => {
@@ -41,13 +46,13 @@ export function AddedMedicationToast({ groupId }: { groupId: string }) {
   // The toast, while the notice is shown: one per notice (its key).
   const shownKey = shown?.key;
   const medicationId = shown?.medicationId;
-  const text = shown ? addedNoticeText(shown) : null;
+  const text = shown ? addedNoticeText(shown, words) : null;
   useEffect(() => {
     if (!shownKey || !medicationId || !text) return;
     const id = toast({
       message: text,
       action: {
-        label: "Add details",
+        label: t("dose.added.details"),
         onAction: () => {
           clearAddedNotice(shownKey);
           void navigate(appUrls.editMedication(groupId, medicationId, "list"));
@@ -57,7 +62,7 @@ export function AddedMedicationToast({ groupId }: { groupId: string }) {
       data: { "data-added-medication": medicationId },
     });
     return () => dismissToast(id);
-  }, [shownKey, medicationId, text, groupId, navigate]);
+  }, [shownKey, medicationId, text, groupId, navigate, t]);
 
   return null;
 }

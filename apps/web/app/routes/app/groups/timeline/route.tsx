@@ -5,6 +5,7 @@ import type { TagRow } from "~/lib/tags/tags.sync";
 import type { FilterState } from "~/components/ui/filterModel";
 import type { WhenRange } from "~/lib/timeline/timelineFilterQuery.sync";
 
+import { timeline } from "@caretook/data/i18n";
 import { activeTag } from "@caretook/data/schema";
 import { Outlet, PrefetchPageLinks } from "react-router";
 import { Page } from "~/components/ui";
@@ -12,6 +13,8 @@ import { useGroupTags } from "~/components/tags";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { loadSettings, useMySettings } from "~/lib/app-shell/me";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { textOf } from "~/lib/i18n/text";
 import { sessionContext } from "~/lib/auth/session";
 import { loadSearchPeriods, searchPeriodRange } from "~/lib/care-periods/periodSearch.sync";
 import { filteredCountQuery, readRows } from "~/lib/timeline/timeline.sync";
@@ -52,13 +55,6 @@ import { dayInZone } from "@caretook/data/domain";
 // the loader answers from their cache, and `useMySettings` follows the
 // background refresh.
 
-/**
- * The page title. Shared by `meta` and the loader, which keeps the loader in
- * the route's own chunk: split out, it costs the route about 0.6 KB gzipped in
- * extra chunks, and the loader is the first thing the route runs anyway.
- */
-const pageTitle = (groupName?: string) => `${groupName || "Timeline"} · Caretook`;
-
 /** No care periods read up front unless a search or a chosen one (`?period=`) needs them; the sheet's When reads them live. */
 const NO_SEARCH_PERIODS: never[] = [];
 
@@ -86,7 +82,8 @@ const whenFor = (choices: FilterState, now: Date, periodRange: WhenRange | null)
   queryChoices(choices, now, periodRange).when;
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: loaderData?.title ?? pageTitle() }];
+  // Built here, where it is shown: the loader hands over the group's name, never words.
+  return [{ title: pageTitle(loaderData?.groupName || textOf(timeline)("title")) }];
 }
 
 /**
@@ -146,7 +143,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   });
   return {
     userId: db.userId,
-    title: pageTitle(group.name),
+    groupName: group.name,
     ...filters,
     choices,
     // The moment a When preset counts back from, kept for the page's life so its window holds still.

@@ -5,10 +5,12 @@ import type { ActionResult, FieldIssue } from "~/lib/core/api";
 import type { LinkPick } from "~/lib/todos/linkOptions";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
+import { common, todoPages, todos } from "@caretook/data/i18n";
 import { TODO_LIMITS } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { Field, FormFooter, Message, TimeSelect } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { AssigneeField } from "./AssigneeField";
 import { TodoLinkFields } from "./TodoLinkFields";
 import { FIELD, initialRepeat, isFieldIssue, prefillRepeat, repeatOnDay } from "./todoFormData";
@@ -92,6 +94,9 @@ export function TodoForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const t = useText(todoPages);
+  const c = useText(common);
+  const quick = useText(todos);
   const fetcher = useFetcher<ActionResult>();
   const formRef = useRef<HTMLFormElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -130,14 +135,14 @@ export function TodoForm({
 
   return (
     <fetcher.Form method="post" ref={formRef} className="space-y-1" noValidate data-todo-form>
-      <Field label="Todo" kind="input" required error={issueFor(issues, FIELD.title)}>
+      <Field label={t("form.todo")} kind="input" required error={issueFor(issues, FIELD.title)}>
         {(control) => (
           <input
             {...control}
             name={FIELD.title}
             maxLength={TODO_LIMITS.title}
             defaultValue={todo?.title ?? prefill?.title ?? ""}
-            placeholder="e.g. Call the pharmacy"
+            placeholder={t("form.placeholder")}
             autoComplete="off"
             required
           />
@@ -158,7 +163,7 @@ export function TodoForm({
       />
 
       <div className="grid gap-x-3 sm:grid-cols-2">
-        <Field label="Due" kind="input" error={issueFor(issues, FIELD.dueOn)}>
+        <Field label={t("form.due")} kind="input" error={issueFor(issues, FIELD.dueOn)}>
           {(control) => (
             <input
               {...control}
@@ -174,7 +179,7 @@ export function TodoForm({
           )}
         </Field>
         <TimeSelect
-          label="Time"
+          label={t("form.time")}
           name={FIELD.dueTime}
           optional
           help={zoneNote ?? undefined}
@@ -218,9 +223,9 @@ export function TodoForm({
       )}
 
       <FormFooter
-        submitLabel={todo ? "Save" : "Add todo"}
+        submitLabel={todo ? c("actions.save") : quick("quickAdd.todo.add")}
         busy={busy}
-        cancel={{ label: "Cancel", onCancel }}
+        cancel={{ label: c("kit.cancel"), onCancel }}
         className="pt-3"
       />
     </fetcher.Form>

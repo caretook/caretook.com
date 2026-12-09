@@ -37,10 +37,27 @@ export const deviceInfo = (userAgent: string | null | undefined): DeviceInfo => 
   return { browser: first(ua, BROWSERS), os: first(ua, SYSTEMS) };
 };
 
-/** "Chrome on macOS", "Safari on iPhone", "Firefox", "Unknown browser on Linux", or "Unknown device". */
-export const deviceLabel = (userAgent: string | null | undefined) => {
+/** The words of a device's name: browsers and systems keep their own names, only these change. */
+export type DeviceWords = {
+  unknown: string;
+  unknownBrowser: string;
+  browserOn: (browser: string, os: string) => string;
+};
+
+/** English: what `/admin` shows. */
+export const ENGLISH_DEVICE_WORDS: DeviceWords = {
+  unknown: "Unknown device",
+  unknownBrowser: "Unknown browser",
+  browserOn: (browser, os) => `${browser} on ${os}`,
+};
+
+/**
+ * "Chrome on macOS", "Safari on iPhone", "Firefox", "Unknown browser on Linux", or "Unknown device"
+ * (English, unless `words` say it another way: the settings page's).
+ */
+export const deviceLabel = (userAgent: string | null | undefined, words = ENGLISH_DEVICE_WORDS) => {
   const { browser, os } = deviceInfo(userAgent);
-  if (!browser && !os) return "Unknown device";
+  if (!browser && !os) return words.unknown;
   if (!os) return browser!;
-  return `${browser ?? "Unknown browser"} on ${os}`;
+  return words.browserOn(browser ?? words.unknownBrowser, os);
 };

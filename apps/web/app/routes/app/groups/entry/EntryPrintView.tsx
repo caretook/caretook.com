@@ -1,5 +1,8 @@
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
+import { entryPage } from "@caretook/data/i18n";
+import { useText, useLanguage } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { shownPlace } from "~/lib/appointments/entryPlace";
 import { scheduleText } from "~/lib/appointments/entrySchedule";
@@ -30,25 +33,29 @@ export function EntryPrintView({
   providers: LocalProvider[];
   text: string;
 }) {
+  const t = useText(entryPage);
+  const words = useWords();
+  const language = useLanguage();
   const place = entry.kind === "event" ? shownPlace(entry.place, providers) : null;
-  const when = scheduleText({ id: "", ...entry }, new Date());
+  const when = scheduleText({ id: "", ...entry }, new Date(), {}, language);
   return (
     <article className="hidden space-y-3 print:block" data-print-entry="">
       <header className="space-y-1">
         <h2 className="text-2xl font-semibold" data-print="title">
           {heading}
         </h2>
-        <p data-print="time">
-          {kindLabel} · {when}
-        </p>
+        <p data-print="time">{t("print.when", { kind: kindLabel, when })}</p>
         {place && (
           <p data-print="place">
-            Place: {place.text}
-            {place.from && ` (from ${place.from})`}
+            {place.from
+              ? t("print.placeFrom", { place: place.text, provider: place.from })
+              : t("print.place", { place: place.text })}
           </p>
         )}
         {providers.length > 0 && (
-          <p data-print="with">With: {providers.map((p) => chipLabel(p)).join(", ")}</p>
+          <p data-print="with">
+            {t("print.with", { names: providers.map((p) => chipLabel(p, words)).join(", ") })}
+          </p>
         )}
       </header>
       <PrintText text={text} />

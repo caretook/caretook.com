@@ -11,6 +11,7 @@ import {
   inviteEmailZ,
   inviteState,
   isError,
+  languageZSchema,
   legalAcceptanceService,
   linkInviteOptionsZ,
   SYSTEM_USER,
@@ -61,6 +62,8 @@ const inviteMailer =
       to: invite.email,
       actor: { id: actorId },
       data: { groupName, ...(inviterName ? { inviterName } : {}), role: invite.role, token: raw },
+      // The invitee's saved language wins; the inviter's choice stands in for English.
+      ...(invite.language ? { fallbackLanguage: invite.language } : {}),
       idempotencyKey: `groupInvite:${invite.id}:${hashed(raw)}`,
       tx,
     });
@@ -146,6 +149,7 @@ export const invite = {
   /**
    * Invite someone by email (owners and admins; only owners invite owners).
    * `attested`: the inviter confirms the care recipient agreed to share.
+   * `language`: the invitee's, for the email and a new account's start.
    */
   createEmail: limitedManagerProcedure("inviteEmail")
     .input(
@@ -154,6 +158,8 @@ export const invite = {
         email: inviteEmailZ,
         role: z.enum(GROUP_ROLE_NAMES),
         attested: z.literal(true),
+        /** The invitee's language, the inviter's by default on the form; left out: none. */
+        language: languageZSchema.optional(),
       }),
     )
     .handler(async ({ context, input }) => {

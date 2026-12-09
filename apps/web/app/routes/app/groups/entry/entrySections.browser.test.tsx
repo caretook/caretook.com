@@ -1,6 +1,7 @@
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import { entryMembers as words } from "@caretook/data/i18n";
+import { applyLanguage } from "~/lib/i18n/language";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
@@ -275,5 +276,23 @@ describe("I'll take it", () => {
       [CARDIOLOGY.id],
     );
     expect(rows).toEqual([{ user_id: TEST_USER.id }]);
+  });
+});
+
+describe("in Spanish", () => {
+  test("a stored event: the With row, linked todos and visit prep have Spanish headings", async () => {
+    await applyLanguage("es");
+    await open(VISIT.id);
+    await waitUntil(() => headings().length === 3, "three sections");
+    expect(headings().slice(0, 2)).toEqual(["Profesionales de salud", "Cuidadores"]);
+    await expect.element(page.getByRole("heading", { name: "Tareas", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Vincular una tarea" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Preparar esta consulta" })).toBeVisible();
+  });
+
+  test("a new event: the repeat button says whether it repeats", async () => {
+    await applyLanguage("es");
+    await open("new?kind=event");
+    await expect.element(page.getByRole("button", { name: "Repetir: No se repite" })).toBeVisible();
   });
 });

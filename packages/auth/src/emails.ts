@@ -1,8 +1,10 @@
 import type { AppError } from "@caretook/data";
+import type { Language } from "@caretook/data/language";
 import type { Queued } from "@caretook/notifications";
 
 import { getDb, isError, logError, userSchema } from "@caretook/data";
-import { inBackground, notify } from "@caretook/notifications";
+import { languageFromCookies, parseAcceptLanguage, requestedLanguage } from "@caretook/data/language";
+import { inBackground, notify, recipientLanguage } from "@caretook/notifications";
 import { createHash, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { AuthLimits } from "./limits";
@@ -24,9 +26,23 @@ import { addressKey } from "./limits";
 // checks in the background, after the answer, and sends nothing, so the
 // response is the one an unknown address gets.
 //
+// A signed-out request's email (sign-in, reset, verification) is in the
+// language the request names, as its page is: the cookie, then the
+// browser's languages. One that names none, and every other email, is in the
+// account's saved language, else English (notify's default).
+//
 // Reset, verification and address-change emails count toward a per-address limit (limits.ts,
 // B-1011), also in the background: past it nothing is queued, and the answer
 // is the one every request gets.
+
+/** The language a request names: its language cookie, then its browser's first language we speak. */
+export const requestLanguage = (headers: Headers | null | undefined): Language | undefined => {
+  if (!headers) return undefined;
+  return requestedLanguage({
+    cookie: languageFromCookies(headers.get("cookie")),
+    browserLanguages: parseAcceptLanguage(headers.get("accept-language")),
+  });
+};
 
 /** The outbox keys on a hash, so a raw token is never part of a key. */
 export const keyFor = (name: string, secret: string) =>
@@ -67,9 +83,11 @@ export const sendVerificationEmail = (
     token: string;
   },
   limits: AuthLimits,
+  request?: Request,
 ) => {
   const next = callbackPathOf(url);
   const change = changeTokenOf(token);
+  const language = requestLanguage(request?.headers);
   inBackground(async () => {
     if (!(await limits.hit("verificationEmail", addressKey(user.email)))) return;
     if (change?.requestType === CHANGE_CONFIRMATION) {
@@ -79,9 +97,15 @@ export const sendVerificationEmail = (
       if (!user.emailVerified) return;
       // By id: the new address isn't the account's yet.
       if (await isDisabledUser(change.userId)) return;
+      // The new inbox has no account yet: the account's own language, by its current address.
+      const saved = await recipientLanguage(change.email);
+      // Couldn't read it: logged, and the email goes out in notify's default.
+      if (isError(saved))
+        logError("auth: couldn't read an email's language", saved, { notification: "confirmNewEmail" });
       logFailure("confirmNewEmail")(
         await notify("confirmNewEmail", {
           to: user.email,
+          language: isError(saved) ? undefined : saved,
           data: { name: user.name ?? undefined, token },
           idempotencyKey: keyFor("confirmNewEmail", `${token}:${randomUUID()}`),
         }),
@@ -92,6 +116,7 @@ export const sendVerificationEmail = (
     logFailure("verifyEmail")(
       await notify("verifyEmail", {
         to: user.email,
+        language,
         data: { name: user.name ?? undefined, token, ...(next ? { next } : {}) },
         // The token is a JWT whose `iat` is in whole seconds, so two sends in
         // one second ("Send a new link" right after signing in) share it: key
@@ -132,13 +157,16 @@ export const sendChangeEmailConfirmation = (
 export const sendResetPassword = (
   { user, token }: { user: AuthEmailUser; token: string },
   limits: AuthLimits,
+  request?: Request,
 ) => {
+  const language = requestLanguage(request?.headers);
   inBackground(async () => {
     if (!(await limits.hit("resetEmail", addressKey(user.email)))) return;
     if (await isDisabledEmail(user.email)) return;
     logFailure("resetPassword")(
       await notify("resetPassword", {
         to: user.email,
+        language,
         data: { name: user.name ?? undefined, token },
         idempotencyKey: keyFor("resetPassword", token),
       }),
@@ -171,7 +199,9 @@ export type CreateSignInCode = (email: string) => Promise<string>;
 export const sendSignInEmail = (
   { email, url, token }: { email: string; url: string; token: string },
   createSignInCode: CreateSignInCode,
+  headers?: Headers,
 ) => {
+  const language = requestLanguage(headers);
   inBackground(async () => {
     if (!(await canSignIn(email))) return;
     const code = await createSignInCode(email).catch((error: unknown) => {
@@ -183,6 +213,7 @@ export const sendSignInEmail = (
     logFailure("signInEmail")(
       await notify("signInEmail", {
         to: email,
+        language,
         data: { token, code, ...(next ? { next } : {}) },
         idempotencyKey: keyFor("signInEmail", token),
       }),

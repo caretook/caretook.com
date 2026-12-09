@@ -3,13 +3,15 @@ import type { SyncDb } from "~/lib/sync";
 import type { NoteDocParts } from "~/lib/live-notes/notes.sync";
 import type { EntryPageRow } from "~/lib/timeline/entryPage.sync";
 
+import { entryKind } from "@caretook/data/labels/timeline";
 import { entryTiming } from "~/lib/appointments/upcoming";
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { data } from "react-router";
 import { startAtFrom } from "~/lib/timeline/urls";
 import { WHEN_PICK } from "~/lib/live-notes/urls";
-import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { localTimeZone } from "~/lib/core/format";
+import { activeWords } from "~/lib/i18n/useWords";
+import { labelWords } from "@caretook/data/i18n";
 import { isLiveEntryKind, NEW_ENTRY } from "~/lib/live-notes/liveEntry";
 import { readNoteStart } from "~/lib/live-notes/notes.sync";
 import { readEntryRows, readLiveProviderId } from "~/lib/timeline/entryPage.sync";
@@ -75,6 +77,8 @@ export async function loadEntry(
     canLog: boolean;
   },
 ): Promise<EntryPageData> {
+  // The heading is for the tab's title (the page builds its own where it shows it): the words in use as it loads.
+  const words = activeWords();
   if (entryId === NEW_ENTRY) {
     if (!isLiveEntryKind(kind) || !canLog) throw notFound();
     // Only a live provider in this group; anything else is dropped.
@@ -94,7 +98,7 @@ export async function loadEntry(
         allDay: false,
         place: null,
       },
-      heading: entryHeading(KIND_META[kind].label, null, true),
+      heading: entryHeading(labelWords({ entryKind }, kind, words), null, true, undefined, words),
       hasDocument: false,
       initial: { snapshot: null, updates: [] },
       entryRows: [],
@@ -122,10 +126,11 @@ export async function loadEntry(
       place: entry.place ?? null,
     },
     heading: entryHeading(
-      KIND_META[entry.kind].label,
+      labelWords({ entryKind }, entry.kind, words),
       title,
       false,
       entry.kind === "event" ? entryTiming(entry, new Date()) : undefined,
+      words,
     ),
     hasDocument,
     initial,

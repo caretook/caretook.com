@@ -1,6 +1,7 @@
 import type { SeriesRow } from "~/lib/appointments/series.sync";
 import type { LiveEntry } from "./useLiveEntry";
 
+import { entrySections as sectionText } from "@caretook/data/i18n";
 import { Repeat } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { RepeatMark } from "~/components/entry";
@@ -8,6 +9,8 @@ import { Button } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { defaultChoice, draftTiming } from "~/lib/appointments/repeatChoice";
 import { seriesQuery, toRepeatInput } from "~/lib/appointments/series.sync";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { ENTRY_CHIP } from "./entryPage";
 import { repeatText } from "@caretook/data/domain";
@@ -28,6 +31,8 @@ const NO_ROWS: SeriesRow[] = [];
 export function EntryRepeat({ live }: { live: LiveEntry }) {
   const { entry, canSetUp, isNew, deleted, repeat } = live;
   const { recipient } = useGroup();
+  const t = useText(sectionText);
+  const words = useWords();
   const [open, setOpen] = useState(false);
   // Closed with the button as the role changes: the role back doesn't open it again.
   if (open && !canSetUp) setOpen(false);
@@ -40,7 +45,7 @@ export function EntryRepeat({ live }: { live: LiveEntry }) {
     return (
       <p className="text-muted flex items-center gap-1 text-sm" data-repeat-text>
         <RepeatMark seriesId={entry.seriesId} />
-        <span>{series ? repeatText(series) : "Repeats"}</span>
+        <span>{series ? repeatText(series, words) : t("repeat.some")}</span>
       </p>
     );
   }
@@ -53,7 +58,7 @@ export function EntryRepeat({ live }: { live: LiveEntry }) {
     entryTimeZone: entry.timeZone,
     recipientTimeZone: recipient?.timeZone ?? entry.timeZone,
   });
-  const label = repeat ? repeatText({ ...timing, rule: repeat.rule, kind }) : "Doesn't repeat";
+  const label = repeat ? repeatText({ ...timing, rule: repeat.rule, kind }, words) : t("repeat.none");
 
   return (
     <>
@@ -63,7 +68,7 @@ export function EntryRepeat({ live }: { live: LiveEntry }) {
         shape="pill"
         icon={Repeat}
         className={ENTRY_CHIP}
-        aria-label={`Repeat: ${label}`}
+        aria-label={t("repeat.button", { label })}
         onClick={() => setOpen(true)}
         data-repeat-button=""
       >

@@ -11,7 +11,8 @@ export const schemaName = "timelineEntryMemberSchema";
 
 export const dbToModel = (row: TimelineEntryMember) => row;
 
-// People are put on an entry and taken off, never changed (but `restoreName`). Write through
+// People are put on an entry and taken off, never changed (but `restoreName`
+// and `setFillers`). Write through
 // entryMemberService, which checks the entry, the role and the person.
 const base = baseModel.getFunctions({ schemaName, dbToModel });
 export const { get, getById, list, remove } = base;
@@ -123,6 +124,34 @@ export const restoreName = async (id: string, name: string, actorId: string, tx:
     "timelineEntryMemberModel:restoreName",
   );
   return isError(rows) ? rows : (rows[0] ?? null);
+};
+
+/**
+ * A row, locked `FOR UPDATE` for the rest of `tx`, or null. No permission
+ * scope: the caller has checked the actor may change who's on its entry.
+ */
+export const lockRow = async (id: string, tx: Tx) => {
+  const t = timelineEntryMemberSchema;
+  const rows = await dbMayFail(
+    () => tx.select().from(t).where(eq(t.id, id)).for("update"),
+    "timelineEntryMemberModel:lockRow",
+  );
+  return isError(rows) ? rows : rows[0] ? dbToModel(rows[0]) : null;
+};
+
+/**
+ * Record who filled a member's row (`createdBy`) and who filled it too
+ * (`updatedBy`, the creator when nobody else did): a second fill of the same
+ * member, and an Undo of one of the two. No permission scope: the caller has
+ * checked the actor may change who's on its entry.
+ */
+export const setFillers = async (id: string, fillers: { createdBy: string; updatedBy: string }, tx: Tx) => {
+  const t = timelineEntryMemberSchema;
+  const rows = await dbMayFail(
+    () => tx.update(t).set(fillers).where(eq(t.id, id)).returning(),
+    "timelineEntryMemberModel:setFillers",
+  );
+  return isError(rows) ? rows : rows[0] ? dbToModel(rows[0]) : null;
 };
 
 /**

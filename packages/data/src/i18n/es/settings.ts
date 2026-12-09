@@ -93,16 +93,16 @@ export default {
       signedOut: "Se cerró la sesión en {{device}}.",
       signedOutOthers: "Se cerró la sesión en todos los demás dispositivos.",
       signOutFailed: "No se pudo cerrar la sesión en ese dispositivo. Vuelve a intentarlo.",
+      name: {
+        unknown: "Dispositivo desconocido",
+        unknownBrowser: "Navegador desconocido",
+        browserOn: "{{browser}} en {{os}}",
+      },
     },
     assistants: {
       title: "Asistentes conectados",
       none: "No conectaste ningún asistente de IA a un grupo de cuidado.",
       unnamedGroup: "un grupo de cuidado",
-      scope: {
-        read: "Solo lectura",
-        readWrite: "Lectura y agregar registros",
-        readOnlyByOwner: "Solo lectura, por decisión del propietario del grupo",
-      },
       connected: "Fecha de conexión: {{when}}",
       lastUsed: "Último uso: {{when}}",
       notUsed: "Aún sin usar",

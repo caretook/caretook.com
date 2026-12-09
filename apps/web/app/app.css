@@ -872,3 +872,27 @@ button.btn[aria-disabled="true"]:not(:disabled) {
     pointer-events: none;
   }
 }
+
+/* A marketing app picture (`Screenshot`) in the theme the page shows: its
+   `device` picture follows `prefers-color-scheme`, so when a stored theme
+   (`data-theme`) differs from the device, that one hides and the `opposite`
+   picture shows instead (inline, as the device one is). Hidden, the opposite's lazy image is never fetched. */
+[data-shot="opposite"] {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="light"] [data-shot="device"] {
+    display: none;
+  }
+  [data-theme="light"] [data-shot="opposite"] {
+    display: inline;
+  }
+}
+@media not all and (prefers-color-scheme: dark) {
+  [data-theme="dark"] [data-shot="device"] {
+    display: none;
+  }
+  [data-theme="dark"] [data-shot="opposite"] {
+    display: inline;
+  }
+}

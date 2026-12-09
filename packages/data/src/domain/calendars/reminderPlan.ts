@@ -1,7 +1,6 @@
 import type { CalendarItem } from "./calendarItems";
 import type { ReminderLead, ReminderOverrideMode } from "../../db/schema/calendars/calendarRules";
 
-import { reminderLead } from "../../i18n/en/labels/calendars";
 import { addDays, dayStart, localDate } from "../core/entryTiming";
 import { zonedInstant } from "../core/zonedDay";
 
@@ -39,11 +38,6 @@ export type ReminderChannel = (typeof REMINDER_CHANNELS)[number];
 
 /** The lead a todo's reminder uses: the morning of its due day, or 1 h before its time. */
 export const TODO_LEADS = { allDay: "morningOf", timed: 60 } as const satisfies Record<string, ReminderLead>;
-
-const LEAD_LABELS: Record<`${ReminderLead}`, string> = reminderLead;
-
-/** A lead as the settings say it, in English: "The evening before, at 18:00", "1 h before". */
-export const reminderLeadLabel = (lead: ReminderLead) => LEAD_LABELS[`${lead}`];
 
 /** A member as the planner sees them: only current members are passed. */
 export type ReminderMember = {

@@ -4,6 +4,7 @@ import type { ActionResult } from "~/lib/core/api";
 import type { SyncDb } from "~/lib/sync";
 import type { PrefillEntryRow } from "~/lib/todos/todos.sync";
 
+import { todoPages } from "@caretook/data/i18n";
 import { NOTE_DOCUMENT_KINDS, scheduleZoneNote } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { redirect, useLocation } from "react-router";
@@ -12,6 +13,8 @@ import { todoDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { TODO_PREFILL_PARAMS } from "~/lib/todos/urls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { createTodo, prefillEntryQuery } from "~/lib/todos/todos.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TodoForm } from "../TodoForm";
@@ -83,6 +86,8 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function NewTodoSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(todoPages);
+  const words = useWords();
   const close = useCloseTodoSheet();
   const group = useGroup();
   const { search, state, key } = useLocation() as Location<unknown>;
@@ -92,7 +97,7 @@ export default function NewTodoSheet({ loaderData, params }: Route.ComponentProp
   const query = prefillQuery(search);
   const dueOn = query.get(TODO_PREFILL_PARAMS.dueOn);
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Add a todo">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("sheet.addTitle")}>
       <TodoForm
         // A new draft or a new URL is a new form.
         key={draft ? key : search}
@@ -111,6 +116,7 @@ export default function NewTodoSheet({ loaderData, params }: Route.ComponentProp
         zoneNote={scheduleZoneNote(
           group.recipient?.timeZone ?? null,
           Intl.DateTimeFormat().resolvedOptions().timeZone,
+          words,
         )}
         // From the Planner's Upcoming or Past, a save lands on the Todos tab.
         onDone={() => close({ saved: true })}

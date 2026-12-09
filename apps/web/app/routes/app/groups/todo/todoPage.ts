@@ -1,14 +1,23 @@
 import type { TodoRuleFields, TodoState } from "@caretook/data/domain";
+import type { Words } from "@caretook/data/i18n";
+
 import { localDate, assigneeLabel, dueText, shortDay } from "@caretook/data/domain";
+import { todoPages } from "@caretook/data/i18n";
+import { activeWords } from "~/lib/i18n/useWords";
 
 // How the todo page words a todo (pure; web:unit tests it): the header's
 // badge, the assignee, the due day and the done-by line. Days and times are
 // wall-clock in the recipient's zone, like the list's (`domain/todos/todoDisplay.ts` in `@caretook/data`).
+// Each takes the words last and writes in the language in use unless given others.
 
 /** The header's badge: "Done" or "Overdue", else none. */
-export const todoBadge = (state: TodoState): { label: string; tone: "done" | "overdue" } | null => {
-  if (state === "done") return { label: "Done", tone: "done" };
-  if (state === "overdue") return { label: "Overdue", tone: "overdue" };
+export const todoBadge = (
+  state: TodoState,
+  words: Words = activeWords(),
+): { label: string; tone: "done" | "overdue" } | null => {
+  const t = words.of(todoPages);
+  if (state === "done") return { label: t("page.badge.done"), tone: "done" };
+  if (state === "overdue") return { label: t("page.badge.overdue"), tone: "overdue" };
   return null;
 };
 
@@ -16,10 +25,12 @@ export const todoBadge = (state: TodoState): { label: string; tone: "done" | "ov
 export const assigneeText = (
   todo: Pick<TodoRuleFields, "assigneeId" | "assigneeName">,
   nameOf: (userId: string) => string,
+  words: Words = activeWords(),
 ) => {
-  const who = assigneeLabel(todo, nameOf);
-  if (who.type === "name") return `${who.label} (not in the group)`;
-  if (who.type === "none") return "Unassigned (anyone)";
+  const t = words.of(todoPages);
+  const who = assigneeLabel(todo, nameOf, words);
+  if (who.type === "name") return t("assignee.outside", { name: who.label });
+  if (who.type === "none") return t("assignee.nobody");
   return who.label;
 };
 
@@ -27,19 +38,45 @@ const UTC = (date: string) => {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y!, m! - 1, d));
 };
-const longDay = new Intl.DateTimeFormat("en-US", {
-  weekday: "long",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-const longDayYear = new Intl.DateTimeFormat("en-US", {
-  weekday: "long",
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
+
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+/** A day in the words' locale, in full ("Friday, Nov 21"), with the year when asked. */
+const longDay = (date: string, words: Words, year: boolean) => {
+  const locale = words.locale ?? "en-US";
+  const key = `${locale}|${year}`;
+  let format = dayFormats.get(key);
+  if (!format)
+    dayFormats.set(
+      key,
+      (format = new Intl.DateTimeFormat(locale, {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+        ...(year && { year: "numeric" }),
+        timeZone: "UTC",
+      })),
+    );
+  return format.format(UTC(date));
+};
+
+const clockFormats = new Map<string, Intl.DateTimeFormat>();
+/** A time of day on the 24-hour clock ("14:05") in `timeZone`. */
+const clock = (iso: string, timeZone: string, words: Words) => {
+  const locale = words.locale ?? "en-US";
+  const key = `${locale}|${timeZone}`;
+  let format = clockFormats.get(key);
+  if (!format)
+    clockFormats.set(
+      key,
+      (format = new Intl.DateTimeFormat(locale, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+        timeZone,
+      })),
+    );
+  return format.format(new Date(iso));
+};
 
 /**
  * The due row: the day in full ("Friday, Nov 21 at 17:00", with the year
@@ -50,13 +87,15 @@ export const dueLines = (
   todo: Pick<TodoRuleFields, "dueOn" | "dueTime" | "doneAt">,
   now: Date | number,
   timeZone: string,
+  words: Words = activeWords(),
 ): { day: string; status: string | null } => {
-  if (!todo.dueOn) return { day: "No due date", status: null };
+  const t = words.of(todoPages);
+  if (!todo.dueOn) return { day: t("page.due.none"), status: null };
   const thisYear = localDate(now, timeZone).slice(0, 4) === todo.dueOn.slice(0, 4);
-  const day = (thisYear ? longDay : longDayYear).format(UTC(todo.dueOn));
+  const day = longDay(todo.dueOn, words, !thisYear);
   return {
-    day: todo.dueTime ? `${day} at ${todo.dueTime}` : day,
-    status: todo.doneAt ? null : dueText(todo, now, timeZone),
+    day: todo.dueTime ? t("page.due.at", { day, time: todo.dueTime }) : day,
+    status: todo.doneAt ? null : dueText(todo, now, timeZone, words),
   };
 };
 
@@ -66,15 +105,15 @@ export const doneByLine = (
   nameOf: (userId: string) => string,
   now: Date | number,
   timeZone: string,
+  me?: string,
+  words: Words = activeWords(),
 ): string | null => {
   if (!todo.doneAt) return null;
-  const who = todo.doneBy ? nameOf(todo.doneBy) : "someone";
-  const day = shortDay(localDate(todo.doneAt, timeZone), localDate(now, timeZone));
-  const time = new Intl.DateTimeFormat("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone,
-  }).format(new Date(todo.doneAt));
-  return `Done by ${who} · ${day} at ${time}`;
+  const t = words.of(todoPages);
+  const when = {
+    day: shortDay(localDate(todo.doneAt, timeZone), localDate(now, timeZone), words),
+    time: clock(todo.doneAt, timeZone, words),
+  };
+  if (todo.doneBy && todo.doneBy === me) return t("page.doneByMe", when);
+  return t("page.doneBy", { name: todo.doneBy ? nameOf(todo.doneBy) : t("page.someone"), ...when });
 };

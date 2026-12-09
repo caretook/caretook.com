@@ -1,3 +1,4 @@
+import type { Words } from "@caretook/data/i18n";
 import type {
   MedicationContent,
   MedicationStatus,
@@ -7,15 +8,12 @@ import type {
   SchedulePass,
 } from "@caretook/data/schema";
 
-import {
-  FORM_LABELS,
-  formatDate,
-  medicationTitle,
-  scheduleText,
-  STATUS_LABELS,
-  STOP_REASON_LABELS,
-} from "@caretook/data/schema";
-import { MEDICATION_TYPE_GROUPS, medicationTypeGroupHeading } from "@caretook/data/domain";
+import { formatDate, medicationTitle, scheduleText } from "@caretook/data/schema";
+import { MEDICATION_TYPE_GROUPS } from "@caretook/data/domain";
+import { ENGLISH, labelWords, medicationPrint } from "@caretook/data/i18n";
+import { medicationForm, medicationStatus, stopReason } from "@caretook/data/labels/medications";
+import { medicationTypeGroup } from "@caretook/data/labels/medicationTypes";
+import { byNameIn, collatorOf } from "../collator";
 
 // The printable medication sheet's view model: what the print page shows, in
 // the order it shows it. Pure: no React or database here; web:unit tests it,
@@ -95,12 +93,11 @@ export type PrintStoppedRow = {
   why: string | null;
 };
 
-export type PrintContactRole = "Prescriber" | "Pharmacy" | "Prescriber and pharmacy";
-
 export type PrintContact = {
   id: string;
   name: string;
-  role: PrintContactRole;
+  /** "Prescriber", "Pharmacy" or "Prescriber and pharmacy", in the sheet's language. */
+  role: string;
   /** The provider's first phone, or null when there is none. */
   phone: ProviderPhone | null;
 };
@@ -122,10 +119,6 @@ export type PrintSheet = {
   stopped: PrintStoppedRow[];
   contacts: PrintContact[];
 };
-
-const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
-const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
-  collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
 
@@ -162,11 +155,11 @@ export const addDays = (day: string, days: number) => {
   return date.toISOString().slice(0, 10);
 };
 
-const recipientName = ({ name, preferredName }: PrintRecipient) => {
+const recipientName = ({ name, preferredName }: PrintRecipient, words: Words) => {
   const preferred = blank(preferredName);
   const full = blank(name) ?? "";
-  if (!preferred || collator.compare(preferred, full) === 0) return full || preferred || "";
-  return full ? `${full} (${preferred})` : preferred;
+  if (!preferred || collatorOf(words).compare(preferred, full) === 0) return full || preferred || "";
+  return full ? words.of(medicationPrint)("sheet.preferred", { name: full, preferred }) : preferred;
 };
 
 /**
@@ -181,7 +174,8 @@ const recipientName = ({ name, preferredName }: PrintRecipient) => {
  *   phone. A provider deleted since keeps its name in the table but isn't
  *   listed to call.
  *
- * Deleted medications are left out. `locale` is for tests; screens pass none.
+ * Deleted medications are left out. `words` is the language it's written in
+ * (English unless given); `locale` is for tests, and beats the words' own.
  */
 export const printSheet = ({
   recipient,
@@ -190,7 +184,8 @@ export const printSheet = ({
   providers,
   passes = [],
   now,
-  locale,
+  locale: givenLocale,
+  words = ENGLISH,
 }: {
   recipient: PrintRecipient | null;
   groupName?: string;
@@ -200,7 +195,11 @@ export const printSheet = ({
   passes?: readonly SchedulePass[];
   now: Date;
   locale?: string;
+  words?: Words;
 }): PrintSheet => {
+  const t = words.of(medicationPrint);
+  const byName = byNameIn(collatorOf(words));
+  const locale = givenLocale ?? words.locale;
   const today = dayIn(now, recipient?.timeZone);
   const cutoff = addDays(today, -RECENTLY_STOPPED_DAYS);
   const live = medications.filter((m) => !m.deletedAt);
@@ -223,10 +222,10 @@ export const printSheet = ({
     currentRows.set(m.id, {
       id: m.id,
       title: medicationTitle(m),
-      form: m.form ? FORM_LABELS[m.form] : null,
+      form: m.form ? labelWords({ medicationForm }, m.form, words) : null,
       dose: blank(m.dose),
       directions: blank(m.directions),
-      schedule: scheduleText(m.schedule, passes, m.dose),
+      schedule: scheduleText(m.schedule, passes, m.dose, words),
       reason: blank(m.reason),
       prescriber: nameOf(m.prescriberId),
       started: m.startedOn ? formatDate(m.startedOn, locale) : null,
@@ -235,20 +234,29 @@ export const printSheet = ({
     const rows = currentMeds
       .filter((m) => (m.type ?? null) === type)
       .map((m) => currentRows.get(m.id) as PrintCurrentRow);
-    return rows.length ? [{ type, heading: medicationTypeGroupHeading(type), rows }] : [];
+    return rows.length
+      ? [
+          {
+            type,
+            heading: type ? labelWords({ medicationTypeGroup }, type, words) : t("sheet.typeNotSet"),
+            rows,
+          },
+        ]
+      : [];
   });
   const current = currentGroups.flatMap((g) => g.rows);
 
   const stopped: PrintStoppedRow[] = stoppedMeds.map((m) => {
-    const reason = m.status === "discontinued" && m.stopReason ? STOP_REASON_LABELS[m.stopReason] : null;
+    const reason =
+      m.status === "discontinued" && m.stopReason ? labelWords({ stopReason }, m.stopReason, words) : null;
     const note = blank(m.stopNote);
     return {
       id: m.id,
       title: medicationTitle(m),
       status: m.status,
-      statusLabel: STATUS_LABELS[m.status],
+      statusLabel: labelWords({ medicationStatus }, m.status, words),
       stopped: formatDate(m.stoppedOn, locale),
-      why: reason && note ? `${reason}: ${note}` : (reason ?? note),
+      why: reason && note ? t("sheet.stopWhy", { reason, note }) : (reason ?? note),
     };
   });
 
@@ -265,23 +273,24 @@ export const printSheet = ({
     mark(m.pharmacyId, "pharmacy");
   }
   const contacts = [...roles]
-    .flatMap(([id, role]): PrintContact[] => {
+    .flatMap(([id, role]): (PrintContact & { pharmacyOnly: boolean })[] => {
       const provider = providerById.get(id);
       if (!provider || provider.deletedAt) return [];
-      const label: PrintContactRole =
+      const label =
         role.prescriber && role.pharmacy
-          ? "Prescriber and pharmacy"
+          ? t("list.contacts.both")
           : role.prescriber
-            ? "Prescriber"
-            : "Pharmacy";
+            ? t("list.contacts.prescriber")
+            : t("list.contacts.pharmacy");
       const phone = provider.phones.find((p) => blank(p.number)) ?? null;
-      return [{ id, name: provider.name, role: label, phone }];
+      return [{ id, name: provider.name, role: label, phone, pharmacyOnly: !role.prescriber }];
     })
-    .sort((a, b) => Number(a.role === "Pharmacy") - Number(b.role === "Pharmacy") || byName(a, b));
+    .sort((a, b) => Number(a.pharmacyOnly) - Number(b.pharmacyOnly) || byName(a, b))
+    .map(({ pharmacyOnly: _pharmacyOnly, ...contact }) => contact);
 
   return {
     recipient: {
-      name: recipient ? recipientName(recipient) : "",
+      name: recipient ? recipientName(recipient, words) : "",
       dateOfBirth: recipient?.dateOfBirth ? formatDate(recipient.dateOfBirth, locale) : null,
     },
     groupName,

@@ -6,16 +6,9 @@ import { ENGLISH, importText, listWords, type Words } from "@caretook/data/i18n"
 // import sheet, and later the provider page's copy and the pickers'
 // sections). Pure; unit-tested in web:unit.
 
-/** The list's action and the sheet's title. */
-export const IMPORT_ACTION = importText.text.action;
-export const IMPORT_TITLE = importText.text.title;
-
 /** A section of another group's providers (the pickers) or the sheet's list. */
 export const fromGroupHeading = (groupName: string, words: Words = ENGLISH) =>
   words.of(importText)("fromGroup", { group: groupName });
-
-/** A provider whose type and name are already in this group. */
-export const ALREADY_HERE = importText.text.alreadyHere;
 
 /** What a copy leaves behind. */
 export const notesStayIn = (groupName: string, words: Words = ENGLISH) =>
@@ -47,11 +40,9 @@ export const importSummary = (results: readonly ImportResult[], words: Words = E
   return skipped ? `${addedText} ${t("skipped", { count: skipped })}` : addedText;
 };
 
-/** The provider page's copy action and its dialog. */
-export const COPY_ACTION = importText.text.copy.action;
+/** The provider page's copy dialog. */
 export const copyTitle = (providerName: string, words: Words = ENGLISH) =>
   words.of(importText)("copy.title", { name: providerName });
-export const COPY_BUTTON = importText.text.copy.button;
 
 /** The status after copying one provider to a group. */
 export const copiedTo = (groupName: string, words: Words = ENGLISH) =>

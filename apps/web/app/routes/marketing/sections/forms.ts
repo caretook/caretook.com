@@ -1,5 +1,10 @@
 import type { WaitlistSource } from "@caretook/data/domain";
+import type { Language } from "@caretook/data/language";
+
 import { UTM_PARAMS } from "@caretook/data/domain";
+import { publicForms } from "@caretook/data/i18n";
+import { messageText } from "~/lib/i18n/errorText";
+import { activeLanguage, textOf } from "~/lib/i18n/text";
 
 // Pure helpers for the marketing site's public forms (the waitlist and
 // contact). The form components are in PublicForm.tsx.
@@ -7,12 +12,8 @@ import { UTM_PARAMS } from "@caretook/data/domain";
 /** What a form shows after a failed submit: a line for the form, and one per field. */
 export type FormFailure = { message: string; fields: Record<string, string> };
 
-export const FORM_MESSAGES = {
-  invalid: "Check the highlighted fields and try again.",
-  tooMany: "That's a lot of tries in a row. Wait a minute, then send it again.",
-  offline: "Couldn't reach Caretook. Check your connection and try again.",
-  failed: "Something went wrong on our side. Try again in a moment.",
-} as const;
+/** What a form says after a failed send, in English; `formFailure` says it in the page's language. */
+export const FORM_MESSAGES = publicForms.text.failure;
 
 /**
  * An issue's path as one field name. oRPC's input validation sends Standard
@@ -41,19 +42,25 @@ export const fieldErrors = (
 };
 
 /**
- * A failed submit as what the form shows. `error` is what the API call
- * threw: an oRPC error (a `code`, and issues in `data`), or a network
- * failure (a `TypeError` from fetch).
+ * A failed submit as what the form shows, in `language` (the page's: the
+ * site's words follow the address, not the device), a field's message too.
+ * The page's text must be here for another language (`pageText`). `error` is
+ * what the API call threw: an oRPC error (a `code`, and issues in `data`), or
+ * a network failure (a `TypeError` from fetch).
  */
-export const formFailure = (error: unknown): FormFailure => {
-  if (error instanceof TypeError) return { message: FORM_MESSAGES.offline, fields: {} };
+export const formFailure = (error: unknown, language: Language = activeLanguage()): FormFailure => {
+  const say = (key: keyof typeof FORM_MESSAGES) => textOf(publicForms)(`failure.${key}`, { lng: language });
+  if (error instanceof TypeError) return { message: say("offline"), fields: {} };
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
-  if (code === "TOO_MANY_REQUESTS") return { message: FORM_MESSAGES.tooMany, fields: {} };
+  if (code === "TOO_MANY_REQUESTS") return { message: say("tooMany"), fields: {} };
   if (code === "BAD_REQUEST") {
     const data = (error as { data?: { issues?: { path?: unknown; message?: unknown }[] } }).data;
-    return { message: FORM_MESSAGES.invalid, fields: fieldErrors(data?.issues ?? []) };
+    const fields = Object.entries(fieldErrors(data?.issues ?? [])).map(
+      ([field, message]) => [field, messageText(message, language)] as const,
+    );
+    return { message: say("invalid"), fields: Object.fromEntries(fields) };
   }
-  return { message: FORM_MESSAGES.failed, fields: {} };
+  return { message: say("failed"), fields: {} };
 };
 
 /**

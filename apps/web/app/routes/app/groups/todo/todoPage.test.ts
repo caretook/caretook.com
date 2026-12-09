@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ENGLISH } from "@caretook/data/i18n";
 import { assigneeText, doneByLine, dueLines, todoBadge } from "./todoPage";
 
 const LA = "America/Los_Angeles";
@@ -56,12 +57,29 @@ describe("doneByLine", () => {
       "Done by Sam Okafor · today at 09:05",
     );
     // 02:30 UTC on the 19th is still the 18th in Los Angeles.
-    expect(doneByLine({ doneAt: "2026-11-19T02:30:00Z", doneBy: ME }, nameOf, NOW, LA)).toBe(
+    expect(doneByLine({ doneAt: "2026-11-19T02:30:00Z", doneBy: ME }, nameOf, NOW, LA, ME)).toBe(
       "Done by you · yesterday at 18:30",
     );
     expect(doneByLine({ doneAt: "2026-11-19T17:05:00Z", doneBy: null }, nameOf, NOW, LA)).toBe(
       "Done by someone · today at 09:05",
     );
     expect(doneByLine({ doneAt: null, doneBy: null }, nameOf, NOW, LA)).toBeNull();
+  });
+});
+
+describe("doneByLine keys", () => {
+  it("uses the done-by-me key only when the viewer did it", () => {
+    const keys: string[] = [];
+    const words = {
+      ...ENGLISH,
+      of: () => (key: string) => {
+        keys.push(key);
+        return key;
+      },
+    } as unknown as typeof ENGLISH;
+    const at = "2026-11-19T17:05:00Z";
+    doneByLine({ doneAt: at, doneBy: ME }, nameOf, NOW, LA, ME, words);
+    doneByLine({ doneAt: at, doneBy: "u-sam" }, nameOf, NOW, LA, ME, words);
+    expect(keys.filter((k) => k.startsWith("page.done"))).toEqual(["page.doneByMe", "page.doneBy"]);
   });
 });

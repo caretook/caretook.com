@@ -6,3 +6,5 @@ export function textImportersOf(
   ids: readonly string[],
   getModuleInfo: (id: string) => ModuleInfo,
 ): Record<string, string[]>;
+
+export const TEXT_CHUNK: RegExp;

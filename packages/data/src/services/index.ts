@@ -158,6 +158,9 @@ export type { SetConditionManagersInput } from "./recipientConditionService";
 import * as appointmentSeriesService from "./appointmentSeriesService";
 export { appointmentSeriesService };
 export type { SeriesWriteOptions } from "./appointmentSeriesService";
+import * as seriesEditService from "./seriesEditService";
+export { seriesEditService };
+export type { SeriesEditInput, SeriesEditResult } from "./seriesEditService";
 
 import * as calendarSettingService from "./calendarSettingService";
 export { calendarSettingService };
@@ -222,3 +225,8 @@ export { groupRoleService };
 
 import * as seriesRoleService from "./seriesRoleService";
 export { seriesRoleService };
+
+import * as documentService from "./documentService";
+export { documentService };
+export type { DocumentBeginInput } from "./documentService";
+export { documentBeginZSchema } from "./documentService";

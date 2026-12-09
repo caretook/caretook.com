@@ -3,9 +3,11 @@ import type { WeeklySheet } from "~/components/print/weekly";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { medicationPrint } from "@caretook/data/i18n";
 import { moveWeek, parseWeekStart } from "~/components/print/weekly";
 import { Button, Field } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * Which week the sheet is: the week before or after, this week, or a start
@@ -15,6 +17,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
  * ask for that same week again.
  */
 export function WeekPicker({ groupId, sheet }: { groupId: string; sheet: WeeklySheet }) {
+  const t = useText(medicationPrint);
   const navigate = useNavigate();
   const [asked, setAsked] = useState<string | null>(null);
   if (asked === sheet.start) setAsked(null); // it's shown: follow the URL again
@@ -26,7 +29,11 @@ export function WeekPicker({ groupId, sheet }: { groupId: string; sheet: WeeklyS
   };
 
   return (
-    <nav aria-label="Week" className="flex flex-wrap items-end gap-x-2 gap-y-1 print:hidden" data-week-picker>
+    <nav
+      aria-label={t("week.picker.label")}
+      className="flex flex-wrap items-end gap-x-2 gap-y-1 print:hidden"
+      data-week-picker
+    >
       <Button
         onClick={() => show(moveWeek(week, -1))}
         variant="ghost"
@@ -34,7 +41,7 @@ export function WeekPicker({ groupId, sheet }: { groupId: string; sheet: WeeklyS
         icon={ChevronLeft}
         data-week-previous=""
       >
-        Previous week
+        {t("week.picker.previous")}
       </Button>
       <Button
         onClick={() => show(sheet.thisWeekStart)}
@@ -43,13 +50,13 @@ export function WeekPicker({ groupId, sheet }: { groupId: string; sheet: WeeklyS
         aria-current={isThisWeek ? "true" : undefined}
         data-week-this=""
       >
-        This week
+        {t("week.picker.thisWeek")}
       </Button>
       <Button onClick={() => show(moveWeek(week, 1))} variant="ghost" size="sm" data-week-next="">
-        Next week
+        {t("week.picker.next")}
         <ChevronRight className="size-4" aria-hidden="true" />
       </Button>
-      <Field label="Starts on" className="ms-auto">
+      <Field label={t("week.picker.startsOn")} className="ms-auto">
         {(control) => (
           <input
             {...control}

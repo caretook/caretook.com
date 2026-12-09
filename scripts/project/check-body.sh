@@ -4,14 +4,20 @@
 # inside its lease, load gate, log and limits (Risa's check-run.sh), and
 # runs its own tooling tests after it; without the tool it runs alone. The
 # tool's check plan has decided MODE and the diff's own test files; this runs them.
-#   slice: typecheck, lint, format, every unit test, and the integration and
+#   slice: typecheck, lint, format, every unit test, the integration and
 #          component test files the diff adds or edits (the OWN files that still
 #          exist; a component file web:components:ny includes runs in both zones),
+#          the companion tests (check-companions.mjs: tests that reach a change by
+#          enumeration) and the integration tests
+#          related to the diff (`vitest list --changed BASE`), each file once in
+#          one run (every integration test when git can't list the diff),
 #          then the check-areas lint, the docs budget, and the build budget when
 #          the diff against BASE touches what the web client's bundle is built
 #          from (bundle_path below; a failed diff counts as touching it)
-#   quick: the same, plus the integration tests related to the diff
-#          (`vitest --changed BASE`); no component test beyond the OWN files
+#   quick: the same, but the related integration tests in their own run
+#          (`vitest run --changed BASE`), then the integration companions that
+#          run doesn't reach in another; no component test beyond the OWN files
+#          and the component companions
 #   full:  what `pnpm check` runs, then the build budget
 # A slice or quick check writes "<test files run> <test files in all>" to
 # $RISA_CHECK_COUNTS when it is set (the tool logs them).
@@ -23,7 +29,9 @@
 # unhandled error (no file owns it) or past CARETOOK_CHECK_RERUN_MAX failed files
 # (20: that many is a real break). Nor of a component file whose tests (three or
 # more) all failed the same way (not by a timeout), a real break too: the other failed files still
-# rerun, and the check fails with the first run's code.
+# rerun, and the check fails with the first run's code. The components step waits
+# at most CARETOOK_BROWSER_LEASE_WAIT (300 s) for the browser lease, then fails
+# naming the wait.
 # $RISA_CHECK_STATE, a directory, when set, gets the current `step` and the
 # `failed` and `flaky` files, one per line; `times`, each step's seconds once it
 # ends (`<seconds> <step>` lines: typegen, static, unit, integration, components,
@@ -68,8 +76,8 @@ if [[ $mode != full ]] && bundle_diff; then budget=1; fi
 also=""
 ((budget == 0)) || also=", then the build budget"
 case $mode in
-  slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, and the integration and component tests this diff adds or edits$also" ;;
-  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, and the component tests it adds or edits$also" ;;
+  slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, its companion tests, and the integration and component tests it adds or edits$also" ;;
+  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, its companion tests, and the component tests it adds or edits$also" ;;
 esac
 
 step() { [[ -z $state ]] || printf '%s\n' "$1" > "$state/step"; }
@@ -173,8 +181,42 @@ else
     [[ -f $f ]] || continue  # deleted in the diff
     if [[ $f == *.browser.test.tsx ]]; then own_browser+=("$f"); else own_int+=("$f"); fi
   done
+  # A slice or quick check adds the tests check-companions.mjs names for the diff
+  # against BASE: tests that reach a change by enumeration, which neither its own files
+  # nor `--changed` pick. A diff git can't list runs every rule's tests, and says so; a
+  # failing reader fails the check. comp_int: the integration companions, for a quick
+  # check's second run.
+  listed=1 all_int=0 comp_int=()
+  if changed=$(git diff --name-only --no-renames "$base" --); then
+    companions=$(printf '%s\n' "$changed" | node "$here/check-companions.mjs")
+  else
+    listed=0
+    echo "Can't list the diff against $base: running every companion test (check-companions.mjs)" >&2
+    companions=$(node "$here/check-companions.mjs" --all)
+  fi
+  own=" ${own_int[*]-} ${own_browser[*]-} "
+  while IFS= read -r f; do
+    [[ -n $f && -f $f && $own != *" $f "* ]] || continue
+    own+="$f "
+    if [[ $f == *.browser.test.tsx ]]; then own_browser+=("$f"); else own_int+=("$f") comp_int+=("$f"); fi
+  done <<< "$companions"
   clock count
   files() { pnpm exec vitest list --filesOnly "$@" | awk '/\.test\.[a-z]+$/ {print $NF}' | sort -u; }
+  # A slice check runs the integration tests related to the diff (what a quick check's
+  # `--changed` picks, through imports) with its own and companion files, in one run,
+  # each once. A diff git or Vitest can't list runs every integration test, and says so.
+  if [[ $mode == slice ]]; then
+    if ((listed)) && related=$(files --project integration --changed "$base"); then
+      own=" ${own_int[*]-} "
+      while IFS= read -r f; do
+        [[ -n $f && $own != *" $f "* ]] || continue
+        own+="$f "; own_int+=("$f")
+      done <<< "$related"
+    else
+      all_int=1
+      echo "Can't list the integration tests related to the diff against $base: running every integration test" >&2
+    fi
+  fi
   # The own component files web:components:ny's include list covers (B-757): those
   # run in the second zone too, the rest in the test zone only. Vitest's file
   # filters match substrings, so only the own files themselves count.
@@ -184,21 +226,48 @@ else
       if [[ " ${own_browser[*]} " == *" $f "* ]]; then ny=1; fi
     done < <(files --project web:components:ny "${own_browser[@]}")
   fi
+  # A quick check's integration companions its `--changed` run doesn't name run after it
+  # (all of them when that listing fails).
+  related="" extra_int=()
+  if [[ $mode == quick ]]; then
+    if related=$(files --project integration --changed "$base"); then
+      for f in ${comp_int[@]+"${comp_int[@]}"}; do
+        [[ $'\n'"$related"$'\n' == *$'\n'"$f"$'\n'* ]] || extra_int+=("$f")
+      done
+    else
+      related="" all_int=1
+      echo "Can't list the integration tests related to the diff against $base: running every integration test" >&2
+    fi
+  fi
   all=$(files --project '!tooling:browser' --project '!project:tooling' | grep -c . || true)
   run=$( { files "${unit[@]}"
-           if [[ $mode == quick ]]; then files --project integration --changed "$base"; fi
+           if [[ $mode == quick ]]; then printf '%s\n' "$related"; fi
+           if ((all_int)); then files --project integration; fi
            printf '%s\n' ${own_int[@]+"${own_int[@]}"} ${own_browser[@]+"${own_browser[@]}"}; } | sort -u | grep -c . || true)
   [[ -z ${RISA_CHECK_COUNTS:-} ]] || echo "$run $all" > "$RISA_CHECK_COUNTS"
   what="every unit test, and the integration and component tests the diff adds or edits"
-  [[ $mode == slice ]] || what+=", plus the integration tests related to the diff"
+  if ((all_int)); then
+    what+=", plus every integration test (the diff couldn't be listed)"
+  else
+    what+=", plus its companion tests and the integration tests related to it"
+  fi
   echo "$mode check: $run of $all test files ($what)"
   projects=("${unit[@]}")
   tests unit
   projects=(--project integration)
-  if [[ $mode == quick ]]; then
+  if [[ $mode == quick ]] && ((all_int)); then
+    tests integration
+  elif [[ $mode == quick ]]; then
     selection=(--changed "$base" --passWithNoTests)
     tests integration
     selection=()
+    if ((${#extra_int[@]})); then
+      targets=("${extra_int[@]}")
+      tests integration
+      targets=()
+    fi
+  elif ((all_int)); then
+    tests integration
   elif ((${#own_int[@]})); then
     targets=("${own_int[@]}")
     tests integration
@@ -207,6 +276,10 @@ else
   if ((${#own_browser[@]})); then
     projects=(--project web:components) targets=("${own_browser[@]}")
     ((ny == 0)) || projects+=(--project web:components:ny)
+    # The browser lease's wait is bounded well inside the check's own limit: a
+    # full run elsewhere holds a slot for its whole length, and waiting it out
+    # silently ran a slice check into that limit (apps/web/test/browserLease.ts).
+    export CARETOOK_BROWSER_LEASE_WAIT=${CARETOOK_BROWSER_LEASE_WAIT:-300}
     tests components
     targets=()
   fi

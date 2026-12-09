@@ -4,7 +4,8 @@ import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { pageHeader } from "../../../../../test/pageHeader";
-import { ALREADY_HERE, importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
+import { importText } from "@caretook/data/i18n";
+import { importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
 import {
   ADD_PROVIDER,
   filterChips,
@@ -391,7 +392,7 @@ describe("importing from another group (B-48)", () => {
     [...document.querySelectorAll<HTMLElement>("[role=dialog] li[data-import-row]")].map((li) => ({
       name: li.querySelector("[data-import-name]")!.textContent.trim(),
       disabled: li.querySelector("input")!.disabled,
-      here: li.textContent.includes(ALREADY_HERE),
+      here: li.textContent.includes(importText.text.alreadyHere),
     }));
   const row = (name: string) =>
     [...document.querySelectorAll<HTMLLIElement>("[role=dialog] li[data-import-row]")].find(

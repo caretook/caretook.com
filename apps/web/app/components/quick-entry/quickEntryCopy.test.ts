@@ -2,7 +2,16 @@ import type { QuickEntryMedication, QuickEntryProvider } from "@caretook/data/sc
 
 import { DEFAULT_UNITS, parseQuickEntry } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
-import { quickEntryExamples, quickEntryRules, TRY_LINE_WITHOUT_RECORDS, tryJotLines } from "./quickEntryCopy";
+import { jot } from "@caretook/data/i18n";
+import {
+  GO_TO_AHEAD,
+  QUICK_ENTRY_PLACEHOLDER,
+  quickEntryExamples,
+  READER_REFUSAL,
+  TRY_LINE_WITHOUT_RECORDS,
+  tryJotLines,
+} from "./quickEntryCopy";
+import { quickEntryRules } from "./quickEntryText";
 
 // The tips' example lines (B-833): the group's own provider and medication,
 // else the fictional defaults; never "appt"; each parses as the kind
@@ -139,5 +148,17 @@ describe("tryJotLines", () => {
     expect(tryJotLines({ ...all, medications: [medication("8", "Candesarthen")] })[0]).toContain(
       "Candesarthen",
     );
+  });
+});
+
+// `quickEntryCopy` can't import the catalog (the app layout's Jot button imports it), so its English
+// constants are copies: they must not drift from the words the screens show.
+describe("quickEntryCopy's English constants", () => {
+  test("are the catalog's English", () => {
+    expect({ QUICK_ENTRY_PLACEHOLDER, GO_TO_AHEAD, READER_REFUSAL }).toEqual({
+      QUICK_ENTRY_PLACEHOLDER: jot.text.box.placeholder,
+      GO_TO_AHEAD: jot.text.command.ahead,
+      READER_REFUSAL: jot.text.reader.refusal,
+    });
   });
 });

@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
-import { conditionChangeId } from "../db/schema";
+import { conditionAddedTime, conditionChangeId, conditionEntryZone } from "../db/schema";
 import { isError } from "../errors";
-import { recipientConditionService, timelineEntryService } from ".";
+import { careRecipientService, recipientConditionService, timelineEntryService } from ".";
 
 // A condition's history on the timeline: each service
 // write that changes a condition records one `conditionChange` entry with
@@ -78,7 +78,89 @@ describe("recipientConditionService: condition changes", () => {
       { conditionId: condition.id, conditionName: "Type 2 diabetes", change: "resolved" },
       { conditionId: condition.id, conditionName: "Type 2 diabetes", change: "reactivated" },
     ]);
-    expect(new Date(entries[0]!.occurredAt).toISOString()).toBe(at(1));
+    // Added with a since of 2015: dated 1 January 2015, at midnight in Los Angeles.
+    expect(new Date(entries[0]!.occurredAt).toISOString()).toBe("2015-01-01T08:00:00.000Z");
+    expect(new Date(entries[1]!.occurredAt).toISOString()).toBe(at(2));
+  });
+
+  it("dates an added entry the first of its since month (1 January for a year alone), else when it was added", async () => {
+    const { caretaker, group, recipient, changes } = await setup();
+    expect(recipient.timeZone).toBe("America/Los_Angeles");
+    const add = async (minute: number, since: { sinceYear?: number; sinceMonth?: number }) =>
+      ok(
+        await recipientConditionService.create(
+          caretaker.ctx,
+          { groupId: group.id, name: `Condition ${minute}`, ...since },
+          { changedAt: at(minute) },
+        ),
+      )!.id;
+    const ids = [
+      await add(1, { sinceYear: 2024, sinceMonth: 3 }),
+      await add(2, { sinceYear: 2024 }),
+      await add(3, {}),
+    ];
+
+    const entries = await changes();
+    const byCondition = (id: string) =>
+      entries.find((e) => (e.details as { conditionId: string }).conditionId === id)!;
+    expect(ids.map((id) => new Date(byCondition(id).occurredAt).toISOString())).toEqual([
+      "2024-03-01T08:00:00.000Z",
+      "2024-01-01T08:00:00.000Z",
+      at(3),
+    ]);
+    // The id still comes from when it was added, so the device's copy is the same row.
+    expect(ids.map((id) => byCondition(id).id)).toEqual(
+      [1, 2, 3].map((m, i) => conditionChangeId(ids[i]!, at(m))),
+    );
+  });
+
+  it("dates an added entry by the since against the device's own time, ahead of the server's", async () => {
+    const { caretaker, group, changes } = await setup();
+    // 01:00 on 1 March 2099 in Los Angeles on the device; 23:50 on 28 February on the server.
+    const changedAt = "2099-03-01T09:00:00.000Z";
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2099-03-01T07:50:00.000Z") });
+    const condition = ok(
+      await recipientConditionService
+        .create(
+          caretaker.ctx,
+          { groupId: group.id, name: "Gout", sinceYear: 2099, sinceMonth: 3 },
+          { changedAt },
+        )
+        .finally(() => vi.useRealTimers()),
+    )!;
+    const [entry] = await changes();
+    // As the device dates its own copy: midnight on the since's first day, not the server's now.
+    expect(new Date(entry!.occurredAt).toISOString()).toBe("2099-03-01T08:00:00.000Z");
+    expect(entry!.id).toBe(conditionChangeId(condition.id, changedAt));
+  });
+
+  it("replaces a device's 'added' entry dated in its own zone, for want of the recipient's, with one in the recipient's", async () => {
+    const { owner, group, recipient, changes } = await setup();
+    ok(await careRecipientService.updateProfile(owner.ctx, group.id, { timeZone: "America/Chicago" }));
+    const id = crypto.randomUUID();
+    const since = { sinceYear: 2026, sinceMonth: 12 };
+    // 19:30 on 1 December in Auckland, where the device is; 00:30 that day in Chicago.
+    const deviceNow = "2026-12-01T06:30:00.000Z";
+    // The device's copy of the recipient has no zone, so it dates its entry in Auckland:
+    // 30 November in Chicago.
+    const onDevice = {
+      id: conditionChangeId(id, deviceNow),
+      occurredAt: conditionAddedTime(since, deviceNow, conditionEntryZone(null, "Pacific/Auckland")),
+    };
+    expect(onDevice.occurredAt).toBe("2026-11-30T11:00:00.000Z");
+
+    ok(
+      await recipientConditionService.upsert(
+        owner.ctx,
+        { id, groupId: group.id, recipientId: recipient.id, name: "Gout", ...since },
+        { changedAt: deviceNow },
+      ),
+    );
+    // The server's row, under the device's id, is what syncs back over it: one entry, on 1 December.
+    const entries = await changes();
+    expect(entries.map((e) => [e.id, new Date(e.occurredAt).toISOString(), e.timeZone])).toEqual([
+      [onDevice.id, "2026-12-01T06:00:00.000Z", "America/Chicago"],
+    ]);
   });
 
   it("records nothing for an edit that changes nothing, a replay, a delete or a refused write", async () => {

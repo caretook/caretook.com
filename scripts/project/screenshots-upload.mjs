@@ -14,12 +14,16 @@
 // code that lists it. Old uploads stay (an older release still points at them).
 // A file over 150 KB is refused.
 //
-// Needs BLOB_READ_WRITE_TOKEN (the environment, else the root .env): see
+// Needs the store's read-write token: BLOB_READ_WRITE_TOKEN from the
+// environment, else BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN from the main
+// checkout's apps/web/.env (found through git, so a run from a worktree, whose
+// .env files are its own, reads it too). It never prints the token. See
 // ops/runbook.md, "Marketing pictures (Vercel Blob)".
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, parseEnv } from "node:util";
 
@@ -29,6 +33,7 @@ export const SCREENSHOTS_DIR = join(tmpdir(), "caretook-screenshots");
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SITE = join(ROOT, "apps/web/app/routes/marketing/site");
 export const MANIFEST_FILE = join(SITE, "screenshotManifest.ts");
+export const SCREENSHOTS_FILE = join(SITE, "screenshots.ts");
 
 export const MAX_BYTES = 150 * 1024;
 export const THEMES = /** @type {const} */ (["light", "dark"]);
@@ -74,6 +79,37 @@ export function uploadName(file, bytes) {
     );
   const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 8);
   return `${PREFIX}${name}-${theme}-${width}-${hash}.webp`;
+}
+
+/**
+ * The picture names in site/screenshots.ts's source: the keys of `SCREENSHOTS`,
+ * read as text, because plain Node can't load that module (its extensionless
+ * import of the manifest doesn't resolve under type stripping).
+ * @param {string} source
+ * @returns {string[]}
+ */
+export function pictureNames(source) {
+  return Object.keys(pictureFrames(source));
+}
+
+/**
+ * Each picture's frame in site/screenshots.ts's source, read as text as
+ * `pictureNames` is: its entry's `frame`, else "phone".
+ * @param {string} source
+ * @returns {Record<string, string>}
+ */
+export function pictureFrames(source) {
+  const body = /export const SCREENSHOTS = \{\n([\s\S]*?)\n\} as const/.exec(source)?.[1];
+  if (body === undefined)
+    throw new Error("site/screenshots.ts: no `export const SCREENSHOTS = { … } as const`");
+  return Object.fromEntries(
+    body.split("\n").map((line) => {
+      const key = /^\s*(?:"([a-z0-9-]+)"|([a-z0-9]+)):/.exec(line);
+      if (!key) throw new Error(`site/screenshots.ts: not a picture line in SCREENSHOTS: ${line.trim()}`);
+      const frame = /\bframe: "([a-z]+)"/.exec(line)?.[1] ?? "phone";
+      return [key[1] ?? key[2] ?? "", frame];
+    }),
+  );
 }
 
 /**
@@ -145,31 +181,39 @@ export async function formatManifest(source) {
   return prettier.format(source, { ...config, filepath: MANIFEST_FILE });
 }
 
-/** The token from the environment, else from the root .env. */
+/** The main checkout's apps/web/.env, where the store's token lives. */
+function mainCheckoutEnv() {
+  const common = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: ROOT, encoding: "utf8" });
+  return join(dirname(resolve(ROOT, common.trim())), "apps/web/.env");
+}
+
+/** The token from the environment, else from the main checkout's apps/web/.env. */
 function blobToken() {
   if (process.env.BLOB_READ_WRITE_TOKEN) return process.env.BLOB_READ_WRITE_TOKEN;
-  const env = join(ROOT, ".env");
-  return existsSync(env) ? parseEnv(readFileSync(env, "utf8")).BLOB_READ_WRITE_TOKEN : undefined;
+  const env = mainCheckoutEnv();
+  return existsSync(env)
+    ? parseEnv(readFileSync(env, "utf8")).BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN
+    : undefined;
 }
 
 async function main() {
   const { values } = parseArgs({ options: { dir: { type: "string" }, only: { type: "string" } } });
   const dir = values.dir ?? SCREENSHOTS_DIR;
-  const token = blobToken();
-  if (!token) {
-    console.error(
-      `No BLOB_READ_WRITE_TOKEN: put the store's read-write token in the root .env (${RUNBOOK}).`,
-    );
-    process.exit(1);
-  }
-  const { SCREENSHOTS } = await import(pathToFileURL(join(SITE, "screenshots.ts")).href);
-  const known = Object.keys(SCREENSHOTS);
+  // Names first, so a bad --only fails before the token is looked for.
+  const known = pictureNames(readFileSync(SCREENSHOTS_FILE, "utf8"));
   const only = values.only
     ?.split(",")
     .map((n) => n.trim())
     .filter(Boolean);
   const unknown = (only ?? []).filter((n) => !known.includes(n));
   if (unknown.length) throw new Error(`--only names no picture: ${unknown.join(", ")}`);
+  const token = blobToken();
+  if (!token) {
+    console.error(
+      `No Blob token: export BLOB_READ_WRITE_TOKEN, or put the store's read-write token in the main checkout's apps/web/.env as BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN (${RUNBOOK}). Usage past the Vercel plan's allowance is billed.`,
+    );
+    process.exit(1);
+  }
 
   const files = (existsSync(dir) ? readdirSync(dir) : [])
     .filter((f) => f.endsWith(".webp"))

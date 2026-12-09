@@ -1,8 +1,9 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
 import type { FilterSheetOption, FilterState } from "~/components/ui/filterModel";
-import type { LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
+import type { CountQuery, MemberRow } from "~/lib/timeline/timeline.sync";
 import type { Computed } from "~/lib/sync/deviceRow";
 
+import { timelineFilters } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { FilterSheet } from "~/components/ui/filters";
@@ -15,7 +16,9 @@ import { availableChoicesQuery, useAvailableChoices } from "~/lib/timeline/filte
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import { KIND_SECTION, writeChoices } from "~/lib/timeline/timelineFilterSet";
 import { useLiveQuery } from "~/lib/sync";
-import { TIMELINE_ANY_LABELS, timelineFilterSections } from "./timelineFilterSections";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { timelineAnyLabels, timelineFilterSections } from "./timelineFilterSections";
 
 const NO_COUNT: Computed<{ count: number }>[] = [];
 const NO_MEMBERS: MemberRow[] = [];
@@ -45,10 +48,12 @@ export function TimelineFilterSheet({
 }: {
   onClose: () => void;
   choices: FilterState;
-  /** The count query a state shows; its `from` (`filteredCountQuery`'s), when there, checks the choices. */
-  countQuery: (state: FilterState) => LocalQuery & { from?: LocalQuery };
+  /** The count query a state shows; its `from` (`filteredCountQuery`'s) checks the choices. */
+  countQuery: (state: FilterState) => CountQuery;
   data: Omit<Parameters<typeof timelineFilterSections>[0], "members" | "names">;
 }) {
+  const t = useText(timelineFilters);
+  const words = useWords();
   const { search } = useLocation();
   const navigate = useNavigate();
   const { id: groupId, userId } = useGroup();
@@ -64,12 +69,13 @@ export function TimelineFilterSheet({
     { ...data, members: members.map((m) => ({ userId: m.user_id, name: m.name, image: m.image })), names },
     state,
     available,
+    words,
   );
   return (
     <FilterSheet
       isOpen
       onOpenChange={(open) => !open && onClose()}
-      title="Filter entries"
+      title={t("title")}
       sections={sections}
       state={state}
       onChange={(next) => {
@@ -77,7 +83,7 @@ export function TimelineFilterSheet({
         void navigate({ search: writeChoices(search, next) }, { replace: true, preventScrollReset: true });
       }}
       count={counted?.count ?? 0}
-      anyLabels={TIMELINE_ANY_LABELS}
+      anyLabels={timelineAnyLabels(words)}
       optionIcon={kindIcon}
       keepOpen={keepOpen}
       onKeepOpenChange={setKeepOpen}

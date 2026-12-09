@@ -48,6 +48,8 @@ export const PERSONAL_ACCESS_EXCLUDED = [
   "google_calendar_connection.sync_token",
   "google_oauth_state",
   "google_ended_access",
+  // A care group's file key, wrapped by the key service: with it, the group's files open.
+  "group_file_key.wrapped_key",
 ] as const;
 
 /** A table or column name that looks like it holds a secret. */

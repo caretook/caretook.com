@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import { clear, closeHandle, open, setTestDatabaseFile, type SyncDb } from "../sync/client";
 import { holdCopy, releaseCopy, takeOverSync } from "../sync/copyHold";
 import { powerSyncSchema } from "../sync/schema";
+import { localSeriesSentStore, localTryStore, seriesSentList, tryCounter } from "../sync/uploadTries";
 import { inTurn } from "./deviceTurn";
 import { NETWORK_ANSWER_MS } from "./sessionRules";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
@@ -171,4 +172,17 @@ test("a wipe waiting in the device's turn lets another's open stop its sync: nei
   expect(await wiped).toBe(false);
   // Neither went on because its wait ran out.
   expect(performance.now() - started).toBeLessThan(NETWORK_ANSWER_MS);
+});
+
+test("the next person on the device starts with none of the last one's upload bookkeeping", async () => {
+  const first = await open(TEST_USER.id);
+  const now = new Date("2027-06-09T12:00:00Z").getTime();
+  const series = crypto.randomUUID();
+  seriesSentList(localSeriesSentStore(), 60_000).add([series], now);
+  tryCounter(localTryStore()).fail(`1:timeline_entry:${crypto.randomUUID()}`, now);
+  await closeHandle(first);
+  const next = await open(NEXT);
+  expect(seriesSentList(localSeriesSentStore(), 60_000).has(series, now)).toBe(false);
+  expect(localTryStore().read()).toBeNull();
+  await closeHandle(next);
 });

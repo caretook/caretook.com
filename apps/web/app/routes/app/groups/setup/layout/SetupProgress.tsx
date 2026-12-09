@@ -1,12 +1,14 @@
 import type { GroupSetupFacts } from "~/lib/app-shell/groupSetup";
 import type { SetupPage } from "./setupPages";
 
+import { setup } from "@caretook/data/i18n";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Link } from "react-router";
 import { ICON } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { groupSetupSteps } from "~/lib/app-shell/groupSetup";
-import { SETUP_PAGES, SETUP_STEP_META } from "./setupPages";
+import { useText } from "~/lib/i18n/useText";
+import { SETUP_PAGES } from "./setupPages";
 
 /**
  * Where the flow is: each step with a page, done (ticked from the group's
@@ -22,14 +24,13 @@ export function SetupProgress({
   facts: GroupSetupFacts;
   current: SetupPage | null;
 }) {
+  const t = useText(setup);
   const done = new Map(groupSetupSteps(facts).map((s) => [s.id, s.done]));
   const at = current ? SETUP_PAGES.indexOf(current) + 1 : 0;
   return (
-    <nav aria-label="Setup steps" data-setup-progress="">
+    <nav aria-label={t("progress.label")} data-setup-progress="">
       {at > 0 && (
-        <p className="text-muted text-sm">
-          Step {at} of {SETUP_PAGES.length}
-        </p>
+        <p className="text-muted text-sm">{t("progress.step", { at, total: SETUP_PAGES.length })}</p>
       )}
       <ol className="flex flex-wrap gap-x-4">
         {SETUP_PAGES.map((step) => {
@@ -46,8 +47,8 @@ export function SetupProgress({
                   aria-hidden="true"
                   className={`${ICON} shrink-0 ${isDone ? "text-success" : "text-faint"}`}
                 />
-                {SETUP_STEP_META[step].label}
-                {isDone && <span className="sr-only"> (done)</span>}
+                {t(`steps.${step}.label`)}
+                {isDone && <span className="sr-only"> {t("progress.done")}</span>}
               </Link>
             </li>
           );

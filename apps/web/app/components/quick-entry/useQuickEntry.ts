@@ -10,7 +10,8 @@ import { parseQuickEntry, symptomKey } from "@caretook/data/schema";
 import { jot } from "@caretook/data/i18n";
 import { offerUndoToast, usePassLog } from "~/components/medications";
 import { toast } from "~/components/ui";
-import { useText } from "~/lib/i18n/useText";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
@@ -21,6 +22,7 @@ import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
+import { jotMode, plainParts } from "~/lib/assistant/jotMode";
 import {
   buildCards,
   canSaveCards,
@@ -45,7 +47,7 @@ import {
   withPassPlans,
   withSymptomGates,
 } from "./quickEntryCards";
-import { commandTarget, GO_TO_AHEAD, IN_NEW_TAB, READER_REFUSAL } from "./quickEntryCopy";
+import { commandTarget } from "./quickEntryText";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { pageContextFor, readCommand } from "@caretook/data/domain";
 import { actionPreview } from "@caretook/data/schema";
@@ -93,6 +95,9 @@ export function useQuickEntry({
   const { medications, providers, members, passes, dueNow, dueAt, symptoms } = reads;
   const passLog = usePassLog(groupId);
   const t = useText(jot);
+  const words = useWords();
+  // In a language the parser doesn't read, the line is saved as one note, as typed (`jotMode`).
+  const plain = jotMode(useLanguage()) === "plain";
   const [text, setTextState] = useState("");
   const [chosen, setChosen] = useState<ReadonlyMap<string, number>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -108,6 +113,7 @@ export function useQuickEntry({
   const page = useMemo(() => pageContextFor(params), [params]);
   const parts = useMemo(() => {
     const now = new Date();
+    if (plain) return partsForRole(plainParts(text, now), group.canWrite);
     // A typed time's med time counts what Save writes then, so its card refuses what Save would.
     const openAt = (passId: string, at: Date) => {
       const pass = passes.find((p) => p.id === passId);
@@ -128,10 +134,23 @@ export function useQuickEntry({
       }).parts,
       group.canWrite,
     );
-  }, [text, timeZone, units, medications, providers, passes, dueAt, members, symptoms, page, group.canWrite]);
+  }, [
+    plain,
+    text,
+    timeZone,
+    units,
+    medications,
+    providers,
+    passes,
+    dueAt,
+    members,
+    symptoms,
+    page,
+    group.canWrite,
+  ]);
 
   // A whole line opening a page or a day is a command: it has no save cards, so nothing can reach the runner.
-  const command = readCommand(text, { now: new Date(), timeZone: localTimeZone() });
+  const command = plain ? null : readCommand(text, { now: new Date(), timeZone: localTimeZone() });
   const isCommand = command !== null;
 
   // Forget a card's state as soon as its part of the line is gone (adjusted while rendering, so no stale frame).
@@ -148,21 +167,21 @@ export function useQuickEntry({
       medications: new Map(medications.map((m) => [m.id, m])),
       providers: new Map(providers.map((p) => [p.id, p])),
       passes: new Map(passes.map((p) => [p.id, p])),
-      members: new Map(members.map((m) => [m.id, { name: m.id === group.userId ? "You" : m.name }])),
+      members: new Map(members.map((m) => [m.id, { name: m.id === group.userId ? t("card.you") : m.name }])),
       recipientTimeZone: timeZone,
     };
     const practiceName = (id: string) => context.providers.get(id)?.name;
     // `planned`: the doses the line plans before a med time's card (`withPassPlans`).
     return (reading: QuickEntryReading, planned?: readonly BatchDose[]) => {
-      if (reading.newItem) return newItemPreview(reading.newItem, practiceName);
+      if (reading.newItem) return newItemPreview(reading.newItem, practiceName, words);
       const action = reading.actions[0]!;
       const pass = action.type === "givePass" ? context.passes.get(action.passId) : undefined;
-      if (action.type !== "givePass" || !pass) return actionPreview(action, context);
+      if (action.type !== "givePass" || !pass) return actionPreview(action, context, words);
       // A med time counts the doses Save writes at the line's moment, a typed time's round.
       const open = passOpenAt(pass, new Date(action.occurredAt), dueAt, context.now, planned);
-      return actionPreview(action, { ...context, passes: new Map([[pass.id, { ...pass, open }]]) });
+      return actionPreview(action, { ...context, passes: new Map([[pass.id, { ...pass, open }]]) }, words);
     };
-  }, [units, medications, providers, passes, members, group.userId, timeZone, dueAt]);
+  }, [units, medications, providers, passes, members, group.userId, timeZone, dueAt, t, words]);
   const titleOf = useCallback((r: QuickEntryReading) => preview(r).title, [preview]);
 
   // A reader (a viewer, an Easy viewer) gets the box for what writes nothing: their line shows no cards.
@@ -175,25 +194,39 @@ export function useQuickEntry({
             withDoseWarnings(
               withPassNotices(
                 markDraft(
-                  withSymptomGates(buildCards(parts, { chosen, removed }, titleOf), symptoms, symptomChoices),
-                  { stay },
+                  withSymptomGates(
+                    buildCards(parts, { chosen, removed }, titleOf, words),
+                    symptoms,
+                    symptomChoices,
+                  ),
+                  { stay, words },
                 ),
                 dueAt,
+                new Date(),
+                words,
               ),
               dueAt,
             ),
             dueAt,
+            words,
           ),
-    [isCommand, reader, parts, chosen, removed, titleOf, symptoms, symptomChoices, stay, dueAt],
+    [isCommand, reader, parts, chosen, removed, titleOf, symptoms, symptomChoices, stay, dueAt, words],
   );
 
   /** Why a reader's line has no Save. */
-  const refusal = reader && !isCommand && parts.length > 0 ? READER_REFUSAL : "";
+  const refusal = reader && !isCommand && parts.length > 0 ? t("reader.refusal") : "";
 
   // Announce the cards once typing settles, not on every keystroke.
-  const spoken = command
-    ? `Go to ${commandTarget(command)}${inNewTab(command) ? `. ${IN_NEW_TAB}` : ""}${command.kind === "day" && command.ahead ? `. ${GO_TO_AHEAD}` : ""}`
-    : refusal || cardsAnnouncement(cards, (r, card) => preview(r, card.planned).title);
+  // The plain box shows no cards, so it has none to announce.
+  const spoken = plain
+    ? refusal
+    : command
+      ? [
+          t("command.goToTarget", { target: commandTarget(command, words) }),
+          ...(inNewTab(command) ? [t("command.inNewTab")] : []),
+          ...(command.kind === "day" && command.ahead ? [t("command.ahead")] : []),
+        ].join(". ")
+      : refusal || cardsAnnouncement(cards, (r, card) => preview(r, card.planned).title, words);
   useEffect(() => {
     const timer = setTimeout(() => setAnnouncement(spoken), ANNOUNCE_DELAY_MS);
     return () => clearTimeout(timer);
@@ -263,11 +296,11 @@ export function useQuickEntry({
 
   /** What a card that opens as the draft says: "Opens to finish · Dr. Elena Alvarez · Wed, Nov 25". */
   const draftLine = (card: QuickEntryCard) => {
-    if (card.opensDraft && card.reading.newItem) return newItemLine(card.reading.newItem);
+    if (card.opensDraft && card.reading.newItem) return newItemLine(card.reading.newItem, words);
     const action = card.reading.actions[0];
     if (!card.opensDraft || action?.type !== "addEvent") return null;
     const names = action.providerIds.flatMap((id) => providers.find((p) => p.id === id)?.name ?? []);
-    return draftSummary(names, preview(card.reading).when);
+    return draftSummary(names, preview(card.reading).when, words);
   };
 
   /**
@@ -342,7 +375,7 @@ export function useQuickEntry({
         reset();
         // "Saved 3 entries · Undo": Undo removes the whole line (its todos too). A lone draft wrote nothing.
         if (saved.ids.length) {
-          const label = savedText(saved.ids.length, saved.todos);
+          const label = savedText(saved.ids.length, saved.todos, words);
           if (onSaved) {
             offerUndoToast(groupId, label, [], saved.ids);
             onSaved();
@@ -395,6 +428,7 @@ export function useQuickEntry({
   };
 
   return {
+    plain,
     text,
     setText,
     cards,

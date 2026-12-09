@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { isNoindex, robotsMeta, ROBOTS_NOINDEX } from "../../../lib/marketing/noindex";
-import { MARKETING_PAGES, PRERENDER_PATHS } from "./pages";
+import { MARKETING_PAGES, pageLanguages, pagePath, PRERENDER_PATHS } from "./pages";
 import { isDisallowed, robotsTxt, ROBOTS_DISALLOW, sitemapPaths, sitemapXml } from "./seo";
+
+/** The pages written in Spanish, by `pages.ts`'s own list: what every list of Spanish addresses must equal. */
+const SPANISH = MARKETING_PAGES.filter((p) => pageLanguages(p.id).includes("es")).map((p) =>
+  pagePath(p.id, "es"),
+);
+/** Every page's English address, then the Spanish ones. */
+const SITE = [...MARKETING_PAGES.map((p) => p.path), ...SPANISH];
+const sorted = (paths: readonly (string | undefined)[]) => [...paths].sort();
 
 const PRIVATE = [
   "/app",
@@ -22,8 +30,9 @@ describe("sitemapXml", () => {
   const xml = sitemapXml("https://caretook.com");
   const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
-  it("lists every marketing page as an absolute URL", () => {
-    expect(locs).toEqual(MARKETING_PAGES.map((p) => `https://caretook.com${p.path}`));
+  it("lists every marketing page as an absolute URL, and exactly the Spanish ones at their /es/ address", () => {
+    expect(SPANISH.length).toBeGreaterThan(0);
+    expect(sorted(locs)).toEqual(sorted(SITE.map((path) => `https://caretook.com${path}`)));
   });
 
   it("lists none of the private paths", () => {
@@ -75,8 +84,8 @@ describe("robotsTxt", () => {
 });
 
 describe("PRERENDER_PATHS", () => {
-  it("is every marketing page plus the sitemap and robots, once each", () => {
-    expect(PRERENDER_PATHS).toEqual([...MARKETING_PAGES.map((p) => p.path), "/sitemap.xml", "/robots.txt"]);
+  it("is every marketing page, the Spanish ones at /es/ too, plus the sitemap and robots, once each", () => {
+    expect(sorted(PRERENDER_PATHS)).toEqual(sorted([...SITE, "/sitemap.xml", "/robots.txt"]));
     expect(new Set(PRERENDER_PATHS).size).toBe(PRERENDER_PATHS.length);
   });
 });
@@ -104,7 +113,7 @@ describe("noindex on staging", () => {
 
   it("keeps every page in production's and dev's sitemap", () => {
     for (const appEnv of ["production", undefined]) {
-      expect(sitemapPaths(appEnv)).toEqual(MARKETING_PAGES.map((p) => p.path));
+      expect(sorted(sitemapPaths(appEnv))).toEqual(sorted(SITE));
       expect(sitemapXml("https://caretook.com", sitemapPaths(appEnv))).toBe(
         sitemapXml("https://caretook.com"),
       );

@@ -383,7 +383,11 @@ describe("read tools", { timeout: 60_000 }, () => {
     ok(await recipientConditionService.resolve(w.caretaker.ctx, c.id));
     ok(await recipientConditionService.reactivate(w.caretaker.ctx, c.id));
     const token = await w.connect(w.viewer);
-    const result = await callTool(handler, token, "list_timeline", { kinds: ["conditionChange"] });
+    const result = await callTool(handler, token, "list_timeline", {
+      kinds: ["conditionChange"],
+      // The "added" entry is dated from its since (2015), before the default window.
+      from: "2015-01-01T00:00:00Z",
+    });
     const lines = result.content[0]!.text.split("\n").filter((l) => l.includes(" conditionChange "));
     expect(lines).toHaveLength(4);
     const has = (s: string) => lines.some((l) => l.includes(s));

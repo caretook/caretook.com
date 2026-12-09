@@ -81,18 +81,18 @@ export const homeContent = {
     shots: [
       {
         name: "timeline-rows",
-        alt: "Grandma Edie's timeline: today's entries, with a note about lunch and blood pressure readings, and buttons to add a note, symptom, event or vitals.",
+        alt: "Grandma Edie's timeline: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries.",
         caption: "The shared timeline",
       },
       {
-        name: "live-note",
-        alt: "A note titled Cardiology follow-up with notes from the visit and the next steps, and the initials of the other person writing it.",
+        name: "note-full",
+        alt: "A note titled Phone call with Maria about today, open on its own page, with her morning written up: when she got up, how she slept, breakfast and her pills.",
         caption: "A note written together",
       },
       {
-        name: "members",
-        alt: "A care group's members: an owner, a caretaker and a viewer, each with their role.",
-        caption: "Family, with the right access",
+        name: "quick-entry",
+        alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
+        caption: "Jot it down",
       },
     ],
   } satisfies GalleryContent,

@@ -11,7 +11,8 @@ import { addDays, localDate } from "../../domain/core/entryTiming";
 
 // Fictional todos: about eight for Dev Family (assigned to member@,
 // caretaker@ and viewer@, one to a typed-in "Aunt May", some unassigned;
-// overdue, today, later and undated; two done) and one for Dev Family 2.
+// today, later and undated; two done; one overdue and gentle, as the marketing
+// pictures show Dev Family) and two for Dev Family 2 (one overdue).
 // Placed by days from today in the recipients' zone (both Los Angeles).
 // The last three link to a seeded provider, appointment and medication
 // by their seeds' keys. Then the todo that
@@ -59,11 +60,11 @@ export type SeedTodo = {
 export const DEV_FAMILY_TODOS: SeedTodo[] = [
   {
     title: "Call the pharmacy about the refill",
-    dueIn: -2,
+    dueIn: 1,
     assignee: "caretaker@example.com",
     author: "member@example.com",
   },
-  { title: "Fax the insurance form", dueIn: -1, author: "member@example.com" },
+  { title: "Fax the insurance form", dueIn: 4, author: "member@example.com" },
   {
     title: "Pick up the walker",
     dueIn: 0,
@@ -187,10 +188,18 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     author: "member@example.com",
     parent: "Get ready for the knee follow-up",
   },
+  // The one gentle overdue todo (last, so the others' ids stay).
+  {
+    title: "Book the flu shot",
+    dueIn: -1,
+    assignee: "caretaker@example.com",
+    author: "member@example.com",
+  },
 ];
 
 export const SECOND_GROUP_TODOS: SeedTodo[] = [
   { title: "Renew Lou's bus pass", dueIn: 2, assignee: "member@example.com", author: "member@example.com" },
+  { title: "Return the library books", dueIn: -1, author: "member@example.com" },
 ];
 
 const devTodoId = (index: number) =>
@@ -220,7 +229,7 @@ const medicationIdIn = (groupId: string, key: string) => {
 const RRULE_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 /** Every seeded todo as a row, with people as emails (resolved when seeding). */
-export const seedRows = (now = Date.now()) => {
+export const seedRows = (now: number) => {
   const today = localDate(now, TIME_ZONE);
   const dueOf = (todo: SeedTodo) => (todo.dueIn === undefined ? null : addDays(today, todo.dueIn));
   return GROUPS.flatMap(({ groupId, recipientId, todos, id }) => {
@@ -277,7 +286,7 @@ export const seedRows = (now = Date.now()) => {
   });
 };
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const emails = ["member@example.com", "caretaker@example.com", "viewer@example.com"];
   const users = await db
@@ -287,7 +296,7 @@ export const seed = async () => {
   const idOf = (email: string | null) => (email ? (users.find((u) => u.email === email)?.id ?? null) : null);
   if (users.length < emails.length) return;
 
-  const rows = seedRows();
+  const rows = seedRows(now);
   await db
     .insert(todoSchema)
     .values(

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ENGLISH } from "../../i18n/words";
 import {
   assigneeLabel,
   dayHeading,
@@ -46,7 +47,7 @@ describe("doneText", () => {
     expect(doneText({ doneAt: "2026-11-17T18:00:00Z", doneBy: SAM }, nameOf, NOW, LA)).toBe(
       "Done by Sam · Tue",
     );
-    expect(doneText({ doneAt: "2026-11-20T18:00:00Z", doneBy: ME }, nameOf, NOW, LA)).toBe(
+    expect(doneText({ doneAt: "2026-11-20T18:00:00Z", doneBy: ME }, nameOf, NOW, LA, ME)).toBe(
       "Done by you · today",
     );
     // 01:00Z on the 20th is still the 19th in Los Angeles.
@@ -54,6 +55,21 @@ describe("doneText", () => {
       "Done by Sam · yesterday",
     );
     expect(doneText({ doneAt: null, doneBy: null }, nameOf, NOW, LA)).toBeNull();
+  });
+
+  it("uses the done-by-me phrase only when the viewer did it", () => {
+    const keys: string[] = [];
+    const words = {
+      ...ENGLISH,
+      of: () => (key: string) => {
+        keys.push(key);
+        return key;
+      },
+    } as unknown as typeof ENGLISH;
+    const at = "2026-11-20T18:00:00Z";
+    doneText({ doneAt: at, doneBy: ME }, nameOf, NOW, LA, ME, words);
+    doneText({ doneAt: at, doneBy: SAM }, nameOf, NOW, LA, ME, words);
+    expect(keys.filter((k) => k.startsWith("todo.done"))).toEqual(["todo.doneByMe", "todo.done"]);
   });
 });
 

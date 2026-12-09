@@ -23,6 +23,7 @@ import { found, waitUntil } from "../../../../../test/found";
 import { encodeNoteDoc, MENTION_NODE, NOTE_FRAGMENT } from "@caretook/data/domain";
 import { entryWords } from "@caretook/data/i18n";
 import { textOf } from "~/lib/i18n/text";
+import { MENTION_WRITE_FAILED } from "./useEntryMentions";
 
 // Mentions on the entry page, on the test device: typing `@` opens a popup
 // of the group's providers that narrows as you type; arrows and Enter (or a
@@ -30,7 +31,8 @@ import { textOf } from "~/lib/i18n/text";
 // the With row does (a draft is saved first). A provider already linked
 // stays one link; deleting the mention keeps the link. Writers' last row
 // adds the typed name as a clinician and links it. Viewers get chips that
-// open the provider's page, and no popup. Chips follow renames, and grey
+// open the provider's page, and no popup; an Easy helper the chips as
+// text, and no popup either. Chips follow renames, and grey
 // once a provider is deleted (or unknown here). The options' matching and
 // order are mentionOptions.test.ts's; a mention reaching another device is
 // live-notes's. The "Members" section writers also get (after the
@@ -71,6 +73,9 @@ const mentionChips = () =>
     text: m.textContent.trim(),
     href: m.querySelector("a")?.getAttribute("href") ?? null,
   }));
+/** Whether the chip for `id` reads as gone (greyed). */
+const isGone = (id: string) =>
+  document.querySelector(`.ProseMirror [data-mention="${id}"]`)?.hasAttribute("data-mention-gone") ?? false;
 const addRow = () =>
   document.querySelector<HTMLElement>('[data-mention-popup] [role="option"][data-mention-add]');
 const linkedIds = async (device: Device, entryId: string) =>
@@ -286,7 +291,7 @@ describe("mentions on the entry page", () => {
       release();
 
       const failedLink = () =>
-        logged.mock.calls.some(([message]) => message === "Couldn't link the provider");
+        logged.mock.calls.some(([message]) => message === MENTION_WRITE_FAILED.provider);
       await waitUntil(() => failedLink() || unhandled.length > 0, "the link to fail");
       // A rejection left unhandled is reported in a later task: give it a frame.
       await new Promise(requestAnimationFrame);
@@ -319,6 +324,25 @@ describe("mentions on the entry page", () => {
       await found(() => document.querySelector<HTMLElement>(".ProseMirror [data-mention] a")),
     );
     await expect.poll(() => device.location()).toBe(providerUrl(WESTSIDE.id));
+  });
+
+  test("an Easy helper sees a live provider's chip as live, as text, and a deleted one's greyed, with no popup", async () => {
+    const device = await open(entryUrl(VISIT.id), {
+      role: "easy_helper",
+      fixtures: [directory(), VISIT, withMentions(VISIT.id, [WESTSIDE, "Westside Clinic"], [PATEL, "Patel"])],
+    });
+    const gone = () => mentionChips().map((c) => isGone(c.id));
+    await expect.poll(mentionChips).toEqual([
+      { id: WESTSIDE.id, text: "Westside Family Medicine", href: null },
+      { id: PATEL.id, text: "Dr. Samuel Patel", href: null },
+    ]);
+    expect(gone()).toEqual([false, false]);
+    await device.sync({ ...PATEL, row: { ...PATEL.row, deleted_at: hoursAgo(1) } });
+    await expect.poll(gone).toEqual([false, true]);
+
+    await typeInNotes(" @We");
+    await device.settle();
+    expect(POPUP()).toBeNull();
   });
 
   test("the add row: last, for a name nobody has; Enter adds a clinician, links it and puts in its chip; none for a name the group has", async () => {

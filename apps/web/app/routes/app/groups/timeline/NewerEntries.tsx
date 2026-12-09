@@ -1,8 +1,10 @@
 import type { RefObject } from "react";
 import type { TimelineData } from "./useTimelineData";
 
+import { timeline } from "@caretook/data/i18n";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { landingHeld, landingTop } from "./useJumpLanding";
 
 const NOTICE = "[data-jump-notice]";
@@ -41,6 +43,7 @@ export function NewerEntries({
   empty: boolean;
   list: RefObject<HTMLElement | null>;
 }) {
+  const t = useText(timeline);
   const top = useRef<HTMLDivElement>(null);
   const hold = useRef<ReturnType<typeof anchorIn>>(null);
   const load = useRef(() => {});
@@ -99,11 +102,11 @@ export function NewerEntries({
   return (
     <div ref={top} data-newer-entries="" className="flex flex-col items-center print:hidden">
       <p role="status" aria-live="polite" className="text-muted text-center text-sm empty:hidden">
-        {newer.loading ? "Loading newer…" : ""}
+        {newer.loading ? t("newer.loading") : ""}
       </p>
       {!newer.loading && (
         <Button variant="ghost" size="sm" onClick={() => load.current()} data-load-newer="">
-          Show newer entries
+          {t("newer.show")}
         </Button>
       )}
     </div>

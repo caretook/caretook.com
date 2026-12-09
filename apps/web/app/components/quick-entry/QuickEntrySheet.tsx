@@ -5,6 +5,8 @@ import { useLocation, useNavigationType } from "react-router";
 import { Sheet } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useCachedSettings } from "~/lib/app-shell/me";
+import { jotMode } from "~/lib/assistant/jotMode";
+import { useLanguage } from "~/lib/i18n/useText";
 import {
   closeQuickEntry,
   holdQuickEntryField,
@@ -86,6 +88,8 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const { units } = useCachedSettings(group.userId);
   const reads = useQuickEntryReads(group.id);
   const ask = useQuickEntryAsk(field);
+  // The plain box has no tips, so its title is only a title.
+  const tips = jotMode(useLanguage()) === "parse";
   // It opens with the tips shut, whatever they were as it closed.
   const [was, setWas] = useState(shown);
   if (was !== shown) {
@@ -97,7 +101,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
       isOpen={shown}
       onOpenChange={(next) => !next && closeQuickEntry()}
       title={JOT}
-      titleButton={group.canLog && <QuickEntryTitleButton ask={ask} />}
+      titleButton={group.canLog && tips && <QuickEntryTitleButton ask={ask} />}
       placement="center"
     >
       <QuickEntryBox

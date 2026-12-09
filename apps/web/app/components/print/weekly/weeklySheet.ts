@@ -1,3 +1,4 @@
+import type { Words } from "@caretook/data/i18n";
 import type { PrintMedicationInput, PrintRecipient } from "../medications/printSheet";
 
 import {
@@ -5,13 +6,15 @@ import {
   sortPasses,
   clockTime,
   doseSlotsBetween,
-  FORM_LABELS,
   intervalText,
   medicationTitle,
   passLabel,
   scheduleHistory,
 } from "@caretook/data/schema";
 import { startOfDay, zonedInstant } from "@caretook/data/domain";
+import { ENGLISH, labelWords, medicationPrint } from "@caretook/data/i18n";
+import { doseStatus, medicationForm } from "@caretook/data/labels/medications";
+import { byNameIn, collatorOf } from "../collator";
 import { addDays, dayIn, isZone, printSheet } from "../medications/printSheet";
 import type { ScheduleChange, ScheduleHistory, SchedulePass } from "@caretook/data/schema";
 
@@ -33,9 +36,9 @@ export const AS_NEEDED_LINES = 2;
  * reads back as the app's states. The sheet's legend says what each means.
  */
 export const DOSE_MARKS = [
-  { mark: "G", state: "given", label: "Given" },
-  { mark: "S", state: "skipped", label: "Skipped" },
-  { mark: "R", state: "refused", label: "Refused" },
+  { mark: "G", state: "given", label: doseStatus.given },
+  { mark: "S", state: "skipped", label: doseStatus.skipped },
+  { mark: "R", state: "refused", label: doseStatus.refused },
 ] as const;
 
 /** The URL parameter for the week's first day ("YYYY-MM-DD"). */
@@ -85,14 +88,13 @@ export type WeeklyIntervalRow = {
 };
 
 /** An as-needed medication: blank rows to write the time and initials in. */
-const asNeededLimit = (maxPerDay?: number, minMinutes?: number): string | null => {
-  const parts = [
-    maxPerDay ? `Up to ${maxPerDay} a day` : null,
-    minMinutes
-      ? `${maxPerDay ? "at" : "At"} least ${minMinutes / 60} ${minMinutes === 60 ? "hour" : "hours"} apart`
-      : null,
-  ].filter((part) => part !== null);
-  return parts.length ? parts.join(", ") : null;
+const asNeededLimit = (maxPerDay: number | undefined, minMinutes: number | undefined, words: Words) => {
+  const t = words.of(medicationPrint);
+  const count = (minMinutes ?? 0) / 60;
+  if (maxPerDay && minMinutes) return t("week.limit.maxGap", { max: maxPerDay, count });
+  if (maxPerDay) return t("week.limit.max", { max: maxPerDay });
+  if (minMinutes) return t("week.limit.gap", { count });
+  return null;
 };
 
 export type WeeklyAsNeeded = {
@@ -158,20 +160,28 @@ const format = (day: string, options: Intl.DateTimeFormatOptions, locale?: strin
   new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(utc(day));
 
 /** "Nov 16 – 22, 2026", across a month "Oct 26 – Nov 1, 2026", across a year with both years. */
-export const weekLabel = (start: string, locale?: string) => {
+export const weekLabel = (start: string, givenLocale?: string, words: Words = ENGLISH) => {
+  const locale = givenLocale ?? words.locale;
   const end = addDays(start, 6);
   const sameYear = start.slice(0, 4) === end.slice(0, 4);
   const sameMonth = sameYear && start.slice(5, 7) === end.slice(5, 7);
   const monthDay = (day: string) => format(day, { month: "short", day: "numeric" }, locale);
-  const year = (day: string) => day.slice(0, 4);
-  if (sameMonth) return `${monthDay(start)} – ${format(end, { day: "numeric" }, locale)}, ${year(end)}`;
-  if (sameYear) return `${monthDay(start)} – ${monthDay(end)}, ${year(end)}`;
-  return `${monthDay(start)}, ${year(start)} – ${monthDay(end)}, ${year(end)}`;
+  const dayOnly = (day: string) => format(day, { day: "numeric" }, locale);
+  const parts = {
+    month: format(start, { month: "short" }, locale),
+    startDay: dayOnly(start),
+    endDay: dayOnly(end),
+    startMonthDay: monthDay(start),
+    endMonthDay: monthDay(end),
+    startYear: start.slice(0, 4),
+    endYear: end.slice(0, 4),
+    year: end.slice(0, 4),
+  };
+  const t = words.of(medicationPrint);
+  if (sameMonth) return t("week.range.sameMonth", parts);
+  if (sameYear) return t("week.range.sameYear", parts);
+  return t("week.range.otherYear", parts);
 };
-
-const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
-const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
-  collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
 
@@ -210,6 +220,7 @@ const intervalRows = (
   histories: ReadonlyMap<string, ScheduleHistory>,
   passes: readonly SchedulePass[],
   changes: readonly ScheduleChange[],
+  words: Words,
 ): WeeklyIntervalRow[] => {
   const first = days[0]?.day;
   const last = days.at(-1)?.day;
@@ -262,9 +273,9 @@ const intervalRows = (
           key: k === 0 ? m.id : `${m.id}:${k}`,
           medicationId: m.id,
           title: medicationTitle(m),
-          form: m.form ? FORM_LABELS[m.form] : null,
+          form: m.form ? labelWords({ medicationForm }, m.form, words) : null,
           amount: slotAmount({ dose }, rule),
-          rule: capitalized(intervalText(rule)),
+          rule: capitalized(intervalText(rule, words)),
           lines: Array.from({ length: count }, (_, i) => perDay.map((times) => times[i] ?? null)),
         },
       ];
@@ -291,7 +302,8 @@ const intervalRows = (
  * - each as-needed medication, by name, with `AS_NEEDED_LINES` blank rows.
  *
  * Stopped and deleted medications are left out, and a slot in a pass this
- * device doesn't know. `locale` is for tests; screens pass none.
+ * device doesn't know. `words` is the language it's written in (English
+ * unless given); `locale` is for tests, and beats the words' own.
  */
 export const weeklySheet = ({
   recipient,
@@ -301,7 +313,8 @@ export const weeklySheet = ({
   changes = [],
   weekStart,
   now,
-  locale,
+  locale: givenLocale,
+  words = ENGLISH,
 }: {
   recipient: PrintRecipient | null;
   groupName?: string;
@@ -314,9 +327,11 @@ export const weeklySheet = ({
   weekStart?: string | null;
   now: Date;
   locale?: string;
+  words?: Words;
 }): WeeklySheet => {
+  const locale = givenLocale ?? words.locale;
   // The header (name, date of birth, day printed) reads as the medication list's does.
-  const header = printSheet({ recipient, groupName, medications: [], providers: [], now, locale });
+  const header = printSheet({ recipient, groupName, medications: [], providers: [], now, locale, words });
   const current = sheetStart(weekStart, now, recipient?.timeZone);
   const zone = zoneOf(recipient?.timeZone);
   const thisWeek = thisWeekStart(now, recipient?.timeZone);
@@ -330,6 +345,7 @@ export const weeklySheet = ({
     };
   });
 
+  const byName = byNameIn(collatorOf(words));
   const live = medications.filter((m) => !m.deletedAt && m.status === "current").sort(byName);
   const passOrder = new Map(sortPasses(passes).map((p, i) => [p.id, { pass: p, index: i }]));
   const histories = new Map(
@@ -363,7 +379,7 @@ export const weeklySheet = ({
         if (!group) {
           group = {
             key,
-            name: known ? passLabel(known.pass) : null,
+            name: known ? passLabel(known.pass, words) : null,
             time: clockTime(known ? known.pass.time : slot.time),
             rows: [],
             // Passes first in their order, then times of their own by time.
@@ -381,7 +397,7 @@ export const weeklySheet = ({
             key: mine.length ? `${key}:${m.id}:${mine.length}` : `${key}:${m.id}`,
             medicationId: m.id,
             title: medicationTitle(m),
-            form: m.form ? FORM_LABELS[m.form] : null,
+            form: m.form ? labelWords({ medicationForm }, m.form, words) : null,
             amount,
             days: days.map(() => false),
           };
@@ -393,7 +409,7 @@ export const weeklySheet = ({
   }
 
   const rank = new Map(live.map((m, i) => [m.id, i]));
-  const intervals = intervalRows(live, days, zone, histories, passes, changes);
+  const intervals = intervalRows(live, days, zone, histories, passes, changes, words);
 
   const asNeeded: WeeklyAsNeeded[] = live.flatMap((m) =>
     m.schedule.type === "asNeeded"
@@ -401,9 +417,9 @@ export const weeklySheet = ({
           {
             medicationId: m.id,
             title: medicationTitle(m),
-            form: m.form ? FORM_LABELS[m.form] : null,
+            form: m.form ? labelWords({ medicationForm }, m.form, words) : null,
             amount: blank(m.dose),
-            limit: asNeededLimit(m.schedule.maxPerDay, m.schedule.minMinutes),
+            limit: asNeededLimit(m.schedule.maxPerDay, m.schedule.minMinutes, words),
             lines: AS_NEEDED_LINES,
           },
         ]
@@ -415,7 +431,7 @@ export const weeklySheet = ({
     groupName: header.groupName,
     printedOn: header.printedOn,
     start: current,
-    label: weekLabel(current, locale),
+    label: weekLabel(current, locale, words),
     days,
     groups: [...groups.values()]
       .sort((a, b) => a.order[0] - b.order[0] || a.order[1].localeCompare(b.order[1]))

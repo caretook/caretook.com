@@ -411,6 +411,17 @@ describe("collapsing the card", () => {
     await expect.poll(() => row("vitals")?.checkVisibility({ visibilityProperty: true })).toBe(false);
   });
 
+  test("the line counts only today's events, not the ones on later days", async () => {
+    // Cardiology (in an hour) is due soon; one more later today; two on later days.
+    await open([
+      ...EVERYTHING,
+      fx.event({ title: "Physio", occurredAt: clockMoment(3 * 60) }),
+      fx.event({ title: "Dentist", occurredAt: clockMoment(26 * 60) }),
+      fx.event({ title: "Podiatry", occurredAt: clockMoment(8 * 24 * 60) }),
+    ]);
+    await expect.poll(() => summary()?.textContent).toContain("BP 130/85 mmHg · 1 event · 1 todo today");
+  });
+
   test("on a narrow phone the counts stay whole; the rest is cut off", async () => {
     await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, fixtures: EVERYTHING, width: 320 });
     await expect.poll(() => part("soon")?.textContent).toBe(" · 4 due soon");

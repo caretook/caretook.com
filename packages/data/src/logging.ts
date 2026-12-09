@@ -139,6 +139,20 @@ export const logError = (event: string, error: unknown, fields?: LogFields) => {
   console.error(formatErrorLog(event, error, fields));
 };
 
+/**
+ * Log a write the server dropped on purpose (no error, nothing for the device
+ * to see): `[caretook] <event> actor=… group=… id=…`. `event` must be a fixed
+ * string; the fields are ids only, as for `logError`.
+ */
+export const logSkip = (event: string, fields: LogFields = {}) => {
+  const parts = [`[caretook] ${event}`];
+  for (const [key, label] of Object.entries(FIELD_KEYS) as [keyof LogFields, string][]) {
+    const value = fields[key];
+    if (value !== undefined && value !== null && value !== "") parts.push(`${label}=${String(value)}`);
+  }
+  console.warn(parts.join(" "));
+};
+
 /** A schema identifier (a constraint's or a table's name), never free text. */
 const SAFE_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
 

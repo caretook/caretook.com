@@ -1,8 +1,10 @@
 import type { ShareOutcome } from "./share";
 
+import { entrySections as sectionText } from "@caretook/data/i18n";
 import { Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge, Field, IconButton } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { shareLink, shareUrl } from "./share";
 
 /**
@@ -11,6 +13,7 @@ import { shareLink, shareUrl } from "./share";
  * included: the link grants no access.
  */
 export function ShareButton({ title, path }: { title: string; path: string }) {
+  const t = useText(sectionText);
   const [outcome, setOutcome] = useState<ShareOutcome | null>(null);
 
   // "Link copied" fades after a moment; a failure stays so the link can be copied by hand.
@@ -27,16 +30,16 @@ export function ShareButton({ title, path }: { title: string; path: string }) {
   return (
     <div className="relative">
       <IconButton
-        label="Share"
+        label={t("share.label")}
         icon={Share2}
         onPress={() => void shareLink(navigator, { title, url: linkUrl() }).then(setOutcome)}
       />
       <div role="status" className="absolute top-full right-0 z-10 mt-1">
-        {outcome === "copied" && <Badge className="whitespace-nowrap shadow">Link copied</Badge>}
+        {outcome === "copied" && <Badge className="whitespace-nowrap shadow">{t("share.copied")}</Badge>}
         {outcome === "failed" && (
           <div className="bg-base-100 border-base-300 w-64 rounded-box border p-2 text-sm shadow">
-            <p>Couldn't copy the link. Copy it here:</p>
-            <Field label="Link to this entry" labelHidden>
+            <p>{t("share.failed")}</p>
+            <Field label={t("share.field")} labelHidden>
               {(control) => (
                 <input
                   {...control}

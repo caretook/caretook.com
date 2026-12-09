@@ -16,7 +16,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { holdLease } from "./browserLease";
+import type { TestModule, TestSpecification, Vitest } from "vitest/node";
+import { browserLeasePlugin, holdForRun, holdLease, leaseWait, releaseAfterBrowsers } from "./browserLease";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const LEASE = (JSON.parse(readFileSync(join(REPO, "risa.json"), "utf8")) as { hooks: { lease: string } })
@@ -41,6 +42,10 @@ let leases: string;
 let env: NodeJS.ProcessEnv;
 const children: ChildProcess[] = [];
 const releases: (() => Promise<void>)[] = [];
+// The lease commands' own messages (a takeover, a missing command), kept out of
+// the run's output; a test reads them where they matter.
+let leaseErr = "";
+const toLeaseErr = (text: string) => void (leaseErr += text);
 
 beforeAll(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "browser-lease-test-")));
@@ -58,6 +63,7 @@ beforeAll(() => {
 });
 afterEach(async () => {
   for (const release of releases.splice(0)) await release();
+  leaseErr = "";
   for (const c of children.splice(0)) if (c.exitCode === null && c.signalCode === null) c.kill("SIGKILL");
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -67,7 +73,7 @@ const held = (n = 1) => existsSync(join(leases, "browser", String(n)));
 const until = (cond: () => boolean) =>
   vi.waitFor(() => expect(cond()).toBe(true), { timeout: 10_000, interval: 50 });
 const hold = async (opts: Parameters<typeof holdLease>[0] = {}) => {
-  const lease = await holdLease({ repo: REPO, main, env, ...opts });
+  const lease = await holdLease({ repo: REPO, main, env, stderr: toLeaseErr, ...opts });
   releases.push(lease.release);
   return lease;
 };
@@ -93,7 +99,7 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
     const check = spawn("sh", ["-c", `${LEASE} "$@"`, "lease", "browser", "--label", "pnpm check"], {
       cwd: REPO,
       env: { ...env },
-      stdio: ["pipe", "pipe", "inherit"],
+      stdio: ["pipe", "pipe", "ignore"],
     });
     children.push(check);
     let out = "";
@@ -111,6 +117,50 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
     const lease = await waiting;
     expect(lease.held).toBe(true);
     expect(held()).toBe(true);
+  });
+
+  it("is one slot for a run's two component projects, held until both release", async () => {
+    const two = { ...env, RISA_BROWSER_SLOTS: "2" };
+    const first = await hold({ env: two, label: "web:components" });
+    const second = await hold({ env: two, label: "web:components:ny" });
+    expect([first.held, second.held]).toEqual([true, true]);
+    expect([held(1), held(2)]).toEqual([true, false]);
+    await first.release();
+    expect(held(1)).toBe(true);
+    await second.release();
+    await until(() => !held(1));
+  });
+
+  it("gives up at CARETOOK_BROWSER_LEASE_WAIT behind another worktree's lease, naming the wait", async () => {
+    const other = spawn(
+      "sh",
+      ["-c", `${LEASE} "$@"`, "lease", "browser", "--label", "pnpm check", "--worktree", join(root, "other")],
+      { cwd: REPO, env: { ...env }, stdio: ["pipe", "pipe", "ignore"] },
+    );
+    children.push(other);
+    let out = "";
+    other.stdout.on("data", (d: Buffer) => (out += d.toString()));
+    await until(() => /^lease 1 /m.test(out));
+    await expect(hold({ env: { ...env, CARETOOK_BROWSER_LEASE_WAIT: "1" } })).rejects.toThrow(
+      /gave up waiting 1 s for a free slot/,
+    );
+    expect(held(2)).toBe(false);
+  });
+
+  it("frees a run's lease once its last browser test file ends, before the run's close", async () => {
+    const run = {};
+    releases.push(await holdForRun(run, { repo: REPO, main, env, stderr: toLeaseErr }));
+    const reporter = releaseAfterBrowsers(run);
+    const browser = { config: { browser: { enabled: true } } };
+    const node = { config: { browser: { enabled: false } } };
+    const spec = (project: object) => ({ project }) as unknown as TestSpecification;
+    const ended = (project: object) => reporter.onTestModuleEnd?.({ project } as unknown as TestModule);
+    reporter.onTestRunStart?.([spec(browser), spec(node), spec(browser)]);
+    await ended(browser);
+    await ended(node);
+    expect(held()).toBe(true);
+    await ended(browser);
+    expect(held()).toBe(false);
   });
 
   it("is released when the process it lives for exits", async () => {
@@ -131,6 +181,7 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
     const lease = await hold();
     expect(lease.held).toBe(true);
     expect(held()).toBe(true);
+    expect(leaseErr).toContain("99999999");
   });
 
   it("runs a command with a leading env assignment, or a compound one", async () => {
@@ -150,6 +201,17 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
 });
 
 describe("the browser lease helper", () => {
+  it("reads CARETOOK_BROWSER_LEASE_WAIT as whole seconds, and refuses a bad one by name", () => {
+    expect(leaseWait({})).toBeUndefined();
+    expect(leaseWait({ CARETOOK_BROWSER_LEASE_WAIT: " " })).toBeUndefined();
+    expect(leaseWait({ CARETOOK_BROWSER_LEASE_WAIT: "90" })).toBe(90);
+    for (const bad of ["0", "-5", "soon", "1.5"]) {
+      const read = () => leaseWait({ CARETOOK_BROWSER_LEASE_WAIT: bad });
+      expect(read).toThrow("CARETOOK_BROWSER_LEASE_WAIT");
+      expect(read).toThrow(`"${bad}"`);
+    }
+  });
+
   it("finds a command it can run, and not one it can't", () => {
     expect(canRun("sh -c true", REPO)).toBe(true);
     expect(canRun("A=1 sh", REPO)).toBe(true);
@@ -158,17 +220,106 @@ describe("the browser lease helper", () => {
   });
 
   it("fails loudly with no lease command, or one that can't run", async () => {
-    await expect(holdLease({ repo: repoWith("none", {}), main, env })).rejects.toThrow(/no hooks\.lease/);
+    await expect(holdLease({ repo: repoWith("none", {}), main, env, stderr: toLeaseErr })).rejects.toThrow(
+      /no hooks\.lease/,
+    );
     await expect(
-      holdLease({ repo: repoWith("broken", { lease: "no-such-lease-command" }), main, env }),
+      holdLease({
+        repo: repoWith("broken", { lease: "no-such-lease-command" }),
+        main,
+        env,
+        stderr: toLeaseErr,
+      }),
     ).rejects.toThrow(/no browser lease: the lease command \(no-such-lease-command\) exited with 127/);
     expect(held()).toBe(false);
+    // The shell's own complaint reaches the given sink, not the run's output.
+    expect(leaseErr).toContain("no-such-lease-command");
+  });
+
+  it("fails only once the command's messages have all reached the sink", async () => {
+    // A command whose last message comes after it has exited: a child still
+    // holding its stderr writes it later.
+    const script = join(root, "late-stderr.sh");
+    writeFileSync(script, `(sleep 0.3; echo "late complaint" >&2) &\nexit 3\n`);
+    const repo = repoWith("late-stderr", { lease: `sh ${script}` });
+    await expect(holdLease({ repo, main, env, stderr: toLeaseErr })).rejects.toThrow(/exited with 3/);
+    expect(leaseErr).toContain("late complaint");
+  });
+
+  it("adds its early release to a run once, and never in watch mode (the setup runs once per process)", () => {
+    const configure = (watch: boolean) => {
+      const vitest = { config: { watch, reporters: [] as unknown[] } };
+      const plugin = browserLeasePlugin();
+      for (let i = 0; i < 2; i++) plugin.configureVitest({ vitest: vitest as unknown as Vitest });
+      return vitest.config.reporters.length;
+    };
+    expect(configure(false)).toBe(1);
+    expect(configure(true)).toBe(0);
+  });
+
+  it("frees the lease before a real Vitest run closes", { timeout: 30_000 }, async () => {
+    // A small run of Vitest itself: a "leased" project standing in for browser
+    // mode, holding a stand-in lease through the real global setup path, and a
+    // plain project after it. The stand-in marks its release in a file.
+    const dir = join(root, "real-run");
+    const repo = repoWith("real-run-repo", { lease: `sh ${join(root, "stand-in-lease.sh")}` });
+    const released = join(root, "stand-in-released");
+    writeFileSync(
+      join(root, "stand-in-lease.sh"),
+      `echo "lease 1 ${root}"\ncat >/dev/null\n: > "${released}"\n`,
+    );
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "a.test.ts"), `test("a", () => {});\n`);
+    writeFileSync(join(dir, "b.test.ts"), `test("b", () => {});\n`);
+    writeFileSync(
+      join(dir, "setup.ts"),
+      `import { holdForRun } from ${JSON.stringify(fileURLToPath(new URL("./browserLease.ts", import.meta.url)))};
+let release: (() => Promise<void>) | undefined;
+export async function setup(project: { vitest: object }) {
+  release = await holdForRun(project.vitest, ${JSON.stringify({ repo, main, env: { PATH: env.PATH } })});
+}
+export async function teardown() { await release?.(); }
+`,
+    );
+    let atRunEnd: boolean | undefined;
+    const { createVitest } = await import("vitest/node");
+    const vitest = await createVitest(
+      "test",
+      {
+        config: false,
+        root: dir,
+        watch: false,
+        globals: true,
+        reporters: [{ onTestRunEnd: () => void (atRunEnd = existsSync(released)) }],
+        projects: [
+          {
+            plugins: [browserLeasePlugin((project) => project.name === "leased")],
+            test: {
+              name: "leased",
+              root: dir,
+              include: ["a.test.ts"],
+              globals: true,
+              globalSetup: ["./setup.ts"],
+            },
+          },
+          { test: { name: "plain", root: dir, include: ["b.test.ts"], globals: true } },
+        ],
+      },
+      { cacheDir: join(root, "vite-cache") },
+    );
+    try {
+      await vitest.start();
+      expect(vitest.state.getCountOfFailedTests()).toBe(0);
+    } finally {
+      await vitest.close();
+    }
+    expect(atRunEnd).toBe(true);
   });
 
   it("takes no lease, and runs no command, with no .loops/ in the main checkout", async () => {
     const plain = join(root, "plain");
     mkdirSync(plain, { recursive: true });
-    const lease = await holdLease({ repo: repoWith("none2", {}), main: plain, env });
+    const lease = await holdLease({ repo: repoWith("none2", {}), main: plain, env, stderr: toLeaseErr });
     expect(lease.held).toBe(false);
     expect(held()).toBe(false);
     await lease.release();

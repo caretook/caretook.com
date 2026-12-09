@@ -24,6 +24,7 @@ import { DEV_GROUP_ID } from "./careGroups";
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
 export const JOINER_EMAIL = "joiner@example.com";
+export const JOINER_NAME = "Sam Okoro";
 const OWNER_EMAIL = "member@example.com";
 
 export const EMAIL_INVITE_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8f0001";
@@ -34,14 +35,14 @@ const CONSENT_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8f0004";
 export const EMAIL_INVITE_TOKEN = "DevFamilyEmailInvite-seeded-0001";
 export const LINK_TOKEN = "DevFamilyViewerLink-seeded-0001";
 
-const daysFromNow = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+const daysFromNow = (days: number, now: number) => new Date(now + days * 24 * 60 * 60 * 1000).toISOString();
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
 
   await db
     .insert(userSchema)
-    .values({ email: JOINER_EMAIL, name: "Dev Joiner", role: "member", emailVerified: true, ...seedAudits })
+    .values({ email: JOINER_EMAIL, name: JOINER_NAME, role: "member", emailVerified: true, ...seedAudits })
     .onConflictDoNothing({ target: userSchema.email });
   const [joiner] = await db
     .select({ id: userSchema.id })
@@ -78,9 +79,9 @@ export const seed = async () => {
         email: "sam.invited@example.com",
         role: "caretaker",
         tokenHash: hashInviteToken(EMAIL_INVITE_TOKEN),
-        expiresAt: daysFromNow(7),
+        expiresAt: daysFromNow(7, now),
         consentAttestedBy: owner.id,
-        consentAttestedAt: new Date().toISOString(),
+        consentAttestedAt: new Date(now).toISOString(),
         consentVersion: CONSENT_VERSION,
         ...sentBy,
       },
@@ -91,7 +92,7 @@ export const seed = async () => {
         role: "viewer",
         tokenHash: hashInviteToken(LINK_TOKEN),
         tokenCiphertext: sealed,
-        expiresAt: daysFromNow(30),
+        expiresAt: daysFromNow(30, now),
         maxUses: 10,
         useCount: 1,
         ...sentBy,

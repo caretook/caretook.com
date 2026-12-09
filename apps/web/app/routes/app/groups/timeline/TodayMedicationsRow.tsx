@@ -1,10 +1,13 @@
 import type { TodayCardData } from "./useTodayCard";
 
+import { timelineToday } from "@caretook/data/i18n";
 import { CheckCheck, Pill } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { PassUndoStatus, usePassLog } from "~/components/medications";
 import { Button, LINK, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { medicationStripText } from "~/lib/medications/medicationStrip";
 import { SHEET_LINK_STATE } from "./sheet";
 import { TodayRow, TodayRowSkeleton } from "./TodayRow";
@@ -33,6 +36,8 @@ export function TodayMedicationsRow({
   medications: TodayCardData["medications"];
   status: TodayCardData["status"]["medications"];
 }) {
+  const t = useText(timelineToday);
+  const words = useWords();
   const { strip, ready, fresh, timeZone } = medications;
   const { search } = useLocation();
   const { givenAll, busy, error } = usePassLog(groupId);
@@ -40,8 +45,8 @@ export function TodayMedicationsRow({
   if (!strip) return null;
 
   const { state, pass, tomorrow } = strip;
-  const { lead, title, rest, text } = medicationStripText(strip);
-  const zoneNote = scheduleZoneNote(timeZone, deviceZone());
+  const { lead, title, rest, text } = medicationStripText(strip, words);
+  const zoneNote = scheduleZoneNote(timeZone, deviceZone(), words);
   const dueNow = state !== "next";
 
   return (
@@ -51,7 +56,7 @@ export function TodayMedicationsRow({
       Icon={Pill}
       stale={!fresh}
       seeAll={appUrls.medicationSchedule(groupId)}
-      seeAllLabel="See all medications"
+      seeAllLabel={t("card.seeAllMedications")}
       action={
         canWrite &&
         dueNow && (
@@ -61,11 +66,11 @@ export function TodayMedicationsRow({
             icon={CheckCheck}
             className="shrink-0"
             disabled={busy || !fresh}
-            aria-label={givenAllLabel(pass)}
+            aria-label={givenAllLabel(pass, words)}
             data-given-all=""
             onClick={() => void givenAll(pass)}
           >
-            Given all
+            {t("card.givenAll")}
           </Button>
         )
       }
@@ -102,7 +107,7 @@ export function TodayMedicationsRow({
             preventScrollReset
             prefetch="render"
             className={`${LINK} font-medium`}
-            aria-label={`${title}: open the Dose sheet`}
+            aria-label={t("card.openDose", { title })}
             data-med-open
           >
             {title}

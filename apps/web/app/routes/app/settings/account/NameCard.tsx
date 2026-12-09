@@ -1,19 +1,21 @@
 import type { FormEvent } from "react";
 import type { ActionResult } from "~/lib/core/api";
 
+import { accountSettings } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useRevalidator } from "react-router";
 import { SaveRow, SettingsCard } from "~/components/settings";
 import { Field } from "~/components/ui";
 import { updateSessionUser } from "~/lib/auth/session";
 import { rpc } from "~/lib/core/rpc";
+import { useText } from "~/lib/i18n/useText";
 import { saveFailure } from "./saveFailure";
 
 /** The longest name the server takes. */
 export const NAME_MAX = 100;
 
-/** What an empty name says. */
-export const NAME_REQUIRED = "Enter your name.";
+/** What an empty name says, in English (the tests read it; the card says it in the language in use). */
+export const NAME_REQUIRED = accountSettings.text.name.required;
 
 /**
  * Your name, as your care groups see it. Saving needs the server (there's no
@@ -22,6 +24,7 @@ export const NAME_REQUIRED = "Enter your name.";
  * names the user, so it's refused once the session is someone else's.
  */
 export function NameCard({ userId, name }: { userId: string; name: string | null }) {
+  const t = useText(accountSettings);
   const [value, setValue] = useState(name ?? "");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult>();
@@ -51,13 +54,13 @@ export function NameCard({ userId, name }: { userId: string; name: string | null
   };
 
   return (
-    <SettingsCard id="name" title="Name">
+    <SettingsCard id="name" title={t("name.title")}>
       <form onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
         <Field
           kind="input"
-          label="Your name"
-          help="Everyone in your care groups sees this."
-          error={empty ? NAME_REQUIRED : undefined}
+          label={t("name.label")}
+          help={t("seenByGroups")}
+          error={empty ? t("name.required") : undefined}
           required
         >
           {(control) => (

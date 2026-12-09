@@ -7,6 +7,10 @@ import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 import { useCallback, useMemo, useState } from "react";
 import { redirect, useLocation } from "react-router";
 import { startAtFrom } from "~/lib/timeline/urls";
+import { timelineForms } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { textOf } from "~/lib/i18n/text";
 import { MarkDoseDialog, PassCard, PassUndoStatus } from "~/components/medications";
 import { EmptyState, Sheet } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -93,7 +97,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     const rows = await loadDueDoses(db, group.id);
     const rounds = asNeededRounds(toDueDoses(rows, new Date()), toPasses(rows.passes));
     const doses = asNeededDosesFromForm(form, rounds) ?? [];
-    if (!doses.length) return refuse("That Med time has no current medications to give.");
+    if (!doses.length) return refuse(textOf(timelineForms)("dose.emptyRound"));
     const result = await logDoses(db, group.id, doses);
     return result.ok ? { ok: true } : result;
   }
@@ -116,6 +120,8 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 export default function NewDoseSheet({ loaderData, params }: Route.ComponentProps) {
   const { choices, names, medicationId, slot, passId } = loaderData;
   const group = useGroup();
+  const t = useText(timelineForms);
+  const words = useWords();
   // Opened from quick entry's Edit: the card's status, amount, note and time, filled in.
   const location = useLocation();
   const close = useCloseSheet(doseSheetHome(params.groupId, location.pathname, location.search));
@@ -135,18 +141,19 @@ export default function NewDoseSheet({ loaderData, params }: Route.ComponentProp
       { medicationId, slot, passId },
       new Set(shown.map((p) => p.key)),
       asNeeded,
+      words,
     );
     // Only writers add a medication as they log its dose (an Easy helper logs doses of current ones).
     return group.canWrite
       ? sheet
       : { ...sheet, options: sheet.options.filter((o) => o.value !== NEW_MEDICATION_OPTION) };
-  }, [choices, due, medicationId, slot, passId, shown, asNeeded, group.canWrite]);
+  }, [choices, due, medicationId, slot, passId, shown, asNeeded, group.canWrite, words]);
   const warningsFor = useCallback(
-    (planned: PlannedDose) => doseSheetWarnings(due, asNeeded, planned, new Date()),
-    [due, asNeeded],
+    (planned: PlannedDose) => doseSheetWarnings(due, asNeeded, planned, new Date(), words),
+    [due, asNeeded, words],
   );
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Log a dose">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("titles.logDose")}>
       <PassUndoStatus groupId={params.groupId} className="mb-2" />
       {shown.length > 0 && (
         <div className="mb-4 space-y-2" data-dose-passes>
@@ -167,9 +174,7 @@ export default function NewDoseSheet({ loaderData, params }: Route.ComponentProp
       <MarkDoseDialog marking={marking} groupId={params.groupId} onClose={() => setMarking(null)} />
       {choices.length === 0 && (
         <EmptyState className="mb-2" data-no-medications="">
-          {group.canWrite
-            ? "There are no current medications yet. Add one as you log its dose."
-            : "There are no current medications yet."}
+          {group.canWrite ? t("dose.none") : t("dose.noneToAdd")}
         </EmptyState>
       )}
       {options.length > 0 && (

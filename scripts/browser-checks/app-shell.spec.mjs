@@ -228,10 +228,10 @@ test("members: changes reach another device", async ({ device }) => {
   await stay(O);
 
   await test.step("made an admin: on the server, and their device gets role menus and Remove without a reload", async () => {
-    await choose(M, "Dev Caretaker", "admin");
-    await serverBecomes("Dev Member:owner,Dev Caretaker:admin,Dev Viewer:viewer");
-    await expect(roleSelect(O, "Dev Caretaker")).toHaveValue("admin", { timeout: 20_000 });
-    await expect(memberRow(O, "Dev Viewer").getByRole("button", { name: /Remove/ })).toBeVisible();
+    await choose(M, "Jordan Ellis", "admin");
+    await serverBecomes("Maya Chen:owner,Jordan Ellis:admin,Leo Martins:viewer");
+    await expect(roleSelect(O, "Jordan Ellis")).toHaveValue("admin", { timeout: 20_000 });
+    await expect(memberRow(O, "Leo Martins").getByRole("button", { name: /Remove/ })).toBeVisible();
     expect(await stayed(O)).toBe(1);
   });
 
@@ -249,10 +249,10 @@ test("members: changes reach another device", async ({ device }) => {
   const detailsBefore = await detailsRows(O);
 
   await test.step("made a viewer: their list follows, without a reload", async () => {
-    await choose(M, "Dev Caretaker", "viewer");
-    await serverBecomes("Dev Member:owner,Dev Caretaker:viewer,Dev Viewer:viewer");
-    await expect(roleSelect(O, "Dev Viewer")).toHaveCount(0, { timeout: 20_000 });
-    await expect(memberRow(O, "Dev Caretaker").locator("[data-role]")).toHaveText("Viewer", {
+    await choose(M, "Jordan Ellis", "viewer");
+    await serverBecomes("Maya Chen:owner,Jordan Ellis:viewer,Leo Martins:viewer");
+    await expect(roleSelect(O, "Leo Martins")).toHaveCount(0, { timeout: 20_000 });
+    await expect(memberRow(O, "Jordan Ellis").locator("[data-role]")).toHaveText("Viewer", {
       timeout: 20_000,
     });
     await bar(O).locator("a").first().click();
@@ -288,13 +288,13 @@ test("members: changes reach another device", async ({ device }) => {
   });
 
   await test.step("removed: their device loses the group's entries on the next sync, and /app says they're in no care group", async () => {
-    const remove = memberRow(M, "Dev Caretaker").locator("button");
+    const remove = memberRow(M, "Jordan Ellis").locator("button");
     await expect(remove).toBeEnabled({ timeout: 20_000 });
     await remove.click();
     const dialog = M.locator("dialog[open]");
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Remove", exact: true }).click();
-    await serverBecomes("Dev Member:owner,Dev Viewer:viewer");
+    await serverBecomes("Maya Chen:owner,Leo Martins:viewer");
     await expect(rowsOf(O)).toHaveCount(0, { timeout: 30_000 });
     await O.goto("/app");
     await expect(O.locator("main")).toContainText("You're not in a care group yet", { timeout: 30_000 });
@@ -307,8 +307,8 @@ test("members: changes reach another device", async ({ device }) => {
 
   await test.step("the seeds' memberships are back (in SQL), and the owner's list follows", async () => {
     restoreSeeds();
-    await expect(roleSelect(M, "Dev Caretaker")).toHaveValue("caretaker", { timeout: 30_000 });
-    expect(serverMembers()).toBe("Dev Member:owner,Dev Caretaker:caretaker,Dev Viewer:viewer");
+    await expect(roleSelect(M, "Jordan Ellis")).toHaveValue("caretaker", { timeout: 30_000 });
+    expect(serverMembers()).toBe("Maya Chen:owner,Jordan Ellis:caretaker,Leo Martins:viewer");
   });
 
   await test.step("a caretaker again: the details row comes back on the next sync", async () => {
@@ -344,7 +344,7 @@ test("easy role: the owner's choice reaches the member's device", async ({ devic
     await signIn(M, "member@example.com");
     await M.goto(`/app/groups/${DEV_FAMILY}/settings/members`);
     const select = M.locator('main [data-section="members"] li[data-member]')
-      .filter({ has: M.locator("p", { hasText: "Dev Caretaker" }) })
+      .filter({ has: M.locator("p", { hasText: "Jordan Ellis" }) })
       .locator("select");
     await expect(select).toBeEnabled({ timeout: 40_000 });
     await select.selectOption("easy_helper");

@@ -1,6 +1,7 @@
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { Route } from "./+types/route";
 
+import { joining } from "@caretook/data/i18n";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import { Button, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
@@ -10,6 +11,9 @@ import { NETWORK_ANSWER_MS, withTimeout } from "~/lib/auth/sessionRules";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
+import { RichText } from "~/lib/i18n/RichText";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
 import { EmailChangeResult } from "./EmailChangeResult";
 import { checkChange, parseChange } from "./emailChangeLink";
@@ -32,7 +36,7 @@ import { checkChange, parseChange } from "./emailChangeLink";
 // password sign-in, and lib/auth/session.ts sends any such session here.
 
 export function meta({}: Route.MetaArgs) {
-  return [{ title: "Confirm your email · Caretook" }];
+  return [{ title: textOf(joining)("verify.title") }];
 }
 
 /**
@@ -102,17 +106,22 @@ type VerificationProps = {
 /** A plain verification's page: confirmed, or the form that sends another link. */
 function Verification({ loaderData, actionData }: VerificationProps) {
   const { state, next, email, failure } = loaderData;
+  const t = useText(joining);
   const busy = useNavigation().state !== "idle";
   const submitOnce = useSubmitOnce();
 
   if (state === "verified") {
     return (
-      <AuthCard title="Email confirmed">
+      <AuthCard title={t("verify.confirmedHeading")}>
         <StatusMessage>
-          Your email address is confirmed. <span data-signed-in="">You're signed in.</span>
+          <RichText
+            of={joining}
+            k="verify.confirmedSignedIn"
+            parts={{ signedIn: <span data-signed-in="" /> }}
+          />
         </StatusMessage>
         <Button to={next} variant="primary" block>
-          Continue to Caretook
+          {t("form.continueHome")}
         </Button>
       </AuthCard>
     );
@@ -120,10 +129,10 @@ function Verification({ loaderData, actionData }: VerificationProps) {
 
   if (state === "verifiedSignedOut") {
     return (
-      <AuthCard title="Email confirmed">
-        <StatusMessage>Your email address is confirmed. Sign in to continue.</StatusMessage>
+      <AuthCard title={t("verify.confirmedHeading")}>
+        <StatusMessage>{t("verify.confirmedSignedOut")}</StatusMessage>
         <Button to={accountUrls.signIn("password", next)} variant="primary" block>
-          Sign in
+          {t("form.signIn")}
         </Button>
       </AuthCard>
     );
@@ -133,13 +142,16 @@ function Verification({ loaderData, actionData }: VerificationProps) {
   const error = actionData && "error" in actionData ? actionData.error : failure;
 
   return (
-    <AuthCard title="Confirm your email">
+    <AuthCard title={t("verify.heading")}>
       {state === "expired" ? (
         <ErrorMessage>{authMessages.verifyExpired}</ErrorMessage>
       ) : state === "unchecked" ? null : (
         <p className="text-sm">
-          Before you can use Caretook, confirm your email address. We've sent a link to{" "}
-          {email ? <strong>{email}</strong> : "your email"}: open it on this device.
+          {email ? (
+            <RichText of={joining} k="verify.pending" parts={{ strong: <strong /> }} values={{ email }} />
+          ) : (
+            t("verify.pendingNoEmail")
+          )}
         </p>
       )}
       {sentTo && <StatusMessage>{authMessages.verifySent(sentTo)}</StatusMessage>}
@@ -147,13 +159,20 @@ function Verification({ loaderData, actionData }: VerificationProps) {
         <input type="hidden" name="next" value={next} />
         {email ? <input type="hidden" name="email" value={email} /> : <EmailField defaultValue={sentTo} />}
         {error && <ErrorMessage>{error}</ErrorMessage>}
-        <Button type="submit" variant="primary" block className="mt-2" busy={busy} busyLabel="Sending…">
-          Send a new link
+        <Button
+          type="submit"
+          variant="primary"
+          block
+          className="mt-2"
+          busy={busy}
+          busyLabel={t("form.sending")}
+        >
+          {t("verify.sendNew")}
         </Button>
       </Form>
       <p className="text-center text-sm">
         <Link to={accountUrls.signIn("password", next)} className={LINK}>
-          Back to sign in
+          {t("form.backToSignIn")}
         </Link>
       </p>
     </AuthCard>

@@ -4,7 +4,6 @@ import type { TodoTree, TreeTodo } from "./todoTreeView";
 import { todos as todoText } from "@caretook/data/i18n";
 import type { TodoRuleFields } from "@caretook/data/domain";
 import { assigneeOf, localDate, todoState, dayHeading } from "@caretook/data/domain";
-import { todoWho } from "@caretook/data/labels/filters";
 import { activeWords } from "~/lib/i18n/useWords";
 
 // The todo list's shape (pure; web:unit tests it): which todos the
@@ -14,8 +13,6 @@ import { activeWords } from "~/lib/i18n/useWords";
 /** The "Assigned to" filter's choices, in menu order (Everyone first: the default). */
 export const TODO_WHO = ["everyone", "mine", "unassigned"] as const;
 export type TodoWho = (typeof TODO_WHO)[number];
-
-export const WHO_LABELS: Record<TodoWho, string> = todoWho;
 
 /** The filter's URL param. */
 export const WHO_PARAM = "who";

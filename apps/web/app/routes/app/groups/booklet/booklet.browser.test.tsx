@@ -10,6 +10,7 @@ import { page as medicationChangesPage } from "./pages/medicationChanges";
 import { page as routinePage } from "./pages/routine";
 import { page as timelinePage } from "./pages/timeline";
 import { page as visitNotesPage } from "./pages/visitNotes";
+import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
@@ -285,5 +286,22 @@ describe("the care booklet", () => {
     await expect.element(printButton()).toBeEnabled();
     // The /app frame's own account refresh (`me.get`) is the only request; the booklet makes none.
     expect(asked.filter((path) => path !== "me.get")).toEqual([]);
+  });
+
+  test("in Spanish the setup screen, a checklist entry and the cover (its printed date too) read in Spanish", async () => {
+    await applyLanguage("es");
+    await open();
+    await expect.element(page.getByRole("heading", { level: 1, name: "Libreta de cuidado" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Quitar la selección" })).toBeVisible();
+    await expect.element(page.getByRole("checkbox", { name: /Portada/ })).toBeChecked();
+    const cover = () => document.querySelector("main [data-booklet-page=cover]");
+    await expect
+      .poll(() => cover()?.querySelector("[data-booklet-field=title]")?.textContent)
+      .toBe("Portada");
+    expect(cover()?.querySelector("[data-booklet-field=printed]")?.textContent).toMatch(/^Impreso el /);
+    expect(cover()?.querySelector("[data-cover-page=front] [data-cover-field=marks]")?.textContent).toBe(
+      "Solo lectura",
+    );
+    expect(cover()?.querySelector("[data-cover-photos] h3")?.textContent).toBe("Cómo devolver las hojas");
   });
 });

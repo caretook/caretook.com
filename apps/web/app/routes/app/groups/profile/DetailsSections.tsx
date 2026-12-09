@@ -2,18 +2,16 @@ import type { ProfileSheet } from "~/lib/profiles/urls";
 import type { MemberContactLine } from "~/lib/profiles/memberContact";
 import type { RecipientDetails } from "~/lib/profiles/recipientDetails";
 
+import { common, labelWords, profile as profileText, profilePages } from "@caretook/data/i18n";
+import { insuranceRank } from "@caretook/data/labels/profiles";
 import { Pencil } from "lucide-react";
 import { ContactLines } from "~/components/contact";
 import { Badge, Button, EmptyState, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { memberContactLines } from "~/lib/profiles/memberContact";
-import {
-  INSURANCE_RANK_LABELS,
-  insuranceCall,
-  plansByRank,
-  planTitle,
-} from "~/lib/profiles/recipientDetails";
-import { PROFILE_NEEDS_CONNECTION } from "~/lib/profiles/recipientDisplay";
+import { insuranceCall, plansByRank, planTitle } from "~/lib/profiles/recipientDetails";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { PROFILE_SHEET_STATE, useOnline } from "./profileSheet";
 
 // The writers' sections: the recipient's Contact (phones with
@@ -33,17 +31,18 @@ export function ContactSection({
   details: RecipientDetails;
   canEdit: boolean;
 }) {
-  const lines = memberContactLines(name, details);
+  const t = useText(profilePages);
+  const lines = memberContactLines(name, details, useWords());
   return (
     <Section
       id="contact"
-      title="Contact"
-      actions={canEdit && <EditSheetLink groupId={groupId} sheet="contact" label="Edit contact" />}
+      title={t("sections.contact")}
+      actions={canEdit && <EditSheetLink groupId={groupId} sheet="contact" label={t("edit.contact")} />}
     >
       {lines.length ? (
         <ContactLines lines={lines} data-recipient-contact="" />
       ) : (
-        <EmptyState>No phone, email or address yet.</EmptyState>
+        <EmptyState>{t("empty.contact")}</EmptyState>
       )}
     </Section>
   );
@@ -59,17 +58,19 @@ export function InsuranceSection({
   details: RecipientDetails;
   canEdit: boolean;
 }) {
+  const t = useText(profilePages);
+  const words = useWords();
   const plans = plansByRank(details.insurance);
   return (
     <Section
       id="insurance"
-      title="Insurance"
-      actions={canEdit && <EditSheetLink groupId={groupId} sheet="insurance" label="Edit insurance" />}
+      title={t("sections.insurance")}
+      actions={canEdit && <EditSheetLink groupId={groupId} sheet="insurance" label={t("edit.insurance")} />}
     >
       {plans.length ? (
         <ul className="divide-base-300 divide-y">
           {plans.map((plan) => {
-            const call = insuranceCall(plan);
+            const call = insuranceCall(plan, words);
             const phoneLine: MemberContactLine[] =
               call && plan.phone
                 ? [{ field: "phones", action: call, text: plan.phone.trim(), caption: null, sms: null }]
@@ -81,19 +82,19 @@ export function InsuranceSection({
                 data-plan={plan.rank}
               >
                 <p className="flex flex-wrap items-center gap-2">
-                  <Badge>{INSURANCE_RANK_LABELS[plan.rank]}</Badge>
+                  <Badge>{labelWords({ insuranceRank }, plan.rank, words)}</Badge>
                   <span className="font-medium" data-plan-title="">
                     {planTitle(plan)}
                   </span>
                 </p>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-                  <dt className="text-muted">Member ID</dt>
+                  <dt className="text-muted">{t("insurance.memberId")}</dt>
                   <dd className="font-mono break-all" data-member-id="">
                     {plan.memberId}
                   </dd>
                   {plan.groupNumber && (
                     <>
-                      <dt className="text-muted">Group number</dt>
+                      <dt className="text-muted">{t("insurance.groupNumber")}</dt>
                       <dd className="font-mono break-all" data-group-number="">
                         {plan.groupNumber}
                       </dd>
@@ -106,7 +107,7 @@ export function InsuranceSection({
           })}
         </ul>
       ) : (
-        <EmptyState>No insurance plans yet.</EmptyState>
+        <EmptyState>{t("empty.insurance")}</EmptyState>
       )}
     </Section>
   );
@@ -123,6 +124,8 @@ export function EditSheetLink({
   label: string;
 }) {
   const online = useOnline();
+  const actions = useText(common);
+  const shared = useText(profileText);
   const noteId = `profile-${sheet}-offline`;
   if (!online)
     return (
@@ -135,10 +138,10 @@ export function EditSheetLink({
           aria-describedby={noteId}
           data-edit-sheet={sheet}
         >
-          Edit
+          {actions("actions.edit")}
         </Button>
         <p id={noteId} className="text-muted max-w-40 text-xs" data-needs-connection="">
-          {PROFILE_NEEDS_CONNECTION}
+          {shared("needsConnection")}
         </p>
       </div>
     );
@@ -154,7 +157,7 @@ export function EditSheetLink({
       aria-label={label}
       data-edit-sheet={sheet}
     >
-      Edit
+      {actions("actions.edit")}
     </Button>
   );
 }

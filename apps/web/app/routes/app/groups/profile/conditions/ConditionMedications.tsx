@@ -1,8 +1,10 @@
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
+import { setup } from "@caretook/data/i18n";
 import { Link } from "react-router";
 import { LINK, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { medicationTitle } from "@caretook/data/schema";
 
@@ -18,12 +20,13 @@ export function ConditionMedications({
   groupId: string;
   medications: readonly LocalMedication[];
 }) {
+  const t = useText(setup);
   const linkState = useMedicationLinkState();
   if (!medications.length) return null;
   return (
     <section aria-labelledby="condition-medications-heading" data-condition-medications>
       <h3 id="condition-medications-heading" className={`${TITLE_SUB} text-muted`}>
-        Medications for it
+        {t("conditions.medications")}
       </h3>
       <ul className="mt-1 space-y-1">
         {medications.map((m) => (

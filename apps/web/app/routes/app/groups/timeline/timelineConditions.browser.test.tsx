@@ -164,11 +164,14 @@ describe("a condition written on this device", () => {
       ["PUT", "timeline_entry"],
       ["PATCH", "recipient_condition"],
     ]);
-    // Each entry's id is the condition's and the save's time, as the server derives it.
+    // Each entry's id is the condition's and the save's time, as the server derives it; the
+    // "added" entry is dated the first of its since (1 January 2020, midnight in the recipient's
+    // zone), the others at the save.
     for (const i of [0, 2, 4]) {
       const updatedAt = queued[i]!.data!.updated_at as string;
+      const occurredAt = i === 0 ? "2020-01-01T08:00:00.000000Z" : updatedAt;
       expect(queued[i + 1]?.id).toBe(conditionChangeId(id, updatedAt));
-      expect(queued[i + 1]?.data).toMatchObject({ kind: "conditionChange", occurred_at: updatedAt });
+      expect(queued[i + 1]?.data).toMatchObject({ kind: "conditionChange", occurred_at: occurredAt });
     }
   });
 });

@@ -1,17 +1,16 @@
-import { common } from "@caretook/data/i18n";
+import { common, connectPage } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { useCallback, useEffect, useState } from "react";
-import { ASK_FAILED, ASK_OFFLINE } from "~/lib/connectors/connectGuide";
 import { rpc } from "~/lib/core/rpc";
 import { errorText } from "~/lib/i18n/errorText";
 import { textOf } from "~/lib/i18n/text";
 
 /** What a failed ask says: offline, signed out, the server's refusal, or a generic retry. */
 const failure = (e: unknown) => {
-  if (e instanceof TypeError) return ASK_OFFLINE;
+  if (e instanceof TypeError) return textOf(connectPage)("ask.offline");
   if (e instanceof ORPCError && e.code === "UNAUTHORIZED") return textOf(common)("errors.signedOut");
   if (e instanceof ORPCError && e.status < 500 && e.message) return errorText(e);
-  return ASK_FAILED;
+  return textOf(connectPage)("ask.failed");
 };
 
 /**

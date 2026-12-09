@@ -129,7 +129,12 @@ describe("tags on a provider", () => {
     // Each tap its own write: nothing touched the provider, and the sheet is still open.
     expect((await device.queued()).filter((w) => w.type === "provider")).toEqual([]);
     await expect.element(page.getByRole("dialog", { name: "Edit Dr. Elena Alvarez" })).toBeInTheDocument();
-    // Tagging isn't an edit to discard: the sheet closes without asking.
+    // Tagging isn't an edit to discard: the sheet closes without asking. The removed chip took
+    // focus with it, to the body, and React Aria brings it back into the sheet a frame later;
+    // an Escape before that lands on the body, which the sheet never hears.
+    await expect
+      .poll(() => document.querySelector("[role=dialog]")?.contains(document.activeElement))
+      .toBe(true);
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelector(sheet)).toBeNull();
   });

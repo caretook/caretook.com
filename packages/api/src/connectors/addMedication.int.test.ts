@@ -497,6 +497,29 @@ describe("add_medication", () => {
     ]);
   });
 
+  it("dates a current one's started entry the day it started", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const added = await callTool(handler, token, "add_medication", {
+      name: "Lisinopril",
+      type: "prescription",
+      startedOn: "2025-06-01",
+      schedule: { type: "scheduled", slots: [{ medTime: "Morning" }] },
+    });
+    const id = added.structuredContent.medicationId as string;
+    const timeline = await callTool(handler, token, "list_timeline", {
+      kinds: ["medicationChange"],
+      from: "2025-01-01T00:00:00Z",
+    });
+    const entries = timeline.structuredContent.entries as {
+      occurredAt: string;
+      details: { medicationId?: string; change?: string };
+    }[];
+    expect(entries.filter((e) => e.details.medicationId === id).map((e) => Date.parse(e.occurredAt))).toEqual(
+      [zonedInstant("2025-06-01", "00:00", "America/Los_Angeles").getTime()],
+    );
+  });
+
   it("refuses a past one without its stop day or a discontinued one without a reason, writing nothing", async () => {
     const w = await world();
     const token = await w.connect();

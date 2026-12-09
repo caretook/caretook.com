@@ -5,6 +5,7 @@ import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 import type { SyncDb } from "~/lib/sync";
 
+import { profilePages, setup } from "@caretook/data/i18n";
 import { useState } from "react";
 import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
@@ -12,6 +13,8 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import {
   loadConditionProviders,
   loadFormProviders,
@@ -63,7 +66,7 @@ export async function clientAction({
   const { db } = context.get(sessionContext);
   const action = conditionActionFromForm(await request.formData());
   if (action?.intent !== "update" || action.conditionId !== params.conditionId)
-    return { ok: false, error: "Nothing to do", issues: [] };
+    return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
   const { conditionId, name, sinceYear, sinceMonth, note, diagnosedById, providers } = action;
   const before = await editable(db, group.id, conditionId);
   const result = await updateCondition(
@@ -106,6 +109,7 @@ const editable = async (db: SyncDb, groupId: string, conditionId: string) => {
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditConditionSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(setup);
   const close = useCloseProfileSheet(params.groupId);
   const condition = useCondition(params.groupId, params.conditionId, loaderData.rows);
   const names = useConditionNames(params.groupId, loaderData.nameRows);
@@ -115,7 +119,9 @@ export default function EditConditionSheet({ loaderData, params }: Route.Compone
       guardChanges
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={condition ? `Edit ${condition.name}` : "Edit condition"}
+      title={
+        condition ? t("conditions.sheet.edit", { name: condition.name }) : t("conditions.sheet.editFallback")
+      }
     >
       {condition ? (
         <EditForm

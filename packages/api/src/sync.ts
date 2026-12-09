@@ -246,12 +246,17 @@ export const sync = {
     )
     .handler(async ({ context, input }) => {
       const results: CrudResult[] = [];
+      // A split over the write limit comes op by op: its claim copies need the series PUT before them.
+      const seriesPut = new Set<string>();
       for (const ops of writesOf(input.ops)) {
-        let outcome = await applyWrite(context, ops);
+        let outcome = await applyWrite({ ...context, seriesPut }, ops);
         if ("error" in outcome && !isRejection(outcome.error) && isClash(outcome.error))
-          outcome = await applyWrite(context, ops);
+          outcome = await applyWrite({ ...context, seriesPut }, ops);
         if (!("error" in outcome)) {
-          for (const op of ops) results.push({ id: op.id, status: "applied" });
+          for (const op of ops) {
+            results.push({ id: op.id, status: "applied" });
+            if (op.table === "appointment_series" && op.op === "PUT") seriesPut.add(op.id);
+          }
           continue;
         }
         const { at, error } = outcome;

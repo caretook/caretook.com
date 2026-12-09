@@ -1,9 +1,11 @@
 import type { LastEntryRow } from "~/lib/timeline/easyEntries.sync";
 
+import { timelineToday } from "@caretook/data/i18n";
 import { Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useEntryRemoval } from "~/components/entry";
 import { Button, ICON_LG, Message } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { lastOwnEntryQuery } from "~/lib/timeline/easyEntries.sync";
 import { isEntryKind } from "~/lib/timeline/entryDisplay";
@@ -25,6 +27,7 @@ const PAUSE_MS = 1000;
  * `aria-disabled` during the pause, to keep its focus.
  */
 export function RemoveLastEntry({ groupId, userId, now }: { groupId: string; userId: string; now: Date }) {
+  const t = useText(timelineToday);
   const query = useMemo(() => lastOwnEntryQuery(groupId, userId), [groupId, userId]);
   const [latest] = useLiveQuery<LastEntryRow>(query.sql, query.params, NO_ROWS);
   const entry = removableEntry(latest, now);
@@ -63,7 +66,7 @@ export function RemoveLastEntry({ groupId, userId, now }: { groupId: string; use
           onClick={() => void removeOnce({ id, kind })}
         >
           <Undo2 aria-hidden="true" className={ICON_LG} />
-          Remove my last entry
+          {t("removeLast")}
         </Button>
       )}
       <Message tone="error">{error}</Message>

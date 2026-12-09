@@ -41,11 +41,11 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
 export const MORE_USERS = [
-  { email: "trio@example.com", name: "Dev Trio" },
-  { email: "groupadmin@example.com", name: "Dev Group Admin" },
-  { email: "viewer2@example.com", name: "Dev Viewer Two" },
-  { email: "owner2@example.com", name: "Dev Owner Two" },
-  { email: "solo@example.com", name: "Dev Solo" },
+  { email: "trio@example.com", name: "Tess Morgan" },
+  { email: "groupadmin@example.com", name: "Grant Okafor" },
+  { email: "viewer2@example.com", name: "Nina Park" },
+  { email: "owner2@example.com", name: "Omar Haddad" },
+  { email: "solo@example.com", name: "Iris Novak" },
 ] as const satisfies readonly Pick<UserInsert, "email" | "name">[];
 
 type Email = (typeof MORE_USERS)[number]["email"];
@@ -268,7 +268,7 @@ export const MORE_GROUPS: MoreGroup[] = [
 ];
 
 /** Every group as rows, ids resolved; authors still by email. */
-export const seedRows = (now = Date.now()) =>
+export const seedRows = (now: number) =>
   MORE_GROUPS.map((group, g) => {
     const gid = groupId(g);
     const rid = recipientId(g);
@@ -331,7 +331,7 @@ export const seedRows = (now = Date.now()) =>
     return { group, groupId: gid, recipientId: rid, entries, provider, medication, medicationEntry, addedAt };
   });
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   await db
     .insert(userSchema)
@@ -362,7 +362,7 @@ export const seed = async () => {
       .onConflictDoNothing({ target: [accountSchema.providerId, accountSchema.accountId] });
   }
 
-  for (const rows of seedRows()) {
+  for (const rows of seedRows(now)) {
     const { group } = rows;
     const owner = userId(group.members.find((m) => m.role === "owner")?.email ?? group.medication.author);
     const by = (email: Email) => ({ createdBy: userId(email), updatedBy: userId(email) });

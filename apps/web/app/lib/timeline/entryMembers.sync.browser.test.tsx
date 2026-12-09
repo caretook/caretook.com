@@ -7,11 +7,13 @@ import { renderWithDevice } from "../../../test/device";
 import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import {
   entryMembersQuery,
+  groupTypedNamesQuery,
   linkMember,
   restoreMember,
   timelineMembersQuery,
   toEntryMemberLink,
   unlinkMember,
+  useGroupTypedNames,
 } from "./entryMembers.sync";
 import { readRows } from "./timeline.sync";
 import { peopleOf } from "@caretook/data/domain";
@@ -198,5 +200,35 @@ describe("the reads", () => {
     expect(peopleOf(entry, (await people(dose.id)).map(toEntryMemberLink))).toMatchObject([
       { role: "gave", people: [{ type: "someone" }] },
     ]);
+  });
+});
+
+describe("the group's typed names", () => {
+  const names = (rows: { name: string }[]) => rows.map((r) => r.name);
+
+  test("a trailing tab or line end is trimmed, so the name is one", async () => {
+    const { db } = await open([
+      event,
+      entryMember(event.id, "driver", { name: "Judy Lark\t" }),
+      entryMember(event.id, "with", { name: "\n judy lark" }),
+      entryMember(event.id, "with", { name: "\t" }),
+    ]);
+    const rows = await readRows<{ name: string }>(db, groupTypedNamesQuery(TEST_GROUP.id));
+    expect(names(rows).map((n) => n.toLowerCase())).toEqual(["judy lark"]);
+    expect(names(rows)[0]).toMatch(/^\S.*\S$/);
+  });
+
+  test("names that fold alike beyond ASCII are one label, as first typed", async () => {
+    const Names = () => <p>{`Names: ${useGroupTypedNames(TEST_GROUP.id).join("|")}`}</p>;
+    const { screen } = await renderWithDevice({
+      element: <Names />,
+      fixtures: [
+        event,
+        entryMember(event.id, "driver", { name: "Élan Ray" }, { createdAt: hoursAgo(5) }),
+        entryMember(event.id, "with", { name: "élan ray\t" }, { createdAt: hoursAgo(2) }),
+        entryMember(event.id, "with", { name: "Zed Moss" }),
+      ],
+    });
+    await expect.element(screen.getByText("Names: Zed Moss|Élan Ray")).toBeVisible();
   });
 });

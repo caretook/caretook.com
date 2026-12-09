@@ -3,9 +3,11 @@ import type { PassRow } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationsPageTab } from "~/lib/medications/urls";
 
 import { canAddPass } from "@caretook/data/schema";
+import { medicationPages } from "@caretook/data/i18n";
 import { Clock, Pill } from "lucide-react";
 import { useMemo } from "react";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
 import { passesQuery, toPasses } from "~/lib/medications/medicationPasses.sync";
 import { MEDICATION_SHEET_STATE, PASS_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { useLiveQuery } from "~/lib/sync";
@@ -20,6 +22,7 @@ const NO_ROWS: PassRow[] = [];
  * is the sheets' pages, so the frame loads their modules ahead.
  */
 export function useAddMenu(groupId: string, tab: MedicationsPageTab | null, search: string) {
+  const t = useText(medicationPages);
   const query = passesQuery(groupId);
   const passRows = useLiveQuery<PassRow>(query.sql, query.params, NO_ROWS);
   const roomForPass = useMemo(() => canAddPass(toPasses(passRows)), [passRows]);
@@ -30,14 +33,14 @@ export function useAddMenu(groupId: string, tab: MedicationsPageTab | null, sear
     const items: MenuEntry[] = [
       {
         id: "medication",
-        label: "Medication",
+        label: t("menu.medication"),
         icon: Pill,
         href: newMedication,
         state: MEDICATION_SHEET_STATE,
       },
       roomForPass && {
         id: "pass",
-        label: "Med time",
+        label: t("menu.pass"),
         icon: Clock,
         href: newPass,
         // From the Med times tab, closing goes back to it; from another tab, the sheet closes onto Med times.
@@ -45,5 +48,5 @@ export function useAddMenu(groupId: string, tab: MedicationsPageTab | null, sear
       },
     ];
     return { items, prefetch: [newMedication, newPass] };
-  }, [groupId, tab, search, roomForPass]);
+  }, [groupId, tab, search, roomForPass, t]);
 }

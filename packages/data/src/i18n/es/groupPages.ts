@@ -48,6 +48,9 @@ export default {
     members: {
       you: "tú",
       former: "Exmiembro",
+      member: "Miembro",
+      nameYou: "{{name}} (tú)",
+      unassigned: "Sin asignar",
     },
   },
 } satisfies Translation<typeof groupPages>;

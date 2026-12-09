@@ -3,7 +3,10 @@ import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 import { ClipboardPlus } from "lucide-react";
 import { Badge, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { CONDITION_STATUS_LABELS, sinceText } from "~/lib/profiles/conditions";
+import { labelWords } from "@caretook/data/i18n";
+import { conditionStatus } from "@caretook/data/labels/conditions";
+import { useWords } from "~/lib/i18n/useWords";
+import { sinceText } from "~/lib/profiles/conditions";
 import { PROFILE_SHEET_STATE } from "../profile/profileSheet";
 import type { ParsedSearch } from "@caretook/data/domain";
 import { STRETCHED, ROW, OpenName, Marked } from "./resultParts";
@@ -23,8 +26,9 @@ export function ConditionResultItem({
   /** Opens its read-only sheet here instead of over the profile (the easy roles). */
   onOpen?: () => void;
 }) {
+  const words = useWords();
   const resolved = condition.status === "resolved";
-  const line = [sinceText(condition), condition.note].filter(Boolean).join(" · ");
+  const line = [sinceText(condition, words), condition.note].filter(Boolean).join(" · ");
   return (
     <li
       className={`${ROW} hover:bg-base-200/50`}
@@ -50,7 +54,7 @@ export function ConditionResultItem({
           </OpenName>
           {resolved && (
             <Badge tone={STATUS_TONE.past} className="shrink-0" data-marker="">
-              {CONDITION_STATUS_LABELS.resolved}
+              {labelWords({ conditionStatus }, "resolved", words)}
             </Badge>
           )}
         </p>

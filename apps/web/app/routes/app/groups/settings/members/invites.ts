@@ -1,8 +1,12 @@
+import type { Language } from "@caretook/data/language";
 import type { ActionResult } from "~/lib/core/api";
 
+import { parseLanguage } from "@caretook/data/language";
 import { isManagerRole } from "@caretook/data/permissions";
+import { members, type Words } from "@caretook/data/i18n";
 import { invitableRoles, inviteEmailZ } from "@caretook/data/schema";
 import { errorText } from "~/lib/i18n/errorText";
+import { activeWords } from "~/lib/i18n/useWords";
 
 // The pure parts of inviting from the Members page: who may invite, what an
 // invite's line says, a member's history line, and checking the invite form.
@@ -31,18 +35,25 @@ export const mayResend = (myRole: string | null, invite: { role: string; status:
 export const mayRevoke = (myRole: string | null, invite: { status: string }) =>
   invite.status === "pending" && isManagerRole(myRole);
 
-export const shortDate = (iso: string, locale?: string) =>
-  new Date(iso).toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" });
+/** A date as "Nov 25, 2026": `locale` is for a test, else the language of `words`. */
+export const shortDate = (iso: string, locale?: string, words: Words = activeWords()) =>
+  new Date(iso).toLocaleDateString(locale ?? words.locale, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 
 /** "Sent by Sam · Expires Nov 25, 2026", "Expired Nov 17, 2026 · …" or "Declined Nov 18, 2026". */
-export const inviteStatusLine = (invite: InviteRow, locale?: string) => {
-  const sentBy = invite.sentBy?.name ? `Sent by ${invite.sentBy.name}` : null;
+export const inviteStatusLine = (invite: InviteRow, locale?: string, words: Words = activeWords()) => {
+  const t = words.of(members);
+  const sentBy = invite.sentBy?.name ? t("history.sentBy", { name: invite.sentBy.name }) : null;
+  const date = (iso: string) => shortDate(iso, locale, words);
   const when =
     invite.status === "declined"
-      ? `Declined ${shortDate(invite.respondedAt ?? invite.expiresAt, locale)}`
+      ? t("when.declined", { date: date(invite.respondedAt ?? invite.expiresAt) })
       : invite.state === "expired"
-        ? `Expired ${shortDate(invite.expiresAt, locale)}`
-        : `Expires ${shortDate(invite.expiresAt, locale)}`;
+        ? t("when.expired", { date: date(invite.expiresAt) })
+        : t("when.expires", { date: date(invite.expiresAt) });
   return invite.status === "declined"
     ? [when, sentBy].filter(Boolean).join(" · ")
     : [sentBy, when].filter(Boolean).join(" · ");
@@ -52,47 +63,57 @@ export const inviteStatusLine = (invite: InviteRow, locale?: string) => {
 export const memberHistory = (
   member: { created_at: string | null; invited_by_name: string | null },
   locale?: string,
+  words: Words = activeWords(),
 ) => {
   if (!member.created_at) return null;
-  const joined = `Joined ${shortDate(member.created_at, locale)}`;
+  const t = words.of(members);
+  const joined = t("when.joined", { date: shortDate(member.created_at, locale, words) });
   const inviter = member.invited_by_name?.trim();
-  return inviter ? `Invited by ${inviter} · ${joined}` : joined;
+  return inviter ? `${t("history.invitedBy", { name: inviter })} · ${joined}` : joined;
 };
 
 type Failure = Extract<ActionResult, { ok: false }>;
 
 /**
  * A submitted invite: a valid address, a role the member may offer, and the
- * attestation ticked. Otherwise the fields' errors.
+ * attestation ticked. Otherwise the fields' errors. A language we speak goes
+ * with it; anything else, or none, is left out.
  */
 export const parseInviteForm = (
-  values: { email: string; role: string; attested: string },
+  values: { email: string; role: string; attested: string; language?: string },
   myRole: string | null,
-): { ok: true; data: { email: string; role: ReturnType<typeof emailInviteRoles>[number] } } | Failure => {
+  words: Words = activeWords(),
+):
+  | {
+      ok: true;
+      data: { email: string; role: ReturnType<typeof emailInviteRoles>[number]; language?: Language };
+    }
+  | Failure => {
+  const t = words.of(members);
   const issues: Failure["issues"] = [];
   const email = values.email.trim();
-  if (!inviteEmailZ.safeParse(email).success)
-    issues.push({ path: "email", message: "Enter an email address." });
+  if (!inviteEmailZ.safeParse(email).success) issues.push({ path: "email", message: t("invite.enterEmail") });
   const role = emailInviteRoles(myRole).find((allowed) => allowed === values.role);
-  if (!role) issues.push({ path: "role", message: "Choose a role." });
-  if (values.attested !== "on")
-    issues.push({ path: "attested", message: "Confirm this before sending the invitation." });
-  if (issues.length || !role) return { ok: false, error: "Check the invitation.", issues };
-  return { ok: true, data: { email, role } };
+  if (!role) issues.push({ path: "role", message: t("chooseRole") });
+  if (values.attested !== "on") issues.push({ path: "attested", message: t("invite.confirmFirst") });
+  if (issues.length || !role) return { ok: false, error: t("invite.check"), issues };
+  const language = parseLanguage(values.language);
+  return { ok: true, data: { email, role, ...(language ? { language } : {}) } };
 };
 
 /**
  * What a refused invite change says. The invite rules' own messages are
  * written for people, so they're shown as they are.
  */
-export const inviteRefusal = (e: unknown): string | null => {
+export const inviteRefusal = (e: unknown, words: Words = activeWords()): string | null => {
   const code = (e as { data?: { code?: unknown } } | null)?.data?.code;
   // Switched off in the admin settings: a plain "not available right now".
-  if (code === "settings:signupClosed") return (e as { message?: string }).message ? errorText(e) : null;
+  if (code === "settings:signupClosed")
+    return (e as { message?: string }).message ? errorText(e, words.language) : null;
   if (typeof code !== "string" || !code.startsWith("careGroupInviteService:")) return null;
-  if (code === "careGroupInviteService:notFound") return "That invitation is no longer waiting.";
+  if (code === "careGroupInviteService:notFound") return words.of(members)("invite.gone");
   // Over the settings' link limits: the issue goes on its field.
   if (code === "careGroupInviteService:linkTooLong" || code === "careGroupInviteService:tooManyUses")
     return null;
-  return (e as { message?: string }).message ? errorText(e) : null;
+  return (e as { message?: string }).message ? errorText(e, words.language) : null;
 };

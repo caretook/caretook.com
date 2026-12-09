@@ -5,7 +5,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
-import { DICTATION_HINT } from "~/components/quick-entry/QuickEntryBox";
+import { jot as jotText } from "@caretook/data/i18n";
 import { EXAMPLE_PROVIDER, quickEntryExamples } from "~/components/quick-entry/quickEntryCopy";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as timeline from "./timelineWithBox";
@@ -230,7 +230,7 @@ describe("in Easy mode", () => {
       fixtures: [fx.member({ userId: TEST_USER.id, role: "caretaker" })],
     });
     await waitUntil(() => !!document.querySelector("[data-easy-timeline]"), "the easy view");
-    const hint = page.getByText(DICTATION_HINT);
+    const hint = page.getByText(jotText.text.box.dictationHint);
     await expect.element(hint).toBeVisible();
     const top = hint.element().getBoundingClientRect().top;
     await press();

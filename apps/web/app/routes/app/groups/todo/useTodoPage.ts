@@ -2,8 +2,11 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import type { TodoRow } from "~/lib/todos/todos.sync";
 import type { loadTodo } from "./loadTodo";
 
+import { groupPages } from "@caretook/data/i18n";
 import { useCallback, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { todoQuery, toTodo } from "~/lib/todos/todos.sync";
@@ -18,6 +21,8 @@ import { scheduleZoneNote } from "@caretook/data/schema";
  */
 export function useTodoPage(groupId: string, todoId: string, initial: Awaited<ReturnType<typeof loadTodo>>) {
   const group = useGroup();
+  const t = useText(groupPages);
+  const words = useWords();
   const timeZone = group.recipient?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const now = useNow(60_000);
 
@@ -31,14 +36,20 @@ export function useTodoPage(groupId: string, todoId: string, initial: Awaited<Re
   const members = useLiveQuery<MemberRow>(memberQuery.sql, memberQuery.params, initial.memberRows);
   const nameOf = useCallback(
     (userId: string) =>
-      userId === group.userId ? "you" : (members.find((m) => m.user_id === userId)?.name ?? "Former member"),
-    [members, group.userId],
+      userId === group.userId
+        ? t("members.you")
+        : (members.find((m) => m.user_id === userId)?.name ?? t("members.former")),
+    [members, group.userId, t],
   );
 
   const zoneNote = useMemo(
     () =>
-      scheduleZoneNote(group.recipient?.timeZone ?? null, Intl.DateTimeFormat().resolvedOptions().timeZone),
-    [group.recipient?.timeZone],
+      scheduleZoneNote(
+        group.recipient?.timeZone ?? null,
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+        words,
+      ),
+    [group.recipient?.timeZone, words],
   );
 
   return { todo, deleted, state: todoState(todo, now, timeZone), nameOf, now, timeZone, zoneNote };

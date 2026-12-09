@@ -22,17 +22,19 @@ export type SeedEntry = {
 };
 
 // About a week of Grandma Edie's timeline, written by the owner and the caretaker.
+// The latest few are a note, a symptom, an event and vitals, so the timeline's
+// first screen shows each kind.
 const ENTRIES: SeedEntry[] = [
   { hoursAgo: 1, author: "caretaker@example.com", kind: "note", body: "Ate most of lunch. Good spirits." },
   {
-    hoursAgo: 3,
+    hoursAgo: 1.4,
     author: "caretaker@example.com",
     kind: "symptom",
     details: { name: "Knee pain", severity: 4 },
     body: "Left knee, after the walk.",
   },
   {
-    hoursAgo: 6,
+    hoursAgo: 1.7,
     author: "member@example.com",
     kind: "event",
     title: "Physical therapy",
@@ -565,7 +567,7 @@ const MORE_ENTRIES: SeedEntry[] = [
         { type: "heartRate", value: 84 },
       ],
     },
-    body: "Standing, after 1 minute. Said she felt a little lightheaded.",
+    body: "Standing, after 1 minute. Said she felt fine.",
   },
 ];
 
@@ -700,7 +702,7 @@ export const seedContentOf = (entry: Omit<SeedEntry, "author"> & { author?: stri
   };
 };
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
 
   const authors = [...new Set(SEED_ENTRIES.map((e) => e.author))];
@@ -710,7 +712,6 @@ export const seed = async () => {
     .where(inArray(userSchema.email, authors));
   const idByEmail = new Map(users.map((u) => [u.email, u.id]));
 
-  const now = Date.now();
   const rows = SEED_ENTRIES.flatMap((entry, index) => {
     const authorId = idByEmail.get(entry.author);
     if (!authorId) return [];

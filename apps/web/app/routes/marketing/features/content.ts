@@ -40,7 +40,7 @@ export const content = {
       ],
       image: {
         name: "timeline-rows",
-        alt: "Grandma Edie's timeline on a phone: today's entries, with a note about lunch and blood pressure readings, and buttons to add a note, symptom, event or vitals.",
+        alt: "Grandma Edie's timeline on a phone: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries: a lunch note, knee pain, physical therapy and a blood pressure reading.",
       },
     },
     {
@@ -57,6 +57,10 @@ export const content = {
         "Runs on your phone: what you type isn't sent to an AI service",
         "Speak it with your keyboard's dictation",
       ],
+      image: {
+        name: "quick-entry",
+        alt: "Jot open on a phone with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
+      },
     },
     {
       id: "easy-mode",
@@ -71,6 +75,10 @@ export const content = {
         "Easy viewers follow along and tick off the todos assigned to them",
         "Owners and admins can choose the four tiles for the group",
       ],
+      image: {
+        name: "easy-mode",
+        alt: "The timeline in Easy mode: the next event, large buttons for her medicines, sleep, a note about her day and bowel movement, a box to jot down what happened, then today's entries.",
+      },
     },
     {
       id: "booklet",
@@ -87,6 +95,11 @@ export const content = {
         "An emergency sheet: code status, who to call, insurance and the care team",
         "Providers, care team contacts, and the todos, with blank lines to write new ones",
       ],
+      // The printed page is always white, so its light and dark files are the same picture (one hash).
+      image: {
+        name: "booklet",
+        alt: "The care booklet's weekly medication chart for Grandma Edie: each morning, evening and bedtime dose by day of the week, with boxes to mark given, skipped or refused, and spaces to write the time of a medicine taken only when needed.",
+      },
     },
     {
       id: "notes-together",
@@ -103,7 +116,7 @@ export const content = {
       ],
       image: {
         name: "live-note",
-        alt: "A note titled Cardiology follow-up, open on a phone, with notes from the visit and the next steps, and the initials of the other person writing it at the top.",
+        alt: "An event titled Family lunch at the lake, open on a phone: today at 4:30 PM at the lake house, with the plans for the day, and the initials of the other person writing it at the top.",
       },
     },
     {
@@ -115,7 +128,7 @@ export const content = {
       ],
       image: {
         name: "live-now",
-        alt: "The timeline in dark mode with a banner saying Dev Caretaker is writing Cardiology follow-up, a Join button, and the note at the top of today's entries.",
+        alt: "The timeline with a banner saying Jordan Ellis is writing Yearly checkup, a Join button, and the note at the top of today's entries.",
       },
     },
     {
@@ -145,6 +158,10 @@ export const content = {
         "Doses and medication changes show on the timeline",
         "Allergies beside the list, and a warning when a medication's name matches one",
       ],
+      image: {
+        name: "medications",
+        alt: "Grandma Edie's medication schedule for today: the Morning and Evening med times, each with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
+      },
     },
     {
       id: "todos",
@@ -159,6 +176,10 @@ export const content = {
         "Show only the ones assigned to you",
         "Viewers can tick off the todos assigned to them",
       ],
+      image: {
+        name: "todos",
+        alt: "The shared todo list by day: pick up groceries and the walker today, call the pharmacy tomorrow, each with who it's assigned to.",
+      },
     },
     {
       id: "planner",
@@ -168,6 +189,10 @@ export const content = {
         "The Planner lists upcoming events and todos together by day, soonest first, with past events one tab away. An event can repeat, be rescheduled, or be cancelled with the reason kept.",
         "Before a visit, Prepare for this visit gathers what has changed since the last one with that provider (medication changes, readings and symptoms) and puts it at the top of the event's notes.",
       ],
+      image: {
+        name: "planner",
+        alt: "The Planner's upcoming list: today's and tomorrow's todos together with a weekly walking group event at the senior center.",
+      },
     },
     {
       id: "calendars",
@@ -183,6 +208,10 @@ export const content = {
         "Outside Caretook, an event shows only who it's for and when, unless you choose to include the details",
         "With Google, Caretook adds a calendar of its own and can't see your others",
       ],
+      image: {
+        name: "calendars",
+        alt: "The Calendar & reminders settings: a switch for reminder emails, a button to create a private calendar feed, and Google Calendar.",
+      },
     },
     {
       id: "sharing",
@@ -199,7 +228,7 @@ export const content = {
       ],
       image: {
         name: "members",
-        alt: "A care group's members screen: three people, an owner, a caretaker and a viewer, each with their role.",
+        alt: "Grandma Edie's timeline as a family member with an easy viewer's role sees it: the next event and today's entries, with nothing to add or change.",
       },
     },
     {
@@ -216,6 +245,10 @@ export const content = {
         "Call, get directions or open the website from a provider's page",
         "Mention a provider in a note with @",
       ],
+      image: {
+        name: "providers",
+        alt: "Grandma Edie's provider directory: her pharmacy, doctors, family medicine practice, home health aide and hospital, each with a call button.",
+      },
     },
     {
       id: "care-periods",
@@ -230,6 +263,10 @@ export const content = {
         "Suggested when an event mentions being admitted or discharged",
         "Search within one stay",
       ],
+      image: {
+        name: "care-periods",
+        alt: "Where Grandma Edie's care has been: at home now on day 15, after a short planned hospital stay for her knee and five days in rehab.",
+      },
     },
     {
       id: "profile",
@@ -245,6 +282,10 @@ export const content = {
         "Emergency contacts, in the order to call",
         "Each family member chooses which of their own contact details the group sees",
       ],
+      image: {
+        name: "profile",
+        alt: "Grandma Edie's profile: her name, birthday and age, blood type, language, allergies and her conditions with when each began.",
+      },
     },
     {
       id: "search",
@@ -258,6 +299,10 @@ export const content = {
         "Put a phrase in quotes, or leave a word out with a minus sign",
         "Narrow a search to one care period",
       ],
+      image: {
+        name: "search",
+        alt: "Search results for pressure in Grandma Edie's care group: tag filters, then her primary care doctor and her blood pressure medicine, each with its Blood pressure tag.",
+      },
     },
     {
       id: "assistants",
@@ -275,6 +320,10 @@ export const content = {
         "Phone numbers, emails and addresses of family members and the person cared for are never sent",
         "Reads a photo of the printed weekly medication chart and logs its doses, never changing one already recorded",
       ],
+      image: {
+        name: "assistants",
+        alt: "A chat with Claude, connected to Caretook: asked what changed with Grandma Edie this week, it answers from the family's timeline with her doctor's visit, afternoons of confusion, new ankle swelling and some good news, and a refill due in about five days.",
+      },
     },
     {
       id: "offline",
@@ -283,6 +332,10 @@ export const content = {
       paragraphs: [
         "Hospitals and waiting rooms often have poor reception. Caretook keeps a copy of your care group on your phone, so you can keep reading and adding entries with no signal. Everything syncs as soon as you're back online.",
       ],
+      image: {
+        name: "offline",
+        alt: "Grandma Edie's timeline on a phone while offline: an Offline badge in the header and a banner saying changes save on the device and sync on reconnecting, with today's entries still showing.",
+      },
     },
   ] satisfies ShowcaseContent[],
 

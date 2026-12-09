@@ -1099,7 +1099,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       60_000,
     );
     await check("todo: on reconnect the tick uploads, done by the viewer", doneBy === viewerId, doneBy);
-    const shown = await waits(A, `${doneLine}?.startsWith("Done by Dev Viewer")`, 20_000);
+    const shown = await waits(A, `${doneLine}?.startsWith("Done by Leo Martins")`, 20_000);
     await check(
       "todo: the member's list shows it done, with the done-by line",
       shown && (await A.evaluate(`${todoRow}?.dataset.todoState`)) === "done",

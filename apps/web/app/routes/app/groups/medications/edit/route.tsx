@@ -3,6 +3,7 @@ import type { ActionResult } from "~/lib/core/api";
 import type { StatusIntent } from "~/lib/medications/medicationStatusForm";
 import type { MedicationRow, RecipientRow } from "~/lib/medications/medications.sync";
 
+import { medicationPages } from "@caretook/data/i18n";
 import { useCallback, useEffect } from "react";
 import { redirect } from "react-router";
 import { MedicationStatusActions } from "~/components/medications";
@@ -13,6 +14,8 @@ import { editMedicationGuard, sheetTab } from "~/lib/medications/medicationSheet
 import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import {
   changeMedicationStatus,
@@ -145,6 +148,8 @@ export async function clientAction({
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditMedicationSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(medicationPages);
+  const words = useWords();
   const close = useCloseMedicationSheet();
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);
 
@@ -166,6 +171,7 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
   const zoneNote = scheduleZoneNote(
     loaderData.recipientTimeZone,
     Intl.DateTimeFormat().resolvedOptions().timeZone,
+    words,
   );
 
   return (
@@ -173,7 +179,7 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
       guardChanges={!gone}
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={`Edit ${medicationTitle(loaderData.medication)}`}
+      title={t("edit", { medication: medicationTitle(loaderData.medication) })}
     >
       <MedicationForm
         key={loaderData.medication.id}

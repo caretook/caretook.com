@@ -2,7 +2,6 @@ import type { AllergySeverity } from "@caretook/data/schema";
 
 import { foldSearchText } from "@caretook/data/domain";
 import { ENGLISH, findText, medications, type Words } from "@caretook/data/i18n";
-import { allergySeverity } from "@caretook/data/labels/allergies";
 import { activeWords } from "../i18n/useWords";
 
 // The recipient's allergies, in words: one line per allergy, the region's
@@ -16,8 +15,6 @@ export type AllergyLike = {
   reaction: string | null;
   severity: AllergySeverity;
 };
-
-export const SEVERITY_LABELS: Record<AllergySeverity, string> = allergySeverity;
 
 const SEVERITY_RANK: Record<AllergySeverity, number> = { severe: 0, moderate: 1, mild: 2, unknown: 3 };
 
@@ -60,10 +57,6 @@ export const allergyState = <A extends AllergyLike>(
     : noKnownAllergiesAt
       ? { kind: "none" }
       : { kind: "notRecorded" };
-
-// In English, for callers that don't translate yet: `allergies.none` and `allergies.notRecorded` are the keys.
-export const NO_KNOWN_ALLERGIES = "No known allergies";
-export const ALLERGIES_NOT_RECORDED = "Allergies not recorded";
 
 /** The region's line: "Penicillin (hives, severe) · Sulfa", "No known allergies" or "Allergies not recorded". */
 export const allergySummary = (state: AllergyState, words: Words = activeWords()) =>

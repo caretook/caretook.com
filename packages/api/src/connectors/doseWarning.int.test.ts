@@ -1,9 +1,11 @@
 import {
   careGroupService,
+  getDb,
   medicationPassService,
   medicationService,
   timelineEntryService,
 } from "@caretook/data";
+import { dayInZone, startOfDay, timeInZone, zonedInstant } from "@caretook/data/domain";
 import { doseWarningText } from "@caretook/data/schema";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
@@ -14,15 +16,25 @@ import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } 
 // as-needed day at its maximum, a least gap not yet passed. A notice, not a refusal: the dose is logged.
 // On an interval (an interval Med time's too) the dose names the instance it
 // answers (`intervalSlotFor`), and is checked as that instance.
-// Times are from now (a dose can't be ahead), slots from them in the group's
-// zone. give_pass on an as-needed Med time warns as its round does (over the
+// Times are from the file's now, read once and the tools' now too (a dose
+// can't be ahead), slots from them in the group's zone, so they pass at any
+// hour and on a day the clocks change (`slotMoments`): a medication is added a week ago (`added`),
+// so a slot just before midnight is on yesterday's schedule, and a round
+// counted toward today's maximum is given since midnight. give_pass on an as-needed Med time warns as its round does (over the
 // maximum, too soon). All data is fictional.
 
 const LA = "America/Los_Angeles";
-const handler = mcpHandler();
-/** A whole minute this many minutes ago, as ISO. */
+const REAL = Date.now();
+/**
+ * The file's now, read once: the tools' clock and every time below. Never a
+ * day's first minute in Los Angeles, which has no earlier minute that day for
+ * a first dose.
+ */
+const NOW = timeInZone(new Date(REAL), LA) === "00:00" ? REAL - 60_000 : REAL;
+const handler = mcpHandler({ now: () => new Date(NOW) });
+/** A whole minute this many minutes before now, as ISO. */
 const minutesAgo = (minutes: number) => {
-  const ms = Date.now() - minutes * 60_000;
+  const ms = NOW - minutes * 60_000;
   return new Date(ms - (ms % 60_000)).toISOString();
 };
 const msOf = (iso: string) => new Date(iso).getTime();
@@ -34,6 +46,26 @@ const clockOf = (iso: string) =>
     minute: "2-digit",
     hourCycle: "h23",
   }).format(new Date(iso));
+/** Whether a slot at this moment's clock, on its day in Los Angeles, is at this moment. */
+const isSlotMoment = (iso: string) =>
+  zonedInstant(dayInZone(new Date(iso), LA), clockOf(iso), LA).toISOString() === iso;
+/**
+ * Moments this many minutes before now (negative: ahead), all moved back by
+ * the same whole hours until a slot at each one's clock is at it: a time the
+ * clocks show twice (01:00-01:59 on a fall-back day) is a slot at its first.
+ * A clock change moves an hour at most, so a few hours back always find
+ * them; past that it throws rather than looping on.
+ */
+const MAX_HOURS_BACK = 4;
+const slotMoments = <T extends number[]>(...minutes: T) => {
+  for (let hours = 0; hours <= MAX_HOURS_BACK; hours++) {
+    const at = minutes.map((m) => minutesAgo(m + hours * 60));
+    if (at.every(isSlotMoment)) return at as { [K in keyof T]: string };
+  }
+  throw new Error(
+    `slotMoments: no slot moments for minutes [${minutes.join(", ")}] moved back 0 to ${MAX_HOURS_BACK} hours`,
+  );
+};
 
 type Answer = Awaited<ReturnType<typeof callTool>>;
 const warningsOf = (answer: Answer) => (answer.structuredContent as { warnings?: string[] }).warnings ?? [];
@@ -43,13 +75,18 @@ let token = "";
 let owner: Awaited<ReturnType<typeof createUser>>;
 let groupId = "";
 
-/** Started days ago, so its slots are on yesterday's and today's schedule. */
-const medication = async (name: string, schedule: Record<string, unknown>) =>
-  ok(
-    await medicationService.create(owner.ctx, { groupId, name, schedule } as never, {
-      changedAt: minutesAgo(7 * 24 * 60),
-    }),
-  )!;
+/**
+ * Added a week ago, so its slots are on yesterday's schedule too: a day before
+ * the one it was added has none, and `changedAt` dates only its change entry.
+ */
+const added = async (ctx: typeof owner.ctx, input: Record<string, unknown>) => {
+  const weekAgo = minutesAgo(7 * 24 * 60);
+  const med = ok(await medicationService.create(ctx, input as never, { changedAt: weekAgo }))!;
+  await getDb().$client.query("UPDATE medication SET created_at = $1 WHERE id = $2", [weekAgo, med.id]);
+  return med;
+};
+const medication = (name: string, schedule: Record<string, unknown>) =>
+  added(owner.ctx, { groupId, name, schedule });
 const logDose = (args: Record<string, unknown>) => callTool(handler, token, "log_dose", args);
 
 describe("log_dose: the Dose sheet's warnings", () => {
@@ -68,7 +105,7 @@ describe("log_dose: the Dose sheet's warnings", () => {
   });
 
   it("a dose for a slot given earlier is logged with the already-given warning", async () => {
-    const givenAt = minutesAgo(25);
+    const [givenAt, now] = slotMoments(25, 0);
     const med = await medication("Lisinopril", { type: "scheduled", slots: [{ time: clockOf(givenAt) }] });
 
     const first = await logDose({
@@ -81,7 +118,12 @@ describe("log_dose: the Dose sheet's warnings", () => {
     expect(warningsOf(first)).toEqual([]);
     expect(textOf(first).split("\n")).toHaveLength(3);
 
-    const second = await logDose({ medicationId: med.id, status: "given", amount: "2 tablets" });
+    const second = await logDose({
+      medicationId: med.id,
+      status: "given",
+      amount: "2 tablets",
+      occurredAt: now,
+    });
     expect(second.isError).toBeUndefined();
     const warning = doseWarningText({ type: "alreadyGiven", time: clockOf(givenAt), givenAt }, LA);
     expect(warning).toMatch(/ dose was already given at /);
@@ -94,12 +136,14 @@ describe("log_dose: the Dose sheet's warnings", () => {
 
   it("an as-needed dose past the day's maximum is logged with the over-maximum warning", async () => {
     const med = await medication("Acetaminophen", { type: "asNeeded", maxPerDay: 2 });
+    // One now for all three: a dose past midnight starts a new day's count.
+    const now = minutesAgo(0);
 
-    const first = await logDose({ medicationId: med.id, status: "given" });
-    const second = await logDose({ medicationId: med.id, status: "given" });
+    const first = await logDose({ medicationId: med.id, status: "given", occurredAt: now });
+    const second = await logDose({ medicationId: med.id, status: "given", occurredAt: now });
     expect([warningsOf(first), warningsOf(second)]).toEqual([[], []]);
 
-    const third = await logDose({ medicationId: med.id, status: "given" });
+    const third = await logDose({ medicationId: med.id, status: "given", occurredAt: now });
     expect(third.isError).toBeUndefined();
     const warning = doseWarningText({ type: "overMax", count: 2, max: 2 }, LA);
     expect(warningsOf(third)).toEqual([warning]);
@@ -108,42 +152,46 @@ describe("log_dose: the Dose sheet's warnings", () => {
   });
 
   it("a first dose, a repeat and a skipped dose answer as before", async () => {
-    const med = await medication("Metoprolol", {
-      type: "scheduled",
-      slots: [{ time: clockOf(minutesAgo(0)) }],
-    });
+    const [now] = slotMoments(0);
+    const med = await medication("Metoprolol", { type: "scheduled", slots: [{ time: clockOf(now) }] });
 
-    const first = await logDose({ medicationId: med.id, status: "given" });
+    const first = await logDose({ medicationId: med.id, status: "given", occurredAt: now });
     expect(warningsOf(first)).toEqual([]);
     expect(textOf(first).split("\n")).toHaveLength(3);
 
-    const repeat = await logDose({ medicationId: med.id, status: "given" });
+    const repeat = await logDose({ medicationId: med.id, status: "given", occurredAt: now });
     expect(textOf(repeat)).toMatch(/^Already logged, nothing added: /);
     expect(warningsOf(repeat)).toEqual([]);
     expect(textOf(repeat).split("\n")).toHaveLength(3);
 
-    const skipped = await logDose({ medicationId: med.id, status: "skipped", note: "Asleep" });
+    const skipped = await logDose({
+      medicationId: med.id,
+      status: "skipped",
+      note: "Asleep",
+      occurredAt: now,
+    });
     expect(warningsOf(skipped)).toEqual([]);
   });
 
   it("a dose more than 120 minutes from a given slot isn't that slot's: no warning", async () => {
-    const givenAt = minutesAgo(235);
-    const med = await medication("Amlodipine", {
-      type: "scheduled",
-      slots: [{ time: clockOf(minutesAgo(240)) }],
-    });
+    const [slot, givenAt, now] = slotMoments(240, 235, 0);
+    const med = await medication("Amlodipine", { type: "scheduled", slots: [{ time: clockOf(slot) }] });
 
     const first = await logDose({ medicationId: med.id, status: "given", occurredAt: givenAt });
     expect(warningsOf(first)).toEqual([]);
-    const late = await logDose({ medicationId: med.id, status: "given", amount: "1 tablet" });
+    const late = await logDose({
+      medicationId: med.id,
+      status: "given",
+      amount: "1 tablet",
+      occurredAt: now,
+    });
     expect(late.isError).toBeUndefined();
     expect(warningsOf(late)).toEqual([]);
   });
 
   it("a dose between two slots warns for the given slot it's recorded against", async () => {
     // Slots two hours apart ("08:00" and "10:00"); the dose at "08:30" is within both windows.
-    const eight = minutesAgo(30);
-    const ten = new Date(msOf(eight) + 120 * 60_000).toISOString();
+    const [eight, ten, now] = slotMoments(30, -90, 0);
     const med = await medication("Levothyroxine", {
       type: "scheduled",
       slots: [{ time: clockOf(eight) }, { time: clockOf(ten) }],
@@ -157,7 +205,12 @@ describe("log_dose: the Dose sheet's warnings", () => {
     });
     expect(warningsOf(first)).toEqual([]);
 
-    const between = await logDose({ medicationId: med.id, status: "given", amount: "2 tablets" });
+    const between = await logDose({
+      medicationId: med.id,
+      status: "given",
+      amount: "2 tablets",
+      occurredAt: now,
+    });
     expect(between.isError).toBeUndefined();
     const warning = doseWarningText({ type: "alreadyGiven", time: clockOf(eight), givenAt: eight }, LA);
     expect(warningsOf(between)).toEqual([warning]);
@@ -167,22 +220,26 @@ describe("log_dose: the Dose sheet's warnings", () => {
 
   it("a dose nearer an open slot than the given one answers it with no warning", async () => {
     // Slots "08:00" and "10:00"; the dose at "09:50" answers "10:00".
-    const eight = minutesAgo(110);
-    const ten = new Date(msOf(eight) + 120 * 60_000).toISOString();
+    const [eight, ten, now] = slotMoments(110, -10, 0);
     const med = await medication("Furosemide", {
       type: "scheduled",
       slots: [{ time: clockOf(eight) }, { time: clockOf(ten) }],
     });
 
     await logDose({ medicationId: med.id, status: "given", amount: "1 tablet", occurredAt: eight });
-    const late = await logDose({ medicationId: med.id, status: "given", amount: "2 tablets" });
+    const late = await logDose({
+      medicationId: med.id,
+      status: "given",
+      amount: "2 tablets",
+      occurredAt: now,
+    });
     expect(late.isError).toBeUndefined();
     expect(warningsOf(late)).toEqual([]);
     expect(textOf(late).split("\n")).toHaveLength(3);
   });
 
   it("a dose before yesterday isn't checked", async () => {
-    const givenAt = minutesAgo(3 * 24 * 60);
+    const [givenAt] = slotMoments(3 * 24 * 60);
     const med = await medication("Sertraline", { type: "scheduled", slots: [{ time: clockOf(givenAt) }] });
 
     await logDose({ medicationId: med.id, status: "given", amount: "1 tablet", occurredAt: givenAt });
@@ -222,17 +279,13 @@ describe("log_dose on an interval: the instance it names", () => {
       string,
       unknown
     >;
-  const added = async (name: string, schedule: Record<string, unknown>) =>
-    ok(
-      await medicationService.create(owner.ctx, { groupId, name, schedule } as never, {
-        changedAt: minutesAgo(7 * 24 * 60),
-      }),
-    )!;
+  const intervalMed = (name: string, schedule: Record<string, unknown>) =>
+    added(owner.ctx, { groupId, name, schedule });
 
   it("every 4 hours: a second dose names the given instance and warns it was given", async () => {
     // An instance 25 minutes ago: the rule started a whole number of rounds before it.
     const givenAt = minutesAgo(25);
-    const med = await added("Oxycodone", {
+    const med = await intervalMed("Oxycodone", {
       type: "interval",
       everyMinutes: 240,
       from: "due",
@@ -270,7 +323,7 @@ describe("log_dose on an interval: the instance it names", () => {
         },
       }),
     )!;
-    const med = await added("Morphine", { type: "scheduled", slots: [{ passId: pass.id }] });
+    const med = await intervalMed("Morphine", { type: "scheduled", slots: [{ passId: pass.id }] });
 
     const first = await log({ medicationId: med.id, status: "given", amount: "5 mg", occurredAt: givenAt });
     expect(warningsOf(first)).toEqual([]);
@@ -308,28 +361,25 @@ describe("give_pass on an as-needed Med time: its round's warnings", () => {
   /** A Med time with one medication in it, started days ago. */
   const medTime = async (name: string, timing: Record<string, unknown> | null, time = "08:00") => {
     const pass = ok(await medicationPassService.create(owner.ctx, { groupId, name, time, timing } as never))!;
-    const med = ok(
-      await medicationService.create(
-        owner.ctx,
-        {
-          groupId,
-          name: `${name} med`,
-          schedule: { type: "scheduled", slots: [{ passId: pass.id }] },
-        } as never,
-        { changedAt: minutesAgo(7 * 24 * 60) },
-      ),
-    )!;
+    const med = await added(owner.ctx, {
+      groupId,
+      name: `${name} med`,
+      schedule: { type: "scheduled", slots: [{ passId: pass.id }] },
+    });
     return { pass, med };
   };
 
   it("a round over the day's maximum is given with the over-maximum warning", async () => {
     const { pass } = await medTime("Comfort", { type: "asNeeded", maxPerDay: 1 });
 
-    const first = await give({ passId: pass.id, occurredAt: minutesAgo(5) });
+    // Today in the group's zone, both: a round before midnight isn't today's.
+    const now = minutesAgo(0);
+    const midnight = startOfDay(dayInZone(new Date(now), LA), LA).toISOString();
+    const first = await give({ passId: pass.id, occurredAt: [minutesAgo(5), midnight].sort().at(-1) });
     expect(first.isError).toBeUndefined();
     expect(warningsOf(first)).toEqual([]);
 
-    const second = await give({ passId: pass.id });
+    const second = await give({ passId: pass.id, occurredAt: now });
     expect(second.isError).toBeUndefined();
     const warning = `Comfort med: ${doseWarningText({ type: "overMax", count: 1, max: 1 }, LA)}`;
     expect(warningsOf(second)).toEqual([warning]);

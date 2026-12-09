@@ -96,7 +96,10 @@ describe("the Planner's text", () => {
     expect(listed().some((r) => r.text.includes("Older visit 29"))).toBe(false);
     await type("OLDER VÍSIT 29");
     await expect.poll(() => listed().map((r) => r.text.includes("Older visit 29"))).toEqual([true]);
-    expect(new URL(device.location(), "https://x.test").searchParams.get("q")).toBe("OLDER VÍSIT 29");
+    // The list can answer the typed text before the URL takes it in.
+    await expect
+      .poll(() => new URL(device.location(), "https://x.test").searchParams.get("q"))
+      .toBe("OLDER VÍSIT 29");
 
     // By Sam: the text still on, nothing of Sam's matches; the empty state names both.
     await userEvent.click(filterButton());

@@ -9,6 +9,7 @@ import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 import { formatReading, clockTime } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
+import { useWords } from "~/lib/i18n/useWords";
 import { needLines, yourNext } from "~/lib/appointments/todayClaims";
 import { todayRolesQueries } from "~/lib/appointments/todayClaims.sync";
 import { localTimeZone } from "~/lib/core/format";
@@ -90,6 +91,7 @@ export function useTodayCard({
   next: TimelineData["next"];
   units: UnitChoices;
 }) {
+  const words = useWords();
   const medications = useMedicationStrip(groupId);
   const todos = useTodoStrip(groupId);
   const roles = useTodayRoles(groupId);
@@ -115,19 +117,22 @@ export function useTodayCard({
   };
   const [collapsed, setCollapsed] = useState(true);
 
-  const summary = todaySummary({
-    counts: attentionCounts({
-      doses: medications.ready ? medications.slots : [],
-      todos: todos.ready ? todos.todos : [],
-      appointment: next.next,
-      now,
-      timeZone: todos.timeZone,
-    }),
-    vital: newest ? formatReading(newest.reading, units) : null,
-    appointments: next.next ? next.more + 1 : 0,
-    medications: meds && meds.state === "next" ? clockTime(meds.pass.time) : null,
-    todos: todo ? todo.more + 1 : 0,
-  });
+  const summary = todaySummary(
+    {
+      counts: attentionCounts({
+        doses: medications.ready ? medications.slots : [],
+        todos: todos.ready ? todos.todos : [],
+        appointment: next.next,
+        now,
+        timeZone: todos.timeZone,
+      }),
+      vital: newest ? formatReading(newest.reading, units, words) : null,
+      appointments: next.today,
+      medications: meds && meds.state === "next" ? clockTime(meds.pass.time) : null,
+      todos: todo ? todo.more + 1 : 0,
+    },
+    words,
+  );
 
   const empty =
     !newest &&

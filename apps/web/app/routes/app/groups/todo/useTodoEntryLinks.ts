@@ -1,9 +1,11 @@
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
+import { todoPages } from "@caretook/data/i18n";
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useCallback, useMemo, useState } from "react";
 import { toPreviews } from "~/lib/live-notes/notes.sync";
+import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { linkTodo, todoEntriesQuery, todoEntryDocumentsQuery, unlinkTodo } from "~/lib/todos/entryTodos.sync";
 import { updateTodo } from "~/lib/todos/todos.sync";
@@ -41,12 +43,16 @@ export function useTodoEntries(
  * the one there), with the last refusal's message.
  */
 export function useEntryLinking(todoId: string) {
+  const t = useText(todoPages);
   const [error, setError] = useState<string | null>(null);
-  const run = useCallback(async (write: Promise<{ ok: boolean; error?: string }>) => {
-    const result = await write;
-    setError(result.ok ? null : (result.error ?? "That didn't save. Try again."));
-    return result.ok;
-  }, []);
+  const run = useCallback(
+    async (write: Promise<{ ok: boolean; error?: string }>) => {
+      const result = await write;
+      setError(result.ok ? null : (result.error ?? t("links.saveFailed")));
+      return result.ok;
+    },
+    [t],
+  );
   const link = useCallback((entryId: string) => run(linkTodo(getSync(), entryId, todoId)), [run, todoId]);
   const unlink = useCallback((entryId: string) => run(unlinkTodo(getSync(), entryId, todoId)), [run, todoId]);
   const setSlot = useCallback(

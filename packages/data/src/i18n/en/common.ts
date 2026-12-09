@@ -50,6 +50,9 @@ export const common = defineNamespace("common", {
       cleared: "Filters cleared",
       people: "{{section}}: {{names}}",
       removed: "Filter off: {{label}}",
+      // A date range's chip with one end.
+      since: "From {{day}}",
+      until: "To {{day}}",
       result_one: "{{count}} entry",
       result_other: "{{count}} entries",
     },

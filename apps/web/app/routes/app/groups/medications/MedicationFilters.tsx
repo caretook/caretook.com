@@ -1,6 +1,11 @@
+import type { TFunction } from "i18next";
+import type { Words } from "@caretook/data/i18n";
 import type { MedicationStatus, MedicationType } from "@caretook/data/schema";
 import type { FilterMenuProps, FilterSection } from "~/components/ui";
 
+import { labelWords, medicationPages } from "@caretook/data/i18n";
+import { medicationStatus } from "@caretook/data/labels/medications";
+import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_STATUSES } from "@caretook/data/schema";
 import { SearchFilterBar } from "~/components/ui";
 import {
@@ -13,8 +18,9 @@ import {
   setTag,
   setType,
 } from "~/lib/medications/medicationList";
-import { MEDICATION_TYPES, MEDICATION_TYPE_LABELS } from "@caretook/data/domain";
-import { STATUS_LABELS } from "@caretook/data/schema";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { MEDICATION_TYPES } from "@caretook/data/domain";
 
 type Tag = { id: string; name: string };
 
@@ -44,29 +50,36 @@ export function MedicationFilterRow({
   /** The group's tags, A to Z: none, no Tag section. */
   tags?: readonly Tag[];
 }) {
+  const t = useText(medicationPages);
+  const words = useWords();
   return (
     <SearchFilterBar
-      searchLabel="Search medications"
+      searchLabel={t("list.search")}
       value={value}
       urlQuery={urlQuery}
       onChange={onChange}
       withQuery={setQuery}
-      filters={(search) => medicationFilterMenu(search, status, type, tag, tags)}
+      filters={(search) => medicationFilterMenu(search, status, type, tag, tags, t, words)}
     />
   );
 }
 
-const tagSection = (search: string, tag: string | null, tags: readonly Tag[]): FilterSection[] =>
+const tagSection = (
+  search: string,
+  tag: string | null,
+  tags: readonly Tag[],
+  t: TFunction<"medicationPages">,
+): FilterSection[] =>
   tags.length === 0
     ? []
     : [
         {
           id: "tag",
-          title: "Tag",
+          title: t("list.tag"),
           current: tag ?? "all",
           defaultId: "all",
           options: [
-            { id: "all", label: "All tags", search: clearTag(search) },
+            { id: "all", label: t("list.allTags"), search: clearTag(search) },
             ...tags.map((t) => ({ id: t.id, label: t.name, search: setTag(search, t.id) })),
           ],
         },
@@ -79,34 +92,40 @@ const medicationFilterMenu = (
   type: MedicationType | null,
   tag: string | null,
   tags: readonly Tag[],
+  t: TFunction<"medicationPages">,
+  words: Words,
 ): FilterMenuProps => ({
-  label: "Filter medications",
+  label: t("list.filter"),
   clear: clearFilters(search),
   sections: [
     {
       id: "status",
-      title: "Status",
+      title: t("list.status"),
       current: status ?? "all",
       defaultId: "all",
       options: [
-        { id: "all", label: "All", search: clearStatus(search) },
-        ...MEDICATION_STATUSES.map((s) => ({ id: s, label: STATUS_LABELS[s], search: setStatus(search, s) })),
+        { id: "all", label: t("list.all"), search: clearStatus(search) },
+        ...MEDICATION_STATUSES.map((s) => ({
+          id: s,
+          label: labelWords({ medicationStatus }, s, words),
+          search: setStatus(search, s),
+        })),
       ],
     },
     {
       id: "type",
-      title: "Type",
+      title: t("list.type"),
       current: type ?? "all",
       defaultId: "all",
       options: [
-        { id: "all", label: "All types", search: clearType(search) },
-        ...MEDICATION_TYPES.map((t) => ({
-          id: t,
-          label: MEDICATION_TYPE_LABELS[t],
-          search: setType(search, t),
+        { id: "all", label: t("list.allTypes"), search: clearType(search) },
+        ...MEDICATION_TYPES.map((value) => ({
+          id: value,
+          label: labelWords({ medicationType }, value, words),
+          search: setType(search, value),
         })),
       ],
     },
-    ...tagSection(search, tag, tags),
+    ...tagSection(search, tag, tags, t),
   ],
 });

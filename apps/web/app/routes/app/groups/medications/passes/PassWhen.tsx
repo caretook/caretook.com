@@ -3,19 +3,15 @@ import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { PassTimingChoice } from "./passActions";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 
+import { medicationPages, medications } from "@caretook/data/i18n";
 import { useState } from "react";
 import { AsNeededFields, IntervalFields } from "~/components/medications";
 import { isIntervalTiming } from "@caretook/data/schema";
 import { ChoiceGroup, TimeSelect } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
+import { useText } from "~/lib/i18n/useText";
 import { PASS_FIELD, PASS_TIMINGS } from "./passActions";
-
-const TIMING_LABEL: Record<PassTimingChoice, string> = {
-  clock: "At a time",
-  interval: "Every few hours",
-  asNeeded: "As needed",
-};
 
 const INTERVAL_PATHS = ["timing.everyMinutes", "timing.from", "timing.startsAt"];
 
@@ -44,6 +40,13 @@ export function PassWhen({
   zoneNote: string | null;
   issues: FieldIssue[];
 }) {
+  const t = useText(medicationPages);
+  const meds = useText(medications);
+  const timingLabel: Record<PassTimingChoice, string> = {
+    clock: t("passes.clock"),
+    interval: meds("schedule.interval"),
+    asNeeded: meds("schedule.asNeeded"),
+  };
   // A pass's time is the recipient's, so a new one starts at their current hour.
   const timeZone = useGroup().recipient?.timeZone ?? undefined;
   const timing = pass?.timing ?? null;
@@ -53,20 +56,20 @@ export function PassWhen({
     <>
       <ChoiceGroup
         name={PASS_FIELD.timing}
-        label="When"
-        options={PASS_TIMINGS.map((value) => ({ value, label: TIMING_LABEL[value] }))}
+        label={t("passes.when")}
+        options={PASS_TIMINGS.map((value) => ({ value, label: timingLabel[value] }))}
         value={choice}
         onChange={setChoice}
         required
       />
       {pass && (
         <p className="text-muted text-sm" data-pass-changes>
-          Every medication in {pass.name} changes with it.
+          {t("passes.changes", { pass: pass.name })}
         </p>
       )}
       <div hidden={choice !== "clock"}>
         <TimeSelect
-          label="Time"
+          label={t("passes.time")}
           name={PASS_FIELD.time}
           className="max-w-44"
           timeZone={timeZone}

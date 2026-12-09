@@ -1,7 +1,7 @@
 import type { TryStore } from "./uploadTries";
 
 import { describe, expect, test } from "vitest";
-import { SET_ASIDE_SPAN_MS, tryCounter, tryKey } from "./uploadTries";
+import { SET_ASIDE_SPAN_MS, seriesSentList, tryCounter, tryKey } from "./uploadTries";
 
 // The upload's try counter (B-286): 5 failed tries of
 // one op over at least 2 minutes set it aside; nothing else does.
@@ -78,5 +78,19 @@ describe("tryCounter", () => {
     store.value = "{not json";
     expect(tryCounter(store).fail(A, T0)).toBe(false);
     expect(JSON.parse(store.value)).toEqual({ key: A, count: 1, first: T0, last: T0 });
+  });
+});
+
+describe("seriesSentList", () => {
+  const HOUR = 60 * 60 * SECOND;
+
+  test("keeps a series only within the window, and drops older ones as it adds (B-1681)", () => {
+    const store = memoryStore();
+    const sent = seriesSentList(store, HOUR);
+    sent.add(["old"], T0);
+    expect(sent.has("old", T0 + HOUR - 1)).toBe(true);
+    expect(sent.has("old", T0 + HOUR)).toBe(false);
+    sent.add(["new"], T0 + HOUR);
+    expect(Object.keys(JSON.parse(store.value ?? "{}") as object)).toEqual(["new"]);
   });
 });

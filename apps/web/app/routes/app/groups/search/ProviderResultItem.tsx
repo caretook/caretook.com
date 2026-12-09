@@ -1,7 +1,9 @@
 import type { NamedTag, ProviderResult } from "./loadSearch";
 
 import { ProviderCard, ProviderRowContact } from "~/components/providers";
-import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
+import { labelWords } from "@caretook/data/i18n";
+import { providerType } from "@caretook/data/labels/providers";
+import { useWords } from "~/lib/i18n/useWords";
 import type { ParsedSearch } from "@caretook/data/domain";
 import { notesSnippet } from "@caretook/data/domain";
 import { Marked, NotesSnippet } from "./resultParts";
@@ -33,8 +35,9 @@ export function ProviderResultItem({
   onOpen?: () => void;
   look?: "full" | "condensed";
 }) {
+  const words = useWords();
   const past = provider.status === "past";
-  const line = [PROVIDER_TYPE_META[provider.type].label, provider.specialty, provider.practiceName]
+  const line = [labelWords({ providerType }, provider.type, words), provider.specialty, provider.practiceName]
     .filter(Boolean)
     .join(" · ");
   const snippet = notesSnippet([provider.name, line], notes, search);

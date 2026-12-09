@@ -29,4 +29,21 @@ describe("roundWarningTexts", () => {
       `Fictiprofen: ${text}`,
     ]);
   });
+
+  it("a warning for a medication not in the round gives the warning alone, with no leading ': '", () => {
+    const overMax = { type: "overMax", count: 4, max: 4 } as const;
+    const round = {
+      medications: [{ medication: { id: "m-1", name: "Testamol", strength: "500 mg" } }],
+      warnings: (): AsNeededRoundWarning[] => [
+        { ...overMax, medicationId: "m-1" },
+        { ...overMax, medicationId: "m-gone" },
+      ],
+    };
+
+    const text = doseWarningText(overMax, LA);
+    expect(roundWarningTexts(round, new Date("2026-03-02T17:00:00.000Z"), LA)).toEqual([
+      `Testamol 500 mg: ${text}`,
+      text,
+    ]);
+  });
 });

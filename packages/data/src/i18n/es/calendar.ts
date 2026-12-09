@@ -4,5 +4,31 @@ import type { Translation } from "../namespace";
 export default {
   ns: "calendar",
   reviewed: false,
-  text: {},
+  text: {
+    summary: {
+      appointment: "Evento para {{name}}",
+      appointmentTitled: "Evento para {{name}}: {{title}}",
+      todo: "Tarea para {{name}}",
+      todoTitled: "Tarea para {{name}}: {{title}}",
+    },
+    cancelled: {
+      appointment: "Cancelado: Evento para {{name}}",
+      appointmentTitled: "Cancelado: Evento para {{name}}: {{title}}",
+      todo: "Cancelada: Tarea para {{name}}",
+      todoTitled: "Cancelada: Tarea para {{name}}: {{title}}",
+    },
+    when: {
+      allDay: "{{day}} · Todo el día",
+      allDays: "{{from}} – {{to}} · Todo el día",
+      at: "{{day}} · {{time}} {{zone}}",
+      range: "{{day}} · {{from}}–{{to}} {{zone}}",
+      rangeZones: "{{day}} · {{from}} {{fromZone}}–{{to}} {{toZone}}",
+      overnight: "{{fromDay}} {{from}} – {{toDay}} {{to}} {{zone}}",
+      overnightZones: "{{fromDay}} {{from}} {{fromZone}} – {{toDay}} {{to}} {{toZone}}",
+    },
+    description: {
+      providers: "Con {{names}}",
+      link: "Abrir en Caretook: {{url}}",
+    },
+  },
 } satisfies Translation<typeof calendar>;

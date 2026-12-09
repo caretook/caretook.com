@@ -37,8 +37,8 @@
 // one can't be in a chunk cycle, so a helper may import it.
 //
 // Two kinds never join a helper group, whatever the graph says: the English
-// text (packages/data/src/i18n/) and `RichText.tsx`, `useWords.ts` and `entryDisplay.ts`, which
-// bring text with them. `app-helpers` is in the app group, so a namespace there
+// text (packages/data/src/i18n/) and `RichText.tsx`, `useWords.ts`, `entryDisplay.ts` and
+// `specialties.ts` (the provider form's suggestions, read from `providers`), which bring text with them. `app-helpers` is in the app group, so a namespace there
 // would load on every /app page rather than with the routes that use it.
 // `pnpm build:budget` checks what they hold (budget.json's `textIn`).
 //
@@ -64,7 +64,7 @@ const OURS = /[\\/](apps[\\/]web[\\/]app|packages[\\/][\w-]+[\\/]src)[\\/]/;
 const ROUTE_OR_QUERY = /[\\/]routes[\\/](.*[\\/])?route\.tsx|\?/;
 /** Text, and what brings it along: never in a helper group (the labels have their own, below). */
 const TEXT =
-  /[\\/](packages[\\/]data[\\/]src[\\/]i18n[\\/]|apps[\\/]web[\\/]app[\\/]lib[\\/](i18n[\\/](RichText\.tsx|useWords\.ts)|timeline[\\/]entryDisplay\.ts)(\?|$))/;
+  /[\\/](packages[\\/]data[\\/]src[\\/]i18n[\\/]|apps[\\/]web[\\/]app[\\/]lib[\\/](i18n[\\/](RichText\.tsx|useWords\.ts)|timeline[\\/]entryDisplay\.ts|providers[\\/]specialties\.ts)(\?|$))/;
 /** What the entry and the root route load, before any route. */
 const STARTUP = /[\\/]apps[\\/]web[\\/]app[\\/](root|entry\.client)\.tsx(\?|$)/;
 /** The /app and group layouts: every /app page loads them. */

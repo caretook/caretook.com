@@ -58,7 +58,9 @@ export type EveryVisitChange = {
 };
 type Rows = { seriesRoles: SeriesRoleRow[]; needs: NeedRow[]; claims?: ClaimRow[] };
 
-export type EveryVisitResult = { ok: true; change: EveryVisitChange } | Extract<ActionResult, { ok: false }>;
+/** `ended`: the current members whose standing claim an unmark ended, other than this member (Undo takes none back). */
+export type EveryVisitResult =
+  { ok: true; change: EveryVisitChange; ended?: string[] } | Extract<ActionResult, { ok: false }>;
 
 /** Whether `role` can be needed on every visit: one of an event's built-in roles (the server's rule). */
 export const everyVisitRole = (role: EntryRole) =>
@@ -67,6 +69,30 @@ export const everyVisitRole = (role: EntryRole) =>
 const wrongRole = refuse("That role can't be needed on every visit");
 const notRepeating = refuse("This isn't a repeating visit");
 const notNeededEvery = refuse("Nobody is needed for this on every visit anymore");
+
+/**
+ * Whether this member may hold `rows`' role on every visit (`rows`: the
+ * series' rows of that role, as they are now): refused when the series no
+ * longer needs it (unless `needing`) or another current member holds it
+ * (`holder`, their name, as the server's refusal). A departed member's
+ * standing claim fills nothing: the server lets it go.
+ */
+const mayTake = (
+  rows: readonly SeriesRoleRow[],
+  members: readonly MemberRow[],
+  me: string,
+  needing = false,
+) => {
+  if (!needing && !rows.some((row) => row.user_id === null)) return notNeededEvery;
+  const other = rows.find(
+    (row) => row.user_id && row.user_id !== me && members.some((m) => m.user_id === row.user_id),
+  );
+  return other
+    ? refuse("Someone else already has this on every visit", [
+        { path: "holder", message: members.find((m) => m.user_id === other.user_id)?.name ?? "" },
+      ])
+    : null;
+};
 
 /** The live visit, its series and group, checked for a writer (any member when `writer` is false) and the role; or the refusal. */
 const visitFor = async (db: SyncDb, visitId: string, role: EntryRole, writer = true) => {
@@ -183,10 +209,17 @@ export const unneedEveryVisit = async (
   // The need first: its upload unmarks (and ends the claim) before the claim's own DELETE.
   seriesRoles.sort((a, b) => Number(a.user_id !== null) - Number(b.user_id !== null));
   const needs = await needsAs(db, await upcomingIds(db, seriesId, now), role);
+  const me = db.userId.toLowerCase();
+  const members = await readRows<MemberRow>(db, membersQuery(groupId));
+  const ended = seriesRoles.flatMap((row) => {
+    const member = row.user_id && row.user_id !== me && members.find((m) => m.user_id === row.user_id);
+    return member ? [member.name ?? ""] : [];
+  });
   await writeRows(db, { seriesRoles: [], needs: [] }, { seriesRoles, needs });
   return {
     ok: true,
     change: { groupId, added: { seriesRoles: [], needs: [] }, removed: { seriesRoles, needs } },
+    ended,
   };
 };
 
@@ -279,7 +312,10 @@ const seriesRoleValues = (row: SeriesRoleRow) => ({
  * Undo an every-visit write (writers), in one local transaction: what it
  * added goes, and what it removed comes back: the series' need first, a
  * standing claim only when it was this member's own (the server takes no
- * other's back), then each visit's need while the visit is live.
+ * other's back), then each visit's need while the visit is live. Putting
+ * back their own standing claim is refused, with nothing written, as taking
+ * it would be (`mayTake`): another current member has it now, or the series
+ * no longer needs the role.
  */
 export const undoEveryVisit = async (db: SyncDb, change: EveryVisitChange): Promise<ActionResult> => {
   const { added, removed } = change;
@@ -304,13 +340,22 @@ export const undoEveryVisit = async (db: SyncDb, change: EveryVisitChange): Prom
         })
       : [],
   );
+  const me = db.userId.toLowerCase();
   const put: Rows = {
-    seriesRoles: removed.seriesRoles.filter(
-      (row) => row.user_id === null || row.user_id === db.userId.toLowerCase(),
-    ),
+    seriesRoles: removed.seriesRoles.filter((row) => row.user_id === null || row.user_id === me),
     needs: removed.needs.filter((need) => live.has(need.entry_id ?? "")),
     claims: removed.claims ?? [],
   };
+  const standing = put.seriesRoles.find((row) => row.user_id === me);
+  if (standing) {
+    const rows = (await readRows<SeriesRoleRow>(db, seriesRolesQuery(standing.series_id ?? ""))).filter(
+      (row) => row.role === standing.role,
+    );
+    const members = await readRows<MemberRow>(db, membersQuery(change.groupId));
+    const needing = put.seriesRoles.some((row) => row.user_id === null);
+    const refused = mayTake(rows, members, me, needing);
+    if (refused) return refused;
+  }
   // A put-back claim needs its need: the need's row goes up first.
   put.seriesRoles.sort((a, b) => Number(a.user_id !== null) - Number(b.user_id !== null));
   const drop: Rows = {
@@ -350,17 +395,10 @@ export const takeEveryVisit = async (
   const rows = (await readRows<SeriesRoleRow>(db, seriesRolesQuery(seriesId))).filter(
     (row) => row.role === role,
   );
-  if (!rows.some((row) => row.user_id === null)) return notNeededEvery;
   const members = await readRows<MemberRow>(db, membersQuery(groupId));
   const nameOf = (userId: string | null) => members.find((m) => m.user_id === userId)?.name ?? "";
-  // A departed member's standing claim fills nothing: the server lets it go.
-  const other = rows.find(
-    (row) => row.user_id && row.user_id !== me && members.some((m) => m.user_id === row.user_id),
-  );
-  if (other)
-    return refuse("Someone else already has this on every visit", [
-      { path: "holder", message: nameOf(other.user_id) },
-    ]);
+  const refused = mayTake(rows, members, me);
+  if (refused) return refused;
   const id = seriesRoleId(seriesId, role, me);
   const visits = await upcomingVisits(db, seriesId, now);
   const byId = new Map(visits.map((visit) => [visit.id, visit] as const));
@@ -468,8 +506,8 @@ export const copySeriesRoles = async (
     .from(appointmentSeriesRoles)
     .where(eq(appointmentSeriesRoles.seriesId, fromSeriesId))
     .orderBy(appointmentSeriesRoles.createdAt, appointmentSeriesRoles.id);
-  // A standing claim goes along only while its member is still in the group:
-  // the server refuses a departed member's copy, and with it the whole split.
+  // A standing claim goes along only while its member is still in the group
+  // (the server skips a departed member's copy, which a stale device may send).
   const groupId = rows.find((r) => r.groupId)?.groupId;
   const members = groupId
     ? await tx

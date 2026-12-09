@@ -1,7 +1,55 @@
 import { defineNamespace } from "../namespace";
 
-// An entry's page and visit prep.
+// An entry's page: its frame, heading and print view.
 export const entryPage = defineNamespace("entryPage", {
+  // The page's heading, and the tab's title: a draft's, and a saved unnamed event's side of now.
+  heading: {
+    newNote: "New note",
+    newEvent: "New event",
+    upcoming: "Upcoming event",
+    past: "Past event",
+  },
+  // The Back link, by where the page was opened from.
+  back: {
+    timeline: "Timeline",
+    planner: "Planner",
+  },
+  // The notice that the entry is gone, and its way back.
+  deleted: {
+    text: "This entry was deleted.",
+    backTo: {
+      timeline: "Back to the timeline",
+      planner: "Back to the Planner",
+      provider: "Back to the provider",
+      todo: "Back to the todo",
+    },
+  },
+  // A rescheduled event's notes carried on in the new one.
+  earlierNotes: "Earlier notes (read-only: they carry on in the new event)",
+  // The editor's name for assistive technology, and the menu's, by kind.
+  editorLabel: {
+    note: "Note text",
+    event: "Event text",
+  },
+  actionsLabel: {
+    note: "Actions for this note",
+    event: "Actions for this event",
+  },
+  viewOnly: "You can view this",
+  titleLabel: "Title",
+  suggestedTitles: "Suggested titles",
+  // Said after a draft's first save (with the toast's own look).
+  saved: {
+    note: "Note saved",
+    event: "Event saved",
+  },
+  // A change in progress that the role no longer allows.
+  fieldsLost: {
+    note: "You can’t change this note’s title or time any more. A change you hadn’t finished wasn’t saved.",
+    event:
+      "You can’t change this event’s title, time or place any more. A change you hadn’t finished wasn’t saved.",
+    ok: "OK",
+  },
   // An event being added, whose writer can't make it repeat any more.
   repeatLost: {
     text: "You can’t make events repeat any more, so this one won’t.",
@@ -11,5 +59,23 @@ export const entryPage = defineNamespace("entryPage", {
   providersLost: {
     text: "You can’t link providers to events, so this one won’t have any.",
     ok: "OK",
+  },
+  onlyEventsRepeat: "Only events repeat",
+  // A cancelled event's banner.
+  cancelled: {
+    title: "Cancelled",
+    undo: "Undo cancel",
+  },
+  // What a mention in the text does here, when it can't.
+  mention: {
+    notStored: "Couldn't save this entry, so the provider wasn't linked.",
+    failed: "Couldn't link the provider. Try again.",
+  },
+  // The entry on paper.
+  print: {
+    when: "{{kind}} · {{when}}",
+    place: "Place: {{place}}",
+    placeFrom: "Place: {{place}} (from {{provider}})",
+    with: "With: {{names}}",
   },
 });

@@ -1,11 +1,15 @@
+import { useSiteLanguage } from "../site/language";
+import { FRAME_WORDS } from "./frameWords";
+
 /**
  * "Skip to content", first in the page, shown on focus: moves focus to the
  * page's `<main id="main" tabIndex={-1}>`. It moves focus itself rather than
  * following the hash: a hash navigation clears the route's action data (an
  * account form's error, or its "check your email" code box). Without
- * JavaScript the link still works.
+ * JavaScript the link still works. In the page's language.
  */
 export function SkipLink() {
+  const words = FRAME_WORDS[useSiteLanguage()];
   return (
     <a
       href="#main"
@@ -17,7 +21,7 @@ export function SkipLink() {
         main.focus();
       }}
     >
-      Skip to content
+      {words.skipLink}
     </a>
   );
 }

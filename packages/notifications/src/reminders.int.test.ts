@@ -14,7 +14,9 @@ import {
   todoService,
   timelineEntryModel,
   timelineEntryService,
+  userService,
 } from "@caretook/data";
+import { calendar, emails } from "@caretook/data/i18n/server";
 import { DETAILS_CONSENT_VERSION, memberCalendarSettingSchema } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
@@ -98,7 +100,54 @@ const sweep = async (now: Date) => {
 
 const to = (sent: OutgoingMessage[], email: string) => sent.filter((m) => m.to === email);
 
+type Text = { readonly [key: string]: string | Text };
+/** A namespace's sentences, cut at their placeholders: English a Spanish email may not show. */
+const pieces = (text: Text): string[] =>
+  Object.values(text).flatMap((value) =>
+    typeof value === "string"
+      ? value
+          .split(/\{\{\w+\}\}/)
+          .map((piece) => piece.trim())
+          .filter((piece) => piece.length >= 4)
+      : pieces(value),
+  );
+
 describe("sweepReminders", { timeout: 30_000 }, () => {
+  it("writes a member's reminder in their saved language, calendar text included", async () => {
+    const { ana, ben, group, remindersOn, addAppointment } = await setup();
+    ok(await userService.updateOwnPreferences(ana.ctx, { language: "es" }));
+    const details = { detailsConsent: true, detailsConsentVersion: DETAILS_CONSENT_VERSION };
+    await remindersOn(ana, { reminderLeads: [60], ...details });
+    await remindersOn(ben, { reminderLeads: [60], ...details });
+    const visit = await addAppointment();
+    const provider = ok(
+      await providerService.create(ana.ctx, {
+        groupId: group.id,
+        type: "clinician",
+        name: "Dr. Rivera Example",
+      }),
+    );
+    ok(
+      await entryProviderService.link(ana.ctx, {
+        groupId: group.id,
+        entryId: visit.id,
+        providerId: provider!.id,
+      }),
+    );
+
+    const { sent } = await sweep(HOUR_BEFORE);
+    const [spanish] = to(sent, ana.user.email);
+    const [english] = to(sent, ben.user.email);
+    expect(english?.html).toMatch(/<html[^>]*\slang="en"/);
+    expect(spanish?.html).toMatch(/<html[^>]*\slang="es"/);
+    expect(spanish?.text).toContain("Riverside Clinic");
+    expect(spanish?.text).toContain("Dr. Rivera Example");
+    const all = `${spanish!.subject}\n${spanish!.text}`;
+    // No English sentence, the calendar's "Event for", "With" and "AM" included.
+    for (const piece of [...pieces(emails.text), ...pieces(calendar.text)]) expect(all).not.toContain(piece);
+    expect(all).not.toMatch(/\b[AP]M\b/);
+  });
+
   it("sends each reminder once, however often or late the cron runs", async () => {
     const { ana, remindersOn, addAppointment } = await setup();
     await remindersOn(ana);
@@ -355,6 +404,13 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     expect(await res.text()).toContain("Reminder emails are off");
     expect(ok(await calendarSettingService.get(ana.ctx, group.id)).remindersOn).toBe(false);
     expect(to((await sweep(HOUR_BEFORE)).sent, ana.user.email)).toEqual([]);
+
+    // The pages are in the member's saved language.
+    ok(await userService.updateOwnPreferences(ana.ctx, { language: "es" }));
+    const inSpanish = await (
+      await handleReminderUnsubscribe(new Request(url, { method: "GET" }), token)
+    ).text();
+    expect(inSpanish).toContain('<html lang="es">');
   });
 
   it("sends nothing to someone who left the group", async () => {

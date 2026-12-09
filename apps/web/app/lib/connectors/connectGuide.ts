@@ -5,7 +5,13 @@
 // runbook's connector check (by hand, before launch) has one place to fix
 // when a menu moves.
 
+import type { Words } from "@caretook/data/i18n";
+
+import { connectPage, connections } from "@caretook/data/i18n";
 import { isEasyRole, isWriterRole } from "@caretook/data/permissions";
+import { formatDate, localTimeZone } from "~/lib/core/format";
+import { activeLanguage, textOf } from "~/lib/i18n/text";
+import { activeWords } from "~/lib/i18n/useWords";
 
 /**
  * The MCP server's address: the API's origin (`VITE_API_ORIGIN`, the web
@@ -21,40 +27,40 @@ export type ConnectClient = {
   help: { label: string; href: string };
 };
 
-/** The two assistants the guide covers, in the order it shows them. */
-export const CONNECT_CLIENTS: readonly ConnectClient[] = [
-  {
-    id: "claude",
-    name: "Claude",
-    steps: [
-      "In Claude, open Settings, then Connectors.",
-      "Choose Add custom connector, name it Caretook and paste the address above.",
-      "Choose Connect, sign in to Caretook, pick the care group and agree.",
-      "In a chat, turn Caretook on from the tools menu and ask away.",
-    ],
-    help: {
-      label: "Claude's help on custom connectors",
-      href: "https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp",
+/** The two assistants the guide covers, in the order it shows them, in the language of `words`. */
+export const connectClients = (words: Words = activeWords()): readonly ConnectClient[] => {
+  const t = words.of(connections);
+  return [
+    {
+      id: "claude",
+      name: "Claude",
+      steps: [
+        t("guide.claude.steps.open"),
+        t("guide.claude.steps.add"),
+        t("guide.claude.steps.connect"),
+        t("guide.claude.steps.ask"),
+      ],
+      help: {
+        label: t("guide.claude.help"),
+        href: "https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp",
+      },
     },
-  },
-  {
-    id: "chatgpt",
-    name: "ChatGPT",
-    steps: [
-      "In ChatGPT on the web, open Settings, then Apps & Connectors, and turn on Developer mode under Advanced settings.",
-      "Choose Create, name it Caretook, paste the address above and choose OAuth.",
-      "Sign in to Caretook, pick the care group and agree.",
-      "In a chat, add Caretook from the + menu and ask away.",
-    ],
-    help: {
-      label: "ChatGPT's help on connectors",
-      href: "https://help.openai.com/en/articles/11487775-connectors-in-chatgpt",
+    {
+      id: "chatgpt",
+      name: "ChatGPT",
+      steps: [
+        t("guide.chatgpt.steps.open"),
+        t("guide.chatgpt.steps.create"),
+        t("guide.chatgpt.steps.signIn"),
+        t("guide.chatgpt.steps.ask"),
+      ],
+      help: {
+        label: t("guide.chatgpt.help"),
+        href: "https://help.openai.com/en/articles/11487775-connectors-in-chatgpt",
+      },
     },
-  },
-];
-
-export const GUIDE_INTRO =
-  "Give your assistant this address, then follow the steps for yours. Menus change now and then: each help page has the current steps.";
+  ];
+};
 
 /** Where the guide is: one group's Assistants page, or Settings → Devices (every group). */
 export type GuidePlace = "group" | "account";
@@ -70,29 +76,18 @@ export type GuideView =
   /** The address and steps, with the viewer note when it applies. */
   | { show: "steps"; viewerNote: string | null };
 
-export const OFF_NOTE = {
-  owner: "Assistants are off for this care group. Turn them on above, then connect yours.",
-  member:
-    "Assistants are off for this care group, so a connection won't work yet. Only an owner can turn them on.",
-  account:
-    "None of your care groups allows assistants yet, so a connection won't work. An owner turns them on in Group settings → Assistants.",
-} as const;
-
-export const VIEWER_NOTE = {
-  group: "You're a viewer here, so your assistant can read this care group but can't add anything to it.",
-  /** Every group that allows assistants has the member as a viewer. */
-  account:
-    "You're a viewer in the care groups that allow assistants, so your assistant can read but can't add anything.",
-  /** Some of those groups have the member as a viewer. */
-  some: "Where you're a viewer, your assistant can read but can't add anything.",
-} as const;
-
 /**
  * What the guide shows. On a group's page, `groups` is that one group and
  * `canToggle` says whether the member is an owner (they get the switch
  * above). On Devices, `groups` is every group the member is in.
  */
-export const guideView = (place: GuidePlace, groups: readonly GuideGroup[], canToggle = false): GuideView => {
+export const guideView = (
+  place: GuidePlace,
+  groups: readonly GuideGroup[],
+  canToggle = false,
+  words: Words = activeWords(),
+): GuideView => {
+  const t = words.of(connections);
   // The easy roles never connect an assistant: their groups don't count.
   const connectable = groups.filter((g) => !isEasyRole(g.role));
   if (groups.length && !connectable.length) return { show: "none" };
@@ -100,33 +95,24 @@ export const guideView = (place: GuidePlace, groups: readonly GuideGroup[], canT
   if (on.length === 0)
     return {
       show: "off",
-      note: place === "account" ? OFF_NOTE.account : canToggle ? OFF_NOTE.owner : OFF_NOTE.member,
+      note: t(place === "account" ? "guide.off.account" : canToggle ? "guide.off.owner" : "guide.off.member"),
     };
   const viewers = on.filter((g) => !isWriterRole(g.role)).length;
   const viewerNote =
     viewers === 0
       ? null
       : place === "group"
-        ? VIEWER_NOTE.group
+        ? t("guide.viewer.group")
         : viewers === on.length
-          ? VIEWER_NOTE.account
-          : VIEWER_NOTE.some;
+          ? t("guide.viewer.account")
+          : t("guide.viewer.some");
   return { show: "steps", viewerNote };
 };
-
-export const COPIED = "Copied";
-export const COPY_FAILED = "Couldn't copy. Select the address above and copy it by hand.";
 
 // Asking the owners to turn assistants on (B-194): beside the
 // off note, for members who aren't owners. A member may ask once a week per
 // group (ASSISTANT_REQUEST_WINDOW_DAYS); until then the button reads "Asked on
-// <date>".
-
-export const ASK_OWNERS = "Ask owners to turn this on";
-export const ASKING_OWNERS = "Asking…";
-export const ASKED_NOTE = "The owners got an email. You can ask again after a week.";
-export const ASK_OFFLINE = "Needs a connection to ask the owners.";
-export const ASK_FAILED = "Couldn't ask the owners. Try again in a moment.";
+// <date>". The words are `connectPage.ask`, which /connect's own text brings.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -134,6 +120,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const canAskAgain = (askedAt: string | null, now: Date, windowDays: number) =>
   !askedAt || now.getTime() - new Date(askedAt).getTime() >= windowDays * DAY_MS;
 
-/** "Asked on November 21": the day of the last request, in the device's zone. */
-export const askedOn = (askedAt: string, locale?: string, timeZone?: string) =>
-  `Asked on ${new Date(askedAt).toLocaleDateString(locale, { month: "long", day: "numeric", timeZone })}`;
+/** "Asked on November 21": the day of the last request, in the device's zone and the language in use. */
+export const askedOn = (askedAt: string, timeZone = localTimeZone(), language = activeLanguage()) =>
+  textOf(connectPage)("ask.asked", {
+    date: formatDate(askedAt, "longMonthDay", timeZone, language),
+    lng: language,
+  });

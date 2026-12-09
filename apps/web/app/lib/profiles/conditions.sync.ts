@@ -14,8 +14,10 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
   CONDITION_STATUSES,
+  conditionAddedTime,
   conditionChange,
   conditionChangeId,
+  conditionEntryZone,
   conditionManagerId,
   recipientConditionContentZSchema,
   recipientConditionUpdateZSchema,
@@ -24,6 +26,7 @@ import { keptSummariesMetadata, scrubbedColumns } from "@caretook/data/domain";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { invalid, refuse } from "../core/api";
+import { localTimeZone } from "../core/format";
 import { conditionState } from "./conditions";
 import { newProviderRow } from "../providers/providers.sync";
 import { useLiveQuery } from "../sync/index";
@@ -34,7 +37,7 @@ import {
   recipientConditions,
   timelineEntries,
 } from "../sync/schema";
-import { canWrite, forbidden, nowTimestamp, readRows } from "../timeline/timeline.sync";
+import { canWrite, forbidden, nowTimestamp, readRows, toLocalTimestamp } from "../timeline/timeline.sync";
 
 // The recipient's conditions on this device: local queries
 // for `useLiveQuery` and loaders, and local writes that validate with the
@@ -219,7 +222,7 @@ const recipientZone = async (db: SyncDb, groupId: string) => {
     sql: "SELECT time_zone FROM care_recipient WHERE group_id = ?",
     params: [groupId],
   });
-  return row?.time_zone || "UTC";
+  return conditionEntryZone(row?.time_zone, localTimeZone());
 };
 
 type ChangeSource = Parameters<typeof conditionChange>[1];
@@ -230,7 +233,7 @@ type ChangeSource = Parameters<typeof conditionChange>[1];
  * condition's id, its id.
  */
 const changeEntryRow = (
-  db: SyncDb,
+  userId: string,
   condition: { id: string; groupId: string; recipientId: string },
   before: ChangeSource | null,
   after: ChangeSource,
@@ -252,9 +255,24 @@ const changeEntryRow = (
     deletedAt: null,
     createdAt: now,
     updatedAt: now,
-    createdBy: db.userId,
-    updatedBy: db.userId,
+    createdBy: userId,
+    updatedBy: userId,
   };
+};
+
+/**
+ * A new condition's "added" entry row: as `changeEntryRow`, dated as
+ * `conditionAddedTime` says (as the service dates it), its id still from `now`.
+ */
+export const addedEntryRow = (
+  userId: string,
+  condition: { id: string; groupId: string; recipientId: string },
+  after: ChangeSource,
+  now: string,
+  timeZone: string,
+) => {
+  const entry = changeEntryRow(userId, condition, null, after, now, timeZone);
+  return entry && { ...entry, occurredAt: toLocalTimestamp(conditionAddedTime(after, now, timeZone)) };
 };
 
 // --- Who diagnosed it and who manages it -------------------------------------
@@ -459,10 +477,9 @@ export const addCondition = async (
   if ("ok" in plan) return plan;
   const content = { ...parsed.data, diagnosedById: plan.diagnosedById };
   const now = nowTimestamp();
-  const entry = changeEntryRow(
-    db,
+  const entry = addedEntryRow(
+    db.userId,
     { id, groupId, recipientId: recipient.id },
-    null,
     { ...content, ...plan.source.after },
     now,
     await recipientZone(db, groupId),
@@ -537,7 +554,7 @@ export const updateCondition = async (
   if (!Object.keys(changed).length && !plan.link.length && !plan.unlink.length) return { ok: true, id };
   const now = nowTimestamp();
   const entry = changeEntryRow(
-    db,
+    db.userId,
     existing,
     { ...existing, ...plan.source.before },
     { ...content, ...plan.source.after },

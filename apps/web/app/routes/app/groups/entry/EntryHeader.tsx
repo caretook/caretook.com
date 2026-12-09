@@ -1,11 +1,13 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
 import type { ReactNode, Ref } from "react";
 
+import { entryPage } from "@caretook/data/i18n";
 import { useState } from "react";
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { scheduleText } from "~/lib/appointments/entrySchedule";
 import { KindIcon } from "~/components/entry";
 import { Field } from "~/components/ui";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 
 /**
  * The entry page's header, in regions so each feature fills only its own:
@@ -131,9 +133,10 @@ export function EntryTime({
   allDay?: boolean;
   timeZone: string;
 }) {
+  const language = useLanguage();
   return (
     <time dateTime={occurredAt} data-all-day={allDay || undefined}>
-      {scheduleText({ id: "", occurredAt, endsAt, allDay, timeZone }, new Date())}
+      {scheduleText({ id: "", occurredAt, endsAt, allDay, timeZone }, new Date(), {}, language)}
     </time>
   );
 }
@@ -162,6 +165,7 @@ export function EntryTitle({
   /** Called with the field's text as it's typed (before it's committed). */
   onTextChange?: (text: string) => void;
 }) {
+  const t = useText(entryPage);
   const stored = value ?? "";
   const [text, setText] = useState(stored);
   const [editing, setEditing] = useState(false);
@@ -180,7 +184,7 @@ export function EntryTitle({
   };
 
   return (
-    <Field label="Title" labelHidden required={required}>
+    <Field label={t("titleLabel")} labelHidden required={required}>
       {(control) => (
         <input
           {...control}

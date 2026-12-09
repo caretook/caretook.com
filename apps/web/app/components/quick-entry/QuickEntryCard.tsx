@@ -3,8 +3,13 @@ import type { LucideIcon } from "lucide-react";
 import type { KindChip } from "~/lib/timeline/entryDisplay";
 import type { QuickEntryCard as Card } from "./quickEntryCards";
 
+import { common, jot, labelWords } from "@caretook/data/i18n";
+import { quickEntryKind } from "@caretook/data/labels/assistant";
 import { ListTodo, PillBottle, Stethoscope, X } from "lucide-react";
 import { Badge, Button, ChipGroup, IconButton, IconChip } from "~/components/ui";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META, TODO_CHIP } from "~/lib/timeline/entryDisplay";
 import { QuickEntrySymptomDefault } from "./QuickEntrySymptomDefault";
 
@@ -58,12 +63,19 @@ export function QuickEntryCard({
   /** How many cards the line has: with several, the button is "Save all". */
   count: number;
 }) {
-  const { kind, label } = card.reading;
+  const t = useText(jot);
+  const c = useText(common);
+  const words = useWords();
+  const said = useMessageText();
+  const { kind } = card.reading;
+  const label = labelWords({ quickEntryKind }, kind, words);
   const { Icon, accent, look } = chipOf(kind);
   const blocked = card.blocking.length > 0 || !!error;
   const headingId = `quick-card-${card.key.replace(/[^\w-]/g, "_")}`;
-  const adds = `${label}: ${preview.title}`;
-  const saveName = count === 1 ? `Add ${adds}` : `Add all ${count}, with ${adds}`;
+  const saveName =
+    count === 1
+      ? t("card.add", { label, title: preview.title })
+      : t("card.addAll", { count, label, title: preview.title });
   return (
     <li
       className={`rounded-box bg-base-100 border p-3 ${blocked ? "border-error" : "border-base-300"}`}
@@ -100,13 +112,13 @@ export function QuickEntryCard({
             )}
           </span>
         </button>
-        <IconButton label={`Remove "${card.text}"`} icon={X} onPress={onRemove} />
+        <IconButton label={c("kit.remove", { label: `"${card.text}"` })} icon={X} onPress={onRemove} />
       </div>
 
       {(card.blocking.length > 0 || error) && (
         <ul className="text-error-ink mt-2 space-y-0.5 text-sm" data-quick-blocking>
           {[...card.blocking, ...(error ? [error] : [])].map((m) => (
-            <li key={m}>{m}</li>
+            <li key={m}>{said(m)}</li>
           ))}
         </ul>
       )}
@@ -116,7 +128,7 @@ export function QuickEntryCard({
       {card.notices.length > 0 && (
         <ul className="border-warning mt-2 space-y-0.5 border-s-4 ps-2 text-sm" data-quick-notice>
           {card.notices.map((m) => (
-            <li key={m}>{m}</li>
+            <li key={m}>{said(m)}</li>
           ))}
         </ul>
       )}
@@ -124,7 +136,7 @@ export function QuickEntryCard({
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {(card.kindChoices.length > 0 || card.alternatives.length > 0) && (
           <ChipGroup
-            label={`Other ways to save "${card.text}"`}
+            label={t("card.otherWays", { text: card.text })}
             actions={[...card.kindChoices, ...card.alternatives].map((a) => ({
               id: String(a.index),
               label: a.label,
@@ -137,9 +149,9 @@ export function QuickEntryCard({
           size="sm"
           className="ms-auto"
           onClick={onEdit}
-          aria-label={`Edit "${card.text}"`}
+          aria-label={t("card.edit", { text: card.text })}
         >
-          Edit
+          {c("actions.edit")}
         </Button>
       </div>
     </li>

@@ -127,6 +127,9 @@ function leaveToast(toast: Element) {
   else at.blur();
 }
 
+/** How long past its fade's length a closing toast waits for the fade to say it has ended. */
+const FADE_SLACK_MS = 100;
+
 function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
   const t = useText(common);
   const ref = useRef<HTMLDivElement>(null);
@@ -146,7 +149,9 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
     if (queue.paused) toast.timer?.pause();
   }, [toast.timer]);
 
-  // Close for good once the fade out has finished (none under reduced motion).
+  // Close for good once the fade out has finished (none under reduced motion),
+  // or by the clock at its length: a page drawing no frames (hidden, or
+  // starved) never finishes it, and the toast would stay, inert, until it did.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!exiting || !el) return;
@@ -158,11 +163,16 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
       return;
     }
     let live = true;
+    const finish = () => live && finishExit(toast.key);
+    const ends = animations.map((a) => Number(a.effect?.getComputedTiming().endTime));
+    const fade = Math.max(...ends.map((end) => (Number.isFinite(end) ? end : 0)));
+    const timer = window.setTimeout(finish, fade + FADE_SLACK_MS);
     void Promise.all(animations.map((a) => a.finished))
       .catch(() => undefined)
-      .then(() => live && finishExit(toast.key));
+      .then(finish);
     return () => {
       live = false;
+      window.clearTimeout(timer);
     };
   }, [exiting, toast.key]);
 

@@ -9,9 +9,12 @@ import { LEGAL_DOCUMENTS } from "@caretook/data/domain";
 export const legalHref = (document: LegalDocument, apiOrigin?: string | null) =>
   `${apiOrigin?.replace(/\/+$/, "") ?? ""}${LEGAL_DOCUMENTS[document].path}`;
 
-/** Every legal page, in order, as `{ label, href }`. */
-export const legalLinks = (apiOrigin?: string | null) =>
+/** The consent words' lookup of a page's name (`useText(consents)`), where it isn't English. */
+type DocumentNames = (key: `legal.documents.${LegalDocument}`) => string;
+
+/** Every legal page, in order, as `{ label, href }`; the label is English unless `t` names the pages. */
+export const legalLinks = (apiOrigin?: string | null, t?: DocumentNames) =>
   (Object.keys(LEGAL_DOCUMENTS) as LegalDocument[]).map((document) => ({
-    label: LEGAL_DOCUMENTS[document].label,
+    label: t ? t(`legal.documents.${document}`) : LEGAL_DOCUMENTS[document].label,
     href: legalHref(document, apiOrigin),
   }));

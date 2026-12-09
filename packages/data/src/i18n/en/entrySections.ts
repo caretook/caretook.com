@@ -1,0 +1,57 @@
+import { defineNamespace } from "../namespace";
+
+// The entry page's sections: time, place, repeat, linked providers and todos, visit prep's entry point and sharing.
+export const entrySections = defineNamespace("entrySections", {
+  time: {
+    change: "Change when it happened",
+    dialog: "When it happened",
+  },
+  place: {
+    label: "Place",
+    prefix: "Place:",
+    add: "Add a place",
+    from: "from {{provider}}",
+  },
+  repeat: {
+    none: "Doesn't repeat",
+    some: "Repeats",
+    button: "Repeat: {{label}}",
+  },
+  providers: {
+    linked: "Linked providers",
+    suggested: "Suggested",
+    suggestedList: "Suggested providers",
+    notSaved: "Couldn't save this entry, so nothing was linked.",
+  },
+  todos: {
+    title: "Todos",
+    link: "Link a todo",
+    open: "Open todos",
+    done: "Done todos",
+    you: "you",
+    former: "Former member",
+    empty: {
+      note: "No todos linked to this note.",
+      event: "No todos linked to this event.",
+    },
+    remove: {
+      note: "Remove “{{title}}” from this note",
+      event: "Remove “{{title}}” from this event",
+    },
+    picker: {
+      label: "Find a todo to link",
+      placeholder: "Search open todos",
+      noMatch: "No open todos match",
+      none: "No open todos to link",
+    },
+  },
+  visitPrep: {
+    prepare: "Prepare for this visit",
+  },
+  share: {
+    label: "Share",
+    copied: "Link copied",
+    failed: "Couldn't copy the link. Copy it here:",
+    field: "Link to this entry",
+  },
+});

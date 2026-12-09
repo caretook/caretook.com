@@ -45,27 +45,24 @@ export const pageWindow = ({
   return { limit, hasOlder: rowCount > limit, loading };
 };
 
-/** What the timeline says once there's nothing older. */
-export const TIMELINE_END_TEXT = "That's the beginning of the timeline";
-
 /**
  * The polite status at the end of the list: empty while there's nothing to
- * say. `endText` is what it says once there's nothing older (the timeline's
- * by default), and `loadingText` while more is on its way. A screen passes both, in its
- * language; the English defaults are what the tests read.
+ * say. `endText` is what it says once there's nothing older, and
+ * `loadingText` while more is on its way; the screen passes both, in its
+ * language (`entries`' `older.end` and `older.loading` on the timeline).
  */
 export const endOfListText = ({
   empty,
   loading,
   hasOlder,
-  endText = TIMELINE_END_TEXT,
-  loadingText = "Loading older…",
+  endText,
+  loadingText,
 }: {
   empty: boolean;
   loading: boolean;
   hasOlder: boolean;
-  endText?: string;
-  loadingText?: string;
+  endText: string;
+  loadingText: string;
 }) => {
   if (loading) return loadingText;
   if (empty || hasOlder) return "";

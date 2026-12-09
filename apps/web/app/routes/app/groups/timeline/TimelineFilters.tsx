@@ -1,15 +1,18 @@
 import type { ActiveExtraChip, FilterState } from "~/components/ui";
 import type { PeriodChoice } from "~/lib/care-periods/periodSearch";
-import type { LocalQuery } from "~/lib/timeline/timeline.sync";
+import type { CountQuery } from "~/lib/timeline/timeline.sync";
 import type { ReactNode } from "react";
 
+import { common, timelineFilters } from "@caretook/data/i18n";
 import { ListFilter, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import { CIRCLE, Collapse, Field, IconButton, SEARCH_PLACEHOLDER, sectionsOn } from "~/components/ui";
+import { CIRCLE, Collapse, Field, IconButton, sectionsOn } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { recordSearch } from "~/lib/search/recentSearches";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
-import { writeChoices } from "~/lib/timeline/timelineFilterSet";
+import { readChoices, writeChoices } from "~/lib/timeline/timelineFilterSet";
 import { clearQuery, setQuery } from "~/lib/timeline/timelineFilters";
 import { TimelineActiveFilters } from "./TimelineActiveFilters";
 import { TimelineDayPicker } from "./TimelineDayPicker";
@@ -63,13 +66,16 @@ export function FilterChips({
   period: { choices: readonly PeriodChoice[]; current: PeriodChoice | null };
   /** Every filter choice on (`readChoices`): the sheet's state. */
   choices: FilterState;
-  /** The query counting the entries a state shows ("Show N entries"). */
-  countQuery: (state: FilterState) => LocalQuery;
+  /** The query counting the entries a state shows ("Show N entries"), with the entries as its `from`. */
+  countQuery: (state: FilterState) => CountQuery;
   /** A member's name and picture ("Former member" for one who left): the people chips. */
   personOf: (userId: string) => { name: string; image: string | null };
   /** A control for the row's right end (`TOOL_CIRCLE`), after the magnifier and the open field. */
   trailing?: ReactNode;
 }) {
+  const t = useText(timelineFilters);
+  const tCommon = useText(common);
+  const words = useWords();
   const { userId, id: groupId } = useGroup();
   const symptomTypes = useSymptomFilterTypes(groupId);
   const field = useSearchField(q, (text) => recordSearch(userId, text));
@@ -80,7 +86,9 @@ export function FilterChips({
   const input = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   useEffect(() => {
-    void loadSheet().catch(() => undefined);
+    void loadSheet().catch((error: unknown) => {
+      console.warn("Couldn't preload the filter sheet", error);
+    });
   }, []);
   useEffect(() => {
     if (field.open) input.current?.focus();
@@ -93,15 +101,15 @@ export function FilterChips({
   const data = { vitalTypes, symptomTypes, periods: period.choices, tags };
   // The badge needs no names: a chosen person always has an option ("Former member" at worst).
   const count = sectionsOn(
-    timelineFilterSections({ ...data, members: NO_PEOPLE, names: NO_PEOPLE }, choices),
+    timelineFilterSections({ ...data, members: NO_PEOPLE, names: NO_PEOPLE }, choices, null, words),
     choices,
   );
   const matching: ActiveExtraChip | null =
     q && !field.open
       ? {
           id: "search",
-          label: `Matching “${chipText(q)}”`,
-          name: `Matching “${q}”: clear the search`,
+          label: t("search.chip", { text: chipText(q) }),
+          name: t("search.chipName", { text: q }),
           leading: <Search className="size-3.5 shrink-0" aria-hidden="true" />,
           remove: () => write(clearQuery),
           restore: () => write((now) => setQuery(now, q)),
@@ -113,7 +121,7 @@ export function FilterChips({
       <div className="flex items-center gap-1.5">
         <IconButton
           ref={filterButton}
-          label={count ? `Filter, ${count} on` : "Filter"}
+          label={count ? tCommon("kit.filterOn", { count }) : tCommon("kit.filter")}
           icon={ListFilter}
           count={count}
           haspopup="dialog"
@@ -121,10 +129,10 @@ export function FilterChips({
           className={CIRCLE}
           data-filter-button=""
         />
-        <TimelineDayPicker label="Go to a day" />
+        <TimelineDayPicker label={t("day.goTo")} />
         <IconButton
           ref={magnifier}
-          label="Search entries"
+          label={t("search.open")}
           icon={Search}
           expanded={field.open}
           controls={field.open ? fieldId : undefined}
@@ -132,7 +140,7 @@ export function FilterChips({
           className={CIRCLE}
         />
         <Collapse open={field.open} axis="inline" id={fieldId} className="min-w-0 flex-1">
-          <Field label="Search entries" labelHidden>
+          <Field label={t("search.open")} labelHidden>
             {(control) => (
               <input
                 {...control}
@@ -140,7 +148,7 @@ export function FilterChips({
                 type="search"
                 autoComplete="off"
                 enterKeyHint="search"
-                placeholder={SEARCH_PLACEHOLDER}
+                placeholder={tCommon("kit.typeToSearch")}
                 className="input input-sm w-full rounded-full"
                 value={field.value}
                 onChange={(e) => field.change(e.currentTarget.value)}
@@ -167,7 +175,9 @@ export function FilterChips({
           choices={choices}
           countQuery={countQuery}
           personOf={personOf}
-          onChange={(next) => write((now) => writeChoices(now, next))}
+          onChange={(next) =>
+            write((now) => writeChoices(now, typeof next === "function" ? next(readChoices(now)) : next))
+          }
           search={matching}
           onEmptied={() => filterButton.current?.focus()}
         />

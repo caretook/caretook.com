@@ -1,4 +1,6 @@
-import { groupRoleInProse } from "@caretook/data/permissions";
+import { labelWords } from "@caretook/data/i18n";
+import { emails } from "@caretook/data/i18n/server";
+import { roleInProse } from "@caretook/data/labels/roles";
 import { LINK_ROLES } from "@caretook/data/schema";
 import { z } from "zod";
 import { defineNotification } from "../define";
@@ -22,25 +24,24 @@ export const joinRequested = defineNotification({
     requesterEmail: z.email().max(254),
     role: z.enum(LINK_ROLES),
   }),
-  email: (data, { link }) => {
-    const who = data.requesterName?.trim() || data.requesterEmail;
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
+    const names = {
+      who: data.requesterName?.trim() || data.requesterEmail,
+      email: data.requesterEmail,
+      group: data.groupName,
+      role: labelWords({ roleInProse }, data.role, words),
+    };
     return {
-      subject: `${who} asked to join ${data.groupName}'s care group`,
+      subject: t("joinRequested.subject", names),
       react: (
-        <EmailLayout preview={`${who} is waiting for your answer.`}>
-          <Paragraph>Hi,</Paragraph>
-          <Paragraph>
-            {who} ({data.requesterEmail}) used an invite link to ask to join {data.groupName}'s care group as{" "}
-            {groupRoleInProse(data.role)}. They can't see anything in the group until an owner or admin
-            approves.
-          </Paragraph>
+        <EmailLayout language={language} preview={t("joinRequested.preview", names)}>
+          <Paragraph>{greeting(undefined, words)}</Paragraph>
+          <Paragraph>{t("joinRequested.body", names)}</Paragraph>
           <ButtonLink href={link(`/app/groups/${data.groupId}/settings/members`)}>
-            Answer the request
+            {t("joinRequested.button")}
           </ButtonLink>
-          <Muted>
-            If you don't know them, decline the request, and revoke the link if it went further than you
-            meant.
-          </Muted>
+          <Muted>{t("joinRequested.footer")}</Muted>
         </EmailLayout>
       ),
     };
@@ -55,19 +56,20 @@ export const joinApproved = defineNotification({
     groupName: groupNameZ,
     role: z.enum(LINK_ROLES),
   }),
-  email: (data, { link }) => ({
-    subject: `You're in ${data.groupName}'s care group`,
-    react: (
-      <EmailLayout preview={`Your request to join ${data.groupName}'s care group was approved.`}>
-        <Paragraph>{greeting(data.name)}</Paragraph>
-        <Paragraph>
-          Your request to join {data.groupName}'s care group on Caretook was approved. You're in as{" "}
-          {groupRoleInProse(data.role)}.
-        </Paragraph>
-        <ButtonLink href={link(`/app/groups/${data.groupId}`)}>Open the care group</ButtonLink>
-      </EmailLayout>
-    ),
-  }),
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
+    const names = { group: data.groupName, role: labelWords({ roleInProse }, data.role, words) };
+    return {
+      subject: t("joinApproved.subject", names),
+      react: (
+        <EmailLayout language={language} preview={t("joinApproved.preview", names)}>
+          <Paragraph>{greeting(data.name, words)}</Paragraph>
+          <Paragraph>{t("joinApproved.body", names)}</Paragraph>
+          <ButtonLink href={link(`/app/groups/${data.groupId}`)}>{t("joinApproved.button")}</ButtonLink>
+        </EmailLayout>
+      ),
+    };
+  },
 });
 
 export const joinDeclined = defineNotification({
@@ -76,17 +78,18 @@ export const joinDeclined = defineNotification({
     name: z.string().trim().max(100).optional(),
     groupName: groupNameZ,
   }),
-  email: (data, { link }) => ({
-    subject: `Your request to join ${data.groupName}'s care group`,
-    react: (
-      <EmailLayout preview={`Your request to join ${data.groupName}'s care group wasn't approved.`}>
-        <Paragraph>{greeting(data.name)}</Paragraph>
-        <Paragraph>
-          Your request to join {data.groupName}'s care group on Caretook wasn't approved. If you think that's
-          a mistake, ask the person who shared the link.
-        </Paragraph>
-        <ButtonLink href={link("/app")}>Open Caretook</ButtonLink>
-      </EmailLayout>
-    ),
-  }),
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
+    const names = { group: data.groupName };
+    return {
+      subject: t("joinDeclined.subject", names),
+      react: (
+        <EmailLayout language={language} preview={t("joinDeclined.preview", names)}>
+          <Paragraph>{greeting(data.name, words)}</Paragraph>
+          <Paragraph>{t("joinDeclined.body", names)}</Paragraph>
+          <ButtonLink href={link("/app")}>{t("joinDeclined.button")}</ButtonLink>
+        </EmailLayout>
+      ),
+    };
+  },
 });

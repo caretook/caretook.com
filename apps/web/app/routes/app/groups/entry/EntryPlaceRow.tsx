@@ -2,10 +2,12 @@ import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { MapPin } from "lucide-react";
 import { useMemo, useState } from "react";
+import { entrySections as sectionText } from "@caretook/data/i18n";
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { ContactActions } from "~/components/providers";
 import { Field } from "~/components/ui";
 import { placeMapAction, shownPlace } from "~/lib/appointments/entryPlace";
+import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { entryProvidersQuery, toProviders } from "~/lib/providers/providers.sync";
 
@@ -31,6 +33,7 @@ export function EntryPlaceRow({
   /** Called with the trimmed text (null for empty) when it differs from `place`. */
   onCommit: (place: string | null) => void;
 }) {
+  const t = useText(sectionText);
   const query = entryProvidersQuery(entryId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NO_ROWS);
   const providers = useMemo(() => toProviders(rows), [rows]);
@@ -48,7 +51,9 @@ export function EntryPlaceRow({
 
   const shown = shownPlace(editing ? text : stored, providers);
   const action = placeMapAction(shown);
-  const from = shown?.from && <span className="text-faint text-xs">from {shown.from}</span>;
+  const from = shown?.from && (
+    <span className="text-faint text-xs">{t("place.from", { provider: shown.from })}</span>
+  );
 
   if (!canWrite) {
     if (!shown) return null;
@@ -56,7 +61,7 @@ export function EntryPlaceRow({
       <div className="flex items-center gap-1.5 text-sm" data-place>
         <MapPin className="text-faint size-4 shrink-0" aria-hidden="true" />
         <span className={`min-w-0 ${shown.from ? "text-muted" : ""}`}>
-          <span className="sr-only">Place: </span>
+          <span className="sr-only">{t("place.prefix")} </span>
           {shown.text} {from}
         </span>
         {action && <ContactActions actions={[action]} />}
@@ -74,14 +79,14 @@ export function EntryPlaceRow({
   return (
     <div className="flex items-center gap-1.5" data-place>
       <MapPin className="text-faint size-4 shrink-0" aria-hidden="true" />
-      <Field label="Place" labelHidden className="min-w-0 flex-1">
+      <Field label={t("place.label")} labelHidden className="min-w-0 flex-1">
         {(control) => (
           <input
             {...control}
             type="text"
             value={text}
             maxLength={TIMELINE_LIMITS.place}
-            placeholder={fallback ? fallback.text : "Add a place"}
+            placeholder={fallback ? fallback.text : t("place.add")}
             autoComplete="off"
             enterKeyHint="done"
             onFocus={() => setEditing(true)}

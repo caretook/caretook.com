@@ -1,4 +1,5 @@
 import { Message } from "~/components/ui";
+import { useWords } from "~/lib/i18n/useWords";
 import { ExtraDoseWarning, MedicationCard } from "~/components/medications";
 import { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
 import type { AsNeededToday, DueDoses } from "@caretook/data/schema";
@@ -23,9 +24,10 @@ export function AsNeededRow({
   canWrite: boolean;
 }) {
   const { medication } = item;
+  const words = useWords();
   const logging = useAsNeededLog(groupId, due, medication);
-  const over = overMaxText(item, due.timeZone);
-  const next = nextAllowedText(item, due);
+  const over = overMaxText(item, due.timeZone, words);
+  const next = nextAllowedText(item, due, words);
 
   return (
     <MedicationCard
@@ -43,7 +45,7 @@ export function AsNeededRow({
       }
     >
       <p className="text-muted text-sm" data-as-needed-count>
-        {asNeededCountText(item)}
+        {asNeededCountText(item, words)}
       </p>
       {next && (
         <p className="text-muted text-sm" data-as-needed-next>

@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 import type { CreateResult } from "~/lib/core/api";
 import type { RecipientRow } from "~/lib/medications/medications.sync";
 
+import { medicationPages } from "@caretook/data/i18n";
 import { useCallback, useState } from "react";
 import { redirect, useLocation, useNavigate } from "react-router";
 import { Sheet } from "~/components/ui";
@@ -11,6 +12,8 @@ import { getGroup } from "~/lib/app-shell/group";
 import { medicationPageState } from "~/lib/medications/medicationOrigin";
 import { newMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { sessionContext } from "~/lib/auth/session";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { createMedication, recipientQuery } from "~/lib/medications/medications.sync";
 import { checkMedicationConditions, setMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -68,6 +71,8 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(medicationPages);
+  const words = useWords();
   const close = useCloseMedicationSheet();
   const navigate = useNavigate();
   const location = useLocation();
@@ -91,9 +96,10 @@ export default function NewMedicationSheet({ loaderData, params }: Route.Compone
   const zoneNote = scheduleZoneNote(
     loaderData.recipientTimeZone,
     Intl.DateTimeFormat().resolvedOptions().timeZone,
+    words,
   );
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Add a medication">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("new")}>
       <MedicationForm
         // A new URL is a new form.
         key={search}

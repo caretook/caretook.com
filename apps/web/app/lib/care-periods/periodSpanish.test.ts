@@ -13,7 +13,7 @@ import {
 } from "./periodDisplay";
 import { suggestionText } from "./periodSuggestionText";
 import { placeChipLabel, placeOptions } from "./periodPlaces";
-import { duringChipName, duringText, periodDates, periodWhere } from "./periodSearch";
+import { choiceText, periodDates, periodWhere } from "./periodSearch";
 import { periodSpans } from "@caretook/data/domain";
 
 // Care periods' sentences in Spanish, as the screens ask for them (the language in use), and back in English.
@@ -86,10 +86,7 @@ describe("care periods in Spanish", () => {
       dates: periodDates(home, LA, NOW),
       range: { from: rehab.startsAt, to: null },
     };
-    expect(duringText(choice)).toBe("Durante Rehabilitación en Oak Hills");
-    expect(duringChipName(choice)).toBe(
-      "Durante Rehabilitación en Oak Hills, 12 nov – ahora: buscar en todas las fechas",
-    );
+    expect(choiceText(choice)).toBe("Rehabilitación en Oak Hills · 12 nov – ahora");
   });
 
   it("say what a place is", () => {

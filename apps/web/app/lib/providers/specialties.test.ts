@@ -1,23 +1,40 @@
+import type { Language } from "@caretook/data/language";
+
+import { PROVIDER_TYPES } from "@caretook/data/schema";
+import { providers, wordsOf } from "@caretook/data/i18n";
+import { LANGUAGES } from "@caretook/data/language";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { SPECIALTY_SUGGESTIONS } from "./specialties";
+import { specialtySuggestions } from "./specialties";
 
-describe("SPECIALTY_SUGGESTIONS", () => {
-  it("has a non-empty list for each type", () => {
-    expect(Object.keys(SPECIALTY_SUGGESTIONS).sort()).toEqual(["clinician", "other", "pharmacy", "practice"]);
-    for (const list of Object.values(SPECIALTY_SUGGESTIONS)) expect(list.length).toBeGreaterThan(0);
-  });
+const wordsIn = (language: Language) => wordsOf(serverText(language, { throwOnMissing: true }), language);
 
-  it("lists each suggestion once per type, ignoring case and spaces", () => {
-    for (const list of Object.values(SPECIALTY_SUGGESTIONS)) {
-      const folded = list.map((s) => s.trim().toLowerCase());
-      expect(new Set(folded).size).toBe(list.length);
-      for (const s of list) expect(s).toBe(s.trim());
+describe("specialtySuggestions", () => {
+  it("has suggestions for each provider type in each language", () => {
+    for (const language of LANGUAGES) {
+      for (const type of PROVIDER_TYPES) {
+        const list = specialtySuggestions(type, wordsIn(language));
+        expect(list.length).toBeGreaterThan(0);
+      }
     }
   });
 
-  it("starts the clinician list with the common specialties", () => {
-    expect(SPECIALTY_SUGGESTIONS.clinician).toEqual(
-      expect.arrayContaining(["Primary care", "Cardiology", "Oncology", "Neurology", "Physical therapy"]),
-    );
+  it("keeps the English lists' count and order from the catalog", () => {
+    for (const type of PROVIDER_TYPES) {
+      const english = Object.values(providers.text.specialties[type]);
+      expect(specialtySuggestions(type)).toEqual(english);
+      for (const language of LANGUAGES) {
+        expect(specialtySuggestions(type, wordsIn(language))).toHaveLength(english.length);
+      }
+    }
+  });
+
+  it("lists each suggestion once per type, ignoring case", () => {
+    for (const language of LANGUAGES) {
+      for (const type of PROVIDER_TYPES) {
+        const list = specialtySuggestions(type, wordsIn(language)).map((s) => s.toLowerCase());
+        expect(new Set(list).size).toBe(list.length);
+      }
+    }
   });
 });

@@ -236,16 +236,25 @@ Members connect their own Google account per care group; Caretook makes a "Caret
 
 The public site's app pictures live on one public Vercel Blob store, shared by staging and production; the repo holds only their URLs (`apps/web/app/routes/marketing/site/screenshotManifest.ts`, written by the uploader). The pictures are fictional seed data, never health data.
 
-1. **The store, once:** in Vercel (Storage → Create → Blob), one store with **public** access, **not connected to any project**. Staging and production need nothing: the deployed site only reads the URLs, and the security policy allows the store's host from the manifest.
-2. **The token:** the store's read-write token as `BLOB_READ_WRITE_TOKEN=<token>` in the root `.env` of the machine that takes the pictures, and nowhere else (not GitHub, not Vercel, not CI). Rotate it in the store's settings; nothing deployed changes.
-3. **Taking pictures:** on a freshly reset stack (`pnpm datastore:reset`) with a check build running (`risa serve --built`), run the generator, then the uploader:
+1. **The store:** the **staging public store**, a Vercel Blob store with **public** access (its host is `SCREENSHOT_ORIGIN` in the manifest). Whether it is connected to Vercel's staging project is unknown (the `vercel` CLI wasn't installed to check; the user can look in Vercel under Storage, the store, Projects); either way staging and production need nothing from it: the deployed site only reads the URLs, and the security policy allows the store's host from the manifest. Connected or not, never add its token to a deployment.
+2. **The token:** the store's read-write token as `BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN=<token>` in the **main checkout's** `apps/web/.env` on the machine that takes the pictures, and nowhere else (not GitHub, not Vercel, not CI). The uploader finds that file through git, so a run from a loop worktree (whose own `.env` files `new.sh` rewrites) reads it too; `BLOB_READ_WRITE_TOKEN` in the environment overrides it. It never prints the token. Rotate it in the store's settings; nothing deployed changes.
+   Blob storage and transfer are billed by Vercel past the plan's allowance; the pictures are a few megabytes, well inside it.
+3. **Taking pictures:** **the user runs the upload; agents never read the token** (an agent may take the pictures and ask for the upload). On a freshly reset stack (`pnpm datastore:reset`) with a check build running (`risa serve --built`), run the generator, then the uploader:
 
    ```sh
    BASE=http://localhost:<WEB_PORT> PG_CONTAINER=<container> node scripts/browser-checks/marketing-screenshots.mjs
    node scripts/project/screenshots-upload.mjs [--only name,…]
    ```
 
-   The generator writes WebP files to a `caretook-screenshots` folder in the OS temp folder; the uploader reads them (or `--dir`), refuses any over 150 KB, uploads each under a name with a hash of its bytes, and rewrites the manifest (the pictures not uploaded stay as they were). Commit the manifest: a new picture reaches staging and production only through the normal promotion.
+   For daytime pictures whenever they're taken, seed and shoot at one instant: `SEED_NOW=<ISO time> pnpm datastore:reset`, then the generator with `SHOT_NOW=<the same time>` (the seed lays its rows around `SEED_NOW`; the phones' clock starts at `SHOT_NOW`).
+
+   The uploader reads the token itself; to set it explicitly instead (from any checkout of the repo, never echoing it):
+
+   ```sh
+   BLOB_READ_WRITE_TOKEN="$(sed -n 's/^BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN=//p' "$(git rev-parse --path-format=absolute --git-common-dir)/../apps/web/.env" | tr -d '"')" node scripts/project/screenshots-upload.mjs [--only name,…]
+   ```
+
+   The generator writes WebP files to a `caretook-screenshots` folder in the OS temp folder; the uploader reads them (or `--dir`: an agent's capture lands in its own session temp folder, so its upload ask gives the command with `--dir <that folder>`), refuses any over 150 KB, uploads each under a name with a hash of its bytes, and rewrites the manifest (the pictures not uploaded stay as they were). Commit the manifest: a new picture reaches staging and production only through the normal promotion.
 
 4. **Old uploads stay:** the tooling never deletes one, since an older release may still point at it. The store stays a few megabytes.
 

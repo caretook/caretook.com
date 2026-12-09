@@ -1,5 +1,6 @@
 import type { Route } from "./+types/route";
 
+import { todoPages } from "@caretook/data/i18n";
 import { canTagRecord } from "@caretook/data/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -9,7 +10,9 @@ import { TodoMenu, useTodoTick } from "~/components/todos";
 import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
+import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { listSearchFromState } from "~/lib/todos/todoSheets";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
@@ -34,7 +37,7 @@ import { canCompleteTodo } from "@caretook/data/domain";
 // links onward to the Todos list, providers or medications.
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: loaderData ? `${loaderData.todo.title} · Caretook` : "Caretook" }];
+  return [{ title: pageTitle(loaderData?.todo.title) }];
 }
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -51,6 +54,7 @@ export default function Todo(props: Route.ComponentProps) {
 }
 
 function TodoPage({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(todoPages);
   const { groupId, todoId } = params;
   // Live: a role changed on another device shows without a reload.
   const group = useGroup();
@@ -60,7 +64,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
   const listUrl = group.easyRole
     ? appUrls.timeline(groupId)
     : appUrls.todos(groupId, listSearchFromState(location.state as unknown));
-  const listLabel = group.easyRole ? "Timeline" : "Todos";
+  const listLabel = group.easyRole ? t("page.back.timeline") : t("page.back.todos");
   const page = useTodoPage(groupId, todoId, loaderData);
   const { todo, deleted } = page;
   // Deleted by someone else: focus that was on what goes with it goes to the notice.
@@ -123,10 +127,13 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
           <Notice
             ref={deletedNotice}
             tone="error"
-            action={{ label: `Back to ${listLabel.toLowerCase()}`, to: listUrl }}
+            action={{
+              label: group.easyRole ? t("page.backTo.timeline") : t("page.backTo.todos"),
+              to: listUrl,
+            }}
             data-todo-deleted=""
           >
-            This todo was deleted.
+            {t("page.deleted")}
           </Notice>
         </Section>
       ) : (
@@ -134,6 +141,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
           <TodoDetails
             todo={todo}
             nameOf={page.nameOf}
+            me={group.userId}
             now={page.now}
             timeZone={page.timeZone}
             zoneNote={page.zoneNote}
@@ -168,18 +176,14 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
           )}
 
           <Section
-            title="Notes"
+            title={t("page.notes.title")}
             id="notes"
-            description={
-              group.canWrite
-                ? "Shared with the care group: what the pharmacy said, numbers, what's left to do."
-                : "Shared with the care group. You can view these notes."
-            }
+            description={group.canWrite ? t("page.notes.writer") : t("page.notes.reader")}
           >
             {saveError && <Message tone="error">{saveError}</Message>}
             <LiveNotesEditor
               key={todoId}
-              label={`Notes on ${todo.title}`}
+              label={t("page.notes.label", { title: todo.title })}
               db={db}
               documentId={todoId}
               groupId={groupId}

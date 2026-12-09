@@ -1,6 +1,9 @@
+import type { Words } from "@caretook/data/i18n";
 import type { ComponentType } from "react";
 import type { GroupContext } from "../app-shell/groupContext";
 import type { SyncDb } from "../sync";
+
+import { ENGLISH } from "@caretook/data/i18n";
 
 // The care booklet's page contract, and the pure rules over its pages: which
 // pages there are (each page file's `page` export, in order) and which a
@@ -12,6 +15,9 @@ export type BookletPageId = string;
 
 /** What a page says about itself to other pages: the parts of its descriptor a cover can list. */
 export type BookletPageSummary = { id: BookletPageId; title: string; purpose: string; marks: string | null };
+
+/** What a page says about itself, in a language: its checklist entry, header and cover line. */
+export type BookletPageText = { title: string; purpose: string; marks: string | null };
 
 /**
  * What a page's `Sheet` is given: its starting rows, the moment the booklet
@@ -30,12 +36,14 @@ export type BookletPage<T> = {
   id: BookletPageId;
   /** Its place in the booklet (lower first); each page has its own. */
   order: number;
-  /** Its name in the checklist and its header. */
+  /** Its name in the checklist and its header (English; `text` says it in another language). */
   title: string;
-  /** One line: what the page is for. */
+  /** One line: what the page is for (English). */
   purpose: string;
-  /** How to mark it by hand, or null for a read-only page. */
+  /** How to mark it by hand, or null for a read-only page (English). */
   marks: string | null;
+  /** The three above in the words given; a page without it says them in English. */
+  text?: (words: Words) => BookletPageText;
   orientation: "portrait" | "landscape";
   /** Whether a member with this role gets the page (and so has its data on their device). */
   visible: (role: GroupContext["role"]) => boolean;
@@ -44,6 +52,15 @@ export type BookletPage<T> = {
   /** The page itself, kept live from `initial`. */
   Sheet: ComponentType<BookletSheetProps<T>>;
 };
+
+/** A page's title, purpose and marks as `words` say them. */
+export const pageText = (
+  page: BookletPageText & Pick<AnyBookletPage, "text">,
+  words: Words,
+): BookletPageText => page.text?.(words) ?? { title: page.title, purpose: page.purpose, marks: page.marks };
+
+/** A page's descriptor fields from its text: English in the fields, the words-taking function in `text`. */
+export const describedPage = (text: (words: Words) => BookletPageText) => ({ ...text(ENGLISH), text });
 
 /**
  * A page with its rows' type erased: the booklet hands each page's own `load`

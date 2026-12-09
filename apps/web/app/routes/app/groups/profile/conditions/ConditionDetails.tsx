@@ -1,10 +1,14 @@
 import type { ReactNode } from "react";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 
+import { common, labelWords, setup } from "@caretook/data/i18n";
+import { conditionStatus } from "@caretook/data/labels/conditions";
 import { useState } from "react";
 import { Button, ConfirmDialog, Message, Notice } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { CONDITION_STATUS_LABELS, sinceDate } from "~/lib/profiles/conditions";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { sinceDate } from "~/lib/profiles/conditions";
 import { PROFILE_SHEET_STATE } from "../profileSheet";
 
 export type ConditionIntent = "resolve" | "reactivate" | "remove";
@@ -39,24 +43,27 @@ export function ConditionDetails({
   onAction: (intent: ConditionIntent) => void;
   onClose: () => void;
 }) {
+  const t = useText(setup);
+  const kit = useText(common);
+  const words = useWords();
   const [confirming, setConfirming] = useState(false);
-  const since = sinceDate(condition);
+  const since = sinceDate(condition, words);
   const active = condition.status === "active";
 
   return (
     <div className="space-y-4" data-condition-view={condition.id}>
       <dl className="grid grid-cols-2 gap-3">
         <div data-condition-line="status">
-          <dt className="text-muted text-sm">Status</dt>
-          <dd className="font-medium">{CONDITION_STATUS_LABELS[condition.status]}</dd>
+          <dt className="text-muted text-sm">{t("conditions.view.status")}</dt>
+          <dd className="font-medium">{labelWords({ conditionStatus }, condition.status, words)}</dd>
         </div>
         <div data-condition-line="since">
-          <dt className="text-muted text-sm">Since</dt>
-          <dd className="font-medium">{since ?? "Not recorded"}</dd>
+          <dt className="text-muted text-sm">{t("conditions.view.since")}</dt>
+          <dd className="font-medium">{since ?? t("conditions.view.notRecorded")}</dd>
         </div>
         {condition.note && (
           <div className="col-span-2" data-condition-line="note">
-            <dt className="text-muted text-sm">Note</dt>
+            <dt className="text-muted text-sm">{t("conditions.view.note")}</dt>
             <dd className="whitespace-pre-line">{condition.note}</dd>
           </div>
         )}
@@ -74,14 +81,14 @@ export function ConditionDetails({
               disabled={busy}
               data-delete-condition=""
             >
-              Delete
+              {kit("actions.delete")}
             </Button>
             <Button
               onClick={() => onAction(active ? "resolve" : "reactivate")}
               disabled={busy}
               data-condition-status-action={active ? "resolve" : "reactivate"}
             >
-              {active ? "Mark resolved" : "Mark active again"}
+              {active ? t("conditions.view.markResolved") : t("conditions.view.markActive")}
             </Button>
             <Button
               to={appUrls.editCondition(groupId, condition.id)}
@@ -90,24 +97,20 @@ export function ConditionDetails({
               preventScrollReset
               data-edit-condition=""
             >
-              Edit
+              {kit("actions.edit")}
             </Button>
           </>
         )}
         <Button variant="primary" onClick={onClose} data-condition-done="">
-          Done
+          {kit("actions.done")}
         </Button>
       </div>
       {canWrite && (
         <ConfirmDialog
           open={confirming}
-          title={`Delete ${condition.name}?`}
-          message={
-            active
-              ? "Only for a mistake: it comes off the profile everywhere. If it's over, mark it resolved instead."
-              : "Only for a mistake: it comes off the profile everywhere, Past included."
-          }
-          confirmLabel="Delete"
+          title={t("conditions.view.confirmTitle", { name: condition.name })}
+          message={active ? t("conditions.view.confirmActive") : t("conditions.view.confirmPast")}
+          confirmLabel={kit("actions.delete")}
           onConfirm={() => {
             setConfirming(false);
             onAction("remove");
@@ -115,11 +118,8 @@ export function ConditionDetails({
           onClose={() => setConfirming(false)}
         >
           <Notice tone="warning" data-condition-delete-warning="">
-            <p className="font-semibold">Its history&apos;s wording is erased for everyone.</p>
-            <p className="mt-1">
-              Every change on the timeline loses what it said. Undo brings it all back, but only on this
-              device, and only until the app reloads.
-            </p>
+            <p className="font-semibold">{t("conditions.view.warning")}</p>
+            <p className="mt-1">{t("conditions.view.warningDetail")}</p>
           </Notice>
         </ConfirmDialog>
       )}

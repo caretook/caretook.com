@@ -1,26 +1,27 @@
+import { consents } from "@caretook/data/i18n";
 import { LINK } from "~/components/ui/plain";
 import { legalHref } from "~/lib/auth/legalLinks";
-import { LEGAL_CHECKBOX_PARTS, LEGAL_DOCUMENTS } from "@caretook/data/domain";
+import { RichText } from "~/lib/i18n/RichText";
 
-/** The checkbox's sentence. Its links open in a new tab, so the form keeps what was typed. */
+/**
+ * The checkbox's sentence, in the language in use (the `consents` text, which keeps the versioned English
+ * word for word). Its links open in a new tab, so the form keeps what was typed.
+ */
 export function LegalAgreement() {
+  const link = (document: "terms" | "privacy" | "healthDataPrivacy") => (
+    // eslint-disable-next-line jsx-a11y/anchor-has-content -- RichText puts the sentence's words inside.
+    <a
+      className={LINK}
+      href={legalHref(document, import.meta.env.VITE_API_ORIGIN)}
+      target="_blank"
+      rel="noopener noreferrer"
+    />
+  );
   return (
-    <>
-      {LEGAL_CHECKBOX_PARTS.map((part) =>
-        typeof part === "string" ? (
-          part
-        ) : (
-          <a
-            key={part.document}
-            className={LINK}
-            href={legalHref(part.document, import.meta.env.VITE_API_ORIGIN)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {LEGAL_DOCUMENTS[part.document].label}
-          </a>
-        ),
-      )}
-    </>
+    <RichText
+      of={consents}
+      k="legal.agree"
+      parts={{ terms: link("terms"), privacy: link("privacy"), healthDataPrivacy: link("healthDataPrivacy") }}
+    />
   );
 }

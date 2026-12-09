@@ -1,3 +1,4 @@
+import type { Language } from "@caretook/data/language";
 import type { ReactNode } from "react";
 
 import { Body, Button, Container, Head, Html, Preview, Section, Text } from "react-email";
@@ -5,12 +6,24 @@ import { Body, Button, Container, Head, Html, Preview, Section, Text } from "rea
 // The building blocks every email template uses, on React Email's components
 // (table-based markup and inline styles that mail clients understand),
 // rendered by @react-email/render. Every template wraps its body in
-// EmailLayout. No health details in any of them (see define.ts).
+// EmailLayout, in the recipient's language. No health details in any of
+// them (see define.ts).
+
+/** The product's name, the same in every language. */
+const PRODUCT_NAME = "Caretook";
 
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
-export const EmailLayout = ({ preview, children }: { preview: string; children: ReactNode }) => (
-  <Html lang="en">
+export const EmailLayout = ({
+  language,
+  preview,
+  children,
+}: {
+  language: Language;
+  preview: string;
+  children: ReactNode;
+}) => (
+  <Html lang={language}>
     <Head>
       <meta name="viewport" content="width=device-width, initial-scale=1" />
     </Head>
@@ -27,7 +40,7 @@ export const EmailLayout = ({ preview, children }: { preview: string; children: 
     >
       <Container style={{ maxWidth: 520, backgroundColor: "#ffffff", borderRadius: 8, padding: 28 }}>
         <Text style={{ margin: "0 0 20px", fontSize: 18, lineHeight: "24px", fontWeight: 600 }}>
-          Caretook
+          {PRODUCT_NAME}
         </Text>
         {children}
       </Container>

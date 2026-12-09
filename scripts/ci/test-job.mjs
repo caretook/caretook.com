@@ -16,13 +16,12 @@
 // install) and judges it by the time gate (time-gate.mjs), the measure being its
 // step group (unit or components), the slowest files read from its own report. It
 // writes the result to <out>.time.json beside the report (the verdict's summary
-// reads it), prints the gate's lines in the log and the job summary, and fails the
-// step on an armed `fail` even when every test passed: the verdict reads that as
-// its own kind, `time`. A narrowed run isn't timed: it runs a few files, never a gate.
-// The step is judged at its runner's pace (pace.mjs: its files' measured seconds over
-// the durations table's, at most MAX_PACE): a step past the cutoff whose seconds over
-// the pace fall under it is a warn naming the pace, not a fail. A pace of 1 (a runner
-// at table pace, or no tabled files) judges the raw seconds.
+// reads it), and prints the gate's lines in the log and the job summary. A breach
+// only warns, armed or not (Risa's RISA-2910): the step's code comes from its tests
+// alone. A narrowed run isn't timed: it runs a few files, never a gate.
+// A breach past the cutoff names its runner's pace (pace.mjs: its files' measured
+// seconds over the durations table's, at most MAX_PACE) when that pace is above 1:
+// its seconds at table pace, under the cutoff or still past it.
 //
 // Every Vitest run also gets progress-reporter.mjs: <report>.progress.json records
 // the files it started and finished, and a file past its limit stops the run, so a
@@ -32,7 +31,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { clock, timeGate } from "risa/loops/time-gate.mjs";
+import { timeGate } from "risa/loops/time-gate.mjs";
 import { tierData } from "risa/ci/tier-data.mjs";
 import { parseQuarantine } from "./lists.mjs";
 import { shardPace } from "./pace.mjs";
@@ -172,7 +171,7 @@ function paceOf(
 }
 
 /**
- * Judge a timed first run and write its result; true on an armed fail.
+ * Judge a timed first run and write its result; a breach only warns.
  * @param {{ group: string, seconds: number, out: string, projects: string[] }} step @param {JobIo} io
  */
 function judgeTime({ group, seconds, out, projects }, io) {
@@ -181,25 +180,20 @@ function judgeTime({ group, seconds, out, projects }, io) {
     gates = /** @type {NonNullable<JobIo["gates"]>} */ (io.gates)();
   } catch (e) {
     io.log(`time gate: can't read the gates' data, not judged (${e instanceof Error ? e.message : e})`);
-    return false;
+    return;
   }
   const limits = gates.measures[group];
-  if (!limits) return false;
+  if (!limits) return;
   const times = fileTimes(io.readText(out), io.root);
   const r = timeGate({ measure: group, seconds, limits, slowest: times });
   const pace = Math.round(paceOf(times, projects, io) * 1000) / 1000;
   const atPace = seconds / pace;
-  if (r.verdict === "fail" && atPace <= limits.cutoff) {
-    r.verdict = "warn";
-    r.lines[0] =
-      `Time gate ${group}: ${clock(seconds)} (${Math.round(seconds)} s); aim ${clock(limits.aim)}, ` +
-      `cutoff ${clock(limits.cutoff)}: WARN, ${Math.round(seconds - limits.cutoff)} s past the cutoff ` +
-      `at runner pace ${pace}; ${Math.round(atPace)} s at table pace, under it.`;
-  } else if (r.verdict === "fail" && pace > 1)
+  if (seconds > limits.cutoff && pace > 1)
     r.lines.splice(
       1,
       0,
-      `  runner pace ${pace}: ${Math.round(atPace)} s at table pace, still past the cutoff`,
+      `  runner pace ${pace}: ${Math.round(atPace)} s at table pace, ` +
+        (atPace <= limits.cutoff ? "under the cutoff" : "still past the cutoff"),
     );
   const result = {
     measure: group,
@@ -214,9 +208,6 @@ function judgeTime({ group, seconds, out, projects }, io) {
   io.summary?.(
     `### Time gate: ${group}, ${result.seconds} s, ${r.verdict}\n\n\`\`\`\n${r.lines.join("\n")}\n\`\`\`\n`,
   );
-  if (r.verdict !== "fail") return false;
-  io.log(`time: the ${group} step took ${result.seconds} s, past its armed cutoff of ${limits.cutoff} s`);
-  return true;
 }
 
 /** @param {string[]} argv @param {JobIo} io */
@@ -238,13 +229,9 @@ export function runStep(argv, io) {
   const started = now();
   const code = io.run(first, {});
   const seconds = (now() - started) / 1000;
-  const late =
-    timed &&
-    !narrowed &&
-    TIMED_GROUPS.includes(group) &&
+  if (timed && !narrowed && TIMED_GROUPS.includes(group))
     judgeTime({ group, seconds, out: outputOf(args), projects: projectsOf(args) }, io);
-  const tests = testsCode(args, code, io);
-  return tests === 0 && late ? 1 : tests;
+  return testsCode(args, code, io);
 }
 
 /** The step's code from its tests alone: the first run's, or its one rerun's. */

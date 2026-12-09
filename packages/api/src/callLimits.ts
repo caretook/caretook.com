@@ -273,6 +273,13 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "calendars.group.setDetailsAllowed": signedIn,
   "calendars.google.status": signedIn,
   "calendars.google.disconnect": signedIn,
+  "documents.groupKey": signedIn,
+  "documents.begin": signedIn,
+  "documents.confirm": signedIn,
+  "documents.links": signedIn,
+  "documents.remove": signedIn,
+  "documents.restore": signedIn,
+  "documents.usage": signedIn,
 
   // ---- Better Auth (/api/auth/*): served endpoints, minus disabledPaths and SERVER_ONLY ----
   // auth.session counts any request carrying a session; listed where one is needed.

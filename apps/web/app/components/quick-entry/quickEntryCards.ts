@@ -1,9 +1,11 @@
+import type { Words } from "@caretook/data/i18n";
 import type {
   AssistantAction,
   BatchDose,
   DueDosesInput,
   MedicationPass,
   NewItemDraft,
+  QuickEntryKind,
   QuickEntryPart,
   QuickEntryReading,
 } from "@caretook/data/schema";
@@ -11,6 +13,7 @@ import type {
 import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft";
 
 import { addDays, dayInZone } from "@caretook/data/domain";
+import { ENGLISH, jot } from "@caretook/data/i18n";
 import {
   doseWarnings,
   doseWarningText,
@@ -101,8 +104,8 @@ export const partKey = (index: number, part: QuickEntryPart) => `${index}:${part
  * kind is its chip; each other kind is a button ("Make it a note"), and other
  * readings of the same kind are named by what they say ("Metoprolol 25 mg instead").
  */
-export const makeItLabel = (label: string) =>
-  `Make it ${/^[aeiou]/i.test(label) ? "an" : "a"} ${label.toLowerCase()}`;
+export const makeItLabel = (kind: QuickEntryKind, words: Words = ENGLISH) =>
+  words.of(jot)(`card.makeIt.${kind}`);
 
 const medicationOf = (reading: QuickEntryReading) => {
   const action = reading.actions[0];
@@ -113,6 +116,7 @@ export const buildCards = (
   parts: readonly QuickEntryPart[],
   { chosen, removed }: { chosen: ReadonlyMap<string, number>; removed: ReadonlySet<string> },
   titleOf: (reading: QuickEntryReading) => string,
+  words: Words = ENGLISH,
 ): QuickEntryCard[] =>
   parts.flatMap((part, i) => {
     const key = partKey(i, part);
@@ -132,11 +136,11 @@ export const buildCards = (
           const sameMedication = medicationOf(r) === medicationOf(reading);
           if (r.amountChoice) return sameMedication ? [{ index: k, label: r.amountChoice }] : [];
           if (r.asksAmount && sameMedication) return [];
-          return [{ index: k, label: `${titleOf(r)} instead` }];
+          return [{ index: k, label: words.of(jot)("card.instead", { title: titleOf(r) }) }];
         }),
         kindChoices: part.readings.flatMap((r, k) =>
           r.kind !== reading.kind && part.readings.findIndex((o) => o.kind === r.kind) === k
-            ? [{ index: k, kind: r.kind, label: makeItLabel(r.label) }]
+            ? [{ index: k, kind: r.kind, label: makeItLabel(r.kind, words) }]
             : [],
         ),
         blocking: reading.warnings.filter((w) => w.blocking).map((w) => w.message),
@@ -211,8 +215,10 @@ export const passOpenAt = (
 };
 
 /** A med time card's notice when an earlier card on the line gives it: Save gives it once. */
-export const passRepeatText = (passName: string) =>
-  `${passName.trim() || "This med time"} is already on this line. Save gives it once.`;
+export const passRepeatText = (passName: string, words: Words = ENGLISH) =>
+  passName.trim()
+    ? words.of(jot)("card.repeats", { name: passName.trim() })
+    : words.of(jot)("card.repeatsUnnamed");
 
 /**
  * The cards with each med time's `planned`: the doses Save's runner plans
@@ -225,7 +231,11 @@ export const passRepeatText = (passName: string) =>
  * the batch. The same cards when no med time follows a planned dose, or
  * before the rows are read (`dueAt` null). Pure.
  */
-export const withPassPlans = (cards: QuickEntryCard[], dueAt: DueAt | null): QuickEntryCard[] => {
+export const withPassPlans = (
+  cards: QuickEntryCard[],
+  dueAt: DueAt | null,
+  words: Words = ENGLISH,
+): QuickEntryCard[] => {
   if (!dueAt) return cards;
   const planned: BatchDose[] = [];
   /** Each med time's doses its earlier cards plan. */
@@ -259,15 +269,17 @@ export const withPassPlans = (cards: QuickEntryCard[], dueAt: DueAt | null): Qui
     if (!before) return card;
     changed = true;
     if (repeats === null) return { ...card, planned: before };
-    const notices = [...card.notices, passRepeatText(repeats)];
+    const notices = [...card.notices, passRepeatText(repeats, words)];
     return { ...card, planned: before, notices, givenEarlier: true as const };
   });
   return changed ? next : cards;
 };
 
 /** A dose card's notice: an earlier med time on the line gives its medication too. */
-export const passGivesText = (passName: string) =>
-  `${passName.trim() || "A med time"} on this line already gives this. Saving both logs it twice.`;
+export const passGivesText = (passName: string, words: Words = ENGLISH) =>
+  passName.trim()
+    ? words.of(jot)("card.gives", { name: passName.trim() })
+    : words.of(jot)("card.givesUnnamed");
 
 const givesPass = (card: QuickEntryCard) => card.reading.actions.some((a) => a.type === "givePass");
 const givesDose = (card: QuickEntryCard) =>
@@ -286,6 +298,7 @@ export const withPassNotices = (
   cards: QuickEntryCard[],
   dueAt: DueAt | null,
   now = new Date(),
+  words: Words = ENGLISH,
 ): QuickEntryCard[] => {
   const first = cards.findIndex(givesPass);
   if (!dueAt || first < 0 || !cards.slice(first).some(givesDose)) return cards;
@@ -326,7 +339,7 @@ export const withPassNotices = (
         const { medicationId, status } = action;
         planned.push({ occurredAt: action.occurredAt, details: { medicationId, status } });
         const passName = status === "given" ? passGiving(medicationId, at) : null;
-        if (passName !== null) notices.push(passGivesText(passName));
+        if (passName !== null) notices.push(passGivesText(passName, words));
         continue;
       }
       const input = dueAt(at);
@@ -432,14 +445,14 @@ const waits = (card: QuickEntryCard) => card.blocking.length > 0;
 export const canSaveCards = (cards: readonly QuickEntryCard[]) =>
   cards.length > 0 && cards.every((c) => !waits(c));
 
-const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** "Saved 3 entries", "Saved 1 entry", "Saved 1 todo", "Saved 2 entries and 1 todo". */
-export const savedText = (count: number, todos = 0) => {
+export const savedText = (count: number, todos = 0, words: Words = ENGLISH) => {
+  const t = words.of(jot);
   const entries = count - todos;
-  if (!todos) return `Saved ${counted(count, "entry", "entries")}`;
-  if (!entries) return `Saved ${counted(todos, "todo", "todos")}`;
-  return `Saved ${counted(entries, "entry", "entries")} and ${counted(todos, "todo", "todos")}`;
+  if (!todos) return t("saved.entries", { count });
+  if (!entries) return t("saved.todos", { count: todos });
+  const both = `${entries === 1 ? "one" : "many"}${todos === 1 ? "One" : "Many"}` as const;
+  return t(`saved.both.${both}`, { entries, todos });
 };
 
 /**
@@ -449,19 +462,25 @@ export const savedText = (count: number, todos = 0) => {
 export const cardsAnnouncement = (
   cards: readonly QuickEntryCard[],
   titleOf: (r: QuickEntryReading, card: QuickEntryCard) => string,
-) =>
-  cards.length
-    ? `${cards.length} ${cards.length === 1 ? "card" : "cards"}: ${cards
-        .map((c) =>
-          [
-            c.reading.label,
-            titleOf(c.reading, c),
-            ...c.notices,
-            ...(waits(c) ? ["can't be saved yet"] : []),
-          ].join(", "),
-        )
-        .join("; ")}`
+  words: Words = ENGLISH,
+) => {
+  const t = words.of(jot);
+  return cards.length
+    ? t("card.announce", {
+        count: cards.length,
+        cards: cards
+          .map((c) =>
+            [
+              c.reading.label,
+              titleOf(c.reading, c),
+              ...c.notices,
+              ...(waits(c) ? [t("card.cantSaveYet")] : []),
+            ].join(", "),
+          )
+          .join("; "),
+      })
     : "";
+};
 
 // ---------------------------------------------------------------------------
 // Edit: the usual sheet, filled in
@@ -573,8 +592,7 @@ export const isDraftReading = (reading: QuickEntryReading) => {
 };
 
 /** What a second new medication or provider in one line says: only one Add sheet can open. */
-export const ONE_NEW_ITEM =
-  "Add one new medication or provider at a time: remove this one, or save it after.";
+export const ONE_NEW_ITEM = jot.text.card.oneNewItem;
 
 /**
  * Marks the card that opens to finish (`buildCards` leaves it to this): the
@@ -582,7 +600,10 @@ export const ONE_NEW_ITEM =
  * with a provider and no text (the new-event page). Any later new item is blocked (`ONE_NEW_ITEM`).
  * With `stay`, Save leaves the page only for a new item: a provider event is written with the rest.
  */
-export const markDraft = (cards: QuickEntryCard[], { stay = false } = {}): QuickEntryCard[] => {
+export const markDraft = (
+  cards: QuickEntryCard[],
+  { stay = false, words = ENGLISH }: { stay?: boolean; words?: Words } = {},
+): QuickEntryCard[] => {
   const newItem = cards.findIndex((c) => !!c.reading.newItem);
   const event = stay ? -1 : cards.findIndex((c) => isDraftReading(c.reading));
   const first = newItem >= 0 ? newItem : event;
@@ -591,7 +612,7 @@ export const markDraft = (cards: QuickEntryCard[], { stay = false } = {}): Quick
     i === first
       ? { ...c, opensDraft: true }
       : c.reading.newItem
-        ? { ...c, blocking: [...c.blocking, ONE_NEW_ITEM] }
+        ? { ...c, blocking: [...c.blocking, words.of(jot)("card.oneNewItem")] }
         : c,
   );
 };
@@ -631,9 +652,9 @@ export const newItemTarget = (
       };
 
 /** A new item card's line: "Opens Add a medication to finish". */
-export const newItemLine = (draft: NewItemDraft) =>
-  `Opens Add a ${draft.kind === "medication" ? "medication" : "provider"} to finish`;
+export const newItemLine = (draft: NewItemDraft, words: Words = ENGLISH) =>
+  words.of(jot)(draft.kind === "medication" ? "card.opensAdd.medication" : "card.opensAdd.provider");
 
 /** The draft card's line: "Opens to finish · Dr. Elena Alvarez · Wed, Nov 25". */
-export const draftSummary = (providerNames: readonly string[], when: string) =>
-  ["Opens to finish", providerNames.join(", "), when].filter(Boolean).join(" · ");
+export const draftSummary = (providerNames: readonly string[], when: string, words: Words = ENGLISH) =>
+  [words.of(jot)("card.opensToFinish"), providerNames.join(", "), when].filter(Boolean).join(" · ");

@@ -3,26 +3,31 @@ import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { KindIcon } from "~/components/entry";
 import { EmptyState, Section } from "~/components/ui";
-import { KIND_META } from "~/lib/timeline/entryDisplay";
-import { formatDay, formatTime } from "~/lib/core/format";
+import { labelWords, medicationPrint } from "@caretook/data/i18n";
+import { entryKind } from "@caretook/data/labels/timeline";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { medicationEntriesQuery, toMedicationEntries } from "~/lib/medications/medications.sync";
 import { membersQuery, toMember } from "~/lib/timeline/timeline.sync";
 import type { SchedulePass } from "@caretook/data/schema";
+import type { Words } from "@caretook/data/i18n";
 import { changeText, doseSlotText, doseText } from "@caretook/data/schema";
 
 /** What an entry says, and the line under it (the slot and note, or the stop note). */
 const entryLines = (
   entry: MedicationEntry,
   passes: readonly SchedulePass[],
+  words: Words,
 ): { text: string; extra: string | null } => {
   if (entry.kind === "dose") {
-    const extra = [doseSlotText(entry.details), entry.details.note?.trim() || null]
+    const extra = [doseSlotText(entry.details, words), entry.details.note?.trim() || null]
       .filter(Boolean)
       .join(" · ");
-    return { text: doseText(entry.details), extra: extra || null };
+    return { text: doseText(entry.details, words), extra: extra || null };
   }
-  return { text: changeText(entry.details, passes), extra: entry.details.stopNote?.trim() || null };
+  return { text: changeText(entry.details, passes, words), extra: entry.details.stopNote?.trim() || null };
 };
 
 /**
@@ -43,22 +48,25 @@ export function MedicationHistory({
   /** The group's passes, deleted ones too: schedule changes name them. */
   passes: readonly SchedulePass[];
 }) {
+  const t = useText(medicationPrint);
+  const words = useWords();
+  const format = useFormat();
   const query = medicationEntriesQuery(medicationId);
   const rows = useLiveQuery<EntryRow>(query.sql, query.params, initialRows);
   const entries = toMedicationEntries(rows);
   const members = membersQuery(groupId);
   const memberRows = useLiveQuery<MemberRow>(members.sql, members.params, initialMembers);
   const nameOf = (id: string) =>
-    memberRows.map(toMember).find((m) => m.userId === id)?.name ?? "Former member";
+    memberRows.map(toMember).find((m) => m.userId === id)?.name ?? t("page.history.former");
 
   return (
-    <Section title="History" id="history" data-medication-history="">
+    <Section title={t("page.history.title")} id="history" data-medication-history="">
       {entries.length === 0 ? (
-        <EmptyState>No doses or changes yet.</EmptyState>
+        <EmptyState>{t("page.history.none")}</EmptyState>
       ) : (
         <ol className="rounded-box border-base-300 bg-base-100 divide-base-300 divide-y overflow-hidden border">
           {entries.map((entry) => {
-            const { text, extra } = entryLines(entry, passes);
+            const { text, extra } = entryLines(entry, passes, words);
             return (
               <li
                 key={entry.id}
@@ -69,14 +77,17 @@ export function MedicationHistory({
                 <KindIcon kind={entry.kind} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="wrap-break-word">
-                    <span className="sr-only">{KIND_META[entry.kind].label}: </span>
+                    <span className="sr-only">{labelWords({ entryKind }, entry.kind, words)}: </span>
                     <span data-entry-text>{text}</span>
                   </p>
                   {extra && <p className="text-muted text-sm wrap-break-word">{extra}</p>}
                   <p className="text-muted text-sm">
                     {nameOf(entry.createdBy)} ·{" "}
                     <time dateTime={entry.occurredAt}>
-                      {formatDay(entry.occurredAt)}, {formatTime(entry.occurredAt)}
+                      {t("page.history.when", {
+                        day: format.day(entry.occurredAt),
+                        time: format.time(entry.occurredAt),
+                      })}
                     </time>
                   </p>
                 </div>

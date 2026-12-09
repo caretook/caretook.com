@@ -3,14 +3,18 @@ import type { LatestVital } from "~/lib/core/rpc";
 import type { TodaySummary } from "./todayStatus";
 import type { TimelineData } from "./useTimelineData";
 
-import { formatReading, VITALS } from "@caretook/data/schema";
+import { labelWords, timelineToday } from "@caretook/data/i18n";
+import { vital as vitalLabels } from "@caretook/data/labels/vitals";
+import { formatReading } from "@caretook/data/schema";
 import { CalendarClock, ListTodo } from "lucide-react";
 import { Link } from "react-router";
 import { RepeatMark } from "~/components/entry";
 import { TodoRepeatMark } from "~/components/todos";
 import { Chevron, Collapse, GHOST_BG } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { formatAgo } from "~/lib/core/format";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { nextEventTitle, nextStripText } from "~/lib/appointments/upcomingLabels";
 import { todoStripText, todoStripWho } from "~/lib/todos/todoStrip";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
@@ -79,12 +83,15 @@ export function TodayCard({
   now: Date;
   units: UnitChoices;
 }) {
+  const t = useText(timelineToday);
+  const words = useWords();
+  const format = useFormat();
   const today = useTodayCard({ groupId, latestVitals, next, units });
   if (today.empty) return null;
   const { collapsed, status, todos } = today;
   const nextTitle = (entry: Parameters<typeof nextEventTitle>[0]) => nextEventTitle(entry, now);
   const nextText = nextStripText(next, now, {}, nextTitle);
-  const todo = todos.strip && { ...todoStripText(todos.strip), strip: todos.strip };
+  const todo = todos.strip && { ...todoStripText(todos.strip, words), strip: todos.strip };
 
   return (
     <section
@@ -103,7 +110,7 @@ export function TodayCard({
           data-today-toggle
         >
           <Chevron open={!collapsed} />
-          <span className="font-semibold">Today</span>
+          <span className="font-semibold">{t("card.heading")}</span>
           {collapsed && <SummaryLine summary={today.summary} />}
         </button>
       </h2>
@@ -117,13 +124,19 @@ export function TodayCard({
               iconClass="text-secondary"
               expandable
             >
-              <span className="sr-only">Latest vitals: </span>
+              <span className="sr-only">{t("card.latestVitals")} </span>
               {today.vitals.map(({ reading, occurredAt }, i) => (
-                <span key={reading.type} title={VITALS[reading.type].label} data-vital={reading.type}>
+                <span
+                  key={reading.type}
+                  title={labelWords({ vital: vitalLabels }, reading.type, words)}
+                  data-vital={reading.type}
+                >
                   {i > 0 && <span className="text-faint"> · </span>}
-                  <span className="font-semibold tabular-nums">{formatReading(reading, units)}</span>{" "}
+                  <span className="font-semibold tabular-nums">
+                    {formatReading(reading, units, words)}
+                  </span>{" "}
                   <time dateTime={occurredAt} className="text-faint text-xs">
-                    {formatAgo(occurredAt)}
+                    {format.ago(occurredAt)}
                   </time>
                 </span>
               ))}
@@ -135,12 +148,12 @@ export function TodayCard({
               status={status.appointment}
               Icon={CalendarClock}
               seeAll={appUrls.planner(groupId)}
-              seeAllLabel="See all in Planner"
+              seeAllLabel={t("card.seeAllPlanner")}
             >
               <Link
                 to={appUrls.entry(groupId, next.next.id)}
                 className="link-hover"
-                aria-label={`${nextText}: open ${nextTitle(next.next)}`}
+                aria-label={t("card.openNext", { text: nextText, title: nextTitle(next.next) })}
                 data-next={next.next.id}
               >
                 {nextText}
@@ -165,7 +178,7 @@ export function TodayCard({
                 Icon={ListTodo}
                 stale={!todos.fresh}
                 seeAll={appUrls.todos(groupId, { who: todoStripWho(todo.strip) })}
-                seeAllLabel="See all todos"
+                seeAllLabel={t("card.seeAllTodos")}
               >
                 <span title={todo.text} data-todo={todo.strip.todo.id} data-todo-state={todo.strip.state}>
                   <span className="font-semibold">{todo.lead}:</span> {todo.title}

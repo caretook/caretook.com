@@ -3,19 +3,17 @@ import type { ReminderLead } from "@caretook/data/schema";
 
 import { MAX_REMINDER_LEADS } from "@caretook/data/schema";
 import { REMINDER_LEADS } from "@caretook/data/domain";
-import { labelWords } from "@caretook/data/i18n";
+import { connections, labelWords } from "@caretook/data/i18n";
 import { reminderLead } from "@caretook/data/labels/calendars";
+import { activeWords } from "../i18n/useWords";
 
 // The Reminders card's pure parts: the
 // lead choices with the three-lead cap, and the wording. The server checks
 // the same cap (reminderLeadsZSchema).
 
-export const REMINDERS_EXPLAINED = "Emails before events and todos in this group, at the times you pick.";
-
-export const TODOS_NOTE =
-  "Todos assigned to you remind you the morning they're due, or 1 h before a due time.";
-
-export const LEADS_CAP_NOTE = `Pick up to ${MAX_REMINDER_LEADS}.`;
+/** "Pick up to 3." */
+export const leadsCapNote = (words: Words = activeWords()) =>
+  words.of(connections)("calendar.reminders.cap", { max: MAX_REMINDER_LEADS });
 
 export type LeadChoice = { lead: ReminderLead; label: string; checked: boolean; disabled: boolean };
 

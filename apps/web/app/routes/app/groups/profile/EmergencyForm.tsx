@@ -7,7 +7,7 @@ import type {
   EmergencySave,
 } from "~/lib/profiles/emergencyList";
 
-import { careText } from "@caretook/data/i18n";
+import { careText, profilePages } from "@caretook/data/i18n";
 import { CONTACT_LIMITS, DETAILS_LIMITS, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { ArrowDown, ArrowUp, ListPlus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -25,6 +25,7 @@ import {
   outsideFieldName,
   withoutPhoneText,
 } from "~/lib/profiles/emergencyList";
+import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { SheetButtons } from "./SheetButtons";
 
@@ -67,13 +68,14 @@ export function EmergencyForm({
   const [draft, setDraft] = useState<EmergencyDraft>(start);
   const [added, setAdded] = useState<readonly string[]>([]);
   const words = useWords();
+  const t = useText(profilePages);
   const [announcement, setAnnouncement] = useState("");
   const focusNext = useRef<FocusTarget | null>(null);
 
-  const addable = addableMembers(members, draft);
+  const addable = addableMembers(members, draft, words);
   const [toAdd, setToAdd] = useState("");
   const chosen = addable.find((m) => m.userId === toAdd) ?? addable[0];
-  const withoutPhone = withoutPhoneText(membersWithoutPhone(members));
+  const withoutPhone = withoutPhoneText(membersWithoutPhone(members, words), words);
   const outsideCount = draft.entries.filter((e) => e.kind === "outside").length;
   const outsideFull = outsideCount >= DETAILS_LIMITS.outsideContacts;
   const total = draft.entries.length;
@@ -113,7 +115,7 @@ export function EmergencyForm({
     const entries = moveEntry(draft.entries, index, delta);
     focusNext.current = { key: entry.key, control: delta < 0 ? "up" : "down" };
     setDraft({ ...draft, entries });
-    setAnnouncement(movedText(draftName(entry), entries.indexOf(entry) + 1, entries.length));
+    setAnnouncement(movedText(draftName(entry, words), entries.indexOf(entry) + 1, entries.length, words));
   };
 
   const remove = (index: number) => {
@@ -125,7 +127,7 @@ export function EmergencyForm({
     const primaryUserId =
       entry.kind === "member" && entry.userId === draft.primaryUserId ? null : draft.primaryUserId;
     setDraft({ entries, primaryUserId });
-    setAnnouncement(`${draftName(entry)} removed from the list.`);
+    setAnnouncement(t("emergency.removed", { name: draftName(entry, words) }));
   };
 
   const addMember = () => {
@@ -140,7 +142,7 @@ export function EmergencyForm({
     focusNext.current = { key: null, control: "add" };
     setDraft({ ...draft, entries: [...draft.entries, entry] });
     setToAdd("");
-    setAnnouncement(`${chosen.name} added, ${total + 1} of ${total + 1}.`);
+    setAnnouncement(t("emergency.added", { name: chosen.name, position: total + 1, total: total + 1 }));
   };
 
   /** An outside contact off the list put on it, after the last one on it. */
@@ -153,7 +155,7 @@ export function EmergencyForm({
     focusNext.current = { key: entry.key, control: "up" };
     setAdded([...added, entry.key]);
     setDraft({ ...draft, entries });
-    setAnnouncement(`${draftName(entry)} added, ${to + 1} of ${total}.`);
+    setAnnouncement(t("emergency.added", { name: draftName(entry, words), position: to + 1, total }));
   };
 
   const addOutside = () => {
@@ -165,7 +167,7 @@ export function EmergencyForm({
     };
     focusNext.current = { key: entry.key, control: "name" };
     setDraft({ ...draft, entries: [...draft.entries, entry] });
-    setAnnouncement(`New contact added, ${total + 1} of ${total + 1}.`);
+    setAnnouncement(t("emergency.newContact", { position: total + 1, total: total + 1 }));
   };
 
   const editOutside = (key: string, field: "name" | "relationship" | "phone", value: string) =>
@@ -182,7 +184,7 @@ export function EmergencyForm({
     ? undefined
     : members.find((m) => m.user_id === start.primaryUserId);
   const primaryOptions = [
-    { value: NO_PRIMARY, label: "None" },
+    { value: NO_PRIMARY, label: t("emergency.primaryNone") },
     ...listedMembers.map((m) => ({ value: m.userId, label: m.name })),
     ...(storedPrimary
       ? [
@@ -198,10 +200,10 @@ export function EmergencyForm({
   return (
     <fetcher.Form method="post" noValidate className="space-y-4" ref={formRef} data-emergency-form="">
       <input type="hidden" name={EMERGENCY_FIELD} value={JSON.stringify(postedSave(draft, start, offList))} />
-      <p className="text-muted text-sm">Responders call them in this order, first to last.</p>
+      <p className="text-muted text-sm">{t("emergency.intro")}</p>
 
       {draft.entries.length ? (
-        <ol className="space-y-2" aria-label="Emergency contacts, in order" data-emergency-draft="">
+        <ol className="space-y-2" aria-label={t("emergency.listLabel")} data-emergency-draft="">
           {draft.entries.map((entry, i) => (
             <DraftRow
               key={entry.key}
@@ -218,13 +220,13 @@ export function EmergencyForm({
           ))}
         </ol>
       ) : (
-        <EmptyState data-emergency-empty="">No one on the list yet.</EmptyState>
+        <EmptyState data-emergency-empty="">{t("emergency.none")}</EmptyState>
       )}
 
       <div className="space-y-2">
         {addable.length > 0 && (
           <div className="flex items-end gap-2">
-            <Field kind="select" label="Add a member" className="min-w-0 flex-1">
+            <Field kind="select" label={t("emergency.addMember")} className="min-w-0 flex-1">
               {(control) => (
                 <select
                   {...control}
@@ -241,7 +243,7 @@ export function EmergencyForm({
               )}
             </Field>
             <Button className="mb-1" onClick={addMember} data-add-member="">
-              Add
+              {t("emergency.add")}
             </Button>
           </div>
         )}
@@ -260,11 +262,11 @@ export function EmergencyForm({
             data-focus="add"
             data-add-outside=""
           >
-            Add someone without an account
+            {t("emergency.addOutside")}
           </Button>
           {outsideFull && (
             <span className="text-muted text-sm">
-              {DETAILS_LIMITS.outsideContacts} outside contacts is the most
+              {t("emergency.outsideMost", { limit: DETAILS_LIMITS.outsideContacts })}
             </span>
           )}
         </div>
@@ -272,7 +274,7 @@ export function EmergencyForm({
 
       {primaryOptions.length > 1 && (
         <ChoiceGroup
-          label="Primary contact (who providers call)"
+          label={t("emergency.primary")}
           name="primaryContact"
           options={primaryOptions}
           value={primaryValue}
@@ -348,19 +350,25 @@ function DraftRow({
   onRemove: () => void;
   onEdit: (field: "name" | "relationship" | "phone", value: string) => void;
 }) {
-  const name = draftName(entry);
+  const t = useText(profilePages);
+  const name = draftName(entry, useWords());
   const controls = (
     <div className="flex shrink-0 items-center" data-draft-controls="">
-      {offList && <IconButton label={`Add ${name} to the list`} icon={ListPlus} onPress={onAdd} />}
-      <MoveButton label={`Move ${name} up`} icon="up" disabled={position === 1} onPress={() => onMove(-1)} />
+      {offList && <IconButton label={t("emergency.addToList", { name })} icon={ListPlus} onPress={onAdd} />}
       <MoveButton
-        label={`Move ${name} down`}
+        label={t("emergency.moveUp", { name })}
+        icon="up"
+        disabled={position === 1}
+        onPress={() => onMove(-1)}
+      />
+      <MoveButton
+        label={t("emergency.moveDown", { name })}
         icon="down"
         disabled={position === total}
         onPress={() => onMove(1)}
       />
       <span data-focus="remove" className="contents">
-        <IconButton label={`Remove ${name} from the list`} icon={X} onPress={onRemove} />
+        <IconButton label={t("emergency.removeFromList", { name })} icon={X} onPress={onRemove} />
       </span>
     </div>
   );
@@ -389,15 +397,29 @@ function DraftRow({
             <legend className="min-w-0 flex-1 truncate font-medium">{name}</legend>
             {controls}
           </div>
-          <OutsideField entry={entry} field="name" label="Name" issues={issues} onEdit={onEdit} required />
+          <OutsideField
+            entry={entry}
+            field="name"
+            label={t("emergency.name")}
+            issues={issues}
+            onEdit={onEdit}
+            required
+          />
           <OutsideField
             entry={entry}
             field="relationship"
-            label="Relationship"
+            label={t("emergency.relationship")}
             issues={issues}
             onEdit={onEdit}
           />
-          <OutsideField entry={entry} field="phone" label="Phone" issues={issues} onEdit={onEdit} required />
+          <OutsideField
+            entry={entry}
+            field="phone"
+            label={t("emergency.phone")}
+            issues={issues}
+            onEdit={onEdit}
+            required
+          />
         </fieldset>
       )}
     </li>

@@ -14,6 +14,3 @@ export const matchesText = (tokens: readonly string[], ...fields: (string | null
   const haystack = foldSearchText(fields.filter(Boolean).join(" "));
   return tokens.every((token) => haystack.includes(token));
 };
-
-/** How a filtered empty list names the text: ` matching “…”`, or nothing without one. */
-export const matchingText = (q: string) => (q.trim() ? ` matching “${q.trim()}”` : "");

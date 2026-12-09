@@ -19,6 +19,7 @@ import {
   newId,
   pgJson,
   recipientDetails,
+  recipientDocument,
   recordTag,
   series,
   seriesRole,
@@ -84,6 +85,7 @@ const DEFAULTS: Record<string, Fixture[]> = {
     seriesRole(seriesId, "driver"),
     seriesRole(seriesId, "driver", { userId: TEST_USER.id }),
   ],
+  recipient_document: [recipientDocument()],
 };
 
 /** Synced tables with a server schema but no builder, each with why. */

@@ -28,7 +28,6 @@ import { rangeUntilNow } from "~/lib/care-periods/periodSearch";
 import { loadSearchPeriods, searchPeriodRange } from "~/lib/care-periods/periodSearch.sync";
 import { matchingTagIds, searchGroup, searchIndexStatus, taggedItems } from "~/lib/search/search.sync";
 import {
-  readSearchAuthors,
   readSearchConditions,
   readSearchEntries,
   readSearchEntryLinks,
@@ -49,9 +48,8 @@ import { isEmptySearch, parseSearch } from "@caretook/data/domain";
 // shows the same results at once) and by `useSearchPage` (as the text and
 // the index change).
 
-/** An entry as a result shows it: with its medication, linked providers and author's name. */
-export type EntryResult = TimelineEntry &
-  WithMedication & { providers: LinkedProviderName[]; authorName: string };
+/** An entry as a result shows it: with its medication and linked providers (its author is named by the members). */
+export type EntryResult = TimelineEntry & WithMedication & { providers: LinkedProviderName[] };
 export type ProviderResult = LocalProvider & { practiceName: string | null };
 
 export type SearchPageData = SearchPageQuery & {
@@ -94,19 +92,16 @@ const readEntries = async (db: SyncDb, groupId: string, ids: string) => {
   const rows = await readSearchEntries(db, groupId, ids);
   const entries = rows.flatMap((row) => toTimelineEntry(row) ?? []);
   const medicationIds = JSON.stringify(entries.flatMap((e) => medicationIdOf(e) ?? []));
-  const authorIds = JSON.stringify([...new Set(entries.map((e) => e.createdBy))]);
   const liveIds = JSON.stringify(entries.filter((e) => isLiveEntryKind(e.kind)).map((e) => e.id));
-  const [medications, linkRows, authors, notes, passRows] = await Promise.all([
+  const [medications, linkRows, notes, passRows] = await Promise.all([
     readSearchEntryMedications(db, groupId, medicationIds),
     readSearchEntryLinks(db, ids),
-    readSearchAuthors(db, authorIds),
     readNotes(db, groupId, liveIds),
     loadSchedulePasses(db, groupId),
   ]);
   const passes = toPasses(passRows);
   const medicationById = new Map(medications.map((m) => [m.id, toEntryMedication(m)]));
   const providersByEntry = groupLinksByEntry(linkRows, fromLocalTimestamp);
-  const authorById = new Map(authors.map((a) => [a.id, a.name]));
   return byId(
     entries.map((entry): EntryResult => ({
       // A note's or event's text is its document (as on the timeline).
@@ -116,7 +111,6 @@ const readEntries = async (db: SyncDb, groupId: string, ids: string) => {
         passes,
       ),
       providers: providersByEntry.get(entry.id) ?? [],
-      authorName: authorById.get(entry.createdBy) || "Former member",
     })),
   );
 };
@@ -161,8 +155,7 @@ export type ResultRows = {
 
 /**
  * The live rows with these ids, as search's result items show them (entries
- * with their medication, linked providers and author; providers with their
- * practice), one query per type, never one per row. A deleted or missing row
+ * with their medication and linked providers; providers with their practice), one query per type, never one per row. A deleted or missing row
  * is left out.
  */
 export const readResultRows = async (db: SyncDb, groupId: string, ids: ResultIds): Promise<ResultRows> => {

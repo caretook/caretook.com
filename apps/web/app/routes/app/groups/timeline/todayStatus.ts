@@ -3,8 +3,10 @@ import type { TimedEntry } from "../../../../lib/appointments/upcoming";
 import { entryTiming } from "../../../../lib/appointments/upcoming";
 import type { TodoRuleFields } from "@caretook/data/domain";
 import type { DoseSlot } from "@caretook/data/schema";
+import type { Words } from "@caretook/data/i18n";
 import { localDate, localTime, todoState } from "@caretook/data/domain";
 import { OVERDUE_AFTER_MINUTES } from "@caretook/data/schema";
+import { ENGLISH, timelineToday } from "@caretook/data/i18n";
 
 // The Today card's rules (B-169): how urgent each row is
 // (`todayStatus`), what's overdue and due soon (`attentionCounts`) and the
@@ -154,7 +156,7 @@ export type TodaySummaryParts = {
   counts: AttentionCounts;
   /** The newest reading, as the row words it ("BP 130/85 mmHg"). */
   vital?: string | null;
-  /** How many appointments are ahead (the next one and the rest). */
+  /** How many of today's appointments are ahead (in progress or still to come today). */
   appointments?: number;
   /** The next pass's time ("20:00"), while nothing is overdue or due soon. */
   medications?: string | null;
@@ -162,28 +164,31 @@ export type TodaySummaryParts = {
   todos?: number;
 };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 /**
  * The collapsed card's line, in three parts: `overdue` ("3 overdue", red)
  * and `soon` ("2 due soon", orange) lead so they're never cut off, then
  * `rest` ("BP 130/85 mmHg · 1 event · Meds 20:00 · 1 todo today"), in the
  * card's order, without what the counts already hold. A part with nothing
- * to say is null (`rest` is "").
+ * to say is null (`rest` is ""). Written in `words`' language (English unless given).
  */
-export function todaySummary({ counts, vital, appointments = 0, medications, todos = 0 }: TodaySummaryParts) {
+export function todaySummary(
+  { counts, vital, appointments = 0, medications, todos = 0 }: TodaySummaryParts,
+  words: Words = ENGLISH,
+) {
+  const t = words.of(timelineToday);
   const overdue = counts.doses.overdue + counts.todos.overdue;
   const soon = counts.doses.soon + counts.todos.soon + counts.appointments.soon;
   const rest: string[] = [];
   if (vital) rest.push(vital);
   const appts = appointments - counts.appointments.soon;
-  if (appts > 0) rest.push(plural(appts, "event"));
-  if (medications && !counts.doses.overdue && !counts.doses.soon) rest.push(`Meds ${medications}`);
+  if (appts > 0) rest.push(t("summary.event", { count: appts }));
+  if (medications && !counts.doses.overdue && !counts.doses.soon)
+    rest.push(t("summary.meds", { time: medications }));
   const today = todos - counts.todos.overdue - counts.todos.soon;
-  if (today > 0) rest.push(`${plural(today, "todo")} today`);
+  if (today > 0) rest.push(t("summary.todoToday", { count: today }));
   return {
-    overdue: overdue ? `${overdue} overdue` : null,
-    soon: soon ? `${soon} due soon` : null,
+    overdue: overdue ? t("summary.overdue", { count: overdue }) : null,
+    soon: soon ? t("summary.soon", { count: soon }) : null,
     rest: rest.join(" · "),
   };
 }

@@ -3,8 +3,11 @@ import type { ShownPlace } from "../../../../lib/appointments/entryPlace";
 import type { LinkedProviderName } from "../../../../lib/providers/entryProviders";
 import type { ContactRow } from "../../../../lib/appointments/upcomingQueries.sync";
 import type { ProviderPhone, ProviderType } from "@caretook/data/schema";
+import type { Words } from "@caretook/data/i18n";
 
+import { planner } from "@caretook/data/i18n";
 import { parseProviderPhones } from "@caretook/data/schema";
+import { activeWords } from "../../../../lib/i18n/useWords";
 import { callAction, mapsHref } from "../../../../lib/providers/contactActions";
 import { isProviderType } from "../../../../lib/providers/providerDirectory";
 import { shownPlace } from "../../../../lib/appointments/entryPlace";
@@ -64,16 +67,22 @@ export const placeLine = (text: string) =>
 export const upcomingActions = (
   entry: { place?: string | null },
   contacts: readonly LinkedContact[] = [],
+  words: Words = activeWords(),
 ): ContactAction[] => {
   const actions: ContactAction[] = [];
   const caller = contacts.find((c) => !c.deletedAt && c.phones[0]);
   const phone = caller?.phones[0];
-  const call = caller && phone ? callAction(caller.name, phone) : null;
+  const call = caller && phone ? callAction(caller.name, phone, words) : null;
   if (call) actions.push(call);
   const place = placeOf(entry, contacts);
   const href = place ? mapsHref(place.text) : null;
   if (place && href) {
-    actions.push({ kind: "map", href, label: `Directions to ${placeLine(place.text)}`, value: place.text });
+    actions.push({
+      kind: "map",
+      href,
+      label: words.of(planner)("row.directionsTo", { place: placeLine(place.text) }),
+      value: place.text,
+    });
   }
   return actions;
 };

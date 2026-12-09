@@ -32,7 +32,7 @@ import {
 import * as todosRoute from "../todos/route";
 import * as pastRoute from "./past/route";
 import * as plannerRoute from "./route";
-import { PAST_END_TEXT } from "./upcomingFilters";
+import { pastEndText } from "./upcomingFilters";
 import { UPCOMING_TICK_MS } from "./useUpcomingData";
 import { localDate } from "@caretook/data/domain";
 import { todoWho } from "@caretook/data/labels/filters";
@@ -434,7 +434,7 @@ describe("the Past tab", () => {
     expect(listed().at(-1)?.text).toContain("Older visit 29");
     await expect
       .poll(() => document.querySelector("[data-older-entries]")?.textContent)
-      .toContain(PAST_END_TEXT);
+      .toContain(pastEndText());
   });
 });
 

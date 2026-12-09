@@ -5,6 +5,7 @@ import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { useMemo, useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { medicationsQuery, recipientQuery, toMedications } from "~/lib/medications/medications.sync";
@@ -22,6 +23,7 @@ export function usePrintSheet(
   },
 ) {
   const group = useGroup();
+  const words = useWords();
   // The day printed is the day the page opened.
   const [now] = useState(() => new Date());
 
@@ -50,6 +52,7 @@ export function usePrintSheet(
       providers: toProviders(providerRows),
       passes,
       now,
+      words,
     });
-  }, [recipientRows, medicationRows, providerRows, passes, group.name, now]);
+  }, [recipientRows, medicationRows, providerRows, passes, group.name, now, words]);
 }

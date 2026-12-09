@@ -2,8 +2,12 @@ import { Page, PageHeader } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
+import { search as searchText } from "@caretook/data/i18n";
 import { activeTag } from "@caretook/data/schema";
 import { useGroupTags } from "~/components/tags";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { loadSettings } from "~/lib/app-shell/me";
 import { findPeriodChoice } from "~/lib/care-periods/periodSearch";
@@ -28,7 +32,7 @@ import { useSearchPage } from "./useSearchPage";
 // search can be narrowed to one care period (`?period=`) and to one tag
 // (`?tag=`); a tag with no text lists everything carrying it.
 
-export const meta = () => [{ title: "Search · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(searchText)("title")) }];
 
 /** The first results (and the units entries show in, and the care periods to search within), read before the page renders. */
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
@@ -57,6 +61,7 @@ export function shouldRevalidate({
 }
 
 export default function SearchPage({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(searchText);
   const group = useGroup();
   const tags = useGroupTags(params.groupId);
   const { q, period, tag, data, preparing, unavailable } = useSearchPage(
@@ -69,13 +74,13 @@ export default function SearchPage({ loaderData, params }: Route.ComponentProps)
   const currentPeriod = findPeriodChoice(periods, period);
   return (
     <Page data-search-page>
-      <PageHeader title="Search" />
+      <PageHeader title={t("title")} />
       <SearchField
         groupId={params.groupId}
         urlQuery={q}
         period={currentPeriod?.id ?? null}
         tag={currentTag?.id ?? null}
-        label={`Search ${group.displayName}`}
+        label={t("field.label", { name: group.displayName })}
         onUsed={(text) => recordSearch(group.userId, text)}
       />
       {q.trim() && periods.length > 0 && (

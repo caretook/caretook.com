@@ -37,12 +37,6 @@ import { ENGLISH, listWords, type Words } from "../../../i18n/words";
 
 const say = (words: Words) => words.of(medicationText);
 
-export const FORM_LABELS: Record<MedicationForm, string> = medicationForm;
-
-export const STATUS_LABELS: Record<MedicationStatus, string> = medicationStatus;
-
-export const STOP_REASON_LABELS: Record<MedicationStopReason, string> = stopReasons;
-
 /** A schedule time ("08:00") as it reads: "8:00", "20:00". */
 export const clockTime = (time: string) => time.replace(/^0(\d:)/, "$1");
 

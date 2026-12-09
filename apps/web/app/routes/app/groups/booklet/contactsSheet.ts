@@ -1,7 +1,10 @@
 import type { OutsideContact, ProviderPhone, ProviderStatus, ProviderType } from "@caretook/data/schema";
+import type { Words } from "@caretook/data/i18n";
 import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
 
+import { booklet, careText } from "@caretook/data/i18n";
 import { emergencyEntries } from "~/lib/profiles/emergencyList";
+import { activeWords } from "~/lib/i18n/useWords";
 import { parsePhones } from "~/lib/profiles/phones";
 
 // The care team contacts page's view model: who to call, in the order the
@@ -31,7 +34,7 @@ export type ContactsPhone = { label: string | null; number: string };
 export type ContactsSection =
   | {
       id: "callFirst";
-      title: "Call first";
+      title: string;
       entries: {
         key: string;
         position: number;
@@ -43,19 +46,19 @@ export type ContactsSection =
     }
   | {
       id: "careTeam";
-      title: "Care team";
+      title: string;
       members: { userId: string; name: string; relationship: string | null; phones: ContactsPhone[] }[];
     }
   | {
       id: "providers";
-      title: "Providers to call";
+      title: string;
       providers: { id: string; name: string; specialty: string | null; phones: ContactsPhone[] }[];
       /** Every after-hours number again, with whose it is. */
       afterHours: { key: string; name: string; phone: ContactsPhone }[];
     }
   | {
       id: "pharmacies";
-      title: "Pharmacies";
+      title: string;
       pharmacies: { id: string; name: string; phones: ContactsPhone[] }[];
     };
 
@@ -75,19 +78,23 @@ const toCall = (providers: readonly ContactsProviderInput[], types: readonly Pro
   types.flatMap((type) => providers.filter((p) => p.type === type && !p.deletedAt && p.status === "current"));
 
 /**
- * The page's sections. `outsideContacts` are the recipient's outside contacts
+ * The page's sections, titled in `words` (the language in use without them). `outsideContacts` are the recipient's outside contacts
  * when this member reads them, else none; `providers` come in the
  * directory's display order and keep it within each type.
  */
-export const contactsSheet = ({
-  members,
-  outsideContacts,
-  providers,
-}: {
-  members: readonly ContactsMemberRow[];
-  outsideContacts: readonly OutsideContact[];
-  providers: readonly ContactsProviderInput[];
-}): ContactsSection[] => {
+export const contactsSheet = (
+  {
+    members,
+    outsideContacts,
+    providers,
+  }: {
+    members: readonly ContactsMemberRow[];
+    outsideContacts: readonly OutsideContact[];
+    providers: readonly ContactsProviderInput[];
+  },
+  words: Words = activeWords(),
+): ContactsSection[] => {
+  const t = words.of(booklet);
   const sections: ContactsSection[] = [];
 
   const entries = emergencyEntries(members, outsideContacts).map((e, i) => ({
@@ -98,17 +105,17 @@ export const contactsSheet = ({
     phones: phonesOf(e.phones),
     isPrimary: e.isPrimary,
   }));
-  if (entries.length) sections.push({ id: "callFirst", title: "Call first", entries });
+  if (entries.length) sections.push({ id: "callFirst", title: t("contacts.sections.callFirst"), entries });
 
   const team = members
     .map((m) => ({
       userId: m.user_id,
-      name: m.name?.trim() || "Member",
+      name: m.name?.trim() || words.of(careText)("emergency.unnamedMember"),
       relationship: blank(m.relationship),
       phones: phonesOf(parsePhones(m.share_phones)),
     }))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId));
-  if (team.length) sections.push({ id: "careTeam", title: "Care team", members: team });
+    .sort((a, b) => a.name.localeCompare(b.name, words.locale) || a.userId.localeCompare(b.userId));
+  if (team.length) sections.push({ id: "careTeam", title: t("contacts.sections.careTeam"), members: team });
 
   const clinicians = toCall(providers, ["clinician", "practice"]).map((p) => ({
     id: p.id,
@@ -122,7 +129,12 @@ export const contactsSheet = ({
         .filter((phone) => phone.label && AFTER_HOURS.test(phone.label))
         .map((phone, i) => ({ key: `${p.id}:${i}`, name: p.name, phone })),
     );
-    sections.push({ id: "providers", title: "Providers to call", providers: clinicians, afterHours });
+    sections.push({
+      id: "providers",
+      title: t("contacts.sections.providers"),
+      providers: clinicians,
+      afterHours,
+    });
   }
 
   const pharmacies = toCall(providers, ["pharmacy"]).map((p) => ({
@@ -130,7 +142,8 @@ export const contactsSheet = ({
     name: p.name,
     phones: phonesOf(p.phones),
   }));
-  if (pharmacies.length) sections.push({ id: "pharmacies", title: "Pharmacies", pharmacies });
+  if (pharmacies.length)
+    sections.push({ id: "pharmacies", title: t("contacts.sections.pharmacies"), pharmacies });
 
   return sections;
 };

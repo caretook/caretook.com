@@ -1,7 +1,9 @@
 import type { Route } from "./+types/route";
 import type { ProfileSaved } from "../profileSheet";
 
+import { profilePages } from "@caretook/data/i18n";
 import { Sheet } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { EmergencyForm } from "../EmergencyForm";
 import { loadEmergencySheet, saveEmergencySheet } from "../emergencySheet";
 import { useCloseProfileSheet } from "../profileSheet";
@@ -27,8 +29,9 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EmergencySheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseProfileSheet(params.groupId);
+  const t = useText(profilePages);
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Emergency contacts">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("sections.emergency")}>
       <EmergencyForm
         key={loaderData.userId}
         members={loaderData.members}

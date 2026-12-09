@@ -1,7 +1,9 @@
 import type { EasyTile, EasyTileMode, EasyTiles } from "@caretook/data/schema";
 import type { ActionResult } from "~/lib/core/api";
 import type { RecipientWords } from "~/lib/assistant/easyTiles";
+import type { Words } from "@caretook/data/i18n";
 
+import { groupSettings } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { EASY_TILE_COUNT } from "@caretook/data/schema";
@@ -9,23 +11,15 @@ import { Detail, Details, SaveRow, SettingsCard } from "~/components/settings";
 import { ChoiceGroup, Field } from "~/components/ui";
 import { FIXED_TILES, recipientWords, TILE_CHOICES, tileKey, tileLabel } from "~/lib/assistant/easyTiles";
 import { useEasySetup } from "~/lib/assistant/easyMode.sync";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 import { tileFieldName } from "../groupSettings";
 
-const MODE_OPTIONS: { value: EasyTileMode; label: string }[] = [
-  { value: "learned", label: "Learned from use" },
-  { value: "fixed", label: "A fixed set" },
-  { value: "custom", label: "Pick four" },
-];
+const MODES: readonly EasyTileMode[] = ["learned", "fixed", "custom"];
 
-const MODE_HELP: Record<EasyTileMode, string> = {
-  learned: "The four things logged most in the last 30 days.",
-  fixed: "The same four for everyone.",
-  custom: "The four you choose.",
-};
-
-const labels = (tiles: readonly EasyTile[], words: RecipientWords) =>
-  tiles.map((tile) => tileLabel(tile, words)).join(", ");
+const labels = (tiles: readonly EasyTile[], words: RecipientWords, text: Words) =>
+  tiles.map((tile) => tileLabel(tile, words, text)).join(", ");
 
 /**
  * Group settings Details' "Easy mode tiles" card: how easy mode picks
@@ -46,20 +40,26 @@ export function EasyTilesCard({
   /** Online, with the role to change the group. */
   editable: boolean;
 }) {
+  const t = useText(groupSettings);
+  const text = useWords();
   const { setting, pronouns } = useEasySetup(groupId);
   const words = recipientWords(displayName, pronouns);
   const mode = setting?.mode ?? "learned";
   return (
-    <SettingsCard id="easy-tiles" title="Easy mode tiles">
-      <p className="text-muted text-sm">Easy mode shows four big buttons that each open one short form.</p>
+    <SettingsCard id="easy-tiles" title={t("details.easy.title")}>
+      <p className="text-muted text-sm">{t("details.easy.about")}</p>
       {editable ? (
         // Keyed on the saved choice: a synced change resets the form.
         <EasyTilesForm key={JSON.stringify(setting)} userId={userId} setting={setting} words={words} />
       ) : (
         <Details>
-          <Detail label="Tiles" value={MODE_OPTIONS.find((o) => o.value === mode)?.label ?? null} />
-          {setting?.mode === "custom" && <Detail label="Picked" value={labels(setting.tiles, words)} />}
-          {setting?.mode === "fixed" && <Detail label="Shown" value={labels(FIXED_TILES, words)} />}
+          <Detail label={t("details.easy.tiles")} value={t(`details.easy.mode.${mode}`)} />
+          {setting?.mode === "custom" && (
+            <Detail label={t("details.easy.picked")} value={labels(setting.tiles, words, text)} />
+          )}
+          {setting?.mode === "fixed" && (
+            <Detail label={t("details.easy.shown")} value={labels(FIXED_TILES, words, text)} />
+          )}
         </Details>
       )}
     </SettingsCard>
@@ -75,23 +75,33 @@ function EasyTilesForm({
   setting: EasyTiles | null;
   words: RecipientWords;
 }) {
+  const t = useText(groupSettings);
+  const text = useWords();
   const fetcher = useFetcher<ActionResult>();
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
+  const options = MODES.map((value) => ({ value, label: t(`details.easy.mode.${value}`) }));
   const [mode, setMode] = useState<EasyTileMode>(setting?.mode ?? "learned");
   const picked = setting?.mode === "custom" ? setting.tiles : FIXED_TILES;
   return (
     <fetcher.Form method="post" noValidate className="space-y-3" data-easy-tiles-form="">
       <input type="hidden" name="intent" value="easyTiles" />
       <input type="hidden" name={FOR_USER_FIELD} value={userId} />
-      <ChoiceGroup name="mode" label="Tiles" options={MODE_OPTIONS} value={mode} onChange={setMode} />
+      <ChoiceGroup
+        name="mode"
+        label={t("details.easy.tiles")}
+        options={options}
+        value={mode}
+        onChange={setMode}
+      />
       <p className="text-muted text-sm">
-        {MODE_HELP[mode]}
-        {mode === "fixed" && ` ${labels(FIXED_TILES, words)}.`}
+        {mode === "fixed"
+          ? t("details.easy.help.fixed", { tiles: labels(FIXED_TILES, words, text) })
+          : t(`details.easy.help.${mode}`)}
       </p>
       {mode === "custom" && (
         <div className="grid gap-2 sm:grid-cols-2">
           {Array.from({ length: EASY_TILE_COUNT }, (_, index) => (
-            <Field key={index} kind="select" label={`Tile ${index + 1}`}>
+            <Field key={index} kind="select" label={t("details.easy.tile", { number: index + 1 })}>
               {(control) => (
                 <select
                   {...control}
@@ -100,7 +110,7 @@ function EasyTilesForm({
                 >
                   {TILE_CHOICES.map((tile) => (
                     <option key={tileKey(tile)} value={tileKey(tile)}>
-                      {tileLabel(tile, words)}
+                      {tileLabel(tile, words, text)}
                     </option>
                   ))}
                 </select>

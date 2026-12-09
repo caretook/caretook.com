@@ -1,8 +1,11 @@
 import type { VisitPrepData, VisitWindow } from "~/lib/appointments/visitPrep";
 
 import { useEffect, useMemo, useState } from "react";
+import { visitPrepSheet } from "@caretook/data/i18n";
 import { cachedSettings } from "~/lib/app-shell/me";
 import { getSync } from "~/lib/sync";
+import { textOf } from "~/lib/i18n/text";
+import { useWords } from "~/lib/i18n/useWords";
 import {
   insertNoteSection,
   loadDocumentText,
@@ -33,6 +36,7 @@ export type VisitPrepPreview = {
  * it, read from local data each time the start moves. Data and callbacks only.
  */
 export function useVisitPrepPreview(groupId: string, appointmentId: string): VisitPrepPreview {
+  const words = useWords();
   const [now] = useState(() => new Date());
   const [found, setFound] = useState<VisitWindow | null>(null);
   const [rerun, setRerun] = useState(false);
@@ -70,8 +74,8 @@ export function useVisitPrepPreview(groupId: string, appointmentId: string): Vis
   }, [groupId, appointmentId, span, now]);
 
   const lines = useMemo(
-    () => (span && data?.from === span.from ? visitPrepSection(data.data, span, { rerun }) : null),
-    [span, data, rerun],
+    () => (span && data?.from === span.from ? visitPrepSection(data.data, span, { rerun }, words) : null),
+    [span, data, rerun, words],
   );
 
   return {
@@ -84,7 +88,7 @@ export function useVisitPrepPreview(groupId: string, appointmentId: string): Vis
       setFrom(new Date(iso).getTime() > now.getTime() ? now.toISOString() : iso);
     },
     insert: async () => {
-      if (!lines) return "Still reading what happened. Try again in a moment.";
+      if (!lines) return textOf(visitPrepSheet)("stillReading");
       const res = await insertNoteSection(getSync(), { groupId, entryId: appointmentId, lines });
       return res.ok ? null : res.error;
     },

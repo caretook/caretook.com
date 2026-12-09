@@ -1,12 +1,19 @@
-import { existsSync, statSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { content as features } from "../features/content";
 import { homeContent } from "../home/content";
-import { screenshotFiles, screenshotSrc, SCREENSHOTS, type ScreenshotRef } from "./screenshots";
-
-const PUBLIC = fileURLToPath(new URL("../../../../public", import.meta.url));
+import { SCREENSHOT_MANIFEST, SCREENSHOT_ORIGIN } from "./screenshotManifest";
+import {
+  SCREENSHOT_FRAMES,
+  screenshotFiles,
+  screenshotSize,
+  screenshotSources,
+  SCREENSHOTS,
+  type ScreenshotEntry,
+  type ScreenshotFrame,
+  type ScreenshotName,
+  type ScreenshotRef,
+} from "./screenshots";
 
 // Every screenshot a content module shows, with where it's used.
 const used: [string, ScreenshotRef][] = [
@@ -17,17 +24,32 @@ const used: [string, ScreenshotRef][] = [
 ];
 
 describe("screenshots", () => {
-  it("every file the site can reference is in public/, and none is heavy", () => {
-    for (const file of screenshotFiles()) {
-      const path = `${PUBLIC}${file}`;
-      expect(existsSync(path), file).toBe(true);
-      // The PRD's budget: an LCP image under about 150 KB.
-      expect(statSync(path).size, file).toBeLessThan(150 * 1024);
+  it("every picture a page uses is uploaded, both themes at 420 and 840, on the manifest's host", () => {
+    expect(SCREENSHOT_ORIGIN).toMatch(/^https:\/\//);
+    for (const [where, ref] of used) {
+      const urls = SCREENSHOT_MANIFEST[ref.name];
+      expect(urls, `${where}: ${ref.name}`).toBeDefined();
+      for (const theme of ["light", "dark"] as const) {
+        for (const width of [420, 840] as const) {
+          const url = urls?.[theme][width] ?? "";
+          expect(url, `${where}: ${ref.name} ${theme} ${width}`).toMatch(
+            new RegExp(`/${ref.name}-${theme}-${width}-[0-9a-f]{8}\\.webp$`),
+          );
+        }
+      }
     }
+    for (const url of screenshotFiles()) expect(new URL(url).origin, url).toBe(SCREENSHOT_ORIGIN);
   });
 
-  it("points at the SVG placeholders", () => {
-    expect(screenshotSrc("members")).toBe("/screenshots/members.svg");
+  it("gives each theme a srcset of both widths, and the light 420 as the plain src", () => {
+    const [, ref] = used[0] ?? [];
+    const urls = ref && SCREENSHOT_MANIFEST[ref.name];
+    if (!ref || !urls) throw new Error("no picture in use");
+    expect(screenshotSources(ref.name)).toEqual({
+      light: `${urls.light[420]} 420w, ${urls.light[840]} 840w`,
+      dark: `${urls.dark[420]} 420w, ${urls.dark[840]} 840w`,
+      src: urls.light[420],
+    });
   });
 
   it("content names only known screens, each with descriptive alt text", () => {
@@ -37,5 +59,23 @@ describe("screenshots", () => {
       expect(ref.alt.length, where).toBeGreaterThanOrEqual(40);
       expect(ref.alt, where).not.toMatch(/^(screenshot|image|picture) of/i);
     }
+  });
+
+  it("sizes every picture by its frame kind's size in the frames list, each kind with a picture", () => {
+    // Group the pictures by the frame kind their entry names (a phone when it names none).
+    const byKind = new Map<ScreenshotFrame, ScreenshotName[]>();
+    for (const name of Object.keys(SCREENSHOTS) as ScreenshotName[]) {
+      const shot: ScreenshotEntry = SCREENSHOTS[name];
+      const kind = shot.frame ?? "phone";
+      byKind.set(kind, [...(byKind.get(kind) ?? []), name]);
+    }
+    for (const kind of Object.keys(SCREENSHOT_FRAMES) as ScreenshotFrame[]) {
+      const names = byKind.get(kind) ?? [];
+      expect(names, `no ${kind} picture, so its sizes go untested`).not.toHaveLength(0);
+      for (const name of names) expect(screenshotSize(name), name).toEqual(SCREENSHOT_FRAMES[kind]);
+    }
+    // Distinct sizes, so a picture sized by the wrong kind fails above.
+    const sizes = Object.values(SCREENSHOT_FRAMES).map((f) => `${f.width}x${f.height}`);
+    expect(new Set(sizes).size).toBe(sizes.length);
   });
 });

@@ -1,21 +1,24 @@
+import type { Language } from "@caretook/data/language";
 import type { InviteActionResult } from "./inviteApi";
 
-import { ATTESTATION_TEXT } from "@caretook/data/schema";
+import { consents, members } from "@caretook/data/i18n";
 import { UserPlus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useFetcher, useLocation, useSearchParams } from "react-router";
+import { LanguagePicker } from "~/components/i18n/LanguagePicker";
 import { Button, CheckField, Field, Message, Notice, Sheet } from "~/components/ui";
 import { INVITE_PARAM } from "~/lib/care-groups/urls";
-import { roleDescription } from "../groupSettings";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
 import { emailInviteRoles } from "./invites";
-import { INVITES_UNAVAILABLE } from "./linkRules";
 import { RoleHelp } from "./RoleHelp";
 import { RoleOptions } from "./RoleOptions";
+import { roleAbout } from "./roleText";
 
 // The Members page's Invite button (owners and admins) and its sheet: an
-// email, a role, and the inviter's confirmation that the care recipient
-// agreed to share. Sending is online only; offline, or while email invites
+// email, a role, the invitee's language (the inviter's own to start), and
+// the inviter's confirmation that the care recipient agreed to share. Sending is online only; offline, or while email invites
 // are switched off (admin settings), the button is disabled and says why.
 
 /**
@@ -62,9 +65,15 @@ export function InviteButton({
   /** False while email invites are switched off (admin settings). */
   enabled?: boolean;
 }) {
+  const t = useText(members);
+  const tc = useText(consents);
+  const words = useWords();
   const roles = emailInviteRoles(myRole);
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState("caretaker");
+  const mine = useLanguage();
+  const [language, setLanguage] = useState<Language>(mine);
+  const languageLabel = useId();
   const fetcher = useFetcher<InviteActionResult>();
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
@@ -93,38 +102,39 @@ export function InviteButton({
         aria-describedby={online && enabled ? undefined : "invite-offline"}
         onClick={() => setOpen(true)}
       >
-        Invite by email
+        {t("invite.button")}
       </Button>
       {(!online || !enabled) && (
         <p id="invite-offline" className="text-muted text-sm">
-          {online ? INVITES_UNAVAILABLE.email : "Needs a connection to invite."}
+          {online ? t("invite.unavailable") : t("invite.offline")}
         </p>
       )}
-      {sentTo && !open && <Notice tone="success">Invitation sent to {sentTo}.</Notice>}
+      {sentTo && !open && <Notice tone="success">{t("invite.sent", { email: sentTo })}</Notice>}
       {open && (
         <Sheet
           guardChanges
           isOpen
           onOpenChange={(next) => {
             setOpen(next);
-            // A discarded role doesn't come back with the next open.
-            if (!next) setRole("caretaker");
+            // A discarded role or language doesn't come back with the next open.
+            if (!next) {
+              setRole("caretaker");
+              setLanguage(mine);
+            }
           }}
-          title="Invite by email"
+          title={t("invite.title")}
         >
           <fetcher.Form method="post" className="space-y-2" data-invite-sheet="">
             <input type="hidden" name="intent" value="invite" />
             <input type="hidden" name={FOR_USER_FIELD} value={userId} />
-            <p className="text-muted text-sm">
-              We'll email them a link that works for 7 days, with that address only.
-            </p>
-            <Field kind="input" label="Email" error={issue("email")}>
+            <p className="text-muted text-sm">{t("invite.intro")}</p>
+            <Field kind="input" label={t("invite.email")} error={issue("email")}>
               {(control) => <input {...control} type="email" name="email" autoComplete="off" required />}
             </Field>
             <div className="relative">
               {/* Beside the label: the label is short, so the link fits on its line. */}
               <RoleHelp className="absolute end-0 top-1.5" />
-              <Field kind="select" label="Role" help={roleDescription(role)} error={issue("role")}>
+              <Field kind="select" label={t("roleField")} help={roleAbout(role, words)} error={issue("role")}>
                 {(control) => (
                   <select
                     {...control}
@@ -137,10 +147,17 @@ export function InviteButton({
                 )}
               </Field>
             </div>
-            <CheckField label={ATTESTATION_TEXT} name="attested" required error={issue("attested")} />
+            <div data-invite-language="">
+              <span id={languageLabel} className="fieldset-legend">
+                {t("invite.language")}
+              </span>
+              <LanguagePicker labelledBy={languageLabel} value={language} onChange={setLanguage} />
+              <p className="text-muted text-sm">{t("invite.languageHelp")}</p>
+            </div>
+            <CheckField label={tc("attestation")} name="attested" required error={issue("attested")} />
             {result && !result.ok && !result.issues.length && <Message tone="error">{result.error}</Message>}
-            <Button type="submit" variant="primary" block busy={busy} busyLabel="Sending…">
-              Send invitation
+            <Button type="submit" variant="primary" block busy={busy} busyLabel={t("invite.sending")}>
+              {t("invite.submit")}
             </Button>
           </fetcher.Form>
         </Sheet>

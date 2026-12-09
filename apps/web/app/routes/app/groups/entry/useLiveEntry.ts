@@ -9,6 +9,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { EntryPageData } from "./loadEntry";
 
+import { entryPage, entryWords } from "@caretook/data/i18n";
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
@@ -18,6 +19,8 @@ import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useGroup } from "~/lib/app-shell/group";
 import { isLiveEntryKind, savedTitle, shouldMaterialize } from "~/lib/live-notes/liveEntry";
 import { samePageState } from "~/lib/core/samePage";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { cancelEvent, uncancelEvent } from "~/lib/appointments/appointments.sync";
 import { draftTiming } from "~/lib/appointments/repeatChoice";
@@ -36,6 +39,9 @@ import { materializeLiveEntry, oneSaveAtATime } from "~/lib/live-notes/liveEntry
 import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, canLogEntry, noteText } from "@caretook/data/domain";
+
+/** Where the page was opened from: the screen Back names, and the deleted notice says. */
+export type BackWhere = "timeline" | "planner" | "provider" | "todo";
 
 export type LiveEntry = {
   /** The entry as it is now: the stored row (live), else the draft. */
@@ -105,7 +111,7 @@ export type LiveEntry = {
    * page (B-690; see lib/appointments/plannerReturn.ts), a provider's or a
    * todo's page when one did (B-936; lib/timeline/entryOrigin.ts), else the timeline.
    */
-  back: { label: string; to: string };
+  back: { label: string; to: string; where: BackWhere };
   /** Leaves the page for `back`, decided at the moment it's called (a time edited here counts). */
   leave: () => void;
   /** Leaves once this page's own delete resolves true; a refused one (false, or thrown) stays. */
@@ -172,11 +178,16 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   const { recipient } = group;
   const navigate = useNavigate();
   const location = useLocation();
+  const t = useText(entryPage);
 
   // Opened from the Planner (B-690), or a provider's or todo's page (B-936): read once, and
   // carried over the first save's URL replace.
   const [returnTo] = useState(() => plannerReturnFrom(location.state));
   const [origin] = useState(() => (returnTo ? null : entryOriginFrom(groupId, location.state)));
+  // Which screen that was, in the words the label was made in (it keeps them: a later switch doesn't change it).
+  const [originWhere] = useState<BackWhere>(() =>
+    origin?.label === textOf(entryWords)("origin.provider") ? "provider" : "todo",
+  );
   const [savedState] = useState(() =>
     returnTo ? plannerReturnState(returnTo) : origin ? entryOriginState(origin) : undefined,
   );
@@ -241,7 +252,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   /** Make a series from this entry (its first visit keeps the entry's id), with the schedule, title and place given. */
   const startSeries = useCallback(
     async (rule: string, from: { schedule: Schedule; title: string | null; place: string | null }) => {
-      if (draft.kind !== "event") return { ok: false as const, error: "Only events repeat" };
+      if (draft.kind !== "event") return { ok: false as const, error: t("onlyEventsRepeat") };
       const timing = draftTiming(from.schedule, {
         entryTimeZone: draft.timeZone,
         recipientTimeZone: recipient?.timeZone ?? draft.timeZone,
@@ -260,7 +271,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
         { firstVisit: draft.id },
       );
     },
-    [draft, groupId, recipient],
+    [draft, groupId, recipient, t],
   );
 
   // The history entry this page is shown for; null once it's gone.
@@ -341,11 +352,11 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
    * and the toast never takes focus from the field being typed in.
    */
   const savedDraft = useCallback(() => {
-    toast({ message: draft.kind === "event" ? "Event saved" : "Note saved" });
+    toast({ message: t(draft.kind === "event" ? "saved.event" : "saved.note") });
     // Left while it was being saved: the URL is another page's now.
     renaming.current = true;
     rename();
-  }, [draft, rename]);
+  }, [draft, rename, t]);
 
   /** Runs a write of the whole page: once done, only what's changed after it was built is left to write. */
   const writing = useCallback(async <R extends { ok: boolean }>(write: () => Promise<R>) => {
@@ -698,10 +709,14 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   /** The back link's target: a new event saved from the Planner by its time now, else where it was opened from. */
   const backTo = (stored: boolean, now: Date) =>
     returnTo
-      ? { label: "Planner", to: plannerReturnUrl(returnTo, { groupId, entry, stored, now }) }
+      ? {
+          label: t("back.planner"),
+          to: plannerReturnUrl(returnTo, { groupId, entry, stored, now }),
+          where: "planner" as const,
+        }
       : origin
-        ? { label: origin.label, to: origin.from }
-        : { label: "Timeline", to: appUrls.timeline(groupId) };
+        ? { label: origin.label, to: origin.from, where: originWhere }
+        : { label: t("back.timeline"), to: appUrls.timeline(groupId), where: "timeline" as const };
   const leave = () => {
     const { to } = backTo(seen || saved.current || !isNew, new Date());
     // Right after its opener in history: a step back, so the tab's scroll comes back.

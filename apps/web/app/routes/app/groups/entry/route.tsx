@@ -10,15 +10,17 @@ import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { BackLink, Message, Notice, Page, TITLE_SUB, useLostFocus } from "~/components/ui";
 import { START_AT_PARAM } from "~/lib/timeline/urls";
 import { WHEN_PARAM, WITH_PROVIDER_PARAM } from "~/lib/live-notes/urls";
-import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useRecordView } from "~/lib/core/recentlyViewed";
 import { NEW_ENTRY } from "~/lib/live-notes/liveEntry";
 import { createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync } from "~/lib/sync";
-import { entryPage } from "@caretook/data/i18n";
+import { entryKind } from "@caretook/data/labels/timeline";
+import { entryPage, entryShell, labelWords } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { EntryCancelledBanner } from "./EntryCancelledBanner";
 import { EntryPageHeader } from "./EntryPageHeader";
@@ -40,7 +42,8 @@ import { useLiveEntry } from "./useLiveEntry";
 // editor stays mounted when it's saved (see useLiveEntry).
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: loaderData ? `${loaderData.heading} · Caretook` : "Caretook" }];
+  // The words are the ones in use as the page loaded (`loadEntry`); the title follows the next load.
+  return [{ title: pageTitle(loaderData?.heading) }];
 }
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
@@ -81,7 +84,11 @@ export default function Entry(props: Route.ComponentProps) {
   // nobody's copy is open, and the page leaving would lose its draft.
   const { loaderData: loaded } = props;
   const state: unknown = useLocation().state;
-  const loaderData = useMemo(() => withEventDraft(loaded, eventDraftFrom(state)), [loaded, state]);
+  const words = useWords();
+  const loaderData = useMemo(
+    () => withEventDraft(loaded, eventDraftFrom(state), words),
+    [loaded, state, words],
+  );
   return <EntryPage key={loaderData.entry.id} {...props} loaderData={loaderData} />;
 }
 
@@ -96,6 +103,8 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   const repeatLostNotice = useLostFocus(live.repeatLost);
   const providersLostNotice = useLostFocus(live.providersLost);
   const t = useText(entryPage);
+  const shell = useText(entryShell);
+  const words = useWords();
   const { easyRole, userId } = useGroup();
   // Recently viewed (B-947): a saved, live note or event; the todo link box suggests it.
   const viewable = live.stored && !deleted && canHaveNoteDocument(entry.kind);
@@ -113,17 +122,18 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
     ensureStored: live.ensureStored,
   });
 
-  const label = KIND_META[entry.kind].label;
+  const label = labelWords({ entryKind }, entry.kind, words);
   // When it was opened is enough: the heading only names an unnamed event's side of now.
   const [openedAt] = useState(() => new Date());
   const timing = entry.kind === "event" ? entryTiming(entry, openedAt) : undefined;
-  const heading = entryHeading(label, entry.title, live.isNew && !live.stored, timing);
+  const heading = entryHeading(label, entry.title, live.isNew && !live.stored, timing, words);
   const title = titleState({
     kind: entry.kind,
     title: entry.title,
     saved: live.stored,
     canWrite: canEditFields,
     deleted,
+    t: shell,
   });
   // Opened by quick entry's save: the empty field has the cursor, if they may write it.
   const titleInput = useRef<HTMLInputElement>(null);
@@ -178,12 +188,10 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
           <Notice
             ref={fieldsLostNotice}
             tone="warning"
-            action={{ label: "OK", onAction: live.dismissFieldsLost }}
+            action={{ label: t("fieldsLost.ok"), onAction: live.dismissFieldsLost }}
             data-fields-lost=""
           >
-            You can’t change this {label.toLowerCase()}’s{" "}
-            {entry.kind === "event" ? "title, time or place" : "title or time"} any more. A change you hadn’t
-            finished wasn’t saved.
+            {t(entry.kind === "event" ? "fieldsLost.event" : "fieldsLost.note")}
           </Notice>
         )}
         {live.repeatLost && (
@@ -213,23 +221,23 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             ref={deletedNotice}
             tone="error"
             action={{
-              label: `Back to the ${live.back.label === "Planner" ? "Planner" : live.back.label.toLowerCase()}`,
+              label: t(`deleted.backTo.${live.back.where}`),
               to: live.back.to,
             }}
           >
-            This entry was deleted.
+            {t("deleted.text")}
           </Notice>
         ) : (
           <>
             {entry.rescheduledTo && (
               <h2 className={`text-muted ${TITLE_SUB}`} data-earlier-notes>
-                Earlier notes (read-only: they carry on in the new event)
+                {t("earlierNotes")}
               </h2>
             )}
             <LiveNotesEditor
               key={entry.id}
               ref={editor}
-              label={`${label} text`}
+              label={t(entry.kind === "event" ? "editorLabel.event" : "editorLabel.note")}
               db={db}
               documentId={entry.id}
               groupId={groupId}
@@ -238,10 +246,11 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
               initial={loaderData.initial}
               autofocus={live.isNew && !loaderData.pickDay && landing !== "title"}
               ensureSaved={live.ensureSaved}
-              // Mentions link providers, which only writers do: an Easy helper types plain text.
-              providers={canWrite && !live.canSetUp ? undefined : mentions.providers}
-              // Only a writer's popup lists them; a reader's member chips still show their names.
-              members={canWrite && !live.canSetUp ? undefined : mentions.members}
+              // Everyone's chips show current providers and members as current.
+              providers={mentions.providers}
+              members={mentions.members}
+              // A pick links a provider, which only writers who set up do: an Easy helper types plain text.
+              mentionPopup={live.canSetUp}
               onMention={mentions.onMention}
               onAdd={mentions.onAdd}
               onImport={mentions.onImport}

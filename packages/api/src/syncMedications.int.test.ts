@@ -3,16 +3,20 @@ import type { DueDosesInput, IntervalAnchor, MedicationChangeDetails } from "@ca
 import {
   doseSlotIdFor,
   dueDoses,
+  getDb,
   medicationChangeId,
+  medicationModel,
   medicationPassService,
   medicationService,
   noteDocumentService,
   OWN_DOSE_COPY_METADATA,
   providerService,
   recordTagService,
+  scheduleHistory,
   scheduleWithPasses,
   tagService,
   timelineEntryService,
+  toChangeTime,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -51,6 +55,10 @@ const setup = async () => {
 };
 
 const SAVED_AT = "2026-11-17T21:45:25.229000Z";
+
+/** The database's clock: what a row's `created_at` is stamped from. */
+const dbNow = async () =>
+  new Date((await getDb().$client.query<{ now: Date }>("SELECT now() AS now")).rows[0]!.now);
 const EDITED_AT = "2026-11-18T09:00:00.000000Z";
 
 const medicationRow = (groupId: string, recipientId: string, overrides: Record<string, unknown> = {}) => ({
@@ -151,6 +159,94 @@ describe("sync.upload: medication", () => {
     expect(await upload(owner.api, [{ op: "DELETE", table: "medication", id }])).toEqual([
       { id, status: "applied" },
     ]);
+  });
+
+  it("a medication added offline with a past start date: started on that day, due from when the device added it", async () => {
+    const { owner, viewer, group, recipient, changesOf } = await setup();
+    const id = randomUUID();
+    const LA = "America/Los_Angeles";
+    // Added at 13:45 in Los Angeles 20 days ago, started 16 days before that, uploaded now.
+    const addedDay = addDays(dayInZone(await dbNow(), LA), -20);
+    const savedAt = zonedInstant(addedDay, "13:45", LA).toISOString();
+    const startedOn = addDays(addedDay, -16);
+    const startedAt = zonedInstant(startedOn, "00:00", LA).toISOString();
+    const row = medicationRow(group.id, recipient.id, {
+      schedule: JSON.stringify({ type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] }),
+      started_on: startedOn,
+      created_at: savedAt,
+      updated_at: savedAt,
+    });
+    const entry = changeRow(group.id, recipient.id, id, savedAt, {
+      change: "started",
+      after: { name: "Lisinopril" },
+    });
+    const res = await owner.api.sync.upload({
+      ops: [
+        { op: "PUT", table: "medication", id, data: row },
+        { ...entry, data: { ...entry.data, occurred_at: startedAt } },
+      ],
+    });
+    expect(res.results.map((r) => r.status)).toEqual(["applied", "applied"]);
+
+    const [started, ...rest] = await changesOf(id);
+    expect(rest).toEqual([]);
+    expect(started).toMatchObject({ id: medicationChangeId(id, savedAt), details: { change: "started" } });
+    expect(new Date(started!.occurredAt).toISOString()).toBe(startedAt);
+
+    const stored = ok(await medicationService.getById(viewer.ctx, id))!;
+    expect(toChangeTime(stored.createdAt)).toBe(savedAt);
+    const medication = { ...stored, createdAt: toChangeTime(stored.createdAt) };
+    // With its started entry read, or older than the changes read: the 20:00 after the add counts
+    // (a dose logged for it before the upload answers it), the 08:00 before it doesn't.
+    const read = { id: started!.id, occurredAt: startedAt, details: started!.details };
+    for (const changes of [[read], []]) {
+      const history = scheduleHistory({ medication, changes, timeZone: LA });
+      expect(history.slotsOn(addDays(addedDay, -1)).map((s) => s.time)).toEqual([]);
+      expect(history.slotsOn(addedDay).map((s) => s.time)).toEqual(["20:00"]);
+    }
+  });
+
+  it("a device clock far in the past dates the add at most the bound back, so the days before stay not due", async () => {
+    const { owner, viewer, group, recipient, changesOf } = await setup();
+    const id = randomUUID();
+    const LA = "America/Los_Angeles";
+    const savedAt = "2001-05-03T20:00:00.000Z";
+    const uploadedAt = (await dbNow()).getTime();
+    const row = medicationRow(group.id, recipient.id, {
+      schedule: JSON.stringify({ type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] }),
+      started_on: null,
+      created_at: savedAt,
+      updated_at: savedAt,
+    });
+    const entry = changeRow(group.id, recipient.id, id, savedAt, {
+      change: "started",
+      after: { name: "Lisinopril" },
+    });
+    const res = await owner.api.sync.upload({
+      ops: [{ op: "PUT", table: "medication", id, data: row }, entry],
+    });
+    expect(res.results.map((r) => r.status)).toEqual(["applied", "applied"]);
+
+    const stored = ok(await medicationService.getById(viewer.ctx, id))!;
+    const createdAt = toChangeTime(stored.createdAt)!;
+    const bound = uploadedAt - medicationModel.ADDED_AT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+    expect(Date.parse(createdAt)).toBeGreaterThanOrEqual(bound - 60_000);
+    expect(Date.parse(createdAt)).toBeLessThan(bound + 60_000);
+    // Its "started" entry keeps the device's id and sits at the add as stored.
+    const [started, ...rest] = await changesOf(id);
+    expect(rest).toEqual([]);
+    expect(started).toMatchObject({ id: medicationChangeId(id, savedAt), details: { change: "started" } });
+    expect(new Date(started!.occurredAt).toISOString()).toBe(createdAt);
+
+    const today = dayInZone(new Date(uploadedAt), LA);
+    const medication = { ...stored, createdAt };
+    const read = { id: started!.id, occurredAt: createdAt, details: started!.details };
+    for (const changes of [[read], []]) {
+      const history = scheduleHistory({ medication, changes, timeZone: LA });
+      for (const day of ["2001-05-04", addDays(today, -60), addDays(today, -32)])
+        expect(history.slotsOn(day).map((s) => s.time)).toEqual([]);
+      expect(history.slotsOn(addDays(today, -2)).map((s) => s.time)).toEqual(["08:00", "20:00"]);
+    }
   });
 
   it("takes the type a device set, and none from an older build; no entry for it", async () => {
@@ -835,7 +931,7 @@ describe("sync.upload: two members' doses for one slot", () => {
     const { medication, put, doses, owner, caretaker } = await doseSetup();
     // Pinned to yesterday's 08:00 in the recipient's zone, not the clock: read
     // at "now", the nearest 08:00 is tomorrow's from 20:00 UTC on (B-729).
-    const slotAt = zonedInstant(addDays(dayInZone(new Date(), TZ), -1), "08:00", TZ).getTime();
+    const slotAt = zonedInstant(addDays(dayInZone(await dbNow(), TZ), -1), "08:00", TZ).getTime();
     const at = (minutes: number) => new Date(slotAt + minutes * 60_000).toISOString().replace(/Z$/, "000Z");
     const given = put("given", at(1), "gave it");
     const skipped = put("skipped", at(2), "thought it was missed");

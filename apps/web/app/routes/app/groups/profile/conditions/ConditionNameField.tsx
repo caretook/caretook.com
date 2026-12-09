@@ -1,5 +1,7 @@
+import { setup } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
 import { ComboBox, Field } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { conditionSuggestions } from "~/lib/profiles/conditionSuggestions";
 import { CONDITION_FIELD } from "~/lib/profiles/conditionActions";
 
@@ -18,6 +20,7 @@ export function ConditionNameField({
   groupNames: readonly string[];
   error?: string;
 }) {
+  const t = useText(setup);
   const [name, setName] = useState(initial);
   const options = useMemo(
     () => conditionSuggestions(name, groupNames).map((label) => ({ id: label, label })),
@@ -25,17 +28,17 @@ export function ConditionNameField({
   );
 
   return (
-    <Field label="Condition" error={error} required>
+    <Field label={t("conditions.form.name")} error={error} required>
       {(control) => (
         <div data-condition-name-field="">
           <ComboBox
-            label="Condition"
-            placeholder="e.g. High blood pressure"
+            label={t("conditions.form.name")}
+            placeholder={t("conditions.form.nameExample")}
             options={options}
             inputValue={name}
             onInputChange={setName}
             onSelect={setName}
-            emptyText="No suggestions: keep typing to use your own words"
+            emptyText={t("conditions.form.noSuggestions")}
             opensOn="typing"
             control={control}
           />

@@ -15,6 +15,7 @@ import { seedRefusal } from "./guard";
 // login. Own id (…3f1d2b7a…). Fictional, like every seed.
 
 export const ONBOARDING_EMAIL = "onboarding@example.com";
+export const ONBOARDING_NAME = "Hana Sato";
 export const ONBOARDING_USER_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b7a0001";
 
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
@@ -27,7 +28,7 @@ export const seed = async () => {
     .values({
       id: ONBOARDING_USER_ID,
       email: ONBOARDING_EMAIL,
-      name: "Dev Onboarding",
+      name: ONBOARDING_NAME,
       role: "member",
       emailVerified: true,
       ...seedAudits,

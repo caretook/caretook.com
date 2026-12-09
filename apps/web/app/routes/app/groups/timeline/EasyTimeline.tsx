@@ -4,6 +4,7 @@ import type { EasyModeState } from "~/lib/assistant/useEasyMode";
 import type { TimelineData } from "./useTimelineData";
 import type { TimelineEntryListFilters } from "./TimelineEntryList";
 
+import { jot, timelineToday } from "@caretook/data/i18n";
 import { isManagerRole } from "@caretook/data/permissions";
 import { QuickEntryBox } from "~/components/quick-entry";
 import { Page, TITLE_PAGE } from "~/components/ui";
@@ -16,8 +17,9 @@ import { EasyTodos } from "./EasyTodos";
 import { COLUMN_CAP, TimelineEntryList } from "./TimelineEntryList";
 import { EasyModeToggle } from "./EasyModeToggle";
 import { EasyTiles, EasyTilesSkeleton } from "./EasyTiles";
-import { DICTATION_HINT } from "~/components/quick-entry/QuickEntryBox";
 import { useCanDictate } from "~/lib/assistant/canDictate";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
 import { useEasyTiles } from "./useEasyTiles";
 import { EASY_BLOCK } from "./layout";
 
@@ -59,13 +61,16 @@ export function EasyTimeline({
 }) {
   const group = useGroup();
   const dictate = useCanDictate();
+  const t = useText(timelineToday);
+  const jotText = useText(jot);
+  const format = useFormat();
   return (
     <Page data-easy-timeline="">
       <header className={`flex items-start justify-between gap-3 ${COLUMN_CAP}`}>
         <div className="min-w-0">
           <h1 className={`${TITLE_PAGE} break-words`}>{group.displayName}</h1>
           <p className="text-muted text-base">
-            Today · <span data-easy-today>{easyTodayText(new Date())}</span>
+            {t("header.today")} · <span data-easy-today>{easyTodayText(new Date(), format.locale)}</span>
           </p>
         </div>
         <EasyModeToggle mode={mode} />
@@ -92,7 +97,7 @@ export function EasyTimeline({
           <QuickEntryBox groupId={group.id} units={units} size="md" passChips={false} hintShown={dictate} />
           {dictate && (
             <p className="text-muted text-sm" data-dictation-hint="">
-              {DICTATION_HINT}
+              {jotText("box.dictationHint")}
             </p>
           )}
         </div>

@@ -1,8 +1,13 @@
 import type { TagTarget } from "@caretook/data/schema";
 import type { FilterSection } from "../../../../../components/ui/filterModel";
 
+import type { Words } from "@caretook/data/i18n";
+
 import { parseSearch } from "@caretook/data/domain";
+import { labelWords, planner } from "@caretook/data/i18n";
+import { filterAny, filterName } from "@caretook/data/labels/filters";
 import { TAG_TARGETS } from "@caretook/data/schema";
+import { activeWords } from "../../../../../lib/i18n/useWords";
 import { matchingTagIds } from "../../../../../lib/search/tagMatch";
 import { normalizeQuery, QUERY_PARAM } from "../../../../../lib/timeline/timelineFilters";
 
@@ -17,13 +22,8 @@ export const TAGS_KIND_PARAM = "kind";
 export type TagsTabKind = TagTarget | "all";
 
 /** What the Show section calls each choice. */
-export const TAGS_KIND_LABELS: Record<TagsTabKind, string> = {
-  all: "All",
-  entry: "Timeline",
-  todo: "Todos",
-  provider: "Providers",
-  medication: "Medications",
-};
+export const tagsKindLabel = (kind: TagsTabKind, words: Words = activeWords()) =>
+  kind === "all" ? labelWords({ filterAny }, "all", words) : words.of(planner)(`tagsTab.kind.${kind}`);
 
 const isTagTarget = (value: string | null): value is TagTarget =>
   (TAG_TARGETS as readonly (string | null)[]).includes(value);
@@ -60,14 +60,18 @@ export const setTagsTabQuery = (search: string, q: string) => {
 export const clearTagsTabFilters = (search: string) => setKind(search, "all");
 
 /** The Filter menu's one section, Show: All (the default, no chip), Timeline, Todos, Providers, Medications. */
-export const tagsKindSection = (search: string, kind: TagsTabKind): FilterSection => ({
+export const tagsKindSection = (
+  search: string,
+  kind: TagsTabKind,
+  words: Words = activeWords(),
+): FilterSection => ({
   id: "kind",
-  title: "Show",
+  title: labelWords({ filterName }, "show", words),
   current: kind,
   defaultId: "all",
   options: (["all", ...TAG_TARGETS] as const).map((k) => ({
     id: k,
-    label: TAGS_KIND_LABELS[k],
+    label: tagsKindLabel(k, words),
     search: setKind(search, k),
   })),
 });

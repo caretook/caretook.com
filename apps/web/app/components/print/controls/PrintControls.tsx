@@ -1,5 +1,7 @@
 import { Printer } from "lucide-react";
+import { medicationPrint } from "@caretook/data/i18n";
 import { BackLink, Button } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { BookletLink } from "./BookletLink";
 
 /**
@@ -8,6 +10,7 @@ import { BookletLink } from "./BookletLink";
  * under Back.
  */
 export function PrintControls({ groupId, back }: { groupId: string; back: { to: string; label: string } }) {
+  const t = useText(medicationPrint);
   return (
     <div
       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 print:hidden"
@@ -17,7 +20,7 @@ export function PrintControls({ groupId, back }: { groupId: string; back: { to: 
       <div className="ms-auto flex flex-wrap justify-end gap-2">
         <BookletLink groupId={groupId} />
         <Button variant="primary" size="sm" icon={Printer} onClick={() => window.print()}>
-          Print
+          {t("controls.print")}
         </Button>
       </div>
     </div>

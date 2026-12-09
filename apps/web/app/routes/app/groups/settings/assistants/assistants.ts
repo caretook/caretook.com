@@ -1,8 +1,9 @@
-import type { ConnectorScope } from "@caretook/data/schema";
+import type { Words } from "@caretook/data/i18n";
 
 import { formString } from "../../../../../lib/core/form";
+import { connectPage, connections } from "@caretook/data/i18n";
 import { isManagerRole, isOwnerRole } from "@caretook/data/permissions";
-import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL, CONNECTOR_SCOPE_LABELS } from "@caretook/data/schema";
+import { activeWords } from "~/lib/i18n/useWords";
 
 // Group settings → Assistants' pure parts: who sees what,
 // and the page's wording. The server stays the authority.
@@ -13,41 +14,33 @@ export const assistantsAccess = (role: string | null) => ({
   manage: isManagerRole(role),
 });
 
-export const OFFLINE_ASSISTANTS = "Needs a connection to change Assistants or see who's connected.";
-
 /** What assistants do here: while the group is read only, they don't add entries. */
-export const assistantsExplained = (readOnly: boolean) =>
-  `Members can connect their own AI assistant, such as Claude or ChatGPT, to read this care group${
-    readOnly ? "" : " and add entries for them"
-  }. What an assistant reads goes to the company that makes it, under that company's terms.`;
-
-export const READ_ONLY_HELP =
-  "Assistants can read this care group but not add to it. No one is disconnected, and turning this off lets connections approved for writing write again.";
+export const assistantsExplained = (readOnly: boolean, words: Words = activeWords()) =>
+  words.of(connections)(readOnly ? "assistants.explainedReadOnly" : "assistants.explained");
 
 /** The status line for whoever can't change the switch. */
-export const assistantsStatus = (enabled: boolean, canToggle: boolean) =>
-  enabled
-    ? "Assistants are on for this care group."
-    : canToggle
-      ? "Assistants are off for this care group."
-      : "Assistants are off for this care group. Only an owner can turn them on.";
+export const assistantsStatus = (enabled: boolean, canToggle: boolean, words: Words = activeWords()) =>
+  words.of(connections)(
+    enabled ? "assistants.status.on" : canToggle ? "assistants.status.offOwner" : "assistants.status.off",
+  );
 
 /** The confirm before turning the switch off: how many it disconnects, and that on again restores none. */
-export const turnOffMessage = (connected: number) =>
-  `${
-    connected === 0
-      ? "No assistants are connected now."
-      : connected === 1
-        ? "Disconnects 1 assistant."
-        : `Disconnects ${connected} assistants.`
-  } Turning it back on reconnects no one: each member connects and agrees again.`;
+export const turnOffMessage = (connected: number, words: Words = activeWords()) => {
+  const t = words.of(connections);
+  return connected === 0
+    ? t("assistants.turnOffMessage.none")
+    : t("assistants.turnOffMessage.some", { count: connected });
+};
 
-/** A connection's scope as plain words. */
-export const scopeLabel = (scope: string) => CONNECTOR_SCOPE_LABELS[scope as ConnectorScope] ?? scope;
+/** A connection's scope as plain words (`connectPage.scope`); a scope this build doesn't know shows as it is. */
+export const scopeLabel = (scope: string, words: Words = activeWords()) =>
+  scope === "read" || scope === "readWrite" ? words.of(connectPage)(`scope.${scope}`) : scope;
 
 /** A connection's line: the owner's read-only setting when that's why it can only read, else its scope. */
-export const connectionScopeLabel = (c: { scope: string; readOnlyByOwner: boolean }) =>
-  c.readOnlyByOwner ? CONNECTOR_READ_ONLY_BY_OWNER_LABEL : scopeLabel(c.scope);
+export const connectionScopeLabel = (
+  c: { scope: string; readOnlyByOwner: boolean },
+  words: Words = activeWords(),
+) => (c.readOnlyByOwner ? words.of(connectPage)("scope.readOnlyByOwner") : scopeLabel(c.scope, words));
 
 /** The form's posts: the switch, the read-only choice, or disconnecting one connection. */
 export type AssistantsIntent =

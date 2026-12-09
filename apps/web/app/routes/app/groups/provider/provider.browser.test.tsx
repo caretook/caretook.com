@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { SyncDb } from "~/lib/sync";
 import { recentlyViewed } from "~/lib/core/recentlyViewed";
-import { REMOVED_PROVIDER } from "~/lib/providers/entryProviders";
+import { shellText } from "@caretook/data/i18n";
 import { alreadyIn, copiedTo, copyTitle, notesStayIn } from "~/lib/providers/importWording";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -156,11 +156,11 @@ describe("the page", () => {
       "the practice unlinked",
     );
     const practice = document.querySelector<HTMLElement>("main header [data-practice]");
-    expect(practice?.textContent).toBe(REMOVED_PROVIDER);
+    expect(practice?.textContent).toBe(shellText.text.removedProvider);
     expect(practice?.classList.contains("text-faint")).toBe(true);
-    expect(pageHeader().details?.startsWith(`Clinician · Internal medicine · ${REMOVED_PROVIDER}`)).toBe(
-      true,
-    );
+    expect(
+      pageHeader().details?.startsWith(`Clinician · Internal medicine · ${shellText.text.removedProvider}`),
+    ).toBe(true);
   });
 
   test("others writing (synced from their devices) show as avatars, never yourself; Edit opens the directory's sheet, filled in; Cancel goes back to the page", async () => {

@@ -1,3 +1,4 @@
+import { accountSettings } from "@caretook/data/i18n";
 import { useState } from "react";
 import { authClient } from "~/lib/auth/auth-client";
 import {
@@ -10,22 +11,21 @@ import {
 import { forUser } from "~/lib/auth/forUser";
 import { checkSessionNow, updateSessionUser } from "~/lib/auth/session";
 import { useOnce } from "~/lib/auth/useOnce";
-import { NO_PASSWORD_YET } from "./PasswordCard";
+import { textOf } from "~/lib/i18n/text";
+
+// The English words of what the card says, which the tests read; the card says them in the language in use.
 
 /** A password that doesn't match. */
-export const WRONG_PASSWORD = "That's not your password.";
-
-/** An empty password. */
-export const PASSWORD_REQUIRED = "Enter your password.";
+export const WRONG_PASSWORD = accountSettings.text.twoFactor.wrongPassword;
 
 /** A setup code the server doesn't take. */
-export const WRONG_CODE = "That code didn't work. Type the code the app shows now.";
+export const WRONG_CODE = accountSettings.text.twoFactor.wrongCode;
 
 /** A setup code that isn't 6 digits. */
-export const CODE_REQUIRED = "Enter the 6-digit code from your authenticator app.";
+export const CODE_REQUIRED = accountSettings.text.twoFactor.codeRequired;
 
 /** What turning it off says once it's done. */
-export const TURNED_OFF = "Two-factor sign-in is off.";
+export const TURNED_OFF = accountSettings.text.twoFactor.turnedOff;
 
 /** What a step behind the password is for. */
 export type PasswordAction = "enable" | "codes" | "disable";
@@ -41,9 +41,10 @@ type Refusal = { status?: number; code?: string; message?: string };
 
 /** Better Auth's refusal of a two-factor request, as the card says it. */
 const failure = (error: Refusal) => {
-  if (error.code === "INVALID_PASSWORD") return WRONG_PASSWORD;
-  if (error.code === "CREDENTIAL_ACCOUNT_NOT_FOUND") return NO_PASSWORD_YET;
-  if (error.code === "INVALID_CODE") return WRONG_CODE;
+  const t = textOf(accountSettings);
+  if (error.code === "INVALID_PASSWORD") return t("twoFactor.wrongPassword");
+  if (error.code === "CREDENTIAL_ACCOUNT_NOT_FOUND") return t("password.none");
+  if (error.code === "INVALID_CODE") return t("twoFactor.wrongCode");
   return requestFailure(error) ?? authMessages.failed;
 };
 
@@ -106,13 +107,13 @@ export function useTwoFactor(userId: string, enabled: boolean) {
       const { error } = await authClient.twoFactor.disable({ password }).catch(unreached);
       if (error) return setError(failure(error));
       go({ kind: "off" });
-      setNotice(TURNED_OFF);
+      setNotice(textOf(accountSettings)("twoFactor.turnedOff"));
       updateSessionUser({ twoFactorEnabled: false });
       await checkSessionNow(userId);
     });
 
   const verify = (code: string, backupCodes: string[]) => {
-    if (!isCodeShaped(code)) return void setError(CODE_REQUIRED);
+    if (!isCodeShaped(code)) return void setError(textOf(accountSettings)("twoFactor.codeRequired"));
     return once(async () => {
       const { error } = await authClient.twoFactor
         .verifyTotp({ code: normalizeCode(code), fetchOptions: forUser(userId) })
@@ -125,7 +126,7 @@ export function useTwoFactor(userId: string, enabled: boolean) {
   };
 
   const submitPassword = (action: PasswordAction, password: string) => {
-    if (!password) return void setError(PASSWORD_REQUIRED);
+    if (!password) return void setError(textOf(accountSettings)("twoFactor.passwordRequired"));
     const request = { enable, codes: newCodes, disable }[action];
     return request(password);
   };

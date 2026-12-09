@@ -3,12 +3,15 @@ import type { DoseChoice } from "~/lib/medications/medicationTimeline.sync";
 
 import { useState } from "react";
 import { useFetcher } from "react-router";
+import { common, timelineForms } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { Button, ChoiceGroup, Field, FormFooter, Message } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { medicationLabel } from "~/lib/medications/medicationEntries";
-import { DOSE_STATUS_OPTIONS } from "../doseFormData";
-import { issueFor } from "../formIssues";
+import { doseStatusOptions } from "../doseFormData";
+import { issueForIn } from "../formIssues";
 import { useEntryFormSave } from "../useEntryFormSave";
 import { addableMedications, doseField, DOSE_IDS_FIELD } from "./passSheet";
 
@@ -39,7 +42,11 @@ export function PassLogForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const t = useText(timelineForms);
+  const kit = useText(common);
+  const words = useWords();
   const { Form, formRef, busy, result, issues } = useEntryFormSave({ adding: false, onDone });
+  const issueFor = (path: string) => issueForIn(words, issues, path);
   const adder = useFetcher<{ ok: boolean; error?: string }>();
   const remover = useFetcher<{ ok: boolean; error?: string }>();
   // Each try's refusal is a new alert, even in the same words, so it's announced and the sheet's guard sees it.
@@ -67,13 +74,13 @@ export function PassLogForm({
             <input type="hidden" name={DOSE_IDS_FIELD} value={dose.id} data-sheet-aside="" />
             <ChoiceGroup
               name={doseField("status", dose.id)}
-              label="Status"
+              label={t("fields.status")}
               required
-              options={DOSE_STATUS_OPTIONS}
+              options={doseStatusOptions(words)}
               defaultValue={dose.details.status}
-              error={issueFor(issues, `${dose.id}.details.status`)}
+              error={issueFor(`${dose.id}.details.status`)}
             />
-            <Field label="Amount" kind="input" error={issueFor(issues, `${dose.id}.details.amount`)}>
+            <Field label={t("fields.amount")} kind="input" error={issueFor(`${dose.id}.details.amount`)}>
               {(control) => (
                 <input
                   {...control}
@@ -85,12 +92,12 @@ export function PassLogForm({
             </Field>
             <DateTimeField
               name={doseField("occurredAt", dose.id)}
-              label="When"
+              label={t("fields.when")}
               required
               defaultValue={dose.occurredAt}
-              error={issueFor(issues, `${dose.id}.occurredAt`)}
+              error={issueFor(`${dose.id}.occurredAt`)}
             />
-            <Field label="Note" kind="textarea" error={issueFor(issues, `${dose.id}.details.note`)}>
+            <Field label={t("fields.note")} kind="textarea" error={issueFor(`${dose.id}.details.note`)}>
               {(control) => (
                 <textarea
                   {...control}
@@ -104,13 +111,13 @@ export function PassLogForm({
           </fieldset>
         ))}
         {result && !result.ok && (
-          <Message tone="error">{issues.length ? "Check the doses marked above." : result.error}</Message>
+          <Message tone="error">{issues.length ? t("pass.checkDoses") : result.error}</Message>
         )}
         <FormFooter
-          submitLabel="Save changes"
+          submitLabel={t("actions.saveChanges")}
           busy={busy}
-          busyLabel="Saving…"
-          cancel={{ label: "Cancel", onCancel }}
+          busyLabel={kit("actions.saving")}
+          cancel={{ label: kit("kit.cancel"), onCancel }}
         />
       </Form>
 
@@ -124,7 +131,7 @@ export function PassLogForm({
         >
           <input type="hidden" name="intent" value="add" />
           <input type="hidden" name="amount" value={toAdd.dose ?? ""} />
-          <Field label="Add a medication" kind="select" className="min-w-0 flex-1">
+          <Field label={t("pass.addLabel")} kind="select" className="min-w-0 flex-1">
             {(control) => (
               <select
                 {...control}
@@ -134,14 +141,14 @@ export function PassLogForm({
               >
                 {addable.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {medicationLabel(c)}
+                    {medicationLabel(c, words)}
                   </option>
                 ))}
               </select>
             )}
           </Field>
           <Button type="submit" disabled={adder.state !== "idle"}>
-            Add
+            {t("pass.add")}
           </Button>
         </adder.Form>
       )}
@@ -161,7 +168,7 @@ export function PassLogForm({
         disabled={remover.state !== "idle"}
         data-pass-log-delete=""
       >
-        Delete this log
+        {t("pass.delete")}
       </Button>
     </div>
   );

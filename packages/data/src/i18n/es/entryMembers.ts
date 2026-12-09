@@ -50,6 +50,8 @@ export default {
       },
       everyMarked: "{{role}}: se necesita en todas las visitas",
       everyUnmarked: "{{role}}: ya no se necesita en todas las visitas",
+      everyUnmarkedHolder:
+        "{{role}}: ya no se necesita en todas las visitas. {{name}} ya no se encarga de todas las visitas",
     },
     claim: {
       button: "Yo me encargo",

@@ -1,13 +1,16 @@
 import type { ContactValues, SharedField } from "@caretook/data/schema";
 import type { ActionResult } from "~/lib/core/api";
 
+import { careText, members } from "@caretook/data/i18n";
 import { CONTACT_LIMITS } from "@caretook/data/schema";
 import { useId } from "react";
 import { Link, useFetcher } from "react-router";
 import { SaveRow } from "~/components/settings";
 import { CheckField, Field } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { NO_CONTACT_YET, SHARING_FIELD, SHARING_HELP, sharingOptions } from "~/lib/profiles/memberContact";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { SHARING_FIELD, sharingOptions } from "~/lib/profiles/memberContact";
 import { FOR_USER_FIELD } from "./forUser";
 
 /**
@@ -31,6 +34,9 @@ export function SharingForm({
   relationship: string | null;
   recipientName: string;
 }) {
+  const t = useText(members);
+  const tc = useText(careText);
+  const words = useWords();
   const helpId = useId();
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
@@ -39,7 +45,7 @@ export function SharingForm({
     result && !result.ok
       ? result.issues.find((i) => i.path === SHARING_FIELD.relationship)?.message
       : undefined;
-  const options = sharingOptions(contact, sharedFields);
+  const options = sharingOptions(contact, sharedFields, words);
 
   return (
     <fetcher.Form
@@ -52,12 +58,12 @@ export function SharingForm({
       <input type="hidden" name="intent" value="updateSharing" />
       <input type="hidden" name={FOR_USER_FIELD} value={userId} />
       <fieldset className="fieldset" aria-describedby={helpId}>
-        <legend className="fieldset-legend">What this group sees</legend>
+        <legend className="fieldset-legend">{t("sharing.legend")}</legend>
         {options.length === 0 ? (
           <p className="text-muted text-sm" data-no-contact="">
-            {NO_CONTACT_YET}{" "}
+            {tc("sharing.noContactYet")}{" "}
             <Link to={appUrls.settings("contact")} className="link">
-              Add contact details
+              {t("sharing.addContact")}
             </Link>
           </p>
         ) : (
@@ -77,18 +83,18 @@ export function SharingForm({
           </ul>
         )}
         <p id={helpId} className="text-muted text-sm">
-          {SHARING_HELP}{" "}
+          {tc("sharing.help")}{" "}
           {options.length > 0 && (
             <Link to={appUrls.settings("contact")} className="link">
-              Edit contact details
+              {t("sharing.editContact")}
             </Link>
           )}
         </p>
       </fieldset>
       <Field
         kind="input"
-        label={`How you're related to ${recipientName}`}
-        help="For example: daughter, neighbour, aide from Sunrise."
+        label={t("sharing.related", { name: recipientName })}
+        help={t("sharing.relatedHelp")}
         error={relationshipError}
       >
         {(control) => (

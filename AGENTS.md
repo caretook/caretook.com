@@ -25,11 +25,11 @@ Codex, on PRs into `dev`: review code, not docs prose. Codex and slices check th
 
 ## Product and stack
 
-Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offline sync between users is a hard requirement), medications, providers, calendars; later AI, Capacitor.
+Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offline sync is a hard requirement), medications, providers, calendars; later AI, Capacitor.
 
 - ✅ **TypeScript 5.9**, types inferred end to end (no codegen). **pnpm 12.21.0** workspaces on **Node 24** (`nvm use`). pnpm settings only in `pnpm-workspace.yaml` (no `.npmrc`; unknown keys fail); keep `minimumReleaseAge` (wait a day for a new package); build scripts need `allowBuilds` (only `esbuild`).
 - ✅ **ESLint 10** (type-aware; `jsx-a11y` as is, not the `-x` fork without the user), **Prettier 3** (width 110), **Vitest 5** projects ([loop](docs/agents/loop.md#tests)).
-- ✅ **React Router 8.5.1** (framework mode), Vite 8, **Tailwind v4 + daisyUI 5**, **React Aria Components** only where HTML falls short and only in `ui/` (read [components](docs/domain/components.md) first), `lucide-react`; native elements first (`<dialog>` for confirms); **Drizzle 0.45**, Zod 4, **oRPC 1.16.2**, **Better Auth 1.7.25**, **PowerSync** web 2.7.0, **Yjs 13.6.33**, **Tiptap 3.34.0**, **rrule 2.8.1**, **i18next 27.2.10**, **react-i18next 18.0.3**, **ical-generator 11.1.4**, **@googleapis/calendar 20.2.0**, **google-auth-library 11.3.4** (the last three server only).
+- ✅ **React Router 8.5.1** (framework mode), Vite 8, **Tailwind v4 + daisyUI 5**, **React Aria Components** only where HTML falls short and only in `ui/` (read [components](docs/domain/components.md)), `lucide-react`; native elements first (`<dialog>` for confirms); **Drizzle 0.45**, Zod 4, **oRPC 1.16.2**, **Better Auth 1.7.25**, **PowerSync** web 2.7.0, **Yjs 13.6.33**, **Tiptap 3.34.0**, **rrule 2.8.1**, **i18next 27.2.10**, **react-i18next 18.0.3**, **ical-generator 11.1.4**, **@googleapis/calendar 20.2.0**, **google-auth-library 11.3.4** (last three server only).
 - ✅ Playwright, print CSS. 🟡 Capacitor (`webDir` `apps/web/build/native/client`), the Vercel AI SDK.
 
 ## Architecture
@@ -41,11 +41,11 @@ Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offli
 
 ## Compliance
 
-✅ **Outside HIPAA scope** (no BAAs or covered entities). The FTC Health Breach Notification Rule and state laws (Washington's MHMDA) apply: no ad or analytics tools that can see health data; consent before sharing; user data deletion; encryption at rest; AI vendors that don't retain or train on our data.
+✅ **Outside HIPAA scope** (no BAAs or covered entities). The FTC Health Breach Notification Rule and state laws (Washington's MHMDA) apply: no ad or analytics tools that can see health data; consent before sharing; user data deletion; encryption at rest (native: SQLCipher; B-145); AI vendors that don't retain or train on our data.
 
 ## Open questions
 
-- ❓ Native token storage. Hosting's: [`ops/`](ops/runbook.md).
+- ❓ Hosting's: [`ops/`](ops/runbook.md).
 
 ## Commands
 
@@ -57,5 +57,5 @@ A slice's `Reads` names its docs. A new area adds a doc and an entry.
 
 - **Roles** (`risa doc <role>`; a `Reads` naming a role's file means this): loop, orchestrator (and the rules across PRDs), planner, backlog, inbox (the bare inbox session), hotfix, recovery, machinery (worktrees, leases, sessions, asks), project-config (`risa.json`), orchestration (the human guide); [loops](docs/loops.md) (a stub). [layout](docs/layout.md): where code lives.
 - **UI:** [components](docs/domain/components.md) (any UI, component tests), [ui-kit](docs/domain/ui-kit.md) (the `ui/` primitives), [app-shell](docs/domain/app-shell.md) (the `/app` frame, theme, group route, `appUrls`, settings), [marketing](docs/domain/marketing.md) (public pages).
-- **Features:** [timeline](docs/domain/timeline.md), [live-notes](docs/domain/live-notes.md), [care-groups](docs/domain/care-groups.md) (roles, permissions, invites), [calendars](docs/domain/calendars.md) (feed, reminders, Google), [providers](docs/domain/providers.md), [medications](docs/domain/medications.md), [appointments](docs/domain/appointments.md), [care-periods](docs/domain/care-periods.md), [todos](docs/domain/todos.md), [tags](docs/domain/tags.md), [profiles](docs/domain/profiles.md), [search](docs/domain/search.md), [assistant](docs/domain/assistant.md) (quick entry), [connectors](docs/domain/connectors.md) (MCP for a member's own AI), [booklet](docs/domain/booklet.md) (the printable care booklet).
+- **Features:** [timeline](docs/domain/timeline.md), [live-notes](docs/domain/live-notes.md), [care-groups](docs/domain/care-groups.md) (roles, permissions, invites), [calendars](docs/domain/calendars.md) (feed, reminders, Google), [providers](docs/domain/providers.md), [medications](docs/domain/medications.md), [appointments](docs/domain/appointments.md), [care-periods](docs/domain/care-periods.md), [todos](docs/domain/todos.md), [tags](docs/domain/tags.md), [profiles](docs/domain/profiles.md), [search](docs/domain/search.md), [assistant](docs/domain/assistant.md) (quick entry), [connectors](docs/domain/connectors.md) (MCP for a member's own AI), [booklet](docs/domain/booklet.md) (the printable care booklet), [documents](docs/domain/documents.md).
 - **Platform:** [api](docs/domain/api.md), [data-layer](docs/domain/data-layer.md), [sync](docs/domain/sync.md), [auth](docs/domain/auth.md), [notifications](docs/domain/notifications.md) (email), [admin](docs/domain/admin.md) (staff, `/admin`, audit), [security-headers](docs/domain/security-headers.md) (the CSP), [i18n](docs/domain/i18n.md) (languages, catalogs), [ops](ops/runbook.md) (deploys, secrets).

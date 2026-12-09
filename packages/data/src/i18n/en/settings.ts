@@ -84,18 +84,18 @@ export const settings = defineNamespace("settings", {
     signedOut: "Signed out {{device}}.",
     signedOutOthers: "Signed out everywhere else.",
     signOutFailed: "Couldn't sign that device out. Try again.",
+    // A device's name from its user agent: the browser and the system keep their own names.
+    name: {
+      unknown: "Unknown device",
+      unknownBrowser: "Unknown browser",
+      browserOn: "{{browser}} on {{os}}",
+    },
   },
   assistants: {
     title: "Connected assistants",
     none: "You haven't connected an AI assistant to a care group.",
     // Stands for a group whose name isn't known, inside the sentences below.
     unnamedGroup: "a care group",
-    // CONNECTOR_SCOPE_LABELS and CONNECTOR_READ_ONLY_BY_OWNER_LABEL
-    scope: {
-      read: "Read only",
-      readWrite: "Read and add entries",
-      readOnlyByOwner: "Read only, set by the group owner",
-    },
     connected: "Connected {{when}}",
     lastUsed: "Last used {{when}}",
     notUsed: "Not used yet",

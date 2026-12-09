@@ -7,9 +7,9 @@ import { SUBTASKS_PARAM, todoViewOf, todoViewSection } from "../../../../lib/tod
 import type { TodoWho } from "../../../../lib/todos/todoList";
 import type { TodoView } from "../../../../lib/todos/todoView";
 
-import { planner } from "@caretook/data/i18n";
+import { common, labelWords, planner } from "@caretook/data/i18n";
+import { filterName } from "@caretook/data/labels/filters";
 import { TAG_PARAM, tagFromParams } from "@caretook/data/schema";
-import { matchingText } from "../../../../lib/core/textFilter";
 import { activeWords } from "../../../../lib/i18n/useWords";
 import { setTagFilter, tagFilterSection } from "../../../../lib/tags/tagFilter";
 import {
@@ -32,13 +32,6 @@ import { whoSection } from "../todos/whoSection";
 /** What Upcoming lists: everything (default), events only, or todos only. */
 export const UPCOMING_SHOWS = ["all", "event", "todos"] as const;
 export type UpcomingShow = (typeof UPCOMING_SHOWS)[number];
-
-/** What the Filter menu calls each choice. */
-export const UPCOMING_SHOW_LABELS: Record<UpcomingShow, string> = {
-  all: "All",
-  event: "Events",
-  todos: "Todos",
-};
 
 /**
  * Todos only is not a timeline kind, so it has its own parameter:
@@ -104,34 +97,40 @@ export const upcomingFilterSections = (
   tags: readonly Named[],
   view: TodoView = todoViewOf(search),
   who?: TodoWho,
+  words: Words = activeWords(),
 ): FilterSection[] => {
-  const tag = tagFilterSection(search, tags);
+  const t = words.of(planner);
+  const tag = tagFilterSection(search, tags, words);
   return [
     {
       id: "show",
-      title: "Show",
+      title: labelWords({ filterName }, "show", words),
       current: show,
       defaultId: "all",
       options: UPCOMING_SHOWS.map((s) => ({
         id: s,
-        label: UPCOMING_SHOW_LABELS[s],
+        label: t(`show.${s}`),
         search: setShow(search, s),
       })),
     },
-    ...(who ? [whoSection(search, who)] : []),
+    ...(who ? [whoSection(search, who, words)] : []),
     ...(tag ? [tag] : []),
-    todoViewSection(search, view),
+    todoViewSection(search, view, words),
   ];
 };
 
 /** Past's tag chip (carried from Upcoming; Past has no Tag section): the tag's name, ✕ drops `?tag=`. */
-export const pastTagChip = (search: string, tag: Named | null): FilterExtraChip[] =>
+export const pastTagChip = (
+  search: string,
+  tag: Named | null,
+  words: Words = activeWords(),
+): FilterExtraChip[] =>
   tag
     ? [
         {
           id: "tag",
           label: tag.name,
-          name: `${tag.name}: clear this filter`,
+          name: words.of(common)("kit.clearFilter", { label: tag.name }),
           search: setTagFilter(search, null),
         },
       ]
@@ -179,6 +178,24 @@ export const showsEntry = (who: TodoWho, read: EntryPeopleOn, userId: string) =>
   return who === "mine" ? read.holds(userId) : read.open.length > 0;
 };
 
+/** The keys of an empty list's sentences by what is on: the author, the tag, the search box's text. */
+const emptyVariant = (author: string, tag: string, text: string) =>
+  author && tag && text
+    ? "authorTagText"
+    : author && tag
+      ? "authorTag"
+      : author && text
+        ? "authorText"
+        : tag && text
+          ? "tagText"
+          : author
+            ? "author"
+            : tag
+              ? "tag"
+              : text
+                ? "text"
+                : "plain";
+
 /** What an empty Upcoming list says, naming what is on (the author, the search box's text, the tag, who). */
 export const emptyUpcomingText = (
   show: UpcomingShow,
@@ -188,37 +205,34 @@ export const emptyUpcomingText = (
   who: TodoWho = "everyone",
   words: Words = activeWords(),
 ) => {
-  if (who !== "everyone") {
-    const t = words.of(planner);
-    const key = `emptyUpcoming.${who}.${show}` as const;
-    const author = authorName ?? "";
-    const tag = tagName ?? "";
-    const text = q.trim();
-    if (author && tag && text) return t(`${key}.authorTagText`, { author, tag, text });
-    if (author && tag) return t(`${key}.authorTag`, { author, tag });
-    if (author && text) return t(`${key}.authorText`, { author, text });
-    if (tag && text) return t(`${key}.tagText`, { tag, text });
-    if (author) return t(`${key}.author`, { author });
-    if (tag) return t(`${key}.tag`, { tag });
-    return text ? t(`${key}.text`, { text }) : t(`${key}.plain`);
-  }
-  const what = show === "event" ? "events" : show === "todos" ? "todos" : "events or todos";
-  return `No upcoming ${what}${authorName ? ` by ${authorName}` : ""}${tagged(tagName)}${matchingText(q)}.`;
+  const author = authorName ?? "";
+  const tag = tagName ?? "";
+  const text = q.trim();
+  return words.of(planner)(`emptyUpcoming.${who}.${show}.${emptyVariant(author, tag, text)}`, {
+    author,
+    tag,
+    text,
+  });
 };
 
-const tagged = (tagName?: string | null) => (tagName ? ` tagged “${tagName}”` : "");
-
 /** What an empty Past tab says, naming what is on. */
-export const emptyPastText = (authorName?: string | null, q = "", tagName?: string | null) =>
-  authorName || q.trim() || tagName
-    ? `No past events${authorName ? ` by ${authorName}` : ""}${tagged(tagName)}${matchingText(q)}.`
-    : "No past events yet.";
+export const emptyPastText = (
+  authorName?: string | null,
+  q = "",
+  tagName?: string | null,
+  words: Words = activeWords(),
+) => {
+  const author = authorName ?? "";
+  const tag = tagName ?? "";
+  const text = q.trim();
+  return words.of(planner)(`emptyPast.${emptyVariant(author, tag, text)}`, { author, tag, text });
+};
 
 /** The search box's text from the URL (`?q=`, the timeline's parameter), normalized. */
 export const plannerQueryOf = (search: string) => parseFilters(search).q;
 
 /** The Past tab's end, once there's nothing older. */
-export const PAST_END_TEXT = "That's the first event";
+export const pastEndText = (words: Words = activeWords()) => words.of(planner)("pastEnd");
 
 /** Whether a navigation changed only the search box's text (the live queries follow it; the loader needn't run). */
 export const onlyQueryChanged = (current: URL, next: URL) => {

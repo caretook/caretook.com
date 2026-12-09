@@ -4,6 +4,9 @@
 // (and anything reading a photographed sheet back) find the same marks on
 // every page.
 
+import { booklet, ENGLISH } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
+
 type DataAttributes = { [key: `data-${string}`]: string };
 
 /** How a page is marked, printed under its header. */
@@ -37,20 +40,22 @@ export function WriteInLines({ count }: { count: number }) {
   );
 }
 
-/** The kinds of medication change, each a box to tick on a change row. */
+const english = ENGLISH.of(booklet);
+
+/** The kinds of medication change, each a box to tick on a change row (the label is English; a row says it in the language in use). */
 export const MED_CHANGE_KINDS = [
-  { id: "new", label: "New" },
-  { id: "changed", label: "Changed" },
-  { id: "stopped", label: "Stopped" },
+  { id: "new", label: english("writeIn.changeKinds.new") },
+  { id: "changed", label: english("writeIn.changeKinds.changed") },
+  { id: "stopped", label: english("writeIn.changeKinds.stopped") },
 ] as const;
 
-/** A change row's columns after its boxes, in print order. */
+/** A change row's columns after its boxes, in print order (`key` finds the words, the label is English). */
 export const MED_CHANGE_FIELDS = [
-  { id: "date", label: "Date", className: "w-20" },
-  { id: "medicine", label: "Medicine and strength", className: "" },
-  { id: "dose", label: "Dose and when", className: "" },
-  { id: "ordered-by", label: "Who ordered it", className: "w-28" },
-  { id: "initials", label: "Initials", className: "w-16" },
+  { id: "date", key: "date", label: english("writeIn.date"), className: "w-20" },
+  { id: "medicine", key: "medicine", label: english("writeIn.medicine"), className: "" },
+  { id: "dose", key: "dose", label: english("writeIn.dose"), className: "" },
+  { id: "ordered-by", key: "orderedBy", label: english("writeIn.orderedBy"), className: "w-28" },
+  { id: "initials", key: "initials", label: english("writeIn.initials"), className: "w-16" },
 ] as const;
 
 const CELL = "border-base-content/40 border px-2 py-1 align-middle";
@@ -62,17 +67,18 @@ const [DATE, ...AFTER_KINDS] = MED_CHANGE_FIELDS;
  * dose and when, who ordered it, and initials.
  */
 export function MedicationChangeRows({ count }: { count: number }) {
+  const t = useText(booklet);
   return (
     <table className="w-full border-collapse text-left" data-med-changes="">
       <thead className="text-base-content/70 text-xs">
         <tr>
-          <th className={`${CELL} ${DATE.className}`}>{DATE.label}</th>
+          <th className={`${CELL} ${DATE.className}`}>{t(`writeIn.${DATE.key}`)}</th>
           <th className={`${CELL} w-28`}>
-            <span className="sr-only">Change</span>
+            <span className="sr-only">{t("writeIn.change")}</span>
           </th>
           {AFTER_KINDS.map((field) => (
             <th key={field.id} className={`${CELL} ${field.className}`}>
-              {field.label}
+              {t(`writeIn.${field.key}`)}
             </th>
           ))}
         </tr>
@@ -86,7 +92,7 @@ export function MedicationChangeRows({ count }: { count: number }) {
                 {MED_CHANGE_KINDS.map((kind) => (
                   <span key={kind.id} className="flex items-center gap-1.5">
                     <TickBox data-med-change-box={kind.id} />
-                    <span data-med-change-label={kind.id}>{kind.label}</span>
+                    <span data-med-change-label={kind.id}>{t(`writeIn.changeKinds.${kind.id}`)}</span>
                   </span>
                 ))}
               </span>

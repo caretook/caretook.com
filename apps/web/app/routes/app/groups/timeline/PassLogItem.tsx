@@ -1,11 +1,14 @@
 import type { TimelineView } from "@caretook/data/schema";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
+import { timeline } from "@caretook/data/i18n";
 import { useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { EntryAside, KindFilterLink, MedicationHeading, PeopleLine } from "~/components/entry";
 import { Chevron, Collapse } from "~/components/ui";
-import { formatTime } from "~/lib/core/format";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { medicationEntryText } from "~/lib/medications/medicationEntries";
 import { passLogCounts } from "~/lib/medications/passLogs";
 import { SHEET_LINK_STATE } from "./sheet";
@@ -49,13 +52,16 @@ export function PassLogItem({
   onDelete?: () => void;
 }) {
   const navigate = useNavigate();
+  const t = useText(timeline);
+  const words = useWords();
+  const format = useFormat();
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
-  const text = passLogText(passName, passLogCounts(doses));
-  const time = formatTime(occurredAt);
+  const text = passLogText(passName, passLogCounts(doses), words);
+  const time = format.time(occurredAt);
   const author = doses[0]!.createdBy;
   const cards = view === "cards";
-  const name = passName?.trim() || "medications";
+  const name = passName?.trim();
 
   const toggle = (
     <button
@@ -67,14 +73,14 @@ export function PassLogItem({
       data-pass-log-toggle
     >
       <Chevron open={expanded} />
-      {expanded ? "Hide medications" : `Show ${doses.length === 1 ? "medication" : "medications"}`}
+      {expanded ? t("pass.hide") : t("pass.show", { count: doses.length })}
     </button>
   );
   const list = (
     <Collapse open={expanded} id={listId} data-pass-log-doses="">
       <ul className="mt-1 space-y-1">
         {doses.map((dose) => {
-          const parts = medicationEntryText(dose);
+          const parts = medicationEntryText(dose, words);
           return (
             <li key={dose.id} data-dose={dose.id}>
               <MedicationHeading entry={dose} what={parts?.what ?? ""} className="text-sm" />
@@ -102,7 +108,7 @@ export function PassLogItem({
           state={SHEET_LINK_STATE}
           preventScrollReset
           className="hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2"
-          aria-label={`Edit ${name} log at ${time}`}
+          aria-label={name ? t("pass.edit", { name, time }) : t("pass.editUnnamed", { time })}
         />
       )}
       <KindFilterLink kind="dose" size={cards ? "md" : "sm"} />
@@ -123,7 +129,7 @@ export function PassLogItem({
       {/* Its day's link: the earliest dose's, the round's time. */}
       <EntryAside
         entry={doses[0]!}
-        label={`Actions for ${name} log at ${time}`}
+        label={name ? t("pass.actions", { name, time }) : t("pass.actionsUnnamed", { time })}
         onEdit={
           sheetTo
             ? () => void navigate(sheetTo, { state: SHEET_LINK_STATE, preventScrollReset: true })

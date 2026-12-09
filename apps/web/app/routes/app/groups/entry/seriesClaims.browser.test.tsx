@@ -127,6 +127,20 @@ test("Stop taking every visit frees the upcoming visits and ends the standing cl
   expect(await standing(device)).toContain(TEST_USER.id.toLowerCase());
 });
 
+test("Undo of a stop once Judy has taken every visit since is refused with her name, and puts nothing back", async () => {
+  const device = await open([MY_EVERY, mine(VISIT.id), mine(NEXT.id)]);
+  await userEvent.click(page.getByRole("button", { name: claim.every.stop }));
+  await expect.poll(() => standing(device)).toEqual([null]);
+  await device.sync([seriesRole(DIALYSIS.id, "driver", { userId: JUDY.id })]);
+
+  const stopped = fill(claim.every.stopped, { role: roles.driver });
+  await userEvent.click(toastOf(stopped).getByRole("button", { name: "Undo" }));
+  await expect.element(page.getByText(fill(claim.every.holder, { name: JUDY_NAME }))).toBeVisible();
+  expect(await myDays(device)).toEqual([]);
+  expect(await standing(device)).not.toContain(TEST_USER.id.toLowerCase());
+  expect((await device.queued()).filter((w) => w.op === "PUT")).toEqual([]);
+});
+
 /** "Stop taking every visit" on its quiet line in `region`, the one there is on the page. */
 const stopFrom = async (region: string) => {
   await found(() => document.querySelector(`[data-region=${region}] [data-every-visit-mine=driver]`));

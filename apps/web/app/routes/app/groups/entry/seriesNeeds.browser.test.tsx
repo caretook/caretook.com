@@ -21,7 +21,8 @@ import { entryUrl, laTime, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
 // Every name is made up.
 
 const { sheet, need, roles } = words.text;
-const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a61", name: "Rosa Delgado" });
+const ROSA_NAME = "Rosa Delgado";
+const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a61", name: ROSA_NAME });
 const MEMBERS = [ROSA, fx.member({ userId: ROSA.id })];
 
 const DIALYSIS = series({ title: "Dialysis" });
@@ -108,7 +109,7 @@ describe("every visit", () => {
     ]);
   });
 
-  test("unmarking clears the series' need, its taker and the upcoming needs, keeps the people; Undo puts the needs back", async () => {
+  test("unmarking clears the series' need, its taker and the upcoming needs, keeps the people; the toast names the taker; Undo puts the needs back", async () => {
     const device = await open(VISIT.id, [
       SERIES_NEED,
       ROSA_EVERY,
@@ -126,7 +127,8 @@ describe("every visit", () => {
       await device.query("SELECT user_id FROM timeline_entry_member WHERE entry_id = ?", [NEXT.id]),
     ).toEqual([{ user_id: ROSA.id }]);
 
-    const message = need.everyUnmarked.replace("{{role}}", roles.driver);
+    // Undo doesn't take Rosa's standing claim back, so the toast says it ended.
+    const message = need.everyUnmarkedHolder.replace("{{role}}", roles.driver).replace("{{name}}", ROSA_NAME);
     await userEvent.click(
       page.getByRole("alertdialog", { name: message }).getByRole("button", { name: "Undo" }),
     );

@@ -1,5 +1,6 @@
 import type { DeviceRoute } from "../../../../test/device";
 
+import { consents } from "@caretook/data/i18n";
 import { ATTESTATION_TEXT, CONSENT_TEXT, SHARED_WITH_MEMBERS } from "@caretook/data/schema";
 import { useEffect } from "react";
 import { useNavigate, useRevalidator } from "react-router";
@@ -11,6 +12,8 @@ import { OTHER_USER, sessionOf, switchSession } from "../../app/settings/account
 import { TEST_USER } from "../../../../test/fixtures";
 import { found } from "../../../../test/found";
 import { authMessages } from "~/lib/auth/authMessages";
+import { applyLanguage } from "~/lib/i18n/language";
+import { serverText } from "@caretook/data/i18n/server";
 import { inviteView, invitedLine, LINK_APPROVAL_NOTE, roleMeaning } from "./invitePage";
 import * as invite from "./route";
 import * as signOutRoute from "../../sign-out";
@@ -1353,5 +1356,33 @@ describe("a reload with the sign-up form mounted, on screen or kept behind someo
     await found(() => form("accept"));
     expect(form("signUp")).toBeNull();
     await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("in Spanish", () => {
+  test("the consent shows the Spanish of `consents`, and accepting sends what it sends in English", async () => {
+    await applyLanguage("es");
+    onTestFinished(async () => {
+      await applyLanguage("en");
+    });
+    const calls = apiCalls();
+    const device = await open(
+      calls.record({
+        "invite.preview": () => emailInvite,
+        "invite.legalNeeded": () => ({ needed: true }),
+        "invite.accept": () => ({ groupId: "g", status: "requested" }),
+        ...signedIn(emailInvite.email),
+      }),
+    );
+    const es = serverText("es").getFixedT("es", "consents");
+    const accept = await found(() => form("accept"));
+    expect(es("join")).not.toBe(consents.text.join);
+    expect(accept.textContent).toContain(es("attestation"));
+    expect(accept.textContent).toContain(es("shared.timeline"));
+    await userEvent.click(page.getByLabelText(labelled(es("join"))));
+    await userEvent.click(page.getByRole("checkbox", { name: /18 años o más/ }));
+    await userEvent.click(page.getByRole("button", { name: "Unirme al grupo de cuidado" }));
+    await expect.poll(device.location).toBe("/app");
+    expect(calls.of("invite.accept")).toEqual([{ token: TOKEN, consent: true, legal: true }]);
   });
 });

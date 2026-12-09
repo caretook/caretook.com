@@ -2,17 +2,26 @@ import { describe, expect, it } from "vitest";
 
 import type { ProseContent } from "../sections/types";
 import { content } from "./content";
+import { contentEs } from "./content.es";
 
 const subsOf = (s: ProseContent) => s.subsections ?? [];
 
 const nonEmpty = (s: string | undefined) => typeof s === "string" && s.trim().length > 0;
 
 describe("about content", () => {
-  it("has a title, a search-length description, and one h1", () => {
-    expect(nonEmpty(content.meta.title)).toBe(true);
-    expect(content.meta.description.length).toBeGreaterThanOrEqual(70);
-    expect(content.meta.description.length).toBeLessThanOrEqual(200);
-    expect(nonEmpty(content.intro.heading) && nonEmpty(content.intro.lead)).toBe(true);
+  it.each([
+    ["English", content],
+    ["Spanish", contentEs],
+  ])("in %s has a title, a search-length description naming Caretook, and one h1", (_, words) => {
+    expect(nonEmpty(words.meta.title)).toBe(true);
+    expect(words.meta.description).toMatch(/caretook/i);
+    expect(words.meta.description.length).toBeGreaterThanOrEqual(70);
+    expect(words.meta.description.length).toBeLessThanOrEqual(200);
+    expect(nonEmpty(words.intro.heading) && nonEmpty(words.intro.lead)).toBe(true);
+  });
+
+  it("in Spanish keeps the English sections' ids and order", () => {
+    expect(contentEs.sections.map((s) => s.id)).toEqual(content.sections.map((s) => s.id));
   });
 
   it("says why Caretook exists and who's behind it", () => {

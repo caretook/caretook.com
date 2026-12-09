@@ -53,7 +53,7 @@ const seededRecords = () => {
 };
 
 describe("tag seeds", () => {
-  const { tags, links } = seedRows();
+  const { tags, links } = seedRows(NOW);
 
   it("derive every id", () => {
     for (const tag of tags) expect(tag.id).toBe(tagId(tag.groupId, tag.nameKey));

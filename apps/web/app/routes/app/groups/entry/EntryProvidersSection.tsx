@@ -3,7 +3,7 @@ import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync"
 import type { PendingProviderRow } from "~/lib/timeline/entryPage.sync";
 import type { PeopleButtonProps } from "./people/PeopleButton";
 
-import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { entryMembers as entryMembersText, entrySections as sectionText } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
 import { ProviderTypeIcon } from "~/components/providers";
 import { ChipGroup, ChipList, Message } from "~/components/ui";
@@ -14,6 +14,7 @@ import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { entryProvidersQuery, linkProvider, toProviders } from "~/lib/providers/providers.sync";
 import { useProviderSuggestions } from "~/lib/providers/providerSuggestions.sync";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { pendingProvidersQuery } from "~/lib/timeline/entryPage.sync";
 import { EntrySection } from "./EntrySection";
@@ -51,6 +52,8 @@ export function EntryProvidersSection({
   title: string | null;
 }) {
   const t = useText(entryMembersText);
+  const text = useText(sectionText);
+  const words = useWords();
   const query = entryProvidersQuery(entry.id);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NOT_READ_YET);
   const { ids } = pending;
@@ -67,7 +70,7 @@ export function EntryProvidersSection({
   const suggested = useProviderSuggestions({ groupId, entryId: entry.id, title: suggesting ? title : null });
 
   const link = async (providerId: string) => {
-    if (!(await ensureStored())) return setError("Couldn't save this entry, so nothing was linked.");
+    if (!(await ensureStored())) return setError(text("providers.notSaved"));
     const res = await linkProvider(getSync(), entry.id, providerId);
     setError(res.ok ? null : res.error);
   };
@@ -77,7 +80,7 @@ export function EntryProvidersSection({
 
   const chips: ListChip[] = linked.map((provider) => ({
     id: provider.id,
-    label: chipLabel(provider),
+    label: chipLabel(provider, words),
     to: provider.deletedAt || easyRole ? null : appUrls.provider(groupId, provider.id),
     muted: !!provider.deletedAt,
     leading: <ProviderTypeIcon type={provider.type} past={!!provider.deletedAt} className="size-6" />,
@@ -100,7 +103,7 @@ export function EntryProvidersSection({
       }
       showEmpty={suggesting && suggested.length > 0}
     >
-      {chips.length > 0 && <ChipList label="Linked providers" chips={chips} />}
+      {chips.length > 0 && <ChipList label={text("providers.linked")} chips={chips} />}
       {suggesting && <ProviderSuggestions suggested={suggested} onPick={(id) => void link(id)} />}
       {error && <Message tone="error">{error}</Message>}
     </EntrySection>
@@ -143,12 +146,13 @@ function ProviderSuggestions({
   suggested: readonly LocalProvider[];
   onPick: (providerId: string) => void;
 }) {
+  const t = useText(sectionText);
   if (suggested.length === 0) return null;
   return (
     <div className="flex items-center gap-1.5 sm:flex-wrap" data-provider-suggestions>
-      <span className="text-muted shrink-0 text-sm">Suggested</span>
+      <span className="text-muted shrink-0 text-sm">{t("providers.suggested")}</span>
       <ChipGroup
-        label="Suggested providers"
+        label={t("providers.suggestedList")}
         className={PHONE_ROW}
         actions={suggested.map((p) => ({ id: p.id, label: p.name, onPress: () => onPick(p.id) }))}
       />

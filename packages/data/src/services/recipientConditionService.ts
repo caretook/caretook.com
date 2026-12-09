@@ -18,6 +18,7 @@ import { z } from "zod";
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import {
+  conditionAddedTime,
   conditionChange,
   conditionChangeDetailsZSchema,
   conditionChangeId,
@@ -220,8 +221,9 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 // ---------------------------------------------------------------------------
 
 /**
- * Add a condition (writers), and its "added" entry on the timeline. `id` may
- * come from an offline device. Clears "No known conditions".
+ * Add a condition (writers), and its "added" entry on the timeline, dated as
+ * `conditionAddedTime` says. `id` may come from an offline device. Clears
+ * "No known conditions".
  */
 export const create = (
   ctx: ServiceContext,
@@ -248,10 +250,12 @@ export const create = (
     if (isError(created) || !created) return created;
     const cleared = await clearNoKnownConditions(tx, recipient.id);
     if (cleared) return cleared;
+    // Its "added" entry is dated from the since, when that was before the save.
+    const saved = changeTimeOf(opts);
     const change = await writeChange(ctx, tx, {
       condition: created,
       before: null,
-      changedAt: changeTimeOf(opts),
+      changedAt: { ...saved, date: conditionAddedTime(created, saved, recipient.timeZone) },
       via: opts.via,
     });
     if (isError(change)) return change;

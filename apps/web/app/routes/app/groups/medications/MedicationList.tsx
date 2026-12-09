@@ -3,14 +3,12 @@ import type { MedicationList as Listed } from "~/lib/medications/medicationList"
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 import type { TagsByRecord } from "~/lib/providers/providerDirectory";
 
+import { medicationPages } from "@caretook/data/i18n";
 import { EmptyState, List, TITLE_SUB } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
+import { useText } from "~/lib/i18n/useText";
 import { MedicationListItem } from "./MedicationListItem";
-import { MEDICATION_TYPE_LABELS } from "@caretook/data/domain";
-import { STATUS_LABELS } from "@caretook/data/schema";
-
-const countLabel = (n: number) => `${n} ${n === 1 ? "medication" : "medications"}`;
 
 /** What each row's Log needs: whether the viewer writes, and today's doses. */
 type Logging = { canWrite: boolean; due: DueDoses; dueReady: boolean };
@@ -78,13 +76,9 @@ export function MedicationList({
   /** Each medication's tags, for the rows' chips. */
   recordTags?: TagsByRecord;
 }) {
+  const t = useText(medicationPages);
   const shown = list.current.length + list.stopped.length;
-  const what = `${[
-    status && STATUS_LABELS[status].toLowerCase(),
-    type && MEDICATION_TYPE_LABELS[type].toLowerCase(),
-  ]
-    .filter(Boolean)
-    .join(" ")} medications`.trim();
+  const what = t(`list.what.${status ?? "all"}.${type ?? "all"}`);
   const { easyRole, canWrite } = useGroup();
   const logging = { canWrite, due, dueReady };
   const filtered = !!text.trim() || !!status || !!type || tagged;
@@ -92,20 +86,20 @@ export function MedicationList({
   return (
     <>
       <p role="status" className="sr-only">
-        {total === 0 ? "" : countLabel(shown)}
+        {total === 0 ? "" : t("list.count", { count: shown })}
       </p>
 
       <section aria-labelledby="medications-heading" className="space-y-4" data-medication-list>
         <h2 id="medications-heading" className="sr-only">
-          {status ? `${STATUS_LABELS[status]} medications` : "All medications"}
+          {t(`list.heading.${status ?? "all"}`)}
         </h2>
 
         {total === 0 ? (
-          <EmptyState {...emptyMark}>No medications yet.</EmptyState>
+          <EmptyState {...emptyMark}>{t("list.none")}</EmptyState>
         ) : (
           shown === 0 && (
             <EmptyState data-empty="">
-              {text.trim() ? `No ${what} match “${text.trim()}”.` : `No ${what}.`}
+              {text.trim() ? t("list.noMatch", { what, text: text.trim() }) : t("list.noneShown", { what })}
             </EmptyState>
           )
         )}
@@ -113,7 +107,7 @@ export function MedicationList({
         {list.current.length > 0 && (
           <Rows
             medications={list.current}
-            label="Current medications"
+            label={t("list.current")}
             passes={passes}
             logging={logging}
             recordTags={recordTags}
@@ -124,7 +118,7 @@ export function MedicationList({
           <section aria-labelledby={status ? undefined : "stopped-heading"} className="space-y-2">
             {!status && (
               <h3 id="stopped-heading" className={`${TITLE_SUB} text-muted`}>
-                Completed and discontinued
+                {t("list.stopped")}
               </h3>
             )}
             <Rows
@@ -132,9 +126,7 @@ export function MedicationList({
               passes={passes}
               logging={logging}
               recordTags={recordTags}
-              label={
-                status ? `${STATUS_LABELS[status]} medications` : "Completed and discontinued medications"
-              }
+              label={status ? t(`list.heading.${status}`) : t("list.stoppedList")}
             />
           </section>
         )}

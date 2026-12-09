@@ -10,6 +10,7 @@ import type {
   PlannedDose,
 } from "@caretook/data/schema";
 import type { DoseChoice } from "../../../../lib/medications/medicationTimeline.sync";
+import type { Words } from "@caretook/data/i18n";
 import type {
   DoseInput,
   DosePatch,
@@ -33,6 +34,8 @@ import {
   passKeyOf,
   slotMomentOf,
 } from "@caretook/data/schema";
+import { ENGLISH, labelWords, timelineForms } from "@caretook/data/i18n";
+import { doseStatus } from "@caretook/data/labels/medications";
 import { formString } from "../../../../lib/core/form";
 import { medicationLabel } from "../../../../lib/medications/medicationEntries";
 import { parseOccurredAt } from "./entryFormData";
@@ -45,11 +48,12 @@ const optional = (value: string) => value.trim() || null;
 /** The posted status; an unknown one is left for the write's validation to refuse. */
 const statusOf = (form: FormData) => formString(form, "status") as DoseStatus;
 
-/** The Dose sheet's choices, in order. */
-export const DOSE_STATUS_OPTIONS = DOSE_STATUSES.map((value) => ({
-  value,
-  label: { given: "Given", skipped: "Skipped", refused: "Refused" }[value],
-}));
+/** The Dose sheet's choices, in order, labelled in `words`. */
+export const doseStatusOptions = (words: Words = ENGLISH) =>
+  DOSE_STATUSES.map((value) => ({ value, label: labelWords({ doseStatus }, value, words) }));
+
+/** The Dose sheet's choices in English. */
+export const DOSE_STATUS_OPTIONS = doseStatusOptions();
 
 /**
  * A new dose: the medication and the slot it answers (with an interval
@@ -126,16 +130,16 @@ export type DoseOption = {
 };
 
 /** "+ New medication", always last: with no current medications, the only choice. */
-const NEW_MEDICATION_CHOICE: DoseOption = {
+const newMedicationChoice = (words: Words): DoseOption => ({
   value: NEW_MEDICATION_OPTION,
-  label: "+ New medication",
+  label: words.of(timelineForms)("dose.newMedication"),
   medicationId: "",
   slot: null,
   passId: null,
   slotAt: null,
   // The quick add's typed dose stands in for it (`DoseForm`).
   dose: null,
-};
+});
 
 /** A choice's value. An interval slot's has its moment too, so two at one clock time are two choices. */
 const optionValue = (medicationId: string, slot: string | null, slotAt: string | null = null) =>
@@ -184,9 +188,12 @@ export const asNeededPassOf = (value: string) =>
   value.startsWith(AS_NEEDED_PREFIX) ? value.slice(AS_NEEDED_PREFIX.length) || null : null;
 
 /** An as-needed Med time as a choice: its name and its medications; each gives its own amount. */
-const asNeededOption = (round: AsNeededRound): DoseOption => ({
+const asNeededOption = (round: AsNeededRound, words: Words): DoseOption => ({
   value: asNeededOptionValue(round.passId),
-  label: `${round.name} · ${round.medications.map((a) => medicationLabel(a.medication)).join(", ")}`,
+  label: words.of(timelineForms)("dose.roundOption", {
+    name: round.name,
+    medications: round.medications.map((a) => medicationLabel(a.medication, words)).join(", "),
+  }),
   medicationId: "",
   slot: null,
   passId: round.passId,
@@ -232,15 +239,16 @@ export function doseSheetWarnings(
   rounds: readonly AsNeededRound[],
   planned: PlannedDose,
   now: Date,
+  words: Words = ENGLISH,
 ): string[] {
   const passId = asNeededPassOf(planned.medicationId);
-  if (!passId) return doseWarnings(due, planned, now).map((w) => doseWarningText(w, due.timeZone));
+  if (!passId) return doseWarnings(due, planned, now).map((w) => doseWarningText(w, due.timeZone, words));
   const round = rounds.find((r) => r.passId === passId);
   if (!round || planned.status !== "given") return [];
   const at = planned.occurredAt ? new Date(planned.occurredAt) : now;
   const texts = round
     .warnings(Number.isNaN(at.getTime()) ? now : at)
-    .map((w) => doseWarningText(w, due.timeZone));
+    .map((w) => doseWarningText(w, due.timeZone, words));
   return [...new Set(texts)];
 }
 
@@ -265,6 +273,7 @@ export function doseSheetOptions(
   requested: { medicationId: string | null; slot: string | null; passId?: string | null },
   shownRounds: ReadonlySet<string> = new Set(),
   asNeeded: readonly AsNeededRound[] = [],
+  words: Words = ENGLISH,
 ): { options: DoseOption[]; initial: string | null } {
   const byId = new Map(choices.map((c) => [c.id, c]));
   const slotOptions: DoseOption[] = [];
@@ -279,7 +288,7 @@ export function doseSheetOptions(
     seen.add(value);
     slotOptions.push({
       value,
-      label: dueSlotLabel({ medication: choice, time: slot.time, state: slot.state }),
+      label: dueSlotLabel({ medication: choice, time: slot.time, state: slot.state }, words),
       medicationId: choice.id,
       slot: slot.time,
       passId: slot.passId ?? null,
@@ -303,7 +312,7 @@ export function doseSheetOptions(
   }
   for (const slot of due.slots.filter(isDueNow)) if (!shownRounds.has(passKeyOf(slot))) addSlot(slot);
 
-  const roundOptions = asNeeded.map(asNeededOption);
+  const roundOptions = asNeeded.map((round) => asNeededOption(round, words));
   const askedRound = requested.passId ? roundOptions.find((o) => o.passId === requested.passId) : undefined;
   const options = [
     ...(askedRound ? [askedRound] : []),
@@ -311,14 +320,14 @@ export function doseSheetOptions(
     ...roundOptions.filter((o) => o !== askedRound),
     ...choices.map((c) => ({
       value: c.id,
-      label: medicationLabel(c),
+      label: medicationLabel(c, words),
       medicationId: c.id,
       slot: null,
       passId: null,
       slotAt: null,
       dose: c.dose,
     })),
-    NEW_MEDICATION_CHOICE,
+    newMedicationChoice(words),
   ];
   return { options, initial: wanted ?? askedRound?.value ?? options[0]?.value ?? null };
 }

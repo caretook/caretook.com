@@ -1,6 +1,9 @@
 import type { BookletPage, BookletPageSummary, BookletSheetProps } from "~/lib/booklet/booklet";
 
+import { booklet, ENGLISH } from "@caretook/data/i18n";
 import { useId } from "react";
+import { describedPage } from "~/lib/booklet/booklet";
+import { useText } from "~/lib/i18n/useText";
 import { BookletPageHeader } from "../BookletPageHeader";
 
 // The booklet's cover: what's in this printing (each ticked page but the
@@ -9,23 +12,23 @@ import { BookletPageHeader } from "../BookletPageHeader";
 // reads only the pages the booklet passes it; nothing from the device.
 
 const ID = "cover";
-const TITLE = "Cover";
 
-/** What a page with no marks says on the cover. */
-export const COVER_READ_ONLY = "Read only";
+const english = ENGLISH.of(booklet);
 
-/** How to photograph a filled sheet, one step a line. */
-export const COVER_PHOTO_STEPS = [
-  "One sheet per photo, laid flat, in good light.",
-  "Get the whole page in the frame, with its title and printed date readable.",
-  "Give the photos to a Caretook member. Their connected AI adds only what's new.",
-] as const;
+/** What a page with no marks says on the cover, in English. */
+export const COVER_READ_ONLY = english("cover.readOnly");
+
+const PHOTO_STEPS = ["flat", "whole", "give"] as const;
+
+/** How to photograph a filled sheet, one step a line, in English. */
+export const COVER_PHOTO_STEPS = PHOTO_STEPS.map((step) => english(`cover.photoSteps.${step}`));
 
 /** The cover's lines: every printed page but the cover itself, in print order. */
 export const coverLines = (pages: readonly BookletPageSummary[] = []) => pages.filter((p) => p.id !== ID);
 
 function CoverSheet({ now, pages }: BookletSheetProps<null>) {
   const headingId = useId();
+  const t = useText(booklet);
   const lines = coverLines(pages);
 
   return (
@@ -34,11 +37,11 @@ function CoverSheet({ now, pages }: BookletSheetProps<null>) {
       aria-labelledby={headingId}
       data-booklet-cover=""
     >
-      <BookletPageHeader title={TITLE} headingId={headingId} now={now} />
+      <BookletPageHeader title={t("pages.cover.title")} headingId={headingId} now={now} />
       {lines.length > 0 && (
         <section aria-labelledby={`${headingId}-pages`} className="space-y-1" data-cover-pages="">
           <h3 id={`${headingId}-pages`} className="border-base-300 border-b text-base font-semibold">
-            In this booklet
+            {t("cover.inBooklet")}
           </h3>
           <ol className="divide-base-300 divide-y">
             {lines.map((line) => (
@@ -53,7 +56,7 @@ function CoverSheet({ now, pages }: BookletSheetProps<null>) {
                   className={`text-sm ${line.marks ? "" : "text-base-content/70"}`.trim()}
                   data-cover-field="marks"
                 >
-                  {line.marks ?? COVER_READ_ONLY}
+                  {line.marks ?? t("cover.readOnly")}
                 </p>
               </li>
             ))}
@@ -66,12 +69,12 @@ function CoverSheet({ now, pages }: BookletSheetProps<null>) {
         data-cover-photos=""
       >
         <h3 id={`${headingId}-photos`} className="border-base-300 border-b text-base font-semibold">
-          Bringing sheets back
+          {t("cover.photosTitle")}
         </h3>
         <ul className="list-disc space-y-0.5 pl-5">
-          {COVER_PHOTO_STEPS.map((step) => (
+          {PHOTO_STEPS.map((step) => (
             <li key={step} data-cover-photo-step="">
-              {step}
+              {t(`cover.photoSteps.${step}`)}
             </li>
           ))}
         </ul>
@@ -83,9 +86,10 @@ function CoverSheet({ now, pages }: BookletSheetProps<null>) {
 export const page: BookletPage<null> = {
   id: ID,
   order: 0,
-  title: TITLE,
-  purpose: "What's in this booklet, how to mark each page, and how to bring filled sheets back.",
-  marks: null,
+  ...describedPage((words) => {
+    const t = words.of(booklet);
+    return { title: t("pages.cover.title"), purpose: t("pages.cover.purpose"), marks: null };
+  }),
   orientation: "portrait",
   visible: () => true,
   load: () => Promise.resolve(null),

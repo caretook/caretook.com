@@ -1,7 +1,19 @@
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { KIND_SECTION, readChoices, SYMPTOM_SECTION } from "~/lib/timeline/timelineFilterSet";
+import {
+  KIND_SECTION,
+  LOGGED_BY_SECTION,
+  readChoices,
+  SYMPTOM_SECTION,
+  WHEN_SECTION,
+} from "~/lib/timeline/timelineFilterSet";
 
-import { timelineFilterSections, type TimelineSectionData } from "./timelineFilterSections";
+import {
+  timelineAnyLabels,
+  timelineFilterSections,
+  type TimelineSectionData,
+} from "./timelineFilterSections";
 
 const NAUSEA = "3F2A1B4C-5D6E-4F70-8A91-B2C3D4E5F601";
 const GONE = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
@@ -37,5 +49,46 @@ describe("timelineFilterSections: symptom types", () => {
       `?kind=symptom&symptom=${NAUSEA}`,
     );
     expect(options).toEqual([{ id: NAUSEA.toLowerCase(), label: "Nausea", on: true }]);
+  });
+});
+
+describe("timelineFilterSections: Spanish", () => {
+  const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+  const sections = timelineFilterSections(
+    { ...data([]), vitalTypes: ["heartRate"], tags: [{ id: "t1", name: "Rehab" }] },
+    readChoices(""),
+    null,
+    spanish,
+  );
+
+  it("names the sections and their choices in Spanish", () => {
+    expect(sections.map((s) => s.title)).toEqual([
+      "Tipo de registro",
+      "Cuándo",
+      "Registrado por",
+      "Participa",
+      "Etiqueta",
+    ]);
+    const when = sections.find((s) => s.id === WHEN_SECTION);
+    expect(when?.options.map((o) => o.label)).toEqual([
+      "Últimos 7 días",
+      "Últimos 30 días",
+      "Últimos 3 meses",
+      "Fechas personalizadas",
+    ]);
+    const kind = sections.find((s) => s.id === KIND_SECTION)?.options;
+    expect(kind?.find((o) => o.id === "note")?.label).toBe("Notas");
+    expect(kind?.find((o) => o.id === "vital")?.sub?.options.map((o) => o.label)).toEqual([
+      "Frecuencia cardíaca",
+    ]);
+  });
+
+  it("says who a person no longer in the group was, and which choices fold to what", () => {
+    const state = readChoices(`?author=${GONE}`);
+    const logged = timelineFilterSections(data([]), state, null, spanish).find(
+      (s) => s.id === LOGGED_BY_SECTION,
+    );
+    expect(logged?.options.map((o) => o.label)).toEqual(["Exmiembro"]);
+    expect(timelineAnyLabels(spanish)[KIND_SECTION]).toBe("Todos los tipos");
   });
 });

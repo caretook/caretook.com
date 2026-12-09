@@ -4,6 +4,7 @@ import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
+import { browserLeasePlugin } from "./apps/web/test/browserLease.ts";
 import { deviceCommands } from "./apps/web/test/commands.ts";
 import { intWorkers } from "./packages/data/src/db/testDatabase.ts";
 import {
@@ -192,6 +193,8 @@ const componentsProject = (
   exclude = [...configDefaults.exclude, SCRATCH_BROWSER],
 ) => ({
   extends: "./apps/web/vite.config.ts",
+  // Frees the browser lease once the run's last browser test file ends (see the file).
+  plugins: [browserLeasePlugin()],
   // Server-only modules (`~/.server/*`, which web-only routes import for
   // their loaders) resolve to stubs that throw if called: the test
   // device gives those routes `loaderData` instead (apps/web/test/server/).
@@ -215,7 +218,7 @@ const componentsProject = (
     include,
     exclude,
     setupFiles: ["./test/setup.ts"],
-    // Takes the machine-wide browser lease around Chromium (see the file).
+    // Takes the machine-wide browser lease before Chromium starts (see the file).
     globalSetup: ["./test/browserLease.ts"],
     // Two test files at once (Vitest's default is cores − 1). Each file
     // is its own tab with its own PowerSync database, and the lease lets

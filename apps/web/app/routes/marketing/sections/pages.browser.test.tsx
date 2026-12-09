@@ -3,15 +3,20 @@ import { BRAND } from "~/components/brand";
 import * as faq from "../faq/route";
 import { content as features } from "../features/content";
 import { homeContent } from "../home/content";
+import { homeContentEs } from "../home/content.es";
+import { contentEs as featuresEs } from "../features/content.es";
+import { layoutContentEs } from "../layout/content.es";
+import { Showcase } from "./PageSections";
 import type { ShowcaseContent } from "./types";
 import { textContrast } from "../../../../test/contrast";
 import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
+import { renderInRouter } from "../../../../test/device";
 
 // The inner pages (features, FAQ, About) on one device, moved down from
 // marketing.spec.mjs: one h1 and no sideways scroll at both widths, images
 // lazy but for at most one, and the FAQ's JSON-LD matching what it shows.
 // Every screenshot's alt text and file are site/screenshots.test.ts's; that
-// the built site serves each as SVG stays in the browser check.
+// the built site loads each from the picture host stays in the browser check.
 
 // The features page at both widths, the FAQ and About at the phone width (the other widths say the same).
 test.for<[string, number]>([
@@ -99,26 +104,30 @@ describe("the features page's jump links", () => {
     const row = nav.element().querySelector("ul");
     if (width === 420) expect(row && row.scrollWidth > row.clientWidth, "row scrolls sideways").toBe(true);
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
-    // At 1280 a block with no screenshot shows its icon large, hidden from assistive tech.
-    if (width === 1280) bareIconChecks();
   });
+});
 
-  const bareIconChecks = () => {
-    const blocks: ShowcaseContent[] = features.showcases;
-    const bare = blocks.find((s) => !s.image);
-    if (!bare) throw new Error("every block has a screenshot");
-    const icon = document.getElementById(bare.id)?.querySelector("[data-showcase-icon]");
-    expect(icon?.getAttribute("aria-hidden")).toBe("true");
-    expect(icon?.getBoundingClientRect().width, "icon column").toBeGreaterThan(200);
-    // A flipped block (quick-entry, the second) keeps its text in the wider track.
-    const flipped = document.getElementById("quick-entry");
-    const panel = flipped?.querySelector("[data-showcase-icon]");
-    const text = flipped?.querySelector("h2")?.parentElement;
-    expect(panel, "quick-entry has the icon panel").toBeTruthy();
-    expect(text?.getBoundingClientRect().width ?? 0, "text wider than the icon panel").toBeGreaterThan(
-      panel?.getBoundingClientRect().width ?? Infinity,
-    );
-  };
+// A showcase with no picture shows its icon large instead, hidden from assistive
+// tech; flipped or not, its text keeps the wider track.
+describe.each(["light", "dark"] as const)("a showcase without a picture in %s", (theme) => {
+  test.each([false, true])("at 1280, flipped %s: a large decorative icon beside wider text", async (flip) => {
+    const bare: ShowcaseContent = {
+      id: "bare",
+      icon: "offline",
+      heading: "A block with no picture",
+      paragraphs: ["Its icon stands in the picture's column."],
+    };
+    await renderInRouter(<Showcase content={bare} flip={flip} />, { width: 1280, theme });
+    const panel = document.querySelector("#bare [data-showcase-icon]");
+    expect(panel?.getAttribute("aria-hidden")).toBe("true");
+    const width = panel?.getBoundingClientRect().width ?? 0;
+    expect(width, "icon column").toBeGreaterThan(200);
+    const text = document.querySelector("#bare h2")?.parentElement;
+    expect(text?.getBoundingClientRect().width ?? 0, "text wider than the icon panel").toBeGreaterThan(width);
+    const icon = panel?.querySelector("svg");
+    if (!icon) throw new Error("no large icon");
+    expect(textContrast(icon), "icon at 3:1").toBeGreaterThanOrEqual(3);
+  });
 });
 
 test("the FAQ's JSON-LD matches its visible questions and answers", async () => {
@@ -145,10 +154,22 @@ describe.each(["light", "dark"] as const)("every primary icon in %s", (theme) =>
   test.each(["/", "/features"])("reads at 3:1 on what it sits on (%s)", async (path) => {
     const { screen } = await openMarketing(path, { theme, width: 1280 });
     await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
-    // The icon tiles, and a showcase's large icon where it has no picture.
+    // The icon tiles (a showcase's large icon is checked on its own above).
     const tinted = [...document.querySelectorAll('main [class~="bg-primary/10"] > svg')];
     expect(tinted.length).toBeGreaterThan(0);
     const contrasts = tinted.map(textContrast);
     expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(3);
   });
+});
+
+// The Spanish home and features pages: Spanish words from the address, one h1 each.
+test("/es and /es/features render in Spanish", async () => {
+  const { screen } = await openMarketing("/es", { width: 1280 });
+  await expect.element(screen.getByText(homeContentEs.hero.lockup.descriptor, { exact: true })).toBeVisible();
+  expect(document.querySelectorAll("h1")).toHaveLength(1);
+  await screen.getByRole("banner").getByRole("link", { name: layoutContentEs.pages.features }).click();
+  await expect
+    .element(screen.getByRole("heading", { level: 1, name: featuresEs.intro.heading }))
+    .toBeVisible();
+  expect(document.querySelectorAll("h1")).toHaveLength(1);
 });

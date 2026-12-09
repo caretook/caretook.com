@@ -2,6 +2,7 @@ import type { ShareLevel } from "@caretook/data/schema";
 
 import ical, { ICalEventStatus } from "ical-generator";
 import type { CalendarItem } from "@caretook/data/domain";
+import type { Words } from "@caretook/data/i18n";
 import { calendarText } from "@caretook/data/domain";
 
 // The iCal feed's rendering: `CalendarItem`s to a
@@ -11,7 +12,7 @@ import { calendarText } from "@caretook/data/domain";
 // included, is its own VEVENT with no RRULE. The UID is the item's uid at
 // our domain, so a calendar app keeps one event per item as it moves. The
 // words are `calendarText`'s, at the level asked for: generic text has no
-// title, place or provider.
+// title, place or provider. In the member's language (`words`; English by default).
 
 export type IcsOptions = {
   /** The calendar's name ("Caretook: Edie"). */
@@ -20,6 +21,8 @@ export type IcsOptions = {
   appUrl: string;
   /** When it's rendered (DTSTAMP). */
   now?: Date;
+  /** The member's words; English without them. */
+  words?: Words;
 };
 
 /** How often subscribing calendars are asked to refresh, in seconds. */
@@ -32,12 +35,16 @@ export const renderIcs = (items: readonly CalendarItem[], level: ShareLevel, opt
   const domain = new URL(options.appUrl).hostname;
   const calendar = ical({
     name: options.calendarName,
-    prodId: { company: "caretook.com", product: "caretook", language: "EN" },
+    prodId: {
+      company: "caretook.com",
+      product: "caretook",
+      language: (options.words?.language ?? "en").toUpperCase(),
+    },
     ttl: FEED_REFRESH_SECONDS,
   });
 
   for (const item of items) {
-    const text = calendarText(item, level);
+    const text = calendarText(item, level, item.timeZone, options.words);
     calendar.createEvent({
       id: `${item.uid}@${domain}`,
       stamp,

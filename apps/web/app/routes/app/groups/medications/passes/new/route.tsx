@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 import type { PassRow } from "~/lib/medications/medicationPasses.sync";
 
+import { medicationPages } from "@caretook/data/i18n";
 import { canAddPass } from "@caretook/data/schema";
 import { useCallback, useRef } from "react";
 import { redirect, useLocation, useNavigate } from "react-router";
@@ -9,6 +10,8 @@ import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { createPass, passesQuery, toPasses } from "~/lib/medications/medicationPasses.sync";
 import { newPassGuard, openedFromPasses } from "~/lib/medications/medicationSheets";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -34,7 +37,8 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const action = passActionFromForm(await request.formData());
-  if (action?.intent !== "create") return { ok: false, error: "Nothing to do", issues: [] };
+  if (action?.intent !== "create")
+    return { ok: false, error: textOf(medicationPages)("nothingToDo"), issues: [] };
   return createPass(db, group.id, { name: action.name, time: action.time, timing: action.timing });
 }
 
@@ -59,10 +63,11 @@ function useClosePassSheet(groupId: string) {
 }
 
 export default function NewPassSheet({ params }: Route.ComponentProps) {
+  const t = useText(medicationPages);
   const close = useClosePassSheet(params.groupId);
   const zoneNote = usePassZoneNote();
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Add a med time">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("passes.new")}>
       <PassForm zoneNote={zoneNote} onDone={close} onCancel={close} />
     </Sheet>
   );

@@ -1,10 +1,12 @@
 import type { CalendarChange } from "~/lib/calendars/calendarSettings";
 
+import { connections } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { useEffect, useRef, useState } from "react";
 import { useRevalidator } from "react-router";
 import { isConsentOutdated, saveCalendarSettings } from "~/lib/calendars/calendarSettings";
 import { errorText } from "~/lib/i18n/errorText";
+import { textOf } from "~/lib/i18n/text";
 
 export type CalendarSaveStatus =
   | { kind: "saving" | "saved" | "pending" }
@@ -14,7 +16,7 @@ export type CalendarSaveStatus =
 /** What a refused or failed save says: the server's reason (written for people), else try again. */
 const failure = (e: unknown): CalendarSaveStatus => ({
   kind: "failed",
-  error: e instanceof ORPCError && e.message ? errorText(e) : "Couldn't save that. Try again.",
+  error: e instanceof ORPCError && e.message ? errorText(e) : textOf(connections)("calendar.save.failed"),
   reload: isConsentOutdated(e),
 });
 

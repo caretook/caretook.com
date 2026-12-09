@@ -2,7 +2,8 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { InvitePreview, UsablePreview } from "./invitePage";
 import type { Route } from "./+types/route";
 
-import { ATTESTATION_TEXT, CONSENT_TEXT, SHARED_WITH_MEMBERS } from "@caretook/data/schema";
+import { consents, joining } from "@caretook/data/i18n";
+import { SHARED_WITH_MEMBERS } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { useLayoutEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
@@ -13,24 +14,26 @@ import { authClient } from "~/lib/auth/auth-client";
 import { cookieSession } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { sessionOutcome } from "~/lib/auth/sessionRules";
-import { authMessages, newPasswordProblem, requestFailure, unreached } from "~/lib/auth/authMessages";
+import {
+  authMessages,
+  MIN_PASSWORD_LENGTH,
+  newPasswordProblem,
+  requestFailure,
+  unreached,
+} from "~/lib/auth/authMessages";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { requireSession } from "~/lib/auth/session";
 import { waitForMembership } from "~/lib/care-groups/members.sync";
 import { enterApp } from "~/lib/i18n/language";
+import { RichText } from "~/lib/i18n/RichText";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { AuthCard, ErrorMessage, StatusMessage } from "../AuthCard";
 import { LegalAgreement } from "../LegalAgreement";
-import {
-  invitedLine,
-  inviteTitle,
-  inviteView,
-  isLink,
-  joinLabel,
-  LINK_APPROVAL_NOTE,
-  roleMeaning,
-} from "./invitePage";
+import { invitedLine, inviteTitle, inviteView, isLink, joinLabel, roleMeaning } from "./invitePage";
 import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 
 // `/invite/:token`: the page an email invite or an invite link opens. Shared
@@ -62,9 +65,21 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 // the form on screen included, and says so. The next return to the tab asks again.
 
 // Never leaves the person's own device: the token is in the URL.
-export const meta = () => [{ title: "Invitation · Caretook" }, { name: "robots", content: "noindex" }];
+export const meta = () => [
+  { title: textOf(joining)("invite.title") },
+  { name: "robots", content: "noindex" },
+];
 
 const isNetworkError = (e: unknown) => e instanceof TypeError;
+
+/** The consent's list of what the group shares, each item's key in the `consents` text. */
+const SHARED_KEYS = {
+  Timeline: "timeline",
+  Notes: "notes",
+  Vitals: "vitals",
+  Medications: "medications",
+  Providers: "providers",
+} as const satisfies Record<(typeof SHARED_WITH_MEMBERS)[number], string>;
 
 /**
  * Names nobody, as `forUser` names a user: refused under any session
@@ -159,7 +174,7 @@ const apiFailure = (e: unknown): string => {
   if (e instanceof ORPCError) {
     if (e.code === "TOO_MANY_REQUESTS") return authMessages.tooManyTries;
     if (e.code === "BAD_REQUEST" && !(e.data as { code?: string } | undefined)?.code)
-      return "Check the form and try again.";
+      return textOf(joining)("form.checkForm");
     return e.message || authMessages.failed;
   }
   throw e;
@@ -255,7 +270,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   }
 
   if (intent === "accept") {
-    if (formString(form, "consent") !== "on") return { intent, error: "Tick the box to agree first." };
+    if (formString(form, "consent") !== "on") return { intent, error: textOf(joining)("invite.tickToAgree") };
     let joined: { groupId: string; status: "joined" | "requested" };
     try {
       joined = await rpc.invite.accept(
@@ -293,18 +308,21 @@ export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: Shou
 
 export default function Invite({ loaderData, actionData }: Route.ComponentProps) {
   const { token, preview, user, legalNeeded, failed, keep } = loaderData;
+  const t = useText(joining);
+  const words = useWords();
 
   if (actionData?.declined) {
     return (
-      <AuthCard title="Invitation declined">
-        <StatusMessage>You declined the invitation. The person who sent it will see that.</StatusMessage>
+      <AuthCard title={t("invite.declinedHeading")}>
+        <StatusMessage>{t("invite.declined")}</StatusMessage>
       </AuthCard>
     );
   }
 
-  const view = preview && inviteView(preview, user);
+  const view = preview && inviteView(preview, user, words);
   const open = view && view.view !== "closed" ? view : null;
   const made = loaderData.made || !!actionData?.made;
+  const signUpError = pick(actionData, "signUp");
   const formInvite = made ? null : view?.view === "signUp" ? view.invite : keep;
   const wrongAccount = view?.view === "wrongAccount";
   // One card whatever it shows, so a kept form is never mounted afresh.
@@ -312,12 +330,12 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
     <AuthCard
       title={
         !view
-          ? "Invitation"
+          ? t("invite.heading")
           : view.view === "closed"
             ? view.title
             : wrongAccount
-              ? "This invitation is for another email address"
-              : inviteTitle(view.invite)
+              ? t("invite.wrongAccountHeading")
+              : inviteTitle(view.invite, words)
       }
     >
       {view?.view === "closed" && (
@@ -326,20 +344,24 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
             {view.message}
           </p>
           <Button to={user ? appUrls.home() : accountUrls.signIn()} block>
-            {user ? "Go to Caretook" : "Sign in"}
+            {user ? t("form.goHome") : t("form.signIn")}
           </Button>
         </>
       )}
       {wrongAccount ? (
         <p className="text-sm">
-          You're signed in as <strong>{view.signedInAs}</strong>, but the invitation was sent to a different
-          address. Sign out, then sign in or create an account with the address it was sent to.
+          <RichText
+            of={joining}
+            k="invite.wrongAccount"
+            parts={{ strong: <strong /> }}
+            values={{ email: view.signedInAs }}
+          />
         </p>
       ) : (
         open && (
           <div className="space-y-1 text-sm">
-            <p>{invitedLine(open.invite)}</p>
-            <p className="text-muted">{roleMeaning(open.invite.role)}</p>
+            <p>{invitedLine(open.invite, words)}</p>
+            <p className="text-muted">{roleMeaning(open.invite.role, words)}</p>
           </div>
         )
       )}
@@ -347,19 +369,19 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
         <>
           <ErrorMessage>{authMessages.offline}</ErrorMessage>
           <Button to={accountUrls.invite(token)} variant={view ? undefined : "primary"} block>
-            Try again
+            {t("form.tryAgain")}
           </Button>
         </>
       )}
       {wrongAccount && <SignOutButton token={token} userId={user?.id} />}
       {made && view?.view === "signUp" && (
         <>
-          {pick(actionData, "signUp") && <ErrorMessage>{pick(actionData, "signUp")}</ErrorMessage>}
+          {signUpError && <ErrorMessage>{signUpError}</ErrorMessage>}
           <p data-account-made="" className="text-sm">
-            Your account is ready. Sign in to go on.
+            {t("invite.accountReady")}
           </p>
           <Button to={accountUrls.signIn("password", accountUrls.invite(token))} variant="primary" block>
-            Sign in
+            {t("form.signIn")}
           </Button>
         </>
       )}
@@ -426,6 +448,7 @@ function SignUpForm({
   legalIssue?: string;
 }) {
   const submitOnce = useSubmitOnce();
+  const t = useText(joining);
   const busy = useNavigation().state !== "idle";
   const { token, preview, failed } = page;
   const ref = useRef<HTMLFormElement>(null);
@@ -463,7 +486,7 @@ function SignUpForm({
       >
         <input type="hidden" name="intent" value="signUp" />
         {isLink(invite) ? (
-          <Field kind="input" label="Email" required help="We'll email you a link to confirm it.">
+          <Field kind="input" label={t("form.email")} required help={t("invite.linkEmailHelp")}>
             {(control) => (
               <input
                 {...control}
@@ -476,7 +499,7 @@ function SignUpForm({
             )}
           </Field>
         ) : (
-          <Field kind="input" label="Email" help="The invitation is for this address.">
+          <Field kind="input" label={t("form.email")} help={t("invite.addressHelp")}>
             {(control) => (
               <input
                 {...control}
@@ -490,22 +513,27 @@ function SignUpForm({
             )}
           </Field>
         )}
-        <Field kind="input" label="Your name" required>
+        <Field kind="input" label={t("form.name")} required>
           {(control) => <input {...control} name="name" autoComplete="name" maxLength={100} required />}
         </Field>
-        <Field kind="input" label="Password" required help="At least 12 characters.">
+        <Field
+          kind="input"
+          label={t("form.password")}
+          required
+          help={t("form.passwordHelp", { min: MIN_PASSWORD_LENGTH })}
+        >
           {(control) => (
             <input
               {...control}
               type="password"
               name="password"
               autoComplete="new-password"
-              minLength={12}
+              minLength={MIN_PASSWORD_LENGTH}
               required
             />
           )}
         </Field>
-        <Field kind="input" label="Password again" required>
+        <Field kind="input" label={t("form.passwordAgain")} required>
           {(control) => (
             <input {...control} type="password" name="confirm" autoComplete="new-password" required />
           )}
@@ -518,16 +546,19 @@ function SignUpForm({
           block
           className="mt-2"
           busy={busy}
-          busyLabel="Creating your account…"
+          busyLabel={t("invite.creatingAccount")}
         >
-          Create account
+          {t("invite.createAccount")}
         </Button>
       </Form>
       <p className="text-center text-sm" hidden={hidden}>
-        Already have a Caretook account?{" "}
-        <Link to={accountUrls.signIn("password", accountUrls.invite(token))} className={LINK}>
-          Sign in
-        </Link>
+        <RichText
+          of={joining}
+          k="form.haveAccount"
+          parts={{
+            signIn: <Link to={accountUrls.signIn("password", accountUrls.invite(token))} className={LINK} />,
+          }}
+        />
       </p>
     </>
   );
@@ -554,31 +585,35 @@ function ConsentForm({
   legalIssue?: string;
 }) {
   const submitOnce = useSubmitOnce();
+  const t = useText(joining);
+  const tc = useText(consents);
+  const words = useWords();
   const busy = useNavigation().state !== "idle";
-  const group = invite.groupName ? `${invite.groupName}'s care group` : "This care group";
   return (
     <Form method="post" onSubmit={submitOnce} className="space-y-3" data-invite-form="accept">
       <input type="hidden" name="intent" value="accept" />
       <ShownTo userId={userId} />
-      {signedInAs && <p className="text-muted text-sm">You're signed in as {signedInAs}.</p>}
+      {signedInAs && <p className="text-muted text-sm">{t("invite.signedInAs", { email: signedInAs })}</p>}
       <div className="text-sm">
-        <p className="font-medium">{group} shares:</p>
+        <p className="font-medium">
+          {invite.groupName ? t("invite.sharesNamed", { name: invite.groupName }) : t("invite.sharesUnnamed")}
+        </p>
         <ul className="list-disc ps-5">
           {SHARED_WITH_MEMBERS.map((item) => (
-            <li key={item}>{item}</li>
+            <li key={item}>{tc(`shared.${SHARED_KEYS[item]}`)}</li>
           ))}
         </ul>
       </div>
       {isLink(invite) ? (
-        <p className="text-muted text-sm">{LINK_APPROVAL_NOTE}</p>
+        <p className="text-muted text-sm">{t("invite.approvalNote")}</p>
       ) : (
-        <p className="text-muted text-sm">The person who invited you confirmed: “{ATTESTATION_TEXT}”</p>
+        <p className="text-muted text-sm">{t("invite.attested", { text: tc("attestation") })}</p>
       )}
-      <CheckField className="text-sm" name="consent" required nativeRequired label={CONSENT_TEXT} />
+      <CheckField className="text-sm" name="consent" required nativeRequired label={tc("join")} />
       {(legalNeeded || legalIssue) && <LegalBox error={legalIssue} />}
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" variant="primary" block busy={busy}>
-        {joinLabel(invite, busy)}
+        {joinLabel(invite, busy, words)}
       </Button>
     </Form>
   );
@@ -586,6 +621,7 @@ function ConsentForm({
 
 function DeclineForm({ userId, error }: { userId?: string; error?: string }) {
   const submitOnce = useSubmitOnce();
+  const t = useText(joining);
   const busy = useNavigation().state !== "idle";
   return (
     <Form method="post" onSubmit={submitOnce} className="text-center" data-invite-form="decline">
@@ -593,7 +629,7 @@ function DeclineForm({ userId, error }: { userId?: string; error?: string }) {
       <ShownTo userId={userId} />
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" variant="ghost" size="sm" busy={busy}>
-        Decline invitation
+        {t("invite.decline")}
       </Button>
     </Form>
   );
@@ -601,13 +637,14 @@ function DeclineForm({ userId, error }: { userId?: string; error?: string }) {
 
 function SignOutButton({ token, userId }: { token: string; userId?: string }) {
   const submitOnce = useSubmitOnce();
+  const t = useText(joining);
   const busy = useNavigation().state !== "idle";
   return (
     <Form method="post" action="/sign-out" onSubmit={submitOnce}>
       <ShownTo userId={userId} />
       <input type="hidden" name="redirectTo" value={accountUrls.invite(token)} />
-      <Button type="submit" variant="primary" block busy={busy} busyLabel="Signing out…">
-        Sign out
+      <Button type="submit" variant="primary" block busy={busy} busyLabel={t("invite.signingOut")}>
+        {t("invite.signOut")}
       </Button>
     </Form>
   );

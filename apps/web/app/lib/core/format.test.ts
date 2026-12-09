@@ -34,12 +34,9 @@ describe("in English", () => {
     expect(f.formatTimeInZone(at(0), "America/Los_Angeles", "en")).toBeNull();
     expect(plain(f.formatHour(8, "en"))).toBe("8 AM");
   });
-  it("writes a relative time on both sides of now", () => {
+  it("writes how long ago", () => {
     expect(f.formatAgo(at(-25), undefined, "en")).toBe("25m ago");
     expect(f.formatAgo(at(0), undefined, "en")).toBe("just now");
-    expect(f.formatRelative(at(25), undefined, "en")).toBe("in 25m");
-    expect(f.formatRelative(at(-25), undefined, "en")).toBe("25m ago");
-    expect(f.formatRelative(at(24 * 60), undefined, "en")).toBe("tomorrow");
   });
   it("writes lists and a decimal number", () => {
     expect(f.formatList([], "en")).toBe("");
@@ -61,11 +58,9 @@ describe("in Spanish", () => {
     expect(plain(f.formatTimeInZone(at(0), "America/New_York", "es"))).toBe("3:00 p.m. en New York");
     expect(plain(f.formatHour(8, "es"))).toBe("8 a.m.");
   });
-  it("writes a relative time on both sides of now", () => {
+  it("writes how long ago", () => {
     expect(plain(f.formatAgo(at(-25), undefined, "es"))).toBe("hace 25 min");
-    expect(plain(f.formatRelative(at(25), undefined, "es"))).toBe("dentro de 25 min");
     expect(f.formatAgo(at(0), undefined, "es")).toBe("hace un momento");
-    expect(f.formatRelative(at(24 * 60), undefined, "es")).toBe("mañana");
   });
   it('writes lists, "e" before an i, and a decimal number', () => {
     expect(f.formatList(["Ana"], "es")).toBe("Ana");

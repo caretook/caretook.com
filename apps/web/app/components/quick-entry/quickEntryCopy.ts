@@ -1,11 +1,14 @@
 import type { ConditionStatus, QuickEntryMedication, QuickEntryProvider } from "@caretook/data/schema";
-import type { QuickEntryCommand, QuickEntryPage } from "@caretook/data/domain";
 
 import { sortConditions } from "@caretook/data/domain";
-import { jumpDayText } from "../../lib/timeline/timelineJump";
 
 /** The feature name wherever the app says it. */
 export const JOT = "Jot";
+
+// This module is imported by the `/app` layout's Jot button, so it holds no catalog text: the words the
+// screens show are in the `jot` catalog (`quickEntryText`). The English constants below are what other
+// code and the tests compare with, kept equal to the catalog (`quickEntryCopy.test.ts`); the lines of
+// examples are what the English parser reads.
 
 /** The still prompt in the empty box. */
 export const QUICK_ENTRY_PLACEHOLDER = "Jot down what happened…";
@@ -54,16 +57,6 @@ export function quickEntryExamples({
   ] as const;
 }
 
-/** Try Jot's heading, for the page that hosts it (`TryJot` has none of its own). */
-export const TRY_JOT_TITLE = "Jot it down";
-
-/** Try Jot's line about what Jot does. */
-export const TRY_JOT_INTRO =
-  "Say what happened in your own words. Jot sorts it out and shows you before anything is saved.";
-
-/** Above the lines a tap puts in the box. */
-export const TRY_LINES_CAPTION = "Tap one to try it:";
-
 /** Try Jot's one line when the group has no record to name. */
 export const TRY_LINE_WITHOUT_RECORDS = "bp 130/85 hr 72";
 
@@ -101,38 +94,8 @@ export const tryJotLines = ({
   return lines.length ? lines : [TRY_LINE_WITHOUT_RECORDS];
 };
 
-/** The full rules, for the box's accessible description. */
-export const quickEntryRules = (examples: readonly string[]) =>
-  `Commas separate logs, and a line with none splits where each log begins: a line with words of its own stays one note. Start a part with “n:” for a note or “e:” for an event. Examples: ${examples.join("; ")}.`;
-
 /** A Go to line for a day after today. */
 export const GO_TO_AHEAD = "The timeline ends today.";
 
 /** What a reader's line says instead of cards: they can view the group but not add to it. */
 export const READER_REFUSAL = "You can view this care group, so nothing you type here is saved.";
-
-/** What a command card calls each page it opens. */
-export const QUICK_ENTRY_PAGE_NAMES: Record<QuickEntryPage, string> = {
-  timeline: "Timeline",
-  todos: "To-dos",
-  planner: "Planner",
-  medications: "Medications",
-  medicationSchedule: "Medication schedule",
-  providers: "Providers",
-  carePeriods: "Care periods",
-  profile: "Profile",
-  allergies: "Allergies",
-  settings: "Your settings",
-  members: "Members",
-  tags: "Tags",
-  search: "Search",
-  cheatSheet: "Cheat sheet",
-  words: "Words",
-};
-
-/** The line under a command that opens in a new tab. */
-export const IN_NEW_TAB = "In a new tab";
-
-/** What a command card names: the page, or the timeline's day. */
-export const commandTarget = (command: QuickEntryCommand) =>
-  command.kind === "page" ? QUICK_ENTRY_PAGE_NAMES[command.page] : jumpDayText(command.day);

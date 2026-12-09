@@ -1,3 +1,4 @@
+import { planner } from "@caretook/data/i18n";
 import { Page, PageHeader } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
@@ -5,7 +6,11 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import { useState } from "react";
 import { useLocation } from "react-router";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { loadUpcoming } from "./loadUpcoming";
 import { PlannerHeader } from "./PlannerHeader";
 import { upcomingFilterBar } from "./plannerFilters";
@@ -24,7 +29,7 @@ import { useUpcomingData } from "./useUpcomingData";
 // For the easy roles it's the list alone, read-only: no Add, tabs, filters
 // or row menus (they tick only their own todos).
 
-export const meta = () => [{ title: "Planner · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(planner)("title")) }];
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -50,6 +55,8 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
   const { kind, author, show, todosOnly, tag, view, who } = loaderData;
   const { groupId } = params;
   const { easyRole } = useGroup();
+  const t = useText(planner);
+  const words = useWords();
   // The box filters as you type; the URL follows (see `SearchFilterBar`). The easy roles have no box.
   const urlQuery = plannerQueryOf(useLocation().search);
   const [typed, setText] = useState(urlQuery);
@@ -68,7 +75,7 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
   return (
     <Page data-planner>
       {easyRole ? (
-        <PageHeader title="Planner" />
+        <PageHeader title={t("title")} />
       ) : (
         <PlannerHeader
           view="upcoming"
@@ -79,14 +86,15 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
             data.tags,
             view,
             who,
+            words,
           )}
         />
       )}
       <UpcomingList
         data={data}
         groupId={groupId}
-        label="Upcoming"
-        empty={emptyUpcomingText(show, authorName, text, data.tag?.name, who)}
+        label={t("list.upcoming")}
+        empty={emptyUpcomingText(show, authorName, text, data.tag?.name, who, words)}
         readOnly={easyRole}
       />
     </Page>

@@ -1,7 +1,10 @@
 import type { CalendarSettings } from "../../../../../lib/calendars/calendarSettings";
 
+import { connections } from "@caretook/data/i18n";
 import { describe, expect, it } from "vitest";
-import { DETAILS_FORBIDDEN, detailsCardState, detailsExplained } from "./calendarPage";
+import { detailsCardState, detailsExplained } from "./calendarPage";
+
+const DETAILS_FORBIDDEN = connections.text.calendar.details.forbidden;
 
 const settings = (v: Partial<CalendarSettings> = {}): CalendarSettings => ({
   groupId: "g1",

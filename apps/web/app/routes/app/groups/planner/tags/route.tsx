@@ -5,6 +5,7 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import type { TagItemsContext } from "./TagItems";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
+import { planner } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
 import { redirect, useLocation } from "react-router";
 import { useGroupRecordTags } from "~/components/tags";
@@ -13,7 +14,11 @@ import { EmptyState, Page } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { saveSettings, useCachedSettings } from "~/lib/app-shell/me";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { membersQuery, toMember } from "~/lib/timeline/timeline.sync";
@@ -37,7 +42,10 @@ import { loadTagsTab, useTagsTab } from "./useTagsTab";
 // entries and providers (`tagsView`, the tab's own setting). The easy roles
 // have no Planner tabs, so they land on Upcoming.
 
-export const meta = () => [{ title: "Tags · Planner · Caretook" }];
+export const meta = () => {
+  const t = textOf(planner);
+  return [{ title: pageTitle(t("tabs.tags"), t("title")) }];
+};
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const { groupId } = params;
@@ -68,13 +76,15 @@ export default function PlannerTags({ loaderData, params }: Route.ComponentProps
   const { groupId } = params;
   const { kind } = loaderData;
   const group = useGroup();
+  const t = useText(planner);
+  const words = useWords();
   // The box filters as you type; the URL follows (see `SearchFilterBar`).
   const urlQuery = plannerQueryOf(useLocation().search);
   const [text, setText] = useState(urlQuery);
   const { groups, rows } = useTagsTab(groupId, loaderData, { q: text, kind });
   const context = useItemsContext(groupId, group);
   const [view, setView] = useTagsView(group.userId);
-  const bar = tagsFilterBar({ value: text, urlQuery, onChange: setText }, kind);
+  const bar = tagsFilterBar({ value: text, urlQuery, onChange: setText }, kind, words);
   const filtered = Boolean(text.trim()) || kind !== "all";
 
   return (
@@ -89,9 +99,9 @@ export default function PlannerTags({ loaderData, params }: Route.ComponentProps
           ))}
         </div>
       ) : filtered ? (
-        <EmptyState data-tags-empty="">No tags match these filters.</EmptyState>
+        <EmptyState data-tags-empty="">{t("tagsTab.noMatch")}</EmptyState>
       ) : (
-        <EmptyState data-tags-empty="">No tags yet. Add one from any record&rsquo;s Add tag.</EmptyState>
+        <EmptyState data-tags-empty="">{t("tagsTab.none")}</EmptyState>
       )}
     </Page>
   );
@@ -121,6 +131,7 @@ function useItemsContext(
     provider: useGroupRecordTags(groupId, "provider"),
     medication: useGroupRecordTags(groupId, "medication"),
   };
+  const former = useText(planner)("names.former");
   const mq = membersQuery(groupId);
   const memberRows = useLiveQuery<MemberRow>(mq.sql, mq.params, NO_MEMBERS);
   const members = useMemo(() => new Map(memberRows.map((row) => [row.user_id, toMember(row)])), [memberRows]);
@@ -130,7 +141,7 @@ function useItemsContext(
     units: useCachedSettings(group.userId).units,
     passes: useSchedulePasses(groupId),
     tagsOf: (type, id) => byKind[type].get(id) ?? NO_TAGS,
-    nameOf: (userId) => members.get(userId)?.name ?? "Former member",
+    nameOf: (userId) => members.get(userId)?.name ?? former,
     imageOf: (userId) => members.get(userId)?.image ?? null,
     now: new Date(),
     timeZone: group.recipient?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone,

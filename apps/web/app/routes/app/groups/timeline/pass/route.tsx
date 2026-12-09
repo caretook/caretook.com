@@ -9,10 +9,13 @@ import type { RoundDose } from "./RoundGave";
 
 import { useEffect, useMemo } from "react";
 import { redirect } from "react-router";
+import { timelineForms } from "@caretook/data/i18n";
 import { doseDetailsZSchema, passLabel } from "@caretook/data/schema";
 import { Sheet } from "~/components/ui";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { medicationLabel } from "~/lib/medications/medicationEntries";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
@@ -113,7 +116,7 @@ export async function clientAction({
   if (intent === "add") {
     const rows = await readRows<PassLogDoseRow>(db, passLogDosesQuery(group.id, params.passLogId));
     const join = passLogJoin(params.passLogId, toPassLogDoses(rows));
-    if (!join) return { ok: false, error: "That log is gone. It may have been deleted.", issues: [] };
+    if (!join) return { ok: false, error: textOf(timelineForms)("pass.gone"), issues: [] };
     const result = await addToPassLog(db, group.id, join, {
       medicationId: formString(form, "medicationId"),
       amount: formString(form, "amount").trim() || null,
@@ -125,6 +128,7 @@ export async function clientAction({
 
 export default function PassSheet({ loaderData, params }: Route.ComponentProps) {
   const { rows, choices, passName } = loaderData;
+  const t = useText(timelineForms);
   const close = useCloseSheet();
   const query = passLogDosesQuery(params.groupId, params.passLogId);
   const live = useLiveQuery<PassLogDoseRow>(query.sql, query.params, rows);
@@ -141,7 +145,7 @@ export default function PassSheet({ loaderData, params }: Route.ComponentProps) 
       guardChanges
       isOpen={!gone}
       onOpenChange={(open) => !open && close()}
-      title={passName ? `Edit ${passName} log` : "Edit medication log"}
+      title={passName ? t("titles.editPass", { name: passName }) : t("titles.editPassUnnamed")}
     >
       <PassLogForm doses={doses} choices={choices} onDone={close} onCancel={close} />
       <RoundGave passLogId={params.passLogId} doses={doses} />

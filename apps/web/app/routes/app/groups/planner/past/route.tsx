@@ -1,3 +1,4 @@
+import { planner } from "@caretook/data/i18n";
 import { Page } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
@@ -6,15 +7,19 @@ import { useState } from "react";
 import { useLocation } from "react-router";
 import { OlderEntries } from "~/components/entry";
 import { getGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { loadPast } from "../loadUpcoming";
 import { PlannerHeader } from "../PlannerHeader";
 import { pastFilterBar } from "../plannerFilters";
 import {
   emptyPastText,
   onlyQueryChanged,
-  PAST_END_TEXT,
   parsePastFilters,
+  pastEndText,
   plannerQueryOf,
 } from "../upcomingFilters";
 import { UpcomingList } from "../UpcomingList";
@@ -25,7 +30,7 @@ import { usePastEvents } from "../useUpcomingData";
 // menu's By, or a card's initials), `?tag=` (a chip carried from Upcoming)
 // and the search box's `?q=` filter it.
 
-export const meta = () => [{ title: "Past · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(planner)("tabs.past")) }];
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
@@ -50,6 +55,8 @@ export function shouldRevalidate({
 export default function PastEvents({ loaderData, params }: Route.ComponentProps) {
   const { author, tag } = loaderData;
   const { groupId } = params;
+  const t = useText(planner);
+  const words = useWords();
   // The box filters as you type; the URL follows (see `SearchFilterBar`).
   const urlQuery = plannerQueryOf(useLocation().search);
   const [text, setText] = useState(urlQuery);
@@ -65,6 +72,7 @@ export default function PastEvents({ loaderData, params }: Route.ComponentProps)
     data.members,
     author && authorName ? { userId: author, name: authorName } : null,
     data.tag,
+    words,
   );
 
   return (
@@ -73,15 +81,15 @@ export default function PastEvents({ loaderData, params }: Route.ComponentProps)
       <UpcomingList
         data={data}
         groupId={groupId}
-        label="Past events"
-        empty={emptyPastText(authorName, text, data.tag?.name)}
+        label={t("list.past")}
+        empty={emptyPastText(authorName, text, data.tag?.name, words)}
       >
         <OlderEntries
           hasOlder={data.hasOlder}
           loading={data.loadingOlder}
           empty={data.sections.length === 0}
           onLoadOlder={data.loadOlder}
-          endText={PAST_END_TEXT}
+          endText={pastEndText(words)}
         />
       </UpcomingList>
     </Page>

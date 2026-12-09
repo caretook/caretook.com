@@ -43,5 +43,9 @@ export const groupPages = defineNamespace("groupPages", {
   members: {
     you: "you",
     former: "Former member",
+    member: "Member",
+    // A member's name, for the member that is me.
+    nameYou: "{{name}} (you)",
+    unassigned: "Unassigned",
   },
 });

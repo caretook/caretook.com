@@ -10,15 +10,19 @@ import {
   medicationChange,
   medicationContentOf,
   medicationContentZSchema,
+  medicationPassService,
   medicationService,
   medicationTitle,
   medicationTypeZSchema,
   newError,
+  normalizeSchedule,
+  scheduleText,
   stoppedText,
 } from "@caretook/data";
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { scheduleInput, toStoredSchedule } from "./scheduleInput";
 import { asMember } from "./shared";
 
 // update_medication: a member's assistant edits a medication's details or
@@ -26,8 +30,10 @@ import { asMember } from "./shared";
 // (`medicationService.update` as the member, with the client's name as `via`
 // on the change entry it writes). The service's rules decide: a completed or
 // discontinued one needs the day it stopped, a discontinued one a reason, and
-// back to current clears the stop fields. No schedule, refills, quantity or
-// Rx number: those stay the sheet's.
+// back to current clears the stop fields. A new schedule comes in
+// add_medication's shape (`toStoredSchedule`) and goes to the service beside
+// the other fields, which checks the Med times and logs the change. No
+// refills, quantity or Rx number: those stay the sheet's.
 
 const text = (max: number, what: string) =>
   z.string().trim().max(max).nullable().optional().describe(`${what} null clears it.`);
@@ -78,6 +84,7 @@ const input = z.object({
       "Why a discontinued one stopped: sideEffects, ineffective, prescriberStopped (the prescriber stopped it) or other.",
     ),
   stopNote: text(MEDICATION_LIMITS.stopNote, 'A few words on why it stopped: "Dizzy in the mornings".'),
+  schedule: scheduleInput.optional().describe("A new schedule, from now on; what you leave out stays."),
 });
 
 type Args = z.output<typeof input>;
@@ -116,13 +123,24 @@ export const updateMedication = defineTool({
   name: "update_medication",
   title: "Change or stop a medication",
   description:
-    "Change a medication's details (name, strength, form, dose, directions, what it's for, type, start day, prescriber, pharmacy) or its status: stop it (completed or discontinued, with the day it stopped and, for discontinued, why) or restart it (current). Use a medication's id from list_medications (includePast for stopped ones). What you leave out stays; null clears an optional one; give at least one change. prescriberId and pharmacyId are ids from list_providers. Its schedule, refills and Rx number change only in the app. Ask the member before calling.",
+    "Change a medication's details (name, strength, form, dose, directions, what it's for, type, start day, prescriber, pharmacy) or its status: stop it (completed or discontinued, with the day it stopped and, for discontinued, why) or restart it (current). Use a medication's id from list_medications (includePast for stopped ones). What you leave out stays; null clears an optional one; give at least one change. prescriberId and pharmacyId are ids from list_providers. A new schedule (schedule: as needed, scheduled by med time or clock time, or every few hours, as add_medication takes it) may change here, from now on; refills and Rx number change only in the app. Ask the member before calling.",
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     const patch: MedicationUpdateInput = {};
     for (const field of FIELDS) if (args[field] !== undefined) Object.assign(patch, { [field]: args[field] });
+    // Med times by name need the group's list; only a schedule asks for it.
+    const passes =
+      args.schedule !== undefined
+        ? await medicationPassService.list(asMember(ctx), { groupId: ctx.groupId })
+        : null;
+    if (isError(passes)) return passes;
+    if (args.schedule !== undefined && passes) {
+      const schedule = toStoredSchedule(ctx, args.schedule, passes.data);
+      if (isError(schedule)) return schedule;
+      patch.schedule = schedule;
+    }
     if (Object.keys(patch).length === 0)
       return newError({
         code: "connectorTool:invalid",
@@ -161,6 +179,10 @@ export const updateMedication = defineTool({
       ...(others.length ? [`${logged ? "Also changed" : "Changed"}: ${others.join(", ")}`] : []),
     ];
 
+    const storedSchedule = passes ? normalizeSchedule(updated.schedule) : null;
+    const scheduleLine =
+      passes && storedSchedule ? scheduleText(storedSchedule, passes.data, updated.dose) : null;
+
     const title = medicationTitle(updated);
     const url = linkTo(ctx.origin, medicationPath(ctx.groupId, updated.id));
     return {
@@ -168,6 +190,7 @@ export const updateMedication = defineTool({
         changed.length ? `Updated medication: ${title}` : `Nothing changed: ${title}`,
         ...changed,
         ...(stopped && changed.length ? [stopped] : []),
+        ...(scheduleLine ? [`Schedule: ${scheduleLine}`] : []),
         url,
         ...(change ? [`Its change shows on the timeline as "via ${ctx.clientName}".`] : []),
       ].join("\n"),
@@ -176,6 +199,7 @@ export const updateMedication = defineTool({
         title,
         status: updated.status,
         changed,
+        ...(scheduleLine ? { schedule: scheduleLine } : {}),
         url,
         ...(change ? { via: ctx.clientName } : {}),
       },

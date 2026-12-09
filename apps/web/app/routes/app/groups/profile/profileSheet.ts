@@ -1,12 +1,13 @@
 import type { FieldIssue } from "~/lib/core/api";
 import type { Answered } from "../../settings/account/refusedFor";
 
+import { profile as profileText } from "@caretook/data/i18n";
 import { useCallback, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toActionResult } from "~/lib/core/api";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { openedFromProfile } from "~/lib/profiles/profileSheetLink";
-import { PROFILE_NEEDS_CONNECTION } from "~/lib/profiles/recipientDisplay";
+import { textOf } from "~/lib/i18n/text";
 import { useSyncState } from "~/lib/sync";
 import { refusedFor } from "../../settings/account/refusedFor";
 
@@ -62,7 +63,7 @@ export const failedProfileSave = async (
   forUser: string,
   mapIssues: (issues: FieldIssue[]) => FieldIssue[] = (issues) => issues,
 ): Promise<ProfileSaved> => {
-  if (isNetworkError(e)) return { ok: false, error: PROFILE_NEEDS_CONNECTION, issues: [] };
+  if (isNetworkError(e)) return { ok: false, error: textOf(profileText)("needsConnection"), issues: [] };
   const result = toActionResult(e);
   return refusedFor(e, forUser, result.ok ? result : { ...result, issues: mapIssues(result.issues) });
 };

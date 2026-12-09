@@ -1,12 +1,15 @@
 import type { ActionResult } from "~/lib/core/api";
 import type { GroupConnection } from "./route";
 
+import { connections as connectionsText } from "@caretook/data/i18n";
 import { Bot } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
-import { formatAgo } from "~/lib/core/format";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 import { memberName } from "../groupSettings";
 import { connectionScopeLabel } from "./assistants";
@@ -20,6 +23,9 @@ export function GroupConnections({
   userId: string;
   connections: GroupConnection[];
 }) {
+  const t = useText(connectionsText);
+  const words = useWords();
+  const format = useFormat();
   const fetcher = useFetcher<ActionResult>();
   const [pending, setPending] = useState<GroupConnection | null>(null);
   // What the last disconnect was, said once it has gone through.
@@ -29,7 +35,7 @@ export function GroupConnections({
 
   const confirm = () => {
     if (!pending) return;
-    setAsked(`Disconnected ${who(pending)}'s ${pending.clientName}.`);
+    setAsked(t("assistants.connections.disconnected", { who: who(pending), client: pending.clientName }));
     void fetcher.submit(
       { intent: "disconnect", id: pending.id, [FOR_USER_FIELD]: userId },
       { method: "post" },
@@ -38,9 +44,9 @@ export function GroupConnections({
   };
 
   return (
-    <SettingsCard id="group-connections" title="Connected assistants">
+    <SettingsCard id="group-connections" title={t("assistants.connections.title")}>
       {connections.length === 0 ? (
-        <EmptyState>No one has connected an assistant to this care group.</EmptyState>
+        <EmptyState>{t("assistants.connections.none")}</EmptyState>
       ) : (
         <List data-connections="">
           {connections.map((c) => (
@@ -51,10 +57,13 @@ export function GroupConnections({
                 <Button
                   size="sm"
                   disabled={busy}
-                  aria-label={`Disconnect ${who(c)}'s ${c.clientName}`}
+                  aria-label={t("assistants.connections.disconnectLabel", {
+                    who: who(c),
+                    client: c.clientName,
+                  })}
                   onClick={() => setPending(c)}
                 >
-                  Disconnect
+                  {t("assistants.connections.disconnect")}
                 </Button>
               }
             >
@@ -62,11 +71,14 @@ export function GroupConnections({
                 <Bot aria-hidden="true" className="text-muted size-5 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">
-                    {who(c)} · {c.clientName}
+                    {t("assistants.connections.who", { who: who(c), client: c.clientName })}
                   </p>
                   <p className="text-muted text-sm">
-                    {connectionScopeLabel(c)} · Connected {formatAgo(c.consentedAt)} ·{" "}
-                    {c.lastUsedAt ? `Last used ${formatAgo(c.lastUsedAt)}` : "Not used yet"}
+                    {connectionScopeLabel(c, words)} ·{" "}
+                    {t("assistants.connections.connected", { when: format.ago(c.consentedAt) })} ·{" "}
+                    {c.lastUsedAt
+                      ? t("assistants.connections.lastUsed", { when: format.ago(c.lastUsedAt) })
+                      : t("assistants.connections.notUsed")}
                   </p>
                 </div>
               </div>
@@ -74,13 +86,19 @@ export function GroupConnections({
           ))}
         </List>
       )}
-      <Message>{busy ? "Disconnecting…" : fetcher.data?.ok ? (asked ?? "") : ""}</Message>
+      <Message>
+        {busy ? t("assistants.connections.disconnecting") : fetcher.data?.ok ? (asked ?? "") : ""}
+      </Message>
       {!busy && fetcher.data && !fetcher.data.ok && <Message tone="error">{fetcher.data.error}</Message>}
       <ConfirmDialog
         open={!!pending}
-        title={pending ? `Disconnect ${who(pending)}'s ${pending.clientName}?` : "Disconnect?"}
-        message="It stops reaching this care group at once. They can connect it again while assistants are on."
-        confirmLabel="Disconnect"
+        title={
+          pending
+            ? t("assistants.connections.confirmTitle", { who: who(pending), client: pending.clientName })
+            : t("assistants.connections.confirmTitleClosing")
+        }
+        message={t("assistants.connections.confirmMessage")}
+        confirmLabel={t("assistants.connections.disconnect")}
         onConfirm={confirm}
         onClose={() => setPending(null)}
       />

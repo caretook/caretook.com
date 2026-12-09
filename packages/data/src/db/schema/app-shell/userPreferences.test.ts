@@ -10,8 +10,10 @@ import {
   resolveProvidersView,
   resolveTagsView,
   resolveTimelineView,
+  savedOrDefault,
   userPreferencesZSchema,
 } from "./userPreferences";
+import { DEFAULT_LANGUAGE } from "./language";
 
 describe("providersView (B-909)", () => {
   it("parses either layout and refuses anything else", () => {
@@ -118,5 +120,14 @@ describe("installTip", () => {
     expect(resolveInstallTip({ installTip: "never" })).toBe("never");
     for (const stored of ["later", true, null])
       expect(resolveInstallTip({ installTip: stored as never })).toBeUndefined();
+  });
+});
+
+describe("savedOrDefault", () => {
+  it("gives the saved language, else the default", () => {
+    expect(savedOrDefault({ language: "es" })).toBe("es");
+    expect(savedOrDefault(null)).toBe(DEFAULT_LANGUAGE);
+    expect(savedOrDefault({})).toBe(DEFAULT_LANGUAGE);
+    expect(savedOrDefault({ language: "xx" } as never)).toBe(DEFAULT_LANGUAGE);
   });
 });

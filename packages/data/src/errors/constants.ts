@@ -6,6 +6,7 @@ import { CARE_GROUPS_ERRORS } from "./care-groups";
 import { CARE_PERIODS_ERRORS } from "./care-periods";
 import { CONNECTORS_ERRORS } from "./connectors";
 import { CORE_ERRORS } from "./core";
+import { DOCUMENTS_ERRORS } from "./documents";
 import { LIVE_NOTES_ERRORS } from "./live-notes";
 import { MARKETING_ERRORS } from "./marketing";
 import { MEDICATIONS_ERRORS } from "./medications";
@@ -51,6 +52,9 @@ export const DB_ERRORS = {
   },
   "db:seed:linkKey": {
     message: "Refusing to seed staging without INVITE_LINK_KEY (the server's key, so seeded links open)",
+  },
+  "db:seed:now": {
+    message: "Refusing to seed: SEED_NOW is no time (an ISO 8601 time, or unset for the clock)",
   },
   "db:reset": {
     message: "Failed to reset staging",
@@ -202,6 +206,9 @@ export const MODEL_ERRORS = {
   "medicationModel:remove": {
     message: "Failed to delete the medication",
   },
+  "medicationModel:stampAddedAt": {
+    message: "Failed to date the medication's creation",
+  },
   "medicationPassModel:remove": {
     message: "Failed to delete the med time",
   },
@@ -323,6 +330,7 @@ export const SERVICE_ERRORS = {
   ...CARE_PERIODS_ERRORS,
   ...CONNECTORS_ERRORS,
   ...CORE_ERRORS,
+  ...DOCUMENTS_ERRORS,
   ...LIVE_NOTES_ERRORS,
   ...MARKETING_ERRORS,
   ...MEDICATIONS_ERRORS,

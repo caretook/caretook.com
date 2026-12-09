@@ -122,7 +122,7 @@ describe("the Invite by email sheet", () => {
     await expect.element(select).toHaveAccessibleDescription(describes("easy_viewer"));
   });
 
-  test("Send invitation calls invite.createEmail with the role and the attestation, closes without asking, and says to whom", async () => {
+  test("Send invitation calls invite.createEmail with the role, the attestation and the language, closes without asking, and says to whom", async () => {
     const calls = apiCalls();
     await open({
       api: calls.record({ "invite.createEmail": () => ({ email: "avery.invited@example.com" }) }),
@@ -144,6 +144,8 @@ describe("the Invite by email sheet", () => {
         email: "avery.invited@example.com",
         role: "viewer",
         attested: true,
+        // The inviter's own language, left as it was.
+        language: "en",
       },
     ]);
   });

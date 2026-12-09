@@ -5,8 +5,13 @@ import { pageHeader } from "../../../../../test/pageHeader";
 import { fx } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { MEDICATION_TYPE_BADGES, MEDICATION_TYPE_LABELS, MEDICATION_TYPES } from "@caretook/data/domain";
-import { FORM_LABELS, STATUS_LABELS, STOP_REASON_LABELS } from "@caretook/data/schema";
+import { MEDICATION_TYPE_LABELS, MEDICATION_TYPES } from "@caretook/data/domain";
+import { medicationTypeBadge as MEDICATION_TYPE_BADGES } from "@caretook/data/labels/medicationTypes";
+import {
+  medicationForm as FORM_LABELS,
+  medicationStatus as STATUS_LABELS,
+  stopReason as STOP_REASON_LABELS,
+} from "@caretook/data/labels/medications";
 import {
   dayAgo,
   DOSES_SQL,

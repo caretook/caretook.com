@@ -4,9 +4,12 @@ import type { QuickEntryAsk } from "./QuickEntryTips";
 import type { QuickEntryReads } from "./useQuickEntryReads";
 
 import { useId, useMemo, useRef } from "react";
+import { common, jot } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
 import { Button, ChipGroup, Field, Message } from "~/components/ui";
 import { useCanDictate } from "~/lib/assistant/canDictate";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { QuickEntryCard } from "./QuickEntryCard";
 import { QuickEntryCommandCard } from "./QuickEntryCommandCard";
 import { QuickEntryCompletions, useCompletionsOverlay } from "./QuickEntryCompletions";
@@ -16,16 +19,8 @@ import { QuickEntryTips, useQuickEntryAsk, useQuickEntryTips } from "./QuickEntr
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
 import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
-import {
-  JOT,
-  QUICK_ENTRY_PLACEHOLDER,
-  quickEntryExamples,
-  quickEntryRules,
-  TRY_LINES_CAPTION,
-} from "./quickEntryCopy";
-
-/** Easy mode's hint by its box, and the tips' microphone line: talking is the easy way in. */
-export const DICTATION_HINT = "Tap the microphone on your keyboard to say it instead of typing.";
+import { JOT, quickEntryExamples } from "./quickEntryCopy";
+import { quickEntryRules } from "./quickEntryText";
 
 /** The box's look: the timeline's (`md`), or easy mode's large one (`lg`, its label and a dictation hint shown). */
 export type QuickEntrySize = "md" | "lg";
@@ -47,6 +42,9 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * focuses a tips panel floats under the empty box (`QuickEntryTips`).
  * The timeline leaves it out for viewers; in the quick entry sheet a
  * reader's line shows no cards and no Save, only why (`refusal`).
+ * In a language its parser doesn't read (`jotMode`), it's a plain note box:
+ * Save writes what's typed as one note, and it shows no cards, suggestions,
+ * completions, example lines or tips, only a line saying so.
  * It reads the device itself (`useQuickEntryReads`) unless it's handed
  * `reads`: the quick entry sheet holds them while it's closed, so its box
  * opens with them.
@@ -75,7 +73,7 @@ type QuickEntryBoxProps = {
   stay?: boolean;
   /** The sheet's: its title is the ? button (`QuickEntryTitleButton`), so the box has no help row. */
   ask?: QuickEntryAsk;
-  /** The caller shows `DICTATION_HINT` by the box, so the tips don't. */
+  /** The caller shows the dictation hint (`box.dictationHint`) by the box, so the tips don't. */
   hintShown?: boolean;
 };
 
@@ -100,20 +98,31 @@ function QuickEntryForm({
 }: QuickEntryBoxProps & { reads: QuickEntryReads }) {
   const ownField = useRef<HTMLTextAreaElement>(null);
   const field = fieldRef ?? ownField;
+  const t = useText(jot);
+  const c = useText(common);
+  const words = useWords();
   const q = useQuickEntry({ groupId, units, reads, field, onSaved, stay });
+  const { plain } = q;
   const count = q.cards.length;
   const rulesId = useId();
   const { usual, recent, completions } = useQuickEntrySuggestions({ groupId, text: q.text, reads });
   const names = useCompletionsOverlay(q.text, field);
   const empty = !q.text.trim();
   const due = passChips ? q.dueNow : [];
-  const suggest = empty && (due.length > 0 || usual.length > 0 || recent.length > 0);
-  const showNames = !empty && completions.length > 0 && names.open;
+  const suggest = !plain && empty && (due.length > 0 || usual.length > 0 || recent.length > 0);
+  const showNames = !plain && !empty && completions.length > 0 && names.open;
   const ownAsk = useQuickEntryAsk(field);
   const ask = sheetAsk ?? ownAsk;
+  const asked = ask.asked && !plain;
   const inSheet = !!sheetAsk;
-  const tips = useQuickEntryTips(field, ask.asked, count === 0 && !q.command && !showNames, inSheet);
-  const hint = useCanDictate() && !hintShown ? DICTATION_HINT : undefined;
+  // The plain box never shows the tips, nor counts a focus toward them.
+  const tips = useQuickEntryTips(field, asked, !plain && count === 0 && !q.command && !showNames, inSheet);
+  const dictation = t("box.dictationHint");
+  const hint = useCanDictate() && !hintShown ? dictation : undefined;
+  const plainHelp = plain
+    ? [t("plainBox.help"), size === "lg" ? dictation : undefined].filter(Boolean).join(" ")
+    : undefined;
+  const cardError = plain ? q.errors.values().next().value : undefined;
   const examples = useMemo(
     () => quickEntryExamples({ providers: q.providers, medications: q.medications }),
     [q.providers, q.medications],
@@ -132,7 +141,7 @@ function QuickEntryForm({
   const pickExample = (line: string) => {
     const typed = q.text.trim().replace(/,$/, "");
     fill(typed ? `${typed}, ${line}` : line);
-    if (ask.asked) ask.close();
+    if (asked) ask.close();
   };
   // In the flow, under the box; once there are cards or a command to save,
   // after them and Save, so on a phone what's about to be saved is in view first.
@@ -150,7 +159,7 @@ function QuickEntryForm({
           onClose={tips.dismiss}
         />
       )}
-      {ask.asked && (
+      {asked && (
         <QuickEntryTips
           asked
           id={ask.id}
@@ -179,11 +188,11 @@ function QuickEntryForm({
           void q.save();
         }}
       >
-        {tryLines && tryLines.length > 0 && (
+        {!plain && tryLines && tryLines.length > 0 && (
           <div className="space-y-2">
-            <p aria-hidden="true">{TRY_LINES_CAPTION}</p>
+            <p aria-hidden="true">{t("box.tryCaption")}</p>
             <ChipGroup
-              label={TRY_LINES_CAPTION}
+              label={t("box.tryCaption")}
               wrap
               actions={tryLines.map((line) => ({
                 id: line,
@@ -195,10 +204,10 @@ function QuickEntryForm({
           </div>
         )}
         <Field
-          label="What happened?"
+          label={t("box.label")}
           kind="textarea"
           labelHidden={size === "md"}
-          help={size === "lg" ? DICTATION_HINT : undefined}
+          help={plainHelp ?? (size === "lg" ? dictation : undefined)}
           className={size === "lg" ? "[&>label]:text-xl [&>label]:font-semibold [&>p]:text-base" : ""}
         >
           {(control) => (
@@ -218,7 +227,7 @@ function QuickEntryForm({
                 name="quickEntry"
                 rows={1}
                 className={`${control.className ?? ""} field-sizing-content max-h-48 resize-none ${TEXTAREA_CLASS[size]} ${suggest ? SUGGEST_ROOM[size] : ""}`}
-                placeholder={QUICK_ENTRY_PLACEHOLDER}
+                placeholder={plain ? t("plainBox.placeholder") : t("box.placeholder")}
                 autoComplete="off"
                 enterKeyHint="done"
                 value={q.text}
@@ -259,13 +268,13 @@ function QuickEntryForm({
           )}
         </Field>
         <p id={rulesId} className="sr-only">
-          {[quickEntryRules(examples), hint].filter(Boolean).join(" ")}
+          {[plain ? undefined : quickEntryRules(examples, words), hint].filter(Boolean).join(" ")}
         </p>
-        {!inSheet && <QuickEntryHelpRow ask={ask} />}
+        {!inSheet && !plain && <QuickEntryHelpRow ask={ask} />}
         {!toSave && flowTips}
         {q.command && <QuickEntryCommandCard command={q.command} />}
-        {count > 0 && (
-          <ul aria-label="To save" className="space-y-2" data-quick-cards>
+        {count > 0 && !plain && (
+          <ul aria-label={t("box.toSave")} className="space-y-2" data-quick-cards>
             {q.cards.map((card) => (
               <QuickEntryCard
                 key={card.key}
@@ -288,7 +297,7 @@ function QuickEntryForm({
           // As `FormFooter`: at the right, the submit last, in a thumb's reach.
           <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" size={size} onClick={q.clear}>
-              Clear
+              {t("box.clear")}
             </Button>
             {q.command && (
               <Button
@@ -297,12 +306,12 @@ function QuickEntryForm({
                 size={size}
                 disabled={q.command.kind === "day" && q.command.ahead}
               >
-                Go
+                {t("box.go")}
               </Button>
             )}
             {count > 0 && (
               <Button type="submit" variant="primary" size={size} disabled={!q.canSave}>
-                {q.busy ? "Saving…" : count === 1 ? "Save" : `Save all ${count}`}
+                {q.busy ? c("actions.saving") : count === 1 ? c("actions.save") : t("box.saveAll", { count })}
               </Button>
             )}
           </div>
@@ -310,7 +319,7 @@ function QuickEntryForm({
         {toSave && flowTips}
       </form>
       <PassUndoStatus groupId={groupId} place={QUICK_ENTRY_UNDO} className="empty:hidden" />
-      <Message data-quick-status="">{q.status || q.refusal || q.passError}</Message>
+      <Message data-quick-status="">{q.status || q.refusal || cardError || q.passError}</Message>
       <p aria-live="polite" className="sr-only" data-quick-announce>
         {q.announcement}
       </p>

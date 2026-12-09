@@ -154,6 +154,23 @@ describe("new visits come filled", () => {
     expect(after).toEqual(before);
   });
 
+  it("two top-ups of one series at once both finish, writing each visit once", async () => {
+    const { id } = await w.series(addDays(today, 7));
+    await w.roles(id, w.u.viewer);
+    const runs = await Promise.all([
+      appointmentSeriesService.topUp(now, { limit: 100 }),
+      appointmentSeriesService.topUp(now, { limit: 100 }),
+    ]);
+    expect(runs.map((run) => !isError(run) && run.failed)).toEqual([0, 0]);
+
+    const visits = await w.visitsOf(id);
+    expect(visits.length).toBeGreaterThan(10);
+    expect(new Set(visits.map((one) => one.seriesDay)).size).toBe(visits.length);
+    const filled = runs.reduce((sum, run) => sum + (isError(run) ? 0 : run.visits), 0);
+    expect(filled).toBe(visits.length);
+    for (const one of visits) expect(await w.rowsOn(one.id)).toEqual(w.filledBy(one.id, w.u.viewer));
+  });
+
   it("fills a visit a device uploads; a replay or an update of a visit there already fills nothing", async () => {
     const { id } = await w.series();
     const early = addDays(today, 14);

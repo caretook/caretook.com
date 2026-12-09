@@ -8,6 +8,7 @@ import { seedPasswordHash } from "./accounts";
 // (…3f1d2b8a…). Fictional, like every seed.
 
 export const SUPPORT_EMAIL = "support@example.com";
+export const SUPPORT_NAME = "Dana Whitfield";
 export const SUPPORT_USER_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8a0001";
 
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
@@ -19,7 +20,7 @@ export const seed = async () => {
     .values({
       id: SUPPORT_USER_ID,
       email: SUPPORT_EMAIL,
-      name: "Dev Support",
+      name: SUPPORT_NAME,
       role: "support",
       emailVerified: true,
       ...seedAudits,

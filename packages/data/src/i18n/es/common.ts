@@ -53,6 +53,8 @@ export default {
         cleared: "Filtros quitados",
         people: "{{section}}: {{names}}",
         removed: "Filtro quitado: {{label}}",
+        since: "Desde el {{day}}",
+        until: "Hasta el {{day}}",
         result_one: "{{count}} registro",
         result_many: "{{count}} registros",
         result_other: "{{count}} registros",

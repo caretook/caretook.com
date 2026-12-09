@@ -1,20 +1,18 @@
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
 import type { LocalAllergy } from "~/lib/medications/allergies.sync";
 
+import { common, labelWords, profilePages } from "@caretook/data/i18n";
+import { allergySeverity } from "@caretook/data/labels/allergies";
 import { ALLERGY_LIMITS, ALLERGY_SEVERITIES } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { ChoiceGroup, ComboBox, Field, FormFooter, Message } from "~/components/ui";
-import { SEVERITY_LABELS } from "~/lib/medications/allergies";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { reactionSuggestions, substanceSuggestions } from "~/lib/medications/allergySuggestions";
 import { ALLERGY_FIELD } from "~/lib/medications/allergyActions";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
-
-const SEVERITY_OPTIONS = ALLERGY_SEVERITIES.map((value) => ({
-  value,
-  label: value === "unknown" ? "Not known" : SEVERITY_LABELS[value],
-}));
 
 /**
  * Add an allergy, or edit one: what they're allergic to (required), what
@@ -37,6 +35,14 @@ export function AllergyForm({
   /** Editing only: back to the list without saving. */
   onCancel?: () => void;
 }) {
+  const t = useText(profilePages);
+  const kit = useText(common);
+  const words = useWords();
+  const severityOptions = ALLERGY_SEVERITIES.map((value) => ({
+    value,
+    label:
+      value === "unknown" ? t("allergies.severityUnknown") : labelWords({ allergySeverity }, value, words),
+  }));
   const fetcher = useFetcher<ActionResult>();
   const formRef = useRef<HTMLFormElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -66,36 +72,36 @@ export function AllergyForm({
       <input type="hidden" name={ALLERGY_FIELD.intent} value={allergy ? "update" : "create"} />
       {allergy && <input type="hidden" name={ALLERGY_FIELD.allergyId} value={allergy.id} />}
       <SuggestField
-        label="Allergic to"
+        label={t("allergies.allergicTo")}
         name={ALLERGY_FIELD.substance}
         initial={allergy?.substance ?? ""}
         maxLength={ALLERGY_LIMITS.substance}
-        placeholder="e.g. Penicillin"
+        placeholder={t("allergies.allergicToExample")}
         suggest={(typed) => substanceSuggestions(typed, groupAllergies)}
         error={substanceError}
         required
       />
       <SuggestField
-        label="Reaction"
+        label={t("allergies.reaction")}
         name={ALLERGY_FIELD.reaction}
         initial={allergy?.reaction ?? ""}
         maxLength={ALLERGY_LIMITS.reaction}
-        placeholder="e.g. Hives"
+        placeholder={t("allergies.reactionExample")}
         suggest={(typed) => reactionSuggestions(typed, groupAllergies)}
         error={reactionError}
       />
       <ChoiceGroup
-        label="Severity"
+        label={t("allergies.severity")}
         name={ALLERGY_FIELD.severity}
-        options={SEVERITY_OPTIONS}
+        options={severityOptions}
         defaultValue={allergy?.severity ?? "unknown"}
         className="pt-1"
       />
       {general && <Message tone="error">{general}</Message>}
       <FormFooter
-        submitLabel={allergy ? "Save" : "Add allergy"}
+        submitLabel={allergy ? kit("actions.save") : t("allergies.addAction")}
         busy={busy}
-        cancel={onCancel ? { label: "Cancel", onCancel } : undefined}
+        cancel={onCancel ? { label: kit("kit.cancel"), onCancel } : undefined}
       />
     </fetcher.Form>
   );
@@ -121,6 +127,7 @@ function SuggestField({
   error?: string;
   required?: boolean;
 }) {
+  const t = useText(profilePages);
   const [text, setText] = useState(initial);
   const options = suggest(text).map((id) => ({ id, label: id }));
 
@@ -135,7 +142,7 @@ function SuggestField({
             inputValue={text}
             onInputChange={setText}
             onSelect={setText}
-            emptyText="No suggestions: keep typing to use your own words"
+            emptyText={t("allergies.noSuggestions")}
             opensOn="typing"
             control={{ ...control, name, maxLength }}
           />

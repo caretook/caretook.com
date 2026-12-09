@@ -1,7 +1,10 @@
 import type { FilterMenuProps, SearchFilterBarProps } from "~/components/ui";
 import type { TodoWho } from "~/lib/todos/todoList";
 import type { TodoView } from "~/lib/todos/todoView";
+import type { Words } from "@caretook/data/i18n";
 
+import { todoPages } from "@caretook/data/i18n";
+import { activeWords } from "../../../../lib/i18n/useWords";
 import { setTagFilter, tagFilterSection } from "../../../../lib/tags/tagFilter";
 import { clearWho, setTodoQuery } from "../../../../lib/todos/todoList";
 import { setTodoView, todoViewOf, todoViewSection } from "../../../../lib/todos/todoView";
@@ -22,6 +25,7 @@ export const todoFilterBar = ({
   value,
   urlQuery,
   onChange,
+  words = activeWords(),
 }: {
   who: TodoWho;
   view: TodoView;
@@ -29,13 +33,14 @@ export const todoFilterBar = ({
   value: string;
   urlQuery: string;
   onChange: (value: string) => void;
+  words?: Words;
 }): SearchFilterBarProps => ({
-  searchLabel: "Search todos",
+  searchLabel: words.of(todoPages)("filters.search"),
   value,
   urlQuery,
   onChange,
   withQuery: setTodoQuery,
-  filters: (search) => todoFilterMenu(search, who, tags, view),
+  filters: (search) => todoFilterMenu(search, who, tags, view, words),
 });
 
 /** The Filter menu's data for the list: its sections and where Clear filters goes. */
@@ -44,11 +49,12 @@ export const todoFilterMenu = (
   who: TodoWho,
   tags: readonly { id: string; name: string }[],
   view: TodoView = todoViewOf(search),
+  words: Words = activeWords(),
 ): FilterMenuProps => {
-  const tag = tagFilterSection(search, tags);
+  const tag = tagFilterSection(search, tags, words);
   return {
-    label: "Filter todos",
+    label: words.of(todoPages)("filters.label"),
     clear: setTodoView(setTagFilter(clearWho(search), null), "tree"),
-    sections: [whoSection(search, who), ...(tag ? [tag] : []), todoViewSection(search, view)],
+    sections: [whoSection(search, who, words), ...(tag ? [tag] : []), todoViewSection(search, view, words)],
   };
 };

@@ -1,8 +1,11 @@
 import type { ContactValues } from "@caretook/data/schema";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 
+import { members } from "@caretook/data/i18n";
 import { useId, useState } from "react";
 import { Chevron, Collapse } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { memberShare, parseSharedFields, sharedSummary } from "~/lib/profiles/memberContact";
 import { SharingForm } from "./SharingForm";
 import { visibleSharedFields } from "@caretook/data/domain";
@@ -17,6 +20,8 @@ export function YourSharing({
   contact: ContactValues;
   recipientName: string;
 }) {
+  const t = useText(members);
+  const words = useWords();
   const [open, setOpen] = useState(false);
   const formId = useId();
   return (
@@ -30,11 +35,11 @@ export function YourSharing({
         onClick={() => setOpen(!open)}
       >
         <Chevron open={open} />
-        What this group sees
+        {t("sharing.legend")}
       </button>
       {!open && (
         <p data-sharing-summary="" className="text-muted text-sm">
-          {sharedSummary(visibleSharedFields(memberShare(member)))}
+          {sharedSummary(visibleSharedFields(memberShare(member)), words)}
         </p>
       )}
       <Collapse open={open} id={formId} className="-ml-12">

@@ -1,10 +1,13 @@
 import type { LocalTodo, SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { groupPages } from "@caretook/data/i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router";
 import { useGroupRecordTags, useGroupTags } from "~/components/tags";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import {
   progressByParent,
@@ -64,6 +67,8 @@ export type TodoListRows = {
  */
 export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
   const group = useGroup();
+  const t = useText(groupPages);
+  const words = useWords();
   const { search } = useLocation();
   const timeZone = group.recipient?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const now = useMinuteClock();
@@ -92,8 +97,10 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
   const members = useLiveQuery<MemberRow>(memberQuery.sql, memberQuery.params, initial.memberRows);
   const nameOf = useCallback(
     (userId: string) =>
-      userId === group.userId ? "you" : (members.find((m) => m.user_id === userId)?.name ?? "Former member"),
-    [members, group.userId],
+      userId === group.userId
+        ? t("members.you")
+        : (members.find((m) => m.user_id === userId)?.name ?? t("members.former")),
+    [members, group.userId, t],
   );
   const tokens = useMemo(() => textTokens(text), [text]);
   const matches = useCallback(
@@ -144,8 +151,9 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
         }),
         now,
         timeZone,
+        words,
       ),
-    [view, open, listMatches, now, timeZone],
+    [view, open, listMatches, now, timeZone, words],
   );
 
   // On their own, a subtask's "Part of": its parent among the rows read (a parent in neither shows no line).

@@ -47,6 +47,12 @@ import setup from "./setup";
 import connections from "./connections";
 import groupPages from "./groupPages";
 import accountSettings from "./accountSettings";
+import visitPrepSheet from "./visitPrepSheet";
+import jotHelp from "./jotHelp";
+import entrySections from "./entrySections";
+import timelineFilters from "./timelineFilters";
+import bookletLogs from "./bookletLogs";
+import emergencySheet from "./emergencySheet";
 
 export default [
   { ...labels, english: labelsEnglish },
@@ -96,4 +102,10 @@ export default [
   connections,
   groupPages,
   accountSettings,
+  visitPrepSheet,
+  jotHelp,
+  entrySections,
+  timelineFilters,
+  bookletLogs,
+  emergencySheet,
 ];

@@ -3,12 +3,14 @@ import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { SyntheticEvent } from "react";
 
+import { common, medicationPages } from "@caretook/data/i18n";
 import { MEDICATION_PASS_LIMITS } from "@caretook/data/schema";
 import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
 import { Field, FormFooter, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
+import { useText } from "~/lib/i18n/useText";
 import { changedForm, PASS_FIELD, shownInForm } from "./passActions";
 import { PassWhen, WHEN_PATHS } from "./PassWhen";
 
@@ -40,6 +42,8 @@ export function PassForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const t = useText(medicationPages);
+  const shared = useText(common);
   const fetcher = useFetcher<ActionResult>();
   const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
@@ -86,14 +90,14 @@ export function PassForm({
     >
       <input type="hidden" name={PASS_FIELD.intent} value={pass ? "update" : "create"} />
       {pass && <input type="hidden" name={PASS_FIELD.passId} value={pass.id} />}
-      <Field label="Name" error={issueFor(issues, "name")} kind="input" required>
+      <Field label={t("passes.name")} error={issueFor(issues, "name")} kind="input" required>
         {(control) => (
           <input
             {...control}
             name={PASS_FIELD.name}
             defaultValue={pass?.name ?? ""}
             maxLength={MEDICATION_PASS_LIMITS.name}
-            placeholder="e.g. Noon"
+            placeholder={t("passes.nameHint")}
             autoComplete="off"
           />
         )}
@@ -105,9 +109,9 @@ export function PassForm({
         </div>
       )}
       <FormFooter
-        submitLabel={pass ? "Save" : "Add med time"}
+        submitLabel={pass ? shared("actions.save") : t("passes.add")}
         busy={busy}
-        cancel={{ label: "Cancel", onCancel }}
+        cancel={{ label: shared("kit.cancel"), onCancel }}
       />
     </fetcher.Form>
   );

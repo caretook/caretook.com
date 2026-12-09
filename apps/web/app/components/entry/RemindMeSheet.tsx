@@ -147,7 +147,7 @@ export function RemindMeSheet({
             </fieldset>
           )}
           <p className="text-muted text-sm" data-remind-summary="" aria-live="polite">
-            {remindSummary(current(), loaded.settings)}
+            {remindSummary(current(), loaded.settings, words)}
           </p>
           {error && <Message tone="error">{error}</Message>}
           <FormFooter

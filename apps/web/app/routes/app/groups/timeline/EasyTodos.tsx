@@ -1,11 +1,13 @@
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
+import { timelineToday } from "@caretook/data/i18n";
 import { ListChecks } from "lucide-react";
 import { Link } from "react-router";
 import { TodoTree, useTodoTick } from "~/components/todos";
 import { ICON_LG, LINK, Message, Skeleton } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
 import { EASY_BLOCK, EASY_HEADING, STALE } from "./layout";
 import { useEasyTodos } from "./useEasyTodos";
 
@@ -34,6 +36,7 @@ export function EasyTodos({
   className?: string;
 }) {
   const group = useGroup();
+  const t = useText(timelineToday);
   const { trees, count, total, shown, ready, fresh, now, timeZone, progressOf } = useEasyTodos(group.id);
   const { complete, reopen, busy, error } = useTodoTick(group.id);
   if (!ready)
@@ -47,14 +50,14 @@ export function EasyTodos({
   const tick = (todo: LocalTodo, done: boolean) => void (done ? complete(todo) : reopen(todo));
   return (
     <section
-      aria-label="My todos"
+      aria-label={t("todos.heading")}
       className={`space-y-3 ${EASY_BLOCK} ${fresh ? "" : STALE} ${className}`}
       data-easy-todos=""
       data-stale={fresh ? undefined : ""}
     >
       <h2 className={EASY_HEADING}>
         <ListChecks aria-hidden="true" className={`text-primary-ink ${ICON_LG}`} />
-        My todos
+        {t("todos.heading")}
       </h2>
       {trees.length > 0 && (
         <TodoTree
@@ -75,7 +78,7 @@ export function EasyTodos({
       {!group.easyRole && (
         <p className="text-xl">
           <Link to={appUrls.todos(group.id, "?who=mine")} className={LINK} data-easy-todos-all="">
-            {total > count ? `See all ${total} todos` : "See all"}
+            {total > count ? t("todos.seeAllCount", { count: total }) : t("todos.seeAll")}
           </Link>
         </p>
       )}

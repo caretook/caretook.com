@@ -1,11 +1,14 @@
 import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 
+import { profilePages, setup } from "@caretook/data/i18n";
 import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { loadFormProviders, useFormProviders } from "~/lib/profiles/conditionProviders.sync";
 import { addCondition, loadConditionNames, useConditionNames } from "~/lib/profiles/conditions.sync";
 import { useCloseProfileSheet } from "../../profileSheet";
@@ -33,7 +36,8 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const action = conditionActionFromForm(await request.formData());
-  if (action?.intent !== "create") return { ok: false, error: "Nothing to do", issues: [] };
+  if (action?.intent !== "create")
+    return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
   const { intent: _, providers, ...content } = action;
   return addCondition(db, group.id, content, providers);
 }
@@ -41,6 +45,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function NewConditionSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(setup);
   const close = useCloseProfileSheet(params.groupId);
   const { recipient } = useGroup();
   const names = useConditionNames(params.groupId, loaderData.nameRows);
@@ -51,7 +56,7 @@ export default function NewConditionSheet({ loaderData, params }: Route.Componen
       guardChanges
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={who ? `Add a condition for ${who}` : "Add a condition"}
+      title={who ? t("conditions.sheet.addFor", { name: who }) : t("conditions.sheet.add")}
     >
       <ConditionForm groupNames={names} providers={providers} onDone={close} onCancel={close} />
     </Sheet>

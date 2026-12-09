@@ -9,6 +9,8 @@ import type {
 } from "@caretook/data/schema";
 
 import { doseWarningText } from "@caretook/data/schema";
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, test } from "vitest";
 import {
   doseDraftFrom,
@@ -681,6 +683,12 @@ describe("new medications and providers (B-762)", () => {
     });
     expect(newItemPreview({ ...PROVIDER_DRAFT, practiceId: "p1" }, () => "Riverside Dialysis").detail).toBe(
       "Cardiology · Riverside Dialysis · 555-0100",
+    );
+    const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+    expect(newItemPreview(MED_DRAFT, undefined, spanish).detail).toBe("10 mg · Tableta · once daily");
+    expect(newItemPreview({ ...MED_DRAFT, name: "" }, undefined, spanish).title).toBe("Medicamento nuevo");
+    expect(newItemPreview({ ...PROVIDER_DRAFT, name: "" }, undefined, spanish).title).toBe(
+      "Profesional de salud nuevo",
     );
     expect(newItemLine(MED_DRAFT)).toBe("Opens Add a medication to finish");
     expect(newItemLine(PROVIDER_DRAFT)).toBe("Opens Add a provider to finish");

@@ -5,6 +5,8 @@ import { MARKETING_LINKS, pagePath } from "../site/pages";
  * About page copy. The founder story, bios and thanks are the founders' own
  * words: change them only on the user's word.
  * The co-founder is named Tedder, with no pronoun.
+ * `content.es.ts` has it in Spanish; the sections are a tuple, so a translation
+ * that leaves one out fails `typecheck`.
  */
 export const content = {
   meta: {
@@ -80,7 +82,7 @@ export const content = {
         },
       ],
     },
-  ] satisfies ProseContent[],
+  ] satisfies [ProseContent, ...ProseContent[]],
 
   cta: {
     id: "talk-to-us",

@@ -1,6 +1,8 @@
+import { connectPage } from "@caretook/data/i18n";
 import { ASSISTANT_REQUEST_WINDOW_DAYS } from "@caretook/data/schema";
 import { Button, Message } from "~/components/ui/plain";
-import { ASK_OWNERS, ASKED_NOTE, askedOn, ASKING_OWNERS, canAskAgain } from "~/lib/connectors/connectGuide";
+import { askedOn, canAskAgain } from "~/lib/connectors/connectGuide";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useAskOwners } from "./useAskOwners";
 
 /**
@@ -9,6 +11,7 @@ import { useAskOwners } from "./useAskOwners";
  * asking, "Asked on <date>" until a week has passed. `askedAt` is the last
  * request when the page already has it (/connect); without it, it loads.
  * The calls name `userId`, the user the page was loaded for, when it's given.
+ * Its words are `connectPage.ask`, in the public text, so /connect has them too.
  */
 export function AskOwners({
   groupId,
@@ -19,6 +22,8 @@ export function AskOwners({
   askedAt?: string | null;
   userId?: string;
 }) {
+  const t = useText(connectPage);
+  const language = useLanguage();
   const { askedAt, busy, error, ask } = useAskOwners(groupId, initial, userId);
   if (askedAt === undefined) return <div data-ask-owners="loading" />;
   const asked = !canAskAgain(askedAt, new Date(), ASSISTANT_REQUEST_WINDOW_DAYS);
@@ -28,13 +33,13 @@ export function AskOwners({
       {asked && askedAt ? (
         <p role="status" className="text-sm">
           <strong className="font-medium" data-asked-on="">
-            {askedOn(askedAt)}
+            {askedOn(askedAt, undefined, language)}
           </strong>
-          . {ASKED_NOTE}
+          . {t("ask.note")}
         </p>
       ) : (
-        <Button size="sm" busy={busy} busyLabel={ASKING_OWNERS} onClick={() => void ask()}>
-          {ASK_OWNERS}
+        <Button size="sm" busy={busy} busyLabel={t("ask.asking")} onClick={() => void ask()}>
+          {t("ask.button")}
         </Button>
       )}
       {error && <Message tone="error">{error}</Message>}

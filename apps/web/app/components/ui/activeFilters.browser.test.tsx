@@ -11,8 +11,8 @@ import { textOf } from "~/lib/i18n/text";
 
 // The active filter chips' focus after an x: one x can leave a different
 // chip (a section's last sub-choice leaves its parent's), so focus follows
-// what the new state shows; and a chip's Undo puts back only that chip. All
-// names are fictional.
+// what the new state shows; and a chip's Undo puts back only that chip, even
+// after its row has gone with the last chip. All names are fictional.
 
 const t = textOf(common);
 
@@ -56,6 +56,24 @@ function Harness({ start, onEmptied }: { start: FilterState; onEmptied: () => vo
   );
 }
 
+/** A caller that, like the timeline, mounts the row only while a filter is on, with a stand-in for its sheet. */
+function Unmounting({ start }: { start: FilterState }) {
+  const [state, setState] = useState(start);
+  const on = Object.values(state.chosen).some((ids) => ids.length > 0);
+  return (
+    <>
+      {on && <ActiveFilters sections={SECTIONS} state={state} onChange={setState} count={3} />}
+      <button
+        type="button"
+        onClick={() => setState((now) => ({ ...now, chosen: { ...now.chosen, tag: ["rides"] } }))}
+      >
+        Choose Rides
+      </button>
+      <ToastRegion />
+    </>
+  );
+}
+
 const chip = (label: string) => t("kit.clearFilter", { label });
 
 describe("ActiveFilters", () => {
@@ -90,5 +108,21 @@ describe("ActiveFilters", () => {
     await userEvent.click(removed.getByRole("button", { name: t("kit.undo") }));
     await expect.element(screen.getByRole("button", { name: chip("Errands") })).toBeVisible();
     expect(screen.getByRole("button", { name: chip("Rides") }).query()).toBeNull();
+  });
+
+  test("the last chip's Undo, after its row is gone and the sheet chose another, keeps both", async () => {
+    const { screen } = await renderInRouter(<Unmounting start={{ chosen: { tag: ["errands"] } }} />);
+    await userEvent.click(screen.getByRole("button", { name: chip("Errands") }));
+    await expect.element(screen.getByRole("list", { name: t("kit.filtersOn") })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Choose Rides" }));
+    await expect.element(screen.getByRole("button", { name: chip("Rides") })).toBeVisible();
+
+    const removed = page.getByRole("alertdialog", {
+      name: t("kit.activeFilters.removed", { label: "Errands" }),
+      exact: true,
+    });
+    await userEvent.click(removed.getByRole("button", { name: t("kit.undo") }));
+    await expect.element(screen.getByRole("button", { name: chip("Errands") })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: chip("Rides") })).toBeVisible();
   });
 });

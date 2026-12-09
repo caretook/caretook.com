@@ -1,8 +1,9 @@
 import type { ActionResult } from "~/lib/core/api";
 
+import { common, profile as profileText } from "@caretook/data/i18n";
 import { useLoaderData } from "react-router";
 import { FormFooter, Message } from "~/components/ui";
-import { PROFILE_NEEDS_CONNECTION } from "~/lib/profiles/recipientDisplay";
+import { useText } from "~/lib/i18n/useText";
 import { FOR_USER_FIELD, useOnline } from "./profileSheet";
 
 /**
@@ -21,22 +22,24 @@ export function SheetButtons({
   onCancel: () => void;
 }) {
   const online = useOnline();
+  const t = useText(common);
+  const shared = useText(profileText);
   const { userId } = useLoaderData<{ userId: string }>();
   return (
     <>
       <input type="hidden" name={FOR_USER_FIELD} value={userId} />
       {!online && (
         <p className="text-muted text-sm" data-needs-connection="">
-          {PROFILE_NEEDS_CONNECTION}
+          {shared("needsConnection")}
         </p>
       )}
       {result && !result.ok && <Message tone="error">{result.error}</Message>}
       <FormFooter
-        submitLabel="Save"
+        submitLabel={t("actions.save")}
         busy={busy}
-        busyLabel="Saving…"
+        busyLabel={t("actions.saving")}
         submitDisabled={!online}
-        cancel={{ label: "Cancel", onCancel }}
+        cancel={{ label: t("kit.cancel"), onCancel }}
       />
     </>
   );

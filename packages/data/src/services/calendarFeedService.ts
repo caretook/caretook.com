@@ -1,12 +1,13 @@
 import type { GroupRoleName } from "../constants";
 import type { AuthUser } from "../permissions";
 import type { ShareLevel, TimelineEntry, TimelineEntryKind, Tx } from "../db";
+import type { Language } from "../db/schema";
 import type { ServiceContext } from "./types";
 
 import { randomBytes } from "node:crypto";
 import { MAX_PAGE_SIZE, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
-import { hasDetailsConsent, shareLevel } from "../db/schema";
+import { hasDetailsConsent, savedOrDefault, shareLevel } from "../db/schema";
 import { isError, newError } from "../errors";
 import {
   careGroupMemberModel,
@@ -112,6 +113,8 @@ export type ResolvedFeed = {
   /** The member, as the feed reads (their role in this group only). */
   authUser: AuthUser;
   level: ShareLevel;
+  /** The member's saved language (none is English): the feed's words. */
+  language: Language;
 };
 
 /**
@@ -144,11 +147,17 @@ export const resolve = async (token: string) => {
       }),
       groupAllowsDetails: group.detailsOutsideAllowed,
     }),
+    language: savedOrDefault(user.preferences),
   } satisfies ResolvedFeed;
 };
 
-/** What a feed holds: its calendar's name, the share level it's rendered at, and the items. */
-export type CalendarFeed = { calendarName: string; level: ShareLevel; items: CalendarItem[] };
+/** What a feed holds: its calendar's name, the share level and language it's rendered in, and the items. */
+export type CalendarFeed = {
+  calendarName: string;
+  level: ShareLevel;
+  language: Language;
+  items: CalendarItem[];
+};
 
 const DAY_MS = 86_400_000;
 
@@ -228,6 +237,7 @@ export const load = async (token: string, { now, appUrl }: { now: Date; appUrl: 
   return {
     calendarName: `Caretook: ${recipient.displayName}`,
     level: feed.level,
+    language: feed.language,
     items,
   } satisfies CalendarFeed;
 };

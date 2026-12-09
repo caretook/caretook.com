@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { ActiveFilterChip, FilterRange, FilterSheetSection, FilterState } from "./filterModel";
 
 import { X } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import { AvatarStack } from "./AvatarStack";
 import { Button } from "./Button";
 import { activeChips, clearAll, sectionsOn, toggle } from "./filterModel";
@@ -10,6 +10,9 @@ import { toast } from "./toastQueue";
 import { common } from "@caretook/data/i18n";
 import { formatDate, formatList } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
+
+/** A change to the filters: the new state, or how to make it from the state in effect when it applies. */
+export type FilterChange = FilterState | ((now: FilterState) => FilterState);
 
 /** A removable chip that isn't one of the sheet's choices (the search): put after them. */
 export type ActiveExtraChip = {
@@ -52,8 +55,10 @@ function inOrderOf(state: FilterState, before: FilterState): FilterState {
  * chip's x takes it off. Below, while a section is on, a result line: the
  * caller's `count` and Clear all. Every x and Clear all shows an Undo toast:
  * a chip's puts back only that chip's choices onto the state then in effect
- * (later changes stay); Clear all's puts back everything that was on.
- * Nothing on, nothing shows. `onChange` gets the whole new state; `icon`
+ * (later changes stay, even once the row has gone with its last chip, so it
+ * reaches `onChange` as an updater); Clear all's puts back everything that
+ * was on. Nothing on, nothing shows. `onChange` gets the whole new state, or
+ * a function of the caller's current one (`FilterChange`); `icon`
  * gives a choice chip its icon (a kind's, a tag's).
  * After an x, focus stays in the row while the new state still shows a chip
  * (a section's last sub-choice leaves its parent's), else `onEmptied` (the
@@ -70,7 +75,7 @@ export function ActiveFilters({
 }: {
   sections: readonly FilterSheetSection[];
   state: FilterState;
-  onChange: (next: FilterState) => void;
+  onChange: (next: FilterChange) => void;
   /** How many entries `state` shows; null while it is counted. */
   count: number | null;
   icon?: (chip: Extract<ActiveFilterChip, { type: "choice" }>) => ReactNode;
@@ -86,11 +91,6 @@ export function ActiveFilters({
     if (remaining > 0) row.current?.focus({ preventScroll: true });
     else onEmptied?.();
   };
-  // The state and writer in effect now, for an Undo pressed after later changes.
-  const latest = useRef({ state, onChange });
-  useLayoutEffect(() => {
-    latest.current = { state, onChange };
-  }, [state, onChange]);
   const take = (chip: ActiveFilterChip, label: string) => {
     // What the x left, and the sections that still name the chip's options (a person section's options
     // are the people on, so a later render's no longer has them).
@@ -99,17 +99,17 @@ export function ActiveFilters({
     // The options this chip stands for (a person section's chip: each person on), and its range.
     const ids = chip.type === "people" ? (before.chosen[chip.sectionId] ?? []) : [chip.optionId];
     const range = chip.type === "choice" ? chip.range : undefined;
-    const putBack = () => {
-      const now = latest.current;
-      let next = now.state;
-      for (const id of ids) {
-        if (!(next.chosen[chip.sectionId] ?? []).includes(id)) next = toggle(named, next, chip.sectionId, id);
-      }
-      now.onChange(inOrderOf(range ? { ...next, range } : next, before));
-    };
+    // An updater: the row may be gone with its last chip, so the caller's state then is the start.
+    const putBack = () =>
+      onChange((now) => {
+        let next = now;
+        for (const id of ids) {
+          if (!(next.chosen[chip.sectionId] ?? []).includes(id))
+            next = toggle(named, next, chip.sectionId, id);
+        }
+        return inOrderOf(range ? { ...next, range } : next, before);
+      });
     onChange(chip.without);
-    // The caller may unmount this row with its last chip: an Undo then starts from what the x left.
-    latest.current = { state: chip.without, onChange };
     after(activeChips(sections, chip.without).length + extra.length);
     toast({ message: t("kit.activeFilters.removed", { label }), undo: putBack });
   };
@@ -117,8 +117,8 @@ export function ActiveFilters({
     range.from && range.to
       ? `${dayText(range.from)} – ${dayText(range.to)}`
       : range.from
-        ? `${t("kit.filterSheet.from")} ${dayText(range.from)}`
-        : `${t("kit.filterSheet.to")} ${dayText(range.to ?? "")}`;
+        ? t("kit.activeFilters.since", { day: dayText(range.from) })
+        : t("kit.activeFilters.until", { day: dayText(range.to ?? "") });
   const buttons = [
     ...chips.map((chip) => {
       const label =

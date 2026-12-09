@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  conditionAddedTime,
   conditionChange,
   conditionChangeDetailsZSchema,
   conditionChangeId,
+  conditionEntryZone,
   withManagersChange,
 } from "./conditionChange";
 import { conditionChangeText, conditionSinceWords } from "./conditionChangeText";
-import { medicationChangeId } from "../medications/medication";
+import { changeTimes, medicationChangeId } from "../medications/medication";
 
 const DIABETES = {
   name: "Type 2 diabetes",
@@ -302,5 +304,61 @@ describe("conditionChangeText: providers", () => {
       heading: "Changed Type 2 diabetes",
       lines: ["Diagnosed by: none → Dr. Ada Moss", "Managed by: Dr. Lee → Dr. Lee, Park Clinic"],
     });
+  });
+});
+
+describe("conditionAddedTime: the device and the server", () => {
+  const LA = "America/Los_Angeles";
+  // The device dates its copy from its own clock and its copy of the recipient's zone;
+  // the server from the device's time capped at its own clock, in the recipient's zone.
+  const onDevice = (
+    since: { sinceYear: number; sinceMonth: number },
+    now: string,
+    zone: string | null,
+    deviceZone = LA,
+  ) => conditionAddedTime(since, now, conditionEntryZone(zone, deviceZone));
+  const onServer = (
+    since: { sinceYear: number; sinceMonth: number },
+    deviceNow: string,
+    serverNow: string,
+    zone = LA,
+  ) => conditionAddedTime(since, changeTimes(deviceNow, new Date(serverNow)), zone);
+
+  it("date a since that began on the device's day the same, with its clock ahead of the server's across a month's edge", () => {
+    // 00:10 on 1 December in Los Angeles on the device; 23:50 on 30 November on the server.
+    const since = { sinceYear: 2026, sinceMonth: 12 };
+    const deviceNow = "2026-12-01T08:10:00.000000Z";
+    expect(onDevice(since, deviceNow, LA)).toBe("2026-12-01T08:00:00.000Z");
+    expect(onServer(since, deviceNow, "2026-12-01T07:50:00.000Z")).toBe("2026-12-01T08:00:00.000Z");
+  });
+
+  it("date it the same when the device's copy of the recipient has no zone yet", () => {
+    const since = { sinceYear: 2024, sinceMonth: 3 };
+    const now = "2026-12-08T05:30:00.000000Z";
+    for (const zone of [null, ""])
+      expect(onDevice(since, now, zone)).toBe(onServer(since, now, "2026-12-08T05:30:00.000Z"));
+  });
+
+  it("date it in the recipient's zone on a device in another; without the recipient's, in the device's", () => {
+    // 19:30 on 1 December in Auckland on the device; 00:30 that day in Chicago, the recipient's.
+    const since = { sinceYear: 2026, sinceMonth: 12 };
+    const now = "2026-12-01T06:30:00.000000Z";
+    const CHICAGO = "America/Chicago";
+    const server = onServer(since, now, "2026-12-01T06:30:00.000Z", CHICAGO);
+    expect(server).toBe("2026-12-01T06:00:00.000Z");
+    expect(onDevice(since, now, CHICAGO, "Pacific/Auckland")).toBe(server);
+    // Midnight in Auckland, 30 November in Chicago: shown until the server's row, under
+    // the same id, syncs over it (conditionChange.int.test.ts).
+    expect(onDevice(since, now, null, "Pacific/Auckland")).toBe("2026-11-30T11:00:00.000Z");
+  });
+});
+
+describe("conditionAddedTime: a device clock far ahead", () => {
+  it("never dates the server's 'added' entry after the server's now", () => {
+    // The device thinks it is a year ahead and adds a since in that future month.
+    const serverNow = "2026-12-09T18:00:00.000Z";
+    const saved = changeTimes("2027-12-09T18:00:00.000000Z", new Date(serverNow));
+    const stored = conditionAddedTime({ sinceYear: 2027, sinceMonth: 12 }, saved, "America/Los_Angeles");
+    expect(new Date(stored).getTime()).toBeLessThanOrEqual(new Date(serverNow).getTime());
   });
 });

@@ -1,11 +1,13 @@
 import type { ActionResult } from "~/lib/core/api";
 import type { AuthError } from "~/lib/auth/authMessages";
 
+import { accountSettings } from "@caretook/data/i18n";
 import { authMessages, requestFailure } from "~/lib/auth/authMessages";
 import { refuse, toActionResult } from "~/lib/core/api";
+import { textOf } from "~/lib/i18n/text";
 
-/** A save that never reached the server. */
-export const SAVE_UNREACHED = "Couldn't save that. Check your connection and try again.";
+/** A save that never reached the server, in English (the tests read it; the card says it in the language in use). */
+export const SAVE_UNREACHED = accountSettings.text.saveUnreached;
 
 /** A Better Auth refusal: its error answer, a plain object rather than something thrown. */
 const isAuthRefusal = (e: unknown): e is NonNullable<AuthError> =>
@@ -17,6 +19,6 @@ export const saveFailure = (e: unknown): ActionResult => {
   try {
     return toActionResult(e);
   } catch {
-    return refuse(SAVE_UNREACHED);
+    return refuse(textOf(accountSettings)("saveUnreached"));
   }
 };

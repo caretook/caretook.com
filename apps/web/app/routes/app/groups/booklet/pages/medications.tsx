@@ -2,8 +2,10 @@ import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { AllergyRows } from "~/lib/medications/allergies.sync";
 import type { ConditionRows } from "~/lib/profiles/conditions.sync";
 
+import { booklet, medicationPrint } from "@caretook/data/i18n";
 import { PrintAllergies, PrintConditions } from "~/components/medications";
 import { loadPrintData, MedicationSheet, usePrintSheet } from "~/components/print/medications";
+import { describedPage } from "~/lib/booklet/booklet";
 import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
 import { loadConditions, useConditions } from "~/lib/profiles/conditions.sync";
 
@@ -37,9 +39,13 @@ function MedicationsPage({ groupId, initial }: BookletSheetProps<MedicationRows>
 export const page: BookletPage<MedicationRows> = {
   id: "medications",
   order: 20,
-  title: "Medication list",
-  purpose: "Current medications with their prescribers, recent stops and who to call, under the allergies.",
-  marks: null,
+  ...describedPage((words) => {
+    return {
+      title: words.of(medicationPrint)("list.title"),
+      purpose: words.of(booklet)("pages.medications.purpose"),
+      marks: null,
+    };
+  }),
   orientation: "portrait",
   visible: () => true,
   load: async (db, groupId) => {

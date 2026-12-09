@@ -2,23 +2,26 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { TodayStatus } from "./todayStatus";
 
+import { timelineToday } from "@caretook/data/i18n";
 import { BellRing, ChevronRight, OctagonAlert, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ICON, ICON_SM, Skeleton } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { STALE } from "./layout";
 
 /**
  * Each status's look: a tinted row in the theme's colour, its own icon (so
- * it never rests on colour alone) and its words for screen readers.
+ * it never rests on colour alone); its words for screen readers are
+ * `row.status.<status>`.
  */
 export const STATUS_LOOK: Record<
   Exclude<TodayStatus, "neutral">,
-  { row: string; icon: string; Icon: LucideIcon; label: string }
+  { row: string; icon: string; Icon: LucideIcon }
 > = {
-  error: { row: "bg-error/10", icon: "text-error-ink", Icon: OctagonAlert, label: "Urgent" },
-  warning: { row: "bg-warning/10", icon: "text-warning-ink", Icon: TriangleAlert, label: "Needs attention" },
-  info: { row: "bg-info/10", icon: "text-info-ink", Icon: BellRing, label: "Coming up soon" },
+  error: { row: "bg-error/10", icon: "text-error-ink", Icon: OctagonAlert },
+  warning: { row: "bg-warning/10", icon: "text-warning-ink", Icon: TriangleAlert },
+  info: { row: "bg-info/10", icon: "text-info-ink", Icon: BellRing },
 };
 
 /** The card's rows are this tall at least, and so is a row's skeleton (nothing moves when it answers). */
@@ -83,6 +86,7 @@ export function TodayRow({
       seeAllLabel?: never;
     }
 )) {
+  const t = useText(timelineToday);
   const look = status === "neutral" ? null : STATUS_LOOK[status];
   const Shown = look?.Icon ?? Icon;
   const lineId = useId();
@@ -131,7 +135,7 @@ export function TodayRow({
         >
           {look && (
             <span className="sr-only" data-status-text>
-              {look.label}:{" "}
+              {t(`row.status.${status as Exclude<TodayStatus, "neutral">}`)}:{" "}
             </span>
           )}
           {children}
@@ -147,12 +151,12 @@ export function TodayRow({
               onClick={() => setExpanded(!expanded)}
               data-show-all
             >
-              {expanded ? "Show less" : "Show all"}
+              {expanded ? t("row.showLess") : t("row.showAll")}
             </button>
           )
         ) : (
           <Link to={end.seeAll} className={END_LOOK} aria-label={end.seeAllLabel} data-see-all>
-            See all
+            {t("row.seeAll")}
             <ChevronRight className={ICON_SM} aria-hidden="true" />
           </Link>
         )}

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { TimelinePeriods } from "./timelinePeriods";
 
+import { timeline } from "@caretook/data/i18n";
 import { ArrowRightLeft } from "lucide-react";
 import { Link } from "react-router";
 import { Button, ICON, ICON_LG } from "~/components/ui";
@@ -9,6 +10,7 @@ import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
 import { currentLineText, periodTypeMeta } from "~/lib/care-periods/periodDisplay";
 import { PERIOD_SHEET_STATE } from "~/lib/care-periods/periodSheets";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { CopyLinkButton } from "~/components/entry";
 import { QuickAddMenu } from "./QuickAddMenu";
@@ -53,6 +55,7 @@ export function DayHeader({
   summary?: ReactNode;
 }) {
   const { canWrite } = useGroup();
+  const t = useText(timeline);
   const today = dayKey === dayKeyIn(new Date().toISOString(), localTimeZone());
   return (
     <div className="day-band text-base-content sticky top-(--app-header-h) z-10 px-3 py-2" data-day-header="">
@@ -81,7 +84,9 @@ export function DayHeader({
               <DayPeriod groupId={groupId} dayKey={dayKey} periods={periods} at={newestAt} easy={easy} />
             )
           )}
-          {!easy && <CopyLinkButton path={dayLinkPath(groupId, dayKey)} label={`Copy link to ${label}`} />}
+          {!easy && (
+            <CopyLinkButton path={dayLinkPath(groupId, dayKey)} label={t("day.copyLink", { day: label })} />
+          )}
           {canWrite && !easy && <QuickAddMenu groupId={groupId} dayKey={dayKey} label={label} />}
         </div>
       </div>
@@ -136,12 +141,14 @@ function DayPeriod({
   easy?: boolean;
 }) {
   const group = useGroup();
+  const t = useText(timeline);
+  const language = useLanguage();
   const span = periodAt(periods.spans, at);
   if (!span) return null;
   const timeZone = group.recipient?.timeZone ?? "UTC";
   const { period } = span;
   const Icon = periodTypeMeta(period.type).icon;
-  const text = currentLineText(period, { day: periodDayOn(span.startsAt, dayKey, timeZone) });
+  const text = currentLineText(period, { day: periodDayOn(span.startsAt, dayKey, timeZone) }, language);
   return (
     <p
       className={`text-muted flex min-w-0 items-center gap-1.5 font-normal ${easy ? "text-base" : "text-sm"}`}
@@ -160,7 +167,7 @@ function DayPeriod({
           variant="ghost"
           size="sm"
           icon={ArrowRightLeft}
-          label="Change care period"
+          label={t("day.changePeriod")}
           className="-my-1 -me-2 shrink-0"
           data-period-change=""
         />

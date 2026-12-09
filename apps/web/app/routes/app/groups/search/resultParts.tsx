@@ -4,6 +4,8 @@ import { Link } from "react-router";
 import { Highlight } from "~/components/ui";
 import type { ParsedSearch, Snippet } from "@caretook/data/domain";
 import { highlightRanges } from "@caretook/data/domain";
+import { search as searchText } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /** A link stretched over its row, so a tap anywhere opens the result (the row is `relative isolate`). */
 export const STRETCHED =
@@ -53,10 +55,11 @@ export const Marked = ({ text, search }: { text: string; search: ParsedSearch })
 
 /** A line from the notes, around the match that's only there. */
 export function NotesSnippet({ snippet }: { snippet: Snippet | null }) {
+  const t = useText(searchText);
   if (!snippet) return null;
   return (
     <p className="text-muted text-sm break-words" data-snippet>
-      <span className="sr-only">From the notes: </span>
+      <span className="sr-only">{t("results.fromNotes")}</span>
       <Highlight text={snippet.text} ranges={snippet.ranges} />
     </p>
   );

@@ -6,7 +6,8 @@ import { DETAILS_CONSENT_VERSION } from "@caretook/data/schema";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings, withChange } from "~/lib/calendars/calendarSettings";
-import { LEADS_CAP_NOTE, REMINDERS_EXPLAINED, TODOS_NOTE } from "~/lib/calendars/reminderChoices";
+import { connections } from "@caretook/data/i18n";
+import { leadsCapNote } from "~/lib/calendars/reminderChoices";
 import * as calendar from "./calendar/route";
 import * as settingsLayout from "./layout/route";
 import { apiCalls } from "../../../../../test/api";
@@ -18,6 +19,8 @@ import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 // note on todos, a viewer's own, and offline with nothing on the device. The
 // server is the test's stand-in for `calendars.settings.*`; what it decides
 // (and what the sweep sends) is in the integration tests.
+
+const { explained: REMINDERS_EXPLAINED, todosNote: TODOS_NOTE } = connections.text.calendar.reminders;
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -105,7 +108,7 @@ describe("the Reminders card", () => {
     await expect.element(lead("30 min before")).toBeChecked();
     await expect.element(lead("The morning of, at 7:00")).toBeDisabled();
     await expect.element(lead("2 h before")).toBeDisabled();
-    await expect.element(page.getByText(LEADS_CAP_NOTE)).toBeVisible();
+    await expect.element(page.getByText(leadsCapNote())).toBeVisible();
 
     // Dropping one frees the others.
     await userEvent.click(lead("The evening before, at 18:00"));

@@ -35,7 +35,7 @@
       "scripts/browser-checks"
     ]
   },
-  "tooling": ["scripts/hooks.test.mjs"],
+  "tooling": ["scripts/hooks.test.mjs", ".gitattributes"],
   "reachesCode": [
     { "match": "^(packages/[^/]+|apps/web)/test/", "why": "test setup" },
     { "match": "(^|/)vite\\.config\\.[^/]+$", "why": "a Vite config" },

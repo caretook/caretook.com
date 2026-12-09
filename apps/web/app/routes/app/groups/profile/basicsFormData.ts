@@ -1,7 +1,9 @@
 import type { CareRecipientProfileInput } from "@caretook/data/schema";
 import type { ActionResult } from "~/lib/core/api";
 
+import { profilePages } from "@caretook/data/i18n";
 import { careRecipientProfileZSchema, RECIPIENT_LIMITS } from "@caretook/data/schema";
+import { textOf } from "~/lib/i18n/text";
 import { formString } from "../../../../lib/core/form";
 import { ROUTINE_FIELD_IDS, type RoutineFieldId } from "../../../../lib/profiles/recipientDisplay";
 
@@ -37,10 +39,11 @@ const LIMITS: Partial<Record<BasicsField, number>> = RECIPIENT_LIMITS;
 
 /** What each field's error says (the schema's own messages aren't written for people). */
 const fieldMessage = (field: BasicsField, value: string) => {
-  if (field === "name" && !value.trim()) return "Enter a name.";
-  if (field === "dateOfBirth") return "Enter a valid date.";
-  if (field === "codeStatus" || field === "bloodType") return "Choose one of the options.";
-  return `Use ${LIMITS[field] ?? 120} characters or fewer.`;
+  const t = textOf(profilePages);
+  if (field === "name" && !value.trim()) return t("errors.enterName");
+  if (field === "dateOfBirth") return t("errors.validDate");
+  if (field === "codeStatus" || field === "bloodType") return t("errors.chooseOption");
+  return t("errors.tooLong", { max: LIMITS[field] ?? 120 });
 };
 
 const isField = (value: string): value is BasicsField => (BASICS_FIELDS as readonly string[]).includes(value);
@@ -82,7 +85,7 @@ export const parseBasics = (values: BasicsValues): ParsedBasics => {
     );
     return {
       ok: false,
-      error: "Check the highlighted fields.",
+      error: textOf(profilePages)("errors.check"),
       issues: fields.map((path) => ({ path, message: fieldMessage(path, values[path] ?? "") })),
     };
   }

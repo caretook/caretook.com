@@ -67,7 +67,8 @@ export type LiveNotesEditorHandle = {
  * member's user id and calls `onMention` with it and "member". Their chips
  * show the current name and open nothing; a former member's is greyed.
  * `linkMentions={false}` shows the chips as names, not links (the easy
- * roles, who can't open a provider's page).
+ * roles, who can't open a provider's page). `mentionPopup={false}` keeps
+ * the chips but offers no popup (a writer who can't add providers).
  *
  * `fullScreen` (the entry page) adds an "Open full screen" button, readers
  * included: the same editor moves into a modal over the page, edge to edge,
@@ -85,6 +86,7 @@ export function LiveNotesEditor({
   onAdd,
   onImport,
   linkMentions = true,
+  mentionPopup = true,
   fullScreen,
   members,
   ...options
@@ -103,6 +105,8 @@ export function LiveNotesEditor({
   onImport?: (choice: MentionFromGroup, source: readonly ImportSource[]) => Promise<MentionAddResult>;
   /** Whether mention chips link to the provider's page (default true). */
   linkMentions?: boolean;
+  /** Whether a writer gets the `@` popup (default true); chips show either way. */
+  mentionPopup?: boolean;
   /** Put the cursor in the document on open (a writer starting a new entry). */
   autofocus?: boolean;
   ref?: Ref<LiveNotesEditorHandle>;
@@ -132,10 +136,11 @@ export function LiveNotesEditor({
   // through a ref, because ProseMirror re-reads them on each update.
   const canWriteRef = useRef(canWrite);
 
-  const others = useOtherGroupProviders({ userId: db.userId, groupId, enabled: canWrite && !!providers });
+  const popup = canWrite && mentionPopup && !!providers;
+  const others = useOtherGroupProviders({ userId: db.userId, groupId, enabled: popup });
   const mentions = useMentionPopup({
     providers: providers ?? NO_PROVIDERS,
-    enabled: canWrite && !!providers,
+    enabled: popup,
     onMention,
     onAdd: onAdd ?? ((name) => createProvider(db, groupId, { type: "clinician", name })),
     others,

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { UpcomingListData } from "./useUpcomingData";
 
+import { planner } from "@caretook/data/i18n";
 import { resolveUnits } from "@caretook/data/schema";
 import { useNavigate } from "react-router";
 import {
@@ -17,6 +18,8 @@ import { CardPeople } from "~/components/members/people/CardPeople";
 import { focusNearRow, TodoTree, useTodoTick } from "~/components/todos";
 import { EmptyState, Message, TITLE_SECTION } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { canRemind } from "~/lib/calendars/remindMe";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
@@ -79,7 +82,9 @@ export function UpcomingList({
   readOnly?: boolean;
 }) {
   const { canWrite, userId } = useGroup();
-  const todoNameOf = (id: string) => (id === userId ? "you" : data.nameOf(id));
+  const t = useText(planner);
+  const words = useWords();
+  const todoNameOf = (id: string) => (id === userId ? t("names.you") : data.nameOf(id));
   const cancelling = useEventCancel();
   const rescheduling = useEventReschedule(groupId, canWrite);
   const remind = useRemindMe(groupId);
@@ -127,7 +132,7 @@ export function UpcomingList({
   const cardOf = (entry: TimelineEntry) => {
     const contacts = data.contactsOf(entry.id);
     const place = placeOf(entry, contacts);
-    const actions = upcomingActions(entry, contacts);
+    const actions = upcomingActions(entry, contacts, words);
     const people = data.peopleOf?.(entry);
     const rescheduled = data.rescheduledOf(entry);
     return (

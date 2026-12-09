@@ -1,5 +1,11 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
-import type { ActiveExtraChip, ActiveFilterChip, FilterSheetSection, FilterState } from "~/components/ui";
+import type {
+  ActiveExtraChip,
+  ActiveFilterChip,
+  FilterChange,
+  FilterSheetSection,
+  FilterState,
+} from "~/components/ui";
 import type { LocalQuery } from "~/lib/timeline/timeline.sync";
 import type { Computed } from "~/lib/sync/deviceRow";
 import type { TimelineSectionData } from "./timelineFilterSections";
@@ -8,6 +14,7 @@ import { CalendarRange, Tag } from "lucide-react";
 import { ActiveFilters, ICON_SM } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useMemberLookOf } from "~/lib/care-groups/useMemberLooks";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { useGroupTypedNames } from "~/lib/timeline/entryMembers.sync";
@@ -81,12 +88,13 @@ export function TimelineActiveFilters({
   choices: FilterState;
   countQuery: (state: FilterState) => LocalQuery;
   personOf: (userId: string) => { name: string; image: string | null };
-  onChange: (next: FilterState) => void;
+  onChange: (next: FilterChange) => void;
   /** The search's chip, while there is one to show. */
   search: ActiveExtraChip | null;
   onEmptied: () => void;
 }) {
   const { id: groupId } = useGroup();
+  const words = useWords();
   const names = useGroupTypedNames(groupId);
   const lookOf = useMemberLookOf();
   const count = countQuery(choices);
@@ -95,7 +103,10 @@ export function TimelineActiveFilters({
     ...new Set([...(choices.chosen[LOGGED_BY_SECTION] ?? []), ...(choices.chosen[INVOLVED_SECTION] ?? [])]),
   ].filter((id) => !id.startsWith("name:"));
   const members = people.map((userId) => ({ userId, ...personOf(userId) }));
-  const sections = withLooks(timelineFilterSections({ ...data, members, names }, choices), lookOf);
+  const sections = withLooks(
+    timelineFilterSections({ ...data, members, names }, choices, null, words),
+    lookOf,
+  );
   return (
     <ActiveFilters
       sections={sections}

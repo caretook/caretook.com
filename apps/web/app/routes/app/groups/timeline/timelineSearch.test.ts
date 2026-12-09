@@ -1,5 +1,13 @@
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { NO_MATCH, searchAnnouncement, searchStateText, timelineSearch } from "./timelineSearch";
+import {
+  NO_MATCH,
+  searchAnnouncement,
+  searchEndText,
+  searchStateText,
+  timelineSearch,
+} from "./timelineSearch";
 
 const GROUP = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 
@@ -30,7 +38,7 @@ describe("timelineSearch", () => {
 
 describe("searchStateText", () => {
   it("says why nothing shows", () => {
-    const said = (["preparing", "unavailable", "empty"] as const).map(searchStateText);
+    const said = (["preparing", "unavailable", "empty"] as const).map((state) => searchStateText(state));
     expect(said.every((text) => !!text?.trim())).toBe(true);
     expect(new Set(said).size).toBe(3);
     expect(searchStateText("ready")).toBeNull();
@@ -60,5 +68,20 @@ describe("searchAnnouncement", () => {
   it("says the empty text, or why nothing shows", () => {
     expect(searchAnnouncement(base)).toBe("No entries match “walk”.");
     expect(searchAnnouncement({ ...base, state: "preparing" })).toBe("Preparing search…");
+  });
+});
+
+describe("search text in Spanish", () => {
+  const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+
+  it("says the state, the end and the count with its plural form", () => {
+    expect(searchStateText("preparing", spanish)).toBe("Preparando la búsqueda…");
+    expect(searchEndText(spanish)).toBe("Esas son todas las coincidencias.");
+    const base = { q: "caminar", state: "ready", hasOlder: false, emptyText: "", words: spanish } as const;
+    expect(searchAnnouncement({ ...base, shown: 1 })).toBe("1 registro coincide con “caminar”.");
+    expect(searchAnnouncement({ ...base, shown: 12 })).toBe("12 registros coinciden con “caminar”.");
+    expect(searchAnnouncement({ ...base, shown: 30, hasOlder: true })).toBe(
+      "30+ registros coinciden con “caminar”.",
+    );
   });
 });

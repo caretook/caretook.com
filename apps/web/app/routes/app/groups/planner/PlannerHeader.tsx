@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import type { MenuEntry, SearchFilterBarProps } from "~/components/ui";
 
+import { planner } from "@caretook/data/i18n";
 import { CalendarPlus, ListTodo } from "lucide-react";
 import { useLocation } from "react-router";
 import { PageHeader, SearchFilterBar, TabNav } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { listSearch, PLANNER_TODO_STATE, TODO_SHEET_STATE } from "~/lib/todos/todoSheets";
 import { plannerReturnState } from "~/lib/appointments/plannerReturn";
@@ -40,6 +42,7 @@ export function PlannerHeader({
   actions?: ReactNode;
 }) {
   const { id: groupId, canWrite, easyRole } = useGroup();
+  const t = useText(planner);
   const location = useLocation();
   const search = view === "tags" ? "" : location.search;
   const section = sectionAccent("planner", { easy: easyRole });
@@ -47,19 +50,19 @@ export function PlannerHeader({
   const upcoming = appUrls.planner(groupId);
   const tabs = [
     {
-      label: "Upcoming",
+      label: t("tabs.upcoming"),
       to: appUrls.planner(groupId, tabSearch(search, view === "past" ? "past" : "planner")),
       // Past's path is under this one, so only the exact path counts.
       match: (pathname: string) => pathname.replace(/\/+$/, "") === upcoming,
     },
-    { label: "Past", to: appUrls.plannerPast(groupId, tabSearch(search, "past")) },
-    { label: "Todos", to: appUrls.todos(groupId, listSearch(search)) },
-    { label: "Tags", to: appUrls.plannerTags(groupId) },
+    { label: t("tabs.past"), to: appUrls.plannerPast(groupId, tabSearch(search, "past")) },
+    { label: t("tabs.todos"), to: appUrls.todos(groupId, listSearch(search)) },
+    { label: t("tabs.tags"), to: appUrls.plannerTags(groupId) },
   ];
   const add: MenuEntry[] = [
     {
       id: "appointment",
-      label: "Event",
+      label: t("add.event"),
       icon: CalendarPlus,
       href: appUrls.newPlannerEntry(groupId, "event"),
       // Its back link returns to the Planner: Upcoming or Past by its time once saved (B-690).
@@ -67,7 +70,7 @@ export function PlannerHeader({
     },
     {
       id: "todo",
-      label: "Todo",
+      label: t("add.todo"),
       icon: ListTodo,
       // On the Todos tab its chip is kept for the list under the sheet. From
       // Upcoming or Past a save lands on Todos; Cancel goes back to the tab.
@@ -79,12 +82,12 @@ export function PlannerHeader({
   return (
     <div className="space-y-3">
       <PageHeader
-        title="Planner"
+        title={t("title")}
         actions={actions}
-        add={canWrite && { label: "Add", items: add }}
+        add={canWrite && { label: t("add.label"), items: add }}
         {...section}
       />
-      <TabNav label="Upcoming, past, todos or tags" tabs={tabs} accent={section?.accent} />
+      <TabNav label={t("tabs.label")} tabs={tabs} accent={section?.accent} />
       {bar && <SearchFilterBar {...bar} />}
     </div>
   );

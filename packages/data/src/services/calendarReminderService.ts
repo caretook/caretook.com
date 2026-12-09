@@ -1,3 +1,4 @@
+import type { Language } from "../db/schema/app-shell/language";
 import type { ReminderLead } from "../db/schema";
 import type { Tx } from "../db";
 
@@ -11,6 +12,7 @@ import {
   memberCalendarSettingSchema,
   providerSchema,
   reminderOverrideSchema,
+  savedOrDefault,
   todoSchema,
   timelineEntryProviderSchema,
   timelineEntrySchema,
@@ -23,7 +25,7 @@ import type { ReminderOverrideRule } from "../domain/calendars/reminderPlan";
 
 // What the reminder sweep reads, as the system: for
 // every group where a current member has reminders on, its recipient, those
-// members (address, leads, consent), the appointments and their
+// members (address, language, leads, consent), the appointments and their
 // assignees' open todos starting in a window, and those members' overrides.
 // Not a model service: one sweep reads across groups with direct queries,
 // like the outbox's. The sweep itself (planning, notify) is
@@ -38,6 +40,8 @@ export const LAST_RUN_KEY = "calendars.lastReminderRunAt";
 export type ReminderRecipientMember = {
   userId: string;
   email: string;
+  /** Their saved language, else English: the reminder's words. */
+  language: Language;
   leads: ReminderLead[];
   detailsConsent: boolean;
 };
@@ -87,6 +91,7 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
         groupId: setting.groupId,
         userId: setting.userId,
         email: userSchema.email,
+        preferences: userSchema.preferences,
         leads: setting.reminderLeads,
         consentAt: setting.detailsConsentAt,
         consentVersion: setting.detailsConsentVersion,
@@ -205,6 +210,7 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
       .map((m) => ({
         userId: m.userId,
         email: m.email,
+        language: savedOrDefault(m.preferences),
         leads: m.leads,
         detailsConsent: hasDetailsConsent(m),
       })),

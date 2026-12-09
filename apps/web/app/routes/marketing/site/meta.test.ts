@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { BRAND } from "../../../components/brand/name";
 
 import { content as about } from "../about/content";
+import { contentEs as aboutEs } from "../about/content.es";
+import * as aboutRoute from "../about/route";
 import { content as contact } from "../contact/content";
 import { content as faq } from "../faq/content";
 import { content as features } from "../features/content";
@@ -13,6 +15,7 @@ import {
   DEFAULT_SITE_URL,
   marketingMeta,
   organizationJsonLd,
+  pageMeta,
   pageTitle,
   resolveSiteUrl,
   siteUrlFrom,
@@ -166,5 +169,54 @@ describe("marketingMeta", () => {
   it("emits each tag once", () => {
     const keys = tags.map((t) => JSON.stringify([t.title, t.name, t.property, t.rel]));
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("a page's languages in its head", () => {
+  const siteUrl = "https://caretook.com";
+  const head = (page: Parameters<typeof pageMeta>[0], language: "en" | "es") =>
+    marketingMeta({ title: "t", description: "d", siteUrl, ...pageMeta(page, language) }) as Tag[];
+  const alternates = (tags: Tag[]) =>
+    Object.fromEntries(
+      tags.filter((t) => t.rel === "alternate").map((t) => [String(t.hrefLang), t.href] as const),
+    );
+  const canonical = (tags: Tag[]) => tags.filter((t) => t.rel === "canonical").map((t) => t.href);
+
+  it("gives a page with Spanish the en, es and x-default alternates, and its own canonical in each language", () => {
+    const both = { en: `${siteUrl}/about`, es: `${siteUrl}/es/about`, "x-default": `${siteUrl}/about` };
+    const english = head("about", "en");
+    const spanish = head("about", "es");
+    expect(alternates(english)).toEqual(both);
+    expect(alternates(spanish)).toEqual(both);
+    expect(canonical(english)).toEqual([`${siteUrl}/about`]);
+    expect(canonical(spanish)).toEqual([`${siteUrl}/es/about`]);
+    expect(content(spanish, "property", "og:url")).toBe(`${siteUrl}/es/about`);
+    expect(content(english, "property", "og:locale")).toBe("en_US");
+    expect(content(spanish, "property", "og:locale")).toBe("es_LA");
+    expect(content(spanish, "property", "og:locale:alternate")).toBe("en_US");
+  });
+
+  it("gives a page in one language no alternates", () => {
+    const tags = marketingMeta({
+      title: "Notes",
+      description: "A page with no translation.",
+      path: "/notes",
+      siteUrl,
+      alternates: [{ language: "en", path: "/notes" }],
+    });
+    expect(alternates(tags)).toEqual({});
+    expect(find(tags, "property", "og:locale:alternate")).toBeUndefined();
+    expect(canonical(tags)).toEqual([`${siteUrl}/notes`]);
+  });
+
+  it("follows the route: About's /es/ route has the Spanish title and address", () => {
+    const meta = (id: string) =>
+      aboutRoute.meta({ matches: [{ id: "marketing", loaderData: { siteUrl } }, { id }] } as never) as Tag[];
+    const spanish = meta("es/about");
+    expect(find(spanish, "title", pageTitle(aboutEs.meta.title))).toBeTruthy();
+    expect(canonical(spanish)).toEqual([`${siteUrl}/es/about`]);
+    const english = meta("routes/marketing/about/route");
+    expect(find(english, "title", pageTitle(about.meta.title))).toBeTruthy();
+    expect(canonical(english)).toEqual([`${siteUrl}/about`]);
   });
 });

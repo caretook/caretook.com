@@ -2,6 +2,7 @@ import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import type { ReactNode } from "react";
 
+import { entrySections as sectionText } from "@caretook/data/i18n";
 import { Link2, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -10,6 +11,8 @@ import { TodoClaim } from "~/components/todos/TodoClaim";
 import { Badge, Button, ComboBox, IconButton, Message, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
@@ -34,8 +37,6 @@ const NO_MEMBERS: MemberRow[] = [];
 /** How many done todos the section shows, newest first. */
 export const ENTRY_DONE_LIMIT = 20;
 
-const KIND_WORD = { note: "note", event: "event" } as const;
-
 /**
  * A stored note's or event's Todos (replacing `LinkedTodos`
  * here): its linked open todos in list order, each with its tick (for
@@ -49,6 +50,7 @@ const KIND_WORD = { note: "note", event: "event" } as const;
  */
 export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | "event" }) {
   const group = useGroup();
+  const t = useText(sectionText);
   const writer = isTodoWriter(group.role);
   const timeZone = group.recipient?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const now = useNow(60_000);
@@ -70,8 +72,10 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
   const done = useMemo(() => doneOrder(todos.filter((t) => t.doneAt)).slice(0, ENTRY_DONE_LIMIT), [todos]);
   const nameOf = useCallback(
     (userId: string) =>
-      userId === group.userId ? "you" : (members.find((m) => m.user_id === userId)?.name ?? "Former member"),
-    [members, group.userId],
+      userId === group.userId
+        ? t("todos.you")
+        : (members.find((m) => m.user_id === userId)?.name ?? t("todos.former")),
+    [members, group.userId, t],
   );
   const chainOf = useQuickAddChains(open);
   const { complete, reopen, busy, error: tickError } = useTodoTick(group.id);
@@ -130,7 +134,7 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
     <section aria-labelledby={`entry-todos-${entryId}`} className="space-y-2" data-entry-todos="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`entry-todos-${entryId}`} className={TITLE_SECTION}>
-          Todos
+          {t("todos.title")}
         </h2>
         {writer && (
           <Button
@@ -142,7 +146,7 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
             expanded={picking}
             data-entry-todos-link=""
           >
-            Link a todo
+            {t("todos.link")}
           </Button>
         )}
       </div>
@@ -157,16 +161,16 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
         />
       )}
       {open.length > 0 && (
-        <ul className={list} aria-label="Open todos">
+        <ul className={list} aria-label={t("todos.open")}>
           {open.map(row)}
         </ul>
       )}
       {writer && todos.length === 0 && !picking && (
-        <p className="text-muted text-sm">No todos linked to this {KIND_WORD[kind]}.</p>
+        <p className="text-muted text-sm">{t(`todos.empty.${kind}`)}</p>
       )}
       <TodoQuickAdd link={{ entryId }} form="full" />
       {done.length > 0 && (
-        <ul className={list} aria-label="Done todos" data-entry-todos-done="">
+        <ul className={list} aria-label={t("todos.done")} data-entry-todos-done="">
           {done.map(row)}
         </ul>
       )}
@@ -199,9 +203,13 @@ function EntryTodoRow({
   kind: "note" | "event";
 }) {
   const group = useGroup();
+  const t = useText(sectionText);
+  const words = useWords();
   const state = todoState(todo, now, timeZone);
-  const assignee = assigneeLabel(todo, nameOf);
-  const line = todo.doneAt ? doneText(todo, nameOf, now, timeZone) : dueText(todo, now, timeZone);
+  const assignee = assigneeLabel(todo, nameOf, words);
+  const line = todo.doneAt
+    ? doneText(todo, nameOf, now, timeZone, group.userId, words)
+    : dueText(todo, now, timeZone, words);
   return (
     <li className="flex items-start gap-3 py-2.5" data-todo={todo.id} data-todo-state={state}>
       {canCompleteTodo({ role: group.role, userId: group.userId, todo }) ? (
@@ -243,7 +251,7 @@ function EntryTodoRow({
       </div>
       {onRemove && (
         <IconButton
-          label={`Remove “${todo.title}” from this ${KIND_WORD[kind]}`}
+          label={t(`todos.remove.${kind}`, { title: todo.title })}
           icon={X}
           onPress={() => onRemove(todo)}
           data-entry-todo-remove=""
@@ -269,6 +277,7 @@ function TodoPicker({
   onPick: (todoId: string) => void;
   onClose: (reason: "blur" | "escape") => void;
 }) {
+  const t = useText(sectionText);
   const query = todosQuery(groupId);
   const rows = useLiveQuery<TodoRow>(query.sql, query.params, NO_TODOS);
   const todos = useMemo(() => toTodos(rows), [rows]);
@@ -281,13 +290,13 @@ function TodoPicker({
   return (
     <div className="w-full max-w-sm">
       <ComboBox
-        label="Find a todo to link"
-        placeholder="Search open todos"
+        label={t("todos.picker.label")}
+        placeholder={t("todos.picker.placeholder")}
         options={options}
         inputValue={text}
         onInputChange={setText}
         onSelect={onPick}
-        emptyText={text.trim() ? "No open todos match" : "No open todos to link"}
+        emptyText={text.trim() ? t("todos.picker.noMatch") : t("todos.picker.none")}
         onClose={onClose}
         focusOnMount
       />

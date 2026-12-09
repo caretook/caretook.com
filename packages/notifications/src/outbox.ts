@@ -1,4 +1,5 @@
 import type { AppError, OutboxStatus, PurgeLimits, Tx } from "@caretook/data";
+import type { Language } from "@caretook/data/language";
 import type { NotificationDefinition } from "./define";
 import type { NotificationName } from "./registry";
 import type { NotificationData } from "./render";
@@ -9,9 +10,11 @@ import {
   PURGE_BATCH_SIZE,
   PURGE_MAX_BATCHES,
   SUPPRESSED_ERROR,
+  DEFAULT_LANGUAGE,
   SYSTEM_USER,
   dbMayFail,
   deleteInBatches,
+  emailKey,
   emailSuppressionService,
   getDb,
   isError,
@@ -19,7 +22,9 @@ import {
   newError,
   notificationOutboxSchema as outbox,
   rateLimitService,
+  resolveLanguagePreference,
   txOrDb,
+  userSchema,
 } from "@caretook/data";
 import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -124,6 +129,16 @@ export type NotifyOptions<N extends NotificationName> = {
    * never sent, and no retry is scheduled past it. Left out: it never expires.
    */
   expiresAt?: string;
+  /**
+   * The language to write it in. Left out: the saved language of the account
+   * with this inbox, else English (an address with no account, mail to staff).
+   */
+  language?: Language;
+  /**
+   * With no `language`, the language for an address whose account has none
+   * saved (or that has no account), instead of English: an invite's.
+   */
+  fallbackLanguage?: Language;
   /** The caller's transaction: the row commits or rolls back with it. */
   tx?: Tx;
   /**
@@ -137,6 +152,21 @@ export type Queued = { id: string; created: boolean };
 
 const recipientZ = z.email();
 
+/** The saved language of the account with `address`'s inbox, else `fallback` (English). */
+export const recipientLanguage = async (
+  address: string,
+  tx?: Tx,
+  fallback: Language = DEFAULT_LANGUAGE,
+): Promise<Language | AppError> =>
+  dbMayFail(async () => {
+    const [row] = await txOrDb(tx)
+      .select({ preferences: userSchema.preferences })
+      .from(userSchema)
+      .where(eq(userSchema.emailKey, emailKey(address)))
+      .limit(1);
+    return resolveLanguagePreference(row?.preferences) ?? fallback;
+  }, "notify:enqueue");
+
 /**
  * Queue a notification: validate its data, render it, and write an outbox
  * row (in `tx` when given). Returns the row's id, or an AppError for bad data
@@ -144,7 +174,17 @@ const recipientZ = z.email();
  */
 export const notify = async <N extends NotificationName>(
   name: N,
-  { to, actor, data, idempotencyKey, expiresAt, tx, deliver = true }: NotifyOptions<N>,
+  {
+    to,
+    actor,
+    data,
+    idempotencyKey,
+    expiresAt,
+    language,
+    fallbackLanguage,
+    tx,
+    deliver = true,
+  }: NotifyOptions<N>,
 ): Promise<Queued | AppError> => {
   const recipient = to.trim();
   if (!recipientZ.safeParse(recipient).success) {
@@ -161,7 +201,13 @@ export const notify = async <N extends NotificationName>(
   }
 
   const config = getMailConfig();
-  const rendered = await renderNotification(name, data, { recipient, appUrl: config.appUrl });
+  const written = language ?? (await recipientLanguage(recipient, tx, fallbackLanguage));
+  if (isError(written)) return written;
+  const rendered = await renderNotification(name, data, {
+    recipient,
+    appUrl: config.appUrl,
+    language: written,
+  });
   if (isError(rendered)) return rendered;
 
   const db = txOrDb(tx);
