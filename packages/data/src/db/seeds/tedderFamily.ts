@@ -75,8 +75,8 @@ const OWNER = "tedder@example.com";
 const HELPER = "tedderhelper@example.com";
 
 export const TEDDER_USERS = [
-  { email: OWNER, name: "Dev Tedder" },
-  { email: HELPER, name: "Dev Tedder Helper" },
+  { email: OWNER, name: "Ruth Calloway" },
+  { email: HELPER, name: "Ben Calloway" },
 ] as const satisfies readonly Pick<UserInsert, "email" | "name">[];
 
 type Email = (typeof TEDDER_USERS)[number]["email"];

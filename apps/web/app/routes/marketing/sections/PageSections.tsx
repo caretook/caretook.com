@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { screenshotSources, SCREENSHOT_SIZE, type ScreenshotRef } from "../site/screenshots";
+import { screenshotFrame, screenshotSize, screenshotSources, type ScreenshotRef } from "../site/screenshots";
 import { MarketingIcon } from "./icons";
 import {
   BAND_ALT,
@@ -73,13 +73,16 @@ export function JumpLinks({ items }: { items: { id: string; heading: string }[] 
 
 /**
  * An app picture from the image host, in the theme the page shows, each at
- * 420 or 840 px for the 300 px frame. The first `<picture>` follows the
- * device (`prefers-color-scheme`); the second is its opposite, and app.css
- * swaps them when a stored theme (`data-theme`, set before paint) differs
- * from the device. CSS alone, so prerendered HTML picks right with no
- * JavaScript and no flash. The opposite is always lazy: hidden, it's never
- * fetched. Lazy unless `eager` (the first image on a page that shows it
- * above the fold).
+ * 420 or 840 px for its frame. The first `<picture>` follows the device
+ * (`prefers-color-scheme`); the second is its opposite, and app.css swaps
+ * them when a stored theme (`data-theme`, set before paint) differs from the
+ * device. CSS alone, so prerendered HTML picks right with no JavaScript and no
+ * flash. The opposite is always lazy: hidden, it's never fetched. Lazy unless
+ * `eager` (the first image on a page that shows it above the fold).
+ *
+ * A phone picture is a rounded card up to 300 px wide; a desktop picture sits
+ * in a plain laptop: a dark bezel round the screen over a wider base (drawn,
+ * so hidden from assistive tech), up to 560 px wide.
  */
 export function Screenshot({
   image,
@@ -91,17 +94,22 @@ export function Screenshot({
   className?: string;
 }) {
   const sources = screenshotSources(image.name);
-  const img = "h-auto w-full rounded-box border border-base-300 bg-base-100 shadow-lg";
-  return (
-    <figure className={`mx-auto w-full max-w-[300px] ${className}`}>
+  const size = screenshotSize(image.name);
+  const desktop = screenshotFrame(image.name) === "desktop";
+  const sizes = desktop ? DESKTOP_SIZES : PHONE_SIZES;
+  const img = desktop
+    ? "block h-auto w-full rounded-sm bg-base-100"
+    : "h-auto w-full rounded-box border border-base-300 bg-base-100 shadow-lg";
+  const pictures = (
+    <>
       <picture data-shot="device">
-        <source media="(prefers-color-scheme: dark)" srcSet={sources.dark} sizes={SIZES} />
+        <source media="(prefers-color-scheme: dark)" srcSet={sources.dark} sizes={sizes} />
         <img
           src={sources.src}
           srcSet={sources.light}
-          sizes={SIZES}
-          width={SCREENSHOT_SIZE.width}
-          height={SCREENSHOT_SIZE.height}
+          sizes={sizes}
+          width={size.width}
+          height={size.height}
           alt={image.alt}
           loading={eager ? "eager" : "lazy"}
           decoding="async"
@@ -109,20 +117,34 @@ export function Screenshot({
         />
       </picture>
       <picture data-shot="opposite">
-        <source media="(prefers-color-scheme: dark)" srcSet={sources.light} sizes={SIZES} />
+        <source media="(prefers-color-scheme: dark)" srcSet={sources.light} sizes={sizes} />
         {/* `src` serves only browsers without `srcset`. */}
         <img
           src={sources.src}
           srcSet={sources.dark}
-          sizes={SIZES}
-          width={SCREENSHOT_SIZE.width}
-          height={SCREENSHOT_SIZE.height}
+          sizes={sizes}
+          width={size.width}
+          height={size.height}
           alt={image.alt}
           loading="lazy"
           decoding="async"
           className={img}
         />
       </picture>
+    </>
+  );
+  return (
+    <figure className={`mx-auto w-full ${desktop ? "max-w-[560px]" : "max-w-[300px]"} ${className}`}>
+      {desktop ? (
+        <div data-frame="desktop">
+          <div className="mx-[6%] rounded-t-xl bg-neutral p-[2%] pb-[3%] shadow-lg">{pictures}</div>
+          <div aria-hidden="true" className="h-3 rounded-t-sm rounded-b-xl bg-base-300 shadow-md">
+            <div className="mx-auto h-1.5 w-1/6 rounded-b-md bg-base-content/15" />
+          </div>
+        </div>
+      ) : (
+        pictures
+      )}
       {image.caption && (
         <figcaption className="mt-3 text-center text-base text-base-content/70">{image.caption}</figcaption>
       )}
@@ -130,12 +152,15 @@ export function Screenshot({
   );
 }
 
-/** The frame is at most 300 px wide, narrower only on the smallest phones. */
-const SIZES = "(max-width: 340px) 100vw, 300px";
+/** A phone frame is at most 300 px wide, narrower only on the smallest phones. */
+const PHONE_SIZES = "(max-width: 340px) 100vw, 300px";
+/** A desktop screen is most of a 560 px laptop, or of the phone's width below it. */
+const DESKTOP_SIZES = "(max-width: 600px) 90vw, 500px";
 
 /**
  * One feature at length on its own band: text and points beside its
- * screenshot (alternating sides from `sm`). With no screenshot, its icon
+ * screenshot (alternating sides from `sm`; a desktop picture takes half the
+ * row, a phone one a 300 px track). With no screenshot, its icon
  * stands large in the image's column instead (decorative, so hidden from
  * assistive tech; the phone keeps the small tile above the heading).
  */
@@ -151,8 +176,13 @@ export function Showcase({
   band?: "page" | "alt";
 }) {
   const aside = flip ? "sm:order-1" : "";
-  // The text always takes the flexible track and the aside the 300px one, on either side.
-  const tracks = flip ? "sm:grid-cols-[300px_minmax(0,1fr)]" : "sm:grid-cols-[minmax(0,1fr)_300px]";
+  // The text always takes the flexible track and a phone aside the 300px one, on either side.
+  const tracks =
+    content.image && screenshotFrame(content.image.name) === "desktop"
+      ? "sm:grid-cols-2"
+      : flip
+        ? "sm:grid-cols-[300px_minmax(0,1fr)]"
+        : "sm:grid-cols-[minmax(0,1fr)_300px]";
   return (
     <section
       id={content.id}

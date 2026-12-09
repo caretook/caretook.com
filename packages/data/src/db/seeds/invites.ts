@@ -24,6 +24,7 @@ import { DEV_GROUP_ID } from "./careGroups";
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
 export const JOINER_EMAIL = "joiner@example.com";
+export const JOINER_NAME = "Sam Okoro";
 const OWNER_EMAIL = "member@example.com";
 
 export const EMAIL_INVITE_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8f0001";
@@ -41,7 +42,7 @@ export const seed = async () => {
 
   await db
     .insert(userSchema)
-    .values({ email: JOINER_EMAIL, name: "Dev Joiner", role: "member", emailVerified: true, ...seedAudits })
+    .values({ email: JOINER_EMAIL, name: JOINER_NAME, role: "member", emailVerified: true, ...seedAudits })
     .onConflictDoNothing({ target: userSchema.email });
   const [joiner] = await db
     .select({ id: userSchema.id })
