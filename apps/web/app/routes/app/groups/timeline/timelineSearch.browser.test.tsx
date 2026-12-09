@@ -7,7 +7,7 @@ import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { SEARCH_PLACEHOLDER } from "~/components/ui/SearchFilterBar";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
-import { SEARCH_END_TEXT } from "./timelineSearch";
+import { searchEndText } from "./timelineSearch";
 import { at, fx, TEST_USER } from "../../../../../test/fixtures";
 import {
   closeFilters,
@@ -196,7 +196,7 @@ describe("searching the timeline", () => {
     expect(texts().length).toBe(35);
     await expect
       .poll(() => document.querySelector("[data-older-entries]")?.textContent)
-      .toContain(SEARCH_END_TEXT);
+      .toContain(searchEndText());
 
     // A changed search (still more than a page of matches) starts from one page.
     await openField();
