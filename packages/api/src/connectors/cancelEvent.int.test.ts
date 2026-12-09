@@ -170,7 +170,7 @@ describe("cancel_event", () => {
   it("cancels this and later visits: the series ends before it, touched visits kept, the rest removed", async () => {
     const w = await world();
     const token = await w.connect();
-    const today = dayInZone(new Date(), ZONE);
+    const today = dayInZone(daysAhead(0), ZONE);
     const series = await w.series(addDays(today, -3));
     const visit = (offset: number) => seriesVisitId(series.id, addDays(today, offset));
     // A past visit (the server writes none before today), two days back.
@@ -246,7 +246,7 @@ describe("cancel_event", () => {
   it("cancels a whole series from its first visit, and refuses a viewer's", async () => {
     const w = await world();
     const token = await w.connect();
-    const today = dayInZone(new Date(), ZONE);
+    const today = dayInZone(daysAhead(0), ZONE);
     const series = await w.series(addDays(today, 1));
     const first = seriesVisitId(series.id, addDays(today, 1));
 
