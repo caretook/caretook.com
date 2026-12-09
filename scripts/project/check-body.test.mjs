@@ -364,6 +364,46 @@ describe("check-body.sh", () => {
       "docs:budget",
     ]);
   });
+
+  it("a quick check adds the companions its --changed run doesn't reach, after it (B-1820)", () => {
+    const limits = "packages/api/src/callLimits.int.test.ts";
+    const shape = "apps/web/test/fixtureShape.browser.test.tsx";
+    mkdirSync(join(root, "packages/api/src"), { recursive: true });
+    mkdirSync(join(root, "apps/web/test"), { recursive: true });
+    writeFileSync(join(root, limits), "");
+    writeFileSync(join(root, shape), "");
+    writeFileSync(join(root, "a.int.test.ts"), "");
+    const counts = join(root, "counts");
+    const diff = "packages/api/src/router.ts,apps/web/app/lib/sync/schema.ts,a.int.test.ts";
+    try {
+      const r = body(["quick", "base", "a.int.test.ts"], "", {
+        STUB_DIFF: diff,
+        STUB_RELATED: "a.int.test.ts",
+        RISA_CHECK_COUNTS: counts,
+      });
+      expect(r.status).toBe(0);
+      expect(afterStatic(r)).toEqual([
+        UNIT,
+        "exec vitest run --changed base --passWithNoTests --project integration",
+        `exec vitest run --project integration ${limits}`,
+        `exec vitest run --project web:components ${shape}`,
+        "docs:budget",
+        "build:budget",
+      ]);
+      expect(readFileSync(counts, "utf8").split(" ")[0]).toBe("3");
+      expect(r.out).toMatch(/quick check: 3 of .*companion/);
+      // A companion the --changed run already reaches runs there only.
+      const reached = body(["quick", "base"], "", {
+        STUB_DIFF: diff,
+        STUB_RELATED: `a.int.test.ts,${limits}`,
+      });
+      expect(afterStatic(reached)).not.toContain(`exec vitest run --project integration ${limits}`);
+    } finally {
+      rmSync(join(root, "packages"), { recursive: true, force: true });
+      rmSync(join(root, "apps"), { recursive: true, force: true });
+      rmSync(counts, { force: true });
+    }
+  });
 });
 
 describe("check-body.sh runs the build budget when the diff can change the bundle (B-1614)", () => {

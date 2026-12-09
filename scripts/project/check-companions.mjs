@@ -17,6 +17,25 @@ export const COMPANIONS = [
     tests: ["packages/api/src/connectors/readTools.int.test.ts"],
     why: "every connector tool joins the read tools' privacy and ids cases",
   },
+  {
+    // The router, the procedure builders, the sync upload procedure, and the modules
+    // directly in an area's folder, where its procedures live (not its tests, nor
+    // the connector tools' folder).
+    match: /^packages\/api\/src\/(?:(?:router|procedures|sync)\.ts|[^/]+\/[^/.]+\.ts)$/,
+    tests: ["packages/api/src/callLimits.int.test.ts"],
+    why: "every oRPC procedure the router serves needs a call limit in CALL_LIMITS",
+  },
+  {
+    // The data schema's area folders and their index (not their unit tests).
+    match: /^packages\/data\/src\/db\/schema\/(?:index|[^/]+\/[^/.]+)\.ts$/,
+    tests: ["packages/data/src/services/accountExport.int.test.ts"],
+    why: "every table the export spec exports needs a row in the account export",
+  },
+  {
+    match: /^apps\/web\/app\/lib\/sync\/schema\.ts$/,
+    tests: ["apps/web/test/fixtureShape.browser.test.tsx"],
+    why: "every device table needs a server schema, or a reason, and a default fixture",
+  },
 ];
 
 /**
