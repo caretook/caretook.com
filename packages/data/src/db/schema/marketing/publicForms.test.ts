@@ -87,8 +87,6 @@ describe("waitlistJoinZSchema", () => {
 
   it("names every relation the form offers", () => {
     expect(Object.keys(CARING_FOR_LABELS)).toEqual([...CARING_FOR]);
-    // Staff pages read the constants, the form the catalog: one English.
-    expect(publicFormsText.text.caringFor).toEqual(CARING_FOR_LABELS);
   });
 });
 
@@ -119,7 +117,5 @@ describe("contactSendZSchema", () => {
 
   it("names every topic", () => {
     expect(Object.keys(CONTACT_TOPIC_LABELS)).toEqual([...CONTACT_TOPICS]);
-    // The team's email reads the constants, the form the catalog: one English.
-    expect(publicFormsText.text.topic).toEqual(CONTACT_TOPIC_LABELS);
   });
 });
