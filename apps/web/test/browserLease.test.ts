@@ -236,6 +236,16 @@ describe("the browser lease helper", () => {
     expect(leaseErr).toContain("no-such-lease-command");
   });
 
+  it("fails only once the command's messages have all reached the sink", async () => {
+    // A command whose last message comes after it has exited: a child still
+    // holding its stderr writes it later.
+    const script = join(root, "late-stderr.sh");
+    writeFileSync(script, `(sleep 0.3; echo "late complaint" >&2) &\nexit 3\n`);
+    const repo = repoWith("late-stderr", { lease: `sh ${script}` });
+    await expect(holdLease({ repo, main, env, stderr: toLeaseErr })).rejects.toThrow(/exited with 3/);
+    expect(leaseErr).toContain("late complaint");
+  });
+
   it("adds its early release to a run once, and never in watch mode (the setup runs once per process)", () => {
     const configure = (watch: boolean) => {
       const vitest = { config: { watch, reporters: [] as unknown[] } };
