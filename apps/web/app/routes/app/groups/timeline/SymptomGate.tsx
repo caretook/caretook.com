@@ -1,7 +1,9 @@
 import type { SymptomGateState } from "./useSymptomGate";
 
 import { useEffect, useId, useRef } from "react";
+import { timelineForms } from "@caretook/data/i18n";
 import { Button } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * The inline choice before a new symptom name is added:
@@ -23,6 +25,7 @@ export function SymptomGate({
   takeFocus?: boolean;
 }) {
   const id = useId();
+  const t = useText(timelineForms);
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (takeFocus) first.current?.focus();
@@ -35,7 +38,7 @@ export function SymptomGate({
       data-symptom-gate=""
     >
       <p id={id} className={size === "lg" ? "text-lg" : undefined}>
-        The group already has a similar symptom. Use it, or add “{gate.name}” as new?
+        {t("gate.question", { name: gate.name })}
       </p>
       <div className="flex flex-wrap gap-2">
         {gate.similar.map((type, i) => (
@@ -47,11 +50,11 @@ export function SymptomGate({
             onClick={() => onUse(type.name)}
             data-use-symptom={type.name}
           >
-            Use {type.name}
+            {t("gate.use", { name: type.name })}
           </Button>
         ))}
         <Button size={size} onClick={onAddNew} data-add-symptom="">
-          Add new
+          {t("gate.addNew")}
         </Button>
       </div>
     </div>

@@ -1,9 +1,11 @@
 import type { SymptomDetails } from "@caretook/data/schema";
 
 import { useId } from "react";
+import { timelineForms } from "@caretook/data/i18n";
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { Field } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
 import { useSymptomTypes } from "~/lib/timeline/symptomTypes.sync";
 
 /**
@@ -14,18 +16,19 @@ import { useSymptomTypes } from "~/lib/timeline/symptomTypes.sync";
  */
 export function SymptomFields({ stored, nameError }: { stored?: SymptomDetails; nameError?: string }) {
   const { id: groupId } = useGroup();
+  const t = useText(timelineForms);
   const catalog = useSymptomTypes(groupId).filter((type) => !type.archived);
   const listId = useId();
   return (
     <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-      <Field label="Symptom" kind="input" required error={nameError}>
+      <Field label={t("fields.symptom")} kind="input" required error={nameError}>
         {(control) => (
           <input
             {...control}
             name="symptomName"
             maxLength={TIMELINE_LIMITS.symptomName}
             defaultValue={stored?.name ?? ""}
-            placeholder="e.g. Knee pain"
+            placeholder={t("fields.symptomHint")}
             list={listId}
             autoComplete="off"
           />
@@ -36,13 +39,13 @@ export function SymptomFields({ stored, nameError }: { stored?: SymptomDetails; 
           <option key={type.id} value={type.name} />
         ))}
       </datalist>
-      <Field label="Severity">
+      <Field label={t("fields.severity")}>
         {(control) => (
           <select {...control} name="severity" className="select" defaultValue={stored?.severity ?? ""}>
-            <option value="">Not rated</option>
+            <option value="">{t("fields.notRated")}</option>
             {Array.from({ length: TIMELINE_LIMITS.severityMax + 1 }, (_, n) => (
               <option key={n} value={n}>
-                {n} / {TIMELINE_LIMITS.severityMax}
+                {t("fields.severityOf", { n, max: TIMELINE_LIMITS.severityMax })}
               </option>
             ))}
           </select>

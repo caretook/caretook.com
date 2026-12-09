@@ -3,11 +3,14 @@ import type { PeriodChoice } from "~/lib/care-periods/periodSearch";
 import type { LocalQuery } from "~/lib/timeline/timeline.sync";
 import type { ReactNode } from "react";
 
+import { common, timelineFilters } from "@caretook/data/i18n";
 import { ListFilter, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { CIRCLE, Collapse, Field, IconButton, SEARCH_PLACEHOLDER, sectionsOn } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { recordSearch } from "~/lib/search/recentSearches";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
 import { readChoices, writeChoices } from "~/lib/timeline/timelineFilterSet";
 import { clearQuery, setQuery } from "~/lib/timeline/timelineFilters";
@@ -70,6 +73,9 @@ export function FilterChips({
   /** A control for the row's right end (`TOOL_CIRCLE`), after the magnifier and the open field. */
   trailing?: ReactNode;
 }) {
+  const t = useText(timelineFilters);
+  const tCommon = useText(common);
+  const words = useWords();
   const { userId, id: groupId } = useGroup();
   const symptomTypes = useSymptomFilterTypes(groupId);
   const field = useSearchField(q, (text) => recordSearch(userId, text));
@@ -93,15 +99,15 @@ export function FilterChips({
   const data = { vitalTypes, symptomTypes, periods: period.choices, tags };
   // The badge needs no names: a chosen person always has an option ("Former member" at worst).
   const count = sectionsOn(
-    timelineFilterSections({ ...data, members: NO_PEOPLE, names: NO_PEOPLE }, choices),
+    timelineFilterSections({ ...data, members: NO_PEOPLE, names: NO_PEOPLE }, choices, null, words),
     choices,
   );
   const matching: ActiveExtraChip | null =
     q && !field.open
       ? {
           id: "search",
-          label: `Matching “${chipText(q)}”`,
-          name: `Matching “${q}”: clear the search`,
+          label: t("search.chip", { text: chipText(q) }),
+          name: t("search.chipName", { text: q }),
           leading: <Search className="size-3.5 shrink-0" aria-hidden="true" />,
           remove: () => write(clearQuery),
           restore: () => write((now) => setQuery(now, q)),
@@ -113,7 +119,7 @@ export function FilterChips({
       <div className="flex items-center gap-1.5">
         <IconButton
           ref={filterButton}
-          label={count ? `Filter, ${count} on` : "Filter"}
+          label={count ? tCommon("kit.filterOn", { count }) : tCommon("kit.filter")}
           icon={ListFilter}
           count={count}
           haspopup="dialog"
@@ -121,10 +127,10 @@ export function FilterChips({
           className={CIRCLE}
           data-filter-button=""
         />
-        <TimelineDayPicker label="Go to a day" />
+        <TimelineDayPicker label={t("day.goTo")} />
         <IconButton
           ref={magnifier}
-          label="Search entries"
+          label={t("search.open")}
           icon={Search}
           expanded={field.open}
           controls={field.open ? fieldId : undefined}
@@ -132,7 +138,7 @@ export function FilterChips({
           className={CIRCLE}
         />
         <Collapse open={field.open} axis="inline" id={fieldId} className="min-w-0 flex-1">
-          <Field label="Search entries" labelHidden>
+          <Field label={t("search.open")} labelHidden>
             {(control) => (
               <input
                 {...control}

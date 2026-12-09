@@ -1,10 +1,12 @@
 import type { FormEvent } from "react";
 
+import { timelineFilters } from "@caretook/data/i18n";
 import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Button, CIRCLE, Field, ICON, Popover } from "~/components/ui";
 import { localTimeZone } from "~/lib/core/format";
+import { useText } from "~/lib/i18n/useText";
 import { readDay, setDay } from "~/lib/timeline/timelineFilters";
 import { JUMP_LINK_STATE } from "~/lib/timeline/timelineJump";
 import { dayInZone } from "@caretook/data/domain";
@@ -15,10 +17,11 @@ import { dayInZone } from "@caretook/data/domain";
  * look beside Back to today; otherwise it's the toolbar's circle.
  */
 export function TimelineDayPicker({ label, floating = false }: { label: string; floating?: boolean }) {
+  const t = useText(timelineFilters);
   return (
     <Popover
       label={label}
-      dialogLabel="Go to a day"
+      dialogLabel={t("day.goTo")}
       variant={floating ? "secondary" : "ghost"}
       size="sm"
       shape="square"
@@ -32,6 +35,7 @@ export function TimelineDayPicker({ label, floating = false }: { label: string; 
 
 /** Mounted each time the popover opens, so it starts on the current jump day (else today). */
 function DayForm({ close }: { close: () => void }) {
+  const t = useText(timelineFilters);
   const { search } = useLocation();
   const navigate = useNavigate();
   const [today] = useState(() => dayInZone(new Date(), localTimeZone()));
@@ -48,7 +52,7 @@ function DayForm({ close }: { close: () => void }) {
 
   return (
     <form onSubmit={go} className="space-y-2" data-day-picker="">
-      <Field label="Day" kind="input" error={future ? "The timeline ends today." : undefined}>
+      <Field label={t("day.label")} kind="input" error={future ? t("day.future") : undefined}>
         {(control) => (
           <input
             {...control}
@@ -62,7 +66,7 @@ function DayForm({ close }: { close: () => void }) {
         )}
       </Field>
       <Button type="submit" variant="primary" size="sm" block disabled={!canGo}>
-        Go
+        {t("day.go")}
       </Button>
     </form>
   );

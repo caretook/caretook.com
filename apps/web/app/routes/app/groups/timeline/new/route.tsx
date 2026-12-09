@@ -1,7 +1,8 @@
 import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 
-import { VITALS } from "@caretook/data/schema";
+import { labelWords, timelineForms } from "@caretook/data/i18n";
+import { vital } from "@caretook/data/labels/vitals";
 import { redirect, useLocation } from "react-router";
 import { startAtFrom } from "~/lib/timeline/urls";
 import { formString } from "~/lib/core/form";
@@ -16,6 +17,8 @@ import { useCloseSheet, useTimelineOutlet } from "../sheet";
 import { newSheetGuard } from "../sheetGuard";
 import { useRecipientWords } from "../useEasyTiles";
 import { feelLabel } from "~/lib/assistant/easyTiles";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 
 // Shared by web + native. `timeline/new/symptom` and `timeline/new/vital`
 // (`?type=heartRate` starts with that reading): the add sheet, over the
@@ -48,20 +51,22 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 
 export default function NewEntrySheet({ loaderData, params }: Route.ComponentProps) {
   const { units, easy } = useTimelineOutlet();
-  const words = useRecipientWords(params.groupId);
+  const recipient = useRecipientWords(params.groupId);
+  const t = useText(timelineForms);
+  const words = useWords();
   const close = useCloseSheet();
   const location = useLocation();
   const { search } = location;
   // Opened from quick entry's Edit: the card's reading, filled in.
   const draft = entryDraftFrom(location.state as unknown);
-  const feel = feelLabel(words);
+  const feel = feelLabel(recipient, words);
   const title = !easy
-    ? "Add to the timeline"
+    ? t("titles.add")
     : loaderData.kind === "symptom"
       ? feel
       : loaderData.vitalType
-        ? VITALS[loaderData.vitalType].label
-        : "Add a reading";
+        ? labelWords({ vital }, loaderData.vitalType, words)
+        : t("titles.addReading");
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={title}>
       <EntryForm

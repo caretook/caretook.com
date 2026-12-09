@@ -3,13 +3,16 @@ import type { EntryDraft } from "~/lib/assistant/quickEntryDraft";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
 import { useState } from "react";
+import { common, timelineForms } from "@caretook/data/i18n";
 import { isKnownReading, isSymptomDetails, isVitalDetails, TIMELINE_LIMITS } from "@caretook/data/schema";
 import { Field, FormFooter, Message } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { EntryKindPicker } from "./EntryKindPicker";
 import { FeelingFields } from "./FeelingFields";
-import { issueFor } from "./formIssues";
+import { issueForIn } from "./formIssues";
 import { SymptomFields } from "./SymptomFields";
 import { SymptomGate } from "./SymptomGate";
 import { useEntryFormSave } from "./useEntryFormSave";
@@ -64,7 +67,11 @@ export function EntryForm({
   onDone?: () => void;
   onCancel?: () => void;
 }) {
+  const t = useText(timelineForms);
+  const kit = useText(common);
+  const words = useWords();
   const { Form, formRef, resetKey, busy, result, issues } = useEntryFormSave({ adding: !entry, onDone });
+  const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
   const { id: groupId } = useGroup();
@@ -126,15 +133,15 @@ export function EntryForm({
         <FeelingFields
           label={easy.feelLabel}
           stored={isSymptomDetails(filled?.details) ? filled.details : undefined}
-          nameError={issueFor(issues, "details.name", "details")}
-          severityError={issueFor(issues, "details.severity")}
+          nameError={issueFor("details.name", "details")}
+          severityError={issueFor("details.severity")}
         />
       )}
 
       {kind === "symptom" && !easy && (
         <SymptomFields
           stored={isSymptomDetails(filled?.details) ? filled.details : undefined}
-          nameError={issueFor(issues, "details.name", "details")}
+          nameError={issueFor("details.name", "details")}
         />
       )}
 
@@ -148,7 +155,7 @@ export function EntryForm({
       )}
 
       {!easy && (
-        <Field label="Notes" kind="textarea" error={issueFor(issues, "body")}>
+        <Field label={t("fields.notes")} kind="textarea" error={issueFor("body")}>
           {(control) => (
             <textarea
               {...control}
@@ -163,21 +170,21 @@ export function EntryForm({
 
       <DateTimeField
         name="occurredAt"
-        label="When"
+        label={t("fields.when")}
         required
         defaultValue={filled?.occurredAt ?? initialAt ?? undefined}
         max={latest}
-        error={issueFor(issues, "occurredAt")}
+        error={issueFor("occurredAt")}
       />
 
       {result && !result.ok && !issues.length && <Message tone="error">{result.error}</Message>}
 
       <FormFooter
-        submitLabel={entry ? "Save changes" : "Add to timeline"}
+        submitLabel={entry ? t("actions.saveChanges") : t("actions.addToTimeline")}
         busy={busy}
-        busyLabel="Saving…"
+        busyLabel={kit("actions.saving")}
         size={easy ? "lg" : "md"}
-        cancel={onCancel && { label: "Cancel", onCancel }}
+        cancel={onCancel && { label: kit("kit.cancel"), onCancel }}
       />
     </Form>
   );

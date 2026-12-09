@@ -1,11 +1,13 @@
-import type { UnitChoices, VitalFieldSpec } from "@caretook/data/schema";
+import type { UnitChoices, VitalFieldSpec, VitalType } from "@caretook/data/schema";
 
 import { useState } from "react";
+import { labelWords, timelineForms } from "@caretook/data/i18n";
+import { vitalField } from "@caretook/data/labels/vitals";
 import { fieldStep, fieldUnitLabel } from "@caretook/data/schema";
 import { Field } from "~/components/ui";
-import { bristolOptions, inputValue, isChoiceField, isUnusualInput } from "./vitalInputs";
-
-const UNUSUAL = "That's unusual. Double-check it before saving.";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { bristolChoices, inputValue, isChoiceField, isUnusualInput } from "./vitalInputs";
 
 /**
  * One number of a vital reading, from its spec: typed in the user's units
@@ -13,12 +15,15 @@ const UNUSUAL = "That's unusual. Double-check it before saving.";
  * range. The Bristol type is a choice from its scale instead.
  */
 export function VitalField({
+  type,
   field,
   name,
   stored,
   units,
   error,
 }: {
+  /** The reading's type, which names the field. */
+  type: VitalType;
   field: VitalFieldSpec;
   name: string;
   /** The stored (canonical) value when editing. */
@@ -26,16 +31,19 @@ export function VitalField({
   units: UnitChoices;
   error?: string;
 }) {
+  const t = useText(timelineForms);
+  const words = useWords();
+  const label = labelWords({ vitalField }, `${type}_${field.key}` as keyof typeof vitalField, words);
   const [unusual, setUnusual] = useState(false);
   const shown = inputValue(field, stored, units);
 
   if (isChoiceField(field))
     return (
-      <Field label={field.label} kind="select" required={!field.optional} error={error}>
+      <Field label={label} kind="select" required={!field.optional} error={error}>
         {(control) => (
           <select {...control} name={name} defaultValue={shown}>
-            <option value="">{field.optional ? "Not noted" : "Choose…"}</option>
-            {bristolOptions.map((o) => (
+            <option value="">{field.optional ? t("vital.notNoted") : t("vital.choose")}</option>
+            {bristolChoices(words).map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
@@ -48,10 +56,10 @@ export function VitalField({
   const unit = fieldUnitLabel(field, units);
   return (
     <Field
-      label={field.label}
+      label={label}
       required={!field.optional}
       error={error}
-      warning={unusual ? UNUSUAL : undefined}
+      warning={unusual ? t("vital.unusual") : undefined}
     >
       {(control) => (
         <label className={`input w-full ${error ? "input-error" : unusual ? "input-warning" : ""}`}>
