@@ -213,6 +213,9 @@ export const withManagersChange = (
 export const conditionEntryZone = (recipientZone: string | null | undefined, deviceZone: string) =>
   recipientZone || deviceZone;
 
+/** How far ahead of the server a device's clock may date an "added" entry's since. */
+const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
 /**
  * When a new condition's "added" entry happened: the first day of its since
  * month (1 January for a year alone), at that day's midnight in the
@@ -221,9 +224,11 @@ export const conditionEntryZone = (recipientZone: string | null | undefined, dev
  * 8601 or a device's text), or the server's `changeTimes` of it: the since
  * is weighed against the device's own time (`key`), the one both sides know,
  * so a device clock ahead of the server dates it on the same day on both;
- * only the save's own time is the server's capped one (`date`). The device
- * and the server both date it here. Its id still comes from the save's time
- * (`conditionChangeId`).
+ * only the save's own time is the server's capped one (`date`). That skew is
+ * bounded: a midnight more than a day past `date` (the server's now, when
+ * the device runs ahead) never counts, so a device clock far ahead can't
+ * date the entry far in the future. The device and the server both date it
+ * here. Its id still comes from the save's time (`conditionChangeId`).
  */
 export const conditionAddedTime = (
   since: { sinceYear?: number | null; sinceMonth?: number | null },
@@ -235,7 +240,10 @@ export const conditionAddedTime = (
   if (since.sinceYear == null) return saved;
   const month = String(since.sinceMonth ?? 1).padStart(2, "0");
   const start = startOfDay(`${since.sinceYear}-${month}-01`, timeZone);
-  return start.getTime() <= new Date(toChangeTime(key) ?? key).getTime() ? start.toISOString() : saved;
+  const at = start.getTime();
+  const counts =
+    at <= new Date(toChangeTime(key) ?? key).getTime() && at <= new Date(saved).getTime() + MAX_CLOCK_SKEW_MS;
+  return counts ? start.toISOString() : saved;
 };
 
 /** The namespace for condition change entry ids (a fixed, random UUID; never change it). */
