@@ -235,4 +235,12 @@ describe("documentLanguage", () => {
     expect(documentLanguage("es", ["root", "web", "marketing", "routes/marketing/faq/route"])).toBe("en");
     expect(documentLanguage("es", ["root", "web", "routes/admin/layout/route"])).toBe("en");
   });
+
+  it("is a translated page's own language, whatever the device's", () => {
+    const spanishAbout = ["root", "web", "marketing", "es/about"];
+    expect(documentLanguage("en", spanishAbout)).toBe("es");
+    expect(documentLanguage("es", spanishAbout)).toBe("es");
+    // Home in a Spanish browser with no cookie: English, as the address says.
+    expect(documentLanguage("es", ["root", "web", "marketing", "routes/marketing/home/route"])).toBe("en");
+  });
 });

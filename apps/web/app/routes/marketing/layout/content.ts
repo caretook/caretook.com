@@ -1,7 +1,12 @@
+import type { Translated } from "../sections/types";
+
+import { MARKETING_PAGES, type MarketingPageId } from "../site/pages";
+
 /**
- * The marketing header's and footer's own words (the page links' text is each
- * page's `label` in `site/pages.ts`). Kept here, not inline, so the claims test
- * (`site/claims.test.ts`) reads them with every page's copy.
+ * The marketing frame's own words: the header, footer, skip link and each
+ * page's link text (English from `site/pages.ts`). Kept here, not inline, so
+ * the claims test (`site/claims.test.ts`) reads them with every page's copy;
+ * `content.es.ts` has them in Spanish.
  */
 export const layoutContent = {
   header: {
@@ -20,4 +25,11 @@ export const layoutContent = {
     legalNavLabel: "Legal",
     owner: "Caretook",
   },
-} as const;
+  skipLink: "Skip to content",
+  pages: Object.fromEntries(MARKETING_PAGES.map((page) => [page.id, page.label])) as Record<
+    MarketingPageId,
+    string
+  >,
+};
+
+export type LayoutContent = Translated<typeof layoutContent>;
