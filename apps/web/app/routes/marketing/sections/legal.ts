@@ -1,3 +1,5 @@
+import type { Language } from "@caretook/data/language";
+
 import type { PageMeta } from "./types";
 
 /**
@@ -57,9 +59,9 @@ export function inlineParts(text: string): InlinePart[] {
   return parts;
 }
 
-/** "2026-11-18" → "November 18, 2026" (UTC, so prerender and the browser agree). */
-export function formatLegalDate(iso: string): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
+/** "2026-11-18" → "November 18, 2026" or "18 de noviembre de 2026" (UTC, so prerender and the browser agree). */
+export function formatLegalDate(iso: string, language: Language = "en"): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString(language === "en" ? "en-US" : language, {
     year: "numeric",
     month: "long",
     day: "numeric",
