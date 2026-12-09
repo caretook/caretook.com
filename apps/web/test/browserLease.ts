@@ -165,7 +165,9 @@ export function holdLease({
         resolve({ held: true, release });
       }
     });
-    child.once("exit", (code, signal) =>
+    // On `close`, not `exit`: `exit` can come before the child's output has
+    // drained, so the failure would reach the caller before its messages do.
+    child.once("close", (code, signal) =>
       fail(
         code === 75
           ? `gave up waiting ${wait === undefined ? "its own limit" : `${wait} s`} for a free slot (exit 75; the holders are listed above)`
