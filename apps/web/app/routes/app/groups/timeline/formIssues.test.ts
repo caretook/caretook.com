@@ -1,8 +1,12 @@
 import type { UnitChoices } from "@caretook/data/schema";
 
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { BP_ORDER_MESSAGE, DEFAULT_UNITS, VITALS } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
-import { issueFor, readingsIssue, vitalFieldIssue } from "./formIssues";
+import { issueFor, issueForIn, readingsIssue, vitalFieldIssue } from "./formIssues";
+
+const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 
 const METRIC: UnitChoices = { temperature: "c", weight: "kg", glucose: "mg/dL", volume: "mL" };
 const field = (type: keyof typeof VITALS, i = 0) => VITALS[type].fields[i]!;
@@ -77,5 +81,27 @@ describe("vitalFieldIssue", () => {
   it("shows blood pressure's order rule as it is", () => {
     const issues = [{ path: "details.readings.0.diastolic", message: BP_ORDER_MESSAGE }];
     expect(vitalFieldIssue(issues, 0, field("bloodPressure", 1), DEFAULT_UNITS)).toBe(BP_ORDER_MESSAGE);
+  });
+});
+
+describe("in Spanish", () => {
+  it("words the missed fields and the readings list", () => {
+    expect(issueForIn(SPANISH, [{ path: "details.name", message: "x" }], "details.name")).toBe(
+      "Ponle nombre al síntoma.",
+    );
+    expect(issueForIn(SPANISH, [{ path: "body", message: "Too long" }], "body")).toBe("Too long");
+    expect(readingsIssue([{ path: "details.readings", message: "x" }], SPANISH)).toBe(
+      "Agrega al menos una medición, y solo una de cada tipo.",
+    );
+  });
+
+  it("names the range in the user's units, whole or optional", () => {
+    const at = (type: keyof typeof VITALS, i: number, path: string, units = METRIC) =>
+      vitalFieldIssue([{ path, message: "x" }], 0, field(type, i), units, SPANISH);
+    expect(at("heartRate", 0, "details.readings.0.value")).toBe("Escribe un número entero de 20 a 300 bpm.");
+    expect(at("temperature", 0, "details.readings.0.value")).toMatch(/^Escribe un número de 25 a 45 °C\.$/);
+    expect(at("urineOutput", 0, "details.readings.0.value")).toBe(
+      "Déjalo en blanco o escribe un número de 0 a 5,000 mL.",
+    );
   });
 });

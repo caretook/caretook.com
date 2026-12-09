@@ -7,7 +7,8 @@ import { useEffect, useMemo } from "react";
 import { redirect } from "react-router";
 import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
-import { KIND_META } from "~/lib/timeline/entryDisplay";
+import { timelineForms } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
 import { changedPrior, recordEdit } from "~/lib/app-shell/editUndo";
@@ -111,6 +112,7 @@ export async function clientAction({
 export default function EditEntrySheet({ loaderData, params }: Route.ComponentProps) {
   const { entry, medicationName } = loaderData;
   const { units } = useTimelineOutlet();
+  const t = useText(timelineForms);
   const close = useCloseSheet();
 
   // Deleted on another device (or this one) while open: close, and show the timeline.
@@ -130,7 +132,13 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
       guardChanges
       isOpen={!gone}
       onOpenChange={(open) => !open && close()}
-      title={`Edit ${KIND_META[entry.kind].label.toLowerCase()}`}
+      title={
+        entry.kind === "dose"
+          ? t("titles.editDose")
+          : entry.kind === "vital"
+            ? t("titles.editVital")
+            : t("titles.editSymptom")
+      }
     >
       {/* The entry as it was when the sheet opened; a new entry is a new form. */}
       {entry.kind === "dose" ? (

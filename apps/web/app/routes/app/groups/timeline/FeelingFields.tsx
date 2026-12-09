@@ -1,25 +1,31 @@
+import type { Words } from "@caretook/data/i18n";
 import type { SymptomDetails } from "@caretook/data/schema";
 import type { LucideIcon } from "lucide-react";
 
 import { Angry, Annoyed, Frown, Laugh, Meh, Smile } from "lucide-react";
 import { useId } from "react";
+import { ENGLISH, timelineForms } from "@caretook/data/i18n";
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { CHOICE_TILE, Field, Message } from "~/components/ui";
 import { FEELING_SYMPTOM_NAME } from "~/lib/assistant/easyTiles";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useSymptomTypes } from "~/lib/timeline/symptomTypes.sync";
 
 /** The scale's words at each end and the middle, read with the number. */
-export const feelingWords = (n: number) =>
-  n === 0
-    ? "feels fine"
-    : n <= 3
-      ? "a little unwell"
-      : n <= 6
-        ? "unwell"
-        : n <= 9
-          ? "very unwell"
-          : "feels awful";
+export const feelingWords = (n: number, words: Words = ENGLISH) =>
+  words.of(timelineForms)(
+    n === 0
+      ? "feeling.words.fine"
+      : n <= 3
+        ? "feeling.words.littleUnwell"
+        : n <= 6
+          ? "feeling.words.unwell"
+          : n <= 9
+            ? "feeling.words.veryUnwell"
+            : "feeling.words.awful",
+  );
 
 const FACES: LucideIcon[] = [Laugh, Smile, Smile, Smile, Meh, Meh, Meh, Frown, Frown, Annoyed, Angry];
 
@@ -44,6 +50,8 @@ export function FeelingFields({
   severityError?: string;
 }) {
   const id = useId();
+  const t = useText(timelineForms);
+  const words = useWords();
   const max = TIMELINE_LIMITS.severityMax;
   const { id: groupId } = useGroup();
   // "Feeling" is what an empty answer saves, so it isn't offered; nor is an archived name.
@@ -58,7 +66,7 @@ export function FeelingFields({
           {label}
         </span>
         <p id={`${id}-help`} className="text-lg">
-          0 is fine, {max} is the worst.
+          {t("feeling.help", { max })}
         </p>
         <div
           role="radiogroup"
@@ -76,7 +84,7 @@ export function FeelingFields({
                   name="severity"
                   value={n}
                   defaultChecked={stored?.severity === n}
-                  aria-label={`${n}, ${feelingWords(n)}`}
+                  aria-label={t("feeling.option", { n, words: feelingWords(n, words) })}
                   className="sr-only"
                 />
                 <Face aria-hidden="true" className="size-7" />
@@ -87,7 +95,7 @@ export function FeelingFields({
         </div>
         {severityError && <Message tone="error">{severityError}</Message>}
       </div>
-      <Field label="What's wrong?" kind="input" error={nameError}>
+      <Field label={t("fields.whatsWrong")} kind="input" error={nameError}>
         {(control) => (
           <input
             {...control}
@@ -95,7 +103,7 @@ export function FeelingFields({
             className={`${control.className} input-lg`}
             maxLength={TIMELINE_LIMITS.symptomName}
             defaultValue={stored?.name && stored.name !== FEELING_SYMPTOM_NAME ? stored.name : ""}
-            placeholder="e.g. Sore knee"
+            placeholder={t("fields.whatsWrongHint")}
             list={`${id}-symptoms`}
             autoComplete="off"
           />
