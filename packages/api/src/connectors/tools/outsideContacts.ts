@@ -93,14 +93,15 @@ export const listOutsideContacts = defineTool({
   name: "list_outside_contacts",
   title: "List outside contacts",
   description:
-    "The care recipient's outside contacts (people outside the care group, like a neighbor or a relative far away): name, relationship, their place on the emergency order (1 is called first; none when unranked) and whether a phone number is on file. Phone numbers are never shown. Owners', admins' and caretakers' assistants only.",
+    "The care recipient's outside contacts (people outside the care group, like a neighbor or a relative far away): name, relationship, their place on the emergency order (1 is called first; none when unranked) and whether a phone number is on file. Phone numbers are never shown. Owners', admins' and caretakers' assistants see them; a viewer's assistant gets none.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
   handler: async (_args, ctx) => {
-    const stored = await load(ctx);
-    if (isError(stored)) return stored;
-    const contacts = stored.map(shown);
+    const loaded = await load(ctx);
+    // A viewer isn't shown these details at all, as in the app: no contacts, not a failure.
+    if (isError(loaded) && loaded.code !== "careRecipientDetailsService:notAllowed") return loaded;
+    const contacts = isError(loaded) ? [] : loaded.map(shown);
     const url = link(ctx);
     return {
       text: [contacts.length ? contacts.map(lineOf).join("\n") : "No outside contacts.", url].join("\n"),
