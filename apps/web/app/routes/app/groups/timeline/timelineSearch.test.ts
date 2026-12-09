@@ -38,7 +38,7 @@ describe("timelineSearch", () => {
 
 describe("searchStateText", () => {
   it("says why nothing shows", () => {
-    const said = (["preparing", "unavailable", "empty"] as const).map(searchStateText);
+    const said = (["preparing", "unavailable", "empty"] as const).map((state) => searchStateText(state));
     expect(said.every((text) => !!text?.trim())).toBe(true);
     expect(new Set(said).size).toBe(3);
     expect(searchStateText("ready")).toBeNull();
