@@ -565,6 +565,7 @@ const SCHEMA_EXPORTS = [
   "reminderLeadZSchema",
   "reminderLeadsZSchema",
   "reminderOverrideSchema",
+  "requestedLanguage",
   "resolveConditionActionZSchema",
   "resolveDaySummaryMode",
   "resolveEasyModeSetting",
