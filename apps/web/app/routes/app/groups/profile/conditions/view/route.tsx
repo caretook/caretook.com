@@ -2,12 +2,15 @@ import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 import type { ConditionIntent } from "../ConditionDetails";
 
+import { profilePages, setup } from "@caretook/data/i18n";
 import { useEffect, useState } from "react";
 import { redirect, useFetcher } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { deleteCondition } from "~/lib/profiles/deleteCondition";
 import {
   loadConditionRows,
@@ -53,7 +56,7 @@ export async function clientAction({
   const { db } = context.get(sessionContext);
   const action = conditionActionFromForm(await request.formData());
   if (!action || !("conditionId" in action) || action.conditionId !== params.conditionId)
-    return { ok: false, error: "Nothing to do", issues: [] };
+    return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
   switch (action.intent) {
     case "resolve":
       return resolveCondition(db, action.conditionId);
@@ -62,13 +65,14 @@ export async function clientAction({
     case "remove":
       return deleteCondition(db, action.conditionId);
     default:
-      return { ok: false, error: "Nothing to do", issues: [] };
+      return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
   }
 }
 
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function ConditionSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(setup);
   const close = useCloseProfileSheet(params.groupId);
   const group = useGroup();
   const condition = useCondition(params.groupId, params.conditionId, loaderData.rows);
@@ -93,7 +97,11 @@ export default function ConditionSheet({ loaderData, params }: Route.ComponentPr
   };
 
   return (
-    <Sheet isOpen onOpenChange={(open) => !open && close()} title={condition?.name ?? "Condition"}>
+    <Sheet
+      isOpen
+      onOpenChange={(open) => !open && close()}
+      title={condition?.name ?? t("conditions.sheet.title")}
+    >
       {condition ? (
         <ConditionDetails
           groupId={group.id}

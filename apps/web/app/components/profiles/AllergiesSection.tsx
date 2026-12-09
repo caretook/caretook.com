@@ -1,11 +1,15 @@
 import type { ActionResult } from "~/lib/core/api";
 import type { AllergyState } from "~/lib/medications/allergies";
 
+import { medications, setup } from "@caretook/data/i18n";
 import { ShieldAlert } from "lucide-react";
 import { useFetcher } from "react-router";
 import { Button, ICON, List, ListRow, Message, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { ALLERGIES_NOT_RECORDED, allergyText, NO_KNOWN_ALLERGIES } from "~/lib/medications/allergies";
+import { RichText } from "~/lib/i18n/RichText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { allergyText } from "~/lib/medications/allergies";
 import { ALLERGY_FIELD } from "~/lib/medications/allergyActions";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 
@@ -26,6 +30,9 @@ export function AllergiesSection({
   state: AllergyState;
   canWrite: boolean;
 }) {
+  const t = useText(setup);
+  const meds = useText(medications);
+  const words = useWords();
   const fetcher = useFetcher<ActionResult>();
   const refusal = fetcher.state === "idle" && fetcher.data && !fetcher.data.ok ? fetcher.data.error : null;
   const setNoKnown = (on: boolean) =>
@@ -37,7 +44,7 @@ export function AllergiesSection({
   return (
     <Section
       id="allergies"
-      title="Allergies"
+      title={t("allergies.title")}
       data-allergies={state.kind}
       actions={
         canWrite && (
@@ -51,8 +58,11 @@ export function AllergiesSection({
             size="sm"
             data-edit-allergies=""
           >
-            {state.kind === "recorded" ? "Edit" : "Add"}
-            <span className="sr-only"> allergies</span>
+            <RichText
+              of={setup}
+              k={state.kind === "recorded" ? "allergies.edit" : "allergies.add"}
+              parts={{ hidden: <span className="sr-only" /> }}
+            />
           </Button>
         )
       }
@@ -68,7 +78,7 @@ export function AllergiesSection({
                     <ShieldAlert className={`text-error-ink mt-0.5 ${ICON} shrink-0`} aria-hidden="true" />
                   )}
                   <span className={`min-w-0 wrap-break-word ${severe ? "font-semibold" : ""}`}>
-                    {allergyText(allergy)}
+                    {allergyText(allergy, words)}
                   </span>
                 </span>
               </ListRow>
@@ -77,19 +87,19 @@ export function AllergiesSection({
         </List>
       ) : state.kind === "none" ? (
         <div className="flex items-center justify-between gap-2" data-no-known-allergies="">
-          <p className="font-semibold">{NO_KNOWN_ALLERGIES}</p>
+          <p className="font-semibold">{meds("allergies.none")}</p>
           {canWrite && (
             <Button variant="ghost" size="sm" onClick={() => setNoKnown(false)} data-clear-no-known="">
-              Clear<span className="sr-only"> No known allergies</span>
+              <RichText of={setup} k="allergies.clear" parts={{ hidden: <span className="sr-only" /> }} />
             </Button>
           )}
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2" data-allergies-not-recorded="">
-          <p className="text-muted text-sm">{ALLERGIES_NOT_RECORDED}</p>
+          <p className="text-muted text-sm">{meds("allergies.notRecorded")}</p>
           {canWrite && (
             <Button size="sm" onClick={() => setNoKnown(true)} data-record-no-known="">
-              {NO_KNOWN_ALLERGIES}
+              {meds("allergies.none")}
             </Button>
           )}
         </div>

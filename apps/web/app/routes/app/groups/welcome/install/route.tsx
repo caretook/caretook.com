@@ -4,6 +4,7 @@ import { setup } from "@caretook/data/i18n";
 import { InstallSteps } from "~/components/install";
 import { Button, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { useGroup } from "~/lib/app-shell/group";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -14,7 +15,7 @@ import { requireInvited } from "../requireInvited";
 // home screen (`useAfterWelcome` comes here only when the device can install
 // it). Next reaches the Timeline.
 
-export const meta = () => [{ title: `${textOf(setup)("install.title")} · Caretook` }];
+export const meta = () => [{ title: pageTitle(textOf(setup)("install.title")) }];
 
 export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   await requireInvited(context);
@@ -32,7 +33,7 @@ export default function WelcomeInstall() {
       <InstallSteps />
       <div className="flex justify-end pt-2">
         <Button to={appUrls.timeline(id)} variant="primary" data-welcome-next="">
-          Next
+          {t("frame.next")}
         </Button>
       </div>
     </Page>
