@@ -1,32 +1,35 @@
+import { jotHelp } from "@caretook/data/i18n";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { BackLink, PageHeader, TabNav } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
-
-/** The pages' heading, and the cheat sheet's document title. */
-export const JOT_HELP_TITLE = `What you can tell ${JOT}`;
+import { jotMode } from "~/lib/assistant/jotMode";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 
 /**
  * The header of the cheat sheet and the words, the same on both: Back to the
  * timeline, the heading, then the tabs (links, so each page keeps its URL).
+ * Where Jot is a plain box there is one page's worth, so no tabs.
  */
 export function JotHelpHeader() {
+  const t = useText(jotHelp);
+  const plain = jotMode(useLanguage()) === "plain";
   const { id: groupId } = useGroup();
   const cheatSheet = appUrls.jotHelp(groupId);
   const tabs = [
     {
-      label: "Cheat sheet",
+      label: t("tabs.cheatSheet"),
       to: cheatSheet,
       // The words' path is under this one, so only the exact path counts.
       match: (pathname: string) => pathname.replace(/\/+$/, "") === cheatSheet,
     },
-    { label: "Words", to: appUrls.jotWords(groupId) },
+    { label: t("tabs.words"), to: appUrls.jotWords(groupId) },
   ];
   return (
     <>
-      <BackLink to={appUrls.timeline(groupId)} label="Timeline" />
-      <PageHeader title={JOT_HELP_TITLE} />
-      <TabNav label={`${JOT} help`} tabs={tabs} />
+      <BackLink to={appUrls.timeline(groupId)} label={t("back")} />
+      <PageHeader title={t("title", { jot: JOT })} />
+      {!plain && <TabNav label={t("tabsLabel", { jot: JOT })} tabs={tabs} />}
     </>
   );
 }
