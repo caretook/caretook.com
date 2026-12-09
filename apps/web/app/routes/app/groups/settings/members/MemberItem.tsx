@@ -4,6 +4,7 @@ import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { memberAccess } from "../groupSettings";
 import type { MemberStatus } from "./memberStatus";
 
+import { careText, members } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { ContactLines } from "~/components/contact";
@@ -11,11 +12,14 @@ import { MemberAvatar } from "~/components/members";
 import { Badge, Button, ListRow, Message } from "~/components/ui";
 import { emergencyBadges } from "~/lib/profiles/emergencyList";
 import { memberContactLines, memberShare, sharedSummary } from "~/lib/profiles/memberContact";
-import { memberName, roleLabel } from "../groupSettings";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
 import { memberHistory } from "./invites";
 import { memberStatusLine } from "./memberStatus";
 import { RoleOptions } from "./RoleOptions";
+import { roleName } from "./roleText";
 import { YourSharing } from "./YourSharing";
 import { visibleSharedFields } from "@caretook/data/domain";
 
@@ -53,12 +57,17 @@ export function MemberItem({
   removeError: string | undefined;
   onRemove: () => void;
 }) {
-  const name = memberName(member.name);
-  const history = memberHistory(member);
+  const t = useText(members);
+  const tc = useText(careText);
+  const words = useWords();
+  const format = useFormat();
+  const name = member.name?.trim() || t("fallbackName");
+  const history = memberHistory(member, format.locale, words);
   const relationship = member.relationship?.trim();
   const share = memberShare(member);
-  const contactLines = memberContactLines(name, share);
-  const badges = emergencyBadges(member);
+  const contactLines = memberContactLines(name, share, words);
+  const badges = emergencyBadges(member, words);
+  const primary = tc("emergency.primaryBadge");
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
@@ -86,15 +95,15 @@ export function MemberItem({
             <div className="min-w-0 flex-1 break-words">
               <p className="font-medium">
                 {name}
-                {isSelf && <span className="text-muted font-normal"> (you)</span>}
+                {isSelf && <span className="text-muted font-normal"> {t("you")}</span>}
               </p>
               {badges.length > 0 && (
                 <p className="flex flex-wrap gap-1 py-0.5" data-member-badges="">
                   {badges.map((badge) => (
                     <Badge
                       key={badge}
-                      tone={badge === "Primary contact" ? "primary" : "neutral"}
-                      data-badge={badge === "Primary contact" ? "primary" : "emergency"}
+                      tone={badge === primary ? "primary" : "neutral"}
+                      data-badge={badge === primary ? "primary" : "emergency"}
                     >
                       {badge}
                     </Badge>
@@ -116,14 +125,14 @@ export function MemberItem({
                   data-member-status={status.emailVerified ? "confirmed" : "unconfirmed"}
                   className="text-sm"
                 >
-                  {memberStatusLine(status)}
+                  {memberStatusLine(status, format.locale, words)}
                 </p>
               )}
             </div>
             <div data-member-controls="" className="flex shrink-0 flex-wrap items-center gap-2">
               {access?.roles.length ? (
                 <select
-                  aria-label={`Role for ${name}`}
+                  aria-label={t("list.roleFor", { name })}
                   className="select select-sm w-auto"
                   value={shownRole ?? ""}
                   disabled={busy || removing}
@@ -131,25 +140,25 @@ export function MemberItem({
                 >
                   {/* A role this build doesn't know stays selectable as itself. */}
                   {!access.roles.some((role) => role === shownRole) && (
-                    <option value={shownRole ?? ""}>{roleLabel(shownRole)}</option>
+                    <option value={shownRole ?? ""}>{roleName(shownRole, words)}</option>
                   )}
                   <RoleOptions roles={access.roles} />
                 </select>
               ) : (
                 <span data-role className="text-muted text-sm">
-                  {roleLabel(member.role)}
+                  {roleName(member.role, words)}
                 </span>
               )}
               {(access?.remove || access?.leave) && (
                 <Button
                   size="sm"
                   busy={removing}
-                  busyLabel={access.leave ? "Leaving…" : "Removing…"}
+                  busyLabel={access.leave ? t("list.leaving") : t("list.removing")}
                   disabled={busy}
-                  aria-label={access.leave ? "Leave this care group" : `Remove ${name}`}
+                  aria-label={access.leave ? t("list.leaveLabel") : t("list.removeLabel", { name })}
                   onClick={onRemove}
                 >
-                  {access.leave ? "Leave" : "Remove"}
+                  {access.leave ? t("list.leave") : t("list.remove")}
                 </Button>
               )}
             </div>
@@ -158,7 +167,7 @@ export function MemberItem({
           {contactLines.length > 0 && <ContactLines lines={contactLines} data-member-contact="" />}
           {isSelf && !myContact && (
             <p data-sharing-summary="" className="text-muted text-sm">
-              {sharedSummary(visibleSharedFields(share))}
+              {sharedSummary(visibleSharedFields(share), words)}
             </p>
           )}
         </div>

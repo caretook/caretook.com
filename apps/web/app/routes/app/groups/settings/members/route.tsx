@@ -4,6 +4,7 @@ import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { InviteActionResult } from "./inviteApi";
 import type { LinkActionResult } from "./linkApi";
 
+import { members as membersText } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { redirect } from "react-router";
 import { load } from "~/lib/core/api";
@@ -17,7 +18,7 @@ import { sharingFromForm } from "~/lib/profiles/memberContact";
 import { memberDetailsQuery, waitForMembershipGone } from "~/lib/care-groups/members.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { failedSaveFor, loadRecipientProfile } from "../api";
-import { MEMBER_ROLES, NEEDS_CONNECTION } from "../groupSettings";
+import { MEMBER_ROLES } from "../groupSettings";
 import { asShownTo, FOR_USER_FIELD } from "./forUser";
 import { inviteAction, isInviteIntent, loadInvites } from "./inviteApi";
 import { emailInviteRoles } from "./invites";
@@ -29,6 +30,9 @@ import { loadMemberStatuses } from "./memberStatusApi";
 import { Members } from "./MembersList";
 import { PendingInvites } from "./PendingInvites";
 import { errorText } from "~/lib/i18n/errorText";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 
 // `…/settings/members`. Shared by web + native. Members and roles come from
 // the device's local copy (live, so they work offline and follow other
@@ -40,7 +44,10 @@ import { errorText } from "~/lib/i18n/errorText";
 // own choices for the group save through the API (`updateSharing`), offered
 // from your account's contact details (`me.contact`, online only).
 
-export const meta = () => [{ title: "Members · Group settings · Caretook" }];
+export const meta = () => {
+  const t = textOf(membersText);
+  return [{ title: pageTitle(t("title"), t("section")) }];
+};
 
 export { shouldRevalidate } from "../api";
 
@@ -97,13 +104,14 @@ export async function clientAction({
   const intent = formString(form, "intent");
   if (isInviteIntent(intent)) return inviteAction(intent, form, groupId, getGroup(context).role);
   if (isLinkIntent(intent)) return linkAction(intent, form, groupId, getGroup(context).role);
+  const t = textOf(membersText);
   const forUser = formString(form, FOR_USER_FIELD);
   const named = asShownTo(form);
   try {
     if (intent === "changeRole") {
       const chosen = formString(form, "role");
       const role = MEMBER_ROLES.find((known) => known === chosen);
-      if (!role) return { ok: false, error: "Choose a role.", issues: [] };
+      if (!role) return { ok: false, error: t("chooseRole"), issues: [] };
       await rpc.careGroup.changeRole({ groupId, userId: formString(form, "userId"), role }, named);
       return { ok: true };
     }
@@ -121,7 +129,7 @@ export async function clientAction({
       await waitForMembershipGone(db, { groupId, userId });
       throw redirect(appUrls.home());
     }
-    return { ok: false, error: "Unknown action.", issues: [] };
+    return { ok: false, error: t("unknownAction"), issues: [] };
   } catch (e) {
     return failedSaveFor(e, forUser, memberRefusal);
   }
@@ -136,11 +144,12 @@ const memberRefusal = (e: unknown): string | null => {
   if (!(e instanceof ORPCError)) return null;
   const code = (e.data as { code?: unknown } | undefined)?.code;
   if (typeof code !== "string" || !code.startsWith("careGroupMemberService:")) return null;
-  if (code === "careGroupMemberService:notFound") return "That person is no longer in this care group.";
+  if (code === "careGroupMemberService:notFound") return textOf(membersText)("list.gone");
   return errorText(e);
 };
 
 export default function GroupMembers({ loaderData }: Route.ComponentProps) {
+  const t = useText(membersText);
   const { userId, groupId, online } = loaderData;
   // Live from the device: a changed role shows without a reload.
   const group = useGroup();
@@ -149,8 +158,8 @@ export default function GroupMembers({ loaderData }: Route.ComponentProps) {
     <SettingsPage
       key={userId}
       id="members"
-      title="Members"
-      offlineNotice={online ? undefined : NEEDS_CONNECTION}
+      title={t("title")}
+      offlineNotice={online ? undefined : t("offline")}
     >
       <InviteButton
         userId={userId}
@@ -174,7 +183,7 @@ export default function GroupMembers({ loaderData }: Route.ComponentProps) {
           initial={loaderData.members}
           myContact={loaderData.myContact}
           statuses={online ? loaderData.statuses : {}}
-          recipientName={group.recipient?.displayName || "them"}
+          recipientName={group.recipient?.displayName || t("fallbackRecipient")}
         />
       </SettingsCard>
       {online && emailInviteRoles(group.role).length > 0 && (

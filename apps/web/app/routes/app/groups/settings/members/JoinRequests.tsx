@@ -1,13 +1,17 @@
 import type { LinkActionResult } from "./linkApi";
 import type { JoinRequestRow } from "./linkRules";
 
+import { members } from "@caretook/data/i18n";
 import { UserRoundPlus } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Button, Card, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
-import { roleLabel } from "../groupSettings";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
 import { requestedLine, requesterName } from "./linkRules";
+import { roleName } from "./roleText";
 
 // The Members page's Requests list (owners and admins, online): people who
 // asked to join through an invite link, with the name and address they gave
@@ -15,6 +19,8 @@ import { requestedLine, requesterName } from "./linkRules";
 // confirm) leaves them out. Either way they're emailed.
 
 export function JoinRequests({ userId, requests }: { userId: string; requests: JoinRequestRow[] }) {
+  const t = useText(members);
+  const words = useWords();
   const [declining, setDeclining] = useState<JoinRequestRow | null>(null);
   const declineFetcher = useFetcher<LinkActionResult>();
   const confirmDecline = () => {
@@ -29,7 +35,7 @@ export function JoinRequests({ userId, requests }: { userId: string; requests: J
   if (!requests.length && !declineResult) return null;
 
   return (
-    <Card title="Requests to join" data-join-requests="">
+    <Card title={t("requests.title")} data-join-requests="">
       {requests.length ? (
         <List>
           {requests.map((request) => (
@@ -45,13 +51,15 @@ export function JoinRequests({ userId, requests }: { userId: string; requests: J
           ))}
         </List>
       ) : (
-        <EmptyState>No one is waiting.</EmptyState>
+        <EmptyState>{t("requests.empty")}</EmptyState>
       )}
       {declineResult && !declineResult.ok && <Message tone="error">{declineResult.error}</Message>}
       <ConfirmDialog
         open={!!declining}
-        title={`Decline ${declining ? requesterName(declining) : "this person"}'s request? They'll be told by email.`}
-        confirmLabel="Decline"
+        title={t("requests.declineConfirm", {
+          name: declining ? requesterName(declining, words) : t("requests.thisPerson"),
+        })}
+        confirmLabel={t("requests.decline")}
         onConfirm={confirmDecline}
         onClose={() => setDeclining(null)}
       />
@@ -70,10 +78,13 @@ function JoinRequest({
   declining: boolean;
   onDecline: () => void;
 }) {
+  const t = useText(members);
+  const words = useWords();
+  const format = useFormat();
   const fetcher = useFetcher<LinkActionResult>();
   const approving = fetcher.state !== "idle";
   const result = approving ? undefined : fetcher.data;
-  const name = requesterName(request);
+  const name = requesterName(request, words);
   return (
     <ListRow data-join-request={request.id} className="space-y-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -82,16 +93,16 @@ function JoinRequest({
           <p className="truncate font-medium">{request.name?.trim() || request.email}</p>
           <p className="text-muted truncate text-sm">
             {request.name?.trim() && request.email ? `${request.email} · ` : ""}
-            {roleLabel(request.role)} · {requestedLine(request)}
+            {roleName(request.role, words)} · {requestedLine(request, format.locale, words)}
           </p>
         </div>
         <Button
           variant="primary"
           size="sm"
           busy={approving}
-          busyLabel="Approving…"
+          busyLabel={t("requests.approving")}
           disabled={declining}
-          aria-label={`Approve ${name}`}
+          aria-label={t("requests.approveLabel", { name })}
           onClick={() =>
             void fetcher.submit(
               { intent: "approveRequest", requestId: request.id, [FOR_USER_FIELD]: userId },
@@ -99,18 +110,18 @@ function JoinRequest({
             )
           }
         >
-          Approve
+          {t("requests.approve")}
         </Button>
         <Button
           variant="ghost"
           size="sm"
           busy={declining}
-          busyLabel="Declining…"
+          busyLabel={t("requests.declining")}
           disabled={approving}
-          aria-label={`Decline ${name}`}
+          aria-label={t("requests.declineLabel", { name })}
           onClick={onDecline}
         >
-          Decline
+          {t("requests.decline")}
         </Button>
       </div>
       {result && !result.ok && <Message tone="error">{result.error}</Message>}
