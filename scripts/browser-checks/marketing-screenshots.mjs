@@ -216,6 +216,15 @@ const savedPrefs = psql(`SELECT preferences::text FROM "user" WHERE id = '${memb
 const fullNoteId = psql(
   `SELECT id FROM timeline_entry WHERE group_id = '${GROUP}' AND title = '${FULL_NOTE}' AND deleted_at IS NULL LIMIT 1`,
 );
+// caretaker@ writes the live pictures' note and event. Its entries in Dev Family
+// before the run are kept; any other at the end is the run's own, so the cleanup
+// finds one whose id was never read (a step threw between its creation and the read).
+const caretakerId = psql(`SELECT id FROM "user" WHERE email = 'caretaker@example.com'`);
+const caretakerEntries = () =>
+  psql(`SELECT id FROM timeline_entry WHERE group_id = '${GROUP}' AND created_by = '${caretakerId}'`)
+    .split("\n")
+    .filter(Boolean);
+const entriesBefore = new Set(caretakerEntries());
 const setView = (view) =>
   psql(
     `UPDATE "user" SET preferences = coalesce(preferences, '{}'::jsonb) || '{"timelineView": "${view}"}'::jsonb WHERE id = '${memberId}'`,
@@ -406,10 +415,10 @@ try {
     await title.fill("Family lunch at the lake house");
     await title.blur();
     await c.waitForURL(/\/entries\/[0-9a-f-]{36}$/, { timeout: 10_000 });
+    eventId = new URL(c.url()).pathname.split("/").at(-1);
     const place = c.locator("main header").getByRole("textbox", { name: "Place" });
     await place.fill("The lake house");
     await place.blur();
-    eventId = new URL(c.url()).pathname.split("/").at(-1);
     await typeLines(c, [
       "Lunch on the porch, then a slow walk by the water if her knee is up to it.",
       "Bring her sun hat, a cardigan and the folding chair.",
@@ -438,10 +447,12 @@ try {
   console.log(`FAIL ${e.message}`);
   failures++;
 } finally {
-  for (const id of [noteId, eventId].filter(Boolean))
+  // The browser first, so no device uploads an entry after the cleanup.
+  await browser.close().catch((e) => console.log(`FAIL closing the browser: ${e.message}`));
+  const made = [noteId, eventId, ...caretakerEntries().filter((id) => !entriesBefore.has(id))];
+  for (const id of new Set(made.filter(Boolean)))
     psql(`UPDATE timeline_entry SET deleted_at = now() WHERE id = '${id}' AND deleted_at IS NULL`);
   psql(`UPDATE "user" SET preferences = '${savedPrefs.replace(/'/g, "''")}'::jsonb WHERE id = '${memberId}'`);
-  await browser.close();
 }
 console.log(`${written.length} images in ${OUT}`);
 console.log(failures ? `FAILED (${failures})` : "done");
