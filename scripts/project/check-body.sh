@@ -230,10 +230,14 @@ else
   # (all of them when that listing fails).
   related="" extra_int=()
   if [[ $mode == quick ]]; then
-    related=$(files --project integration --changed "$base") || related=""
-    for f in ${comp_int[@]+"${comp_int[@]}"}; do
-      [[ $'\n'"$related"$'\n' == *$'\n'"$f"$'\n'* ]] || extra_int+=("$f")
-    done
+    if related=$(files --project integration --changed "$base"); then
+      for f in ${comp_int[@]+"${comp_int[@]}"}; do
+        [[ $'\n'"$related"$'\n' == *$'\n'"$f"$'\n'* ]] || extra_int+=("$f")
+      done
+    else
+      related="" all_int=1
+      echo "Can't list the integration tests related to the diff against $base: running every integration test" >&2
+    fi
   fi
   all=$(files --project '!tooling:browser' --project '!project:tooling' | grep -c . || true)
   run=$( { files "${unit[@]}"
@@ -242,9 +246,7 @@ else
            printf '%s\n' ${own_int[@]+"${own_int[@]}"} ${own_browser[@]+"${own_browser[@]}"}; } | sort -u | grep -c . || true)
   [[ -z ${RISA_CHECK_COUNTS:-} ]] || echo "$run $all" > "$RISA_CHECK_COUNTS"
   what="every unit test, and the integration and component tests the diff adds or edits"
-  if [[ $mode == quick ]]; then
-    what+=", plus its companion tests and the integration tests related to it"
-  elif ((all_int)); then
+  if ((all_int)); then
     what+=", plus every integration test (the diff couldn't be listed)"
   else
     what+=", plus its companion tests and the integration tests related to it"
@@ -253,7 +255,9 @@ else
   projects=("${unit[@]}")
   tests unit
   projects=(--project integration)
-  if [[ $mode == quick ]]; then
+  if [[ $mode == quick ]] && ((all_int)); then
+    tests integration
+  elif [[ $mode == quick ]]; then
     selection=(--changed "$base" --passWithNoTests)
     tests integration
     selection=()
