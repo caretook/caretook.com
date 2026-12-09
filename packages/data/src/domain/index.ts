@@ -9,6 +9,7 @@ export * from "./auth";
 export * from "./calendars";
 export * from "./care-periods";
 export * from "./core";
+export * from "./documents";
 export * from "./live-notes";
 export * from "./marketing";
 export * from "./medications";

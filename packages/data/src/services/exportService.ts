@@ -159,6 +159,8 @@ export const EXPORT_SPEC = {
     googleCalendarConnectionSchema: "sealed Google tokens",
     googleOauthStateSchema: "sealed sign-in secrets",
     calendarSyncJobSchema: "a job queue",
+    groupFileKeySchema: "a wrapped group key",
+    recipientDocumentSchema: "not yet: listed once its model narrows it by kind",
   },
 } as const satisfies {
   exported: Partial<Record<DbSchemaName, ExportedTable>>;
