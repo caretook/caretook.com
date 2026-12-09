@@ -6,7 +6,7 @@ import { cdp, userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 import { checkSessionNow } from "~/lib/auth/session";
 import { searchEntryIds, searchIndexStatus } from "~/lib/search/search.sync";
-import { syncUserId } from "~/lib/sync";
+import { syncUserId, watchLiveQuery } from "~/lib/sync";
 import { createEntry, removeEntry } from "~/lib/timeline/timeline.sync";
 import { closeDevices, renderWithDevice } from "./device";
 import { found, WAIT_TIMEOUT } from "./found";
@@ -244,6 +244,26 @@ describe("settle", () => {
     await device.unsync([note]);
     await device.settle();
     expect(device.screen.getByText("Pharmacy called back").query()).toBeNull();
+  });
+
+  test("results held for the next flush: settle waits until they reach the screen", async () => {
+    const device = await open({ fixtures: [fx.note({ text: "Ate lunch" })] });
+    await expect.element(device.screen.getByText("Ate lunch")).toBeVisible();
+    // A watch whose first answer never reaches the screen's queue (a slow one, held for good): the
+    // results after it wait for it, up to the app's hold, though every query has answered.
+    const held = "SELECT count(*) AS n FROM timeline_entry";
+    const powersync = device.db.powersync;
+    const watchWithCallback = powersync.watchWithCallback.bind(powersync);
+    powersync.watchWithCallback = (sql, params, handler, options) =>
+      watchWithCallback(sql, params, sql === held ? { onResult: () => undefined } : handler, options);
+    const stop = watchLiveQuery(JSON.stringify([held, []]), () => undefined);
+    try {
+      await createEntry(device.db, TEST_GROUP.id, SORE_KNEE);
+      await device.settle();
+      expect(device.screen.getByText("Sore knee").query()).not.toBeNull();
+    } finally {
+      stop();
+    }
   });
 
   test("a screen that never stops changing: settle times out, saying why", async () => {

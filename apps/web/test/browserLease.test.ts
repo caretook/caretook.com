@@ -232,6 +232,65 @@ describe("the browser lease helper", () => {
     expect(configure(true)).toBe(0);
   });
 
+  it("frees the lease before a real Vitest run closes", { timeout: 30_000 }, async () => {
+    // A small run of Vitest itself: a "leased" project standing in for browser
+    // mode, holding a stand-in lease through the real global setup path, and a
+    // plain project after it. The stand-in marks its release in a file.
+    const dir = join(root, "real-run");
+    const repo = repoWith("real-run-repo", { lease: `sh ${join(root, "stand-in-lease.sh")}` });
+    const released = join(root, "stand-in-released");
+    writeFileSync(
+      join(root, "stand-in-lease.sh"),
+      `echo "lease 1 ${root}"\ncat >/dev/null\n: > "${released}"\n`,
+    );
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "a.test.ts"), `test("a", () => {});\n`);
+    writeFileSync(join(dir, "b.test.ts"), `test("b", () => {});\n`);
+    writeFileSync(
+      join(dir, "setup.ts"),
+      `import { holdForRun } from ${JSON.stringify(fileURLToPath(new URL("./browserLease.ts", import.meta.url)))};
+let release: (() => Promise<void>) | undefined;
+export async function setup(project: { vitest: object }) {
+  release = await holdForRun(project.vitest, ${JSON.stringify({ repo, main, env: { PATH: env.PATH } })});
+}
+export async function teardown() { await release?.(); }
+`,
+    );
+    let atRunEnd: boolean | undefined;
+    const { createVitest } = await import("vitest/node");
+    const vitest = await createVitest(
+      "test",
+      {
+        config: false,
+        root: dir,
+        watch: false,
+        globals: true,
+        reporters: [{ onTestRunEnd: () => void (atRunEnd = existsSync(released)) }],
+        projects: [
+          {
+            plugins: [browserLeasePlugin((project) => project.name === "leased")],
+            test: {
+              name: "leased",
+              root: dir,
+              include: ["a.test.ts"],
+              globals: true,
+              globalSetup: ["./setup.ts"],
+            },
+          },
+          { test: { name: "plain", root: dir, include: ["b.test.ts"], globals: true } },
+        ],
+      },
+      { cacheDir: join(root, "vite-cache") },
+    );
+    try {
+      await vitest.start();
+      expect(vitest.state.getCountOfFailedTests()).toBe(0);
+    } finally {
+      await vitest.close();
+    }
+    expect(atRunEnd).toBe(true);
+  });
+
   it("takes no lease, and runs no command, with no .loops/ in the main checkout", async () => {
     const plain = join(root, "plain");
     mkdirSync(plain, { recursive: true });
