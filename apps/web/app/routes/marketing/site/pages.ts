@@ -1,9 +1,9 @@
-import { DEFAULT_LANGUAGE, type Language } from "@caretook/data/language";
+import type { Language } from "@caretook/data/language";
 
 /**
  * The marketing site's pages (web build only): the one list the header,
- * footer, sitemap, routes and prerender config read. Pure, importing only the
- * language list, because `react-router.config.ts` imports it too.
+ * footer, sitemap, routes and prerender config read. Pure, with only a type
+ * import, because `react-router.config.ts` imports it too.
  *
  * A new marketing page appends an entry here and its route in `routes.ts`'s
  * web-only list. A page with a translation names its language in
@@ -43,11 +43,19 @@ export const MARKETING_PAGES = [
 
 export type MarketingPageId = (typeof MARKETING_PAGES)[number]["id"];
 
+/**
+ * The site's source language (`ENGLISH`), every page's first. Named
+ * here rather than imported: every page loads this file, and a value import of
+ * the language list would split that list into a chunk of its own on every
+ * first load, the app's too.
+ */
+export const ENGLISH: Language = "en";
+
 const pageOf = (id: MarketingPageId): MarketingPage => MARKETING_PAGES.find((p) => p.id === id)!;
 
 /** The languages a page is written in: English first, then its translations. */
 export const pageLanguages = (id: MarketingPageId): Language[] => [
-  DEFAULT_LANGUAGE,
+  ENGLISH,
   ...(pageOf(id).translations ?? []),
 ];
 
@@ -56,9 +64,9 @@ export const pageLanguages = (id: MarketingPageId): Language[] => [
  * language (`/es/about`). A page not written in that language gives its
  * English address, so a link from a translated page never dead-ends.
  */
-export function pagePath(id: MarketingPageId, language: Language = DEFAULT_LANGUAGE): string {
+export function pagePath(id: MarketingPageId, language: Language = ENGLISH): string {
   const { path } = pageOf(id);
-  if (language === DEFAULT_LANGUAGE || !pageLanguages(id).includes(language)) return path;
+  if (language === ENGLISH || !pageLanguages(id).includes(language)) return path;
   return path === "/" ? `/${language}` : `/${language}${path}`;
 }
 
@@ -93,5 +101,4 @@ export const MARKETING_LINKS = {
 } as const;
 
 /** The waitlist band on home in a language (English home's until home is translated). */
-export const waitlistPath = (language: Language = DEFAULT_LANGUAGE) =>
-  `${pagePath("home", language)}#waitlist`;
+export const waitlistPath = (language: Language = ENGLISH) => `${pagePath("home", language)}#waitlist`;

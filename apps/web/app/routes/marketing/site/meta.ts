@@ -1,8 +1,8 @@
 import type { MetaDescriptor } from "react-router";
 
-import { DEFAULT_LANGUAGE, type Language } from "@caretook/data/language";
+import type { Language } from "@caretook/data/language";
 
-import { pageLanguages, pagePath, type MarketingPageId } from "./pages";
+import { ENGLISH, pageLanguages, pagePath, type MarketingPageId } from "./pages";
 
 /**
  * SEO and share tags for marketing pages. Pure: the site URL comes from the
@@ -83,14 +83,14 @@ export function marketingMeta({
   siteUrl,
   image = DEFAULT_OG_IMAGE,
   jsonLd = [],
-  language = DEFAULT_LANGUAGE,
+  language = ENGLISH,
   alternates = [],
 }: MarketingMetaInput): MetaDescriptor[] {
   const fullTitle = pageTitle(title);
   const url = absoluteUrl(siteUrl, path);
   const imageUrl = absoluteUrl(siteUrl, image.path);
   const translated = alternates.length > 1;
-  const english = alternates.find((a) => a.language === DEFAULT_LANGUAGE);
+  const english = alternates.find((a) => a.language === ENGLISH);
   return [
     { title: fullTitle },
     { name: "description", content: description },
@@ -140,7 +140,7 @@ export function marketingMeta({
 }
 
 /** A page's own address, language and alternates in `language`, for `marketingMeta`. */
-export const pageMeta = (id: MarketingPageId, language: Language = DEFAULT_LANGUAGE) => ({
+export const pageMeta = (id: MarketingPageId, language: Language = ENGLISH) => ({
   path: pagePath(id, language),
   language,
   alternates: pageLanguages(id).map((lang) => ({ language: lang, path: pagePath(id, lang) })),

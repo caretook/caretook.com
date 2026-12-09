@@ -10,13 +10,8 @@ const ENGLISH_ONLY = /^(routes\/)?(marketing|admin|dev)(\/|$)/;
  * public page's route id starts with its language (`es/about`). Null when no
  * route has one.
  */
-export const routeLanguage = (routeIds: readonly string[]): Language | null => {
-  for (const id of routeIds) {
-    const language = LANGUAGES.find((code) => id.startsWith(`${code}/`));
-    if (language) return language;
-  }
-  return null;
-};
+export const routeLanguage = (routeIds: readonly string[]): Language | null =>
+  LANGUAGES.find((code) => routeIds.some((id) => id.startsWith(`${code}/`))) ?? null;
 
 /** `<html lang>`: the route's own language, else the language on screen, or English for a page that has no other. */
 export const documentLanguage = (language: Language, routeIds: readonly string[]): Language =>
