@@ -1,13 +1,7 @@
 import type { SearchablePeriod } from "./periodSearch";
 
 import { describe, expect, it } from "vitest";
-import {
-  choiceText,
-  findPeriodChoice,
-  periodChoices,
-  periodWhere,
-  rangeUntilNow,
-} from "./periodSearch";
+import { choiceText, findPeriodChoice, periodChoices, periodWhere, rangeUntilNow } from "./periodSearch";
 import { periodSpans } from "@caretook/data/domain";
 
 const LA = "America/Los_Angeles";
