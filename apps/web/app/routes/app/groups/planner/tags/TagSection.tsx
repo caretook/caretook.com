@@ -2,15 +2,22 @@ import type { TagRow } from "~/lib/tags/tags.sync";
 import type { TagsTabKind } from "./tagsTabFilters";
 
 import type { ReactNode } from "react";
+import type { Words } from "@caretook/data/i18n";
 
+import { planner } from "@caretook/data/i18n";
 import { useId } from "react";
 import { Link } from "react-router";
 import { Badge, LINK, tagColorClass } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { RichText } from "~/lib/i18n/RichText";
+import { useWords } from "~/lib/i18n/useWords";
 import { TAG_TAB_ITEMS } from "~/lib/tags/tagItems.sync";
 
 /** "No items", "1 item", "3 items". */
-export const tagItemCount = (n: number) => (n === 0 ? "No items" : n === 1 ? "1 item" : `${n} items`);
+export const tagItemCount = (n: number, words: Words) => {
+  const t = words.of(planner);
+  return n === 0 ? t("tagsTab.noItems") : t("tagsTab.items", { count: n });
+};
 
 /**
  * One tag on the Planner's Tags tab: a section headed by the tag's chip (the
@@ -33,6 +40,7 @@ export function TagSection({
   children?: ReactNode;
 }) {
   const heading = useId();
+  const words = useWords();
   const fill = tagColorClass(tag.color);
   return (
     <section aria-labelledby={heading} className="space-y-2" data-tag-section={tag.id}>
@@ -48,7 +56,7 @@ export function TagSection({
           </Badge>
         </h2>
         <span className="text-muted text-sm" data-tag-uses="">
-          {tagItemCount(uses)}
+          {tagItemCount(uses, words)}
         </span>
         {uses > TAG_TAB_ITEMS && (
           <Link
@@ -56,8 +64,12 @@ export function TagSection({
             className={`${LINK} link-hover ms-auto text-sm`}
             data-tag-see-all={tag.id}
           >
-            See all {uses}
-            <span className="sr-only"> tagged {tag.name}</span>
+            <RichText
+              of={planner}
+              k="tagsTab.seeAll"
+              parts={{ hidden: <span className="sr-only" /> }}
+              values={{ count: uses, name: tag.name }}
+            />
           </Link>
         )}
       </div>
