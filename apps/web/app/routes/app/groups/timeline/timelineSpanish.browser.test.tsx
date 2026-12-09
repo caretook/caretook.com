@@ -1,10 +1,16 @@
-import { expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { at, fx, medicationPass, newId, TEST_USER } from "../../../../../test/fixtures";
 import { waitUntil } from "../../../../../test/found";
 import { applyLanguage } from "~/lib/i18n/language";
 import { openTimeline, SAM } from "./timelineWorld";
 
-// The timeline in Spanish: the day headings, a round's count and toggle, the day summary and an entry's kind.
+// The timeline in Spanish (on a fixed midday, so the day headings and the rounds hold still): the day headings, a round's count and toggle, the day summary and an entry's kind.
+
+const NOW = new Date("2026-06-10T19:00:00Z");
+const minutesAgo = (m: number) => at(new Date(NOW.getTime() - m * 60_000));
+
+beforeAll(() => vi.setSystemTime(NOW));
+afterAll(() => vi.useRealTimers());
 
 const ROUND = newId();
 const MORNING = medicationPass({ name: "Morning", time: "08:00" });
@@ -13,16 +19,11 @@ const CREAM = fx.medication({ name: "Hydrocortisone" });
 const dose = (medicationId: string) =>
   fx.dose({
     medicationId,
-    occurredAt: at(new Date(Date.now() - 5 * 60_000)),
+    occurredAt: minutesAgo(5),
     createdBy: TEST_USER.id,
     details: JSON.stringify({ medicationId, status: "given", passId: MORNING.id, passLogId: ROUND }),
   });
-const yesterday = () => {
-  const day = new Date();
-  day.setDate(day.getDate() - 1);
-  day.setHours(10, 0, 0, 0);
-  return at(day);
-};
+const yesterday = () => at(new Date("2026-06-09T17:00:00Z"));
 
 const fixtures = [
   SAM,
@@ -31,7 +32,7 @@ const fixtures = [
   CREAM,
   dose(PILLS.id),
   dose(CREAM.id),
-  fx.note({ occurredAt: at(new Date(Date.now() - 10 * 60_000)), text: "Quiet morning." }),
+  fx.note({ occurredAt: minutesAgo(10), text: "Quiet morning." }),
   fx.symptom({ occurredAt: yesterday(), name: "Cough", severity: 3 }),
 ];
 
