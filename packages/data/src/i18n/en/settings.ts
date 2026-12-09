@@ -30,6 +30,13 @@ export const settings = defineNamespace("settings", {
     failed: "Couldn't save that. Try again.",
   },
   notSet: "Not set",
+  // Storage used by documents, on the group's details page and the account page.
+  storage: {
+    group: { title: "Document storage", about: "Documents added to this care group." },
+    person: { title: "Your document storage", about: "Documents you've added, across your care groups." },
+    used: "{{used}} of {{limit}}",
+    bar: "Storage used",
+  },
   layout: {
     title: "Layout",
     options: "View options",
