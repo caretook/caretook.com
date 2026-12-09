@@ -13,17 +13,20 @@ import {
 } from "@caretook/data";
 import { shareLevel } from "@caretook/data/schema";
 import { deliverSoon, notify } from "./outbox";
+import { emailWords } from "./render";
 import { reminderUnsubscribePath } from "./templates/reminders";
 import type { ReminderItem, ReminderSend } from "@caretook/data/domain";
 import { calendarItems, calendarText, planReminders } from "@caretook/data/domain";
+import type { Words } from "@caretook/data/i18n";
+import { ENGLISH } from "@caretook/data/i18n";
 
 // The reminder sweep, the calendar cron's first
 // step. Each run, in one transaction: lock `calendars.lastReminderRunAt`,
 // read every group where a member has reminders on, plan the sends due
 // since the last run (`planReminders`: at most 6 h back), queue each through
 // `notify` (its key makes a repeat run queue nothing), and record this run.
-// Delivery starts after the commit. Members have no zone of their own yet,
-// so the recipient's zone is theirs.
+// Delivery starts after the commit. Each is in the member's saved language.
+// Members have no zone of their own yet, so the recipient's zone is theirs.
 
 /** How far ahead items are read: an evening-before reminder can be 31 h ahead of its item. */
 export const REMINDER_LOOKAHEAD_MS = 48 * 60 * 60_000;
@@ -38,13 +41,14 @@ export type ReminderSweepResult = {
   ids: string[];
 };
 
-/** A send's email: generic or detailed per `level`, its times in the member's zone. */
+/** A send's email: generic or detailed per `level`, its times in the member's zone, in `words` (English by default). */
 export const reminderEmailData = (
   send: Pick<ReminderSend, "item" | "timeZone">,
   level: ShareLevel,
   unsubscribePath: string,
+  words: Words = ENGLISH,
 ): ReminderEmailData => {
-  const text = calendarText(send.item, level, send.timeZone);
+  const text = calendarText(send.item, level, send.timeZone, words);
   return {
     summary: text.summary,
     when: text.when,
@@ -121,8 +125,9 @@ export const sweepReminders = async (
           });
           const queued = await notify(send.item.kind === "todo" ? "todoDue" : "appointmentReminder", {
             to: member.email,
-            data: reminderEmailData(send, level, unsubscribe),
+            data: reminderEmailData(send, level, unsubscribe, emailWords(member.language)),
             idempotencyKey: send.key,
+            language: member.language,
             expiresAt: send.expiresAt,
             tx,
           });

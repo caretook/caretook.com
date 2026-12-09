@@ -1,3 +1,4 @@
+import { emails } from "@caretook/data/i18n/server";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { greeting, tokenZ } from "./appPath";
@@ -12,20 +13,20 @@ export const resetPassword = defineNotification({
     name: z.string().trim().max(100).optional(),
     token: tokenZ,
   }),
-  email: (data, { link }) => ({
-    subject: "Reset your Caretook password",
-    react: (
-      <EmailLayout preview="Choose a new password for Caretook.">
-        <Paragraph>{greeting(data.name)}</Paragraph>
-        <Paragraph>
-          Someone asked to reset the password for your Caretook account. Choose a new one here:
-        </Paragraph>
-        <ButtonLink href={link("/reset-password", { token: data.token })}>Choose a new password</ButtonLink>
-        <Muted>
-          This link works once, for one hour. If you didn't ask for it, ignore this email: your password stays
-          the same.
-        </Muted>
-      </EmailLayout>
-    ),
-  }),
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
+    return {
+      subject: t("resetPassword.subject"),
+      react: (
+        <EmailLayout language={language} preview={t("resetPassword.preview")}>
+          <Paragraph>{greeting(data.name, words)}</Paragraph>
+          <Paragraph>{t("resetPassword.body")}</Paragraph>
+          <ButtonLink href={link("/reset-password", { token: data.token })}>
+            {t("resetPassword.button")}
+          </ButtonLink>
+          <Muted>{t("resetPassword.footer")}</Muted>
+        </EmailLayout>
+      ),
+    };
+  },
 });

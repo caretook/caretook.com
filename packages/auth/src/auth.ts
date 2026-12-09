@@ -354,10 +354,10 @@ export const createAuth = ({
       revokeSessionsOnPasswordReset: true,
       // A reset ends every session (above) and every assistant's connection (B-329).
       onPasswordReset: ({ user }) => disconnectAssistants(user.id),
-      sendResetPassword: (data) => sendResetPassword(data, limits),
+      sendResetPassword: (data, request) => sendResetPassword(data, limits, request),
     },
     emailVerification: {
-      sendVerificationEmail: (data) => sendVerificationEmail(data, limits),
+      sendVerificationEmail: (data, request) => sendVerificationEmail(data, limits, request),
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
       expiresIn: 60 * 60,
@@ -409,7 +409,8 @@ export const createAuth = ({
         disableSignUp: true,
         expiresIn: 5 * 60,
         storeToken: "hashed",
-        sendMagicLink: (data) => sendSignInEmail(data, (email) => createSignInCode(email)),
+        sendMagicLink: (data, ctx) =>
+          sendSignInEmail(data, (email) => createSignInCode(email), ctx?.headers ?? ctx?.request?.headers),
       }),
       emailOTP({
         disableSignUp: true,
