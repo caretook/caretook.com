@@ -102,6 +102,9 @@ export const sendVerificationEmail = (
       if (await isDisabledUser(change.userId)) return;
       // The new inbox has no account yet: the account's own language, by its current address.
       const saved = await recipientLanguage(change.email);
+      // Couldn't read it: logged, and the email goes out in notify's default.
+      if (isError(saved))
+        logError("auth: couldn't read an email's language", saved, { notification: "confirmNewEmail" });
       logFailure("confirmNewEmail")(
         await notify("confirmNewEmail", {
           to: user.email,
