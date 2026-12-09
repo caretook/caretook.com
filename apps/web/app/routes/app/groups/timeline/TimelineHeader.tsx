@@ -1,7 +1,9 @@
 import type { EasyModeState } from "~/lib/assistant/useEasyMode";
 
+import { timeline } from "@caretook/data/i18n";
 import { PageHeader } from "~/components/ui";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
+import { useText } from "~/lib/i18n/useText";
 import { EasyModeToggle } from "./EasyModeToggle";
 
 /**
@@ -14,10 +16,11 @@ import { EasyModeToggle } from "./EasyModeToggle";
  * taller than the title and would hang below it.
  */
 export function TimelineHeader({ easyMode }: { easyMode: EasyModeState }) {
+  const t = useText(timeline);
   return (
     <PageHeader
       className="items-center!"
-      title="Timeline"
+      title={t("title")}
       actions={<EasyModeToggle mode={easyMode} />}
       {...sectionAccent("timeline", { easy: easyMode.easy })}
     />

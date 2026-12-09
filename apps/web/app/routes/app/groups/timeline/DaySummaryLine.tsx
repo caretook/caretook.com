@@ -1,8 +1,10 @@
 import type { DaySummaryMode } from "@caretook/data/schema";
 import type { DaySummary, SummaryPart } from "./daySummary";
 
+import { timeline } from "@caretook/data/i18n";
 import { Fragment, useId, useState } from "react";
 import { Chevron, Collapse } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { ARROW, summaryLabel } from "./daySummary";
 
 /** A part's text, its arrow shown but read in words ("higher than last week"). */
@@ -44,6 +46,7 @@ export function DaySummaryLine({
   summary: DaySummary | undefined;
   mode?: Exclude<DaySummaryMode, "off">;
 }) {
+  const t = useText(timeline);
   const [expanded, setExpanded] = useState(false);
   const id = useId();
   const parts = mode === "full" ? summary?.parts : summary?.highlights;
@@ -56,7 +59,7 @@ export function DaySummaryLine({
         className="text-muted hover:text-base-content motion-colors flex w-full min-w-0 cursor-pointer items-center gap-1 rounded text-left text-sm"
         aria-expanded={expanded}
         aria-controls={id}
-        aria-label={`Day summary: ${summaryLabel(parts)}`}
+        aria-label={t("day.summary", { summary: summaryLabel(parts) })}
         onClick={() => setExpanded((e) => !e)}
       >
         <Chevron open={expanded} />
@@ -73,7 +76,7 @@ export function DaySummaryLine({
       <Collapse open={expanded} id={id}>
         <ul className="text-muted mt-1 space-y-0.5 pl-5 text-sm">
           {summary.lines.map((line) => (
-            <li key={line.label}>
+            <li key={line.parts[0]?.kind}>
               <span className="text-faint">{line.label}:</span>{" "}
               {line.parts.map((part, i) => (
                 <Fragment key={i}>

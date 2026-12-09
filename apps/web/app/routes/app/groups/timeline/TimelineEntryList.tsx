@@ -11,6 +11,7 @@ import type { TimelineSearchState } from "./timelineSearch";
 import type { SectionAccent } from "~/lib/app-shell/sectionAccents";
 import type { FilterState } from "~/components/ui";
 
+import { timeline } from "@caretook/data/i18n";
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -32,6 +33,9 @@ import { canRemind } from "~/lib/calendars/remindMe";
 import { asksScope, ONLY_THIS_VISIT_STATE } from "~/lib/appointments/seriesScope";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
 import { clearSymptoms } from "~/lib/timeline/timelineFilters";
@@ -58,12 +62,12 @@ import { useGroupRecordTags } from "~/components/tags";
 
 // The entries' column (1024 px from `lg`), shared with the quick-add bar and the filter chips.
 export { COLUMN_CAP } from "./layout";
-import { canChangeEntry, parseSearch, dayLabel } from "@caretook/data/domain";
+import { canChangeEntry, parseSearch } from "@caretook/data/domain";
 
 const NO_SEARCH = { q: "", state: "none" } as const;
 
 /** The empty Today's line (a writer's unfiltered full view with nothing logged today). */
-export const EMPTY_TODAY_TEXT = "Nothing logged today yet.";
+export const EMPTY_TODAY_TEXT = timeline.text.empty.today;
 
 /** Easy mode's larger list: everything in it, text, icons and taps alike, a quarter bigger. */
 /** Easy mode shows no care period markers. */
@@ -177,6 +181,10 @@ export function TimelineEntryList({
   onAddEntry?: () => void;
 }) {
   const { search } = useLocation();
+  const t = useText(timeline);
+  const language = useLanguage();
+  const words = useWords();
+  const format = useFormat();
   const navigate = useNavigate();
   const removal = useEntryRemoval();
   const roundRemoval = usePassLogRemoval(groupId);
@@ -218,7 +226,7 @@ export function TimelineEntryList({
   const recipientZone = group.recipient?.timeZone ?? "UTC";
   const now = new Date();
   const timeZone = localTimeZone();
-  const days = withMarkers(data.days, easy ? NO_MARKERS : data.markers, timeZone, now);
+  const days = withMarkers(data.days, easy ? NO_MARKERS : data.markers, timeZone, now, language);
   const todayKey = dayKeyIn(now.toISOString(), timeZone);
   const adding = canWrite && !easy;
   // Nothing logged today, with no filter or search on: the Today heading says so (`EmptyToday`).
@@ -236,8 +244,8 @@ export function TimelineEntryList({
       ? [
           {
             key: todayKey,
-            label: dayLabel(now.toISOString(), timeZone, now),
-            short: shortDayLabel(todayKey, timeZone, now),
+            label: format.dayLabel(now.toISOString(), timeZone, now),
+            short: shortDayLabel(todayKey, timeZone, now, language),
             entries: [],
           },
           ...days,
@@ -272,7 +280,7 @@ export function TimelineEntryList({
       data.summaryEntries,
       sections.map((d) => d.key),
       timeZone,
-      { units, nameOf: data.nameOf },
+      { units, nameOf: data.nameOf, words },
     );
 
   // A new filter starts again from the newest entry: when the list's top is
@@ -300,10 +308,11 @@ export function TimelineEntryList({
     vital,
     symptomNames,
     tag?.name,
+    language,
   );
   const clearSymptomsAction =
     kind === "symptom" && symptoms.length > 0
-      ? { label: "Show all symptoms", to: { search: clearSymptoms(search) } }
+      ? { label: t("symptomsShowAll"), to: { search: clearSymptoms(search) } }
       : undefined;
   const announcement = searchAnnouncement({
     q: searching.q,
@@ -371,7 +380,7 @@ export function TimelineEntryList({
         data-easy-list={easy ? "" : undefined}
       >
         <h2 id="timeline-heading" className="sr-only">
-          Timeline
+          {t("title")}
         </h2>
         {(removal.error || roundRemoval.error || cancelling.error || scope.error) && (
           <Message tone="error">
@@ -484,10 +493,11 @@ export function TimelineEntryList({
  * the section's icon sits above the line.
  */
 function EmptyToday({ onAddEntry, mark }: { onAddEntry?: () => void; mark?: SectionAccent }) {
+  const t = useText(timeline);
   return (
     <div className={`mt-2 px-3 py-3 ${ROWS_BOX}`} data-empty-today>
-      <EmptyState {...mark} action={onAddEntry ? { label: "Add an entry", onAction: onAddEntry } : undefined}>
-        {EMPTY_TODAY_TEXT}
+      <EmptyState {...mark} action={onAddEntry ? { label: t("empty.add"), onAction: onAddEntry } : undefined}>
+        {t("empty.today")}
       </EmptyState>
     </div>
   );
