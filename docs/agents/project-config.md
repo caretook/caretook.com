@@ -22,6 +22,7 @@ Each is a command in `hooks`, run by the core from the project checkout's top; a
 - **`lease`** (`bash node_modules/risa/loops/lease.sh hold`): the project's own code takes a lease as `<command> <kind> --label L --watch P` (`apps/web/test/browserLease.ts`).
 - **`browser`** (`scripts/project/browser-run.sh`, the plain runner): `list` prints `<check>\t<spec>`; `run [--output DIR] [--results FILE] [--timeout S] <check>… [-- ARG…]` runs them with Playwright and prints each check's lines (`N/M passed` is the tally the hang watchdog reads), exit 0 on a pass. It holds no lease. The core's gate (`risa browser`: the load wait, caps, retries, the hang watchdog, the lease) reaches checks only through it, and CI's browser job (`scripts/ci/browser-job.mjs`) spawns only the runner. Its test, `scripts/project/browser-run.test.mjs`, is the `tooling:browser` project. `serve … --built --fresh` tells the gate whether the check build is current.
 - **`landing`** (`scripts/project/landing.mjs`): `try [MAIN]` prints what to try in a landing report; `notes`, with the changed files on stdin, prints the migration, seed and sync notes (in `risa land` and `risa ready`).
+- **`quarantineCheck`** (`scripts/ci/quarantine-check.mjs`): `<tree>`, a scratch trunk tree with a would-be quarantine list; before `risa ci` lists a new entry. Exit 1 and one line per entry naming no test file or test (`lists.mjs`'s check, as `lists.test.mjs` runs it on the repo); 2, no tree.
 
 ## The check plan and CI
 

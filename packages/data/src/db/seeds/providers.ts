@@ -219,7 +219,7 @@ export const seedRows = () =>
     return { rows, links, notes };
   });
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const [author] = await db
     .select({ id: userSchema.id })
@@ -245,7 +245,7 @@ export const seed = async () => {
     }
     // Shared notes: live documents owned by the provider, already compacted,
     // last edited a few days ago (so nobody shows as typing).
-    const now = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const edited = new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString();
     for (const note of notes) {
       const doc = noteDocFromText(note.text);
       await db
@@ -257,9 +257,9 @@ export const seed = async () => {
           providerId: note.id,
           snapshot: encodeNoteDoc(doc),
           text: noteText(doc),
-          editors: { [author.id]: now },
-          createdAt: now,
-          updatedAt: now,
+          editors: { [author.id]: edited },
+          createdAt: edited,
+          updatedAt: edited,
           ...audits,
         })
         .onConflictDoNothing({ target: noteDocumentSchema.id });

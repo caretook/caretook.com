@@ -1,11 +1,13 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEV_FAMILY_APPOINTMENTS } from "./appointments";
+import { DEV_FAMILY_APPOINTMENTS, timesOf } from "./appointments";
 import { DEV_FAMILY_CARE_PERIODS } from "./carePeriods";
 import { DEV_FAMILY_PROVIDERS } from "./providers";
 import { DEV_GROUP_ID } from "./careGroups";
 import { DEV_FAMILY_TAGS } from "./tags";
 import { seedRows } from "./todos";
-import { localDate } from "../../domain/core/entryTiming";
+import { addDays, localDate } from "../../domain/core/entryTiming";
+import { seedNowOf } from "./now";
 import { SEED_ENTRIES } from "./timelineEntries";
 
 // Dev Family is what the marketing pictures show, so its story stays
@@ -78,5 +80,41 @@ describe("Dev Family's seed stays everyday", () => {
       (todo) => todo.groupId === DEV_GROUP_ID && !todo.doneAt && todo.dueOn && todo.dueOn < today,
     );
     expect(overdue).toHaveLength(1);
+  });
+});
+
+describe("Dev Family's seed at a given 'now'", () => {
+  it("lays its time-of-day rows on SEED_NOW's Los Angeles day", () => {
+    // 9 PM in Los Angeles, already the next day in UTC.
+    const now = seedNowOf({ SEED_NOW: "2030-03-12T04:00:00Z" }, () => 0);
+    expect(now).toBe(Date.parse("2030-03-12T04:00:00Z"));
+    if (now === null) throw new Error("SEED_NOW refused");
+    for (const event of DEV_FAMILY_APPOINTMENTS) {
+      const { occurredAt } = timesOf(event, now);
+      expect(localDate(occurredAt, "America/Los_Angeles")).toBe(addDays("2030-03-11", event.daysAhead));
+      expect(new Date(occurredAt).toLocaleTimeString("en-GB", { timeZone: "America/Los_Angeles" })).toBe(
+        `${event.time}:00`,
+      );
+    }
+  });
+
+  it("takes the clock when SEED_NOW is unset, and refuses one that is no time", () => {
+    expect(seedNowOf({}, () => 42)).toBe(42);
+    expect(seedNowOf({ SEED_NOW: "teatime" })).toBeNull();
+  });
+
+  it("reads the clock in one place only", () => {
+    // A seed file reading the clock itself would ignore SEED_NOW. The staging
+    // password rotation stamps its real write time.
+    const dir = import.meta.dirname;
+    const readers = readdirSync(dir)
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "now.ts")
+      .flatMap((f) =>
+        readFileSync(`${dir}/${f}`, "utf8")
+          .split("\n")
+          .filter((line) => /Date\.now\(|new Date\(\)/.test(line))
+          .map((line) => `${f}: ${line.trim()}`),
+      );
+    expect(readers).toEqual(["accounts.ts: .set({ password: hash, updatedAt: new Date() })"]);
   });
 });

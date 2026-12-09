@@ -10,6 +10,7 @@ import {
   screenshotSources,
   SCREENSHOTS,
   type ScreenshotEntry,
+  type ScreenshotFrame,
   type ScreenshotName,
   type ScreenshotRef,
 } from "./screenshots";
@@ -60,12 +61,21 @@ describe("screenshots", () => {
     }
   });
 
-  it("sizes each picture by its own frame: a desktop picture the desktop's, every other the phone's", () => {
+  it("sizes every picture by its frame kind's size in the frames list, each kind with a picture", () => {
+    // Group the pictures by the frame kind their entry names (a phone when it names none).
+    const byKind = new Map<ScreenshotFrame, ScreenshotName[]>();
     for (const name of Object.keys(SCREENSHOTS) as ScreenshotName[]) {
       const shot: ScreenshotEntry = SCREENSHOTS[name];
-      const frame = shot.frame === "desktop" ? SCREENSHOT_FRAMES.desktop : SCREENSHOT_FRAMES.phone;
-      expect(screenshotSize(name), name).toEqual(frame);
+      const kind = shot.frame ?? "phone";
+      byKind.set(kind, [...(byKind.get(kind) ?? []), name]);
     }
-    expect(SCREENSHOT_FRAMES.desktop).not.toEqual(SCREENSHOT_FRAMES.phone);
+    for (const kind of Object.keys(SCREENSHOT_FRAMES) as ScreenshotFrame[]) {
+      const names = byKind.get(kind) ?? [];
+      expect(names, `no ${kind} picture, so its sizes go untested`).not.toHaveLength(0);
+      for (const name of names) expect(screenshotSize(name), name).toEqual(SCREENSHOT_FRAMES[kind]);
+    }
+    // Distinct sizes, so a picture sized by the wrong kind fails above.
+    const sizes = Object.values(SCREENSHOT_FRAMES).map((f) => `${f.width}x${f.height}`);
+    expect(new Set(sizes).size).toBe(sizes.length);
   });
 });
