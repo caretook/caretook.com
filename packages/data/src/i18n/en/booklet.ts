@@ -97,14 +97,16 @@ export const booklet = defineNamespace("booklet", {
       pharmacies: "Pharmacies",
     },
   },
-  changes: {
+  writeIn: {
     date: "Date",
     change: "Change",
     medicine: "Medicine and strength",
     dose: "Dose and when",
     orderedBy: "Who ordered it",
     initials: "Initials",
-    kinds: {
+    time: "Time",
+    done: "Done",
+    changeKinds: {
       new: "New",
       changed: "Changed",
       stopped: "Stopped",

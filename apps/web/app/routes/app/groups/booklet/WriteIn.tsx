@@ -44,18 +44,18 @@ const english = ENGLISH.of(booklet);
 
 /** The kinds of medication change, each a box to tick on a change row (the label is English; a row says it in the language in use). */
 export const MED_CHANGE_KINDS = [
-  { id: "new", label: english("changes.kinds.new") },
-  { id: "changed", label: english("changes.kinds.changed") },
-  { id: "stopped", label: english("changes.kinds.stopped") },
+  { id: "new", label: english("writeIn.changeKinds.new") },
+  { id: "changed", label: english("writeIn.changeKinds.changed") },
+  { id: "stopped", label: english("writeIn.changeKinds.stopped") },
 ] as const;
 
 /** A change row's columns after its boxes, in print order (`key` finds the words, the label is English). */
 export const MED_CHANGE_FIELDS = [
-  { id: "date", key: "date", label: english("changes.date"), className: "w-20" },
-  { id: "medicine", key: "medicine", label: english("changes.medicine"), className: "" },
-  { id: "dose", key: "dose", label: english("changes.dose"), className: "" },
-  { id: "ordered-by", key: "orderedBy", label: english("changes.orderedBy"), className: "w-28" },
-  { id: "initials", key: "initials", label: english("changes.initials"), className: "w-16" },
+  { id: "date", key: "date", label: english("writeIn.date"), className: "w-20" },
+  { id: "medicine", key: "medicine", label: english("writeIn.medicine"), className: "" },
+  { id: "dose", key: "dose", label: english("writeIn.dose"), className: "" },
+  { id: "ordered-by", key: "orderedBy", label: english("writeIn.orderedBy"), className: "w-28" },
+  { id: "initials", key: "initials", label: english("writeIn.initials"), className: "w-16" },
 ] as const;
 
 const CELL = "border-base-content/40 border px-2 py-1 align-middle";
@@ -72,13 +72,13 @@ export function MedicationChangeRows({ count }: { count: number }) {
     <table className="w-full border-collapse text-left" data-med-changes="">
       <thead className="text-base-content/70 text-xs">
         <tr>
-          <th className={`${CELL} ${DATE.className}`}>{t(`changes.${DATE.key}`)}</th>
+          <th className={`${CELL} ${DATE.className}`}>{t(`writeIn.${DATE.key}`)}</th>
           <th className={`${CELL} w-28`}>
-            <span className="sr-only">{t("changes.change")}</span>
+            <span className="sr-only">{t("writeIn.change")}</span>
           </th>
           {AFTER_KINDS.map((field) => (
             <th key={field.id} className={`${CELL} ${field.className}`}>
-              {t(`changes.${field.key}`)}
+              {t(`writeIn.${field.key}`)}
             </th>
           ))}
         </tr>
@@ -92,7 +92,7 @@ export function MedicationChangeRows({ count }: { count: number }) {
                 {MED_CHANGE_KINDS.map((kind) => (
                   <span key={kind.id} className="flex items-center gap-1.5">
                     <TickBox data-med-change-box={kind.id} />
-                    <span data-med-change-label={kind.id}>{t(`changes.kinds.${kind.id}`)}</span>
+                    <span data-med-change-label={kind.id}>{t(`writeIn.changeKinds.${kind.id}`)}</span>
                   </span>
                 ))}
               </span>

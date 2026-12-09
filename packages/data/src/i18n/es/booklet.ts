@@ -101,14 +101,16 @@ export default {
         pharmacies: "Farmacias",
       },
     },
-    changes: {
+    writeIn: {
       date: "Fecha",
       change: "Cambio",
       medicine: "Medicamento y concentración",
       dose: "Dosis y cuándo",
       orderedBy: "Quién lo indicó",
       initials: "Iniciales",
-      kinds: {
+      time: "Hora",
+      done: "Listo",
+      changeKinds: {
         new: "Nuevo",
         changed: "Cambiado",
         stopped: "Suspendido",
