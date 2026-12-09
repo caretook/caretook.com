@@ -20,6 +20,8 @@ import { emergencyEntries } from "~/lib/profiles/emergencyList";
 import { plansByRank, planTitle } from "~/lib/profiles/recipientDetails";
 import { ageText, basicLines, birthdayText } from "~/lib/profiles/recipientDisplay";
 import { activeWords } from "~/lib/i18n/useWords";
+
+import { byNameIn, collatorOf } from "../collator";
 import { formatDate, medicationTitle, scheduleText } from "@caretook/data/schema";
 import { dayInZone } from "@caretook/data/domain";
 import { emergencySheet as sheetText, labelWords, medicationPrint, profile } from "@caretook/data/i18n";
@@ -179,19 +181,6 @@ export type EmergencySheet = {
   sections: EmergencySection[];
 };
 
-const collators = new Map<string, Intl.Collator>();
-/** Names sort by the language's own rules. */
-const collatorFor = ({ language, locale }: Words) => {
-  const key = locale ?? language;
-  let collator = collators.get(key);
-  if (!collator)
-    collators.set(key, (collator = new Intl.Collator(key, { sensitivity: "base", numeric: true })));
-  return collator;
-};
-const byNameIn =
-  (collator: Intl.Collator) => (a: { name: string; id: string }, b: { name: string; id: string }) =>
-    collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
 const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
 
 const sheetPhone = (phone: { label?: string | null; number: string }): SheetPhone | null => {
@@ -204,7 +193,7 @@ const sheetPhones = (phones: readonly { label?: string | null; number: string }[
 const recipientName = ({ name, preferredName }: EmergencyRecipientInput, words: Words) => {
   const preferred = blank(preferredName);
   const full = blank(name) ?? "";
-  if (!preferred || collatorFor(words).compare(preferred, full) === 0) return full || preferred || "";
+  if (!preferred || collatorOf(words).compare(preferred, full) === 0) return full || preferred || "";
   return full ? words.of(medicationPrint)("sheet.preferred", { name: full, preferred }) : preferred;
 };
 
@@ -226,7 +215,7 @@ const careTeam = (
   medications: readonly EmergencyMedicationInput[],
   words: Words,
 ) => {
-  const byName = byNameIn(collatorFor(words));
+  const byName = byNameIn(collatorOf(words));
   const live = providers.filter((p) => !p.deletedAt && p.status === "current");
   const primary = live.filter((p) => p.isPrimary);
   const team = new Map(primary.map((p) => [p.id, p]));
@@ -296,7 +285,7 @@ export const emergencySheet = ({
 }): EmergencySheet => {
   const t = words.of(sheetText);
   const locale = givenLocale ?? words.locale;
-  const byName = byNameIn(collatorFor(words));
+  const byName = byNameIn(collatorOf(words));
   const zone = recipient?.timeZone ?? null;
   const sections: EmergencySection[] = [];
 

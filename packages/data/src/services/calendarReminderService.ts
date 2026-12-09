@@ -12,7 +12,7 @@ import {
   memberCalendarSettingSchema,
   providerSchema,
   reminderOverrideSchema,
-  resolveLanguagePreference,
+  savedOrDefault,
   todoSchema,
   timelineEntryProviderSchema,
   timelineEntrySchema,
@@ -210,7 +210,7 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
       .map((m) => ({
         userId: m.userId,
         email: m.email,
-        language: resolveLanguagePreference(m.preferences) ?? "en",
+        language: savedOrDefault(m.preferences),
         leads: m.leads,
         detailsConsent: hasDetailsConsent(m),
       })),

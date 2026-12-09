@@ -20,7 +20,7 @@ import {
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { installTestDatabase, type SyncDb } from "~/lib/sync";
 import { textOf } from "~/lib/i18n/text";
-import { SPECIALTY_SUGGESTIONS } from "~/lib/providers/specialties";
+import { specialtySuggestions } from "~/lib/providers/specialties";
 import { renderWithDevice } from "../../../../../test/device";
 import { flattenFixtures, fx, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
@@ -549,10 +549,10 @@ describe("specialty suggestions (B-923)", () => {
   test("the specialty input is linked to a datalist of its type's suggestions, which follow the type; a value not in the list saves as typed", async () => {
     const device = await open({ role: "caretaker" });
     await openAdd();
-    await expect.poll(suggestions).toEqual([...SPECIALTY_SUGGESTIONS.clinician]);
+    await expect.poll(suggestions).toEqual(specialtySuggestions("clinician"));
     for (const type of ["pharmacy", "clinician"] as const) {
       await pickType(type);
-      await expect.poll(suggestions).toEqual([...SPECIALTY_SUGGESTIONS[type]]);
+      await expect.poll(suggestions).toEqual(specialtySuggestions(type));
     }
 
     // A value not in the list saves as typed.

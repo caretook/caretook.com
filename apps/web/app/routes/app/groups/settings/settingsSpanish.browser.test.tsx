@@ -33,7 +33,7 @@ test("Details, its title and the list beside it are in Spanish", async () => {
   const note = await found(() => document.querySelector("[data-profile-note]"));
   expect(note.querySelector("a")?.textContent).toMatch(/^el perfil de /);
   expect(document.querySelector("[data-section=easy-tiles]")?.textContent).toContain(
-    "Mosaicos del modo fácil",
+    "Botones del modo fácil",
   );
   expect(document.querySelector("[data-section=delete-group]")?.textContent).toContain(
     "Eliminar el grupo de cuidado",

@@ -5,6 +5,7 @@ import type { Sender } from "./senders";
 
 import {
   calendarReminderService,
+  DEFAULT_LANGUAGE,
   calendarSettingService,
   isError,
   logError,
@@ -189,7 +190,8 @@ export const handleReminderUnsubscribe = async (request: Request, token: string)
   if (!["GET", "HEAD", "POST"].includes(request.method))
     return new Response(null, { status: 405, headers: { allow: "GET, POST" } });
   // A HEAD's body is never read: its page is English, with no database read.
-  const language = request.method === "HEAD" ? "en" : await calendarSettingService.unsubscribeLanguage(token);
+  const language =
+    request.method === "HEAD" ? DEFAULT_LANGUAGE : await calendarSettingService.unsubscribeLanguage(token);
   const words = emailWords(language);
   const t = words.of(emails);
   if (request.method !== "POST") {

@@ -8,7 +8,6 @@ import { BAND_PAGE, CONTAINER, HEADER_SURFACE } from "../sections/look";
 import { useSiteLanguage } from "../site/language";
 import { MARKETING_LINKS, MARKETING_PAGES, pagePath, waitlistPath } from "../site/pages";
 import { FRAME_WORDS } from "./frameWords";
-import { LanguageSwitch, useOtherAddress } from "./LanguageSwitch";
 
 const HEADER_PAGES = MARKETING_PAGES.filter((p) => "header" in p && p.header);
 
@@ -17,9 +16,8 @@ const FADE =
   "motion-safe:transition-opacity motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 
 /**
- * The marketing header: the wordmark, the header pages, Sign in, the page in
- * the other language (when it has one) and Join the waitlist, in the page's
- * language; a page not written in it is linked at its English address. Below `md` the pages and Sign in move into a disclosure menu: a
+ * The marketing header: the wordmark, the header pages, Sign in and Join the waitlist, in the page's
+ * language (a page not written in it is linked at its English address; the browser's language picks the page, there is no switch). Below `md` the pages and Sign in move into a disclosure menu: a
  * button with `aria-expanded` that slides and fades open a panel under the
  * header (`Collapse`; at once under "reduce motion"). It traps nothing; Escape
  * closes it and returns focus to the button, and choosing a link closes it, at
@@ -29,7 +27,6 @@ const FADE =
 export function MarketingHeader() {
   const language = useSiteLanguage();
   const { header: words, pages } = FRAME_WORDS[language];
-  const other = useOtherAddress();
   const [open, setOpen] = useState(false);
   // Closed by a link: no closing motion.
   const [chosen, setChosen] = useState(false);
@@ -73,9 +70,6 @@ export function MarketingHeader() {
           <Link to={MARKETING_LINKS.signIn} className="rounded-field px-3 py-2 font-medium hover:bg-base-200">
             {words.signIn}
           </Link>
-          {other && (
-            <LanguageSwitch to={other} className="rounded-field px-3 py-2 font-medium hover:bg-base-200" />
-          )}
         </nav>
         <Link to={waitlistPath(language)} onClick={close} className="btn btn-primary btn-sm sm:btn-md">
           {words.waitlist}
@@ -123,15 +117,6 @@ export function MarketingHeader() {
                 {words.signIn}
               </Link>
             </li>
-            {other && (
-              <li>
-                <LanguageSwitch
-                  to={other}
-                  onChoose={close}
-                  className="block rounded-field px-3 py-3 font-medium hover:bg-base-200"
-                />
-              </li>
-            )}
           </ul>
         </nav>
       </Collapse>

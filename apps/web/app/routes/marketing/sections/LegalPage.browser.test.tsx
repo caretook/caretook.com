@@ -28,11 +28,10 @@ describe.each(["/privacy", "/terms", "/health-data-privacy"])("%s", (path) => {
 });
 
 test.each(["/privacy", "/terms", "/health-data-privacy"])(
-  "/es%s tells the reader the English text governs, links to it, and switches to it",
+  "/es%s tells the reader the English text governs, and links to it",
   async (path) => {
     const { screen } = await openMarketing(`/es${path}`);
     await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
     expect(document.querySelector("[data-governing] a")?.getAttribute("href")).toBe(path);
-    expect(document.querySelector("[data-language-switch]")?.getAttribute("href")).toBe(path);
   },
 );

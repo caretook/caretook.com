@@ -13,6 +13,7 @@ import { MEDICATION_TYPE_GROUPS } from "@caretook/data/domain";
 import { ENGLISH, labelWords, medicationPrint } from "@caretook/data/i18n";
 import { medicationForm, medicationStatus, stopReason } from "@caretook/data/labels/medications";
 import { medicationTypeGroup } from "@caretook/data/labels/medicationTypes";
+import { byNameIn, collatorOf } from "../collator";
 
 // The printable medication sheet's view model: what the print page shows, in
 // the order it shows it. Pure: no React or database here; web:unit tests it,
@@ -119,10 +120,6 @@ export type PrintSheet = {
   contacts: PrintContact[];
 };
 
-const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
-const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
-  collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
 const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
 
 /** Whether `timeZone` is a zone this device knows. */
@@ -161,7 +158,7 @@ export const addDays = (day: string, days: number) => {
 const recipientName = ({ name, preferredName }: PrintRecipient, words: Words) => {
   const preferred = blank(preferredName);
   const full = blank(name) ?? "";
-  if (!preferred || collator.compare(preferred, full) === 0) return full || preferred || "";
+  if (!preferred || collatorOf(words).compare(preferred, full) === 0) return full || preferred || "";
   return full ? words.of(medicationPrint)("sheet.preferred", { name: full, preferred }) : preferred;
 };
 
@@ -201,6 +198,7 @@ export const printSheet = ({
   words?: Words;
 }): PrintSheet => {
   const t = words.of(medicationPrint);
+  const byName = byNameIn(collatorOf(words));
   const locale = givenLocale ?? words.locale;
   const today = dayIn(now, recipient?.timeZone);
   const cutoff = addDays(today, -RECENTLY_STOPPED_DAYS);

@@ -2,9 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
-import { content as about } from "../about/content";
 import { contentEs as aboutEs } from "../about/content.es";
-import { content as privacy } from "../privacy/content";
 import { openMarketing, SITE_URL } from "../marketingWorld";
 import * as home from "../home/route";
 import { MARKETING_LINKS } from "../site/pages";
@@ -309,7 +307,7 @@ describe("home's head", () => {
 });
 
 describe("the site in Spanish", () => {
-  test("/es/about is in Spanish, links the Spanish pages at their /es/ address, and switches to English, keeping the choice", async () => {
+  test("/es/about is in Spanish, links the Spanish pages at their /es/ address, and has no language switch", async () => {
     document.cookie = `${LANGUAGE_COOKIE}=; Path=/; Max-Age=0`;
     const { screen } = await openMarketing("/es/about", { width: 1280 });
     const banner = screen.getByRole("banner");
@@ -324,18 +322,7 @@ describe("the site in Spanish", () => {
       .element(screen.getByRole("contentinfo").getByRole("link", { name: words.privacy }))
       .toHaveAttribute("href", "/es/privacy");
 
-    const toEnglish = banner.getByRole("link", { name: LANGUAGE_NAMES.en });
-    await expect.element(toEnglish).toHaveAttribute("href", "/about");
-    await toEnglish.click();
-    await expect.element(screen.getByRole("heading", { level: 1, name: about.intro.heading })).toBeVisible();
-    await expect.poll(() => document.cookie).toContain(`${LANGUAGE_COOKIE}=en`);
-    await expect
-      .element(banner.getByRole("link", { name: LANGUAGE_NAMES.es }))
-      .toHaveAttribute("href", "/es/about");
-
-    // The privacy policy is written in both: its switch goes to the Spanish one.
-    await screen.getByRole("contentinfo").getByRole("link", { name: "Privacy policy" }).click();
-    await expect.element(screen.getByRole("heading", { level: 1, name: privacy.heading })).toBeVisible();
-    expect(document.querySelector("[data-language-switch]")?.getAttribute("href")).toBe("/es/privacy");
+    expect(document.querySelector("[data-language-switch]")).toBeNull();
+    await expect.element(banner.getByRole("link", { name: LANGUAGE_NAMES.en })).not.toBeInTheDocument();
   });
 });
