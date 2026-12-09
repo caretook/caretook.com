@@ -5,6 +5,7 @@ import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
 import { useMemo, useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { scheduleChangesQuery } from "~/lib/medications/doseFeed.sync";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
@@ -19,6 +20,7 @@ export function useWeeklySheet(
   initial: Awaited<ReturnType<typeof loadWeeklyData>>,
 ) {
   const group = useGroup();
+  const words = useWords();
   // "This week" and the day printed are the page's when it opened.
   const [now] = useState(() => new Date());
 
@@ -52,6 +54,7 @@ export function useWeeklySheet(
       changes,
       weekStart: start,
       now,
+      words,
     });
-  }, [recipientRows, medicationRows, passes, changes, group.name, start, now]);
+  }, [recipientRows, medicationRows, passes, changes, group.name, start, now, words]);
 }

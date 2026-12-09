@@ -1,6 +1,10 @@
 import type { WeeklyDay, WeeklySheet } from "./weeklySheet";
 import type { ReactNode } from "react";
 
+import { labelWords, medicationPrint } from "@caretook/data/i18n";
+import { doseStatus } from "@caretook/data/labels/medications";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { DOSE_MARKS } from "./weeklySheet";
 
 // The weekly sheet itself: a header that says whose chart it is and which
@@ -16,23 +20,32 @@ const TABLE = "w-full table-fixed border-collapse text-left text-xs";
 const CELL = "border-base-content/40 border px-1 py-1 align-top wrap-break-word sm:px-1.5";
 const GROUP = "bg-base-200 border-base-content/40 border px-1.5 py-1 text-left font-semibold print:bg-white";
 
-/** One mark's box, its letter inside: separate and square, so a photo reads it. */
-const Mark = ({ mark }: { mark: string }) => (
-  <span
-    className="border-base-content grid size-3.5 shrink-0 place-items-center border text-[0.6rem] leading-none font-semibold sm:size-4"
-    data-week-mark={mark}
-  >
-    {mark}
-  </span>
-);
+/**
+ * One mark's box, its letter inside: separate and square, so a photo reads it.
+ * `data-week-mark` is the machine letter (G, S, R); the box shows the language's.
+ */
+const Mark = ({ mark }: { mark: (typeof DOSE_MARKS)[number] }) => {
+  const t = useText(medicationPrint);
+  return (
+    <span
+      className="border-base-content grid size-3.5 shrink-0 place-items-center border text-[0.6rem] leading-none font-semibold sm:size-4"
+      data-week-mark={mark.mark}
+    >
+      {t(`week.marks.${mark.state}`)}
+    </span>
+  );
+};
 
 /** Room to write a time in, after its label. */
-const TimeLine = ({ className = "" }: { className?: string }) => (
-  <span className={`text-base-content/70 flex items-end gap-1 text-[0.65rem] leading-none ${className}`}>
-    <span aria-hidden="true">Time</span>
-    <span className="border-base-content/50 h-4 min-w-0 flex-1 border-b border-dotted" aria-hidden="true" />
-  </span>
-);
+const TimeLine = ({ className = "" }: { className?: string }) => {
+  const t = useText(medicationPrint);
+  return (
+    <span className={`text-base-content/70 flex items-end gap-1 text-[0.65rem] leading-none ${className}`}>
+      <span aria-hidden="true">{t("week.time")}</span>
+      <span className="border-base-content/50 h-4 min-w-0 flex-1 border-b border-dotted" aria-hidden="true" />
+    </span>
+  );
+};
 
 /**
  * A box each for given, skipped and refused, then a line for initials: beside
@@ -51,7 +64,7 @@ const DoseCell = ({ time }: { time?: string }) => (
       ))}
     <span className="flex flex-wrap items-end gap-0.5 sm:gap-1" aria-hidden="true">
       {DOSE_MARKS.map((m) => (
-        <Mark key={m.mark} mark={m.mark} />
+        <Mark key={m.mark} mark={m} />
       ))}
       <span className="border-base-content/50 h-4 min-w-6 flex-1 border-b border-dotted" data-week-initials />
     </span>
@@ -59,18 +72,22 @@ const DoseCell = ({ time }: { time?: string }) => (
 );
 
 /** What each mark means, above the table. */
-const Legend = () => (
-  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-week-legend>
-    <span className="font-semibold">For each dose, circle or tick one:</span>
-    {DOSE_MARKS.map((m) => (
-      <span key={m.mark} className="flex items-center gap-1" data-week-legend-mark={m.mark}>
-        <Mark mark={m.mark} />
-        <span>{m.label}</span>
-      </span>
-    ))}
-    <span>then write your initials.</span>
-  </p>
-);
+const Legend = () => {
+  const t = useText(medicationPrint);
+  const words = useWords();
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-week-legend>
+      <span className="font-semibold">{t("week.legend")}</span>
+      {DOSE_MARKS.map((m) => (
+        <span key={m.mark} className="flex items-center gap-1" data-week-legend-mark={m.mark}>
+          <Mark mark={m} />
+          <span>{labelWords({ doseStatus }, m.state, words)}</span>
+        </span>
+      ))}
+      <span>{t("week.legendEnd")}</span>
+    </p>
+  );
+};
 
 /** Room to write the time and initials of an as-needed dose. */
 const AsNeededCell = () => (
@@ -95,6 +112,7 @@ const DayHeads = ({ days }: { days: WeeklyDay[] }) =>
   ));
 
 export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
+  const t = useText(medicationPrint);
   const empty = sheet.groups.length === 0 && sheet.intervals.length === 0 && sheet.asNeeded.length === 0;
   return (
     <article
@@ -105,26 +123,26 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
     >
       <header className="space-y-2">
         <h1 id="week-title" className="text-xl font-semibold">
-          Medication chart <span className="font-normal">· {sheet.label}</span>
+          {t("week.title")} <span className="font-normal">{t("week.of", { week: sheet.label })}</span>
         </h1>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[auto_1fr_auto_1fr_auto_1fr]">
-          <dt className="font-semibold">Name</dt>
-          <dd data-print-field="name">{sheet.recipient.name || "Not recorded"}</dd>
-          <dt className="font-semibold">Date of birth</dt>
-          <dd data-print-field="dateOfBirth">{sheet.recipient.dateOfBirth ?? "Not recorded"}</dd>
-          <dt className="font-semibold">Care group</dt>
+          <dt className="font-semibold">{t("sheet.name")}</dt>
+          <dd data-print-field="name">{sheet.recipient.name || t("sheet.notRecorded")}</dd>
+          <dt className="font-semibold">{t("sheet.dateOfBirth")}</dt>
+          <dd data-print-field="dateOfBirth">{sheet.recipient.dateOfBirth ?? t("sheet.notRecorded")}</dd>
+          <dt className="font-semibold">{t("sheet.careGroup")}</dt>
           <dd data-print-field="group">{sheet.groupName}</dd>
         </dl>
       </header>
 
       {empty ? (
-        <p className="text-base-content/70 text-sm">No current medications.</p>
+        <p className="text-base-content/70 text-sm">{t("week.none")}</p>
       ) : (
         <>
           <Legend />
           <table className={TABLE} data-week-table>
             <caption className="text-base-content/70 caption-bottom pt-1.5 text-left text-xs">
-              G given, S skipped, R refused. Printed {sheet.printedOn}.
+              {t("week.caption", { date: sheet.printedOn })}
             </caption>
             <colgroup>
               <col className="w-[23%]" />
@@ -135,7 +153,7 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
             <thead>
               <tr>
                 <th scope="col" className={`${CELL} font-semibold`}>
-                  Medication
+                  {t("week.medication")}
                 </th>
                 <DayHeads days={sheet.days} />
               </tr>
@@ -144,7 +162,7 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
               <tbody key={group.key} data-week-group={group.key}>
                 <tr>
                   <th scope="colgroup" colSpan={8} className={GROUP} data-week-group-name>
-                    {group.name ? `${group.name} · ${group.time}` : group.time}
+                    {group.name ? t("week.pass", { name: group.name, time: group.time }) : group.time}
                   </th>
                 </tr>
                 {group.rows.map((row) => (
@@ -168,7 +186,7 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
               <tbody data-week-group="interval">
                 <tr>
                   <th scope="colgroup" colSpan={8} className={GROUP} data-week-group-name>
-                    Every few hours
+                    {t("week.everyFewHours")}
                   </th>
                 </tr>
                 {sheet.intervals.flatMap((m) =>
@@ -197,7 +215,7 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
               <tbody data-week-group="asNeeded">
                 <tr>
                   <th scope="colgroup" colSpan={8} className={GROUP} data-week-group-name>
-                    As needed · write the time
+                    {t("week.asNeeded")}
                   </th>
                 </tr>
                 {sheet.asNeeded.flatMap((m) =>
