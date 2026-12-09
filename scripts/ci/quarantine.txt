@@ -4,3 +4,4 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
+apps/web/app/routes/app/groups/entry/entryWithRow.browser.test.tsx	the sheet's Roles needed tab Escape in a "Fill it" picker, its list open or closed, closes the picker and not the sheet	B-1780
