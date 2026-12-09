@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  conditionAddedTime,
   conditionChange,
   conditionChangeDetailsZSchema,
   conditionChangeId,
+  conditionEntryZone,
   withManagersChange,
 } from "./conditionChange";
 import { conditionChangeText, conditionSinceWords } from "./conditionChangeText";
-import { medicationChangeId } from "../medications/medication";
+import { changeTimes, medicationChangeId } from "../medications/medication";
 
 const DIABETES = {
   name: "Type 2 diabetes",
@@ -302,5 +304,30 @@ describe("conditionChangeText: providers", () => {
       heading: "Changed Type 2 diabetes",
       lines: ["Diagnosed by: none → Dr. Ada Moss", "Managed by: Dr. Lee → Dr. Lee, Park Clinic"],
     });
+  });
+});
+
+describe("conditionAddedTime: the device and the server", () => {
+  const LA = "America/Los_Angeles";
+  // The device dates its copy from its own clock and its copy of the recipient's zone;
+  // the server from the device's time capped at its own clock, in the recipient's zone.
+  const onDevice = (since: { sinceYear: number; sinceMonth: number }, now: string, zone: string | null) =>
+    conditionAddedTime(since, now, conditionEntryZone(zone, LA));
+  const onServer = (since: { sinceYear: number; sinceMonth: number }, deviceNow: string, serverNow: string) =>
+    conditionAddedTime(since, changeTimes(deviceNow, new Date(serverNow)), LA);
+
+  it("date a since that began on the device's day the same, with its clock ahead of the server's across a month's edge", () => {
+    // 00:10 on 1 December in Los Angeles on the device; 23:50 on 30 November on the server.
+    const since = { sinceYear: 2026, sinceMonth: 12 };
+    const deviceNow = "2026-12-01T08:10:00.000000Z";
+    expect(onDevice(since, deviceNow, LA)).toBe("2026-12-01T08:00:00.000Z");
+    expect(onServer(since, deviceNow, "2026-12-01T07:50:00.000Z")).toBe("2026-12-01T08:00:00.000Z");
+  });
+
+  it("date it the same when the device's copy of the recipient has no zone yet", () => {
+    const since = { sinceYear: 2024, sinceMonth: 3 };
+    const now = "2026-12-08T05:30:00.000000Z";
+    for (const zone of [null, ""])
+      expect(onDevice(since, now, zone)).toBe(onServer(since, now, "2026-12-08T05:30:00.000Z"));
   });
 });

@@ -17,6 +17,7 @@ import {
   conditionAddedTime,
   conditionChange,
   conditionChangeId,
+  conditionEntryZone,
   conditionManagerId,
   recipientConditionContentZSchema,
   recipientConditionUpdateZSchema,
@@ -25,6 +26,7 @@ import { keptSummariesMetadata, scrubbedColumns } from "@caretook/data/domain";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { invalid, refuse } from "../core/api";
+import { localTimeZone } from "../core/format";
 import { conditionState } from "./conditions";
 import { newProviderRow } from "../providers/providers.sync";
 import { useLiveQuery } from "../sync/index";
@@ -220,7 +222,7 @@ const recipientZone = async (db: SyncDb, groupId: string) => {
     sql: "SELECT time_zone FROM care_recipient WHERE group_id = ?",
     params: [groupId],
   });
-  return row?.time_zone || "UTC";
+  return conditionEntryZone(row?.time_zone, localTimeZone());
 };
 
 type ChangeSource = Parameters<typeof conditionChange>[1];

@@ -205,23 +205,37 @@ export const withManagersChange = (
 };
 
 /**
+ * The zone a condition's change entries are dated in: the recipient's. A
+ * device whose copy of the recipient has no zone yet uses its own (most
+ * likely the recipient's too), never UTC: the server always has the
+ * recipient's, and a since's midnight in UTC can fall on another day there.
+ */
+export const conditionEntryZone = (recipientZone: string | null | undefined, deviceZone: string) =>
+  recipientZone || deviceZone;
+
+/**
  * When a new condition's "added" entry happened: the first day of its since
  * month (1 January for a year alone), at that day's midnight in the
- * recipient's zone (a date-only time), when that is before the save
- * (`savedAt`, ISO 8601 or a device's text); else, and with no since, the
- * save itself. The device and the server both date it here, so their copies
- * agree. Its id still comes from the save's time (`conditionChangeId`).
+ * recipient's zone (a date-only time), when that is not after the save; else,
+ * and with no since, the save itself. `savedAt` is the device's time (ISO
+ * 8601 or a device's text), or the server's `changeTimes` of it: the since
+ * is weighed against the device's own time (`key`), the one both sides know,
+ * so a device clock ahead of the server dates it on the same day on both;
+ * only the save's own time is the server's capped one (`date`). The device
+ * and the server both date it here. Its id still comes from the save's time
+ * (`conditionChangeId`).
  */
 export const conditionAddedTime = (
   since: { sinceYear?: number | null; sinceMonth?: number | null },
-  savedAt: string,
+  savedAt: string | { key: string; date: string },
   timeZone: string,
 ): string => {
-  const saved = toChangeTime(savedAt) ?? savedAt;
+  const { key, date } = typeof savedAt === "string" ? { key: savedAt, date: savedAt } : savedAt;
+  const saved = toChangeTime(date) ?? date;
   if (since.sinceYear == null) return saved;
   const month = String(since.sinceMonth ?? 1).padStart(2, "0");
   const start = startOfDay(`${since.sinceYear}-${month}-01`, timeZone);
-  return start.getTime() < new Date(saved).getTime() ? start.toISOString() : saved;
+  return start.getTime() <= new Date(toChangeTime(key) ?? key).getTime() ? start.toISOString() : saved;
 };
 
 /** The namespace for condition change entry ids (a fixed, random UUID; never change it). */
