@@ -1,9 +1,8 @@
 import type { ConnectGroup, ConnectPage } from "~/.server/connectors";
 
 import { common } from "@caretook/data/i18n";
-import { serverText } from "@caretook/data/i18n/server";
 import { CONNECTOR_CONSENT_TEXT, CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import {
@@ -13,7 +12,6 @@ import {
   returningNote,
 } from "~/lib/connectors/connectSuccess";
 import { ASK_OWNERS, ASKED_NOTE, askedOn } from "~/lib/connectors/connectGuide";
-import { applyLanguage } from "~/lib/i18n/language";
 import { textOf } from "~/lib/i18n/text";
 import { apiCalls } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
@@ -449,31 +447,5 @@ describe("ConnectSuccess's auto-return", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe("/connect in Spanish", () => {
-  beforeEach(() => applyLanguage("es"));
-  afterEach(() => applyLanguage("en"));
-
-  test("shows the Spanish consent and posts what English posts", async () => {
-    const es = serverText("es").getFixedT("es", "consents");
-    const { posts } = await open(oneGroup, () => ({ connected: CONNECTED }));
-    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Conectar Claude");
-    expect(es("connector")).not.toBe(CONNECTOR_CONSENT_TEXT);
-    const box = page.getByRole("checkbox", { name: es("connector"), exact: true });
-    await userEvent.click(box);
-    await userEvent.click(radio("Lectura y agregar registros"));
-    await userEvent.click(page.getByRole("button", { name: "Conectar", exact: true }));
-    await found(() => document.querySelector("[data-connect-success]"));
-    expect(posts).toEqual([
-      {
-        forUser: TEST_USER.id,
-        groupId: [DEV_FAMILY.id],
-        [`scope:${DEV_FAMILY.id}`]: "readWrite",
-        consent: "on",
-        intent: "connect",
-      },
-    ]);
   });
 });

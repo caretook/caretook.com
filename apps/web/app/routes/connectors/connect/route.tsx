@@ -2,11 +2,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { Route } from "./+types/route";
 
 import { loadConnect, submitConnect } from "~/.server/connectors";
-import { connectPage } from "@caretook/data/i18n";
-import { pageTitle } from "~/lib/app-shell/pageTitle";
-import { RichText } from "~/lib/i18n/RichText";
-import { textOf } from "~/lib/i18n/text";
-import { useText } from "~/lib/i18n/useText";
+import { connectedTitle } from "~/lib/connectors/connectSuccess";
 import {
   ConnectCard,
   ConnectConsent,
@@ -26,7 +22,7 @@ import {
 // off, each with "Ask owners to turn this on" for non-owners.
 
 export const meta = () => [
-  { title: pageTitle(textOf(connectPage)("title")) },
+  { title: "Connect an assistant · Caretook" },
   { name: "robots", content: "noindex" },
 ];
 
@@ -42,10 +38,9 @@ export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: Shou
     : defaultShouldRevalidate;
 
 export default function Connect({ loaderData, actionData }: Route.ComponentProps) {
-  const t = useText(connectPage);
   if (actionData && "connected" in actionData) {
     return (
-      <ConnectCard title={t("success.title", { group: actionData.connected.groupName })}>
+      <ConnectCard title={connectedTitle(actionData.connected.groupName)}>
         <ConnectSuccess connected={actionData.connected} />
       </ConnectCard>
     );
@@ -53,14 +48,10 @@ export default function Connect({ loaderData, actionData }: Route.ComponentProps
   if (loaderData.state === "invalid") return <ConnectInvalid />;
   const { userId, client, groups, offGroups } = loaderData;
   return (
-    <ConnectCard title={t("heading", { client: client.name })}>
+    <ConnectCard title={`Connect ${client.name}`}>
       <p className="text-sm">
-        <RichText
-          of={connectPage}
-          k="intro"
-          parts={{ client: <strong />, host: <strong data-redirect-host="" /> }}
-          values={{ client: client.name, host: client.redirectHost }}
-        />
+        <strong>{client.name}</strong> wants to use your Caretook account. When you’re done, it sends you back
+        to <strong data-redirect-host="">{client.redirectHost}</strong>.
       </p>
       {/* Keyed by user: what one ticked and agreed to is never another's. */}
       {groups.length ? (
