@@ -10,6 +10,7 @@ export const notificationRoutes: RouteConfigEntry[] = [
   route("dev/mail", "routes/dev/mail/list/route.tsx"),
   route("dev/mail.json", "routes/dev/mail/json/route.ts"),
   route("dev/mail/:id", "routes/dev/mail/message/route.tsx"),
+  route("dev/files/:key", "routes/dev/files.ts"),
   route("api/webhooks/resend", "routes/api/webhooks/resend.ts"),
   // A reminder email's one-click unsubscribe (calendars).
   route("api/reminders/unsubscribe/:token", "routes/api/reminders/unsubscribe.ts"),
