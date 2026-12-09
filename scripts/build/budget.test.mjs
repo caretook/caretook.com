@@ -305,4 +305,3 @@ describe("the app's own budget (budget.json)", () => {
     expect(found).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
   });
 });
-});
