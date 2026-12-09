@@ -7,15 +7,17 @@
 #   slice: typecheck, lint, format, every unit test, the integration and
 #          component test files the diff adds or edits (the OWN files that still
 #          exist; a component file web:components:ny includes runs in both zones),
-#          the companion tests (check-companions.mjs) and the integration tests
+#          the companion tests (check-companions.mjs: tests that reach a change by
+#          enumeration) and the integration tests
 #          related to the diff (`vitest list --changed BASE`), each file once in
 #          one run (every integration test when git can't list the diff),
 #          then the check-areas lint, the docs budget, and the build budget when
 #          the diff against BASE touches what the web client's bundle is built
 #          from (bundle_path below; a failed diff counts as touching it)
-#   quick: the same, but no companion test, and the related integration tests
-#          in their own run (`vitest run --changed BASE`); no component test
-#          beyond the OWN files
+#   quick: the same, but the related integration tests in their own run
+#          (`vitest run --changed BASE`), then the integration companions that
+#          run doesn't reach in another; no component test beyond the OWN files
+#          and the component companions
 #   full:  what `pnpm check` runs, then the build budget
 # A slice or quick check writes "<test files run> <test files in all>" to
 # $RISA_CHECK_COUNTS when it is set (the tool logs them).
@@ -75,7 +77,7 @@ also=""
 ((budget == 0)) || also=", then the build budget"
 case $mode in
   slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, its companion tests, and the integration and component tests it adds or edits$also" ;;
-  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, and the component tests it adds or edits$also" ;;
+  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, its companion tests, and the component tests it adds or edits$also" ;;
 esac
 
 step() { [[ -z $state ]] || printf '%s\n' "$1" > "$state/step"; }
@@ -179,25 +181,25 @@ else
     [[ -f $f ]] || continue  # deleted in the diff
     if [[ $f == *.browser.test.tsx ]]; then own_browser+=("$f"); else own_int+=("$f"); fi
   done
-  # A slice check adds the tests check-companions.mjs names for the diff against BASE
-  # (a quick check's related tests already reach them through their imports). A diff
-  # git can't list runs every rule's tests, and says so; a failing reader fails the check.
-  listed=1 all_int=0
-  if [[ $mode == slice ]]; then
-    if changed=$(git diff --name-only --no-renames "$base" --); then
-      companions=$(printf '%s\n' "$changed" | node "$here/check-companions.mjs")
-    else
-      listed=0
-      echo "Can't list the diff against $base: running every companion test (check-companions.mjs)" >&2
-      companions=$(node "$here/check-companions.mjs" --all)
-    fi
-    own=" ${own_int[*]-} ${own_browser[*]-} "
-    while IFS= read -r f; do
-      [[ -n $f && -f $f && $own != *" $f "* ]] || continue
-      own+="$f "
-      if [[ $f == *.browser.test.tsx ]]; then own_browser+=("$f"); else own_int+=("$f"); fi
-    done <<< "$companions"
+  # A slice or quick check adds the tests check-companions.mjs names for the diff
+  # against BASE: tests that reach a change by enumeration, which neither its own files
+  # nor `--changed` pick. A diff git can't list runs every rule's tests, and says so; a
+  # failing reader fails the check. comp_int: the integration companions, for a quick
+  # check's second run.
+  listed=1 all_int=0 comp_int=()
+  if changed=$(git diff --name-only --no-renames "$base" --); then
+    companions=$(printf '%s\n' "$changed" | node "$here/check-companions.mjs")
+  else
+    listed=0
+    echo "Can't list the diff against $base: running every companion test (check-companions.mjs)" >&2
+    companions=$(node "$here/check-companions.mjs" --all)
   fi
+  own=" ${own_int[*]-} ${own_browser[*]-} "
+  while IFS= read -r f; do
+    [[ -n $f && -f $f && $own != *" $f "* ]] || continue
+    own+="$f "
+    if [[ $f == *.browser.test.tsx ]]; then own_browser+=("$f"); else own_int+=("$f") comp_int+=("$f"); fi
+  done <<< "$companions"
   clock count
   files() { pnpm exec vitest list --filesOnly "$@" | awk '/\.test\.[a-z]+$/ {print $NF}' | sort -u; }
   # A slice check runs the integration tests related to the diff (what a quick check's
@@ -224,15 +226,24 @@ else
       if [[ " ${own_browser[*]} " == *" $f "* ]]; then ny=1; fi
     done < <(files --project web:components:ny "${own_browser[@]}")
   fi
+  # A quick check's integration companions its `--changed` run doesn't name run after it
+  # (all of them when that listing fails).
+  related="" extra_int=()
+  if [[ $mode == quick ]]; then
+    related=$(files --project integration --changed "$base") || related=""
+    for f in ${comp_int[@]+"${comp_int[@]}"}; do
+      [[ $'\n'"$related"$'\n' == *$'\n'"$f"$'\n'* ]] || extra_int+=("$f")
+    done
+  fi
   all=$(files --project '!tooling:browser' --project '!project:tooling' | grep -c . || true)
   run=$( { files "${unit[@]}"
-           if [[ $mode == quick ]]; then files --project integration --changed "$base"; fi
+           if [[ $mode == quick ]]; then printf '%s\n' "$related"; fi
            if ((all_int)); then files --project integration; fi
            printf '%s\n' ${own_int[@]+"${own_int[@]}"} ${own_browser[@]+"${own_browser[@]}"}; } | sort -u | grep -c . || true)
   [[ -z ${RISA_CHECK_COUNTS:-} ]] || echo "$run $all" > "$RISA_CHECK_COUNTS"
   what="every unit test, and the integration and component tests the diff adds or edits"
   if [[ $mode == quick ]]; then
-    what+=", plus the integration tests related to the diff"
+    what+=", plus its companion tests and the integration tests related to it"
   elif ((all_int)); then
     what+=", plus every integration test (the diff couldn't be listed)"
   else
@@ -246,6 +257,11 @@ else
     selection=(--changed "$base" --passWithNoTests)
     tests integration
     selection=()
+    if ((${#extra_int[@]})); then
+      targets=("${extra_int[@]}")
+      tests integration
+      targets=()
+    fi
   elif ((all_int)); then
     tests integration
   elif ((${#own_int[@]})); then
