@@ -112,6 +112,7 @@
     "checkAreas": "node scripts/project/check-areas.mjs",
     "docBudget": "node scripts/project/doc-budget.mjs",
     "landing": "node scripts/project/landing.mjs",
+    "quarantineCheck": "node scripts/ci/quarantine-check.mjs",
     "stackUp": "scripts/project/stack.sh up",
     "stackDown": "scripts/project/stack.sh down",
     "stackStatus": "scripts/project/stack.sh status",
