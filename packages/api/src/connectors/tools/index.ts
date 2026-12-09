@@ -11,7 +11,7 @@ import { listProviders } from "./listProviders";
 import { listTags } from "./listTags";
 import { listTodos } from "./listTodos";
 import { listTimeline } from "./listTimeline";
-import { addMedTime, listMedTimes, updateMedTime } from "./medTimes";
+import { addMedTime, listMedTimes, removeMedTime, restoreMedTime, updateMedTime } from "./medTimes";
 import { logPastDoses } from "./logPastDoses";
 import {
   addAllergy,
@@ -105,4 +105,6 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   removeOutsideContact,
   addMedTime,
   updateMedTime,
+  removeMedTime,
+  restoreMedTime,
 ];
