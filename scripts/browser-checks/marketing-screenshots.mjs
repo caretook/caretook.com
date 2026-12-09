@@ -1,6 +1,6 @@
 // The marketing site's app pictures. A generator, not a check: it signs in as
-// the seed users and captures set screens at 420 px, in light and dark, as
-// WebP into SCREENSHOTS_DIR (a `caretook-screenshots` folder in the OS temp
+// the seed users and captures set screens on a 420 px phone (the booklet on a
+// 1280 px desktop screen), in light and dark, as WebP into SCREENSHOTS_DIR (a `caretook-screenshots` folder in the OS temp
 // folder, outside the repo). Then scripts/project/screenshots-upload.mjs puts
 // them on the image host and rewrites the site's manifest: generator, then
 // uploader, as ops/runbook.md's "Marketing pictures (Vercel Blob)" says.
@@ -15,16 +15,17 @@
 // (`pnpm datastore:reset`) so only seed data shows, and a running check build
 // (`risa serve --built`). Fictional seed data only.
 //
-// Each screen is written twice: <name>-<theme>-840.webp (the 2x render) and
-// <name>-<theme>-420.webp (the same render scaled down), for `srcset`. The
+// Each screen is written twice, scaled to 840 and 420 px wide:
+// <name>-<theme>-840.webp (a phone's 2x render; the desktop's scaled down) and
+// <name>-<theme>-420.webp, for `srcset`. The
 // names, sizes and alt text the site uses are in site/screenshots.ts: keep the
 // two in step.
 //
 // The section screens (medications to profile, search) are each one page in
 // Dev Family, as member@ (an owner), once its first item shows. timeline-rows
 // opens the Today card when it's collapsed; note-full is a seeded note on its
-// full-screen entry page. The booklet is its print preview (print media: black
-// on white in both themes); quick-entry is Jot's sheet with a line typed, never
+// full-screen entry page. The booklet is its weekly dose chart's print preview
+// on a desktop screen (print media: black on white in both themes); quick-entry is Jot's sheet with a line typed, never
 // saved; easy-mode is the timeline as easyhelper@ and members the timeline as
 // easyviewer@ (family with the right access); offline is the timeline with the
 // browser offline and PowerSync stopped, once the offline banner shows (after
@@ -45,9 +46,11 @@ import { chromium } from "@playwright/test";
 import { SCREENSHOTS_DIR as OUT } from "../project/screenshots-upload.mjs";
 import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, waitFor } from "./fixtures.mjs";
 
-// The search page's everyday word, and the booklet pages pictured.
+// The search page's everyday word, and the booklet page pictured (its weekly dose chart).
 const SEARCH = "pressure";
-const BOOKLET_PAGES = "front,routine";
+const BOOKLET_PAGES = "weekly";
+// The margin round the booklet's sheet in its picture (CSS pixels).
+const BOOKLET_MARGIN = 32;
 // A section's screen: its page in Dev Family, and what shows once its data has synced.
 const PAGES = {
   medications: ["medications/schedule", "main li"],
@@ -94,8 +97,14 @@ if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
   console.log(`FAIL SHOT_NOW is no time: ${process.env.SHOT_NOW}`);
   process.exit(1);
 }
-const WIDTH = 420;
-const HEIGHT = 840;
+// A screen's viewport (CSS pixels) and pixel ratio: the site's
+// `SCREENSHOT_FRAMES` (site/screenshots.ts; keep the two in step).
+const FRAMES = {
+  phone: { width: 420, height: 840, scale: 2, mobile: true },
+  desktop: { width: 1280, height: 800, scale: 1, mobile: false },
+};
+// The widths each picture is written at.
+const WIDTHS = [840, 420];
 const QUALITY = 78;
 // The staged chat the assistants picture shows, and the seeded note note-full opens.
 const CHAT = readFileSync(new URL("marketing-chat.html", import.meta.url), "utf8");
@@ -113,31 +122,37 @@ const EDITOR = ".ProseMirror";
 const BANNER = 'main section[aria-label="Live now"]';
 const rowsShown = () => document.querySelectorAll("main ol > li").length > 3;
 
-/** A phone at 2x, so one render gives both sizes; its own client IP for the sign-in limits. */
-async function openPhone(browser) {
+/**
+ * A phone at 2x (so one render gives both sizes), or a desktop screen; each
+ * with its own client IP for the sign-in limits.
+ */
+async function openDevice(browser, frame = FRAMES.phone) {
   const context = await browser.newContext({
     baseURL: BASE,
-    viewport: { width: WIDTH, height: HEIGHT },
-    deviceScaleFactor: 2,
-    isMobile: true,
+    viewport: { width: frame.width, height: frame.height },
+    deviceScaleFactor: frame.scale,
+    isMobile: frame.mobile,
     timezoneId: "America/Los_Angeles",
     locale: "en-US",
     extraHTTPHeaders: { "x-forwarded-for": randomIp() },
   });
   if (SHOT_NOW) await context.clock.install({ time: SHOT_NOW });
   const page = await context.newPage();
+  page.frame = frame;
   page.cdp = await context.newCDPSession(page);
   return page;
 }
 
 const scheme = (page, colorScheme) => page.emulateMedia({ colorScheme });
 
-// Playwright's own screenshot has no WebP, so the capture goes through CDP.
-async function capture(page, scale) {
+// Playwright's own screenshot has no WebP, so the capture goes through CDP;
+// the clip's scale sets the file's width (the viewport times scale and pixel ratio).
+async function capture(page, width) {
+  const { width: w, height: h, scale: ratio } = page.frame;
   const shot = page.cdp.send("Page.captureScreenshot", {
     format: "webp",
     quality: QUALITY,
-    clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT, scale },
+    clip: { x: 0, y: 0, width: w, height: h, scale: width / (w * ratio) },
   });
   return Promise.race([shot, sleep(10_000).then(() => null)]);
 }
@@ -153,11 +168,8 @@ async function shoot(page, name, theme, { connected = true, keepFocus = false } 
     window.scrollTo(0, 0);
   }, keepFocus);
   await sleep(800);
-  for (const [scale, width] of [
-    [1, 840],
-    [0.5, 420],
-  ]) {
-    const result = await capture(page, scale);
+  for (const width of WIDTHS) {
+    const result = await capture(page, width);
     const file = `${name}-${theme}-${width}.webp`;
     if (!result) {
       console.log(`FAIL ${file}: capture timed out`);
@@ -200,8 +212,8 @@ const browser = await chromium.launch();
 let noteId = null;
 let eventId = null;
 try {
-  const m = await openPhone(browser);
-  const c = await openPhone(browser);
+  const m = await openDevice(browser);
+  const c = await openDevice(browser);
   setView("rows");
   // Straight to Dev Family's timeline by URL (member@ also has Dev Family 2).
   await signIn(m, "member@example.com", PW, { home: true });
@@ -247,15 +259,6 @@ try {
       await shoot(m, name, theme);
     }
 
-    // The booklet as it prints, from its first page.
-    if (wanted("booklet")) {
-      await m.goto(`/app/groups/${GROUP}/booklet?pages=${BOOKLET_PAGES}`);
-      await m.locator("main [data-booklet-page]").first().waitFor({ timeout: 30_000 });
-      await m.emulateMedia({ media: "print" });
-      await shoot(m, "booklet", theme);
-      await m.emulateMedia({ media: "screen" });
-    }
-
     // Jot with a line typed and its cards showing; closed unsaved.
     if (wanted("quick-entry")) {
       setView("rows");
@@ -275,9 +278,25 @@ try {
     }
   }
 
+  // The booklet's weekly dose chart as it prints, on a desktop screen.
+  if (wanted("booklet")) {
+    const d = await openDevice(browser, FRAMES.desktop);
+    await signIn(d, "member@example.com", PW, { home: true });
+    await d.goto(`/app/groups/${GROUP}/booklet?pages=${BOOKLET_PAGES}`);
+    await d.locator("main [data-booklet-page]").first().waitFor({ timeout: 45_000 });
+    await d.emulateMedia({ media: "print" });
+    // A print-like margin round the sheet (print media alone leaves it to `@page`, which a capture skips).
+    await d.addStyleTag({ content: `@media print { body { padding: ${BOOKLET_MARGIN}px !important; } }` });
+    for (const theme of ["light", "dark"]) {
+      await scheme(d, theme);
+      await shoot(d, "booklet", theme);
+    }
+    await d.context().close();
+  }
+
   // 2. Easy mode: the timeline as the easy helper (an easy role is always easy).
   if (wanted("easy-mode")) {
-    const e = await openPhone(browser);
+    const e = await openDevice(browser);
     await signIn(e, "easyhelper@example.com", PW, { home: true });
     await e.goto(timeline);
     await waitFor(e, rowsShown, { timeout: 45_000 });
@@ -292,7 +311,7 @@ try {
 
   // Family with the right access: the timeline as the easy viewer (easy mode, read only).
   if (wanted("members")) {
-    const v = await openPhone(browser);
+    const v = await openDevice(browser);
     await signIn(v, "easyviewer@example.com", PW, { home: true });
     await v.goto(timeline);
     await waitFor(v, rowsShown, { timeout: 45_000 });
@@ -307,7 +326,7 @@ try {
 
   // The staged chat: a static page, no app, no sign-in.
   if (wanted("assistants")) {
-    const a = await openPhone(browser);
+    const a = await openDevice(browser);
     await a.setContent(CHAT);
     for (const theme of ["light", "dark"]) {
       await scheme(a, theme);
@@ -318,7 +337,7 @@ try {
 
   // 3. Offline: the timeline after the browser goes offline and PowerSync stops.
   if (wanted("offline")) {
-    const o = await openPhone(browser);
+    const o = await openDevice(browser);
     await signIn(o, "member@example.com", PW, { home: true });
     await o.goto(timeline);
     await waitFor(o, rowsShown, { timeout: 45_000 });
