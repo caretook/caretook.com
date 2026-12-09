@@ -24,6 +24,7 @@ import { timeInZone } from "@caretook/data/domain";
 import { z } from "zod";
 import { linkTo, medTimesPath } from "../links";
 import { defineTool, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
+import { checkedRhythm, storedRhythm } from "./scheduleInput";
 import { asMember, loadGroup } from "./shared";
 import { idSuffix } from "./textIds";
 
@@ -39,13 +40,6 @@ const notFound = () => newError({ code: "medicationPassService:notFound" });
 /** A refusal at one of the tool's fields. */
 const refusal = (code: "connectorTool:invalid", path: string, message: string) =>
   newError({ code, meta: { issues: [{ path, message }] } });
-
-/** The tool's names for the stored timing's fields, in its issues. */
-const TIMING_PATHS: Record<string, string> = {
-  everyMinutes: "everyHours",
-  startsAt: "firstAt",
-  minMinutes: "minHoursBetween",
-};
 
 const timingInput = z.union([
   z.strictObject({
@@ -82,32 +76,14 @@ type TimingInput = z.infer<typeof timingInput>;
 
 /** The tool's timing as the stored one, checked by the shared schema with issues under the tool's names. */
 const storedTiming = (timing: TimingInput, now: Date) => {
-  const raw =
+  const stored = storedRhythm(
+    now,
     "asNeeded" in timing
-      ? {
-          type: "asNeeded" as const,
-          ...(timing.asNeeded.maxPerDay === undefined ? {} : { maxPerDay: timing.asNeeded.maxPerDay }),
-          ...(timing.asNeeded.minHoursBetween === undefined
-            ? {}
-            : { minMinutes: timing.asNeeded.minHoursBetween * 60 }),
-        }
-      : {
-          type: "interval" as const,
-          everyMinutes: timing.everyHours * 60,
-          from: timing.from,
-          startsAt: timing.firstAt ?? now.toISOString(),
-        };
-  const parsed = passTimingZSchema.safeParse(raw);
-  if (parsed.success) return parsed.data as NonNullable<PassTiming>;
-  return newError({
-    code: "connectorTool:invalid",
-    meta: {
-      issues: parsed.error.issues.map((issue) => {
-        const field = String(issue.path[0] ?? "");
-        return { path: `timing.${TIMING_PATHS[field] ?? field}`, message: issue.message };
-      }),
-    },
-  });
+      ? { type: "asNeeded", ...timing.asNeeded }
+      : { type: "interval", everyHours: timing.everyHours, from: timing.from, startsAt: timing.firstAt },
+  );
+  const checked = checkedRhythm(passTimingZSchema, stored, "timing", "firstAt");
+  return isError(checked) ? checked : (checked as NonNullable<PassTiming>);
 };
 
 /** A Med time in the group of the grant, else the service's not-found (another group's id too). */

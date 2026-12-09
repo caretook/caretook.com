@@ -3,6 +3,7 @@ import type { MedicationSchedule, MedicationScheduleInput } from "@caretook/data
 import {
   INTERVAL_ANCHORS,
   intervalPassMixIssue,
+  isError,
   MEDICATION_LIMITS,
   MEDICATION_PASS_LIMITS,
   medicationScheduleZSchema,
@@ -17,7 +18,8 @@ import type { ToolContext } from "../registry";
 // The schedule a tool takes (add_medication, update_medication) and its
 // conversion to the stored one: Med times by name, a timed Med time only as
 // the schedule's one slot, every few hours and as needed mapped to the stored
-// minutes, and the schema's issues under the tool's own field names.
+// minutes, and the schema's issues under the tool's own field names. The Med
+// time tools convert their timing through the same helpers.
 
 const text = (max: number, what: string) => z.string().trim().max(max).optional().describe(what);
 
@@ -98,22 +100,64 @@ export const scheduleInput = z
     'Required. { "type": "asNeeded", "maxPerDay"?, "minHoursBetween"? }, { "type": "scheduled", "slots": [...] } or { "type": "interval", "everyHours", "from", "nextDoseAt"?, "amount"? } (every few hours).',
   );
 
-/** The tool's names for the stored schedule's fields, in its issues. */
-export const SCHEDULE_PATHS: Record<string, string> = {
-  everyMinutes: "everyHours",
-  startsAt: "nextDoseAt",
-  minMinutes: "minHoursBetween",
+/** Every few hours or as needed in a tool's own fields (the Med time tools' timing too). */
+type Rhythm =
+  | {
+      type: "interval";
+      everyHours: number;
+      from: (typeof INTERVAL_ANCHORS)[number];
+      startsAt?: string | undefined;
+    }
+  | { type: "asNeeded"; maxPerDay?: number | undefined; minHoursBetween?: number | undefined };
+
+/**
+ * Every few hours or as needed, as a tool takes it (hours, an optional first
+ * dose), in the stored minutes with the first dose now by default. Mapped
+ * field by field: the stored schemas are strict.
+ */
+export const storedRhythm = (now: Date, rhythm: Rhythm) =>
+  rhythm.type === "interval"
+    ? {
+        type: "interval" as const,
+        everyMinutes: rhythm.everyHours * 60,
+        from: rhythm.from,
+        startsAt: rhythm.startsAt ?? now.toISOString(),
+      }
+    : {
+        type: "asNeeded" as const,
+        ...(rhythm.maxPerDay !== undefined ? { maxPerDay: rhythm.maxPerDay } : {}),
+        ...(rhythm.minHoursBetween !== undefined ? { minMinutes: rhythm.minHoursBetween * 60 } : {}),
+      };
+
+/**
+ * `value` checked by a shared schema: its output, or a `connectorTool:invalid`
+ * error with each issue under `prefix` and the tool's own field names, the
+ * first dose's named `startsAt`.
+ */
+export const checkedRhythm = <T>(
+  schema: z.ZodType<T, unknown>,
+  value: unknown,
+  prefix: string,
+  startsAt: string,
+): T | ReturnType<typeof newError> => {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const paths: Record<string, string> = {
+    everyMinutes: "everyHours",
+    startsAt,
+    minMinutes: "minHoursBetween",
+  };
+  const issues = parsed.error.issues.map((issue) => {
+    const field = String(issue.path[0] ?? "");
+    return { path: `${prefix}.${paths[field] ?? field}`, message: issue.message };
+  });
+  return newError({ code: "connectorTool:invalid", meta: { issues } });
 };
 
 /** The shared schema's limits and wording, under the tool's own field names. */
-export const scheduleIssues = (schedule: MedicationScheduleInput) => {
-  const parsed = medicationScheduleZSchema.safeParse(schedule);
-  if (parsed.success) return null;
-  const issues = parsed.error.issues.map((issue) => {
-    const field = String(issue.path[0] ?? "");
-    return { path: `schedule.${SCHEDULE_PATHS[field] ?? field}`, message: issue.message };
-  });
-  return newError({ code: "connectorTool:invalid", meta: { issues } });
+const scheduleIssues = (schedule: MedicationScheduleInput) => {
+  const checked = checkedRhythm(medicationScheduleZSchema, schedule, "schedule", "nextDoseAt");
+  return isError(checked) ? checked : null;
 };
 
 type Passes = Parameters<typeof sortPasses>[0];
@@ -159,20 +203,11 @@ export const toStoredSchedule = (
   if (schedule.type === "interval") {
     const { everyHours, from, nextDoseAt, amount } = schedule;
     const interval: MedicationScheduleInput = {
-      type: "interval",
-      everyMinutes: everyHours * 60,
-      from,
-      startsAt: nextDoseAt ?? ctx.now.toISOString(),
+      ...storedRhythm(ctx.now, { type: "interval", everyHours, from, startsAt: nextDoseAt }),
       ...(amount ? { amount } : {}),
     };
     return scheduleIssues(interval) ?? interval;
   }
-  // Mapped field by field: the stored schema is strict.
-  const { maxPerDay, minHoursBetween } = schedule;
-  const asNeeded: MedicationScheduleInput = {
-    type: "asNeeded",
-    ...(maxPerDay !== undefined ? { maxPerDay } : {}),
-    ...(minHoursBetween !== undefined ? { minMinutes: minHoursBetween * 60 } : {}),
-  };
+  const asNeeded: MedicationScheduleInput = storedRhythm(ctx.now, schedule);
   return scheduleIssues(asNeeded) ?? asNeeded;
 };
