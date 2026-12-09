@@ -7,6 +7,7 @@ import type { ContactRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { TodoRow } from "~/lib/todos/todos.sync";
 
+import { describedPage } from "~/lib/booklet/booklet";
 import { todoOrder } from "@caretook/data/domain";
 import { bookletLogs, visitText } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
@@ -232,16 +233,14 @@ function VisitNotesSheet({ initial, now }: BookletSheetProps<VisitNotesRows>) {
 export const page: BookletPage<VisitNotesRows> = {
   id: "visit-notes",
   order: 100,
-  // Read each time, so they follow the language.
-  get title() {
-    return textOf(bookletLogs)("visitNotes.title");
-  },
-  get purpose() {
-    return textOf(bookletLogs)("visitNotes.purpose");
-  },
-  get marks() {
-    return textOf(bookletLogs)("visitNotes.marks");
-  },
+  ...describedPage((words) => {
+    const t = words.of(bookletLogs);
+    return {
+      title: t("visitNotes.title"),
+      purpose: t("visitNotes.purpose"),
+      marks: t("visitNotes.marks"),
+    };
+  }),
   orientation: "portrait",
   visible: () => true,
   load: async (db, groupId, now) => {

@@ -2,11 +2,11 @@ import type { Words } from "@caretook/data/i18n";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { LocalMedication, MedicationRow } from "~/lib/medications/medications.sync";
 
+import { describedPage } from "~/lib/booklet/booklet";
 import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { medicationTitle, scheduleText } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
-import { textOf } from "~/lib/i18n/text";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
@@ -148,16 +148,14 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
 export const page: BookletPage<AsNeededRows> = {
   id: "as-needed-log",
   order: 90,
-  // Read each time, so they follow the language.
-  get title() {
-    return textOf(bookletLogs)("asNeeded.title");
-  },
-  get purpose() {
-    return textOf(bookletLogs)("asNeeded.purpose");
-  },
-  get marks() {
-    return textOf(bookletLogs)("asNeeded.marks");
-  },
+  ...describedPage((words) => {
+    const t = words.of(bookletLogs);
+    return {
+      title: t("asNeeded.title"),
+      purpose: t("asNeeded.purpose"),
+      marks: t("asNeeded.marks"),
+    };
+  }),
   orientation: "landscape",
   visible: () => true,
   load: (db, groupId) => readRows<MedicationRow>(db, medicationsQuery(groupId, { status: "current" })),
