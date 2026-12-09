@@ -101,7 +101,7 @@ beforeAll(() => {
   // The check-areas lint a slice or quick check runs with node: an empty script here.
   mkdirSync(join(root, "scripts/project"), { recursive: true });
   writeFileSync(join(root, "scripts/project/check-areas.mjs"), "");
-  for (const f of ["check-body.sh", "check-failed.mjs"])
+  for (const f of ["check-body.sh", "check-failed.mjs", "check-companions.mjs"])
     copyFileSync(join(HERE, f), join(root, "scripts/project", f));
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -277,6 +277,29 @@ describe("check-body.sh", () => {
     writeFileSync(join(root, "b.browser.test.tsx"), "");
     const r = body(["slice", "base", "b.browser.test.tsx"], "", { STUB_NY: "xb.browser.test.tsx" });
     expect(afterStatic(r)).toContain("exec vitest run --project web:components b.browser.test.tsx");
+  });
+
+  it("a slice check adds the tests check-companions.mjs names for the diff, once (B-1805)", () => {
+    const readTools = "packages/api/src/connectors/readTools.int.test.ts";
+    mkdirSync(join(root, "packages/api/src/connectors"), { recursive: true });
+    writeFileSync(join(root, readTools), "");
+    try {
+      const diff = { STUB_DIFF: "packages/api/src/connectors/tools/index.ts" };
+      for (const own of [[], [readTools]])
+        expect(afterStatic(body(["slice", "base", ...own], "", diff))).toEqual([
+          UNIT,
+          `exec vitest run --project integration ${readTools}`,
+          "docs:budget",
+          "build:budget",
+        ]);
+      expect(afterStatic(body(["slice", "base"]))).toEqual([UNIT, "docs:budget"]);
+      // A diff git can't list runs every companion test rather than none.
+      const unlisted = body(["slice", "base"], "", { STUB_DIFF: "!" });
+      expect(unlisted.status).toBe(0);
+      expect(afterStatic(unlisted)).toContain(`exec vitest run --project integration ${readTools}`);
+    } finally {
+      rmSync(join(root, "packages"), { recursive: true, force: true });
+    }
   });
 
   it("a slice check with no test files of its own runs only the unit tests", () => {

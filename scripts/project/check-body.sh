@@ -175,6 +175,23 @@ else
     [[ -f $f ]] || continue  # deleted in the diff
     if [[ $f == *.browser.test.tsx ]]; then own_browser+=("$f"); else own_int+=("$f"); fi
   done
+  # A slice check adds the tests check-companions.mjs names for the diff against BASE
+  # (a quick check's related tests already reach them through their imports). A diff
+  # git can't list runs every rule's tests, and says so; a failing reader fails the check.
+  if [[ $mode == slice ]]; then
+    if changed=$(git diff --name-only --no-renames "$base" --); then
+      companions=$(printf '%s\n' "$changed" | node "$here/check-companions.mjs")
+    else
+      echo "Can't list the diff against $base: running every companion test (check-companions.mjs)" >&2
+      companions=$(node "$here/check-companions.mjs" --all)
+    fi
+    own=" ${own_int[*]-} ${own_browser[*]-} "
+    while IFS= read -r f; do
+      [[ -n $f && -f $f && $own != *" $f "* ]] || continue
+      own+="$f "
+      if [[ $f == *.browser.test.tsx ]]; then own_browser+=("$f"); else own_int+=("$f"); fi
+    done <<< "$companions"
+  fi
   clock count
   files() { pnpm exec vitest list --filesOnly "$@" | awk '/\.test\.[a-z]+$/ {print $NF}' | sort -u; }
   # The own component files web:components:ny's include list covers (B-757): those

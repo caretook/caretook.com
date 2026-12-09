@@ -1,10 +1,10 @@
-- **Waiting on another PRD:** ask its orchestrator (ListAgents, SendMessage) to message you when it lands in `dev`; watch `pnpm log dev` or `risa backlog list` in the background; then `risa sync --force`. **Unsure, or a choice past your topic:** ask the backlog session (SendMessage).
+- **Waiting on another PRD:** ask its orchestrator (SendMessage) to message you when it lands in `dev`; watch `pnpm log dev` or `risa backlog list` in the background; then `risa sync --force`. **Unsure, or a choice past your topic:** ask the backlog session (SendMessage).
 - **Run-through sessions never ask in the terminal:** `risa ask` (a question, or a report at each landing). A fresh [skeptic](machinery.md#the-skeptic) reads each question first. A recommended one takes `--defaults` (the tool takes it after 30 minutes) or `--waits` (never list (`risa backlog prefs show`, _Planning and slices_)). Then a PushNotification with its line and `risa ask --wait <id>` in the background; carry on. **Only a question's line is pushed.**
 
 ## Branches and protection
 
 - `main` (live) and `staging` change only by PR merge on GitHub (`staging` from an `rc/*` candidate, `main` from `staging`). `dev` takes landings, `risa backlog` commits and small direct changes; `prd/<topic>` its slices' merges and `dev` syncs; others their session's commits.
-- **Hooks** (`.githooks/`; `pnpm hooks:install`, run by `new.sh`, sets `core.hooksPath`): on `main` and `staging`, no commits, merges or pushes, and no local moves but a fast-forward to `origin`'s copy (`git fetch && git branch -f main origin/main`). The dev keeper overrides with `CARETOOK_ALLOW_PROTECTED=1`; agents never set it. `dev` isn't restricted. `commit-msg` checks Conventional Commits on every branch.
+- **Hooks** (`.githooks/`; `pnpm hooks:install` sets `core.hooksPath`): on `main` and `staging`, no commits, merges or pushes, and no local moves but a fast-forward to `origin`'s copy (`git fetch && git branch -f main origin/main`). The dev keeper overrides with `CARETOOK_ALLOW_PROTECTED=1`; agents never set it. `dev` isn't restricted. `commit-msg` checks Conventional Commits on every branch.
 - `risa sync`, `risa land` and `risa backlog` write their own commit subjects; backlog writes don't push `dev`.
 
 ## Running a wave
@@ -13,7 +13,7 @@ At every wave boundary: `risa backlog ingest`, `doctor` and `list`; propose new 
 
 1. A slice is **ready** when every slice it's blocked by is merged into `prd/<topic>`. Start only what the user (or landing mode) allows; `claim` its items.
 2. `risa slice <topic> <n>` for each.
-3. Spawn one background agent per slice (not `isolation: worktree`: it is one) with `risa prompt slice <topic> <n>`, plus what the plan doesn't say. Ask for no extra run of a file it edits: its slice check runs those, whatever `Check:` names.
+3. Spawn one background agent per slice (no `isolation: worktree`) with `risa prompt slice <topic> <n>`, plus what the plan doesn't say. Ask for no extra run of a file it edits: its slice check runs those, whatever `Check:` names.
 4. On each hand-off, mark it, then review `git diff prd/<topic>...slice/<topic>/<n>`, the hand-off, the acceptance criteria. Tests beyond the plan's list go back like scope creep.
 5. Merge **in plan order** in your worktree: `git merge --no-ff -m "feat(<topic>): <what it adds> (slice <n>, B-<n>)" slice/<topic>/<n>`. Resolve shared-file conflicts. No local quick check.
 6. Record the merge SHA, `risa backlog done B-<n>`; start what it unblocked. **The slice keeps its worktree and branch** until the wave is green; then `risa rm <topic>-<n>`.
@@ -55,8 +55,8 @@ Here `risa land` waits for a **CI verdict of its declared tier** (`gate.mjs`), a
 
 Caretook's specifics:
 
-- **Migrations:** a loop generates what's next on its base. When a sync brings another PRD's migration, keep `dev`'s, regenerate yours on top (`pnpm datastore:generate`) and reread its SQL order. One pending migration per PRD where you can.
+- **Migrations:** a loop generates what's next on its base. When a sync brings another PRD's migration, keep `dev`'s, regenerate yours on top (`pnpm datastore:generate`), reread its SQL order. One pending migration per PRD if you can.
 - **Seeds:** `timelineEntries.ts` ids follow position, so append, or give a feature its own seed file and ids.
-- **Registries are composed from area parts.** Add a route, URL, error, permission, table or procedure to your area's part (create it if missing): `routes/…/<area>/routes.ts`, `lib/<area>/urls.ts`, `errors/<area>.ts`, `permissions/<area>.ts`, `db/schema/<area>/`, `domain/<area>/`, `packages/api/src/<area>/`, and its rule in `scripts/project/check-areas.d/<area>`. The top indexes change only for a new area. Areas are the `docs/domain/` names plus `core` ([layout](../layout.md)).
-- **Additive edits to the registries still shared:** the `services/`, `models/` and `seeds/` indexes, `sync-config.yaml`, the device schema, the `sync.ts` upload switch, `KIND_META` and `GROUP_SECTIONS`. Add at the end of the group; never reorder or reformat.
-- **Hot files:** when two PRDs will change one screen, a small slice first splits it into regions or components and lands before both.
+- **Registries are composed from area parts.** Add to your area's part (create it if missing): `routes/…/<area>/routes.ts`, `lib/<area>/urls.ts`, `errors/<area>.ts`, `permissions/<area>.ts`, `db/schema/<area>/`, `domain/<area>/`, `packages/api/src/<area>/`, and its rule in `scripts/project/check-areas.d/<area>`. The top indexes change only for a new area. Areas are the `docs/domain/` names plus `core` ([layout](../layout.md)).
+- **Additive edits to the registries still shared:** the `services/`, `models/` and `seeds/` indexes, `sync-config.yaml`, the device schema, the `sync.ts` upload switch, `KIND_META` and `GROUP_SECTIONS`. Append to the group; never reorder or reformat. Those in `.gitattributes` merge by union, which can revive a removed entry: read the file after merging a removal.
+- **Hot files:** when two PRDs will change one screen, a small slice first splits it into regions and lands before both.
