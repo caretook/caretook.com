@@ -3,7 +3,7 @@ import type { EntryRole } from "../domain";
 
 import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
 import { appointmentSeriesRoleSchema, appointmentSeriesSchema, getDb } from "../db";
 import { seriesRoleId } from "../db/schema";
@@ -186,16 +186,27 @@ describe("taking every visit", () => {
     expect(await w.rowsOf(seriesId)).toHaveLength(1);
   });
 
-  it("lets one of two takes at once hold the role, and tells the other who has it", async () => {
-    const { id: seriesId } = await w.open();
-    const res = await during(
-      (tx) => w.take(w.u.viewer, seriesId, { tx }),
-      () => w.take(w.u.easy_helper, seriesId),
-    );
-    expect(refusal(res)).toEqual(takenBy("Judy"));
-    expect((await w.rowsOf(seriesId)).filter((row) => row.userId).map((row) => row.userId)).toEqual([
-      w.u.viewer.user.id,
-    ]);
+  describe("two at once", () => {
+    // The race holds three connections at once (its transaction, the take it
+    // holds up, the poll for that); every test before it needs one. Opened
+    // here, not in the test's time: a fresh connect under a loaded check
+    // waits seconds behind a starved worker (client.int.test.ts).
+    beforeEach(async () => {
+      const clients = await Promise.all([0, 1, 2].map(() => getDb().$client.connect()));
+      clients.forEach((client) => client.release());
+    });
+
+    it("lets one of two takes at once hold the role, and tells the other who has it", async () => {
+      const { id: seriesId } = await w.open();
+      const res = await during(
+        (tx) => w.take(w.u.viewer, seriesId, { tx }),
+        () => w.take(w.u.easy_helper, seriesId),
+      );
+      expect(refusal(res)).toEqual(takenBy("Judy"));
+      expect((await w.rowsOf(seriesId)).filter((row) => row.userId).map((row) => row.userId)).toEqual([
+        w.u.viewer.user.id,
+      ]);
+    });
   });
 
   it("frees the role of a member who left, for the next to take", async () => {
