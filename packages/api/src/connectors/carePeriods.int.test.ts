@@ -151,16 +151,16 @@ describe("care period tools", () => {
     const token = await w.connect();
     const mine = await callTool(handler, token, "add_care_period", { type: "home", startedOn: "2026-01-01" });
     expect(mine.isError).toBeFalsy();
-    // The caretaker's other group has a period the caretaker may change in the app.
-    const otherToken = (
-      await connectAssistant({ email: w.caretaker.user.email, groupId: w.other.id, scope: "readWrite" })
-    ).tokens.access_token;
     ok(
       await careGroupService.update(w.caretaker.ctx, {
         filter: byId(w.other.id),
         data: { connectorsEnabled: true },
       }),
     );
+    // The caretaker's other group has a period the caretaker may change in the app.
+    const otherToken = (
+      await connectAssistant({ email: w.caretaker.user.email, groupId: w.other.id, scope: "readWrite" })
+    ).tokens.access_token;
     const theirs = await callTool(handler, otherToken, "add_care_period", {
       type: "rehab",
       startedOn: "2026-01-01",
