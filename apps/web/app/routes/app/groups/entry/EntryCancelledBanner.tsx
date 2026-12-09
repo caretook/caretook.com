@@ -1,11 +1,13 @@
 import type { RescheduledTargetRow } from "~/lib/timeline/entryPage.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { entryPage } from "@caretook/data/i18n";
 import { CalendarX2 } from "lucide-react";
 import { Link } from "react-router";
 import { Notice, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { cancelledByLine } from "~/lib/appointments/eventCancel";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { rescheduledTargetQuery } from "~/lib/timeline/entryPage.sync";
 import { fromLocalTimestamp, membersQuery } from "~/lib/timeline/timeline.sync";
@@ -40,6 +42,8 @@ export function EntryCancelledBanner({
   /** Writers only. */
   onUndo?: () => void;
 }) {
+  const t = useText(entryPage);
+  const language = useLanguage();
   const query = membersQuery(groupId);
   const members = useLiveQuery<MemberRow>(query.sql, query.params, NO_MEMBERS);
   const now = useNow(60_000);
@@ -51,9 +55,13 @@ export function EntryCancelledBanner({
 
   return (
     <section aria-labelledby="cancelled-heading" data-cancelled-banner>
-      <Notice tone="warning" icon={CalendarX2} action={onUndo && { label: "Undo cancel", onAction: onUndo }}>
+      <Notice
+        tone="warning"
+        icon={CalendarX2}
+        action={onUndo && { label: t("cancelled.undo"), onAction: onUndo }}
+      >
         <h2 id="cancelled-heading" className={TITLE_SUB}>
-          Cancelled
+          {t("cancelled.title")}
         </h2>
         {cancelReason && (
           <p className="break-words" data-cancel-reason>
@@ -63,12 +71,12 @@ export function EntryCancelledBanner({
         {target?.occurred_at && (
           <p data-rescheduled-to={target.id}>
             <Link to={appUrls.entry(groupId, target.id)} className="link font-medium">
-              {rescheduledLabel({ occurredAt: fromLocalTimestamp(target.occurred_at) })}
+              {rescheduledLabel({ occurredAt: fromLocalTimestamp(target.occurred_at) }, {}, language)}
             </Link>
           </p>
         )}
         <p className="text-muted" data-cancelled-by>
-          {cancelledByLine({ cancelledAt, byName }, new Date(now))}
+          {cancelledByLine({ cancelledAt, byName }, new Date(now), {}, language)}
         </p>
       </Notice>
     </section>
