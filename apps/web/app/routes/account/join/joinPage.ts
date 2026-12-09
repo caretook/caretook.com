@@ -1,36 +1,37 @@
 // The pure parts of `/join/:code`: what a code that can't be used says.
 // Plain words, and nothing about who made the code or how often it was used.
 
+import type { Words } from "@caretook/data/i18n";
+
+import { joining } from "@caretook/data/i18n";
+import { activeWords } from "~/lib/i18n/useWords";
+
 export type CodePreview =
   | { state: "usable"; code: string }
   | { state: "notFound" | "expired" | "revoked" | "usedUp" | "unavailable" };
 
-export const CLOSED_CODE: Record<
-  Exclude<CodePreview["state"], "usable">,
-  { title: string; message: string }
-> = {
-  notFound: {
-    title: "This code isn't valid",
-    message: "Check the code and try again, or ask whoever gave it to you for a new one.",
-  },
-  expired: {
-    title: "This code has expired",
-    message: "Ask whoever gave it to you for a new one.",
-  },
-  revoked: {
-    title: "This code no longer works",
-    message: "It was withdrawn. Ask whoever gave it to you for a new one.",
-  },
-  usedUp: {
-    title: "This code has been used up",
-    message: "It's been used as many times as it allows. Ask whoever gave it to you for a new one.",
-  },
-  // Access-code sign-up is switched off for now (admin settings).
-  unavailable: {
-    title: "Not available right now",
-    message: "Starting a care group with a code isn't available right now. Try again later.",
-  },
+const CLOSED_STATES = ["notFound", "expired", "revoked", "usedUp", "unavailable"] as const;
+
+/** What a code that can't be used says, in the language in use unless `words` says otherwise. */
+export const closedCode = (state: Exclude<CodePreview["state"], "usable">, words: Words = activeWords()) => {
+  const t = words.of(joining);
+  return { title: t(`join.closed.${state}.title`), message: t(`join.closed.${state}.message`) };
 };
+
+/** Each state's words, read where they're shown. */
+export const CLOSED_CODE = Object.fromEntries(
+  CLOSED_STATES.map((state) => [
+    state,
+    {
+      get title() {
+        return closedCode(state).title;
+      },
+      get message() {
+        return closedCode(state).message;
+      },
+    },
+  ]),
+) as Record<Exclude<CodePreview["state"], "usable">, { title: string; message: string }>;
 
 /** The two steps of the form: your account, then who you care for. */
 export const JOIN_STEPS = ["account", "recipient"] as const;
