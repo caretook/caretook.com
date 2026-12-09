@@ -3,7 +3,7 @@ import type { Language } from "@caretook/data/language";
 import type { Queued } from "@caretook/notifications";
 
 import { getDb, isError, logError, userSchema } from "@caretook/data";
-import { languageFromCookies, parseAcceptLanguage, parseLanguage } from "@caretook/data/language";
+import { languageFromCookies, parseAcceptLanguage, requestedLanguage } from "@caretook/data/language";
 import { inBackground, notify, recipientLanguage } from "@caretook/notifications";
 import { createHash, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -38,13 +38,10 @@ import { addressKey } from "./limits";
 /** The language a request names: its language cookie, then its browser's first language we speak. */
 export const requestLanguage = (headers: Headers | null | undefined): Language | undefined => {
   if (!headers) return undefined;
-  const cookie = languageFromCookies(headers.get("cookie"));
-  if (cookie) return cookie;
-  for (const tag of parseAcceptLanguage(headers.get("accept-language"))) {
-    const language = parseLanguage(tag);
-    if (language) return language;
-  }
-  return undefined;
+  return requestedLanguage({
+    cookie: languageFromCookies(headers.get("cookie")),
+    browserLanguages: parseAcceptLanguage(headers.get("accept-language")),
+  });
 };
 
 /** The outbox keys on a hash, so a raw token is never part of a key. */
