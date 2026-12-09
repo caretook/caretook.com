@@ -1,7 +1,9 @@
 import type { Route } from "./+types/route";
 import type { ProfileSaved } from "../profileSheet";
 
+import { profilePages } from "@caretook/data/i18n";
 import { Sheet } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { formString } from "~/lib/core/form";
 import { issuesForPlanRows, parseInsuranceForm, plansFromForm } from "../detailsFormData";
 import { loadDetailsSheet, saveDetails } from "../detailsSheet";
@@ -39,8 +41,9 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function InsuranceSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseProfileSheet(params.groupId);
+  const t = useText(profilePages);
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Edit insurance">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("edit.insurance")}>
       <InsuranceForm
         key={loaderData.userId}
         plans={loaderData.details.insurance}

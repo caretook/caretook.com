@@ -1,9 +1,12 @@
 import type { OutsideContact } from "@caretook/data/schema";
 import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
 
+import { careText, profilePages } from "@caretook/data/i18n";
 import { ContactLines } from "~/components/contact";
 import { Badge, EmptyState, Notice, Section, STATUS_TONE } from "~/components/ui";
 import { droppedNotes, emergencyEntries, emergencyPhoneLines } from "~/lib/profiles/emergencyList";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { EditSheetLink } from "./DetailsSections";
 
 // The writers' Emergency contacts section: the group's one
@@ -23,15 +26,16 @@ export function EmergencySection({
   outside: readonly OutsideContact[];
   canManage: boolean;
 }) {
-  const entries = emergencyEntries(members, outside);
-  const notes = canManage ? droppedNotes(members) : [];
+  const t = useText(profilePages);
+  const badges = useText(careText);
+  const words = useWords();
+  const entries = emergencyEntries(members, outside, words);
+  const notes = canManage ? droppedNotes(members, words) : [];
   return (
     <Section
       id="emergency"
-      title="Emergency contacts"
-      actions={
-        canManage && <EditSheetLink groupId={groupId} sheet="emergency" label="Edit emergency contacts" />
-      }
+      title={t("sections.emergency")}
+      actions={canManage && <EditSheetLink groupId={groupId} sheet="emergency" label={t("edit.emergency")} />}
     >
       {notes.map((note) => (
         <Notice key={note} tone="warning" data-emergency-dropped="">
@@ -55,18 +59,18 @@ export function EmergencySection({
                   </span>
                   {entry.isPrimary && (
                     <Badge tone={STATUS_TONE.current} data-badge="primary">
-                      Primary contact
+                      {badges("emergency.primaryBadge")}
                     </Badge>
                   )}
                 </p>
                 {entry.relationship && <p className="text-sm">{entry.relationship}</p>}
-                <ContactLines lines={emergencyPhoneLines(entry)} data-emergency-phones="" />
+                <ContactLines lines={emergencyPhoneLines(entry, words)} data-emergency-phones="" />
               </div>
             </li>
           ))}
         </ol>
       ) : (
-        <EmptyState>No emergency contacts yet.</EmptyState>
+        <EmptyState>{t("empty.emergency")}</EmptyState>
       )}
     </Section>
   );

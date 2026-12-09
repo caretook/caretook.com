@@ -1,7 +1,9 @@
 import type { ContactPhone, InsurancePlan, InsuranceRank } from "@caretook/data/schema";
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
 
+import { profilePages } from "@caretook/data/i18n";
 import { careRecipientDetailsUpdateZSchema, INSURANCE_RANKS } from "@caretook/data/schema";
+import { textOf } from "~/lib/i18n/text";
 import { formString } from "../../../../lib/core/form";
 import { issuesForRows, phonesFromForm } from "../../../../lib/core/contactForm";
 
@@ -12,7 +14,7 @@ import { issuesForRows, phonesFromForm } from "../../../../lib/core/contactForm"
 // mistake shows without a round trip; the server checks it again.
 
 type Failure = Extract<ActionResult, { ok: false }>;
-const CHECK_FIELDS = "Check the highlighted fields.";
+const checkFields = () => textOf(profilePages)("errors.check");
 
 const zodIssues = (issues: readonly { path: PropertyKey[]; message: string }[]): FieldIssue[] =>
   issues.map(({ path, message }) => ({ path: path.map(String).join("."), message }));
@@ -41,7 +43,7 @@ export const parseRecipientContact = (
   if (!parsed.success)
     return {
       ok: false,
-      error: CHECK_FIELDS,
+      error: checkFields(),
       issues: issuesForRows(zodIssues(parsed.error.issues), phoneRows),
     };
   return {
@@ -113,7 +115,7 @@ export const parseInsuranceForm = (form: FormData): { ok: true; data: InsuranceP
   if (!parsed.success)
     return {
       ok: false,
-      error: CHECK_FIELDS,
+      error: checkFields(),
       issues: issuesForPlanRows(zodIssues(parsed.error.issues), keys),
     };
   return { ok: true, data: parsed.data.insurance ?? [] };

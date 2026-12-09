@@ -1,3 +1,4 @@
+import { accountSettings } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { useEffect, useRef, useState } from "react";
 import { useSubmit } from "react-router";
@@ -5,14 +6,16 @@ import { checkSessionNow } from "~/lib/auth/session";
 import { toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { errorText } from "~/lib/i18n/errorText";
+import { textOf } from "~/lib/i18n/text";
 import { whoseSession } from "./whoseSession";
 
+// The English words of what the card says, which the tests read; the card says them in the language in use.
+
 /** The check for groups in the way failed. */
-export const BLOCKERS_FAILED = "Couldn't check your care groups. Check your connection and try again.";
+export const BLOCKERS_FAILED = accountSettings.text.delete.blockersFailed;
 
 /** A deletion with no answer from the server: it may have gone through. */
-export const DELETE_UNANSWERED =
-  "Couldn't tell whether your account was deleted. Check your connection and try again.";
+export const DELETE_UNANSWERED = accountSettings.text.delete.unanswered;
 
 /** A shared care group they're the only owner of. */
 export type Blocker = Awaited<ReturnType<typeof rpc.account.deleteBlockers>>[number];
@@ -29,7 +32,7 @@ const unanswered = (e: unknown) => !(e instanceof ORPCError) || e.status >= 500;
 
 /** What a refused deletion shows: the service's own words (a 403's too, unlike `toActionResult`). */
 const refusalMessage = (e: unknown) => {
-  if (unanswered(e)) return DELETE_UNANSWERED;
+  if (unanswered(e)) return textOf(accountSettings)("delete.unanswered");
   if (refusalCode(e)?.startsWith("accountDeletionService:")) return errorText(e);
   const result = toActionResult(e);
   return result.ok ? null : result.error;

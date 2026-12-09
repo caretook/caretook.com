@@ -3,7 +3,7 @@ import type { AsNeededRound, DueDoses } from "@caretook/data/schema";
 import { CheckCheck } from "lucide-react";
 import { useState } from "react";
 import { titledWarning } from "@caretook/data/domain";
-import { medications } from "@caretook/data/i18n";
+import { medicationPages, medications } from "@caretook/data/i18n";
 import { usePassLog } from "~/components/medications";
 import { Button, ConfirmDialog, List, Message, TITLE_SECTION } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -38,6 +38,7 @@ export function AsNeededPassGroup({
   canWrite: boolean;
 }) {
   const t = useText(medications);
+  const pages = useText(medicationPages);
   const words = useWords();
   const { givenAll, busy, error } = usePassLog(groupId);
   const [warning, setWarning] = useState<string | null>(null);
@@ -116,9 +117,9 @@ export function AsNeededPassGroup({
       {canWrite && (
         <ConfirmDialog
           open={warning !== null}
-          title={`Log ${round.name} anyway?`}
+          title={pages("log.anywayTitle", { medication: round.name })}
           message={warning}
-          confirmLabel="Log anyway"
+          confirmLabel={pages("log.anyway")}
           onConfirm={() => {
             setWarning(null);
             void givenAll(round);

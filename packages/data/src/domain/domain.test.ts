@@ -126,6 +126,7 @@ const DOMAIN_EXPORTS = [
   "emptyNoteDoc",
   "encodeNoteDoc",
   "endOfDay",
+  "fieldsFor",
   "findTime",
   "foldSearchText",
   "fromBase64",

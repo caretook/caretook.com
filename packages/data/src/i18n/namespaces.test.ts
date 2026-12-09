@@ -8,7 +8,16 @@ import { ENGLISH } from "./server";
 // `errors` and `labels` load with the Spanish, so screens don't import their English.
 const WITH_SPANISH = ["errors", "labels"];
 // Signed-out pages load these; `emails` and `calendar` are for servers.
-const SIGNED_OUT = ["auth", "common", "consents", "errors", "joining", "marketing"];
+const SIGNED_OUT = [
+  "auth",
+  "common",
+  "connectPage",
+  "consents",
+  "errors",
+  "joining",
+  "marketing",
+  "publicForms",
+];
 const SERVER_ONLY = ["calendar", "emails"];
 
 const names = readdirSync(new URL("en/", import.meta.url))

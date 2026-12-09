@@ -6,6 +6,8 @@ import errors from "./errors";
 import joining from "./joining";
 import consents from "./consents";
 import marketing from "./marketing";
+import publicForms from "./publicForms";
+import connectPage from "./connectPage";
 import { translatedMessage } from "../messageText";
 
 export default [
@@ -15,4 +17,6 @@ export default [
   joining,
   consents,
   marketing,
+  publicForms,
+  connectPage,
 ];

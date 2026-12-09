@@ -6,10 +6,11 @@ import { LogOut, Monitor, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Badge, Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
+import { deviceInfo, deviceLabel } from "~/lib/auth/deviceLabel";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 
-const MOBILE = /\b(iPhone|iPad|Android)\b/;
+const MOBILE = new Set(["iPhone", "iPad", "Android"]);
 
 /** What the confirm is about: one device, or every other one. */
 type Pending = { kind: "one"; device: DeviceRow } | { kind: "others" } | null;
@@ -18,6 +19,12 @@ type Pending = { kind: "one"; device: DeviceRow } | { kind: "others" } | null;
 export function DeviceList({ userId, devices }: { userId: string; devices: DeviceRow[] }) {
   const t = useText(settings);
   const format = useFormat();
+  const name = (device: DeviceRow) =>
+    deviceLabel(device.userAgent, {
+      unknown: t("devices.name.unknown"),
+      unknownBrowser: t("devices.name.unknownBrowser"),
+      browserOn: (browser, os) => t("devices.name.browserOn", { browser, os }),
+    });
   const fetcher = useFetcher<DevicesActionResult>();
   const [pending, setPending] = useState<Pending>(null);
   // What the last sign-out was, said once it has gone through.
@@ -28,7 +35,7 @@ export function DeviceList({ userId, devices }: { userId: string; devices: Devic
   const confirm = () => {
     if (!pending) return;
     if (pending.kind === "one") {
-      setAsked(t("devices.signedOut", { device: pending.device.label }));
+      setAsked(t("devices.signedOut", { device: name(pending.device) }));
       void fetcher.submit({ intent: "signOut", userId, id: pending.device.id }, { method: "post" });
     } else {
       setAsked(t("devices.signedOutOthers"));
@@ -41,7 +48,8 @@ export function DeviceList({ userId, devices }: { userId: string; devices: Devic
     <>
       <List data-devices="">
         {devices.map((d) => {
-          const Icon = MOBILE.test(d.label) ? Smartphone : Monitor;
+          const label = name(d);
+          const Icon = MOBILE.has(deviceInfo(d.userAgent).os ?? "") ? Smartphone : Monitor;
           return (
             <ListRow
               key={d.id}
@@ -52,7 +60,7 @@ export function DeviceList({ userId, devices }: { userId: string; devices: Devic
                   <Button
                     size="sm"
                     disabled={busy}
-                    aria-label={t("devices.signOutOf", { device: d.label, when: format.ago(d.lastActive) })}
+                    aria-label={t("devices.signOutOf", { device: label, when: format.ago(d.lastActive) })}
                     onClick={() => setPending({ kind: "one", device: d })}
                   >
                     {t("devices.signOut")}
@@ -64,7 +72,7 @@ export function DeviceList({ userId, devices }: { userId: string; devices: Devic
                 <Icon aria-hidden="true" className="text-muted size-5 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="font-medium" data-device-label="">
-                    {d.label}
+                    {label}
                   </p>
                   <p className="text-muted text-sm">
                     {d.current ? (
@@ -101,7 +109,7 @@ export function DeviceList({ userId, devices }: { userId: string; devices: Devic
         open={!!pending}
         title={
           pending?.kind === "one"
-            ? t("devices.signOutTitle", { device: pending.device.label })
+            ? t("devices.signOutTitle", { device: name(pending.device) })
             : t("devices.signOutOthersTitle")
         }
         message={
