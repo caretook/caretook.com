@@ -6,3 +6,4 @@
 # Directory defaults: a new file here needs no rule.
 apps/web/app/lib/documents/              -
 apps/web/app/lib/documents/*.sync.ts     roundtrip
+apps/web/app/components/documents/       -

@@ -25,4 +25,9 @@ export const profileUrls = {
   /** A condition's edit sheet over the profile. */
   editCondition: (groupId: string, conditionId: string) =>
     `${groupHome(groupId)}/profile/conditions/${segment(conditionId)}/edit`,
+  /** The add-a-document sheet over the profile (writers). */
+  newDocument: (groupId: string) => `${groupHome(groupId)}/profile/documents/new`,
+  /** One document's sheet over the profile. */
+  document: (groupId: string, documentId: string) =>
+    `${groupHome(groupId)}/profile/documents/${segment(documentId)}`,
 } as const;
