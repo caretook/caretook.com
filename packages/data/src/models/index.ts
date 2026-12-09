@@ -179,3 +179,7 @@ export type * from "./timelineEntryNeed/types";
 import * as appointmentSeriesRoleModel from "./appointmentSeriesRole";
 export { appointmentSeriesRoleModel };
 export type * from "./appointmentSeriesRole/types";
+
+import * as recipientDocumentModel from "./recipientDocument";
+export { recipientDocumentModel };
+export type * from "./recipientDocument/types";

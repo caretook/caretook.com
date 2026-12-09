@@ -6,6 +6,7 @@ import { CARE_GROUPS_ERRORS } from "./care-groups";
 import { CARE_PERIODS_ERRORS } from "./care-periods";
 import { CONNECTORS_ERRORS } from "./connectors";
 import { CORE_ERRORS } from "./core";
+import { DOCUMENTS_ERRORS } from "./documents";
 import { LIVE_NOTES_ERRORS } from "./live-notes";
 import { MARKETING_ERRORS } from "./marketing";
 import { MEDICATIONS_ERRORS } from "./medications";
@@ -329,6 +330,7 @@ export const SERVICE_ERRORS = {
   ...CARE_PERIODS_ERRORS,
   ...CONNECTORS_ERRORS,
   ...CORE_ERRORS,
+  ...DOCUMENTS_ERRORS,
   ...LIVE_NOTES_ERRORS,
   ...MARKETING_ERRORS,
   ...MEDICATIONS_ERRORS,
