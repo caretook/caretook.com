@@ -365,6 +365,16 @@ describe("check-body.sh", () => {
     ]);
   });
 
+  it("a quick check whose related tests can't be listed runs every integration test and says so", () => {
+    writeFileSync(join(root, "a.int.test.ts"), "");
+    const r = body(["quick", "base", "a.int.test.ts"], "--changed");
+    expect(r.status).toBe(0);
+    expect(afterStatic(r)).toContain("exec vitest run --project integration");
+    expect(afterStatic(r).join("\n")).not.toMatch(/--changed/);
+    expect(r.out).toMatch(/Can't list the integration tests related to the diff against base: running every/);
+    expect(r.out).toMatch(/the diff couldn't be listed/);
+  });
+
   it("a quick check adds the companions its --changed run doesn't reach, after it (B-1820)", () => {
     const limits = "packages/api/src/callLimits.int.test.ts";
     const shape = "apps/web/test/fixtureShape.browser.test.tsx";
