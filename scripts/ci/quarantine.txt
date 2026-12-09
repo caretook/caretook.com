@@ -4,3 +4,4 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
+apps/web/app/routes/app/groups/profile/allergies.browser.test.tsx	suggestions the add form marks only what they're allergic to, no label says optional; nothing suggested on focus; a letter lists the filtered names, the group's own first; a pick fills the field; free text with no suggestion still saves	B-1771
