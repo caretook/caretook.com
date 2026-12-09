@@ -2,12 +2,19 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * Whether focus is free to follow a move out of `region`: on nothing, in the
- * region, or in a toast (the Undo that made the move, or the toast focus went
- * on to as that one closed). Anywhere else on the page it's the user's.
+ * region, in a toast (the Undo that made the move, or the toast focus went on
+ * to as that one closed), or still where that closing toast gave it back to
+ * (`handedBack`). Anywhere else on the page it's the user's.
  */
-const isFree = (region: HTMLElement) => {
+const isFree = (region: HTMLElement, handedBack: Element | null = null) => {
   const at = document.activeElement;
-  return !at || at === document.body || region.contains(at) || at.closest("[data-toast-region]") !== null;
+  return (
+    !at ||
+    at === document.body ||
+    at === handedBack ||
+    region.contains(at) ||
+    at.closest("[data-toast-region]") !== null
+  );
 };
 
 /** A write of this device's user taking what `key` names (`claimed`) or giving it back. */
@@ -49,6 +56,12 @@ export function useClaimMoves<Key extends string>({
 }) {
   const region = useRef<HTMLDivElement>(null);
   const moves = useRef<Move<Key>[]>([]);
+  /**
+   * Where the toast whose Undo made the last move gave focus back as it
+   * closed (what had it before: `leaveToast`), which may be before or after
+   * the write answers. The toast moved it there, not the user.
+   */
+  const handedBack = useRef<Element | null>(null);
 
   const isShown = ({ key, claimed }: Move<Key>) => shows(key, claimed);
 
@@ -68,7 +81,9 @@ export function useClaimMoves<Key extends string>({
   /** Focus what stands for the move now, unless the user has moved focus elsewhere. */
   const focus = ({ key }: Move<Key>) => {
     const within = region.current;
-    if (!within || !isFree(within)) {
+    const free = within && isFree(within, handedBack.current);
+    handedBack.current = null;
+    if (!within || !free) {
       moves.current = [];
       return;
     }
@@ -122,6 +137,16 @@ export function useClaimMoves<Key extends string>({
   const move = async (key: Key, claimed: boolean, write: () => Promise<{ ok: boolean }>) => {
     const made = { key, claimed };
     moves.current.push(made);
+    handedBack.current = null;
+    const toast = document.activeElement?.closest<HTMLElement>("[data-toast]");
+    toast?.addEventListener(
+      "focusout",
+      ({ relatedTarget }) => {
+        if (toast.matches("[data-exiting]") && moves.current.at(-1) === made)
+          handedBack.current = relatedTarget instanceof Element ? relatedTarget : null;
+      },
+      { once: true },
+    );
     const res = await write();
     if (res.ok) look.current(made);
     else moves.current = moves.current.filter((m) => m !== made);
