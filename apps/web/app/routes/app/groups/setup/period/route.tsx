@@ -13,6 +13,7 @@ import { carePeriodsQuery, createCarePeriod, toPeriodSpans } from "~/lib/care-pe
 import { periodFromForm } from "~/lib/care-periods/periodFormData";
 import { loadPlaceRows, usePlaceChoices } from "~/lib/care-periods/placeChoices";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -57,6 +58,7 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function SetupPeriod({ loaderData }: Route.ComponentProps) {
   const t = useText(setup);
+  const words = useWords();
   const { id: groupId, recipient } = useGroup();
   const query = carePeriodsQuery(groupId);
   const rows = useLiveQuery<CarePeriodRow>(query.sql, query.params, loaderData.rows);
@@ -67,7 +69,7 @@ export default function SetupPeriod({ loaderData }: Route.ComponentProps) {
   const tick = useNow(60_000);
   const now = useMemo(() => new Date(tick), [tick]);
   const timeZone = recipient?.timeZone ?? "UTC";
-  const zoneNote = scheduleZoneNote(timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const zoneNote = scheduleZoneNote(timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone, words);
   // Each save starts a new form.
   const [formKey, setFormKey] = useState(0);
   const added = useCallback(() => setFormKey((k) => k + 1), []);
