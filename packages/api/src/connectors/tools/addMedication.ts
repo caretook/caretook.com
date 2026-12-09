@@ -1,31 +1,25 @@
-import type { MedicationSchedule, MedicationScheduleInput, NewMedicationDraft } from "@caretook/data";
+import type { NewMedicationDraft } from "@caretook/data";
 
 import {
-  INTERVAL_ANCHORS,
-  intervalPassMixIssue,
   isError,
   MEDICATION_FORMS,
   MEDICATION_LIMITS,
-  MEDICATION_PASS_LIMITS,
   MEDICATION_STATUSES,
   MEDICATION_STOP_REASONS,
   medicationPassService,
-  medicationScheduleZSchema,
   medicationService,
   medicationTitle,
   medicationTypeZSchema,
   newError,
   newItemPreview,
   normalizeSchedule,
-  passNameKey,
   scheduleText,
-  scheduleTimeZSchema,
-  sortPasses,
   stoppedText,
 } from "@caretook/data";
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { scheduleInput, toStoredSchedule } from "./scheduleInput";
 import { asMember } from "./shared";
 import { foldSearchText } from "@caretook/data/domain";
 
@@ -46,101 +40,6 @@ import { foldSearchText } from "@caretook/data/domain";
 // number: those stay the sheet's.
 
 const text = (max: number, what: string) => z.string().trim().max(max).optional().describe(what);
-
-const slotInput = z
-  .object({
-    medTime: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MEDICATION_PASS_LIMITS.name)
-      .optional()
-      .describe(
-        'One of the care group\'s med times by name, as todays_doses and dose_schedule name them ("Morning"). A med time may be at a clock time, every few hours or as needed; one every few hours or as needed must be the only slot.',
-      ),
-    time: scheduleTimeZSchema
-      .optional()
-      .describe('A time of its own, 24-hour "HH:MM" in the care recipient\'s time zone ("14:00").'),
-    amount: text(
-      MEDICATION_LIMITS.doseAmount,
-      'How much at this time, when it differs from the usual dose ("2 tablets").',
-    ),
-  })
-  .superRefine((slot, ctx) => {
-    if ((slot.medTime === undefined) === (slot.time === undefined))
-      ctx.addIssue({ code: "custom", message: "Give either medTime or time, not both" });
-  });
-
-const scheduleInput = z
-  .discriminatedUnion("type", [
-    z.object({
-      type: z.literal("asNeeded"),
-      maxPerDay: z
-        .int()
-        .min(1)
-        .max(MEDICATION_LIMITS.maxPerDay)
-        .optional()
-        .describe("At most this many a day, when the prescriber set a limit."),
-      minHoursBetween: z
-        .number()
-        .optional()
-        .describe(
-          "The least hours between doses, when the label sets one: a whole number from 1 to 24 (at least 4 hours apart is 4).",
-        ),
-    }),
-    z.object({
-      type: z.literal("interval"),
-      everyHours: z
-        .number()
-        .describe("Hours between doses: a whole number from 1 to 24 (every 4 hours is 4)."),
-      from: z
-        .enum(INTERVAL_ANCHORS)
-        .describe(
-          "What the next dose is counted from: due (the last due time, so the times stay fixed: 8:00, 12:00, 16:00 …) or given (when the last dose was given, so a late dose moves the next one).",
-        ),
-      nextDoseAt: z.iso
-        .datetime({ offset: true })
-        .optional()
-        .describe(
-          'When the next dose is due, ISO 8601 with the care recipient\'s offset ("2026-11-29T14:00:00-08:00"). Default: now.',
-        ),
-      amount: text(
-        MEDICATION_LIMITS.doseAmount,
-        'How much each time, when it differs from the usual dose ("2 tablets").',
-      ),
-    }),
-    z.object({
-      type: z.literal("scheduled"),
-      slots: z
-        .array(slotInput)
-        .min(1)
-        .max(MEDICATION_LIMITS.scheduleTimes)
-        .describe(
-          `When it's given each day: 1 to ${MEDICATION_LIMITS.scheduleTimes} slots, each a med time or a time of its own.`,
-        ),
-    }),
-  ])
-  .describe(
-    'Required. { "type": "asNeeded", "maxPerDay"?, "minHoursBetween"? }, { "type": "scheduled", "slots": [...] } or { "type": "interval", "everyHours", "from", "nextDoseAt"?, "amount"? } (every few hours).',
-  );
-
-/** The tool's names for the stored schedule's fields, in its issues. */
-const SCHEDULE_PATHS: Record<string, string> = {
-  everyMinutes: "everyHours",
-  startsAt: "nextDoseAt",
-  minMinutes: "minHoursBetween",
-};
-
-/** The shared schema's limits and wording, under the tool's own field names. */
-const scheduleIssues = (schedule: MedicationScheduleInput) => {
-  const parsed = medicationScheduleZSchema.safeParse(schedule);
-  if (parsed.success) return null;
-  const issues = parsed.error.issues.map((issue) => {
-    const field = String(issue.path[0] ?? "");
-    return { path: `schedule.${SCHEDULE_PATHS[field] ?? field}`, message: issue.message };
-  });
-  return newError({ code: "connectorTool:invalid", meta: { issues } });
-};
 
 const input = z.object({
   name: z
@@ -201,64 +100,9 @@ export const addMedication = defineTool({
     const passes = await medicationPassService.list(asMember(ctx), { groupId: ctx.groupId });
     if (isError(passes)) return passes;
 
-    // Med times by name, any case; every unknown one is an issue naming the group's.
-    let schedule: MedicationScheduleInput;
-    if (args.schedule.type === "scheduled") {
-      const known = sortPasses(passes.data);
-      const named = (name: string) => known.find((p) => passNameKey(p.name) === passNameKey(name));
-      const listed = known.length
-        ? `Med times: ${known.map((p) => `${p.name} (${p.time})`).join(", ")}.`
-        : "This care group has no med times.";
-      const issues = args.schedule.slots.flatMap((slot, n) =>
-        slot.medTime !== undefined && !named(slot.medTime)
-          ? [
-              {
-                path: `schedule.slots.${n}.medTime`,
-                message: `No med time called ${slot.medTime}. ${listed}`,
-              },
-            ]
-          : [],
-      );
-      if (issues.length) return newError({ code: "connectorTool:invalid", meta: { issues } });
-      const scheduled: MedicationSchedule = {
-        type: "scheduled",
-        slots: args.schedule.slots.map((slot) => {
-          const at = slot.medTime !== undefined ? { passId: named(slot.medTime)!.id } : { time: slot.time! };
-          return slot.amount ? { ...at, amount: slot.amount } : at;
-        }),
-      };
-      // One rhythm per medication: a timed med time is its only slot.
-      const mix = intervalPassMixIssue(scheduled, passes.data);
-      if (mix)
-        return newError({
-          code: "connectorTool:invalid",
-          meta: { issues: [{ path: "schedule.slots", message: mix.message }] },
-        });
-      schedule = scheduled;
-    } else if (args.schedule.type === "interval") {
-      const { everyHours, from, nextDoseAt, amount } = args.schedule;
-      const interval: MedicationScheduleInput = {
-        type: "interval",
-        everyMinutes: everyHours * 60,
-        from,
-        startsAt: nextDoseAt ?? ctx.now.toISOString(),
-        ...(amount ? { amount } : {}),
-      };
-      const refused = scheduleIssues(interval);
-      if (refused) return refused;
-      schedule = interval;
-    } else {
-      // Mapped field by field: the stored schema is strict.
-      const { maxPerDay, minHoursBetween } = args.schedule;
-      const asNeeded: MedicationScheduleInput = {
-        type: "asNeeded",
-        ...(maxPerDay !== undefined ? { maxPerDay } : {}),
-        ...(minHoursBetween !== undefined ? { minMinutes: minHoursBetween * 60 } : {}),
-      };
-      const refused = scheduleIssues(asNeeded);
-      if (refused) return refused;
-      schedule = asNeeded;
-    }
+    const converted = toStoredSchedule(ctx, args.schedule, passes.data);
+    if (isError(converted)) return converted;
+    const schedule = converted;
 
     const status = args.status ?? "current";
     const medicationUrl = (id: string) => linkTo(ctx.origin, medicationPath(ctx.groupId, id));
