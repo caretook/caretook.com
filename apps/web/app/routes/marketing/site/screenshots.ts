@@ -21,6 +21,9 @@ export const SCREENSHOT_FRAMES = {
 
 export type ScreenshotFrame = keyof typeof SCREENSHOT_FRAMES;
 
+/** A picture's entry: what it shows, and its frame when not a phone. */
+export type ScreenshotEntry = { label: string; frame?: ScreenshotFrame };
+
 /**
  * Every picture, by name: what it shows, and its frame (a phone unless it
  * says `desktop`). One entry a line: the uploader reads the names as text.
@@ -45,13 +48,13 @@ export const SCREENSHOTS = {
   "easy-mode": { label: "The timeline in Easy mode" },
   assistants: { label: "Settings for AI assistants" },
   offline: { label: "The timeline while offline" },
-} as const satisfies Record<string, { label: string; frame?: ScreenshotFrame }>;
+} as const satisfies Record<string, ScreenshotEntry>;
 
 export type ScreenshotName = keyof typeof SCREENSHOTS;
 
 /** A picture's frame: a phone unless its entry names another. */
 export function screenshotFrame(name: ScreenshotName): ScreenshotFrame {
-  const shot: { frame?: ScreenshotFrame } = SCREENSHOTS[name];
+  const shot: ScreenshotEntry = SCREENSHOTS[name];
   return shot.frame ?? "phone";
 }
 

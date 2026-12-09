@@ -9,6 +9,7 @@ import {
   screenshotSize,
   screenshotSources,
   SCREENSHOTS,
+  type ScreenshotEntry,
   type ScreenshotName,
   type ScreenshotRef,
 } from "./screenshots";
@@ -61,7 +62,7 @@ describe("screenshots", () => {
 
   it("sizes each picture by its own frame: a desktop picture the desktop's, every other the phone's", () => {
     for (const name of Object.keys(SCREENSHOTS) as ScreenshotName[]) {
-      const shot: { frame?: string } = SCREENSHOTS[name];
+      const shot: ScreenshotEntry = SCREENSHOTS[name];
       const frame = shot.frame === "desktop" ? SCREENSHOT_FRAMES.desktop : SCREENSHOT_FRAMES.phone;
       expect(screenshotSize(name), name).toEqual(frame);
     }
