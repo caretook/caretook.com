@@ -1,4 +1,9 @@
-import { MAX_FILE_BYTES, type DocumentMime } from "@caretook/data/domain";
+import {
+  FILE_KEY_BYTES as KEY_BYTES,
+  MAX_FILE_BYTES,
+  SEAL_IV_BYTES as IV_BYTES,
+  type DocumentMime,
+} from "@caretook/data/domain";
 
 // A document's file on the device, before upload and after download: its type
 // read from its first bytes, photos re-encoded (shrunk, location dropped) with
@@ -104,9 +109,6 @@ export const prepareFile = async (file: Blob): Promise<PreparedFile | { refusal:
 export const FILE_AAD = (documentId: string) => `${documentId}:file`;
 /** The additional data a document's preview is sealed with. */
 export const PREVIEW_AAD = (documentId: string) => `${documentId}:preview`;
-
-const IV_BYTES = 12;
-const KEY_BYTES = 32;
 
 /** A new random file key (32 bytes, AES-256). */
 export const newFileKey = () => crypto.getRandomValues(new Uint8Array(KEY_BYTES));

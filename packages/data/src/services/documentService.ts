@@ -10,9 +10,11 @@ import { DOCUMENT_NAME_MAX, groupFileKeySchema } from "../db/schema";
 import {
   DOCUMENT_KINDS,
   DOCUMENT_MIMES,
+  FILE_KEY_BYTES,
   GROUP_STORAGE_LIMIT,
   MAX_FILE_BYTES,
   PERSON_STORAGE_LIMIT,
+  SEAL_OVERHEAD,
 } from "../domain/documents/documentRules";
 import { SYSTEM_USER } from "../constants";
 import { isWriterRole } from "../constants/roles";
@@ -32,11 +34,6 @@ import { invalid } from "./invalid";
 // refused (`storageUnavailable`).
 
 export const schemaName = recipientDocumentModel.schemaName;
-
-/** A sealed file's bytes beyond the plain file's: a 12-byte IV and a 16-byte tag. */
-export const SEAL_OVERHEAD = 28;
-
-const GROUP_KEY_BYTES = 32;
 
 const notFound = () => newError({ code: "documentService:notFound" });
 const unavailable = () => newError({ code: "documentService:storageUnavailable" });
@@ -103,7 +100,7 @@ export const groupKey = (ctx: ServiceContext, groupId: string) =>
     let wrapped = await readGroupKey(groupId, tx);
     if (isError(wrapped)) return wrapped;
     if (wrapped === null) {
-      const made = configured.keys.wrap(new Uint8Array(randomBytes(GROUP_KEY_BYTES)), groupId);
+      const made = configured.keys.wrap(new Uint8Array(randomBytes(FILE_KEY_BYTES)), groupId);
       const inserted = await dbMayFail(
         () =>
           tx
