@@ -43,7 +43,8 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
-import { SCREENSHOTS_DIR as OUT } from "../project/screenshots-upload.mjs";
+import { SCREENSHOT_FRAMES } from "../../apps/web/app/routes/marketing/site/screenshotFrames.ts";
+import { SCREENSHOTS_DIR as OUT, WIDTHS } from "../project/screenshots-upload.mjs";
 import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, waitFor } from "./fixtures.mjs";
 
 // The search page's everyday word, and the booklet page pictured (its weekly dose chart).
@@ -97,14 +98,12 @@ if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
   console.log(`FAIL SHOT_NOW is no time: ${process.env.SHOT_NOW}`);
   process.exit(1);
 }
-// A screen's viewport (CSS pixels) and pixel ratio: the site's
-// `SCREENSHOT_FRAMES` (site/screenshots.ts; keep the two in step).
+// A screen: the site's frame (its viewport) with a pixel ratio, a phone's 2x
+// so one render gives both widths.
 const FRAMES = {
-  phone: { width: 420, height: 840, scale: 2, mobile: true },
-  desktop: { width: 1280, height: 800, scale: 1, mobile: false },
+  phone: { ...SCREENSHOT_FRAMES.phone, scale: 2, mobile: true },
+  desktop: { ...SCREENSHOT_FRAMES.desktop, scale: 1, mobile: false },
 };
-// The widths each picture is written at.
-const WIDTHS = [840, 420];
 const QUALITY = 78;
 // The staged chat the assistants picture shows, and the seeded note note-full opens.
 const CHAT = readFileSync(new URL("marketing-chat.html", import.meta.url), "utf8");
