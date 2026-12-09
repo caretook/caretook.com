@@ -8,6 +8,7 @@ import { checkSessionNow } from "~/lib/auth/session";
 import { searchEntryIds, searchIndexStatus } from "~/lib/search/search.sync";
 import { syncUserId, watchLiveQuery } from "~/lib/sync";
 import { createEntry, removeEntry } from "~/lib/timeline/timeline.sync";
+import { resultsHeld } from "./database";
 import { closeDevices, renderWithDevice } from "./device";
 import { found, WAIT_TIMEOUT } from "./found";
 import { getByCss } from "./locators";
@@ -259,6 +260,9 @@ describe("settle", () => {
     const stop = watchLiveQuery(JSON.stringify([held, []]), () => undefined);
     try {
       await createEntry(device.db, TEST_GROUP.id, SORE_KNEE);
+      // The hold took: the write's results wait behind the owed first result. A held watch that
+      // answers (PowerSync no longer watching through watchWithCallback) holds nothing to wait out.
+      await expect.poll(resultsHeld).toBe(true);
       await device.settle();
       expect(device.screen.getByText("Sore knee").query()).not.toBeNull();
     } finally {
