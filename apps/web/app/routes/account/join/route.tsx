@@ -1,7 +1,9 @@
 import type { ShouldRevalidateFunctionArgs } from "react-router";
+import type { Words } from "@caretook/data/i18n";
 import type { CodePreview, JoinStep } from "./joinPage";
 import type { Route } from "./+types/route";
 
+import { ENGLISH, joining } from "@caretook/data/i18n";
 import { newCareGroupZSchema } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -12,16 +14,20 @@ import { toActionResult } from "~/lib/core/api";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { authClient } from "~/lib/auth/auth-client";
-import { authMessages, newPasswordProblem } from "~/lib/auth/authMessages";
+import { authMessages, MIN_PASSWORD_LENGTH, newPasswordProblem } from "~/lib/auth/authMessages";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { NEW_GROUP_LINK_STATE } from "~/lib/care-groups/newGroupLink";
 import { enterApp } from "~/lib/i18n/language";
+import { RichText } from "~/lib/i18n/RichText";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { AuthCard, ErrorMessage } from "../AuthCard";
 import { LegalAgreement } from "../LegalAgreement";
-import { CLOSED_CODE, stepForIssues } from "./joinPage";
+import { closedCode, stepForIssues } from "./joinPage";
 import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 
 // `/join/:code`: a staff access code's link (printed as a QR code). Shared by
@@ -41,10 +47,7 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 // server error then keeps the page as it was, and the next return asks again.
 // With no word of who is signed in, a covered form stays covered.
 
-export const meta = () => [
-  { title: "Start a care group · Caretook" },
-  { name: "robots", content: "noindex" },
-];
+export const meta = () => [{ title: textOf(joining)("join.title") }, { name: "robots", content: "noindex" }];
 
 /** How long the question of who is signed in may hold up Create care group. */
 const ANSWER_MS = 3000;
@@ -100,7 +103,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs): Promise<
   ]);
   const failed = preview === "failed";
   const asked = session !== "unknown";
-  const covered = !!before && coverFor(before) !== null;
+  const covered = !!before && coverFor(before, ENGLISH) !== null;
   const loaded: JoinData = {
     code: params.code,
     preview: failed ? (before?.preview ?? null) : preview,
@@ -110,7 +113,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs): Promise<
     failed,
   };
   // Nor is it uncovered: a cover that named nobody stays too.
-  return !asked && covered && !coverFor(loaded) ? { ...loaded, preview: before.preview } : loaded;
+  return !asked && covered && !coverFor(loaded, ENGLISH) ? { ...loaded, preview: before.preview } : loaded;
 }
 
 type ActionData = {
@@ -163,7 +166,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
     const result = toActionResult(e);
     if (result.ok) throw e;
     return {
-      error: result.issues.length ? "Check the form and try again." : result.error,
+      error: result.issues.length ? textOf(joining)("form.checkForm") : result.error,
       issues: result.issues,
     };
   }
@@ -185,15 +188,16 @@ export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: Shou
 /** What the page shows instead of the form: none when the form is the page. */
 type Cover = { title: string; body: ReactNode };
 
-const coverFor = ({ code, preview, user }: JoinData): Cover | null => {
+const coverFor = ({ code, preview, user }: JoinData, words: Words): Cover | null => {
+  const t = words.of(joining);
   if (!preview) {
     return {
-      title: "Start a care group",
+      title: t("join.heading"),
       body: (
         <>
           <ErrorMessage>{authMessages.offline}</ErrorMessage>
           <Button to={accountUrls.join(code)} variant="primary" block>
-            Try again
+            {t("form.tryAgain")}
           </Button>
         </>
       ),
@@ -201,7 +205,7 @@ const coverFor = ({ code, preview, user }: JoinData): Cover | null => {
   }
 
   if (preview.state !== "usable") {
-    const closed = CLOSED_CODE[preview.state];
+    const closed = closedCode(preview.state, words);
     return {
       title: closed.title,
       body: (
@@ -210,7 +214,7 @@ const coverFor = ({ code, preview, user }: JoinData): Cover | null => {
             {closed.message}
           </p>
           <Button to={user ? appUrls.home() : accountUrls.signIn()} block>
-            {user ? "Go to Caretook" : "Sign in"}
+            {user ? t("form.goHome") : t("form.signIn")}
           </Button>
         </>
       ),
@@ -219,18 +223,22 @@ const coverFor = ({ code, preview, user }: JoinData): Cover | null => {
 
   if (user) {
     return {
-      title: "You already have an account",
+      title: t("join.haveAccountHeading"),
       body: (
         <>
           <p className="text-sm">
-            You're signed in as <strong>{user.email}</strong>. You don't need a code to start another care
-            group.
+            <RichText
+              of={joining}
+              k="join.haveAccount"
+              parts={{ strong: <strong /> }}
+              values={{ email: user.email }}
+            />
           </p>
           <Button to={appUrls.newGroup()} state={NEW_GROUP_LINK_STATE} variant="primary" block>
-            New care group
+            {t("join.newGroup")}
           </Button>
           <Button to={appUrls.home()} variant="ghost" block>
-            Go to Caretook
+            {t("form.goHome")}
           </Button>
         </>
       ),
@@ -242,11 +250,12 @@ const coverFor = ({ code, preview, user }: JoinData): Cover | null => {
 
 export default function Join({ loaderData, actionData }: Route.ComponentProps) {
   const { code, failed } = loaderData;
+  const words = useWords();
   /** The code whose form was refused under someone's session, or met a server error: kept behind the cover. */
   const [kept, setKept] = useState<string>();
   if ((actionData?.keepForm || failed) && kept !== code) setKept(code);
 
-  const cover = coverFor(loaderData);
+  const cover = coverFor(loaderData, words);
   if (cover && kept !== code) return <AuthCard title={cover.title}>{cover.body}</AuthCard>;
   return <JoinForm key={code} actionData={actionData} cover={cover} page={loaderData} />;
 }
@@ -261,6 +270,7 @@ function JoinForm({
   page: JoinData;
 }) {
   const submitOnce = useSubmitOnce();
+  const t = useText(joining);
   const busy = useNavigation().state !== "idle";
   const [step, setStep] = useState<JoinStep>("account");
   const accountRef = useRef<HTMLDivElement>(null);
@@ -312,22 +322,22 @@ function JoinForm({
   };
 
   return (
-    <AuthCard title={cover?.title ?? (step === "account" ? "Start a care group" : "Who do you care for?")}>
+    <AuthCard title={cover?.title ?? (step === "account" ? t("join.heading") : t("join.recipientHeading"))}>
       {cover?.body}
       <Form method="post" hidden={covered} onSubmit={submitOnce} className="space-y-1" data-join-form={step}>
         <div ref={accountRef} hidden={step !== "account"} data-join-step="account">
-          <p className="text-sm">First, your Caretook account. You'll be the care group's owner.</p>
-          <Field kind="input" label="Your name" required>
+          <p className="text-sm">{t("join.accountIntro")}</p>
+          <Field kind="input" label={t("form.name")} required>
             {(control) => <input {...control} name="name" autoComplete="name" maxLength={100} required />}
           </Field>
-          <Field kind="input" label="Email" required error={issue("email")}>
+          <Field kind="input" label={t("form.email")} required error={issue("email")}>
             {(control) => <input {...control} type="email" name="email" autoComplete="username" required />}
           </Field>
           <Field
             kind="input"
-            label="Password"
+            label={t("form.password")}
             required
-            help="At least 12 characters."
+            help={t("form.passwordHelp", { min: MIN_PASSWORD_LENGTH })}
             error={issue("password")}
           >
             {(control) => (
@@ -336,12 +346,12 @@ function JoinForm({
                 type="password"
                 name="password"
                 autoComplete="new-password"
-                minLength={12}
+                minLength={MIN_PASSWORD_LENGTH}
                 required
               />
             )}
           </Field>
-          <Field kind="input" label="Password again" required>
+          <Field kind="input" label={t("form.passwordAgain")} required>
             {(control) => (
               <input {...control} type="password" name="confirm" autoComplete="new-password" required />
             )}
@@ -362,24 +372,31 @@ function JoinForm({
         {error && <ErrorMessage>{error}</ErrorMessage>}
         {step === "account" ? (
           <Button variant="primary" block className="mt-2" onClick={next}>
-            Continue
+            {t("join.continue")}
           </Button>
         ) : (
           <div className="mt-2 flex gap-2">
             <Button onClick={() => setStep("account")} disabled={busy}>
-              Back
+              {t("join.back")}
             </Button>
-            <Button type="submit" variant="primary" className="grow" busy={busy} busyLabel="Creating…">
-              Create care group
+            <Button
+              type="submit"
+              variant="primary"
+              className="grow"
+              busy={busy}
+              busyLabel={t("join.creating")}
+            >
+              {t("join.create")}
             </Button>
           </div>
         )}
       </Form>
       <p className="text-center text-sm" hidden={covered}>
-        Already have a Caretook account?{" "}
-        <Link to={accountUrls.signIn()} className={LINK}>
-          Sign in
-        </Link>
+        <RichText
+          of={joining}
+          k="form.haveAccount"
+          parts={{ signIn: <Link to={accountUrls.signIn()} className={LINK} /> }}
+        />
       </p>
     </AuthCard>
   );
