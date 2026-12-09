@@ -85,7 +85,10 @@ export default function Entry(props: Route.ComponentProps) {
   const { loaderData: loaded } = props;
   const state: unknown = useLocation().state;
   const words = useWords();
-  const loaderData = useMemo(() => withEventDraft(loaded, eventDraftFrom(state), words), [loaded, state, words]);
+  const loaderData = useMemo(
+    () => withEventDraft(loaded, eventDraftFrom(state), words),
+    [loaded, state, words],
+  );
   return <EntryPage key={loaderData.entry.id} {...props} loaderData={loaderData} />;
 }
 

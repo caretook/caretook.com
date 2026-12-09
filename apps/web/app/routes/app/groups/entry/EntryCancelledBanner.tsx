@@ -55,7 +55,11 @@ export function EntryCancelledBanner({
 
   return (
     <section aria-labelledby="cancelled-heading" data-cancelled-banner>
-      <Notice tone="warning" icon={CalendarX2} action={onUndo && { label: t("cancelled.undo"), onAction: onUndo }}>
+      <Notice
+        tone="warning"
+        icon={CalendarX2}
+        action={onUndo && { label: t("cancelled.undo"), onAction: onUndo }}
+      >
         <h2 id="cancelled-heading" className={TITLE_SUB}>
           {t("cancelled.title")}
         </h2>

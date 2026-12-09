@@ -44,9 +44,7 @@ export function EntryPrintView({
         <h2 className="text-2xl font-semibold" data-print="title">
           {heading}
         </h2>
-        <p data-print="time">
-          {t("print.when", { kind: kindLabel, when })}
-        </p>
+        <p data-print="time">{t("print.when", { kind: kindLabel, when })}</p>
         {place && (
           <p data-print="place">
             {place.from
@@ -55,7 +53,9 @@ export function EntryPrintView({
           </p>
         )}
         {providers.length > 0 && (
-          <p data-print="with">{t("print.with", { names: providers.map((p) => chipLabel(p, words)).join(", ") })}</p>
+          <p data-print="with">
+            {t("print.with", { names: providers.map((p) => chipLabel(p, words)).join(", ") })}
+          </p>
         )}
       </header>
       <PrintText text={text} />
