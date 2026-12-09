@@ -27,6 +27,13 @@ export const errors = defineNamespace("errors", {
       loggerOnly: "This role can only log notes, events, symptoms, vitals and doses",
       rescheduledToNotInGroup: "A rescheduled event must point at another event in this care group",
     },
+    seriesEditService: {
+      notFound: "That visit is gone. It may have been deleted.",
+      notSeriesVisit: "Only a visit of a repeating event can change its series",
+      unsupported: "Only a cancel can change a series here",
+      pastVisit: "A past visit can't change the visits after it",
+      conflict: "This series changed while it was being edited. Try again.",
+    },
     ticket: {
       invalid: "This invitation can't be used to create an account",
       emailMismatch: "Use the email address the invitation was sent to",

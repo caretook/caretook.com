@@ -1,4 +1,11 @@
-import { appointmentSeriesService, careGroupService, timelineEntryService } from "@caretook/data";
+import {
+  appointmentSeriesService,
+  careGroupService,
+  seriesEditService,
+  timelineEntryService,
+} from "@caretook/data";
+import { addDays, dayInZone, seriesVisitId } from "@caretook/data/domain";
+import { ruleUntil } from "@caretook/data/series";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { appUrls } from "../../../../apps/web/app/lib/app-shell/appUrls";
@@ -16,8 +23,10 @@ import {
 // cancel_event through /mcp with tokens from the real OAuth dance: a one-off
 // cancelled with a reason reads back through upcoming, one visit of a
 // server-built series is cancelled and detached while the next is unchanged,
-// and a note, another group's event, a cancelled event and a read grant are
-// refused with nothing written. All data is fictional.
+// "this and later" ends a series (from a middle visit or its first), a
+// started visit's "later" and a viewer's are refused, and a note, another
+// group's event, a cancelled event and a read grant are refused with nothing
+// written. All data is fictional.
 
 const handler = mcpHandler();
 const byId = (id: string) => ({ id: { type: "eq" as const, value: id } });
@@ -30,8 +39,12 @@ const daysAhead = (days: number) => new Date(Date.now() + days * DAY_MS);
 const world = async () => {
   const owner = await createUser("owner");
   const caretaker = await createUser("caretaker");
+  const viewer = await createUser("viewer");
   for (const who of [owner, caretaker]) await enablePasswordSignIn(who.user.id);
-  const { group } = await createGroup(owner, [{ user: caretaker.user, role: "caretaker" }]);
+  const { group } = await createGroup(owner, [
+    { user: caretaker.user, role: "caretaker" },
+    { user: viewer.user, role: "viewer" },
+  ]);
   const { group: other } = await createGroup(caretaker);
   ok(await careGroupService.update(owner.ctx, { filter: byId(group.id), data: { connectorsEnabled: true } }));
   const entry = async (groupId: string, kind: "event" | "note", title: string, days: number) =>
@@ -46,8 +59,25 @@ const world = async () => {
     )!;
   const connect = async (scope: "read" | "readWrite" = "readWrite") =>
     (await connectAssistant({ email: caretaker.user.email, groupId: group.id, scope })).tokens.access_token;
-  const row = async (id: string) => ok(await timelineEntryService.getById(owner.ctx, id))!;
-  return { owner, caretaker, group, other, entry, connect, row };
+  const row = async (id: string) =>
+    ok(await timelineEntryService.getById(owner.ctx, id, { includeDeleted: true }))!;
+  // A daily 10:00 series from `startsOn` (a day in ZONE); the server writes its visits from today.
+  const series = async (startsOn: string) =>
+    ok(
+      await appointmentSeriesService.create(caretaker.ctx, {
+        groupId: group.id,
+        kind: "event",
+        rule: "FREQ=DAILY;INTERVAL=1",
+        startsOn,
+        startTime: "10:00",
+        timeZone: ZONE,
+        title: "Physio",
+        durationMinutes: 60,
+      }),
+    );
+  const seriesRow = async (id: string) =>
+    ok(await appointmentSeriesService.getById(owner.ctx, id, { includeDeleted: true }))!;
+  return { owner, caretaker, viewer, group, other, entry, connect, row, series, seriesRow };
 };
 
 describe("cancel_event", () => {
@@ -137,6 +167,108 @@ describe("cancel_event", () => {
     });
   });
 
+  it("cancels this and later visits: the series ends before it, touched visits kept, the rest removed", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const today = dayInZone(daysAhead(0), ZONE);
+    const series = await w.series(addDays(today, -3));
+    const visit = (offset: number) => seriesVisitId(series.id, addDays(today, offset));
+    // A past visit (the server writes none before today), two days back.
+    const past = ok(
+      await timelineEntryService.create(w.caretaker.ctx, {
+        groupId: w.group.id,
+        kind: "event",
+        title: "Physio",
+        occurredAt: daysAhead(-2).toISOString(),
+        timeZone: ZONE,
+        seriesId: series.id,
+        seriesDay: addDays(today, -2),
+      }),
+    )!;
+    // A later visit with a note on it.
+    const noted = await callTool(handler, token, "append_to_entry", {
+      entryId: visit(5),
+      lines: [{ text: "Bring the exercise sheet" }],
+    });
+    expect(noted.isError).toBeFalsy();
+
+    // "Later" from a visit that has started: refused, nothing written.
+    const refused = await callTool(handler, token, "cancel_event", { eventId: past.id, scope: "later" });
+    expect(refused).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: "seriesEditService:pastVisit" } },
+    });
+    expect((await w.seriesRow(series.id)).rule).toBe(series.rule);
+    expect((await w.row(past.id)).cancelledAt).toBeNull();
+
+    const res = await callTool(handler, token, "cancel_event", {
+      eventId: visit(3),
+      scope: "later",
+      reason: "Moving clinics",
+    });
+    expect(res.isError).toBeFalsy();
+    const later: string[] = [];
+    for (let day = addDays(today, 4); day <= series.toppedUpThrough!; day = addDays(day, 1)) later.push(day);
+    expect(res.structuredContent).toMatchObject({
+      scope: "later",
+      visitsCancelled: 2,
+      visitsRemoved: later.length - 1,
+      seriesDeleted: false,
+    });
+    expect(textOf(res)).toContain(`${TEST_ORIGIN}${appUrls.entry(w.group.id, visit(3))}`);
+
+    expect(await w.seriesRow(series.id)).toMatchObject({
+      rule: ruleUntil(series.rule, addDays(today, 2)),
+      deletedAt: null,
+    });
+    for (const id of [visit(3), visit(5)]) {
+      const kept = await w.row(id);
+      expect(kept).toMatchObject({
+        seriesId: series.id,
+        seriesDetached: true,
+        cancelReason: "Moving clinics",
+        cancelledBy: w.caretaker.user.id,
+        deletedAt: null,
+      });
+      expect(kept.cancelledAt).toBeTruthy();
+    }
+    for (const day of later.filter((d) => d !== addDays(today, 5)))
+      expect((await w.row(seriesVisitId(series.id, day))).deletedAt).toBeTruthy();
+    // Earlier and past visits are as they were.
+    for (const id of [past.id, visit(0), visit(1), visit(2)])
+      expect(await w.row(id)).toMatchObject({
+        cancelledAt: null,
+        seriesDetached: false,
+        deletedAt: null,
+      });
+  });
+
+  it("cancels a whole series from its first visit, and refuses a viewer's", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const today = dayInZone(daysAhead(0), ZONE);
+    const series = await w.series(addDays(today, 1));
+    const first = seriesVisitId(series.id, addDays(today, 1));
+
+    // A viewer is refused by the service, with nothing written.
+    const viewers = await seriesEditService.applySeriesEdit(w.viewer.ctx, {
+      visitId: first,
+      scope: "later",
+      change: { action: "cancel" },
+    });
+    expect(viewers).toMatchObject({ code: "permissions:unauthorized" });
+    expect(await w.seriesRow(series.id)).toMatchObject({ rule: series.rule, deletedAt: null });
+    expect((await w.row(first)).cancelledAt).toBeNull();
+
+    const res = await callTool(handler, token, "cancel_event", { eventId: first, scope: "later" });
+    expect(res.isError).toBeFalsy();
+    expect(res.structuredContent).toMatchObject({ visitsCancelled: 1, seriesDeleted: true });
+    expect((await w.seriesRow(series.id)).deletedAt).toBeTruthy();
+    expect(await w.row(first)).toMatchObject({ seriesDetached: true, deletedAt: null });
+    expect((await w.row(first)).cancelledAt).toBeTruthy();
+    expect((await w.row(seriesVisitId(series.id, addDays(today, 2)))).deletedAt).toBeTruthy();
+  });
+
   it("refuses a note, another group's event and an unknown id, writing nothing", async () => {
     const w = await world();
     const token = await w.connect();
@@ -155,6 +287,14 @@ describe("cancel_event", () => {
     expect(
       await callTool(handler, token, "cancel_event", { eventId: "00000000-0000-4000-8000-000000000000" }),
     ).toMatchObject({ isError: true });
+    // A one-off has no later visits.
+    const oneOff = await w.entry(w.group.id, "event", "Dr. Example check-up", 3);
+    const later = await callTool(handler, token, "cancel_event", { eventId: oneOff.id, scope: "later" });
+    expect(later).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: "connectorTool:invalid", issues: [{ path: "scope" }] } },
+    });
+    expect((await w.row(oneOff.id)).cancelledAt).toBeNull();
 
     expect((await w.row(note.id)).cancelledAt).toBeNull();
     expect(ok(await timelineEntryService.getById(w.caretaker.ctx, elsewhere.id))!.cancelledAt).toBeNull();
