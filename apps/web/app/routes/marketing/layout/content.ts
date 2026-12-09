@@ -32,6 +32,18 @@ export const layoutContent = {
     /** The badge on a section still to be written. */
     toBeWritten: "To be written",
   },
+  /** The legal pages' own words (`LegalPage`). `{path}` and `{heading}` are filled in. */
+  legal: {
+    draftTitle: "DRAFT, not yet reviewed.",
+    draftBody:
+      "This text is a draft for legal review. It isn't final and may change before Caretook opens to the public.",
+    lastUpdated: "Last updated",
+    inPlainWords: "In plain words",
+    sectionLink: "Link to this section: {heading}",
+    /** Shown on a translation only: the English text governs. `{path}` is the English page. */
+    governing:
+      "This is a courtesy translation. If the Spanish and English texts differ, the [English version]({path}) governs.",
+  },
   pages: Object.fromEntries(MARKETING_PAGES.map((page) => [page.id, page.label])) as Record<
     MarketingPageId,
     string
