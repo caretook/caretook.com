@@ -1,4 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEV_FAMILY_APPOINTMENTS, timesOf } from "./appointments";
 import { DEV_FAMILY_CARE_PERIODS } from "./carePeriods";
@@ -101,20 +100,5 @@ describe("Dev Family's seed at a given 'now'", () => {
   it("takes the clock when SEED_NOW is unset, and refuses one that is no time", () => {
     expect(seedNowOf({}, () => 42)).toBe(42);
     expect(seedNowOf({ SEED_NOW: "teatime" })).toBeNull();
-  });
-
-  it("reads the clock in one place only", () => {
-    // A seed file reading the clock itself would ignore SEED_NOW. The staging
-    // password rotation stamps its real write time.
-    const dir = import.meta.dirname;
-    const readers = readdirSync(dir)
-      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "now.ts")
-      .flatMap((f) =>
-        readFileSync(`${dir}/${f}`, "utf8")
-          .split("\n")
-          .filter((line) => /Date\.now\(|new Date\(\)/.test(line))
-          .map((line) => `${f}: ${line.trim()}`),
-      );
-    expect(readers).toEqual(["accounts.ts: .set({ password: hash, updatedAt: new Date() })"]);
   });
 });

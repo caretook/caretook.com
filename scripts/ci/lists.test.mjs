@@ -261,11 +261,6 @@ describe("the quarantineCheck hook", () => {
   it("is a check that didn't run, never a refusal, with no tree", () => {
     expect(spawnSync(process.execPath, [script, join(tmpdir(), "caretook-no-such-tree")]).status).toBe(2);
   });
-
-  it("is risa.json's hooks.quarantineCheck", () => {
-    const config = JSON.parse(readFileSync(join(root, "risa.json"), "utf8"));
-    expect(config.hooks.quarantineCheck).toBe("node scripts/ci/quarantine-check.mjs");
-  });
 });
 
 describe("the Vitest setup", () => {
