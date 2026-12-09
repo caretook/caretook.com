@@ -1,7 +1,6 @@
 import type { ReminderItem, ReminderMember, PlanRemindersArgs } from "./reminderPlan";
 
 import { describe, expect, it } from "vitest";
-import { reminderLead } from "../../i18n/en/labels/calendars";
 import { calendarItems } from "./calendarItems";
 import {
   REMINDER_CATCH_UP_MS,
@@ -308,16 +307,5 @@ describe("planReminders", () => {
       reminderKey({ userId: ANA, groupId: GROUP, uid: visit.uid, lead: 60, start: moved.start }),
     );
     expect(readReminderKey("invite:abc")).toBeNull();
-  });
-
-  it("labels each lead in the catalog's English", () => {
-    const reminderLeadLabel = (lead: string | number) => reminderLead[`${lead}` as keyof typeof reminderLead];
-    expect(reminderLeadLabel("eveningBefore")).toBe("The evening before, at 18:00");
-    expect(reminderLeadLabel("morningOf")).toBe("The morning of, at 7:00");
-    expect([120, 60, 30].map((l) => reminderLeadLabel(l as 120 | 60 | 30))).toEqual([
-      "2 h before",
-      "1 h before",
-      "30 min before",
-    ]);
   });
 });

@@ -16,6 +16,7 @@ import {
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, careGroupModel, memberCalendarSettingModel, userModel } from "../models";
+import { logError } from "../logging";
 import { isSystemUser } from "../permissions";
 import { readReminderUnsubscribeToken, reminderUnsubscribeToken } from "../utils/unsubscribeToken";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
@@ -234,13 +235,18 @@ export const isUnsubscribeToken = (token: string) => readReminderUnsubscribeToke
 
 /**
  * The language of the pages an unsubscribe link opens: its member's saved one, else English (a token
- * that isn't ours, or a member gone, is English too).
+ * that isn't ours, a member gone, or a failed read, which is logged, is English too).
  */
 export const unsubscribeLanguage = async (token: string): Promise<Language> => {
   const target = readReminderUnsubscribeToken(token);
   if (!target) return "en";
   const user = await userModel.getWholeById(target.userId, { authUser: SYSTEM_USER });
-  return (isError(user) ? null : resolveLanguagePreference(user?.preferences)) ?? "en";
+  if (isError(user)) {
+    // The page still opens, in English; the failed read is logged, not lost.
+    logError("calendars: unsubscribe language read failed", user);
+    return "en";
+  }
+  return resolveLanguagePreference(user?.preferences) ?? "en";
 };
 
 /**

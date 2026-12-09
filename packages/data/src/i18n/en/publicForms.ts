@@ -15,14 +15,14 @@ export const publicForms = defineNamespace("publicForms", {
   honeypot: "Leave this empty",
   // The contact form's name for screen readers.
   contactLabel: "Contact the Caretook team",
-  // The contact form's topics. The team's email names them in English (`CONTACT_TOPIC_LABELS`, the same words).
+  // The contact form's topics. The team's email reads them in English (`CONTACT_TOPIC_LABELS`).
   topic: {
     question: "A question",
     help: "Help with Caretook",
     privacy: "Privacy or my data",
     other: "Something else",
   },
-  // Who someone cares for, as the waitlist form offers it. Staff pages read `CARING_FOR_LABELS` (the same words).
+  // Who someone cares for, as the waitlist form offers it. Staff pages read them in English (`CARING_FOR_LABELS`).
   caringFor: {
     parent: "A parent",
     spouse: "A spouse or partner",

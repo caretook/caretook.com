@@ -182,12 +182,17 @@ const simplePage = (words: Words, which: "notValid" | "failed", status: number) 
  * POST turns the member's reminders off in that group, from that button or
  * a mail app's one-click unsubscribe (RFC 8058). No sign-in: the signed
  * token is the proof. Group ids are UUIDs, so nothing here needs escaping.
- * The pages are in the member's saved language, else English.
+ * The pages are in the member's saved language, else English; anything
+ * but GET, HEAD or POST is a 405 before any database read.
  */
 export const handleReminderUnsubscribe = async (request: Request, token: string) => {
-  const words = emailWords(await calendarSettingService.unsubscribeLanguage(token));
+  if (!["GET", "HEAD", "POST"].includes(request.method))
+    return new Response(null, { status: 405, headers: { allow: "GET, POST" } });
+  // A HEAD's body is never read: its page is English, with no database read.
+  const language = request.method === "HEAD" ? "en" : await calendarSettingService.unsubscribeLanguage(token);
+  const words = emailWords(language);
   const t = words.of(emails);
-  if (request.method === "GET" || request.method === "HEAD") {
+  if (request.method !== "POST") {
     if (!calendarSettingService.isUnsubscribeToken(token)) return simplePage(words, "notValid", 404);
     return page(
       words,
@@ -195,7 +200,6 @@ export const handleReminderUnsubscribe = async (request: Request, token: string)
       `<p>${escape(t("unsubscribe.ask.body"))}</p><form method="post"><button type="submit" style="font:inherit;padding:.5rem 1rem">${escape(t("unsubscribe.ask.button"))}</button></form>`,
     );
   }
-  if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "GET, POST" } });
   const done = await calendarSettingService.unsubscribeReminders(token);
   if (isError(done)) {
     if (done.code === "calendarSettingService:badUnsubscribe") return simplePage(words, "notValid", 404);
