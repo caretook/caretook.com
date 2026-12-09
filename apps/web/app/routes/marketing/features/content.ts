@@ -98,7 +98,7 @@ export const content = {
       // The printed page is always white, so its light and dark files are the same picture (one hash).
       image: {
         name: "booklet",
-        alt: "The care booklet's weekly medication chart for Grandma Edie: each morning, evening and bedtime dose by day of the week, with boxes to mark given, skipped or refused, and lines for as-needed doses.",
+        alt: "The care booklet's weekly medication chart for Grandma Edie: each morning, evening and bedtime dose by day of the week, with boxes to mark given, skipped or refused, and spaces to write the time of a medicine taken only when needed.",
       },
     },
     {
@@ -322,7 +322,7 @@ export const content = {
       ],
       image: {
         name: "assistants",
-        alt: "A chat with Claude, connected to Caretook: asked what changed with Grandma Edie this week, it answers from the family's timeline with her doctor's visit, afternoons of confusion, new ankle swelling and some good news, and a refill due soon.",
+        alt: "A chat with Claude, connected to Caretook: asked what changed with Grandma Edie this week, it answers from the family's timeline with her doctor's visit, afternoons of confusion, new ankle swelling and some good news, and a refill due in about five days.",
       },
     },
     {
