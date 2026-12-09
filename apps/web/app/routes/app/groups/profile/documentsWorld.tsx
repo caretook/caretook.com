@@ -234,10 +234,11 @@ const installed = new WeakSet<typeof fetch>();
  * link is used.
  */
 const installFileStore = (store: DocumentStore) => {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- only compared, and called through `bind` below
   const current = window.fetch;
   if (installed.has(current)) return;
   const inner = current.bind(window);
-  window.fetch = async (input, init) => {
+  const wrapper: typeof fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (!url.startsWith(`${STORE_ORIGIN}/`)) return inner(input, init);
     const request = new Request(input, init);
@@ -249,5 +250,6 @@ const installFileStore = (store: DocumentStore) => {
     const bytes = store.objects.get(key);
     return bytes ? new Response(bytes) : new Response(null, { status: 404 });
   };
-  installed.add(window.fetch);
+  window.fetch = wrapper;
+  installed.add(wrapper);
 };
