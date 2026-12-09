@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.18.1",
+  "risaVersion": "0.19.0",
   "tool": {
     "prd": "risa",
     "backlog": "risa backlog"
@@ -13,7 +13,6 @@
     "docs": "docs",
     "agentsDoc": "AGENTS.md",
     "preferences": "docs/agents/preferences.md",
-    "promptGolden": "scripts/project/prompt-golden.txt",
     "browserChecks": "scripts/browser-checks",
     "checksManifest": "scripts/project/checks",
     "checkAreas": "scripts/project/check-areas.d",
