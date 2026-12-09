@@ -1,5 +1,4 @@
 import {
-  careGroupMemberService,
   careGroupService,
   careRecipientDetailsService,
   memberSharingService,
@@ -124,7 +123,7 @@ describe("emergency order tools", () => {
     const w = await world();
     const token = await w.connect(w.owner);
     // Another group's member, in the same database but not this group.
-    const other = await createGroup(w.stranger, []);
+    await createGroup(w.stranger, []);
     ok(
       await careGroupMemberService.list(w.stranger.ctx, {
         filter: { groupId: { type: "eq", value: other.group.id } },
