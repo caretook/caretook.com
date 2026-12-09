@@ -243,11 +243,12 @@ describe("on the timeline", () => {
       schedule: { type: "scheduled", slots: [{ passId: MORNING.id, amount: "75 mg" }] },
     });
     expect(edited.ok).toBe(true);
+    // The change's row and its medication's name come from two live queries: wait for both.
+    await expect.poll(texts).toContain("Metoprolol: Removed from Evening; Morning amount 50 mg → 75 mg");
     await device.settle();
     expect([...document.querySelectorAll("main [data-pass-moved]")].map((el) => el.textContent)).toEqual([
       "Morning moved 8:00 → 8:30",
     ]);
-    expect(texts()).toContain("Metoprolol: Removed from Evening; Morning amount 50 mg → 75 mg");
   });
 
   test("a viewer sees doses with no + button, no row that opens a sheet and a ⋯ of Copy link alone; /new/dose is the timeline, filters kept", async () => {
