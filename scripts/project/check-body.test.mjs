@@ -39,6 +39,7 @@ let root, bin, calls, state;
 // failed file's report; a failing .browser.test.tsx fails only in a components run.
 // $STUB_CODE is a failed first run's exit code (default 1).
 // $STUB_NY, comma-separated files, stands in for web:components:ny's include list.
+// $STUB_RELATED, comma-separated files, are what a `--changed` listing names.
 const STUB = `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
@@ -50,6 +51,8 @@ if (process.env.STUB_FAIL && line.includes(process.env.STUB_FAIL)) process.exit(
 if (args.includes("list") && args.includes("web:components:ny"))
   for (const file of (process.env.STUB_NY || "").split(",").filter(Boolean))
     if (args.some((a) => file.includes(a))) console.log("[web:components:ny (chromium)] " + file);
+if (args.includes("list") && args.includes("--changed"))
+  for (const file of (process.env.STUB_RELATED || "").split(",").filter(Boolean)) console.log("[integration] " + file);
 const out = args.find((a) => a.startsWith("--outputFile.json="))?.split("=")[1];
 if (!out) process.exit(0);
 const unhandled =
@@ -124,6 +127,7 @@ const body = (args, fail = "", extra = {}) => {
       STUB_UNHANDLED: "",
       STUB_TITLE: "",
       STUB_NY: "",
+      STUB_RELATED: "",
       STUB_RESULTS: "",
       STUB_CODE: "",
       STUB_DIFF: "docs/x.md",
@@ -293,12 +297,54 @@ describe("check-body.sh", () => {
           "build:budget",
         ]);
       expect(afterStatic(body(["slice", "base"]))).toEqual([UNIT, "docs:budget"]);
-      // A diff git can't list runs every companion test rather than none.
+      // A diff git can't list runs every integration test, companions among them.
       const unlisted = body(["slice", "base"], "", { STUB_DIFF: "!" });
       expect(unlisted.status).toBe(0);
-      expect(afterStatic(unlisted)).toContain(`exec vitest run --project integration ${readTools}`);
+      expect(afterStatic(unlisted)).toContain("exec vitest run --project integration");
     } finally {
       rmSync(join(root, "packages"), { recursive: true, force: true });
+    }
+  });
+
+  it("a slice check runs the integration tests related to the diff with its own and companion files, each once in one run (B-1813)", () => {
+    const readTools = "packages/api/src/connectors/readTools.int.test.ts";
+    const related = "packages/data/src/conditionChange.int.test.ts";
+    mkdirSync(join(root, "packages/api/src/connectors"), { recursive: true });
+    writeFileSync(join(root, readTools), "");
+    writeFileSync(join(root, "a.int.test.ts"), "");
+    const counts = join(root, "counts");
+    try {
+      const r = body(["slice", "base", "a.int.test.ts"], "", {
+        STUB_DIFF: "packages/api/src/connectors/tools/index.ts,packages/data/src/conditions.ts",
+        STUB_RELATED: `a.int.test.ts,${readTools},${related}`,
+        RISA_CHECK_COUNTS: counts,
+      });
+      expect(r.status).toBe(0);
+      expect(r.ran).toContain("exec vitest list --filesOnly --project integration --changed base");
+      expect(afterStatic(r)).toEqual([
+        UNIT,
+        `exec vitest run --project integration a.int.test.ts ${readTools} ${related}`,
+        "docs:budget",
+        "build:budget",
+      ]);
+      expect(readFileSync(counts, "utf8").split(" ")[0]).toBe("3");
+      expect(r.out).toMatch(/slice check: 3 of .*related/);
+    } finally {
+      rmSync(join(root, "packages"), { recursive: true, force: true });
+      rmSync(counts, { force: true });
+    }
+  });
+
+  it("a slice check whose related tests can't be listed runs every integration test and says so", () => {
+    writeFileSync(join(root, "a.int.test.ts"), "");
+    for (const [fail, extra] of [
+      ["", { STUB_DIFF: "!" }],
+      ["--changed", {}],
+    ]) {
+      const r = body(["slice", "base", "a.int.test.ts"], fail, extra);
+      expect(r.status).toBe(0);
+      expect(afterStatic(r)).toContain("exec vitest run --project integration");
+      expect(r.out).toMatch(/every integration test/);
     }
   });
 
