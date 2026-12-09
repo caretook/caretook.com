@@ -7,6 +7,10 @@ import { loadWeeklyData, useWeeklySheet, WEEK_START_PARAM, WeeklyChart } from "~
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { medicationPrint } from "@caretook/data/i18n";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { WeekPicker } from "./WeekPicker";
 
 // Shared by web + native. The weekly bedside sheet: a week's chart with a box
@@ -16,7 +20,7 @@ import { WeekPicker } from "./WeekPicker";
 // leaving this page's room to the marks. Print CSS leaves just the sheet, black on white, on a landscape page
 // (`@page weekly` in app.css).
 
-export const meta = () => [{ title: "Medication chart · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(medicationPrint)("week.title")) }];
 
 export async function clientLoader({ params, context, request }: Route.ClientLoaderArgs) {
   getGroup(context);
@@ -35,6 +39,7 @@ export function shouldRevalidate({
 }
 
 export default function MedicationsPrintWeek({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(medicationPrint);
   const [searchParams] = useSearchParams();
   const sheet = useWeeklySheet(params.groupId, searchParams.get(WEEK_START_PARAM), loaderData);
 
@@ -45,7 +50,7 @@ export default function MedicationsPrintWeek({ loaderData, params }: Route.Compo
     >
       <PrintControls
         groupId={params.groupId}
-        back={{ to: appUrls.medicationSchedule(params.groupId), label: "Medications" }}
+        back={{ to: appUrls.medicationSchedule(params.groupId), label: t("week.back") }}
       />
       <WeekPicker groupId={params.groupId} sheet={sheet} />
       <WeeklyChart sheet={sheet} />

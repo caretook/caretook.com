@@ -2,9 +2,11 @@ import type { GroupTagRow } from "~/lib/tags/tags.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { useMemo } from "react";
+import { medicationPrint } from "@caretook/data/i18n";
 import { ContactActions, ProviderCard } from "~/components/providers";
 import { useGroupRecordTags } from "~/components/tags";
 import { EmptyState, List, Section } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { quickActions } from "~/lib/providers/contactActions";
 import { useLiveQuery } from "~/lib/sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
@@ -22,12 +24,15 @@ const NO_TAGS: GroupTagRow[] = [];
 function ProviderRowItem({
   groupId,
   providerId,
+  kind,
   label,
   loaded,
   tags,
 }: {
   groupId: string;
   providerId: string;
+  /** Which of the two it is: the page's machine name for it (`data-medication-provider`). */
+  kind: "prescriber" | "pharmacy";
   label: string;
   /** The loader's rows for this provider (stable), or none. */
   loaded: ProviderRow[];
@@ -45,7 +50,7 @@ function ProviderRowItem({
       removed={!!provider.deletedAt}
       actions={<ContactActions actions={quickActions(provider)} />}
       tags={tags}
-      data-medication-provider={label.toLowerCase()}
+      data-medication-provider={kind}
     />
   );
 }
@@ -74,17 +79,19 @@ export function MedicationProviders({
   );
   // One live query for both rows' tags, never one per row.
   const tagsOf = useGroupRecordTags(groupId, "provider");
+  const t = useText(medicationPrint);
   return (
-    <Section title="Prescriber and pharmacy" id="providers">
+    <Section title={t("page.providers.title")} id="providers">
       {!prescriberId && !pharmacyId ? (
-        <EmptyState>No prescriber or pharmacy yet.</EmptyState>
+        <EmptyState>{t("page.providers.none")}</EmptyState>
       ) : (
         <List>
           {prescriberId && (
             <ProviderRowItem
               groupId={groupId}
               providerId={prescriberId}
-              label="Prescriber"
+              kind="prescriber"
+              label={t("page.providers.prescriber")}
               loaded={prescriberRows ?? NO_ROWS}
               tags={tagsOf.get(prescriberId) ?? NO_TAGS}
             />
@@ -93,7 +100,8 @@ export function MedicationProviders({
             <ProviderRowItem
               groupId={groupId}
               providerId={pharmacyId}
-              label="Pharmacy"
+              kind="pharmacy"
+              label={t("page.providers.pharmacy")}
               loaded={pharmacyRows ?? NO_ROWS}
               tags={tagsOf.get(pharmacyId) ?? NO_TAGS}
             />
