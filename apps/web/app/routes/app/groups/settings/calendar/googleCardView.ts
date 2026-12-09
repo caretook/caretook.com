@@ -1,8 +1,4 @@
-import type { Words } from "@caretook/data/i18n";
 import type { GoogleCalendarStatus } from "@caretook/data/schema";
-
-import { connections, ENGLISH } from "@caretook/data/i18n";
-import { cardMoment } from "~/lib/calendars/calendarDates";
 
 // The Google Calendar card's pure parts:
 // whether the card is there, what it shows, and its wording. The server
@@ -20,44 +16,34 @@ export const showsGoogleCard = (target: string | undefined) => target !== "nativ
 export const googleConnectHref = (groupId: string, userId: string) =>
   `/api/google/connect?groupId=${encodeURIComponent(groupId)}&forUser=${encodeURIComponent(userId)}`;
 
-/** The card's sentences in English: the screen says them in the language in use (`connections.calendar.google`). */
-export const GOOGLE_EXPLAINED = connections.text.calendar.google.explained;
-export const GOOGLE_OFFLINE = connections.text.calendar.google.offline;
-export const GOOGLE_UNAVAILABLE = connections.text.calendar.google.unavailable;
-export const GOOGLE_LOAD_FAILED = connections.text.calendar.google.loadFailed;
-export const DISCONNECT_MESSAGE = connections.text.calendar.google.disconnectMessage;
+export const GOOGLE_EXPLAINED =
+  "Caretook makes a calendar of its own in your Google account and keeps it current. Your other calendars are never read or changed.";
+export const GOOGLE_OFFLINE = "Needs a connection to show Google Calendar.";
+export const GOOGLE_UNAVAILABLE = "Google Calendar isn't set up here yet.";
+export const GOOGLE_LOAD_FAILED = "Couldn't load Google Calendar. Try again later.";
+export const DISCONNECT_MESSAGE = "The calendar stays in Google but stops updating.";
 
-export type GoogleOutcome = { tone: "success" | "error"; text: string };
-
-const OUTCOMES = {
-  connected: "success",
-  expired: "error",
-  denied: "error",
-  unavailable: "error",
-  otherAccount: "error",
-  failed: "error",
-} as const;
-
-/** What the callback came back with (`?google=`), said once on the page; none for a code it doesn't know. */
-export const googleOutcome = (code: string, words: Words = ENGLISH): GoogleOutcome | undefined => {
-  if (!Object.hasOwn(OUTCOMES, code)) return undefined;
-  const known = code as keyof typeof OUTCOMES;
-  const t = words.of(connections);
-  return {
-    tone: OUTCOMES[known],
-    text: known === "unavailable" ? t("calendar.google.unavailable") : t(`calendar.google.outcome.${known}`),
-  };
+/** What the callback came back with (`?google=`), said once on the page. */
+export const GOOGLE_OUTCOME_TEXT: Record<string, { tone: "success" | "error"; text: string }> = {
+  connected: {
+    tone: "success",
+    text: "Google Calendar is connected. Your calendar fills in over the next minute.",
+  },
+  expired: { tone: "error", text: "That Google sign-in expired. Try Connect again." },
+  denied: { tone: "error", text: "Google Calendar wasn't connected: access wasn't given." },
+  unavailable: { tone: "error", text: GOOGLE_UNAVAILABLE },
+  otherAccount: {
+    tone: "error",
+    text: "That Google account isn't the one connected here, or its calendar is gone. Disconnect, then connect again.",
+  },
+  failed: { tone: "error", text: "Couldn't connect Google Calendar. Try again." },
 };
 
-const OUTCOME_CODES = Object.keys(OUTCOMES);
-
-/** `googleOutcome` for every code, in English. */
-export const GOOGLE_OUTCOME_TEXT: Record<string, GoogleOutcome> = Object.fromEntries(
-  OUTCOME_CODES.map((code) => [code, googleOutcome(code)]),
-) as Record<string, GoogleOutcome>;
-
 /** Why syncing stopped, and what to do. */
-export const GOOGLE_ERROR_TEXT = connections.text.calendar.google.error;
+export const GOOGLE_ERROR_TEXT: Record<string, string> = {
+  revoked: "Google stopped Caretook's access. Reconnect Google to keep your calendar current.",
+  calendarGone: "The Caretook calendar is gone from your Google account. Disconnect, then connect again.",
+};
 
 export type GoogleCardView =
   | { kind: "offline" }
@@ -75,16 +61,14 @@ export type GoogleCardView =
     };
 
 /** "19 Nov, 9:05" in the viewer's zone. */
-export const syncedText = (iso: string, timeZone?: string, words: Words = ENGLISH) =>
-  cardMoment(iso, words.language, timeZone);
-
-/** The words for a sync error code; the card's "couldn't load" line for one this build doesn't know. */
-const googleErrorText = (code: string, words: Words) => {
-  const t = words.of(connections);
-  if (code === "revoked") return t("calendar.google.error.revoked");
-  if (code === "calendarGone") return t("calendar.google.error.calendarGone");
-  return t("calendar.google.loadFailed");
-};
+export const syncedText = (iso: string, timeZone?: string) =>
+  new Date(iso).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  });
 
 /** What the card shows, from the connection and how its status load went. */
 export const googleCardView = ({
@@ -92,13 +76,11 @@ export const googleCardView = ({
   status,
   failed,
   timeZone,
-  words = ENGLISH,
 }: {
   online: boolean;
   status: GoogleCalendarStatus | null;
   failed: boolean;
   timeZone?: string;
-  words?: Words;
 }): GoogleCardView => {
   if (!online) return { kind: "offline" };
   if (failed) return { kind: "failed" };
@@ -107,8 +89,8 @@ export const googleCardView = ({
   return {
     kind: "connected",
     calendarName: status.calendarName,
-    lastSynced: status.lastPushedAt ? syncedText(status.lastPushedAt, timeZone, words) : null,
-    error: status.error ? googleErrorText(status.error, words) : null,
+    lastSynced: status.lastPushedAt ? syncedText(status.lastPushedAt, timeZone) : null,
+    error: status.error ? (GOOGLE_ERROR_TEXT[status.error] ?? GOOGLE_LOAD_FAILED) : null,
     reconnect: status.error === "revoked" && status.configured,
   };
 };

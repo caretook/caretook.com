@@ -2,24 +2,31 @@ import type { CalendarCardProps } from "./calendarPage";
 import type { ShareOutcome } from "../members/linkRules";
 import type { FeedActionResult } from "./feedActions";
 
-import { connections } from "@caretook/data/i18n";
 import { Copy, Link2Off, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, Message } from "~/components/ui";
-import { cardDay } from "~/lib/calendars/calendarDates";
 import { feedLinks } from "~/lib/calendars/feedLinks";
-import { useLanguage, useText } from "~/lib/i18n/useText";
 import { FOR_USER_FIELD } from "../members/forUser";
 import { copyLinkText } from "../members/linkRules";
 
-/** The card's sentences in English: the screen says them in the language in use (`connections.calendar.feed`). */
-export const FEED_SECRET = connections.text.calendar.feed.secret;
+export const FEED_EXPLAINED =
+  "A private link that shows this group's events and todos with a due day in your own calendar app (Apple, Google, Outlook), from 90 days back to 90 days ahead.";
 
-export const FEED_SAYS = connections.text.calendar.feed.says;
+export const FEED_SECRET =
+  "Anyone with the link can see the calendar, so keep it private. It's shown only now: if you lose it, regenerate one.";
 
-export const REGENERATE_WARNING = connections.text.calendar.feed.regenerateWarning;
+export const FEED_SAYS = {
+  generic: 'It says only "Event for …", the time and a link back to Caretook.',
+  details: "It includes titles, places and providers, as you chose under Details outside Caretook.",
+} as const;
+
+export const REGENERATE_WARNING =
+  "The old link stops working: calendars using it stop updating until you add the new one.";
+
+const madeOn = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /**
  * The member's calendar feed (calendars): make it, copy its
@@ -30,8 +37,6 @@ export const REGENERATE_WARNING = connections.text.calendar.feed.regenerateWarni
  * only (the posts are oRPC).
  */
 export function FeedCard({ userId, settings, online }: CalendarCardProps) {
-  const t = useText(connections);
-  const language = useLanguage();
   const fetcher = useFetcher<FeedActionResult>();
   const busy = fetcher.state !== "idle";
   const result = fetcher.data;
@@ -55,16 +60,16 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
 
   return (
     <>
-      <SettingsCard id="calendar-feed" title={t("calendar.feed.title")}>
-        <p className="text-muted text-sm">{t("calendar.feed.explained")}</p>
+      <SettingsCard id="calendar-feed" title="Calendar feed">
+        <p className="text-muted text-sm">{FEED_EXPLAINED}</p>
         {!settings ? (
           <p className="text-sm" data-feed-unknown="">
-            {t("calendar.feed.unknown")}
+            Needs a connection to show your feed.
           </p>
         ) : (
           <>
             <p className="text-muted text-sm" data-feed-says="">
-              {t(`calendar.feed.says.${settings.shareLevel}`)}
+              {FEED_SAYS[settings.shareLevel]}
             </p>
             {!active && (
               <div>
@@ -72,11 +77,11 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                   variant="primary"
                   disabled={!online}
                   busy={busy}
-                  busyLabel={t("calendar.feed.creating")}
+                  busyLabel="Creating…"
                   data-feed-create=""
                   onClick={() => send("feedCreate")}
                 >
-                  {t("calendar.feed.create")}
+                  Create calendar feed
                 </Button>
               </div>
             )}
@@ -85,7 +90,7 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                 {url && links ? (
                   <div className="space-y-3" data-feed-link="">
                     <label className="block text-sm font-medium">
-                      {t("calendar.feed.linkLabel")}
+                      Your feed link
                       <input
                         readOnly
                         value={url}
@@ -94,7 +99,7 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                       />
                     </label>
                     <p className="text-sm" data-feed-secret="">
-                      {t("calendar.feed.secret")}
+                      {FEED_SECRET}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -102,26 +107,30 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                         icon={Copy}
                         onClick={() => void copyLinkText(navigator, url).then(setCopied)}
                       >
-                        {t("calendar.feed.copy")}
+                        Copy link
                       </Button>
                       <Button size="sm" href={links.apple}>
-                        {t("calendar.feed.addApple")}
+                        Add to Apple
                       </Button>
                       <Button size="sm" href={links.google} target="_blank" rel="noreferrer">
-                        {t("calendar.feed.addGoogle")}
+                        Add to Google
                       </Button>
                       <Button size="sm" href={links.outlook} target="_blank" rel="noreferrer">
-                        {t("calendar.feed.addOutlook")}
+                        Add to Outlook
                       </Button>
                     </div>
-                    {copied === "copied" && <Message tone="success">{t("calendar.feed.copied")}</Message>}
-                    {copied === "failed" && <Message tone="error">{t("calendar.feed.copyFailed")}</Message>}
+                    {copied === "copied" && <Message tone="success">Link copied.</Message>}
+                    {copied === "failed" && (
+                      <Message tone="error">
+                        Couldn't copy the link. Select it above and copy it by hand.
+                      </Message>
+                    )}
                   </div>
                 ) : (
                   <p className="text-sm" data-feed-active="">
-                    {settings.feed.rotatedAt
-                      ? t("calendar.feed.activeMade", { date: cardDay(settings.feed.rotatedAt, language) })
-                      : t("calendar.feed.active")}
+                    Your feed is on
+                    {settings.feed.rotatedAt ? ` (link made ${madeOn(settings.feed.rotatedAt)})` : ""}. For
+                    safety the link is shown only when it's made. Regenerate it to get a new one.
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
@@ -132,7 +141,7 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                     data-feed-regenerate=""
                     onClick={() => setConfirming(true)}
                   >
-                    {t("calendar.feed.regenerate")}
+                    Regenerate
                   </Button>
                   <Button
                     variant="ghost"
@@ -142,21 +151,21 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
                     data-feed-revoke=""
                     onClick={() => send("feedRevoke")}
                   >
-                    {t("calendar.feed.revoke")}
+                    Revoke
                   </Button>
                 </div>
               </>
             )}
           </>
         )}
-        <Message>{busy ? t("calendar.feed.working") : ""}</Message>
+        <Message>{busy ? "Working…" : ""}</Message>
         {failed && <Message tone="error">{failed}</Message>}
       </SettingsCard>
       <ConfirmDialog
         open={confirming}
-        title={t("calendar.feed.regenerateTitle")}
-        message={t("calendar.feed.regenerateWarning")}
-        confirmLabel={t("calendar.feed.regenerate")}
+        title="Regenerate the feed link?"
+        message={REGENERATE_WARNING}
+        confirmLabel="Regenerate"
         onClose={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);

@@ -1,11 +1,8 @@
 import type { ActionResult } from "~/lib/core/api";
 
-import { connections } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { ConfirmDialog, Message, ToggleField } from "~/components/ui";
-import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
 import { turnOffMessage } from "./assistants";
 
@@ -25,8 +22,6 @@ export function AssistantsSwitch({
   enabled: boolean;
   connected: number;
 }) {
-  const t = useText(connections);
-  const words = useWords();
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const failed = !busy && fetcher.data?.ok === false ? fetcher.data.error : null;
@@ -47,27 +42,21 @@ export function AssistantsSwitch({
   return (
     <>
       <ToggleField
-        label={t("assistants.switch.label")}
+        label="Allow members to connect assistants"
         checked={shown}
         disabled={busy}
         data-assistants-switch=""
         onChange={(event) => (event.target.checked ? send(true) : setConfirming(true))}
       />
       <Message>
-        {busy
-          ? t("assistants.switch.saving")
-          : fetcher.data?.ok
-            ? shown
-              ? t("assistants.switch.on")
-              : t("assistants.switch.off")
-            : ""}
+        {busy ? "Saving…" : fetcher.data?.ok ? (shown ? "Assistants are on." : "Assistants are off.") : ""}
       </Message>
       {failed && <Message tone="error">{failed}</Message>}
       <ConfirmDialog
         open={confirming}
-        title={t("assistants.switch.turnOffTitle")}
-        message={turnOffMessage(connected, words)}
-        confirmLabel={t("assistants.switch.turnOff")}
+        title="Turn off assistants?"
+        message={turnOffMessage(connected)}
+        confirmLabel="Turn off"
         onConfirm={() => {
           setConfirming(false);
           send(false);

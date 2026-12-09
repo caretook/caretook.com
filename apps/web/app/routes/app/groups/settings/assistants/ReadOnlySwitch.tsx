@@ -1,11 +1,10 @@
 import type { ActionResult } from "~/lib/core/api";
 
-import { connections } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Message, ToggleField } from "~/components/ui";
-import { useText } from "~/lib/i18n/useText";
 import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { READ_ONLY_HELP } from "./assistants";
 
 /**
  * The owners' read-only choice (online, while assistants are on). Either way
@@ -20,7 +19,6 @@ export function ReadOnlySwitch({
   userId: string;
   readOnly: boolean;
 }) {
-  const t = useText(connections);
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const failed = !busy && fetcher.data?.ok === false ? fetcher.data.error : null;
@@ -40,8 +38,8 @@ export function ReadOnlySwitch({
   return (
     <>
       <ToggleField
-        label={t("assistants.readOnly.label")}
-        help={t("assistants.readOnlyHelp")}
+        label="Read only"
+        help={READ_ONLY_HELP}
         checked={shown}
         disabled={busy}
         data-assistants-read-only-switch=""
@@ -49,11 +47,11 @@ export function ReadOnlySwitch({
       />
       <Message>
         {busy
-          ? t("assistants.switch.saving")
+          ? "Saving…"
           : fetcher.data?.ok
             ? shown
-              ? t("assistants.readOnly.saved")
-              : t("assistants.readOnly.savedOff")
+              ? "Assistants can only read."
+              : "Assistants can read and add entries."
             : ""}
       </Message>
       {failed && <Message tone="error">{failed}</Message>}

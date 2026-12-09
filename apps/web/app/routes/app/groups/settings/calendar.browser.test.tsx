@@ -124,8 +124,7 @@ const open = ({
     api,
   });
 
-// By its own attribute, so the same test finds it in either language.
-const consent = () => page.getByCss("[data-details-consent]");
+const consent = () => page.getByRole("switch", { name: "Include titles, places and providers" });
 const cardHeadings = () =>
   [...document.querySelectorAll("main section.card h2")].map((h) => h.textContent.trim());
 const section = (id: string) => document.querySelector(`main [data-section="${id}"]`);
