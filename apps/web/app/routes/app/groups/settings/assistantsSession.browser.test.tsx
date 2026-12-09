@@ -8,7 +8,8 @@ import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../sett
 import * as assistants from "./assistants/route";
 import * as settingsLayout from "./layout/route";
 import * as symptoms from "./symptoms/route";
-import { ASK_OWNERS, askedOn } from "../../../../lib/connectors/connectGuide";
+import { connectPage } from "@caretook/data/i18n";
+import { askedOn } from "../../../../lib/connectors/connectGuide";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, symptomType, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
@@ -76,7 +77,7 @@ const dialog = () => getByCss("dialog[open]");
 const row = (id: string) => getByCss(`[data-symptom-row="${id}"]`);
 const replaceWith = () => getByCss("dialog[open] [data-symptom-replace-with]");
 const disconnect = () => getByCss(`li[data-connection="${CONNECTION.id}"]`).getByRole("button");
-const ask = () => page.getByRole("button", { name: ASK_OWNERS });
+const ask = () => page.getByRole("button", { name: connectPage.text.ask.button });
 const openDelete = async () => {
   await userEvent.click(getByCss(`[data-symptom-delete="${NAUSEOUS.id}"]`));
   await userEvent.selectOptions(replaceWith(), NAUSEA.id);

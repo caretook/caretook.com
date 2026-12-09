@@ -5,15 +5,8 @@ import type { GoogleStatus } from "./calendar/useGoogleStatus";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
-import {
-  DISCONNECT_MESSAGE,
-  GOOGLE_ERROR_TEXT,
-  GOOGLE_EXPLAINED,
-  GOOGLE_OFFLINE,
-  GOOGLE_OUTCOME_TEXT,
-  GOOGLE_UNAVAILABLE,
-  syncedText,
-} from "./calendar/googleCardView";
+import { connections } from "@caretook/data/i18n";
+import { googleOutcome, syncedText } from "./calendar/googleCardView";
 import * as calendar from "./calendar/route";
 import * as settingsLayout from "./layout/route";
 import { apiCalls } from "../../../../../test/api";
@@ -27,6 +20,14 @@ import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 // offline. The server is the test's stand-in for `calendars.*`; what it
 // decides is in the integration tests. Its absence on the native target is
 // `showsGoogleCard` (googleCardView.test.ts): the target is fixed at build.
+
+const {
+  disconnectMessage: DISCONNECT_MESSAGE,
+  error: GOOGLE_ERROR_TEXT,
+  explained: GOOGLE_EXPLAINED,
+  offline: GOOGLE_OFFLINE,
+  unavailable: GOOGLE_UNAVAILABLE,
+} = connections.text.calendar.google;
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -113,7 +114,7 @@ describe("the Google Calendar card", () => {
     await expect.element(connect).toBeVisible();
     expect(connect.element().getAttribute("href")).toBe(CONNECT_HREF);
     await expect.poll(() => card()?.textContent).toContain(GOOGLE_EXPLAINED);
-    await expect.element(page.getByRole("alert")).toHaveTextContent(GOOGLE_OUTCOME_TEXT.expired!.text);
+    await expect.element(page.getByRole("alert")).toHaveTextContent(googleOutcome("expired")!.text);
   });
 
   test("says when Google isn't set up here", async () => {
@@ -147,7 +148,7 @@ describe("the Google Calendar card", () => {
     await open({ url: `${CALENDAR}?google=connected`, api: server.api });
     await expect
       .element(page.getByCss("[data-google-outcome]"))
-      .toHaveTextContent(GOOGLE_OUTCOME_TEXT.connected!.text);
+      .toHaveTextContent(googleOutcome("connected")!.text);
     await userEvent.click(disconnectButton());
     const dialog = await found(() => document.querySelector<HTMLDialogElement>("dialog[open]"));
     expect(dialog.textContent).toContain(DISCONNECT_MESSAGE);

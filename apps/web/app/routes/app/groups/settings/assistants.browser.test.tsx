@@ -9,25 +9,20 @@ import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
-import {
-  ASK_OFFLINE,
-  ASK_OWNERS,
-  ASKED_NOTE,
-  askedOn,
-  CONNECT_CLIENTS,
-  COPIED,
-  COPY_FAILED,
-  mcpUrl,
-  OFF_NOTE,
-  VIEWER_NOTE,
-} from "../../../../lib/connectors/connectGuide";
+import { askedOn, connectClients, mcpUrl } from "../../../../lib/connectors/connectGuide";
+import { connectPage, connections } from "@caretook/data/i18n";
 import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL, CONNECTOR_SCOPE_LABELS } from "@caretook/data/schema";
-import {
-  assistantsExplained,
-  assistantsStatus,
-  OFFLINE_ASSISTANTS,
-  turnOffMessage,
-} from "./assistants/assistants";
+import { assistantsExplained, assistantsStatus, turnOffMessage } from "./assistants/assistants";
+
+const { offline: ASK_OFFLINE, button: ASK_OWNERS, note: ASKED_NOTE } = connectPage.text.ask;
+const {
+  copied: COPIED,
+  copyFailed: COPY_FAILED,
+  off: OFF_NOTE,
+  viewer: VIEWER_NOTE,
+} = connections.text.guide;
+const OFFLINE_ASSISTANTS = connections.text.assistants.offline;
+const CONNECT_CLIENTS = connectClients();
 
 // Group settings → Assistants: owners turn the switch
 // on, and off through a confirm saying how many it disconnects; owners and
