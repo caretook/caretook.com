@@ -1,6 +1,7 @@
 // The append-only registries .gitattributes merges with git's union driver: two
 // branches appending to one registry (its imports and the end of its list) merge
-// with no conflict and keep both, in a throwaway repo holding the real files.
+// with no conflict and keep both, in a throwaway repo holding the real files; an
+// entry one branch removes comes back when the other appends after it.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -50,22 +51,28 @@ const g = (...a) =>
   });
 const read = (p) => readFileSync(join(repo, p), "utf8");
 
-// Two branches off `base`, each appending its names to `path`; merges `theirs`
-// into `ours` and returns the merged file. Throws on a conflict.
-const mergeAppends = (path, ours, theirs) => {
-  const append = APPENDERS[path];
-  for (const [branch, names] of [
+// Two branches off `base`, each editing `path`; merges `theirs` into `ours` and
+// returns the merged file. Throws on a conflict.
+const mergeEdits = (path, ours, theirs) => {
+  for (const [branch, edit] of [
     ["ours", ours],
     ["theirs", theirs],
   ]) {
     g("checkout", "-q", "-B", branch, "base");
-    writeFileSync(join(repo, path), append(read(path), names));
+    writeFileSync(join(repo, path), edit(read(path)));
     g("commit", "-q", "-am", branch);
   }
   g("checkout", "-q", "ours");
   g("merge", "-q", "--no-edit", "theirs");
   return read(path);
 };
+// Each branch appends its names to `path`.
+const mergeAppends = (path, ours, theirs) =>
+  mergeEdits(
+    path,
+    (text) => APPENDERS[path](text, ours),
+    (text) => APPENDERS[path](text, theirs),
+  );
 const count = (text, line) => text.split("\n").filter((l) => l === line).length;
 // TypeScript's duplicate-identifier errors in one file (imports left unresolved).
 const duplicates = (text) => {
@@ -129,5 +136,18 @@ describe(".gitattributes merge=union", () => {
     expect(count(merged, "  sharedTool,")).toBe(2);
     // The list's own double is the connector registry test's (unique names).
     expect(duplicates(merged).filter((m) => m.includes("sharedTool")).length).toBeGreaterThan(0);
+  });
+
+  it("an entry one side removes comes back when the other appends after it", () => {
+    const lines = readFileSync(join(ROOT, TOOLS), "utf8").split("\n");
+    const last = lines[lines.lastIndexOf("];") - 1];
+    const remove = (text) =>
+      text
+        .split("\n")
+        .filter((l) => l !== last)
+        .join("\n");
+    const merged = mergeEdits(TOOLS, remove, (text) => appendTool(text, ["betaTool"]));
+    expect(count(merged, "  betaTool,")).toBe(1);
+    expect(count(merged, last), `${last} removed on one side`).toBe(1);
   });
 });
