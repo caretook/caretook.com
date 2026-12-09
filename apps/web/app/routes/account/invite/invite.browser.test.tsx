@@ -1362,7 +1362,9 @@ describe("a reload with the sign-up form mounted, on screen or kept behind someo
 describe("in Spanish", () => {
   test("the consent shows the Spanish of `consents`, and accepting sends what it sends in English", async () => {
     await applyLanguage("es");
-    onTestFinished(() => applyLanguage("en"));
+    onTestFinished(async () => {
+      await applyLanguage("en");
+    });
     const calls = apiCalls();
     const device = await open(
       calls.record({
