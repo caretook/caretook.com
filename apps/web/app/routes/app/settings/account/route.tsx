@@ -1,11 +1,14 @@
 import type { Route } from "./+types/route";
 
+import { accountSettings, consents, settings } from "@caretook/data/i18n";
 import { ExternalLink, LogOut } from "lucide-react";
 import { Form } from "react-router";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { Button, LINK } from "~/components/ui";
 import { legalLinks } from "~/lib/auth/legalLinks";
 import { sessionContext } from "~/lib/auth/session";
+import { useText } from "~/lib/i18n/useText";
+import { settingsMeta } from "../settingsTitle";
 import { AvatarCard } from "./AvatarCard";
 import { DeleteAccountCard } from "./DeleteAccountCard";
 import { EmailCard } from "./EmailCard";
@@ -18,7 +21,7 @@ import { TwoFactorCard } from "./TwoFactorCard";
 // and changing it, Sign out (POST to /sign-out, as the account menu does), the legal pages, and deleting the account.
 // Shared by web + native.
 
-export const meta = () => [{ title: "Account · Settings · Caretook" }];
+export const meta = () => settingsMeta("account");
 
 export function clientLoader({ context }: Route.ClientLoaderArgs) {
   const { user } = context.get(sessionContext);
@@ -32,9 +35,12 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
 
 export default function AccountSettings({ loaderData }: Route.ComponentProps) {
   const { userId, name, email, twoFactorEnabled } = loaderData;
+  const t = useText(accountSettings);
+  const ts = useText(settings);
+  const tc = useText(consents);
   return (
     // Another user is another page: nothing typed or loaded for the last one is left in it.
-    <SettingsPage key={userId} title="Account">
+    <SettingsPage key={userId} title={ts("pages.account.label")}>
       <AvatarCard userId={userId} name={name} email={email} />
       <NameCard userId={userId} name={name} />
       <ExportCard userId={userId} />
@@ -45,13 +51,13 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
         <Form method="post" action="/sign-out">
           <input type="hidden" name="userId" value={userId} />
           <Button type="submit" icon={LogOut}>
-            Sign out
+            {t("signOut")}
           </Button>
         </Form>
       </SettingsCard>
-      <SettingsCard id="legal" title="Legal">
+      <SettingsCard id="legal" title={t("legal.title")}>
         <ul className="space-y-2">
-          {legalLinks(import.meta.env.VITE_API_ORIGIN).map(({ label, href }) => (
+          {legalLinks(import.meta.env.VITE_API_ORIGIN, tc).map(({ label, href }) => (
             <li key={href}>
               <a
                 href={href}

@@ -1,6 +1,7 @@
 import type { FormEvent } from "react";
 import type { ActionResult } from "~/lib/core/api";
 
+import { accountSettings } from "@caretook/data/i18n";
 import { useState } from "react";
 import { Link } from "react-router";
 import { SaveRow, SettingsCard } from "~/components/settings";
@@ -9,26 +10,28 @@ import { accountUrls } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { authMessages, MIN_PASSWORD_LENGTH, requestFailure, unreached } from "~/lib/auth/authMessages";
 import { checkSessionNow } from "~/lib/auth/session";
+import { RichText } from "~/lib/i18n/RichText";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+
+// The English words of what the card says, which the tests read; the card says them in the language in use.
 
 /** What a save says once the password is changed. */
-export const PASSWORD_CHANGED =
-  "Your password is changed. Your other devices and connected assistants are signed out.";
+export const PASSWORD_CHANGED = accountSettings.text.password.changed;
 
 /** A current password that doesn't match. */
-export const WRONG_CURRENT_PASSWORD = "That's not your current password.";
+export const WRONG_CURRENT_PASSWORD = accountSettings.text.password.wrongCurrent;
 
 /** An account that signs in by email only and has no password to change. */
-export const NO_PASSWORD_YET = "Your account has no password yet. Set one with a reset link.";
-
-/** An empty current password. */
-export const CURRENT_REQUIRED = "Enter your current password.";
+export const NO_PASSWORD_YET = accountSettings.text.password.none;
 
 const refusal = (error: string): ActionResult => ({ ok: false, error, issues: [] });
 
 /** Better Auth's refusal of a password change, as the card says it. */
 const changeFailure = (error: { status?: number; code?: string; message?: string }) => {
-  if (error.code === "INVALID_PASSWORD") return WRONG_CURRENT_PASSWORD;
-  if (error.code === "CREDENTIAL_ACCOUNT_NOT_FOUND") return NO_PASSWORD_YET;
+  const t = textOf(accountSettings);
+  if (error.code === "INVALID_PASSWORD") return t("password.wrongCurrent");
+  if (error.code === "CREDENTIAL_ACCOUNT_NOT_FOUND") return t("password.none");
   if (error.code === "PASSWORD_TOO_SHORT") return authMessages.passwordTooShort;
   return requestFailure(error) ?? authMessages.failed;
 };
@@ -41,6 +44,7 @@ const changeFailure = (error: { status?: number; code?: string; message?: string
  * doesn't know their password.
  */
 export function PasswordCard({ userId }: { userId: string }) {
+  const t = useText(accountSettings);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,7 +55,7 @@ export function PasswordCard({ userId }: { userId: string }) {
     event.preventDefault();
     setResult(undefined);
     const found = {
-      current: current ? undefined : CURRENT_REQUIRED,
+      current: current ? undefined : t("password.currentRequired"),
       next: next.length < MIN_PASSWORD_LENGTH ? authMessages.passwordTooShort : undefined,
     };
     setProblems(found);
@@ -75,9 +79,9 @@ export function PasswordCard({ userId }: { userId: string }) {
   };
 
   return (
-    <SettingsCard id="password" title="Password">
+    <SettingsCard id="password" title={t("password.title")}>
       <form onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
-        <Field kind="input" label="Current password" error={problems.current} required>
+        <Field kind="input" label={t("password.current")} error={problems.current} required>
           {(control) => (
             <input
               {...control}
@@ -95,8 +99,8 @@ export function PasswordCard({ userId }: { userId: string }) {
         </Field>
         <Field
           kind="input"
-          label="New password"
-          help={`At least ${MIN_PASSWORD_LENGTH} characters. Your other devices and connected assistants are signed out.`}
+          label={t("password.new")}
+          help={t("password.help", { min: MIN_PASSWORD_LENGTH })}
           error={problems.next}
           required
         >
@@ -115,12 +119,13 @@ export function PasswordCard({ userId }: { userId: string }) {
             />
           )}
         </Field>
-        <SaveRow busy={busy} result={result} savedText={PASSWORD_CHANGED} />
+        <SaveRow busy={busy} result={result} savedText={t("password.changed")} />
         <p className="text-sm">
-          Don&apos;t know your password?{" "}
-          <Link to={accountUrls.resetPassword()} className={LINK}>
-            Reset it by email
-          </Link>
+          <RichText
+            of={accountSettings}
+            k="password.forgot"
+            parts={{ reset: <Link to={accountUrls.resetPassword()} className={LINK} /> }}
+          />
         </p>
       </form>
     </SettingsCard>

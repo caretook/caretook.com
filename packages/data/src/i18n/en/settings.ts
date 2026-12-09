@@ -84,6 +84,12 @@ export const settings = defineNamespace("settings", {
     signedOut: "Signed out {{device}}.",
     signedOutOthers: "Signed out everywhere else.",
     signOutFailed: "Couldn't sign that device out. Try again.",
+    // A device's name from its user agent: the browser and the system keep their own names.
+    name: {
+      unknown: "Unknown device",
+      unknownBrowser: "Unknown browser",
+      browserOn: "{{browser}} on {{os}}",
+    },
   },
   assistants: {
     title: "Connected assistants",

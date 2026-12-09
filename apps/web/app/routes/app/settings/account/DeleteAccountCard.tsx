@@ -1,5 +1,6 @@
 import type { Blocker } from "./useDeleteAccount";
 
+import { accountSettings } from "@caretook/data/i18n";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -7,25 +8,19 @@ import { SettingsCard } from "~/components/settings";
 import { Button, LINK, Message } from "~/components/ui";
 import { TypedConfirmDialog } from "~/components/ui/typed";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { useSyncState } from "~/lib/sync";
-import { BLOCKERS_FAILED, useDeleteAccount } from "./useDeleteAccount";
+import { useDeleteAccount } from "./useDeleteAccount";
+
+// The English words of what the card says, which the tests read; the card says them in the language in use.
 
 /** Why there's no button without a connection. */
-export const DELETE_OFFLINE = "Needs a connection to delete your account.";
+export const DELETE_OFFLINE = accountSettings.text.delete.offline;
 
-/** What goes with the account. */
-export const DELETE_GOES =
-  "Your account and everything in it are deleted, and so is any care group only you are in, with all its records. Caretook's calendars, anything typed into them included, are removed from your Google account where it is still connected. This can't be undone.";
-
-/** What stays after it. */
-export const DELETE_STAYS =
-  'In care groups you share, the records you added stay for the other members, shown as added by "Former member".';
-
-/** What's lost with the device's copy when `waiting` changes haven't been sent. */
-export const deleteWaiting = (waiting: number) =>
-  waiting === 1
-    ? "1 change on this device hasn't reached the server and will be lost."
-    : `${waiting} changes on this device haven't reached the server and will be lost.`;
+/** What's lost with the device's copy when `waiting` changes haven't been sent (in the language in use). */
+export const deleteWaiting = (waiting: number, t = textOf(accountSettings)) =>
+  t("delete.waiting", { count: waiting });
 
 /** The same address, spaces around it and capitals aside, as the server compares it. */
 const sameEmail = (typed: string, email: string) => typed.trim().toLowerCase() === email.trim().toLowerCase();
@@ -37,6 +32,7 @@ const sameEmail = (typed: string, email: string) => typed.trim().toLowerCase() =
  * deleted and this device signed out and wiped (`useDeleteAccount`).
  */
 export function DeleteAccountCard({ userId, email }: { userId: string; email: string }) {
+  const t = useText(accountSettings);
   const sync = useSyncState();
   const online = sync?.connected ?? false;
   const { blockers, loadFailed, retry, busy, error, remove } = useDeleteAccount(userId, online);
@@ -45,31 +41,31 @@ export function DeleteAccountCard({ userId, email }: { userId: string; email: st
   const ready = online && blockers?.length === 0;
 
   return (
-    <SettingsCard id="delete-account" title="Delete my account">
+    <SettingsCard id="delete-account" title={t("delete.title")}>
       <div className="space-y-4">
-        <p>{DELETE_GOES}</p>
-        <p>{DELETE_STAYS}</p>
+        <p>{t("delete.goes")}</p>
+        <p>{t("delete.stays")}</p>
         {blocked && <BlockerList groups={blockers} />}
         {(busy || ready) && (
           <Button
             variant="dangerQuiet"
             icon={Trash2}
             busy={busy}
-            busyLabel="Deleting…"
+            busyLabel={t("delete.deleting")}
             onClick={() => setOpen(true)}
           >
-            Delete account
+            {t("delete.button")}
           </Button>
         )}
         {sync !== null && !online && !busy && (
           <p className="text-muted text-sm" data-needs-connection="">
-            {DELETE_OFFLINE}
+            {t("delete.offline")}
           </p>
         )}
         {online && loadFailed && (
           <>
-            <Message tone="warning">{BLOCKERS_FAILED}</Message>
-            <Button onClick={retry}>Try again</Button>
+            <Message tone="warning">{t("delete.blockersFailed")}</Message>
+            <Button onClick={retry}>{t("delete.tryAgain")}</Button>
           </>
         )}
         <Message tone="error">{!blocked && error}</Message>
@@ -95,12 +91,10 @@ export function DeleteAccountCard({ userId, email }: { userId: string; email: st
 
 /** The shared groups in the way, each linking to its Members page. */
 function BlockerList({ groups }: { groups: Blocker[] }) {
+  const t = useText(accountSettings);
   return (
     <div data-delete-blockers="" className="space-y-2">
-      <p>
-        You're the only owner of these care groups, and other people are in them. Make someone else an owner,
-        or delete the care group, first:
-      </p>
+      <p>{t("delete.blockers")}</p>
       <ul className="space-y-2">
         {groups.map(({ id, name }) => (
           <li key={id}>
@@ -132,15 +126,16 @@ function ConfirmDelete({
   onConfirm: (typed: string) => void;
   onClose: () => void;
 }) {
+  const t = useText(accountSettings);
   return (
     <TypedConfirmDialog
       open={open}
-      title="Delete your account?"
-      message={DELETE_GOES}
-      confirmLabel="Delete account"
+      title={t("delete.confirmTitle")}
+      message={t("delete.goes")}
+      confirmLabel={t("delete.button")}
       confirmDisabled={!online || busy}
       typed={{
-        label: `Type ${email} to confirm`,
+        label: t("delete.typed", { email }),
         matches: (text) => sameEmail(text, email),
         inputMode: "email",
         name: "confirmEmail",
@@ -149,9 +144,9 @@ function ConfirmDelete({
       onClose={onClose}
     >
       <div className="space-y-3">
-        <p>{DELETE_STAYS}</p>
-        {waiting > 0 && <Message tone="warning">{deleteWaiting(waiting)}</Message>}
-        {open && !online && <Message tone="warning">{DELETE_OFFLINE}</Message>}
+        <p>{t("delete.stays")}</p>
+        {waiting > 0 && <Message tone="warning">{deleteWaiting(waiting, t)}</Message>}
+        {open && !online && <Message tone="warning">{t("delete.offline")}</Message>}
       </div>
     </TypedConfirmDialog>
   );
