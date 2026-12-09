@@ -6,13 +6,16 @@ import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 import type { DoseOption } from "./doseFormData";
 
 import { useState } from "react";
+import { common, timelineForms } from "@caretook/data/i18n";
 import { isDoseDetails, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { ChoiceGroup, Field, FormFooter, Message, Notice } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { formString } from "~/lib/core/form";
-import { asNeededPassOf, DOSE_STATUS_OPTIONS, NEW_MEDICATION_OPTION, parseDoseOption } from "./doseFormData";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { asNeededPassOf, doseStatusOptions, NEW_MEDICATION_OPTION, parseDoseOption } from "./doseFormData";
 import { parseOccurredAt } from "./entryFormData";
-import { issueFor } from "./formIssues";
+import { issueForIn } from "./formIssues";
 import { QuickAddFields } from "./QuickAddFields";
 import { useEntryFormSave } from "./useEntryFormSave";
 
@@ -61,7 +64,11 @@ type Props = {
  */
 export function DoseForm(props: Props) {
   const { entry, onDone, onCancel } = props;
+  const t = useText(timelineForms);
+  const kit = useText(common);
+  const words = useWords();
   const { Form, formRef, busy, result, issues } = useEntryFormSave({ adding: !entry, onDone });
+  const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   const stored: DoseDetails | undefined = isDoseDetails(entry?.details) ? entry.details : undefined;
   const options = props.options ?? [];
   const [choice, setChoice] = useState(
@@ -138,12 +145,12 @@ export function DoseForm(props: Props) {
           ) : (
             <ChoiceGroup
               name="medicationId"
-              label="Medication"
+              label={t("fields.medication")}
               required
               options={options}
               value={choice}
               onChange={choose}
-              error={issueFor(issues, "details.medicationId")}
+              error={issueFor("details.medicationId")}
             />
           )}
           {passId && <input type="hidden" name="passId" value={passId} />}
@@ -154,16 +161,16 @@ export function DoseForm(props: Props) {
 
       <ChoiceGroup
         name="status"
-        label="Status"
+        label={t("fields.status")}
         required
-        options={DOSE_STATUS_OPTIONS}
+        options={doseStatusOptions(words)}
         value={status}
         onChange={chooseStatus}
-        error={issueFor(issues, "details.status")}
+        error={issueFor("details.status")}
       />
 
       {!round && (
-        <Field label="Amount" kind="input" error={issueFor(issues, "details.amount")}>
+        <Field label={t("fields.amount")} kind="input" error={issueFor("details.amount")}>
           {(control) => (
             <input
               {...control}
@@ -178,13 +185,13 @@ export function DoseForm(props: Props) {
 
       <DateTimeField
         name="occurredAt"
-        label="When"
+        label={t("fields.when")}
         required
         defaultValue={entry?.occurredAt ?? draft?.occurredAt ?? props.initialAt ?? undefined}
-        error={issueFor(issues, "occurredAt")}
+        error={issueFor("occurredAt")}
       />
 
-      <Field label="Note" kind="textarea" error={issueFor(issues, "details.note")}>
+      <Field label={t("fields.note")} kind="textarea" error={issueFor("details.note")}>
         {(control) => (
           <textarea
             {...control}
@@ -198,17 +205,19 @@ export function DoseForm(props: Props) {
 
       {warnings.length > 0 && (
         <Notice tone="warning" role="alert" data-dose-warning="">
-          {warnings.join(" ")} Log it anyway?
+          {t("dose.warning", { warnings: warnings.join(" ") })}
         </Notice>
       )}
 
       {result && !result.ok && !issues.length && <Message tone="error">{result.error}</Message>}
 
       <FormFooter
-        submitLabel={entry ? "Save changes" : warnings.length ? "Log anyway" : "Log dose"}
+        submitLabel={
+          entry ? t("actions.saveChanges") : warnings.length ? t("actions.logAnyway") : t("actions.logDose")
+        }
         busy={busy}
-        busyLabel="Saving…"
-        cancel={onCancel && { label: "Cancel", onCancel }}
+        busyLabel={kit("actions.saving")}
+        cancel={onCancel && { label: kit("kit.cancel"), onCancel }}
       />
     </Form>
   );

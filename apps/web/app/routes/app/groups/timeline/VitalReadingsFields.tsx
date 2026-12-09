@@ -1,7 +1,10 @@
 import type { UnitChoices, VitalReading, VitalType } from "@caretook/data/schema";
 import type { FieldIssue } from "~/lib/core/api";
 
+import { timelineForms } from "@caretook/data/i18n";
 import { Message } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { readingsIssue } from "./formIssues";
 import { VitalReadingRow } from "./VitalReadingRow";
 import { VitalTypeMenu } from "./VitalTypeMenu";
@@ -28,7 +31,9 @@ export function VitalReadingsFields({
   issues: FieldIssue[];
   fixed?: boolean;
 }) {
-  const listIssue = readingsIssue(issues);
+  const t = useText(timelineForms);
+  const words = useWords();
+  const listIssue = readingsIssue(issues, words);
   return (
     <div className="space-y-2">
       {types.map((type, index) => (
@@ -47,7 +52,7 @@ export function VitalReadingsFields({
 
       {!fixed && (
         <VitalTypeMenu variant="ghost" size="sm" exclude={types} onSelect={(t) => onChange([...types, t])}>
-          + Add a reading
+          {t("vital.addReading")}
         </VitalTypeMenu>
       )}
     </div>
