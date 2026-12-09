@@ -151,31 +151,6 @@ describe("the verdict's kinds", () => {
     expect(v.flaky[0]?.brake).toBe(true);
   });
 
-  it("a timed step past its armed cutoff, its tests passing, is time: not file, not a flake", () => {
-    const late = { measure: "unit", seconds: 400, verdict: "fail", armed: true };
-    const v = unitVerdict(failing({ time: [late] }));
-    expect(v.kind).toBe("time");
-    expect(v.time).toEqual({ jobs: ["unit-1"], breaches: [{ job: "unit-1", ...late }] });
-    expect(v.failed.unnamedJobs).toEqual([]);
-    const flaked = unitVerdict(
-      failing({
-        files: ["a.test.ts"],
-        tests: [test("a.test.ts")],
-        rerun: { files: [], tests: [] },
-        time: [late],
-      }),
-    );
-    expect(flaked.kind).toBe("time");
-    expect(flaked.flaky.map((t) => t.file)).toEqual(["a.test.ts"]);
-  });
-
-  it("a real failure beside a time breach is file, the breach still listed", () => {
-    const late = { measure: "unit", seconds: 400, verdict: "fail", armed: true };
-    const v = unitVerdict(failing({ files: ["a.test.ts"], tests: [test("a.test.ts")], time: [late] }));
-    expect(v.kind).toBe("file");
-    expect(v.time).toEqual({ jobs: [], breaches: [{ job: "unit-1", ...late }] });
-  });
-
   it("an unarmed breach only lists its warning, and a step under its aim nothing", () => {
     const warned = { measure: "components", seconds: 400, verdict: "warn", armed: false };
     const ok = { measure: "unit", seconds: 100, verdict: "ok", armed: false };
@@ -751,19 +726,6 @@ describe("the verdict fixtures", () => {
   ])("%s is what a green %s run builds", (name, tier) => {
     const want = fixture(name);
     expect(green(tier, want.commit, want.runId)).toEqual(want);
-  });
-
-  it("branch-time-failure.json is what a unit job failed on time builds: time, not file or flake", () => {
-    const want = fixture("branch-time-failure.json");
-    const unit = failing({
-      files: ["scripts/loops/fictional.test.mjs"],
-      tests: [test("scripts/loops/fictional.test.mjs")],
-      rerun: { files: [], tests: [] },
-      time: [{ measure: "unit", seconds: 400, verdict: "fail", armed: true }],
-    });
-    const v = buildVerdict({ commit: want.commit, runId: want.runId, tier: "unit", needs: unitNeeds(unit) });
-    expect(v).toEqual(want);
-    expect(v.kind).toBe("time");
   });
 });
 

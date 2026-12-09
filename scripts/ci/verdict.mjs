@@ -18,11 +18,10 @@
 //
 // The kinds, worst first: `brake` (static, build, or a test on the brake list
 // still failing after its rerun), `infra` (a job that died before any test, or
-// never ran), `file` (any other real failure), `time` (a timed test step past its
-// armed cutoff, its tests passing: test-job.mjs's <report>.time.json; never a
-// flake, never blamed on a commit), `flake` (passed on the rerun), `green`. Infra
+// never ran), `file` (any other real failure), `time` (the component tier over its
+// ceiling with seconds added; never a flake, never blamed on a commit), `flake` (passed on the rerun), `green`. Infra
 // outranks file and flake: with a job missing, the rest is partial. `time` lists
-// every timed step past its aim, warned or failed.
+// every timed step past its aim: test-job.mjs's <report>.time.json only warns.
 // A browser check is named by its spec's path, as a file with no test name: one
 // that failed its rerun is a failure, one that passed it a flake, and one that
 // never ran (the job's time ran out) infra. On `release` the three suite runs read
@@ -579,12 +578,6 @@ export function buildVerdict({
       continue;
     }
     if (stillTests.length || stillFiles.length) continue;
-    // Its tests passed (or passed on the rerun), and it took too long.
-    if (times.some((t) => t.verdict === "fail")) {
-      failedJobs.add(job);
-      timeJobs.push(job);
-      continue;
-    }
     // The browser suite ran and failed with no check named: its report is missing.
     if (job === "browser" && need?.outputs?.started === "true") {
       failedJobs.add(job);
@@ -663,7 +656,7 @@ export function buildVerdict({
     flaky,
     brake: { jobs: brakeJobs, tests: brakeTests, files: [...new Set(brakeFiles)] },
     infra: { jobs: infraJobs, notRun },
-    // The timed steps past their aim; `jobs` are those an armed cutoff failed.
+    // The timed steps past their aim; `jobs` are those the tier's ceiling failed.
     time: { jobs: timeJobs, breaches },
     // Each browser check by name: pass, flake, fail or not-run. Null with no browser report.
     browser,
