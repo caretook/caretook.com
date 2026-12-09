@@ -1,7 +1,7 @@
 import type { PickableProvider } from "../providers/providerPicker";
 
 import { isPharmacyType, isPrescriberType } from "@caretook/data/schema";
-import { canAddPicked, PICKER_LIMIT, pickerOptions } from "../providers/providerPicker";
+import { canAddPicked } from "../providers/providerPicker";
 
 // The medication form's prescriber and pharmacy pickers, their pure parts:
 // which of the group's providers each offers for the typed text, and when to
@@ -16,18 +16,6 @@ export { chosenLabel, PICKER_LIMIT } from "../providers/providerPicker";
 /** Whether a provider can fill the role: a clinician or practice prescribes, a pharmacy fills. */
 export const fitsRole = (role: ProviderRole, type: string) =>
   role === "prescriber" ? isPrescriberType(type) : isPharmacyType(type);
-
-/**
- * The picker's choices for `text`: the group's providers that fit the role
- * and aren't deleted, matching every typed word (name, specialty or
- * practice), in display order.
- */
-export const providerOptions = (
-  providers: readonly PickableProvider[],
-  role: ProviderRole,
-  text: string,
-  limit = PICKER_LIMIT,
-) => pickerOptions(providers, (type) => fitsRole(role, type), text, { limit });
 
 /**
  * Whether to offer adding the typed name as a new prescriber or pharmacy:

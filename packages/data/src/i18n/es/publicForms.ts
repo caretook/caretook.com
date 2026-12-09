@@ -13,5 +13,19 @@ export default {
     },
     honeypot: "Deja esto vacío",
     contactLabel: "Escríbele al equipo de Caretook",
+    topic: {
+      question: "Una pregunta",
+      help: "Ayuda con Caretook",
+      privacy: "Privacidad o mis datos",
+      other: "Otra cosa",
+    },
+    caringFor: {
+      parent: "Mi mamá o mi papá",
+      spouse: "Mi esposo, esposa o pareja",
+      child: "Mi hijo o hija",
+      sibling: "Mi hermano o hermana",
+      friend: "Un amigo, amiga o vecino",
+      other: "Otra persona",
+    },
   },
 } satisfies Translation<typeof publicForms>;

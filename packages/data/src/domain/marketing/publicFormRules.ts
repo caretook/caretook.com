@@ -63,7 +63,7 @@ export const UTM_PARAMS = {
   utm_content: "utmContent",
 } as const satisfies Record<string, Exclude<keyof WaitlistSource, "page">>;
 
-/** A topic as the form and the support email name it. */
+/** A topic as the support email names it; the form shows `publicForms`' `topic` (the same English). */
 export const CONTACT_TOPIC_LABELS: Record<ContactTopic, string> = {
   question: "A question",
   help: "Help with Caretook",
@@ -71,7 +71,7 @@ export const CONTACT_TOPIC_LABELS: Record<ContactTopic, string> = {
   other: "Something else",
 };
 
-/** Who someone cares for, as the waitlist form offers it. */
+/** Who someone cares for, on the staff pages; the form shows `publicForms`' `caringFor` (the same English). */
 export const CARING_FOR_LABELS: Record<CaringFor, string> = {
   parent: "A parent",
   spouse: "A spouse or partner",

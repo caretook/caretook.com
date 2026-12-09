@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { recordTag, tag } from "../../../../../test/fixtures";
-import { STATUS_LABELS } from "@caretook/data/schema";
+import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
 import {
   AMOXICILLIN,
   LISINOPRIL,

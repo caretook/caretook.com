@@ -14,9 +14,7 @@ import {
   usePublicForm,
 } from "../sections/PublicForm";
 import { useSiteLanguage } from "../site/language";
-import { CONTACT_MESSAGE_MAX, CONTACT_TOPIC_LABELS, CONTACT_TOPICS, NAME_MAX } from "@caretook/data/domain";
-
-const TOPIC_OPTIONS = CONTACT_TOPICS.map((value) => ({ value, label: CONTACT_TOPIC_LABELS[value] }));
+import { CONTACT_MESSAGE_MAX, CONTACT_TOPICS, NAME_MAX } from "@caretook/data/domain";
 
 /**
  * The contact form: stored, and emailed to the team's support address. Its
@@ -60,7 +58,10 @@ export function ContactForm({ copy, language }: { copy: ContactPageContent["form
         required
         copy={copy.topic}
         none={copy.topic.none}
-        options={TOPIC_OPTIONS}
+        options={CONTACT_TOPICS.map((value) => ({
+          value,
+          label: t(`topic.${value}`, { lng: form.language }),
+        }))}
         error={form.error("topic")}
       />
       <TextAreaField

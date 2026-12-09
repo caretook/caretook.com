@@ -18,8 +18,8 @@ import { filterAny, filterName, todoView, todoViewChip, todoWho } from "./filter
 // What the fixed values are called: one map per enum, keyed by the value, so a label's key is
 // `<map>.<value>` (`t("medicationForm.tablet")`). Each area's maps are plain values in a module of their own,
 // which is what code reads (`@caretook/data/labels/<area>`, `labelWords`): this brings every one, so only the
-// server, the tests and the Spanish chunk import it. The English maps elsewhere (`FORM_LABELS`, `GROUP_ROLES`,
-// `KIND_META`) read the modules, for what stays English: staff pages, the connector, audits.
+// server, the tests and the Spanish chunk import it. The English maps elsewhere (`MEDICATION_TYPE_LABELS`,
+// `GROUP_ROLES`) read the modules, for what stays English: staff pages, the connector, audits.
 export const labels = defineNamespace("labels", {
   role,
   roleDescription,

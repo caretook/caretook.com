@@ -3,11 +3,11 @@ import type { UnitChoices } from "@caretook/data/schema";
 import type { Filled } from "~/lib/sync/deviceRow";
 import type { DeviceRow, symptomTypes } from "~/lib/sync/schema";
 
+import { describedPage } from "~/lib/booklet/booklet";
 import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { UNIT_LABEL } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
 import { cachedSettings } from "~/lib/app-shell/me";
-import { textOf } from "~/lib/i18n/text";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
@@ -149,16 +149,14 @@ function TimelineSheet({ groupId, initial, now }: BookletSheetProps<TimelineRows
 export const page: BookletPage<TimelineRows> = {
   id: "timeline",
   order: 80,
-  // Read each time, so they follow the language.
-  get title() {
-    return textOf(bookletLogs)("timeline.title");
-  },
-  get purpose() {
-    return textOf(bookletLogs)("timeline.purpose");
-  },
-  get marks() {
-    return textOf(bookletLogs)("timeline.marks");
-  },
+  ...describedPage((words) => {
+    const t = words.of(bookletLogs);
+    return {
+      title: t("timeline.title"),
+      purpose: t("timeline.purpose"),
+      marks: t("timeline.marks"),
+    };
+  }),
   orientation: "landscape",
   visible: () => true,
   load: async (db, groupId) => ({

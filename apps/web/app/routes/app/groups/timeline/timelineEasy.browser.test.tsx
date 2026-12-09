@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import * as entry from "~/routes/app/groups/entry/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as timelineSettings from "~/routes/app/settings/timeline/route";
-import { DICTATION_HINT } from "~/components/quick-entry/QuickEntryBox";
+import { jot as jotText } from "@caretook/data/i18n";
 import { cacheSettings } from "~/lib/app-shell/me";
 import { apiCalls } from "../../../../../test/api";
 import { found, waitUntil } from "../../../../../test/found";
@@ -111,7 +111,7 @@ describe("the mic tip", () => {
     try {
       await open({ easyMode: true });
       await waitUntil(isEasy, "the easy view");
-      await expect.element(page.getByText(DICTATION_HINT)).toBeVisible();
+      await expect.element(page.getByText(jotText.text.box.dictationHint)).toBeVisible();
       expect(document.querySelectorAll("[data-dictation-hint]")).toHaveLength(1);
     } finally {
       matchSpy.mockRestore();

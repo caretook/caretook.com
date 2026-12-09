@@ -4,12 +4,12 @@ import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { describedPage } from "~/lib/booklet/booklet";
 import { assigneeOf, todoState } from "@caretook/data/domain";
 import { formatDate } from "@caretook/data/schema";
 import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
-import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
@@ -172,16 +172,14 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
 export const page: BookletPage<TodosRows> = {
   id: "todos",
   order: 70,
-  // Read each time, so they follow the language.
-  get title() {
-    return textOf(bookletLogs)("todos.title");
-  },
-  get purpose() {
-    return textOf(bookletLogs)("todos.purpose");
-  },
-  get marks() {
-    return textOf(bookletLogs)("todos.marks");
-  },
+  ...describedPage((words) => {
+    const t = words.of(bookletLogs);
+    return {
+      title: t("todos.title"),
+      purpose: t("todos.purpose"),
+      marks: t("todos.marks"),
+    };
+  }),
   orientation: "portrait",
   visible: () => true,
   load: async (db, groupId) => {

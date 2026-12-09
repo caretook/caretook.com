@@ -58,7 +58,6 @@ describe("the allergy warning, in English and Spanish", () => {
 describe("search counts, in English and Spanish", () => {
   const section = (type: ResultSection["type"], total: number): ResultSection => ({
     type,
-    label: "",
     hits: [],
     total,
     hidden: 0,

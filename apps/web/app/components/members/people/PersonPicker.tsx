@@ -1,7 +1,7 @@
 import type { EntryPerson } from "@caretook/data/domain";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
-import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { entryMembers as entryMembersText, groupPages } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_LIMITS } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { ComboBox } from "~/components/ui";
@@ -28,9 +28,10 @@ export function PersonPicker({
   onClose: (reason: "blur" | "escape") => void;
 }) {
   const t = useText(entryMembersText);
+  const names = useText(groupPages);
   const [text, setText] = useState("");
   const people = useMemo(() => members.map((m) => ({ userId: m.user_id, name: m.name })), [members]);
-  const options = assigneeOptions(people, text, meId)
+  const options = assigneeOptions(people, text, meId, names)
     .filter(
       ({ id }) =>
         id !== UNASSIGNED_OPTION &&
