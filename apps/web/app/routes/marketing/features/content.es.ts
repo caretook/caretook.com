@@ -65,13 +65,13 @@ export const contentEs = {
       icon: "easyMode",
       heading: "Un modo fácil, para quien no se lleva bien con las apps",
       paragraphs: [
-        "El modo fácil es una cronología más sencilla: lo que viene, con las dosis de ahora que se dan con un toque, las tareas que son tuyas y cuatro mosaicos grandes para lo que más se registra.",
+        "El modo fácil es una cronología más sencilla: lo que viene, con las dosis de ahora que se dan con un toque, las tareas que son tuyas y cuatro botones grandes para lo que más se registra.",
         "Cualquiera puede activarlo desde la página de la Cronología. Para un familiar que prefiere lo simple, dale uno de los roles más fáciles, y Caretook siempre se abrirá en modo fácil para esa persona.",
       ],
       points: [
         "Los ayudantes en vista fácil registran el cuidado y solo cambian sus propios registros",
         "Los observadores en vista fácil siguen lo que pasa y marcan las tareas que les asignaron",
-        "Los propietarios y administradores eligen los cuatro mosaicos del grupo",
+        "Los propietarios y administradores eligen los cuatro botones del grupo",
       ],
       image: {
         name: "easy-mode",
