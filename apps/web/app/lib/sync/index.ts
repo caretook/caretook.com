@@ -304,6 +304,22 @@ const flushResults = () => {
   const due = waiting;
   waiting = null;
   for (const hand of due ?? []) hand();
+  if (due) flushProbe?.();
+};
+
+/** Told after each flush that handed results over; set by `probeResultFlushes` (component tests only). */
+let flushProbe: (() => void) | null = null;
+
+/**
+ * The test seam for the test device's `settle` (component tests only): `onFlush`
+ * is called after each flush hands queued watch results over (null stops it),
+ * and the returned `queued()` says whether results still wait for a flush. The
+ * app never sets it, so a flush tells no one.
+ */
+export const probeResultFlushes = (onFlush: (() => void) | null): { queued: () => boolean } => {
+  if (import.meta.env.MODE !== "test") throw new Error("probeResultFlushes is for component tests only.");
+  flushProbe = onFlush;
+  return { queued: () => waiting !== null };
 };
 const nextFrameResult = (hand: () => void) => {
   if (waiting) return void waiting.push(hand);
