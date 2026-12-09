@@ -12,9 +12,8 @@ import {
   DOCUMENT_MIMES,
   FILE_KEY_BYTES,
   GROUP_STORAGE_LIMIT,
-  MAX_FILE_BYTES,
+  MAX_SEALED_BYTES,
   PERSON_STORAGE_LIMIT,
-  SEAL_OVERHEAD,
 } from "../domain/documents/documentRules";
 import { SYSTEM_USER } from "../constants";
 import { isWriterRole } from "../constants/roles";
@@ -160,8 +159,8 @@ export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
     const configured = storage();
     if (!configured) return unavailable();
     if (!isDocumentMime(mime)) return newError({ code: "documentService:notAllowedType" });
-    const cap = MAX_FILE_BYTES + SEAL_OVERHEAD;
-    if (fileBytes > cap || (previewBytes ?? 0) > cap) return newError({ code: "documentService:tooLarge" });
+    if (fileBytes > MAX_SEALED_BYTES || (previewBytes ?? 0) > MAX_SEALED_BYTES)
+      return newError({ code: "documentService:tooLarge" });
 
     const recipient = await careRecipientModel.get({
       ...ctx,
