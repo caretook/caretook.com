@@ -20,7 +20,7 @@
 - **Screens get component tests; cross-cutting flows get end-to-end checks.** What one device decides alone (layout, menus, sheets, focus, keyboard, local writes and their live queries) is a component test beside the screen; detail with a unit-test home (role rules, filters, pure logic) is a unit test. What needs the real server, sync or a production build is a Playwright check: sign-in and the session, first sync, the sign-out wipe, two devices converging, offline then reconnect, refused uploads, invites and email, the CSP and the check build. A step a lower test covers goes.
 - **Each kept test answers "what real bug makes this fail that no other test catches?"**; one regression test per bug fix; no wording, class-name or wall-clock assertions; scratch only where a topic allows it.
 - **Tests don't race the machine:** wait on state, not a sleep; fake clocks take few steps (`RISA_CLOCK_FILE`); fake pids are 99_999_999; a polled fake file is renamed in; a slow integration file shares a world per describe.
-- **Only your own tests.** While building: the test files you add or edit, plus `risa browser <check>` only for a spec you add or edit. **Before hand-off:** `risa check --quick "slice hand-off"` (static, every unit test, your own integration and component files). Never `--changed`, `--suite`, a rerun of a passed check or two at once.
+- **Only your own tests.** While building: the test files you add or edit, plus `risa browser <check>` only for a spec you add or edit. **Before hand-off:** `risa check --quick "slice hand-off"` (static, every unit test, your own and related integration files, your component files). Never `--changed`, `--suite`, a rerun of a passed check or two at once.
 
 ## Browser checks
 
