@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
 import { conditionAddedTime, conditionChangeId, conditionEntryZone } from "../db/schema";
 import { isError } from "../errors";
@@ -116,14 +116,17 @@ describe("recipientConditionService: condition changes", () => {
 
   it("dates an added entry by the since against the device's own time, ahead of the server's", async () => {
     const { caretaker, group, changes } = await setup();
-    // 01:00 on 1 March 2099 in Los Angeles on the device, long after the server's now.
+    // 01:00 on 1 March 2099 in Los Angeles on the device; 23:50 on 28 February on the server.
     const changedAt = "2099-03-01T09:00:00.000Z";
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2099-03-01T07:50:00.000Z") });
     const condition = ok(
-      await recipientConditionService.create(
-        caretaker.ctx,
-        { groupId: group.id, name: "Gout", sinceYear: 2099, sinceMonth: 3 },
-        { changedAt },
-      ),
+      await recipientConditionService
+        .create(
+          caretaker.ctx,
+          { groupId: group.id, name: "Gout", sinceYear: 2099, sinceMonth: 3 },
+          { changedAt },
+        )
+        .finally(() => vi.useRealTimers()),
     )!;
     const [entry] = await changes();
     // As the device dates its own copy: midnight on the since's first day, not the server's now.
