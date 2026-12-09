@@ -1,4 +1,4 @@
-import type { GroupRoleName } from "@caretook/data/constants";
+import type { GroupContext } from "~/lib/app-shell/groupContext";
 import type { LocalDocument } from "~/lib/documents/documents.sync";
 
 import { documentVisibleTo } from "@caretook/data/domain";
@@ -76,7 +76,7 @@ export function DocumentsSection({
 }: {
   groupId: string;
   documents: LocalDocument[];
-  role: GroupRoleName | null;
+  role: GroupContext["role"];
   canWrite: boolean;
 }) {
   const t = useText(profilePages);

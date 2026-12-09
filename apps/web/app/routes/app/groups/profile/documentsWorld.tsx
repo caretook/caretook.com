@@ -16,7 +16,7 @@ import { newId, recipientDocument, TEST_GROUP, TEST_USER } from "../../../../../
 /** Links point here; `installFileStore` answers them (the origin is never reached). */
 export const STORE_ORIGIN = "https://files.example.test";
 /** The stand-in's group key (the real one is random, held by the key seam). */
-export const GROUP_KEY = new Uint8Array(32).fill(7) as Uint8Array<ArrayBuffer>;
+export const GROUP_KEY = new Uint8Array(32).fill(7);
 const LINK_SECONDS = 600;
 
 export type StoredDocument = {
@@ -82,10 +82,8 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
   const fileKey = newFileKey();
   const plain = seed.bytes ?? (pdf ? tinyPdf() : await drawnJpeg(320, 200));
   const plainPreview = seed.preview === undefined ? (pdf ? null : await drawnJpeg()) : seed.preview;
-  const file = await seal(fileKey, plain as Uint8Array<ArrayBuffer>, FILE_AAD(id));
-  const preview = plainPreview
-    ? await seal(fileKey, plainPreview as Uint8Array<ArrayBuffer>, PREVIEW_AAD(id))
-    : null;
+  const file = await seal(fileKey, plain, FILE_AAD(id));
+  const preview = plainPreview ? await seal(fileKey, plainPreview, PREVIEW_AAD(id)) : null;
   const stored: StoredDocument = {
     id,
     kind: seed.kind ?? "directive",
@@ -236,8 +234,9 @@ const installed = new WeakSet<typeof fetch>();
  * link is used.
  */
 const installFileStore = (store: DocumentStore) => {
-  const inner = window.fetch;
-  if (installed.has(inner)) return;
+  const current = window.fetch;
+  if (installed.has(current)) return;
+  const inner = current.bind(window);
   window.fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (!url.startsWith(`${STORE_ORIGIN}/`)) return inner(input, init);
