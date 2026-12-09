@@ -141,6 +141,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
           <TodoDetails
             todo={todo}
             nameOf={page.nameOf}
+            me={group.userId}
             now={page.now}
             timeZone={page.timeZone}
             zoneNote={page.zoneNote}
