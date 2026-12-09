@@ -5,6 +5,8 @@
 // matching change adds, and why.
 //   node scripts/project/check-companions.mjs < changed-files
 //   → the tests the changed files add, one per line, each once
+//   node scripts/project/check-companions.mjs --all
+//   → every rule's tests (the diff couldn't be listed), one per line, each once
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -30,6 +32,9 @@ export function companionTests(changed, rules = COMPANIONS) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const changed = readFileSync(0, "utf8").split("\n").filter(Boolean);
-  for (const t of companionTests(changed)) console.log(t);
+  const all = process.argv[2] === "--all";
+  const tests = all
+    ? [...new Set(COMPANIONS.flatMap((r) => r.tests))]
+    : companionTests(readFileSync(0, "utf8").split("\n").filter(Boolean));
+  for (const t of tests) console.log(t);
 }
