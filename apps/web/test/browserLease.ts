@@ -70,10 +70,19 @@ export type HoldOptions = {
   env?: NodeJS.ProcessEnv;
 };
 
-/** CARETOOK_BROWSER_LEASE_WAIT as whole seconds, or undefined when unset or not a positive count. */
+/**
+ * CARETOOK_BROWSER_LEASE_WAIT as whole seconds, or undefined (the tool's own
+ * wait) when unset or empty. Any other value that isn't a positive whole
+ * number throws, naming the variable and the value.
+ */
 export function leaseWait(env: NodeJS.ProcessEnv = process.env): number | undefined {
   const raw = env.CARETOOK_BROWSER_LEASE_WAIT?.trim();
-  if (!raw || !/^\d+$/.test(raw) || Number(raw) === 0) return undefined;
+  if (!raw) return undefined;
+  if (!/^\d+$/.test(raw) || Number(raw) === 0) {
+    throw new Error(
+      `browser lease: CARETOOK_BROWSER_LEASE_WAIT must be a positive whole number of seconds, not "${env.CARETOOK_BROWSER_LEASE_WAIT}"`,
+    );
+  }
   return Number(raw);
 }
 
