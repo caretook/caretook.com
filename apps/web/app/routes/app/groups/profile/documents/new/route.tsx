@@ -1,0 +1,79 @@
+import type { Route } from "./+types/route";
+import type { DocumentKind } from "@caretook/data/domain";
+import type { FieldIssue } from "~/lib/core/api";
+import type { ProfileSaved } from "../../profileSheet";
+
+import { DOCUMENT_KINDS } from "@caretook/data/domain";
+import { profilePages } from "@caretook/data/i18n";
+import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
+import { redirect } from "react-router";
+import { Sheet } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { getGroup } from "~/lib/app-shell/group";
+import { sessionContext } from "~/lib/auth/session";
+import { formString } from "~/lib/core/form";
+import { addDocument } from "~/lib/documents/addDocument";
+import { errorText } from "~/lib/i18n/errorText";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../../profileSheet";
+import { DocumentForm } from "../DocumentForm";
+
+// Shared by web + native. `…/profile/documents/new`: the sheet over the
+// profile where writers add a document (a photo or a PDF, and what it is).
+// Online only: the device prepares and encrypts the file, uploads it through
+// `documents.begin` and `documents.confirm`, and waits for it to sync back.
+// Anyone else lands on the profile.
+
+export function clientLoader({ context }: Route.ClientLoaderArgs) {
+  const group = getGroup(context);
+  if (!group.canWrite) throw redirect(appUrls.profile(group.id));
+  const { user } = context.get(sessionContext);
+  return { userId: user.id };
+}
+
+const isKind = (value: string): value is DocumentKind => DOCUMENT_KINDS.some((kind) => kind === value);
+
+export async function clientAction({
+  request,
+  params,
+  context,
+}: Route.ClientActionArgs): Promise<ProfileSaved> {
+  getGroup(context);
+  const { db } = context.get(sessionContext);
+  const t = textOf(profilePages);
+  const form = await request.formData();
+  const forUser = formString(form, FOR_USER_FIELD);
+  const kind = formString(form, "kind");
+  const name = formString(form, "name").trim();
+  const file = form.get("file");
+
+  const issues: FieldIssue[] = [];
+  if (!(file instanceof Blob) || !file.size)
+    issues.push({ path: "file", message: t("documents.refused.chooseFile") });
+  if (!isKind(kind)) issues.push({ path: "kind", message: t("errors.chooseOption") });
+  if (!name) issues.push({ path: "name", message: t("errors.enterName") });
+  else if (name.length > DOCUMENT_NAME_MAX)
+    issues.push({ path: "name", message: t("errors.tooLong", { max: String(DOCUMENT_NAME_MAX) }) });
+  if (issues.length || !(file instanceof Blob) || !isKind(kind))
+    return { ok: false, error: t("errors.check"), issues };
+
+  const added = await addDocument(db, { groupId: params.groupId, kind, name, file, forUser });
+  if (added.ok) return { ok: true };
+  // The device's own refusals have its words; the server's, the error's.
+  if (!("error" in added)) return { ok: false, error: t(`documents.refused.${added.refusal}`), issues: [] };
+  if (added.refusal === "failed") return failedProfileSave(added.error, forUser);
+  return { ok: false, error: errorText(added.error), issues: [] };
+}
+
+export { shouldRevalidate } from "~/lib/core/revalidate";
+
+export default function NewDocumentSheet({ params }: Route.ComponentProps) {
+  const close = useCloseProfileSheet(params.groupId);
+  const t = useText(profilePages);
+  return (
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("documents.sheet.title")}>
+      <DocumentForm onDone={close} onCancel={close} />
+    </Sheet>
+  );
+}

@@ -2,34 +2,19 @@ import type { GroupContext } from "~/lib/app-shell/groupContext";
 import type { LocalDocument } from "~/lib/documents/documents.sync";
 
 import { documentVisibleTo } from "@caretook/data/domain";
-import { profilePages } from "@caretook/data/i18n";
+import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { ChevronRight, FileText, Image as ImageIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Button, EmptyState, ICON, List, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { rpc } from "~/lib/core/rpc";
-import { fromBase64Url, PREVIEW_AAD, open, unwrapFileKey } from "~/lib/documents/documentFile";
+import { PREVIEW_AAD, open, unwrapFileKey } from "~/lib/documents/documentFile";
+import { groupKeyFor } from "~/lib/documents/groupKey";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
-
-/** A group's key, fetched once per group while the page lives (memory only, never stored). */
-const groupKeys = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
-
-/**
- * The group's file key: asked of the server the first time, then kept in
- * memory. A failed ask is forgotten, so the next call tries again.
- */
-export const groupKeyFor = (groupId: string) => {
-  let key = groupKeys.get(groupId);
-  if (!key) {
-    key = rpc.documents.groupKey({ groupId }).then(({ key: encoded }) => fromBase64Url(encoded));
-    groupKeys.set(groupId, key);
-    key.catch(() => groupKeys.delete(groupId));
-  }
-  return key;
-};
+import { useOnline } from "~/routes/app/groups/profile/profileSheet";
 
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">) {
@@ -68,7 +53,7 @@ export function usePreview(document: Pick<LocalDocument, "id" | "groupId" | "pre
 /**
  * The recipient's documents, after Conditions: each one's preview (a PDF's
  * icon), name and kind, opening its sheet. Only the kinds the role may see
- * show; writers get Add, and a band with nothing to show is left out.
+ * show; writers get Add (online only), and a band with nothing to show is left out.
  */
 export function DocumentsSection({
   groupId,
@@ -88,20 +73,7 @@ export function DocumentsSection({
     <Section
       id="documents"
       title={t("documents.title")}
-      actions={
-        canWrite && (
-          <Button
-            to={appUrls.newDocument(groupId)}
-            state={PROFILE_SHEET_STATE}
-            preventScrollReset
-            variant="ghost"
-            size="sm"
-            data-add-document=""
-          >
-            <RichText of={profilePages} k="documents.add" parts={{ hidden: <span className="sr-only" /> }} />
-          </Button>
-        )
-      }
+      actions={canWrite && <AddDocument groupId={groupId} />}
     >
       {shown.length ? (
         <List data-document-list="">
@@ -113,6 +85,44 @@ export function DocumentsSection({
         <EmptyState data-no-documents="">{t("documents.none")}</EmptyState>
       )}
     </Section>
+  );
+}
+
+/** Add a document: a link to its sheet; offline, disabled and saying it needs a connection. */
+function AddDocument({ groupId }: { groupId: string }) {
+  const online = useOnline();
+  const shared = useText(profileText);
+  const label = (
+    <RichText of={profilePages} k="documents.add" parts={{ hidden: <span className="sr-only" /> }} />
+  );
+  if (!online)
+    return (
+      <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled
+          aria-describedby="documents-add-offline"
+          data-add-document=""
+        >
+          {label}
+        </Button>
+        <p id="documents-add-offline" className="text-muted max-w-40 text-xs" data-needs-connection="">
+          {shared("needsConnection")}
+        </p>
+      </div>
+    );
+  return (
+    <Button
+      to={appUrls.newDocument(groupId)}
+      state={PROFILE_SHEET_STATE}
+      preventScrollReset
+      variant="ghost"
+      size="sm"
+      data-add-document=""
+    >
+      {label}
+    </Button>
   );
 }
 

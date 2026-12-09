@@ -163,6 +163,11 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       if (!DOCUMENT_KINDS.includes(v.kind)) return refusal("documentService:invalid");
       if (v.fileBytes > MAX_SEALED_BYTES || (v.previewBytes ?? 0) > MAX_SEALED_BYTES)
         return refusal("documentService:tooLarge");
+      const live = store.documents
+        .filter((d) => !d.deletedAt)
+        .reduce((sum, d) => sum + d.fileBytes + (d.previewBytes ?? 0), 0);
+      if (live + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT)
+        return refusal("documentService:groupFull");
       const stored: StoredDocument = {
         id: v.id,
         kind: v.kind,
