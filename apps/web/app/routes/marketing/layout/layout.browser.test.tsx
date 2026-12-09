@@ -4,6 +4,7 @@ import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
 import { content as about } from "../about/content";
 import { contentEs as aboutEs } from "../about/content.es";
+import { content as privacy } from "../privacy/content";
 import { openMarketing, SITE_URL } from "../marketingWorld";
 import * as home from "../home/route";
 import { MARKETING_LINKS } from "../site/pages";
@@ -332,7 +333,7 @@ describe("the site in Spanish", () => {
 
     // The privacy policy has no Spanish: no switch there.
     await screen.getByRole("contentinfo").getByRole("link", { name: "Privacy policy" }).click();
-    await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect.element(screen.getByRole("heading", { level: 1, name: privacy.heading })).toBeVisible();
     expect(document.querySelector("[data-language-switch]")).toBeNull();
   });
 });
