@@ -830,3 +830,34 @@ export const groupRole = (name = "Interpreter", v: Partial<Values<"groupRoles">>
     ...v,
   });
 };
+
+// --- Documents ---------------------------------------------------------------
+
+/**
+ * A stored document (a DNR unless given): its store keys and wrapped key are
+ * made-up text, with no bytes behind them.
+ */
+export const recipientDocument = (v: Partial<Values<"recipientDocuments">> = {}) => {
+  const created = hoursAgo(24);
+  const id = v.id ?? newId();
+  return row("recipientDocuments", {
+    id,
+    groupId,
+    recipientId,
+    kind: "directive",
+    name: "DNR 2026",
+    mime: "image/jpeg",
+    fileBytes: 120_000,
+    previewBytes: 8_000,
+    fileKey: `file-${id}`,
+    previewKey: `preview-${id}`,
+    wrappedKey: "d3JhcHBlZC1rZXk=",
+    state: "ready",
+    deletedAt: null,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
