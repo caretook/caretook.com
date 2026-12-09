@@ -190,21 +190,24 @@ async function releaseRun(vitest: object) {
   await Promise.all(all.map((r) => r()));
 }
 
-const inBrowser = (project: TestProject) => project.config.browser.enabled;
+/** Which projects' test files hold the lease: by default, those in browser mode. */
+type Counts = (project: TestProject) => boolean;
+const inBrowser: Counts = (project) => project.config.browser.enabled;
 
 /**
  * A reporter that frees the run's leases once the last of its browser test
  * files ends (each file once per browser project that runs it), not at the
- * run's close.
+ * run's close. `counts` picks the projects whose files hold it (a test's
+ * browser-free stand-in for browser mode).
  */
-export function releaseAfterBrowsers(vitest: object): Reporter {
+export function releaseAfterBrowsers(vitest: object, counts: Counts = inBrowser): Reporter {
   let left = 0;
   return {
     onTestRunStart(specifications: ReadonlyArray<TestSpecification>) {
-      left = specifications.filter((spec) => inBrowser(spec.project)).length;
+      left = specifications.filter((spec) => counts(spec.project)).length;
     },
     async onTestModuleEnd(module) {
-      if (left === 0 || !inBrowser(module.project)) return;
+      if (left === 0 || !counts(module.project)) return;
       left -= 1;
       if (left === 0) await releaseRun(vitest);
     },
@@ -217,14 +220,14 @@ const REPORTER = Symbol.for("caretook.browserLease.reporter");
 type VitestPlugin = Plugin & { configureVitest(context: { vitest: Vitest }): void };
 
 /** The component projects' plugin: adds `releaseAfterBrowsers`'s reporter to the run, once. */
-export function browserLeasePlugin(): VitestPlugin {
+export function browserLeasePlugin(counts: Counts = inBrowser): VitestPlugin {
   return {
     name: "caretook:browser-lease",
     configureVitest({ vitest }) {
       const marked = vitest as Vitest & { [REPORTER]?: true };
       if (vitest.config.watch || marked[REPORTER]) return;
       marked[REPORTER] = true;
-      vitest.config.reporters.push(releaseAfterBrowsers(vitest));
+      vitest.config.reporters.push(releaseAfterBrowsers(vitest, counts));
     },
   };
 }
