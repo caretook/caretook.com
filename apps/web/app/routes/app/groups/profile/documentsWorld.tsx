@@ -1,7 +1,7 @@
 import type { DocumentKind, DocumentMime } from "@caretook/data/domain";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { DOCUMENT_KINDS, documentVisibleTo, MAX_FILE_BYTES } from "@caretook/data/domain";
+import { DOCUMENT_KINDS, documentVisibleTo, MAX_SEALED_BYTES } from "@caretook/data/domain";
 import { isWriterRole } from "@caretook/data/permissions";
 import { FILE_AAD, newFileKey, PREVIEW_AAD, seal, wrapFileKey } from "~/lib/documents/documentFile";
 import { refusal } from "../../../../../test/api";
@@ -155,7 +155,8 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       const v = input as Input &
         Omit<StoredDocument, "fileKey" | "previewKey" | "state" | "deletedAt" | "createdBy">;
       if (!DOCUMENT_KINDS.includes(v.kind)) return refusal("documentService:invalid");
-      if (v.fileBytes > MAX_FILE_BYTES) return refusal("documentService:tooLarge");
+      if (v.fileBytes > MAX_SEALED_BYTES || (v.previewBytes ?? 0) > MAX_SEALED_BYTES)
+        return refusal("documentService:tooLarge");
       const stored: StoredDocument = {
         id: v.id,
         kind: v.kind,
