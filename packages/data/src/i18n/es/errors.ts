@@ -26,6 +26,13 @@ export default {
         loggerOnly: "Este rol solo puede registrar notas, eventos, síntomas, signos vitales y dosis",
         rescheduledToNotInGroup: "Un evento reprogramado debe llevar a otro evento de este grupo de cuidado",
       },
+      seriesEditService: {
+        notFound: "Esa visita ya no está. Puede que la hayan borrado.",
+        notSeriesVisit: "Solo una visita de un evento que se repite puede cambiar su serie",
+        unsupported: "Aquí solo se puede cancelar una serie",
+        pastVisit: "Una visita pasada no puede cambiar las visitas siguientes",
+        conflict: "La serie cambió mientras se editaba. Inténtalo de nuevo.",
+      },
       ticket: {
         invalid: "Esta invitación no sirve para crear una cuenta",
         emailMismatch: "Usa el correo al que se envió la invitación",
