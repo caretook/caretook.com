@@ -48,7 +48,7 @@ The glossary avoids wording that agrees with the reader. Where Spanish forces a 
 
 ## 4. Every namespace
 
-All 64 are `reviewed: false`. The notes name what the drafting agents were unsure of beyond sections 1–3.
+Every namespace below is `reviewed: false`. The notes name what the drafting agents were unsure of beyond sections 1–3.
 
 **Public text** (`es/text-es-public.ts`, signed-out pages):
 
