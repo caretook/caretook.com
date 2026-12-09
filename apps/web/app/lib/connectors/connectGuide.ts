@@ -5,7 +5,10 @@
 // runbook's connector check (by hand, before launch) has one place to fix
 // when a menu moves.
 
+import { connectPage } from "@caretook/data/i18n";
 import { isEasyRole, isWriterRole } from "@caretook/data/permissions";
+import { formatDate, localTimeZone } from "~/lib/core/format";
+import { activeLanguage, textOf } from "~/lib/i18n/text";
 
 /**
  * The MCP server's address: the API's origin (`VITE_API_ORIGIN`, the web
@@ -120,13 +123,12 @@ export const COPY_FAILED = "Couldn't copy. Select the address above and copy it 
 // Asking the owners to turn assistants on (B-194): beside the
 // off note, for members who aren't owners. A member may ask once a week per
 // group (ASSISTANT_REQUEST_WINDOW_DAYS); until then the button reads "Asked on
-// <date>".
+// <date>". The words are `connectPage.ask`, which /connect's own text brings.
 
-export const ASK_OWNERS = "Ask owners to turn this on";
-export const ASKING_OWNERS = "Asking…";
-export const ASKED_NOTE = "The owners got an email. You can ask again after a week.";
-export const ASK_OFFLINE = "Needs a connection to ask the owners.";
-export const ASK_FAILED = "Couldn't ask the owners. Try again in a moment.";
+/** The English of the ask's words, for the tests that find them in English: the catalog's own. */
+export const ASK_OWNERS = connectPage.text.ask.button;
+export const ASKED_NOTE = connectPage.text.ask.note;
+export const ASK_OFFLINE = connectPage.text.ask.offline;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -134,6 +136,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const canAskAgain = (askedAt: string | null, now: Date, windowDays: number) =>
   !askedAt || now.getTime() - new Date(askedAt).getTime() >= windowDays * DAY_MS;
 
-/** "Asked on November 21": the day of the last request, in the device's zone. */
-export const askedOn = (askedAt: string, locale?: string, timeZone?: string) =>
-  `Asked on ${new Date(askedAt).toLocaleDateString(locale, { month: "long", day: "numeric", timeZone })}`;
+/** "Asked on November 21": the day of the last request, in the device's zone and the language in use. */
+export const askedOn = (askedAt: string, timeZone = localTimeZone(), language = activeLanguage()) =>
+  textOf(connectPage)("ask.asked", {
+    date: formatDate(askedAt, "longMonthDay", timeZone, language),
+    lng: language,
+  });

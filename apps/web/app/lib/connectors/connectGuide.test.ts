@@ -100,8 +100,8 @@ describe("asking the owners", () => {
   });
 
   test("says the day of the last request, in the given zone", () => {
-    expect(askedOn("2026-11-21T18:00:00.000Z", "en-US", "America/Los_Angeles")).toBe("Asked on November 21");
-    expect(askedOn("2026-11-22T03:00:00.000Z", "en-US", "America/Los_Angeles")).toBe("Asked on November 21");
-    expect(askedOn("2026-11-22T03:00:00.000Z", "en-US", "UTC")).toBe("Asked on November 22");
+    expect(askedOn("2026-11-21T18:00:00.000Z", "America/Los_Angeles", "en")).toBe("Asked on November 21");
+    expect(askedOn("2026-11-22T03:00:00.000Z", "America/Los_Angeles", "en")).toBe("Asked on November 21");
+    expect(askedOn("2026-11-22T03:00:00.000Z", "UTC", "en")).toBe("Asked on November 22");
   });
 });
