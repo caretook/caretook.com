@@ -1,0 +1,20 @@
+import type { PartialPermissions } from "./types";
+
+import { ANY_GROUP_ROLE, SYSTEM_ONLY_ENTRY, SYSTEM_ONLY_SCHEMA, WRITERS, groupEntry } from "./blocks";
+
+export const DOCUMENTS_PERMISSIONS = {
+  // The recipient's documents. Any member reads (the model's SQL and the
+  // streams narrow it to the kinds their role sees); writers add and remove
+  // (a soft delete); the document service makes every other change as the system.
+  recipientDocumentSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: SYSTEM_ONLY_ENTRY,
+    delete: groupEntry(WRITERS),
+  },
+
+  // A group's wrapped file key: the document service alone, as the system.
+  groupFileKeySchema: SYSTEM_ONLY_SCHEMA,
+} as const satisfies PartialPermissions;

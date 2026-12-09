@@ -1,0 +1,108 @@
+import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
+import type { ProtectedField } from "../core/columns";
+
+import { sql } from "drizzle-orm";
+import {
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { DOCUMENT_KINDS, DOCUMENT_MIMES } from "../../../domain/documents/documentRules";
+import { careGroupSchema } from "../care-groups/careGroup";
+import { careRecipientSchema } from "../profiles/careRecipient";
+import { audits, enumCheck, id, timestamps } from "../core/columns";
+
+// The care recipient's documents: an ID, an insurance card, a DNR or advance
+// directive, or another paper. The bytes live in the file store, sealed on the
+// device with a random key per file; the row holds that key wrapped by the
+// group's key, and the store's keys (random ids, nothing about the file).
+
+const timestampColumn = (name: string) =>
+  timestamp(name, { precision: 3, mode: "string", withTimezone: true });
+
+/**
+ * A group's file key, wrapped by the key service. Server only: never
+ * published or synced. Deleting the group deletes it, and with it every way
+ * to read the group's files.
+ */
+export const groupFileKeySchema = pgTable("group_file_key", {
+  groupId: uuid("group_id")
+    .primaryKey()
+    .references(() => careGroupSchema.id, { onDelete: "cascade" }),
+  wrappedKey: text("wrapped_key").notNull(),
+  createdAt: timestampColumn("created_at").defaultNow().notNull(),
+});
+
+export type GroupFileKeySchema = typeof groupFileKeySchema;
+export type GroupFileKey = InferSelectModel<GroupFileKeySchema>;
+
+/** `pending` between the upload links and the confirm; `ready` once both objects are stored. */
+export const DOCUMENT_STATES = ["pending", "ready"] as const;
+export type DocumentState = (typeof DOCUMENT_STATES)[number];
+
+export const DOCUMENT_NAME_MAX = 200;
+
+export const recipientDocumentSchema = pgTable(
+  "recipient_document",
+  {
+    // Made on the device: the file is sealed with it before the row exists.
+    id: id(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => careGroupSchema.id, { onDelete: "cascade" }),
+    recipientId: uuid("recipient_id").notNull(),
+    kind: text("kind", { enum: DOCUMENT_KINDS }).notNull(),
+    // "Medicare card", "DNR 2026".
+    name: text("name").notNull(),
+    mime: text("mime", { enum: DOCUMENT_MIMES }).notNull(),
+    // The sealed sizes, as declared and checked against the store on confirm.
+    fileBytes: integer("file_bytes").notNull(),
+    previewBytes: integer("preview_bytes"),
+    // Random storage keys, made by the server.
+    fileKey: text("file_key").notNull(),
+    previewKey: text("preview_key"),
+    // The file's key, wrapped by the group's key on the device.
+    wrappedKey: text("wrapped_key").notNull(),
+    state: text("state", { enum: DOCUMENT_STATES }).notNull().default("pending"),
+    deletedAt: timestampColumn("deleted_at"),
+    ...timestamps,
+    ...audits,
+  },
+  (t) => [
+    unique("recipient_document_group_id_id_unique").on(t.groupId, t.id),
+    // The recipient must belong to the document's group (NO ACTION, like recipient_condition).
+    foreignKey({
+      name: "recipient_document_recipient_fk",
+      columns: [t.groupId, t.recipientId],
+      foreignColumns: [careRecipientSchema.groupId, careRecipientSchema.id],
+    }),
+    index("recipient_document_group_idx").on(t.groupId),
+    // The person's usage counts the bytes they added, across groups.
+    index("recipient_document_created_by_idx").on(t.createdBy),
+    enumCheck("recipient_document_kind_check", t.kind, DOCUMENT_KINDS),
+    enumCheck("recipient_document_mime_check", t.mime, DOCUMENT_MIMES),
+    enumCheck("recipient_document_state_check", t.state, DOCUMENT_STATES),
+    check(
+      "recipient_document_name_check",
+      sql`char_length(${t.name}) BETWEEN 1 AND ${sql.raw(String(DOCUMENT_NAME_MAX))}`,
+    ),
+    check(
+      "recipient_document_bytes_check",
+      sql`${t.fileBytes} > 0 AND (${t.previewBytes} IS NULL OR ${t.previewBytes} > 0)`,
+    ),
+    // A preview has both its key and its size, or neither.
+    check("recipient_document_preview_check", sql`(${t.previewKey} IS NULL) = (${t.previewBytes} IS NULL)`),
+  ],
+);
+
+export type RecipientDocumentSchema = typeof recipientDocumentSchema;
+export type RecipientDocumentSelect = InferSelectModel<RecipientDocumentSchema>;
+export type RecipientDocumentInsert = Omit<InferInsertModel<RecipientDocumentSchema>, ProtectedField>;
+export type RecipientDocumentUpdate = Partial<RecipientDocumentInsert>;
+export type RecipientDocument = RecipientDocumentSelect;
