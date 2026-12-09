@@ -228,7 +228,10 @@ export const noteCommit = () => {
  * watch's first result is owed), which `settle` waits out.
  */
 let flushes = 0;
-const { queued: resultsQueued } = probeResultFlushes(() => (flushes += 1));
+const { queued: resultsQueued, held } = probeResultFlushes(() => (flushes += 1));
+
+/** Whether watch results wait past their frame for a watch's first result (`lib/sync`'s hold). */
+export const resultsHeld = held;
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
