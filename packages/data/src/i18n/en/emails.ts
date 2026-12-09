@@ -91,6 +91,26 @@ export const emails = defineNamespace("emails", {
     why: "You get these because you turned on reminder emails for {{name}}'s care group on Caretook.",
     turnOff: "Turn off reminder emails",
   },
+  // The pages a reminder's unsubscribe link opens (plain HTML from the server). `<again>` is a link.
+  unsubscribe: {
+    ask: {
+      title: "Turn off reminder emails?",
+      body: "You'll stop getting reminder emails for this care group. You can turn them on again in Caretook, under Calendar & reminders.",
+      button: "Turn off reminder emails",
+    },
+    done: {
+      title: "Reminder emails are off",
+      body: "You won't get reminder emails for this care group. <again>Turn them on again</again> under Calendar & reminders.",
+    },
+    notValid: {
+      title: "This link isn't valid",
+      body: "Turn reminder emails off in Caretook, under Calendar & reminders.",
+    },
+    failed: {
+      title: "Something went wrong",
+      body: "Try the link again in a minute.",
+    },
+  },
   assistantsRequested: {
     subject: "{{member}} asked to turn on assistants for {{group}}'s care group",
     preview: "{{member}} would like to connect their AI assistant.",

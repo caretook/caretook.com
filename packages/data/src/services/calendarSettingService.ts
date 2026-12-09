@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { GroupRoleName } from "../constants";
 import type { MemberCalendarSetting, ReminderLead, ShareLevel, Tx } from "../db";
+import type { Language } from "../db/schema";
 import type { ServiceContext } from "./types";
 
 import { isOwnerRole, SYSTEM_USER } from "../constants";
@@ -10,10 +11,11 @@ import {
   DEFAULT_REMINDER_LEADS,
   DETAILS_CONSENT_VERSION,
   hasDetailsConsent,
+  resolveLanguagePreference,
   shareLevel,
 } from "../db/schema";
 import { isError, newError } from "../errors";
-import { careGroupMemberModel, careGroupModel, memberCalendarSettingModel } from "../models";
+import { careGroupMemberModel, careGroupModel, memberCalendarSettingModel, userModel } from "../models";
 import { isSystemUser } from "../permissions";
 import { readReminderUnsubscribeToken, reminderUnsubscribeToken } from "../utils/unsubscribeToken";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
@@ -229,6 +231,17 @@ export const unsubscribeToken = (userId: string, groupId: string) =>
 
 /** Whether `token` is a reminder unsubscribe token of ours (the page asks before it's used). */
 export const isUnsubscribeToken = (token: string) => readReminderUnsubscribeToken(token) !== null;
+
+/**
+ * The language of the pages an unsubscribe link opens: its member's saved one, else English (a token
+ * that isn't ours, or a member gone, is English too).
+ */
+export const unsubscribeLanguage = async (token: string): Promise<Language> => {
+  const target = readReminderUnsubscribeToken(token);
+  if (!target) return "en";
+  const user = await userModel.getWholeById(target.userId, { authUser: SYSTEM_USER });
+  return (isError(user) ? null : resolveLanguagePreference(user?.preferences)) ?? "en";
+};
 
 /**
  * A reminder email's unsubscribe link, used: turns reminders off for its
