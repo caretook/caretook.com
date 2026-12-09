@@ -1,4 +1,4 @@
-import { parseLanguage } from "@caretook/data/language";
+import { requestedLanguage } from "@caretook/data/language";
 
 import { pageAt, pageLanguages, pagePath } from "./pages";
 
@@ -22,7 +22,7 @@ export function browserPage(
   if (CRAWLER.test(userAgent ?? "")) return null;
   const here = pageAt(path);
   if (!here) return null;
-  const wanted = (languages ?? []).map(parseLanguage).find((language) => language !== null);
+  const wanted = requestedLanguage({ browserLanguages: languages });
   if (!wanted || wanted === here.language || !pageLanguages(here.id).includes(wanted)) return null;
   return pagePath(here.id, wanted);
 }
