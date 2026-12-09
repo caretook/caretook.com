@@ -10,6 +10,7 @@ import {
   PURGE_BATCH_SIZE,
   PURGE_MAX_BATCHES,
   SUPPRESSED_ERROR,
+  DEFAULT_LANGUAGE,
   SYSTEM_USER,
   dbMayFail,
   deleteInBatches,
@@ -155,7 +156,7 @@ const recipientZ = z.email();
 export const recipientLanguage = async (
   address: string,
   tx?: Tx,
-  fallback: Language = "en",
+  fallback: Language = DEFAULT_LANGUAGE,
 ): Promise<Language | AppError> =>
   dbMayFail(async () => {
     const [row] = await txOrDb(tx)

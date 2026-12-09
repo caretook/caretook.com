@@ -149,10 +149,22 @@ describe("the text a page loads", () => {
     expect(asked()).toEqual(["public"]);
   });
 
-  it("is nothing at a start on an English device where the server rendered English, an /es/ page without Spanish", async () => {
-    const page = await pageAt("/es/privacy", "en");
-    expect(page.startLanguage(inputs({ browserLanguages: ["en-US"] }))).toBeNull();
+  it("is nothing at a start on an English device on a shared page the server rendered in Spanish", async () => {
+    for (const path of ["/sign-in", "/app/groups/1/timeline"]) {
+      const page = await pageAt(path, "es");
+      expect(page.startLanguage(inputs({ saved: "en" }))).toBeNull();
+    }
     expect(asked()).toEqual([]);
+  });
+
+  it("is the public text of an /es/ page on an English device, and a Spanish device still loads its groups", async () => {
+    const about = await pageAt("/es/about", "es");
+    await about.startLanguage(inputs({ saved: "en" }));
+    expect(asked()).toEqual(["public"]);
+    loads.mockClear();
+    const app = await pageAt("/app/groups/1/timeline");
+    await app.startLanguage(inputs({ saved: "es" }));
+    expect(asked()).toEqual(["public", "app"]);
   });
 
   it("is all of it at a start in the app, and on the pages that lead into it", async () => {

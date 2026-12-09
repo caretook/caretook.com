@@ -11,7 +11,8 @@ import {
   DEFAULT_REMINDER_LEADS,
   DETAILS_CONSENT_VERSION,
   hasDetailsConsent,
-  resolveLanguagePreference,
+  DEFAULT_LANGUAGE,
+  savedOrDefault,
   shareLevel,
 } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -239,14 +240,14 @@ export const isUnsubscribeToken = (token: string) => readReminderUnsubscribeToke
  */
 export const unsubscribeLanguage = async (token: string): Promise<Language> => {
   const target = readReminderUnsubscribeToken(token);
-  if (!target) return "en";
+  if (!target) return DEFAULT_LANGUAGE;
   const user = await userModel.getWholeById(target.userId, { authUser: SYSTEM_USER });
   if (isError(user)) {
     // The page still opens, in English; the failed read is logged, not lost.
     logError("calendars: unsubscribe language read failed", user);
-    return "en";
+    return DEFAULT_LANGUAGE;
   }
-  return resolveLanguagePreference(user?.preferences) ?? "en";
+  return savedOrDefault(user?.preferences);
 };
 
 /**

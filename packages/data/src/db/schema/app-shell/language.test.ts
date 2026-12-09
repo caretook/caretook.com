@@ -4,6 +4,7 @@ import {
   languageFromCookies,
   parseAcceptLanguage,
   parseLanguage,
+  requestedLanguage,
   resolveLanguage,
 } from "./language";
 import { resolveLanguagePreference, userPreferencesZSchema } from "./userPreferences";
@@ -34,6 +35,17 @@ describe("resolveLanguage", () => {
     expect(resolveLanguage({})).toBe("en");
     expect(resolveLanguage({ preference: null, cookie: null, browserLanguages: null })).toBe("en");
     expect(resolveLanguage({ browserLanguages: [] })).toBe("en");
+  });
+});
+
+describe("requestedLanguage", () => {
+  it("prefers the cookie, then the first browser language we speak", () => {
+    expect(requestedLanguage({ cookie: "en", browserLanguages: ["es"] })).toBe("en");
+    expect(requestedLanguage({ cookie: "fr", browserLanguages: ["fr-CA", "es-MX", "en"] })).toBe("es");
+  });
+  it("is undefined when neither names a language we speak", () => {
+    expect(requestedLanguage({})).toBeUndefined();
+    expect(requestedLanguage({ cookie: null, browserLanguages: ["fr", 5] })).toBeUndefined();
   });
 });
 

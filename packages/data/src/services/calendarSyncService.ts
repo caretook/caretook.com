@@ -22,7 +22,7 @@ import {
   hasDetailsConsent,
   memberCalendarSettingSchema,
   providerSchema,
-  resolveLanguagePreference,
+  savedOrDefault,
   shareLevel,
   todoSchema,
   timelineEntryProviderSchema,
@@ -176,7 +176,7 @@ const readingOf = async (
       memberConsent: hasDetailsConsent({ consentAt: row?.consentAt, consentVersion: row?.consentVersion }),
       groupAllowsDetails: !!row?.allowed,
     }),
-    language: resolveLanguagePreference(row?.preferences) ?? "en",
+    language: savedOrDefault(row?.preferences),
   };
 };
 

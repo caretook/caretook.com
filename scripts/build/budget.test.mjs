@@ -144,6 +144,9 @@ describe("checkBudget: chunk shape (B-960, B-966)", () => {
     expect(v).toEqual([{ kind: "route", group: "entry", chunk: "entry.js", module: route }]);
     // The root route and our shared code aren't route modules.
     expect(isRouteModule("/r/apps/web/app/root.tsx")).toBe(false);
+    expect(isRouteModule("/r/apps/web/app/routes/marketing/site/pages.ts")).toBe(false);
+    expect(isRouteModule("/r/apps/web/app/routes/marketing/site/browserPage.ts")).toBe(false);
+    expect(isRouteModule("/r/apps/web/app/routes/marketing/site/meta.ts")).toBe(true);
     expect(isRouteModule("/r/apps/web/app/lib/core/api.ts")).toBe(false);
   });
 });

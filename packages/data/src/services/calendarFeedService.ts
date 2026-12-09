@@ -7,7 +7,7 @@ import type { ServiceContext } from "./types";
 import { randomBytes } from "node:crypto";
 import { MAX_PAGE_SIZE, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
-import { hasDetailsConsent, resolveLanguagePreference, shareLevel } from "../db/schema";
+import { hasDetailsConsent, savedOrDefault, shareLevel } from "../db/schema";
 import { isError, newError } from "../errors";
 import {
   careGroupMemberModel,
@@ -147,7 +147,7 @@ export const resolve = async (token: string) => {
       }),
       groupAllowsDetails: group.detailsOutsideAllowed,
     }),
-    language: resolveLanguagePreference(user.preferences) ?? "en",
+    language: savedOrDefault(user.preferences),
   } satisfies ResolvedFeed;
 };
 
