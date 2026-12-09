@@ -86,7 +86,9 @@ export function FilterChips({
   const input = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   useEffect(() => {
-    void loadSheet().catch(() => undefined);
+    void loadSheet().catch((error: unknown) => {
+      console.warn("Couldn't preload the filter sheet", error);
+    });
   }, []);
   useEffect(() => {
     if (field.open) input.current?.focus();
