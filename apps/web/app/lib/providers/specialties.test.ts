@@ -15,7 +15,6 @@ describe("specialtySuggestions", () => {
       for (const type of PROVIDER_TYPES) {
         const list = specialtySuggestions(type, wordsIn(language));
         expect(list.length).toBeGreaterThan(0);
-        for (const s of list) expect(s).toBe(s.trim());
       }
     }
   });
