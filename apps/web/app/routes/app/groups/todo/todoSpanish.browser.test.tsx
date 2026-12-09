@@ -27,7 +27,7 @@ test("the bands, the assignee and the due row are Spanish", async () => {
     fixtures: [OPEN],
   });
   await expect.poll(() => bandNames().includes("Estado")).toBe(true);
-  expect(bandNames()).toEqual(["(header)", "Detalles", "Subtareas", "Estado", "Notas"]);
+  expect(bandNames()).toEqual(["(header)", "Detalles", "Subtareas", "Vinculada con", "Estado", "Notas"]);
   expect(document.querySelector("[data-todo-assignee]")?.textContent).toContain("Sin asignar (cualquiera)");
   expect(document.querySelector("[data-todo-due]")?.textContent).toBe("Sin fecha límite");
 });
