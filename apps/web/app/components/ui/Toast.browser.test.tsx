@@ -22,6 +22,7 @@ const reduceMotion = () =>
 afterEach(async () => {
   document.documentElement.style.fontSize = "";
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
+  await devtools().send("Animation.setPlaybackRate", { playbackRate: 1 });
 });
 
 const shown = (name: string) => page.getByRole("alertdialog", { name });
@@ -134,6 +135,16 @@ describe("the toast queue", () => {
     await expect.element(shown("Note deleted")).not.toBeInTheDocument();
     observer.disconnect();
     expect(inertWhileExiting).toBe(true);
+  });
+
+  test("on exit it goes though its fade never ends (a page drawing no frames)", async () => {
+    await open();
+    const id = toast({ message: "Note deleted", timeout: null });
+    await expect.element(shown("Note deleted")).toBeVisible();
+    // Every animation's clock stopped, as a hidden or starved page's is.
+    await devtools().send("Animation.setPlaybackRate", { playbackRate: 0 });
+    dismissToast(id);
+    await expect.element(shown("Note deleted")).not.toBeInTheDocument();
   });
 
   test("with reduced motion it shows and goes at once", async () => {
