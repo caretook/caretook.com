@@ -147,8 +147,7 @@ describe("the sheet", () => {
     await userEvent.click(sheetButton("Edit Sulfa"));
     await save(EDIT, { reaction: "rash" });
     await waitUntil(() => !EDIT(), "the edit form to close");
-    await device.settle();
-    expect(sheetRows()).toEqual(["Penicillin (hives, severe)", "Sulfa (rash)"]);
+    await expect.poll(sheetRows).toEqual(["Penicillin (hives, severe)", "Sulfa (rash)"]);
     expect(await device.query(ALLERGY_SQL, ["Sulfa"])).toMatchObject([
       { reaction: "rash", severity: "unknown" },
     ]);
@@ -168,7 +167,7 @@ describe("the sheet", () => {
 
     await userEvent.click(await found(() => SHEET()?.querySelector("[data-allergies-done]")));
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
-    expect(section()).toMatchObject({
+    await expect.poll(section).toMatchObject({
       state: "recorded",
       rows: ["Penicillin (hives, severe)"],
       severe: ["Penicillin (hives, severe)"],
