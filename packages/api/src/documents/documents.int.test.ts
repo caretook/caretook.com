@@ -1,3 +1,4 @@
+import type * as DocumentRules from "../../../data/src/domain/documents/documentRules";
 import type { Api } from "../testing";
 
 import { asLocalFileStore, exportService, fileStore, writeLocal } from "@caretook/data";
@@ -15,7 +16,7 @@ import { clientFor, codesOf } from "../testing";
 // few small files reach them.
 
 vi.mock("../../../data/src/domain/documents/documentRules", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../../data/src/domain/documents/documentRules")>()),
+  ...(await importOriginal<typeof DocumentRules>()),
   GROUP_STORAGE_LIMIT: 10_000,
   PERSON_STORAGE_LIMIT: 15_000,
 }));
