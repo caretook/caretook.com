@@ -5,10 +5,10 @@ import {
   DEFAULT_LANGUAGE,
   LANGUAGE_COOKIE,
   languageFromCookies,
-  parseLanguage,
   resolveLanguage,
   type Language,
 } from "@caretook/data/language";
+import { pageAt } from "../../routes/marketing/site/pages";
 import { loadTranslations, type TextGroup } from "@caretook/data/i18n";
 import { addTranslation, deviceText } from "./text";
 import { loadingText } from "./textLoading";
@@ -125,11 +125,11 @@ export const enterApp = async () => {
 };
 
 /**
- * The language the server rendered the page in: `<html lang>`, which the
- * route sets (`documentLanguage`), so a translated public page's (`/es/about`)
- * whatever the device's.
+ * The language of the translated public page at the address (`/es/about`), or
+ * null on any other page: a shared page the server rendered in the device's
+ * language (`/sign-in`, `/app/…`) is not one, and needs no other text.
  */
-const renderedLanguage = () => parseLanguage(globalThis.document?.documentElement?.lang);
+const pageLanguage = (): Language | null => pageAt(globalThis.location?.pathname ?? "")?.language ?? null;
 
 /** The signed-out text of each language a page has asked for, loading or here. */
 const pageTexts = new Map<Language, Promise<void>>();
@@ -153,7 +153,7 @@ export const pageText = (language: Language): Promise<void> => {
   return loading;
 };
 
-/** A translated page's text on another language's device, START_WAIT_MS at most: the page renders as the server did. */
+/** An `/es/` page's text on a device of another language, START_WAIT_MS at most: the page renders as the server did. */
 const startPage = (language: Language) =>
   Promise.race([
     pageText(language).catch((e: unknown) => console.warn("Couldn't load the page's text", e)),
@@ -162,13 +162,13 @@ const startPage = (language: Language) =>
 
 /**
  * The device's start, before the first render: its language's text is loaded
- * first, so the page doesn't flash English, and so is a translated page's
- * (`/es/…`) in its own. English on an English page loads nothing and needs no
+ * first, so the page doesn't flash English, and so is an `/es/…` page's in
+ * its own, only on that address. English on an English page loads nothing and needs no
  * wait: null.
  */
 export const startLanguage = (inputs: DeviceInputs = readDevice()): Promise<unknown> | null => {
   const language = deviceLanguage(inputs);
-  const page = renderedLanguage();
+  const page = pageLanguage();
   const starts = [
     language === DEFAULT_LANGUAGE ? null : startIn(language, pageGroups()),
     page && page !== DEFAULT_LANGUAGE && page !== language ? startPage(page) : null,
