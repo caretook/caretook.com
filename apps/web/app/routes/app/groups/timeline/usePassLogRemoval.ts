@@ -2,7 +2,9 @@ import type { ActionResult } from "~/lib/core/api";
 import type { SyncDb } from "~/lib/sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
+import { timeline } from "@caretook/data/i18n";
 import { useCallback, useState } from "react";
+import { activeWords } from "~/lib/i18n/useWords";
 import { deleteDoses } from "~/lib/medications/deleteDoses";
 import { isDoseEntry, toMedicationEntry } from "~/lib/medications/medications.sync";
 import { passLogDosesQuery } from "~/lib/medications/passLogs.sync";
@@ -16,14 +18,18 @@ import { getSync } from "~/lib/sync";
  * them changes nothing) and soft-deleted at once (`removeDoses`, a local
  * write), then the action recorded ("Morning log deleted") with Undo, which
  * brings the same doses back as they were (`restorePassLog`). A refusal (no
- * permission) is the result. A round with no dose left records nothing.
+ * permission) is the result. A round with no dose left records nothing. The
+ * label is in the language in use when it is made (`words`).
  */
 export async function deletePassLog(
   db: SyncDb,
   groupId: string,
   passLogId: string,
   passName: string | null,
+  words = activeWords(),
 ): Promise<ActionResult> {
+  const t = words.of(timeline);
+  const name = passName?.trim();
   const rows = await readRows<EntryRow>(db, passLogDosesQuery(groupId, passLogId));
   const doses = rows.flatMap((r) => {
     const entry = toMedicationEntry(r);
@@ -31,7 +37,7 @@ export async function deletePassLog(
   });
   return deleteDoses(db, doses, {
     groupId,
-    label: `${passName?.trim() || "Medication"} log deleted`,
+    label: name ? t("pass.deleted", { name }) : t("pass.deletedUnnamed"),
     toastData: { "data-pass-log-removed": passLogId },
   });
 }

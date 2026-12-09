@@ -1,6 +1,8 @@
+import { timeline } from "@caretook/data/i18n";
 import { useLocation } from "react-router";
 import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
 import { clearDay } from "~/lib/timeline/timelineFilters";
 import { TimelineDayPicker } from "./TimelineDayPicker";
 
@@ -10,6 +12,7 @@ import { TimelineDayPicker } from "./TimelineDayPicker";
  */
 export function BackToToday({ groupId }: { groupId: string }) {
   const { search } = useLocation();
+  const t = useText(timeline);
   return (
     <div
       data-jump-controls=""
@@ -17,9 +20,9 @@ export function BackToToday({ groupId }: { groupId: string }) {
     >
       <div className="pointer-events-auto flex gap-2">
         <Button to={appUrls.timeline(groupId, clearDay(search))} size="sm" data-back-to-today="">
-          Back to today
+          {t("back.today")}
         </Button>
-        <TimelineDayPicker label="Go to another day" floating />
+        <TimelineDayPicker label={t("back.anotherDay")} floating />
       </div>
     </div>
   );
