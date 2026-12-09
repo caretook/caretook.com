@@ -158,6 +158,9 @@ export type { SetConditionManagersInput } from "./recipientConditionService";
 import * as appointmentSeriesService from "./appointmentSeriesService";
 export { appointmentSeriesService };
 export type { SeriesWriteOptions } from "./appointmentSeriesService";
+import * as seriesEditService from "./seriesEditService";
+export { seriesEditService };
+export type { SeriesEditInput, SeriesEditResult } from "./seriesEditService";
 
 import * as calendarSettingService from "./calendarSettingService";
 export { calendarSettingService };
