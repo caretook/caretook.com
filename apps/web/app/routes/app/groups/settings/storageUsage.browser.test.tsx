@@ -1,12 +1,12 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import * as account from "~/routes/app/settings/account/route";
 import * as settingsLayoutAccount from "~/routes/app/settings/layout/route";
 import * as details from "./details/route";
 import * as settingsLayout from "./layout/route";
-import { apiCalls } from "../../../../../test/api";
+import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
@@ -36,10 +36,10 @@ const USAGE = {
   person: { bytes: 5 * MB, limit: 2 * GB },
 };
 
-const open = (target: "group" | "account", connected = true) => {
+const open = (target: "group" | "account", connected = true, usage: () => unknown = () => USAGE) => {
   const calls = apiCalls();
   const api = calls.record({
-    "documents.usage": () => USAGE,
+    "documents.usage": usage,
     "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
     "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }),
     "me.contact": () => null,
@@ -67,6 +67,15 @@ describe("storage used", () => {
     await open("account");
     const card = page.getByRole("region", { name: "Your document storage" });
     await expect.element(card.getByText("5 MB of 2 GB")).toBeVisible();
+  });
+
+  test("a failed call hides the card and reports the error", async () => {
+    const reported = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const calls = await open("group", true, () => refusal("permissions:unauthorized"));
+    await expect.poll(() => reported.mock.calls.length).toBeGreaterThan(0);
+    expect(calls.of("documents.usage")).toHaveLength(1);
+    expect(document.querySelector("[data-storage-used]")).toBeNull();
+    reported.mockRestore();
   });
 
   test.each(["group", "account"] as const)(

@@ -28,7 +28,10 @@ export function StorageUsage({ scope, groupId }: { scope: "group" | "person"; gr
     rpc.documents
       .usage({ groupId })
       .then((usage) => current && setAmount(usage[scope]))
-      .catch(() => current && setAmount(undefined));
+      .catch((e: unknown) => {
+        console.error("Couldn't load the storage used", e);
+        if (current) setAmount(undefined);
+      });
     return () => {
       current = false;
     };
