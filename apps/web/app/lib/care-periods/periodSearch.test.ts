@@ -1,15 +1,7 @@
 import type { SearchablePeriod } from "./periodSearch";
 
 import { describe, expect, it } from "vitest";
-import {
-  choiceText,
-  duringChipName,
-  duringText,
-  findPeriodChoice,
-  periodChoices,
-  periodWhere,
-  rangeUntilNow,
-} from "./periodSearch";
+import { choiceText, findPeriodChoice, periodChoices, periodWhere, rangeUntilNow } from "./periodSearch";
 import { periodSpans } from "@caretook/data/domain";
 
 const LA = "America/Los_Angeles";
@@ -76,11 +68,9 @@ describe("periodChoices", () => {
     expect(findPeriodChoice([], "rehab")).toBeNull();
   });
 
-  it("words a choice and its chip", () => {
+  it("words a choice", () => {
     const rehab = findPeriodChoice(choices, "rehab")!;
     expect(choiceText(rehab)).toBe("Rehab at Oak Hills · Nov 8 – Nov 13");
-    expect(duringText(rehab)).toBe("During Rehab at Oak Hills");
-    expect(duringChipName(rehab)).toBe("During Rehab at Oak Hills, Nov 8 – Nov 13: search every date");
   });
 });
 

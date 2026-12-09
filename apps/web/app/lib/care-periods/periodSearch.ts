@@ -67,14 +67,6 @@ export const findPeriodChoice = (choices: readonly PeriodChoice[], id: string | 
 /** A choice in a list: "Rehab at Oak Hills · Nov 3 – Nov 12". */
 export const choiceText = (choice: PeriodChoice) => `${choice.name} · ${choice.dates}`;
 
-/** The timeline's period chip: "During Rehab at Oak Hills". */
-export const duringText = (choice: PeriodChoice, language = activeLanguage()) =>
-  activeWords(language).of(carePeriods)("search.during", { period: choice.name });
-
-/** The chip's accessible name, with the dates and what it does. */
-export const duringChipName = (choice: PeriodChoice, language = activeLanguage()) =>
-  activeWords(language).of(carePeriods)("search.chip", { period: choice.name, dates: choice.dates });
-
 /** A range with an end: the current period's runs up to `now`. */
 export const rangeUntilNow = (range: PeriodChoice["range"], now: Date) => ({
   from: range.from,
