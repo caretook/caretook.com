@@ -5,14 +5,14 @@ import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, newId, TEST_USER } from "../../../../../test/fixtures";
 import { medicationEntriesQuery } from "~/lib/medications/medications.sync";
-import { MEDICATION_TYPE_LABELS, medicationTypeDetail } from "@caretook/data/domain";
+import { MEDICATION_TYPE_LABELS } from "@caretook/data/domain";
+import { medicationPrint } from "@caretook/data/i18n";
 import {
-  changeText,
-  FORM_LABELS,
-  scheduleZoneNote,
-  STATUS_LABELS,
-  STOP_REASON_LABELS,
-} from "@caretook/data/schema";
+  medicationForm as FORM_LABELS,
+  medicationStatus as STATUS_LABELS,
+  stopReason as STOP_REASON_LABELS,
+} from "@caretook/data/labels/medications";
+import { changeText, scheduleZoneNote } from "@caretook/data/schema";
 import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
 import * as provider from "../provider/route";
@@ -123,7 +123,7 @@ describe("the page", () => {
     const state = medPage();
     expect(state.badge).toBe(STATUS_LABELS.discontinued);
     // Added before types.
-    expect(state.rows.type).toBe(medicationTypeDetail(null));
+    expect(state.rows.type).toBe(medicationPrint.text.page.details.typeNotSet);
     expect(state.stopped).toMatch(
       new RegExp(
         `^${STATUS_LABELS.discontinued} \\w{3} \\d{1,2}, \\d{4} · ${STOP_REASON_LABELS.sideEffects}`,

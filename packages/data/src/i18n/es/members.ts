@@ -64,6 +64,9 @@ export default {
       title: "Invitar por correo",
       intro: "Le enviaremos por correo un enlace que funciona durante 7 días, solo con esa dirección.",
       email: "Correo electrónico",
+      language: "Su idioma",
+      languageHelp:
+        "La invitación se escribe en este idioma, y una cuenta nueva empieza en él. Puede cambiarlo después.",
       submit: "Enviar invitación",
       sending: "Enviando…",
       enterEmail: "Escribe una dirección de correo.",

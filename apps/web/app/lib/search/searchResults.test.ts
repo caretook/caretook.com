@@ -1,5 +1,6 @@
 import type { RankedHit } from "./searchResults";
 
+import { searchKind } from "@caretook/data/labels/search";
 import { describe, expect, it } from "vitest";
 import {
   compareHits,
@@ -115,7 +116,7 @@ describe("searchSections", () => {
       medication: { hits: [hit("m1", { type: "medication" })], total: 1 },
     });
     expect(sections.map((s) => s.type)).toEqual(["medication", "entry"]);
-    expect(sections.map((s) => s.label)).toEqual(["Medications", "Timeline entries"]);
+    expect(sections.map((s) => searchKind[s.type])).toEqual(["Medications", "Timeline entries"]);
   });
 
   it("puts todos after medications and before entries", () => {
@@ -126,7 +127,12 @@ describe("searchSections", () => {
       provider: { hits: [hit("p1", { type: "provider" })], total: 1 },
     });
     expect(sections.map((s) => s.type)).toEqual(["provider", "medication", "todo", "entry"]);
-    expect(sections.map((s) => s.label)).toEqual(["Providers", "Medications", "Todos", "Timeline entries"]);
+    expect(sections.map((s) => searchKind[s.type])).toEqual([
+      "Providers",
+      "Medications",
+      "Todos",
+      "Timeline entries",
+    ]);
   });
 
   it("puts conditions after medications and before todos", () => {
@@ -137,7 +143,12 @@ describe("searchSections", () => {
       medication: { hits: [hit("m1", { type: "medication" })], total: 1 },
     });
     expect(sections.map((s) => s.type)).toEqual(["medication", "condition", "todo", "entry"]);
-    expect(sections.map((s) => s.label)).toEqual(["Medications", "Conditions", "Todos", "Timeline entries"]);
+    expect(sections.map((s) => searchKind[s.type])).toEqual([
+      "Medications",
+      "Conditions",
+      "Todos",
+      "Timeline entries",
+    ]);
     expect(resultCountText(sections, "x")).toBe("1 medication, 1 condition, 1 todo and 1 entry");
   });
 

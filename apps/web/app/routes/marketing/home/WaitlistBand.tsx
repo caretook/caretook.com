@@ -1,14 +1,15 @@
 import type { WaitlistBandContent } from "../sections/types";
 
+import { publicForms } from "@caretook/data/i18n";
 import { formString } from "~/lib/core/form";
+import { useText } from "~/lib/i18n/useText";
 import { rpc } from "~/lib/core/rpc";
 import { waitlistSource } from "../sections/forms";
+import { useSiteLanguage } from "../site/language";
 import { PublicFormFrame, SelectField, SubmitButton, TextField, usePublicForm } from "../sections/PublicForm";
 import { BAND_ACCENT, CONTAINER, H2, SECTION } from "../sections/look";
 import { CTA_ON_ACCENT, CtaLink } from "../sections/Sections";
-import { CARING_FOR, CARING_FOR_LABELS, HEARD_FROM_MAX, NAME_MAX } from "@caretook/data/domain";
-
-const CARING_FOR_OPTIONS = CARING_FOR.map((value) => ({ value, label: CARING_FOR_LABELS[value] }));
+import { CARING_FOR, HEARD_FROM_MAX, NAME_MAX } from "@caretook/data/domain";
 
 /**
  * Home's waitlist band (`/#waitlist`): the form, and "Have an access code?".
@@ -17,15 +18,18 @@ const CARING_FOR_OPTIONS = CARING_FOR.map((value) => ({ value, label: CARING_FOR
  */
 export function WaitlistBand({ content }: { content: WaitlistBandContent }) {
   const copy = content.form;
-  const form = usePublicForm((data, guard) =>
-    rpc.public.waitlist.join({
-      email: formString(data, "email"),
-      firstName: formString(data, "firstName"),
-      caringFor: formString(data, "caringFor") as (typeof CARING_FOR)[number] | "",
-      heardFrom: formString(data, "heardFrom"),
-      source: waitlistSource(window.location.pathname, window.location.search),
-      ...guard,
-    }),
+  const t = useText(publicForms);
+  const form = usePublicForm(
+    (data, guard) =>
+      rpc.public.waitlist.join({
+        email: formString(data, "email"),
+        firstName: formString(data, "firstName"),
+        caringFor: formString(data, "caringFor") as (typeof CARING_FOR)[number] | "",
+        heardFrom: formString(data, "heardFrom"),
+        source: waitlistSource(window.location.pathname, window.location.search),
+        ...guard,
+      }),
+    useSiteLanguage(),
   );
 
   return (
@@ -67,7 +71,10 @@ export function WaitlistBand({ content }: { content: WaitlistBandContent }) {
             name="caringFor"
             copy={copy.caringFor}
             none={copy.caringFor.none}
-            options={CARING_FOR_OPTIONS}
+            options={CARING_FOR.map((value) => ({
+              value,
+              label: t(`caringFor.${value}`, { lng: form.language }),
+            }))}
             error={form.error("caringFor")}
           />
           <TextField

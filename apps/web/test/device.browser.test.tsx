@@ -4,12 +4,14 @@ import { Form, useActionData, useLoaderData, useLocation } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
+import { checkSessionNow } from "~/lib/auth/session";
 import { searchEntryIds, searchIndexStatus } from "~/lib/search/search.sync";
+import { syncUserId } from "~/lib/sync";
 import { createEntry, removeEntry } from "~/lib/timeline/timeline.sync";
 import { closeDevices, renderWithDevice } from "./device";
 import { found, WAIT_TIMEOUT } from "./found";
 import { getByCss } from "./locators";
-import { fx, TEST_GROUP } from "./fixtures";
+import { fx, TEST_GROUP, TEST_USER } from "./fixtures";
 import { PROBE } from "./probe";
 import { parseSearch } from "@caretook/data/domain";
 import { LogLevels } from "@powersync/web";
@@ -365,5 +367,40 @@ describe("a closed device is let go, so a file can open any number of them", () 
         return opened.deref() === undefined;
       })
       .toBe(true);
+  });
+});
+
+describe("a session check a test leaves running", () => {
+  // Left running past the reset, it asked again on the next test's answers or none, and a
+  // signed-out answer took Vitest's frame to /sign-in (the file hung).
+  test("closeDevices waits for it: it ends on the test's own answer, with the device still open", async () => {
+    const { id, name, email } = TEST_USER;
+    let asked = 0;
+    let answer!: (value: unknown) => void;
+    await open({
+      api: {
+        "/api/auth/get-session": () => {
+          asked++;
+          return new Promise((resolve) => (answer = resolve));
+        },
+      },
+    });
+    /** Whose database the device still has when the check ends (null: closed by then). */
+    let deviceAtEnd: string | null | undefined;
+    void checkSessionNow(id).finally(() => (deviceAtEnd = syncUserId()));
+    await expect.poll(() => asked).toBe(1);
+
+    // As after each test (test/setup.ts), with the answer still to come.
+    await cleanup();
+    const closing = closeDevices();
+    // A frame on, closeDevices would long have reset the device had it not waited.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const deviceAtAnswer = syncUserId();
+    answer({
+      session: { id: "session-fictional", userId: id },
+      user: { id, name, email, emailVerified: true },
+    });
+    await closing;
+    expect({ deviceAtAnswer, deviceAtEnd }).toEqual({ deviceAtAnswer: id, deviceAtEnd: id });
   });
 });

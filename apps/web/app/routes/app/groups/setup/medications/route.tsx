@@ -9,6 +9,7 @@ import { Card, List, TITLE_SUB } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicationFormData";
 import { loadFormSources, useMedicationFormSources } from "~/lib/medications/medicationFormSources";
 import { createMedication, medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
@@ -50,6 +51,7 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function SetupMedications({ loaderData }: Route.ComponentProps) {
   const t = useText(setup);
+  const words = useWords();
   const { id: groupId, recipient } = useGroup();
   const { providers, names, passes, conditions } = useMedicationFormSources(groupId, loaderData);
   const query = medicationsQuery(groupId);
@@ -58,6 +60,7 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
   const zoneNote = scheduleZoneNote(
     recipient?.timeZone ?? null,
     Intl.DateTimeFormat().resolvedOptions().timeZone,
+    words,
   );
   // Each save starts a new, empty form.
   const [formKey, setFormKey] = useState(0);

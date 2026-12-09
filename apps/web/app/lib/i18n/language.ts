@@ -5,6 +5,7 @@ import {
   DEFAULT_LANGUAGE,
   LANGUAGE_COOKIE,
   languageFromCookies,
+  parseLanguage,
   resolveLanguage,
   type Language,
 } from "@caretook/data/language";
@@ -124,11 +125,53 @@ export const enterApp = async () => {
 };
 
 /**
+ * The language the server rendered the page in: `<html lang>`, which the
+ * route sets (`documentLanguage`), so a translated public page's (`/es/about`)
+ * whatever the device's.
+ */
+const renderedLanguage = () => parseLanguage(globalThis.document?.documentElement?.lang);
+
+/** The signed-out text of each language a page has asked for, loading or here. */
+const pageTexts = new Map<Language, Promise<void>>();
+
+/**
+ * A page's own words in its language when that isn't the device's (a
+ * translated public page's forms say their messages in the page's language):
+ * the language's signed-out text, the device staying in its own. Once each;
+ * a failed load is tried again next time. English is always here.
+ */
+export const pageText = (language: Language): Promise<void> => {
+  if (language === DEFAULT_LANGUAGE) return Promise.resolve();
+  let loading = pageTexts.get(language);
+  if (!loading) {
+    loading = load(language, GROUPS.slice(0, 1)).catch((e: unknown) => {
+      pageTexts.delete(language);
+      throw e;
+    });
+    pageTexts.set(language, loading);
+  }
+  return loading;
+};
+
+/** A translated page's text on another language's device, START_WAIT_MS at most: the page renders as the server did. */
+const startPage = (language: Language) =>
+  Promise.race([
+    pageText(language).catch((e: unknown) => console.warn("Couldn't load the page's text", e)),
+    new Promise<void>((resolve) => setTimeout(resolve, START_WAIT_MS)),
+  ]);
+
+/**
  * The device's start, before the first render: its language's text is loaded
- * first, so the page doesn't flash English. English loads nothing and needs no
+ * first, so the page doesn't flash English, and so is a translated page's
+ * (`/es/…`) in its own. English on an English page loads nothing and needs no
  * wait: null.
  */
 export const startLanguage = (inputs: DeviceInputs = readDevice()): Promise<unknown> | null => {
   const language = deviceLanguage(inputs);
-  return language === DEFAULT_LANGUAGE ? null : startIn(language, pageGroups());
+  const page = renderedLanguage();
+  const starts = [
+    language === DEFAULT_LANGUAGE ? null : startIn(language, pageGroups()),
+    page && page !== DEFAULT_LANGUAGE && page !== language ? startPage(page) : null,
+  ].filter((start) => start !== null);
+  return starts.length ? Promise.all(starts) : null;
 };

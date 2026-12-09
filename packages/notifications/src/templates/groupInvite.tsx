@@ -1,7 +1,10 @@
-import { GROUP_ROLE_NAMES, groupRoleInProse } from "@caretook/data/permissions";
+import { labelWords } from "@caretook/data/i18n";
+import { emails } from "@caretook/data/i18n/server";
+import { roleInProse } from "@caretook/data/labels/roles";
+import { GROUP_ROLE_NAMES } from "@caretook/data/permissions";
 import { z } from "zod";
 import { defineNotification } from "../define";
-import { tokenZ } from "./appPath";
+import { greeting, tokenZ } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 
 // An email invite to a care group (careGroupInviteService.createEmail and
@@ -18,24 +21,24 @@ export const groupInvite = defineNotification({
     role: z.enum(GROUP_ROLE_NAMES),
     token: tokenZ,
   }),
-  email: (data, { link }) => {
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
     const href = link(`/invite/${data.token}`);
-    const inviter = data.inviterName?.trim() || "Someone";
+    const inviter = data.inviterName?.trim();
+    const role = labelWords({ roleInProse }, data.role, words);
+    const names = { group: data.groupName, role };
     return {
-      subject: `${inviter} invited you to ${data.groupName}'s care group on Caretook`,
+      subject: inviter
+        ? t("groupInvite.subject", { ...names, inviter })
+        : t("groupInvite.subjectNoInviter", names),
       react: (
-        <EmailLayout preview={`Join ${data.groupName}'s care group on Caretook.`}>
-          <Paragraph>Hi,</Paragraph>
+        <EmailLayout language={language} preview={t("groupInvite.preview", names)}>
+          <Paragraph>{greeting(undefined, words)}</Paragraph>
           <Paragraph>
-            {inviter} invited you to join {data.groupName}'s care group on Caretook as{" "}
-            {groupRoleInProse(data.role)}. Caretook helps family and helpers share what's going on with
-            someone's care.
+            {inviter ? t("groupInvite.body", { ...names, inviter }) : t("groupInvite.bodyNoInviter", names)}
           </Paragraph>
-          <ButtonLink href={href}>See the invitation</ButtonLink>
-          <Muted>
-            The invitation works for 7 days, with this email address only. If you weren't expecting it, you
-            can ignore this email.
-          </Muted>
+          <ButtonLink href={href}>{t("groupInvite.button")}</ButtonLink>
+          <Muted>{t("groupInvite.footer")}</Muted>
         </EmailLayout>
       ),
     };

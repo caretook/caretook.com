@@ -1,4 +1,4 @@
-import type { Text } from "./namespace";
+import type { Review, Text } from "./namespace";
 
 import { describe, expect, it } from "vitest";
 import { LANGUAGES } from "../db/schema/app-shell/language";
@@ -41,6 +41,14 @@ const problems = (language: string, english: Record<string, string>, translated:
 describe.each(Object.entries(TRANSLATIONS))("the %s catalog", (language, namespaces) => {
   it("has every English namespace, once", () => {
     expect(namespaces.map((n) => n.ns).sort()).toEqual(ENGLISH.map((n) => n.ns).sort());
+  });
+
+  it("marks every namespace as unreviewed, or names who reviewed it and when", () => {
+    // A cast or spread can drop the marker the type asks for: read what each namespace really holds.
+    const marked = (reviewed: Review | undefined) =>
+      reviewed === false || Boolean(reviewed?.by.trim() && reviewed.on.trim());
+    const unmarked = namespaces.filter((n) => !marked(n.reviewed as Review | undefined)).map((n) => n.ns);
+    expect(unmarked).toEqual([]);
   });
 
   it.each(namespaces.map((n) => [n.ns, n] as const))("matches English: %s", (ns, namespace) => {

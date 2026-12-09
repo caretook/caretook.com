@@ -117,8 +117,8 @@ export function ActiveFilters({
     range.from && range.to
       ? `${dayText(range.from)} – ${dayText(range.to)}`
       : range.from
-        ? `${t("kit.filterSheet.from")} ${dayText(range.from)}`
-        : `${t("kit.filterSheet.to")} ${dayText(range.to ?? "")}`;
+        ? t("kit.activeFilters.since", { day: dayText(range.from) })
+        : t("kit.activeFilters.until", { day: dayText(range.to ?? "") });
   const buttons = [
     ...chips.map((chip) => {
       const label =

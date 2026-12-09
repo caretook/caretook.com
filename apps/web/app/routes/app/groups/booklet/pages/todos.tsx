@@ -1,12 +1,17 @@
+import type { Words } from "@caretook/data/i18n";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { describedPage } from "~/lib/booklet/booklet";
 import { assigneeOf, todoState } from "@caretook/data/domain";
 import { formatDate } from "@caretook/data/schema";
+import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { todoTrees } from "~/lib/todos/todoTreeView";
@@ -30,10 +35,13 @@ type TodosRows = { todoRows: TodoRow[]; memberRows: MemberRow[] };
 export type TodoSheetRow = { id: string; title: string; due: string; assignee: string; depth: number };
 
 /** The due cell as it reads on paper: "Jun 9, 2027 14:00", "Overdue · Jun 7, 2027", or blank. */
-const dueCell = (todo: LocalTodo, now: Date, timeZone: string) => {
+const dueCell = (todo: LocalTodo, now: Date, timeZone: string, words: Words) => {
   if (!todo.dueOn) return "";
-  const day = `${formatDate(todo.dueOn)}${todo.dueTime ? ` ${todo.dueTime}` : ""}`;
-  return todoState(todo, now, timeZone) === "overdue" ? `Overdue · ${day}` : day;
+  const t = words.of(bookletLogs);
+  const day = formatDate(todo.dueOn, words.locale);
+  // The due time is a 24-hour clock time, as stored.
+  const when = todo.dueTime ? t("todos.dueAt", { day, time: todo.dueTime }) : day;
+  return todoState(todo, now, timeZone) === "overdue" ? t("todos.overdue", { when }) : when;
 };
 
 /**
@@ -46,6 +54,7 @@ export const todoSheet = (
   now: Date,
   timeZone: string,
   nameOf: (userId: string) => string = () => "",
+  words: Words = activeWords(),
 ): TodoSheetRow[] => {
   const open = todos.filter((t) => !t.doneAt && !t.deletedAt);
   const rows: TodoSheetRow[] = [];
@@ -55,7 +64,7 @@ export const todoSheet = (
     rows.push({
       id: todo.id,
       title: todo.title,
-      due: dueCell(todo, now, timeZone),
+      due: dueCell(todo, now, timeZone, words),
       assignee: who.type === "member" ? nameOf(who.userId) : who.type === "name" ? who.name : "",
       depth,
     });
@@ -65,8 +74,6 @@ export const todoSheet = (
   return rows;
 };
 
-const TITLE = "Todos";
-const MARKS = "Tick the box when it's done and add your initials. Write new todos on the blank lines.";
 const CELL = "border-base-300 border-b px-2 py-2 align-middle";
 
 /** A row's left padding in rem, at any depth: the cell's own, then a step a level, so a box sits under its parent's text. */
@@ -77,6 +84,9 @@ const indent = (depth: number) => ({ paddingLeft: `${CELL_PAD + depth * STEP}rem
 function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
   const headingId = useId();
   const group = useGroup();
+  const t = useText(bookletLogs);
+  const shared = useText(booklet);
+  const words = useWords();
   const timeZone = group.recipient?.timeZone || "UTC";
   const tq = todosQuery(groupId);
   const todoRows = useLiveQuery<TodoRow>(tq.sql, tq.params, initial.todoRows);
@@ -84,10 +94,14 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
   const members = useLiveQuery<MemberRow>(mq.sql, mq.params, initial.memberRows);
   const rows = useMemo(
     () =>
-      todoSheet(toTodos(todoRows), now, timeZone, (userId) => {
-        return members.find((m) => m.user_id === userId)?.name ?? "Former member";
-      }),
-    [todoRows, members, now, timeZone],
+      todoSheet(
+        toTodos(todoRows),
+        now,
+        timeZone,
+        (userId) => members.find((m) => m.user_id === userId)?.name ?? t("todos.formerMember"),
+        words,
+      ),
+    [todoRows, members, now, timeZone, t, words],
   );
 
   return (
@@ -96,20 +110,20 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
       aria-labelledby={headingId}
       data-booklet-todos=""
     >
-      <BookletPageHeader title={TITLE} headingId={headingId} now={now} />
-      <MarksLine marks={MARKS} />
+      <BookletPageHeader title={t("todos.title")} headingId={headingId} now={now} />
+      <MarksLine marks={t("todos.marks")} />
       {/* A deep row can be wider than a phone: the table scrolls in its card, not the page. */}
       <div className="overflow-x-auto print:overflow-visible">
         <table className="w-full border-collapse text-left">
           <thead className="text-base-content/70 text-sm">
             <tr>
               <th className={`${CELL} w-10`}>
-                <span className="sr-only">Done</span>
+                <span className="sr-only">{shared("writeIn.done")}</span>
               </th>
-              <th className={CELL}>Todo</th>
-              <th className={CELL}>Due</th>
-              <th className={CELL}>Who</th>
-              <th className={`${CELL} w-20`}>Initials</th>
+              <th className={CELL}>{t("todos.columns.todo")}</th>
+              <th className={CELL}>{t("todos.columns.due")}</th>
+              <th className={CELL}>{t("todos.columns.who")}</th>
+              <th className={`${CELL} w-20`}>{shared("writeIn.initials")}</th>
             </tr>
           </thead>
           <tbody>
@@ -158,9 +172,14 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
 export const page: BookletPage<TodosRows> = {
   id: "todos",
   order: 70,
-  title: TITLE,
-  purpose: "The open todos to tick off by hand, with blank lines for new ones.",
-  marks: MARKS,
+  ...describedPage((words) => {
+    const t = words.of(bookletLogs);
+    return {
+      title: t("todos.title"),
+      purpose: t("todos.purpose"),
+      marks: t("todos.marks"),
+    };
+  }),
   orientation: "portrait",
   visible: () => true,
   load: async (db, groupId) => {

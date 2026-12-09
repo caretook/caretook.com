@@ -326,6 +326,19 @@ describe("the sign-in email (link and code)", () => {
     expect(again.headers.get("location")).toContain("error=INVALID_TOKEN");
   });
 
+  it("writes the email in the language of the page that asked for it", async () => {
+    const htmlLang = (html: string) => /<html[^>]*\slang="([\w-]+)"/.exec(html)?.[1];
+    const askFrom = async (headers: Headers) => {
+      const login = await createLogin();
+      await api().signInMagicLink({ body: { email: login.email }, headers, asResponse: true });
+      return htmlLang((await lastMail(login.email, "signInEmail")).html);
+    };
+    // The language cookie a Spanish page sets, then a browser that asks for Spanish.
+    expect(await askFrom(new Headers({ cookie: "caretook:lang=es" }))).toBe("es");
+    expect(await askFrom(new Headers({ "accept-language": "es-MX,es;q=0.9,en;q=0.5" }))).toBe("es");
+    expect(await askFrom(new Headers({ "accept-language": "en-US,en;q=0.9" }))).toBe("en");
+  });
+
   it("signs in with the same email's code, and refuses a wrong one", async () => {
     const login = await createLogin();
     await sendSignInEmail(login.email);

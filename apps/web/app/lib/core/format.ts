@@ -108,20 +108,6 @@ export const formatAgo = (iso: string, now = Date.now(), language = activeLangua
   return shortDayFormat(language).format(new Date(iso));
 };
 
-const DAY_MS = 86_400_000;
-
-/** How far off a time is, either side of now: "in 25m", "in 3h", "tomorrow"; a past one as `formatAgo`. */
-export const formatRelative = (iso: string, now = Date.now(), language = activeLanguage()) => {
-  const ahead = new Date(iso).getTime() - now;
-  const minutes = Math.round(ahead / 60_000);
-  if (minutes < 1) return formatAgo(iso, now, language);
-  if (minutes < 60) return relative(language).format(minutes, "minute");
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return relative(language).format(hours, "hour");
-  const days = Math.round(ahead / DAY_MS);
-  return days < 7 ? relative(language).format(days, "day") : shortDayFormat(language).format(new Date(iso));
-};
-
 /** "a", "a and b", "a, b and c" (no comma before the last, which `Intl` would add in American English). */
 export const formatList = (items: readonly string[], language = activeLanguage()) => {
   if (items.length <= 1) return items[0] ?? "";

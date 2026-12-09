@@ -22,6 +22,20 @@ export const layoutContentEs = {
     owner: "Caretook",
   },
   skipLink: "Saltar al contenido",
+  sections: {
+    onThisPage: "En esta página",
+    toBeWritten: "Por escribir",
+  },
+  legal: {
+    draftTitle: "BORRADOR, aún sin revisar.",
+    draftBody:
+      "Este texto es un borrador para revisión legal. No es definitivo y puede cambiar antes de que Caretook abra al público.",
+    lastUpdated: "Última actualización",
+    inPlainWords: "En palabras sencillas",
+    sectionLink: "Enlace a esta sección: {heading}",
+    governing:
+      "Esta es una traducción de cortesía. Si el texto en español y el texto en inglés difieren, rige la [versión en inglés]({path}).",
+  },
   pages: {
     home: "Inicio",
     features: "Funciones",

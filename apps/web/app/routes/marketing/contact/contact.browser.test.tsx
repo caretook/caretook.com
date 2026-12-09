@@ -5,6 +5,12 @@ import { fixClock } from "../../../../test/found";
 import { openMarketing } from "../marketingWorld";
 import { content } from "./content";
 import { labelled } from "../../../../test/required";
+import { renderWithDevice } from "../../../../test/device";
+import { applyLanguage } from "~/lib/i18n/language";
+import { deviceText } from "~/lib/i18n/text";
+import spanish from "../../../../../../packages/data/src/i18n/es/publicForms";
+import { FORM_MESSAGES } from "../sections/forms";
+import { ContactForm } from "./ContactForm";
 import { HONEYPOT_FIELD, MIN_FORM_MS } from "@caretook/data/domain";
 
 // The contact page's form on one device (moved down from marketing.spec.mjs):
@@ -17,6 +23,32 @@ import { HONEYPOT_FIELD, MIN_FORM_MS } from "@caretook/data/domain";
 const copy = content.form;
 const SEND = "public.contact.send";
 
+/** The server refusing the email, as oRPC answers a failed validation. */
+const refused = () =>
+  Response.json(
+    {
+      json: {
+        defined: false,
+        code: "BAD_REQUEST",
+        status: 400,
+        message: "Input validation failed",
+        data: { issues: [{ path: ["email"], message: "Enter an email address" }] },
+      },
+      meta: [],
+    },
+    { status: 400 },
+  );
+
+/** The form alone in `language`, its send refused, submitted. */
+const refusedIn = async (language: "en" | "es") => {
+  const { screen } = await renderWithDevice({
+    element: <ContactForm copy={copy} language={language} />,
+    api: { [SEND]: refused },
+  });
+  await userEvent.click(screen.getByRole("button", { name: copy.submit }));
+  return screen;
+};
+
 describe("the contact form", () => {
   test("every field a person can reach has a label; the honeypot is out of the tab order", async () => {
     const { screen } = await openMarketing("/contact");
@@ -28,6 +60,22 @@ describe("the contact form", () => {
     expect(reachable.map((el) => el.name)).toEqual(["name", "email", "topic", "message"]);
     for (const el of reachable) expect(el.labels?.[0]?.textContent?.trim(), el.name).toBeTruthy();
     expect(form.querySelector<HTMLInputElement>(`[name="${HONEYPOT_FIELD}"]`)?.tabIndex).toBe(-1);
+  });
+
+  // Before any test loads Spanish onto the device: an English device has none of it.
+  test("its errors are in the page's language on a device in another: a Spanish page", async () => {
+    expect(deviceText.hasResourceBundle("es", "publicForms")).toBe(false);
+    const screen = await refusedIn("es");
+    await expect.element(screen.getByText(spanish.text.failure.invalid)).toBeVisible();
+    await expect.element(screen.getByRole("textbox", { name: labelled(copy.email.label) })).toHaveFocus();
+    expect(screen.getByText("Enter an email address").query()).toBeNull();
+  });
+
+  test("its errors are in the page's language on a device in another: an English page", async () => {
+    await applyLanguage("es");
+    const screen = await refusedIn("en");
+    await expect.element(screen.getByText(FORM_MESSAGES.invalid)).toBeVisible();
+    await expect.element(screen.getByText("Enter an email address")).toBeVisible();
   });
 
   test("sending passes the message and the guard, then thanks politely in place of the form", async () => {

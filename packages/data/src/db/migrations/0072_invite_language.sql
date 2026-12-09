@@ -1,0 +1,2 @@
+ALTER TABLE "care_group_invite" ADD COLUMN "language" text;--> statement-breakpoint
+ALTER TABLE "care_group_invite" ADD CONSTRAINT "care_group_invite_language_check" CHECK ("care_group_invite"."language" IN ('en', 'es'));

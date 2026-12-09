@@ -1,7 +1,7 @@
 import type { SharedField } from "@caretook/data/schema";
 import type { EmergencyMemberRow } from "./emergencyList";
 
-import { ENGLISH, wordsOf } from "@caretook/data/i18n";
+import { careText, ENGLISH, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,13 +15,7 @@ import {
   movedText,
   withoutPhoneText,
 } from "./emergencyList";
-import {
-  memberContactLines,
-  NO_CONTACT_YET,
-  SHARING_HELP,
-  sharedSummary,
-  sharingOptions,
-} from "./memberContact";
+import { memberContactLines, sharedSummary, sharingOptions } from "./memberContact";
 
 const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 
@@ -148,9 +142,9 @@ describe("a member's contacts, in English and Spanish", () => {
       ["Phone numbers", "Contact email", "Address"],
       ["Números de teléfono", "Correo de contacto", "Dirección"],
     ]);
-    expect(SHARING_HELP).toBe(
+    expect(careText.text.sharing.help).toBe(
       "Only what you tick is shown to this group. Your sign-in email is never shown.",
     );
-    expect(NO_CONTACT_YET).toBe("You haven't added any contact details yet.");
+    expect(careText.text.sharing.noContactYet).toBe("You haven't added any contact details yet.");
   });
 });

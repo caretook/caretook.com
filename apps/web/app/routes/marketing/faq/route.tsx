@@ -1,24 +1,34 @@
+import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
 import { FaqList, PageIntro } from "../sections/PageSections";
-import { faqPageJsonLd, marketingMeta, siteUrlFrom } from "../site/meta";
-import { pagePath } from "../site/pages";
+import { metaLanguage, useSiteLanguage } from "../site/language";
+import { faqPageJsonLd, marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
 import { content, faqItems } from "./content";
+import { contentEs, faqItemsEs } from "./content.es";
+
+/** The page in each language; the route (`/faq` or `/es/faq`) says which. */
+const CONTENT: Record<Language, { page: typeof contentEs; items: typeof faqItemsEs }> = {
+  en: { page: content, items: faqItems },
+  es: { page: contentEs, items: faqItemsEs },
+};
 
 export function meta({ matches }: Route.MetaArgs) {
+  const language = metaLanguage(matches);
   return marketingMeta({
-    ...content.meta,
-    path: pagePath("faq"),
+    ...CONTENT[language].page.meta,
+    ...pageMeta("faq", language),
     siteUrl: siteUrlFrom(matches),
-    jsonLd: [faqPageJsonLd(faqItems)],
+    jsonLd: [faqPageJsonLd(CONTENT[language].items)],
   });
 }
 
 export default function Faq() {
+  const { page } = CONTENT[useSiteLanguage()];
   return (
     <>
-      <PageIntro content={content.intro} />
-      <FaqList groups={content.groups} />
+      <PageIntro content={page.intro} />
+      <FaqList groups={page.groups} />
     </>
   );
 }

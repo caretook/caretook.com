@@ -1,12 +1,12 @@
 import type { ActiveExtraChip, FilterState } from "~/components/ui";
 import type { PeriodChoice } from "~/lib/care-periods/periodSearch";
-import type { LocalQuery } from "~/lib/timeline/timeline.sync";
+import type { CountQuery } from "~/lib/timeline/timeline.sync";
 import type { ReactNode } from "react";
 
 import { common, timelineFilters } from "@caretook/data/i18n";
 import { ListFilter, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import { CIRCLE, Collapse, Field, IconButton, SEARCH_PLACEHOLDER, sectionsOn } from "~/components/ui";
+import { CIRCLE, Collapse, Field, IconButton, sectionsOn } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { recordSearch } from "~/lib/search/recentSearches";
 import { useText } from "~/lib/i18n/useText";
@@ -66,8 +66,8 @@ export function FilterChips({
   period: { choices: readonly PeriodChoice[]; current: PeriodChoice | null };
   /** Every filter choice on (`readChoices`): the sheet's state. */
   choices: FilterState;
-  /** The query counting the entries a state shows ("Show N entries"). */
-  countQuery: (state: FilterState) => LocalQuery;
+  /** The query counting the entries a state shows ("Show N entries"), with the entries as its `from`. */
+  countQuery: (state: FilterState) => CountQuery;
   /** A member's name and picture ("Former member" for one who left): the people chips. */
   personOf: (userId: string) => { name: string; image: string | null };
   /** A control for the row's right end (`TOOL_CIRCLE`), after the magnifier and the open field. */
@@ -86,7 +86,9 @@ export function FilterChips({
   const input = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   useEffect(() => {
-    void loadSheet().catch(() => undefined);
+    void loadSheet().catch((error: unknown) => {
+      console.warn("Couldn't preload the filter sheet", error);
+    });
   }, []);
   useEffect(() => {
     if (field.open) input.current?.focus();
@@ -146,7 +148,7 @@ export function FilterChips({
                 type="search"
                 autoComplete="off"
                 enterKeyHint="search"
-                placeholder={SEARCH_PLACEHOLDER}
+                placeholder={tCommon("kit.typeToSearch")}
                 className="input input-sm w-full rounded-full"
                 value={field.value}
                 onChange={(e) => field.change(e.currentTarget.value)}

@@ -21,5 +21,5 @@ export const useSiteLanguage = (): Language =>
 export const metaLanguage = (matches: readonly ({ id: string } | undefined)[]): Language =>
   documentLanguage(
     DEFAULT_LANGUAGE,
-    matches.flatMap((match) => (match ? [match.id] : [])),
+    matches.flatMap((match) => (typeof match?.id === "string" ? [match.id] : [])),
   );

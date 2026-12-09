@@ -1,11 +1,15 @@
 import type { NoteSectionLine } from "@caretook/data/domain";
+import type { Words } from "@caretook/data/i18n";
+import type { Language } from "@caretook/data/language";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { TimedEntry } from "~/lib/appointments/upcoming";
 import type { ContactRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { TodoRow } from "~/lib/todos/todos.sync";
 
+import { describedPage } from "~/lib/booklet/booklet";
 import { todoOrder } from "@caretook/data/domain";
+import { bookletLogs, visitText } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { VisitPrepLines } from "~/components/visitPrep/VisitPrepLines";
 import { cachedSettings } from "~/lib/app-shell/me";
@@ -14,8 +18,13 @@ import { shownPlace } from "~/lib/appointments/entryPlace";
 import { isUpcoming, listedDay, upcomingOrderIn } from "~/lib/appointments/upcoming";
 import { upcomingQueries } from "~/lib/appointments/upcomingQueries.sync";
 import { timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
-import { VISIT_PREP_HEADING, visitPrepSection } from "~/lib/appointments/visitPrep";
+import { visitPrepSection } from "~/lib/appointments/visitPrep";
 import { loadVisitPrepData, loadVisitWindow } from "~/lib/appointments/visitPrep.sync";
+import { localeFor } from "~/lib/i18n/locale";
+import { activeLanguage, textOf } from "~/lib/i18n/text";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { activeWords } from "~/lib/i18n/useWords";
 import { readRows, toTimelineEntries } from "~/lib/timeline/timeline.sync";
 import { entryTodosQuery } from "~/lib/todos/entryTodos.sync";
 import { toTodos } from "~/lib/todos/todos.sync";
@@ -43,9 +52,6 @@ export const VISIT_MED_CHANGE_ROWS = 3;
 /** Follow-up lines at the foot of each sheet. */
 export const FOLLOW_UP_LINES = 4;
 
-/** The visit prep subsection every summary with a current medication has, so it alone says nothing new. */
-const ALWAYS_THERE = "Current medications";
-
 /** One upcoming Event's sheet, as read at open. */
 export type VisitNote = {
   entry: TimedEntry & { title: string | null; place: string | null };
@@ -60,19 +66,26 @@ export type VisitNote = {
 type VisitNotesRows = { notes: VisitNote[] };
 
 /** The summary when a subsection other than the current medications is filled, else null. */
-export const filledSummary = (lines: NoteSectionLine[]) =>
-  lines.some((line) => line.style === "subheading" && line.text !== ALWAYS_THERE) ? lines : null;
+export const filledSummary = (lines: NoteSectionLine[], words: Words = activeWords()) => {
+  // The subsection every summary with a current medication has, so it alone says nothing new.
+  const alwaysThere = words.of(visitText)("section.medications");
+  return lines.some((line) => line.style === "subheading" && line.text !== alwaysThere) ? lines : null;
+};
 
 /** An Event's day and time on paper: "Tuesday, June 9 · 10:30 AM–11:15 AM", in the recipient's zone. */
-export const visitWhen = (entry: TimedEntry, timeZone: string) => {
+export const visitWhen = (entry: TimedEntry, timeZone: string, language: Language = activeLanguage()) => {
   const { zone } = listedDay(entry, timeZone);
-  const day = new Intl.DateTimeFormat(undefined, {
+  const day = new Intl.DateTimeFormat(localeFor(language), {
     weekday: "long",
     month: "long",
     day: "numeric",
     timeZone: zone,
   }).format(new Date(entry.occurredAt));
-  return `${day} · ${timeRange(entry, { timeZone })}`;
+  return textOf(bookletLogs)("visitNotes.when", {
+    day,
+    time: timeRange(entry, { timeZone }, language),
+    lng: language,
+  });
 };
 
 const safeZone = (timeZone: string | null | undefined) => {
@@ -84,9 +97,9 @@ const safeZone = (timeZone: string | null | undefined) => {
   }
 };
 
-const TITLE = "Visit notes";
-const MARKS =
-  "Write answers under each question and add your own. Write each medication change on its own row and tick New, Changed or Stopped; a Caretook member confirms it in the app. Write what happens next under Follow-ups.";
+/** The blank sheet's lines, by their key in `bookletLogs` (`visitNotes.blank`). */
+const BLANK_FIELDS = ["event", "when", "place", "provider"] as const;
+const EVENT_KIND = "event";
 
 function Label({ children }: { children: string }) {
   return <p className="text-base-content/70 pt-2 text-xs font-semibold uppercase">{children}</p>;
@@ -94,6 +107,7 @@ function Label({ children }: { children: string }) {
 
 /** A question and its answer lines: a written one (a todo's title) or a blank one to write in. */
 function Question({ todo }: { todo?: { id: string; title: string } }) {
+  const t = useText(bookletLogs);
   return (
     <div className="break-inside-avoid" data-visit-question={todo?.id ?? ""}>
       {todo ? (
@@ -102,11 +116,11 @@ function Question({ todo }: { todo?: { id: string; title: string } }) {
         </p>
       ) : (
         <>
-          <Label>Question</Label>
+          <Label>{t("visitNotes.question")}</Label>
           <WriteInLines count={1} />
         </>
       )}
-      <Label>Answer</Label>
+      <Label>{t("visitNotes.answer")}</Label>
       <WriteInLines count={ANSWER_LINES} />
     </div>
   );
@@ -125,6 +139,10 @@ function VisitSheet({
   timeZone: string;
   first: boolean;
 }) {
+  const t = useText(bookletLogs);
+  const heading = useText(visitText)("heading");
+  const language = useLanguage();
+  const { list } = useFormat();
   const place = note ? shownPlace(note.entry.place, note.providers) : null;
   const providers = note?.providers.map((p) => p.name) ?? [];
   return (
@@ -133,34 +151,36 @@ function VisitSheet({
       aria-labelledby={headingId}
       data-visit-notes={note?.entry.id ?? ""}
     >
-      <BookletPageHeader title={TITLE} headingId={headingId} now={now} />
-      <MarksLine marks={MARKS} />
+      <BookletPageHeader title={t("visitNotes.title")} headingId={headingId} now={now} />
+      <MarksLine marks={t("visitNotes.marks")} />
       {note ? (
         <div className="space-y-0.5" data-visit-event="">
           <h3 className="text-lg font-semibold" data-visit-field="title">
-            {upcomingTitle({ kind: "event", title: note.entry.title })}
+            {upcomingTitle({ kind: EVENT_KIND, title: note.entry.title }, language)}
           </h3>
-          <p data-visit-field="when">{visitWhen(note.entry, timeZone)}</p>
+          <p data-visit-field="when">{visitWhen(note.entry, timeZone, language)}</p>
           {place && <p data-visit-field="place">{place.text}</p>}
-          {providers.length > 0 && <p data-visit-field="providers">With {providers.join(", ")}</p>}
+          {providers.length > 0 && (
+            <p data-visit-field="providers">{t("visitNotes.with", { providers: list(providers) })}</p>
+          )}
         </div>
       ) : (
         <div data-visit-event="">
-          {["Event", "Day and time", "Place", "Provider"].map((label) => (
-            <div key={label}>
-              <Label>{label}</Label>
+          {BLANK_FIELDS.map((field) => (
+            <div key={field}>
+              <Label>{t(`visitNotes.blank.${field}`)}</Label>
               <WriteInLines count={1} />
             </div>
           ))}
         </div>
       )}
       {note?.summary && (
-        <div className="break-inside-avoid" data-visit-summary="" aria-label={VISIT_PREP_HEADING}>
+        <div className="break-inside-avoid" data-visit-summary="" aria-label={heading}>
           <VisitPrepLines lines={note.summary} />
         </div>
       )}
       <div data-visit-questions="">
-        <h4 className="font-semibold">Questions</h4>
+        <h4 className="font-semibold">{t("visitNotes.questions")}</h4>
         {note?.questions.map((todo) => (
           <Question key={todo.id} todo={todo} />
         ))}
@@ -169,11 +189,11 @@ function VisitSheet({
         ))}
       </div>
       <div className="break-inside-avoid space-y-1" data-visit-med-changes="">
-        <h4 className="font-semibold">Medication changes</h4>
+        <h4 className="font-semibold">{t("visitNotes.medicationChanges")}</h4>
         <MedicationChangeRows count={VISIT_MED_CHANGE_ROWS} />
       </div>
       <div className="break-inside-avoid" data-visit-follow-ups="">
-        <h4 className="font-semibold">Follow-ups</h4>
+        <h4 className="font-semibold">{t("visitNotes.followUps")}</h4>
         <WriteInLines count={FOLLOW_UP_LINES} />
       </div>
     </section>
@@ -213,10 +233,14 @@ function VisitNotesSheet({ initial, now }: BookletSheetProps<VisitNotesRows>) {
 export const page: BookletPage<VisitNotesRows> = {
   id: "visit-notes",
   order: 100,
-  title: TITLE,
-  purpose:
-    "A sheet for each Event in the next two weeks: what's changed since the last visit, questions to ask and room for answers.",
-  marks: MARKS,
+  ...describedPage((words) => {
+    const t = words.of(bookletLogs);
+    return {
+      title: t("visitNotes.title"),
+      purpose: t("visitNotes.purpose"),
+      marks: t("visitNotes.marks"),
+    };
+  }),
   orientation: "portrait",
   visible: () => true,
   load: async (db, groupId, now) => {
@@ -231,6 +255,7 @@ export const page: BookletPage<VisitNotesRows> = {
       (e) => !e.cancelledAt && isUpcoming(e, now) && new Date(e.occurredAt).getTime() < until,
     );
     const units = cachedSettings(db.userId).units;
+    const words = activeWords();
     const notes = await Promise.all(
       entries.map(async (entry): Promise<VisitNote> => {
         const visitWindow = await loadVisitWindow(db, entry.id, now);
@@ -253,7 +278,7 @@ export const page: BookletPage<VisitNotesRows> = {
           providers: contactRows
             .filter((c) => c.entry_id === entry.id && !c.deleted_at && c.name)
             .map((c) => ({ name: c.name ?? "", address: c.address ?? null })),
-          summary: filledSummary(visitPrepSection(prep, visitWindow)),
+          summary: filledSummary(visitPrepSection(prep, visitWindow, undefined, words), words),
           questions: todoOrder(open, now, prep.timeZone).map((t) => ({ id: t.id, title: t.title })),
         };
       }),

@@ -11,7 +11,8 @@ import { PROBE } from "../../../../test/probe";
 import { allergy, at, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { HOSPITAL, PERIOD_ROUTES, PERIODS_URL, track } from "../groups/periods/periodWorld";
 
-// The group menu's care period (care-periods.mjs's group menu steps): the
+// The group menu's care period (care-periods.mjs's group menu steps; GroupMenuPeriod.tsx, its own chunk
+// off the /app shell, so every step here runs through the lazy load): the
 // current period's icon after the recipient's name on the group's screens at
 // 420 and 1280, its name in the button's accessible name and as the icon's
 // hover hint; the open menu's order (no "Now" line); and

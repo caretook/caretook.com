@@ -52,6 +52,9 @@ export const DB_ERRORS = {
   "db:seed:linkKey": {
     message: "Refusing to seed staging without INVITE_LINK_KEY (the server's key, so seeded links open)",
   },
+  "db:seed:now": {
+    message: "Refusing to seed: SEED_NOW is no time (an ISO 8601 time, or unset for the clock)",
+  },
   "db:reset": {
     message: "Failed to reset staging",
   },

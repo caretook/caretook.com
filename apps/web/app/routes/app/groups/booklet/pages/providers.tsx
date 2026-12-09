@@ -1,10 +1,15 @@
+import type { Words } from "@caretook/data/i18n";
 import type { ProviderPhone, ProviderType } from "@caretook/data/schema";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 
+import { booklet, labelWords, providerShell } from "@caretook/data/i18n";
+import { providerTypes } from "@caretook/data/labels/providers";
 import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
-import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
+import { describedPage } from "~/lib/booklet/booklet";
+import { useText } from "~/lib/i18n/useText";
+import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -14,8 +19,6 @@ import { BookletPageHeader } from "../BookletPageHeader";
 // grouped by type in the directory's order (clinicians, practices,
 // pharmacies, other), by name within a group; each with its specialty, every
 // labelled phone and the address on one line. Every member reads it. Live.
-
-const TITLE = "Providers";
 
 export type ProvidersSheetRow = {
   id: string;
@@ -40,12 +43,15 @@ const oneLine = (text: string | null) => {
   return line || null;
 };
 
-/** The list's groups, in type order, each by name; deleted providers and empty groups left out. */
-export const providersSheet = (providers: readonly LocalProvider[]): ProvidersSheetGroup[] => {
+/** The list's groups, in type order, each by name; deleted providers and empty groups left out. Titled in `words`. */
+export const providersSheet = (
+  providers: readonly LocalProvider[],
+  words: Words = activeWords(),
+): ProvidersSheetGroup[] => {
   const live = providers.filter((p) => !p.deletedAt);
   return PROVIDER_TYPES.map((type) => ({
     type,
-    title: PROVIDER_TYPE_META[type].plural,
+    title: labelWords({ providerTypes }, type, words),
     rows: live
       .filter((p) => p.type === type)
       .sort((a, b) => collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -62,9 +68,12 @@ export const providersSheet = (providers: readonly LocalProvider[]): ProvidersSh
 
 function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow[]>) {
   const headingId = useId();
+  const t = useText(booklet);
+  const shell = useText(providerShell);
+  const words = useWords();
   const query = providersQuery(groupId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, initial);
-  const groups = useMemo(() => providersSheet(toProviders(rows)), [rows]);
+  const groups = useMemo(() => providersSheet(toProviders(rows), words), [rows, words]);
 
   return (
     <article
@@ -72,10 +81,10 @@ function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow
       aria-labelledby={headingId}
       data-booklet-providers=""
     >
-      <BookletPageHeader title={TITLE} headingId={headingId} now={now} />
+      <BookletPageHeader title={t("pages.providers.title")} headingId={headingId} now={now} />
       {groups.length === 0 ? (
         <p className="text-base-content/70" data-providers-empty="">
-          No providers yet.
+          {t("providers.none")}
         </p>
       ) : (
         groups.map((group) => (
@@ -106,7 +115,7 @@ function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow
                     )}
                     {row.past && (
                       <span className="text-base-content/70" data-providers-field="past">
-                        {" · Past"}
+                        {` · ${shell("past")}`}
                       </span>
                     )}
                   </p>
@@ -138,9 +147,10 @@ function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow
 export const page: BookletPage<ProviderRow[]> = {
   id: "providers",
   order: 50,
-  title: TITLE,
-  purpose: "Who looks after them: each provider's specialty, phone numbers and address.",
-  marks: null,
+  ...describedPage((words) => {
+    const t = words.of(booklet);
+    return { title: t("pages.providers.title"), purpose: t("pages.providers.purpose"), marks: null };
+  }),
   orientation: "portrait",
   visible: () => true,
   load: (db, groupId) => readRows<ProviderRow>(db, providersQuery(groupId)),

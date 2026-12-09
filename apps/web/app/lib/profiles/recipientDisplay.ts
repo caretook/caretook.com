@@ -11,15 +11,6 @@ import { codeStatus } from "@caretook/data/labels/profiles";
 // labels for the medical basics, and the daily routine's lines. Pure, so web:unit tests it; the profile
 // page, its sheets and the timeline's recipient card all use it.
 
-/** What a viewer sees in place of the writers' details. English: a screen says `profile`'s `viewerDetails`. */
-export const VIEWER_DETAILS_LINE = profile.text.viewerDetails;
-
-/**
- * What an edit control says without a connection (profile writes are online
- * only). English: a screen says `profile`'s `needsConnection`.
- */
-export const PROFILE_NEEDS_CONNECTION = profile.text.needsConnection;
-
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
@@ -67,8 +58,6 @@ export const birthdayText = (value: string, locale?: string, language = activeLa
   if (!DATE.test(value) || Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString(locale ?? localeFor(language), { timeZone: "UTC", dateStyle: "long" });
 };
-
-export const CODE_STATUS_LABELS: Record<CodeStatus, string> = codeStatus;
 
 const isCodeStatus = (value: string): value is CodeStatus => Object.hasOwn(codeStatus, value);
 

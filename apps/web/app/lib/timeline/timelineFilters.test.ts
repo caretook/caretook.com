@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   clearAuthor,
   clearFilters,
-  clearKind,
   clearQuery,
   clearDay,
-  clearVital,
   hasFilters,
   normalizeQuery,
   parseFilters,
@@ -15,10 +13,8 @@ import {
   setKind,
   setQuery,
   setPeriod,
-  clearPeriod,
   setVital,
   addSymptom,
-  removeSymptom,
   clearSymptoms,
   clearTag,
   setTag,
@@ -268,18 +264,6 @@ describe("setAuthor", () => {
   });
 });
 
-describe("clearKind", () => {
-  it("clears the kind and keeps the author", () => {
-    expect(clearKind("?kind=symptom")).toBe("");
-    expect(clearKind(`?kind=symptom&author=${ALEX}`)).toBe(`?author=${ALEX}`);
-  });
-
-  it("returns the same search when no kind is on", () => {
-    expect(clearKind("")).toBe("");
-    expect(clearKind(`?author=${ALEX}`)).toBe(`?author=${ALEX}`);
-  });
-});
-
 describe("clearAuthor", () => {
   it("clears the author and keeps the kind", () => {
     expect(clearAuthor(`?author=${ALEX}`)).toBe("");
@@ -308,7 +292,6 @@ describe("other parameters", () => {
   it("are kept through every change", () => {
     expect(setKind("?x=1", "event")).toBe("?kind=event&x=1");
     expect(setAuthor("?x=1&kind=event", ALEX)).toBe(`?kind=event&author=${ALEX}&x=1`);
-    expect(clearKind("?kind=event&x=1")).toBe("?x=1");
     expect(clearAuthor(`?author=${ALEX}&x=1`)).toBe("?x=1");
     expect(clearFilters(`?kind=event&author=${ALEX}&x=1`)).toBe("?x=1");
     expect(setQuery("?x=1", "fall")).toBe("?q=fall&x=1");
@@ -323,16 +306,6 @@ describe("a round trip", () => {
     search = setAuthor(search, ALEX);
     expect(parseFilters(search)).toEqual({
       kind: "symptom",
-      author: ALEX,
-      q: "",
-      period: null,
-      vital: null,
-      symptoms: [],
-      tag: null,
-    });
-    search = clearKind(search);
-    expect(parseFilters(search)).toEqual({
-      kind: null,
       author: ALEX,
       q: "",
       period: null,
@@ -419,7 +392,6 @@ describe("the search (?q=)", () => {
   it("stays through the kind and author changes", () => {
     expect(setKind("?q=fall", "event")).toBe("?kind=event&q=fall");
     expect(setAuthor("?q=fall&kind=event", ALEX)).toBe(`?kind=event&author=${ALEX}&q=fall`);
-    expect(clearKind("?kind=event&q=fall")).toBe("?q=fall");
     expect(clearAuthor(`?author=${ALEX}&q=fall`)).toBe("?q=fall");
   });
 
@@ -453,16 +425,10 @@ describe("the vital type (?vital=)", () => {
 
   it("returns the same search when it changes nothing", () => {
     expect(setVital("?kind=vital&vital=weight&x=y", "weight")).toBe("?kind=vital&vital=weight&x=y");
-    expect(clearVital("?kind=vital")).toBe("?kind=vital");
     expect(setKind("?kind=vital&vital=weight", "vital")).toBe("?kind=vital&vital=weight");
   });
 
-  it("clearVital keeps the vital kind and the other filters", () => {
-    expect(clearVital(`?kind=vital&vital=weight&author=${ALEX}`)).toBe(`?kind=vital&author=${ALEX}`);
-  });
-
   it("goes when the kind changes or clears", () => {
-    expect(clearKind("?kind=vital&vital=weight")).toBe("");
     expect(setKind("?kind=vital&vital=weight", "symptom")).toBe("?kind=symptom");
     expect(clearFilters("?kind=vital&vital=weight&upcoming=1")).toBe("?upcoming=1");
   });
@@ -479,7 +445,6 @@ describe("the vital type (?vital=)", () => {
 describe("the symptom types (?symptom=, repeated)", () => {
   const NAUSEA = "a1b2c3d4-0000-5000-8000-000000000001";
   const FALL = "a1b2c3d4-0000-5000-8000-000000000002";
-  const PAIN = "a1b2c3d4-0000-5000-8000-000000000003";
 
   it("reads every valid id under kind=symptom only, lower-case, each once, in order", () => {
     expect(parseFilters(`?kind=symptom&symptom=${NAUSEA}&symptom=${FALL}`).symptoms).toEqual([NAUSEA, FALL]);
@@ -515,15 +480,6 @@ describe("the symptom types (?symptom=, repeated)", () => {
     expect(addSymptom(on, NAUSEA.toUpperCase())).toBe(on);
   });
 
-  it("removes one, keeping the others, the kind and the other filters", () => {
-    const on = `?kind=symptom&author=${ALEX}&symptom=${NAUSEA}&symptom=${FALL}&symptom=${PAIN}&x=y`;
-    expect(removeSymptom(on, FALL)).toBe(
-      `?kind=symptom&author=${ALEX}&symptom=${NAUSEA}&symptom=${PAIN}&x=y`,
-    );
-    expect(removeSymptom(`?kind=symptom&symptom=${NAUSEA}`, NAUSEA.toUpperCase())).toBe("?kind=symptom");
-    expect(removeSymptom(`?kind=symptom&symptom=${NAUSEA}`, FALL)).toBe(`?kind=symptom&symptom=${NAUSEA}`);
-  });
-
   it("clears every one, keeping the symptom kind and the other filters", () => {
     expect(clearSymptoms(`?kind=symptom&symptom=${NAUSEA}&symptom=${FALL}&author=${ALEX}&x=y`)).toBe(
       `?kind=symptom&author=${ALEX}&x=y`,
@@ -536,7 +492,6 @@ describe("the symptom types (?symptom=, repeated)", () => {
     expect(setKind(on, "note")).toBe("?kind=note");
     expect(setKind(on, "symptom")).toBe(on);
     expect(setVital(on, "weight")).toBe("?kind=vital&vital=weight");
-    expect(clearKind(on)).toBe("");
     expect(clearFilters(`${on}&upcoming=1`)).toBe("?upcoming=1");
   });
 
@@ -583,11 +538,6 @@ describe("the search's care period (?period=)", () => {
     expect(setPeriod(on, PERIOD)).toBe(on);
   });
 
-  it("clears alone, keeping the search and the other filters", () => {
-    expect(clearPeriod(`?kind=note&q=knee&period=${PERIOD}`)).toBe("?kind=note&q=knee");
-    expect(clearPeriod("?q=knee")).toBe("?q=knee");
-  });
-
   it("stays when the search goes", () => {
     const on = `?kind=note&q=knee&period=${PERIOD}`;
     expect(clearQuery(on)).toBe(`?kind=note&period=${PERIOD}`);
@@ -598,7 +548,6 @@ describe("the search's care period (?period=)", () => {
 
   it("stays through other changes while there's no search", () => {
     expect(setKind(`?period=${PERIOD}`, "note")).toBe(`?kind=note&period=${PERIOD}`);
-    expect(clearKind(`?period=${PERIOD}`)).toBe(`?period=${PERIOD}`);
   });
 });
 
@@ -647,9 +596,7 @@ describe("the day jump (?day=)", () => {
     ["setAuthor", (s: string) => setAuthor(s, SAM)],
     ["setVital", (s: string) => setVital(s, "heartRate")],
     ["setQuery", (s: string) => setQuery(s, "walk")],
-    ["clearKind", (s: string) => clearKind(s)],
     ["clearAuthor", (s: string) => clearAuthor(s)],
-    ["clearVital", (s: string) => clearVital(s)],
     ["clearFilters", (s: string) => clearFilters(s)],
   ])("%s clears the day", (_name, apply) => {
     const search = `?kind=vital&author=${ALEX}&vital=weight&day=2026-11-03`;
@@ -719,7 +666,6 @@ describe("the tag (?tag=)", () => {
     expect(parseFilters(setKind(on, "event")).tag).toBe(TAG);
     expect(parseFilters(setAuthor(on, SAM)).tag).toBe(TAG);
     expect(parseFilters(setQuery(on, "fall")).tag).toBe(TAG);
-    expect(parseFilters(clearKind(setKind(on, "event"))).tag).toBe(TAG);
     expect(parseFilters(clearQuery(setQuery(on, "fall"))).tag).toBe(TAG);
     expect(parseFilters(addSymptom(on, SAM)).tag).toBe(TAG);
   });

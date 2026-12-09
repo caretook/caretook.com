@@ -3,7 +3,7 @@ import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 import { describe, expect, test } from "vitest";
 import * as booklet from "./route";
 import { page as providersPage } from "./pages/providers";
-import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
+import { providerTypes } from "@caretook/data/labels/providers";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
@@ -41,7 +41,7 @@ const helper = fx.provider({ type: "other", name: "Ride Share Co", specialty: "T
 const gone = fx.provider({ name: "Dr. Gone Away", deletedAt: hoursAgo(24) });
 
 const PLURALS = ["clinician", "practice", "pharmacy", "other"].map(
-  (t) => PROVIDER_TYPE_META[t as keyof typeof PROVIDER_TYPE_META].plural,
+  (t) => providerTypes[t as keyof typeof providerTypes],
 );
 
 const WORLD = [lark, alvarez, clinic, pharmacy, helper, gone];

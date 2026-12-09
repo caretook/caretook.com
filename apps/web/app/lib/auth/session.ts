@@ -355,36 +355,58 @@ export const leaveFor = (userId: string) => {
 
 type Checked = Session | Exclude<Resolved, SessionUser> | "left";
 
+/** Session work under way: checks, rechecks and asks after a refused sync, until each settles. */
+const underWay = new Set<Promise<unknown>>();
+
+const tracked = <T>(work: Promise<T>): Promise<T> => {
+  underWay.add(work);
+  const done = () => void underWay.delete(work);
+  work.then(done, done);
+  return work;
+};
+
+/**
+ * Resolves once no session check, recheck or ask is under way, counting any
+ * that starts while it waits. The test device waits on it before it closes
+ * (test/device.tsx), so a check a test started ends on that test's own
+ * answers, storage and database, never on the next test's.
+ */
+export const sessionChecksDone = async () => {
+  while (underWay.size > 0) await Promise.allSettled([...underWay]);
+};
+
 let inflight: Promise<Checked> | null = null;
 
 const check = () =>
-  (inflight ??= (async function ask(): Promise<Checked> {
-    // Taken before asking, so a sign-in during the request isn't credited to it.
-    const epoch = sessionEpoch();
-    // A copy kept past its limit goes before anything else (B-290).
-    await expireKept(wipeKept).catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
-    const user = await resolveUser();
-    if (typeof user === "string") {
-      known = null;
-      return user;
-    }
-    // Someone else's changes kept after their session ended go before anything
-    // is read or sent, even if the database then can't open.
-    if (readChangesKept() !== null) dropKeptChanges(user.id);
-    cacheUser(user);
-    if (leaveFor(user.id)) return "left";
-    // Cached first, then the wait, which needn't keep the turn: a wipe that
-    // begins later sees whose the device is, and one under way is over before
-    // the file opens. It may have signed this very person out: ask again.
-    const cached = readItem(USER_KEY);
-    await inTurn(() => undefined);
-    if (readItem(USER_KEY) !== cached) return ask();
-    const session = { user, db: await openSync(user.id) };
-    known = { ...session, epoch };
-    return session;
-  })().finally(() => {
-    inflight = null;
-  }));
+  (inflight ??= tracked(
+    (async function ask(): Promise<Checked> {
+      // Taken before asking, so a sign-in during the request isn't credited to it.
+      const epoch = sessionEpoch();
+      // A copy kept past its limit goes before anything else (B-290).
+      await expireKept(wipeKept).catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
+      const user = await resolveUser();
+      if (typeof user === "string") {
+        known = null;
+        return user;
+      }
+      // Someone else's changes kept after their session ended go before anything
+      // is read or sent, even if the database then can't open.
+      if (readChangesKept() !== null) dropKeptChanges(user.id);
+      cacheUser(user);
+      if (leaveFor(user.id)) return "left";
+      // Cached first, then the wait, which needn't keep the turn: a wipe that
+      // begins later sees whose the device is, and one under way is over before
+      // the file opens. It may have signed this very person out: ask again.
+      const cached = readItem(USER_KEY);
+      await inTurn(() => undefined);
+      if (readItem(USER_KEY) !== cached) return ask();
+      const session = { user, db: await openSync(user.id) };
+      known = { ...session, epoch };
+      return session;
+    })().finally(() => {
+      inflight = null;
+    }),
+  ));
 
 /**
  * A background recheck's answer, from wherever the user is now: signed out
@@ -401,13 +423,15 @@ const check = () =>
 const recheck = (userId: string, going: string) => {
   const from = window.location.href;
   const here = () => (window.location.href === from ? going : window.location.href);
-  return check().then(
-    (session) => {
-      if (session === "signedOut") window.location.assign(signInUrl(new Request(here())));
-      else if (session === "unverified") window.location.assign(accountUrls.verifyEmail());
-      else if (typeof session !== "string" && session.user.id !== userId) void leavePage(userId);
-    },
-    (e: unknown) => console.error("Couldn't recheck the session", e),
+  return tracked(
+    check().then(
+      (session) => {
+        if (session === "signedOut") window.location.assign(signInUrl(new Request(here())));
+        else if (session === "unverified") window.location.assign(accountUrls.verifyEmail());
+        else if (typeof session !== "string" && session.user.id !== userId) void leavePage(userId);
+      },
+      (e: unknown) => console.error("Couldn't recheck the session", e),
+    ),
   );
 };
 
@@ -443,10 +467,13 @@ export const requireSession = async (request: Request): Promise<Session> => {
  * already under way started before the change, so this one waits it out and
  * asks again.
  */
-export const checkSessionNow = async (userId: string) => {
-  await inflight?.catch(() => undefined);
-  await recheck(userId, window.location.href);
-};
+export const checkSessionNow = (userId: string) =>
+  tracked(
+    (async () => {
+      await inflight?.catch(() => undefined);
+      await recheck(userId, window.location.href);
+    })(),
+  );
 
 /** When a refused sync may ask again (`performance.now`): never while it's asking. */
 let askFrom = 0;
@@ -463,9 +490,13 @@ export const askAfterRefusal = async (userId: string) => {
   const theirs = () => frames > 0 && shown === userId && (cachedUser()?.id ?? userId) === userId;
   if (inflight || performance.now() < askFrom || !theirs()) return;
   askFrom = Infinity;
-  const { kind } = await askSession(getSession).catch(() => ({ kind: "unknown" }));
-  if (kind === "signedOut" && theirs()) await recheck(userId, window.location.href);
-  askFrom = kind === "ok" ? performance.now() + RECHECK_MS : 0;
+  await tracked(
+    (async () => {
+      const { kind } = await askSession(getSession).catch(() => ({ kind: "unknown" }));
+      if (kind === "signedOut" && theirs()) await recheck(userId, window.location.href);
+      askFrom = kind === "ok" ? performance.now() + RECHECK_MS : 0;
+    })(),
+  );
 };
 
 /**

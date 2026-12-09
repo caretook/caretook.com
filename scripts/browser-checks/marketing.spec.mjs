@@ -3,7 +3,7 @@
 // the device), a stored theme before first paint, the head's tags as rendered,
 // no third-party request but the app pictures' host (the manifest's
 // SCREENSHOT_ORIGIN, nothing else) and no /app or sync chunk, the header's
-// call to action scrolling to the waitlist band, every page loading with one
+// call to action scrolling to the waitlist band, every page in each of its languages loading with one
 // h1 and its pictures served as WebP from that host, sitemap.xml and robots.txt as files, and a
 // legal page's in-page links landing below the sticky header. No sign-in. The
 // forms through the server: joining stores the entry with its page and UTM
@@ -20,23 +20,15 @@
 // The minimum time on a form is passed with Playwright's page clock, not a sleep.
 //
 // Every test fails on a console error or warning from its page.
+import { SITE_ADDRESSES } from "../../apps/web/app/routes/marketing/site/pages.ts";
 import { SCREENSHOT_ORIGIN } from "../../apps/web/app/routes/marketing/site/screenshotManifest.ts";
 import { BASE, expect, psql, test as checks, waitFor } from "./fixtures.mjs";
 
 const RUN = `mkt${Date.now().toString(36)}`;
 const tagged = (who) => `${who}+${RUN}@example.com`;
 const MIN_FORM_MS = 3000;
-const PAGES = [
-  "/",
-  "/features",
-  "/faq",
-  "/about",
-  "/contact",
-  "/privacy",
-  "/terms",
-  "/health-data-privacy",
-  "/accessibility",
-];
+// Every page in each language it's written in (`/es/about` too), from the site's own page list.
+const PAGES = SITE_ADDRESSES.map((a) => a.path);
 // Modules that only the app needs: none may load on a marketing page.
 const APP_CHUNK =
   /\/app\/routes\/app\/|\/app\/lib\/sync\/|\/app\/lib\/session|powersync|wa-sqlite|yjs|tiptap|prosemirror/i;
@@ -51,6 +43,22 @@ const test = checks.extend({
     await use(d);
     expect(d.errors, "console errors").toEqual([]);
   },
+});
+
+// Every page loads its pictures from the manifest's host: when it can't be
+// reached (offline, DNS, a block), say so once, before any page fails on a
+// broken picture or a timeout. Any answer, even a 404 at its root, is reachable.
+test.beforeAll(async () => {
+  if (!SCREENSHOT_ORIGIN) return;
+  try {
+    await fetch(SCREENSHOT_ORIGIN, { method: "HEAD", signal: AbortSignal.timeout(10_000) });
+  } catch (err) {
+    const why = err?.cause?.code ?? err?.cause?.message ?? err?.message ?? String(err);
+    throw new Error(
+      `The pictures' host ${SCREENSHOT_ORIGIN} is unreachable (${why}): a network fault, not a picture fault.`,
+      { cause: err },
+    );
+  }
 });
 
 const routeLoaded = (page, route) =>
@@ -200,7 +208,7 @@ test("sitemap.xml lists the marketing pages and robots.txt points at it, both se
   const locs = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(
     (m) => new URL(m[1]).pathname,
   );
-  expect(locs).toEqual(PAGES);
+  expect(locs.toSorted()).toEqual(PAGES.toSorted());
   const robots = await fetch(`${BASE}/robots.txt`);
   expect(robots.headers.get("content-type")).toMatch(/text\/plain/);
   const txt = await robots.text();

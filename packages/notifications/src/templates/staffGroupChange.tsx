@@ -1,6 +1,12 @@
-import { GROUP_ROLE_NAMES, groupRoleInProse } from "@caretook/data/permissions";
+import type { Words } from "@caretook/data/i18n";
+
+import { labelWords } from "@caretook/data/i18n";
+import { emails } from "@caretook/data/i18n/server";
+import { roleInProse } from "@caretook/data/labels/roles";
+import { GROUP_ROLE_NAMES } from "@caretook/data/permissions";
 import { z } from "zod";
 import { defineNotification } from "../define";
+import { greeting } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 
 // Caretook staff changed a care group's members from /admin (invited an
@@ -21,16 +27,23 @@ const changeZ = z.discriminatedUnion("kind", [
 ]);
 
 /** One sentence saying what changed. */
-const whatChanged = (change: z.output<typeof changeZ>, groupName: string) => {
+const whatChanged = (change: z.output<typeof changeZ>, group: string, words: Words) => {
+  const t = words.of(emails);
+  const role = (value: z.output<typeof roleZ>) => labelWords({ roleInProse }, value, words);
   switch (change.kind) {
     case "ownerInvited":
-      return `invited ${change.email} to be an owner of ${groupName}'s care group`;
+      return t("staffGroupChange.ownerInvited", { email: change.email, group });
     case "madeOwner":
-      return `made ${change.memberName} an owner of ${groupName}'s care group (they were ${groupRoleInProse(change.from)})`;
+      return t("staffGroupChange.madeOwner", { member: change.memberName, group, from: role(change.from) });
     case "roleChanged":
-      return `changed ${change.memberName} from ${groupRoleInProse(change.from)} to ${groupRoleInProse(change.to)} in ${groupName}'s care group`;
+      return t("staffGroupChange.roleChanged", {
+        member: change.memberName,
+        group,
+        from: role(change.from),
+        to: role(change.to),
+      });
     case "removed":
-      return `removed ${change.memberName} (${groupRoleInProse(change.from)}) from ${groupName}'s care group`;
+      return t("staffGroupChange.removed", { member: change.memberName, group, from: role(change.from) });
   }
 };
 
@@ -43,18 +56,21 @@ export const staffGroupChange = defineNotification({
     /** Where to ask about it (the team's support address). */
     supportEmail: z.email().max(254),
   }),
-  email: (data, { link }) => ({
-    subject: `Caretook staff changed the members of ${data.groupName}'s care group`,
-    react: (
-      <EmailLayout preview={`A change to ${data.groupName}'s care group members.`}>
-        <Paragraph>Hi,</Paragraph>
-        <Paragraph>The Caretook team {whatChanged(data.change, data.groupName)}.</Paragraph>
-        <ButtonLink href={link(`/app/groups/${data.groupId}/settings/members`)}>See the members</ButtonLink>
-        <Muted>
-          Staff change a group's members only when a family asks. If you didn't expect this, write to{" "}
-          {data.supportEmail} and we'll look into it.
-        </Muted>
-      </EmailLayout>
-    ),
-  }),
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
+    const names = { group: data.groupName };
+    return {
+      subject: t("staffGroupChange.subject", names),
+      react: (
+        <EmailLayout language={language} preview={t("staffGroupChange.preview", names)}>
+          <Paragraph>{greeting(undefined, words)}</Paragraph>
+          <Paragraph>{whatChanged(data.change, data.groupName, words)}</Paragraph>
+          <ButtonLink href={link(`/app/groups/${data.groupId}/settings/members`)}>
+            {t("staffGroupChange.button")}
+          </ButtonLink>
+          <Muted>{t("staffGroupChange.footer", { support: data.supportEmail })}</Muted>
+        </EmailLayout>
+      ),
+    };
+  },
 });

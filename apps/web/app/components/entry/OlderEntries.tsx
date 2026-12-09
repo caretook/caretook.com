@@ -48,9 +48,13 @@ export function OlderEntries({
     return () => observer.disconnect();
   }, [hasOlder, loading]);
 
-  const text = loading
-    ? t("older.loading")
-    : endOfListText({ empty, loading, hasOlder, endText: endText ?? t("older.end") });
+  const text = endOfListText({
+    empty,
+    loading,
+    hasOlder,
+    endText: endText ?? t("older.end"),
+    loadingText: t("older.loading"),
+  });
   return (
     <div data-older-entries>
       {hasOlder && <div ref={sentinel} aria-hidden="true" className="h-px" data-older-sentinel />}

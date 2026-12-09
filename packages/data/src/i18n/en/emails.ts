@@ -1,4 +1,165 @@
 import { defineNamespace } from "../namespace";
 
-// Emails. Only servers read it: no screen imports it.
-export const emails = defineNamespace("emails", {});
+// Emails. Only servers read it: no screen imports it. Mail to staff and
+// support (the contact form's) stays English and isn't here.
+export const emails = defineNamespace("emails", {
+  greeting: {
+    plain: "Hi,",
+    named: "Hi {{name}},",
+  },
+  testMessage: {
+    subject: "A test message for {{name}}",
+    button: "Open Caretook",
+    footer: "This is a test message from Caretook. You can ignore it.",
+  },
+  verifyEmail: {
+    subject: "Confirm your email for Caretook",
+    preview: "Confirm your email address to start using Caretook.",
+    body: "Confirm this is your email address to finish setting up your Caretook account.",
+    button: "Confirm my email",
+    footer: "This link works for one hour. If you didn't ask for it, you can ignore this email.",
+  },
+  resetPassword: {
+    subject: "Reset your Caretook password",
+    preview: "Choose a new password for Caretook.",
+    body: "Someone asked to reset the password for your Caretook account. Choose a new one here:",
+    button: "Choose a new password",
+    footer:
+      "This link works once, for one hour. If you didn't ask for it, ignore this email: your password stays the same.",
+  },
+  groupInvite: {
+    subject: "{{inviter}} invited you to {{group}}'s care group on Caretook",
+    subjectNoInviter: "Someone invited you to {{group}}'s care group on Caretook",
+    preview: "Join {{group}}'s care group on Caretook.",
+    body: "{{inviter}} invited you to join {{group}}'s care group on Caretook as {{role}}. Caretook helps family and helpers share what's going on with someone's care.",
+    bodyNoInviter:
+      "Someone invited you to join {{group}}'s care group on Caretook as {{role}}. Caretook helps family and helpers share what's going on with someone's care.",
+    button: "See the invitation",
+    footer:
+      "The invitation works for 7 days, with this email address only. If you weren't expecting it, you can ignore this email.",
+  },
+  joinRequested: {
+    subject: "{{who}} asked to join {{group}}'s care group",
+    preview: "{{who}} is waiting for your answer.",
+    body: "{{who}} ({{email}}) used an invite link to ask to join {{group}}'s care group as {{role}}. They can't see anything in the group until an owner or admin approves.",
+    button: "Answer the request",
+    footer:
+      "If you don't know them, decline the request, and revoke the link if it went further than you meant.",
+  },
+  joinApproved: {
+    subject: "You're in {{group}}'s care group",
+    preview: "Your request to join {{group}}'s care group was approved.",
+    body: "Your request to join {{group}}'s care group on Caretook was approved. You're in as {{role}}.",
+    button: "Open the care group",
+  },
+  joinDeclined: {
+    subject: "Your request to join {{group}}'s care group",
+    preview: "Your request to join {{group}}'s care group wasn't approved.",
+    body: "Your request to join {{group}}'s care group on Caretook wasn't approved. If you think that's a mistake, ask the person who shared the link.",
+    button: "Open Caretook",
+  },
+  ownerInvite: {
+    subject: "Your care group for {{group}} is ready on Caretook",
+    preview: "Start {{group}}'s care group on Caretook.",
+    body: "The Caretook team set up a care group for {{group}}, with you as its owner. Caretook helps family and helpers share what's going on with someone's care. Once you've joined, you can invite the others who help.",
+    button: "Set up your care group",
+    footer:
+      "The invitation works for 7 days, with this email address only. If you weren't expecting it, you can ignore this email.",
+  },
+  accessCodeExistingAccount: {
+    subject: "Starting a care group on Caretook",
+    preview: "You already have a Caretook account.",
+    body: "Someone tried to start a care group on Caretook with your address. You already have an account, so nothing was created.",
+    ifYou: "If it was you, sign in and choose New care group.",
+    button: "Sign in to Caretook",
+    footer: "If it wasn't you, you can ignore this email: your account hasn't changed.",
+  },
+  signInEmail: {
+    subject: "Your Caretook sign-in link and code",
+    preview: "Sign in to Caretook with one tap, or with a code.",
+    tap: "Tap the button to sign in to Caretook on this device.",
+    button: "Sign in to Caretook",
+    orCode: "Or enter this code on the Caretook sign-in screen:",
+    footer:
+      "The link works once, and the link and code work for five minutes. If you didn't ask for them, you can ignore this email: nobody can sign in without them.",
+  },
+  reminder: {
+    subject: "{{summary}} · {{when}}",
+    place: "At {{place}}",
+    openEvent: "Open in Caretook",
+    openTodo: "Open the todo",
+    why: "You get these because you turned on reminder emails for {{name}}'s care group on Caretook.",
+    turnOff: "Turn off reminder emails",
+  },
+  // The pages a reminder's unsubscribe link opens (plain HTML from the server). `<again>` is a link.
+  unsubscribe: {
+    ask: {
+      title: "Turn off reminder emails?",
+      body: "You'll stop getting reminder emails for this care group. You can turn them on again in Caretook, under Calendar & reminders.",
+      button: "Turn off reminder emails",
+    },
+    done: {
+      title: "Reminder emails are off",
+      body: "You won't get reminder emails for this care group. <again>Turn them on again</again> under Calendar & reminders.",
+    },
+    notValid: {
+      title: "This link isn't valid",
+      body: "Turn reminder emails off in Caretook, under Calendar & reminders.",
+    },
+    failed: {
+      title: "Something went wrong",
+      body: "Try the link again in a minute.",
+    },
+  },
+  assistantsRequested: {
+    subject: "{{member}} asked to turn on assistants for {{group}}'s care group",
+    preview: "{{member}} would like to connect their AI assistant.",
+    body: "{{member}} would like to connect their own AI assistant, such as Claude or ChatGPT, to {{group}}'s care group on Caretook. Only an owner can allow that, in the group's settings under Assistants.",
+    button: "Open Assistants",
+    footer:
+      "Nothing changes unless you turn it on. You can turn it off again at any time, which disconnects every assistant.",
+  },
+  staffGroupChange: {
+    subject: "Caretook staff changed the members of {{group}}'s care group",
+    preview: "A change to {{group}}'s care group members.",
+    ownerInvited: "The Caretook team invited {{email}} to be an owner of {{group}}'s care group.",
+    madeOwner: "The Caretook team made {{member}} an owner of {{group}}'s care group (they were {{from}}).",
+    roleChanged: "The Caretook team changed {{member}} from {{from}} to {{to}} in {{group}}'s care group.",
+    removed: "The Caretook team removed {{member}} ({{from}}) from {{group}}'s care group.",
+    button: "See the members",
+    footer:
+      "Staff change a group's members only when a family asks. If you didn't expect this, write to {{support}} and we'll look into it.",
+  },
+  approveEmailChange: {
+    subject: "Approve your new Caretook email",
+    preview: "Approve the change to your Caretook email.",
+    body: "You asked to change your Caretook email to {{email}}.",
+    button: "Approve the change",
+    footer: "This link works for one hour. If this wasn't you, ignore this email and change your password.",
+  },
+  confirmNewEmail: {
+    subject: "Confirm your new Caretook email",
+    preview: "Confirm this address to finish changing your Caretook email.",
+    body: "Confirm this is your new Caretook email.",
+    button: "Confirm my new email",
+    footer: "This link works for one hour. If you didn't ask for it, you can ignore this email.",
+  },
+  twoFactorChanged: {
+    on: {
+      subject: "Two-factor is on for your Caretook account",
+      sentence: "Two-factor was turned on for your Caretook account.",
+    },
+    off: {
+      subject: "Two-factor is off for your Caretook account",
+      sentence: "Two-factor was turned off for your Caretook account.",
+    },
+    staffReset: {
+      subject: "Caretook staff turned off your two-factor",
+      sentence:
+        "The Caretook team turned off two-factor for your account and signed out every device, so signing in no longer asks for a code.",
+    },
+    button: "Open account settings",
+    footer:
+      "If this wasn't you, or you didn't expect it, change your password and write to {{support}} so we can look into it.",
+  },
+});

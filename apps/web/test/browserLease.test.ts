@@ -16,7 +16,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { holdLease } from "./browserLease";
+import type { TestModule, TestSpecification, Vitest } from "vitest/node";
+import { browserLeasePlugin, holdForRun, holdLease, leaseWait, releaseAfterBrowsers } from "./browserLease";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const LEASE = (JSON.parse(readFileSync(join(REPO, "risa.json"), "utf8")) as { hooks: { lease: string } })
@@ -113,6 +114,50 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
     expect(held()).toBe(true);
   });
 
+  it("is one slot for a run's two component projects, held until both release", async () => {
+    const two = { ...env, RISA_BROWSER_SLOTS: "2" };
+    const first = await hold({ env: two, label: "web:components" });
+    const second = await hold({ env: two, label: "web:components:ny" });
+    expect([first.held, second.held]).toEqual([true, true]);
+    expect([held(1), held(2)]).toEqual([true, false]);
+    await first.release();
+    expect(held(1)).toBe(true);
+    await second.release();
+    await until(() => !held(1));
+  });
+
+  it("gives up at CARETOOK_BROWSER_LEASE_WAIT behind another worktree's lease, naming the wait", async () => {
+    const other = spawn(
+      "sh",
+      ["-c", `${LEASE} "$@"`, "lease", "browser", "--label", "pnpm check", "--worktree", join(root, "other")],
+      { cwd: REPO, env: { ...env }, stdio: ["pipe", "pipe", "inherit"] },
+    );
+    children.push(other);
+    let out = "";
+    other.stdout.on("data", (d: Buffer) => (out += d.toString()));
+    await until(() => /^lease 1 /m.test(out));
+    await expect(hold({ env: { ...env, CARETOOK_BROWSER_LEASE_WAIT: "1" } })).rejects.toThrow(
+      /gave up waiting 1 s for a free slot/,
+    );
+    expect(held(2)).toBe(false);
+  });
+
+  it("frees a run's lease once its last browser test file ends, before the run's close", async () => {
+    const run = {};
+    releases.push(await holdForRun(run, { repo: REPO, main, env }));
+    const reporter = releaseAfterBrowsers(run);
+    const browser = { config: { browser: { enabled: true } } };
+    const node = { config: { browser: { enabled: false } } };
+    const spec = (project: object) => ({ project }) as unknown as TestSpecification;
+    const ended = (project: object) => reporter.onTestModuleEnd?.({ project } as unknown as TestModule);
+    reporter.onTestRunStart?.([spec(browser), spec(node), spec(browser)]);
+    await ended(browser);
+    await ended(node);
+    expect(held()).toBe(true);
+    await ended(browser);
+    expect(held()).toBe(false);
+  });
+
   it("is released when the process it lives for exits", async () => {
     const vitest = spawn("sleep", ["60"], { stdio: "ignore" });
     children.push(vitest);
@@ -150,6 +195,17 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
 });
 
 describe("the browser lease helper", () => {
+  it("reads CARETOOK_BROWSER_LEASE_WAIT as whole seconds, and refuses a bad one by name", () => {
+    expect(leaseWait({})).toBeUndefined();
+    expect(leaseWait({ CARETOOK_BROWSER_LEASE_WAIT: " " })).toBeUndefined();
+    expect(leaseWait({ CARETOOK_BROWSER_LEASE_WAIT: "90" })).toBe(90);
+    for (const bad of ["0", "-5", "soon", "1.5"]) {
+      const read = () => leaseWait({ CARETOOK_BROWSER_LEASE_WAIT: bad });
+      expect(read).toThrow("CARETOOK_BROWSER_LEASE_WAIT");
+      expect(read).toThrow(`"${bad}"`);
+    }
+  });
+
   it("finds a command it can run, and not one it can't", () => {
     expect(canRun("sh -c true", REPO)).toBe(true);
     expect(canRun("A=1 sh", REPO)).toBe(true);
@@ -163,6 +219,17 @@ describe("the browser lease helper", () => {
       holdLease({ repo: repoWith("broken", { lease: "no-such-lease-command" }), main, env }),
     ).rejects.toThrow(/no browser lease: the lease command \(no-such-lease-command\) exited with 127/);
     expect(held()).toBe(false);
+  });
+
+  it("adds its early release to a run once, and never in watch mode (the setup runs once per process)", () => {
+    const configure = (watch: boolean) => {
+      const vitest = { config: { watch, reporters: [] as unknown[] } };
+      const plugin = browserLeasePlugin();
+      for (let i = 0; i < 2; i++) plugin.configureVitest({ vitest: vitest as unknown as Vitest });
+      return vitest.config.reporters.length;
+    };
+    expect(configure(false)).toBe(1);
+    expect(configure(true)).toBe(0);
   });
 
   it("takes no lease, and runs no command, with no .loops/ in the main checkout", async () => {

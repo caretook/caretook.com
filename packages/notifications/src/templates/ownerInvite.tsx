@@ -1,6 +1,7 @@
+import { emails } from "@caretook/data/i18n/server";
 import { z } from "zod";
 import { defineNotification } from "../define";
-import { tokenZ } from "./appPath";
+import { greeting, tokenZ } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 
 // Staff set up a care group for a family (/admin's New group) and invite its
@@ -15,23 +16,18 @@ export const ownerInvite = defineNotification({
     groupName: z.string().trim().min(1).max(200),
     token: tokenZ,
   }),
-  email: (data, { link }) => {
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
     const href = link(`/invite/${data.token}`);
+    const names = { group: data.groupName };
     return {
-      subject: `Your care group for ${data.groupName} is ready on Caretook`,
+      subject: t("ownerInvite.subject", names),
       react: (
-        <EmailLayout preview={`Start ${data.groupName}'s care group on Caretook.`}>
-          <Paragraph>Hi,</Paragraph>
-          <Paragraph>
-            The Caretook team set up a care group for {data.groupName}, with you as its owner. Caretook helps
-            family and helpers share what's going on with someone's care. Once you've joined, you can invite
-            the others who help.
-          </Paragraph>
-          <ButtonLink href={href}>Set up your care group</ButtonLink>
-          <Muted>
-            The invitation works for 7 days, with this email address only. If you weren't expecting it, you
-            can ignore this email.
-          </Muted>
+        <EmailLayout language={language} preview={t("ownerInvite.preview", names)}>
+          <Paragraph>{greeting(undefined, words)}</Paragraph>
+          <Paragraph>{t("ownerInvite.body", names)}</Paragraph>
+          <ButtonLink href={href}>{t("ownerInvite.button")}</ButtonLink>
+          <Muted>{t("ownerInvite.footer")}</Muted>
         </EmailLayout>
       ),
     };

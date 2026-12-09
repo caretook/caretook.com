@@ -1,6 +1,7 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
+import { FRAME_WORDS } from "../layout/frameWords";
 import { PageIntro, Prose } from "../sections/PageSections";
 import { CtaBand } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
@@ -21,12 +22,13 @@ export function meta({ matches }: Route.MetaArgs) {
 }
 
 export default function About() {
-  const words = CONTENT[useSiteLanguage()];
+  const language = useSiteLanguage();
+  const words = CONTENT[language];
   return (
     <>
       <PageIntro content={words.intro} />
       {words.sections.map((section) => (
-        <Prose key={section.id} content={section} />
+        <Prose key={section.id} content={section} words={FRAME_WORDS[language].sections} />
       ))}
       <CtaBand content={words.cta} tone="accent" />
     </>

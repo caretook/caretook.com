@@ -15,7 +15,7 @@ import i18next from "eslint-plugin-i18next";
 import { loadCeilings, withCeiling } from "./ceiling.mjs";
 import { isKitClassExempt } from "./kit-guard.mjs";
 import { GROUP_ROLE_NAMES, isRoleNameExempt } from "./role-guard.mjs";
-import { TRANSLATED_FILES, WORD_ATTRIBUTES } from "./text-guard.mjs";
+import { TEST_FILES, TRANSLATED_FILES, UNTRANSLATED, WORD_ATTRIBUTES } from "./text-guard.mjs";
 import { noWallClock } from "./no-wall-clock.mjs";
 import { orderedReads } from "./ordered-reads.mjs";
 import { typedDeviceRows } from "./typed-device-rows.mjs";
@@ -491,7 +491,7 @@ export const roleGuard = [
 export const textGuard = [
   {
     files: TRANSLATED_FILES,
-    ignores: ["**/*.test.{ts,tsx}", "**/*World.tsx"],
+    ignores: [...TEST_FILES, ...UNTRANSLATED.map(({ path }) => path)],
     plugins: { i18next },
     rules: {
       "i18next/no-literal-string": [

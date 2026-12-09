@@ -8,7 +8,6 @@ import type {
   recordTags,
   timelineEntries,
   todos,
-  users,
 } from "../sync/schema";
 import type { EntryProviderLinkRow } from "../providers/entryProviders";
 import type { LocalQuery } from "../timeline/timeline.sync";
@@ -75,12 +74,6 @@ export const readSearchEntryLinks = (db: SyncDb, entryIds: string) =>
     db,
     windowLinksQuery({ sql: `FROM timeline_entry WHERE ${inIds("id")}`, params: [entryIds] }),
   );
-
-export type SearchAuthorRow = DeviceRow<typeof users, "id" | "name">;
-
-/** The users with these ids (entries' authors), by name. */
-export const readSearchAuthors = (db: SyncDb, ids: string) =>
-  db.powersync.getAll<SearchAuthorRow>(`SELECT id, name FROM "user" WHERE ${inIds("id")}`, [ids]);
 
 /** The live providers with these ids, with their practice's name. */
 export const readSearchProviders = (db: SyncDb, groupId: string, ids: string) =>

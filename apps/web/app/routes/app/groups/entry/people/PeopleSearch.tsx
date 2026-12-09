@@ -2,7 +2,7 @@ import type { useEntryPeople } from "~/components/members/people/useEntryPeople"
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { Someone } from "./peopleList";
 
-import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { entryMembers as entryMembersText, groupPages } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_LIMITS, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { ComboBox, Message } from "~/components/ui";
@@ -53,6 +53,7 @@ export function PeopleSearch({
   onPerson: (who: Someone) => void;
 }) {
   const t = useText(entryMembersText);
+  const names = useText(groupPages);
   const words = useWords();
   const { id: groupId, userId } = useGroup();
   const picks = useProviderPicks(entryId, ensureStored);
@@ -60,7 +61,7 @@ export function PeopleSearch({
   const typed = text.trim();
 
   const assignable = useMemo(() => members.map((m) => ({ userId: m.user_id, name: m.name })), [members]);
-  const options = assigneeOptions(assignable, text, meId)
+  const options = assigneeOptions(assignable, text, meId, names)
     .filter(({ id }) => id !== UNASSIGNED_OPTION)
     .map(({ id }) => ({ id: idOf("member", id), label: nameOfMember(id) }));
   const canType = canAssignName(assignable, text) && typed.length <= ENTRY_MEMBER_LIMITS.name;
