@@ -1,9 +1,11 @@
 import type { SearchItemType } from "@caretook/data/schema";
 
 import { useState } from "react";
+import { search } from "@caretook/data/i18n";
 import { TagSwatch } from "~/components/tags";
 import { ChipGroup, Field } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
 import { matchingTags } from "~/lib/tags/tagPicker";
 
 /** Past this many tags, a filter box narrows the chips. */
@@ -36,21 +38,22 @@ export function TagField({
   /** The tag filter's id, while it's one of the group's. */
   current: string | null;
 }) {
+  const t = useText(search);
   const [typed, setTyped] = useState("");
   const filtering = tags.length > TAG_FILTER_FROM;
-  const matched = new Set(matchingTags(tags, filtering ? typed : "").map((t) => t.id));
-  const shown = tags.filter((t) => matched.has(t.id) || t.id === current);
+  const matched = new Set(matchingTags(tags, filtering ? typed : "").map((tag) => tag.id));
+  const shown = tags.filter((tag) => matched.has(tag.id) || tag.id === current);
   return (
     <fieldset className="fieldset" data-search-tags="">
-      <legend className="fieldset-legend">Tag</legend>
+      <legend className="fieldset-legend">{t("tags.legend")}</legend>
       {filtering && (
-        <Field label="Find a tag" labelHidden kind="input">
+        <Field label={t("tags.find")} labelHidden kind="input">
           {(control) => (
             <input
               {...control}
               type="search"
               autoComplete="off"
-              placeholder="Find a tag"
+              placeholder={t("tags.find")}
               className={`${control.className ?? ""} input-sm w-full sm:w-64`}
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
@@ -61,22 +64,22 @@ export function TagField({
       )}
       {shown.length > 0 ? (
         <ChipGroup
-          label="Tags"
+          label={t("tags.chips")}
           replace
           preventScrollReset
-          links={shown.map((t) => {
-            const on = t.id === current;
+          links={shown.map((tag) => {
+            const on = tag.id === current;
             return {
-              id: t.id,
-              label: t.name,
+              id: tag.id,
+              label: tag.name,
               current: on,
-              leading: <TagSwatch color={t.color} />,
-              to: appUrls.search(groupId, q, { all, period, tag: on ? null : t.id }),
+              leading: <TagSwatch color={tag.color} />,
+              to: appUrls.search(groupId, q, { all, period, tag: on ? null : tag.id }),
             };
           })}
         />
       ) : (
-        <p className="text-muted text-sm">No tags match.</p>
+        <p className="text-muted text-sm">{t("tags.none")}</p>
       )}
     </fieldset>
   );

@@ -2,9 +2,11 @@ import type { PeriodChoice } from "~/lib/care-periods/periodSearch";
 import type { SearchItemType } from "@caretook/data/schema";
 
 import { useNavigate } from "react-router";
+import { search } from "@caretook/data/i18n";
 import { Field } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { choiceText } from "~/lib/care-periods/periodSearch";
+import { useText } from "~/lib/i18n/useText";
 
 const ANY_TIME = "";
 
@@ -29,12 +31,10 @@ export function PeriodField({
   choices: readonly PeriodChoice[];
   current: PeriodChoice | null;
 }) {
+  const t = useText(search);
   const navigate = useNavigate();
   return (
-    <Field
-      label="When"
-      help={current ? "Only timeline entries have dates, so only they are searched." : undefined}
-    >
+    <Field label={t("period.label")} help={current ? t("period.help") : undefined}>
       {(control) => (
         <select
           {...control}
@@ -49,7 +49,7 @@ export function PeriodField({
             });
           }}
         >
-          <option value={ANY_TIME}>Any time</option>
+          <option value={ANY_TIME}>{t("period.any")}</option>
           {choices.map((choice) => (
             <option key={choice.id} value={choice.id}>
               {choiceText(choice)}
