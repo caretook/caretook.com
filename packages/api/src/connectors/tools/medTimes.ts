@@ -1,5 +1,4 @@
 import type { AppError, MedicationPass, PassTiming } from "@caretook/data";
-import type { KeptSchedule } from "@caretook/data/domain";
 import type { ToolContext } from "../registry";
 
 import {
@@ -26,8 +25,7 @@ import { defineTool, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
 import { asMember, loadGroup } from "./shared";
 import { idSuffix } from "./textIds";
 
-// list_med_times, add_med_time, update_med_time, remove_med_time and
-// restore_med_time: the care group's Med
+// list_med_times, add_med_time and update_med_time: the care group's Med
 // times (Morning, Evening, "Every 4 hours") through medicationPassService as
 // the member. The service keeps names unique and the count capped, refuses a
 // timing change while a medication in the Med time has other times, and writes
@@ -294,104 +292,6 @@ export const updateMedTime = defineTool({
     const url = linkTo(ctx.origin, medTimesPath(ctx.groupId));
     return {
       text: [`Changed Med time: ${lineOf(medTime)}`, url].join("\n"),
-      structured: { medTime, url },
-    };
-  },
-});
-
-const keptSchedulesInput = z.array(
-  z.strictObject({
-    medicationId: z.uuid(),
-    schedule: z.record(z.string(), z.unknown()),
-  }),
-);
-
-export const removeMedTime = defineTool({
-  name: "remove_med_time",
-  title: "Delete a Med time",
-  description:
-    "Delete a Med time. Every current medication in it keeps its dose at the Med time's own time instead, as in the app. The answer's undo (the name and the kept schedules) is what restore_med_time takes to bring the Med time back, so keep it for the member's next turn. Always ask the member first, naming the Med time, and call only once they say yes.",
-  scope: "readWrite",
-  input: z.object({ medTimeId: z.uuid().describe("The Med time's id from list_med_times.") }),
-  annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
-  handler: async (args, ctx) => {
-    const existing = await medTimeHere(ctx, args.medTimeId);
-    if (isError(existing)) return existing;
-
-    // The delete rewrites the medications and scrubs the name: keep both for the undo.
-    const meds = await medicationService.list(asMember(ctx), { groupId: ctx.groupId });
-    if (isError(meds)) return meds;
-    const inside = meds.data.flatMap((m) => {
-      const schedule = normalizeSchedule(m.schedule);
-      return schedule && medicationsInPass([{ ...m, schedule }], existing.id).length
-        ? [{ id: m.id, name: m.name, schedule: m.schedule }]
-        : [];
-    });
-    const schedules: KeptSchedule[] = inside.map((m) => ({ medicationId: m.id, schedule: m.schedule }));
-
-    const removed = await medicationPassService.remove(asMember(ctx), existing.id);
-    if (isError(removed)) return removed;
-
-    const medications = inside.map((m) => ({ id: m.id, name: m.name }));
-    const undo = { name: existing.name, schedules };
-    const url = linkTo(ctx.origin, medTimesPath(ctx.groupId));
-    const moved = medications.length
-      ? `${medications.map((m) => m.name).join(", ")} now ${medications.length === 1 ? "has its" : "have their"} own time${medications.length === 1 ? "" : "s"}.`
-      : "No medications were in it.";
-    return {
-      text: [
-        `Deleted Med time: ${existing.name}. ${moved}`,
-        "To undo, call restore_med_time with this undo.",
-        url,
-      ].join("\n"),
-      structured: { medTimeId: existing.id, name: existing.name, medications, undo, url },
-    };
-  },
-});
-
-export const restoreMedTime = defineTool({
-  name: "restore_med_time",
-  title: "Undo a Med time's delete",
-  description:
-    "Bring back a Med time the member's assistant just deleted with remove_med_time: send its medTimeId and the undo it returned (name and schedules, unchanged). The medications go back into it unless they were changed since; those keep their changes. Refused when the Med time was not deleted by this member, its name is now taken, or the group has the most Med times.",
-  scope: "readWrite",
-  input: z.object({
-    medTimeId: z.uuid().describe("The deleted Med time's id, from remove_med_time."),
-    name: nameField.describe("The name from remove_med_time's undo."),
-    schedules: keptSchedulesInput.describe("The schedules from remove_med_time's undo, as returned."),
-  }),
-  annotations: WRITE_ANNOTATIONS,
-  handler: async (args, ctx) => {
-    const loaded = await loadGroup(ctx);
-    if (isError(loaded)) return loaded;
-    const found = await medicationPassService.getById(asMember(ctx), args.medTimeId, {
-      includeDeleted: true,
-    });
-    if (isError(found)) return found;
-    if (!found || found.groupId !== ctx.groupId) return notFound();
-
-    const restored = await medicationPassService.restoreOwn(
-      asMember(ctx),
-      found.id,
-      { name: args.name },
-      { schedules: args.schedules },
-    );
-    if (isError(restored)) return refused(restored);
-    if (!restored)
-      return refusal(
-        "connectorTool:invalid",
-        "medTimeId",
-        "Only the member who deleted this Med time can bring it back.",
-      );
-
-    const count = await countOf(ctx, restored);
-    if (isError(count)) return count;
-    const medTime = shown(restored, count);
-    const url = linkTo(ctx.origin, medTimesPath(ctx.groupId));
-    return {
-      text: [`Restored Med time: ${lineOf(medTime)}, ${count} medication${count === 1 ? "" : "s"}`, url].join(
-        "\n",
-      ),
       structured: { medTime, url },
     };
   },
