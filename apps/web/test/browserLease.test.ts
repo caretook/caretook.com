@@ -17,7 +17,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { TestModule, TestSpecification, Vitest } from "vitest/node";
-import { browserLeasePlugin, holdForRun, holdLease, releaseAfterBrowsers } from "./browserLease";
+import { browserLeasePlugin, holdForRun, holdLease, leaseWait, releaseAfterBrowsers } from "./browserLease";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const LEASE = (JSON.parse(readFileSync(join(REPO, "risa.json"), "utf8")) as { hooks: { lease: string } })
@@ -195,6 +195,17 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
 });
 
 describe("the browser lease helper", () => {
+  it("reads CARETOOK_BROWSER_LEASE_WAIT as whole seconds, and refuses a bad one by name", () => {
+    expect(leaseWait({})).toBeUndefined();
+    expect(leaseWait({ CARETOOK_BROWSER_LEASE_WAIT: " " })).toBeUndefined();
+    expect(leaseWait({ CARETOOK_BROWSER_LEASE_WAIT: "90" })).toBe(90);
+    for (const bad of ["0", "-5", "soon", "1.5"]) {
+      const read = () => leaseWait({ CARETOOK_BROWSER_LEASE_WAIT: bad });
+      expect(read).toThrow("CARETOOK_BROWSER_LEASE_WAIT");
+      expect(read).toThrow(`"${bad}"`);
+    }
+  });
+
   it("finds a command it can run, and not one it can't", () => {
     expect(canRun("sh -c true", REPO)).toBe(true);
     expect(canRun("A=1 sh", REPO)).toBe(true);
