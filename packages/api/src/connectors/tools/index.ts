@@ -33,6 +33,7 @@ import {
   removeOutsideContact,
   updateOutsideContact,
 } from "./outsideContacts";
+import { emergencyContacts, setEmergencyContacts } from "./emergencyContacts";
 import { pastDoses } from "./pastDoses";
 import { removeProvider, updateProvider } from "./providerWrites";
 import { todaysDoses } from "./todaysDoses";
@@ -75,6 +76,7 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   listOutsideContacts,
   listMedTimes,
   listCarePeriods,
+  emergencyContacts,
   // Writes
   logVitals,
   logSymptom,
@@ -112,4 +114,5 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   addCarePeriod,
   updateCarePeriod,
   removeCarePeriod,
+  setEmergencyContacts,
 ];
