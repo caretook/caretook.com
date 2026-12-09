@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/timeline/timelineDoses.browser.test.tsx	on the timeline a pass's retime is one line naming no medication; a schedule edit's row names the pass and the amount	B-1767
