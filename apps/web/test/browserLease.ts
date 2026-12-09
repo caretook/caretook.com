@@ -17,10 +17,19 @@
 // fill both of the machine's slots. CARETOOK_BROWSER_LEASE_WAIT, when set, is
 // the take's limit in seconds (`--wait`; else the tool's, 20 minutes): past it
 // the run fails, naming the wait, instead of waiting out a check's own limit.
+//
+// A run is held only while its browser tests run: the config's plugin
+// (`browserLeasePlugin`, on the component projects) adds a reporter that frees
+// the run's leases once its last browser test file ends, so a full run's
+// integration tests and the rest of its close don't keep a slot. The teardown
+// frees whatever is still held (a cancelled run). In watch mode the lease stays
+// held to the close, since Vitest runs the global setup only once per process.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Plugin } from "vite";
+import type { Reporter, TestProject, TestSpecification, Vitest } from "vitest/node";
 
 type Release = () => Promise<void>;
 
@@ -116,10 +125,12 @@ export function holdLease({
       resolve();
     }),
   );
-  const release: Release = async () => {
-    if (exited) return;
-    child.stdin.end();
-    await gone;
+  // Once only: the early release and the teardown both call it.
+  let releasing: Promise<void> | undefined;
+  const release: Release = () => {
+    if (exited) return Promise.resolve();
+    releasing ??= (child.stdin.end(), gone);
+    return releasing;
   };
   return new Promise((resolve, reject) => {
     let out = "";
@@ -148,10 +159,71 @@ export function holdLease({
   });
 }
 
+// A run's held leases, on its Vitest instance: Vitest loads this file twice (the
+// config's copy, with the plugin, and the global setup's), so a module variable
+// can't carry them from one to the other.
+const HELD = Symbol.for("caretook.browserLease.held");
+type Holder = { [HELD]?: Set<Release> };
+const heldBy = (vitest: object): Set<Release> => ((vitest as Holder)[HELD] ??= new Set());
+
+/** Holds a lease for the run `vitest` is running, freed early by its reporter (`releaseAfterBrowsers`). */
+export async function holdForRun(vitest: object, options?: HoldOptions): Promise<Release> {
+  const lease = await holdLease(options);
+  heldBy(vitest).add(lease.release);
+  return lease.release;
+}
+
+/** Frees every lease the run holds. */
+async function releaseRun(vitest: object) {
+  const held = heldBy(vitest);
+  const all = [...held];
+  held.clear();
+  await Promise.all(all.map((r) => r()));
+}
+
+const inBrowser = (project: TestProject) => project.config.browser.enabled;
+
+/**
+ * A reporter that frees the run's leases once the last of its browser test
+ * files ends (each file once per browser project that runs it), not at the
+ * run's close.
+ */
+export function releaseAfterBrowsers(vitest: object): Reporter {
+  let left = 0;
+  return {
+    onTestRunStart(specifications: ReadonlyArray<TestSpecification>) {
+      left = specifications.filter((spec) => inBrowser(spec.project)).length;
+    },
+    async onTestModuleEnd(module) {
+      if (left === 0 || !inBrowser(module.project)) return;
+      left -= 1;
+      if (left === 0) await releaseRun(vitest);
+    },
+  };
+}
+
+const REPORTER = Symbol.for("caretook.browserLease.reporter");
+
+/** A Vite plugin with Vitest's hook (Vitest's own typing of it reaches only `vitest/config`'s importers). */
+type VitestPlugin = Plugin & { configureVitest(context: { vitest: Vitest }): void };
+
+/** The component projects' plugin: adds `releaseAfterBrowsers`'s reporter to the run, once. */
+export function browserLeasePlugin(): VitestPlugin {
+  return {
+    name: "caretook:browser-lease",
+    configureVitest({ vitest }) {
+      const marked = vitest as Vitest & { [REPORTER]?: true };
+      if (vitest.config.watch || marked[REPORTER]) return;
+      marked[REPORTER] = true;
+      vitest.config.reporters.push(releaseAfterBrowsers(vitest));
+    },
+  };
+}
+
 let release: Release | undefined;
 
-export async function setup() {
-  ({ release } = await holdLease());
+export async function setup(project: TestProject) {
+  release = await holdForRun(project.vitest);
 }
 
 export async function teardown() {
