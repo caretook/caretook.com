@@ -1,3 +1,4 @@
+import type { AppError } from "@caretook/data";
 import type { ToolContext } from "../registry";
 
 import {
@@ -15,8 +16,9 @@ import { idSuffix } from "./textIds";
 
 // Outside contacts (people outside the care group who can be called in an
 // emergency) through careRecipientDetailsService as the member: owners and
-// admins edit, writers read. The service replaces the whole list, so each
-// write reads the stored list, changes one contact by id and writes it back.
+// admins edit, writers read. Each write changes one contact by id in the
+// stored list, which the service reads and saves under its locks, so two
+// writes at once both stick.
 // A phone can be given but is never read back: answers say only whether one
 // is on file.
 
@@ -75,12 +77,18 @@ const notFound = () =>
     meta: { issues: [{ path: "id", message: "No outside contact has this id. Use list_outside_contacts." }] },
   });
 
-/** Write the list back as the member; the answer is the saved contacts, never their phones. */
-const save = async (ctx: ToolContext, contacts: Stored[]) => {
-  const saved = await careRecipientDetailsService.updateOutsideContacts(
+/**
+ * Change the stored list as the member, `change` given it as stored (locked
+ * until saved); the answer is the saved contacts, never their phones.
+ */
+const save = async (ctx: ToolContext, change: (stored: Stored[]) => Stored[] | AppError) => {
+  const saved = await careRecipientDetailsService.changeOutsideContacts(
     asMember(ctx),
     ctx.groupId,
-    contacts.map(plain),
+    (stored) => {
+      const changed = change(stored);
+      return isError(changed) ? changed : changed.map(plain);
+    },
   );
   if (isError(saved)) return onFields(saved);
   if (!saved) return newError({ code: "careRecipientService:notFound" });
@@ -134,15 +142,13 @@ export const addOutsideContact = defineTool({
   }),
   annotations: WRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
-    const stored = await load(ctx);
-    if (isError(stored)) return stored;
     const added: Stored = {
       id: crypto.randomUUID(),
       name: args.name,
       relationship: args.relationship || null,
       phone: args.phone,
     };
-    const saved = await save(ctx, [...stored, added]);
+    const saved = await save(ctx, (stored) => [...stored, added]);
     if (isError(saved)) return saved;
     const contact = shown(saved.find((c) => c.id === added.id) ?? { ...added, emergencyRank: null });
     const url = link(ctx);
@@ -173,22 +179,19 @@ export const updateOutsideContact = defineTool({
         code: "connectorTool:invalid",
         meta: { issues: [{ path: "id", message: "Name at least one field to change." }] },
       });
-    const stored = await load(ctx);
-    if (isError(stored)) return stored;
-    if (!stored.some((c) => c.id === args.id)) return notFound();
-
-    const saved = await save(
-      ctx,
-      stored.map((c) =>
-        c.id === args.id
-          ? {
-              ...c,
-              name: args.name ?? c.name,
-              relationship: args.relationship === undefined ? c.relationship : args.relationship || null,
-              phone: args.phone ?? c.phone,
-            }
-          : c,
-      ),
+    const saved = await save(ctx, (stored) =>
+      stored.some((c) => c.id === args.id)
+        ? stored.map((c) =>
+            c.id === args.id
+              ? {
+                  ...c,
+                  name: args.name ?? c.name,
+                  relationship: args.relationship === undefined ? c.relationship : args.relationship || null,
+                  phone: args.phone ?? c.phone,
+                }
+              : c,
+          )
+        : notFound(),
     );
     if (isError(saved)) return saved;
     const contact = shown(saved.find((c) => c.id === args.id)!);
@@ -209,15 +212,13 @@ export const removeOutsideContact = defineTool({
   input: z.object({ id: z.uuid().describe("The contact's id from list_outside_contacts.") }),
   annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
   handler: async (args, ctx) => {
-    const stored = await load(ctx);
-    if (isError(stored)) return stored;
-    const gone = stored.find((c) => c.id === args.id);
-    if (!gone) return notFound();
-    const saved = await save(
-      ctx,
-      stored.filter((c) => c.id !== args.id),
-    );
+    let gone: Stored | undefined;
+    const saved = await save(ctx, (stored) => {
+      gone = stored.find((c) => c.id === args.id);
+      return gone ? stored.filter((c) => c.id !== args.id) : notFound();
+    });
     if (isError(saved)) return saved;
+    if (!gone) return notFound();
     const url = link(ctx);
     return {
       text: [`Removed outside contact: ${gone.name}`, url].join("\n"),

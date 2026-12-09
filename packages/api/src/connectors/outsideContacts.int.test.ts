@@ -109,6 +109,29 @@ describe("outside contact tools", () => {
     ]);
   });
 
+  it("keeps both contacts when two adds land at once, before and after the details row exists", async () => {
+    const w = await world();
+    const token = await w.connect(w.owner);
+    const addBoth = async (a: string, b: string) => {
+      const results = await Promise.all(
+        [a, b].map((name, i) =>
+          callTool(handler, token, "add_outside_contact", { name, phone: `555-01${50 + i}` }),
+        ),
+      );
+      for (const r of results) expect(r.isError, textOf(r)).toBeFalsy();
+    };
+    await addBoth("Rosa Example", "Lee Sample");
+    await addBoth("Kim Placeholder", "Sam Fiction");
+
+    const stored = ok(await careRecipientDetailsService.get(w.owner.ctx, w.group.id));
+    expect(stored.outsideContacts.map((c) => c.name).sort()).toEqual([
+      "Kim Placeholder",
+      "Lee Sample",
+      "Rosa Example",
+      "Sam Fiction",
+    ]);
+  });
+
   it("refuses a caretaker's write and gives a viewer's read nothing", async () => {
     const w = await world();
     const caretaker = await w.connect(w.caretaker);
