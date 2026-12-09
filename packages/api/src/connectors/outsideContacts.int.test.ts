@@ -120,11 +120,24 @@ describe("outside contact tools", () => {
     expect(refused.structuredContent).toMatchObject({
       error: { code: "careRecipientDetailsService:managersOnly" },
     });
-    expect((await listed(caretaker)).contacts).toEqual([]);
+    const empty = await listed(caretaker);
+    expect(empty.contacts).toEqual([]);
+
+    // The owner stores one first, so the viewer's empty answer holds something back.
+    const owner = await w.connect(w.owner);
+    const added = await callTool(handler, owner, "add_outside_contact", {
+      name: "Rosa Example",
+      phone: "555-0142",
+    });
+    expect(added.isError, textOf(added)).toBeFalsy();
+    expect((await listed(owner)).contacts.map((c) => c.name)).toEqual(["Rosa Example"]);
 
     const viewer = await listed(await w.connect(w.viewer, "read"));
     expect(viewer.result.isError).toBeFalsy();
     expect(viewer.contacts).toEqual([]);
+    expect(JSON.stringify(viewer.result.structuredContent) + textOf(viewer.result)).not.toContain("Rosa");
+    // Not "none on file": the viewer's answer differs from an empty list's.
+    expect(textOf(viewer.result)).not.toBe(textOf(empty.result));
   });
 
   it("refuses an unknown id at id, and a bad phone at phone", async () => {

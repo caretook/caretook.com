@@ -103,8 +103,13 @@ export const listOutsideContacts = defineTool({
     if (isError(loaded) && loaded.code !== "careRecipientDetailsService:notAllowed") return loaded;
     const contacts = isError(loaded) ? [] : loaded.map(shown);
     const url = link(ctx);
+    const body = isError(loaded)
+      ? "Outside contacts aren't shown to a viewer."
+      : contacts.length
+        ? contacts.map(lineOf).join("\n")
+        : "No outside contacts.";
     return {
-      text: [contacts.length ? contacts.map(lineOf).join("\n") : "No outside contacts.", url].join("\n"),
+      text: [body, url].join("\n"),
       structured: { contacts, url },
     };
   },
