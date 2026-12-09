@@ -40,7 +40,7 @@ import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
 import { clearSymptoms } from "~/lib/timeline/timelineFilters";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
-import { SEARCH_END_TEXT, searchAnnouncement, searchStateText } from "./timelineSearch";
+import { searchAnnouncement, searchEndText, searchStateText } from "./timelineSearch";
 import { entryOpen } from "~/lib/timeline/entryOpen";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { BackToToday } from "./BackToToday";
@@ -320,6 +320,7 @@ export function TimelineEntryList({
     shown: data.days.reduce((n, day) => n + day.entries.length, 0),
     hasOlder: data.hasOlder,
     emptyText,
+    words,
   });
 
   // Matches are marked in the history's rows and cards (the Upcoming block stays as it is).
@@ -464,7 +465,7 @@ export function TimelineEntryList({
             </EmptyState>
           ) : (
             <EmptyState data-empty="" action={clearSymptomsAction}>
-              {searchStateText(searching.state) ?? emptyText}
+              {searchStateText(searching.state, words) ?? emptyText}
             </EmptyState>
           ))}
         {adding && <QuickAddPrefetch groupId={groupId} />}
@@ -474,7 +475,7 @@ export function TimelineEntryList({
           loading={data.loadingOlder}
           empty={data.days.length === 0}
           onLoadOlder={data.loadOlder}
-          endText={searching.q ? SEARCH_END_TEXT : undefined}
+          endText={searching.q ? searchEndText(words) : undefined}
         />
       </section>
       {data.jump && <BackToToday groupId={groupId} />}
