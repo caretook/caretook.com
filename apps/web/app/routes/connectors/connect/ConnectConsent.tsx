@@ -85,6 +85,7 @@ export function NoEligibleGroups({
                     of={connectPage}
                     k="none.owner"
                     parts={{
+                      // eslint-disable-next-line jsx-a11y/anchor-has-content -- RichText puts the sentence's words inside.
                       turnOn: <a href={appUrls.groupSettings(group.id, "assistants")} className={LINK} />,
                     }}
                   />
