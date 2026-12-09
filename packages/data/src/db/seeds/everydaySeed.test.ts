@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEV_FAMILY_APPOINTMENTS, timesOf } from "./appointments";
 import { DEV_FAMILY_CARE_PERIODS } from "./carePeriods";
+import { DEV_FAMILY_DOSES, DEV_FAMILY_MEDICATIONS } from "./medications";
 import { DEV_FAMILY_PROVIDERS } from "./providers";
 import { DEV_GROUP_ID } from "./careGroups";
 import { DEV_FAMILY_TAGS } from "./tags";
@@ -24,6 +25,8 @@ const ALARMING = [
   /\blightheaded\b/i,
   /\bhospice\b/i,
   /\bDNR\b/,
+  // Clinical advice: a nurse or doctor telling her to skip or stop a dose.
+  /\b(said|told|advised)\b.*\bto (skip|stop|hold)\b/i,
 ];
 
 /** Each text holding an alarming word. */
@@ -69,6 +72,21 @@ describe("Dev Family's seed stays everyday", () => {
           ...(p.phones ?? []).map((ph) => ph.label),
         ]),
       ),
+    ).toEqual([]);
+  });
+
+  it("in its medications and their doses' notes", () => {
+    expect(
+      alarming([
+        ...DEV_FAMILY_MEDICATIONS.flatMap((m) => [
+          m.content.name,
+          m.content.directions,
+          m.content.reason,
+          m.notes,
+          ...(m.saves ?? []).map((s) => s.patch.stopNote),
+        ]),
+        ...DEV_FAMILY_DOSES.map((d) => d.note),
+      ]),
     ).toEqual([]);
   });
 
