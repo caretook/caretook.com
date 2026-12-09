@@ -216,12 +216,15 @@ describe("renderIcs", () => {
     const ics = renderIcs(ITEMS, "generic", options);
     const { events } = parse(ics);
     for (const entry of ITEMS) expect(eventFor(events, entry).has("LOCATION"), entry.uid).toBe(false);
+    // Folds undone and text unescaped, so a secret split across a 75-octet fold
+    // or escaped (a comma as `\,`) is still found.
+    const feed = unescape(ics.replace(/\r\n[ \t]/g, ""));
     for (const secret of ITEMS.flatMap((entry) => [
       entry.title,
       entry.place ?? "",
       ...entry.providers,
     ]).filter(Boolean))
-      expect(ics).not.toContain(secret);
+      expect(feed).not.toContain(secret);
   });
 
   it("writes a Spanish member's feed in their words and says so", () => {
