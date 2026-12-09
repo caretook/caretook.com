@@ -144,6 +144,7 @@ const body = (args, fail = "", extra = {}) => {
   return {
     status: r.status,
     out: r.stdout,
+    err: r.stderr,
     ran: readFileSync(calls, "utf8").trimEnd().split("\n").filter(Boolean),
     step: read("step")[0],
     failed: read("failed"),
@@ -371,7 +372,7 @@ describe("check-body.sh", () => {
     expect(r.status).toBe(0);
     expect(afterStatic(r)).toContain("exec vitest run --project integration");
     expect(afterStatic(r).join("\n")).not.toMatch(/--changed/);
-    expect(r.out).toMatch(/Can't list the integration tests related to the diff against base: running every/);
+    expect(r.err).toMatch(/Can't list the integration tests related to the diff against base: running every/);
     expect(r.out).toMatch(/the diff couldn't be listed/);
   });
 
