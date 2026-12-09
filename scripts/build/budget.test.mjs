@@ -292,4 +292,17 @@ describe("the app's own budget (budget.json)", () => {
       );
     }
   });
+
+  // The group menu's care period loads in its own chunk (GroupMenuPeriod.tsx): a static import of these
+  // from the header brings the period and provider queries (~13 KB gz) back into every /app page.
+  it.each([
+    "apps/web/app/lib/care-periods/currentPeriod.sync.ts",
+    "apps/web/app/lib/care-periods/carePeriods.sync.ts",
+    "apps/web/app/lib/care-periods/periodDisplay.ts",
+    "apps/web/app/lib/providers/providers.sync.ts",
+  ])("keeps %s out of the /app shell", (path) => {
+    const module = `/Users/x/caretook/${path}`;
+    const found = checkBudget(listing({ "app.js": { gzip: 50, modules: [module] } }), real);
+    expect(found).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
+  });
 });

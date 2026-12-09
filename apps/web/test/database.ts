@@ -2,7 +2,7 @@ import type { SyncDb } from "~/lib/sync";
 import type { Fixture } from "./fixtures";
 
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
-import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger } from "@powersync/web";
+import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger, WASQLiteVFS } from "@powersync/web";
 import { drizzleSchema, powerSyncSchema } from "~/lib/sync/schema";
 import { WAIT_TIMEOUT } from "./found";
 
@@ -27,17 +27,36 @@ const testLogger: PowerSyncLogger = {
   },
 };
 
+/** Where this file's databases live: in memory unless `storedDatabases()` said IndexedDB. */
+let vfs = WASQLiteVFS.InMemoryVfs;
+
+/**
+ * This file's test devices keep their databases in IndexedDB (PowerSync's
+ * default VFS), as before the harness moved them into memory. Call it at the
+ * top of a file whose screens depend on a read or write taking IndexedDB's
+ * time; say why beside the call, and file the app's race it covers.
+ */
+export const storedDatabases = () => {
+  vfs = WASQLiteVFS.IDBBatchAtomicVFS;
+};
+
 /** A new, empty PowerSync database with its watches tracked, opened and ready. */
 const openPowerSync = async (): Promise<PowerSyncDatabase> => {
   const powersync = new PowerSyncDatabase({
     schema: AppSchema,
     logger: testLogger,
     database: {
-      // Its own file per test: nothing carries over between tests.
+      // Its own database per test: nothing carries over between tests.
       dbFilename: `test-device-${crypto.randomUUID()}.sqlite`,
       // In the page itself: no shared worker to outlive the test, no tab locks.
       enableMultiTabs: false,
       useWebWorker: false,
+      // In memory, not IndexedDB (PowerSync's default here): the device never
+      // reopens a database, so nothing needs to persist, and each read and
+      // write skips IndexedDB's round trips (a fifth to a third of a screen
+      // file's time). Queries still run through the same SQLite, schema,
+      // views, triggers and `ps_crud`. A file can ask for IndexedDB (`storedDatabases`).
+      vfs,
     },
   });
   const watches = trackWatches(powersync);
@@ -50,7 +69,7 @@ const openPowerSync = async (): Promise<PowerSyncDatabase> => {
 /**
  * The next test's database, opened ahead (`openSpareDatabase`) while this test
  * runs: opening one (the device schema's tables, views and triggers) takes
- * about 50 ms, which every test would otherwise wait for. It is as new and
+ * some milliseconds, which every test would otherwise wait for. It is as new and
  * empty as one opened on the spot; `ready` once it has opened.
  */
 type Spare = { opened: Promise<PowerSyncDatabase>; ready: boolean };
