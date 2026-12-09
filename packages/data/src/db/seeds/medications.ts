@@ -301,10 +301,7 @@ const EXCEPTIONS: Record<string, { status: DoseStatus; note: string }> = {
   "metformin 6 08:00": { status: "refused", note: "Upset stomach. Didn't want it." },
   "metformin 3 20:00": { status: "skipped", note: "Asleep by 7. Didn't wake her." },
   "latanoprost 5 21:00": { status: "skipped", note: "Bottle ran out. Refill picked up the next day." },
-  "lisinopril 2 08:00": {
-    status: "skipped",
-    note: "Blood pressure was low this morning. Nurse line said to skip.",
-  },
+  "lisinopril 2 08:00": { status: "skipped", note: "Out early for the farmers market. Missed this one." },
 };
 
 /** Slots still ahead on a normal day: today's are left for someone to log. */
