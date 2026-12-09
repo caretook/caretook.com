@@ -27,6 +27,19 @@ const testLogger: PowerSyncLogger = {
   },
 };
 
+/** Where this file's databases live: in memory unless `storedDatabases()` said IndexedDB. */
+let vfs = WASQLiteVFS.InMemoryVfs;
+
+/**
+ * This file's test devices keep their databases in IndexedDB (PowerSync's
+ * default VFS), as before the harness moved them into memory. Call it at the
+ * top of a file whose screens depend on a read or write taking IndexedDB's
+ * time; say why beside the call, and file the app's race it covers.
+ */
+export const storedDatabases = () => {
+  vfs = WASQLiteVFS.IDBBatchAtomicVFS;
+};
+
 /** A new, empty PowerSync database with its watches tracked, opened and ready. */
 const openPowerSync = async (): Promise<PowerSyncDatabase> => {
   const powersync = new PowerSyncDatabase({
@@ -42,8 +55,8 @@ const openPowerSync = async (): Promise<PowerSyncDatabase> => {
       // reopens a database, so nothing needs to persist, and each read and
       // write skips IndexedDB's round trips (a fifth to a third of a screen
       // file's time). Queries still run through the same SQLite, schema,
-      // views, triggers and `ps_crud`.
-      vfs: WASQLiteVFS.InMemoryVfs,
+      // views, triggers and `ps_crud`. A file can ask for IndexedDB (`storedDatabases`).
+      vfs,
     },
   });
   const watches = trackWatches(powersync);

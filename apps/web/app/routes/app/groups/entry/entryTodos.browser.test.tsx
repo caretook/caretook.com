@@ -5,8 +5,17 @@ import { entryTodoId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { found, waitUntil } from "../../../../../test/found";
-import { at, entryTodo, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
+import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
+import {
+  at,
+  entryTodo,
+  fx,
+  hoursAgo,
+  todo,
+  TEST_GROUP,
+  TEST_TIME_ZONE,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import * as entryRoute from "./route";
 import { addDays, localDate } from "@caretook/data/domain";
 
@@ -22,7 +31,7 @@ const G = "/app/groups/:groupId";
 const ROUTES: DeviceRoute[] = [{ path: `${G}/entries/:entryId`, module: entryRoute }];
 const url = (path: string) => `/app/groups/${TEST_GROUP.id}/${path}`;
 
-const today = localDate(new Date(), TEST_TIME_ZONE);
+const today = localDate(new Date(TEST_NOW), TEST_TIME_ZONE);
 const DAY = 86_400_000;
 const id = (n: number) => `7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb${String(n).padStart(3, "0")}`;
 
@@ -31,7 +40,7 @@ const SAM = fx.person({ id: SAM_ID, name: "Sam Okafor", role: "caretaker" });
 const VISIT = fx.event({
   id: id(10),
   title: "Cardiology follow-up",
-  occurredAt: at(new Date(Date.now() + 2 * DAY)),
+  occurredAt: at(new Date(TEST_NOW + 2 * DAY)),
 });
 const NOTE = fx.note({ id: id(11), title: "Call with the pharmacy", text: "They're out until Thursday." });
 const EMPTY_NOTE = fx.note({ id: id(12), title: "Slept well", text: "Fine night." });
@@ -39,7 +48,8 @@ const EMPTY_NOTE = fx.note({ id: id(12), title: "Slept well", text: "Fine night.
 const t = (n: number, v: Parameters<typeof todo>[0]) => todo({ id: id(100 + n), ...v });
 const LATER = t(1, { title: "Ask about the stress test", dueOn: addDays(today, 3), assigneeId: SAM_ID });
 const MINE = t(2, { title: "Call the pharmacy back", dueOn: addDays(today, -1), assigneeId: TEST_USER.id });
-const DONE = t(3, { title: "Fax the referral", doneAt: at(), doneBy: SAM_ID });
+// Done an hour ago: a tick in the test, even in its first milliseconds, is newer (the clock restarts each test).
+const DONE = t(3, { title: "Fax the referral", doneAt: hoursAgo(1), doneBy: SAM_ID });
 const GONE = t(4, { title: "Deleted one", deletedAt: at() });
 const LOOSE = t(5, { title: "Book the ride", dueOn: addDays(today, 1) });
 const OTHER = t(6, { title: "Renew the parking permit" });
