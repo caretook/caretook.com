@@ -8,7 +8,7 @@ import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { countText, resultCountText } from "~/lib/search/searchResults";
-import { STATUS_LABELS } from "@caretook/data/schema";
+import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { TIMELINE_ROUTES } from "../timeline/timelineWorld";

@@ -1,8 +1,7 @@
 import type { ConditionStatus } from "@caretook/data/schema";
 
 import { sortConditions } from "@caretook/data/domain";
-import { ENGLISH, profile, type Words } from "@caretook/data/i18n";
-import { conditionStatus } from "@caretook/data/labels/conditions";
+import { profile, type Words } from "@caretook/data/i18n";
 import { conditionSinceWords } from "@caretook/data/schema";
 import { activeWords } from "../i18n/useWords";
 
@@ -20,16 +19,11 @@ export type ConditionLike = {
   note: string | null;
 };
 
-export const CONDITION_STATUS_LABELS: Record<ConditionStatus, string> = conditionStatus;
-
 /** The months' names, January first, in `words`' language. */
 export const monthNames = (words: Words = activeWords()): string[] => {
   const format = new Intl.DateTimeFormat(words.locale ?? words.language, { month: "long", timeZone: "UTC" });
   return Array.from({ length: 12 }, (_, month) => format.format(Date.UTC(2000, month, 1)));
 };
-
-/** The same in English: a form that follows the language uses `monthNames`. */
-export const MONTH_NAMES: readonly string[] = monthNames(ENGLISH);
 
 /** "2015", "March 2021", or null when there's no since. */
 export const sinceDate = (
@@ -81,7 +75,3 @@ export const conditionState = <C extends ConditionLike>(
     past: sorted.filter((c) => c.status !== "active"),
   };
 };
-
-/** English: a screen says `profile`'s `conditions.none` and `conditions.notRecorded`. */
-export const NO_KNOWN_CONDITIONS = profile.text.conditions.none;
-export const CONDITIONS_NOT_RECORDED = profile.text.conditions.notRecorded;

@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { endOfListText, TIMELINE_END_TEXT } from "~/lib/core/paging";
+import { entries } from "@caretook/data/i18n";
 import { at, fx, TEST_USER } from "../../../../../test/fixtures";
 import {
   ER,
@@ -224,8 +224,8 @@ describe("a group with no periods", () => {
 });
 
 describe("scrolling back", () => {
-  const END = TIMELINE_END_TEXT;
-  const LOADING = endOfListText({ empty: false, loading: true, hasOlder: true });
+  const END = entries.text.older.end;
+  const LOADING = entries.text.older.loading;
   const status = () => document.querySelector("[data-older-entries] [role=status]")?.textContent ?? "";
 
   test('the first page shows only markers at or after its oldest entry; scrolling back never shows one out of place; at the beginning every one shows, the first "Started: Home", the hospital\'s with its label but no place or room', async () => {

@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 import { at, fx, TEST_USER } from "../../../../../test/fixtures";
 import { button, frames, openTimeline, rows, tapAt, TIMELINE_URL, TODAY_COUNT, world } from "./timelineWorld";
 import { stopsMoving, waitUntil } from "../../../../../test/found";
-import { endOfListText, TIMELINE_END_TEXT } from "~/lib/core/paging";
+import { entries } from "@caretook/data/i18n";
 
 // Infinite scroll on the test device (from phase2.mjs: infiniteScroll and the
 // first screen's "scrolling adds a page"): older pages load with no button,
@@ -13,8 +13,8 @@ import { endOfListText, TIMELINE_END_TEXT } from "~/lib/core/paging";
 // this is also phase2's "offline: every page loads from the device". The
 // paging rules themselves are paging.test.ts's.
 
-const END = TIMELINE_END_TEXT;
-const LOADING = endOfListText({ empty: false, loading: true, hasOlder: true });
+const END = entries.text.older.end;
+const LOADING = entries.text.older.loading;
 const status = () => document.querySelector("[data-older-entries] [role=status]");
 const sentinel = () => !!document.querySelector("[data-older-sentinel]");
 /** Scroll to the end, a page at a time, until at least `count` rows are loaded. */

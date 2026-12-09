@@ -8,7 +8,6 @@ import {
   QUICK_ENTRY_PLACEHOLDER,
   quickEntryExamples,
   READER_REFUSAL,
-  TRY_JOT_TITLE,
   TRY_LINE_WITHOUT_RECORDS,
   tryJotLines,
 } from "./quickEntryCopy";
@@ -156,9 +155,8 @@ describe("tryJotLines", () => {
 // constants are copies: they must not drift from the words the screens show.
 describe("quickEntryCopy's English constants", () => {
   test("are the catalog's English", () => {
-    expect({ QUICK_ENTRY_PLACEHOLDER, TRY_JOT_TITLE, GO_TO_AHEAD, READER_REFUSAL }).toEqual({
+    expect({ QUICK_ENTRY_PLACEHOLDER, GO_TO_AHEAD, READER_REFUSAL }).toEqual({
       QUICK_ENTRY_PLACEHOLDER: jot.text.box.placeholder,
-      TRY_JOT_TITLE: jot.text.tryJot.title,
       GO_TO_AHEAD: jot.text.command.ahead,
       READER_REFUSAL: jot.text.reader.refusal,
     });

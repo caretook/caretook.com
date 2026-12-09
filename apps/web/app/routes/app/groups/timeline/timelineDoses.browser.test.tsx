@@ -8,7 +8,7 @@ import { allergy, at, fx, medicationPass, TEST_GROUP } from "../../../../../test
 import { medicationChangeId } from "@caretook/data/schema";
 import { clearAddedNotice } from "~/lib/medications/addedNotice";
 import { allergyWarning } from "~/lib/medications/allergies";
-import { REMOVED_MEDICATION } from "~/lib/medications/medicationEntries";
+import { medications } from "@caretook/data/i18n";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { updatePass } from "~/lib/medications/medicationPasses.sync";
 import { updateMedication } from "~/lib/medications/medications.sync";
@@ -285,23 +285,23 @@ describe("a deleted medication", () => {
 
   test("its dose reads Removed medication, greyed and not a link, on the timeline and on the dose's sheet", async () => {
     await open({ query: "?kind=dose", fixtures: withGone() });
-    await expect.poll(texts).toContain(`${REMOVED_MEDICATION}: Given 1 tablet`);
-    const named = heading(`${REMOVED_MEDICATION}: Given 1 tablet`)!;
+    await expect.poll(texts).toContain(`${medications.text.card.removed}: Given 1 tablet`);
+    const named = heading(`${medications.text.card.removed}: Given 1 tablet`)!;
     expect(named.querySelector("[data-medication], a")).toBeNull();
-    expect(named.querySelector(".text-faint")?.textContent).toBe(REMOVED_MEDICATION);
+    expect(named.querySelector(".text-faint")?.textContent).toBe(medications.text.card.removed);
 
     await tapAt(() =>
-      rowWith(`${REMOVED_MEDICATION}: Given 1 tablet`)?.querySelector('a[aria-label^="Edit "]'),
+      rowWith(`${medications.text.card.removed}: Given 1 tablet`)?.querySelector('a[aria-label^="Edit "]'),
     );
     await expect
       .poll(() => SHEET()?.querySelector("[data-dose-medication]")?.textContent?.trim())
-      .toBe(REMOVED_MEDICATION);
+      .toBe(medications.text.card.removed);
   });
 
   test("its change reads Removed medication changed, one greyed line", async () => {
     await open({ query: "?kind=medicationChange", fixtures: withGone() });
-    await expect.poll(texts).toContain(`${REMOVED_MEDICATION} changed`);
-    const line = heading(`${REMOVED_MEDICATION} changed`)!;
+    await expect.poll(texts).toContain(`${medications.text.card.removed} changed`);
+    const line = heading(`${medications.text.card.removed} changed`)!;
     expect(line.hasAttribute("data-removed")).toBe(true);
     expect(line.classList.contains("text-faint")).toBe(true);
     expect(line.querySelector("a")).toBeNull();

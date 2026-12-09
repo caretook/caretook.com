@@ -4,11 +4,9 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { GROUP_ROLE_NAMES, isLoggerRole } from "@caretook/data/permissions";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { setup } from "@caretook/data/i18n";
+import { jot as jotText, setup } from "@caretook/data/i18n";
 import { installSteps as stepsOf } from "~/components/install/installCopy";
 import { textOf } from "~/lib/i18n/text";
-import { DICTATION_HINT } from "~/components/quick-entry/QuickEntryBox";
-import { TRY_JOT_TITLE } from "~/components/quick-entry/quickEntryCopy";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { timelineWelcome } from "~/lib/app-shell/gettingStarted";
 import { resetInstall, STANDALONE_QUERY, watchInstall } from "~/lib/app-shell/install";
@@ -166,9 +164,11 @@ describe("the install page", () => {
       await next();
       if (isLoggerRole(role)) {
         await expect.poll(device.location).toBe(JOT_PAGE);
-        await expect.element(page.getByRole("heading", { name: TRY_JOT_TITLE, level: 1 })).toBeVisible();
+        await expect
+          .element(page.getByRole("heading", { name: jotText.text.tryJot.title, level: 1 }))
+          .toBeVisible();
         await expect.poll(tryJot).not.toBeNull();
-        const hint = getByCss("[data-try-jot]").getByText(DICTATION_HINT);
+        const hint = getByCss("[data-try-jot]").getByText(jotText.text.box.dictationHint);
         if (role === "easy_helper") await expect.element(hint).toBeVisible();
         else expect(hint.query()).toBeNull();
         await next();

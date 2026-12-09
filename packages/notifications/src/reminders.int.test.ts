@@ -404,6 +404,13 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     expect(await res.text()).toContain("Reminder emails are off");
     expect(ok(await calendarSettingService.get(ana.ctx, group.id)).remindersOn).toBe(false);
     expect(to((await sweep(HOUR_BEFORE)).sent, ana.user.email)).toEqual([]);
+
+    // The pages are in the member's saved language.
+    ok(await userService.updateOwnPreferences(ana.ctx, { language: "es" }));
+    const inSpanish = await (
+      await handleReminderUnsubscribe(new Request(url, { method: "GET" }), token)
+    ).text();
+    expect(inSpanish).toContain('<html lang="es">');
   });
 
   it("sends nothing to someone who left the group", async () => {

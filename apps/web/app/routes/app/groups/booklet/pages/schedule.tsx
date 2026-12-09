@@ -8,6 +8,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { SyncDb } from "~/lib/sync";
 
+import { describedPage } from "~/lib/booklet/booklet";
 import {
   clockTime,
   medicationTitle,
@@ -25,7 +26,6 @@ import { upcomingQueries } from "~/lib/appointments/upcomingQueries.sync";
 import { loadSchedulePasses, useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
 import { useFormat } from "~/lib/i18n/useFormat";
-import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
@@ -385,14 +385,14 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
 export const page: BookletPage<ScheduleRows> = {
   id: "schedule",
   order: 75,
-  // Read each time, so they follow the language.
-  get title() {
-    return textOf(bookletLogs)("schedule.title");
-  },
-  get purpose() {
-    return textOf(bookletLogs)("schedule.purpose");
-  },
-  marks: null,
+  ...describedPage((words) => {
+    const t = words.of(bookletLogs);
+    return {
+      title: t("schedule.title"),
+      purpose: t("schedule.purpose"),
+      marks: null,
+    };
+  }),
   orientation: "portrait",
   visible: () => true,
   load: loadSchedule,

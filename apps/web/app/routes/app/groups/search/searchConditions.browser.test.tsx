@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as searchRoute from "./route";
-import { CONDITION_STATUS_LABELS } from "~/lib/profiles/conditions";
+import { conditionStatus } from "@caretook/data/labels/conditions";
 import * as profile from "../profile/route";
 import * as viewCondition from "../profile/conditions/view/route";
 import { renderWithDevice } from "../../../../../test/device";
@@ -93,7 +93,7 @@ describe("search: conditions", () => {
     expect(results("condition")).toEqual([PREDIABETES.id]);
     expect(result(PREDIABETES.id)?.hasAttribute("data-resolved")).toBe(true);
     expect(result(PREDIABETES.id)?.querySelector("[data-marker]")?.textContent).toBe(
-      CONDITION_STATUS_LABELS.resolved,
+      conditionStatus.resolved,
     );
 
     await searchFor("diabetes");

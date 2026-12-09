@@ -93,6 +93,25 @@ export default {
       why: "Recibes estos correos porque activaste los recordatorios por correo del grupo de cuidado de {{name}} en Caretook.",
       turnOff: "Desactivar los recordatorios por correo",
     },
+    unsubscribe: {
+      ask: {
+        title: "¿Desactivar los recordatorios por correo?",
+        body: "Dejarás de recibir recordatorios por correo de este grupo de cuidado. Puedes volver a activarlos en Caretook, en Calendario y recordatorios.",
+        button: "Desactivar los recordatorios por correo",
+      },
+      done: {
+        title: "Los recordatorios por correo están desactivados",
+        body: "No recibirás recordatorios por correo de este grupo de cuidado. <again>Vuelve a activarlos</again> en Calendario y recordatorios.",
+      },
+      notValid: {
+        title: "Este enlace no es válido",
+        body: "Desactiva los recordatorios por correo en Caretook, en Calendario y recordatorios.",
+      },
+      failed: {
+        title: "Algo salió mal",
+        body: "Vuelve a intentar con el enlace en un minuto.",
+      },
+    },
     assistantsRequested: {
       subject: "{{member}} pidió activar los asistentes en el grupo de cuidado de {{group}}",
       preview: "{{member}} quiere conectar su asistente de IA.",
