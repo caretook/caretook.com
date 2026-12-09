@@ -36,5 +36,8 @@ export const providerPath = (groupId: string, providerId: string) =>
 export const medicationPath = (groupId: string, medicationId: string) =>
   `${groupPath(groupId)}/medications/${encodeURIComponent(medicationId)}`;
 
+/** The group's Med times page. */
+export const medTimesPath = (groupId: string) => `${groupPath(groupId)}/medications/passes`;
+
 /** `path` on `origin` (a bare path when there's none). */
 export const linkTo = (origin: string | undefined, path: string) => `${origin ?? ""}${path}`;
