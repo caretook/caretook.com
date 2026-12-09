@@ -100,20 +100,6 @@ export default {
       severityUnknown: "Se desconoce",
       noSuggestions: "Sin sugerencias: sigue escribiendo para usar tus propias palabras",
     },
-    documents: {
-      title: "Documentos",
-      add: "Agregar<hidden> un documento</hidden>",
-      none: "Aún no hay documentos. Agrega una identificación, una tarjeta de seguro o una orden de no reanimar para tenerla a mano.",
-      kinds: {
-        id: "Identificación",
-        insurance: "Tarjeta de seguro",
-        directive: "Orden de no reanimar o voluntad anticipada",
-        other: "Otro",
-      },
-      pdf: "PDF",
-      photo: "Foto",
-      preview: "Vista previa de {{name}}",
-    },
     undo: { allergyDeleted: "Se eliminó: {{substance}}" },
     errors: {
       check: "Revisa los campos resaltados.",

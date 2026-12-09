@@ -97,16 +97,6 @@ export const profilePages = defineNamespace("profilePages", {
     severityUnknown: "Not known",
     noSuggestions: "No suggestions: keep typing to use your own words",
   },
-  // The Documents band: papers kept for the recipient (an ID, an insurance card, a DNR).
-  documents: {
-    title: "Documents",
-    add: "Add<hidden> a document</hidden>",
-    none: "No documents yet. Add an ID, an insurance card or a DNR so it's at hand.",
-    kinds: { id: "ID", insurance: "Insurance card", directive: "DNR or advance directive", other: "Other" },
-    pdf: "PDF",
-    photo: "Photo",
-    preview: "Preview of {{name}}",
-  },
   undo: { allergyDeleted: "Deleted: {{substance}}" },
   // What a save or an action says when it can't go on.
   errors: {
