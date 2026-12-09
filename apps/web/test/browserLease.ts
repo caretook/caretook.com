@@ -11,9 +11,15 @@
 // Only where the tool runs: the main checkout (worktrees sit inside its
 // `.loops/`) has a `.loops/` folder. With none (CI, a plain clone) it takes no
 // lease. With one, a lease command that's missing or can't run fails the run.
+//
+// The take names this checkout as its worktree (`--worktree`), so the run's
+// two component projects (each runs this setup) join one lease rather than
+// fill both of the machine's slots. CARETOOK_BROWSER_LEASE_WAIT, when set, is
+// the take's limit in seconds (`--wait`; else the tool's, 20 minutes): past it
+// the run fails, naming the wait, instead of waiting out a check's own limit.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 type Release = () => Promise<void>;
@@ -59,8 +65,17 @@ export type HoldOptions = {
   main?: string | null;
   /** The pid the lease lives for (default: this process). */
   watch?: number;
+  /** Seconds to wait for a free slot (default: CARETOOK_BROWSER_LEASE_WAIT, else the tool's). */
+  wait?: number;
   env?: NodeJS.ProcessEnv;
 };
+
+/** CARETOOK_BROWSER_LEASE_WAIT as whole seconds, or undefined when unset or not a positive count. */
+export function leaseWait(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const raw = env.CARETOOK_BROWSER_LEASE_WAIT?.trim();
+  if (!raw || !/^\d+$/.test(raw) || Number(raw) === 0) return undefined;
+  return Number(raw);
+}
 
 /**
  * Holds a lease through the config's command and resolves once it's held, with
@@ -74,6 +89,7 @@ export function holdLease({
   main = mainCheckout(repo),
   watch = process.pid,
   env = process.env,
+  wait = leaseWait(env),
 }: HoldOptions = {}): Promise<{ held: boolean; release: Release }> {
   if (!main || !existsSync(join(main, ".loops"))) {
     return Promise.resolve({ held: false, release: async () => {} });
@@ -84,7 +100,8 @@ export function holdLease({
   } catch (error) {
     return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
-  const args = [kind, "--label", label, "--watch", String(watch)];
+  const args = [kind, "--label", label, "--watch", String(watch), "--worktree", resolve(repo)];
+  if (wait !== undefined) args.push("--wait", String(wait));
   // As the core runs a hook (hooks.mjs): no `exec`, so a leading env assignment
   // or a compound command works too; the arguments go after its last word.
   const child = spawn("sh", ["-c", `${command} "$@"`, "lease", ...args], {
@@ -120,7 +137,13 @@ export function holdLease({
         resolve({ held: true, release });
       }
     });
-    child.once("exit", (code, signal) => fail(`exited with ${code ?? signal}`));
+    child.once("exit", (code, signal) =>
+      fail(
+        code === 75
+          ? `gave up waiting ${wait === undefined ? "its own limit" : `${wait} s`} for a free slot (exit 75; the holders are listed above)`
+          : `exited with ${code ?? signal}`,
+      ),
+    );
     child.once("error", (error) => fail(`couldn't run: ${error.message}`));
   });
 }
