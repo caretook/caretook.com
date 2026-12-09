@@ -313,13 +313,16 @@ let flushProbe: (() => void) | null = null;
 /**
  * The test seam for the test device's `settle` (component tests only): `onFlush`
  * is called after each flush hands queued watch results over (null stops it),
- * and the returned `queued()` says whether results still wait for a flush. The
- * app never sets it, so a flush tells no one.
+ * the returned `queued()` says whether results still wait for a flush, and
+ * `held()` whether they're held past their frame because a watch's first
+ * result is still owed. The app never sets it, so a flush tells no one.
  */
-export const probeResultFlushes = (onFlush: (() => void) | null): { queued: () => boolean } => {
+export const probeResultFlushes = (
+  onFlush: (() => void) | null,
+): { queued: () => boolean; held: () => boolean } => {
   if (import.meta.env.MODE !== "test") throw new Error("probeResultFlushes is for component tests only.");
   flushProbe = onFlush;
-  return { queued: () => waiting !== null };
+  return { queued: () => waiting !== null, held: () => waiting !== null && owedFirst.size > 0 };
 };
 const nextFrameResult = (hand: () => void) => {
   if (waiting) return void waiting.push(hand);
