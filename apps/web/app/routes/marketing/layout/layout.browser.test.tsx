@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
+import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
+import { content as about } from "../about/content";
+import { contentEs as aboutEs } from "../about/content.es";
 import { openMarketing, SITE_URL } from "../marketingWorld";
 import * as home from "../home/route";
 import { MARKETING_LINKS } from "../site/pages";
+import { layoutContentEs } from "./content.es";
 import * as layoutRoute from "./route";
 
 // The marketing frame on one device (moved down from marketing.spec.mjs): the
@@ -300,5 +304,35 @@ describe("home's head", () => {
     const ld = tags.flatMap((t) => ("script:ld+json" in t ? [t["script:ld+json"]] : []));
     expect(ld).toEqual([expect.objectContaining({ "@type": "Organization", name: BRAND.name })]);
     expect("links" in layoutRoute).toBe(false);
+  });
+});
+
+describe("the site in Spanish", () => {
+  test("/es/about is in Spanish, links a page without Spanish at its English address, and switches to English, keeping the choice", async () => {
+    document.cookie = `${LANGUAGE_COOKIE}=; Path=/; Max-Age=0`;
+    const { screen } = await openMarketing("/es/about", { width: 1280 });
+    const banner = screen.getByRole("banner");
+    await expect
+      .element(screen.getByRole("heading", { level: 1, name: aboutEs.intro.heading }))
+      .toBeVisible();
+    const words = layoutContentEs.pages;
+    await expect
+      .element(banner.getByRole("link", { name: words.about }))
+      .toHaveAttribute("href", "/es/about");
+    await expect.element(banner.getByRole("link", { name: words.faq })).toHaveAttribute("href", "/faq");
+
+    const toEnglish = banner.getByRole("link", { name: LANGUAGE_NAMES.en });
+    await expect.element(toEnglish).toHaveAttribute("href", "/about");
+    await toEnglish.click();
+    await expect.element(screen.getByRole("heading", { level: 1, name: about.intro.heading })).toBeVisible();
+    await expect.poll(() => document.cookie).toContain(`${LANGUAGE_COOKIE}=en`);
+    await expect
+      .element(banner.getByRole("link", { name: LANGUAGE_NAMES.es }))
+      .toHaveAttribute("href", "/es/about");
+
+    // FAQ has no Spanish: no switch there.
+    await banner.getByRole("link", { name: "FAQ" }).click();
+    await expect.element(banner.getByRole("link", { name: "FAQ" })).toHaveAttribute("aria-current", "page");
+    expect(document.querySelector("[data-language-switch]")).toBeNull();
   });
 });
