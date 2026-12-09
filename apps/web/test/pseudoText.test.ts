@@ -11,7 +11,7 @@ describe("the pseudo-language", () => {
       const chars = [...letters];
       expect(chars).toHaveLength(26);
       expect(new Set(chars).size).toBe(26);
-      expect(letters).not.toMatch(/[\x00-\x7f]/);
+      expect([...letters].every((c) => c.charCodeAt(0) > 127)).toBe(true);
     }
   });
 

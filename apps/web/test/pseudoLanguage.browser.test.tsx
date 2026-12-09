@@ -85,7 +85,7 @@ test("sign-in", async () => {
         Component: signIn.default as never,
       },
     ]);
-    render(<Stub initialEntries={["/sign-in"]} />);
+    await render(<Stub initialEntries={["/sign-in"]} />);
     await found(() => document.querySelector("form button[type=submit]"));
     expectNoPlainEnglish([]);
   } finally {
