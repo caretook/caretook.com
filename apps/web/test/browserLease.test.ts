@@ -42,6 +42,10 @@ let leases: string;
 let env: NodeJS.ProcessEnv;
 const children: ChildProcess[] = [];
 const releases: (() => Promise<void>)[] = [];
+// The lease commands' own messages (a takeover, a missing command), kept out of
+// the run's output; a test reads them where they matter.
+let leaseErr = "";
+const toLeaseErr = (text: string) => void (leaseErr += text);
 
 beforeAll(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "browser-lease-test-")));
@@ -59,6 +63,7 @@ beforeAll(() => {
 });
 afterEach(async () => {
   for (const release of releases.splice(0)) await release();
+  leaseErr = "";
   for (const c of children.splice(0)) if (c.exitCode === null && c.signalCode === null) c.kill("SIGKILL");
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -68,7 +73,7 @@ const held = (n = 1) => existsSync(join(leases, "browser", String(n)));
 const until = (cond: () => boolean) =>
   vi.waitFor(() => expect(cond()).toBe(true), { timeout: 10_000, interval: 50 });
 const hold = async (opts: Parameters<typeof holdLease>[0] = {}) => {
-  const lease = await holdLease({ repo: REPO, main, env, ...opts });
+  const lease = await holdLease({ repo: REPO, main, env, stderr: toLeaseErr, ...opts });
   releases.push(lease.release);
   return lease;
 };
@@ -94,7 +99,7 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
     const check = spawn("sh", ["-c", `${LEASE} "$@"`, "lease", "browser", "--label", "pnpm check"], {
       cwd: REPO,
       env: { ...env },
-      stdio: ["pipe", "pipe", "inherit"],
+      stdio: ["pipe", "pipe", "ignore"],
     });
     children.push(check);
     let out = "";
@@ -130,7 +135,7 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
     const other = spawn(
       "sh",
       ["-c", `${LEASE} "$@"`, "lease", "browser", "--label", "pnpm check", "--worktree", join(root, "other")],
-      { cwd: REPO, env: { ...env }, stdio: ["pipe", "pipe", "inherit"] },
+      { cwd: REPO, env: { ...env }, stdio: ["pipe", "pipe", "ignore"] },
     );
     children.push(other);
     let out = "";
@@ -144,7 +149,7 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
 
   it("frees a run's lease once its last browser test file ends, before the run's close", async () => {
     const run = {};
-    releases.push(await holdForRun(run, { repo: REPO, main, env }));
+    releases.push(await holdForRun(run, { repo: REPO, main, env, stderr: toLeaseErr }));
     const reporter = releaseAfterBrowsers(run);
     const browser = { config: { browser: { enabled: true } } };
     const node = { config: { browser: { enabled: false } } };
@@ -176,6 +181,7 @@ describe.skipIf(!realLease)("the browser lease helper, through the real lease co
     const lease = await hold();
     expect(lease.held).toBe(true);
     expect(held()).toBe(true);
+    expect(leaseErr).toContain("99999999");
   });
 
   it("runs a command with a leading env assignment, or a compound one", async () => {
@@ -214,11 +220,20 @@ describe("the browser lease helper", () => {
   });
 
   it("fails loudly with no lease command, or one that can't run", async () => {
-    await expect(holdLease({ repo: repoWith("none", {}), main, env })).rejects.toThrow(/no hooks\.lease/);
+    await expect(holdLease({ repo: repoWith("none", {}), main, env, stderr: toLeaseErr })).rejects.toThrow(
+      /no hooks\.lease/,
+    );
     await expect(
-      holdLease({ repo: repoWith("broken", { lease: "no-such-lease-command" }), main, env }),
+      holdLease({
+        repo: repoWith("broken", { lease: "no-such-lease-command" }),
+        main,
+        env,
+        stderr: toLeaseErr,
+      }),
     ).rejects.toThrow(/no browser lease: the lease command \(no-such-lease-command\) exited with 127/);
     expect(held()).toBe(false);
+    // The shell's own complaint reaches the given sink, not the run's output.
+    expect(leaseErr).toContain("no-such-lease-command");
   });
 
   it("adds its early release to a run once, and never in watch mode (the setup runs once per process)", () => {
@@ -294,7 +309,7 @@ export async function teardown() { await release?.(); }
   it("takes no lease, and runs no command, with no .loops/ in the main checkout", async () => {
     const plain = join(root, "plain");
     mkdirSync(plain, { recursive: true });
-    const lease = await holdLease({ repo: repoWith("none2", {}), main: plain, env });
+    const lease = await holdLease({ repo: repoWith("none2", {}), main: plain, env, stderr: toLeaseErr });
     expect(lease.held).toBe(false);
     expect(held()).toBe(false);
     await lease.release();

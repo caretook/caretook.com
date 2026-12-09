@@ -77,6 +77,8 @@ export type HoldOptions = {
   /** Seconds to wait for a free slot (default: CARETOOK_BROWSER_LEASE_WAIT, else the tool's). */
   wait?: number;
   env?: NodeJS.ProcessEnv;
+  /** Where the command's own messages go (default: this process's stderr). */
+  stderr?: (text: string) => void;
 };
 
 /**
@@ -108,6 +110,7 @@ export function holdLease({
   watch = process.pid,
   env = process.env,
   wait = leaseWait(env),
+  stderr,
 }: HoldOptions = {}): Promise<{ held: boolean; release: Release }> {
   if (!main || !existsSync(join(main, ".loops"))) {
     return Promise.resolve({ held: false, release: async () => {} });
@@ -125,8 +128,12 @@ export function holdLease({
   const child = spawn("sh", ["-c", `${command} "$@"`, "lease", ...args], {
     cwd: repo,
     env,
-    stdio: ["pipe", "pipe", "inherit"],
+    stdio: ["pipe", "pipe", stderr ? "pipe" : "inherit"],
   });
+  if (stderr && child.stderr) {
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", stderr);
+  }
   let exited = false;
   const gone = new Promise<void>((resolve) =>
     child.once("exit", () => {
