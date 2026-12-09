@@ -17,12 +17,14 @@ import { todoState, todoRepeatLine } from "@caretook/data/domain";
 export function TodoDetails({
   todo,
   nameOf,
+  me,
   now,
   timeZone,
   zoneNote,
 }: {
   todo: LocalTodo;
   nameOf: (userId: string) => string;
+  me: string;
   now: number;
   timeZone: string;
   zoneNote: string | null;
@@ -30,7 +32,7 @@ export function TodoDetails({
   const t = useText(todoPages);
   const words = useWords();
   const due = dueLines(todo, now, timeZone, words);
-  const doneBy = doneByLine(todo, nameOf, now, timeZone, words);
+  const doneBy = doneByLine(todo, nameOf, now, timeZone, me, words);
   const overdue = todoState(todo, now, timeZone) === "overdue";
   const repeats = todoRepeatLine(todo, words);
   return (

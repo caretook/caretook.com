@@ -64,6 +64,7 @@ export const todoPages = defineNamespace("todoPages", {
       at: "{{day}} at {{time}}",
     },
     doneBy: "Done by {{name}} · {{day}} at {{time}}",
+    doneByMe: "Done by you · {{day}} at {{time}}",
     someone: "someone",
     badge: { done: "Done", overdue: "Overdue" },
     status: {
