@@ -30,9 +30,9 @@ describe("deviceRows", () => {
 
   it("names each device and marks only this one", () => {
     expect(deviceRows(sessions, "b")).toEqual([
-      { id: "b", label: "Safari on iPhone", lastActive: "2026-11-15T10:00:00.000Z", current: true },
-      { id: "c", label: "Unknown device", lastActive: "2026-11-18T10:00:00.000Z", current: false },
-      { id: "a", label: "Chrome on macOS", lastActive: "2026-11-10T10:00:00.000Z", current: false },
+      { id: "b", userAgent: IPHONE, lastActive: "2026-11-15T10:00:00.000Z", current: true },
+      { id: "c", userAgent: null, lastActive: "2026-11-18T10:00:00.000Z", current: false },
+      { id: "a", userAgent: MAC, lastActive: "2026-11-10T10:00:00.000Z", current: false },
     ]);
   });
 

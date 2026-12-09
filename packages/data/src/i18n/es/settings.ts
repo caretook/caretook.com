@@ -93,6 +93,11 @@ export default {
       signedOut: "Se cerró la sesión en {{device}}.",
       signedOutOthers: "Se cerró la sesión en todos los demás dispositivos.",
       signOutFailed: "No se pudo cerrar la sesión en ese dispositivo. Vuelve a intentarlo.",
+      name: {
+        unknown: "Dispositivo desconocido",
+        unknownBrowser: "Navegador desconocido",
+        browserOn: "{{browser}} en {{os}}",
+      },
     },
     assistants: {
       title: "Asistentes conectados",
