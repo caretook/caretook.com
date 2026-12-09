@@ -2,6 +2,7 @@ import type { Tool } from "../registry";
 
 import { addMedication } from "./addMedication";
 import { addProvider } from "./addProvider";
+import { cancelEvent } from "./cancelEvent";
 import { removeCondition, setConditionProviders } from "./conditionWrites";
 import { groupOverview } from "./groupOverview";
 import { listGroups } from "./listGroups";
@@ -91,4 +92,5 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   removeProvider,
   removeCondition,
   setConditionProviders,
+  cancelEvent,
 ];
