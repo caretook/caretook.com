@@ -196,6 +196,25 @@ describe("the plan job's outputs", () => {
   });
 });
 
+// The tier a landing proposes, by the core's check plan on this repo's rules
+// (scripts/project/check-plan-rules.json).
+describe("the proposed tier", () => {
+  const propose = (/** @type {string[]} */ files) => {
+    const cli = join(ROOT, "node_modules/risa/loops/check-plan.mjs");
+    const input = files.map((f) => `${f}\n`).join("");
+    return execFileSync("node", [cli, "--propose"], { cwd: ROOT, input, encoding: "utf8" }).split("\n")[0];
+  };
+
+  // .gitattributes holds the registries' union merge, which the registry-merge
+  // tooling test covers: the check's tooling step, not the suite.
+  it("is the tooling tier for .gitattributes, and still a code file's tier beside it", () => {
+    expect(propose([".gitattributes"])).toBe("none");
+    expect(propose([".gitattributes", "scripts/project/check-plan-rules.json"])).toBe("none");
+    expect(propose([".gitattributes", "apps/web/app/x.ts"])).toBe("components");
+    expect(propose([".gitattributes", "packages/data/src/x.ts"])).toBe("integration");
+  });
+});
+
 // The core reads the same file through its own reader: the two must agree on
 // every symbol the core takes from tiers.mjs.
 describe("the two tier readers", () => {

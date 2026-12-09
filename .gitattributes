@@ -3,7 +3,9 @@
 # conflict. Name each file; never a glob over ordinary code. A file belongs here
 # only when every line a union could double is caught: a doubled import or
 # export is a TypeScript duplicate identifier, a doubled connector tool fails
-# its unique-names test. scripts/project/registry-merge.test.mjs merges each.
+# its unique-names test. Union can't remove: an entry one branch deletes comes
+# back when the other appends after it, so after merging a removal, read the
+# merged file. scripts/project/registry-merge.test.mjs merges each.
 packages/api/src/connectors/tools/index.ts merge=union
 packages/data/src/models/index.ts merge=union
 packages/data/src/services/index.ts merge=union
