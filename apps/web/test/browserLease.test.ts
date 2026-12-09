@@ -213,7 +213,7 @@ describe("the browser lease helper", () => {
   it("adds its early release to a run once, and never in watch mode (the setup runs once per process)", () => {
     const configure = (watch: boolean) => {
       const vitest = { config: { watch, reporters: [] as unknown[] } };
-      const plugin = browserLeasePlugin() as { configureVitest: (c: { vitest: Vitest }) => void };
+      const plugin = browserLeasePlugin();
       for (let i = 0; i < 2; i++) plugin.configureVitest({ vitest: vitest as unknown as Vitest });
       return vitest.config.reporters.length;
     };

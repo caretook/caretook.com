@@ -204,11 +204,14 @@ export function releaseAfterBrowsers(vitest: object): Reporter {
 
 const REPORTER = Symbol.for("caretook.browserLease.reporter");
 
+/** A Vite plugin with Vitest's hook (Vitest's own typing of it reaches only `vitest/config`'s importers). */
+type VitestPlugin = Plugin & { configureVitest(context: { vitest: Vitest }): void };
+
 /** The component projects' plugin: adds `releaseAfterBrowsers`'s reporter to the run, once. */
-export function browserLeasePlugin(): Plugin {
+export function browserLeasePlugin(): VitestPlugin {
   return {
     name: "caretook:browser-lease",
-    configureVitest({ vitest }: { vitest: Vitest }) {
+    configureVitest({ vitest }) {
       const marked = vitest as Vitest & { [REPORTER]?: true };
       if (vitest.config.watch || marked[REPORTER]) return;
       marked[REPORTER] = true;
