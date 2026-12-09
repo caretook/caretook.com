@@ -2,17 +2,21 @@ import type { MedicationForm } from "../medications/medication";
 import type { ProviderType } from "../providers/provider";
 
 import { MEDICATION_LIMITS } from "../medications/medication";
-import { FORM_LABELS } from "../medications/medicationDisplay";
 import { PROVIDER_LIMITS } from "../providers/provider";
 import { foldSearchText } from "../../../domain/search/search";
 import { openingNewItem, vocabularyWord } from "../../../domain/assistant/quickEntryVocabulary";
+import { quickEntryKind } from "../../../i18n/en/labels/assistant";
+import { medicationForm } from "../../../i18n/en/labels/medications";
+import { labelWords } from "../../../i18n/labelWords";
+import { ENGLISH, type Words } from "../../../i18n/words";
 
 // Quick entry's new medications and providers: a line opening with "new
 // med", "started" (with a strength or form), "add provider" and the like
 // (the vocabulary's `newMedication` and `newProvider` rows) is read into what
 // the Add sheet starts from. Nothing here is an assistant action: the card's
 // Save opens the sheet filled in, and the sheet saves as it always does.
-// Pure and client-safe. English only.
+// Pure and client-safe. The reading is English only; the card's words
+// (`newItemPreview`) follow the words it's given.
 
 /** What the Add medication sheet starts from. */
 export type NewMedicationDraft = {
@@ -394,19 +398,20 @@ export const keepsNewItemLine = (line: string) =>
  * A new item card's wording: its name ("Lisinopril", or "New medication"
  * with none), and what else the sheet will start with ("10 mg · Tablet ·
  * once daily"; "Cardiology · 555-0100"). `practiceName` names a practice it's
- * at. Quick entry's cards and the connector's add_provider answer with it.
+ * at. Quick entry's cards (in the screen's `words`) and the connector's
+ * add_provider (in English) answer with it.
  */
 export const newItemPreview = (
   draft: NewItemDraft,
   practiceName?: (id: string) => string | undefined,
+  words: Words = ENGLISH,
 ): { title: string; detail: string | null; when: string } => {
   const parts =
     draft.kind === "medication"
-      ? [draft.strength, draft.form && FORM_LABELS[draft.form], draft.directions]
+      ? [draft.strength, draft.form && labelWords({ medicationForm }, draft.form, words), draft.directions]
       : [draft.specialty, draft.practiceId && practiceName?.(draft.practiceId), draft.phone, draft.address];
-  const fallback = draft.kind === "medication" ? "New medication" : "New provider";
   return {
-    title: draft.name || fallback,
+    title: draft.name || labelWords({ quickEntryKind }, draft.kind, words),
     detail: parts.filter(Boolean).join(" · ") || null,
     when: "",
   };

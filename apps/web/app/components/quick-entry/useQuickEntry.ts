@@ -173,7 +173,7 @@ export function useQuickEntry({
     const practiceName = (id: string) => context.providers.get(id)?.name;
     // `planned`: the doses the line plans before a med time's card (`withPassPlans`).
     return (reading: QuickEntryReading, planned?: readonly BatchDose[]) => {
-      if (reading.newItem) return newItemPreview(reading.newItem, practiceName);
+      if (reading.newItem) return newItemPreview(reading.newItem, practiceName, words);
       const action = reading.actions[0]!;
       const pass = action.type === "givePass" ? context.passes.get(action.passId) : undefined;
       if (action.type !== "givePass" || !pass) return actionPreview(action, context, words);
