@@ -143,7 +143,7 @@ export const seriesRows = (now: number) => {
   });
 };
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const [author] = await db
     .select({ id: userSchema.id })
@@ -152,7 +152,7 @@ export const seed = async () => {
   if (!author) return;
   const audits = { createdBy: author.id, updatedBy: author.id };
 
-  for (const { series, visits, links } of seriesRows(Date.now())) {
+  for (const { series, visits, links } of seriesRows(now)) {
     await db
       .insert(appointmentSeriesSchema)
       .values({ ...series, ...audits })

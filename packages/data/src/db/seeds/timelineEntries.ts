@@ -702,7 +702,7 @@ export const seedContentOf = (entry: Omit<SeedEntry, "author"> & { author?: stri
   };
 };
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
 
   const authors = [...new Set(SEED_ENTRIES.map((e) => e.author))];
@@ -712,7 +712,6 @@ export const seed = async () => {
     .where(inArray(userSchema.email, authors));
   const idByEmail = new Map(users.map((u) => [u.email, u.id]));
 
-  const now = Date.now();
   const rows = SEED_ENTRIES.flatMap((entry, index) => {
     const authorId = idByEmail.get(entry.author);
     if (!authorId) return [];

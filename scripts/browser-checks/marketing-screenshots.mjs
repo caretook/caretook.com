@@ -95,9 +95,8 @@ if (unknown.length) {
 const wanted = (...names) => names.some((n) => SHOTS.includes(n));
 // The phones' clock: SHOT_NOW starts it at that instant (it then runs on), for
 // a stack seeded as if then, so the pictures show daytime whenever they're
-// taken. The seed reads the clock (`Date`), with no "now" option of its own:
-// run the reset with a preload (NODE_OPTIONS=--import=<file>) whose `Date`
-// is shifted to just before SHOT_NOW.
+// taken: reset with the seed's SEED_NOW at the same instant first
+// (`SEED_NOW=<ISO time> pnpm datastore:reset`).
 const SHOT_NOW = process.env.SHOT_NOW ? new Date(process.env.SHOT_NOW) : null;
 if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
   console.log(`FAIL SHOT_NOW is no time: ${process.env.SHOT_NOW}`);
