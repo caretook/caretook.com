@@ -53,6 +53,21 @@ const test = checks.extend({
   },
 });
 
+// Every page loads its pictures from the manifest's host: when it can't be
+// reached (offline, DNS, a block), say so once, before any page fails on a
+// broken picture or a timeout. Any answer, even a 404 at its root, is reachable.
+test.beforeAll(async () => {
+  if (!SCREENSHOT_ORIGIN) return;
+  try {
+    await fetch(SCREENSHOT_ORIGIN, { method: "HEAD", signal: AbortSignal.timeout(10_000) });
+  } catch (err) {
+    const why = err?.cause?.code ?? err?.cause?.message ?? err?.message ?? String(err);
+    throw new Error(
+      `The pictures' host ${SCREENSHOT_ORIGIN} is unreachable (${why}): a network fault, not a picture fault.`,
+    );
+  }
+});
+
 const routeLoaded = (page, route) =>
   waitFor(page, (r) => window.__reactRouterRouteModules?.[r], { arg: route, timeout: 15_000 });
 const openHome = async (page, path = "/") => {
