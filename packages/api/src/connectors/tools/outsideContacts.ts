@@ -55,18 +55,18 @@ const lineOf = (c: Shown) =>
   }${c.hasPhone ? "" : " · no phone"}${idSuffix(c.id)}`;
 
 /** The service's invalid refusal with its issues on the tool's field names (`0.phone` is `phone`; the list limit is `name`). */
-const onFields = (error: unknown) => {
-  if (!isError(error) || error.code !== "careRecipientDetailsService:invalid") return error;
+const onFields = <E extends ReturnType<typeof newError>>(error: E): E => {
+  if (error.code !== "careRecipientDetailsService:invalid") return error;
   const issues = (error.meta as { issues?: { path: string; message: string }[] } | undefined)?.issues ?? [];
   return newError({
-    code: error.code,
+    code: "careRecipientDetailsService:invalid",
     meta: {
       issues: issues.map((i) => {
         const field = i.path.split(".").filter((p) => !/^\d+$/.test(p))[0];
         return { path: field === "id" || !field ? "name" : field, message: i.message };
       }),
     },
-  });
+  }) as E;
 };
 
 const notFound = () =>

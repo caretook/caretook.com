@@ -77,7 +77,7 @@ describe("outside contact tools", () => {
     }
     expect(textOf(result)).toContain(`${TEST_ORIGIN}${appUrls.profile(w.group.id, "emergency")}`);
     // The phone is stored, though never read back.
-    const stored = ok(await careRecipientDetailsService.get(w.owner.ctx, w.group.id))!;
+    const stored = ok(await careRecipientDetailsService.get(w.owner.ctx, w.group.id));
     expect(stored.outsideContacts.map((c) => c.phone)).toEqual(["555-0142"]);
   });
 
@@ -100,7 +100,7 @@ describe("outside contact tools", () => {
 
     await callTool(handler, token, "update_outside_contact", { id: ids[1]!, name: "Lee Changed" });
 
-    const stored = ok(await careRecipientDetailsService.get(w.owner.ctx, w.group.id))!;
+    const stored = ok(await careRecipientDetailsService.get(w.owner.ctx, w.group.id));
     const rosa = stored.outsideContacts.find((c) => c.id === ids[0])!;
     expect(rosa).toMatchObject({ phone: "555-0142", emergencyRank: 1 });
     expect((await listed(token)).contacts.map((c) => [c.name, c.emergencyRank])).toEqual([
