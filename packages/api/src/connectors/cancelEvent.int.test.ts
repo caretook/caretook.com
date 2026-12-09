@@ -23,6 +23,9 @@ const handler = mcpHandler();
 const byId = (id: string) => ({ id: { type: "eq" as const, value: id } });
 const ZONE = "America/Los_Angeles";
 const DAY_MS = 86_400_000;
+// The tool reads the real clock (`ctx.now`), so these days are from it.
+// eslint-disable-next-line caretook/no-wall-clock -- the connector's own clock is real
+const daysAhead = (days: number) => new Date(Date.now() + days * DAY_MS);
 
 const world = async () => {
   const owner = await createUser("owner");
@@ -35,10 +38,9 @@ const world = async () => {
     ok(
       await timelineEntryService.create(caretaker.ctx, {
         groupId,
-        kind,
+        ...(kind === "note" ? { kind: "note" as const } : { kind: "event" as const }),
         title,
-        ...(kind === "note" ? { body: "Fictional note" } : {}),
-        occurredAt: new Date(Date.now() + days * DAY_MS).toISOString(),
+        occurredAt: daysAhead(days).toISOString(),
         timeZone: ZONE,
       }),
     )!;
@@ -97,16 +99,16 @@ describe("cancel_event", () => {
         groupId: w.group.id,
         kind: "event",
         rule: "FREQ=DAILY;INTERVAL=1",
-        startsOn: new Date(Date.now() + DAY_MS).toISOString().slice(0, 10),
+        startsOn: daysAhead(1).toISOString().slice(0, 10),
         startTime: "10:00",
         timeZone: ZONE,
         title: "Physio",
         durationMinutes: 60,
       }),
-    )!;
+    );
     const listed = ok(
       await timelineEntryService.list(w.owner.ctx, { groupId: w.group.id, kinds: ["event"] }),
-    )!;
+    );
     const visits = listed.data
       .filter((e) => e.seriesId === series.id)
       .sort((a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime());
