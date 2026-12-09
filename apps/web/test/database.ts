@@ -230,7 +230,7 @@ export const noteCommit = () => {
 let flushes = 0;
 const { queued: resultsQueued, held } = probeResultFlushes(() => (flushes += 1));
 
-/** Whether watch results wait past their frame for a watch's first result (`lib/sync`'s hold). */
+/** Whether watch results wait past their frame for the first result of the watch of `key` (`lib/sync`'s hold). */
 export const resultsHeld = held;
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
