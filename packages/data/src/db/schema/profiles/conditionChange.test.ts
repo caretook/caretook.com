@@ -331,3 +331,13 @@ describe("conditionAddedTime: the device and the server", () => {
       expect(onDevice(since, now, zone)).toBe(onServer(since, now, "2026-12-08T05:30:00.000Z"));
   });
 });
+
+describe("conditionAddedTime: a device clock far ahead", () => {
+  it("never dates the server's 'added' entry after the server's now", () => {
+    // The device thinks it is a year ahead and adds a since in that future month.
+    const serverNow = "2026-12-09T18:00:00.000Z";
+    const saved = changeTimes("2027-12-09T18:00:00.000000Z", new Date(serverNow));
+    const stored = conditionAddedTime({ sinceYear: 2027, sinceMonth: 12 }, saved, "America/Los_Angeles");
+    expect(new Date(stored).getTime()).toBeLessThanOrEqual(new Date(serverNow).getTime());
+  });
+});
