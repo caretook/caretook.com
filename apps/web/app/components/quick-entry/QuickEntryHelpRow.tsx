@@ -1,12 +1,14 @@
 import type { QuickEntryAsk } from "./QuickEntryTips";
 
+import { jot } from "@caretook/data/i18n";
 import { CircleQuestionMark } from "lucide-react";
 import { Button, HIT_AREA, IconButton } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
 import { JOT } from "./quickEntryCopy";
 
-/** The ? button's name. */
-export const QUICK_TIPS = "Quick tips";
+/** The ? button's name, in English. */
+export const QUICK_TIPS = jot.text.help.tips;
 
 /**
  * The ? that opens and closes the quick tips, for anyone who can log, in the
@@ -15,11 +17,12 @@ export const QUICK_TIPS = "Quick tips";
  */
 export function QuickEntryHelpButton({ ask }: { ask: QuickEntryAsk }) {
   const { canLog } = useGroup();
+  const t = useText(jot);
   if (!canLog) return null;
   return (
     <div role="presentation" onMouseDown={(e) => e.preventDefault()}>
       <IconButton
-        label={QUICK_TIPS}
+        label={t("help.tips")}
         icon={CircleQuestionMark}
         onPress={ask.toggle}
         expanded={ask.asked}
@@ -36,6 +39,7 @@ export function QuickEntryHelpButton({ ask }: { ask: QuickEntryAsk }) {
  * with the words it shows. A press on it never takes focus from the field.
  */
 export function QuickEntryTitleButton({ ask }: { ask: QuickEntryAsk }) {
+  const t = useText(jot);
   return (
     <div role="presentation" onMouseDown={(e) => e.preventDefault()}>
       <Button
@@ -45,8 +49,8 @@ export function QuickEntryTitleButton({ ask }: { ask: QuickEntryAsk }) {
         onClick={ask.toggle}
         expanded={ask.asked}
         controls={ask.asked ? ask.id : undefined}
-        aria-label={`${JOT}: ${QUICK_TIPS}`}
-        title={QUICK_TIPS}
+        aria-label={t("help.titleButton")}
+        title={t("help.tips")}
       >
         <span className="flex items-center gap-1 text-lg font-semibold">
           {JOT}

@@ -1,5 +1,6 @@
 import type { Schedule } from "~/lib/appointments/entrySchedule";
 
+import { common, entrySections as sectionText } from "@caretook/data/i18n";
 import { CalendarClock } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -7,6 +8,7 @@ import { Button, Popover } from "~/components/ui";
 import { ScheduleFields } from "~/components/schedule";
 import { InlineCalendars } from "~/components/ui/date";
 import { endError, scheduleToSave, startError } from "~/lib/appointments/entrySchedule";
+import { useText } from "~/lib/i18n/useText";
 import { EntryTime } from "./EntryHeader";
 import { ENTRY_CHIP } from "./entryPage";
 
@@ -45,6 +47,7 @@ export function EntryTimeChip({
   /** Called with the new schedule when it differs from `schedule`. */
   onChange: (schedule: Schedule) => void;
 }) {
+  const t = useText(sectionText);
   const edited = useRef<Schedule | null>(null);
   // Only the first opening asks for the day (calendar open, 9:00 once picked).
   const [askDay, setAskDay] = useState(pickDay);
@@ -58,8 +61,8 @@ export function EntryTimeChip({
 
   return (
     <Popover
-      label="Change when it happened"
-      dialogLabel="When it happened"
+      label={t("time.change")}
+      dialogLabel={t("time.dialog")}
       defaultOpen={pickDay}
       onOpenChange={(open) => !open && commit()}
       variant="ghost"
@@ -115,6 +118,7 @@ function SchedulePanel({
   onDayPick?: () => void;
   onDone: () => void;
 }) {
+  const t = useText(common);
   const [schedule, setSchedule] = useState(initial);
   const error = endError(schedule) ?? startError(kind, schedule);
 
@@ -139,7 +143,7 @@ function SchedulePanel({
           // An end before the start keeps the popover open, with the field's error.
           onClick={() => !error && onDone()}
         >
-          Done
+          {t("actions.done")}
         </Button>
       </div>
     </InlineCalendars>

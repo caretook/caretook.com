@@ -2,11 +2,13 @@ import type { VisitPrepTarget } from "./useVisitPrep";
 
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { visitPrepSheet } from "@caretook/data/i18n";
 import { Button, Loading, Message, Sheet } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { dateText } from "~/lib/care-periods/periodDisplay";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
+import { useText } from "~/lib/i18n/useText";
 import { useVisitPrepPreview } from "./useVisitPrepPreview";
 import { VisitPrepLines } from "./VisitPrepLines";
 
@@ -32,6 +34,7 @@ export function VisitPrepSheet({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
+  const t = useText(visitPrepSheet);
   const prep = useVisitPrepPreview(groupId, target.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +53,7 @@ export function VisitPrepSheet({
   };
 
   return (
-    <Sheet guardChanges isOpen onOpenChange={(open) => !open && onClose()} title={`Prepare for ${title}`}>
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && onClose()} title={t("title", { title })}>
       <form
         className="space-y-3"
         data-visit-prep-sheet=""
@@ -63,11 +66,14 @@ export function VisitPrepSheet({
           <>
             <p className="text-muted text-sm" data-visit-window>
               {found.lastVisit
-                ? `From the last visit: ${upcomingTitle({ kind: "event", title: found.lastVisit.title })}, ${dateText(found.lastVisit.occurredAt, timeZone, prep.now)}.`
-                : "No earlier visit with these providers: the last 30 days."}
+                ? t("fromLastVisit", {
+                    visit: upcomingTitle({ kind: "event", title: found.lastVisit.title }),
+                    date: dateText(found.lastVisit.occurredAt, timeZone, prep.now),
+                  })
+                : t("noEarlierVisit")}
             </p>
             <DateTimeField
-              label="Start from"
+              label={t("startFrom")}
               required
               defaultValue={found.from}
               max={prep.now.toISOString()}
@@ -79,7 +85,7 @@ export function VisitPrepSheet({
             />
           </>
         ) : (
-          <Loading label="Reading what happened…" />
+          <Loading label={t("reading")} />
         )}
 
         <section
@@ -88,24 +94,22 @@ export function VisitPrepSheet({
           data-visit-prep-preview=""
         >
           <h3 id="visit-prep-preview" className="text-muted mb-1 text-xs font-semibold uppercase">
-            Preview
+            {t("preview")}
           </h3>
           {prep.lines ? <VisitPrepLines lines={prep.lines} /> : <p className="text-sm">…</p>}
         </section>
 
-        <p className="text-muted text-sm">
-          It goes at the top of the notes, dated. Nothing already there changes.
-        </p>
+        <p className="text-muted text-sm">{t("notes")}</p>
         {error && <Message tone="error">{error}</Message>}
         <Button
           type="submit"
           variant="primary"
           block
           busy={busy}
-          busyLabel="Inserting…"
+          busyLabel={t("inserting")}
           disabled={!prep.lines}
         >
-          Insert into the notes
+          {t("insert")}
         </Button>
       </form>
     </Sheet>

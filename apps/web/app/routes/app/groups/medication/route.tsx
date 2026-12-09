@@ -6,11 +6,16 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 import { Pencil } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { common, medicationPrint } from "@caretook/data/i18n";
 import { AllergiesRegion, MedicationStatusActions } from "~/components/medications";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { LinkedTodos } from "~/components/todos";
 import { BackLink, Button, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useRecordView } from "~/lib/core/recentlyViewed";
 import { medicationOriginFromState } from "~/lib/medications/medicationOrigin";
@@ -40,7 +45,7 @@ import { medicationTitle } from "@caretook/data/schema";
 // document (its id is the medication's), created on the first real change.
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: loaderData ? `${medicationTitle(loaderData.medication)} · Caretook` : "Caretook" }];
+  return [{ title: pageTitle(loaderData ? medicationTitle(loaderData.medication) : null) }];
 }
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -62,7 +67,7 @@ export async function clientAction({
   getGroup(context);
   const { db } = context.get(sessionContext);
   const status = statusRequestFromForm(await request.formData());
-  if (!status) return { ok: false, error: "Nothing to do", issues: [] };
+  if (!status) return { ok: false, error: textOf(medicationPrint)("page.nothingToDo"), issues: [] };
   if (status.intent === "remove") return deleteMedication(db, params.medicationId);
   return changeMedicationStatus(db, params.medicationId, status.change);
 }
@@ -76,6 +81,9 @@ export default function Medication(props: Route.ComponentProps) {
 
 function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   const { groupId, medicationId } = params;
+  const t = useText(medicationPrint);
+  const commonText = useText(common);
+  const words = useWords();
   // Live: a role changed on another device shows without a reload.
   const { canWrite, userId } = useGroup();
   // Read once: after sign-out closes the database, this page may render once more before it goes.
@@ -84,7 +92,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   // Back goes where the page was opened from (Schedule, the timeline, a
   // search…, with its filters), else the list. A delete still goes to the list.
   const location = useLocation();
-  const back = medicationOriginFromState(groupId, location.state as unknown);
+  const back = medicationOriginFromState(groupId, location.state as unknown, words);
 
   // The medication, live: other members' edits, and deletion.
   const query = medicationQuery(medicationId);
@@ -146,7 +154,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
                   icon={Pencil}
                   data-edit-medication=""
                 >
-                  Edit
+                  {commonText("actions.edit")}
                 </Button>
                 <MedicationStatusActions
                   medication={medication}
@@ -164,8 +172,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
 
       {deleted ? (
         <Section>
-          <Notice ref={deletedNotice} tone="error" action={{ label: "Back to medications", to: listUrl }}>
-            This medication was deleted.
+          <Notice ref={deletedNotice} tone="error" action={{ label: t("page.backToList"), to: listUrl }}>
+            {t("page.deleted")}
           </Notice>
         </Section>
       ) : (
@@ -192,18 +200,14 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
           <LinkedTodos link={{ medicationId }} band />
 
           <Section
-            title="Notes"
+            title={t("page.notes.title")}
             id="notes"
-            description={
-              canWrite
-                ? "Shared with the care group: how to give it, what to watch for, refill tips."
-                : "Shared with the care group. You can view these notes."
-            }
+            description={canWrite ? t("page.notes.canWrite") : t("page.notes.readOnly")}
           >
             {saveError && <Message tone="error">{saveError}</Message>}
             <LiveNotesEditor
               key={medicationId}
-              label={`Notes on ${title}`}
+              label={t("page.notes.label", { title })}
               db={db}
               documentId={medicationId}
               groupId={groupId}

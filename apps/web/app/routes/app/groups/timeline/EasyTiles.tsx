@@ -1,11 +1,13 @@
 import type { EasyTile, EasyTiles as TilesSetting } from "@caretook/data/schema";
 import type { RecipientWords } from "~/lib/assistant/easyTiles";
 
+import { timelineToday } from "@caretook/data/i18n";
 import { Link } from "react-router";
 import { KindIcon } from "~/components/entry";
 import { Button, LINK, Skeleton } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { tileKey, tileLabel } from "~/lib/assistant/easyTiles";
+import { useText } from "~/lib/i18n/useText";
 import { STALE } from "./layout";
 import { SHEET_LINK_STATE } from "./sheet";
 
@@ -53,9 +55,10 @@ export function EasyTiles({
   /** The tiles are confirmed by the device (not remembered ones). */
   fresh?: boolean;
 }) {
+  const t = useText(timelineToday);
   return (
     <section
-      aria-label="Log something"
+      aria-label={t("tiles.label")}
       className={`space-y-3 ${fresh ? "" : STALE}`}
       data-easy-tiles=""
       data-stale={fresh ? undefined : ""}
@@ -84,7 +87,7 @@ export function EasyTiles({
       {!setting && canChoose && (
         <p className="text-base" data-tiles-hint="">
           <Link to={appUrls.groupSettings(groupId, "details")} className={LINK}>
-            Choose the tiles
+            {t("tiles.choose")}
           </Link>
         </p>
       )}
