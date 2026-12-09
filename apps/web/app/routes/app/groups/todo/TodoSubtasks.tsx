@@ -1,6 +1,7 @@
 import type { QuickAddParent, TodoTickProgress } from "~/components/todos";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
+import { todoPages, todos } from "@caretook/data/i18n";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { useGroupRecordTags } from "~/components/tags";
@@ -8,6 +9,8 @@ import { mayAddSubtask, TodoQuickAdd, TodoTree, useTodoTick } from "~/components
 import { LINK, Message, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { RichText } from "~/lib/i18n/RichText";
+import { useText } from "~/lib/i18n/useText";
 import { todoTrees } from "~/lib/todos/todoTreeView";
 
 /**
@@ -50,6 +53,8 @@ export function TodoSubtasks({
   timeZone: string;
 }) {
   const group = useGroup();
+  const t = useText(todoPages);
+  const tt = useText(todos);
   const tick = useTodoTick(group.id);
   const trees = useMemo(
     () => todoTrees(descendants, { now, timeZone, rootId: todo.id }),
@@ -61,11 +66,11 @@ export function TodoSubtasks({
   if (!subtasks.length && !adding) return null;
 
   return (
-    <Section title="Subtasks" id="subtasks">
+    <Section title={t("page.subtasks")} id="subtasks">
       {subtasks.length > 0 && (
         <>
           <p className="text-muted text-sm" data-subtask-progress>
-            {progress.done} of {progress.total} done
+            {tt("row.progress", { done: progress.done, count: progress.total })}
           </p>
           <TodoTree
             trees={trees}
@@ -93,10 +98,14 @@ export function TodoParentLink({ groupId, parent }: { groupId: string; parent: L
   if (!parent) return null;
   return (
     <p className="text-muted text-sm" data-todo-parent>
-      Part of{" "}
-      <Link to={appUrls.todo(groupId, parent.id)} className={LINK}>
-        {parent.title}
-      </Link>
+      <RichText
+        of={todos}
+        k="row.partOf"
+        values={{ title: parent.title }}
+        parts={{
+          parent: <Link to={appUrls.todo(groupId, parent.id)} className={LINK} />,
+        }}
+      />
     </p>
   );
 }

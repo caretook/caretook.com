@@ -1,4 +1,8 @@
+import type { TFunction } from "i18next";
 import type { ComboBoxOption } from "~/components/ui";
+
+import { groupPages } from "@caretook/data/i18n";
+import { textOf } from "../i18n/text";
 
 // The member pickers' choices (a todo's assignee, the people on an entry;
 // pure, web:unit tests it): "Unassigned" (left out by `EntryPeople`),
@@ -18,9 +22,15 @@ const fold = (text: string) =>
     .toLowerCase()
     .trim();
 
-/** A member's name on screen. */
-export const memberName = (member: AssigneeMember, meId: string) =>
-  `${member.name || "Member"}${member.userId === meId ? " (you)" : ""}`;
+/** A member's name on screen (in the language in use unless given its `t`). */
+export const memberName = (
+  member: AssigneeMember,
+  meId: string,
+  t: TFunction<"groupPages"> = textOf(groupPages),
+) => {
+  const name = member.name || t("members.member");
+  return member.userId === meId ? t("members.nameYou", { name }) : name;
+};
 
 const matches = (name: string, typed: string) => {
   const words = fold(name).split(/\s+/);
@@ -34,14 +44,15 @@ export const assigneeOptions = (
   members: readonly AssigneeMember[],
   typed: string,
   meId: string,
+  t: TFunction<"groupPages"> = textOf(groupPages),
 ): ComboBoxOption[] => {
   const sorted = [...members].sort((a, b) =>
     a.userId === meId ? -1 : b.userId === meId ? 1 : (a.name ?? "").localeCompare(b.name ?? ""),
   );
   const found = sorted
     .filter((m) => !typed.trim() || matches(m.name ?? "", typed))
-    .map((m) => ({ id: m.userId, label: memberName(m, meId) }));
-  return typed.trim() ? found : [{ id: UNASSIGNED_OPTION, label: "Unassigned" }, ...found];
+    .map((m) => ({ id: m.userId, label: memberName(m, meId, t) }));
+  return typed.trim() ? found : [{ id: UNASSIGNED_OPTION, label: t("members.unassigned") }, ...found];
 };
 
 /** Whether the typed text can be assigned as a name: not empty, and not exactly a member's name. */

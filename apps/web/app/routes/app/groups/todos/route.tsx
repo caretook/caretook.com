@@ -1,3 +1,4 @@
+import { todoPages } from "@caretook/data/i18n";
 import { Message, Page } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
@@ -7,7 +8,10 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import { useCallback, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { useTodoTick } from "~/components/todos";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useWords } from "~/lib/i18n/useWords";
 import { subtaskProgressQuery, todosQuery, todoTreesQuery } from "~/lib/todos/todos.sync";
 import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { emptyTodosText, todoQueryOf } from "~/lib/todos/todoList";
@@ -29,7 +33,7 @@ import { useTodoList } from "./useTodoList";
 // completes a todo on the device, with Undo. The add and edit sheets render
 // over it (the header's Add menu opens the add sheet).
 
-export const meta = () => [{ title: "Todos · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(todoPages)("list.title")) }];
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const { db } = context.get(sessionContext);
@@ -66,6 +70,7 @@ export function shouldRevalidate({
 
 export default function Todos({ loaderData, params }: Route.ComponentProps) {
   // The box filters as you type; the URL follows (see `SearchFilterBar`).
+  const words = useWords();
   const urlQuery = todoQueryOf(useLocation().search);
   const [text, setText] = useState(urlQuery);
   const list = useTodoList(params.groupId, loaderData, text);
@@ -96,6 +101,7 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
           value: text,
           urlQuery,
           onChange: setText,
+          words,
         })}
       />
 

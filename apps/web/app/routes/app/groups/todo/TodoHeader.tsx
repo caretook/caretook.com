@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ListTodo } from "lucide-react";
+import { useWords } from "~/lib/i18n/useWords";
 import { Badge, DetailHeader, STATUS_TONE, ViaTag } from "~/components/ui";
 import { todoBadge } from "./todoPage";
 import type { TodoState } from "@caretook/data/domain";
@@ -29,7 +30,7 @@ export function TodoHeader({
   actions?: ReactNode;
   tags?: ReactNode;
 }) {
-  const badge = todoBadge(state);
+  const badge = todoBadge(state, useWords());
   return (
     <DetailHeader
       icon={ListTodo}
