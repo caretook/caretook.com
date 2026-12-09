@@ -26,3 +26,11 @@ describe.each(["/privacy", "/terms", "/health-data-privacy"])("%s", (path) => {
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
   });
 });
+
+test("a Spanish page tells the reader the English text governs, and links to it", async () => {
+  const { screen } = await openMarketing("/es/privacy");
+  const notice = document.querySelector("[data-governing] a");
+  expect(notice?.getAttribute("href")).toBe("/privacy");
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(document.querySelector("[data-language-switch]")?.getAttribute("href")).toBe("/privacy");
+});
