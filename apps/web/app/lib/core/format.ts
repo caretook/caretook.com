@@ -38,9 +38,10 @@ const shortDayFormat = (language: Language) =>
 const timeFormat = (language: Language, timeZone?: string) =>
   dateFormat(language, "time", { hour: "numeric", minute: "2-digit", timeZone });
 
-/** A date as a row, a heading or a notice names it: "Jun 9", "Jun 9, 2026", "Wed, Nov 18", "Wed, Nov 18, 2026". */
+/** A date as a row, a heading or a notice names it: "Jun 9", "June 9", "Jun 9, 2026", "Wed, Nov 18", "Wed, Nov 18, 2026". */
 const DATE_STYLES = {
   monthDay: { month: "short", day: "numeric" },
+  longMonthDay: { month: "long", day: "numeric" },
   monthDayYear: { month: "short", day: "numeric", year: "numeric" },
   weekday: { weekday: "short", month: "short", day: "numeric" },
   weekdayYear: { weekday: "short", month: "short", day: "numeric", year: "numeric" },
