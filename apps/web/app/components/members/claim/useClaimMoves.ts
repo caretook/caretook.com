@@ -138,7 +138,7 @@ export function useClaimMoves<Key extends string>({
     const made = { key, claimed };
     moves.current.push(made);
     handedBack.current = null;
-    const toast = document.activeElement?.closest("[data-toast]");
+    const toast = document.activeElement?.closest<HTMLElement>("[data-toast]");
     toast?.addEventListener(
       "focusout",
       ({ relatedTarget }) => {
