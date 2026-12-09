@@ -48,11 +48,12 @@ describe("the site's pages in Spanish", () => {
       [healthData, healthDataEs],
     ] as const) {
       expect(es.sections.map((s) => s.id)).toEqual(en.sections.map((s) => s.id));
-      // The same shape block by block, and the same bracketed placeholders to fill in review.
+      // The same kind of block, one for one.
+      const kind = (b: unknown) => (typeof b === "string" ? "text" : Object.keys(b as object).join());
       expect(
-        es.sections.map((s) => s.formal.map((b) => Object.keys(b as object).join())),
+        es.sections.map((s) => s.formal.map(kind)),
         es.heading,
-      ).toEqual(en.sections.map((s) => s.formal.map((b) => Object.keys(b as object).join())));
+      ).toEqual(en.sections.map((s) => s.formal.map(kind)));
       expect(es.lastUpdated).toBe(en.lastUpdated);
       expect(es.intro).toHaveLength(en.intro.length);
     }
