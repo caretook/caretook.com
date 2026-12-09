@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { applyLanguage } from "~/lib/i18n/language";
 
 import { FORM_MESSAGES, fieldErrors, formFailure, waitlistSource } from "./forms";
+
+beforeAll(async () => {
+  await applyLanguage("es");
+  await applyLanguage("en");
+});
 
 describe("fieldErrors", () => {
   it("names each field by its path, in either shape, keeping the first message", () => {
@@ -38,6 +44,26 @@ describe("formFailure", () => {
       fields: {},
     });
     expect(formFailure("odd")).toEqual({ message: FORM_MESSAGES.failed, fields: {} });
+  });
+});
+
+describe("formFailure in a page's language", () => {
+  it("is Spanish for a Spanish page, a field's message too, whatever language the device is in", () => {
+    const failure = formFailure(
+      { code: "BAD_REQUEST", data: { issues: [{ path: ["email"], message: "Enter an email address" }] } },
+      "es",
+    );
+    expect(failure).toEqual({
+      message: "Revisa los campos resaltados e inténtalo de nuevo.",
+      fields: { email: "Escribe un correo electrónico" },
+    });
+    expect(formFailure({ code: "TOO_MANY_REQUESTS" }, "es").message).toMatch(/demasiados intentos/);
+    expect(formFailure(new TypeError("Failed to fetch"), "es").message).toMatch(/No se pudo conectar/);
+    expect(formFailure("odd", "es").message).toMatch(/Algo salió mal/);
+  });
+
+  it("is English for an English page", () => {
+    expect(formFailure({ code: "TOO_MANY_REQUESTS" }, "en").message).toBe(FORM_MESSAGES.tooMany);
   });
 });
 
