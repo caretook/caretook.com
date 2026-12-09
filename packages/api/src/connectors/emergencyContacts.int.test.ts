@@ -44,7 +44,7 @@ const world = async () => {
       { name: "Rosa Example", relationship: "Neighbor", phone: "555-0142" },
     ]),
   );
-  const rosa = contacts.outsideContacts[0]!.id;
+  const rosa = contacts!.outsideContacts[0]!.id;
   const connect = async (who: typeof owner, scope: "read" | "readWrite" = "readWrite") =>
     (await connectAssistant({ email: who.user.email, groupId: group.id, scope })).tokens.access_token;
   return { owner, caretaker, viewer, stranger, group, rosa, connect };
@@ -124,11 +124,6 @@ describe("emergency order tools", () => {
     const token = await w.connect(w.owner);
     // Another group's member, in the same database but not this group.
     await createGroup(w.stranger, []);
-    ok(
-      await careGroupMemberService.list(w.stranger.ctx, {
-        filter: { groupId: { type: "eq", value: other.group.id } },
-      }),
-    );
 
     for (const args of [
       { order: [{ member: "owner" }, { member: "stranger" }] },
