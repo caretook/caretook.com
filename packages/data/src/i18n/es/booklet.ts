@@ -7,7 +7,6 @@ export default {
   text: {
     setup: {
       meta: "Libreta de cuidado",
-      back: "Perfil",
       title: "Libreta de cuidado",
       pagesToPrint: "Páginas para imprimir",
       selectAll: "Seleccionar todo",
@@ -24,16 +23,13 @@ export default {
         purpose: "Qué hay en esta libreta, cómo marcar cada página y cómo devolver las hojas llenas.",
       },
       front: {
-        title: "Perfil",
         purpose:
           "Quién es: cumpleaños, estado de código, alergias, afecciones y la nota para quienes ayudan.",
       },
       routine: {
-        title: "Rutina diaria",
         purpose: "Las comidas, cómo se desplaza, el sueño, lo que le gusta y lo que no, según su perfil.",
       },
       medications: {
-        title: "Lista de medicamentos",
         purpose:
           "Los medicamentos actuales con quien los receta, los suspendidos hace poco y a quién llamar, debajo de las alergias.",
       },
@@ -44,7 +40,6 @@ export default {
         marks: "Marca cada dosis con D (dada), O (omitida) o R (rechazada) y escribe tus iniciales.",
       },
       emergency: {
-        title: "Hoja de emergencia",
         purpose:
           "Para una emergencia: estado de código, a quién llamar, seguro, medicamentos, alergias y el equipo de cuidado.",
       },
@@ -75,25 +70,16 @@ export default {
       },
     },
     front: {
-      name: "Nombre",
-      preferredName: "Nombre preferido",
-      birthday: "Cumpleaños",
-      notRecorded: "Sin registrar",
       birthdayAge: "{{born}} · {{age}}",
-      noteForHelpers: "Nota para quienes ayudan",
     },
     routine: {
       nothingRecorded: "Todavía no hay nada registrado.",
     },
     providers: {
       none: "Todavía no hay profesionales de salud.",
-      past: "Anterior",
     },
     contacts: {
       none: "Todavía no hay contactos.",
-      member: "Miembro",
-      primary: "Contacto principal",
-      afterHours: "Fuera de horario",
       sections: {
         callFirst: "Llamar primero",
         careTeam: "Equipo de cuidado",

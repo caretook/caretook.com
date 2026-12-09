@@ -1,7 +1,7 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
-import { booklet } from "@caretook/data/i18n";
+import { booklet, profilePages } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -51,6 +51,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const { now, initial } = loaderData;
   const group = useGroup();
   const t = useText(booklet);
+  const profileText = useText(profilePages);
   const words = useWords();
   const navigate = useNavigate();
   const [search] = useSearchParams();
@@ -86,7 +87,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
       data-print-page=""
     >
       <div className="space-y-4 print:hidden" data-booklet-controls="">
-        <BackLink to={appUrls.profile(params.groupId)} label={t("setup.back")} />
+        <BackLink to={appUrls.profile(params.groupId)} label={profileText("title")} />
         <h1 className={TITLE_PAGE}>{t("setup.title")}</h1>
         <fieldset className="space-y-3" data-booklet-checklist="">
           <legend className={`${TITLE_SECTION} mb-2`}>{t("setup.pagesToPrint")}</legend>

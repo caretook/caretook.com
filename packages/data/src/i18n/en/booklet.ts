@@ -5,7 +5,6 @@ import { defineNamespace } from "../namespace";
 export const booklet = defineNamespace("booklet", {
   setup: {
     meta: "Care booklet",
-    back: "Profile",
     title: "Care booklet",
     pagesToPrint: "Pages to print",
     selectAll: "Select all",
@@ -22,15 +21,12 @@ export const booklet = defineNamespace("booklet", {
       purpose: "What's in this booklet, how to mark each page, and how to bring filled sheets back.",
     },
     front: {
-      title: "Profile",
       purpose: "Who they are: birthday, code status, allergies, conditions and the note for helpers.",
     },
     routine: {
-      title: "Daily routine",
       purpose: "The recipient's meals, getting around, sleep, likes and dislikes, from their profile.",
     },
     medications: {
-      title: "Medication list",
       purpose:
         "Current medications with their prescribers, recent stops and who to call, under the allergies.",
     },
@@ -40,7 +36,6 @@ export const booklet = defineNamespace("booklet", {
       marks: "Mark each dose G (given), S (skipped) or R (refused) and add your initials.",
     },
     emergency: {
-      title: "Emergency sheet",
       purpose:
         "For an emergency: code status, who to call, insurance, medications, allergies and the care team.",
     },
@@ -71,25 +66,16 @@ export const booklet = defineNamespace("booklet", {
     },
   },
   front: {
-    name: "Name",
-    preferredName: "Preferred name",
-    birthday: "Birthday",
-    notRecorded: "Not recorded",
     birthdayAge: "{{born}} · {{age}}",
-    noteForHelpers: "Note for helpers",
   },
   routine: {
     nothingRecorded: "Nothing recorded yet.",
   },
   providers: {
     none: "No providers yet.",
-    past: "Past",
   },
   contacts: {
     none: "No contacts yet.",
-    member: "Member",
-    primary: "Primary contact",
-    afterHours: "After hours",
     sections: {
       callFirst: "Call first",
       careTeam: "Care team",

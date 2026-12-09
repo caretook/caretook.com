@@ -2,7 +2,7 @@ import type { OutsideContact, ProviderPhone, ProviderStatus, ProviderType } from
 import type { Words } from "@caretook/data/i18n";
 import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
 
-import { booklet } from "@caretook/data/i18n";
+import { booklet, careText } from "@caretook/data/i18n";
 import { emergencyEntries } from "~/lib/profiles/emergencyList";
 import { activeWords } from "~/lib/i18n/useWords";
 import { parsePhones } from "~/lib/profiles/phones";
@@ -110,7 +110,7 @@ export const contactsSheet = (
   const team = members
     .map((m) => ({
       userId: m.user_id,
-      name: m.name?.trim() || t("contacts.member"),
+      name: m.name?.trim() || words.of(careText)("emergency.unnamedMember"),
       relationship: blank(m.relationship),
       phones: phonesOf(parsePhones(m.share_phones)),
     }))

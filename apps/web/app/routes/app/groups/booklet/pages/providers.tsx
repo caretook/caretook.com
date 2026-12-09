@@ -3,7 +3,7 @@ import type { ProviderPhone, ProviderType } from "@caretook/data/schema";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 
-import { booklet, labelWords } from "@caretook/data/i18n";
+import { booklet, labelWords, providerShell } from "@caretook/data/i18n";
 import { providerTypes } from "@caretook/data/labels/providers";
 import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
@@ -69,6 +69,7 @@ export const providersSheet = (
 function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow[]>) {
   const headingId = useId();
   const t = useText(booklet);
+  const shell = useText(providerShell);
   const words = useWords();
   const query = providersQuery(groupId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, initial);
@@ -114,7 +115,7 @@ function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow
                     )}
                     {row.past && (
                       <span className="text-base-content/70" data-providers-field="past">
-                        {` · ${t("providers.past")}`}
+                        {` · ${shell("past")}`}
                       </span>
                     )}
                   </p>
