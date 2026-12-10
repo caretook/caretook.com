@@ -6,7 +6,7 @@ import { encodeNoteDoc, NOTE_FRAGMENT, NOTE_PHOTO_NODE, noteText } from "@careto
 import { entryWords } from "@caretook/data/i18n";
 import { PRINT_PARAM } from "~/lib/live-notes/urls";
 import { useState } from "react";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import * as Y from "yjs";
 import { LiveNotesEditor } from "~/components/notes";
@@ -160,6 +160,7 @@ describe("a photo in the note", () => {
 describe("a picture marked disturbing", () => {
   const [MARKED, PLAIN] = ["5b2e8c10-4d3a-4f6b-9c21-0a1b2c3d4e61", "5b2e8c10-4d3a-4f6b-9c21-0a1b2c3d4e62"];
   const REASON = "Wound before cleaning";
+  afterEach(() => vi.restoreAllMocks());
   /** A note with the marked photo, then a plain one, both its files; opened for a viewer. */
   const openMarked = async (url: (noteId: string) => string = (id) => appUrls.entry(TEST_GROUP.id, id)) => {
     const [note, doc] = photoNote([MARKED, PLAIN]);
@@ -232,7 +233,6 @@ describe("a picture marked disturbing", () => {
     expect(view.querySelector(`p[data-note-photo="${MARKED}"]`)).not.toBeNull();
     expect(view.querySelector(`img[data-note-photo="${MARKED}"]`)).toBeNull();
     expect(loaded(view.querySelector<HTMLImageElement>(`img[data-note-photo="${PLAIN}"]`))).toBe(true);
-    vi.restoreAllMocks();
   });
 });
 
