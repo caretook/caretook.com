@@ -1,16 +1,21 @@
-import type { DocumentMime, StoredDocumentKind } from "@caretook/data/domain";
+import type {
+  DocumentMime,
+  FileAudience,
+  GroupFileAudiences,
+  StoredDocumentKind,
+} from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, recipientDocuments } from "../sync/schema";
+import type { DeviceRow, careGroups, recipientDocuments } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
-import { DOCUMENT_KINDS, DOCUMENT_MIMES, STORED_DOCUMENT_KINDS } from "@caretook/data/domain";
+import { DOCUMENT_KINDS, DOCUMENT_MIMES, FILE_AUDIENCES, STORED_DOCUMENT_KINDS } from "@caretook/data/domain";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
 import { fromLocalTimestamp } from "../timeline/timeline.sync";
 
-// The recipient's documents on this device: the rows the streams bring (a
-// directive, "other" and the files on notes and events for every member, an
-// ID or insurance card for writers only), read for the profile's Documents
+// The recipient's documents on this device: the rows the streams bring (the
+// files `fileVisibleTo` lets the member see: by kind, an ID or insurance card
+// for writers only; by audience, everyone, writers and up, or admins and up), read for the profile's Documents
 // section and an entry's Files. Down only: adding and removing go through the
 // server. The bytes are never here, only the store's keys and the file's
 // wrapped key.
@@ -35,6 +40,8 @@ export type LocalDocument = {
   wrappedKey: string;
   /** Why the picture is marked disturbing; null when it isn't marked. */
   disturbingReason: string | null;
+  /** Who among the group's members sees the file. */
+  audience: FileAudience;
   /** ISO 8601. */
   createdAt: string;
   createdBy: string;
@@ -42,12 +49,14 @@ export type LocalDocument = {
 
 const isKind = (value: string | null): value is StoredDocumentKind =>
   STORED_DOCUMENT_KINDS.some((kind) => kind === value);
+const isAudience = (value: string | null): value is FileAudience =>
+  FILE_AUDIENCES.some((audience) => audience === value);
 const isMime = (value: string | null): value is DocumentMime => DOCUMENT_MIMES.some((mime) => mime === value);
 
 /**
  * A local row as a document, or null for a half-synced or deleted one, or one
  * this build can't open (a file type it doesn't know). A kind from a newer
- * build shows as Other.
+ * build shows as Other; an audience it doesn't know, as the narrowest it knows.
  */
 export const toDocument = (row: DocumentRow): LocalDocument | null => {
   if (row.deleted_at || !row.group_id || !row.name || !row.file_key || !row.wrapped_key) return null;
@@ -66,6 +75,7 @@ export const toDocument = (row: DocumentRow): LocalDocument | null => {
     previewKey: row.preview_key,
     wrappedKey: row.wrapped_key,
     disturbingReason: row.disturbing_reason ?? null,
+    audience: isAudience(row.audience) ? row.audience : (FILE_AUDIENCES.at(-1) ?? "admins"),
     createdAt: row.created_at ? fromLocalTimestamp(row.created_at) : "",
     createdBy: row.created_by ?? "",
   };
@@ -107,6 +117,35 @@ export function useEntryFiles(entryId: string, initial: DocumentRow[] = NO_ROWS)
   const query = entryFilesQuery(entryId);
   const rows = useLiveQuery<DocumentRow>(query.sql, query.params, initial);
   return useMemo(() => toDocuments(rows), [rows]);
+}
+
+export type AudienceDefaultsRow = DeviceRow<typeof careGroups, "document_audience" | "entry_file_audience">;
+
+/** The audiences the group's new profile documents and entry files start at. */
+export const audienceDefaultsQuery = (groupId: string): LocalQuery => ({
+  sql: `SELECT document_audience, entry_file_audience FROM care_group WHERE id = ? LIMIT 1`,
+  params: [groupId],
+});
+
+const NO_DEFAULTS: AudienceDefaultsRow[] = [];
+
+/**
+ * The group's two starting audiences, live (an owner's change elsewhere shows
+ * at once); null until the group's row has both.
+ */
+export function useAudienceDefaults(
+  groupId: string,
+  initial: AudienceDefaultsRow[] = NO_DEFAULTS,
+): GroupFileAudiences | null {
+  const query = audienceDefaultsQuery(groupId);
+  const rows = useLiveQuery<AudienceDefaultsRow>(query.sql, query.params, initial);
+  const row = rows[0];
+  return useMemo(() => {
+    const documentAudience = row?.document_audience ?? null;
+    const entryFileAudience = row?.entry_file_audience ?? null;
+    if (!isAudience(documentAudience) || !isAudience(entryFileAudience)) return null;
+    return { documentAudience, entryFileAudience };
+  }, [row?.document_audience, row?.entry_file_audience]);
 }
 
 const POLL_MS = 150;
