@@ -53,7 +53,7 @@
     "datastore:stop:test": "docker compose -f docker-compose.test.yml down",
     "datastore:reset:test": "NODE_ENV=test pnpm datastore:clear && NODE_ENV=test pnpm datastore:migrate",
     "deploy:smoke": "node scripts/deploy/smoke.mjs",
-    "docs:budget": "node scripts/project/doc-budget.mjs warn || true"
+    "docs:budget": "node scripts/project/doc-budget.mjs warn"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
