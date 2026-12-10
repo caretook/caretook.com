@@ -576,7 +576,7 @@ describe("appointmentSeriesService.topUp", { timeout: VISITS_TIMEOUT }, () => {
   beforeAll(async () => {
     await getDb()
       .update(appointmentSeriesSchema)
-      .set({ deletedAt: new Date().toISOString() })
+      .set({ deletedAt: NOW.toISOString() })
       .where(isNull(appointmentSeriesSchema.deletedAt));
   });
 
