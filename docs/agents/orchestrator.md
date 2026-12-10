@@ -39,7 +39,7 @@ At every wave boundary: `risa backlog ingest`, `doctor` and `list`; propose new 
 ### Docs at landing
 
 - Keep in-flight status in your plan; loops never edit AGENTS.md or `docs/`.
-- **Byte budgets** (`scripts/project/doc-budget.config.mjs`; `pnpm check` warns). `risa land` refuses any branch (even `--force`) that makes an over-budget doc bigger than on `dev`: **trim at least what you fold in.**
+- **Byte budgets** (`scripts/project/doc-budget.config.mjs`; `pnpm check` fails if one grew). `risa land` refuses (even `--force`) any branch that grows an over-budget doc: **trim at least what you fold in.**
 - A done PRD's decisions go to the area docs; mark it done. One that added component files runs `shards.mjs refresh`, so growth inside files reaches the ceiling.
 
 ## The check gate
