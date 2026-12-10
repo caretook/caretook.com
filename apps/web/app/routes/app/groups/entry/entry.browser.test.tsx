@@ -4,11 +4,20 @@ import type { Route } from "./+types/route";
 import { useNavigate } from "react-router";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { FUTURE_DATE_MESSAGE } from "@caretook/data/domain";
+import * as Y from "yjs";
+import {
+  FUTURE_DATE_MESSAGE,
+  NOTE_FRAGMENT,
+  NOTE_PHOTO_NODE,
+  buildNoteDoc,
+  encodeNoteDoc,
+  noteText,
+} from "@caretook/data/domain";
 import { END_BEFORE_START } from "../../../../lib/appointments/entrySchedule";
 import { getSync } from "../../../../lib/sync";
 import { forbidden, myGroupsQuery } from "../../../../lib/timeline/timeline.sync";
 import { titleField } from "../../../../lib/live-notes/liveEntry";
+import { noteRichText } from "../../../../lib/live-notes/noteRichText";
 import { TEST_NOW, fixClock, found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, hoursAgo, series, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
@@ -289,6 +298,50 @@ describe("an event in one tap, and title chips", () => {
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
     await waitUntil(() => TITLE()?.value === "Podiatrist" && !TITLE()?.hasAttribute("aria-required"));
     expect(CHIPS().length).toBe(0);
+  });
+});
+
+describe("a photo in the note", () => {
+  test("the editor keeps a placed photo: its line shows, and typing beside it leaves it in the shared document", async () => {
+    // A paragraph, a photo, then a paragraph, as another device placed it.
+    const doc = new Y.Doc();
+    const root = doc.getXmlFragment(NOTE_FRAGMENT);
+    const lines = ["Rash on the left arm", "Smaller than Monday"].map((words) => {
+      const p = new Y.XmlElement("paragraph");
+      const t = new Y.XmlText();
+      p.push([t]);
+      t.insert(0, words);
+      return p;
+    });
+    const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
+    root.push([lines[0]!, photo, lines[1]!]);
+    photo.setAttribute("id", "d0c0ffee-0000-4000-8000-000000000001");
+    const snapshot = encodeNoteDoc(doc);
+    const note = fx.note({ occurredAt: hoursAgo(1) });
+    const device = await open(entryPath(note.id), {
+      fixtures: [base(), note, fx.document({ ownerId: note.id, text: noteText(doc), snapshot })],
+    });
+    await waitUntil(() => !!EDITOR()?.querySelector("[data-note-photo]"), "the photo's line");
+    expect(EDITOR()?.querySelector("[data-note-photo]")?.getAttribute("data-note-photo")).toBe(
+      "d0c0ffee-0000-4000-8000-000000000001",
+    );
+
+    const after = await found(() =>
+      [...(EDITOR()?.querySelectorAll("p") ?? [])].find((p) => p.textContent === "Smaller than Monday"),
+    );
+    await userEvent.click(after);
+    await userEvent.keyboard("{End} today");
+    const merged = async () =>
+      buildNoteDoc(
+        snapshot,
+        (
+          await device.query<{ data: string }>("SELECT data FROM note_update WHERE document_id = ?", [
+            note.id,
+          ])
+        ).map((u) => u.data),
+      );
+    await expect.poll(async () => noteText(await merged())).toContain("today");
+    expect(noteRichText(await merged()).map((b) => b.kind)).toEqual(["paragraph", "photo", "paragraph"]);
   });
 });
 
