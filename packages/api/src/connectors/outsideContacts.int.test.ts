@@ -1,5 +1,5 @@
 import { careGroupService, careRecipientDetailsService, emergencyContactService } from "@caretook/data";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 // The app's own builders (pure, no React): the link must be the path the app routes.
 import { appUrls } from "../../../../apps/web/app/lib/app-shell/appUrls";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
@@ -21,17 +21,29 @@ type Contact = {
   hasPhone: boolean;
 };
 
+type User = Awaited<ReturnType<typeof createUser>>;
+
+// The caretaker and viewer are made and given a password once (each a scrypt
+// hash, the slow part under load). Each test has its own owner (an owner
+// starts only a few groups) and its own group, so no test sees another's
+// contacts.
+let members: { caretaker: User; viewer: User };
+beforeAll(async () => {
+  const [caretaker, viewer] = await Promise.all([createUser("caretaker"), createUser("viewer")]);
+  await Promise.all([caretaker, viewer].map((who) => enablePasswordSignIn(who.user.id)));
+  members = { caretaker, viewer };
+});
+
 const world = async () => {
+  const { caretaker, viewer } = members;
   const owner = await createUser("owner");
-  const caretaker = await createUser("caretaker");
-  const viewer = await createUser("viewer");
-  for (const who of [owner, caretaker, viewer]) await enablePasswordSignIn(who.user.id);
+  await enablePasswordSignIn(owner.user.id);
   const { group } = await createGroup(owner, [
     { user: caretaker.user, role: "caretaker" },
     { user: viewer.user, role: "viewer" },
   ]);
   ok(await careGroupService.update(owner.ctx, { filter: byId(group.id), data: { connectorsEnabled: true } }));
-  const connect = async (who: typeof owner, scope: "read" | "readWrite" = "readWrite") =>
+  const connect = async (who: User, scope: "read" | "readWrite" = "readWrite") =>
     (await connectAssistant({ email: who.user.email, groupId: group.id, scope })).tokens.access_token;
   return { owner, caretaker, viewer, group, connect };
 };
@@ -41,7 +53,10 @@ const listed = async (token: string) => {
   return { result: r, contacts: r.structuredContent.contacts as Contact[] };
 };
 
-describe("outside contact tools", () => {
+// Each test still runs one to three whole OAuth dances (a sign-in's scrypt
+// check in each) and an owner's hash: past the 5 s default under a loaded
+// check, as the other connector files' describes allow for.
+describe("outside contact tools", { timeout: 30_000 }, () => {
   it("adds two, changes one's relationship, removes the other, and never shows a phone", async () => {
     const w = await world();
     const token = await w.connect(w.owner);

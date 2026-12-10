@@ -568,10 +568,20 @@ describe("appointmentSeriesService: events only", () => {
 
 describe("appointmentSeriesService.topUp", { timeout: VISITS_TIMEOUT }, () => {
   const world = shared(plainWorld);
+  // The top-up reads every series in the worker's database, and the files
+  // this worker ran before leave theirs live: one behind NOW's edge (topped up
+  // through its own clock's today + 7, say) was counted in this describe's
+  // totals, and one that fails would be in its `failed`. Those files are done
+  // (a worker runs one file at a time), so their series are soft-deleted.
+  beforeAll(async () => {
+    await getDb()
+      .update(appointmentSeriesSchema)
+      .set({ deletedAt: NOW.toISOString() })
+      .where(isNull(appointmentSeriesSchema.deletedAt));
+  });
 
   // The series' own zone (Los Angeles) is at 2026-11-18 on NOW, so the
-  // target is 2027-02-16. The test database is shared with other tests'
-  // series, so each run loops until nothing is left to do.
+  // target is 2027-02-16. Each run loops until nothing is left to do.
   const TARGET = "2027-02-16";
   // For tests that need only a few visits, not all 39 of Mon, Wed and Fri.
   const MONDAYS = "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO";
@@ -816,7 +826,6 @@ describe("appointmentSeriesService.topUp", { timeout: VISITS_TIMEOUT }, () => {
   });
 
   it("reads and writes no series already 90 days ahead or ended, and still tops up one behind (B-311)", async () => {
-    await topUpAll(); // drain other files' series first
     const { u, input } = world();
     const ahead = ok(await appointmentSeriesService.create(u.owner.ctx, input({ toppedUpThrough: TARGET })));
     const until = ok(
@@ -883,7 +892,6 @@ describe("appointmentSeriesService.topUp", { timeout: VISITS_TIMEOUT }, () => {
   });
 
   it("goes past failing series instead of stalling on them", async () => {
-    await topUpAll(); // drain other files' series first
     const { u, input } = world();
     const bad = ok(
       await appointmentSeriesService.create(u.owner.ctx, input({ toppedUpThrough: "2000-01-01" })),
