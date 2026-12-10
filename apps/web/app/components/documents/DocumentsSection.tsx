@@ -14,7 +14,7 @@ import { groupKeyFor } from "~/lib/documents/groupKey";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
-import { useOnline } from "~/routes/app/groups/profile/profileSheet";
+import { useOnline } from "~/lib/sync/useOnline";
 
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">) {

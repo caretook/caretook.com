@@ -5,7 +5,7 @@ import { formatStorage } from "~/lib/documents/storageUsage";
 import { rpc } from "~/lib/core/rpc";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
-import { useOnline } from "~/routes/app/groups/profile/profileSheet";
+import { useOnline } from "~/lib/sync/useOnline";
 
 type Amount = { bytes: number; limit: number };
 
