@@ -14,8 +14,10 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import {
+  DISTURBING_REASON_MAX,
   DOCUMENT_MIMES,
   ENTRY_FILE_KIND,
+  IMAGE_MIMES,
   STORED_DOCUMENT_KINDS,
 } from "../../../domain/documents/documentRules";
 import { careGroupSchema } from "../care-groups/careGroup";
@@ -78,6 +80,8 @@ export const recipientDocumentSchema = pgTable(
     // The file's key, wrapped by the group's key on the device.
     wrappedKey: text("wrapped_key").notNull(),
     state: text("state", { enum: DOCUMENT_STATES }).notNull().default("pending"),
+    // Set: the picture is disturbing, and this is why ("Wound before cleaning"); null: not marked.
+    disturbingReason: text("disturbing_reason"),
     deletedAt: timestampColumn("deleted_at"),
     ...timestamps,
     ...audits,
@@ -118,6 +122,11 @@ export const recipientDocumentSchema = pgTable(
     ),
     // A preview has both its key and its size, or neither.
     check("recipient_document_preview_check", sql`(${t.previewKey} IS NULL) = (${t.previewBytes} IS NULL)`),
+    // A disturbing mark's reason is 1 to DISTURBING_REASON_MAX characters, and only on a picture.
+    check(
+      "recipient_document_disturbing_check",
+      sql`${t.disturbingReason} IS NULL OR (char_length(${t.disturbingReason}) BETWEEN 1 AND ${sql.raw(String(DISTURBING_REASON_MAX))} AND ${t.mime} IN (${sql.raw(IMAGE_MIMES.map((m) => `'${m}'`).join(", "))}))`,
+    ),
   ],
 );
 
