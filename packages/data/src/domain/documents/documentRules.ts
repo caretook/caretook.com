@@ -1,6 +1,6 @@
 import type { GroupRoleName } from "../../constants/roles";
 
-import { MAX_FILE_BYTES, MB } from "./fileLimit";
+import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT, MB } from "./fileLimit";
 import { canReadRecipient } from "../profiles/profileVisibility";
 
 // What a care recipient's documents may be and who sees them: the kinds, the
@@ -54,7 +54,7 @@ export const isImageMime = (mime: string | null | undefined): mime is ImageMime 
 /** A disturbing mark's reason, in characters, at most (at least one). */
 export const DISTURBING_REASON_MAX = 200;
 
-export { MAX_FILE_BYTES };
+export { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT };
 /** A group's live documents' bytes at most. */
 export const GROUP_STORAGE_LIMIT = 1024 * MB;
 /** The live documents' bytes one person added, across their groups, at most. */
