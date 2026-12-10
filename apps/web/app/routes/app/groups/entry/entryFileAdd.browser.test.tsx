@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { MAX_FILE_BYTES } from "@caretook/data/domain";
+import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
 import { ERRORS } from "@caretook/data/errors";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
@@ -154,7 +154,9 @@ describe("adding a file to an entry", () => {
     await pick(new File([big], "scan.pdf", { type: "application/pdf" }));
     await found(() =>
       [...document.querySelectorAll("[role=alertdialog], [role=alert], [role=status]")].find((el) =>
-        el.textContent?.includes(profilePages.text.documents.refused.tooLarge),
+        el.textContent?.includes(
+          profilePages.text.documents.refused.tooLarge.replace("{{maxFileSize}}", MAX_FILE_SIZE_TEXT),
+        ),
       ),
     );
     expect(device.calls.of("documents.begin")).toEqual([]);

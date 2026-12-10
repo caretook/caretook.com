@@ -1,4 +1,4 @@
-import { MAX_FILE_BYTES } from "@caretook/data/domain";
+import { MAX_FILE_BYTES, SEAL_IV_BYTES, SEAL_OVERHEAD, SEAL_TAG_BYTES } from "@caretook/data/domain";
 import { describe, expect, test } from "vitest";
 import {
   FILE_AAD,
@@ -99,6 +99,7 @@ describe("the envelope", () => {
     const key = newFileKey();
     const bytes = text("Grandma Edie's insurance card");
     const sealed = await seal(key, bytes, FILE_AAD(DOC));
+    expect(sealed.length).toBe(bytes.length + SEAL_OVERHEAD);
     expect(await open(key, sealed, FILE_AAD(DOC))).toEqual(bytes);
     await expect(open(key, sealed, PREVIEW_AAD(DOC))).rejects.toThrow();
     await expect(open(key, sealed, FILE_AAD(OTHER_DOC))).rejects.toThrow();
@@ -108,6 +109,11 @@ describe("the envelope", () => {
       await expect(open(key, flipped, FILE_AAD(DOC))).rejects.toThrow();
     }
     await expect(open(newFileKey(), sealed, FILE_AAD(DOC))).rejects.toThrow();
+  });
+
+  test("a sealed blob shorter than the IV plus the tag is refused", async () => {
+    const short = new Uint8Array(SEAL_IV_BYTES + SEAL_TAG_BYTES - 1);
+    await expect(open(newFileKey(), short, FILE_AAD(DOC))).rejects.toThrow();
   });
 
   test("a wrapped file key unwraps for its document only", async () => {

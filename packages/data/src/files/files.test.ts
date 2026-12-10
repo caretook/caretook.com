@@ -15,7 +15,7 @@ describe("local file store links", () => {
     const now = new Date("2026-01-01T12:00:00Z").getTime();
     vi.useFakeTimers({ now });
     const store = localFileStore(await mkdtemp(join(tmpdir(), "files-")), env)!;
-    const url = await store.uploadUrl("abc123", { type: "image/jpeg", bytes: 10, expiresIn: 600 });
+    const { url } = await store.uploadUrl("abc123", { type: "image/jpeg", bytes: 10, expiresIn: 600 });
     expect(url).toMatch(/^\/dev\/files\/abc123\?t=/);
     const token = tokenOf(url);
     vi.useRealTimers();
