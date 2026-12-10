@@ -97,6 +97,16 @@ describe("deployed", () => {
     expect(keyService({ ...staging, FILES_AWS_ROLE_ARN: both.FILES_AWS_ROLE_ARN })).toBeNull();
   });
 
+  it("logs a key ARN it can't read once, without its value, and has no key service", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const bad = { ...staging, ...both, FILES_KMS_KEY_ARN: "kms-key-typo" };
+    expect(keyService(bad)).toBeNull();
+    expect(keyService(bad)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain("kms-key-typo");
+    warn.mockRestore();
+  });
+
   it("reads the region from the key ARN", () => {
     expect(kmsRegion(KEY_ARN)).toBe("us-west-2");
     expect(kmsRegion("not-an-arn")).toBeNull();
