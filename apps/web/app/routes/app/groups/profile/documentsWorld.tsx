@@ -47,8 +47,16 @@ export type StoredDocument = {
   createdBy: string;
 };
 
-/** What the stand-in holds: the documents' rows and the sealed objects by storage key. */
-export type DocumentStore = { documents: StoredDocument[]; objects: Map<string, Uint8Array<ArrayBuffer>> };
+/**
+ * What the stand-in holds: the documents' rows and the sealed objects by
+ * storage key. `refusePuts`: the HTTP status every upload is answered with,
+ * nothing stored (unset, uploads are taken).
+ */
+export type DocumentStore = {
+  documents: StoredDocument[];
+  objects: Map<string, Uint8Array<ArrayBuffer>>;
+  refusePuts?: number;
+};
 export const newDocumentStore = (): DocumentStore => ({ documents: [], objects: new Map() });
 
 /** A small drawn JPEG (fictional: two coloured blocks). */
@@ -260,6 +268,7 @@ const installFileStore = (store: DocumentStore) => {
     const request = new Request(input, init);
     const key = url.slice(STORE_ORIGIN.length + 1);
     if (request.method === "PUT") {
+      if (store.refusePuts) return new Response(null, { status: store.refusePuts });
       store.objects.set(key, new Uint8Array(await request.arrayBuffer()));
       return new Response(null, { status: 200 });
     }

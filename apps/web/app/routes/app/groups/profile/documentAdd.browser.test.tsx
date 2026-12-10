@@ -69,7 +69,8 @@ describe("adding a document", () => {
     const img = row.element().querySelector("img");
     await expect.poll(() => img?.complete && img.naturalWidth > 0).toBe(true);
     await expect.poll(() => document.querySelector("[data-document-form]")).toBeNull();
-    // It arrived, so no toast says it's still on its way.
+    // It arrived, so no toast says it's still on its way (once the screen settles, one queued at the close shows).
+    await device.settle();
     expect(document.body.textContent).not.toContain(sheet.notYetHere);
 
     const [stored] = device.server.documents.documents;
@@ -121,6 +122,17 @@ describe("adding a document", () => {
     await expect.element(sheetError()).toHaveTextContent(ERRORS["documentService:groupFull"].message);
     expect(device.server.documents.documents).toHaveLength(1);
     expect(device.server.documents.objects.size).toBe(2);
+  });
+
+  test("a store refusing the upload says the upload failed, and logs its status", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const device = await openProfile({ url: NEW_URL });
+    device.server.documents.refusePuts = 403;
+    await addInsuranceCard(new File([await drawnJpeg()], "card.jpg", { type: "image/jpeg" }));
+    await expect.element(sheetError()).toHaveTextContent(refused.uploadFailed);
+    const [begun] = device.server.documents.documents;
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`${begun?.id}.*\\b403\\b`)));
+    expect(device.calls.of("documents.confirm")).toEqual([]);
   });
 
   test("with no file store set up, it says so", async () => {
