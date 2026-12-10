@@ -415,6 +415,24 @@ describe("check-body.sh", () => {
       rmSync(counts, { force: true });
     }
   });
+
+  it("a catalog-only diff runs none of the integration tests --changed picks; a service beside it does (B-1834)", () => {
+    const catalogs = "packages/data/src/i18n/en/profilePages.ts,packages/data/src/i18n/es/profilePages.ts";
+    const related = "packages/data/src/services/auth.int.test.ts";
+    for (const mode of ["quick", "slice"]) {
+      const narrowed = body([mode, "base"], "", { STUB_DIFF: catalogs, STUB_RELATED: related });
+      expect(narrowed.status).toBe(0);
+      expect(narrowed.ran.join("\n")).not.toMatch(/--changed|--project integration/);
+      expect(narrowed.out.split("\n")[0]).toMatch(/narrowed/);
+      const kept = body([mode, "base"], "", {
+        STUB_DIFF: `${catalogs},packages/data/src/services/todoService.ts`,
+        STUB_RELATED: related,
+      });
+      expect(kept.ran.join("\n")).toMatch(/--changed base/);
+      expect(afterStatic(kept)[1]).toMatch(mode === "quick" ? /--changed base/ : related);
+      expect(kept.out.split("\n")[0]).not.toMatch(/narrowed/);
+    }
+  });
 });
 
 describe("check-body.sh runs the build budget when the diff can change the bundle (B-1614)", () => {

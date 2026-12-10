@@ -1,7 +1,7 @@
 // check-companions.mjs: a change adds the registry-style tests that reach it by
 // enumeration, not by import, and a neighbouring change doesn't.
 import { describe, expect, it } from "vitest";
-import { companionTests } from "./check-companions.mjs";
+import { catalogOnly, companionTests, reachedFromPackages } from "./check-companions.mjs";
 
 const CALL_LIMITS = "packages/api/src/callLimits.int.test.ts";
 const EXPORT = "packages/data/src/services/accountExport.int.test.ts";
@@ -17,6 +17,7 @@ describe("check-companions.mjs", () => {
     ["packages/data/src/db/schema/index.ts", EXPORT],
     ["packages/data/src/db/schema/timeline/vitals.ts", EXPORT],
     ["apps/web/app/lib/sync/schema.ts", FIXTURES],
+    ["packages/data/src/i18n/es/emails.ts", "packages/notifications/src/reminders.int.test.ts"],
   ])("a change to %s adds %s", (file, test) => {
     expect(companionTests([file])).toEqual([test]);
   });
@@ -49,5 +50,32 @@ describe("check-companions.mjs", () => {
         "packages/data/src/db/schema/index.ts",
       ]),
     ).toEqual([CALL_LIMITS, EXPORT, FIXTURES]);
+  });
+
+  describe("catalogOnly: whether a diff's --changed integration tests can be dropped (B-1834)", () => {
+    const EN = "packages/data/src/i18n/en/profilePages.ts";
+    const ES = "packages/data/src/i18n/es/profilePages.ts";
+    const none = () => new Set();
+
+    it("drops them for catalogs alone, or with app files no integration test loads", () => {
+      expect(catalogOnly([EN, ES], none)).toBe(true);
+      expect(catalogOnly(["packages/data/src/i18n/en/labels/vitals.ts"], none)).toBe(true);
+      expect(catalogOnly([EN, "apps/web/app/routes/app/profile.tsx", "docs/x.md"], none)).toBe(true);
+    });
+
+    it.each([
+      ["a service beside them", [EN, ES, "packages/data/src/services/todoService.ts"]],
+      ["the i18n index beside them", [EN, "packages/data/src/i18n/index.ts"]],
+      ["a package.json beside them", [EN, "apps/web/package.json"]],
+      ["no catalog", ["apps/web/app/routes/app/profile.tsx"]],
+    ])("keeps them for %s", (_, changed) => {
+      expect(catalogOnly(changed, none)).toBe(false);
+    });
+
+    it("keeps them for an app file an integration test loads, as the real tree has it", () => {
+      const url = "apps/web/app/lib/app-shell/appUrls.ts";
+      expect(reachedFromPackages()).toContain(url);
+      expect(catalogOnly([EN, url])).toBe(false);
+    });
   });
 });
