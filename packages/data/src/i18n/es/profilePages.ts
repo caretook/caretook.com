@@ -140,6 +140,16 @@ export default {
         failed: "No se pudo abrir el documento. Revisa tu conexión e inténtalo de nuevo.",
         gone: "Este documento se quitó.",
       },
+      disturbing: {
+        warning: "Esta imagen puede ser perturbadora",
+        marked: "Marcada como perturbadora: {{reason}}",
+        show: "Mostrar",
+        mark: "Marcar como perturbadora",
+        reason: "¿Por qué es perturbadora?",
+        reasonHelp: "Todos los que la abran verán esto antes de la imagen.",
+        save: "Guardar",
+        clear: "Quitar la marca",
+      },
     },
     undo: { allergyDeleted: "Se eliminó: {{substance}}", documentRemoved: "Se quitó: {{name}}" },
     errors: {

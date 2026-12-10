@@ -1,13 +1,17 @@
 import type { LocalDocument } from "~/lib/documents/documents.sync";
 import type { OpenedDocument } from "~/lib/documents/openDocument";
+import type { ReactNode } from "react";
 
-import { ENTRY_FILE_KIND } from "@caretook/data/domain";
+import { DISTURBING_REASON_MAX, ENTRY_FILE_KIND, isImageMime } from "@caretook/data/domain";
 import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
-import { FileText } from "lucide-react";
+import { FileText, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button, Loading, Message } from "~/components/ui";
+import { DisturbingWarning } from "~/components/documents";
+import { Button, Field, Loading, Message } from "~/components/ui";
 import { openDocument } from "~/lib/documents/openDocument";
+import { updateDocument } from "~/lib/documents/updateDocument";
 import { useText } from "~/lib/i18n/useText";
+import { failedSaveText } from "../profileSheet";
 
 /**
  * The document opened for this sheet: null while it opens, then its blob URL
@@ -38,11 +42,30 @@ function useOpenedDocument(document: LocalDocument) {
 }
 
 /**
+ * Mark a document's picture disturbing with `reason`, or clear the mark
+ * (null), as `forUser`, with Undo: null when done, else why not, as text.
+ */
+export async function markDocument(
+  document: LocalDocument,
+  reason: string | null,
+  forUser: string,
+): Promise<string | null> {
+  try {
+    await updateDocument(document, { disturbingReason: reason }, forUser);
+    return null;
+  } catch (e) {
+    return failedSaveText(e, forUser);
+  }
+}
+
+/**
  * One document's view: its kind, then a photo shown in the sheet, or a PDF
  * behind Open, which hands it to the phone's own viewer in a new tab. The PDF
  * is decrypted when the sheet opens, so the tap opens it at once (a tab opened
- * after a wait is blocked as a pop-up). Writers get Remove (online only, no
- * confirm: its toast has Undo).
+ * after a wait is blocked as a pop-up). A photo marked disturbing shows the
+ * warning in its place until Show. Whoever may remove it gets Remove (online
+ * only, no confirm: its toast has Undo) and, on a photo, Mark disturbing (a
+ * reason, then Save) or Clear mark, online, with Undo.
  */
 export function DocumentView({
   document,
@@ -51,15 +74,19 @@ export function DocumentView({
   busy,
   refusal,
   onRemove,
+  onMark,
   onClose,
 }: {
   document: LocalDocument;
+  /** Whoever may remove the file also marks it. */
   canRemove: boolean;
   online: boolean;
   busy: boolean;
   /** Why the remove didn't happen. */
   refusal: string | null;
   onRemove: () => void;
+  /** Mark (a reason) or clear (null): resolves null when done, else why not. */
+  onMark: (reason: string | null) => Promise<string | null>;
   onClose: () => void;
 }) {
   const t = useText(profilePages);
@@ -67,6 +94,7 @@ export function DocumentView({
   const shared = useText(profileText);
   const opened = useOpenedDocument(document);
   const pdf = document.mime === "application/pdf";
+  const reason = document.disturbingReason;
 
   return (
     <div className="space-y-4" data-document-view={document.id}>
@@ -89,12 +117,18 @@ export function DocumentView({
           </Button>
         </div>
       ) : (
-        <img
-          src={opened.url}
-          alt={document.name}
-          className="bg-base-300/40 max-h-[70vh] w-full rounded-lg object-contain"
-          data-document-image=""
-        />
+        <ShownUnlessMarked reason={reason}>
+          <img
+            src={opened.url}
+            alt={document.name}
+            className="bg-base-300/40 max-h-[70vh] w-full rounded-lg object-contain"
+            data-document-image=""
+          />
+        </ShownUnlessMarked>
+      )}
+      {canRemove && isImageMime(document.mime) && (
+        // Keyed by the mark, so a mark set or cleared elsewhere starts it afresh.
+        <DisturbingMark key={reason ?? ""} reason={reason} online={online} onMark={onMark} />
       )}
       {refusal && <Message tone="error">{refusal}</Message>}
       <div className="flex flex-wrap items-start justify-end gap-2">
@@ -120,6 +154,120 @@ export function DocumentView({
           {kit("actions.done")}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** The picture, or the warning in its place while it is marked. */
+function ShownUnlessMarked({ reason, children }: { reason: string | null; children: ReactNode }) {
+  return reason ? <DisturbingWarning reason={reason}>{children}</DisturbingWarning> : children;
+}
+
+/**
+ * A photo's mark: unmarked, "Mark disturbing" opens a reason box with Save and
+ * Cancel; marked, "Clear mark". Both online only; a refusal shows under them.
+ */
+function DisturbingMark({
+  reason,
+  online,
+  onMark,
+}: {
+  reason: string | null;
+  online: boolean;
+  onMark: (reason: string | null) => Promise<string | null>;
+}) {
+  const t = useText(profilePages);
+  const kit = useText(common);
+  const shared = useText(profileText);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const save = async (next: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const failed = await onMark(next);
+      if (failed) setError(failed);
+      else setEditing(false);
+    } catch (e) {
+      console.error("Couldn't change the mark", e);
+      setError(t("errors.wentWrong"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const submit = () => {
+    const trimmed = draft.trim();
+    if (trimmed) void save(trimmed);
+  };
+
+  return (
+    <div className="space-y-2" data-disturbing-mark="">
+      {editing ? (
+        <>
+          <Field
+            label={t("documents.disturbing.reason")}
+            help={t("documents.disturbing.reasonHelp")}
+            kind="input"
+          >
+            {(control) => (
+              <input
+                {...control}
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- the box opens from its button, so focus belongs in it
+                autoFocus
+                autoComplete="off"
+                enterKeyHint="done"
+                maxLength={DISTURBING_REASON_MAX}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    submit();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setEditing(false);
+                  }
+                }}
+                data-disturbing-reason-input=""
+              />
+            )}
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!online || busy || !draft.trim()}
+              onClick={submit}
+              data-disturbing-save=""
+            >
+              {t("documents.disturbing.save")}
+            </Button>
+            <Button size="sm" onClick={() => setEditing(false)} data-disturbing-cancel="">
+              {kit("kit.cancel")}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button
+          size="sm"
+          icon={TriangleAlert}
+          disabled={!online || busy}
+          aria-describedby={online ? undefined : "document-mark-offline"}
+          onClick={() => (reason ? void save(null) : setEditing(true))}
+          data-disturbing-toggle={reason ? "clear" : "mark"}
+        >
+          {t(reason ? "documents.disturbing.clear" : "documents.disturbing.mark")}
+        </Button>
+      )}
+      {!online && (
+        <p id="document-mark-offline" className="text-muted text-xs">
+          {shared("needsConnection")}
+        </p>
+      )}
+      {error && <Message tone="error">{error}</Message>}
     </div>
   );
 }

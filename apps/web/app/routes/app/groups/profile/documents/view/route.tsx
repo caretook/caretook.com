@@ -19,12 +19,13 @@ import { useText } from "~/lib/i18n/useText";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { useOnline } from "~/lib/sync/useOnline";
 import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../../profileSheet";
-import { DocumentGone, DocumentView } from "../DocumentView";
+import { DocumentGone, DocumentView, markDocument } from "../DocumentView";
 
 // Shared by web + native. `…/profile/documents/:documentId`: one document in
 // a sheet over the profile, for anyone who may see its kind: a photo shown, a
 // PDF opened in the phone's viewer (online: the file is downloaded and
-// decrypted on the device). Writers remove it, online, with Undo. A missing,
+// decrypted on the device). Writers remove it and mark a photo disturbing or
+// clear the mark, online, with Undo. A missing,
 // removed or hidden document lands on the profile.
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -92,6 +93,7 @@ export default function DocumentSheet({ loaderData, params }: Route.ComponentPro
           busy={fetcher.state !== "idle"}
           refusal={result && !result.ok ? result.error : null}
           onRemove={remove}
+          onMark={(reason) => markDocument(document, reason, loaderData.userId)}
           onClose={close}
         />
       ) : removedHere ? null : (

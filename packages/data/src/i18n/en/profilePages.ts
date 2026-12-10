@@ -142,6 +142,17 @@ export const profilePages = defineNamespace("profilePages", {
       failed: "The document couldn't be opened. Check your connection and try again.",
       gone: "This document was removed.",
     },
+    // A photo marked disturbing: the warning in its place, and marking or clearing it.
+    disturbing: {
+      warning: "This picture may be disturbing",
+      marked: "Marked disturbing: {{reason}}",
+      show: "Show",
+      mark: "Mark disturbing",
+      reason: "Why is it disturbing?",
+      reasonHelp: "Everyone who opens it sees this before the picture.",
+      save: "Save",
+      clear: "Clear mark",
+    },
   },
   undo: { allergyDeleted: "Deleted: {{substance}}", documentRemoved: "Removed: {{name}}" },
   // What a save or an action says when it can't go on.
