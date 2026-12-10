@@ -8,6 +8,7 @@ import { forgetRecentSearches } from "../search/recentSearches";
 import { forgetRecentlyViewed } from "../core/recentlyViewed";
 import { forgetToggles } from "../assistant/easyModeToggle";
 import { clearRecentActions } from "../app-shell/recentActions";
+import { forgetGroupKeys } from "../documents/groupKey";
 import { clearChangesKept, pendingEntries } from "./keptChanges";
 
 /**
@@ -15,7 +16,8 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  * besides the session itself: settings and calendar settings (pending changes
  * too), last group, recent searches, recently viewed records, quick entry's recent lines and
  * tips panel, and easy-mode toggles; and, in memory, the recent actions and what
- * their Undos keep (`clearRecentActions`). Sign-out runs it (`wipeDevice`), and so does opening
+ * their Undos keep (`clearRecentActions`), and the groups' file keys
+ * (`forgetGroupKeys`). Sign-out runs it (`wipeDevice`), and so does opening
  * the local database for a different user (`open` in lib/sync/client.ts), so
  * the next person on a shared device sees none of it (B-317).
  *
@@ -42,6 +44,7 @@ export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: str
   forgetQuickEntryTips();
   forgetToggles();
   clearRecentActions();
+  forgetGroupKeys();
   if (!keepPending) clearChangesKept();
   try {
     for (const [key, value] of kept) localStorage.setItem(key, value);

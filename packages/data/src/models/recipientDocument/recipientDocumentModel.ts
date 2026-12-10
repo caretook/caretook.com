@@ -80,6 +80,9 @@ export const { get, getById, list, create, update, remove, restoreOwnDelete, loc
 /** How long a `pending` document holds its bytes against the limits. */
 export const PENDING_HOLD_MINUTES = 60;
 
+/** Begun within the hold: a pending row still counts against the limits. */
+const withinHold = () => gt(t.createdAt, sql`now() - make_interval(mins => ${PENDING_HOLD_MINUTES})`);
+
 /** The live documents' bytes (file and preview): not removed, and ready or begun within the hold. */
 const liveBytes = async (where: SQL, tx?: Tx) => {
   const res = await dbMayFail(
@@ -87,16 +90,7 @@ const liveBytes = async (where: SQL, tx?: Tx) => {
       txOrDb(tx)
         .select({ bytes: sum(sql`${t.fileBytes} + coalesce(${t.previewBytes}, 0)`) })
         .from(t)
-        .where(
-          and(
-            where,
-            isNull(t.deletedAt),
-            or(
-              eq(t.state, "ready"),
-              gt(t.createdAt, sql`now() - make_interval(mins => ${PENDING_HOLD_MINUTES})`),
-            ),
-          ),
-        ),
+        .where(and(where, isNull(t.deletedAt), or(eq(t.state, "ready"), withinHold()))),
     "baseModel:list",
     { schemaName },
   );
@@ -134,6 +128,33 @@ export const exists = async (id: string, tx?: Tx) => {
     { schemaName },
   );
   return isError(res) ? res : res.length > 0;
+};
+
+/**
+ * The document `id` when it is still `pending`, not removed, added by
+ * `userId` and begun within the hold, else null (a retried begin reuses only
+ * such a row). Internal: no permission scope (the service checks the actor).
+ */
+export const ownPending = async (id: string, userId: string, tx?: Tx) => {
+  const res = await dbMayFail(
+    () =>
+      txOrDb(tx)
+        .select()
+        .from(t)
+        .where(
+          and(
+            eq(t.id, id),
+            eq(t.state, "pending"),
+            isNull(t.deletedAt),
+            eq(t.createdBy, userId),
+            withinHold(),
+          ),
+        )
+        .limit(1),
+    "baseModel:get",
+    { schemaName },
+  );
+  return isError(res) ? res : (res[0] ?? null);
 };
 
 /** Delete a pending document's row outright (its upload failed). Internal: no permission scope. */

@@ -158,6 +158,53 @@ describe("adding a document", () => {
   });
 });
 
+describe("a repeated begin", () => {
+  const input = (groupId: string) => ({
+    id: randomUUID(),
+    groupId,
+    kind: "directive" as const,
+    name: "DNR for Grandma Edie",
+    mime: "image/jpeg",
+    fileBytes: 300,
+    previewBytes: 40,
+    wrappedKey: "wrapped-file-key",
+  });
+
+  it("gives the adder fresh links for the same row, and the upload through them confirms", async () => {
+    const w = await world();
+    const sent = input(w.groupId);
+    const first = await w.caretaker.documents.begin(sent);
+    const again = await w.caretaker.documents.begin(sent);
+    expect(again.document.id).toBe(first.document.id);
+    expect(keyOf(again.fileUploadUrl)).toBe(keyOf(first.fileUploadUrl));
+    expect(keyOf(again.previewUploadUrl!)).toBe(keyOf(first.previewUploadUrl!));
+    await writeLocal(storeDir(), keyOf(again.fileUploadUrl), new Uint8Array(300));
+    await writeLocal(storeDir(), keyOf(again.previewUploadUrl!), new Uint8Array(40));
+    expect(await w.caretaker.documents.confirm({ id: sent.id })).toMatchObject({ state: "ready" });
+    expect((await w.caretaker.documents.usage({ groupId: w.groupId })).group.bytes).toBe(340);
+  });
+
+  it("is exists for another writer, another size or name, and once ready or removed", async () => {
+    const w = await world();
+    const exists = "CONFLICT:documentService:exists";
+    const sent = input(w.groupId);
+    await w.caretaker.documents.begin(sent);
+    expect(await codesOf(w.owner.documents.begin(sent))).toBe(exists);
+    expect(await codesOf(w.caretaker.documents.begin({ ...sent, fileBytes: 301 }))).toBe(exists);
+    expect(await codesOf(w.caretaker.documents.begin({ ...sent, name: "Insurance card" }))).toBe(exists);
+
+    const done = input(w.groupId);
+    const started = await w.caretaker.documents.begin(done);
+    await writeLocal(storeDir(), keyOf(started.fileUploadUrl), new Uint8Array(300));
+    await writeLocal(storeDir(), keyOf(started.previewUploadUrl!), new Uint8Array(40));
+    await w.caretaker.documents.confirm({ id: done.id });
+    expect(await codesOf(w.caretaker.documents.begin(done))).toBe(exists);
+
+    await w.caretaker.documents.remove({ id: sent.id });
+    expect(await codesOf(w.caretaker.documents.begin(sent))).toBe(exists);
+  });
+});
+
 describe("documents.links", () => {
   it("gives a viewer a directive's links but not an insurance card's; a writer gets both", async () => {
     const w = await world();

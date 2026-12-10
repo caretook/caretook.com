@@ -31,7 +31,8 @@ export type ServerRefusal = (typeof SERVER_REFUSALS)[number];
 export type DeviceRefusal = FileRefusal | "uploadFailed";
 
 export type AddDocumentResult =
-  | { ok: true; id: string }
+  /** `arrived`: the ready row reached this device in time (false: it shows once the device catches up). */
+  | { ok: true; id: string; arrived: boolean }
   | { ok: false; refusal: DeviceRefusal }
   /** The service's refusal, or `failed`: anything else (no connection, signed out, a server fault). */
   | { ok: false; refusal: ServerRefusal | "failed"; error: unknown };
@@ -104,6 +105,6 @@ export async function addDocument(
     if (refusal) return { ok: false, refusal, error: e };
     return { ok: false, refusal: "failed", error: e };
   }
-  await waitForDocument(db, id);
-  return { ok: true, id };
+  const arrived = await waitForDocument(db, id);
+  return { ok: true, id, arrived };
 }
