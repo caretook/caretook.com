@@ -8,7 +8,7 @@ import { LANGUAGES } from "../db/schema/app-shell/language";
 import { SOURCE_LANGUAGE } from "./namespace";
 
 /** The largest file in whole MB with its unit (`"20 MB"`): the `maxFileSize` every text may use. */
-const MAX_FILE_SIZE_TEXT = `${Math.round(MAX_FILE_BYTES / (1024 * 1024))} MB`;
+const MAX_FILE_SIZE_TEXT = `${MAX_FILE_BYTES >> 20} MB`;
 
 /**
  * A new i18next instance, ready at once (nothing loads by itself). A key with
