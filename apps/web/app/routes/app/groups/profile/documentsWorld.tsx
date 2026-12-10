@@ -237,6 +237,12 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       await push();
       return apiDocument(found);
     },
+    "documents.myUsage": () => {
+      const bytes = store.documents
+        .filter((d) => !d.deletedAt)
+        .reduce((sum, d) => sum + d.fileBytes + (d.previewBytes ?? 0), 0);
+      return { bytes, limit: PERSON_STORAGE_LIMIT };
+    },
     "documents.usage": () => {
       const bytes = store.documents
         .filter((d) => !d.deletedAt)

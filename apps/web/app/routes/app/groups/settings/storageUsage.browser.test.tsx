@@ -12,7 +12,7 @@ import { TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
 // Storage used by documents: the group's bytes against 1 GB on the group's
 // details page, the person's against 2 GB on the account page, and neither
-// while offline. What the numbers are is the server's (documents.usage).
+// while offline. What the numbers are is the server's (documents.usage for a group, documents.myUsage for the person).
 
 const BASE = "/app/groups/:groupId/settings";
 const GROUP_ROUTES: DeviceRoute[] = [
@@ -40,6 +40,7 @@ const open = (target: "group" | "account", connected = true, usage: () => unknow
   const calls = apiCalls();
   const api = calls.record({
     "documents.usage": usage,
+    "documents.myUsage": () => USAGE.person,
     "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
     "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }),
     "me.contact": () => null,
@@ -67,6 +68,13 @@ describe("storage used", () => {
     await open("account");
     const card = page.getByRole("region", { name: "Your document storage" });
     await expect.element(card.getByText("5 MB of 2 GB")).toBeVisible();
+  });
+
+  test("account settings: the person's figure comes from myUsage, with no group on the device", async () => {
+    const calls = await open("account");
+    await expect.element(page.getByText("5 MB of 2 GB")).toBeVisible();
+    expect(calls.of("documents.myUsage")).toHaveLength(1);
+    expect(calls.of("documents.usage")).toEqual([]);
   });
 
   test("a failed call hides the card and reports the error", async () => {
