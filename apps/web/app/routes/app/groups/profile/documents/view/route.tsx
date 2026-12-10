@@ -2,7 +2,7 @@ import type { Route } from "./+types/route";
 import type { DocumentRow } from "~/lib/documents/documents.sync";
 import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
-import { documentVisibleTo } from "@caretook/data/domain";
+import { audienceChoices, fileVisibleTo } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
 import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
@@ -19,7 +19,7 @@ import { useOnline } from "~/lib/sync/useOnline";
 import { failedProfileSave } from "~/lib/profiles/profileSave";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { useCloseProfileSheet } from "../../profileSheet";
-import { DocumentGone, DocumentView, markDocument } from "../DocumentView";
+import { changeAudience, DocumentGone, DocumentView, markDocument } from "../DocumentView";
 import { useDocumentRemoval } from "../useDocumentRemoval";
 
 // Shared by web + native. `…/profile/documents/:documentId`: one document in
@@ -34,7 +34,7 @@ export async function clientLoader({ params, context }: Route.ClientLoaderArgs) 
   const { db, user } = context.get(sessionContext);
   const rows = await readRows<DocumentRow>(db, documentsQuery(group.id));
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
-  if (!document || !documentVisibleTo(document.kind, group.role)) throw redirect(appUrls.profile(group.id));
+  if (!document || !fileVisibleTo(document, group.role)) throw redirect(appUrls.profile(group.id));
   return { rows, userId: user.id };
 }
 
@@ -83,6 +83,8 @@ export default function DocumentSheet({ loaderData, params }: Route.ComponentPro
           refusal={refusal}
           onRemove={remove}
           onMark={(reason) => markDocument(document, reason, loaderData.userId)}
+          choices={group.role ? audienceChoices(document.kind, group.role) : []}
+          onAudience={(audience) => changeAudience(document, audience, loaderData.userId)}
           onClose={close}
         />
       ) : removedHere ? null : (

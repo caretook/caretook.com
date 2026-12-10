@@ -36,6 +36,8 @@ type Props<T extends string> = {
    * (the care period types).
    */
   layout?: "row" | "grid";
+  /** Every option off (offline, busy): the choice shows but can't change. */
+  disabled?: boolean;
 } & (
   | {
       /** Controlled; null is none chosen yet. */ value: T | null;
@@ -68,6 +70,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
     required,
     className = "",
     layout = "row",
+    disabled,
     value,
     onChange,
     defaultValue,
@@ -101,6 +104,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
               name={name}
               value={option.value}
               aria-label={option.label}
+              disabled={disabled}
               {...(onChange
                 ? { checked: value === option.value, onChange: () => onChange(option.value) }
                 : { defaultChecked: defaultValue === option.value })}

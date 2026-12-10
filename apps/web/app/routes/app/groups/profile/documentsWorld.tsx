@@ -188,6 +188,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
     wrappedKey: d.wrappedKey,
     state: d.state,
     deletedAt: d.deletedAt,
+    audience: d.audience,
   });
   return {
     "documents.groupKey": () => ({
@@ -299,7 +300,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       return apiDocument(found);
     },
     "documents.update": async (input: unknown) => {
-      const v = input as Input & { name?: string; disturbingReason?: string | null };
+      const v = input as Input & { name?: string; disturbingReason?: string | null; audience?: FileAudience };
       const found = visible(input);
       // An entry's file is changed by whoever may change the entry: writers, or an Easy helper on one they
       // created. The profile's by writers.
@@ -313,10 +314,18 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         if (!isImageMime(found.mime)) return refusal("documentService:notImage");
         if (!reason || reason.length > DISTURBING_REASON_MAX) return refusal("documentService:invalid");
       }
+      if (v.audience && !audienceChoices(found.kind, role).includes(v.audience))
+        return refusal("documentService:audienceNotAllowed");
+      if (v.audience) found.audience = v.audience;
       if (v.name !== undefined) found.name = v.name.trim();
       if (reason !== undefined) found.disturbingReason = reason;
       await push();
-      return { id: found.id, name: found.name, disturbingReason: found.disturbingReason };
+      return {
+        id: found.id,
+        name: found.name,
+        disturbingReason: found.disturbingReason,
+        audience: found.audience,
+      };
     },
     "documents.myUsage": () => ({ bytes: liveBytes(), limit: PERSON_STORAGE_LIMIT }),
     "documents.usage": () => {
