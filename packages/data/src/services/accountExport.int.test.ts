@@ -279,6 +279,31 @@ describe("deleted rows", () => {
   });
 });
 
+describe("documents", () => {
+  it("list only the finished ones, not one still being added", async () => {
+    const owner = await createUser("ex-docs");
+    const { group, recipient } = await createGroup(owner);
+    const db = getDb();
+    const doc = (name: string, state: "ready" | "pending") => ({
+      id: randomUUID(),
+      groupId: group.id,
+      recipientId: recipient.id,
+      ...audited(owner.user.id),
+      kind: "directive" as const,
+      name,
+      mime: "application/pdf",
+      fileBytes: 100,
+      fileKey: randomUUID(),
+      wrappedKey: "wrapped-file-key",
+      state,
+    });
+    const ready = doc("Living will Edie", "ready");
+    await db.insert(schema.recipientDocumentSchema).values([ready, doc("Half-added Edie", "pending")]);
+    const { tables: t } = partFor(await exportOf(owner), group.id);
+    expect(t.recipientDocumentSchema.map((row) => row.id)).toEqual([ready.id]);
+  });
+});
+
 describe("a role", () => {
   // What the owner has but this role may not read in the app stays unreadable
   // here: the recipient's contact and insurance details are the writers'.
