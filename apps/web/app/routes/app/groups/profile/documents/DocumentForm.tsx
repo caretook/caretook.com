@@ -1,12 +1,15 @@
-import type { DocumentKind } from "@caretook/data/domain";
+import type { DocumentKind, FileAudience } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
 
-import { DOCUMENT_KINDS } from "@caretook/data/domain";
+import { audienceChoices, defaultAudienceFor, DOCUMENT_KINDS } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
+import { AudienceField } from "~/components/documents";
 import { ChoiceGroup, Field } from "~/components/ui";
+import { useGroup } from "~/lib/app-shell/group";
+import { useAudienceDefaults } from "~/lib/documents/documents.sync";
 import { useText } from "~/lib/i18n/useText";
 import { SheetButtons } from "../SheetButtons";
 
@@ -30,6 +33,15 @@ export function DocumentForm({ onDone, onCancel }: { onDone: () => void; onCance
   const formRef = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState<DocumentKind | null>(null);
   const [name, setName] = useState("");
+  const group = useGroup();
+  const defaults = useAudienceDefaults(group.id);
+  // The levels this member may give a file of the chosen kind (before a kind, the widest set: `other`).
+  const choices = group.role ? audienceChoices(kind ?? "other", group.role) : [];
+  const [picked, setPicked] = useState<FileAudience | null>(null);
+  // A pick stays while the kind allows it; else the level the server would give (`defaultAudienceFor`).
+  // Before the group's row is here, none: the sheet posts no level and the server picks.
+  const start = defaults && group.role ? defaultAudienceFor(kind ?? "other", defaults, group.role) : null;
+  const audience = picked && choices.includes(picked) ? picked : start;
   // The name follows the kind until someone types their own.
   const typed = useRef(false);
 
@@ -84,6 +96,7 @@ export function DocumentForm({ onDone, onCancel }: { onDone: () => void; onCance
         error={issue("kind")}
         required
       />
+      <AudienceField name="audience" choices={choices} value={audience} onChange={setPicked} />
       <Field kind="input" label={t("documents.sheet.name")} error={issue("name")} required>
         {(control) => (
           <input

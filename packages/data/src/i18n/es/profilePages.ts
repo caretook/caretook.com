@@ -124,6 +124,12 @@ export default {
         name: "Nombre",
         notYetHere: "Documento agregado. Aparecerá aquí cuando este dispositivo se ponga al día.",
       },
+      audience: {
+        label: "¿Quién puede verlo?",
+        everyone: "Todos",
+        writers: "Quienes escriben y más",
+        admins: "Administradores y más",
+      },
       refused: {
         chooseFile: "Elige una foto o un PDF.",
         notAllowedType: "Solo se pueden agregar fotos (JPEG, PNG, WebP, HEIC) y PDF.",
