@@ -5,7 +5,7 @@ import type { ProfileSaved } from "../../../profile/profileSheet";
 
 import { canChangeEntry } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { redirect, useFetcher, useLocation, useNavigate } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -47,7 +47,6 @@ export async function clientAction({
   params,
   context,
 }: Route.ClientActionArgs): Promise<ProfileSaved> {
-  const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const forUser = formString(await request.formData(), FOR_USER_FIELD);
   const rows = await readRows<DocumentRow>(db, entryFilesQuery(params.entryId));
@@ -70,14 +69,15 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
   const navigate = useNavigate();
   const { state } = useLocation() as { state: unknown };
   const { entryId, documentId } = params;
-  const [closed, setClosed] = useState(false);
+  const closed = useRef(false);
   // Back to the page it was opened from; opened by a link or a reload, the entry's page replaces it.
-  const close = () => {
-    if (closed) return;
-    setClosed(true);
+  const groupId = group.id;
+  const close = useCallback(() => {
+    if (closed.current) return;
+    closed.current = true;
     if (openedFromEntry(state)) void navigate(-1);
-    else void navigate(appUrls.entry(group.id, entryId), { replace: true, preventScrollReset: true });
-  };
+    else void navigate(appUrls.entry(groupId, entryId), { replace: true, preventScrollReset: true });
+  }, [navigate, state, groupId, entryId]);
   const entryRows = useLiveQuery(entrySql, [entryId, group.id], loaderData.entryRows);
   const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
   const canRemove = !!entry && canChangeEntry({ role: group.role, userId: group.userId, entry });
@@ -89,8 +89,7 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   useEffect(() => {
     if (removed && result?.ok) close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `close` only reads what is stable until it runs
-  }, [removed, result]);
+  }, [removed, result, close]);
   const removedHere = removed && !(result && !result.ok);
   const remove = () => {
     setRemoved(true);
