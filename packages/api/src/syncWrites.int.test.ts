@@ -186,46 +186,60 @@ describe("sync.upload: a write is one transaction", () => {
       putOp("provider", a, providerRow(group.id, "Dr. A")),
       putOp("provider", b, providerRow(group.id, "Dr. B")),
     ]);
-    const updates = vi.spyOn(providerService, "update");
-
-    // A second connection holds b; the write takes a, then waits for b.
+    // A second connection holds b. It never looks for a deadlock, so the write
+    // is the one Postgres aborts.
     const other = await getDb().$client.connect();
+    let wantsA: Promise<unknown> | undefined;
     try {
       await other.query("BEGIN");
+      await other.query("SET LOCAL deadlock_timeout = '60s'");
       await other.query("SELECT 1 FROM provider WHERE id = $1 FOR UPDATE", [b]);
       const { rows } = await other.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
       const holder = rows[0]!.pid;
+
+      // The write takes a; before it asks for b, the other connection waits for a.
+      // Postgres looks for a deadlock once, a second into a wait: the cycle has to be
+      // whole before the write starts waiting, or that look finds nothing.
+      const real = providerService.update.bind(providerService);
+      const updates = vi.spyOn(providerService, "update").mockImplementation(async (...args) => {
+        if (args[1] === b && !wantsA) {
+          wantsA = other.query("SELECT 1 FROM provider WHERE id = $1 FOR UPDATE", [a]);
+          await vi.waitFor(
+            async () => {
+              const waiting = await getDb().$client.query(
+                "SELECT 1 FROM pg_stat_activity WHERE pid = $1 AND cardinality(pg_blocking_pids(pid)) > 0",
+                [holder],
+              );
+              expect(waiting.rowCount).toBe(1);
+            },
+            { timeout: 10_000, interval: 20 },
+          );
+        }
+        return real(...args);
+      });
 
       const pending = upload(owner.api, [
         patchOp("provider", a, { name: "Dr. A Renamed" }, 1),
         patchOp("provider", b, { name: "Dr. B Renamed" }, 1),
       ]);
-      await vi.waitFor(
-        async () => {
-          const blocked = await getDb().$client.query(
-            "SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
-            [holder],
-          );
-          expect(blocked.rowCount).toBeGreaterThan(0);
-        },
-        { timeout: 10_000, interval: 50 },
-      );
-      // Now wanting a closes the cycle: the write, waiting longest, is the one Postgres aborts.
-      await other.query("SELECT 1 FROM provider WHERE id = $1 FOR UPDATE", [a]);
+      // The write is aborted, so the other connection gets a and lets both go.
+      await vi.waitFor(() => expect(wantsA).toBeDefined(), { timeout: 10_000, interval: 20 });
+      await wantsA;
       await other.query("COMMIT");
 
       expect(await pending).toEqual([
         { id: a, status: "applied" },
         { id: b, status: "applied" },
       ]);
+      // a's update ran in the first try and again in the retry.
+      expect(updates.mock.calls.filter((call) => call[1] === a)).toHaveLength(2);
     } finally {
+      await wantsA?.catch(() => undefined);
       await other.query("ROLLBACK").catch(() => undefined);
       other.release();
     }
     expect(ok(await providerService.getById(owner.ctx, a))).toMatchObject({ name: "Dr. A Renamed" });
     expect(ok(await providerService.getById(owner.ctx, b))).toMatchObject({ name: "Dr. B Renamed" });
-    // a's update ran in the first try and again in the retry.
-    expect(updates.mock.calls.filter((call) => call[1] === a)).toHaveLength(2);
   });
 
   it("compacts a live note only for an update whose write committed", async () => {
