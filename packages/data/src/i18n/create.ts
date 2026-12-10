@@ -3,7 +3,7 @@ import type { Language } from "../db/schema/app-shell/language";
 import type { Namespace } from "./namespace";
 
 import { createInstance } from "i18next";
-import { MAX_FILE_BYTES } from "../domain/documents/documentRules";
+import { MAX_FILE_BYTES } from "../domain/documents/fileLimit";
 import { LANGUAGES } from "../db/schema/app-shell/language";
 import { SOURCE_LANGUAGE } from "./namespace";
 

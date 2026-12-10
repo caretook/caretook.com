@@ -1,4 +1,4 @@
-import { MAX_FILE_BYTES } from "../domain/documents/documentRules";
+import { MAX_FILE_BYTES } from "../domain/documents/fileLimit";
 
 /** The file limit in whole MB with its unit, as the catalogs' `maxFileSize` is. */
 const MAX_FILE_SIZE = `${Math.round(MAX_FILE_BYTES / (1024 * 1024))} MB`;
