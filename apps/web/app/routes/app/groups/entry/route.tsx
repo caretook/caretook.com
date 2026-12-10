@@ -266,7 +266,9 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />
             )}
-            {live.stored && canHaveNoteDocument(entry.kind) && <EntryFiles entryId={entry.id} />}
+            {live.stored && canHaveNoteDocument(entry.kind) && (
+              <EntryFiles entryId={entry.id} canAdd={live.canWrite} />
+            )}
           </>
         )}
       </div>
