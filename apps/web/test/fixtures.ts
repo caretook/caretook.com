@@ -137,6 +137,8 @@ const group = (v: Partial<Values<"careGroups">> = {}) =>
     connectorsEnabled: 0,
     connectorsReadOnly: 0,
     detailsOutsideAllowed: 1,
+    documentAudience: "writers",
+    entryFileAudience: "everyone",
     ...v,
   });
 
@@ -854,6 +856,7 @@ export const recipientDocument = (v: Partial<Values<"recipientDocuments">> = {})
     wrappedKey: "d3JhcHBlZC1rZXk=",
     state: "ready",
     disturbingReason: null,
+    audience: "everyone",
     deletedAt: null,
     createdAt: created,
     updatedAt: created,

@@ -17,6 +17,7 @@ import {
   DISTURBING_REASON_MAX,
   DOCUMENT_MIMES,
   ENTRY_FILE_KIND,
+  FILE_AUDIENCES,
   IMAGE_MIMES,
   STORED_DOCUMENT_KINDS,
 } from "../../../domain/documents/documentRules";
@@ -82,6 +83,8 @@ export const recipientDocumentSchema = pgTable(
     state: text("state", { enum: DOCUMENT_STATES }).notNull().default("pending"),
     // Set: the picture is disturbing, and this is why ("Wound before cleaning"); null: not marked.
     disturbingReason: text("disturbing_reason"),
+    // Who among the group's members sees the file, beyond its kind's rule (fileVisibleTo).
+    audience: text("audience", { enum: FILE_AUDIENCES }).notNull().default("everyone"),
     deletedAt: timestampColumn("deleted_at"),
     ...timestamps,
     ...audits,
@@ -112,6 +115,7 @@ export const recipientDocumentSchema = pgTable(
     ),
     enumCheck("recipient_document_mime_check", t.mime, DOCUMENT_MIMES),
     enumCheck("recipient_document_state_check", t.state, DOCUMENT_STATES),
+    enumCheck("recipient_document_audience_check", t.audience, FILE_AUDIENCES),
     check(
       "recipient_document_name_check",
       sql`char_length(${t.name}) BETWEEN 1 AND ${sql.raw(String(DOCUMENT_NAME_MAX))}`,
