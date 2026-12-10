@@ -1,6 +1,6 @@
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { entryMembers as words } from "@caretook/data/i18n";
+import { entryMembers as words, entrySections as bands } from "@caretook/data/i18n";
 import { applyLanguage } from "~/lib/i18n/language";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -111,8 +111,14 @@ const claimButton = () =>
 describe("the header", () => {
   test("an event: Share and ⋯ beside the title, the details, People, then Providers (a type icon each), Caretakers by role and Needs someone", async () => {
     await open(VISIT.id);
-    await waitUntil(() => headings().length === 3, "three sections");
-    expect(headings()).toEqual([sections.providers, sections.caretakers, sections.needsSomeone]);
+    await waitUntil(() => headings().length === 4, "four sections");
+    // The Files band comes right after People.
+    expect(headings()).toEqual([
+      sections.providers,
+      sections.caretakers,
+      sections.needsSomeone,
+      bands.text.files.title,
+    ]);
 
     const title = await found(() => HEADER()?.querySelector("[data-region=title]"));
     const actions = await found(() => HEADER()?.querySelector("[data-region=actions]"));
@@ -150,10 +156,10 @@ describe("the header", () => {
 
   test("a note: Providers and Caretakers, no Needs someone, each closed: None and how many suggested, and who it was with", async () => {
     const device = await open(QUIET.id);
-    await waitUntil(() => headings().length === 2, "two sections");
+    await waitUntil(() => headings().length === 3, "three sections");
     await device.settle();
-    expect(headings()).toEqual([sections.providers, sections.caretakers]);
-    expect(opened()).toEqual({ with: "false", caretakers: "false" });
+    expect(headings()).toEqual([sections.providers, sections.caretakers, bands.text.files.title]);
+    expect(opened()).toEqual({ with: "false", caretakers: "false", files: "false" });
     expect(summary("caretakers")).toMatchObject({ count: "1", people: [ROSA.id] });
     await waitUntil(() => !!summaryOf("with")?.textContent.includes(sections.none), "None");
     const hint = summaryOf("with")?.textContent ?? "";
@@ -177,9 +183,9 @@ describe("the header", () => {
 describe("closed sections", () => {
   test("a role needed: Providers and Caretakers closed to their summaries, Needs someone open; no buttons in the headings", async () => {
     const device = await open(VISIT.id);
-    await waitUntil(() => headings().length === 3, "three sections");
+    await waitUntil(() => headings().length === 4, "four sections");
     await device.settle();
-    expect(opened()).toEqual({ with: "false", caretakers: "false", needs: "true" });
+    expect(opened()).toEqual({ with: "false", caretakers: "false", needs: "true", files: "false" });
     expect(bodyClosed("with") && bodyClosed("caretakers") && !bodyClosed("needs")).toBe(true);
     expect(summary("with")).toMatchObject({ count: "2", types: ["clinician", "pharmacy"] });
     expect(summaryOf("with")?.textContent).toContain("Dr. Samuel Patel");
@@ -283,7 +289,7 @@ describe("in Spanish", () => {
   test("a stored event: the With row, linked todos and visit prep have Spanish headings", async () => {
     await applyLanguage("es");
     await open(VISIT.id);
-    await waitUntil(() => headings().length === 3, "three sections");
+    await waitUntil(() => headings().length === 4, "four sections");
     expect(headings().slice(0, 2)).toEqual(["Profesionales de salud", "Cuidadores"]);
     await expect.element(page.getByRole("heading", { name: "Tareas", exact: true })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Vincular una tarea" })).toBeVisible();
