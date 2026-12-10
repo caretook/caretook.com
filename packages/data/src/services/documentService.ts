@@ -114,19 +114,30 @@ const readGroupKey = async (groupId: string, tx: Tx) => {
 
 /**
  * The group's file key, for any member: 32 bytes, made, wrapped and stored on
- * first use. Two first calls at once store one key and both return it.
+ * first use. A new key is wrapped before the transaction that stores it opens
+ * (no key-service wait inside it). Two first calls at once store one key and
+ * both return it.
  */
-export const groupKey = (ctx: ServiceContext, groupId: string) =>
-  withTransaction(async (tx) => {
+export const groupKey = async (ctx: ServiceContext, groupId: string) => {
+  const configured = storage();
+  const found = await withTransaction(async (tx) => {
     const role = await memberRole(ctx, groupId, tx);
     if (isError(role)) return role;
-    const configured = storage();
     if (!configured) return unavailable();
-
-    let wrapped = await readGroupKey(groupId, tx);
-    if (isError(wrapped)) return wrapped;
-    if (wrapped === null) {
-      const made = configured.keys.wrap(new Uint8Array(randomBytes(FILE_KEY_BYTES)), groupId);
+    return readGroupKey(groupId, tx);
+  }, ctx);
+  if (isError(found)) return found;
+  let wrapped = found;
+  if (!configured) return unavailable();
+  const keys = configured.keys;
+  if (wrapped === null) {
+    let made: string;
+    try {
+      made = await keys.wrap(new Uint8Array(randomBytes(FILE_KEY_BYTES)), groupId);
+    } catch {
+      return newError({ code: "documentService:keyUnavailable" });
+    }
+    const stored = await withTransaction(async (tx) => {
       const inserted = await dbMayFail(
         () =>
           tx
@@ -137,16 +148,18 @@ export const groupKey = (ctx: ServiceContext, groupId: string) =>
         { schemaName: "groupFileKeySchema" },
       );
       if (isError(inserted)) return inserted;
-      wrapped = await readGroupKey(groupId, tx);
-      if (isError(wrapped)) return wrapped;
-      if (wrapped === null) return newError({ code: "documentService:keyUnavailable" });
-    }
-    try {
-      return configured.keys.unwrap(wrapped, groupId);
-    } catch {
-      return newError({ code: "documentService:keyUnavailable" });
-    }
-  }, ctx);
+      return readGroupKey(groupId, tx);
+    }, ctx);
+    if (isError(stored)) return stored;
+    if (stored === null) return newError({ code: "documentService:keyUnavailable" });
+    wrapped = stored;
+  }
+  try {
+    return await keys.unwrap(wrapped, groupId);
+  } catch {
+    return newError({ code: "documentService:keyUnavailable" });
+  }
+};
 
 export const documentBeginZSchema = z
   .object({
