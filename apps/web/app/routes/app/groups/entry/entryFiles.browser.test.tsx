@@ -87,7 +87,7 @@ describe("an entry's Files band", () => {
 
   test("a note with no files shows no band to someone who can't add", async () => {
     await open([ELSEWHERE], { role: "viewer" });
-    await found(() => document.querySelector("[data-entry-todos]"));
+    await found(() => document.querySelector("[data-region=title]"));
     expect(band()).toBeNull();
   });
 

@@ -88,10 +88,10 @@ describe("adding a file to an entry", () => {
     await open(MY_NOTE, { role: "easy_helper" });
     await found(() => addButton());
     await open(THEIR_NOTE, { role: "easy_helper" });
-    await found(() => document.querySelector("[data-entry-todos]"));
+    await found(() => document.querySelector("[data-region=title]"));
     expect(band()).toBeNull();
     await open(MY_NOTE, { role: "viewer" });
-    await found(() => document.querySelector("[data-entry-todos]"));
+    await found(() => document.querySelector("[data-region=title]"));
     expect(band()).toBeNull();
   });
 
