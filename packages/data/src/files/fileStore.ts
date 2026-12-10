@@ -4,16 +4,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { linkSubkey } from "../utils/linkToken";
+import { blobFileStore } from "./blobFileStore";
 
 // The store for encrypted file bytes (server only). Storage keys are random
-// ids, never names or kinds. No vendor is chosen yet, so only a local
-// stand-in exists: bytes in a folder, reached through short-lived signed
-// links on `/dev/files/<key>`. Deployed (staging, production) there is no
-// store and `fileStore()` is null.
+// ids, never names or kinds. Deployed (staging, production) it is a private
+// Vercel Blob store (`blobFileStore`), or none without its token. Elsewhere
+// (dev, tests, CI) it is the local stand-in: bytes in a folder, reached
+// through short-lived signed links on `/dev/files/<key>`.
+
+/** Where the device PUTs bytes: the link, and the headers the PUT must carry. */
+export type UploadLink = { url: string; headers: Record<string, string> };
 
 export type FileStore = {
   /** A link the device PUTs the bytes to. */
-  uploadUrl: (key: string, options: { type: string; bytes: number; expiresIn: number }) => Promise<string>;
+  uploadUrl: (
+    key: string,
+    options: { type: string; bytes: number; expiresIn: number },
+  ) => Promise<UploadLink>;
   /** A link the device GETs the bytes from. */
   downloadUrl: (key: string, expiresIn: number) => Promise<string>;
   /** The stored size in bytes, or null when nothing is stored under `key`. */
@@ -90,7 +97,7 @@ export const localFileStore = (dir: string, env: NodeJS.ProcessEnv = process.env
   };
   return {
     dir,
-    uploadUrl: (key, { expiresIn }) => Promise.resolve(link(key, "PUT", expiresIn)),
+    uploadUrl: (key, { expiresIn }) => Promise.resolve({ url: link(key, "PUT", expiresIn), headers: {} }),
     downloadUrl: (key, expiresIn) => Promise.resolve(link(key, "GET", expiresIn)),
     head: async (key) => {
       try {
@@ -106,9 +113,12 @@ export const localFileStore = (dir: string, env: NodeJS.ProcessEnv = process.env
   };
 };
 
-/** The configured store, or null (staging and production have none yet). */
+/** The configured store: Blob when deployed with its token, none deployed without it, else the stand-in. */
 export const fileStore = (env: NodeJS.ProcessEnv = process.env): FileStore | null => {
-  if (["staging", "production"].includes(env.APP_ENV?.trim() ?? "")) return null;
+  if (["staging", "production"].includes(env.APP_ENV?.trim() ?? "")) {
+    const token = env.BLOB_READ_WRITE_TOKEN?.trim();
+    return token ? blobFileStore(token) : null;
+  }
   return localFileStore(env.FILES_DIR?.trim() || join(tmpdir(), "caretook-files"), env);
 };
 

@@ -179,16 +179,17 @@ const uploadLinks = async (
   row: Pick<RecipientDocument, "fileKey" | "fileBytes" | "previewKey" | "previewBytes">,
 ) => {
   const type = "application/octet-stream";
-  const fileUploadUrl = await store.uploadUrl(row.fileKey, {
+  const file = await store.uploadUrl(row.fileKey, {
     type,
     bytes: row.fileBytes,
     expiresIn: LINK_SECONDS,
   });
-  const previewUploadUrl =
+  const preview =
     row.previewKey === null || row.previewBytes === null
       ? null
       : await store.uploadUrl(row.previewKey, { type, bytes: row.previewBytes, expiresIn: LINK_SECONDS });
-  return { fileUploadUrl, previewUploadUrl };
+  // The store's upload headers are the same for every link of one type.
+  return { fileUploadUrl: file.url, previewUploadUrl: preview?.url ?? null, uploadHeaders: file.headers };
 };
 
 /**

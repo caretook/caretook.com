@@ -11,8 +11,9 @@ import { groupKeyFor } from "./groupKey";
 // Adding a document, online: the device prepares the file (type, re-encoding,
 // preview), seals it and its preview under a new file key, wraps that key
 // under the group's key, then begins it on the server, uploads both sealed
-// blobs to the links it hands back and confirms it. Only ciphertext and the
-// wrapped key leave the device; the keys stay in memory.
+// blobs to the links it hands back (with the headers the store asks for) and
+// confirms it. Only ciphertext and the wrapped key leave the device; the keys
+// stay in memory.
 
 export type AddDocumentResult =
   /** `arrived`: the ready row reached this device in time (false: it shows once the device catches up). */
@@ -24,11 +25,11 @@ export type AddDocumentResult =
   /** Any error from the server (its refusals, no connection, signed out, a fault). */
   | { ok: false; refusal: "failed"; error: unknown };
 
-const upload = async (url: string, sealed: Uint8Array<ArrayBuffer>) => {
+const upload = async (url: string, headers: Record<string, string>, sealed: Uint8Array<ArrayBuffer>) => {
   const response = await fetch(url, {
     method: "PUT",
     body: sealed,
-    headers: { "content-type": "application/octet-stream" },
+    headers: { ...headers, "content-type": "application/octet-stream" },
   });
   if (!response.ok) throw new UploadFailed(response.status);
 };
@@ -82,8 +83,9 @@ export async function addDocument(
       },
       context,
     );
-    await upload(begun.fileUploadUrl, sealedFile);
-    if (sealedPreview && begun.previewUploadUrl) await upload(begun.previewUploadUrl, sealedPreview);
+    await upload(begun.fileUploadUrl, begun.uploadHeaders, sealedFile);
+    if (sealedPreview && begun.previewUploadUrl)
+      await upload(begun.previewUploadUrl, begun.uploadHeaders, sealedPreview);
     await rpc.documents.confirm({ id }, context);
   } catch (e) {
     if (e instanceof UploadFailed) return { ok: false, refusal: "uploadFailed", id, status: e.status };
