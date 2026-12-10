@@ -8,6 +8,7 @@ import {
   GROUP_STORAGE_LIMIT,
   MAX_FILE_BYTES,
   PERSON_STORAGE_LIMIT,
+  ENTRY_FILE_KIND,
   documentVisibleTo,
 } from "./documentRules";
 
@@ -34,8 +35,10 @@ describe("documentVisibleTo", () => {
     }
   });
 
-  it("shows a non-member nothing", () => {
+  it("shows an entry's files to every member, and a non-member nothing", () => {
+    for (const role of GROUP_ROLE_NAMES) expect(documentVisibleTo(ENTRY_FILE_KIND, role), role).toBe(true);
     expect(DOCUMENT_KINDS.filter((kind) => documentVisibleTo(kind, null))).toEqual([]);
+    expect(documentVisibleTo(ENTRY_FILE_KIND, null)).toBe(false);
   });
 });
 

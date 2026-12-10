@@ -1,7 +1,7 @@
 import type * as DocumentRules from "../../../data/src/domain/documents/documentRules";
 import type { Api } from "../testing";
 
-import { asLocalFileStore, exportService, fileStore, writeLocal } from "@caretook/data";
+import { asLocalFileStore, exportService, fileStore, timelineEntryService, writeLocal } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -278,5 +278,127 @@ describe("the data export", () => {
     });
     expect(rows[0]).toHaveProperty("createdAt");
     for (const key of ["wrappedKey", "fileKey", "previewKey"]) expect(rows[0]).not.toHaveProperty(key);
+  });
+});
+
+describe("files on a note", () => {
+  const entryWorld = async () => {
+    const w = await createWorld({ members: ["caretaker", "viewer", "easy_helper"] });
+    const api = (key: keyof typeof w.u) => clientFor(w.u[key].ctx.authUser);
+    const note = async (by: keyof typeof w.u, groupId = w.groupId) =>
+      ok(
+        await timelineEntryService.create(w.u[by].ctx, {
+          groupId,
+          kind: "note",
+          title: "Rash on the left arm",
+          occurredAt: "2026-11-17T12:00:00.000Z",
+          timeZone: "America/Los_Angeles",
+        }),
+      )!.id;
+    return {
+      ...w,
+      note,
+      owner: api("owner"),
+      caretaker: api("caretaker"),
+      viewer: api("viewer"),
+      helper: api("easy_helper"),
+    };
+  };
+
+  const beginOn = (api: Api, groupId: string, entryId: string | undefined, kind = "entry" as const) =>
+    api.documents.begin({
+      id: randomUUID(),
+      groupId,
+      kind,
+      entryId,
+      name: "Rash photo",
+      mime: "image/jpeg",
+      fileBytes: 300,
+      previewBytes: 40,
+      wrappedKey: "wrapped-file-key",
+    });
+
+  /** Begin on the entry, store the declared bytes, and confirm. */
+  const addOn = async (api: Api, groupId: string, entryId: string) => {
+    const started = await beginOn(api, groupId, entryId);
+    await writeLocal(storeDir(), keyOf(started.fileUploadUrl), new Uint8Array(300));
+    await writeLocal(storeDir(), keyOf(started.previewUploadUrl!), new Uint8Array(40));
+    return api.documents.confirm({ id: started.document.id });
+  };
+
+  it("a writer adds one; every member gets its links", async () => {
+    const w = await entryWorld();
+    const entryId = await w.note("caretaker");
+    const file = await addOn(w.caretaker, w.groupId, entryId);
+    expect(file).toMatchObject({ kind: "entry", entryId, state: "ready" });
+    expect(await codesOf(w.viewer.documents.links({ id: file.id }))).toBe("ok");
+    expect(await codesOf(w.helper.documents.links({ id: file.id }))).toBe("ok");
+  });
+
+  it("lets an Easy helper add only to a note they may change, and never a viewer", async () => {
+    const w = await entryWorld();
+    const theirs = await w.note("caretaker");
+    expect(await codesOf(beginOn(w.helper, w.groupId, await w.note("easy_helper")))).toBe("ok");
+    expect(await codesOf(beginOn(w.helper, w.groupId, theirs))).toBe("FORBIDDEN:documentService:notAllowed");
+    expect(await codesOf(beginOn(w.viewer, w.groupId, theirs))).toBe("FORBIDDEN:documentService:notAllowed");
+  });
+
+  it("refuses an entry's kind without its entry, a profile kind with one, and another group's or a deleted entry", async () => {
+    const w = await entryWorld();
+    const entryId = await w.note("caretaker");
+    expect(await codesOf(beginOn(w.caretaker, w.groupId, undefined))).toMatch(/^BAD_REQUEST:/);
+    expect(
+      await codesOf(beginOn(w.caretaker, w.groupId, entryId, "directive" as unknown as "entry")),
+    ).toMatch(/^BAD_REQUEST:/);
+
+    const other = await createGroup(w.u.owner);
+    const elsewhere = await w.note("owner", other.group.id);
+    expect(await codesOf(beginOn(w.owner, w.groupId, elsewhere))).toBe("NOT_FOUND:documentService:notFound");
+    ok(await timelineEntryService.remove(w.u.caretaker.ctx, entryId));
+    expect(await codesOf(beginOn(w.caretaker, w.groupId, entryId))).toBe(
+      "NOT_FOUND:documentService:notFound",
+    );
+  });
+
+  it("lets an Easy helper add, remove and Undo a file on their note, counted as theirs", async () => {
+    const w = await entryWorld();
+    const file = await addOn(w.helper, w.groupId, await w.note("easy_helper"));
+    expect(file.createdBy).toBe(w.u.easy_helper.user.id);
+    expect(await w.helper.documents.usage({ groupId: w.groupId })).toMatchObject({
+      group: { bytes: 340 },
+      person: { bytes: 340 },
+    });
+
+    await w.helper.documents.remove({ id: file.id });
+    expect(await codesOf(w.viewer.documents.links({ id: file.id }))).toBe(
+      "NOT_FOUND:documentService:notFound",
+    );
+    expect((await w.helper.documents.usage({ groupId: w.groupId })).person.bytes).toBe(0);
+    expect(await codesOf(w.caretaker.documents.restore({ id: file.id }))).toBe(
+      "FORBIDDEN:documentService:notYours",
+    );
+    expect(await w.helper.documents.restore({ id: file.id })).toMatchObject({ id: file.id, deletedAt: null });
+    expect((await w.helper.documents.usage({ groupId: w.groupId })).person.bytes).toBe(340);
+  });
+
+  it("refuses an Easy helper's remove of a file on another member's note", async () => {
+    const w = await entryWorld();
+    const file = await addOn(w.caretaker, w.groupId, await w.note("caretaker"));
+    expect(await codesOf(w.helper.documents.remove({ id: file.id }))).toBe(
+      "FORBIDDEN:documentService:notAllowed",
+    );
+    expect(await codesOf(w.viewer.documents.remove({ id: file.id }))).toBe(
+      "FORBIDDEN:documentService:notAllowed",
+    );
+  });
+
+  it("hides a deleted note's files from links", async () => {
+    const w = await entryWorld();
+    const entryId = await w.note("caretaker");
+    const file = await addOn(w.caretaker, w.groupId, entryId);
+    ok(await timelineEntryService.remove(w.u.caretaker.ctx, entryId));
+    expect(await codesOf(w.caretaker.documents.links({ id: file.id }))).toBe(
+      "NOT_FOUND:documentService:notFound",
+    );
   });
 });

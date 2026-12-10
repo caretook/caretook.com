@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { noteRichText } from "./noteRichText";
-import { MENTION_NODE, NOTE_FRAGMENT, noteDocFromText } from "@caretook/data/domain";
+import {
+  MENTION_NODE,
+  NOTE_FRAGMENT,
+  NOTE_PHOTO_NODE,
+  noteDocFromText,
+  noteText,
+} from "@caretook/data/domain";
 
 const text = (parent: Y.XmlElement, value: string, attributes?: Record<string, object>) => {
   const t = new Y.XmlText();
@@ -108,5 +114,24 @@ describe("noteRichText", () => {
       { kind: "paragraph", content: [{ kind: "text", text: "Inside", marks: [] }] },
       { kind: "heading", level: 2, content: [{ kind: "text", text: "Title", marks: [] }] },
     ]);
+  });
+
+  it("reads a placed photo as its own block, which plain text leaves out", () => {
+    const doc = new Y.Doc();
+    const root = doc.getXmlFragment(NOTE_FRAGMENT);
+    const before = new Y.XmlElement("paragraph");
+    const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
+    const after = new Y.XmlElement("paragraph");
+    root.push([before, photo, after]);
+    photo.setAttribute("id", "d1");
+    text(before, "Rash on the left arm");
+    text(after, "Smaller than Monday");
+
+    expect(noteRichText(doc)).toEqual([
+      { kind: "paragraph", content: [{ kind: "text", text: "Rash on the left arm", marks: [] }] },
+      { kind: "photo", id: "d1" },
+      { kind: "paragraph", content: [{ kind: "text", text: "Smaller than Monday", marks: [] }] },
+    ]);
+    expect(noteText(doc)).toBe("Rash on the left arm\nSmaller than Monday");
   });
 });

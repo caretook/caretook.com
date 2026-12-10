@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { MENTION_NODE, NOTE_FRAGMENT } from "@caretook/data/domain";
+import { MENTION_NODE, NOTE_FRAGMENT, NOTE_PHOTO_NODE } from "@caretook/data/domain";
 
 // A live document's formatting, read straight from its Yjs tree (the
 // editor's ProseMirror nodes, as Tiptap's Collaboration stores them), for
@@ -21,7 +21,9 @@ export type NoteBlock =
   | { kind: "heading"; level: number; content: NoteInline[] }
   | { kind: "bulletList" | "listItem" | "blockquote"; children: NoteBlock[] }
   | { kind: "orderedList"; start: number; children: NoteBlock[] }
-  | { kind: "rule" };
+  | { kind: "rule" }
+  /** A photo on its own line: the id of the file it shows (null when the element has none). */
+  | { kind: "photo"; id: string | null };
 
 // y-tiptap names an overlapping mark `<name>--<hash>`.
 const markName = (attr: string) => attr.replace(/--[a-zA-Z0-9+/=]{8}$/, "");
@@ -72,6 +74,10 @@ const blocks = (node: Y.XmlFragment | Y.XmlElement): NoteBlock[] =>
       ];
     }
     if (name === "horizontalRule") return [{ kind: "rule" }];
+    if (name === NOTE_PHOTO_NODE) {
+      const id = child.getAttribute("id");
+      return [{ kind: "photo", id: typeof id === "string" && id ? id : null }];
+    }
     if (name === "orderedList") {
       const start = Number(child.getAttribute("start") ?? 1);
       return [{ kind: "orderedList", start: Number.isInteger(start) ? start : 1, children: blocks(child) }];

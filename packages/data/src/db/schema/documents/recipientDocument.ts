@@ -13,13 +13,19 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
-import { DOCUMENT_KINDS, DOCUMENT_MIMES } from "../../../domain/documents/documentRules";
+import {
+  DOCUMENT_MIMES,
+  ENTRY_FILE_KIND,
+  STORED_DOCUMENT_KINDS,
+} from "../../../domain/documents/documentRules";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "../profiles/careRecipient";
+import { timelineEntrySchema } from "../timeline/timelineEntry";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
 // The care recipient's documents: an ID, an insurance card, a DNR or advance
-// directive, or another paper. The bytes live in the file store, sealed on the
+// directive, or another paper on the profile, or a file on a note or event
+// (kind `entry`, with its `entryId`). The bytes live in the file store, sealed on the
 // device with a random key per file; the row holds that key wrapped by the
 // group's key, and the store's keys (random ids, nothing about the file).
 
@@ -57,7 +63,9 @@ export const recipientDocumentSchema = pgTable(
       .notNull()
       .references(() => careGroupSchema.id, { onDelete: "cascade" }),
     recipientId: uuid("recipient_id").notNull(),
-    kind: text("kind", { enum: DOCUMENT_KINDS }).notNull(),
+    kind: text("kind", { enum: STORED_DOCUMENT_KINDS }).notNull(),
+    // The note or event a file of kind `entry` is on; null for the profile's kinds.
+    entryId: uuid("entry_id"),
     // "Medicare card", "DNR 2026".
     name: text("name").notNull(),
     mime: text("mime", { enum: DOCUMENT_MIMES }).notNull(),
@@ -82,10 +90,22 @@ export const recipientDocumentSchema = pgTable(
       columns: [t.groupId, t.recipientId],
       foreignColumns: [careRecipientSchema.groupId, careRecipientSchema.id],
     }),
+    // The entry is in the document's group; a hard delete takes its files with it.
+    foreignKey({
+      name: "recipient_document_entry_fk",
+      columns: [t.groupId, t.entryId],
+      foreignColumns: [timelineEntrySchema.groupId, timelineEntrySchema.id],
+    }).onDelete("cascade"),
     index("recipient_document_group_idx").on(t.groupId),
+    index("recipient_document_entry_idx").on(t.entryId),
     // The person's usage counts the bytes they added, across groups.
     index("recipient_document_created_by_idx").on(t.createdBy),
-    enumCheck("recipient_document_kind_check", t.kind, DOCUMENT_KINDS),
+    enumCheck("recipient_document_kind_check", t.kind, STORED_DOCUMENT_KINDS),
+    // An entry's file has its entry, and only an entry's file has one.
+    check(
+      "recipient_document_entry_check",
+      sql`(${t.kind} = ${sql.raw(`'${ENTRY_FILE_KIND}'`)}) = (${t.entryId} IS NOT NULL)`,
+    ),
     enumCheck("recipient_document_mime_check", t.mime, DOCUMENT_MIMES),
     enumCheck("recipient_document_state_check", t.state, DOCUMENT_STATES),
     check(

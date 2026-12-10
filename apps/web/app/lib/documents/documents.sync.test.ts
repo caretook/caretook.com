@@ -16,6 +16,7 @@ const row = (overrides: Partial<DocumentRow> = {}): DocumentRow => ({
   group_id: "g1",
   recipient_id: "r1",
   kind: "directive",
+  entry_id: null,
   name: "Grandma Edie's DNR",
   mime: "image/jpeg",
   file_bytes: 120_000,
