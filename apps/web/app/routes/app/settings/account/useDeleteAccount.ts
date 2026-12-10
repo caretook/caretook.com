@@ -7,7 +7,7 @@ import { toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { errorText } from "~/lib/i18n/errorText";
 import { textOf } from "~/lib/i18n/text";
-import { whoseSession } from "./whoseSession";
+import { whoseSession } from "~/lib/auth/whoseSession";
 
 // The English words of what the card says, which the tests read; the card says them in the language in use.
 

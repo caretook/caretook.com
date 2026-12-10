@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Message, ToggleField } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 
 /**
  * The owners' read-only choice (online, while assistants are on). Either way

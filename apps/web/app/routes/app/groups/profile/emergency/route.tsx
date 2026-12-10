@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { ProfileSaved } from "../profileSheet";
+import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { profilePages } from "@caretook/data/i18n";
 import { Sheet } from "~/components/ui";

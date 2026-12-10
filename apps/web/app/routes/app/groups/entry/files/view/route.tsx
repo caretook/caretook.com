@@ -1,7 +1,7 @@
 import type { Route } from "./+types/route";
 import type { DocumentRow } from "~/lib/documents/documents.sync";
 import type { ActionResult } from "~/lib/core/api";
-import type { ProfileSaved } from "../../../profile/profileSheet";
+import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { canChangeEntry } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
@@ -22,7 +22,8 @@ import { useOnline } from "~/lib/sync/useOnline";
 import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { readRows, toTimelineEntry } from "~/lib/timeline/timeline.sync";
 import { DocumentGone, DocumentView, markDocument } from "../../../profile/documents/DocumentView";
-import { FOR_USER_FIELD, failedProfileSave } from "../../../profile/profileSheet";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
+import { failedProfileSave } from "~/lib/profiles/profileSave";
 
 // Shared by web + native. `…/entries/:entryId/files/:documentId`: one file of a
 // note or event in a sheet (the profile's document view), for everyone who

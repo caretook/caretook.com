@@ -1,7 +1,7 @@
 import type { RouterContextProvider } from "react-router";
 import type { FieldIssue } from "~/lib/core/api";
 import type { SavedDetails } from "~/lib/profiles/recipientDetails";
-import type { ProfileSaved } from "./profileSheet";
+import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { redirect } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -10,7 +10,7 @@ import { toRecipientDetails } from "~/lib/profiles/recipientDetails";
 import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
 import { loadRecipientDetailsRows, waitForRecipientDetails } from "~/lib/profiles/recipientDetails.sync";
-import { failedProfileSave } from "./profileSheet";
+import { failedProfileSave } from "~/lib/profiles/profileSave";
 import { editUndoGuard } from "~/lib/app-shell/editUndo";
 import { recordProfileEdit } from "./profileUndo";
 import { canEditRecipient } from "@caretook/data/domain";

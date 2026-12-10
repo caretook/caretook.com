@@ -9,7 +9,7 @@ import { IconButton, LINK, ListRow, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { addSymptom } from "~/lib/timeline/timelineFilters";
 import { timelineUrls } from "~/lib/timeline/urls";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { DeleteSymptomDialog } from "./DeleteSymptomDialog";
 
 /**

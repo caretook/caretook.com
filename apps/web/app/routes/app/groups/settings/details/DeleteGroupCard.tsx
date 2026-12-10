@@ -9,7 +9,7 @@ import { SettingsCard } from "~/components/settings";
 import { Button, Message } from "~/components/ui";
 import { TypedConfirmDialog } from "~/components/ui/typed";
 import { useText } from "~/lib/i18n/useText";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 
 /** The warning, in English (tests read it). */
 export const DELETE_GROUP_EXPLAINED = groupSettings.text.details.delete.explained;
