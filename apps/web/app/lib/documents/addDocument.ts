@@ -2,6 +2,7 @@ import type { DocumentKind } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 import type { FileRefusal } from "./documentFile";
 
+import { ENTRY_FILE_KIND } from "@caretook/data/domain";
 import { rpc } from "../core/rpc";
 import { FILE_AAD, newFileKey, prepareFile, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
 import { waitForDocument } from "./documents.sync";
@@ -38,8 +39,11 @@ class UploadFailed extends Error {
   }
 }
 
+/** Where a file goes: the profile's documents as `kind`, or a note's or event's Files. */
+export type DocumentTarget = { kind: DocumentKind } | { entryId: string };
+
 /**
- * Add `file` to the group's documents as `kind`, named `name`: prepared,
+ * Add `file` to the group's documents at `target`, named `name`: prepared,
  * sealed and uploaded, then confirmed and waited for until it syncs back.
  * Each refusal is returned; nothing is stored on a refusal before `begin`.
  */
@@ -47,11 +51,11 @@ export async function addDocument(
   db: SyncDb,
   {
     groupId,
-    kind,
+    target,
     name,
     file,
     forUser,
-  }: { groupId: string; kind: DocumentKind; name: string; file: Blob; forUser: string },
+  }: { groupId: string; target: DocumentTarget; name: string; file: Blob; forUser: string },
 ): Promise<AddDocumentResult> {
   const prepared = await prepareFile(file);
   if ("refusal" in prepared) return { ok: false, refusal: prepared.refusal };
@@ -69,7 +73,7 @@ export async function addDocument(
       {
         id,
         groupId,
-        kind,
+        ...("entryId" in target ? { kind: ENTRY_FILE_KIND, entryId: target.entryId } : { kind: target.kind }),
         name,
         mime: prepared.mime,
         fileBytes: sealedFile.byteLength,

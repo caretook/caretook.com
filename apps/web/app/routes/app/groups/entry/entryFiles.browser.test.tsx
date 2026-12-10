@@ -17,7 +17,7 @@ import * as fileRoute from "./files/view/route";
 // A note's or event's Files band: the documents list's display on the entry
 // page, each file opening the profile's document sheet over the same server
 // rules. Writers remove with Undo; a viewer opens and sees no Remove. A note
-// with no files has no band, and another entry's file isn't shown. Fictional
+// with no files has no band for someone who can't add, and another entry's file isn't shown. Fictional
 // drawn images only, on the stand-in server and store.
 
 const G = "/app/groups/:groupId";
@@ -85,9 +85,9 @@ describe("an entry's Files band", () => {
     expect(document.querySelector("[data-remove-document]")).toBeNull();
   });
 
-  test("a note with no files shows no band", async () => {
-    await open([ELSEWHERE]);
-    await found(() => document.querySelector("[data-entry-todos]"));
+  test("a note with no files shows no band to someone who can't add", async () => {
+    await open([ELSEWHERE], { role: "viewer" });
+    await found(() => document.querySelector("[data-region=title]"));
     expect(band()).toBeNull();
   });
 
@@ -96,7 +96,7 @@ describe("an entry's Files band", () => {
     await found(sheet);
     await userEvent.click(page.getByRole("button", { name: profilePages.text.documents.view.remove }));
     await expect.poll(() => !sheet() && device.location()).toBe(entryUrl(NOTE.id));
-    await expect.poll(() => band()).toBeNull();
+    await expect.poll(() => rowOf(FILE.id) ?? null).toBeNull();
 
     const label = profilePages.text.undo.documentRemoved.replace("{{name}}", FILE.name);
     await userEvent.click(
