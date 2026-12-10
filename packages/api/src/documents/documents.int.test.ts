@@ -76,6 +76,8 @@ const begin = (
     fileBytes: bytes,
     previewBytes: preview ?? null,
     wrappedKey: "wrapped-file-key",
+    // Visible to the viewer where the kind allows, so these tests are about kinds.
+    audience: kind === "directive" || kind === "other" ? "everyone" : "writers",
   });
 
 /** Begin, store exactly the declared bytes (`short` stores fewer), and confirm. */
@@ -451,6 +453,8 @@ describe("documents.update", () => {
         fileBytes: 300,
         previewBytes: null,
         wrappedKey: "wrapped-file-key",
+        // Every member sees it, so a viewer's refusal is about the role, not the audience.
+        audience: "everyone",
       });
       await writeLocal(storeDir(), keyOf(started.fileUploadUrl), new Uint8Array(300));
       return (await by.documents.confirm({ id: started.document.id })).id;
@@ -476,12 +480,14 @@ describe("documents.update", () => {
       id,
       name: "Advance directive",
       disturbingReason: null,
+      audience: "everyone",
     });
     expect(await w.updatedBy(id)).toBe(w.u.caretaker.user.id);
     expect(await w.caretaker.documents.update({ id, disturbingReason: "Wound before cleaning" })).toEqual({
       id,
       name: "Advance directive",
       disturbingReason: "Wound before cleaning",
+      audience: "everyone",
     });
     expect((await w.caretaker.documents.update({ id, disturbingReason: null })).disturbingReason).toBeNull();
   });
@@ -501,7 +507,7 @@ describe("documents.update", () => {
     const theirs = await w.file(w.helper, { entryId: await w.note("easy_helper") });
     expect(
       await w.helper.documents.update({ id: theirs, name: "Rash, day two", disturbingReason: "Open wound" }),
-    ).toEqual({ id: theirs, name: "Rash, day two", disturbingReason: "Open wound" });
+    ).toEqual({ id: theirs, name: "Rash, day two", disturbingReason: "Open wound", audience: "everyone" });
     expect(await w.updatedBy(theirs)).toBe(w.u.easy_helper.user.id);
 
     const other = await w.file(w.caretaker, { entryId: await w.note("caretaker") });

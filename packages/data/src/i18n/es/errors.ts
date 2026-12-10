@@ -309,6 +309,7 @@ export default {
         tooLarge: "Este archivo pesa más de {{maxFileSize}}",
         notAllowedType: "Solo se pueden agregar fotos (JPEG, PNG, WebP) y PDF",
         notImage: "Solo una foto se puede marcar como perturbadora",
+        audienceNotAllowed: "No puedes elegir ese público para este archivo",
         groupFull:
           "El almacenamiento de este grupo de cuidado está lleno. Quita un documento para hacer espacio.",
         personFull: "Usaste todo tu almacenamiento. Quita un documento que agregaste para hacer espacio.",

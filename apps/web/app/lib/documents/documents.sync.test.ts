@@ -98,6 +98,11 @@ describe("documents on the device", () => {
     expect(toDocument(row({ kind: "passport" }))?.kind).toBe("other");
   });
 
+  it("reads a file's audience, and one from a newer build as the narrowest known", () => {
+    expect(toDocument(row({ audience: "writers" }))?.audience).toBe("writers");
+    expect(toDocument(row({ audience: "family" }))?.audience).toBe("admins");
+  });
+
   it("reads a marked picture's reason, and an unmarked one as null", () => {
     expect(toDocument(row({ disturbing_reason: "Wound before cleaning" }))?.disturbingReason).toBe(
       "Wound before cleaning",
