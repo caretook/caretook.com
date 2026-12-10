@@ -158,9 +158,18 @@ export function DocumentView({
   );
 }
 
-/** The picture, or the warning in its place while it is marked. */
+/**
+ * The picture, or the warning in its place while it is marked. Keyed by the
+ * reason, so a reason changed elsewhere hides a shown picture again.
+ */
 function ShownUnlessMarked({ reason, children }: { reason: string | null; children: ReactNode }) {
-  return reason ? <DisturbingWarning reason={reason}>{children}</DisturbingWarning> : children;
+  return reason ? (
+    <DisturbingWarning key={reason} reason={reason}>
+      {children}
+    </DisturbingWarning>
+  ) : (
+    children
+  );
 }
 
 /**
