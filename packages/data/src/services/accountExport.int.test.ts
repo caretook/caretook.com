@@ -9,7 +9,13 @@ import { createGroup, createUser, newYDoc, ok, system, typeParagraph } from "../
 import { getDb } from "../db";
 import * as schema from "../db/schema";
 import { isError } from "../errors";
-import { careGroupMemberService, noteDocumentService, providerService, todoService } from ".";
+import {
+  careGroupMemberService,
+  noteDocumentService,
+  providerService,
+  timelineEntryService,
+  todoService,
+} from ".";
 import { EXPORT_SPEC, forAccount } from "./exportService";
 
 // The "Download my data" file, at the service: what a member's file holds and
@@ -301,6 +307,40 @@ describe("documents", () => {
     await db.insert(schema.recipientDocumentSchema).values([ready, doc("Half-added Edie", "pending")]);
     const { tables: t } = partFor(await exportOf(owner), group.id);
     expect(t.recipientDocumentSchema.map((row) => row.id)).toEqual([ready.id]);
+  });
+
+  it("list a note's file for a viewer, and leave it out once the note is deleted", async () => {
+    const owner = await createUser("ex-entry-files");
+    const viewer = await createUser("ex-entry-viewer");
+    const { group, recipient } = await createGroup(owner, [{ user: viewer.user, role: "viewer" }]);
+    const note = ok(
+      await timelineEntryService.create(owner.ctx, {
+        groupId: group.id,
+        kind: "note",
+        title: "Rash on the left arm",
+        occurredAt: "2026-11-17T12:00:00.000Z",
+        timeZone: "America/Los_Angeles",
+      }),
+    )!;
+    const file = {
+      id: randomUUID(),
+      groupId: group.id,
+      recipientId: recipient.id,
+      ...audited(owner.user.id),
+      kind: "entry" as const,
+      entryId: note.id,
+      name: "Rash photo",
+      mime: "image/jpeg" as const,
+      fileBytes: 100,
+      fileKey: randomUUID(),
+      wrappedKey: "wrapped-file-key",
+      state: "ready" as const,
+    };
+    await getDb().insert(schema.recipientDocumentSchema).values(file);
+    const listed = async () => partFor(await exportOf(viewer), group.id).tables.recipientDocumentSchema;
+    expect((await listed()).map((row) => row.id)).toEqual([file.id]);
+    ok(await timelineEntryService.remove(owner.ctx, note.id));
+    expect(await listed()).toEqual([]);
   });
 });
 
