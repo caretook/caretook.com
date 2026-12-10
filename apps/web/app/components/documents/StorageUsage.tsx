@@ -13,10 +13,12 @@ type Amount = { bytes: number; limit: number };
  * Documents' storage used: "<used> of <limit>" with a bar, for the care
  * group's total (`scope="group"`) or the bytes the person added across their
  * groups (`scope="person"`). Read from the server, so it shows only online,
- * and not at all when the call fails. `groupId` is any group the person is in
- * (the server checks it).
+ * and not at all when the call fails. The group card asks through its
+ * `groupId`; the person card needs no group (`documents.myUsage`).
  */
-export function StorageUsage({ scope, groupId }: { scope: "group" | "person"; groupId: string }) {
+export function StorageUsage(props: { scope: "group"; groupId: string } | { scope: "person" }) {
+  const { scope } = props;
+  const groupId = props.scope === "group" ? props.groupId : undefined;
   const t = useText(settings);
   const { locale } = useFormat();
   const online = useOnline();
@@ -25,9 +27,11 @@ export function StorageUsage({ scope, groupId }: { scope: "group" | "person"; gr
   useEffect(() => {
     if (!online) return;
     let current = true;
-    rpc.documents
-      .usage({ groupId })
-      .then((usage) => current && setAmount(usage[scope]))
+    (groupId === undefined
+      ? rpc.documents.myUsage()
+      : rpc.documents.usage({ groupId }).then((usage) => usage.group)
+    )
+      .then((next) => current && setAmount(next))
       .catch((e: unknown) => {
         console.error("Couldn't load the storage used", e);
         if (current) setAmount(undefined);

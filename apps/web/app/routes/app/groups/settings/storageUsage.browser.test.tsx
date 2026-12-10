@@ -12,7 +12,8 @@ import { TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
 // Storage used by documents: the group's bytes against 1 GB on the group's
 // details page, the person's against 2 GB on the account page, and neither
-// while offline. What the numbers are is the server's (documents.usage).
+// while offline. What the numbers are is the server's: documents.usage for
+// the group, documents.myUsage (no group needed) for the person.
 
 const BASE = "/app/groups/:groupId/settings";
 const GROUP_ROUTES: DeviceRoute[] = [
@@ -40,6 +41,7 @@ const open = (target: "group" | "account", connected = true, usage: () => unknow
   const calls = apiCalls();
   const api = calls.record({
     "documents.usage": usage,
+    "documents.myUsage": () => USAGE.person,
     "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
     "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }),
     "me.contact": () => null,
@@ -49,6 +51,8 @@ const open = (target: "group" | "account", connected = true, usage: () => unknow
     url: target === "group" ? `/app/groups/${TEST_GROUP.id}/settings/details` : "/app/settings/account",
     api,
     connected,
+    // The account card needs no group: the device has none.
+    bareDevice: target === "account",
   }).then(() => calls);
 };
 
@@ -63,10 +67,12 @@ describe("storage used", () => {
     expect(calls.of("documents.usage")).toEqual([{ groupId: TEST_GROUP.id }]);
   });
 
-  test("account settings: the person's bytes of 2 GB", async () => {
-    await open("account");
+  test("account settings, with no group on the device: the person's bytes of 2 GB, from myUsage", async () => {
+    const calls = await open("account");
     const card = page.getByRole("region", { name: "Your document storage" });
     await expect.element(card.getByText("5 MB of 2 GB")).toBeVisible();
+    expect(calls.of("documents.myUsage")).toHaveLength(1);
+    expect(calls.of("documents.usage")).toEqual([]);
   });
 
   test("a failed call hides the card and reports the error", async () => {
@@ -85,6 +91,7 @@ describe("storage used", () => {
       await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
       expect(document.querySelector("[data-storage-used]")).toBeNull();
       expect(calls.of("documents.usage")).toEqual([]);
+      expect(calls.of("documents.myUsage")).toEqual([]);
     },
   );
 });

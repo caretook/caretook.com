@@ -139,6 +139,11 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
     const found = find(input);
     return found && documentVisibleTo(found.kind, role) ? found : undefined;
   };
+  /** The bytes of every document not removed, file and preview: what the limits count. */
+  const liveBytes = () =>
+    store.documents
+      .filter((d) => !d.deletedAt)
+      .reduce((sum, d) => sum + d.fileBytes + (d.previewBytes ?? 0), 0);
   const writers = () => (isWriterRole(role) ? null : refusal("documentService:notAllowed"));
   const apiDocument = (d: StoredDocument) => ({
     id: d.id,
@@ -175,10 +180,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       if (!DOCUMENT_KINDS.includes(v.kind)) return refusal("documentService:invalid");
       if (v.fileBytes > MAX_SEALED_BYTES || (v.previewBytes ?? 0) > MAX_SEALED_BYTES)
         return refusal("documentService:tooLarge");
-      const live = store.documents
-        .filter((d) => !d.deletedAt)
-        .reduce((sum, d) => sum + d.fileBytes + (d.previewBytes ?? 0), 0);
-      if (live + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT)
+      if (liveBytes() + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT)
         return refusal("documentService:groupFull");
       const stored: StoredDocument = {
         id: v.id,
@@ -237,10 +239,9 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       await push();
       return apiDocument(found);
     },
+    "documents.myUsage": () => ({ bytes: liveBytes(), limit: PERSON_STORAGE_LIMIT }),
     "documents.usage": () => {
-      const bytes = store.documents
-        .filter((d) => !d.deletedAt)
-        .reduce((sum, d) => sum + d.fileBytes + (d.previewBytes ?? 0), 0);
+      const bytes = liveBytes();
       return {
         group: { bytes, limit: GROUP_STORAGE_LIMIT },
         person: { bytes, limit: PERSON_STORAGE_LIMIT },
