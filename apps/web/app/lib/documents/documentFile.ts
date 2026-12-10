@@ -145,7 +145,7 @@ export const open = async (key: Uint8Array<ArrayBuffer>, sealed: Uint8Array<Arra
   return new Uint8Array(plain);
 };
 
-const toBase64Url = (bytes: Uint8Array) => {
+export const toBase64Url = (bytes: Uint8Array) => {
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
