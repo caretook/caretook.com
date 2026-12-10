@@ -63,4 +63,7 @@ export const documents = {
   usage: authedProcedure
     .input(groupInput)
     .handler(async ({ context, input }) => unwrap(await documentService.usage(context, input.groupId))),
+
+  /** The caller's storage used across their groups, with the limit; signed in, in a group or not. */
+  myUsage: authedProcedure.handler(async ({ context }) => unwrap(await documentService.myUsage(context))),
 };
