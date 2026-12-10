@@ -89,6 +89,52 @@ describe("checkDeployEnv", () => {
     expect(none.map((p) => p.variable).sort()).toEqual([...required].sort());
   });
 
+  describe("documents storage", () => {
+    const ALL = {
+      BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_fictional_token",
+      FILES_KMS_KEY_ARN: "arn:aws:kms:us-east-2:111122223333:key/fictional-key-id",
+      FILES_AWS_ROLE_ARN: "arn:aws:iam::111122223333:role/fictional-role",
+    };
+    const NONE = {
+      BLOB_READ_WRITE_TOKEN: undefined,
+      FILES_KMS_KEY_ARN: undefined,
+      FILES_AWS_ROLE_ARN: undefined,
+    };
+
+    it.each(TARGETS)("passes with all three set (%s)", (target) => {
+      expect(problemsFor(target, ALL)).toEqual([]);
+    });
+
+    it.each(TARGETS)("passes with none set: documents stay off (%s)", (target) => {
+      expect(problemsFor(target, NONE)).toEqual([]);
+    });
+
+    it.each(TARGETS)("with one set, names the other two and never a value (%s)", (target) => {
+      for (const set of Object.keys(ALL)) {
+        const found = problemsFor(target, { ...NONE, [set]: ALL[set as keyof typeof ALL] });
+        expect(found.map((p) => p.variable).sort()).toEqual(
+          Object.keys(ALL)
+            .filter((name) => name !== set)
+            .sort(),
+        );
+        expect(JSON.stringify(found)).not.toContain(ALL[set as keyof typeof ALL]);
+      }
+    });
+
+    it("with two set, names the third", () => {
+      expect(variables("staging", { ...ALL, FILES_AWS_ROLE_ARN: " " })).toEqual(["FILES_AWS_ROLE_ARN"]);
+    });
+
+    it.each(TARGETS)("takes AWS_REGION and FILES_MASTER_KEY alone as no problem (%s)", (target) => {
+      expect(problemsFor(target, { AWS_REGION: "us-east-2" })).toEqual([]);
+      expect(problemsFor(target, { FILES_MASTER_KEY: "dev-key" })).toEqual([]);
+    });
+
+    it("knows the three variables", () => {
+      for (const name of Object.keys(ALL)) expect(DEPLOY_ENV_VARIABLES).toContain(name);
+    });
+  });
+
   it("knows every variable it checks", () => {
     for (const name of Object.keys(valid.staging)) expect(DEPLOY_ENV_VARIABLES).toContain(name);
     expect(DEPLOY_ENV_VARIABLES).toContain("NATIVE_APP_ORIGINS");

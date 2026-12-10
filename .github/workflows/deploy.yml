@@ -13,6 +13,8 @@
 #   NATIVE_APP_ORIGINS (optional: unset until the native app ships, then 1)
 #   BETTER_AUTH_SECRETS (optional: versioned secrets, from the first rotation of
 #     BETTER_AUTH_SECRET on; ops/runbook.md, Rotation)
+#   BLOB_READ_WRITE_TOKEN, FILES_KMS_KEY_ARN, FILES_AWS_ROLE_ARN (optional, all
+#     or none: documents storage; ops/runbook.md, Documents storage)
 #   MAIL_ALLOWLIST, SEED_USER_PASSWORD (staging only)
 #   MIGRATIONS_DATABASE_URL (the migrations role's direct URL; only here)
 #   VERCEL_TOKEN, POWERSYNC_ADMIN_TOKEN (CI only)
@@ -80,6 +82,9 @@ jobs:
           CLIENT_IP_HEADER: ${{ secrets.CLIENT_IP_HEADER }}
           NATIVE_APP_ORIGINS: ${{ secrets.NATIVE_APP_ORIGINS }}
           BETTER_AUTH_SECRETS: ${{ secrets.BETTER_AUTH_SECRETS }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          FILES_KMS_KEY_ARN: ${{ secrets.FILES_KMS_KEY_ARN }}
+          FILES_AWS_ROLE_ARN: ${{ secrets.FILES_AWS_ROLE_ARN }}
         run: pnpm deploy:env "$DEPLOY_TARGET"
 
       - id: migrate
