@@ -289,6 +289,7 @@ export const errors = defineNamespace("errors", {
       tooLarge: "This file is over {{maxFileSize}}",
       notAllowedType: "Only photos (JPEG, PNG, WebP) and PDFs can be added",
       notImage: "Only a photo can be marked disturbing",
+      audienceNotAllowed: "You can't choose that audience for this file",
       groupFull: "This care group's storage is full. Remove a document to make room.",
       personFull: "You've used all your storage. Remove a document you added to make room.",
       sizeMismatch: "The upload didn't finish. Try adding the document again.",

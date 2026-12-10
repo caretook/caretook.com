@@ -8,9 +8,12 @@ import { z } from "zod";
 import { dbMayFail, withTransaction } from "../db";
 import { canHaveNoteDocument, DOCUMENT_NAME_MAX, groupFileKeySchema } from "../db/schema";
 import {
+  audienceChoices,
+  defaultAudienceFor,
   DISTURBING_REASON_MAX,
   DOCUMENT_MIMES,
   ENTRY_FILE_KIND,
+  FILE_AUDIENCES,
   FILE_KEY_BYTES,
   GROUP_STORAGE_LIMIT,
   isImageMime,
@@ -22,14 +25,16 @@ import { SYSTEM_USER } from "../constants";
 import { isWriterRole } from "../constants/roles";
 import { isError, newError } from "../errors";
 import { fileStore, keyService, LINK_SECONDS } from "../files";
-import { careRecipientModel, recipientDocumentModel, timelineEntryModel } from "../models";
+import { careGroupModel, careRecipientModel, recipientDocumentModel, timelineEntryModel } from "../models";
 import { isSystemUser } from "../permissions";
 import { actorRole } from "./emergencyContactService";
 import { invalid } from "./invalid";
 
 // The recipient's documents (documents): the group's file key, adding a file
-// (begin, the device's upload, confirm), download links, rename and the
-// disturbing mark, remove and its Undo, and storage used. A file on a note or event (kind `entry`) is added and
+// (begin, the device's upload, confirm), download links, rename, the
+// disturbing mark and the audience, remove and its Undo, and storage used.
+// Every read goes through the model, which hides a file whose kind or
+// audience leaves the actor out (`fileVisibleTo`). A file on a note or event (kind `entry`) is added and
 // removed by whoever may change the entry, and hidden while it is deleted. The device seals each file with its own key and wraps that
 // key with the group's; the server keeps the group's key wrapped by the key
 // service and never sees a file's bytes or key. Storage keys are random ids.
@@ -56,6 +61,16 @@ const memberRole = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
 };
 
 const actorId = (ctx: ServiceContext) => ctx.authUser?.id ?? SYSTEM_USER.id;
+
+/** Null when a member with `role` may give a file of `kind` the audience `audience`; else `audienceNotAllowed`. */
+const audienceRefusal = (
+  kind: RecipientDocument["kind"],
+  audience: RecipientDocument["audience"],
+  role: Parameters<typeof audienceChoices>[1],
+) =>
+  audienceChoices(kind, role).includes(audience)
+    ? null
+    : newError({ code: "documentService:audienceNotAllowed" });
 
 /** The live note or event `entryId` the actor reads, else not-found (in `groupId` when given). */
 const liveEntry = async (ctx: ServiceContext, entryId: string, tx?: Tx, groupId?: string) => {
@@ -88,6 +103,7 @@ export const toDocument = (row: RecipientDocument) => ({
   name: row.name,
   mime: row.mime,
   disturbingReason: row.disturbingReason,
+  audience: row.audience,
   fileBytes: row.fileBytes,
   previewBytes: row.previewBytes,
   wrappedKey: row.wrappedKey,
@@ -177,6 +193,8 @@ export const documentBeginZSchema = z
     previewBytes: z.number().int().positive().nullable().optional(),
     /** The file's key, wrapped by the group's key on the device. */
     wrappedKey: z.string().min(1).max(1000),
+    /** Who sees the file; without one, the group's start for it (`defaultAudienceFor`). */
+    audience: z.enum(FILE_AUDIENCES).optional(),
   })
   .refine((v) => (v.kind === ENTRY_FILE_KIND) === (v.entryId != null), {
     path: ["entryId"],
@@ -212,7 +230,9 @@ const uploadLinks = async (
  * links the device uploads the sealed file and preview to. A pending
  * document counts against the limits for an hour, until it is confirmed.
  * The same begin again, by its adder within that hour, gets fresh links for
- * the same row; any other taken id is `exists`.
+ * the same row; any other taken id is `exists`. A picked audience must be one
+ * the adder may give (`audienceChoices`); without one the file starts at the
+ * group's (`defaultAudienceFor`), so the adder always sees what they added.
  */
 export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
   withTransaction(async (tx) => {
@@ -228,6 +248,11 @@ export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
       const refused = await entryRefusal(ctx, entryId, tx, groupId);
       if (refused) return refused;
     } else if (!isWriterRole(role)) return newError({ code: "documentService:notAllowed" });
+    const picked = parsed.data.audience;
+    if (picked) {
+      const refused = audienceRefusal(kind, picked, role);
+      if (refused) return refused;
+    }
     const configured = storage();
     if (!configured) return unavailable();
     if (!isDocumentMime(mime)) return newError({ code: "documentService:notAllowedType" });
@@ -257,9 +282,18 @@ export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
         own.mime === mime &&
         own.fileBytes === fileBytes &&
         own.previewBytes === previewBytes &&
-        own.wrappedKey === wrappedKey;
+        own.wrappedKey === wrappedKey &&
+        (picked === undefined || own.audience === picked);
       if (!same) return newError({ code: "documentService:exists" });
       return { document: own, ...(await uploadLinks(configured.store, own)) };
+    }
+
+    let audience = picked;
+    if (!audience) {
+      const group = await careGroupModel.getById(groupId, { ...ctx, tx });
+      if (isError(group)) return group;
+      if (!group) return notFound();
+      audience = defaultAudienceFor(kind, group, role);
     }
 
     const adding = fileBytes + (previewBytes ?? 0);
@@ -287,6 +321,7 @@ export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
       fileKey,
       previewKey,
       wrappedKey,
+      audience,
     };
     // An entry's file is written for the actor, whom the table's permissions may refuse (checked above).
     const created = entryId
@@ -391,31 +426,38 @@ export const documentUpdateZSchema = z
     name: z.string().trim().min(1).max(DOCUMENT_NAME_MAX).optional(),
     /** Set: the picture is disturbing, and why; null clears the mark. */
     disturbingReason: z.string().trim().min(1).max(DISTURBING_REASON_MAX).nullable().optional(),
+    /** Who sees the file: one the actor may give it (`audienceChoices`). */
+    audience: z.enum(FILE_AUDIENCES).optional(),
   })
-  .refine((v) => v.name !== undefined || v.disturbingReason !== undefined, { path: ["name"] });
+  .refine((v) => v.name !== undefined || v.disturbingReason !== undefined || v.audience !== undefined, {
+    path: ["name"],
+  });
 export type DocumentUpdateInput = z.input<typeof documentUpdateZSchema>;
 
 /**
- * Rename a ready document or set or clear its disturbing mark (a picture's
- * only), by whoever may remove it: writers on a profile kind, and on an
- * entry's file whoever may change the entry. Returns the changed fields.
+ * Rename a ready document, set or clear its disturbing mark (a picture's
+ * only) or change its audience (to one the actor may give), by whoever may
+ * remove it: writers on a profile kind, and on an entry's file whoever may
+ * change the entry. Returns the changed fields.
  */
 export const update = (ctx: ServiceContext, input: DocumentUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = documentUpdateZSchema.safeParse(input);
     if (!parsed.success) return invalid("documentService:invalid", parsed.error);
-    const { id, name, disturbingReason } = parsed.data;
+    const { id, name, disturbingReason, audience } = parsed.data;
 
     const file = await recipientDocumentModel.getById(id, { ...ctx, tx });
     if (isError(file)) return file;
     if (!file || file.state !== "ready") return notFound();
+    const role = await memberRole(ctx, file.groupId, tx);
+    if (isError(role)) return role;
     if (file.entryId) {
       const refused = await entryRefusal(ctx, file.entryId, tx);
       if (refused) return refused;
-    } else {
-      const role = await memberRole(ctx, file.groupId, tx);
-      if (isError(role)) return role;
-      if (!isWriterRole(role)) return newError({ code: "documentService:notAllowed" });
+    } else if (!isWriterRole(role)) return newError({ code: "documentService:notAllowed" });
+    if (audience !== undefined) {
+      const refused = audienceRefusal(file.kind, audience, role);
+      if (refused) return refused;
     }
     if (disturbingReason != null && !isImageMime(file.mime))
       return newError({ code: "documentService:notImage" });
@@ -427,12 +469,18 @@ export const update = (ctx: ServiceContext, input: DocumentUpdateInput) =>
       {
         ...(name === undefined ? {} : { name }),
         ...(disturbingReason === undefined ? {} : { disturbingReason }),
+        ...(audience === undefined ? {} : { audience }),
       },
       tx,
     );
     if (isError(updated)) return updated;
     if (!updated) return notFound();
-    return { id: updated.id, name: updated.name, disturbingReason: updated.disturbingReason };
+    return {
+      id: updated.id,
+      name: updated.name,
+      disturbingReason: updated.disturbingReason,
+      audience: updated.audience,
+    };
   }, ctx);
 
 /**
