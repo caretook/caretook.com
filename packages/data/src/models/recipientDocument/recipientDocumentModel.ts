@@ -136,6 +136,33 @@ export const exists = async (id: string, tx?: Tx) => {
   return isError(res) ? res : res.length > 0;
 };
 
+/**
+ * The document `id` when it is still `pending`, not removed, added by
+ * `userId` and begun within the hold, else null (a retried begin reuses only
+ * such a row). Internal: no permission scope (the service checks the actor).
+ */
+export const ownPending = async (id: string, userId: string, tx?: Tx) => {
+  const res = await dbMayFail(
+    () =>
+      txOrDb(tx)
+        .select()
+        .from(t)
+        .where(
+          and(
+            eq(t.id, id),
+            eq(t.state, "pending"),
+            isNull(t.deletedAt),
+            eq(t.createdBy, userId),
+            gt(t.createdAt, sql`now() - make_interval(mins => ${PENDING_HOLD_MINUTES})`),
+          ),
+        )
+        .limit(1),
+    "baseModel:get",
+    { schemaName },
+  );
+  return isError(res) ? res : (res[0] ?? null);
+};
+
 /** Delete a pending document's row outright (its upload failed). Internal: no permission scope. */
 export const discardPending = async (id: string, tx?: Tx) => {
   const res = await dbMayFail(
