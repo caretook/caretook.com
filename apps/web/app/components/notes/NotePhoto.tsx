@@ -1,16 +1,67 @@
 import type { ReactNodeViewProps } from "@tiptap/react";
+import type { LocalDocument } from "~/lib/documents/documents.sync";
 
 import { NOTE_PHOTO_NODE } from "@caretook/data/domain";
+import { profilePages } from "@caretook/data/i18n";
 import { Node, NodeViewWrapper, ReactNodeViewRenderer, mergeAttributes } from "@tiptap/react";
+import { createContext, useContext } from "react";
+import { Link } from "react-router";
+import { usePreview } from "~/components/documents";
 import { NotePhotoLine } from "~/components/entry/NoteRichText";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { useEntryFiles } from "~/lib/documents/documents.sync";
+import { ENTRY_FILE_STATE } from "~/lib/documents/entryFileLink";
+import { useText } from "~/lib/i18n/useText";
 
-/** The photo's line in the editor: the same photo-icon line the read-only text shows. */
+/** Whose files the editor's photos are: the group, and the entry the document belongs to. */
+export const NotePhotoOwner = createContext<{ groupId: string; entryId: string }>({
+  groupId: "",
+  entryId: "",
+});
+
+/**
+ * The photo's line in the editor: its file's preview, opening the file's
+ * sheet on tap. A file that isn't on this device (not arrived yet, another
+ * note's, a provider's document) or was removed shows the photo-icon line.
+ */
 function NotePhotoView({ node }: ReactNodeViewProps) {
   const id = typeof node.attrs.id === "string" && node.attrs.id ? node.attrs.id : null;
   return (
     <NodeViewWrapper contentEditable={false}>
-      <NotePhotoLine id={id} />
+      {id ? <PlacedPhoto id={id} /> : <NotePhotoLine id={null} />}
     </NodeViewWrapper>
+  );
+}
+
+function PlacedPhoto({ id }: { id: string }) {
+  const { groupId, entryId } = useContext(NotePhotoOwner);
+  const file = useEntryFiles(entryId).find((d) => d.id === id);
+  if (!file) return <NotePhotoLine id={id} />;
+  return (
+    <Link
+      to={appUrls.entryFile(groupId, entryId, id)}
+      state={ENTRY_FILE_STATE}
+      className="block w-fit max-w-full focus-visible:outline-2"
+      data-note-photo-link={id}
+    >
+      <PhotoPreview file={file} />
+    </Link>
+  );
+}
+
+/** The decrypted preview, as wide as it is (320 px) or the line; the photo-icon line while it loads or can't. */
+function PhotoPreview({ file }: { file: LocalDocument }) {
+  const t = useText(profilePages);
+  const url = usePreview(file);
+  if (!url) return <NotePhotoLine id={file.id} />;
+  return (
+    <img
+      src={url}
+      alt={t("documents.preview", { name: file.name })}
+      className="rounded-box max-w-full"
+      data-note-photo={file.id}
+      data-note-photo-preview=""
+    />
   );
 }
 

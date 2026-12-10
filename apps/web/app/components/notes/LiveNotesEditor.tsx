@@ -10,7 +10,7 @@ import { entryWords } from "@caretook/data/i18n";
 import Collaboration from "@tiptap/extension-collaboration";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Bold, Heading2, Italic, List, ListOrdered, Maximize2, Minimize2 } from "lucide-react";
+import { Bold, Heading2, ImagePlus, Italic, List, ListOrdered, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Button, IconButton, Message, TITLE_SECTION } from "~/components/ui";
 import { textOf } from "~/lib/i18n/text";
@@ -18,12 +18,13 @@ import { useText } from "~/lib/i18n/useText";
 import { bindNoteDoc, createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { useOtherGroupProviders } from "~/lib/providers/otherGroupProviders.sync";
 import { createProvider, importProviders } from "~/lib/providers/providers.sync";
+import { useOnline } from "~/lib/sync/useOnline";
 import { MentionTargets } from "./MentionChip";
 import { MentionPopup, mentionOptionId } from "./MentionPopup";
 import { NoteFullScreen } from "./NoteFullScreen";
-import { NotePhoto } from "./NotePhoto";
+import { NotePhoto, NotePhotoOwner } from "./NotePhoto";
 import { ProviderMention, useMentionPopup } from "./useMentionPopup";
-import { NOTE_FRAGMENT } from "@caretook/data/domain";
+import { NOTE_FRAGMENT, NOTE_PHOTO_NODE } from "@caretook/data/domain";
 
 /** The bar above the text: the toolbar, and the full-screen button. */
 const BAR = "border-base-300 bg-(--color-field)/95 sticky z-10 border-b p-1 backdrop-blur";
@@ -72,7 +73,11 @@ export type LiveNotesEditorHandle = {
  * the chips but offers no popup (a writer who can't add providers).
  *
  * Photos: every document can hold them (a `notePhoto` line, the file's
- * id), shown as a photo-icon line.
+ * id), shown as the file's preview when it is one of the entry's files on
+ * this device (the document's id is the entry's), opening its sheet; else a
+ * photo-icon line. With `onAddPhoto`, writers get an add-photo button
+ * (disabled offline) that awaits it and places the returned file's photo at
+ * the cursor (nothing on null).
  *
  * `fullScreen` (the entry page) adds an "Open full screen" button, readers
  * included: the same editor moves into a modal over the page, edge to edge,
@@ -93,6 +98,7 @@ export function LiveNotesEditor({
   mentionPopup = true,
   fullScreen,
   members,
+  onAddPhoto,
   ...options
 }: BindNoteDocOptions & {
   label: string;
@@ -116,6 +122,8 @@ export function LiveNotesEditor({
   ref?: Ref<LiveNotesEditorHandle>;
   /** Offer a full-screen view, headed by its `title`. */
   fullScreen?: NoteFullScreenOptions;
+  /** Adds a photo as the entry's file: its id to place in the note, or null for none. */
+  onAddPhoto?: () => Promise<string | null>;
 }) {
   const t = useText(entryWords);
   const { db, documentId, groupId, canWrite, ensureSaved } = options;
@@ -151,6 +159,7 @@ export function LiveNotesEditor({
     onImport: onImport ?? ((choice, source) => importInto(db, groupId, choice, source)),
     members,
   });
+  const photoOwner = useMemo(() => ({ groupId, entryId: documentId }), [groupId, documentId]);
   const targets = useMemo(
     () => ({
       groupId,
@@ -217,7 +226,9 @@ export function LiveNotesEditor({
     }
   }, [editor, popupId, shown, active]);
 
-  const toolbar = canWrite && editor && <Toolbar editor={editor} bare={!!fullScreen} />;
+  const toolbar = canWrite && editor && (
+    <Toolbar editor={editor} bare={!!fullScreen} onAddPhoto={onAddPhoto} />
+  );
   const frame = (
     <div
       className={`bg-(--color-field) ${full ? "min-h-0 flex-1 overflow-y-auto" : "rounded-box border-base-300 border"}`}
@@ -253,7 +264,9 @@ export function LiveNotesEditor({
         toolbar
       )}
       <MentionTargets value={targets}>
-        <EditorContent editor={editor} className={full ? SAFE_TEXT : undefined} />
+        <NotePhotoOwner value={photoOwner}>
+          <EditorContent editor={editor} className={full ? SAFE_TEXT : undefined} />
+        </NotePhotoOwner>
       </MentionTargets>
       <MentionPopup popup={mentions.popup} />
       {mentions.error && (
@@ -295,9 +308,11 @@ const importInto = async (
 function Toolbar({
   editor,
   bare,
+  onAddPhoto,
 }: {
   editor: Editor;
   /** Inside the full-screen bar, which owns the edge. */ bare: boolean;
+  onAddPhoto: (() => Promise<string | null>) | undefined;
 }) {
   const t = useText(entryWords);
   const state = useEditorState({
@@ -362,6 +377,41 @@ function Toolbar({
           onClick={run}
         />
       ))}
+      {onAddPhoto && <AddPhoto editor={editor} onAddPhoto={onAddPhoto} />}
     </div>
+  );
+}
+
+/**
+ * Places a photo where the cursor is: awaits `onAddPhoto` (the page's picker
+ * and upload), then inserts the photo with the file's id at the selection as
+ * it is then (Yjs maps it through others' edits meanwhile). Adding needs a
+ * connection, so offline it is disabled, as the profile's Add is.
+ */
+function AddPhoto({ editor, onAddPhoto }: { editor: Editor; onAddPhoto: () => Promise<string | null> }) {
+  const t = useText(entryWords);
+  const online = useOnline();
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    setBusy(true);
+    try {
+      const id = await onAddPhoto();
+      if (!id || editor.isDestroyed) return;
+      editor.chain().focus().insertContent({ type: NOTE_PHOTO_NODE, attrs: { id } }).run();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button
+      label={t("editor.addPhoto")}
+      icon={ImagePlus}
+      size="sm"
+      variant="ghost"
+      disabled={!online || busy}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => void add()}
+      data-add-photo=""
+    />
   );
 }
