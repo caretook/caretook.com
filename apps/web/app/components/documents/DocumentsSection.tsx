@@ -21,6 +21,10 @@ type PreviewState = { url: string | null; settled: boolean };
 const NOT_SETTLED: PreviewState = { url: null, settled: false };
 const NO_PREVIEW: PreviewState = { url: null, settled: true };
 
+/** The icon a file shows where it has no picture: a PDF's page, else an image's. */
+export const documentIcon = (mime: LocalDocument["mime"]) =>
+  mime === "application/pdf" ? FileText : ImageIcon;
+
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: PreviewDocument) {
   return usePreviewState(document).url;
@@ -172,7 +176,7 @@ export function DocumentList({
 function DocumentRow({ document, to, state }: { document: LocalDocument; to: string; state: unknown }) {
   const t = useText(profilePages);
   const preview = usePreview(document);
-  const Icon = document.mime === "application/pdf" ? FileText : ImageIcon;
+  const Icon = documentIcon(document.mime);
   return (
     <li data-document={document.id} data-document-kind={document.kind}>
       <Link

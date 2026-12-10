@@ -3,6 +3,7 @@ import type { TitleState } from "./entryPage";
 import type { LiveEntry } from "./useLiveEntry";
 
 import { entryPage } from "@caretook/data/i18n";
+import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useState } from "react";
 import {
   CancelEventDialog,
@@ -22,6 +23,7 @@ import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { useText } from "~/lib/i18n/useText";
+import { EntryFiles } from "./EntryFiles";
 import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceRow } from "./EntryPlaceRow";
@@ -221,6 +223,9 @@ export function EntryPageHeader({
                 pending={pending}
               />
               <EntryPeopleSections {...people} pending={pending} />
+              {stored && canHaveNoteDocument(entry.kind) && (
+                <EntryFiles entryId={entry.id} canAdd={canWrite} />
+              )}
             </>
           )
         }

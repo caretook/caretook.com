@@ -57,6 +57,8 @@ export const entrySections = defineNamespace("entrySections", {
   // A note's or event's Files band (the documents list's display).
   files: {
     title: "Files",
+    stack_one: "{{count}} file",
+    stack_other: "{{count}} files",
   },
   // A photo placed in a note, where its picture isn't shown (the timeline's rows).
   photo: "Photo",
