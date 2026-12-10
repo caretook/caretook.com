@@ -476,18 +476,18 @@ describe("documents.update", () => {
   it("lets a writer rename a profile document and set and clear an image's mark, as the writer", async () => {
     const w = await updateWorld();
     const id = await w.file(w.owner);
-    expect(await w.caretaker.documents.update({ id, name: "  Advance directive  " })).toMatchObject({
+    expect(await w.caretaker.documents.update({ id, name: "  Advance directive  " })).toEqual({
       id,
       name: "Advance directive",
       disturbingReason: null,
+      audience: "everyone",
     });
     expect(await w.updatedBy(id)).toBe(w.u.caretaker.user.id);
-    expect(
-      await w.caretaker.documents.update({ id, disturbingReason: "Wound before cleaning" }),
-    ).toMatchObject({
+    expect(await w.caretaker.documents.update({ id, disturbingReason: "Wound before cleaning" })).toEqual({
       id,
       name: "Advance directive",
       disturbingReason: "Wound before cleaning",
+      audience: "everyone",
     });
     expect((await w.caretaker.documents.update({ id, disturbingReason: null })).disturbingReason).toBeNull();
   });
@@ -507,7 +507,7 @@ describe("documents.update", () => {
     const theirs = await w.file(w.helper, { entryId: await w.note("easy_helper") });
     expect(
       await w.helper.documents.update({ id: theirs, name: "Rash, day two", disturbingReason: "Open wound" }),
-    ).toMatchObject({ id: theirs, name: "Rash, day two", disturbingReason: "Open wound" });
+    ).toEqual({ id: theirs, name: "Rash, day two", disturbingReason: "Open wound", audience: "everyone" });
     expect(await w.updatedBy(theirs)).toBe(w.u.easy_helper.user.id);
 
     const other = await w.file(w.caretaker, { entryId: await w.note("caretaker") });
