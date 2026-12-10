@@ -208,15 +208,31 @@ describe("a picture marked disturbing", () => {
   });
 
   test("print draws its photo line, and prints without waiting on it", async () => {
-    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    // Whether print waited out its cap: a marked photo, which never draws, must not hold it up.
+    let waitedOut = false;
+    const later = window.setTimeout.bind(window);
+    vi.spyOn(window, "setTimeout").mockImplementation(((run: () => void, ms?: number) =>
+      later(
+        ms === PRINT_WAIT_MS
+          ? () => {
+              waitedOut = true;
+              run();
+            }
+          : run,
+        ms,
+      )) as typeof window.setTimeout);
+    let waitedAtPrint: boolean | null = null;
+    const print = vi.spyOn(window, "print").mockImplementation(() => {
+      waitedAtPrint = waitedOut;
+    });
     await openMarked((id) => `${appUrls.entry(TEST_GROUP.id, id)}?${PRINT_PARAM}=1`);
-    // Before the wait's cap: a marked photo, which never draws, must not hold print up.
-    await expect.poll(() => print.mock.calls.length, { timeout: PRINT_WAIT_MS - 1_000 }).toBe(1);
+    await expect.poll(() => print.mock.calls.length).toBe(1);
+    expect(waitedAtPrint).toBe(false);
     const view = await found(() => document.querySelector("[data-print-entry] [data-print=text]"));
     expect(view.querySelector(`p[data-note-photo="${MARKED}"]`)).not.toBeNull();
     expect(view.querySelector(`img[data-note-photo="${MARKED}"]`)).toBeNull();
     expect(loaded(view.querySelector<HTMLImageElement>(`img[data-note-photo="${PLAIN}"]`))).toBe(true);
-    print.mockRestore();
+    vi.restoreAllMocks();
   });
 });
 
