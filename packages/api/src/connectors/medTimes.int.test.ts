@@ -25,7 +25,8 @@ import {
 // from the real OAuth dance: a Med time listed with its medication count, a
 // retime's one move entry with its medications following, a rename's none, a
 // timing change refused at `timing` while a medication has other times, the
-// service's name and count limits, and the grant's limits. All data is
+// service's name and count limits, a timing out of range at the tool's own
+// field, and the grant's limits. All data is
 // fictional.
 
 const handler = mcpHandler();
@@ -180,6 +181,19 @@ describe("Med time tools", () => {
     expect(ninth.isError).toBe(true);
     expect(ninth.structuredContent.error).toMatchObject({ issues: [{ path: "name" }] });
     expect(await w.passes()).toHaveLength(8);
+  });
+
+  it("refuses an out-of-range timing at the tool's own field, adding nothing", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const refused = await callTool(handler, token, "add_med_time", {
+      name: "Too often",
+      time: "10:00",
+      timing: { everyHours: 0, from: "due" },
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.structuredContent.error).toMatchObject({ issues: [{ path: "timing.everyHours" }] });
+    expect(await w.passes()).toHaveLength(2);
   });
 
   it("lists on a read grant but can't add, and refuses another group's Med time", async () => {
