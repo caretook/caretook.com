@@ -338,40 +338,55 @@ describe("sync.upload: a link, then a claim, on one event in one write", () => {
 
   it("is retried once when another share lock's upgrade deadlocks with it", async () => {
     const { u, entry, claim, put, rows, api } = await open();
-    const claims = vi.spyOn(entryMemberService, "claim");
     // A second connection holds the event's share lock too, as another link would.
     const other = await getDb().$client.connect();
+    let upgrade: Promise<unknown> | undefined;
     try {
       await other.query("BEGIN");
       // Only the write looks for a deadlock, so it's the one Postgres aborts.
       await other.query("SET LOCAL deadlock_timeout = '60s'");
       await other.query("SELECT 1 FROM timeline_entry WHERE id = $1 FOR SHARE", [entry.id]);
       const { rows: pids } = await other.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const holder = pids[0]!.pid;
+
+      // The write's link holds the share lock; before its claim asks for the upgrade,
+      // this connection's upgrade waits for the write's. Postgres looks for a deadlock
+      // once, a second into a wait: the cycle has to be whole before the write starts
+      // waiting, or that look finds nothing.
+      const real = entryMemberService.claim.bind(entryMemberService);
+      const claims = vi.spyOn(entryMemberService, "claim").mockImplementation(async (...args) => {
+        if (!upgrade) {
+          upgrade = other.query("SELECT 1 FROM timeline_entry WHERE id = $1 FOR NO KEY UPDATE", [entry.id]);
+          await vi.waitFor(
+            async () => {
+              const waiting = await getDb().$client.query(
+                "SELECT 1 FROM pg_stat_activity WHERE pid = $1 AND cardinality(pg_blocking_pids(pid)) > 0",
+                [holder],
+              );
+              expect(waiting.rowCount).toBe(1);
+            },
+            { timeout: 10_000, interval: 20 },
+          );
+        }
+        return real(...args);
+      });
+
       const ops = [put({ name: "Judy Lark" }, { role: "with" }), claim(u.caretaker)];
       const pending = upload(
         api.caretaker,
         ops.map((op) => ({ ...op, write: 5 })),
       );
-      // Its claim waits for this connection's lock…
-      await vi.waitFor(
-        async () => {
-          const blocked = await getDb().$client.query(
-            "SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
-            [pids[0]!.pid],
-          );
-          expect(blocked.rowCount).toBeGreaterThan(0);
-        },
-        { timeout: 10_000, interval: 20 },
-      );
-      // …and this one's upgrade waits for the write's.
-      await other.query("SELECT 1 FROM timeline_entry WHERE id = $1 FOR NO KEY UPDATE", [entry.id]);
+      // The write is aborted, so this connection gets its upgrade and lets both go.
+      await vi.waitFor(() => expect(upgrade).toBeDefined(), { timeout: 10_000, interval: 20 });
+      await upgrade;
       await other.query("COMMIT");
       expect(await pending).toEqual(ops.map(({ id }) => ({ id, status: "applied" })));
+      expect(claims).toHaveBeenCalledTimes(2);
     } finally {
+      await upgrade?.catch(() => undefined);
       await other.query("ROLLBACK").catch(() => undefined);
       other.release();
     }
-    expect(claims).toHaveBeenCalledTimes(2);
     expect(await rows()).toMatchObject([{ role: "driver", claimed: true }, { role: "with" }]);
   });
 });
