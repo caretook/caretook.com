@@ -1,4 +1,4 @@
-import type { DocumentKind, FileAudience } from "@caretook/data/domain";
+import type { DocumentKind } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 import type { FileRefusal } from "./documentFile";
 
@@ -56,16 +56,7 @@ export async function addDocument(
     name,
     file,
     forUser,
-    audience,
-  }: {
-    groupId: string;
-    target: DocumentTarget;
-    name: string;
-    file: Blob;
-    forUser: string;
-    /** Who can see it; left out, the server's default for the target. */
-    audience?: FileAudience;
-  },
+  }: { groupId: string; target: DocumentTarget; name: string; file: Blob; forUser: string },
 ): Promise<AddDocumentResult> {
   const prepared = await prepareFile(file);
   if ("refusal" in prepared) return { ok: false, refusal: prepared.refusal };
@@ -85,7 +76,6 @@ export async function addDocument(
         groupId,
         ...("entryId" in target ? { kind: ENTRY_FILE_KIND, entryId: target.entryId } : { kind: target.kind }),
         name,
-        ...(audience ? { audience } : {}),
         mime: prepared.mime,
         fileBytes: sealedFile.byteLength,
         previewBytes: sealedPreview?.byteLength ?? null,

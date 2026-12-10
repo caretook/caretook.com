@@ -124,13 +124,6 @@ export const profilePages = defineNamespace("profilePages", {
       name: "Name",
       notYetHere: "Document added. It will show here once this device catches up.",
     },
-    // Who can see a file: the levels, in the add sheet and on a file's page.
-    audience: {
-      label: "Who can see it?",
-      everyone: "Everyone",
-      writers: "Writers and above",
-      admins: "Admins and above",
-    },
     // Why a file wasn't added (the server's own refusals use its words).
     refused: {
       chooseFile: "Choose a photo or a PDF.",

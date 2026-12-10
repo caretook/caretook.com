@@ -1,9 +1,9 @@
 import type { Route } from "./+types/route";
-import type { DocumentKind, FileAudience } from "@caretook/data/domain";
+import type { DocumentKind } from "@caretook/data/domain";
 import type { FieldIssue } from "~/lib/core/api";
 import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
-import { DOCUMENT_KINDS, FILE_AUDIENCES } from "@caretook/data/domain";
+import { DOCUMENT_KINDS } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
@@ -36,8 +36,6 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
   return { userId: user.id };
 }
 
-const isAudience = (value: string): value is FileAudience => FILE_AUDIENCES.some((a) => a === value);
-
 const isKind = (value: string): value is DocumentKind => DOCUMENT_KINDS.some((kind) => kind === value);
 
 /** A 403 from the documents service (`notAllowed`, `notAdder`), which its own words explain. */
@@ -57,7 +55,6 @@ export async function clientAction({
   const form = await request.formData();
   const forUser = formString(form, FOR_USER_FIELD);
   const kind = formString(form, "kind");
-  const audience = formString(form, "audience");
   const name = formString(form, "name").trim();
   const file = form.get("file");
 
@@ -71,14 +68,7 @@ export async function clientAction({
   if (issues.length || !(file instanceof Blob) || !isKind(kind))
     return { ok: false, error: t("errors.check"), issues };
 
-  const added = await addDocument(db, {
-    groupId: params.groupId,
-    target: { kind },
-    name,
-    file,
-    forUser,
-    ...(isAudience(audience) ? { audience } : {}),
-  });
+  const added = await addDocument(db, { groupId: params.groupId, target: { kind }, name, file, forUser });
   if (added.ok) {
     // Added on the server but not yet synced here: the sheet closes, and the toast says it is on its way.
     if (!added.arrived) toast({ message: t("documents.sheet.notYetHere") });
