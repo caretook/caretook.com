@@ -453,6 +453,8 @@ describe("documents.update", () => {
         fileBytes: 300,
         previewBytes: null,
         wrappedKey: "wrapped-file-key",
+        // Every member sees it, so a viewer's refusal is about the role, not the audience.
+        audience: "everyone",
       });
       await writeLocal(storeDir(), keyOf(started.fileUploadUrl), new Uint8Array(300));
       return (await by.documents.confirm({ id: started.document.id })).id;
