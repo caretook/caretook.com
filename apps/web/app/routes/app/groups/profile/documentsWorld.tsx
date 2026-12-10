@@ -9,7 +9,7 @@ import {
   MAX_SEALED_BYTES,
   PERSON_STORAGE_LIMIT,
 } from "@caretook/data/domain";
-import { isLoggerRole, isWriterRole } from "@caretook/data/permissions";
+import { isWriterRole } from "@caretook/data/permissions";
 import {
   FILE_AAD,
   newFileKey,
@@ -53,12 +53,14 @@ export type StoredDocument = {
 /**
  * What the stand-in holds: the documents' rows and the sealed objects by
  * storage key. `refusePuts`: the HTTP status every upload is answered with,
- * nothing stored (unset, uploads are taken).
+ * nothing stored (unset, uploads are taken). `entries`: the notes and events
+ * an Easy helper's file is checked against, by creator (unset, none).
  */
 export type DocumentStore = {
   documents: StoredDocument[];
   objects: Map<string, Uint8Array<ArrayBuffer>>;
   refusePuts?: number;
+  entries?: { id: string; createdBy: string }[];
 };
 export const newDocumentStore = (): DocumentStore => ({ documents: [], objects: new Map() });
 
@@ -187,9 +189,11 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
           kind: DocumentKind | typeof ENTRY_FILE_KIND;
           entryId?: string;
         };
-      // A file of a note or event is added by whoever may change it (here: any logger); the profile's by writers.
+      // A file of a note or event is added by whoever may change it: writers, or an Easy helper on one
+      // they created. The profile's by writers.
       const entryFile = v.kind === ENTRY_FILE_KIND;
-      const refused = entryFile && isLoggerRole(role) ? null : writers();
+      const ownEntry = store.entries?.some((e) => e.id === v.entryId && e.createdBy === TEST_USER.id);
+      const refused = entryFile && role === "easy_helper" && ownEntry ? null : writers();
       if (refused) return refused;
       if (entryFile ? !v.entryId : !DOCUMENT_KINDS.includes(v.kind as DocumentKind) || v.entryId)
         return refusal("documentService:invalid");
