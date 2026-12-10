@@ -69,6 +69,7 @@ export const entryWords = defineNamespace("entryWords", {
     heading: "Heading",
     bulletList: "Bulleted list",
     orderedList: "Numbered list",
+    addPhoto: "Add a photo",
     openFullScreen: "Open full screen",
     exitFullScreen: "Exit full screen",
   },

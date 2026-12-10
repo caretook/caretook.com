@@ -33,6 +33,7 @@ import { entryHeading, landingField, titleState, withEventDraft } from "./entryP
 import { loadEntry } from "./loadEntry";
 import { useEntryMentions } from "./useEntryMentions";
 import { useEntryPrint } from "./useEntryPrint";
+import { useAddPhoto } from "./useAddPhoto";
 import { useLanding } from "./useLanding";
 import { useLiveEntry } from "./useLiveEntry";
 
@@ -121,6 +122,9 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
     kind: entry.kind,
     ensureStored: live.ensureStored,
   });
+  // A photo placed in the note is the stored entry's file, added by whoever may change it.
+  const photo = useAddPhoto(entry.id);
+  const canAddPhoto = live.stored && live.canWrite;
 
   const label = labelWords({ entryKind }, entry.kind, words);
   // When it was opened is enough: the heading only names an unnamed event's side of now.
@@ -256,6 +260,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
               onImport={mentions.onImport}
               // The easy roles can't open a provider's page.
               linkMentions={!easyRole}
+              onAddPhoto={canAddPhoto ? photo.onAddPhoto : undefined}
               // B-765: the same editor full screen, for a long note; readers too.
               fullScreen={{
                 title: heading,
@@ -266,6 +271,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />
             )}
+            {canAddPhoto && <input {...photo.input} />}
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryFiles entryId={entry.id} canAdd={live.canWrite} />
             )}

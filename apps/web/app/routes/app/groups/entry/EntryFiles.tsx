@@ -1,26 +1,17 @@
 import { entrySections as sectionText, profile as profileText, profilePages } from "@caretook/data/i18n";
-import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { useRef, useState } from "react";
 import { DocumentList } from "~/components/documents/DocumentsSection";
-import { Button, toast } from "~/components/ui";
+import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
-import { addDocument } from "~/lib/documents/addDocument";
 import { useEntryFiles } from "~/lib/documents/documents.sync";
-import { errorText } from "~/lib/i18n/errorText";
+import { ENTRY_FILE_STATE } from "~/lib/documents/entryFileLink";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
-import { getSync } from "~/lib/sync";
 import { useOnline } from "~/lib/sync/useOnline";
 import { DOCUMENT_ACCEPT } from "../profile/documents/DocumentForm";
 import { EntrySection } from "./EntrySection";
-
-/** The router state a file's link carries, so closing its sheet goes back to the entry. */
-export const ENTRY_FILE_STATE = { fromEntry: true } as const;
-
-/** Whether a file's sheet was opened from its entry's page (so closing goes back). */
-export const openedFromEntry = (state: unknown) =>
-  typeof state === "object" && state !== null && "fromEntry" in state && state.fromEntry === true;
+import { useAddEntryFile } from "./useAddEntryFile";
 
 /**
  * A stored note's or event's Files: its ready, not-removed files in the
@@ -60,34 +51,16 @@ export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boole
  * disabled and says it needs a connection, as the profile's Add does.
  */
 function AddFile({ entryId }: { entryId: string }) {
-  const t = useText(profilePages);
   const shared = useText(profileText);
-  const group = useGroup();
   const online = useOnline();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const addFile = useAddEntryFile(entryId);
 
   const add = async (file: File) => {
     setBusy(true);
     try {
-      const db = getSync();
-      const name = file.name.trim().slice(0, DOCUMENT_NAME_MAX).trim() || t("documents.kinds.other");
-      const added = await addDocument(db, {
-        groupId: group.id,
-        target: { entryId },
-        name,
-        file,
-        forUser: db.userId,
-      });
-      if (added.ok) {
-        if (!added.arrived) toast({ message: t("documents.sheet.notYetHere") });
-      } else if (added.refusal === "failed") {
-        toast({ message: errorText(added.error) });
-      } else {
-        if (added.refusal === "uploadFailed")
-          console.error(`Couldn't upload document ${added.id}: the store answered ${added.status}`);
-        toast({ message: t(`documents.refused.${added.refusal}`) });
-      }
+      await addFile(file);
     } finally {
       setBusy(false);
     }

@@ -13,6 +13,7 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { formString } from "~/lib/core/form";
 import { entryFilesQuery, toDocuments, useEntryFiles } from "~/lib/documents/documents.sync";
+import { openedFromEntry } from "~/lib/documents/entryFileLink";
 import { removeDocument } from "~/lib/documents/removeDocument";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -22,7 +23,6 @@ import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { readRows, toTimelineEntry } from "~/lib/timeline/timeline.sync";
 import { DocumentGone, DocumentView } from "../../../profile/documents/DocumentView";
 import { FOR_USER_FIELD, failedProfileSave } from "../../../profile/profileSheet";
-import { openedFromEntry } from "../../EntryFiles";
 
 // Shared by web + native. `…/entries/:entryId/files/:documentId`: one file of a
 // note or event in a sheet (the profile's document view), for everyone who

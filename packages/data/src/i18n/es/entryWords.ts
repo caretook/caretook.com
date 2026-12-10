@@ -73,6 +73,7 @@ export default {
       heading: "Encabezado",
       bulletList: "Lista con viñetas",
       orderedList: "Lista numerada",
+      addPhoto: "Agregar una foto",
       openFullScreen: "Abrir en pantalla completa",
       exitFullScreen: "Salir de pantalla completa",
     },
