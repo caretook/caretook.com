@@ -18,7 +18,8 @@ import * as setupDismissed from "./setupDismissed";
 
 // The onboarding test account (B-667): seeded with no group and no setup
 // state, kept out of the seeded dismissal, and reset to before first login
-// without touching any other account's rows.
+// without touching any other account's rows. The worker's database holds
+// what earlier files left (many groups), which the dismissal seed walks.
 
 const PASSWORD = "a-fictional-test-password";
 const me = { authUser: { id: ONBOARDING_USER_ID, roleNames: ["member" as const] } };
@@ -123,6 +124,13 @@ describe("onboarding test account", () => {
       .where(eq(userSchema.id, ONBOARDING_USER_ID));
     expect(afterDismissal?.preferences.setupDismissed ?? []).toEqual([]);
     expect(afterDismissal?.preferences.groupSetup).toEqual({ [group.id]: { opened: true } });
+    // …while a seeded account's group gets it, written in one statement for every member.
+    const [friendPrefs] = await getDb()
+      .select({ preferences: userSchema.preferences })
+      .from(userSchema)
+      .where(eq(userSchema.id, friend.user.id));
+    expect(friendPrefs?.preferences.setupDismissed).toContain(otherGroup.id);
+    expect(friendPrefs?.preferences.groupSetup?.[otherGroup.id]?.opened).toBe(true);
 
     const before = await othersRows();
     const res = await reset();
