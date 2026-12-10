@@ -8,10 +8,12 @@ import { z } from "zod";
 import { dbMayFail, withTransaction } from "../db";
 import { canHaveNoteDocument, DOCUMENT_NAME_MAX, groupFileKeySchema } from "../db/schema";
 import {
+  DISTURBING_REASON_MAX,
   DOCUMENT_MIMES,
   ENTRY_FILE_KIND,
   FILE_KEY_BYTES,
   GROUP_STORAGE_LIMIT,
+  isImageMime,
   MAX_SEALED_BYTES,
   PERSON_STORAGE_LIMIT,
   STORED_DOCUMENT_KINDS,
@@ -26,8 +28,8 @@ import { actorRole } from "./emergencyContactService";
 import { invalid } from "./invalid";
 
 // The recipient's documents (documents): the group's file key, adding a file
-// (begin, the device's upload, confirm), download links, remove and its Undo,
-// and storage used. A file on a note or event (kind `entry`) is added and
+// (begin, the device's upload, confirm), download links, rename and the
+// disturbing mark, remove and its Undo, and storage used. A file on a note or event (kind `entry`) is added and
 // removed by whoever may change the entry, and hidden while it is deleted. The device seals each file with its own key and wraps that
 // key with the group's; the server keeps the group's key wrapped by the key
 // service and never sees a file's bytes or key. Storage keys are random ids.
@@ -85,6 +87,7 @@ export const toDocument = (row: RecipientDocument) => ({
   entryId: row.entryId,
   name: row.name,
   mime: row.mime,
+  disturbingReason: row.disturbingReason,
   fileBytes: row.fileBytes,
   previewBytes: row.previewBytes,
   wrappedKey: row.wrappedKey,
@@ -366,6 +369,56 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const visible = await recipientDocumentModel.getById(id, { ...ctx, tx });
     if (isError(visible)) return visible;
     return visible ? newError({ code: "documentService:notAllowed" }) : notFound();
+  }, ctx);
+
+export const documentUpdateZSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string().trim().min(1).max(DOCUMENT_NAME_MAX).optional(),
+    /** Set: the picture is disturbing, and why; null clears the mark. */
+    disturbingReason: z.string().trim().min(1).max(DISTURBING_REASON_MAX).nullable().optional(),
+  })
+  .refine((v) => v.name !== undefined || v.disturbingReason !== undefined, { path: ["name"] });
+export type DocumentUpdateInput = z.input<typeof documentUpdateZSchema>;
+
+/**
+ * Rename a ready document or set or clear its disturbing mark (a picture's
+ * only), by whoever may remove it: writers on a profile kind, and on an
+ * entry's file whoever may change the entry. Returns the changed fields.
+ */
+export const update = (ctx: ServiceContext, input: DocumentUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = documentUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("documentService:invalid", parsed.error);
+    const { id, name, disturbingReason } = parsed.data;
+
+    const file = await recipientDocumentModel.getById(id, { ...ctx, tx });
+    if (isError(file)) return file;
+    if (!file || file.state !== "ready") return notFound();
+    if (file.entryId) {
+      const refused = await entryRefusal(ctx, file.entryId, tx);
+      if (refused) return refused;
+    } else {
+      const role = await memberRole(ctx, file.groupId, tx);
+      if (isError(role)) return role;
+      if (!isWriterRole(role)) return newError({ code: "documentService:notAllowed" });
+    }
+    if (disturbingReason != null && !isImageMime(file.mime))
+      return newError({ code: "documentService:notImage" });
+
+    // The table's update permission is the system's only, so the write runs for the actor (checked above).
+    const updated = await recipientDocumentModel.updateFor(
+      actorId(ctx),
+      id,
+      {
+        ...(name === undefined ? {} : { name }),
+        ...(disturbingReason === undefined ? {} : { disturbingReason }),
+      },
+      tx,
+    );
+    if (isError(updated)) return updated;
+    if (!updated) return notFound();
+    return { id: updated.id, name: updated.name, disturbingReason: updated.disturbingReason };
   }, ctx);
 
 /**

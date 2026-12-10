@@ -308,6 +308,7 @@ export default {
         storageUnavailable: "El almacenamiento de archivos aún no está configurado",
         tooLarge: "Este archivo pesa más de 20 MB",
         notAllowedType: "Solo se pueden agregar fotos (JPEG, PNG, WebP) y PDF",
+        notImage: "Solo una foto se puede marcar como perturbadora",
         groupFull:
           "El almacenamiento de este grupo de cuidado está lleno. Quita un documento para hacer espacio.",
         personFull: "Usaste todo tu almacenamiento. Quita un documento que agregaste para hacer espacio.",
