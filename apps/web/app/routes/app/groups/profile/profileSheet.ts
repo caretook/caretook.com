@@ -8,7 +8,6 @@ import { toActionResult } from "~/lib/core/api";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { openedFromProfile } from "~/lib/profiles/profileSheetLink";
 import { textOf } from "~/lib/i18n/text";
-import { useSyncState } from "~/lib/sync";
 import { refusedFor } from "../../settings/account/refusedFor";
 
 // The profile's edit sheets are child routes (`profile/basics`, and later
@@ -33,14 +32,6 @@ export function useCloseProfileSheet(groupId: string) {
     if (openedFromProfile(state)) void navigate(-1);
     else void navigate(appUrls.profile(groupId), { replace: true, preventScrollReset: true });
   }, [navigate, state, groupId]);
-}
-
-/**
- * Whether this device reaches the server now (PowerSync's connection), for
- * the online-only edit controls. False until the connection is known.
- */
-export function useOnline() {
-  return useSyncState()?.connected ?? false;
 }
 
 /** fetch fails with a TypeError when there's no connection. */

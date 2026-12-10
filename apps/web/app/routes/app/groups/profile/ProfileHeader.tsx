@@ -9,7 +9,8 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { ageText, birthdayText } from "~/lib/profiles/recipientDisplay";
-import { PROFILE_SHEET_STATE, useOnline } from "./profileSheet";
+import { useOnline } from "~/lib/sync/useOnline";
+import { PROFILE_SHEET_STATE } from "./profileSheet";
 import { canEditRecipient } from "@caretook/data/domain";
 
 /**
