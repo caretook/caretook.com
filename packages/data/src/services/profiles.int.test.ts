@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGroup, createWorld, ok, system } from "../../test/fixtures";
+import { getDb } from "../db";
 import { isError } from "../errors";
 import {
   careGroupMemberModel,
@@ -183,6 +184,44 @@ describe("the recipient's details", () => {
     expect(ok(await careRecipientDetailsService.get(s.owner.ctx, s.groupId))).toMatchObject({
       email: "edie@example.com",
       address: null,
+    });
+  });
+
+  it("keep both of two first saves made at once", async () => {
+    const s = await setup();
+    // A row inserted but not committed makes both saves find none and wait
+    // to insert; rolled back, the saves are first saves racing each other.
+    const gate = await getDb().$client.connect();
+    try {
+      await gate.query("BEGIN");
+      await gate.query(
+        `INSERT INTO care_recipient_details (id, group_id, recipient_id, created_by, updated_by)
+         SELECT id, group_id, id, created_by, created_by FROM care_recipient WHERE group_id = $1`,
+        [s.groupId],
+      );
+      const saves = Promise.all([
+        careRecipientDetailsService.update(s.caretaker.ctx, s.groupId, { phones: [PHONE] }),
+        careRecipientDetailsService.update(s.admin.ctx, s.groupId, { email: "edie@example.com" }),
+      ]);
+      await vi.waitFor(
+        async () => {
+          const { rowCount } = await getDb().$client.query(
+            `SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`,
+          );
+          expect(rowCount).toBe(2);
+        },
+        { timeout: 10_000, interval: 10 },
+      );
+      await gate.query("ROLLBACK");
+      for (const saved of await saves) ok(saved);
+    } finally {
+      await gate.query("ROLLBACK").catch(() => undefined);
+      gate.release();
+    }
+    expect(ok(await careRecipientDetailsService.get(s.owner.ctx, s.groupId))).toMatchObject({
+      phones: [PHONE],
+      email: "edie@example.com",
     });
   });
 

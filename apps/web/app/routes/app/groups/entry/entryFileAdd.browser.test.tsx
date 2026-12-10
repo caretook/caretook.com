@@ -2,13 +2,14 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import { MAX_FILE_BYTES } from "@caretook/data/domain";
+import { ERRORS } from "@caretook/data/errors";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, newId, TEST_GROUP, at } from "../../../../../test/fixtures";
+import { fx, newId, TEST_GROUP, TEST_USER, at } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { documentHandlers, documentRows, drawnJpeg, newDocumentStore } from "../profile/documentsWorld";
 import * as entryRoute from "./route";
@@ -17,7 +18,8 @@ import * as fileRoute from "./files/view/route";
 // Adding a file on a note's or event's page: whoever may change the entry
 // gets Add (online only) and the band even with no files; the chosen file is
 // added under its own name and lists in the band. A refusal is a toast in the
-// profile's words. Fictional drawn images only, on the stand-in server.
+// profile's words; a refusal from the server (an Easy helper on another's
+// note) its message. Fictional drawn images only, on the stand-in server.
 
 const G = "/app/groups/:groupId";
 const ROUTES: DeviceRoute[] = [
@@ -36,19 +38,33 @@ const MY_NOTE = fx.note({
   text: "Rash on the arm.",
   occurredAt: at(),
 });
+const SOMEONE_ELSE = newId();
 const THEIR_NOTE = fx.note({
   id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb023",
   title: "Their note",
   text: "Slept well.",
-  createdBy: newId(),
+  createdBy: SOMEONE_ELSE,
 });
 
 const band = () => document.querySelector<HTMLElement>("[data-region=files]");
 const addButton = () => band()?.querySelector<HTMLButtonElement>("button[data-add-document]") ?? null;
 const input = () => band()?.querySelector<HTMLInputElement>("input[type=file]") ?? null;
 
-const open = async (entry: { id: string }, { role = "owner", connected = true } = {}) => {
+/** `serverRole`: the role the server answers for, when the device hasn't heard of a change yet. */
+const open = async (
+  entry: { id: string },
+  {
+    role = "owner",
+    serverRole = role,
+    connected = true,
+  }: { role?: string; serverRole?: string; connected?: boolean } = {},
+) => {
   const store = newDocumentStore();
+  store.entries = [
+    { id: EVENT.id, createdBy: TEST_USER.id },
+    { id: MY_NOTE.id, createdBy: TEST_USER.id },
+    { id: THEIR_NOTE.id, createdBy: SOMEONE_ELSE },
+  ];
   const calls = apiCalls();
   let push = async () => {};
   const device = await renderWithDevice({
@@ -57,7 +73,7 @@ const open = async (entry: { id: string }, { role = "owner", connected = true } 
     role: role as GroupRole,
     connected,
     fixtures: [EVENT, MY_NOTE, THEIR_NOTE, documentRows(store, role as GroupRole)],
-    api: calls.record(documentHandlers(store, role as GroupRole, () => push())),
+    api: calls.record(documentHandlers(store, serverRole as GroupRole, () => push())),
   });
   push = () => device.sync(documentRows(store, role as GroupRole));
   return { ...device, store, calls };
@@ -87,6 +103,27 @@ describe("adding a file to an entry", () => {
   test("an Easy helper has Add on their own note", async () => {
     await open(MY_NOTE, { role: "easy_helper" });
     await found(addButton);
+  });
+
+  test("an Easy helper adds a file to their own note", async () => {
+    const device = await open(MY_NOTE, { role: "easy_helper" });
+    await pick(new File([await drawnJpeg(640, 400)], "arm.jpg", { type: "image/jpeg" }));
+    await found(() => band()?.querySelector("[data-document]"));
+    expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: MY_NOTE.id, state: "ready" }]);
+  });
+
+  test("a caretaker made an Easy helper, the device not yet told, is refused a file on another's note", async () => {
+    const device = await open(THEIR_NOTE, { role: "caretaker", serverRole: "easy_helper" });
+    await pick(new File([await drawnJpeg(640, 400)], "arm.jpg", { type: "image/jpeg" }));
+    await found(() =>
+      [...document.querySelectorAll("[role=alertdialog], [role=alert], [role=status]")].find((el) =>
+        el.textContent?.includes(ERRORS["documentService:notAllowed"].message),
+      ),
+    );
+    expect(device.calls.of("documents.begin")).toMatchObject([{ kind: "entry", entryId: THEIR_NOTE.id }]);
+    expect(device.store.documents).toEqual([]);
+    expect(band()?.querySelector("[data-document]")).toBeNull();
+    await userEvent.click(document.body);
   });
 
   test("an Easy helper has no Files band on another's note", async () => {

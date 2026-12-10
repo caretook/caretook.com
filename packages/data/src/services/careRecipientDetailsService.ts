@@ -86,8 +86,17 @@ export const update = (
     const recipient = await access(ctx, groupId, tx, "edit");
     if (isError(recipient)) return recipient;
 
-    const existing = await careRecipientDetailsModel.lockForGroup(groupId, tx);
+    let existing = await careRecipientDetailsModel.lockForGroup(groupId, tx);
     if (isError(existing)) return existing;
+    if (!existing) {
+      // No row to lock yet: two first saves queue on the group's members (as
+      // the outside contacts' saves do), and the later one finds the row the
+      // first made and updates it instead of inserting a second.
+      const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
+      if (isError(members)) return members;
+      existing = await careRecipientDetailsModel.lockForGroup(groupId, tx);
+      if (isError(existing)) return existing;
+    }
     if (!existing) {
       return careRecipientDetailsModel.create({
         ...ctx,

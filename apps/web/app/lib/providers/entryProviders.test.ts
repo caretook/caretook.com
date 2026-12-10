@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { groupLinksByEntry, withSummary } from "./entryProviders";
+import type { SyncDb } from "../sync/index";
+
+import { DatabaseSync } from "node:sqlite";
+import { entryProviderId } from "@caretook/data/schema";
+import { wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
+import { getTableConfig } from "drizzle-orm/sqlite-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { drizzleSchema } from "../sync/schema";
+import { groupLinksByEntry, linkTimes, withSummary } from "./entryProviders";
 import { chipLabel, withText } from "./entryProvidersText";
+import { entryProvidersQuery, linkProvider } from "./providers.sync";
 
 const patel = { id: "p1", name: "Dr. Samuel Patel", deletedAt: null };
 const lee = { id: "p2", name: "Dr. Ana Lee", deletedAt: null };
@@ -53,5 +61,83 @@ describe("groupLinksByEntry", () => {
     ]);
     expect(byEntry.get("e2")).toEqual([lee, { ...scrubbed, deletedAt: "iso:2026-11-02 00:00:00Z" }]);
     expect(byEntry.get("e3")).toBeUndefined();
+  });
+});
+
+describe("linkTimes", () => {
+  const AT = "2026-11-01T16:00:00.000000Z";
+
+  it("times links written together a millisecond apart, after the entry's latest link", () => {
+    expect(linkTimes(AT, 3)).toEqual([AT, "2026-11-01T16:00:00.001000Z", "2026-11-01T16:00:00.002000Z"]);
+    // The server's copy, at microseconds, and a clock behind it.
+    expect(linkTimes(AT, 2, "2026-11-01T16:00:00.004500Z")).toEqual([
+      "2026-11-01T16:00:00.005000Z",
+      "2026-11-01T16:00:00.006000Z",
+    ]);
+    expect(linkTimes(AT, 1, "2026-11-01 15:59:59.999999Z")).toEqual([AT]);
+  });
+});
+
+/** A device's copy: one group the user writes in, an event and three providers. */
+const device = () => {
+  const sqlite = new DatabaseSync(":memory:");
+  const put = (table: string, row: Record<string, string | null>) => {
+    const keys = Object.keys(row);
+    sqlite
+      .prepare(`INSERT INTO ${table} (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`)
+      .run(...Object.values(row));
+  };
+  for (const table of [
+    drizzleSchema.careGroups,
+    drizzleSchema.careGroupMembers,
+    drizzleSchema.careRecipients,
+    drizzleSchema.timelineEntries,
+    drizzleSchema.providers,
+    drizzleSchema.timelineEntryProviders,
+  ]) {
+    const { name, columns } = getTableConfig(table);
+    sqlite.exec(`CREATE TABLE ${name} (${columns.map((c) => c.name).join(", ")})`);
+  }
+  put("care_group", { id: "g1", name: "Example family" });
+  put("care_group_member", { id: "gm1", group_id: "g1", user_id: "u1", role: "owner" });
+  put("care_recipient", { id: "r1", group_id: "g1", name: "Example person" });
+  put("timeline_entry", { id: "e1", group_id: "g1", recipient_id: "r1", kind: "event", deleted_at: null });
+  for (const [id, name] of [
+    ["p1", "Dr. Samuel Patel"],
+    ["p2", "Dr. Ana Lee"],
+    ["p3", "Dr. Elena Alvarez"],
+  ] as const)
+    put("provider", { id, group_id: "g1", type: "clinician", name, deleted_at: null });
+
+  type Value = string | number | null;
+  const context = {
+    getAll: (sql: string, params: Value[] = []) => Promise.resolve(sqlite.prepare(sql).all(...params)),
+    execute: (sql: string, params: Value[] = []) => Promise.resolve(sqlite.prepare(sql).run(...params)),
+  };
+  const powersync = {
+    ...context,
+    writeLock: (run: (c: typeof context) => unknown) => run(context),
+    writeTransaction: (run: (c: typeof context) => unknown) => run(context),
+  } as unknown as SyncDb["powersync"];
+  return { userId: "u1", powersync, drizzle: wrapPowerSyncWithDrizzle(powersync, { schema: drizzleSchema }) };
+};
+
+describe("an event's providers, linked in the same millisecond", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("read back in the order they were linked, not their links' ids", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-01T16:00:00.000Z"));
+    const db = device();
+    // Linked in the reverse of their link ids' order, which a tie on created_at would fall to.
+    const order = ["p1", "p2", "p3"].sort((a, b) =>
+      entryProviderId("e1", b).localeCompare(entryProviderId("e1", a)),
+    );
+    for (const id of order) expect(await linkProvider(db, "e1", id)).toEqual({ ok: true });
+    const linked = await db.powersync.getAll<{ id: string }>(
+      entryProvidersQuery("e1").sql,
+      entryProvidersQuery("e1").params,
+    );
+    expect(linked.map((p) => p.id)).toEqual(order);
   });
 });

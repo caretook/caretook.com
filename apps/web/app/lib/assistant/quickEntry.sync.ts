@@ -22,6 +22,7 @@ import { refuse } from "../core/api";
 import { loadDueDoses, passHasCurrentMedications, toDueDosesInput } from "../medications/dueDoses.sync";
 import { claimDoseIds, doseRows, medicationQuery, toMedication } from "../medications/medications.sync";
 import { providerQuery, toProvider } from "../providers/providers.sync";
+import { linkTimes } from "../providers/entryProviders";
 import {
   noteDocuments,
   noteUpdates,
@@ -332,13 +333,16 @@ export const runActions = async (
           doc.destroy();
         }
       }
-      for (const providerId of providerIds ?? [])
+      const linkedAt = linkTimes(now, providerIds?.length ?? 0);
+      for (const [i, providerId] of (providerIds ?? []).entries())
         await tx.insert(timelineEntryProviders).values({
           id: entryProviderId(entry.id, providerId),
           groupId,
           entryId: entry.id,
           providerId,
           ...audit,
+          createdAt: linkedAt[i],
+          updatedAt: linkedAt[i],
         });
     }
   });
