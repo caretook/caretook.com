@@ -123,8 +123,18 @@ export const profilePages = defineNamespace("profilePages", {
       tooLarge: "This file is over 20 MB.",
       uploadFailed: "The upload didn't finish. Try adding the document again.",
     },
+    // One document's sheet: a photo shown, a PDF opened in the phone's viewer.
+    view: {
+      title: "Document",
+      open: "Open",
+      opening: "Opening…",
+      remove: "Remove",
+      mismatch: "This file isn't the type it was saved as, so it won't be opened.",
+      failed: "The document couldn't be opened. Check your connection and try again.",
+      gone: "This document was removed.",
+    },
   },
-  undo: { allergyDeleted: "Deleted: {{substance}}" },
+  undo: { allergyDeleted: "Deleted: {{substance}}", documentRemoved: "Removed: {{name}}" },
   // What a save or an action says when it can't go on.
   errors: {
     check: "Check the highlighted fields.",
