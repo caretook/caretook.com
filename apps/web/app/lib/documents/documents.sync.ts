@@ -33,6 +33,8 @@ export type LocalDocument = {
   previewKey: string | null;
   /** The file's key, wrapped by the group's key (base64). */
   wrappedKey: string;
+  /** Why the picture is marked disturbing; null when it isn't marked. */
+  disturbingReason: string | null;
   /** ISO 8601. */
   createdAt: string;
   createdBy: string;
@@ -63,6 +65,7 @@ export const toDocument = (row: DocumentRow): LocalDocument | null => {
     fileKey: row.file_key,
     previewKey: row.preview_key,
     wrappedKey: row.wrapped_key,
+    disturbingReason: row.disturbing_reason ?? null,
     createdAt: row.created_at ? fromLocalTimestamp(row.created_at) : "",
     createdBy: row.created_by ?? "",
   };

@@ -1,0 +1,2 @@
+ALTER TABLE "recipient_document" ADD COLUMN "disturbing_reason" text;--> statement-breakpoint
+ALTER TABLE "recipient_document" ADD CONSTRAINT "recipient_document_disturbing_check" CHECK ("recipient_document"."disturbing_reason" IS NULL OR (char_length("recipient_document"."disturbing_reason") BETWEEN 1 AND 200 AND "recipient_document"."mime" IN ('image/jpeg', 'image/png', 'image/webp')));
