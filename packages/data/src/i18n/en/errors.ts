@@ -286,7 +286,7 @@ export const errors = defineNamespace("errors", {
       notYours: "Only the member who removed this document can bring it back",
       exists: "This document was already added",
       storageUnavailable: "File storage isn't set up yet",
-      tooLarge: "This file is over 20 MB",
+      tooLarge: "This file is over {{maxFileSize}}",
       notAllowedType: "Only photos (JPEG, PNG, WebP) and PDFs can be added",
       notImage: "Only a photo can be marked disturbing",
       groupFull: "This care group's storage is full. Remove a document to make room.",
