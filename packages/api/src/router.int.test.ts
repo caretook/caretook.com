@@ -232,8 +232,6 @@ describe("careGroup: group settings", () => {
         id: s.group.id,
         name: "Example Family",
         easyTiles: null,
-        documentAudience: "writers",
-        entryFileAudience: "everyone",
       });
       expect((await s.viewer.careGroup.listMine())[0]?.name).toBe("Example Family");
     });

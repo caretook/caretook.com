@@ -2,7 +2,6 @@ import type { Route } from "./+types/route";
 import type { ReactNode } from "react";
 import type { Answered } from "~/lib/auth/refusedFor";
 
-import { FILE_AUDIENCES } from "@caretook/data/domain";
 import { groupSettings, members } from "@caretook/data/i18n";
 import { isOwnerRole } from "@caretook/data/permissions";
 import { EASY_TILE_COUNT } from "@caretook/data/schema";
@@ -20,7 +19,6 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
 import { loadDetailsAllowed, useDetailsAllowed } from "~/lib/calendars/detailsAllowed.sync";
-import { loadAudienceDefaults } from "~/lib/documents/documents.sync";
 import { waitForMembershipGone } from "~/lib/care-groups/members.sync";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedSaveFor, loadRecipientProfile } from "../api";
@@ -28,7 +26,6 @@ import { GroupNameForm, RecipientTimeZoneForm } from "./DetailsForms";
 import { DeleteGroupCard } from "./DeleteGroupCard";
 import { DetailsOutsideCard } from "./DetailsOutsideCard";
 import { EasyTilesCard } from "./EasyTilesCard";
-import { FileAudienceCard } from "./FileAudienceCard";
 import {
   groupSettingsAccess,
   parseGroupName,
@@ -123,42 +120,6 @@ export async function clientAction({ request, params, context }: Route.ClientAct
       });
       if (!parsed.ok) return parsed;
       await rpc.careGroup.update({ groupId, ...parsed.data }, asShownTo);
-      return { ok: true };
-    }
-    if (intent === "fileAudience") {
-      const { db } = context.get(sessionContext);
-      const before = await loadAudienceDefaults(db, groupId);
-      const picked = {
-        documentAudience: formString(form, "documentAudience"),
-        entryFileAudience: formString(form, "entryFileAudience"),
-      };
-      const after = {
-        documentAudience: FILE_AUDIENCES.find((a) => a === picked.documentAudience),
-        entryFileAudience: FILE_AUDIENCES.find((a) => a === picked.entryFileAudience),
-      };
-      if (!after.documentAudience || !after.entryFileAudience || !before)
-        return { ok: false, error: unknownAction(), issues: [] };
-      // Only what changed is sent, so another device's change to the other default stays.
-      const changed = {
-        ...(after.documentAudience !== before.documentAudience && {
-          documentAudience: after.documentAudience,
-        }),
-        ...(after.entryFileAudience !== before.entryFileAudience && {
-          entryFileAudience: after.entryFileAudience,
-        }),
-      };
-      if (Object.keys(changed).length === 0) return { ok: true };
-      const undoable = editUndoGuard(forUser);
-      await rpc.careGroup.update({ groupId, ...changed }, asShownTo);
-      if (undoable())
-        recordEdit({
-          groupId,
-          name: getGroup(context).name,
-          key: `careGroup:${groupId}:fileAudience`,
-          before,
-          after: { ...before, ...changed },
-          write: (prior) => undoWith(() => rpc.careGroup.update({ groupId, ...prior }, asShownTo)),
-        });
       return { ok: true };
     }
     if (intent === "detailsOutside") {
@@ -267,8 +228,6 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
         displayName={group.recipient?.displayName ?? group.displayName}
         editable={online && access.renameGroup}
       />
-
-      {access.renameGroup && <FileAudienceCard userId={userId} groupId={group.id} editable={online} />}
 
       <StorageUsage scope="group" groupId={group.id} />
 

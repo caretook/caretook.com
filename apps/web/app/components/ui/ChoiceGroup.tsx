@@ -28,8 +28,6 @@ type Props<T extends string> = {
   error?: string;
   /** A choice must be made: a `*` after the label, `aria-required` on the group. */
   required?: boolean;
-  /** The options can't be changed (offline, or read only). */
-  disabled?: boolean;
   /** Classes for the wrapper (the outer element). */
   className?: string;
   /**
@@ -68,7 +66,6 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
     labelledBy,
     error,
     required,
-    disabled,
     className = "",
     layout = "row",
     value,
@@ -104,7 +101,6 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
               name={name}
               value={option.value}
               aria-label={option.label}
-              disabled={disabled}
               {...(onChange
                 ? { checked: value === option.value, onChange: () => onChange(option.value) }
                 : { defaultChecked: defaultValue === option.value })}

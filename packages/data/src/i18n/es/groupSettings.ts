@@ -69,13 +69,6 @@ export default {
           custom: "Los cuatro que elijas.",
         },
       },
-      files: {
-        title: "Quién ve los archivos nuevos",
-        about:
-          "La opción inicial de quién puede ver un archivo cuando se agrega. Quien lo agrega puede elegir otro nivel, y se puede cambiar después en el archivo.",
-        documents: "Documentos nuevos del perfil",
-        entries: "Archivos nuevos en notas y eventos",
-      },
       outside: {
         title: "Detalles fuera de Caretook",
         explained:

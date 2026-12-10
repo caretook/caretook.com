@@ -148,19 +148,6 @@ export function useAudienceDefaults(
   }, [row?.document_audience, row?.entry_file_audience]);
 }
 
-/** The group's two starting audiences as this device has them now (null until the group's row has both). */
-export const loadAudienceDefaults = async (
-  db: SyncDb,
-  groupId: string,
-): Promise<GroupFileAudiences | null> => {
-  const query = audienceDefaultsQuery(groupId);
-  const [row] = await db.powersync.getAll<AudienceDefaultsRow>(query.sql, query.params);
-  const documentAudience = row?.document_audience ?? null;
-  const entryFileAudience = row?.entry_file_audience ?? null;
-  if (!isAudience(documentAudience) || !isAudience(entryFileAudience)) return null;
-  return { documentAudience, entryFileAudience };
-};
-
 const POLL_MS = 150;
 
 /**

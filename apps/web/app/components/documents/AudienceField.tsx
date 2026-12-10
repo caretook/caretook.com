@@ -15,17 +15,12 @@ export function AudienceField({
   value,
   onChange,
   error,
-  label,
-  disabled,
 }: {
   name: string;
   choices: readonly FileAudience[];
   value: FileAudience | null;
   onChange: (value: FileAudience) => void;
   error?: string;
-  /** Words for what the file is, when a page shows more than one field (the group's two defaults). */
-  label?: string;
-  disabled?: boolean;
 }) {
   const t = useText(profilePages);
   const options = choices.map((audience) => ({
@@ -35,12 +30,11 @@ export function AudienceField({
   return (
     <ChoiceGroup
       name={name}
-      label={label ?? t("documents.audience.label")}
+      label={t("documents.audience.label")}
       options={options}
       value={value}
       onChange={onChange}
       error={error}
-      disabled={disabled}
     />
   );
 }
