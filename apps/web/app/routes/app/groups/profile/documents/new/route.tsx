@@ -6,6 +6,7 @@ import type { ProfileSaved } from "../../profileSheet";
 import { DOCUMENT_KINDS } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
+import { ORPCError } from "@orpc/client";
 import { redirect } from "react-router";
 import { Sheet, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -13,6 +14,7 @@ import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { formString } from "~/lib/core/form";
 import { addDocument } from "~/lib/documents/addDocument";
+import { errorText } from "~/lib/i18n/errorText";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../../profileSheet";
@@ -33,6 +35,12 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
 }
 
 const isKind = (value: string): value is DocumentKind => DOCUMENT_KINDS.some((kind) => kind === value);
+
+/** A 403 from the documents service (`notAllowed`, `notAdder`), which its own words explain. */
+const isDocumentsForbidden = (e: unknown) =>
+  e instanceof ORPCError &&
+  e.code === "FORBIDDEN" &&
+  String((e.data as { code?: unknown } | undefined)?.code).startsWith("documentService:");
 
 export async function clientAction({
   request,
@@ -64,7 +72,10 @@ export async function clientAction({
     if (!added.arrived) toast({ message: t("documents.sheet.notYetHere") });
     return { ok: true };
   }
-  // Server errors take the profile's shared path; the device's own refusals have its words.
+  // The documents service's 403s say why in their own words; other server errors take the
+  // profile's shared path (whose 403 is the generic one); the device's own refusals have its words.
+  if (added.refusal === "failed" && isDocumentsForbidden(added.error))
+    return { ok: false, error: errorText(added.error), issues: [] };
   if (added.refusal === "failed") return failedProfileSave(added.error, forUser);
   if (added.refusal === "uploadFailed")
     console.error(`Couldn't upload document ${added.id}: the store answered ${added.status}`);
