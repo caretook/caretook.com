@@ -1,7 +1,7 @@
 import { GROUP_STORAGE_LIMIT, MAX_FILE_BYTES } from "@caretook/data/domain";
 import { ERRORS } from "@caretook/data/errors";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { refusal } from "../../../../../test/api";
@@ -17,7 +17,7 @@ import { openProfile, PROFILE_URL } from "./profileWorld";
 // stored; offline, Add and Save are disabled.
 
 const NEW_URL = appUrls.newDocument(TEST_GROUP.id);
-const { kinds, refused } = profilePages.text.documents;
+const { kinds, refused, sheet } = profilePages.text.documents;
 
 const kind = (name: string) => page.getByRole("radio", { name });
 const nameField = () => page.getByRole("textbox", { name: profilePages.text.documents.sheet.name });
@@ -69,11 +69,30 @@ describe("adding a document", () => {
     const img = row.element().querySelector("img");
     await expect.poll(() => img?.complete && img.naturalWidth > 0).toBe(true);
     await expect.poll(() => document.querySelector("[data-document-form]")).toBeNull();
+    // It arrived, so no toast says it's still on its way.
+    expect(document.body.textContent).not.toContain(sheet.notYetHere);
 
     const [stored] = device.server.documents.documents;
     expect(stored).toMatchObject({ kind: "insurance", state: "ready", mime: "image/jpeg" });
     expect(device.server.documents.objects.size).toBe(2);
     for (const bytes of device.server.documents.objects.values()) expect(isJpeg(bytes)).toBe(false);
+  });
+
+  test("an add confirmed on the server that hasn't reached the device in time closes the sheet and says it's on its way", async () => {
+    // The server takes it, but the ready row never syncs down.
+    const device = await openProfile({ url: NEW_URL, api: { "documents.confirm": () => null } });
+    // Only `Date` is faked: the wait for the row runs out as the test moves the clock.
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    await addInsuranceCard(new File([await drawnJpeg()], "card.jpg", { type: "image/jpeg" }));
+    await expect
+      .poll(() => {
+        vi.advanceTimersByTime(1_000);
+        return document.querySelector("[data-document-form]");
+      })
+      .toBeNull();
+    await expect.element(page.getByText(sheet.notYetHere)).toBeVisible();
+    expect(device.calls.of("documents.confirm")).toHaveLength(1);
+    expect(document.querySelector("[data-section=documents] [data-document-kind=insurance]")).toBeNull();
   });
 
   test("a file over the cap and an SVG are refused on the device, with nothing sent", async () => {

@@ -7,7 +7,7 @@ import { DOCUMENT_KINDS } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { redirect } from "react-router";
-import { Sheet } from "~/components/ui";
+import { Sheet, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -22,7 +22,8 @@ import { DocumentForm } from "../DocumentForm";
 // Shared by web + native. `…/profile/documents/new`: the sheet over the
 // profile where writers add a document (a photo or a PDF, and what it is).
 // Online only: the device prepares and encrypts the file, uploads it through
-// `documents.begin` and `documents.confirm`, and waits for it to sync back.
+// `documents.begin` and `documents.confirm`, and waits for it to sync back
+// (a toast says so when it hasn't arrived in time).
 // Anyone else lands on the profile.
 
 export function clientLoader({ context }: Route.ClientLoaderArgs) {
@@ -59,7 +60,11 @@ export async function clientAction({
     return { ok: false, error: t("errors.check"), issues };
 
   const added = await addDocument(db, { groupId: params.groupId, kind, name, file, forUser });
-  if (added.ok) return { ok: true };
+  if (added.ok) {
+    // Added on the server but not yet synced here: the sheet closes, and the toast says it is on its way.
+    if (!added.arrived) toast({ message: t("documents.sheet.notYetHere") });
+    return { ok: true };
+  }
   // The device's own refusals have its words; the server's, the error's.
   if (!("error" in added)) return { ok: false, error: t(`documents.refused.${added.refusal}`), issues: [] };
   if (added.refusal === "failed") return failedProfileSave(added.error, forUser);

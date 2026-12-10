@@ -114,6 +114,7 @@ export const profilePages = defineNamespace("profilePages", {
         "Take a photo or choose one (or a PDF), up to 20 MB. Photos are shrunk and encrypted on this device.",
       kind: "What is it?",
       name: "Name",
+      notYetHere: "Document added. It will show here once this device catches up.",
     },
     // Why a file wasn't added (the server's own refusals use its words).
     refused: {
