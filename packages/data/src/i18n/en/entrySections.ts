@@ -54,6 +54,10 @@ export const entrySections = defineNamespace("entrySections", {
     failed: "Couldn't copy the link. Copy it here:",
     field: "Link to this entry",
   },
+  // A note's or event's Files band (the documents list's display).
+  files: {
+    title: "Files",
+  },
   // A photo placed in a note, where its picture isn't shown (the timeline's rows).
   photo: "Photo",
 });

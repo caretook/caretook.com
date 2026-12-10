@@ -30,4 +30,7 @@ export const profileUrls = {
   /** One document's sheet over the profile. */
   document: (groupId: string, documentId: string) =>
     `${groupHome(groupId)}/profile/documents/${segment(documentId)}`,
+  /** One file of a note or event: its sheet, a page of the entry's own. */
+  entryFile: (groupId: string, entryId: string, documentId: string) =>
+    `${groupHome(groupId)}/entries/${segment(entryId)}/files/${segment(documentId)}`,
 } as const;

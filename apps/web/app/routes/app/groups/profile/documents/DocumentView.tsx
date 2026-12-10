@@ -1,6 +1,7 @@
 import type { LocalDocument } from "~/lib/documents/documents.sync";
 import type { OpenedDocument } from "~/lib/documents/openDocument";
 
+import { ENTRY_FILE_KIND } from "@caretook/data/domain";
 import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
 import { FileText } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -69,9 +70,11 @@ export function DocumentView({
 
   return (
     <div className="space-y-4" data-document-view={document.id}>
-      <p className="text-muted" data-document-kind-label="">
-        {t(`documents.kinds.${document.kind}`)}
-      </p>
+      {document.kind !== ENTRY_FILE_KIND && (
+        <p className="text-muted" data-document-kind-label="">
+          {t(`documents.kinds.${document.kind}`)}
+        </p>
+      )}
       {!opened ? (
         <Loading label={t("documents.view.opening")} data-document-opening="" />
       ) : !opened.ok ? (
