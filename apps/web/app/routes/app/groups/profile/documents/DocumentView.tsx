@@ -1,3 +1,4 @@
+import type { FileAudience } from "@caretook/data/domain";
 import type { LocalDocument } from "~/lib/documents/documents.sync";
 import type { OpenedDocument } from "~/lib/documents/openDocument";
 import type { ReactNode } from "react";
@@ -6,7 +7,7 @@ import { DISTURBING_REASON_MAX, ENTRY_FILE_KIND, isImageMime } from "@caretook/d
 import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
 import { FileText, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { DisturbingWarning } from "~/components/documents";
+import { AudienceField, DisturbingWarning } from "~/components/documents";
 import { Button, Field, Loading, Message } from "~/components/ui";
 import { openDocument } from "~/lib/documents/openDocument";
 import { updateDocument } from "~/lib/documents/updateDocument";
@@ -59,13 +60,31 @@ export async function markDocument(
 }
 
 /**
+ * Change a document's audience to `audience` as `forUser`, with Undo: null
+ * when done, else why not, as text.
+ */
+export async function changeAudience(
+  document: LocalDocument,
+  audience: FileAudience,
+  forUser: string,
+): Promise<string | null> {
+  try {
+    await updateDocument(document, { audience }, forUser);
+    return null;
+  } catch (e) {
+    return failedSaveText(e, forUser);
+  }
+}
+
+/**
  * One document's view: its kind, then a photo shown in the sheet, or a PDF
  * behind Open, which hands it to the phone's own viewer in a new tab. The PDF
  * is decrypted when the sheet opens, so the tap opens it at once (a tab opened
  * after a wait is blocked as a pop-up). A photo marked disturbing shows the
  * warning in its place until Show. Whoever may remove it gets Remove (online
  * only, no confirm: its toast has Undo) and, on a photo, Mark disturbing (a
- * reason, then Save) or Clear mark, online, with Undo.
+ * reason, then Save) or Clear mark, online, with Undo, and changes who can see
+ * it; everyone who sees it is shown that audience.
  */
 export function DocumentView({
   document,
@@ -75,6 +94,8 @@ export function DocumentView({
   refusal,
   onRemove,
   onMark,
+  choices,
+  onAudience,
   onClose,
 }: {
   document: LocalDocument;
@@ -87,6 +108,10 @@ export function DocumentView({
   onRemove: () => void;
   /** Mark (a reason) or clear (null): resolves null when done, else why not. */
   onMark: (reason: string | null) => Promise<string | null>;
+  /** The levels this member may give the file. */
+  choices: readonly FileAudience[];
+  /** Change who can see it: resolves null when done, else why not. */
+  onAudience: (audience: FileAudience) => Promise<string | null>;
   onClose: () => void;
 }) {
   const t = useText(profilePages);
@@ -130,6 +155,18 @@ export function DocumentView({
         // Keyed by the mark, so a mark set or cleared elsewhere starts it afresh.
         <DisturbingMark key={reason ?? ""} reason={reason} online={online} onMark={onMark} />
       )}
+      {canRemove ? (
+        <AudienceChange
+          audience={document.audience}
+          choices={choices}
+          online={online}
+          onAudience={onAudience}
+        />
+      ) : (
+        <p className="text-muted" data-document-audience={document.audience}>
+          {t("documents.audience.label")} {t(`documents.audience.${document.audience}`)}
+        </p>
+      )}
       {refusal && <Message tone="error">{refusal}</Message>}
       <div className="flex flex-wrap items-start justify-end gap-2">
         {canRemove && (
@@ -154,6 +191,56 @@ export function DocumentView({
           {kit("actions.done")}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Who can see the file, for whoever may change it: the shared audience
+ * control, online only; a refusal shows under it.
+ */
+function AudienceChange({
+  audience,
+  choices,
+  online,
+  onAudience,
+}: {
+  audience: FileAudience;
+  choices: readonly FileAudience[];
+  online: boolean;
+  onAudience: (audience: FileAudience) => Promise<string | null>;
+}) {
+  const t = useText(profilePages);
+  const shared = useText(profileText);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const change = async (next: FileAudience) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setError(await onAudience(next));
+    } catch (e) {
+      console.error("Couldn't change the audience", e);
+      setError(t("errors.wentWrong"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-2" data-document-audience-change="">
+      <AudienceField
+        name="audience"
+        choices={choices}
+        value={audience}
+        onChange={(next) => void change(next)}
+        disabled={!online || busy}
+      />
+      {!online && (
+        <p className="text-muted text-xs" data-needs-connection="">
+          {shared("needsConnection")}
+        </p>
+      )}
+      {error && <Message tone="error">{error}</Message>}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { useText } from "~/lib/i18n/useText";
 /**
  * The one control for who can see a file: the levels it is given (callers pass
  * `audienceChoices(kind, role)`), widest first, labelled from the catalog.
- * Posts as `name` with its form.
+ * Posts as `name` with its form; `disabled` shows the choice without letting it change.
  */
 export function AudienceField({
   name,

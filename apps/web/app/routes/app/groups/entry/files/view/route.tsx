@@ -2,7 +2,7 @@ import type { Route } from "./+types/route";
 import type { DocumentRow } from "~/lib/documents/documents.sync";
 import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
-import { canChangeEntry } from "@caretook/data/domain";
+import { audienceChoices, canChangeEntry } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
 import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
@@ -20,7 +20,12 @@ import { useLiveQuery } from "~/lib/sync";
 import { useOnline } from "~/lib/sync/useOnline";
 import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { readRows, toTimelineEntry } from "~/lib/timeline/timeline.sync";
-import { DocumentGone, DocumentView, markDocument } from "../../../profile/documents/DocumentView";
+import {
+  changeAudience,
+  DocumentGone,
+  DocumentView,
+  markDocument,
+} from "../../../profile/documents/DocumentView";
 import { useDocumentRemoval } from "../../../profile/documents/useDocumentRemoval";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedProfileSave } from "~/lib/profiles/profileSave";
@@ -100,6 +105,8 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
           refusal={refusal}
           onRemove={remove}
           onMark={(reason) => markDocument(document, reason, loaderData.userId)}
+          choices={group.role ? audienceChoices(document.kind, group.role) : []}
+          onAudience={(audience) => changeAudience(document, audience, loaderData.userId)}
           onClose={close}
         />
       ) : removedHere ? null : (
