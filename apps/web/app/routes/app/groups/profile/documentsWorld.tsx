@@ -235,6 +235,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         document: apiDocument(stored),
         fileUploadUrl: `${STORE_ORIGIN}/${stored.fileKey}`,
         previewUploadUrl: stored.previewKey ? `${STORE_ORIGIN}/${stored.previewKey}` : null,
+        uploadHeaders: {},
       };
     },
     "documents.confirm": async (input: unknown) => {
