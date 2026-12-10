@@ -205,13 +205,15 @@ export const withManagersChange = (
 };
 
 /**
- * The zone a condition's change entries are dated in: the recipient's. A
- * device whose copy of the recipient has no zone yet uses its own (most
- * likely the recipient's too), never UTC: the server always has the
- * recipient's, and a since's midnight in UTC can fall on another day there.
- * A device in another zone than the recipient's then dates an "added" entry
- * on its own day until the server's entry, under the same id, syncs over it:
- * no other local row holds the recipient's zone (entries carry the writer's).
+ * The zone a condition's change entries are dated in, and store as their
+ * `timeZone`: the recipient's, read from the recipient's row by both writers
+ * (the service from the server's, the device from its synced copy). The
+ * server's is never empty, and a device adds a condition only once that row
+ * is on it, so the device's own zone is a guard for a copy with no zone: the
+ * device's zone (most likely the recipient's too), never UTC, since a since's
+ * midnight in UTC can fall on another day in the recipient's. A device in
+ * another zone than the recipient's would then date an "added" entry on its
+ * own day until the server's entry, under the same id, syncs over it.
  */
 export const conditionEntryZone = (recipientZone: string | null | undefined, deviceZone: string) =>
   recipientZone || deviceZone;
