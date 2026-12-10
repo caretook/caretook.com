@@ -8,6 +8,8 @@ import { useText } from "~/lib/i18n/useText";
 import type { HighlightRange } from "@caretook/data/domain";
 
 type Marks = (text: string) => HighlightRange[] | undefined;
+/** What stands in a photo block's place (by default its photo-icon line). */
+type Photo = (id: string | null) => ReactNode;
 
 const HEADING_CLASS = "font-semibold";
 const HEADING_SIZE = ["text-lg", "text-lg", "text-base", "text-base", "text-base", "text-base"];
@@ -22,24 +24,28 @@ const HEADING_SIZE = ["text-lg", "text-lg", "text-base", "text-base", "text-base
 export function NoteRichText({
   blocks,
   marks,
+  photo,
   className = "",
 }: {
   blocks: readonly NoteBlock[];
   marks: Marks;
+  photo?: Photo;
   className?: string;
 }) {
   return (
     <div className={`live-notes ${className}`} data-rich-text>
-      <Blocks blocks={blocks} marks={marks} />
+      <Blocks blocks={blocks} marks={marks} photo={photo} />
     </div>
   );
 }
 
-function Blocks({ blocks, marks }: { blocks: readonly NoteBlock[]; marks: Marks }) {
-  return blocks.map((block, i) => <Block key={i} block={block} marks={marks} />);
+type BlockProps = { marks: Marks; photo: Photo | undefined };
+
+function Blocks({ blocks, ...rest }: { blocks: readonly NoteBlock[] } & BlockProps) {
+  return blocks.map((block, i) => <Block key={i} block={block} {...rest} />);
 }
 
-function Block({ block, marks }: { block: NoteBlock; marks: Marks }) {
+function Block({ block, marks, photo }: { block: NoteBlock } & BlockProps) {
   switch (block.kind) {
     case "paragraph":
       return (
@@ -66,31 +72,31 @@ function Block({ block, marks }: { block: NoteBlock; marks: Marks }) {
     case "bulletList":
       return (
         <ul>
-          <Blocks blocks={block.children} marks={marks} />
+          <Blocks blocks={block.children} marks={marks} photo={photo} />
         </ul>
       );
     case "orderedList":
       return (
         <ol start={block.start === 1 ? undefined : block.start}>
-          <Blocks blocks={block.children} marks={marks} />
+          <Blocks blocks={block.children} marks={marks} photo={photo} />
         </ol>
       );
     case "listItem":
       return (
         <li>
-          <Blocks blocks={block.children} marks={marks} />
+          <Blocks blocks={block.children} marks={marks} photo={photo} />
         </li>
       );
     case "blockquote":
       return (
         <blockquote>
-          <Blocks blocks={block.children} marks={marks} />
+          <Blocks blocks={block.children} marks={marks} photo={photo} />
         </blockquote>
       );
     case "rule":
       return <hr className="border-base-300" />;
     case "photo":
-      return <NotePhotoLine id={block.id} />;
+      return photo ? photo(block.id) : <NotePhotoLine id={block.id} />;
   }
 }
 

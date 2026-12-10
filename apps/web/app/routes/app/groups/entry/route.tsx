@@ -31,7 +31,7 @@ import { entryTiming } from "~/lib/appointments/upcoming";
 import { entryHeading, landingField, titleState, withEventDraft } from "./entryPage";
 import { loadEntry } from "./loadEntry";
 import { useEntryMentions } from "./useEntryMentions";
-import { useEntryPrint, usePrintOnOpen } from "./useEntryPrint";
+import { useEntryPrint } from "./useEntryPrint";
 import { useLanding } from "./useLanding";
 import { useLiveEntry } from "./useLiveEntry";
 
@@ -113,7 +113,6 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   const [db] = useState(getSync);
   const editor = useRef<LiveNotesEditorHandle>(null);
   const printed = useEntryPrint(entry.id, loaderData.initial);
-  usePrintOnOpen();
   // A mention in the text links the provider, or adds the member, as the With row does.
   const mentions = useEntryMentions({
     groupId,
