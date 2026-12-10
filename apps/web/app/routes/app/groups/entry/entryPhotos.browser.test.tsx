@@ -4,6 +4,7 @@ import type { DocumentStore } from "../profile/documentsWorld";
 
 import { encodeNoteDoc, NOTE_FRAGMENT, NOTE_PHOTO_NODE, noteText } from "@caretook/data/domain";
 import { entryWords } from "@caretook/data/i18n";
+import { PRINT_PARAM } from "~/lib/live-notes/urls";
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -23,12 +24,15 @@ import {
   sealDocument,
 } from "../profile/documentsWorld";
 import * as entryRoute from "./route";
+import { PRINT_WAIT_MS } from "./useEntryPrint";
 
 // A photo placed in a note's shared text: a writer adds one from the
 // toolbar (online), it shows as its preview where the cursor was and lists
 // in the Files band; another editor on the same document shows it too; a
 // photo whose file was removed, or isn't on the device, is the photo-icon
-// line. Fictional drawn images only, on the stand-in server and store.
+// line. A picture marked disturbing shows the warning in its place, in the
+// note until Show, in the Files band's stack and rows, and in print as its
+// photo line. Fictional drawn images only, on the stand-in server and store.
 
 const ROUTES: DeviceRoute[] = [{ path: "/app/groups/:groupId/entries/:entryId", module: entryRoute }];
 const ADD_PHOTO = entryWords.text.editor.addPhoto;
@@ -150,6 +154,69 @@ describe("a photo in the note", () => {
     });
     await found(() => document.querySelector(".ProseMirror p"));
     expect(addButton()).toBeNull();
+  });
+});
+
+describe("a picture marked disturbing", () => {
+  const [MARKED, PLAIN] = ["5b2e8c10-4d3a-4f6b-9c21-0a1b2c3d4e61", "5b2e8c10-4d3a-4f6b-9c21-0a1b2c3d4e62"];
+  const REASON = "Wound before cleaning";
+  /** A note with the marked photo, then a plain one, both its files; opened for a viewer. */
+  const openMarked = async (url: (noteId: string) => string = (id) => appUrls.entry(TEST_GROUP.id, id)) => {
+    const [note, doc] = photoNote([MARKED, PLAIN]);
+    const store = newDocumentStore();
+    store.documents.push(
+      await sealDocument(store, {
+        id: MARKED,
+        kind: "entry",
+        entryId: note.id,
+        name: "Wound",
+        disturbingReason: REASON,
+      }),
+      await sealDocument(store, { id: PLAIN, kind: "entry", entryId: note.id, name: "Arm" }),
+    );
+    return openNote([note, doc], store, { role: "viewer", url: url(note.id) });
+  };
+  const loaded = (img: HTMLImageElement | null | undefined) => !!img && img.complete && img.naturalWidth > 0;
+  const band = () => document.querySelector<HTMLElement>("[data-region=files]");
+
+  test("in the note it shows the warning with its reason, not the picture, until Show; an unmarked one shows as before", async () => {
+    await openMarked();
+    await waitUntil(() => drawn().length === 1, "the plain photo's preview");
+    const warning = await found(() => document.querySelector(".ProseMirror [data-disturbing-warning]"));
+    expect(warning.querySelector("[data-disturbing-reason]")?.textContent).toBe(REASON);
+    expect(drawn()).toEqual([PLAIN]);
+    await userEvent.click(
+      await found(() => warning.querySelector<HTMLButtonElement>("[data-disturbing-show]")),
+    );
+    await waitUntil(() => drawn().length === 2, "the marked photo shown");
+    expect(drawn()).toEqual([MARKED, PLAIN]);
+  });
+
+  test("the Files band's closed stack and its rows show the warning icon, no preview", async () => {
+    await openMarked();
+    const stackOf = (id: string) => band()?.querySelector(`[data-file-stack] [data-stack-preview="${id}"]`);
+    await waitUntil(() => loaded(stackOf(PLAIN)?.querySelector("img")), "the plain photo in the stack");
+    expect(stackOf(MARKED)?.querySelector("[data-disturbing-warning=compact]")).not.toBeNull();
+    expect(stackOf(MARKED)?.querySelector("img")).toBeNull();
+    const toggle = await found(() => band()?.querySelector<HTMLButtonElement>("[data-section-toggle]"));
+    await userEvent.click(toggle);
+    const rowOf = (id: string) => band()?.querySelector(`[data-document="${id}"]`);
+    await waitUntil(() => loaded(rowOf(PLAIN)?.querySelector("img")), "the plain photo's row");
+    const icon = rowOf(MARKED)?.querySelector("[data-disturbing-warning=compact]");
+    expect(icon?.getAttribute("aria-label")).toContain(REASON);
+    expect(rowOf(MARKED)?.querySelector("img")).toBeNull();
+  });
+
+  test("print draws its photo line, and prints without waiting on it", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    await openMarked((id) => `${appUrls.entry(TEST_GROUP.id, id)}?${PRINT_PARAM}=1`);
+    // Before the wait's cap: a marked photo, which never draws, must not hold print up.
+    await expect.poll(() => print.mock.calls.length, { timeout: PRINT_WAIT_MS - 1_000 }).toBe(1);
+    const view = await found(() => document.querySelector("[data-print-entry] [data-print=text]"));
+    expect(view.querySelector(`p[data-note-photo="${MARKED}"]`)).not.toBeNull();
+    expect(view.querySelector(`img[data-note-photo="${MARKED}"]`)).toBeNull();
+    expect(loaded(view.querySelector<HTMLImageElement>(`img[data-note-photo="${PLAIN}"]`))).toBe(true);
+    print.mockRestore();
   });
 });
 
