@@ -80,6 +80,9 @@ export const { get, getById, list, create, update, remove, restoreOwnDelete, loc
 /** How long a `pending` document holds its bytes against the limits. */
 export const PENDING_HOLD_MINUTES = 60;
 
+/** Begun within the hold: a pending row still counts against the limits. */
+const withinHold = () => gt(t.createdAt, sql`now() - make_interval(mins => ${PENDING_HOLD_MINUTES})`);
+
 /** The live documents' bytes (file and preview): not removed, and ready or begun within the hold. */
 const liveBytes = async (where: SQL, tx?: Tx) => {
   const res = await dbMayFail(
@@ -87,16 +90,7 @@ const liveBytes = async (where: SQL, tx?: Tx) => {
       txOrDb(tx)
         .select({ bytes: sum(sql`${t.fileBytes} + coalesce(${t.previewBytes}, 0)`) })
         .from(t)
-        .where(
-          and(
-            where,
-            isNull(t.deletedAt),
-            or(
-              eq(t.state, "ready"),
-              gt(t.createdAt, sql`now() - make_interval(mins => ${PENDING_HOLD_MINUTES})`),
-            ),
-          ),
-        ),
+        .where(and(where, isNull(t.deletedAt), or(eq(t.state, "ready"), withinHold()))),
     "baseModel:list",
     { schemaName },
   );
@@ -153,7 +147,7 @@ export const ownPending = async (id: string, userId: string, tx?: Tx) => {
             eq(t.state, "pending"),
             isNull(t.deletedAt),
             eq(t.createdBy, userId),
-            gt(t.createdAt, sql`now() - make_interval(mins => ${PENDING_HOLD_MINUTES})`),
+            withinHold(),
           ),
         )
         .limit(1),
