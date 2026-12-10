@@ -3,7 +3,7 @@ import type { LocalDocument } from "~/lib/documents/documents.sync";
 import { entrySections } from "@caretook/data/i18n";
 import { ICON } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { documentIcon, usePreview } from "./DocumentsSection";
+import { DocumentIcon, usePreview } from "./DocumentsSection";
 
 /** How many previews the stack shows; the count after it is of all the files. */
 const STACK_MAX = 3;
@@ -32,7 +32,6 @@ export function FileStack({ files }: { files: readonly LocalDocument[] }) {
 
 function StackPreview({ file, depth }: { file: LocalDocument; depth: number }) {
   const preview = usePreview(file);
-  const Icon = documentIcon(file.mime);
   return (
     <span
       className="bg-base-300 border-base-100 relative flex size-7 items-center justify-center overflow-hidden rounded-md border-2"
@@ -42,7 +41,12 @@ function StackPreview({ file, depth }: { file: LocalDocument; depth: number }) {
       {preview ? (
         <img src={preview} alt="" className="size-full object-cover" data-stack-image="" />
       ) : (
-        <Icon className={`text-faint ${ICON}`} aria-hidden="true" data-stack-icon="" />
+        <DocumentIcon
+          mime={file.mime}
+          className={`text-faint ${ICON}`}
+          aria-hidden="true"
+          data-stack-icon=""
+        />
       )}
     </span>
   );

@@ -3,6 +3,7 @@ import type { LocalDocument } from "~/lib/documents/documents.sync";
 
 import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
+import type { LucideProps } from "lucide-react";
 import { ChevronRight, FileText, Image as ImageIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -176,7 +177,6 @@ export function DocumentList({
 function DocumentRow({ document, to, state }: { document: LocalDocument; to: string; state: unknown }) {
   const t = useText(profilePages);
   const preview = usePreview(document);
-  const Icon = documentIcon(document.mime);
   return (
     <li data-document={document.id} data-document-kind={document.kind}>
       <Link
@@ -194,7 +194,12 @@ function DocumentRow({ document, to, state }: { document: LocalDocument; to: str
               data-document-preview=""
             />
           ) : (
-            <Icon className={`text-faint ${ICON}`} aria-hidden="true" data-document-icon="" />
+            <DocumentIcon
+              mime={document.mime}
+              className={`text-faint ${ICON}`}
+              aria-hidden="true"
+              data-document-icon=""
+            />
           )}
         </span>
         <span className="min-w-0 flex-1">
