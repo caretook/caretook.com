@@ -23,8 +23,9 @@ const NOT_SETTLED: PreviewState = { url: null, settled: false };
 const NO_PREVIEW: PreviewState = { url: null, settled: true };
 
 /** The icon a file shows where it has no picture: a PDF's page, else an image's. */
-export const documentIcon = (mime: LocalDocument["mime"]) =>
-  mime === "application/pdf" ? FileText : ImageIcon;
+export function DocumentIcon({ mime, ...rest }: { mime: LocalDocument["mime"] } & LucideProps) {
+  return mime === "application/pdf" ? <FileText {...rest} /> : <ImageIcon {...rest} />;
+}
 
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: PreviewDocument) {
