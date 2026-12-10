@@ -1,7 +1,13 @@
 // check-companions.mjs: a change adds the registry-style tests that reach it by
 // enumeration, not by import, and a neighbouring change doesn't.
 import { describe, expect, it } from "vitest";
-import { catalogOnly, companionTests, reachedFromPackages } from "./check-companions.mjs";
+import {
+  catalogOnly,
+  catalogWordTests,
+  companionTests,
+  oldCatalogWords,
+  reachedFromPackages,
+} from "./check-companions.mjs";
 
 const CALL_LIMITS = "packages/api/src/callLimits.int.test.ts";
 const EXPORT = "packages/data/src/services/accountExport.int.test.ts";
@@ -67,6 +73,7 @@ describe("check-companions.mjs", () => {
       ["a service beside them", [EN, ES, "packages/data/src/services/todoService.ts"]],
       ["the i18n index beside them", [EN, "packages/data/src/i18n/index.ts"]],
       ["a package.json beside them", [EN, "apps/web/package.json"]],
+      ["a Vitest config beside them", [EN, "vitest.config.ts"]],
       ["no catalog", ["apps/web/app/routes/app/profile.tsx"]],
     ])("keeps them for %s", (_, changed) => {
       expect(catalogOnly(changed, none)).toBe(false);
@@ -76,6 +83,25 @@ describe("check-companions.mjs", () => {
       const url = "apps/web/app/lib/app-shell/appUrls.ts";
       expect(reachedFromPackages()).toContain(url);
       expect(catalogOnly([EN, url])).toBe(false);
+    });
+
+    it("finds the integration tests asserting the words a rewording removes, as the real tree has them", () => {
+      const patch = [
+        "--- a/packages/data/src/i18n/en/errors.ts",
+        '-    bloodPressureOrder: "The bottom number must be lower than the top one.",',
+        '+    bloodPressureOrder: "The bottom number must be below the top one.",',
+      ].join("\n");
+      expect(catalogWordTests(oldCatalogWords(patch))).toContain(
+        "packages/api/src/connectors/mcpWrites.int.test.ts",
+      );
+    });
+
+    it("cuts old words at placeholders and tags, and drops pieces too short to say anything", () => {
+      expect(
+        oldCatalogWords(
+          '-  a: "{{count}} doses left <b>today</b>", b: "Save",\n-  across lines of text\n+  c: "new words"',
+        ),
+      ).toEqual(["doses left", "across lines of text"]);
     });
   });
 });
