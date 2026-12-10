@@ -66,6 +66,9 @@ Every secret the workflows and `checkDeployEnv` (`apps/web/app/.server/deployEnv
 | `CLIENT_IP_HEADER`        | `x-vercel-forwarded-for`                                                                                                | yes            |
 | `NATIVE_APP_ORIGINS`      | **leave unset** until the native app ships; then `1`. Anything else fails the check.                                    | same           |
 | `BETTER_AUTH_SECRETS`     | **unset** until the first rotation of `BETTER_AUTH_SECRET`; then `<version>:<secret>`, current first (see _Rotation_)   | same           |
+| `BLOB_READ_WRITE_TOKEN`   | optional, all three or none: the private Blob store's token (see _Documents storage_)                                   | yes            |
+| `FILES_KMS_KEY_ARN`       | the KMS master key's ARN (its region is in it; no `AWS_REGION`)                                                         | yes            |
+| `FILES_AWS_ROLE_ARN`      | the AWS role Vercel signs in to with its OIDC token                                                                     | yes            |
 | `MIGRATIONS_DATABASE_URL` | Neon's **direct** URL (no `-pooler`) as `caretook_migrations`, with `?sslmode=verify-full`. Only here, never in Vercel. | **no**         |
 | `VERCEL_TOKEN`            | Vercel → Account settings → Tokens, scoped to the team; CI only                                                         | no             |
 | `POWERSYNC_ADMIN_TOKEN`   | PowerSync dashboard → personal access token; the Action passes it to the CLI as `PS_ADMIN_TOKEN`; CI only               | no             |
@@ -175,7 +178,7 @@ Staging only:
    - production: `caretook.com`, and `www.caretook.com` redirecting (308) to it;
    - staging: `staging.caretook.com`. Its noindex comes from `APP_ENV=staging` (robots.txt and the page meta) and `vercel.json`'s `X-Robots-Tag` on that host.
 4. **Off:** Web Analytics, Speed Insights and log drains (no analytics that can see health data). Don't buy longer log retention (Observability Plus). Record the runtime log retention in `data-copies.md` (**to confirm**).
-5. **Cron:** `vercel.json` runs `/api/cron/outbox` (email) and `/api/cron/calendar` (the calendar steps in order: reminders, Google push, Google pull, series top-up) every minute; Vercel sends `CRON_SECRET` as the bearer. Crons run on production deployments only, which is what both projects deploy.
+5. **Cron:** `vercel.json` runs `/api/cron/outbox` (email) and `/api/cron/calendar` (the calendar steps in order: reminders, Google push, Google pull, series top-up) every minute, and `/api/cron/files` (the documents purge, see _Documents storage_) daily at 04:17 UTC; Vercel sends `CRON_SECRET` as the bearer. Crons run on production deployments only, which is what both projects deploy.
 6. **Headers:** confirmed on staging: on a function's response the function's own header wins (one `Content-Security-Policy`, the full nonce policy; `/app`, `/sign-in`); prerendered and static files (`/`, `/features/`) get `vercel.json`'s short policy plus the page's `<meta>` CSP. Both match `docs/domain/security-headers.md`.
 7. `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `VERCEL_TOKEN` into the GitHub environment.
 
@@ -231,6 +234,23 @@ Members connect their own Google account per care group; Caretook makes a "Caret
 4. **Hand checks on staging:** sign in on two devices as seeded users and see an edit sync; send an invite to an allowlisted address and check it arrives in the inbox with SPF, DKIM and DMARC passing and no tracking; `robots.txt` disallows everything.
    - **Connectors** ([connectors](../docs/domain/connectors.md)): as Dev Family's owner (its switch is seeded on), add `https://<staging host>/mcp` as a custom connector in Claude (Settings → Connectors) and in ChatGPT (developer mode). Each should register, send you to `/connect`, and come back connected. Ask it to read today's timeline, then to log a vital: the client asks before the write, and the entry shows "via <client>". Then disconnect in Settings → Devices, and the next call fails.
 5. Production: the same, by a PR from `staging` into `main`, then Grant staff for the dev keeper's account. No seed.
+
+## Documents storage
+
+Profile documents and files on notes and events are sealed on the device, then kept in a **private** Vercel Blob store; each group's key is wrapped by one AWS KMS master key per environment, and Vercel signs in to AWS with its OIDC token (no stored AWS keys). Set up staging first; production is the same steps with its own store, key and role, later. Dev, tests and CI keep the stand-in store and key (`FILES_DIR`, `FILES_MASTER_KEY`), which a deployed environment ignores.
+
+The three settings are **all or none**: with none, documents stay off ("storage isn't available"); with only some, `pnpm deploy:env` fails and the server answers 503, naming the missing ones (never values).
+
+1. **The Blob store:** Vercel → Storage → Create → Blob, access **Private**, in the staging project's region. Connect it to the project's **staging** (Production) environment only. Vercel adds `BLOB_READ_WRITE_TOKEN` to the project; also put the same value in the GitHub `staging` environment secrets. This is a different store from the public marketing pictures one below: never share a token.
+2. **The KMS key:** in the AWS account and region you choose, create a **symmetric** key (usage: encrypt and decrypt), e.g. alias `caretook-staging-files`, with automatic rotation on. Its ARN (`arn:aws:kms:<region>:<account>:key/<id>`) is `FILES_KMS_KEY_ARN`; the app reads the region from it, so don't set `AWS_REGION`.
+3. **Vercel as an identity provider:** IAM → Identity providers → Add → OpenID Connect. Team issuer URL: `https://oidc.vercel.com/<team slug>` (Vercel → Settings → Security shows the issuer mode; use the team one), audience `https://vercel.com/<team slug>`.
+4. **The role:** IAM → Roles → Create → Web identity, that provider and audience. Edit the trust policy so the `sub` condition matches the staging environment only: `owner:<team slug>:project:<staging project name>:environment:production` (the project's deploys run as Vercel's "production" environment). Attach an inline policy allowing `kms:Encrypt` and `kms:Decrypt` on **that key's ARN alone**, nothing else. The role's ARN is `FILES_AWS_ROLE_ARN`.
+5. **The variables:** `BLOB_READ_WRITE_TOKEN`, `FILES_KMS_KEY_ARN` and `FILES_AWS_ROLE_ARN` in the staging Vercel project (mark the token sensitive) and in the GitHub `staging` environment secrets, then redeploy. `pnpm deploy:env staging` (or the deploy Action's first step) is the check.
+6. **Try it:** on staging, add a document to a profile and a photo to a note, then open each as another member. Add and open each take a call to AWS; if either fails, check the role's trust `sub` and the key policy first.
+7. **The purge:** `/api/cron/files` runs daily at 04:17 UTC behind `CRON_SECRET` and deletes, for good, files removed more than 30 days ago (including those of deleted notes and events) and uploads never confirmed after a day, each row and then its stored objects. A file restored in between is kept. Objects of a deleted group stay in the store but can't be opened: their group key goes with the group.
+8. **Production, later:** repeat steps 1 to 5 with a separate store, key and role trusting the production project's subject only. Never reuse staging's key.
+
+Rotating: replacing the Blob token is a new value in both places and a redeploy (existing objects stay readable only if the store is the same). Never replace `FILES_KMS_KEY_ARN` with another key while files exist: their wrapped group keys open only under the key that wrapped them.
 
 ## Marketing pictures (Vercel Blob)
 

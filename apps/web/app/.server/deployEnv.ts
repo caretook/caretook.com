@@ -65,6 +65,19 @@ const REQUIRED = [
 const REQUIRED_STAGING = ["MAIL_ALLOWLIST"] as const;
 const REQUIRED_STAGING_DEPLOY = ["SEED_USER_PASSWORD"] as const;
 
+/**
+ * The documents storage group (the Vercel Blob store, the KMS key, the AWS
+ * role Vercel signs in with). All or none on a deployed target: none leaves
+ * documents off (`storageUnavailable`), some is a half-set-up environment.
+ * No `AWS_REGION`: the key's ARN holds the region. `FILES_MASTER_KEY` is
+ * ignored when deployed.
+ */
+export const STORAGE_VARIABLES = [
+  "BLOB_READ_WRITE_TOKEN",
+  "FILES_KMS_KEY_ARN",
+  "FILES_AWS_ROLE_ARN",
+] as const;
+
 /** Every variable this check knows (the deploy workflows' secrets are checked against it). */
 export const DEPLOY_ENV_VARIABLES: readonly string[] = [
   ...REQUIRED,
@@ -73,6 +86,7 @@ export const DEPLOY_ENV_VARIABLES: readonly string[] = [
   "MIGRATIONS_DATABASE_URL",
   "NATIVE_APP_ORIGINS",
   "BETTER_AUTH_SECRETS",
+  ...STORAGE_VARIABLES,
 ];
 
 export const isDeployTarget = (value: string | undefined): value is DeployTarget =>
@@ -226,6 +240,12 @@ export function checkDeployEnv(
   // The native app's origins: off (unset) until the app ships, or exactly 1.
   if (has("NATIVE_APP_ORIGINS") && value(env, "NATIVE_APP_ORIGINS") !== "1")
     problem("NATIVE_APP_ORIGINS", 'must be unset or "1"');
+
+  // Documents storage: all three or none; the problem names the missing ones.
+  const storageSet = STORAGE_VARIABLES.filter(has);
+  if (storageSet.length > 0 && storageSet.length < STORAGE_VARIABLES.length)
+    for (const name of STORAGE_VARIABLES)
+      if (!has(name)) problem(name, "is not set (documents storage needs all of them or none)");
 
   // The seed's accounts on a public staging need a secret password.
   if (target === "staging" && has("SEED_USER_PASSWORD")) {
