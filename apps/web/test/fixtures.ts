@@ -853,6 +853,7 @@ export const recipientDocument = (v: Partial<Values<"recipientDocuments">> = {})
     previewKey: `preview-${id}`,
     wrappedKey: "d3JhcHBlZC1rZXk=",
     state: "ready",
+    disturbingReason: null,
     deletedAt: null,
     createdAt: created,
     updatedAt: created,

@@ -27,6 +27,7 @@ const row = (overrides: Partial<DocumentRow> = {}): DocumentRow => ({
   preview_key: "k-preview-1",
   wrapped_key: "d3JhcHBlZA==",
   state: "ready",
+  disturbing_reason: null,
   deleted_at: null,
   created_at: "2026-11-12T22:20:00.000000Z",
   updated_at: "2026-11-12T22:20:00.000000Z",
@@ -94,6 +95,30 @@ describe("documents on the device", () => {
       createdAt: "2026-11-12T22:20:00.000Z",
     });
     expect(toDocument(row({ kind: "passport" }))?.kind).toBe("other");
+  });
+
+  it("reads a marked picture's reason, and an unmarked one as null", () => {
+    expect(toDocument(row({ disturbing_reason: "Wound before cleaning" }))?.disturbingReason).toBe(
+      "Wound before cleaning",
+    );
+    expect(toDocument(row())?.disturbingReason).toBeNull();
+  });
+
+  it("still lists marked files, on the profile and on an entry", () => {
+    const marked = { disturbing_reason: "Bruise on the arm" };
+    const profile = device([
+      row({ id: "p", ...marked }),
+      row({ id: "q", created_at: "2026-11-01T08:00:00.000000Z" }),
+    ]);
+    expect(toDocuments(profile).map((d) => [d.id, d.disturbingReason])).toEqual([
+      ["p", "Bruise on the arm"],
+      ["q", null],
+    ]);
+    const onEntry = device(
+      [row({ id: "e", kind: "entry", entry_id: "e1", ...marked })],
+      entryFilesQuery("e1"),
+    );
+    expect(toDocuments(onEntry).map((d) => d.disturbingReason)).toEqual(["Bruise on the arm"]);
   });
 
   it("skips a half-synced row and one whose file type this build can't open", () => {

@@ -38,6 +38,21 @@ export const documentVisibleTo = (kind: StoredDocumentKind, role: Role) => {
 export const DOCUMENT_MIMES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
 export type DocumentMime = (typeof DOCUMENT_MIMES)[number];
 
+/** The stored types that are pictures (all but PDF): only these may be marked disturbing. */
+export const IMAGE_MIMES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const satisfies readonly DocumentMime[];
+export type ImageMime = (typeof IMAGE_MIMES)[number];
+
+/** Whether `mime` is a stored picture type (JPEG, PNG or WebP). */
+export const isImageMime = (mime: string | null | undefined): mime is ImageMime =>
+  IMAGE_MIMES.some((m) => m === mime);
+
+/** A disturbing mark's reason, in characters, at most (at least one). */
+export const DISTURBING_REASON_MAX = 200;
+
 const MB = 1024 * 1024;
 
 /** The largest file a document may hold, in bytes. */
