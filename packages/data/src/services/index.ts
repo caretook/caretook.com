@@ -228,5 +228,5 @@ export { seriesRoleService };
 
 import * as documentService from "./documentService";
 export { documentService };
-export type { DocumentBeginInput } from "./documentService";
-export { documentBeginZSchema } from "./documentService";
+export type { DocumentBeginInput, DocumentUpdateInput } from "./documentService";
+export { documentBeginZSchema, documentUpdateZSchema } from "./documentService";
