@@ -1,7 +1,7 @@
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 import type { LocalDocument } from "~/lib/documents/documents.sync";
 
-import { documentVisibleTo } from "@caretook/data/domain";
+import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { ChevronRight, FileText, Image as ImageIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -95,11 +95,11 @@ export function DocumentsSection({
       actions={canWrite && <AddDocument groupId={groupId} />}
     >
       {shown.length ? (
-        <List data-document-list="">
-          {shown.map((document) => (
-            <DocumentRow key={document.id} groupId={groupId} document={document} />
-          ))}
-        </List>
+        <DocumentList
+          documents={shown}
+          to={(document) => appUrls.document(groupId, document.id)}
+          state={PROFILE_SHEET_STATE}
+        />
       ) : (
         <EmptyState data-no-documents="">{t("documents.none")}</EmptyState>
       )}
@@ -145,15 +145,39 @@ function AddDocument({ groupId }: { groupId: string }) {
   );
 }
 
-function DocumentRow({ groupId, document }: { groupId: string; document: LocalDocument }) {
+/**
+ * The documents' rows, each a link to its sheet (`to`, with the router `state`
+ * it carries): preview (a PDF's icon), name, and its kind, left out for a
+ * note's or event's file, which has none for the person. One display for the
+ * profile's Documents and an entry's Files.
+ */
+export function DocumentList({
+  documents,
+  to,
+  state,
+}: {
+  documents: readonly LocalDocument[];
+  to: (document: LocalDocument) => string;
+  state?: unknown;
+}) {
+  return (
+    <List data-document-list="">
+      {documents.map((document) => (
+        <DocumentRow key={document.id} document={document} to={to(document)} state={state} />
+      ))}
+    </List>
+  );
+}
+
+function DocumentRow({ document, to, state }: { document: LocalDocument; to: string; state: unknown }) {
   const t = useText(profilePages);
   const preview = usePreview(document);
   const Icon = document.mime === "application/pdf" ? FileText : ImageIcon;
   return (
     <li data-document={document.id} data-document-kind={document.kind}>
       <Link
-        to={appUrls.document(groupId, document.id)}
-        state={PROFILE_SHEET_STATE}
+        to={to}
+        state={state}
         preventScrollReset
         className="motion-colors hover:bg-base-200 flex items-center gap-3 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
@@ -173,9 +197,11 @@ function DocumentRow({ groupId, document }: { groupId: string; document: LocalDo
           <span className="font-medium wrap-break-word" data-document-name="">
             {document.name}
           </span>
-          <span className="text-muted block text-sm" data-document-kind-label="">
-            {t(`documents.kinds.${document.kind}`)}
-          </span>
+          {document.kind !== ENTRY_FILE_KIND && (
+            <span className="text-muted block text-sm" data-document-kind-label="">
+              {t(`documents.kinds.${document.kind}`)}
+            </span>
+          )}
         </span>
         <ChevronRight className={`text-faint ${ICON} shrink-0`} aria-hidden="true" />
       </Link>

@@ -1,0 +1,113 @@
+import type { DeviceRoute } from "../../../../../test/device";
+import type { GroupRole } from "../../../../../test/fixtures";
+import type { SeededDocument } from "../profile/documentsWorld";
+
+import { profilePages } from "@caretook/data/i18n";
+import { describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { apiCalls } from "../../../../../test/api";
+import { renderWithDevice } from "../../../../../test/device";
+import { fx, TEST_GROUP, at } from "../../../../../test/fixtures";
+import { found } from "../../../../../test/found";
+import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
+import * as entryRoute from "./route";
+import * as fileRoute from "./files/view/route";
+
+// A note's or event's Files band: the documents list's display on the entry
+// page, each file opening the profile's document sheet over the same server
+// rules. Writers remove with Undo; a viewer opens and sees no Remove. A note
+// with no files has no band, and another entry's file isn't shown. Fictional
+// drawn images only, on the stand-in server and store.
+
+const G = "/app/groups/:groupId";
+const ROUTES: DeviceRoute[] = [
+  { path: `${G}/entries/:entryId`, module: entryRoute },
+  { path: `${G}/entries/:entryId/files/:documentId`, module: fileRoute },
+];
+
+const NOTE = fx.note({
+  id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb011",
+  title: "Call with the pharmacy",
+  text: "They're out until Thursday.",
+  occurredAt: at(),
+});
+const OTHER_NOTE = fx.note({
+  id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb012",
+  title: "Slept well",
+  text: "Fine.",
+});
+const FILE = {
+  id: "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f21",
+  kind: "entry",
+  entryId: NOTE.id,
+  name: "Lab report",
+} as const satisfies SeededDocument;
+const ELSEWHERE = {
+  id: "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f22",
+  kind: "entry",
+  entryId: OTHER_NOTE.id,
+  name: "Rash photo",
+} as const satisfies SeededDocument;
+
+const entryUrl = (id: string) => appUrls.entry(TEST_GROUP.id, id);
+const band = () => document.querySelector<HTMLElement>("[data-region=files]");
+const rowOf = (id: string) => band()?.querySelector(`[data-document="${id}"]`);
+const sheet = () => document.querySelector("[role=dialog] [data-document-view]");
+
+const open = async (seeds: SeededDocument[], { role = "owner", url = entryUrl(NOTE.id) } = {}) => {
+  const store = newDocumentStore();
+  for (const seed of seeds) store.documents.push(await sealDocument(store, seed));
+  const calls = apiCalls();
+  let push = async () => {};
+  const device = await renderWithDevice({
+    route: ROUTES,
+    url,
+    role: role as GroupRole,
+    connected: true,
+    fixtures: [NOTE, OTHER_NOTE, documentRows(store, role as GroupRole)],
+    api: calls.record(documentHandlers(store, role as GroupRole, () => push())),
+  });
+  push = () => device.sync(documentRows(store, role as GroupRole));
+  return { ...device, store };
+};
+
+describe("an entry's Files band", () => {
+  test("a viewer sees the note's file, without a kind, and opens it", async () => {
+    const device = await open([FILE, ELSEWHERE], { role: "viewer" });
+    const link = await found(() => rowOf(FILE.id)?.querySelector("a"));
+    expect(rowOf(ELSEWHERE.id) ?? null).toBeNull();
+    expect(band()?.querySelector("[data-document-kind-label]")).toBeNull();
+    await userEvent.click(link);
+    const img = await found(() => sheet()?.querySelector<HTMLImageElement>("img[data-document-image]"));
+    await expect.poll(() => img.complete && img.naturalWidth > 0).toBe(true);
+    expect(device.location()).toBe(appUrls.entryFile(TEST_GROUP.id, NOTE.id, FILE.id));
+    expect(document.querySelector("[data-remove-document]")).toBeNull();
+  });
+
+  test("a note with no files shows no band", async () => {
+    await open([ELSEWHERE]);
+    await found(() => document.querySelector("[data-entry-todos]"));
+    expect(band()).toBeNull();
+  });
+
+  test("a writer's Remove takes the file off the band, and Undo brings it back", async () => {
+    const device = await open([FILE], { url: appUrls.entryFile(TEST_GROUP.id, NOTE.id, FILE.id) });
+    await found(sheet);
+    await userEvent.click(page.getByRole("button", { name: profilePages.text.documents.view.remove }));
+    await expect.poll(() => !sheet() && device.location()).toBe(entryUrl(NOTE.id));
+    await expect.poll(() => band()).toBeNull();
+
+    const label = profilePages.text.undo.documentRemoved.replace("{{name}}", FILE.name);
+    await userEvent.click(
+      page.getByRole("alertdialog", { name: label }).getByRole("button", { name: "Undo" }),
+    );
+    await expect.poll(() => rowOf(FILE.id)).not.toBeNull();
+    expect(device.store.documents.find((d) => d.id === FILE.id)?.deletedAt).toBeNull();
+  });
+
+  test("another entry's file sent to this entry's URL lands on the entry's page", async () => {
+    const device = await open([ELSEWHERE], { url: appUrls.entryFile(TEST_GROUP.id, NOTE.id, ELSEWHERE.id) });
+    await expect.poll(() => device.location()).toBe(entryUrl(NOTE.id));
+  });
+});

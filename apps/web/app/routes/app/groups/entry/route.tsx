@@ -25,6 +25,7 @@ import { eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { EntryCancelledBanner } from "./EntryCancelledBanner";
 import { EntryPageHeader } from "./EntryPageHeader";
 import { EntryPrintView } from "./EntryPrintView";
+import { EntryFiles } from "./EntryFiles";
 import { EntryTodos } from "./EntryTodos";
 import { EntryVisitPrep } from "./EntryVisitPrep";
 import { entryTiming } from "~/lib/appointments/upcoming";
@@ -265,6 +266,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />
             )}
+            {live.stored && canHaveNoteDocument(entry.kind) && <EntryFiles entryId={entry.id} />}
           </>
         )}
       </div>
