@@ -19,7 +19,7 @@ Shared by the five fix topics (`fixes-ui`, `fixes-tooling`, `fixes-perf`, `fixes
 
 For fixes-bug's next 10 slices, counted from the first slice that runs after this rule lands. Spend about a fifth of the slice's work on it, no more.
 
-- **Write scratch tests first**, aimed at the bug's kind (a former member, a late offline replay, interval-dose edges, role checks): `*.scratch.test.ts` (Node) or `*.scratch.browser.test.tsx` (the component device), beside the code. They are git-ignored and run only by `VITEST_SCRATCH=1 pnpm exec vitest run --project 'scratch*' <file>`.
+- **Write scratch tests first**, aimed at the bug's kind (a former member, a late offline replay, interval-dose edges, role checks): `*.scratch.test.ts` (Node), `*.scratch.int.test.ts` (Node on the test database, like an integration test; under `packages/*/src/`) or `*.scratch.browser.test.tsx` (the component device), beside the code. They are git-ignored and run only by `VITEST_SCRATCH=1 pnpm exec vitest run --project 'scratch*' <file>`.
 - **Keep one:** the test that answers "what real bug makes this fail that no other test catches?", renamed to a normal test file; break the behaviour and see it fail.
 - **Count, then delete** every scratch file before any check (git-ignored files still reach typecheck and lint).
 - **Hand-off:** "wrote N, kept M, found K" (K: bugs the scratch tests found) and what scratch covered; what it couldn't settle goes to `to-test/TO-TRY.md`.
