@@ -188,15 +188,17 @@ streams:
         FROM appointment_series_role WHERE group_id IN my_groups
       # The recipient's documents every member sees (a DNR or advance directive,
       # and "other") and the files on notes and events (`entry`, with their
-      # `entry_id`), once stored (`state` ready), removed ones included (so
-      # deletes reach devices, and Undo). The wrapped key is useless without
-      # the group's key, which never syncs. ID and insurance cards are writers' only.
+      # `entry_id`), once stored (`state` ready) and only at audience `everyone`,
+      # removed ones included (so deletes reach devices, and Undo). The wrapped
+      # key is useless without the group's key, which never syncs. ID and
+      # insurance cards, and narrower audiences, come in the streams below; a
+      # file whose audience changes moves between them on the next sync.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
         preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
         created_by, updated_by
         FROM recipient_document WHERE group_id IN my_groups
-        AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND state = 'ready'
+        AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND audience = 'everyone' AND state = 'ready'
 
   # The recipient's sensitive details (phones, email, address, insurance,
   # outside contacts) for owners, admins and caretakers only (WRITER_ROLES in
@@ -215,14 +217,36 @@ streams:
         SELECT id, group_id, recipient_id, phones, email, address, insurance, outside_contacts, updated_at,
         created_at, created_by, updated_by
         FROM care_recipient_details WHERE group_id IN writer_groups
-      # The recipient's ID and insurance cards (documents), once stored: as the
-      # details above, writers' devices only.
+      # The recipient's files for writers' devices only, once stored: every kind
+      # at audience `everyone` or `writers` (`fileVisibleTo`; ID and insurance
+      # cards at either, as the details above). `admins` is the next stream's.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
         preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
         created_by, updated_by
         FROM recipient_document WHERE group_id IN writer_groups
-        AND (kind = 'id' OR kind = 'insurance') AND state = 'ready'
+        AND (audience = 'everyone' OR audience = 'writers') AND state = 'ready'
+
+  # The recipient's files at audience `admins`, every kind, for owners and
+  # admins only (GROUP_MANAGER_ROLES in constants/roles.ts; `audienceIncludes`):
+  # other roles' devices never hold them. A role or audience change moves a
+  # device in or out on its next sync. PowerSync has no `IN (…)` over a list,
+  # so this lists the roles that aren't managers: every new role that isn't a
+  # manager must be excluded here too.
+  care_group_managers:
+    auto_subscribe: true
+    with:
+      manager_groups: >-
+        SELECT group_id FROM care_group_member
+        WHERE user_id = auth.user_id() AND role != 'caretaker' AND role != 'viewer'
+        AND role != 'easy_helper' AND role != 'easy_viewer'
+    queries:
+      - >-
+        SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
+        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
+        created_by, updated_by
+        FROM recipient_document WHERE group_id IN manager_groups
+        AND audience = 'admins' AND state = 'ready'
 
   # Co-members' public profiles (name, picture and avatar choice) for author names.
   member_profiles:
