@@ -110,9 +110,11 @@ const NODE_DIRS = [
   "packages/auth/src",
   "packages/api/src/rpc",
 ];
+const INT_DIRS = ["packages/data/src/db", "packages/api/src/rpc", "packages/auth/src"];
 const BROWSER_DIRS = ["apps/web/app/routes/app", "apps/web/test"];
 const SCRATCH = [
   ...NODE_DIRS.map((dir) => ({ path: `${dir}/probe.scratch.test.ts`, project: "scratch" })),
+  ...INT_DIRS.map((dir) => ({ path: `${dir}/probe.scratch.int.test.ts`, project: "scratch:int" })),
   ...BROWSER_DIRS.map((dir) => ({
     path: `${dir}/probe.scratch.browser.test.tsx`,
     project: "scratch:browser",
@@ -166,10 +168,14 @@ describe("scratch tests", () => {
   });
 
   it("git tracks no scratch file", () => {
-    const tracked = execFileSync("git", ["ls-files", "*.scratch.test.ts", "*.scratch.browser.test.tsx"], {
-      cwd: ROOT,
-      encoding: "utf8",
-    });
+    const tracked = execFileSync(
+      "git",
+      ["ls-files", "*.scratch.test.ts", "*.scratch.int.test.ts", "*.scratch.browser.test.tsx"],
+      {
+        cwd: ROOT,
+        encoding: "utf8",
+      },
+    );
     expect(tracked).toBe("");
   });
 });
