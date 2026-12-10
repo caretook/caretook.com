@@ -84,12 +84,18 @@ describe("adding a file to an entry", () => {
     expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: EVENT.id, state: "ready" }]);
   });
 
-  test("an Easy helper has Add on their own note and not on another's; a viewer never", async () => {
+  test("an Easy helper has Add on their own note", async () => {
     await open(MY_NOTE, { role: "easy_helper" });
-    await found(() => addButton());
+    await found(addButton);
+  });
+
+  test("an Easy helper has no Files band on another's note", async () => {
     await open(THEIR_NOTE, { role: "easy_helper" });
     await found(() => document.querySelector("[data-region=title]"));
     expect(band()).toBeNull();
+  });
+
+  test("a viewer has no Add, and no band on a note with no files", async () => {
     await open(MY_NOTE, { role: "viewer" });
     await found(() => document.querySelector("[data-region=title]"));
     expect(band()).toBeNull();
