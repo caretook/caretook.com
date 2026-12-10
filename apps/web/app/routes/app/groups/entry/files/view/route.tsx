@@ -1,15 +1,14 @@
 import type { Route } from "./+types/route";
 import type { DocumentRow } from "~/lib/documents/documents.sync";
-import type { ActionResult } from "~/lib/core/api";
 import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { canChangeEntry } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { redirect, useFetcher, useLocation, useNavigate } from "react-router";
+import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { useCloseSheet } from "~/lib/app-shell/useCloseSheet";
 import { sessionContext } from "~/lib/auth/session";
 import { formString } from "~/lib/core/form";
 import { entryFilesQuery, toDocuments, useEntryFiles } from "~/lib/documents/documents.sync";
@@ -22,6 +21,7 @@ import { useOnline } from "~/lib/sync/useOnline";
 import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { readRows, toTimelineEntry } from "~/lib/timeline/timeline.sync";
 import { DocumentGone, DocumentView, markDocument } from "../../../profile/documents/DocumentView";
+import { useDocumentRemoval } from "../../../profile/documents/useDocumentRemoval";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedProfileSave } from "~/lib/profiles/profileSave";
 
@@ -68,35 +68,14 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
   const t = useText(profilePages);
   const group = useGroup();
   const online = useOnline();
-  const navigate = useNavigate();
-  const { state } = useLocation() as { state: unknown };
   const { entryId, documentId } = params;
-  const closed = useRef(false);
   // Back to the page it was opened from; opened by a link or a reload, the entry's page replaces it.
-  const groupId = group.id;
-  const close = useCallback(() => {
-    if (closed.current) return;
-    closed.current = true;
-    if (openedFromEntry(state)) void navigate(-1);
-    else void navigate(appUrls.entry(groupId, entryId), { replace: true, preventScrollReset: true });
-  }, [navigate, state, groupId, entryId]);
+  const close = useCloseSheet(openedFromEntry, appUrls.entry(group.id, entryId));
   const entryRows = useLiveQuery(entrySql, [entryId, group.id], loaderData.entryRows);
   const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
   const canRemove = !!entry && canChangeEntry({ role: group.role, userId: group.userId, entry });
   const document = useEntryFiles(entryId, loaderData.rows).find((d) => d.id === documentId);
-  const fetcher = useFetcher<ActionResult>();
-  // Removing it here closes the sheet (rather than saying it's gone); a refused
-  // Remove drops the mark, so a later removal elsewhere does say so.
-  const [removed, setRemoved] = useState(false);
-  const result = fetcher.state === "idle" ? fetcher.data : undefined;
-  useEffect(() => {
-    if (removed && result?.ok) close();
-  }, [removed, result, close]);
-  const removedHere = removed && !(result && !result.ok);
-  const remove = () => {
-    setRemoved(true);
-    void fetcher.submit({ [FOR_USER_FIELD]: loaderData.userId }, { method: "post" });
-  };
+  const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
 
   return (
     <Sheet
@@ -109,8 +88,8 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
           document={document}
           canRemove={canRemove}
           online={online}
-          busy={fetcher.state !== "idle"}
-          refusal={result && !result.ok ? result.error : null}
+          busy={busy}
+          refusal={refusal}
           onRemove={remove}
           onMark={(reason) => markDocument(document, reason, loaderData.userId)}
           onClose={close}

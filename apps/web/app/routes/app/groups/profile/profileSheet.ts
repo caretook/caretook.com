@@ -1,6 +1,5 @@
-import { useCallback, useRef } from "react";
-import { useLocation, useNavigate } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useCloseSheet } from "~/lib/app-shell/useCloseSheet";
 import { openedFromProfile } from "~/lib/profiles/profileSheetLink";
 
 // The profile's edit sheets are child routes (`profile/basics`, and later
@@ -15,14 +14,5 @@ export { openedFromProfile, PROFILE_SHEET_STATE } from "~/lib/profiles/profileSh
  * otherwise (a bookmark, a reload) the profile replaces it, so Back never
  * reopens it. Only the first call counts.
  */
-export function useCloseProfileSheet(groupId: string) {
-  const navigate = useNavigate();
-  const { state } = useLocation() as { state: unknown };
-  const closed = useRef(false);
-  return useCallback(() => {
-    if (closed.current) return;
-    closed.current = true;
-    if (openedFromProfile(state)) void navigate(-1);
-    else void navigate(appUrls.profile(groupId), { replace: true, preventScrollReset: true });
-  }, [navigate, state, groupId]);
-}
+export const useCloseProfileSheet = (groupId: string) =>
+  useCloseSheet(openedFromProfile, appUrls.profile(groupId));
