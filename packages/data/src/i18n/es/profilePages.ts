@@ -120,6 +120,7 @@ export default {
           "Toma una foto o elige una (o un PDF), de hasta 20 MB. Las fotos se reducen y se cifran en este dispositivo.",
         kind: "¿Qué es?",
         name: "Nombre",
+        notYetHere: "Documento agregado. Aparecerá aquí cuando este dispositivo se ponga al día.",
       },
       refused: {
         chooseFile: "Elige una foto o un PDF.",

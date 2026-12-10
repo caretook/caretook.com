@@ -2,7 +2,8 @@ import { rpc } from "../core/rpc";
 import { fromBase64Url } from "./documentFile";
 
 // The group's file key on this device: fetched once per group while the page
-// lives, kept in memory only (never stored, never logged).
+// lives, kept in memory only (never stored, never logged), and forgotten when
+// the user's data is (`forgetUserData`).
 
 const groupKeys = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
 
@@ -13,9 +14,18 @@ const groupKeys = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
 export const groupKeyFor = (groupId: string) => {
   let key = groupKeys.get(groupId);
   if (!key) {
-    key = rpc.documents.groupKey({ groupId }).then(({ key: encoded }) => fromBase64Url(encoded));
-    groupKeys.set(groupId, key);
-    key.catch(() => groupKeys.delete(groupId));
+    const asked = rpc.documents.groupKey({ groupId }).then(({ key: encoded }) => fromBase64Url(encoded));
+    groupKeys.set(groupId, asked);
+    // Only this ask's entry goes: a later one, made after a forget, stays.
+    asked.catch(() => {
+      if (groupKeys.get(groupId) === asked) groupKeys.delete(groupId);
+    });
+    key = asked;
   }
   return key;
+};
+
+/** Forgets every group key this tab holds; the next `groupKeyFor` asks the server again. */
+export const forgetGroupKeys = () => {
+  groupKeys.clear();
 };
