@@ -134,8 +134,8 @@ export const groupKey = async (ctx: ServiceContext, groupId: string) => {
     let made: string;
     try {
       made = await keys.wrap(new Uint8Array(randomBytes(FILE_KEY_BYTES)), groupId);
-    } catch {
-      return newError({ code: "documentService:keyUnavailable" });
+    } catch (cause) {
+      return newError({ code: "documentService:keyUnavailable", cause });
     }
     const stored = await withTransaction(async (tx) => {
       const inserted = await dbMayFail(
@@ -156,8 +156,8 @@ export const groupKey = async (ctx: ServiceContext, groupId: string) => {
   }
   try {
     return await keys.unwrap(wrapped, groupId);
-  } catch {
-    return newError({ code: "documentService:keyUnavailable" });
+  } catch (cause) {
+    return newError({ code: "documentService:keyUnavailable", cause });
   }
 };
 

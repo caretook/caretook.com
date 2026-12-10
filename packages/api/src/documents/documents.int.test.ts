@@ -3,7 +3,9 @@ import type { Api } from "../testing";
 
 import {
   asLocalFileStore,
+  documentService,
   exportService,
+  isError,
   fileStore,
   recipientDocumentModel,
   timelineEntryService,
@@ -100,6 +102,15 @@ describe("documents.groupKey", () => {
     expect(await codesOf(w.outsider.documents.groupKey({ groupId: w.groupId }))).toBe(
       "NOT_FOUND:documentService:notFound",
     );
+  });
+
+  it("keeps the key service's failure as the cause when the key won't open", async () => {
+    const w = await world();
+    await w.owner.documents.groupKey({ groupId: w.groupId });
+    vi.stubEnv("FILES_MASTER_KEY", "another-master-key");
+    const res = await documentService.groupKey(w.u.owner.ctx, w.groupId);
+    expect(isError(res) && res.code).toBe("documentService:keyUnavailable");
+    expect(isError(res) && res.cause).toBeInstanceOf(Error);
   });
 });
 

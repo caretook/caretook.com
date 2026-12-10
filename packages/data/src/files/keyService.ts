@@ -1,6 +1,7 @@
 import { DecryptCommand, EncryptCommand, KMSClient } from "@aws-sdk/client-kms";
 import { awsCredentialsProvider } from "@vercel/functions/oidc";
 
+import { logSkip } from "../logging";
 import { openWith, sealingKey, sealWith } from "../utils/seal";
 
 // Wraps a group's file key for storage (server only), with the group's id
@@ -57,10 +58,16 @@ export const kmsRegion = (keyArn: string) => {
 
 // One client per key and role, so its signed-in credentials are reused.
 let cached: { id: string; service: KeyService } | undefined;
+let badArnLogged = false;
 
 const deployedKeyService = (keyArn: string, roleArn: string): KeyService | null => {
   const region = kmsRegion(keyArn);
-  if (!region) return null;
+  if (!region) {
+    // Logged, not thrown: documents answer `storageUnavailable` as with no settings.
+    if (!badArnLogged) logSkip("files: FILES_KMS_KEY_ARN is not a KMS key ARN, so documents are off");
+    badArnLogged = true;
+    return null;
+  }
   const id = `${keyArn} ${roleArn}`;
   if (cached?.id !== id) {
     const client = new KMSClient({
