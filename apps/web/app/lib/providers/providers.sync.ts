@@ -39,6 +39,7 @@ import {
   nowTimestamp,
   readRows,
 } from "../timeline/timeline.sync";
+import { linkTimes } from "./entryProviders";
 import { planImport } from "./providerImport";
 
 // The provider directory and entry links on this device: local queries for
@@ -475,15 +476,21 @@ const linkableEntry = async (db: SyncDb, entryId: string) => {
   return { id: entry.id, groupId: entry.group_id };
 };
 
-const linkRow = (groupId: string, entryId: string, providerId: string, db: SyncDb) => {
+/** A new link's row, timed after the entry's latest link so it reads back last (`linkTimes`). */
+const linkRow = async (groupId: string, entryId: string, providerId: string, db: SyncDb) => {
   const now = nowTimestamp();
+  const [latest] = await readRows<DeviceRow<typeof timelineEntryProviders, "created_at">>(db, {
+    sql: "SELECT created_at FROM timeline_entry_provider WHERE entry_id = ? ORDER BY created_at DESC LIMIT 1",
+    params: [entryId],
+  });
+  const [linkedAt = now] = linkTimes(now, 1, latest?.created_at);
   return {
     id: entryProviderId(entryId, providerId),
     groupId,
     entryId,
     providerId,
-    createdAt: now,
-    updatedAt: now,
+    createdAt: linkedAt,
+    updatedAt: linkedAt,
     createdBy: db.userId,
     updatedBy: db.userId,
   };
@@ -512,7 +519,7 @@ export const linkProvider = async (
   if (!provider || provider.groupId !== entry.groupId) return providerMissing;
   if (!(await canWrite(db, entry.groupId))) return forbidden;
 
-  const row = linkRow(entry.groupId, entryId, providerId, db);
+  const row = await linkRow(entry.groupId, entryId, providerId, db);
   if (await isLinked(db, row.id)) return { ok: true };
   await db.drizzle.insert(timelineEntryProviders).values(row);
   return { ok: true };
@@ -549,7 +556,7 @@ export const createAndLinkProvider = async (
   if ("ok" in entry) return entry;
   const row = await newProviderRow(db, entry.groupId, input);
   if ("ok" in row) return row;
-  const link = linkRow(entry.groupId, entryId, row.id, db);
+  const link = await linkRow(entry.groupId, entryId, row.id, db);
   await db.drizzle.transaction(async (tx) => {
     await tx.insert(providers).values(row);
     await tx.insert(timelineEntryProviders).values(link);
@@ -697,7 +704,7 @@ export const importAndLinkProvider = async (
       updatedBy: db.userId,
     });
   }
-  const link = linkRow(entry.groupId, entryId, result.id, db);
+  const link = await linkRow(entry.groupId, entryId, result.id, db);
   const linked = await isLinked(db, link.id);
   await db.drizzle.transaction(async (tx) => {
     // The practice first, then the provider, then the link: the upload queue keeps that order.
