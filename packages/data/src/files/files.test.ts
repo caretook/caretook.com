@@ -5,7 +5,8 @@ import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import { fileStore, localFileStore, verifyLocalToken, writeLocal } from "./fileStore";
-import { keyService } from "./keyService";
+import { EncryptCommand } from "@aws-sdk/client-kms";
+import { keyService, kmsKeyService, kmsRegion, type KmsClient } from "./keyService";
 
 const env = { NODE_ENV: "test" } as NodeJS.ProcessEnv;
 const tokenOf = (url: string) => new URL(url, "http://x").searchParams.get("t");
@@ -40,20 +41,68 @@ describe("local file store links", () => {
 });
 
 describe("key service", () => {
-  it("round-trips 32 bytes for its group and throws for another", () => {
+  it("round-trips 32 bytes for its group and throws for another", async () => {
     const service = keyService(env)!;
     const key = new Uint8Array(randomBytes(32));
-    const wrapped = service.wrap(key, "group-1");
+    const wrapped = await service.wrap(key, "group-1");
     expect(wrapped).not.toContain(Buffer.from(key).toString("base64url"));
-    expect(Array.from(service.unwrap(wrapped, "group-1"))).toEqual(Array.from(key));
-    expect(() => service.unwrap(wrapped, "group-2")).toThrow();
+    expect(Array.from(await service.unwrap(wrapped, "group-1"))).toEqual(Array.from(key));
+    await expect(service.unwrap(wrapped, "group-2")).rejects.toThrow();
   });
 });
 
-describe("deployed without a vendor or secret", () => {
-  it("has neither a store nor a key service", () => {
-    const staging = { NODE_ENV: "production", APP_ENV: "staging" } as NodeJS.ProcessEnv;
-    expect(fileStore(staging)).toBeNull();
-    expect(keyService(staging)).toBeNull();
+const KEY_ARN = "arn:aws:kms:us-west-2:111122223333:key/00000000-0000-4000-8000-000000000001";
+
+/** A stand-in for KMS: a ciphertext opens only under the key and context it was made with. */
+const fakeKms = (): KmsClient => {
+  const sealed = new Map<string, { plain: Uint8Array; keyId?: string; context: string }>();
+  return {
+    send: (command) => {
+      if (command instanceof EncryptCommand) {
+        const { Plaintext, KeyId, EncryptionContext } = command.input;
+        const blob = new Uint8Array(randomBytes(48));
+        sealed.set(Buffer.from(blob).toString("hex"), {
+          plain: Plaintext!,
+          keyId: KeyId,
+          context: JSON.stringify(EncryptionContext),
+        });
+        return Promise.resolve({ CiphertextBlob: blob, KeyId });
+      }
+      const { CiphertextBlob, KeyId, EncryptionContext } = command.input;
+      const found = sealed.get(Buffer.from(CiphertextBlob!).toString("hex"));
+      if (!found || found.keyId !== KeyId || found.context !== JSON.stringify(EncryptionContext))
+        return Promise.reject(new Error("InvalidCiphertextException"));
+      return Promise.resolve({ Plaintext: found.plain, KeyId });
+    },
+  };
+};
+
+describe("KMS key service", () => {
+  it("wraps and unwraps through KMS with the group as context, and refuses another group", async () => {
+    const service = kmsKeyService({ client: fakeKms(), keyId: KEY_ARN });
+    const key = new Uint8Array(randomBytes(32));
+    const wrapped = await service.wrap(key, "group-1");
+    expect(Array.from(await service.unwrap(wrapped, "group-1"))).toEqual(Array.from(key));
+    await expect(service.unwrap(wrapped, "group-2")).rejects.toThrow();
+  });
+});
+
+describe("deployed", () => {
+  const staging = { NODE_ENV: "production", APP_ENV: "staging", FILES_MASTER_KEY: "a-secret" };
+  const both = { FILES_KMS_KEY_ARN: KEY_ARN, FILES_AWS_ROLE_ARN: "arn:aws:iam::111122223333:role/files" };
+
+  it("uses KMS with both settings, and has no key service with either missing", () => {
+    expect(keyService({ ...staging, ...both })).not.toBeNull();
+    expect(keyService({ ...staging, FILES_KMS_KEY_ARN: KEY_ARN })).toBeNull();
+    expect(keyService({ ...staging, FILES_AWS_ROLE_ARN: both.FILES_AWS_ROLE_ARN })).toBeNull();
+  });
+
+  it("reads the region from the key ARN", () => {
+    expect(kmsRegion(KEY_ARN)).toBe("us-west-2");
+    expect(kmsRegion("not-an-arn")).toBeNull();
+  });
+
+  it("has no store without a vendor", () => {
+    expect(fileStore({ NODE_ENV: "production", APP_ENV: "staging" })).toBeNull();
   });
 });
