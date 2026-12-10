@@ -140,11 +140,31 @@ export type DocumentBeginInput = z.input<typeof documentBeginZSchema>;
 const isDocumentMime = (mime: string): mime is (typeof DOCUMENT_MIMES)[number] =>
   (DOCUMENT_MIMES as readonly string[]).includes(mime);
 
+/** Signed links the device PUTs a document's sealed file and preview to. */
+const uploadLinks = async (
+  store: NonNullable<ReturnType<typeof fileStore>>,
+  row: Pick<RecipientDocument, "fileKey" | "fileBytes" | "previewKey" | "previewBytes">,
+) => {
+  const type = "application/octet-stream";
+  const fileUploadUrl = await store.uploadUrl(row.fileKey, {
+    type,
+    bytes: row.fileBytes,
+    expiresIn: LINK_SECONDS,
+  });
+  const previewUploadUrl =
+    row.previewKey === null || row.previewBytes === null
+      ? null
+      : await store.uploadUrl(row.previewKey, { type, bytes: row.previewBytes, expiresIn: LINK_SECONDS });
+  return { fileUploadUrl, previewUploadUrl };
+};
+
 /**
  * Start adding a document (writers): checks its type, the file cap and both
  * limits against the live documents, stores a `pending` row and returns the
  * links the device uploads the sealed file and preview to. A pending
  * document counts against the limits for an hour, until it is confirmed.
+ * The same begin again, by its adder within that hour, gets fresh links for
+ * the same row; any other taken id is `exists`.
  */
 export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
   withTransaction(async (tx) => {
@@ -171,7 +191,23 @@ export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
     if (!recipient) return notFound();
     const taken = await recipientDocumentModel.exists(id, tx);
     if (isError(taken)) return taken;
-    if (taken) return newError({ code: "documentService:exists" });
+    if (taken) {
+      // A retry of the adder's own begin gets fresh links for the same row,
+      // with no new limit check: the row still counts while within the hold.
+      const own = await recipientDocumentModel.ownPending(id, actorId(ctx), tx);
+      if (isError(own)) return own;
+      const same =
+        own &&
+        own.groupId === groupId &&
+        own.kind === kind &&
+        own.name === name &&
+        own.mime === mime &&
+        own.fileBytes === fileBytes &&
+        own.previewBytes === previewBytes &&
+        own.wrappedKey === wrappedKey;
+      if (!same) return newError({ code: "documentService:exists" });
+      return { document: own, ...(await uploadLinks(configured.store, own)) };
+    }
 
     const adding = fileBytes + (previewBytes ?? 0);
     const locked = await recipientDocumentModel.lockLimits(groupId, actorId(ctx), tx);
@@ -205,18 +241,7 @@ export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
     if (isError(created)) return created;
     if (!created) return notFound();
 
-    const { store } = configured;
-    const type = "application/octet-stream";
-    const fileUploadUrl = await store.uploadUrl(fileKey, {
-      type,
-      bytes: fileBytes,
-      expiresIn: LINK_SECONDS,
-    });
-    const previewUploadUrl =
-      previewKey === null || previewBytes === null
-        ? null
-        : await store.uploadUrl(previewKey, { type, bytes: previewBytes, expiresIn: LINK_SECONDS });
-    return { document: created, fileUploadUrl, previewUploadUrl };
+    return { document: created, ...(await uploadLinks(configured.store, created)) };
   }, ctx);
 
 /**
