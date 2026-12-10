@@ -6,7 +6,7 @@ import { useFetcher } from "react-router";
 import { ConfirmDialog, Message, ToggleField } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { turnOffMessage } from "./assistants";
 
 /**

@@ -10,7 +10,7 @@ import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/com
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { memberName } from "../groupSettings";
 import { connectionScopeLabel } from "./assistants";
 

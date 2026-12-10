@@ -18,7 +18,7 @@ import { updateDocument } from "~/lib/documents/updateDocument";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
-import { failedSaveText } from "~/routes/app/groups/profile/profileSheet";
+import { failedSaveText } from "~/lib/profiles/profileSave";
 import { useOnline } from "~/lib/sync/useOnline";
 import { DisturbingWarning } from "./DisturbingWarning";
 

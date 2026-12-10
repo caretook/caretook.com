@@ -9,7 +9,7 @@ import { SaveRow } from "~/components/settings";
 import { Field } from "~/components/ui";
 import { CONTACT_FIELD } from "~/lib/core/contactForm";
 import { useText } from "~/lib/i18n/useText";
-import { FOR_USER_FIELD } from "../account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 
 /**
  * Your contact details: phone numbers, a contact email (your sign-in email

@@ -1,11 +1,11 @@
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
-import type { Answered } from "../../settings/account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 
 import { members } from "@caretook/data/i18n";
 import { load, toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
-import { refusedFor } from "../../settings/account/refusedFor";
+import { refusedFor } from "~/lib/auth/refusedFor";
 import { textOf } from "~/lib/i18n/text";
 
 // How the group's settings subpages (`details`, `members`) talk to the

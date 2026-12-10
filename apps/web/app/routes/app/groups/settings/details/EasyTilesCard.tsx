@@ -13,7 +13,7 @@ import { FIXED_TILES, recipientWords, TILE_CHOICES, tileKey, tileLabel } from "~
 import { useEasySetup } from "~/lib/assistant/easyMode.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { tileFieldName } from "../groupSettings";
 
 const MODES: readonly EasyTileMode[] = ["learned", "fixed", "custom"];

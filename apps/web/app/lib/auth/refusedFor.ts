@@ -2,7 +2,7 @@ import type { ActionResult } from "~/lib/core/api";
 
 import { ORPCError } from "@orpc/client";
 import { data } from "react-router";
-import { whoseSession } from "./whoseSession";
+import { whoseSession } from "~/lib/auth/whoseSession";
 
 /** The field that names the user a form was shown to, whom its call names. */
 export const FOR_USER_FIELD = "forUser";

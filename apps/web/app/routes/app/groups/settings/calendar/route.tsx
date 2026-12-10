@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { Answered } from "../../../settings/account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 
 import { connections, groupSettings } from "@caretook/data/i18n";
 import { SettingsPage } from "~/components/settings";
