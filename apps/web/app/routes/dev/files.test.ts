@@ -32,8 +32,9 @@ const call = (method: string, link: string, key = KEY, body?: Uint8Array) => {
   return method === "GET" ? loader(args) : action(args);
 };
 
-const putLink = () =>
-  store().uploadUrl(KEY, { type: "application/octet-stream", bytes: BYTES.length, expiresIn: 60 });
+const putLink = async () =>
+  (await store().uploadUrl(KEY, { type: "application/octet-stream", bytes: BYTES.length, expiresIn: 60 }))
+    .url;
 const getLink = () => store().downloadUrl(KEY, 60);
 
 beforeEach(async () => {
