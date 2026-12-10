@@ -1,3 +1,5 @@
+import type { FileAudience } from "@caretook/data/domain";
+
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import {
@@ -11,10 +13,17 @@ import {
   easyTilesZSchema,
   userService,
 } from "@caretook/data";
+import { FILE_AUDIENCES } from "@caretook/data/domain";
 import { unwrap } from "../errors";
 import { authedProcedure, ensureTwoFactor, managerProcedure } from "../procedures";
 import { profileCareGroup } from "../profiles/profiles";
 import { createCareGroup } from "./groups";
+
+/** The group's two starting audiences for new files. */
+const audiencesOf = (group: { documentAudience: FileAudience; entryFileAudience: FileAudience }) => ({
+  documentAudience: group.documentAudience,
+  entryFileAudience: group.entryFileAudience,
+});
 
 const id = z.uuid();
 const ids = (values: string[]) => ({ type: "inArray" as const, value: values });
@@ -126,8 +135,10 @@ export const careGroup = {
   }),
 
   /**
-   * Rename a group, or choose how easy mode picks its tiles (`easyTiles`;
-   * null: learned from use). Owners and admins; fields left out keep their
+   * Rename a group, choose how easy mode picks its tiles (`easyTiles`;
+   * null: learned from use), or set the audiences a new profile document
+   * and a new file on a note or event start at (`documentAudience`,
+   * `entryFileAudience`). Owners and admins; fields left out keep their
    * value. Other members get a 403, non-members a 404. The Assistants switch
    * (`connectorsEnabled`, connectors) is owners' only (an admin gets a 403);
    * turning it off disconnects every member's assistant, and turning it on
@@ -136,12 +147,17 @@ export const careGroup = {
    */
   update: managerProcedure
     .input(
-      careGroupInsertZSchema.pick({ name: true }).partial().extend({
-        groupId: id,
-        easyTiles: easyTilesZSchema.nullable().optional(),
-        connectorsEnabled: z.boolean().optional(),
-        connectorsReadOnly: z.boolean().optional(),
-      }),
+      careGroupInsertZSchema
+        .pick({ name: true })
+        .partial()
+        .extend({
+          groupId: id,
+          easyTiles: easyTilesZSchema.nullable().optional(),
+          documentAudience: z.enum(FILE_AUDIENCES).optional(),
+          entryFileAudience: z.enum(FILE_AUDIENCES).optional(),
+          connectorsEnabled: z.boolean().optional(),
+          connectorsReadOnly: z.boolean().optional(),
+        }),
     )
     .handler(async ({ context, input }) => {
       const group = unwrap(await careGroupService.getById(context, input.groupId));
@@ -149,15 +165,17 @@ export const careGroup = {
       const data = {
         ...(input.name !== undefined && { name: input.name }),
         ...(input.easyTiles !== undefined && { easyTiles: input.easyTiles }),
+        ...(input.documentAudience !== undefined && { documentAudience: input.documentAudience }),
+        ...(input.entryFileAudience !== undefined && { entryFileAudience: input.entryFileAudience }),
         ...(input.connectorsEnabled !== undefined && { connectorsEnabled: input.connectorsEnabled }),
         ...(input.connectorsReadOnly !== undefined && { connectorsReadOnly: input.connectorsReadOnly }),
       };
       if (Object.keys(data).length === 0)
-        return { id: group.id, name: group.name, easyTiles: group.easyTiles };
+        return { id: group.id, name: group.name, easyTiles: group.easyTiles, ...audiencesOf(group) };
       const [saved = group] = updated(
         await careGroupService.update(context, { filter: { id: eq(group.id) }, data }),
       );
-      return { id: saved.id, name: saved.name, easyTiles: saved.easyTiles };
+      return { id: saved.id, name: saved.name, easyTiles: saved.easyTiles, ...audiencesOf(saved) };
     }),
 
   /**
