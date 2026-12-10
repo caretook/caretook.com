@@ -51,7 +51,7 @@ describe("/api/cron/calendar", () => {
     // extends every series a fixed-clock file left behind (more of them each
     // day), work that ran past the test's timeout in a loaded full check.
     // Here no row is due, so each step runs its reads and writes nothing.
-    const now = new Date("2020-01-06T18:00:00.000Z");
+    const now = new Date("1990-01-01T18:00:00.000Z");
     const res = await handleCalendarCron(request(`Bearer ${secret}`), { secret, now });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { steps: { name: string; ok: boolean }[] };
