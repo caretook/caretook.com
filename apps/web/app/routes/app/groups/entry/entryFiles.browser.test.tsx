@@ -15,7 +15,7 @@ import * as entryRoute from "./route";
 import * as fileRoute from "./files/view/route";
 
 // A note's or event's Files band: the documents list's display on the entry
-// page, each file opening the profile's document sheet over the same server
+// page (right after People, starting closed with its stack), each file opening the profile's document sheet over the same server
 // rules. Writers remove with Undo; a viewer opens and sees no Remove. A note
 // with no files has no band for someone who can't add, and another entry's file isn't shown. Fictional
 // drawn images only, on the stand-in server and store.
@@ -55,6 +55,14 @@ const band = () => document.querySelector<HTMLElement>("[data-region=files]");
 const rowOf = (id: string) => band()?.querySelector(`[data-document="${id}"]`);
 const sheet = () => document.querySelector("[role=dialog] [data-document-view]");
 
+const toggle = () => band()?.querySelector<HTMLButtonElement>("[data-section-toggle]") ?? null;
+/** Open the closed band with a tap on its heading. */
+const openBand = async () => {
+  const button = await found(toggle);
+  if (button.getAttribute("aria-expanded") !== "true") await userEvent.click(button);
+  await expect.poll(() => toggle()?.getAttribute("aria-expanded")).toBe("true");
+};
+
 const open = async (seeds: SeededDocument[], { role = "owner", url = entryUrl(NOTE.id) } = {}) => {
   const store = newDocumentStore();
   for (const seed of seeds) store.documents.push(await sealDocument(store, seed));
@@ -72,10 +80,48 @@ const open = async (seeds: SeededDocument[], { role = "owner", url = entryUrl(NO
   return { ...device, store };
 };
 
+const MANY = ["31", "32", "33", "34"].map((n, i): SeededDocument => ({
+  id: `6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f${n}`,
+  kind: "entry",
+  entryId: NOTE.id,
+  name: `Page ${i + 1}`,
+  ...(i === 3 ? { mime: "application/pdf" as const } : {}),
+}));
+
 describe("an entry's Files band", () => {
+  test("it comes right after People and before the editor, starts closed with three small previews and the count, and a tap opens the list", async () => {
+    await open(MANY);
+    const files = await found(band);
+    const header = document.querySelector("main header");
+    const regions = [...(header?.querySelectorAll("section[data-region]") ?? [])].map((s) =>
+      s.getAttribute("data-region"),
+    );
+    expect(regions.at(-1)).toBe("files");
+    const people = await found(() => header?.querySelector("[data-people-button]"));
+    expect(people.compareDocumentPosition(files)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const editor = await found(() => document.querySelector(".ProseMirror"));
+    expect(files.compareDocumentPosition(editor)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+    const stack = await found(() => files.querySelector("[data-section-summary] [data-file-stack]"));
+    expect(stack.querySelectorAll("[data-stack-preview]")).toHaveLength(3);
+    expect(stack.querySelector("[data-file-count]")?.textContent).toBe("4");
+    expect(stack.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("4 files");
+    await openBand();
+    expect(files.querySelectorAll("[data-document]")).toHaveLength(4);
+  });
+
+  test("a PDF shows as its icon in the stack", async () => {
+    const [pdf] = [{ ...MANY[3]!, id: "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f41" }];
+    await open([pdf]);
+    const stack = await found(() => band()?.querySelector("[data-file-stack]"));
+    expect(stack.querySelector("[data-stack-icon]")).not.toBeNull();
+    expect(stack.querySelector("img")).toBeNull();
+  });
+
   test("a viewer sees the note's file, without a kind, and opens it", async () => {
     const device = await open([FILE, ELSEWHERE], { role: "viewer" });
     const link = await found(() => rowOf(FILE.id)?.querySelector("a"));
+    await openBand();
     expect(rowOf(ELSEWHERE.id) ?? null).toBeNull();
     expect(band()?.querySelector("[data-document-kind-label]")).toBeNull();
     await userEvent.click(link);

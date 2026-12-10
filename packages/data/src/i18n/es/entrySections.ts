@@ -59,6 +59,9 @@ export default {
     },
     files: {
       title: "Archivos",
+      stack_one: "{{count}} archivo",
+      stack_many: "{{count}} archivos",
+      stack_other: "{{count}} archivos",
     },
     photo: "Foto",
   },
