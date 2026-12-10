@@ -62,11 +62,7 @@ const addButton = () =>
 const openNote = async (
   fixtures: Fixture[],
   store: DocumentStore,
-  {
-    role = "owner" as GroupRole,
-    connected = true,
-    url,
-  }: { role?: GroupRole; connected?: boolean; url: string },
+  { role = "owner", connected = true, url }: { role?: GroupRole; connected?: boolean; url: string },
 ) => {
   let push = async () => {};
   const device = await renderWithDevice({
@@ -105,10 +101,9 @@ describe("a photo in the note", () => {
     expect(store.documents).toMatchObject([{ id, kind: "entry", entryId: note.id, name: "arm.jpg" }]);
     const listed = [...document.querySelectorAll("[data-region=files] [data-document]")];
     expect(listed.map((row) => row.getAttribute("data-document"))).toEqual([id]);
-    const shown = document.querySelector(`.ProseMirror img[data-note-photo="${id}"]`);
-    expect(shown?.compareDocumentPosition(document.querySelector(".ProseMirror p")!)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    const shown = await found(() => document.querySelector(`.ProseMirror img[data-note-photo="${id}"]`));
+    const text = await found(() => document.querySelector(".ProseMirror p"));
+    expect(shown.compareDocumentPosition(text)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   test("a photo whose file was removed, or isn't on the device, is the photo-icon line", async () => {
