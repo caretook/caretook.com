@@ -42,6 +42,9 @@ export const careGroups = sqliteTable("care_group", {
   detailsOutsideAllowed: integer("details_outside_allowed"),
   // The owners' read-only choice for assistants (1 or 0). Synced, never uploaded.
   connectorsReadOnly: integer("connectors_read_only"),
+  // The audiences a new profile document and a new file on a note or event start at (FILE_AUDIENCES).
+  documentAudience: text("document_audience"),
+  entryFileAudience: text("entry_file_audience"),
 });
 
 export const careGroupMembers = sqliteTable(
@@ -738,6 +741,8 @@ export const recipientDocuments = sqliteTable(
     wrappedKey: text("wrapped_key"),
     state: text("state"),
     disturbingReason: text("disturbing_reason"),
+    // Who among the members sees the file, beyond its kind's rule (FILE_AUDIENCES).
+    audience: text("audience"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),
