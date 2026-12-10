@@ -295,6 +295,7 @@ function RenameDocument({ document, onDone }: { document: LocalDocument; onDone:
       onDone();
     } catch (e) {
       setError(await failedSaveText(e, userId));
+    } finally {
       setBusy(false);
     }
   };
@@ -325,7 +326,11 @@ function RenameDocument({ document, onDone }: { document: LocalDocument; onDone:
           />
         )}
       </Field>
-      {error && <Message tone="error">{error}</Message>}
+      {error && (
+        <Message tone="error" data-document-rename-error="">
+          {error}
+        </Message>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()} data-rename-save="">
           {t("documents.rename.save")}
