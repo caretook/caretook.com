@@ -9,7 +9,14 @@ import {
   PERSON_STORAGE_LIMIT,
 } from "@caretook/data/domain";
 import { isWriterRole } from "@caretook/data/permissions";
-import { FILE_AAD, newFileKey, PREVIEW_AAD, seal, wrapFileKey } from "~/lib/documents/documentFile";
+import {
+  FILE_AAD,
+  newFileKey,
+  PREVIEW_AAD,
+  seal,
+  toBase64Url,
+  wrapFileKey,
+} from "~/lib/documents/documentFile";
 import { refusal } from "../../../../../test/api";
 import { newId, recipientDocument, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
@@ -139,10 +146,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
   });
   return {
     "documents.groupKey": () => ({
-      key: btoa(String.fromCharCode(...GROUP_KEY))
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=+$/, ""),
+      key: toBase64Url(GROUP_KEY),
     }),
     "documents.links": (input: unknown) => {
       installFileStore(store);
