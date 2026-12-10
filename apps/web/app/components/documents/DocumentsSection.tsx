@@ -16,10 +16,24 @@ import { useText } from "~/lib/i18n/useText";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { useOnline } from "~/lib/sync/useOnline";
 
+type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">;
+type PreviewState = { url: string | null; settled: boolean };
+const NOT_SETTLED: PreviewState = { url: null, settled: false };
+const NO_PREVIEW: PreviewState = { url: null, settled: true };
+
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
-export function usePreview(document: Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">) {
+export function usePreview(document: PreviewDocument) {
+  return usePreviewState(document).url;
+}
+
+/**
+ * `usePreview`, and whether it has settled: the preview is there, or it
+ * won't come (no preview, offline, a refused link, a wrong key), so the icon
+ * stays. Print waits on it.
+ */
+export function usePreviewState(document: PreviewDocument): PreviewState {
   const { id, groupId, previewKey, wrappedKey } = document;
-  const [url, setUrl] = useState<string | null>(null);
+  const [state, setState] = useState(NOT_SETTLED);
   useEffect(() => {
     if (!previewKey) return;
     let cancelled = false;
@@ -27,27 +41,32 @@ export function usePreview(document: Pick<LocalDocument, "id" | "groupId" | "pre
     void (async () => {
       try {
         const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
-        if (!links.previewUrl) return;
+        if (!links.previewUrl) {
+          if (!cancelled) setState(NO_PREVIEW);
+          return;
+        }
         const response = await fetch(links.previewUrl);
         if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
         const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
         const bytes = await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(id));
         if (cancelled) return;
         made = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
-        setUrl(made);
+        setState({ url: made, settled: true });
       } catch (e) {
         // No preview (offline, expired link, wrong key): the icon stays. Only
         // the document's id and the error are logged, never a key or its bytes.
-        if (!cancelled) console.error(`Couldn't show document ${id}'s preview`, e);
+        if (cancelled) return;
+        console.error(`Couldn't show document ${id}'s preview`, e);
+        setState(NO_PREVIEW);
       }
     })();
     return () => {
       cancelled = true;
       if (made) URL.revokeObjectURL(made);
-      setUrl(null);
+      setState(NOT_SETTLED);
     };
   }, [id, groupId, previewKey, wrappedKey]);
-  return url;
+  return previewKey ? state : NO_PREVIEW;
 }
 
 /**
