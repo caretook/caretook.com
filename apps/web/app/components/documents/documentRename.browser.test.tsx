@@ -3,7 +3,7 @@ import type { GroupRole } from "../../../test/fixtures";
 import type { SeededDocument } from "~/routes/app/groups/profile/documentsWorld";
 
 import { profilePages } from "@caretook/data/i18n";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import * as entryRoute from "~/routes/app/groups/entry/route";
@@ -21,7 +21,8 @@ import { found } from "../../../test/found";
 
 // Rename in the shared files list: a writer's pencil swaps a row's name for a
 // box; Save shows the new name and records Undo, which puts the old one back.
-// A viewer sees no pencil. The entry band and the profile's Documents use the
+// An unexpected error shows the went-wrong message and frees Save. A viewer
+// sees no pencil. The entry band and the profile's Documents use the
 // same list, over the stand-in server.
 
 const ROUTES: DeviceRoute[] = [{ path: "/app/groups/:groupId/entries/:entryId", module: entryRoute }];
@@ -107,6 +108,27 @@ describe("renaming a file in the list", () => {
 
     await undo(DOC.name);
     await expect.poll(() => nameOf(DOC.id)).toBe(DOC.name);
+  });
+
+  test("an unexpected error from the rename shows the went-wrong message and frees Save", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await openProfile({
+        documents: [DOC],
+        api: {
+          "documents.update": () => {
+            throw new Error("Not an oRPC refusal");
+          },
+        },
+      });
+      await found(() => document.querySelector(`[data-document="${DOC.id}"]`));
+      await rename(DOC.id, "Advance directive");
+      const error = await found(() => document.querySelector("[data-document-rename-error]"));
+      expect(error.textContent).toBe(profilePages.text.errors.wentWrong);
+      expect(document.querySelector("[data-rename-save]")?.hasAttribute("disabled")).toBe(false);
+    } finally {
+      quiet.mockRestore();
+    }
   });
 
   test("offline the pencil is disabled", async () => {
