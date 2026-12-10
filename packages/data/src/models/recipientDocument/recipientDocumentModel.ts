@@ -1,6 +1,6 @@
 import type { SQL } from "drizzle-orm";
 import type { RecipientDocument, RecipientDocumentInsert, Tx } from "../../db";
-import type { StoredDocumentKind } from "../../domain/documents/documentRules";
+import type { FileAudience, StoredDocumentKind } from "../../domain/documents/documentRules";
 import type { AuthUser } from "../../permissions";
 import type { QuerySelectArgs } from "../base/queryHelpers";
 
@@ -10,7 +10,12 @@ import { SYSTEM_USER } from "../../constants";
 import { GROUP_ROLE_NAMES } from "../../constants/roles";
 import { dbMayFail, txOrDb } from "../../db";
 import { careGroupMemberSchema, recipientDocumentSchema } from "../../db/schema";
-import { STORED_DOCUMENT_KINDS, documentVisibleTo } from "../../domain/documents/documentRules";
+import {
+  FILE_AUDIENCES,
+  STORED_DOCUMENT_KINDS,
+  audienceIncludes,
+  documentVisibleTo,
+} from "../../domain/documents/documentRules";
 import { isError, newError } from "../../errors";
 import { isSystemUser } from "../../permissions";
 import { softDeleteFunctions } from "../base/softDeleteModel";
@@ -32,14 +37,19 @@ const t = recipientDocumentSchema;
 const member = alias(careGroupMemberSchema, "document_member");
 const qb = new QueryBuilder();
 
-/** The roles that see each set of kinds (`documentVisibleTo`), one entry per set. */
-const KIND_SETS = (() => {
-  const sets = new Map<string, { kinds: StoredDocumentKind[]; roles: string[] }>();
+/**
+ * The roles that see each set of kinds (`documentVisibleTo`) at each set of
+ * audiences (`audienceIncludes`), one entry per pair of sets. A file is
+ * visible when both let the role in (`fileVisibleTo`).
+ */
+const VISIBLE_SETS = (() => {
+  const sets = new Map<string, { kinds: StoredDocumentKind[]; audiences: FileAudience[]; roles: string[] }>();
   for (const role of GROUP_ROLE_NAMES) {
     const kinds = STORED_DOCUMENT_KINDS.filter((kind) => documentVisibleTo(kind, role));
-    if (!kinds.length) continue;
-    const key = kinds.join(",");
-    const set = sets.get(key) ?? { kinds, roles: [] };
+    const audiences = FILE_AUDIENCES.filter((audience) => audienceIncludes(audience, role));
+    if (!kinds.length || !audiences.length) continue;
+    const key = `${kinds.join(",")}|${audiences.join(",")}`;
+    const set = sets.get(key) ?? { kinds, audiences, roles: [] };
     set.roles.push(role);
     sets.set(key, set);
   }
@@ -47,9 +57,10 @@ const KIND_SETS = (() => {
 })();
 
 /**
- * Reads see only the kinds the actor's role in the row's group sees: a
- * document's kind and the actor's membership, both in SQL. The system sees
- * every kind; anyone else outside the group, none (the scope refuses them).
+ * Reads see only the files the actor's role in the row's group sees: a
+ * document's kind and audience and the actor's membership, all in SQL. The
+ * system sees every file; anyone else outside the group, none (the scope
+ * refuses them).
  */
 const readWhere = (authUser: AuthUser | null): SQL | undefined => {
   if (!authUser || isSystemUser(authUser)) return undefined;
@@ -60,8 +71,8 @@ const readWhere = (authUser: AuthUser | null): SQL | undefined => {
       .where(and(eq(member.userId, authUser.id), inArray(member.role, roles as never[])));
   return (
     or(
-      ...KIND_SETS.map(({ kinds, roles }) =>
-        and(inArray(t.kind, kinds), inArray(t.groupId, groupsWith(roles))),
+      ...VISIBLE_SETS.map(({ kinds, audiences, roles }) =>
+        and(inArray(t.kind, kinds), inArray(t.audience, audiences), inArray(t.groupId, groupsWith(roles))),
       ),
     ) ?? sql`false`
   );
@@ -226,13 +237,13 @@ export const removeFor = async (actorId: string, id: string, tx: Tx) => {
 };
 
 /**
- * Rename a live document or set or clear its disturbing mark as `actorId`
+ * Rename a live document, set or clear its disturbing mark or change its audience as `actorId`
  * (`updatedBy` set to them); null when no live document has `id`.
  */
 export const updateFor = async (
   actorId: string,
   id: string,
-  values: Partial<Pick<RecipientDocument, "name" | "disturbingReason">>,
+  values: Partial<Pick<RecipientDocument, "name" | "disturbingReason" | "audience">>,
   tx: Tx,
 ) => {
   const res = await dbMayFail(

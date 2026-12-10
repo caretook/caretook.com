@@ -41,6 +41,10 @@ export const DOCUMENTS_ERRORS = {
     message: "Only a photo can be marked disturbing",
     statusCode: 400,
   },
+  "documentService:audienceNotAllowed": {
+    message: "You can't choose that audience for this file",
+    statusCode: 403,
+  },
   "documentService:groupFull": {
     message: "This care group's storage is full. Remove a document to make room.",
     statusCode: 409,
