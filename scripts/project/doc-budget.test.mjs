@@ -75,11 +75,49 @@ describe("budgets", () => {
 });
 
 describe("modes", () => {
-  it("warn exits 0 with docs over budget and lists them", () => {
+  it("warn exits 0 with docs over budget that didn't grow since the base, and lists them", () => {
     const r = cli("warn");
     expect(r.code).toBe(0);
     expect(r.out).toContain("docs/domain/big.md");
     expect(r.out).not.toContain("small.md");
+  });
+  // Warn mode applies the land rule against the merge base with dev, so `pnpm check` fails
+  // before the commit a landing would refuse.
+  describe("warn against the merge base with dev", () => {
+    beforeAll(() => {
+      g("checkout", "-q", "-b", "w", "dev");
+      put("docs/domain/grows.md", 11 * KB + 2);
+    });
+    afterAll(() => {
+      g("checkout", "-q", "--", ".");
+      g("checkout", "-q", "dev");
+    });
+    const warn = (argv, budgets) => {
+      const err = [];
+      const code = run(["warn", ...argv, "--repo", repo], {
+        out: () => {},
+        err: (s) => err.push(s),
+        ...(budgets ? { budgets } : {}),
+      });
+      return { code, err: err.join("\n") };
+    };
+    it("fails for a doc over budget that grew since the base and names it", () => {
+      const r = warn([]);
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("docs/domain/grows.md");
+      expect(r.err).toContain("base 11265 B");
+      expect(r.err).not.toContain("big.md");
+    });
+    it("passes for a land-exempt doc that grew", () => {
+      const budgets = [
+        { pattern: "docs/domain/grows.md", bytes: 10 * KB, landExempt: true },
+        { pattern: "docs/domain/*.md", bytes: 10 * KB },
+      ];
+      expect(warn([], budgets).code).toBe(0);
+    });
+    it("passes when the base can't be found", () => {
+      expect(warn(["--base", "nope"]).code).toBe(0);
+    });
   });
   it("warn exits 0 even outside a repo", () => {
     const r = run(["warn", "--repo", tmpdir(), "--head", "nope"], { out: () => {}, err: () => {} });
