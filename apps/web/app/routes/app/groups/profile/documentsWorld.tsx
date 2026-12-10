@@ -1,4 +1,4 @@
-import type { DocumentKind, DocumentMime } from "@caretook/data/domain";
+import type { DocumentKind, DocumentMime, StoredDocumentKind } from "@caretook/data/domain";
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import {
@@ -34,7 +34,9 @@ const LINK_SECONDS = 600;
 
 export type StoredDocument = {
   id: string;
-  kind: DocumentKind;
+  kind: StoredDocumentKind;
+  /** The note or event a file of kind `entry` is on. */
+  entryId: string | null;
   name: string;
   mime: DocumentMime;
   fileBytes: number;
@@ -84,7 +86,9 @@ export const tinyPdf = () =>
 /** A document to seal into the store: a drawn JPEG with its preview unless it says otherwise. */
 export type SeededDocument = {
   id?: string;
-  kind?: DocumentKind;
+  kind?: StoredDocumentKind;
+  /** The note or event it is on (with kind `entry`). */
+  entryId?: string;
   name?: string;
   mime?: DocumentMime;
   /** The plain file (default: a drawn JPEG, or a tiny PDF for `application/pdf`). */
@@ -108,6 +112,7 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
   const stored: StoredDocument = {
     id,
     kind: seed.kind ?? "directive",
+    entryId: seed.entryId ?? null,
     name: seed.name ?? "DNR 2026",
     mime,
     fileBytes: file.byteLength,
@@ -176,7 +181,12 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       const refused = writers();
       if (refused) return refused;
       const v = input as Input &
-        Omit<StoredDocument, "fileKey" | "previewKey" | "state" | "deletedAt" | "createdBy">;
+        Omit<
+          StoredDocument,
+          "kind" | "entryId" | "fileKey" | "previewKey" | "state" | "deletedAt" | "createdBy"
+        > & {
+          kind: DocumentKind;
+        };
       if (!DOCUMENT_KINDS.includes(v.kind)) return refusal("documentService:invalid");
       if (v.fileBytes > MAX_SEALED_BYTES || (v.previewBytes ?? 0) > MAX_SEALED_BYTES)
         return refusal("documentService:tooLarge");
@@ -185,6 +195,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       const stored: StoredDocument = {
         id: v.id,
         kind: v.kind,
+        entryId: null,
         name: v.name,
         mime: v.mime,
         fileBytes: v.fileBytes,

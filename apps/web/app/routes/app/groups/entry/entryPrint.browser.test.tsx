@@ -1,8 +1,12 @@
+import { encodeNoteDoc, NOTE_FRAGMENT, NOTE_PHOTO_NODE, noteText } from "@caretook/data/domain";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import * as Y from "yjs";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
+import { PRINT_PARAM } from "~/lib/live-notes/urls";
+import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
 import * as timeline from "../timeline/route";
 import * as entryRoute from "./route";
 
@@ -125,5 +129,72 @@ describe("Print in the ⋯ menu", () => {
     await expect.poll(() => part("title")).toBe("Visit with Dr. Lark");
     await device.settle();
     expect(print).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a photo in the note", () => {
+  const LINES = ["Rash on the left arm", "Smaller than Monday"];
+  const PHOTO = "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f21";
+  /** A note holding a paragraph, the photo, then a paragraph, as the editor stores them. */
+  const photoNote = () => {
+    const doc = new Y.Doc();
+    const texts = LINES.map(() => new Y.XmlText());
+    const [before, after] = texts.map((t) => {
+      const p = new Y.XmlElement("paragraph");
+      p.push([t]);
+      return p;
+    });
+    const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
+    doc.getXmlFragment(NOTE_FRAGMENT).push([before!, photo, after!]);
+    texts.forEach((t, i) => t.insert(0, LINES[i]!));
+    photo.setAttribute("id", PHOTO);
+    const note = fx.note({ occurredAt: hoursAgo(1 / 6) });
+    return {
+      note,
+      doc: fx.document({ ownerId: note.id, text: noteText(doc), snapshot: encodeNoteDoc(doc) }),
+    };
+  };
+  /** The print view's note, in order: its paragraphs' text, a drawn preview, a photo-icon line. */
+  const printed = () =>
+    [...(VIEW()?.querySelectorAll("[data-print=text] p, [data-print=text] img") ?? [])].map((el) => {
+      if (el instanceof HTMLImageElement) return el.complete && el.naturalWidth > 0 ? "preview" : "not drawn";
+      return el.hasAttribute("data-note-photo") ? "photo line" : el.textContent;
+    });
+
+  /** Opens the note to print (`?print=1`, a row's Print) with the photo on `fileOn`; what printed. */
+  const printOnOpen = async (fileOn: "this note" | "another note") => {
+    const { note, doc } = photoNote();
+    const other = fx.note({ occurredAt: hoursAgo(1) });
+    const store = newDocumentStore();
+    const entryId = fileOn === "this note" ? note.id : other.id;
+    store.documents.push(await sealDocument(store, { id: PHOTO, kind: "entry", entryId, name: "Rash" }));
+    let atPrint: unknown[] = [];
+    const print = vi.spyOn(window, "print").mockImplementation(() => {
+      atPrint = printed();
+    });
+    // The preview's link is held until the page is up, as a slow network would.
+    const api = documentHandlers(store, "caretaker", () => Promise.resolve());
+    let release = () => undefined as void;
+    const up = new Promise<void>((resolve) => (release = resolve));
+    await renderWithDevice({
+      route: ROUTES,
+      url: `${entryPath(note.id)}?${PRINT_PARAM}=1`,
+      role: "caretaker",
+      connected: true,
+      api: { ...api, "documents.links": (input: unknown) => up.then(() => api["documents.links"](input)) },
+      fixtures: [other, note, doc, documentRows(store, "caretaker")],
+    });
+    await waitUntil(() => printed().length === 3, "the print view");
+    release();
+    await expect.poll(() => print.mock.calls.length).toBe(1);
+    return atPrint;
+  };
+
+  test("a page opened to print waits for the photo's preview, between the paragraphs", async () => {
+    expect(await printOnOpen("this note")).toEqual([LINES[0], "preview", LINES[1]]);
+  });
+
+  test("another note's photo copied in prints as the photo line", async () => {
+    expect(await printOnOpen("another note")).toEqual([LINES[0], "photo line", LINES[1]]);
   });
 });

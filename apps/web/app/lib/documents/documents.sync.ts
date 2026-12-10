@@ -1,18 +1,19 @@
-import type { DocumentKind, DocumentMime } from "@caretook/data/domain";
+import type { DocumentMime, StoredDocumentKind } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, recipientDocuments } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
-import { DOCUMENT_KINDS, DOCUMENT_MIMES } from "@caretook/data/domain";
+import { DOCUMENT_KINDS, DOCUMENT_MIMES, STORED_DOCUMENT_KINDS } from "@caretook/data/domain";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
 import { fromLocalTimestamp } from "../timeline/timeline.sync";
 
 // The recipient's documents on this device: the rows the streams bring (a
-// directive or "other" for every member, an ID or insurance card for writers
-// only), read for the profile's Documents section. Down only: adding and
-// removing go through the server. The bytes are never here, only the store's
-// keys and the file's wrapped key.
+// directive, "other" and the files on notes and events for every member, an
+// ID or insurance card for writers only), read for the profile's Documents
+// section and an entry's Files. Down only: adding and removing go through the
+// server. The bytes are never here, only the store's keys and the file's
+// wrapped key.
 
 /** A `recipient_document` row as `SELECT *` returns it. */
 export type DocumentRow = DeviceRow<typeof recipientDocuments>;
@@ -21,7 +22,9 @@ export type LocalDocument = {
   id: string;
   groupId: string;
   recipientId: string;
-  kind: DocumentKind;
+  kind: StoredDocumentKind;
+  /** The note or event a file of kind `entry` is on; null for a profile document. */
+  entryId: string | null;
   name: string;
   mime: DocumentMime;
   fileBytes: number;
@@ -35,7 +38,8 @@ export type LocalDocument = {
   createdBy: string;
 };
 
-const isKind = (value: string | null): value is DocumentKind => DOCUMENT_KINDS.some((kind) => kind === value);
+const isKind = (value: string | null): value is StoredDocumentKind =>
+  STORED_DOCUMENT_KINDS.some((kind) => kind === value);
 const isMime = (value: string | null): value is DocumentMime => DOCUMENT_MIMES.some((mime) => mime === value);
 
 /**
@@ -51,6 +55,7 @@ export const toDocument = (row: DocumentRow): LocalDocument | null => {
     groupId: row.group_id,
     recipientId: row.recipient_id ?? "",
     kind: isKind(row.kind) ? row.kind : "other",
+    entryId: row.entry_id,
     name: row.name,
     mime: row.mime,
     fileBytes: row.file_bytes,
@@ -66,12 +71,23 @@ export const toDocument = (row: DocumentRow): LocalDocument | null => {
 export const toDocuments = (rows: readonly DocumentRow[]) =>
   rows.map(toDocument).filter((d): d is LocalDocument => d !== null);
 
-/** The group's live, stored documents, newest first. */
+/** The profile's kinds as SQL literals (the profile lists no entry's files). */
+const PROFILE_KINDS_SQL = DOCUMENT_KINDS.map((kind) => `'${kind}'`).join(", ");
+
+/** The group's live, stored profile documents, newest first. */
 export const documentsQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT * FROM recipient_document
-        WHERE group_id = ? AND deleted_at IS NULL AND state = 'ready'
+        WHERE group_id = ? AND kind IN (${PROFILE_KINDS_SQL}) AND deleted_at IS NULL AND state = 'ready'
         ORDER BY created_at DESC, id DESC`,
   params: [groupId],
+});
+
+/** A note's or event's live, stored files, newest first. */
+export const entryFilesQuery = (entryId: string): LocalQuery => ({
+  sql: `SELECT * FROM recipient_document
+        WHERE entry_id = ? AND deleted_at IS NULL AND state = 'ready'
+        ORDER BY created_at DESC, id DESC`,
+  params: [entryId],
 });
 
 const NO_ROWS: DocumentRow[] = [];
@@ -79,6 +95,13 @@ const NO_ROWS: DocumentRow[] = [];
 /** The group's documents, live (another member's add or remove shows at once). */
 export function useDocuments(groupId: string, initial: DocumentRow[] = NO_ROWS): LocalDocument[] {
   const query = documentsQuery(groupId);
+  const rows = useLiveQuery<DocumentRow>(query.sql, query.params, initial);
+  return useMemo(() => toDocuments(rows), [rows]);
+}
+
+/** A note's or event's files, live (another member's add or remove shows at once). */
+export function useEntryFiles(entryId: string, initial: DocumentRow[] = NO_ROWS): LocalDocument[] {
+  const query = entryFilesQuery(entryId);
   const rows = useLiveQuery<DocumentRow>(query.sql, query.params, initial);
   return useMemo(() => toDocuments(rows), [rows]);
 }

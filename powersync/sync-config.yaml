@@ -187,14 +187,15 @@ streams:
         SELECT id, group_id, series_id, role, user_id, from_series_id, created_at, updated_at, created_by, updated_by
         FROM appointment_series_role WHERE group_id IN my_groups
       # The recipient's documents every member sees (a DNR or advance directive,
-      # and "other"), once stored (`state` ready), removed ones included (so
+      # and "other") and the files on notes and events (`entry`, with their
+      # `entry_id`), once stored (`state` ready), removed ones included (so
       # deletes reach devices, and Undo). The wrapped key is useless without
       # the group's key, which never syncs. ID and insurance cards are writers' only.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
         preview_key, wrapped_key, state, deleted_at, created_at, updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN my_groups
-        AND (kind = 'directive' OR kind = 'other') AND state = 'ready'
+        AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND state = 'ready'
 
   # The recipient's sensitive details (phones, email, address, insurance,
   # outside contacts) for owners, admins and caretakers only (WRITER_ROLES in

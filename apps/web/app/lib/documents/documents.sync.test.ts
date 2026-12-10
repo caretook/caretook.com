@@ -4,7 +4,9 @@ import { DatabaseSync } from "node:sqlite";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
 import { recipientDocuments } from "../sync/schema";
-import { documentsQuery, toDocument, toDocuments } from "./documents.sync";
+import type { LocalQuery } from "../timeline/timeline.sync";
+
+import { documentsQuery, entryFilesQuery, toDocument, toDocuments } from "./documents.sync";
 
 // The device's documents read from its local copy (the device schema's table
 // in SQLite). Fictional rows: random-looking keys, no files.
@@ -33,7 +35,7 @@ const row = (overrides: Partial<DocumentRow> = {}): DocumentRow => ({
   ...overrides,
 });
 
-const device = (rows: DocumentRow[]) => {
+const device = (rows: DocumentRow[], q: LocalQuery = documentsQuery("g1")) => {
   const sqlite = new DatabaseSync(":memory:");
   const { name, columns } = getTableConfig(recipientDocuments);
   sqlite.exec(`CREATE TABLE ${name} (${columns.map((c) => c.name).join(", ")})`);
@@ -43,7 +45,6 @@ const device = (rows: DocumentRow[]) => {
       .prepare(`INSERT INTO ${name} (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`)
       .run(...(Object.values(r) as Value[]));
   }
-  const q = documentsQuery("g1");
   return sqlite.prepare(q.sql).all(...(q.params as Value[])) as unknown as DocumentRow[];
 };
 
@@ -59,9 +60,31 @@ describe("documents on the device", () => {
         deleted_at: "2026-11-26T08:00:00.000000Z",
       }),
       row({ id: "elsewhere", group_id: "g2", created_at: "2026-11-30T08:00:00.000000Z" }),
+      row({ id: "on-a-note", kind: "entry", entry_id: "e1", created_at: "2026-12-01T08:00:00.000000Z" }),
     ]);
     expect(rows.map((r) => r.id)).toEqual(["new", "mid", "old"]);
     expect(toDocuments(rows).map((d) => d.id)).toEqual(["new", "mid", "old"]);
+  });
+
+  it("lists an entry's ready files newest first, not another entry's, a pending one or a removed one", () => {
+    const file = (id: string, created: string, overrides: Partial<DocumentRow> = {}) =>
+      row({ id, kind: "entry", entry_id: "e1", name: "Rash photo", created_at: created, ...overrides });
+    const rows = device(
+      [
+        file("old", "2026-11-01T08:00:00.000000Z"),
+        file("new", "2026-11-20T08:00:00.000000Z", { mime: "application/pdf" }),
+        file("pending", "2026-11-21T08:00:00.000000Z", { state: "pending" }),
+        file("gone", "2026-11-22T08:00:00.000000Z", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
+        file("other-entry", "2026-11-24T08:00:00.000000Z", { entry_id: "e2" }),
+        row({ id: "profile", created_at: "2026-11-25T08:00:00.000000Z" }),
+      ],
+      entryFilesQuery("e1"),
+    );
+    expect(rows.map((r) => r.id)).toEqual(["new", "old"]);
+    expect(toDocuments(rows).map((d) => [d.kind, d.entryId])).toEqual([
+      ["entry", "e1"],
+      ["entry", "e1"],
+    ]);
   });
 
   it("reads a row's timestamps as ISO and a kind from a newer build as Other", () => {

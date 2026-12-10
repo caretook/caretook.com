@@ -109,6 +109,7 @@ export default {
         insurance: "Tarjeta de seguro",
         directive: "Orden de no reanimar o voluntad anticipada",
         other: "Otro",
+        entry: "Archivo de una nota o evento",
       },
       pdf: "PDF",
       photo: "Foto",
