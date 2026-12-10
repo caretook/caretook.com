@@ -28,6 +28,27 @@ export const withSummary = <P extends LinkedProviderName>(
   more: Math.max(0, providers.length - shown),
 });
 
+/** Device timestamp text (`toLocalTimestamp`'s, or the server's copy) → epoch milliseconds. */
+const toMillis = (value: string) => Date.parse(value.replace(" ", "T").replace(/(\.\d{3})\d*/, "$1"));
+
+/**
+ * The `created_at` of `count` links to one entry written at `at` (device
+ * timestamp text), in the order they are linked. An entry's providers read
+ * back by `created_at, id`, and links written in one write or the same
+ * millisecond would tie there and fall to their ids (a hash): so each is a
+ * millisecond after the one before, and the first is after `after` (the
+ * entry's latest link, when it has one).
+ */
+export const linkTimes = (at: string, count: number, after?: string | null): string[] => {
+  const now = toMillis(at);
+  const latest = after ? toMillis(after) : NaN;
+  const first = Number.isNaN(latest) ? now : Math.max(now, Math.floor(latest) + 1);
+  if (Number.isNaN(first)) return Array.from({ length: count }, () => at);
+  return Array.from({ length: count }, (_, i) =>
+    i === 0 && first === now ? at : new Date(first + i).toISOString().replace(/Z$/, "000Z"),
+  );
+};
+
 export type EntryProviderLinkRow = Filled<
   DeviceRow<typeof timelineEntryProviders, "entry_id" | "provider_id">,
   "entry_id" | "provider_id"
