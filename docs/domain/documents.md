@@ -4,7 +4,7 @@ Photos and PDFs on a care recipient's profile (ID, insurance card, DNR, other), 
 
 ## Decisions
 
-- ✅ **Seams:** `packages/data/src/files/` holds `fileStore()` and `keyService()`; null deployed without their settings (callers answer `storageUnavailable`). Deployed with `BLOB_READ_WRITE_TOKEN`, `fileStore` is the private Vercel Blob store (`blobFileStore`, signed links; `uploadUrl` gives `{ url, headers }`, sent by the device; `blobOrigins` in `connect-src`). 🟡 KMS key service (B-1787). The deploy check (`deployEnv`) refuses staging or production with only some of `BLOB_READ_WRITE_TOKEN`, `FILES_KMS_KEY_ARN`, `FILES_AWS_ROLE_ARN` (none: documents off); the setup steps are in `ops/runbook.md`, _Documents storage_. Dev's stand-in keeps bytes in `FILES_DIR`, behind HMAC links `/dev/files/<key>?t=…` (10 minutes). The stand-in key service seals under `FILES_MASTER_KEY`, with the group id as associated data.
+- ✅ **Seams:** `packages/data/src/files/` holds `fileStore()` and `keyService()`; null deployed without their settings (callers answer `storageUnavailable`). Deployed with `BLOB_READ_WRITE_TOKEN`, `fileStore` is the private Vercel Blob store (`blobFileStore`, signed links; `uploadUrl` gives `{ url, headers }`, sent by the device; `blobOrigins` in `connect-src`). 🟡 KMS key service (B-1787). Dev's stand-in keeps bytes in `FILES_DIR`, behind HMAC links `/dev/files/<key>?t=…` (10 minutes). The stand-in key service seals under `FILES_MASTER_KEY`, with the group id as associated data.
 - ✅ **Storage keys** are random UUIDs: no health words, no path escapes.
 - ✅ **Tables** (migration `0073_documents`):
   - `group_file_key` holds one wrapped key per group. It cascades with the group, is `system` only and never published.
