@@ -1,0 +1,1 @@
+ALTER TABLE "timeline_entry_provider" ALTER COLUMN "created_at" SET DEFAULT clock_timestamp();
