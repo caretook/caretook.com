@@ -51,7 +51,10 @@ describe("the errors catalog", () => {
   it("has every code a person can be shown, worded as the server words it", () => {
     const codes = Object.fromEntries(
       Object.entries(errors.text.codes).flatMap(([service, messages]) =>
-        Object.entries(messages).map(([code, message]) => [`${service}:${code}`, message]),
+        Object.entries(messages).map(([code, message]) => [
+          `${service}:${code}`,
+          message.replace("{{maxFileSize}}", "20 MB"),
+        ]),
       ),
     );
     expect(codes).toEqual(Object.fromEntries(seen.map(([code, { message }]) => [code, message])));

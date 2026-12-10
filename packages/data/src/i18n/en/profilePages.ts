@@ -119,7 +119,7 @@ export const profilePages = defineNamespace("profilePages", {
       title: "Add a document",
       file: "Photo or PDF",
       fileHelp:
-        "Take a photo or choose one (or a PDF), up to 20 MB. Photos are shrunk and encrypted on this device.",
+        "Take a photo or choose one (or a PDF), up to {{maxFileSize}}. Photos are shrunk and encrypted on this device.",
       kind: "What is it?",
       name: "Name",
       notYetHere: "Document added. It will show here once this device catches up.",
@@ -129,8 +129,8 @@ export const profilePages = defineNamespace("profilePages", {
       chooseFile: "Choose a photo or a PDF.",
       notAllowedType: "Only photos (JPEG, PNG, WebP, HEIC) and PDFs can be added.",
       heicUnsupported: "This phone can't read that HEIC photo. Take it again as a JPEG, or choose another.",
-      tooLarge: "This file is over 20 MB.",
-      uploadFailed: "The upload didn't finish. Try adding the document again.",
+      tooLarge: "This file is over {{maxFileSize}}.",
+      uploadFailed: "The file didn't reach storage. Check your connection and try again.",
     },
     // One document's sheet: a photo shown, a PDF opened in the phone's viewer.
     view: {

@@ -1,3 +1,8 @@
+import { MAX_FILE_BYTES } from "../domain/documents/documentRules";
+
+/** The file limit in whole MB with its unit, as the catalogs' `maxFileSize` is. */
+const MAX_FILE_SIZE = `${Math.round(MAX_FILE_BYTES / (1024 * 1024))} MB`;
+
 export const DOCUMENTS_ERRORS = {
   "documentService:invalid": {
     message: "Check the document and try again",
@@ -28,7 +33,7 @@ export const DOCUMENTS_ERRORS = {
     statusCode: 409,
   },
   "documentService:tooLarge": {
-    message: "This file is over 20 MB",
+    message: `This file is over ${MAX_FILE_SIZE}`,
     statusCode: 400,
   },
   "documentService:notAllowedType": {
