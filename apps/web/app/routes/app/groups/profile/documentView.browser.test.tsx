@@ -2,11 +2,12 @@ import { profilePages } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { refusal } from "../../../../../test/api";
 import { TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { tinyPdf } from "./documentsWorld";
-import { openProfile, PROFILE_URL } from "./profileWorld";
+import { openProfile, PROFILE_URL, rowsFor } from "./profileWorld";
 
 // One document's sheet: a photo decrypted and shown, a PDF decrypted into a
 // blob URL its Open hands to a new tab, and a file whose bytes aren't its
@@ -71,6 +72,22 @@ describe("removing a document", () => {
     );
     await expect.poll(() => rowOf(PHOTO.id)).not.toBeNull();
     expect(device.server.documents.documents.find((d) => d.id === PHOTO.id)?.deletedAt).toBeNull();
+  });
+
+  test("after a refused Remove, the document vanishing from the device shows the gone notice", async () => {
+    const device = await openProfile({
+      url: urlOf(PHOTO.id),
+      documents: [PHOTO],
+      api: { "documents.remove": () => refusal("documentService:notAllowed") },
+    });
+    await userEvent.click(page.getByRole("button", { name: view.remove }));
+    await expect.poll(() => device.calls.of("documents.remove").length).toBe(1);
+    await expect.poll(() => document.querySelector("[role=dialog] [role=alert]:not(:empty)")).not.toBeNull();
+    // Another device removes it: the row goes from this one.
+    const stored = device.server.documents.documents.find((d) => d.id === PHOTO.id)!;
+    stored.deletedAt = new Date().toISOString();
+    await device.sync(rowsFor(device.server, "owner"));
+    await expect.element(getByCss("[role=dialog] [data-document-gone]")).toBeVisible();
   });
 
   test("a viewer opens a DNR with no Remove", async () => {

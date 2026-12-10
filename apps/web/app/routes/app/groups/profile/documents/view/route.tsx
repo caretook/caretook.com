@@ -65,11 +65,14 @@ export default function DocumentSheet({ loaderData, params }: Route.ComponentPro
   const online = useOnline();
   const document = useDocuments(params.groupId, loaderData.rows).find((d) => d.id === params.documentId);
   const fetcher = useFetcher<ActionResult>();
-  // Removing it here closes the sheet (rather than saying it's gone).
+  // Removing it here closes the sheet (rather than saying it's gone); a refused
+  // Remove clears the mark, so a later removal elsewhere does say so.
   const [removed, setRemoved] = useState(false);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   useEffect(() => {
-    if (removed && result?.ok) close();
+    if (!removed || !result) return;
+    if (result.ok) close();
+    else setRemoved(false);
   }, [removed, result, close]);
   const remove = () => {
     setRemoved(true);
