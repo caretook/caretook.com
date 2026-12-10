@@ -1,5 +1,7 @@
 import type { GroupRoleName } from "../../constants/roles";
 
+import { isManagerRole, isWriterRole } from "../../constants/roles";
+
 import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT, MB } from "./fileLimit";
 import { canReadRecipient } from "../profiles/profileVisibility";
 
@@ -33,6 +35,60 @@ export const documentVisibleTo = (kind: StoredDocumentKind, role: Role) => {
   if (kind === ENTRY_FILE_KIND) return true;
   if (canReadRecipient(role, "details")) return true;
   return !WRITERS_ONLY_KINDS.some((k) => k === kind);
+};
+
+/**
+ * Who among a group's members a file is for, widest first: every member,
+ * writers and above, or admins and above. Each file has one; the group keeps a
+ * starting one for profile documents and one for an entry's files.
+ */
+export const FILE_AUDIENCES = ["everyone", "writers", "admins"] as const;
+export type FileAudience = (typeof FILE_AUDIENCES)[number];
+
+/** Whether a member with `role` is in `audience`. Non-members are in none. */
+export const audienceIncludes = (audience: FileAudience, role: Role) => {
+  if (!role) return false;
+  if (audience === "writers") return isWriterRole(role);
+  if (audience === "admins") return isManagerRole(role);
+  return true;
+};
+
+/**
+ * Whether a member with `role` sees a file: its kind's rule (`documentVisibleTo`)
+ * and its audience both let them in. The one rule the model, the service and
+ * the device read.
+ */
+export const fileVisibleTo = (file: { kind: StoredDocumentKind; audience: FileAudience }, role: Role) =>
+  documentVisibleTo(file.kind, role) && audienceIncludes(file.audience, role);
+
+/**
+ * The audiences a member with `role` may give a file of `kind`, widest first:
+ * those they're in (so nobody hides a file from themselves), and never
+ * `everyone` for the writers-only kinds. Empty for one who can't see the kind.
+ */
+export const audienceChoices = (kind: StoredDocumentKind, role: Role): FileAudience[] =>
+  FILE_AUDIENCES.filter(
+    (audience) =>
+      fileVisibleTo({ kind, audience }, role) &&
+      !(audience === "everyone" && WRITERS_ONLY_KINDS.some((k) => k === kind)),
+  );
+
+/** A group's starting audiences: for a profile document and for an entry's file. */
+export type GroupFileAudiences = { documentAudience: FileAudience; entryFileAudience: FileAudience };
+
+/**
+ * The audience a new file of `kind` starts at when its adder picks none: the
+ * group's starting one for its target (an entry's file or a profile document),
+ * or, when the adder may not give that one, the narrowest they may.
+ */
+export const defaultAudienceFor = (
+  kind: StoredDocumentKind,
+  group: GroupFileAudiences,
+  role: Role,
+): FileAudience => {
+  const start = kind === ENTRY_FILE_KIND ? group.entryFileAudience : group.documentAudience;
+  const choices = audienceChoices(kind, role);
+  return choices.includes(start) ? start : (choices.at(-1) ?? start);
 };
 
 /** The file types stored: photos are re-encoded to one of these, PDFs kept as they are. */

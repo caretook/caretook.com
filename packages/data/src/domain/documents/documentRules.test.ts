@@ -9,7 +9,12 @@ import {
   MAX_FILE_BYTES,
   PERSON_STORAGE_LIMIT,
   ENTRY_FILE_KIND,
+  audienceChoices,
+  audienceIncludes,
+  defaultAudienceFor,
   documentVisibleTo,
+  fileVisibleTo,
+  FILE_AUDIENCES,
 } from "./documentRules";
 
 const ALL = ["id", "insurance", "directive", "other"];
@@ -39,6 +44,71 @@ describe("documentVisibleTo", () => {
     for (const role of GROUP_ROLE_NAMES) expect(documentVisibleTo(ENTRY_FILE_KIND, role), role).toBe(true);
     expect(DOCUMENT_KINDS.filter((kind) => documentVisibleTo(kind, null))).toEqual([]);
     expect(documentVisibleTo(ENTRY_FILE_KIND, null)).toBe(false);
+  });
+});
+
+// Who each audience lets in; a role added to the group roles fails until it's listed.
+const IN: Record<GroupRoleName, string[]> = {
+  owner: ["everyone", "writers", "admins"],
+  admin: ["everyone", "writers", "admins"],
+  caretaker: ["everyone", "writers"],
+  viewer: ["everyone"],
+  easy_helper: ["everyone"],
+  easy_viewer: ["everyone"],
+};
+
+describe("audienceIncludes", () => {
+  it("lets every member into everyone, writers into writers and managers into admins", () => {
+    for (const role of GROUP_ROLE_NAMES) {
+      expect(
+        FILE_AUDIENCES.filter((audience) => audienceIncludes(audience, role)),
+        role,
+      ).toEqual(IN[role]);
+    }
+    expect(FILE_AUDIENCES.filter((audience) => audienceIncludes(audience, null))).toEqual([]);
+  });
+});
+
+describe("fileVisibleTo", () => {
+  it("needs both the kind's rule and the audience", () => {
+    expect(fileVisibleTo({ kind: "id", audience: "everyone" }, "viewer")).toBe(false);
+    expect(fileVisibleTo({ kind: "directive", audience: "everyone" }, "viewer")).toBe(true);
+    expect(fileVisibleTo({ kind: ENTRY_FILE_KIND, audience: "writers" }, "easy_helper")).toBe(false);
+    expect(fileVisibleTo({ kind: ENTRY_FILE_KIND, audience: "writers" }, "caretaker")).toBe(true);
+  });
+});
+
+describe("audienceChoices", () => {
+  it("offers the levels the role is in, never everyone on a writers-only kind", () => {
+    expect(audienceChoices("other", "caretaker")).toEqual(["everyone", "writers"]);
+    expect(audienceChoices("id", "caretaker")).toEqual(["writers"]);
+    expect(audienceChoices("id", "admin")).toEqual(["writers", "admins"]);
+    expect(audienceChoices("id", "viewer")).toEqual([]);
+  });
+});
+
+describe("defaultAudienceFor", () => {
+  const group = { documentAudience: "writers", entryFileAudience: "writers" } as const;
+
+  it("takes the target's group default when the adder may give it", () => {
+    expect(defaultAudienceFor(ENTRY_FILE_KIND, group, "caretaker")).toBe("writers");
+    expect(defaultAudienceFor("other", { ...group, documentAudience: "admins" }, "owner")).toBe("admins");
+    expect(defaultAudienceFor(ENTRY_FILE_KIND, { ...group, entryFileAudience: "everyone" }, "viewer")).toBe(
+      "everyone",
+    );
+  });
+
+  it("widens to the narrowest level the adder is in", () => {
+    expect(defaultAudienceFor(ENTRY_FILE_KIND, group, "easy_helper")).toBe("everyone");
+    expect(defaultAudienceFor("other", { ...group, documentAudience: "admins" }, "caretaker")).toBe(
+      "writers",
+    );
+  });
+
+  it("never starts a writers-only kind at everyone", () => {
+    expect(defaultAudienceFor("insurance", { ...group, documentAudience: "everyone" }, "caretaker")).toBe(
+      "writers",
+    );
   });
 });
 
