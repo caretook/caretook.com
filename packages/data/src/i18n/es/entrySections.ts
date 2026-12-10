@@ -57,6 +57,9 @@ export default {
       failed: "No se pudo copiar el enlace. Cópialo aquí:",
       field: "Enlace a este registro",
     },
+    files: {
+      title: "Archivos",
+    },
     photo: "Foto",
   },
 } satisfies Translation<typeof entrySections>;
