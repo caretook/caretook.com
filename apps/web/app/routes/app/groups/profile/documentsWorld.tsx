@@ -4,11 +4,12 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import {
   DOCUMENT_KINDS,
   documentVisibleTo,
+  ENTRY_FILE_KIND,
   GROUP_STORAGE_LIMIT,
   MAX_SEALED_BYTES,
   PERSON_STORAGE_LIMIT,
 } from "@caretook/data/domain";
-import { isWriterRole } from "@caretook/data/permissions";
+import { isLoggerRole, isWriterRole } from "@caretook/data/permissions";
 import {
   FILE_AAD,
   newFileKey,
@@ -178,16 +179,20 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
     },
     "documents.begin": (input: unknown) => {
       installFileStore(store);
-      const refused = writers();
-      if (refused) return refused;
       const v = input as Input &
         Omit<
           StoredDocument,
           "kind" | "entryId" | "fileKey" | "previewKey" | "state" | "deletedAt" | "createdBy"
         > & {
-          kind: DocumentKind;
+          kind: DocumentKind | typeof ENTRY_FILE_KIND;
+          entryId?: string;
         };
-      if (!DOCUMENT_KINDS.includes(v.kind)) return refusal("documentService:invalid");
+      // A file of a note or event is added by whoever may change it (here: any logger); the profile's by writers.
+      const entryFile = v.kind === ENTRY_FILE_KIND;
+      const refused = entryFile && isLoggerRole(role) ? null : writers();
+      if (refused) return refused;
+      if (entryFile ? !v.entryId : !DOCUMENT_KINDS.includes(v.kind as DocumentKind) || v.entryId)
+        return refusal("documentService:invalid");
       if (v.fileBytes > MAX_SEALED_BYTES || (v.previewBytes ?? 0) > MAX_SEALED_BYTES)
         return refusal("documentService:tooLarge");
       if (liveBytes() + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT)
@@ -195,7 +200,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       const stored: StoredDocument = {
         id: v.id,
         kind: v.kind,
-        entryId: null,
+        entryId: v.entryId ?? null,
         name: v.name,
         mime: v.mime,
         fileBytes: v.fileBytes,

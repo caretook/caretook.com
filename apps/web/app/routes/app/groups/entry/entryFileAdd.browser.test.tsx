@@ -1,0 +1,120 @@
+import type { DeviceRoute } from "../../../../../test/device";
+import type { GroupRole } from "../../../../../test/fixtures";
+
+import { MAX_FILE_BYTES } from "@caretook/data/domain";
+import { profile as profileText, profilePages } from "@caretook/data/i18n";
+import { describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { apiCalls } from "../../../../../test/api";
+import { renderWithDevice } from "../../../../../test/device";
+import { fx, newId, TEST_GROUP, at } from "../../../../../test/fixtures";
+import { found } from "../../../../../test/found";
+import { documentHandlers, documentRows, drawnJpeg, newDocumentStore } from "../profile/documentsWorld";
+import * as entryRoute from "./route";
+import * as fileRoute from "./files/view/route";
+
+// Adding a file on a note's or event's page: whoever may change the entry
+// gets Add (online only) and the band even with no files; the chosen file is
+// added under its own name and lists in the band. A refusal is a toast in the
+// profile's words. Fictional drawn images only, on the stand-in server.
+
+const G = "/app/groups/:groupId";
+const ROUTES: DeviceRoute[] = [
+  { path: `${G}/entries/:entryId`, module: entryRoute },
+  { path: `${G}/entries/:entryId/files/:documentId`, module: fileRoute },
+];
+
+const EVENT = fx.event({
+  id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb021",
+  title: "Dermatology visit",
+  occurredAt: at(),
+});
+const MY_NOTE = fx.note({
+  id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb022",
+  title: "My note",
+  text: "Rash on the arm.",
+  occurredAt: at(),
+});
+const THEIR_NOTE = fx.note({
+  id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb023",
+  title: "Their note",
+  text: "Slept well.",
+  createdBy: newId(),
+});
+
+const band = () => document.querySelector<HTMLElement>("[data-region=files]");
+const addButton = () => band()?.querySelector<HTMLButtonElement>("button[data-add-document]") ?? null;
+const input = () => band()?.querySelector<HTMLInputElement>("input[type=file]") ?? null;
+
+const open = async (entry: { id: string }, { role = "owner", connected = true } = {}) => {
+  const store = newDocumentStore();
+  const calls = apiCalls();
+  let push = async () => {};
+  const device = await renderWithDevice({
+    route: ROUTES,
+    url: appUrls.entry(TEST_GROUP.id, entry.id),
+    role: role as GroupRole,
+    connected,
+    fixtures: [EVENT, MY_NOTE, THEIR_NOTE, documentRows(store, role as GroupRole)],
+    api: calls.record(documentHandlers(store, role as GroupRole, () => push())),
+  });
+  push = () => device.sync(documentRows(store, role as GroupRole));
+  return { ...device, store, calls };
+};
+
+/** Put `file` in the band's picker, as choosing it does. */
+const pick = async (file: File) => {
+  const field = await found(input);
+  const chosen = new DataTransfer();
+  chosen.items.add(file);
+  field.files = chosen.files;
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
+describe("adding a file to an entry", () => {
+  test("a writer adds a photo to an event: it lists in the band under its file name", async () => {
+    const device = await open(EVENT);
+    await found(band);
+    await pick(new File([await drawnJpeg(640, 400)], "rash.jpg", { type: "image/jpeg" }));
+    const row = await found(() => band()?.querySelector("[data-document]"));
+    expect(row.querySelector("[data-document-name]")?.textContent).toBe("rash.jpg");
+    expect(row.querySelector("[data-document-kind-label]")).toBeNull();
+    expect(device.calls.of("documents.begin")).toMatchObject([{ kind: "entry", entryId: EVENT.id }]);
+    expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: EVENT.id, state: "ready" }]);
+  });
+
+  test("an Easy helper has Add on their own note and not on another's; a viewer never", async () => {
+    await open(MY_NOTE, { role: "easy_helper" });
+    await found(() => addButton());
+    await open(THEIR_NOTE, { role: "easy_helper" });
+    await found(() => document.querySelector("[data-entry-todos]"));
+    expect(band()).toBeNull();
+    await open(MY_NOTE, { role: "viewer" });
+    await found(() => document.querySelector("[data-entry-todos]"));
+    expect(band()).toBeNull();
+  });
+
+  test("offline, Add is disabled and says it needs a connection", async () => {
+    await open(EVENT, { connected: false });
+    const add = await found(addButton);
+    expect(add.disabled).toBe(true);
+    expect(document.getElementById(add.getAttribute("aria-describedby") ?? "")?.textContent?.trim()).toBe(
+      profileText.text.needsConnection,
+    );
+  });
+
+  test("a file over the limit is refused in the profile's words, with nothing sent", async () => {
+    const device = await open(EVENT);
+    const big = new Uint8Array(MAX_FILE_BYTES + 1);
+    big.set(new TextEncoder().encode("%PDF-1.4\n"));
+    await pick(new File([big], "scan.pdf", { type: "application/pdf" }));
+    await found(() =>
+      [...document.querySelectorAll("[role=alertdialog], [role=alert], [role=status]")].find((el) =>
+        el.textContent?.includes(profilePages.text.documents.refused.tooLarge),
+      ),
+    );
+    expect(device.calls.of("documents.begin")).toEqual([]);
+    await userEvent.click(document.body);
+  });
+});

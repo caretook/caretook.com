@@ -58,7 +58,7 @@ export async function clientAction({
   if (issues.length || !(file instanceof Blob) || !isKind(kind))
     return { ok: false, error: t("errors.check"), issues };
 
-  const added = await addDocument(db, { groupId: params.groupId, kind, name, file, forUser });
+  const added = await addDocument(db, { groupId: params.groupId, target: { kind }, name, file, forUser });
   if (added.ok) {
     // Added on the server but not yet synced here: the sheet closes, and the toast says it is on its way.
     if (!added.arrived) toast({ message: t("documents.sheet.notYetHere") });
