@@ -11,8 +11,7 @@ import { Button, Field, Loading, Message } from "~/components/ui";
 import { openDocument } from "~/lib/documents/openDocument";
 import { updateDocument } from "~/lib/documents/updateDocument";
 import { useText } from "~/lib/i18n/useText";
-import { textOf } from "~/lib/i18n/text";
-import { failedProfileSave } from "../profileSheet";
+import { failedSaveText } from "../profileSheet";
 
 /**
  * The document opened for this sheet: null while it opens, then its blob URL
@@ -55,10 +54,7 @@ export async function markDocument(
     await updateDocument(document, { disturbingReason: reason }, forUser);
     return null;
   } catch (e) {
-    const answered = await failedProfileSave(e, forUser);
-    // A refusal for another signed-in user comes wrapped with its status.
-    const failed = "data" in answered ? answered.data : answered;
-    return failed.ok ? textOf(profilePages)("errors.wentWrong") : failed.error;
+    return failedSaveText(e, forUser);
   }
 }
 
@@ -191,10 +187,16 @@ function DisturbingMark({
   const save = async (next: string | null) => {
     setBusy(true);
     setError(null);
-    const failed = await onMark(next);
-    setBusy(false);
-    if (failed) setError(failed);
-    else setEditing(false);
+    try {
+      const failed = await onMark(next);
+      if (failed) setError(failed);
+      else setEditing(false);
+    } catch (e) {
+      console.error("Couldn't change the mark", e);
+      setError(t("errors.wentWrong"));
+    } finally {
+      setBusy(false);
+    }
   };
   const submit = () => {
     const trimmed = draft.trim();
