@@ -39,6 +39,7 @@ export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boole
           documents={files}
           to={(file) => appUrls.entryFile(group.id, entryId, file.id)}
           state={ENTRY_FILE_STATE}
+          canRename={canAdd}
         />
       )}
     </EntrySection>

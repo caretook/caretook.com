@@ -2,19 +2,23 @@ import type { GroupContext } from "~/lib/app-shell/groupContext";
 import type { LocalDocument } from "~/lib/documents/documents.sync";
 
 import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
-import { profile as profileText, profilePages } from "@caretook/data/i18n";
+import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
+import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
 import type { LucideProps } from "lucide-react";
-import { ChevronRight, FileText, Image as ImageIcon } from "lucide-react";
+import { ChevronRight, FileText, Image as ImageIcon, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Button, EmptyState, ICON, List, Section } from "~/components/ui";
+import { Button, EmptyState, Field, ICON, IconButton, List, Message, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useGroup } from "~/lib/app-shell/group";
 import { rpc } from "~/lib/core/rpc";
 import { PREVIEW_AAD, open, unwrapFileKey } from "~/lib/documents/documentFile";
 import { groupKeyFor } from "~/lib/documents/groupKey";
+import { updateDocument } from "~/lib/documents/updateDocument";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
+import { failedProfileSave } from "~/routes/app/groups/profile/profileSheet";
 import { useOnline } from "~/lib/sync/useOnline";
 
 type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">;
@@ -105,6 +109,7 @@ export function DocumentsSection({
           documents={shown}
           to={(document) => appUrls.document(groupId, document.id)}
           state={PROFILE_SHEET_STATE}
+          canRename={canWrite}
         />
       ) : (
         <EmptyState data-no-documents="">{t("documents.none")}</EmptyState>
@@ -155,36 +160,67 @@ function AddDocument({ groupId }: { groupId: string }) {
  * The documents' rows, each a link to its sheet (`to`, with the router `state`
  * it carries): preview (a PDF's icon), name, and its kind, left out for a
  * note's or event's file, which has none for the person. One display for the
- * profile's Documents and an entry's Files.
+ * profile's Documents and an entry's Files. `canRename` (whoever may change
+ * the files) gives each row a Rename, online only.
  */
 export function DocumentList({
   documents,
   to,
   state,
+  canRename = false,
 }: {
   documents: readonly LocalDocument[];
   to: (document: LocalDocument) => string;
   state?: unknown;
+  canRename?: boolean;
 }) {
   return (
     <List data-document-list="">
       {documents.map((document) => (
-        <DocumentRow key={document.id} document={document} to={to(document)} state={state} />
+        <DocumentRow
+          key={document.id}
+          document={document}
+          to={to(document)}
+          state={state}
+          canRename={canRename}
+        />
       ))}
     </List>
   );
 }
 
-function DocumentRow({ document, to, state }: { document: LocalDocument; to: string; state: unknown }) {
+function DocumentRow({
+  document,
+  to,
+  state,
+  canRename,
+}: {
+  document: LocalDocument;
+  to: string;
+  state: unknown;
+  canRename: boolean;
+}) {
   const t = useText(profilePages);
+  const online = useOnline();
   const preview = usePreview(document);
+  const [renaming, setRenaming] = useState(false);
+  if (renaming)
+    return (
+      <li data-document={document.id} data-document-kind={document.kind}>
+        <RenameDocument document={document} onDone={() => setRenaming(false)} />
+      </li>
+    );
   return (
-    <li data-document={document.id} data-document-kind={document.kind}>
+    <li
+      className={canRename ? "flex items-center" : undefined}
+      data-document={document.id}
+      data-document-kind={document.kind}
+    >
       <Link
         to={to}
         state={state}
         preventScrollReset
-        className="motion-colors hover:bg-base-200 flex items-center gap-3 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className={`motion-colors hover:bg-base-200 flex items-center gap-3 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 ${canRename ? "min-w-0 flex-1" : ""}`}
       >
         <span className="bg-base-300/40 flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg">
           {preview ? (
@@ -215,6 +251,80 @@ function DocumentRow({ document, to, state }: { document: LocalDocument; to: str
         </span>
         <ChevronRight className={`text-faint ${ICON} shrink-0`} aria-hidden="true" />
       </Link>
+      {canRename && (
+        <IconButton
+          label={t("documents.rename.label", { name: document.name })}
+          icon={Pencil}
+          disabled={!online}
+          onPress={() => setRenaming(true)}
+          className="mr-2 shrink-0"
+          data-rename-document={document.id}
+        />
+      )}
     </li>
+  );
+}
+
+/** A file's name in place of its row: a box with Save and Cancel; a refusal shows under it. */
+function RenameDocument({ document, onDone }: { document: LocalDocument; onDone: () => void }) {
+  const t = useText(profilePages);
+  const shared = useText(common);
+  const { userId } = useGroup();
+  const [name, setName] = useState(document.name);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) return setError(t("errors.enterName"));
+    if (trimmed === document.name) return onDone();
+    setBusy(true);
+    setError(null);
+    try {
+      await updateDocument(document, { name: trimmed }, userId);
+      onDone();
+    } catch (e) {
+      const failed = await failedProfileSave(e, userId);
+      setError(failed.ok ? t("errors.wentWrong") : failed.error);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 px-3 py-2" data-document-rename="">
+      <Field label={t("documents.rename.field")} kind="input">
+        {(control) => (
+          <input
+            {...control}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the box opens from its pencil, so focus belongs in it
+            autoFocus
+            autoComplete="off"
+            enterKeyHint="done"
+            maxLength={DOCUMENT_NAME_MAX}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void save();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                onDone();
+              }
+            }}
+            data-document-rename-input=""
+          />
+        )}
+      </Field>
+      {error && <Message tone="error">{error}</Message>}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()} data-rename-save="">
+          {t("documents.rename.save")}
+        </Button>
+        <Button size="sm" onClick={onDone} data-rename-cancel="">
+          {shared("kit.cancel")}
+        </Button>
+      </div>
+    </div>
   );
 }

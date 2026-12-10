@@ -114,6 +114,7 @@ export default {
       pdf: "PDF",
       photo: "Foto",
       preview: "Vista previa de {{name}}",
+      rename: { label: "Cambiar el nombre de {{name}}", field: "Nombre del archivo", save: "Guardar" },
       sheet: {
         title: "Agregar un documento",
         file: "Foto o PDF",
