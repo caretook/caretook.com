@@ -54,16 +54,19 @@ const read = async (token: string) => {
   const r = await callTool(handler, token, "emergency_contacts");
   return { result: r, order: r.structuredContent?.order as Entry[] | undefined };
 };
-// The seeded phones (555-0111, 555-0122, 555-0142), dashed, spaced or bare
-// digits. UUIDs are stripped first so a random id can never look like a
-// phone, and only the full numbers match, so a timestamp's digits can't either.
+// No seeded phone (555-0111, 555-0122, 555-0142) in any form: UUIDs and the
+// origin are stripped first, so a random id or a port can never match, then
+// any seeded phone's last four digits or a 555 run fails, so a partial or
+// reformatted leak ("0142" alone, "(555) 0111") fails too.
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-const SEEDED_PHONE = /555[\s.-]?01(11|22|42)/;
+const SEEDED_PHONE_PART = /0111|0122|0142|555/;
 const noDigits = (...results: { structuredContent: unknown }[]) => {
   for (const r of results)
-    expect((JSON.stringify(r.structuredContent) + textOf(r as never)).replace(UUID, "<id>")).not.toMatch(
-      SEEDED_PHONE,
-    );
+    expect(
+      (JSON.stringify(r.structuredContent) + textOf(r as never))
+        .replaceAll(TEST_ORIGIN, "<origin>")
+        .replace(UUID, "<id>"),
+    ).not.toMatch(SEEDED_PHONE_PART);
 };
 
 describe("emergency order tools", () => {
