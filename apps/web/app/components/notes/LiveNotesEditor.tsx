@@ -21,6 +21,7 @@ import { createProvider, importProviders } from "~/lib/providers/providers.sync"
 import { MentionTargets } from "./MentionChip";
 import { MentionPopup, mentionOptionId } from "./MentionPopup";
 import { NoteFullScreen } from "./NoteFullScreen";
+import { NotePhoto } from "./NotePhoto";
 import { ProviderMention, useMentionPopup } from "./useMentionPopup";
 import { NOTE_FRAGMENT } from "@caretook/data/domain";
 
@@ -69,6 +70,9 @@ export type LiveNotesEditorHandle = {
  * `linkMentions={false}` shows the chips as names, not links (the easy
  * roles, who can't open a provider's page). `mentionPopup={false}` keeps
  * the chips but offers no popup (a writer who can't add providers).
+ *
+ * Photos: every document can hold them (a `notePhoto` line, the file's
+ * id), shown as a photo-icon line.
  *
  * `fullScreen` (the entry page) adds an "Open full screen" button, readers
  * included: the same editor moves into a modal over the page, edge to edge,
@@ -168,6 +172,8 @@ export function LiveNotesEditor({
       Collaboration.configure({ document: doc, field: NOTE_FRAGMENT }),
       // Always in the schema, so a document with mentions opens anywhere.
       ProviderMention.configure({ suggestion: mentions.suggestion }),
+      // Always in the schema too: an editor without it deletes a placed photo for everyone.
+      NotePhoto,
     ],
     editorProps: {
       attributes: () => ({

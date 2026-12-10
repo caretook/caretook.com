@@ -19,6 +19,13 @@ export const NOTE_FRAGMENT = "default";
  */
 export const MENTION_NODE = "mention";
 
+/**
+ * The editor's photo node: a block atom on its own line whose `id` is the
+ * id of the file it shows (a `recipient_document`). Plain text has no line
+ * for it: the file is encrypted, and a word for it would be noise in search.
+ */
+export const NOTE_PHOTO_NODE = "notePhoto";
+
 /** Bytes → base64. Chunked, so large snapshots don't overflow the call stack. */
 export const toBase64 = (bytes: Uint8Array) => {
   let binary = "";
@@ -97,6 +104,7 @@ const blockLines = (node: Y.XmlFragment | Y.XmlElement, prefix = ""): string[] =
       lines.push(prefix + inlineText(child));
     } else if (child instanceof Y.XmlElement) {
       if (TEXT_BLOCKS.has(child.nodeName)) lines.push(prefix + inlineText(child));
+      else if (child.nodeName === NOTE_PHOTO_NODE) continue;
       else if (child.nodeName === "listItem") {
         // "• " on the item's first line, indented continuation lines.
         const [first = "", ...rest] = blockLines(child);

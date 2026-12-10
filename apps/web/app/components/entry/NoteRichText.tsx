@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import type { NoteBlock, NoteInline, NoteMark } from "~/lib/live-notes/noteRichText";
 
-import { Highlight } from "~/components/ui";
+import { entrySections } from "@caretook/data/i18n";
+import { Image as ImageIcon } from "lucide-react";
+import { Highlight, ICON } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import type { HighlightRange } from "@caretook/data/domain";
 
 type Marks = (text: string) => HighlightRange[] | undefined;
@@ -86,7 +89,24 @@ function Block({ block, marks }: { block: NoteBlock; marks: Marks }) {
       );
     case "rule":
       return <hr className="border-base-300" />;
+    case "photo":
+      return <NotePhotoLine id={block.id} />;
   }
+}
+
+/**
+ * A photo placed in a note, as one line: the photo icon (the Documents
+ * list's) and "Photo". Its picture isn't shown here, so a long list of notes
+ * decrypts nothing. `data-note-photo` holds the file's id.
+ */
+export function NotePhotoLine({ id }: { id: string | null }) {
+  const t = useText(entrySections);
+  return (
+    <p className="text-muted flex items-center gap-2" data-note-photo={id ?? ""}>
+      <ImageIcon className={`shrink-0 ${ICON}`} aria-hidden="true" />
+      {t("photo")}
+    </p>
+  );
 }
 
 function Inlines({ content, marks }: { content: readonly NoteInline[]; marks: Marks }) {
