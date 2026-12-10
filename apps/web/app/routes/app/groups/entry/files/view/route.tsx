@@ -21,12 +21,13 @@ import { useLiveQuery } from "~/lib/sync";
 import { useOnline } from "~/lib/sync/useOnline";
 import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { readRows, toTimelineEntry } from "~/lib/timeline/timeline.sync";
-import { DocumentGone, DocumentView } from "../../../profile/documents/DocumentView";
+import { DocumentGone, DocumentView, markDocument } from "../../../profile/documents/DocumentView";
 import { FOR_USER_FIELD, failedProfileSave } from "../../../profile/profileSheet";
 
 // Shared by web + native. `…/entries/:entryId/files/:documentId`: one file of a
 // note or event in a sheet (the profile's document view), for everyone who
-// sees the entry. Whoever may change the entry removes it, online, with Undo.
+// sees the entry. Whoever may change the entry removes it, and marks a photo
+// disturbing or clears the mark, online, with Undo.
 // A missing or removed file, another entry's, or a deleted entry lands on the
 // entry's page.
 
@@ -110,6 +111,7 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
           busy={fetcher.state !== "idle"}
           refusal={result && !result.ok ? result.error : null}
           onRemove={remove}
+          onMark={(reason) => markDocument(document, reason, loaderData.userId)}
           onClose={close}
         />
       ) : removedHere ? null : (

@@ -5,7 +5,9 @@ import {
   DOCUMENT_KINDS,
   documentVisibleTo,
   ENTRY_FILE_KIND,
+  DISTURBING_REASON_MAX,
   GROUP_STORAGE_LIMIT,
+  isImageMime,
   MAX_SEALED_BYTES,
   PERSON_STORAGE_LIMIT,
 } from "@caretook/data/domain";
@@ -46,6 +48,8 @@ export type StoredDocument = {
   previewKey: string | null;
   wrappedKey: string;
   state: "pending" | "ready";
+  /** Set, the picture is marked disturbing for this reason. */
+  disturbingReason: string | null;
   deletedAt: string | null;
   createdBy: string;
 };
@@ -99,6 +103,7 @@ export type SeededDocument = {
   /** The plain preview (default: a drawn JPEG for an image, none for a PDF). */
   preview?: Uint8Array<ArrayBuffer> | null;
   state?: StoredDocument["state"];
+  disturbingReason?: string | null;
   deletedAt?: string | null;
 };
 
@@ -124,6 +129,7 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
     previewKey: preview ? `preview-${id}` : null,
     wrappedKey: await wrapFileKey(GROUP_KEY, fileKey, id),
     state: seed.state ?? "ready",
+    disturbingReason: seed.disturbingReason ?? null,
     deletedAt: seed.deletedAt ?? null,
     createdBy: TEST_USER.id,
   };
@@ -184,7 +190,14 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       const v = input as Input &
         Omit<
           StoredDocument,
-          "kind" | "entryId" | "fileKey" | "previewKey" | "state" | "deletedAt" | "createdBy"
+          | "kind"
+          | "entryId"
+          | "fileKey"
+          | "previewKey"
+          | "state"
+          | "disturbingReason"
+          | "deletedAt"
+          | "createdBy"
         > & {
           kind: DocumentKind | typeof ENTRY_FILE_KIND;
           entryId?: string;
@@ -213,6 +226,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         previewKey: v.previewBytes ? `preview-${v.id}` : null,
         wrappedKey: v.wrappedKey,
         state: "pending",
+        disturbingReason: null,
         deletedAt: null,
         createdBy: TEST_USER.id,
       };
@@ -261,13 +275,23 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
     },
     "documents.update": async (input: unknown) => {
       const v = input as Input & { name?: string; disturbingReason?: string | null };
-      const refused = writers();
       const found = visible(input);
+      // An entry's file is changed by whoever may change the entry: writers, or an Easy helper on one they
+      // created. The profile's by writers.
+      const ownEntry = store.entries?.some((e) => e.id === found?.entryId && e.createdBy === TEST_USER.id);
+      const refused =
+        found?.kind === ENTRY_FILE_KIND && role === "easy_helper" && ownEntry ? null : writers();
       if (refused) return refused;
       if (!found || found.state !== "ready" || found.deletedAt) return refusal("documentService:notFound");
+      const reason = typeof v.disturbingReason === "string" ? v.disturbingReason.trim() : v.disturbingReason;
+      if (reason !== undefined && reason !== null) {
+        if (!isImageMime(found.mime)) return refusal("documentService:notImage");
+        if (!reason || reason.length > DISTURBING_REASON_MAX) return refusal("documentService:invalid");
+      }
       if (v.name !== undefined) found.name = v.name.trim();
+      if (reason !== undefined) found.disturbingReason = reason;
       await push();
-      return { id: found.id, name: found.name, disturbingReason: null };
+      return { id: found.id, name: found.name, disturbingReason: found.disturbingReason };
     },
     "documents.myUsage": () => ({ bytes: liveBytes(), limit: PERSON_STORAGE_LIMIT }),
     "documents.usage": () => {
