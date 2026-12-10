@@ -9,6 +9,7 @@ import * as editCondition from "./conditions/edit/route";
 import * as newCondition from "./conditions/new/route";
 import * as viewCondition from "./conditions/view/route";
 import * as contact from "./contact/route";
+import * as newDocument from "./documents/new/route";
 import * as emergency from "./emergency/route";
 import * as insurance from "./insurance/route";
 import * as print from "./print/route";
@@ -62,6 +63,7 @@ export const PROFILE_ROUTES: DeviceRoute[] = [
       { path: `${P}/conditions/new`, module: newCondition },
       { path: `${P}/conditions/:conditionId`, module: viewCondition },
       { path: `${P}/conditions/:conditionId/edit`, module: editCondition },
+      { path: `${P}/documents/new`, module: newDocument },
     ],
   },
   { path: `${P}/print`, module: print },

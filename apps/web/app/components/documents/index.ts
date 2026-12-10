@@ -1,2 +1,3 @@
 // The recipient's documents on the profile.
-export { DocumentsSection, groupKeyFor, usePreview } from "./DocumentsSection";
+export { DocumentsSection, usePreview } from "./DocumentsSection";
+export { groupKeyFor } from "~/lib/documents/groupKey";
