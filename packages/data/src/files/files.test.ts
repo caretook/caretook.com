@@ -92,11 +92,9 @@ describe("deployed", () => {
   const both = { FILES_KMS_KEY_ARN: KEY_ARN, FILES_AWS_ROLE_ARN: "arn:aws:iam::111122223333:role/files" };
 
   it("uses KMS with both settings, and has no key service with either missing", () => {
-    expect(keyService({ ...staging, ...both } as NodeJS.ProcessEnv)).not.toBeNull();
-    expect(keyService({ ...staging, FILES_KMS_KEY_ARN: KEY_ARN } as NodeJS.ProcessEnv)).toBeNull();
-    expect(
-      keyService({ ...staging, FILES_AWS_ROLE_ARN: both.FILES_AWS_ROLE_ARN } as NodeJS.ProcessEnv),
-    ).toBeNull();
+    expect(keyService({ ...staging, ...both })).not.toBeNull();
+    expect(keyService({ ...staging, FILES_KMS_KEY_ARN: KEY_ARN })).toBeNull();
+    expect(keyService({ ...staging, FILES_AWS_ROLE_ARN: both.FILES_AWS_ROLE_ARN })).toBeNull();
   });
 
   it("reads the region from the key ARN", () => {
@@ -105,6 +103,6 @@ describe("deployed", () => {
   });
 
   it("has no store without a vendor", () => {
-    expect(fileStore({ NODE_ENV: "production", APP_ENV: "staging" } as NodeJS.ProcessEnv)).toBeNull();
+    expect(fileStore({ NODE_ENV: "production", APP_ENV: "staging" })).toBeNull();
   });
 });
