@@ -201,6 +201,7 @@ else
     if [[ $f == *.browser.test.tsx ]]; then own_browser+=("$f"); else own_int+=("$f") comp_int+=("$f"); fi
   done <<< "$companions"
   clock count
+  no_related_list() { echo "Can't list the integration tests related to the diff against $base: running every integration test" >&2; }
   files() { pnpm exec vitest list --filesOnly "$@" | awk '/\.test\.[a-z]+$/ {print $NF}' | sort -u; }
   # A slice check runs the integration tests related to the diff (what a quick check's
   # `--changed` picks, through imports) with its own and companion files, in one run,
@@ -214,7 +215,7 @@ else
       done <<< "$related"
     else
       all_int=1
-      echo "Can't list the integration tests related to the diff against $base: running every integration test" >&2
+      no_related_list
     fi
   fi
   # The own component files web:components:ny's include list covers (B-757): those
@@ -236,7 +237,7 @@ else
       done
     else
       related="" all_int=1
-      echo "Can't list the integration tests related to the diff against $base: running every integration test" >&2
+      no_related_list
     fi
   fi
   all=$(files --project '!tooling:browser' --project '!project:tooling' | grep -c . || true)
