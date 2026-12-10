@@ -163,7 +163,6 @@ export const documentBeginZSchema = z
     wrappedKey: z.string().min(1).max(1000),
   })
   .refine((v) => (v.kind === ENTRY_FILE_KIND) === (v.entryId != null), {
-    message: "An entry's file needs its entry, and only an entry's file has one",
     path: ["entryId"],
   });
 export type DocumentBeginInput = z.input<typeof documentBeginZSchema>;

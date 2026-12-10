@@ -191,8 +191,8 @@ streams:
       # deletes reach devices, and Undo). The wrapped key is useless without
       # the group's key, which never syncs. ID and insurance cards are writers' only.
       - >-
-        SELECT id, group_id, recipient_id, kind, name, mime, file_bytes, preview_bytes, file_key, preview_key,
-        wrapped_key, state, deleted_at, created_at, updated_at, created_by, updated_by
+        SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
+        preview_key, wrapped_key, state, deleted_at, created_at, updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN my_groups
         AND (kind = 'directive' OR kind = 'other') AND state = 'ready'
 
@@ -216,8 +216,8 @@ streams:
       # The recipient's ID and insurance cards (documents), once stored: as the
       # details above, writers' devices only.
       - >-
-        SELECT id, group_id, recipient_id, kind, name, mime, file_bytes, preview_bytes, file_key, preview_key,
-        wrapped_key, state, deleted_at, created_at, updated_at, created_by, updated_by
+        SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
+        preview_key, wrapped_key, state, deleted_at, created_at, updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN writer_groups
         AND (kind = 'id' OR kind = 'insurance') AND state = 'ready'
 

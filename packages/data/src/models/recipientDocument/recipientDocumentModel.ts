@@ -6,6 +6,7 @@ import type { QuerySelectArgs } from "../base/queryHelpers";
 
 import { and, eq, gt, inArray, isNotNull, isNull, or, sql, sum } from "drizzle-orm";
 import { alias, QueryBuilder } from "drizzle-orm/pg-core";
+import { SYSTEM_USER } from "../../constants";
 import { GROUP_ROLE_NAMES } from "../../constants/roles";
 import { dbMayFail, txOrDb } from "../../db";
 import { careGroupMemberSchema, recipientDocumentSchema } from "../../db/schema";
@@ -76,8 +77,6 @@ export const { get, getById, list, create, update, remove, restoreOwnDelete, loc
     defaultOrder: NEWEST_FIRST,
     readWhere,
   });
-
-const removeCode = "recipientDocumentModel:remove";
 
 /** How long a `pending` document holds its bytes against the limits. */
 export const PENDING_HOLD_MINUTES = 60;
@@ -211,20 +210,19 @@ export const createFor = async (actorId: string, values: RecipientDocumentInsert
   return res[0] ? dbToModel(res[0]) : newError({ code: "baseModel:create" });
 };
 
-/** Soft delete a live document as `actorId`; null when nothing was removed. */
+/**
+ * Soft delete a live document as `actorId`: the factory's remove, run as the
+ * system, then `updatedBy` set to the actor (Undo is the remover's own).
+ */
 export const removeFor = async (actorId: string, id: string, tx: Tx) => {
+  const removed = await remove({ authUser: SYSTEM_USER, tx, filter: { id: { type: "eq", value: id } } });
+  if (isError(removed)) return removed.code === "baseModel:remove:nothingRemoved" ? null : removed;
   const res = await dbMayFail(
-    () =>
-      tx
-        .update(t)
-        .set({ deletedAt: sql`now()`, updatedBy: actorId })
-        .where(and(eq(t.id, id), isNull(t.deletedAt)))
-        .returning({ id: t.id }),
-    removeCode,
+    () => tx.update(t).set({ updatedBy: actorId }).where(eq(t.id, id)),
+    "baseModel:update",
     { schemaName },
   );
-  if (isError(res)) return res;
-  return res.length ? { ids: res.map((r) => r.id) } : null;
+  return isError(res) ? res : removed;
 };
 
 /** Bring back a document `actorId` removed, as it was (their Undo); null when nothing came back. */

@@ -728,6 +728,7 @@ export const recipientDocuments = sqliteTable(
     groupId: text("group_id"),
     recipientId: text("recipient_id"),
     kind: text("kind"),
+    entryId: text("entry_id"),
     name: text("name"),
     mime: text("mime"),
     fileBytes: integer("file_bytes"),
