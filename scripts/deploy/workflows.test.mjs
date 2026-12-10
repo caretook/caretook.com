@@ -673,6 +673,7 @@ describe("vercel.json", () => {
     expect(config.crons).toEqual([
       { path: "/api/cron/outbox", schedule: "* * * * *" },
       { path: "/api/cron/calendar", schedule: "* * * * *" },
+      { path: "/api/cron/files", schedule: "17 4 * * *" },
     ]);
     expect(config.headers.length).toBeGreaterThanOrEqual(2);
   });
