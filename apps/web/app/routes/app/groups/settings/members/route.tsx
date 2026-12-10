@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { Answered } from "../../../settings/account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { InviteActionResult } from "./inviteApi";
 import type { LinkActionResult } from "./linkApi";

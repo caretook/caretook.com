@@ -1,6 +1,6 @@
 import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
-import type { Answered } from "../../settings/account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 
 import { groupPages } from "@caretook/data/i18n";
 import { newCareGroupZSchema } from "@caretook/data/schema";
@@ -17,7 +17,7 @@ import { waitForMembership } from "~/lib/care-groups/members.sync";
 import { openedNewGroupFromApp } from "~/lib/care-groups/newGroupLink";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
-import { FOR_USER_FIELD, refusedFor } from "../../settings/account/refusedFor";
+import { FOR_USER_FIELD, refusedFor } from "~/lib/auth/refusedFor";
 
 // Shared by web + native. `/app/groups/new`: start another care group. The
 // sheet asks who you care for; the API creates the group, its recipient and

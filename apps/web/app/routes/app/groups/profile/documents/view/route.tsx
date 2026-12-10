@@ -1,12 +1,10 @@
 import type { Route } from "./+types/route";
 import type { DocumentRow } from "~/lib/documents/documents.sync";
-import type { ActionResult } from "~/lib/core/api";
-import type { ProfileSaved } from "../../profileSheet";
+import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { documentVisibleTo } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
-import { useEffect, useState } from "react";
-import { redirect, useFetcher } from "react-router";
+import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -18,8 +16,11 @@ import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { useOnline } from "~/lib/sync/useOnline";
-import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../../profileSheet";
+import { failedProfileSave } from "~/lib/profiles/profileSave";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
+import { useCloseProfileSheet } from "../../profileSheet";
 import { DocumentGone, DocumentView, markDocument } from "../DocumentView";
+import { useDocumentRemoval } from "../useDocumentRemoval";
 
 // Shared by web + native. `…/profile/documents/:documentId`: one document in
 // a sheet over the profile, for anyone who may see its kind: a photo shown, a
@@ -65,19 +66,7 @@ export default function DocumentSheet({ loaderData, params }: Route.ComponentPro
   const group = useGroup();
   const online = useOnline();
   const document = useDocuments(params.groupId, loaderData.rows).find((d) => d.id === params.documentId);
-  const fetcher = useFetcher<ActionResult>();
-  // Removing it here closes the sheet (rather than saying it's gone); a refused
-  // Remove drops the mark, so a later removal elsewhere does say so.
-  const [removed, setRemoved] = useState(false);
-  const result = fetcher.state === "idle" ? fetcher.data : undefined;
-  useEffect(() => {
-    if (removed && result?.ok) close();
-  }, [removed, result, close]);
-  const removedHere = removed && !(result && !result.ok);
-  const remove = () => {
-    setRemoved(true);
-    void fetcher.submit({ [FOR_USER_FIELD]: loaderData.userId }, { method: "post" });
-  };
+  const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
 
   return (
     <Sheet
@@ -90,8 +79,8 @@ export default function DocumentSheet({ loaderData, params }: Route.ComponentPro
           document={document}
           canRemove={group.canWrite}
           online={online}
-          busy={fetcher.state !== "idle"}
-          refusal={result && !result.ok ? result.error : null}
+          busy={busy}
+          refusal={refusal}
           onRemove={remove}
           onMark={(reason) => markDocument(document, reason, loaderData.userId)}
           onClose={close}

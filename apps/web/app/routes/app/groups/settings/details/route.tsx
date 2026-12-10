@@ -1,6 +1,6 @@
 import type { Route } from "./+types/route";
 import type { ReactNode } from "react";
-import type { Answered } from "../../../settings/account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 
 import { groupSettings, members } from "@caretook/data/i18n";
 import { isOwnerRole } from "@caretook/data/permissions";
@@ -20,7 +20,7 @@ import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
 import { loadDetailsAllowed, useDetailsAllowed } from "~/lib/calendars/detailsAllowed.sync";
 import { waitForMembershipGone } from "~/lib/care-groups/members.sync";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedSaveFor, loadRecipientProfile } from "../api";
 import { GroupNameForm, RecipientTimeZoneForm } from "./DetailsForms";
 import { DeleteGroupCard } from "./DeleteGroupCard";

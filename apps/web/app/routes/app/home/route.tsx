@@ -19,7 +19,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery, waitForFirstSync } from "~/lib/sync";
 import { myGroupsQuery, readRows, toMyGroup } from "~/lib/timeline/timeline.sync";
 import { loadMyRequests, PendingRequests, WITHDRAW_INTENT, withdrawRequest } from "./PendingRequests";
-import { FOR_USER_FIELD } from "../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { NewGroupLink } from "./NewGroupLink";
 
 export function meta({}: Route.MetaArgs) {

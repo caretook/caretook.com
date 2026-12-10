@@ -6,7 +6,7 @@ import { useFetcher } from "react-router";
 import { SaveRow } from "~/components/settings";
 import { Button, Field } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { timeZoneLabel, timeZoneOptions } from "../groupSettings";
 
 // The Details page's forms (online, with the role): the group's name and the
