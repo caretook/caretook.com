@@ -106,6 +106,23 @@ export const profilePages = defineNamespace("profilePages", {
     pdf: "PDF",
     photo: "Photo",
     preview: "Preview of {{name}}",
+    // The add-a-document sheet.
+    sheet: {
+      title: "Add a document",
+      file: "Photo or PDF",
+      fileHelp:
+        "Take a photo or choose one (or a PDF), up to 20 MB. Photos are shrunk and encrypted on this device.",
+      kind: "What is it?",
+      name: "Name",
+    },
+    // Why a file wasn't added (the server's own refusals use its words).
+    refused: {
+      chooseFile: "Choose a photo or a PDF.",
+      notAllowedType: "Only photos (JPEG, PNG, WebP, HEIC) and PDFs can be added.",
+      heicUnsupported: "This phone can't read that HEIC photo. Take it again as a JPEG, or choose another.",
+      tooLarge: "This file is over 20 MB.",
+      uploadFailed: "The upload didn't finish. Try adding the document again.",
+    },
   },
   undo: { allergyDeleted: "Deleted: {{substance}}" },
   // What a save or an action says when it can't go on.

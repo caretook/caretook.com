@@ -1,4 +1,5 @@
 import type { DocumentKind, DocumentMime } from "@caretook/data/domain";
+import type { SyncDb } from "../sync/index";
 import type { DeviceRow, recipientDocuments } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
@@ -81,3 +82,18 @@ export function useDocuments(groupId: string, initial: DocumentRow[] = NO_ROWS):
   const rows = useLiveQuery<DocumentRow>(query.sql, query.params, initial);
   return useMemo(() => toDocuments(rows), [rows]);
 }
+
+const POLL_MS = 150;
+
+/** After adding, wait (up to `ms`) for the ready document to sync down, so the band shows it when the sheet closes. */
+export const waitForDocument = async (db: SyncDb, id: string, ms = 5_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const rows = await db.powersync.getAll<DeviceRow<typeof recipientDocuments, "id">>(
+      "SELECT id FROM recipient_document WHERE id = ? AND state = 'ready' AND deleted_at IS NULL",
+      [id],
+    );
+    if (rows.length || Date.now() >= end) return;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+};
