@@ -15,7 +15,7 @@ const TOP_LEVEL: string[] = [];
 /**
  * lib/sync/: the client, the device schema, the lazy front door, the page
  * cache, live rows, first sync, the tile cache (remembered live answers), the
- * startup steps the loading screen shows (B-957), and the uploader
+ * startup steps the loading screen shows (B-957), the online flag, and the uploader
  * (the connector's upload, and what didn't save).
  */
 const SYNC_PLUMBING = [
@@ -40,6 +40,7 @@ const SYNC_PLUMBING = [
   "startup.ts",
   "takenNotice.ts",
   "useLiveRows.ts",
+  "useOnline.ts",
   "useRememberedQuery.ts",
   "uploader.ts",
   "uploader.browser.test.tsx",

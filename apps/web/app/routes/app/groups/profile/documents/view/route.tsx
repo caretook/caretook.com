@@ -17,7 +17,8 @@ import { removeDocument } from "~/lib/documents/removeDocument";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet, useOnline } from "../../profileSheet";
+import { useOnline } from "~/lib/sync/useOnline";
+import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../../profileSheet";
 import { DocumentGone, DocumentView } from "../DocumentView";
 
 // Shared by web + native. `…/profile/documents/:documentId`: one document in

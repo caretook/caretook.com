@@ -12,7 +12,8 @@ import { memberContactLines } from "~/lib/profiles/memberContact";
 import { insuranceCall, plansByRank, planTitle } from "~/lib/profiles/recipientDetails";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { PROFILE_SHEET_STATE, useOnline } from "./profileSheet";
+import { useOnline } from "~/lib/sync/useOnline";
+import { PROFILE_SHEET_STATE } from "./profileSheet";
 
 // The writers' sections: the recipient's Contact (phones with
 // call and text, email, address with maps) and Insurance (each plan by rank,

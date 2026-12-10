@@ -1,12 +1,15 @@
 import type { Route } from "./+types/files";
 
+import { MAX_SEALED_BYTES } from "@caretook/data/domain";
+
 import { asLocalFileStore, fileStore, readLocal, verifyLocalToken, writeLocal } from "~/.server/data";
 import { devUiEnabled } from "~/.server/devUi";
 
 // The local file store's links (404 in production or without the local
 // stand-in): PUT stores the bytes and GET serves them, each after its signed
 // token checks out (403 when bad or expired).
-const MAX_BYTES = 25 * 1024 * 1024;
+// Every PUT link is a sealed document file or its preview, each allowed up to MAX_SEALED_BYTES.
+const MAX_BYTES = MAX_SEALED_BYTES;
 
 const handle = async (request: Request, key: string) => {
   const store = devUiEnabled() ? asLocalFileStore(fileStore()) : null;
