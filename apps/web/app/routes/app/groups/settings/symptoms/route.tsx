@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { Answered } from "../../../settings/account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 import type { SymptomCatalogRow as Row } from "~/lib/timeline/symptomCatalogPage.sync";
 
 import { entryWords, members } from "@caretook/data/i18n";
@@ -18,7 +18,7 @@ import {
   useSymptomCatalogPage,
 } from "~/lib/timeline/symptomCatalogPage.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedSaveFor } from "../api";
 import { symptomCatalogAccess } from "../groupSettings";
 import { SymptomCatalogRow } from "./SymptomCatalogRow";

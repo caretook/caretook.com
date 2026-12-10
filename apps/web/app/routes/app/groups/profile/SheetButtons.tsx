@@ -5,7 +5,7 @@ import { useLoaderData } from "react-router";
 import { FormFooter, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useOnline } from "~/lib/sync/useOnline";
-import { FOR_USER_FIELD } from "./profileSheet";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 
 /**
  * The foot of a writers' sheet (Basics, Contact, Insurance, Emergency): "Needs a connection"

@@ -1,7 +1,7 @@
 import type { Route } from "./+types/route";
 import type { DocumentRow } from "~/lib/documents/documents.sync";
 import type { ActionResult } from "~/lib/core/api";
-import type { ProfileSaved } from "../../profileSheet";
+import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { documentVisibleTo } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
@@ -18,7 +18,9 @@ import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { useOnline } from "~/lib/sync/useOnline";
-import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../../profileSheet";
+import { failedProfileSave } from "~/lib/profiles/profileSave";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
+import { useCloseProfileSheet } from "../../profileSheet";
 import { DocumentGone, DocumentView, markDocument } from "../DocumentView";
 
 // Shared by web + native. `…/profile/documents/:documentId`: one document in

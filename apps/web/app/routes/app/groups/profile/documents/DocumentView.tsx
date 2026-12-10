@@ -11,7 +11,7 @@ import { Button, Field, Loading, Message } from "~/components/ui";
 import { openDocument } from "~/lib/documents/openDocument";
 import { updateDocument } from "~/lib/documents/updateDocument";
 import { useText } from "~/lib/i18n/useText";
-import { failedSaveText } from "../profileSheet";
+import { failedSaveText } from "~/lib/profiles/profileSave";
 
 /**
  * The document opened for this sheet: null while it opens, then its blob URL

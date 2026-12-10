@@ -1,7 +1,7 @@
 import type { Route } from "./+types/route";
 import type { DocumentKind } from "@caretook/data/domain";
 import type { FieldIssue } from "~/lib/core/api";
-import type { ProfileSaved } from "../../profileSheet";
+import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { DOCUMENT_KINDS } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
@@ -17,7 +17,9 @@ import { addDocument } from "~/lib/documents/addDocument";
 import { errorText } from "~/lib/i18n/errorText";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
-import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../../profileSheet";
+import { failedProfileSave } from "~/lib/profiles/profileSave";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
+import { useCloseProfileSheet } from "../../profileSheet";
 import { DocumentForm } from "../DocumentForm";
 
 // Shared by web + native. `…/profile/documents/new`: the sheet over the

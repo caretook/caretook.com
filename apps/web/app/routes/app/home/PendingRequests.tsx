@@ -1,5 +1,5 @@
 import type { ActionResult } from "~/lib/core/api";
-import type { Answered } from "../settings/account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 
 import { groupPages } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
@@ -11,7 +11,7 @@ import { toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
-import { FOR_USER_FIELD, refusedFor } from "../settings/account/refusedFor";
+import { FOR_USER_FIELD, refusedFor } from "~/lib/auth/refusedFor";
 
 // `/app` home's "Waiting for approval: <group>": the
 // requests to join this person made through invite links, from the API

@@ -1,6 +1,6 @@
 import type { Route } from "./+types/route";
 import type { ApiOutputs } from "~/lib/core/rpc";
-import type { Answered } from "../account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 import type { DeviceRow } from "./devices";
 
 import { settings } from "@caretook/data/i18n";
@@ -18,7 +18,7 @@ import { currentSession, listSessions, OFFLINE, revokeOtherSessions, revokeSessi
 import { ConnectedAssistants } from "./ConnectedAssistants";
 import { DeviceList } from "./DeviceList";
 import { connectionIntent, deviceRows, devicesIntent } from "./devices";
-import { FOR_USER_FIELD, refusedFor } from "../account/refusedFor";
+import { FOR_USER_FIELD, refusedFor } from "~/lib/auth/refusedFor";
 import { settingsMeta } from "../settingsTitle";
 
 // `/app/settings/devices` (security review S-3): every

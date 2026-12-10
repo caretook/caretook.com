@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { Answered } from "../../../settings/account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 import type { ApiOutputs } from "~/lib/core/rpc";
 
 import { connectPage, connections as connectionsText } from "@caretook/data/i18n";
@@ -20,7 +20,7 @@ import { load } from "~/lib/core/api";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { loadAssistantsSwitch, useAssistantsSetting } from "~/lib/care-groups/assistantsSwitch.sync";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedSaveFor } from "../api";
 import { AssistantsSwitch } from "./AssistantsSwitch";
 import { assistantsAccess, assistantsExplained, assistantsIntent, assistantsStatus } from "./assistants";

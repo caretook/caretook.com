@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { Answered } from "../account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 
 import { settings } from "@caretook/data/i18n";
 import { SettingsCard, SettingsPage } from "~/components/settings";
@@ -12,7 +12,7 @@ import { sessionContext } from "~/lib/auth/session";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { settingsMeta } from "../settingsTitle";
-import { FOR_USER_FIELD, refusedFor } from "../account/refusedFor";
+import { FOR_USER_FIELD, refusedFor } from "~/lib/auth/refusedFor";
 import { ContactForm } from "./ContactForm";
 import { loadSharingGroup, SharingLink } from "./SharingLink";
 
