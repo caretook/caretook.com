@@ -146,25 +146,38 @@ export function catalogOnly(changed, reached = () => reachedFromPackages()) {
 }
 
 /**
- * The words a catalog diff removes or changes: its removed lines' string literals, cut
- * at `{{value}}` placeholders and tags, and a removed line with no quote (inside a
- * multi-line literal) whole; pieces under 6 characters say too little to count.
+ * What a test asserting the words a catalog diff removes or changes would hold, erring
+ * wide: every run of three consecutive words (10 characters or more) from its removed
+ * lines, each line taken whole and each of its string literals, cut at `{{value}}`
+ * placeholders and tags; and each literal piece as a whole string literal of its own
+ * ("Undo", 'Undo', `Undo`), for words too few for a run.
  * @param {string} diff `git diff -U0` of the catalogs
  */
 export function oldCatalogWords(diff) {
-  const words = new Set();
+  const needles = new Set();
+  const pieces = (/** @type {string} */ text) =>
+    text
+      .split(/\{\{[^}]*\}\}|<[^>]*>|\$\{[^}]*\}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+  const runs = (/** @type {string} */ piece) => {
+    const words = piece.split(/\s+/);
+    for (let i = 0; i + 3 <= words.length; i++) {
+      const run = words.slice(i, i + 3).join(" ");
+      if (run.length >= 10) needles.add(run);
+    }
+  };
   for (const line of diff.split("\n")) {
     if (!line.startsWith("-") || line.startsWith("---")) continue;
     const text = line.slice(1);
-    const literals = [...text.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`]*)`/g)].map(
-      (m) => m[1] ?? m[2] ?? m[3] ?? "",
-    );
-    if (literals.length === 0 && !/["'`]/.test(text)) literals.push(text);
-    for (const literal of literals)
-      for (const piece of literal.split(/\{\{[^}]*\}\}|<[^>]*>|\$\{[^}]*\}/))
-        if (piece.trim().length >= 6) words.add(piece.trim());
+    for (const piece of pieces(text)) runs(piece);
+    for (const m of text.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`]*)`/g))
+      for (const piece of pieces(m[1] ?? m[2] ?? m[3] ?? "")) {
+        runs(piece);
+        for (const q of ['"', "'", "`"]) needles.add(q + piece + q);
+      }
   }
-  return [...words];
+  return [...needles];
 }
 
 /**
