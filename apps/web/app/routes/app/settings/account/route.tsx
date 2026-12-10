@@ -24,7 +24,7 @@ import { TwoFactorCard } from "./TwoFactorCard";
 
 export const meta = () => settingsMeta("account");
 
-export async function clientLoader({ context }: Route.ClientLoaderArgs) {
+export function clientLoader({ context }: Route.ClientLoaderArgs) {
   const { user } = context.get(sessionContext);
   return {
     userId: user.id,
