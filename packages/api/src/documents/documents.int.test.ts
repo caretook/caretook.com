@@ -158,6 +158,22 @@ describe("adding a document", () => {
   });
 });
 
+describe("documents.myUsage", () => {
+  it("answers 0 bytes of the person limit for someone in no group", async () => {
+    const w = await world();
+    expect(await w.outsider.documents.myUsage()).toEqual({ bytes: 0, limit: 15_000 });
+  });
+
+  it("counts the caller's documents across two groups, and only theirs", async () => {
+    const w = await world();
+    const other = await createGroup(w.u.owner, [{ user: w.u.caretaker.user, role: "caretaker" }]);
+    await (await add(w.caretaker, w.groupId, { bytes: 3000, preview: 100 })).confirm();
+    await begin(w.caretaker, other.group.id, { bytes: 2000 });
+    await (await add(w.owner, other.group.id, { bytes: 500 })).confirm();
+    expect(await w.caretaker.documents.myUsage()).toEqual({ bytes: 5100, limit: 15_000 });
+  });
+});
+
 describe("a repeated begin", () => {
   const input = (groupId: string) => ({
     id: randomUUID(),

@@ -13,7 +13,6 @@ import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { formString } from "~/lib/core/form";
 import { addDocument } from "~/lib/documents/addDocument";
-import { errorText } from "~/lib/i18n/errorText";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../../profileSheet";
@@ -65,10 +64,11 @@ export async function clientAction({
     if (!added.arrived) toast({ message: t("documents.sheet.notYetHere") });
     return { ok: true };
   }
-  // The device's own refusals have its words; the server's, the error's.
-  if (!("error" in added)) return { ok: false, error: t(`documents.refused.${added.refusal}`), issues: [] };
+  // Server errors take the profile's shared path; the device's own refusals have its words.
   if (added.refusal === "failed") return failedProfileSave(added.error, forUser);
-  return { ok: false, error: errorText(added.error), issues: [] };
+  if (added.refusal === "uploadFailed")
+    console.error(`Couldn't upload document ${added.id}: the store answered ${added.status}`);
+  return { ok: false, error: t(`documents.refused.${added.refusal}`), issues: [] };
 }
 
 export { shouldRevalidate } from "~/lib/core/revalidate";

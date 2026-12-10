@@ -348,3 +348,10 @@ export const usage = (ctx: ServiceContext, groupId: string) =>
       person: { bytes: person, limit: PERSON_STORAGE_LIMIT },
     };
   }, ctx);
+
+/** The caller's bytes across every group they add to, with the person limit; no group needed. */
+export const myUsage = async (ctx: ServiceContext) => {
+  const bytes = await recipientDocumentModel.personBytes(actorId(ctx));
+  if (isError(bytes)) return bytes;
+  return { bytes, limit: PERSON_STORAGE_LIMIT };
+};
