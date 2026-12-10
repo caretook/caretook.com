@@ -19,9 +19,10 @@
 #          run doesn't reach in another; no component test beyond the OWN files
 #          and the component companions
 #   A slice or quick check whose diff's only package changes are i18n catalogs
-#   (check-companions.mjs --catalog-only) runs no related integration test: the
-#   catalogs reach every service through the i18n index, and the tests that read
-#   them are unit tests or companions. Its opening line says so.
+#   (check-companions.mjs --catalog-only) runs no related integration test (the
+#   catalogs reach every service through the i18n index), only its companions: the
+#   integration tests holding the words it removes or changes among them. Its opening
+#   line says so.
 #   full:  what `pnpm check` runs, then the build budget
 # A slice or quick check writes "<test files run> <test files in all>" to
 # $RISA_CHECK_COUNTS when it is set (the tool logs them).
@@ -80,17 +81,24 @@ if [[ $mode != full ]] && bundle_diff; then budget=1; fi
 also=""
 ((budget == 0)) || also=", then the build budget"
 # catalog_only: the diff's only package changes are i18n catalogs (a diff git can't
-# list, or a failing reader, counts as not).
-catalog_only=0
-if [[ $mode != full ]] && diff_files=$(git diff --name-only --no-renames "$base" --) &&
-  [[ $(printf '%s\n' "$diff_files" | node "$here/check-companions.mjs" --catalog-only 2> /dev/null) == yes ]]; then
-  catalog_only=1
+# list counts as not; a failing reader fails the check). catalog_tests: the integration
+# tests holding the words it removes or changes, companions of a narrowed check.
+catalog_only=0 catalog_tests=""
+if [[ $mode != full ]] && diff_files=$(git diff --name-only --no-renames "$base" --); then
+  if ! narrow=$(printf '%s\n' "$diff_files" | node "$here/check-companions.mjs" --catalog-only "$base"); then
+    echo "check-companions.mjs --catalog-only failed (its error is above): the check stops"
+    exit 1
+  fi
+  if [[ $(head -n 1 <<< "$narrow") == yes ]]; then
+    catalog_only=1
+    catalog_tests=$(tail -n +2 <<< "$narrow")
+  fi
 fi
 related_what="the integration tests related to the diff, "
 narrowed=""
 if ((catalog_only)); then
   related_what=""
-  narrowed=" (narrowed: the diff's only package changes are i18n catalogs, so no integration test related to it runs)"
+  narrowed=" (narrowed: the diff's only package changes are i18n catalogs, so of the integration tests related to it only those holding its old words run)"
 fi
 case $mode in
   slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, ${related_what}its companion tests, and the integration and component tests it adds or edits$also$narrowed" ;;
@@ -206,6 +214,7 @@ else
   listed=1 all_int=0 comp_int=()
   if changed=$(git diff --name-only --no-renames "$base" --); then
     companions=$(printf '%s\n' "$changed" | node "$here/check-companions.mjs")
+    [[ -z $catalog_tests ]] || companions+=$'\n'"$catalog_tests"
   else
     listed=0
     echo "Can't list the diff against $base: running every companion test (check-companions.mjs)" >&2
