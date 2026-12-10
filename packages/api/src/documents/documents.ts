@@ -23,7 +23,7 @@ export const documents = {
 
   /**
    * Start adding a document (owners, admins, caretakers): the sealed sizes,
-   * type and wrapped key. Returns the pending document, the links to PUT
+   * type, wrapped key and, optionally, its audience (else the group's start). Returns the pending document, the links to PUT
    * the sealed file and preview to and the headers each PUT carries; then `confirm`.
    */
   begin: authedProcedure.input(documentBeginZSchema).handler(async ({ context, input }) => {
@@ -49,8 +49,9 @@ export const documents = {
     .handler(async ({ context, input }) => unwrap(await documentService.links(context, input.id))),
 
   /**
-   * Rename a document, mark a picture disturbing with a reason, or clear the
-   * mark (`disturbingReason: null`): whoever may remove it. Returns the fields.
+   * Rename a document, mark a picture disturbing with a reason, clear the
+   * mark (`disturbingReason: null`) or change its audience: whoever may
+   * remove it. Returns the fields.
    */
   update: authedProcedure
     .input(documentUpdateZSchema)
