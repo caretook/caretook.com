@@ -193,7 +193,8 @@ streams:
       # the group's key, which never syncs. ID and insurance cards are writers' only.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, deleted_at, created_at, updated_at, created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, deleted_at, created_at, updated_at, created_by,
+        updated_by
         FROM recipient_document WHERE group_id IN my_groups
         AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND state = 'ready'
 
@@ -218,7 +219,8 @@ streams:
       # details above, writers' devices only.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, deleted_at, created_at, updated_at, created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, deleted_at, created_at, updated_at, created_by,
+        updated_by
         FROM recipient_document WHERE group_id IN writer_groups
         AND (kind = 'id' OR kind = 'insurance') AND state = 'ready'
 

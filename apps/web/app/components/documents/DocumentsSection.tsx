@@ -3,6 +3,7 @@ import type { LocalDocument } from "~/lib/documents/documents.sync";
 
 import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
+import type { LucideProps } from "lucide-react";
 import { ChevronRight, FileText, Image as ImageIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -20,6 +21,11 @@ type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wr
 type PreviewState = { url: string | null; settled: boolean };
 const NOT_SETTLED: PreviewState = { url: null, settled: false };
 const NO_PREVIEW: PreviewState = { url: null, settled: true };
+
+/** The icon a file shows where it has no picture: a PDF's page, else an image's. */
+export function DocumentIcon({ mime, ...rest }: { mime: LocalDocument["mime"] } & LucideProps) {
+  return mime === "application/pdf" ? <FileText {...rest} /> : <ImageIcon {...rest} />;
+}
 
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: PreviewDocument) {
@@ -172,7 +178,6 @@ export function DocumentList({
 function DocumentRow({ document, to, state }: { document: LocalDocument; to: string; state: unknown }) {
   const t = useText(profilePages);
   const preview = usePreview(document);
-  const Icon = document.mime === "application/pdf" ? FileText : ImageIcon;
   return (
     <li data-document={document.id} data-document-kind={document.kind}>
       <Link
@@ -190,7 +195,12 @@ function DocumentRow({ document, to, state }: { document: LocalDocument; to: str
               data-document-preview=""
             />
           ) : (
-            <Icon className={`text-faint ${ICON}`} aria-hidden="true" data-document-icon="" />
+            <DocumentIcon
+              mime={document.mime}
+              className={`text-faint ${ICON}`}
+              aria-hidden="true"
+              data-document-icon=""
+            />
           )}
         </span>
         <span className="min-w-0 flex-1">

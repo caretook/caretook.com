@@ -737,6 +737,7 @@ export const recipientDocuments = sqliteTable(
     previewKey: text("preview_key"),
     wrappedKey: text("wrapped_key"),
     state: text("state"),
+    disturbingReason: text("disturbing_reason"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),

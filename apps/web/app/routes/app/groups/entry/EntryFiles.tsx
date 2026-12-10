@@ -1,6 +1,7 @@
 import { entrySections as sectionText, profile as profileText, profilePages } from "@caretook/data/i18n";
 import { useRef, useState } from "react";
 import { DocumentList } from "~/components/documents/DocumentsSection";
+import { FileStack } from "~/components/documents/FileStack";
 import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -14,7 +15,7 @@ import { EntrySection } from "./EntrySection";
 import { useAddEntryFile } from "./useAddEntryFile";
 
 /**
- * A stored note's or event's Files: its ready, not-removed files in the
+ * A stored note's or event's Files, a band that starts closed (its summary a `FileStack`): its ready, not-removed files in the
  * Documents list's display, each opening its sheet. Everyone who sees the
  * entry sees them; whoever may change it (`canAdd`) gets Add, online only,
  * and the band shows for them even with no files.
@@ -30,8 +31,7 @@ export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boole
       title={t("files.title")}
       empty={!files.length}
       showEmpty={canAdd}
-      defaultOpen
-      summary={files.length ? <span className="text-muted">{files.length}</span> : undefined}
+      summary={files.length ? <FileStack files={files} /> : undefined}
     >
       {canAdd && <AddFile entryId={entryId} />}
       {!!files.length && (
