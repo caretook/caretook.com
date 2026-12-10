@@ -137,7 +137,5 @@ declare module "i18next" {
   interface CustomTypeOptions {
     defaultNS: "common";
     resources: Catalogs;
-    // Filled in by `createText`, so a `t` call needn't pass it.
-    defaultVariables: { maxFileSize: string };
   }
 }

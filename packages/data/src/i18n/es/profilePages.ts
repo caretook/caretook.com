@@ -119,7 +119,7 @@ export default {
         title: "Agregar un documento",
         file: "Foto o PDF",
         fileHelp:
-          "Toma una foto o elige una (o un PDF), de hasta {{maxFileSize}}. Las fotos se reducen y se cifran en este dispositivo.",
+          "Toma una foto o elige una (o un PDF), de hasta 20 MB. Las fotos se reducen y se cifran en este dispositivo.",
         kind: "¿Qué es?",
         name: "Nombre",
         notYetHere: "Documento agregado. Aparecerá aquí cuando este dispositivo se ponga al día.",
@@ -128,8 +128,8 @@ export default {
         chooseFile: "Elige una foto o un PDF.",
         notAllowedType: "Solo se pueden agregar fotos (JPEG, PNG, WebP, HEIC) y PDF.",
         heicUnsupported: "Este teléfono no puede leer esa foto HEIC. Tómala de nuevo como JPEG o elige otra.",
-        tooLarge: "Este archivo pesa más de {{maxFileSize}}.",
-        uploadFailed: "El archivo no llegó al almacenamiento. Revisa tu conexión e inténtalo de nuevo.",
+        tooLarge: "Este archivo pesa más de 20 MB.",
+        uploadFailed: "La carga no terminó. Intenta agregar el documento de nuevo.",
       },
       view: {
         title: "Documento",
