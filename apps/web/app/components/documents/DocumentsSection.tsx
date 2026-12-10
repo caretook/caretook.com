@@ -284,7 +284,9 @@ function RenameDocument({ document, onDone }: { document: LocalDocument; onDone:
       await updateDocument(document, { name: trimmed }, userId);
       onDone();
     } catch (e) {
-      const failed = await failedProfileSave(e, userId);
+      const answered = await failedProfileSave(e, userId);
+      // A refusal for another signed-in user comes wrapped with its status.
+      const failed = "data" in answered ? answered.data : answered;
       setError(failed.ok ? t("errors.wentWrong") : failed.error);
       setBusy(false);
     }
