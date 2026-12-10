@@ -291,7 +291,7 @@ describe("documents", () => {
       ...audited(owner.user.id),
       kind: "directive" as const,
       name,
-      mime: "application/pdf",
+      mime: "application/pdf" as const,
       fileBytes: 100,
       fileKey: randomUUID(),
       wrappedKey: "wrapped-file-key",
