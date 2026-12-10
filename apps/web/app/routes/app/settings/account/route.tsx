@@ -8,6 +8,7 @@ import { SettingsCard, SettingsPage } from "~/components/settings";
 import { Button, LINK } from "~/components/ui";
 import { legalLinks } from "~/lib/auth/legalLinks";
 import { sessionContext } from "~/lib/auth/session";
+import { loadStorageGroupId } from "~/lib/documents/storageGroup.sync";
 import { useText } from "~/lib/i18n/useText";
 import { settingsMeta } from "../settingsTitle";
 import { AvatarCard } from "./AvatarCard";
@@ -24,9 +25,10 @@ import { TwoFactorCard } from "./TwoFactorCard";
 
 export const meta = () => settingsMeta("account");
 
-export function clientLoader({ context }: Route.ClientLoaderArgs) {
-  const { user } = context.get(sessionContext);
+export async function clientLoader({ context }: Route.ClientLoaderArgs) {
+  const { user, db } = context.get(sessionContext);
   return {
+    storageGroupId: await loadStorageGroupId(db, user.id),
     userId: user.id,
     name: user.name,
     email: user.email,
@@ -35,7 +37,7 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
 }
 
 export default function AccountSettings({ loaderData }: Route.ComponentProps) {
-  const { userId, name, email, twoFactorEnabled } = loaderData;
+  const { userId, name, email, twoFactorEnabled, storageGroupId } = loaderData;
   const t = useText(accountSettings);
   const ts = useText(settings);
   const tc = useText(consents);
@@ -45,7 +47,7 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
       <AvatarCard userId={userId} name={name} email={email} />
       <NameCard userId={userId} name={name} />
       <ExportCard userId={userId} />
-      <StorageUsage scope="person" />
+      {storageGroupId && <StorageUsage scope="person" groupId={storageGroupId} />}
       <PasswordCard userId={userId} />
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
       <EmailCard userId={userId} email={email} />
