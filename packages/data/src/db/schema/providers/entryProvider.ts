@@ -2,7 +2,8 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 import type { TimelineEntryKind } from "../timeline/timelineEntry";
 
-import { foreignKey, index, pgTable, unique, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { foreignKey, index, pgTable, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { audits, timestamps } from "../core/columns";
 import { providerSchema } from "./provider";
@@ -37,6 +38,11 @@ export const timelineEntryProviderSchema = pgTable(
     entryId: uuid("entry_id").notNull(),
     providerId: uuid("provider_id").notNull(),
     ...timestamps,
+    // Each link's own insert time, not the transaction's: links a device
+    // uploads in one write read back (oldest first) in the order linked.
+    createdAt: timestamp("created_at", { precision: 3, mode: "string", withTimezone: true })
+      .default(sql`clock_timestamp()`)
+      .notNull(),
     ...audits,
   },
   (t) => [
