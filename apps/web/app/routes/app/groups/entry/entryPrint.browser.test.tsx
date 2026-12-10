@@ -1,11 +1,10 @@
-import { NOTE_FRAGMENT, NOTE_PHOTO_NODE } from "@caretook/data/domain";
+import { NOTE_FRAGMENT, NOTE_PHOTO_NODE, encodeNoteDoc, noteText } from "@caretook/data/domain";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import * as Y from "yjs";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
-import { encodeNoteDoc, noteText } from "~/lib/live-notes/noteYjs";
+import { fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
 import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
 import * as timeline from "../timeline/route";
 import * as entryRoute from "./route";
@@ -27,10 +26,10 @@ const LARK = fx.provider({ name: "Dr. Mira Lark", address: "12 Elm Street\nSprin
 const PT = fx.provider({ name: "Jo Park", specialty: "Physical therapy" });
 const VISIT = fx.event({
   title: "Visit with Dr. Lark",
-  occurredAt: at(new Date(Date.now() - 20 * 60_000)),
+  occurredAt: hoursAgo(1 / 3),
   text: "Blood pressure is better.\n• Keep the dose\n• Recheck in May",
 });
-const NOTE = fx.note({ title: null, text: "Slept well", occurredAt: at(new Date(Date.now() - 10 * 60_000)) });
+const NOTE = fx.note({ title: null, text: "Slept well", occurredAt: hoursAgo(1 / 6) });
 const world = () => [
   LARK,
   PT,
@@ -148,7 +147,7 @@ describe("a photo in the note", () => {
     const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
     root.push([lines[0]!, photo, lines[1]!]);
     photo.setAttribute("id", PHOTO_ID);
-    const note = fx.note({ occurredAt: at(new Date(Date.now() - 10 * 60_000)) });
+    const note = fx.note({ occurredAt: hoursAgo(1 / 6) });
     return { note, doc };
   };
   const open = async (stored: boolean) => {
@@ -161,7 +160,7 @@ describe("a photo in the note", () => {
       url: entryPath(note.id),
       role: "caretaker",
       connected: true,
-      api: documentHandlers(store, "caretaker", async () => undefined),
+      api: documentHandlers(store, "caretaker", () => Promise.resolve()),
       fixtures: [
         note,
         fx.document({ ownerId: note.id, text: noteText(doc), snapshot: encodeNoteDoc(doc) }),
@@ -177,7 +176,7 @@ describe("a photo in the note", () => {
   test("prints the photo's decrypted preview between the paragraphs", async () => {
     await open(true);
     await waitUntil(() => !!VIEW()?.querySelector("[data-print=text] img"), "the photo's preview");
-    const img = VIEW()!.querySelector<HTMLImageElement>("[data-print=text] img")!;
+    const img = await found(() => VIEW()?.querySelector<HTMLImageElement>("[data-print=text] img"));
     await expect.poll(() => img.complete && img.naturalWidth > 0).toBe(true);
     // The seeded preview is drawn 64 wide.
     expect(img.naturalWidth).toBe(64);
@@ -187,7 +186,7 @@ describe("a photo in the note", () => {
   test("a photo with no file on the device prints as the photo line", async () => {
     await open(false);
     await waitUntil(() => !!VIEW()?.querySelector("[data-print=text] [data-note-photo]"), "the photo line");
-    expect(VIEW()!.querySelector("[data-print=text] img")).toBeNull();
+    expect(VIEW()?.querySelector("[data-print=text] img")).toBeNull();
     expect(order()).toEqual(["Rash on the left arm", "Photo", "Smaller than Monday"]);
   });
 });
