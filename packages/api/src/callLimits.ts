@@ -280,6 +280,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "documents.remove": signedIn,
   "documents.restore": signedIn,
   "documents.usage": signedIn,
+  "documents.myUsage": signedIn,
 
   // ---- Better Auth (/api/auth/*): served endpoints, minus disabledPaths and SERVER_ONLY ----
   // auth.session counts any request carrying a session; listed where one is needed.
