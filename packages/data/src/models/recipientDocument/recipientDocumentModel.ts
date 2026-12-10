@@ -225,6 +225,30 @@ export const removeFor = async (actorId: string, id: string, tx: Tx) => {
   return isError(res) ? res : removed;
 };
 
+/**
+ * Rename a live document or set or clear its disturbing mark as `actorId`
+ * (`updatedBy` set to them); null when no live document has `id`.
+ */
+export const updateFor = async (
+  actorId: string,
+  id: string,
+  values: Partial<Pick<RecipientDocument, "name" | "disturbingReason">>,
+  tx: Tx,
+) => {
+  const res = await dbMayFail(
+    () =>
+      tx
+        .update(t)
+        .set({ ...values, updatedBy: actorId, updatedAt: sql`now()` })
+        .where(and(eq(t.id, id), isNull(t.deletedAt)))
+        .returning(),
+    "baseModel:update",
+    { schemaName },
+  );
+  if (isError(res)) return res;
+  return res[0] ? dbToModel(res[0]) : null;
+};
+
 /** Bring back a document `actorId` removed, as it was (their Undo); null when nothing came back. */
 export const restoreFor = async (actorId: string, id: string, tx: Tx) => {
   const res = await dbMayFail(

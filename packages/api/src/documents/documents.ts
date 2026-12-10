@@ -1,10 +1,11 @@
-import { documentBeginZSchema, documentService } from "@caretook/data";
+import { documentBeginZSchema, documentService, documentUpdateZSchema } from "@caretook/data";
 import { z } from "zod";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
 // The recipient's documents: the group's file key, adding a file (begin, the
-// upload, confirm), download links, remove and its Undo, and storage used.
+// upload, confirm), download links, rename and the disturbing mark, remove
+// and its Undo, and storage used.
 // Every call is online; devices list documents from what syncs to them. A
 // non-member, or a member asking for a kind their role doesn't see, gets a
 // 404; the wrong role a 403. Nothing here returns a storage key.
@@ -45,6 +46,14 @@ export const documents = {
   links: authedProcedure
     .input(documentInput)
     .handler(async ({ context, input }) => unwrap(await documentService.links(context, input.id))),
+
+  /**
+   * Rename a document, mark a picture disturbing with a reason, or clear the
+   * mark (`disturbingReason: null`): whoever may remove it. Returns the fields.
+   */
+  update: authedProcedure
+    .input(documentUpdateZSchema)
+    .handler(async ({ context, input }) => unwrap(await documentService.update(context, input))),
 
   /** Remove a document (writers); `restore` is its Undo. */
   remove: authedProcedure.input(documentInput).handler(async ({ context, input }) => {

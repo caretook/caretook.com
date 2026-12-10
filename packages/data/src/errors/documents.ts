@@ -35,6 +35,10 @@ export const DOCUMENTS_ERRORS = {
     message: "Only photos (JPEG, PNG, WebP) and PDFs can be added",
     statusCode: 400,
   },
+  "documentService:notImage": {
+    message: "Only a photo can be marked disturbing",
+    statusCode: 400,
+  },
   "documentService:groupFull": {
     message: "This care group's storage is full. Remove a document to make room.",
     statusCode: 409,

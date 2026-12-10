@@ -1,7 +1,15 @@
 import type * as DocumentRules from "../../../data/src/domain/documents/documentRules";
 import type { Api } from "../testing";
 
-import { asLocalFileStore, exportService, fileStore, timelineEntryService, writeLocal } from "@caretook/data";
+import {
+  asLocalFileStore,
+  exportService,
+  fileStore,
+  recipientDocumentModel,
+  timelineEntryService,
+  writeLocal,
+} from "@caretook/data";
+import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -398,6 +406,111 @@ describe("files on a note", () => {
     const file = await addOn(w.caretaker, w.groupId, entryId);
     ok(await timelineEntryService.remove(w.u.caretaker.ctx, entryId));
     expect(await codesOf(w.caretaker.documents.links({ id: file.id }))).toBe(
+      "NOT_FOUND:documentService:notFound",
+    );
+  });
+});
+
+describe("documents.update", () => {
+  const updateWorld = async () => {
+    const w = await createWorld({ members: ["caretaker", "viewer", "easy_helper"] });
+    const api = (key: keyof typeof w.u) => clientFor(w.u[key].ctx.authUser);
+    const note = async (by: keyof typeof w.u) =>
+      ok(
+        await timelineEntryService.create(w.u[by].ctx, {
+          groupId: w.groupId,
+          kind: "note",
+          title: "Rash on the left arm",
+          occurredAt: "2026-11-17T12:00:00.000Z",
+          timeZone: "America/Los_Angeles",
+        }),
+      )!.id;
+    /** A ready file on the profile (`kind`) or on `entryId`, added by `by`. */
+    const file = async (
+      by: Api,
+      { entryId, mime = "image/jpeg" }: { entryId?: string; mime?: string } = {},
+    ) => {
+      const started = await by.documents.begin({
+        id: randomUUID(),
+        groupId: w.groupId,
+        kind: entryId ? "entry" : "directive",
+        entryId,
+        name: "Rash photo",
+        mime,
+        fileBytes: 300,
+        previewBytes: null,
+        wrappedKey: "wrapped-file-key",
+      });
+      await writeLocal(storeDir(), keyOf(started.fileUploadUrl), new Uint8Array(300));
+      return (await by.documents.confirm({ id: started.document.id })).id;
+    };
+    const updatedBy = async (id: string) =>
+      ok(await recipientDocumentModel.getById(id, w.u.owner.ctx))!.updatedBy;
+    return {
+      ...w,
+      note,
+      file,
+      updatedBy,
+      owner: api("owner"),
+      caretaker: api("caretaker"),
+      viewer: api("viewer"),
+      helper: api("easy_helper"),
+    };
+  };
+
+  it("lets a writer rename a profile document and set and clear an image's mark, as the writer", async () => {
+    const w = await updateWorld();
+    const id = await w.file(w.owner);
+    expect(await w.caretaker.documents.update({ id, name: "  Advance directive  " })).toEqual({
+      id,
+      name: "Advance directive",
+      disturbingReason: null,
+    });
+    expect(await w.updatedBy(id)).toBe(w.u.caretaker.user.id);
+    expect(await w.caretaker.documents.update({ id, disturbingReason: "Wound before cleaning" })).toEqual({
+      id,
+      name: "Advance directive",
+      disturbingReason: "Wound before cleaning",
+    });
+    expect((await w.caretaker.documents.update({ id, disturbingReason: null })).disturbingReason).toBeNull();
+  });
+
+  it("refuses a viewer on a profile document and on a note's file", async () => {
+    const w = await updateWorld();
+    const onProfile = await w.file(w.caretaker);
+    const onNote = await w.file(w.caretaker, { entryId: await w.note("caretaker") });
+    for (const id of [onProfile, onNote])
+      expect(await codesOf(w.viewer.documents.update({ id, name: "Mine now" }))).toBe(
+        "FORBIDDEN:documentService:notAllowed",
+      );
+  });
+
+  it("lets an Easy helper rename and mark a file on their own note, never on another member's", async () => {
+    const w = await updateWorld();
+    const theirs = await w.file(w.helper, { entryId: await w.note("easy_helper") });
+    expect(
+      await w.helper.documents.update({ id: theirs, name: "Rash, day two", disturbingReason: "Open wound" }),
+    ).toEqual({ id: theirs, name: "Rash, day two", disturbingReason: "Open wound" });
+    expect(await w.updatedBy(theirs)).toBe(w.u.easy_helper.user.id);
+
+    const other = await w.file(w.caretaker, { entryId: await w.note("caretaker") });
+    expect(await codesOf(w.helper.documents.update({ id: other, name: "Rash, day two" }))).toBe(
+      "FORBIDDEN:documentService:notAllowed",
+    );
+  });
+
+  it("refuses a mark on a PDF, a bad name, nothing to change, and a removed file", async () => {
+    const w = await updateWorld();
+    const pdf = await w.file(w.caretaker, { mime: "application/pdf" });
+    expect(await codesOf(w.caretaker.documents.update({ id: pdf, disturbingReason: "Graphic" }))).toBe(
+      "BAD_REQUEST:documentService:notImage",
+    );
+    for (const name of ["   ", "x".repeat(DOCUMENT_NAME_MAX + 1)])
+      expect(await codesOf(w.caretaker.documents.update({ id: pdf, name }))).toMatch(/^BAD_REQUEST:/);
+    expect(await codesOf(w.caretaker.documents.update({ id: pdf }))).toMatch(/^BAD_REQUEST:/);
+
+    await w.caretaker.documents.remove({ id: pdf });
+    expect(await codesOf(w.caretaker.documents.update({ id: pdf, name: "Back again" }))).toBe(
       "NOT_FOUND:documentService:notFound",
     );
   });
