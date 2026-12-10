@@ -18,7 +18,7 @@ import { updateDocument } from "~/lib/documents/updateDocument";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
-import { failedProfileSave } from "~/routes/app/groups/profile/profileSheet";
+import { failedSaveText } from "~/routes/app/groups/profile/profileSheet";
 import { useOnline } from "~/lib/sync/useOnline";
 
 type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">;
@@ -284,10 +284,7 @@ function RenameDocument({ document, onDone }: { document: LocalDocument; onDone:
       await updateDocument(document, { name: trimmed }, userId);
       onDone();
     } catch (e) {
-      const answered = await failedProfileSave(e, userId);
-      // A refusal for another signed-in user comes wrapped with its status.
-      const failed = "data" in answered ? answered.data : answered;
-      setError(failed.ok ? t("errors.wentWrong") : failed.error);
+      setError(await failedSaveText(e, userId));
       setBusy(false);
     }
   };

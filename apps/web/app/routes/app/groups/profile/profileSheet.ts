@@ -1,7 +1,7 @@
 import type { FieldIssue } from "~/lib/core/api";
 import type { Answered } from "../../settings/account/refusedFor";
 
-import { profile as profileText } from "@caretook/data/i18n";
+import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { useCallback, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toActionResult } from "~/lib/core/api";
@@ -57,4 +57,21 @@ export const failedProfileSave = async (
   if (isNetworkError(e)) return { ok: false, error: textOf(profileText)("needsConnection"), issues: [] };
   const result = toActionResult(e);
   return refusedFor(e, forUser, result.ok ? result : { ...result, issues: mapIssues(result.issues) });
+};
+
+/**
+ * What a direct (not form) save for `forUser` that threw says, as one line of
+ * text: `failedProfileSave`'s error (a refusal for another signed-in user
+ * unwrapped from its status), else "Something went wrong" (an unexpected
+ * error is logged), so the caller's busy state always ends.
+ */
+export const failedSaveText = async (e: unknown, forUser: string): Promise<string> => {
+  try {
+    const answered = await failedProfileSave(e, forUser);
+    const failed = "data" in answered ? answered.data : answered;
+    if (!failed.ok) return failed.error;
+  } catch (unexpected) {
+    console.error("Couldn't save", unexpected);
+  }
+  return textOf(profilePages)("errors.wentWrong");
 };
