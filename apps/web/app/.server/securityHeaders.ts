@@ -14,6 +14,7 @@
 // Server only (node:crypto). The policy itself is pure: `contentSecurityPolicy`.
 import { createHash, randomBytes } from "node:crypto";
 
+import { blobOrigins } from "@caretook/data";
 import { BUILD_APP_ENV, isNoindex, X_ROBOTS_TAG } from "../lib/marketing/noindex";
 import { THEME_SCRIPT } from "../lib/app-shell/theme";
 import { SCREENSHOT_ORIGIN } from "../routes/marketing/site/screenshotManifest";
@@ -25,6 +26,8 @@ export type CspOptions = {
   powerSyncUrl?: string;
   /** The API's origin when it isn't this one (`VITE_API_ORIGIN`; the native app). */
   apiOrigin?: string;
+  /** Where the device uploads and downloads sealed files: the file store's link origins (none for the stand-in). */
+  fileStoreOrigins?: string[];
   /** The Vite dev server: its HMR websocket. */
   dev?: boolean;
   /** For a `<meta>` element: drops `frame-ancestors`, which browsers ignore (and complain about) there. */
@@ -53,7 +56,11 @@ const originOf = (url: string | undefined) => {
 
 export function contentSecurityPolicy(options: CspOptions = {}): string {
   const connect = ["'self'"];
-  for (const origin of [originOf(options.powerSyncUrl), originOf(options.apiOrigin)]) {
+  for (const origin of [
+    originOf(options.powerSyncUrl),
+    originOf(options.apiOrigin),
+    ...(options.fileStoreOrigins ?? []).map(originOf),
+  ]) {
     if (origin && !connect.includes(origin)) connect.push(origin);
   }
   // Vite's HMR socket (dev only; 'self' doesn't match ws: in every browser).
@@ -131,6 +138,7 @@ export function securityHeaders(options: HeaderOptions = {}): Record<string, str
 export const envOptions = (env: NodeJS.ProcessEnv = process.env): HeaderOptions => ({
   powerSyncUrl: (import.meta.env.VITE_POWERSYNC_URL as string | undefined) || env.POWERSYNC_URL,
   apiOrigin: import.meta.env.VITE_API_ORIGIN,
+  fileStoreOrigins: blobOrigins(env),
   dev: import.meta.env.DEV,
   hsts: env.NODE_ENV === "production",
   // Staging, at run time or as built (they agree: each environment builds itself).

@@ -1,4 +1,4 @@
-import { GROUP_STORAGE_LIMIT, MAX_FILE_BYTES } from "@caretook/data/domain";
+import { GROUP_STORAGE_LIMIT, MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
 import { ERRORS } from "@caretook/data/errors";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { describe, expect, test, vi } from "vitest";
@@ -101,7 +101,9 @@ describe("adding a document", () => {
     const big = new Uint8Array(MAX_FILE_BYTES + 1);
     big.set(new TextEncoder().encode("%PDF-1.4\n"));
     await addInsuranceCard(new File([big], "scan.pdf", { type: "application/pdf" }));
-    await expect.element(sheetError()).toHaveTextContent(refused.tooLarge);
+    await expect
+      .element(sheetError())
+      .toHaveTextContent(refused.tooLarge.replace("{{maxFileSize}}", MAX_FILE_SIZE_TEXT));
 
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>';

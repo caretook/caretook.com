@@ -3,6 +3,7 @@ import type { Language } from "../db/schema/app-shell/language";
 import type { Namespace } from "./namespace";
 
 import { createInstance } from "i18next";
+import { MAX_FILE_SIZE_TEXT } from "../domain/documents/fileLimit";
 import { LANGUAGES } from "../db/schema/app-shell/language";
 import { SOURCE_LANGUAGE } from "./namespace";
 
@@ -32,7 +33,7 @@ export const createText = ({
     },
     initAsync: false,
     // React escapes what it renders; emails escape their own.
-    interpolation: { escapeValue: false },
+    interpolation: { escapeValue: false, defaultVariables: { maxFileSize: MAX_FILE_SIZE_TEXT } },
     saveMissing: throwOnMissing,
     missingKeyHandler: (_languages, ns, key) => {
       if (throwOnMissing) throw new Error(`No text for ${ns}:${key}`);

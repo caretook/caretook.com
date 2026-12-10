@@ -2,6 +2,7 @@ import {
   FILE_KEY_BYTES as KEY_BYTES,
   MAX_FILE_BYTES,
   SEAL_IV_BYTES as IV_BYTES,
+  SEAL_TAG_BYTES as TAG_BYTES,
   type DocumentMime,
 } from "@caretook/data/domain";
 
@@ -114,7 +115,7 @@ export const PREVIEW_AAD = (documentId: string) => `${documentId}:preview`;
 export const newFileKey = () => crypto.getRandomValues(new Uint8Array(KEY_BYTES));
 
 const aesKey = (raw: Uint8Array<ArrayBuffer>, use: KeyUsage) => {
-  if (raw.byteLength !== KEY_BYTES) throw new Error("A key is 32 bytes");
+  if (raw.byteLength !== KEY_BYTES) throw new Error(`A key is ${KEY_BYTES} bytes`);
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, [use]);
 };
 
@@ -124,7 +125,7 @@ const utf8 = (text: string) => new TextEncoder().encode(text);
 export const seal = async (key: Uint8Array<ArrayBuffer>, bytes: Uint8Array<ArrayBuffer>, aad: string) => {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const cipher = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: utf8(aad) },
+    { name: "AES-GCM", iv, additionalData: utf8(aad), tagLength: TAG_BYTES * 8 },
     await aesKey(key, "encrypt"),
     bytes,
   );
@@ -136,9 +137,14 @@ export const seal = async (key: Uint8Array<ArrayBuffer>, bytes: Uint8Array<Array
 
 /** What `seal` sealed; throws on another key, another `aad` or any changed byte. */
 export const open = async (key: Uint8Array<ArrayBuffer>, sealed: Uint8Array<ArrayBuffer>, aad: string) => {
-  if (sealed.byteLength < IV_BYTES) throw new Error("Not a sealed file");
+  if (sealed.byteLength < IV_BYTES + TAG_BYTES) throw new Error("Not a sealed file");
   const plain = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: sealed.slice(0, IV_BYTES), additionalData: utf8(aad) },
+    {
+      name: "AES-GCM",
+      iv: sealed.slice(0, IV_BYTES),
+      additionalData: utf8(aad),
+      tagLength: TAG_BYTES * 8,
+    },
     await aesKey(key, "decrypt"),
     sealed.slice(IV_BYTES),
   );

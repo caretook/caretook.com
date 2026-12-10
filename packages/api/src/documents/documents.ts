@@ -23,8 +23,8 @@ export const documents = {
 
   /**
    * Start adding a document (owners, admins, caretakers): the sealed sizes,
-   * type and wrapped key. Returns the pending document and the links to PUT
-   * the sealed file and preview to; then `confirm`.
+   * type and wrapped key. Returns the pending document, the links to PUT
+   * the sealed file and preview to and the headers each PUT carries; then `confirm`.
    */
   begin: authedProcedure.input(documentBeginZSchema).handler(async ({ context, input }) => {
     const res = unwrap(await documentService.begin(context, input));
@@ -32,6 +32,7 @@ export const documents = {
       document: documentService.toDocument(res.document),
       fileUploadUrl: res.fileUploadUrl,
       previewUploadUrl: res.previewUploadUrl,
+      uploadHeaders: res.uploadHeaders,
     };
   }),
 

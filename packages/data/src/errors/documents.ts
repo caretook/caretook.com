@@ -1,3 +1,5 @@
+import { MAX_FILE_SIZE_TEXT } from "../domain/documents/fileLimit";
+
 export const DOCUMENTS_ERRORS = {
   "documentService:invalid": {
     message: "Check the document and try again",
@@ -28,7 +30,7 @@ export const DOCUMENTS_ERRORS = {
     statusCode: 409,
   },
   "documentService:tooLarge": {
-    message: "This file is over 20 MB",
+    message: `This file is over ${MAX_FILE_SIZE_TEXT}`,
     statusCode: 400,
   },
   "documentService:notAllowedType": {
