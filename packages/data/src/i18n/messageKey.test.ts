@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { MAX_FILE_SIZE_TEXT } from "../domain/documents/fileLimit";
 import { ERRORS } from "../errors/constants";
 import { errors } from "./en/errors";
 import { messageKey } from "./messageKey";
@@ -51,7 +52,10 @@ describe("the errors catalog", () => {
   it("has every code a person can be shown, worded as the server words it", () => {
     const codes = Object.fromEntries(
       Object.entries(errors.text.codes).flatMap(([service, messages]) =>
-        Object.entries(messages).map(([code, message]) => [`${service}:${code}`, message]),
+        Object.entries(messages).map(([code, message]) => [
+          `${service}:${code}`,
+          message.replace("{{maxFileSize}}", MAX_FILE_SIZE_TEXT),
+        ]),
       ),
     );
     expect(codes).toEqual(Object.fromEntries(seen.map(([code, { message }]) => [code, message])));
