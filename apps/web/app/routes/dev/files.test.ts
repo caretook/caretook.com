@@ -24,7 +24,10 @@ const store = () => {
 };
 
 const call = (method: string, link: string, key = KEY, body?: Uint8Array) => {
-  const request = new Request(`${ORIGIN}${link}`, { method, body });
+  const request = new Request(`${ORIGIN}${link}`, {
+    method,
+    body: body ? new Blob([body as BlobPart]) : undefined,
+  });
   const args = { request, params: { key } } as never;
   return method === "GET" ? loader(args) : action(args);
 };
