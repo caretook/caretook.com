@@ -112,6 +112,8 @@ export const profilePages = defineNamespace("profilePages", {
     pdf: "PDF",
     photo: "Photo",
     preview: "Preview of {{name}}",
+    // Renaming a file in the list.
+    rename: { label: "Rename {{name}}", field: "File name", save: "Save" },
     // The add-a-document sheet.
     sheet: {
       title: "Add a document",

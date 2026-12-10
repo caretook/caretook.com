@@ -259,6 +259,16 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       await push();
       return apiDocument(found);
     },
+    "documents.update": async (input: unknown) => {
+      const v = input as Input & { name?: string; disturbingReason?: string | null };
+      const refused = writers();
+      const found = visible(input);
+      if (refused) return refused;
+      if (!found || found.state !== "ready" || found.deletedAt) return refusal("documentService:notFound");
+      if (v.name !== undefined) found.name = v.name.trim();
+      await push();
+      return { id: found.id, name: found.name, disturbingReason: null };
+    },
     "documents.myUsage": () => ({ bytes: liveBytes(), limit: PERSON_STORAGE_LIMIT }),
     "documents.usage": () => {
       const bytes = liveBytes();
