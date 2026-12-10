@@ -12,7 +12,7 @@ import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { useOnline } from "~/lib/sync/useOnline";
-import { DOCUMENT_ACCEPT } from "../profile/DocumentForm";
+import { DOCUMENT_ACCEPT } from "../profile/documents/DocumentForm";
 import { EntrySection } from "./EntrySection";
 
 /** The router state a file's link carries, so closing its sheet goes back to the entry. */
