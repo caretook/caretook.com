@@ -86,13 +86,15 @@ const events = (device: Device) =>
   device.query<{ id: string; title: string; all_day: number; place: string | null; occurred_at: string }>(
     "SELECT id, title, all_day, place, occurred_at FROM timeline_entry WHERE kind = 'event'",
   );
+/** The entry's linked providers' ids, sorted: links one save writes can share a millisecond, so no order. */
 const links = async (device: Device, entryId: string) =>
   (
     await device.query<{ provider_id: string }>(
-      "SELECT provider_id FROM timeline_entry_provider WHERE entry_id = ? ORDER BY created_at",
+      "SELECT provider_id FROM timeline_entry_provider WHERE entry_id = ? ORDER BY provider_id",
       [entryId],
     )
   ).map((r) => r.provider_id);
+const byId = (...ids: string[]) => [...ids].sort();
 
 describe("the new-event page with a quick entry draft", () => {
   test("shows the title, the day (all day), the provider and the place, and writes nothing", async () => {
@@ -115,8 +117,10 @@ describe("the new-event page with a quick entry draft", () => {
     const [event] = await events(device);
     expect(event).toMatchObject({ title: "Dr. Elena Alvarez", all_day: 1, place: ADDRESS });
     expect(event?.occurred_at).toMatch(/^\d{4}-\d{2}-25T0[78]:00:00/);
-    await expect.poll(() => links(device, event!.id)).toEqual([ALVAREZ.id, LEE.id]);
-    await expect.poll(chipNames).toEqual(["Dr. Elena Alvarez", "Dr. Sandra Lee"]);
+    await expect.poll(() => links(device, event!.id)).toEqual(byId(ALVAREZ.id, LEE.id));
+    // Saved, the chips are the stored links, in the order they were linked: written in the same
+    // millisecond, the order between them is their ids', so only who is shown counts here.
+    await expect.poll(() => chipNames().sort()).toEqual(["Dr. Elena Alvarez", "Dr. Sandra Lee"]);
   });
 
   test("a provider removed from the draft isn't linked", async () => {
