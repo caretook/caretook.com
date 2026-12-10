@@ -3,14 +3,16 @@ import type { LocalDocument } from "~/lib/documents/documents.sync";
 import { entrySections } from "@caretook/data/i18n";
 import { ICON } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { DocumentIcon, usePreview } from "./DocumentsSection";
+import { DisturbingWarning } from "./DisturbingWarning";
+import { DocumentIcon, useThumbnail } from "./DocumentsSection";
 
 /** How many previews the stack shows; the count after it is of all the files. */
 const STACK_MAX = 3;
 
 /**
  * A closed Files band's summary: up to three of the files (given newest
- * first) as small overlapped previews (a PDF shows its icon, as in the list),
+ * first) as small overlapped previews (a PDF shows its icon, a picture marked
+ * disturbing the warning's, as in the list),
  * then the count. Its label says how many files there are.
  */
 export function FileStack({ files }: { files: readonly LocalDocument[] }) {
@@ -31,14 +33,18 @@ export function FileStack({ files }: { files: readonly LocalDocument[] }) {
 }
 
 function StackPreview({ file, depth }: { file: LocalDocument; depth: number }) {
-  const preview = usePreview(file);
+  const preview = useThumbnail(file);
   return (
     <span
       className="bg-base-300 border-base-100 relative flex size-7 items-center justify-center overflow-hidden rounded-md border-2"
       style={{ zIndex: depth }}
       data-stack-preview={file.id}
     >
-      {preview ? (
+      {file.disturbingReason ? (
+        <DisturbingWarning reason={file.disturbingReason} compact>
+          {null}
+        </DisturbingWarning>
+      ) : preview ? (
         <img src={preview} alt="" className="size-full object-cover" data-stack-image="" />
       ) : (
         <DocumentIcon

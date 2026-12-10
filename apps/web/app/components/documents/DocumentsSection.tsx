@@ -20,6 +20,7 @@ import { useText } from "~/lib/i18n/useText";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { failedSaveText } from "~/routes/app/groups/profile/profileSheet";
 import { useOnline } from "~/lib/sync/useOnline";
+import { DisturbingWarning } from "./DisturbingWarning";
 
 type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">;
 type PreviewState = { url: string | null; settled: boolean };
@@ -34,6 +35,11 @@ export function DocumentIcon({ mime, ...rest }: { mime: LocalDocument["mime"] } 
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: PreviewDocument) {
   return usePreviewState(document).url;
+}
+
+/** A thumbnail's preview: none for a picture marked disturbing (the warning stands in, so it isn't fetched). */
+export function useThumbnail(document: PreviewDocument & Pick<LocalDocument, "disturbingReason">) {
+  return usePreview(document.disturbingReason ? { ...document, previewKey: null } : document);
 }
 
 /**
@@ -202,7 +208,7 @@ function DocumentRow({
 }) {
   const t = useText(profilePages);
   const online = useOnline();
-  const preview = usePreview(document);
+  const preview = useThumbnail(document);
   const [renaming, setRenaming] = useState(false);
   if (renaming)
     return (
@@ -223,7 +229,11 @@ function DocumentRow({
         className={`motion-colors hover:bg-base-200 flex items-center gap-3 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 ${canRename ? "min-w-0 flex-1" : ""}`}
       >
         <span className="bg-base-300/40 flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg">
-          {preview ? (
+          {document.disturbingReason ? (
+            <DisturbingWarning reason={document.disturbingReason} compact>
+              {null}
+            </DisturbingWarning>
+          ) : preview ? (
             <img
               src={preview}
               alt={t("documents.preview", { name: document.name })}

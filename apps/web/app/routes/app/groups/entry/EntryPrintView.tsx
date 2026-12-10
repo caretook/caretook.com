@@ -97,8 +97,9 @@ const photoIds = (blocks: readonly NoteBlock[] | null): string[] =>
  * The note's photos on paper, from the entry's own files only (a photo
  * copied into another note doesn't print there), and whether they have all
  * settled: the entry's files are read, and each photo there has drawn its
- * preview or is known to have none. A photo with no file prints as its
- * photo-icon line.
+ * preview or is known to have none. A photo with no file, or a picture
+ * marked disturbing (paper has no Show), prints as its photo-icon line and
+ * is settled at once.
  */
 function usePrintPhotos(entryId: string, blocks: readonly NoteBlock[] | null) {
   const query = entryFilesQuery(entryId);
@@ -109,11 +110,20 @@ function usePrintPhotos(entryId: string, blocks: readonly NoteBlock[] | null) {
     (id: string) => setDone((ids) => (ids.has(id) ? ids : new Set(ids).add(id))),
     [],
   );
-  const settled = fresh && photoIds(blocks).every((id) => !files.has(id) || done.has(id));
+  const settled =
+    fresh &&
+    photoIds(blocks).every((id) => {
+      const file = files.get(id);
+      return !file || !!file.disturbingReason || done.has(id);
+    });
   const photo = useCallback(
     (id: string | null) => {
       const file = id ? files.get(id) : undefined;
-      return file ? <PrintPhoto document={file} onSettled={onSettled} /> : <NotePhotoLine id={id} />;
+      return file && !file.disturbingReason ? (
+        <PrintPhoto document={file} onSettled={onSettled} />
+      ) : (
+        <NotePhotoLine id={id} />
+      );
     },
     [files, onSettled],
   );

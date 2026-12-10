@@ -6,7 +6,7 @@ import { profilePages } from "@caretook/data/i18n";
 import { Node, NodeViewWrapper, ReactNodeViewRenderer, mergeAttributes } from "@tiptap/react";
 import { createContext, useContext } from "react";
 import { Link } from "react-router";
-import { usePreview } from "~/components/documents";
+import { DisturbingWarning, usePreview } from "~/components/documents";
 import { NotePhotoLine } from "~/components/entry/NoteRichText";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useEntryFiles } from "~/lib/documents/documents.sync";
@@ -21,7 +21,8 @@ export const NotePhotoOwner = createContext<{ groupId: string; entryId: string }
 
 /**
  * The photo's line in the editor: its file's preview, opening the file's
- * sheet on tap. A file that isn't on this device (not arrived yet, another
+ * sheet on tap; a picture marked disturbing shows the warning in its place
+ * until Show. A file that isn't on this device (not arrived yet, another
  * note's, a provider's document) or was removed shows the photo-icon line.
  */
 function NotePhotoView({ node }: ReactNodeViewProps) {
@@ -37,7 +38,7 @@ function PlacedPhoto({ id }: { id: string }) {
   const { groupId, entryId } = useContext(NotePhotoOwner);
   const file = useEntryFiles(entryId).find((d) => d.id === id);
   if (!file) return <NotePhotoLine id={id} />;
-  return (
+  const photo = (
     <Link
       to={appUrls.entryFile(groupId, entryId, id)}
       state={ENTRY_FILE_STATE}
@@ -46,6 +47,11 @@ function PlacedPhoto({ id }: { id: string }) {
     >
       <PhotoPreview file={file} />
     </Link>
+  );
+  return file.disturbingReason ? (
+    <DisturbingWarning reason={file.disturbingReason}>{photo}</DisturbingWarning>
+  ) : (
+    photo
   );
 }
 
