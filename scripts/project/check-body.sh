@@ -18,11 +18,6 @@
 #          (`vitest run --changed BASE`), then the integration companions that
 #          run doesn't reach in another; no component test beyond the OWN files
 #          and the component companions
-#   A slice or quick check whose diff's only package changes are i18n catalogs
-#   (check-companions.mjs --catalog-only) runs no related integration test (the
-#   catalogs reach every service through the i18n index), only its companions: the
-#   integration tests holding the words it removes or changes among them. Its opening
-#   line says so.
 #   full:  what `pnpm check` runs, then the build budget
 # A slice or quick check writes "<test files run> <test files in all>" to
 # $RISA_CHECK_COUNTS when it is set (the tool logs them).
@@ -80,29 +75,9 @@ budget=0
 if [[ $mode != full ]] && bundle_diff; then budget=1; fi
 also=""
 ((budget == 0)) || also=", then the build budget"
-# catalog_only: the diff's only package changes are i18n catalogs (a diff git can't
-# list counts as not; a failing reader fails the check). catalog_tests: the integration
-# tests holding the words it removes or changes, companions of a narrowed check.
-catalog_only=0 catalog_tests=""
-if [[ $mode != full ]] && diff_files=$(git diff --name-only --no-renames "$base" --); then
-  if ! narrow=$(printf '%s\n' "$diff_files" | node "$here/check-companions.mjs" --catalog-only "$base"); then
-    echo "check-companions.mjs --catalog-only failed (its error is above): the check stops"
-    exit 1
-  fi
-  if [[ $(head -n 1 <<< "$narrow") == yes ]]; then
-    catalog_only=1
-    catalog_tests=$(tail -n +2 <<< "$narrow")
-  fi
-fi
-related_what="the integration tests related to the diff, "
-narrowed=""
-if ((catalog_only)); then
-  related_what=""
-  narrowed=" (narrowed: the diff's only package changes are i18n catalogs, so of the integration tests related to it only those holding its old words run)"
-fi
 case $mode in
-  slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, ${related_what}its companion tests, and the integration and component tests it adds or edits$also$narrowed" ;;
-  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, ${related_what}its companion tests, and the component tests it adds or edits$also$narrowed" ;;
+  slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, its companion tests, and the integration and component tests it adds or edits$also" ;;
+  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, its companion tests, and the component tests it adds or edits$also" ;;
 esac
 
 step() { [[ -z $state ]] || printf '%s\n' "$1" > "$state/step"; }
@@ -214,7 +189,6 @@ else
   listed=1 all_int=0 comp_int=()
   if changed=$(git diff --name-only --no-renames "$base" --); then
     companions=$(printf '%s\n' "$changed" | node "$here/check-companions.mjs")
-    [[ -z $catalog_tests ]] || companions+=$'\n'"$catalog_tests"
   else
     listed=0
     echo "Can't list the diff against $base: running every companion test (check-companions.mjs)" >&2
@@ -232,7 +206,7 @@ else
   # A slice check runs the integration tests related to the diff (what a quick check's
   # `--changed` picks, through imports) with its own and companion files, in one run,
   # each once. A diff git or Vitest can't list runs every integration test, and says so.
-  if [[ $mode == slice ]] && ((catalog_only == 0)); then
+  if [[ $mode == slice ]]; then
     if ((listed)) && related=$(files --project integration --changed "$base"); then
       own=" ${own_int[*]-} "
       while IFS= read -r f; do
@@ -256,9 +230,7 @@ else
   # A quick check's integration companions its `--changed` run doesn't name run after it
   # (all of them when that listing fails).
   related="" extra_int=()
-  if [[ $mode == quick ]] && ((catalog_only)); then
-    extra_int=(${comp_int[@]+"${comp_int[@]}"})
-  elif [[ $mode == quick ]]; then
+  if [[ $mode == quick ]]; then
     if related=$(files --project integration --changed "$base"); then
       for f in ${comp_int[@]+"${comp_int[@]}"}; do
         [[ $'\n'"$related"$'\n' == *$'\n'"$f"$'\n'* ]] || extra_int+=("$f")
@@ -277,8 +249,6 @@ else
   what="every unit test, and the integration and component tests the diff adds or edits"
   if ((all_int)); then
     what+=", plus every integration test (the diff couldn't be listed)"
-  elif ((catalog_only)); then
-    what+=", plus its companion tests (its only package changes are i18n catalogs)"
   else
     what+=", plus its companion tests and the integration tests related to it"
   fi
@@ -289,11 +259,9 @@ else
   if [[ $mode == quick ]] && ((all_int)); then
     tests integration
   elif [[ $mode == quick ]]; then
-    if ((catalog_only == 0)); then
-      selection=(--changed "$base" --passWithNoTests)
-      tests integration
-      selection=()
-    fi
+    selection=(--changed "$base" --passWithNoTests)
+    tests integration
+    selection=()
     if ((${#extra_int[@]})); then
       targets=("${extra_int[@]}")
       tests integration

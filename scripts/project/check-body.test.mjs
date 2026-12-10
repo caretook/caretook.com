@@ -6,7 +6,6 @@ import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
-  symlinkSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -96,14 +95,11 @@ beforeAll(() => {
   writeFileSync(join(bin, "pnpm"), STUB);
   chmodSync(join(bin, "pnpm"), 0o755);
   // The stub git: `git diff` lists $STUB_DIFF's comma-separated paths, or fails when it is "!";
-  // `git diff -U0` (a patch) prints $STUB_PATCH, or fails when it is "!"; with $STUB_GIT
-  // set it runs that git instead.
+  // with $STUB_GIT set it runs that git instead.
   writeFileSync(
     join(bin, "git"),
-    `#!/usr/bin/env bash\n[[ -n $STUB_GIT ]] && exec "$STUB_GIT" "$@"\nif [[ " $* " == *" -U0 "* ]]; then [[ $STUB_PATCH == "!" ]] && exit 128; printf '%s\\n' "$STUB_PATCH"; exit 0; fi\n[[ $STUB_DIFF == "!" ]] && exit 128\nprintf '%s\\n' "$STUB_DIFF" | tr , '\\n'\n`,
+    `#!/usr/bin/env bash\n[[ -n $STUB_GIT ]] && exec "$STUB_GIT" "$@"\n[[ $STUB_DIFF == "!" ]] && exit 128\nprintf '%s\\n' "$STUB_DIFF" | tr , '\\n'\n`,
   );
-  // check-companions.mjs reads Vitest's defaults: the repo's packages, as beside the real one.
-  symlinkSync(join(HERE, "../../node_modules"), join(root, "node_modules"));
   chmodSync(join(bin, "git"), 0o755);
   // The check-areas lint a slice or quick check runs with node: an empty script here.
   mkdirSync(join(root, "scripts/project"), { recursive: true });
@@ -135,7 +131,6 @@ const body = (args, fail = "", extra = {}) => {
       STUB_RESULTS: "",
       STUB_CODE: "",
       STUB_DIFF: "docs/x.md",
-      STUB_PATCH: "",
       STUB_GIT: "",
       RISA_CHECK_STATE: state,
       RISA_CHECK_COUNTS: "",
@@ -418,46 +413,6 @@ describe("check-body.sh", () => {
       rmSync(join(root, "packages"), { recursive: true, force: true });
       rmSync(join(root, "apps"), { recursive: true, force: true });
       rmSync(counts, { force: true });
-    }
-  });
-
-  it("a catalog-only diff runs none of the integration tests --changed picks; a service beside it does (B-1834)", () => {
-    const catalogs = "packages/data/src/i18n/en/profilePages.ts,packages/data/src/i18n/es/profilePages.ts";
-    const related = "packages/data/src/services/auth.int.test.ts";
-    for (const mode of ["quick", "slice"]) {
-      const narrowed = body([mode, "base"], "", { STUB_DIFF: catalogs, STUB_RELATED: related });
-      expect(narrowed.status).toBe(0);
-      expect(narrowed.ran.join("\n")).not.toMatch(/--changed|--project integration/);
-      expect(narrowed.out.split("\n")[0]).toMatch(/narrowed/);
-      const kept = body([mode, "base"], "", {
-        STUB_DIFF: `${catalogs},packages/data/src/services/todoService.ts`,
-        STUB_RELATED: related,
-      });
-      expect(kept.ran.join("\n")).toMatch(/--changed base/);
-      expect(afterStatic(kept)[1]).toMatch(mode === "quick" ? /--changed base/ : related);
-      expect(kept.out.split("\n")[0]).not.toMatch(/narrowed/);
-    }
-  });
-
-  it("a catalog-only diff runs the integration tests holding the words it changes, and a failing reader fails the check (B-1834)", () => {
-    const holder = "packages/api/src/words.int.test.ts";
-    mkdirSync(join(root, "packages/api/src"), { recursive: true });
-    writeFileSync(join(root, holder), 'expect(m).toBe("The bottom number must be lower");\n');
-    const diff = { STUB_DIFF: "packages/data/src/i18n/en/errors.ts" };
-    try {
-      const patch = '-    bloodPressureOrder: "The bottom number must be lower",';
-      for (const mode of ["quick", "slice"]) {
-        const r = body([mode, "base"], "", { ...diff, STUB_PATCH: patch });
-        expect(r.status).toBe(0);
-        expect(afterStatic(r)).toContain(`exec vitest run --project integration ${holder}`);
-        expect(r.ran.join("\n")).not.toMatch(/--changed/);
-      }
-      const failed = body(["quick", "base"], "", { ...diff, STUB_PATCH: "!" });
-      expect(failed.status).not.toBe(0);
-      expect(failed.out).toMatch(/--catalog-only failed/);
-      expect(runs(failed)).toEqual([]);
-    } finally {
-      rmSync(join(root, "packages"), { recursive: true, force: true });
     }
   });
 });
