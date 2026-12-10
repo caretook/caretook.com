@@ -110,17 +110,13 @@ export const update = (
 type OutsideContacts = CareRecipientDetails["outsideContacts"];
 
 /**
- * Replace the outside contacts with what `change` makes of the stored ones
- * (owners and admins), all under the group's locks: two changes at once run
- * one after the other, so neither loses the other's contact. A contact that
- * stays keeps its place on the emergency list; a new one isn't on it until
- * the order is set; a removed one leaves it, and the list is renumbered.
- * `change` may refuse with an error, which is returned and nothing is saved.
+ * Save the contacts `change` makes of the stored ones, already parsed, under
+ * the group's locks. The callers below parse; this doesn't parse again.
  */
-export const changeOutsideContacts = (
+const saveOutsideContacts = (
   ctx: ServiceContext,
   groupId: string,
-  change: (stored: OutsideContacts) => z.input<typeof outsideContactsZSchema> | AppError,
+  change: (stored: OutsideContacts) => z.output<typeof outsideContactsZSchema> | AppError,
 ) =>
   withTransaction(async (tx) => {
     const recipient = await access(ctx, groupId, tx, "manage");
@@ -136,11 +132,9 @@ export const changeOutsideContacts = (
 
     const changed = change(existing?.outsideContacts ?? []);
     if (isError(changed)) return changed;
-    const parsed = outsideContactsZSchema.safeParse(changed);
-    if (!parsed.success) return invalid("careRecipientDetailsService:invalid", parsed.error);
 
     const rankOf = new Map((existing?.outsideContacts ?? []).map((c) => [c.id, c.emergencyRank]));
-    const outsideContacts = parsed.data.map((c) => ({ ...c, emergencyRank: rankOf.get(c.id) ?? null }));
+    const outsideContacts = changed.map((c) => ({ ...c, emergencyRank: rankOf.get(c.id) ?? null }));
 
     // Outside contacts are the managers' (a field the permissions map keeps
     // for the system): written as the system, now the role is checked.
@@ -163,7 +157,32 @@ export const changeOutsideContacts = (
     return careRecipientDetailsModel.get({ ...ctx, tx, filter: { groupId: { type: "eq", value: groupId } } });
   }, ctx);
 
-/** Replace the outside contacts (owners and admins) with `input`, as `changeOutsideContacts` saves them. */
+/**
+ * Replace the outside contacts with what `change` makes of the stored ones
+ * (owners and admins), all under the group's locks: two changes at once run
+ * one after the other, so neither loses the other's contact. A contact that
+ * stays keeps its place on the emergency list; a new one isn't on it until
+ * the order is set; a removed one leaves it, and the list is renumbered.
+ * `change` may refuse with an error, which is returned and nothing is saved;
+ * what it returns is parsed once, inside the locks.
+ */
+export const changeOutsideContacts = (
+  ctx: ServiceContext,
+  groupId: string,
+  change: (stored: OutsideContacts) => z.input<typeof outsideContactsZSchema> | AppError,
+) =>
+  saveOutsideContacts(ctx, groupId, (stored) => {
+    const changed = change(stored);
+    if (isError(changed)) return changed;
+    const parsed = outsideContactsZSchema.safeParse(changed);
+    return parsed.success ? parsed.data : invalid("careRecipientDetailsService:invalid", parsed.error);
+  });
+
+/**
+ * Replace the outside contacts (owners and admins) with `input`, as
+ * `changeOutsideContacts` saves them. `input` is parsed once, before the
+ * transaction, so invalid input is refused before any access check.
+ */
 export const updateOutsideContacts = (
   ctx: ServiceContext,
   groupId: string,
@@ -171,5 +190,5 @@ export const updateOutsideContacts = (
 ) => {
   const parsed = outsideContactsZSchema.safeParse(input);
   if (!parsed.success) return Promise.resolve(invalid("careRecipientDetailsService:invalid", parsed.error));
-  return changeOutsideContacts(ctx, groupId, () => input);
+  return saveOutsideContacts(ctx, groupId, () => parsed.data);
 };
