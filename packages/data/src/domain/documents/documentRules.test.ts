@@ -105,10 +105,13 @@ describe("defaultAudienceFor", () => {
     );
   });
 
-  it("never starts a writers-only kind at everyone", () => {
-    expect(defaultAudienceFor("insurance", { ...group, documentAudience: "everyone" }, "caretaker")).toBe(
-      "writers",
-    );
+  it("starts a writers-only kind at writers when the group's start is everyone, whoever adds it", () => {
+    const open = { ...group, documentAudience: "everyone" } as const;
+    for (const role of ["owner", "admin", "caretaker"] as const) {
+      for (const kind of ["id", "insurance"] as const) {
+        expect(defaultAudienceFor(kind, open, role), `${role} ${kind}`).toBe("writers");
+      }
+    }
   });
 });
 
