@@ -15,10 +15,12 @@ import { clientFor, codesOf } from "../testing";
 // remove and its Undo, and the data export. The limits are lowered here so a
 // few small files reach them.
 
+const { PERSON_LIMIT } = vi.hoisted(() => ({ PERSON_LIMIT: 15_000 }));
+
 vi.mock("../../../data/src/domain/documents/documentRules", async (importOriginal) => ({
   ...(await importOriginal<typeof DocumentRules>()),
   GROUP_STORAGE_LIMIT: 10_000,
-  PERSON_STORAGE_LIMIT: 15_000,
+  PERSON_STORAGE_LIMIT: PERSON_LIMIT,
 }));
 
 beforeEach(async () => {
@@ -161,7 +163,7 @@ describe("adding a document", () => {
 describe("documents.myUsage", () => {
   it("answers 0 bytes of the person limit for someone in no group", async () => {
     const w = await world();
-    expect(await w.outsider.documents.myUsage()).toEqual({ bytes: 0, limit: 15_000 });
+    expect(await w.outsider.documents.myUsage()).toEqual({ bytes: 0, limit: PERSON_LIMIT });
   });
 
   it("counts the caller's documents across two groups, and only theirs", async () => {
@@ -170,7 +172,7 @@ describe("documents.myUsage", () => {
     await (await add(w.caretaker, w.groupId, { bytes: 3000, preview: 100 })).confirm();
     await begin(w.caretaker, other.group.id, { bytes: 2000 });
     await (await add(w.owner, other.group.id, { bytes: 500 })).confirm();
-    expect(await w.caretaker.documents.myUsage()).toEqual({ bytes: 5100, limit: 15_000 });
+    expect(await w.caretaker.documents.myUsage()).toEqual({ bytes: 5100, limit: PERSON_LIMIT });
   });
 });
 
