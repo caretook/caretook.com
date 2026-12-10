@@ -1,3 +1,5 @@
+import type * as Data from "~/.server/data";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { newError } from "@caretook/data/errors";
@@ -7,7 +9,7 @@ import { action, loader } from "./files";
 // The purge itself is stubbed: its rules have their own integration tests.
 const purge = vi.hoisted(() => vi.fn());
 vi.mock("~/.server/data", async (importOriginal) => {
-  const real = await importOriginal<typeof import("~/.server/data")>();
+  const real = await importOriginal<typeof Data>();
   return { ...real, documentPurgeService: { purge } };
 });
 
