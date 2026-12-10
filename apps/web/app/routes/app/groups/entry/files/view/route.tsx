@@ -48,11 +48,19 @@ export async function clientAction({
   params,
   context,
 }: Route.ClientActionArgs): Promise<ProfileSaved> {
-  const { db } = context.get(sessionContext);
+  const group = getGroup(context);
+  const { db, user } = context.get(sessionContext);
   const forUser = formString(await request.formData(), FOR_USER_FIELD);
-  const rows = await readRows<DocumentRow>(db, entryFilesQuery(params.entryId));
+  const [entryRows, rows] = await Promise.all([
+    readEntryRows(db, params.entryId, group.id),
+    readRows<DocumentRow>(db, entryFilesQuery(params.entryId)),
+  ]);
+  const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
-  if (!document) return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
+  // Only whoever may change the entry removes its files, as the hidden Remove says.
+  const mayRemove = !!entry && canChangeEntry({ role: group.role, userId: user.id, entry });
+  if (!mayRemove || !document)
+    return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
   try {
     await removeDocument(document, forUser);
     return { ok: true };
