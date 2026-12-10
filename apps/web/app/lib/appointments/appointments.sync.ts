@@ -28,6 +28,7 @@ import {
   recordTags,
 } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
+import { linkTimes } from "../providers/entryProviders";
 import { entryMemberRow, entryMembersQuery } from "../timeline/entryMembers.sync";
 import { fitsEntry } from "../timeline/groupRoles.sync";
 import {
@@ -290,13 +291,16 @@ export const rescheduleEvent = async (
         createdBy: db.userId,
       });
     }
-    for (const { provider_id: providerId } of links) {
+    const linkedAt = linkTimes(now, links.length);
+    for (const [i, { provider_id: providerId }] of links.entries()) {
       await tx.insert(timelineEntryProviders).values({
         id: entryProviderId(newId, providerId),
         groupId: old.groupId,
         entryId: newId,
         providerId,
         ...audit,
+        createdAt: linkedAt[i],
+        updatedAt: linkedAt[i],
       });
     }
     for (const { id: linkId, todo_id: todoId } of todoLinks) {

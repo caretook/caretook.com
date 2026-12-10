@@ -16,6 +16,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { refuse } from "../core/api";
 import { rescheduleEvent } from "./appointments.sync";
 import { appointmentSeries, noteDocuments, timelineEntries, timelineEntryProviders } from "../sync/schema";
+import { linkTimes } from "../providers/entryProviders";
 import {
   contentColumns,
   forbidden,
@@ -155,6 +156,7 @@ export const createSeries = async (
 
   const at = nowTimestamp();
   const audit = { createdAt: at, updatedAt: at, createdBy: db.userId, updatedBy: db.userId };
+  const linkedAt = linkTimes(at, series.providerIds.length);
   await db.drizzle.transaction(async (tx) => {
     await tx.insert(appointmentSeries).values({
       id: seriesId,
@@ -205,7 +207,7 @@ export const createSeries = async (
           ...audit,
         });
       }
-      for (const providerId of series.providerIds) {
+      for (const [i, providerId] of series.providerIds.entries()) {
         const linkId = entryProviderId(id, providerId);
         if (linked.has(linkId)) continue;
         await tx.insert(timelineEntryProviders).values({
@@ -214,6 +216,8 @@ export const createSeries = async (
           entryId: id,
           providerId,
           ...audit,
+          createdAt: linkedAt[i],
+          updatedAt: linkedAt[i],
         });
       }
     }
@@ -542,13 +546,16 @@ export const applySeriesEdit = async (
         text: "",
         ...audit,
       });
-      for (const providerId of next!.providerIds) {
+      const linkedAt = linkTimes(at, next!.providerIds.length);
+      for (const [i, providerId] of next!.providerIds.entries()) {
         await tx.insert(timelineEntryProviders).values({
           id: entryProviderId(id, providerId),
           groupId: next!.groupId,
           entryId: id,
           providerId,
           ...audit,
+          createdAt: linkedAt[i],
+          updatedAt: linkedAt[i],
         });
       }
     }
