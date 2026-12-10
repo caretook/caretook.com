@@ -1,11 +1,11 @@
 import type { DocumentKind } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, recipientDocuments } from "../sync/schema";
 import type { FileRefusal } from "./documentFile";
 
 import { ORPCError } from "@orpc/client";
 import { rpc } from "../core/rpc";
 import { FILE_AAD, newFileKey, prepareFile, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
+import { waitForDocument } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
 
 // Adding a document, online: the device prepares the file (type, re-encoding,
@@ -54,21 +54,6 @@ const upload = async (url: string, sealed: Uint8Array<ArrayBuffer>) => {
 };
 
 class UploadFailed extends Error {}
-
-const POLL_MS = 150;
-
-/** Wait (up to `ms`) for the ready document to sync down, so the band shows it when the sheet closes. */
-const waitForDocument = async (db: SyncDb, id: string, ms = 5_000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    const rows = await db.powersync.getAll<DeviceRow<typeof recipientDocuments, "id">>(
-      "SELECT id FROM recipient_document WHERE id = ? AND state = 'ready' AND deleted_at IS NULL",
-      [id],
-    );
-    if (rows.length || Date.now() >= end) return;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
-};
 
 /**
  * Add `file` to the group's documents as `kind`, named `name`: prepared,
