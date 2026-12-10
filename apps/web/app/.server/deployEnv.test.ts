@@ -129,10 +129,6 @@ describe("checkDeployEnv", () => {
       expect(problemsFor(target, { AWS_REGION: "us-east-2" })).toEqual([]);
       expect(problemsFor(target, { FILES_MASTER_KEY: "dev-key" })).toEqual([]);
     });
-
-    it("knows the three variables", () => {
-      for (const name of Object.keys(ALL)) expect(DEPLOY_ENV_VARIABLES).toContain(name);
-    });
   });
 
   it("knows every variable it checks", () => {
