@@ -393,6 +393,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   },
   "/api/cron/outbox": { kind: "cron", limits: ["secret.cron"] },
   "/api/cron/calendar": { kind: "cron", limits: ["secret.cron"] },
+  "/api/cron/files": { kind: "cron", limits: ["secret.cron"] },
   "/api/webhooks/resend": { kind: "webhook", limits: ["secret.webhook"] },
   // The staff pages' loaders call the admin procedures in process.
   "/admin/*": { kind: "staff", limits: ["user.default"] },
