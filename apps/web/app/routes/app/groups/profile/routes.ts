@@ -15,6 +15,7 @@ export const profileRoutes: RouteConfigEntry[] = [
     route("conditions/:conditionId/edit", "routes/app/groups/profile/conditions/edit/route.tsx"),
     // The recipient's documents (writers add them online).
     route("documents/new", "routes/app/groups/profile/documents/new/route.tsx"),
+    route("documents/:documentId", "routes/app/groups/profile/documents/view/route.tsx"),
   ]),
   // The printable emergency sheet: a page of its own, not a sheet over the profile.
   route("profile/print", "routes/app/groups/profile/print/route.tsx"),

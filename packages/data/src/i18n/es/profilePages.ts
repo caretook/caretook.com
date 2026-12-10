@@ -128,8 +128,17 @@ export default {
         tooLarge: "Este archivo pesa más de 20 MB.",
         uploadFailed: "La carga no terminó. Intenta agregar el documento de nuevo.",
       },
+      view: {
+        title: "Documento",
+        open: "Abrir",
+        opening: "Abriendo…",
+        remove: "Quitar",
+        mismatch: "Este archivo no es del tipo con el que se guardó, así que no se abrirá.",
+        failed: "No se pudo abrir el documento. Revisa tu conexión e inténtalo de nuevo.",
+        gone: "Este documento se quitó.",
+      },
     },
-    undo: { allergyDeleted: "Se eliminó: {{substance}}" },
+    undo: { allergyDeleted: "Se eliminó: {{substance}}", documentRemoved: "Se quitó: {{name}}" },
     errors: {
       check: "Revisa los campos resaltados.",
       nothingToDo: "No hay nada que hacer",
