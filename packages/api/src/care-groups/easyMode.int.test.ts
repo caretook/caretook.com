@@ -43,10 +43,33 @@ describe("careGroup.update easyTiles", () => {
       id: group.id,
       name: group.name,
       easyTiles: tiles,
+      documentAudience: "writers",
+      entryFileAudience: "everyone",
     });
     expect(await api("owner").careGroup.update({ groupId: group.id, easyTiles: null })).toMatchObject({
       easyTiles: null,
     });
+  });
+
+  it("stores a new-file audience for admins, refuses a caretaker and an unknown level", async () => {
+    const { group, api } = await setup();
+    expect(
+      await api("admin").careGroup.update({ groupId: group.id, documentAudience: "admins" }),
+    ).toMatchObject({ documentAudience: "admins", entryFileAudience: "everyone" });
+    expect(
+      await api("owner").careGroup.update({ groupId: group.id, entryFileAudience: "writers" }),
+    ).toMatchObject({ documentAudience: "admins", entryFileAudience: "writers" });
+    const error = await rejection(
+      api("caretaker").careGroup.update({ groupId: group.id, documentAudience: "everyone" }),
+    );
+    expect(error.code).toBe("FORBIDDEN");
+    expect(
+      (
+        await rejection(
+          api("owner").careGroup.update({ groupId: group.id, documentAudience: "nobody" as never }),
+        )
+      ).code,
+    ).toBe("BAD_REQUEST");
   });
 
   it("refuses custom tiles that aren't four, and caretakers", async () => {
