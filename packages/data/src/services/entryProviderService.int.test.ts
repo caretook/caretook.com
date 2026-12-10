@@ -45,7 +45,7 @@ describe("entryProviderService: link order", () => {
           if (!res) throw new Error("link not readable");
         }
         return null;
-      }, ctx),
+      }),
     );
 
     const links = ok(await entryProviderService.listForEntry(u.viewer.ctx, entry.id));
