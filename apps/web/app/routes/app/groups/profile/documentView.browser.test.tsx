@@ -85,7 +85,7 @@ describe("removing a document", () => {
     await expect.poll(() => document.querySelector("[role=dialog] [role=alert]:not(:empty)")).not.toBeNull();
     // Another device removes it: the row goes from this one.
     const stored = device.server.documents.documents.find((d) => d.id === PHOTO.id)!;
-    stored.deletedAt = new Date().toISOString();
+    stored.deletedAt = "2026-12-01T00:00:00.000Z";
     await device.sync(rowsFor(device.server, "owner"));
     await expect.element(getByCss("[role=dialog] [data-document-gone]")).toBeVisible();
   });
