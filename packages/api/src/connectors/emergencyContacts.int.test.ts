@@ -54,9 +54,16 @@ const read = async (token: string) => {
   const r = await callTool(handler, token, "emergency_contacts");
   return { result: r, order: r.structuredContent?.order as Entry[] | undefined };
 };
+// The seeded phones (555-0111, 555-0122, 555-0142), dashed, spaced or bare
+// digits. UUIDs are stripped first so a random id can never look like a
+// phone, and only the full numbers match, so a timestamp's digits can't either.
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const SEEDED_PHONE = /555[\s.-]?01(11|22|42)/;
 const noDigits = (...results: { structuredContent: unknown }[]) => {
   for (const r of results)
-    expect(JSON.stringify(r.structuredContent) + textOf(r as never)).not.toMatch(/555|0111|0122|0142/);
+    expect((JSON.stringify(r.structuredContent) + textOf(r as never)).replace(UUID, "<id>")).not.toMatch(
+      SEEDED_PHONE,
+    );
 };
 
 describe("emergency order tools", () => {
