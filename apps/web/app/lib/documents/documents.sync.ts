@@ -148,12 +148,7 @@ export function useAudienceDefaults(
   const query = audienceDefaultsQuery(groupId);
   const rows = useLiveQuery<AudienceDefaultsRow>(query.sql, query.params, initial);
   const row = rows[0];
-  const documentAudience = row?.document_audience ?? null;
-  const entryFileAudience = row?.entry_file_audience ?? null;
-  return useMemo(
-    () => toAudienceDefaults({ document_audience: documentAudience, entry_file_audience: entryFileAudience }),
-    [documentAudience, entryFileAudience],
-  );
+  return useMemo(() => toAudienceDefaults(row), [row]);
 }
 
 /** The group's two starting audiences as this device has them now (null until the group's row has both). */
