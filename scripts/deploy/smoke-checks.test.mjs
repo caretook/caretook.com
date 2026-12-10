@@ -22,6 +22,7 @@ const healthy = {
     Response.json({ json: { defined: false, code: "UNAUTHORIZED", status: 401 } }, { status: 401 }),
   [`${APP}/api/cron/outbox`]: () => new Response("Unauthorized", { status: 401 }),
   [`${APP}/api/cron/calendar`]: () => new Response("Unauthorized", { status: 401 }),
+  [`${APP}/api/cron/files`]: () => new Response("Unauthorized", { status: 401 }),
   [`${APP}/mcp`]: () =>
     new Response("", {
       status: 401,
