@@ -5,15 +5,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { PRINT_PARAM } from "~/lib/live-notes/urls";
 import { useLiveQuery } from "~/lib/sync";
-import { documentPreviewQuery, previewRichText, previewText } from "~/lib/live-notes/notes.sync";
+import { documentPreviewQuery, previewText } from "~/lib/live-notes/notes.sync";
 import { entryProvidersQuery, toProviders } from "~/lib/providers/providers.sync";
 
 const NO_PROVIDERS: ProviderRow[] = [];
 
 /**
  * What the entry's print view shows, live: its linked providers, and its
- * text and formatted blocks (pending edits included; blocks are null when
- * the document can't be read, and the text stands in). `initial` is the loader's document, so the
+ * text (pending edits included). `initial` is the loader's document, so the
  * text is there on the first render (a print asked for on open needs it).
  */
 export function useEntryPrint(entryId: string, initial: NoteDocParts) {
@@ -33,9 +32,7 @@ export function useEntryPrint(entryId: string, initial: NoteDocParts) {
   const docRows = useLiveQuery<NoteDocRow>(docQuery.sql, docQuery.params, initialRows);
   const text = useMemo(() => (docRows[0] ? previewText(docRows[0]) : ""), [docRows]);
 
-  const blocks = useMemo(() => (docRows[0] ? previewRichText(docRows[0]) : null), [docRows]);
-
-  return { providers, text, blocks };
+  return { providers, text };
 }
 
 /**

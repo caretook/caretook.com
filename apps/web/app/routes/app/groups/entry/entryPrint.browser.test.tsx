@@ -1,11 +1,8 @@
-import { NOTE_FRAGMENT, NOTE_PHOTO_NODE, encodeNoteDoc, noteText } from "@caretook/data/domain";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import * as Y from "yjs";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
-import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
+import { at, fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
 import * as timeline from "../timeline/route";
 import * as entryRoute from "./route";
 
@@ -26,10 +23,10 @@ const LARK = fx.provider({ name: "Dr. Mira Lark", address: "12 Elm Street\nSprin
 const PT = fx.provider({ name: "Jo Park", specialty: "Physical therapy" });
 const VISIT = fx.event({
   title: "Visit with Dr. Lark",
-  occurredAt: hoursAgo(1 / 3),
+  occurredAt: at(new Date(Date.now() - 20 * 60_000)),
   text: "Blood pressure is better.\n• Keep the dose\n• Recheck in May",
 });
-const NOTE = fx.note({ title: null, text: "Slept well", occurredAt: hoursAgo(1 / 6) });
+const NOTE = fx.note({ title: null, text: "Slept well", occurredAt: at(new Date(Date.now() - 10 * 60_000)) });
 const world = () => [
   LARK,
   PT,
@@ -128,65 +125,5 @@ describe("Print in the ⋯ menu", () => {
     await expect.poll(() => part("title")).toBe("Visit with Dr. Lark");
     await device.settle();
     expect(print).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("a photo in the note", () => {
-  const PHOTO_ID = "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f21";
-  // A paragraph, a photo, then a paragraph, as the editor stores them.
-  const photoNote = () => {
-    const doc = new Y.Doc();
-    const root = doc.getXmlFragment(NOTE_FRAGMENT);
-    const lines = ["Rash on the left arm", "Smaller than Monday"].map((words) => {
-      const p = new Y.XmlElement("paragraph");
-      const t = new Y.XmlText();
-      p.push([t]);
-      t.insert(0, words);
-      return p;
-    });
-    const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
-    root.push([lines[0]!, photo, lines[1]!]);
-    photo.setAttribute("id", PHOTO_ID);
-    const note = fx.note({ occurredAt: hoursAgo(1 / 6) });
-    return { note, doc };
-  };
-  const open = async (stored: boolean) => {
-    const { note, doc } = photoNote();
-    const store = newDocumentStore();
-    if (stored)
-      store.documents.push(await sealDocument(store, { id: PHOTO_ID, kind: "other", name: "Rash" }));
-    await renderWithDevice({
-      route: ROUTES,
-      url: entryPath(note.id),
-      role: "caretaker",
-      connected: true,
-      api: documentHandlers(store, "caretaker", () => Promise.resolve()),
-      fixtures: [
-        note,
-        fx.document({ ownerId: note.id, text: noteText(doc), snapshot: encodeNoteDoc(doc) }),
-        documentRows(store, "caretaker"),
-      ],
-    });
-  };
-  const order = () =>
-    [...(VIEW()?.querySelectorAll("[data-print=text] p, [data-print=text] img") ?? [])].map((el) =>
-      el.tagName === "IMG" ? "photo" : el.textContent,
-    );
-
-  test("prints the photo's decrypted preview between the paragraphs", async () => {
-    await open(true);
-    await waitUntil(() => !!VIEW()?.querySelector("[data-print=text] img"), "the photo's preview");
-    const img = await found(() => VIEW()?.querySelector<HTMLImageElement>("[data-print=text] img"));
-    await expect.poll(() => img.complete && img.naturalWidth > 0).toBe(true);
-    // The seeded preview is drawn 64 wide.
-    expect(img.naturalWidth).toBe(64);
-    expect(order()).toEqual(["Rash on the left arm", "photo", "Smaller than Monday"]);
-  });
-
-  test("a photo with no file on the device prints as the photo line", async () => {
-    await open(false);
-    await waitUntil(() => !!VIEW()?.querySelector("[data-print=text] [data-note-photo]"), "the photo line");
-    expect(VIEW()?.querySelector("[data-print=text] img")).toBeNull();
-    expect(order()).toEqual(["Rash on the left arm", "Photo", "Smaller than Monday"]);
   });
 });
