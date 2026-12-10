@@ -7,7 +7,10 @@
 //   → the tests the changed files add, one per line, each once
 //   node scripts/project/check-companions.mjs --all
 //   → every rule's tests (the diff couldn't be listed), one per line, each once
-import { readFileSync } from "node:fs";
+//   node scripts/project/check-companions.mjs --catalog-only < changed-files
+//   → "yes" when the diff's only package changes are i18n catalogs (catalogOnly)
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /** @type {readonly { match: RegExp, tests: readonly string[], why: string }[]} */
@@ -33,6 +36,11 @@ export const COMPANIONS = [
     why: "every table the export spec exports needs a row in the account export",
   },
   {
+    match: /^packages\/data\/src\/i18n\/(?:en|es)\/(?:emails|calendar)\.ts$/,
+    tests: ["packages/notifications/src/reminders.int.test.ts"],
+    why: "the reminders' test reads the emails and calendar catalogs' words",
+  },
+  {
     match: /^apps\/web\/app\/lib\/sync\/schema\.ts$/,
     tests: ["apps/web/test/fixtureShape.browser.test.tsx"],
     why: "every device table needs a server schema, or a reason, and a default fixture",
@@ -51,8 +59,93 @@ export function companionTests(changed, rules = COMPANIONS) {
   return [...tests];
 }
 
+/** An English or Spanish catalog, labels included: words only, read by every service through the i18n index. */
+export const CATALOG = /^packages\/data\/src\/i18n\/(?:en|es)\/(?:[^/]+\/)*[^/]+\.ts$/;
+
+// Vitest's default forceRerunTriggers: a change to one reruns every test under --changed.
+const RERUN_ALL = /(?:^|\/)(?:package\.json|vitest\.config\.[^/]+|vite\.config\.[^/]+)$/;
+const CODE = /\.(?:ts|tsx|mts|js|mjs)$/;
+const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
+const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".turbo", ".cache"]);
+
+/**
+ * The files outside packages/ an integration test can load: what the packages' code,
+ * test helpers and integration tests import by a relative path (or the web app's `~/`),
+ * followed through their own imports. Unit tests count not: the integration project
+ * never loads them.
+ * @param {string} [root] the repo's root
+ * @returns {Set<string>} paths from the root
+ */
+export function reachedFromPackages(root = ".") {
+  const isFile = (p) => existsSync(join(root, p)) && statSync(join(root, p)).isFile();
+  const resolve = (from, spec) => {
+    let base;
+    if (spec.startsWith("./") || spec.startsWith("../")) base = normalize(join(dirname(from), spec));
+    else if (spec.startsWith("~/") && from.startsWith("apps/web/app/"))
+      base = join("apps/web/app", spec.slice(2));
+    else return null;
+    const stem = base.replace(/\.js$/, "");
+    for (const p of [
+      base,
+      `${stem}.ts`,
+      `${stem}.tsx`,
+      `${base}.mjs`,
+      `${base}/index.ts`,
+      `${base}/index.tsx`,
+    ])
+      if (CODE.test(p) && isFile(p)) return p;
+    return null;
+  };
+  const importsOf = (file) =>
+    [...readFileSync(join(root, file), "utf8").matchAll(SPECIFIER)]
+      .map((m) => resolve(file, m[1]))
+      .filter((p) => p !== null);
+  const walk = (dir, out) => {
+    if (!existsSync(join(root, dir))) return out;
+    for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const p = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name)) walk(p, out);
+      } else if (CODE.test(p) && (/\.int\.test\.ts$/.test(p) || !/\.test\.[a-z]+$/.test(p))) out.push(p);
+    }
+    return out;
+  };
+  const reached = new Set();
+  const queue = walk("packages", [])
+    .flatMap(importsOf)
+    .filter((p) => !p.startsWith("packages/"));
+  while (queue.length) {
+    const p = /** @type {string} */ (queue.pop());
+    if (reached.has(p) || p.startsWith("packages/")) continue;
+    reached.add(p);
+    queue.push(...importsOf(p));
+  }
+  return reached;
+}
+
+/**
+ * Whether the integration tests `--changed` picks for this diff can be dropped: it
+ * changes a catalog, every package file it changes is one, and nothing else it changes
+ * is something an integration test loads or what makes Vitest rerun everything. Any
+ * other diff keeps `--changed`'s selection.
+ * @param {readonly string[]} changed paths from the repo's root
+ * @param {() => Set<string>} [reached] the files outside packages/ integration tests load
+ */
+export function catalogOnly(changed, reached = () => reachedFromPackages()) {
+  if (!changed.some((f) => CATALOG.test(f))) return false;
+  const others = changed.filter((f) => !CATALOG.test(f));
+  if (others.some((f) => f.startsWith("packages/") || RERUN_ALL.test(f))) return false;
+  if (others.length === 0) return true;
+  const loaded = reached();
+  return !others.some((f) => loaded.has(f));
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const all = process.argv[2] === "--all";
+  if (process.argv[2] === "--catalog-only") {
+    if (catalogOnly(readFileSync(0, "utf8").split("\n").filter(Boolean))) console.log("yes");
+    process.exit(0);
+  }
   const tests = all
     ? [...new Set(COMPANIONS.flatMap((r) => r.tests))]
     : companionTests(readFileSync(0, "utf8").split("\n").filter(Boolean));
