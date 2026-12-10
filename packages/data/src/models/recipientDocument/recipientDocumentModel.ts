@@ -1,16 +1,16 @@
 import type { SQL } from "drizzle-orm";
-import type { RecipientDocument, Tx } from "../../db";
-import type { DocumentKind } from "../../domain/documents/documentRules";
+import type { RecipientDocument, RecipientDocumentInsert, Tx } from "../../db";
+import type { StoredDocumentKind } from "../../domain/documents/documentRules";
 import type { AuthUser } from "../../permissions";
 import type { QuerySelectArgs } from "../base/queryHelpers";
 
-import { and, eq, gt, inArray, isNull, or, sql, sum } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, or, sql, sum } from "drizzle-orm";
 import { alias, QueryBuilder } from "drizzle-orm/pg-core";
 import { GROUP_ROLE_NAMES } from "../../constants/roles";
 import { dbMayFail, txOrDb } from "../../db";
 import { careGroupMemberSchema, recipientDocumentSchema } from "../../db/schema";
-import { DOCUMENT_KINDS, documentVisibleTo } from "../../domain/documents/documentRules";
-import { isError } from "../../errors";
+import { STORED_DOCUMENT_KINDS, documentVisibleTo } from "../../domain/documents/documentRules";
+import { isError, newError } from "../../errors";
 import { isSystemUser } from "../../permissions";
 import { softDeleteFunctions } from "../base/softDeleteModel";
 
@@ -33,9 +33,9 @@ const qb = new QueryBuilder();
 
 /** The roles that see each set of kinds (`documentVisibleTo`), one entry per set. */
 const KIND_SETS = (() => {
-  const sets = new Map<string, { kinds: DocumentKind[]; roles: string[] }>();
+  const sets = new Map<string, { kinds: StoredDocumentKind[]; roles: string[] }>();
   for (const role of GROUP_ROLE_NAMES) {
-    const kinds = DOCUMENT_KINDS.filter((kind) => documentVisibleTo(kind, role));
+    const kinds = STORED_DOCUMENT_KINDS.filter((kind) => documentVisibleTo(kind, role));
     if (!kinds.length) continue;
     const key = kinds.join(",");
     const set = sets.get(key) ?? { kinds, roles: [] };
@@ -76,6 +76,8 @@ export const { get, getById, list, create, update, remove, restoreOwnDelete, loc
     defaultOrder: NEWEST_FIRST,
     readWhere,
   });
+
+const removeCode = "recipientDocumentModel:remove";
 
 /** How long a `pending` document holds its bytes against the limits. */
 export const PENDING_HOLD_MINUTES = 60;
@@ -186,4 +188,57 @@ export const markReady = async (id: string, tx?: Tx) => {
     { schemaName },
   );
   return isError(res) ? res : null;
+};
+
+// Writes on a member's behalf: run as the system, with `createdBy` and
+// `updatedBy` set to that member, so the adder's confirm, their byte count and
+// the remover's Undo hold for a member the table's permissions refuse (an Easy
+// helper on an entry they may change). Internal: no permission scope; only
+// documentService calls them, after its own check.
+
+/** Add a document as `actorId`. */
+export const createFor = async (actorId: string, values: RecipientDocumentInsert, tx: Tx) => {
+  const res = await dbMayFail(
+    () =>
+      tx
+        .insert(t)
+        .values({ ...values, createdBy: actorId, updatedBy: actorId })
+        .returning(),
+    "baseModel:create",
+    { schemaName },
+  );
+  if (isError(res)) return res;
+  return res[0] ? dbToModel(res[0]) : newError({ code: "baseModel:create" });
+};
+
+/** Soft delete a live document as `actorId`; null when nothing was removed. */
+export const removeFor = async (actorId: string, id: string, tx: Tx) => {
+  const res = await dbMayFail(
+    () =>
+      tx
+        .update(t)
+        .set({ deletedAt: sql`now()`, updatedBy: actorId })
+        .where(and(eq(t.id, id), isNull(t.deletedAt)))
+        .returning({ id: t.id }),
+    removeCode,
+    { schemaName },
+  );
+  if (isError(res)) return res;
+  return res.length ? { ids: res.map((r) => r.id) } : null;
+};
+
+/** Bring back a document `actorId` removed, as it was (their Undo); null when nothing came back. */
+export const restoreFor = async (actorId: string, id: string, tx: Tx) => {
+  const res = await dbMayFail(
+    () =>
+      tx
+        .update(t)
+        .set({ deletedAt: null, updatedBy: actorId })
+        .where(and(eq(t.id, id), isNotNull(t.deletedAt), eq(t.updatedBy, actorId)))
+        .returning(),
+    "baseModel:update",
+    { schemaName },
+  );
+  if (isError(res)) return res;
+  return res[0] ? dbToModel(res[0]) : null;
 };

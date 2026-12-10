@@ -10,6 +10,13 @@ import { canReadRecipient } from "../profiles/profileVisibility";
 export const DOCUMENT_KINDS = ["id", "insurance", "directive", "other"] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
+/** The stored kind of a file on a note or event (not one of the profile's kinds). */
+export const ENTRY_FILE_KIND = "entry";
+
+/** Every kind a stored document has: the profile's kinds and an entry's file. */
+export const STORED_DOCUMENT_KINDS = [...DOCUMENT_KINDS, ENTRY_FILE_KIND] as const;
+export type StoredDocumentKind = (typeof STORED_DOCUMENT_KINDS)[number];
+
 /** The kinds only those who read the recipient's details see (as insurance on the profile). */
 export const WRITERS_ONLY_KINDS = ["id", "insurance"] as const satisfies readonly DocumentKind[];
 
@@ -17,11 +24,12 @@ type Role = GroupRoleName | null | undefined;
 
 /**
  * Whether a member with `role` sees documents of `kind`: every kind for those
- * who read the recipient's details, else all but the writers-only kinds.
- * Non-members see none.
+ * who read the recipient's details, else all but the writers-only kinds. An
+ * entry's files are every member's. Non-members see none.
  */
-export const documentVisibleTo = (kind: DocumentKind, role: Role) => {
+export const documentVisibleTo = (kind: StoredDocumentKind, role: Role) => {
   if (!role) return false;
+  if (kind === ENTRY_FILE_KIND) return true;
   if (canReadRecipient(role, "details")) return true;
   return !WRITERS_ONLY_KINDS.some((k) => k === kind);
 };
