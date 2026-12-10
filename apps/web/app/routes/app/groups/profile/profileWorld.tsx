@@ -1,3 +1,4 @@
+import type { GroupFileAudiences } from "@caretook/data/domain";
 import type { Device, DeviceOptions, DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
@@ -199,7 +200,7 @@ const startingServer = (role: GroupRole): ProfileServer => ({
 
 /** The device's rows for what the server holds (a viewer's device has no details row). */
 export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
-  fx.group(),
+  fx.group(server.documents.audiences),
   fx.recipient(server.recipient),
   server.members.map((m) => [
     m.userId !== TEST_USER.id && fx.user({ id: m.userId, name: m.name }),
@@ -243,15 +244,19 @@ export const openProfile = async ({
   connected = true,
   routes = [],
   documents = [],
+  audiences,
   ...options
 }: Omit<DeviceOptions, "route" | "role" | "bareDevice"> & {
   role?: GroupRole;
   /** Documents the server already holds, sealed with the real envelope. */
   documents?: SeededDocument[];
+  /** The group's starting audiences for new files (unset, the server's defaults). */
+  audiences?: Partial<GroupFileAudiences>;
   /** More routes beside the profile's (the Members page). */
   routes?: DeviceRoute[];
 } = {}) => {
   const server = startingServer(role);
+  if (audiences) server.documents.audiences = { ...server.documents.audiences, ...audiences };
   for (const seed of documents) server.documents.documents.push(await sealDocument(server.documents, seed));
   const calls = apiCalls();
   let device: Device | null = null;

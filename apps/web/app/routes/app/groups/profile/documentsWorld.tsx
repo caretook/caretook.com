@@ -1,9 +1,17 @@
-import type { DocumentKind, DocumentMime, StoredDocumentKind } from "@caretook/data/domain";
+import type {
+  DocumentKind,
+  DocumentMime,
+  FileAudience,
+  GroupFileAudiences,
+  StoredDocumentKind,
+} from "@caretook/data/domain";
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import {
+  audienceChoices,
+  defaultAudienceFor,
   DOCUMENT_KINDS,
-  documentVisibleTo,
+  fileVisibleTo,
   ENTRY_FILE_KIND,
   DISTURBING_REASON_MAX,
   GROUP_STORAGE_LIMIT,
@@ -52,6 +60,8 @@ export type StoredDocument = {
   disturbingReason: string | null;
   deletedAt: string | null;
   createdBy: string;
+  /** Who can see it (FILE_AUDIENCES). */
+  audience: FileAudience;
 };
 
 /**
@@ -59,14 +69,20 @@ export type StoredDocument = {
  * storage key. `refusePuts`: the HTTP status every upload is answered with,
  * nothing stored (unset, uploads are taken). `entries`: the notes and events
  * an Easy helper's file is checked against, by creator (unset, none).
+ * `audiences`: the group's starting audiences (its columns' defaults unless a test sets them).
  */
 export type DocumentStore = {
   documents: StoredDocument[];
   objects: Map<string, Uint8Array<ArrayBuffer>>;
   refusePuts?: number;
   entries?: { id: string; createdBy: string }[];
+  audiences: GroupFileAudiences;
 };
-export const newDocumentStore = (): DocumentStore => ({ documents: [], objects: new Map() });
+export const newDocumentStore = (): DocumentStore => ({
+  documents: [],
+  objects: new Map(),
+  audiences: { documentAudience: "writers", entryFileAudience: "everyone" },
+});
 
 /** A small drawn JPEG (fictional: two coloured blocks). */
 export const drawnJpeg = async (width = 64, height = 40) => {
@@ -105,6 +121,7 @@ export type SeededDocument = {
   state?: StoredDocument["state"];
   disturbingReason?: string | null;
   deletedAt?: string | null;
+  audience?: FileAudience;
 };
 
 /** The document sealed as the device seals it, its objects put in the store. */
@@ -132,6 +149,7 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
     disturbingReason: seed.disturbingReason ?? null,
     deletedAt: seed.deletedAt ?? null,
     createdBy: TEST_USER.id,
+    audience: seed.audience ?? "everyone",
   };
   store.objects.set(stored.fileKey, file);
   if (preview && stored.previewKey) store.objects.set(stored.previewKey, preview);
@@ -141,7 +159,7 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
 /** The device's rows for the documents it is sent: ready ones the role sees (deleted ones with their stamp). */
 export const documentRows = (store: DocumentStore, role: GroupRole) =>
   store.documents
-    .filter((d) => d.state === "ready" && documentVisibleTo(d.kind, role))
+    .filter((d) => d.state === "ready" && fileVisibleTo(d, role))
     .map((d) => recipientDocument({ ...d, deletedAt: d.deletedAt }));
 
 type Input = Record<string, unknown>;
@@ -151,7 +169,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
   const find = (input: unknown) => store.documents.find((d) => d.id === (input as Input).id);
   const visible = (input: unknown) => {
     const found = find(input);
-    return found && documentVisibleTo(found.kind, role) ? found : undefined;
+    return found && fileVisibleTo(found, role) ? found : undefined;
   };
   /** The bytes of every document not removed, file and preview: what the limits count. */
   const liveBytes = () =>
@@ -198,7 +216,9 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
           | "disturbingReason"
           | "deletedAt"
           | "createdBy"
+          | "audience"
         > & {
+          audience?: FileAudience;
           kind: DocumentKind | typeof ENTRY_FILE_KIND;
           entryId?: string;
         };
@@ -210,6 +230,9 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       if (refused) return refused;
       if (entryFile ? !v.entryId : !DOCUMENT_KINDS.includes(v.kind as DocumentKind) || v.entryId)
         return refusal("documentService:invalid");
+      // A picked audience must be one the adder may give the kind; none, the group's start for it.
+      if (v.audience && !audienceChoices(v.kind, role).includes(v.audience))
+        return refusal("documentService:audienceNotAllowed");
       if (v.fileBytes > MAX_SEALED_BYTES || (v.previewBytes ?? 0) > MAX_SEALED_BYTES)
         return refusal("documentService:tooLarge");
       if (liveBytes() + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT)
@@ -229,6 +252,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         disturbingReason: null,
         deletedAt: null,
         createdBy: TEST_USER.id,
+        audience: v.audience ?? defaultAudienceFor(v.kind, store.audiences, role),
       };
       store.documents.push(stored);
       return {
