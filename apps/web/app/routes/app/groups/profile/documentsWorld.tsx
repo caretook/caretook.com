@@ -1,9 +1,9 @@
-import type { DocumentKind, DocumentMime, StoredDocumentKind } from "@caretook/data/domain";
+import type { DocumentKind, DocumentMime, FileAudience, StoredDocumentKind } from "@caretook/data/domain";
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import {
   DOCUMENT_KINDS,
-  documentVisibleTo,
+  fileVisibleTo,
   ENTRY_FILE_KIND,
   DISTURBING_REASON_MAX,
   GROUP_STORAGE_LIMIT,
@@ -52,6 +52,8 @@ export type StoredDocument = {
   disturbingReason: string | null;
   deletedAt: string | null;
   createdBy: string;
+  /** Who can see it (FILE_AUDIENCES). */
+  audience: FileAudience;
 };
 
 /**
@@ -105,6 +107,7 @@ export type SeededDocument = {
   state?: StoredDocument["state"];
   disturbingReason?: string | null;
   deletedAt?: string | null;
+  audience?: FileAudience;
 };
 
 /** The document sealed as the device seals it, its objects put in the store. */
@@ -132,6 +135,7 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
     disturbingReason: seed.disturbingReason ?? null,
     deletedAt: seed.deletedAt ?? null,
     createdBy: TEST_USER.id,
+    audience: seed.audience ?? "everyone",
   };
   store.objects.set(stored.fileKey, file);
   if (preview && stored.previewKey) store.objects.set(stored.previewKey, preview);
@@ -141,7 +145,7 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
 /** The device's rows for the documents it is sent: ready ones the role sees (deleted ones with their stamp). */
 export const documentRows = (store: DocumentStore, role: GroupRole) =>
   store.documents
-    .filter((d) => d.state === "ready" && documentVisibleTo(d.kind, role))
+    .filter((d) => d.state === "ready" && fileVisibleTo(d, role))
     .map((d) => recipientDocument({ ...d, deletedAt: d.deletedAt }));
 
 type Input = Record<string, unknown>;
@@ -151,7 +155,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
   const find = (input: unknown) => store.documents.find((d) => d.id === (input as Input).id);
   const visible = (input: unknown) => {
     const found = find(input);
-    return found && documentVisibleTo(found.kind, role) ? found : undefined;
+    return found && fileVisibleTo(found, role) ? found : undefined;
   };
   /** The bytes of every document not removed, file and preview: what the limits count. */
   const liveBytes = () =>
@@ -198,7 +202,9 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
           | "disturbingReason"
           | "deletedAt"
           | "createdBy"
+          | "audience"
         > & {
+          audience?: FileAudience;
           kind: DocumentKind | typeof ENTRY_FILE_KIND;
           entryId?: string;
         };
@@ -229,6 +235,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         disturbingReason: null,
         deletedAt: null,
         createdBy: TEST_USER.id,
+        audience: v.audience ?? (entryFile ? "everyone" : "writers"),
       };
       store.documents.push(stored);
       return {
