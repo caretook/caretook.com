@@ -90,7 +90,21 @@ export const entryFilesQuery = (entryId: string): LocalQuery => ({
   params: [entryId],
 });
 
+/** One live, stored document by id. */
+export const documentByIdQuery = (id: string): LocalQuery => ({
+  sql: `SELECT * FROM recipient_document
+        WHERE id = ? AND deleted_at IS NULL AND state = 'ready'`,
+  params: [id],
+});
+
 const NO_ROWS: DocumentRow[] = [];
+
+/** One document by id, live: null while it hasn't reached the device, or once removed. */
+export function useDocument(id: string): LocalDocument | null {
+  const query = documentByIdQuery(id);
+  const rows = useLiveQuery<DocumentRow>(query.sql, query.params, NO_ROWS);
+  return useMemo(() => toDocuments(rows)[0] ?? null, [rows]);
+}
 
 /** The group's documents, live (another member's add or remove shows at once). */
 export function useDocuments(groupId: string, initial: DocumentRow[] = NO_ROWS): LocalDocument[] {

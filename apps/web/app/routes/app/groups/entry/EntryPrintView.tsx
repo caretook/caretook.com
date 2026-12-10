@@ -1,6 +1,11 @@
+import type { LocalDocument } from "~/lib/documents/documents.sync";
+import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { entryPage } from "@caretook/data/i18n";
+import { NotePhotoLine, NoteRichText } from "~/components/entry/NoteRichText";
+import { usePreview } from "~/components/documents";
+import { useDocument } from "~/lib/documents/documents.sync";
 import { useText, useLanguage } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { chipLabel } from "~/lib/providers/entryProvidersText";
@@ -19,6 +24,7 @@ export function EntryPrintView({
   entry,
   providers,
   text,
+  blocks,
 }: {
   heading: string;
   kindLabel: string;
@@ -32,6 +38,8 @@ export function EntryPrintView({
   };
   providers: LocalProvider[];
   text: string;
+  /** The note's formatted blocks; null when the document can't be read (the text stands in). */
+  blocks: readonly NoteBlock[] | null;
 }) {
   const t = useText(entryPage);
   const words = useWords();
@@ -58,12 +66,44 @@ export function EntryPrintView({
           </p>
         )}
       </header>
-      <PrintText text={text} />
+      {blocks ? (
+        <div data-print="text">
+          <NoteRichText blocks={blocks} marks={NO_MARKS} photo={(id) => <PrintPhoto id={id} />} />
+        </div>
+      ) : (
+        <PrintText text={text} />
+      )}
     </article>
   );
 }
 
-/** The document's text: a paragraph per line, runs of "• " lines as a list. */
+const NO_MARKS = () => undefined;
+
+/**
+ * A photo in the note on paper: its decrypted preview, full width. Where the
+ * file isn't on the device, has no preview or hasn't decrypted yet, the
+ * photo-icon line.
+ */
+function PrintPhoto({ id }: { id: string | null }) {
+  const document = useDocument(id ?? "");
+  return document ? <PrintPreview document={document} /> : <NotePhotoLine id={id} />;
+}
+
+function PrintPreview({ document }: { document: LocalDocument }) {
+  const url = usePreview(document);
+  return url ? (
+    <img
+      src={url}
+      alt={document.name}
+      className="max-w-full break-inside-avoid"
+      data-note-photo={document.id}
+    />
+  ) : (
+    <NotePhotoLine id={document.id} />
+  );
+}
+
+/** The document's text (when its blocks can't be read): a paragraph per line, runs of "• " lines as a list. */
 function PrintText({ text }: { text: string }) {
   const blocks: { key: number; para?: string; bullets?: string[] }[] = [];
   for (const [i, line] of text.split("\n").entries()) {
