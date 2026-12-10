@@ -306,7 +306,7 @@ export default {
         notYours: "Solo el miembro que quitó este documento puede recuperarlo",
         exists: "Este documento ya se agregó",
         storageUnavailable: "El almacenamiento de archivos aún no está configurado",
-        tooLarge: "Este archivo pesa más de 20 MB",
+        tooLarge: "Este archivo pesa más de {{maxFileSize}}",
         notAllowedType: "Solo se pueden agregar fotos (JPEG, PNG, WebP) y PDF",
         notImage: "Solo una foto se puede marcar como perturbadora",
         groupFull:
