@@ -401,12 +401,12 @@ export const pastEventsFrom = (groupId: string, filters: EntryFilters, cutoff: s
 export type CountQuery = LocalQuery & { from: LocalQuery };
 
 /**
- * How many entries the timeline lists under the filters: the history
- * (`historyWindow`, ending at `historyCutoff(now)`) and the upcoming window
- * (`upcomingWindow`'s candidates), each entry once. Uncapped. `from` is
- * those entries, for queries over them (`lib/timeline/filterChoices.sync`).
- * `before` is a jump's bound (`historyWindow`'s): the list then stops short
- * of it, upcoming entries and all.
+ * How many entries the timeline lists under the filters: its history
+ * (`historyWindow`, ending at `historyCutoff(now)`). What's ahead shows only
+ * on the Today card, never as list rows, so it isn't counted. Uncapped.
+ * `from` is those entries, for queries over them
+ * (`lib/timeline/filterChoices.sync`). `before` is a jump's bound
+ * (`historyWindow`'s): the list then stops short of it.
  */
 export const filteredCountQuery = (
   groupId: string,
@@ -415,11 +415,8 @@ export const filteredCountQuery = (
   before?: string | null,
 ): CountQuery => {
   const { conditions, params } = filterConditions(groupId, filters, null);
-  const times = upcomingTimes(now, UPCOMING_HORIZON_DAYS);
-  conditions.push(
-    `((NOT ${HISTORY_ENDS_SQL} OR occurred_at <= ?) OR (kind IN (${FUTURE_KINDS.map(() => "?").join(", ")}) AND ${times.sql}))`,
-  );
-  params.push(toLocalTimestamp(historyCutoff(now)), ...FUTURE_KINDS, ...times.params);
+  conditions.push(`(NOT ${HISTORY_ENDS_SQL} OR occurred_at <= ?)`);
+  params.push(toLocalTimestamp(historyCutoff(now)));
   if (before) {
     conditions.push("occurred_at < ?");
     params.push(toLocalTimestamp(before));
