@@ -524,6 +524,7 @@ describe("the care reads and writes over oRPC: no one outside the group", () => 
     "careGroup.recipient": (api, ids) => api.careGroup.recipient({ groupId: ids.groupId }),
     "careGroup.recipientDetails": (api, ids) => api.careGroup.recipientDetails({ groupId: ids.groupId }),
     "careGroup.members": (api, ids) => api.careGroup.members({ groupId: ids.groupId }),
+    "careGroup.export": (api, ids) => api.careGroup.export({ groupId: ids.groupId }),
   };
 
   const WRITES: Record<string, Call> = {

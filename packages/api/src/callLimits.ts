@@ -184,6 +184,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "careGroup.removeMember": signedIn,
   "careGroup.delete": signedIn,
   "careGroup.create": signedIn,
+  "careGroup.export": { kind: "signed-in", limits: ["ip.signedInCeiling", "user.export"] },
   "careGroup.recipientDetails": signedIn,
   "careGroup.updateRecipientDetails": signedIn,
   "careGroup.updateOutsideContacts": signedIn,

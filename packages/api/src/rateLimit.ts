@@ -29,8 +29,9 @@ const HOUR_MS = 60 * MINUTE_MS;
  *     an email to someone else: 30 an hour.
  *   - `joinAsk`: `invite.accept` (with a link it emails the group's owners
  *     and admins): 30 an hour.
- *   - `export`: `account.export`, which reads everything a person can see in
- *     every group: 10 an hour, plenty for a retry.
+ *   - `export`: `account.export` and `careGroup.export` together, which read
+ *     everything a person can see in every group or in one: 10 an hour,
+ *     plenty for a retry.
  *   - `deleteAccount`: `account.delete`, which locks the account, its groups
  *     and their members: 10 an hour, plenty for a mistyped email or a retry.
  * Past one, the call is a 429 (`TOO_MANY_REQUESTS`) with `retry-after` (the
