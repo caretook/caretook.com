@@ -42,6 +42,10 @@ describe("changedPrior", () => {
     expect(changedPrior({ body: "x" }, { body: null })).toEqual({ body: "x" });
     expect(changedPrior({}, { body: "x" })).toEqual({ body: null });
   });
+
+  it("leaves out a before key that after doesn't set, so a rename's Undo resends no audience", () => {
+    expect(changedPrior({ name: "Old", audience: "all" }, { name: "New" })).toEqual({ name: "Old" });
+  });
 });
 
 describe("recordEdit", () => {
