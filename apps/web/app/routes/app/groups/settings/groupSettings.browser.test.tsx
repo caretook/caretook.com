@@ -193,10 +193,10 @@ describe("Details", () => {
     expect(section("group-details")?.textContent).toContain(TEST_GROUP.name);
     expect(section("care-recipient")?.textContent).toContain("America/Los Angeles");
     // The one control left is the export card's button, off with its reason.
-    const left = [...document.querySelectorAll("main input, main select, main button, main form")];
-    expect(left).toEqual([section("export")!.querySelector("button")]);
-    expect(left[0]).toBeDisabled();
-    expect(described(left[0]!)).toBe("Needs a connection to download your data.");
+    const button = page.getByRole("region", { name: "Download this care group's data" }).getByRole("button");
+    expect(document.querySelectorAll("main input, main select, main button, main form")).toHaveLength(1);
+    await expect.element(button).toBeDisabled();
+    await expect.element(button).toHaveAccessibleDescription("Needs a connection to download your data.");
   });
 });
 
@@ -227,7 +227,7 @@ describe("Download this care group's data", () => {
     await device.sync(fx.group({ name: "Familia Peña / Ríos" }));
     await expect.element(page.getByText("Familia Peña / Ríos")).toBeVisible();
     await userEvent.click(BUTTON());
-    await expect.element(section("export")!.querySelector("[role=status]")!).toBeVisible();
+    await expect.element(page.getByCss('[data-section="export"] [role="status"]')).toBeVisible();
     expect(calls.of("careGroup.export")).toEqual([{ groupId: TEST_GROUP.id }]);
     expect(calls.of("account.export")).toEqual([]);
     expect(saved.map((file) => file.name)).toEqual(["caretook-export-familia-peña-ríos-2027-06-09.json"]);
