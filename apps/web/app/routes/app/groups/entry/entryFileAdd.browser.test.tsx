@@ -4,7 +4,7 @@ import type { SeededDocument } from "../profile/documentsWorld";
 
 import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
 import { ERRORS } from "@caretook/data/errors";
-import { profile as profileText, profilePages } from "@caretook/data/i18n";
+import { profilePages } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -23,7 +23,7 @@ import * as entryRoute from "./route";
 import * as fileRoute from "./files/view/route";
 
 // Adding a file on a note's or event's page: whoever may change the entry
-// gets Add (online only) and the band even with no files, open so Add is one
+// gets Add (offline too: profile/documents/documentWaiting) and the band even with no files, open so Add is one
 // tap; the chosen file is added under its own name and lists in the band. A
 // refusal is a toast in the profile's words; a refusal from the server (an
 // Easy helper on another's note) its message. A rescheduled event's files stay
@@ -190,15 +190,6 @@ describe("adding a file to an entry", () => {
   test("the event a visit moved to offers Add", async () => {
     await open(MOVED_TO);
     await found(addButton);
-  });
-
-  test("offline, Add is disabled and says it needs a connection", async () => {
-    await open(EVENT, { connected: false });
-    const add = await found(addButton);
-    expect(add.disabled).toBe(true);
-    expect(document.getElementById(add.getAttribute("aria-describedby") ?? "")?.textContent?.trim()).toBe(
-      profileText.text.needsConnection,
-    );
   });
 
   test("a file over the limit is refused in the profile's words, with nothing sent", async () => {

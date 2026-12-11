@@ -1,11 +1,11 @@
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 import type { LocalDocument } from "~/lib/documents/documents.sync";
+import type { WaitingEntry } from "~/lib/documents/uploadOutbox";
 
 import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
-import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
-import type { LucideProps } from "lucide-react";
-import { ChevronRight, FileText, Image as ImageIcon, Pencil, Smartphone } from "lucide-react";
+import { common, profilePages } from "@caretook/data/i18n";
+import { ChevronRight, Pencil, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Button, EmptyState, Field, ICON, IconButton, List, Message, Section } from "~/components/ui";
@@ -17,22 +17,22 @@ import { groupKeyFor } from "~/lib/documents/groupKey";
 import { useKeptIds } from "~/lib/documents/keptFiles";
 import { keptCopy } from "~/lib/documents/openDocument";
 import { updateDocument } from "~/lib/documents/updateDocument";
+import { useWaiting } from "~/lib/documents/uploadOutbox";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { failedSaveText } from "~/lib/profiles/profileSave";
 import { useOnline } from "~/lib/sync/useOnline";
 import { DisturbingWarning } from "./DisturbingWarning";
+import { DocumentThumb } from "./DocumentThumb";
+import { WaitingRow } from "./WaitingRow";
+
+export { DocumentIcon } from "./DocumentThumb";
 
 type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">;
 type PreviewState = { url: string | null; settled: boolean };
 const NOT_SETTLED: PreviewState = { url: null, settled: false };
 const NO_PREVIEW: PreviewState = { url: null, settled: true };
-
-/** The icon a file shows where it has no picture: a PDF's page, else an image's. */
-export function DocumentIcon({ mime, ...rest }: { mime: LocalDocument["mime"] } & LucideProps) {
-  return mime === "application/pdf" ? <FileText {...rest} /> : <ImageIcon {...rest} />;
-}
 
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: PreviewDocument) {
@@ -99,8 +99,9 @@ export function usePreviewState(document: PreviewDocument): PreviewState {
 
 /**
  * The recipient's documents, after Conditions: each one's preview (a PDF's
- * icon), name and kind, opening its sheet. Only the kinds the role may see
- * show; writers get Add (online only), and a band with nothing to show is left out.
+ * icon), name and kind, opening its sheet, then this user's files waiting to
+ * upload. Only the kinds the role may see show; writers get Add (offline too:
+ * the file waits), and a band with nothing to show is left out.
  */
 export function DocumentsSection({
   groupId,
@@ -115,16 +116,18 @@ export function DocumentsSection({
 }) {
   const t = useText(profilePages);
   const shown = documents.filter((d) => documentVisibleTo(d.kind, role));
-  if (!shown.length && !canWrite) return null;
+  const waiting = useWaiting(groupId, "profile");
+  if (!shown.length && !waiting.length && !canWrite) return null;
   return (
     <Section
       id="documents"
       title={t("documents.title")}
       actions={canWrite && <AddDocument groupId={groupId} />}
     >
-      {shown.length ? (
+      {shown.length || waiting.length ? (
         <DocumentList
           documents={shown}
+          waiting={waiting}
           to={(document) => appUrls.document(groupId, document.id)}
           state={PROFILE_SHEET_STATE}
           canRename={canWrite}
@@ -136,30 +139,8 @@ export function DocumentsSection({
   );
 }
 
-/** Add a document: a link to its sheet; offline, disabled and saying it needs a connection. */
+/** Add a document: a link to its sheet, online or not (offline, the file waits to upload). */
 function AddDocument({ groupId }: { groupId: string }) {
-  const online = useOnline();
-  const shared = useText(profileText);
-  const label = (
-    <RichText of={profilePages} k="documents.add" parts={{ hidden: <span className="sr-only" /> }} />
-  );
-  if (!online)
-    return (
-      <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled
-          aria-describedby="documents-add-offline"
-          data-add-document=""
-        >
-          {label}
-        </Button>
-        <p id="documents-add-offline" className="text-muted max-w-40 text-xs" data-needs-connection="">
-          {shared("needsConnection")}
-        </p>
-      </div>
-    );
   return (
     <Button
       to={appUrls.newDocument(groupId)}
@@ -169,7 +150,7 @@ function AddDocument({ groupId }: { groupId: string }) {
       size="sm"
       data-add-document=""
     >
-      {label}
+      <RichText of={profilePages} k="documents.add" parts={{ hidden: <span className="sr-only" /> }} />
     </Button>
   );
 }
@@ -179,19 +160,24 @@ function AddDocument({ groupId }: { groupId: string }) {
  * it carries): preview (a PDF's icon), name, and its kind, left out for a
  * note's or event's file, which has none for the person. One display for the
  * profile's Documents and an entry's Files. `canRename` (whoever may change
- * the files) gives each row a Rename, online only.
+ * the files) gives each row a Rename, online only. `waiting` (this user's
+ * files added offline, `useWaiting`) follow as rows marked waiting, or
+ * refused with the reason and Remove; one whose document has arrived is left out.
  */
 export function DocumentList({
   documents,
+  waiting = [],
   to,
   state,
   canRename = false,
 }: {
   documents: readonly LocalDocument[];
+  waiting?: readonly WaitingEntry[];
   to: (document: LocalDocument) => string;
   state?: unknown;
   canRename?: boolean;
 }) {
+  const arrived = new Set(documents.map((document) => document.id));
   return (
     <List data-document-list="">
       {documents.map((document) => (
@@ -203,6 +189,11 @@ export function DocumentList({
           canRename={canRename}
         />
       ))}
+      {waiting
+        .filter((entry) => !arrived.has(entry.id))
+        .map((entry) => (
+          <WaitingRow key={entry.id} entry={entry} />
+        ))}
     </List>
   );
 }
@@ -241,27 +232,17 @@ function DocumentRow({
         preventScrollReset
         className={`motion-colors hover:bg-base-200 flex items-center gap-3 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 ${canRename ? "min-w-0 flex-1" : ""}`}
       >
-        <span className="bg-base-300/40 flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+        <DocumentThumb
+          mime={document.mime}
+          preview={preview}
+          alt={t("documents.preview", { name: document.name })}
+        >
           {document.disturbingReason ? (
             <DisturbingWarning reason={document.disturbingReason} compact>
               {null}
             </DisturbingWarning>
-          ) : preview ? (
-            <img
-              src={preview}
-              alt={t("documents.preview", { name: document.name })}
-              className="size-full object-cover"
-              data-document-preview=""
-            />
-          ) : (
-            <DocumentIcon
-              mime={document.mime}
-              className={`text-faint ${ICON}`}
-              aria-hidden="true"
-              data-document-icon=""
-            />
-          )}
-        </span>
+          ) : undefined}
+        </DocumentThumb>
         <span className="min-w-0 flex-1">
           <span className="font-medium wrap-break-word" data-document-name="">
             {document.name}

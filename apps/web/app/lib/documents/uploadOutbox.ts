@@ -262,3 +262,11 @@ export const discardWaiting = async (id: string): Promise<WaitingFile | null> =>
 
 /** The Undo of `discardWaiting`: the file waits again, as it was. False once its user's files were wiped. */
 export const rewait = (entry: WaitingFile) => restoreWaiting(entry);
+
+/** The open user's waiting file `id`'s preview, opened on this device; null when it has none or is gone. */
+export const openWaitingPreview = async (id: string): Promise<Uint8Array<ArrayBuffer> | null> => {
+  const userId = syncUserId();
+  const entry = userId ? await waitingFile(userId, id) : null;
+  if (!entry?.preview) return null;
+  return open(await waitingFileKey(entry), entry.preview, PREVIEW_AAD(id));
+};
