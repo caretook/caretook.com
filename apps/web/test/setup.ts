@@ -11,6 +11,8 @@ import { TEST_NOW } from "./found";
 import { fastMotion } from "./motion";
 // Registers `getByCss` on `page` and every locator.
 import "./locators";
+// A click on an element ready for it skips Playwright's actionability wait.
+import "./click";
 
 // The page as root.tsx renders it: the body's classes and the document's language.
 document.documentElement.lang = "en";
