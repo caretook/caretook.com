@@ -234,6 +234,8 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       // A picked audience must be one the adder may give the kind; none, the group's start for it.
       if (v.audience && !audienceChoices(v.kind, role).includes(v.audience))
         return refusal("documentService:audienceNotAllowed");
+      const audience = v.audience ?? defaultAudienceFor(v.kind, store.audiences, role);
+      if (!audience) return refusal("documentService:audienceNotAllowed");
       if (v.fileBytes > MAX_SEALED_BYTES || (v.previewBytes ?? 0) > MAX_SEALED_BYTES)
         return refusal("documentService:tooLarge");
       if (liveBytes() + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT)
@@ -253,7 +255,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         disturbingReason: null,
         deletedAt: null,
         createdBy: TEST_USER.id,
-        audience: v.audience ?? defaultAudienceFor(v.kind, store.audiences, role),
+        audience,
       };
       store.documents.push(stored);
       return {
