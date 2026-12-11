@@ -134,6 +134,32 @@ describe("the documents purge", () => {
     expect(await kept(onLive)).toBe(true);
   });
 
+  it("takes the files of the longest-deleted notes first when a run's cap is reached", async () => {
+    const w = await world();
+    const laterNote = await w.note();
+    const earlierNote = await w.note();
+    const onLater = await add(w.caretaker, w.groupId, { entryId: laterNote });
+    const onEarlier = await add(w.caretaker, w.groupId, { entryId: earlierNote });
+    for (const [entry, days] of [
+      [laterNote, 300],
+      [earlierNote, 400],
+    ] as const) {
+      ok(await timelineEntryService.remove(w.u.caretaker.ctx, entry));
+      await sqlOf(`UPDATE timeline_entry SET deleted_at = $2 WHERE id = $1`, [entry, await ago(days * DAY)]);
+    }
+
+    const result = ok(
+      await documentPurgeService.purge({
+        now: await dbNow(),
+        store: store(),
+        limits: { batchSize: 1, maxBatches: 1 },
+      }),
+    );
+    expect(result).toMatchObject({ entryDeleted: 1 });
+    expect(await kept(onEarlier)).toBe(false);
+    expect(await kept(onLater)).toBe(true);
+  });
+
   it("takes an upload begun 25 hours ago and never confirmed, and keeps one begun an hour ago", async () => {
     const w = await world();
     const stale = await add(w.caretaker, w.groupId, { pending: true });

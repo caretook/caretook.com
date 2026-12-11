@@ -104,7 +104,7 @@ beforeAll(() => {
   // The check-areas lint a slice or quick check runs with node: an empty script here.
   mkdirSync(join(root, "scripts/project"), { recursive: true });
   writeFileSync(join(root, "scripts/project/check-areas.mjs"), "");
-  for (const f of ["check-body.sh", "check-failed.mjs", "check-companions.mjs"])
+  for (const f of ["check-body.sh", "check-failed.mjs", "check-companions.mjs", "catalog-reach.mjs"])
     copyFileSync(join(HERE, f), join(root, "scripts/project", f));
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -414,6 +414,79 @@ describe("check-body.sh", () => {
       rmSync(join(root, "apps"), { recursive: true, force: true });
       rmSync(counts, { force: true });
     }
+  });
+
+  describe("a diff whose only package changes are i18n catalogs (B-1834)", () => {
+    const CATALOG = "packages/data/src/i18n/en/profilePages.ts";
+    const kept = "packages/data/src/services/profile.int.test.ts";
+    // The module graph's verdict, faked: $STUB_REACH is what it prints for the listing.
+    const fake = () =>
+      writeFileSync(
+        join(root, "scripts/project/catalog-reach.mjs"),
+        `if (process.argv[2] === "--probe") process.exit(0);\nconsole.log(process.env.STUB_REACH);\n`,
+      );
+    const real = () =>
+      copyFileSync(join(HERE, "catalog-reach.mjs"), join(root, "scripts/project/catalog-reach.mjs"));
+
+    it("a quick check runs only the related integration tests the catalogs reach, and its opening line says how many", () => {
+      fake();
+      try {
+        const r = body(["quick", "base"], "", {
+          STUB_DIFF: `${CATALOG},docs/x.md`,
+          STUB_RELATED: `${kept},packages/api/src/auth.int.test.ts,packages/api/src/todos.int.test.ts`,
+          STUB_REACH: `narrowed 1 3\n${kept}`,
+        });
+        expect(r.status).toBe(0);
+        expect(r.ran).toContain("exec vitest list --filesOnly --project integration --changed base");
+        expect(afterStatic(r)).toEqual([
+          UNIT,
+          `exec vitest run --project integration ${kept}`,
+          "docs:budget",
+          "build:budget",
+        ]);
+        expect(r.out.split("\n")[0]).toMatch(
+          /of the 3 integration tests related to the diff the 1 .*narrowed/,
+        );
+      } finally {
+        real();
+      }
+    });
+
+    it("a slice check runs the kept tests with its own files, in one run", () => {
+      fake();
+      writeFileSync(join(root, "a.int.test.ts"), "");
+      try {
+        const r = body(["slice", "base", "a.int.test.ts"], "", {
+          STUB_DIFF: `${CATALOG},a.int.test.ts`,
+          STUB_RELATED: `${kept},packages/api/src/auth.int.test.ts`,
+          STUB_REACH: `narrowed 1 2\n${kept}`,
+        });
+        expect(r.status).toBe(0);
+        expect(afterStatic(r)).toContain(`exec vitest run --project integration a.int.test.ts ${kept}`);
+        expect(r.out.split("\n")[0]).toMatch(/narrowed/);
+      } finally {
+        real();
+      }
+    });
+
+    it("a check the module graph can't be sure of runs today's selection and says why", () => {
+      fake();
+      try {
+        const r = body(["quick", "base"], "", {
+          STUB_DIFF: CATALOG,
+          STUB_RELATED: kept,
+          STUB_REACH: "whole the module graph can't be sure: a require() import in x.ts",
+        });
+        expect(r.status).toBe(0);
+        expect(afterStatic(r)).toContain(
+          "exec vitest run --changed base --passWithNoTests --project integration",
+        );
+        expect(r.out.split("\n")[0]).not.toMatch(/narrowed/);
+        expect(r.err).toMatch(/Not narrowed .*a require\(\) import in x\.ts/);
+      } finally {
+        real();
+      }
+    });
   });
 });
 
