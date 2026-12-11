@@ -31,4 +31,10 @@ describe("/join", () => {
     await expect.element(page.getByRole("alert")).toBeVisible();
     expect(device.location()).toBe("/join");
   });
+
+  test("the server never sends the form: it would POST to no action before hydration", () => {
+    expect(code).toHaveProperty("clientLoader");
+    expect(code).not.toHaveProperty("loader");
+    expect(code).not.toHaveProperty("action");
+  });
 });
