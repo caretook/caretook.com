@@ -142,32 +142,41 @@ describe("kept files", () => {
   test("a file the store doesn't have is skipped quietly, and not asked for again (B-1929)", async () => {
     const warn = vi.spyOn(console, "warn");
     const store: DocumentStore = newDocumentStore();
-    const missing = await sealDocument(store, { id: newId(), kind: "directive", name: "DNR form" });
-    const present = await sealDocument(store, {
-      id: newId(),
-      kind: "insurance",
-      name: "Fictional insurance card",
-    });
-    store.documents.push(missing, present);
+    // The kept one sorts first, so it's fetched before the missing one.
+    const [keptId = "", missingId = ""] = [newId(), newId()].sort();
+    const present = await sealDocument(store, { id: keptId, kind: "other", name: "Fictional receipt" });
+    const missing = await sealDocument(store, { id: missingId, kind: "directive", name: "DNR form" });
+    store.documents.push(present, missing);
     store.objects.delete(missing.fileKey);
     const handlers = documentHandlers(store, ROLE, () => Promise.resolve());
     const asked: string[] = [];
+    // The missing file's first ask waits, so a pass runs while its fetch does.
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
     const device = await renderWithDevice({
       element: <KeptProbe watched="" />,
       role: ROLE,
       fixtures: documentRows(store, ROLE),
       api: {
         ...handlers,
-        "documents.links": (input: unknown) => {
-          asked.push((input as { id: string }).id);
+        "documents.links": async (input: unknown) => {
+          const { id } = input as { id: string };
+          asked.push(id);
+          if (id === missing.id && asked.filter((one) => one === id).length === 1) await held;
           return handlers["documents.links"](input);
         },
       },
     });
+    await setKept(present.id, true);
     const run = runKeptFiles(device.db, device.user.id);
     runs.push(run);
 
     await expect.poll(kept).toEqual([present.id]);
+    await expect.poll(() => asked).toContain(missing.id);
+    // A pass while the missing file is being fetched: it drops the other one.
+    await setKept(present.id, false);
+    await expect.poll(kept).toEqual([]);
+    answer();
     await run.settled();
     await device.sync(documentRows(store, ROLE));
     await run.settled();

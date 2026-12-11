@@ -23,7 +23,7 @@ import { drainOutbox, settleArrived } from "./uploadOutbox";
 // drops a kept file no longer wanted (removed, or gone from the device).
 // A file the store answers 404 or 410 for (deleted, or an upload refused or
 // never finished) is skipped without a warning until its row names another
-// file. Before its downloads it drains the outbox (`uploadOutbox`): on start, on
+// file; a pass while a file's fetch runs doesn't queue it again. Before its downloads it drains the outbox (`uploadOutbox`): on start, on
 // going online and each time PowerSync's upload queue empties. As ready rows
 // arrive it settles the outbox's confirmed entries among them.
 // Logs name the document id only, never a key or byte.
@@ -149,16 +149,17 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
   // Ids whose file the store doesn't have, by the file key asked for: skipped
   // quietly until the row names another file (or the next page load).
   const gone = new Map<string, string>();
+  // The document whose fetch is running, by id: a pass while it runs queues
+  // it again only once its row names another file (else it's asked for twice).
+  const fetching = new Map<string, LocalDocument>();
 
   const changedKept = () => {
     if (!signal.aborted) refresh(userId).catch(loadFailed);
   };
 
-  /** Fetch, unwrap and store one document; a no-op once it's no longer wanted. */
-  const fetchAndKeep = async (document: LocalDocument) => {
+  /** Fetch, unwrap and store one document while `stillWanted` says so. */
+  const fetchOne = async (document: LocalDocument, stillWanted: () => boolean) => {
     const { id, groupId, mime, wrappedKey, fileBytes } = document;
-    const stillWanted = () => !signal.aborted && wanted.has(id);
-    if (!stillWanted()) return;
     const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
     let file: Uint8Array<ArrayBuffer>;
     let preview: Uint8Array<ArrayBuffer> | null;
@@ -180,6 +181,18 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
     changedKept();
   };
 
+  /** Fetch, unwrap and store one document; a no-op once it's no longer wanted. */
+  const fetchAndKeep = async (document: LocalDocument) => {
+    const stillWanted = () => !signal.aborted && wanted.has(document.id);
+    if (!stillWanted()) return;
+    fetching.set(document.id, document);
+    try {
+      await fetchOne(document, stillWanted);
+    } finally {
+      fetching.delete(document.id);
+    }
+  };
+
   /** Bring the device in line with what's wanted. */
   const reconcile = async () => {
     if (signal.aborted || !documents || !list) return;
@@ -196,6 +209,8 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
     if (dropped) changedKept();
     for (const [id, document] of wanted) {
       if (have.has(id) || gone.get(id) === document.fileKey) continue;
+      const running = fetching.get(id);
+      if (running?.fileKey === document.fileKey && running.wrappedKey === document.wrappedKey) continue;
       queue.add(id, () => fetchAndKeep(document));
     }
   };
