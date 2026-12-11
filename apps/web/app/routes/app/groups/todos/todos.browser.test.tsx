@@ -236,7 +236,7 @@ describe("the todo list", () => {
     const knee = tag("Knee");
     await open("owner", `${LIST}?tag=${urgent.id}&tag=${knee.id}`, [...world(), urgent, knee]);
     await expect
-      .element(page.getByText(emptyTodosText("everyone", "", formatOrList([urgent.name, knee.name]))))
+      .element(page.getByText(emptyTodosText("everyone", "", formatOrList(["Urgent", "Knee"]))))
       .toBeVisible();
   });
 
