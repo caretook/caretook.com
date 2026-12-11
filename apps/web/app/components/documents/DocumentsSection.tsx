@@ -14,6 +14,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { rpc } from "~/lib/core/rpc";
 import { PREVIEW_AAD, open, unwrapFileKey } from "~/lib/documents/documentFile";
 import { groupKeyFor } from "~/lib/documents/groupKey";
+import { keptCopy } from "~/lib/documents/openDocument";
 import { updateDocument } from "~/lib/documents/updateDocument";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
@@ -43,9 +44,10 @@ export function useThumbnail(document: PreviewDocument & Pick<LocalDocument, "di
 }
 
 /**
- * `usePreview`, and whether it has settled: the preview is there, or it
- * won't come (no preview, offline, a refused link, a wrong key), so the icon
- * stays. Print waits on it.
+ * `usePreview`, and whether it has settled: the preview is there (the
+ * device's kept copy first, else the server's), or it won't come (no
+ * preview, offline, a refused link, a wrong key), so the icon stays. Print
+ * waits on it.
  */
 export function usePreviewState(document: PreviewDocument): PreviewState {
   const { id, groupId, previewKey, wrappedKey } = document;
@@ -56,6 +58,15 @@ export function usePreviewState(document: PreviewDocument): PreviewState {
     let made: string | null = null;
     void (async () => {
       try {
+        // A preview this device keeps shows first, with no connection; a kept
+        // copy that won't open is logged by `keptCopy` and the server's is tried.
+        const kept = (await keptCopy(id))?.preview;
+        if (kept) {
+          if (cancelled) return;
+          made = URL.createObjectURL(new Blob([kept], { type: "image/jpeg" }));
+          setState({ url: made, settled: true });
+          return;
+        }
         const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
         if (!links.previewUrl) {
           if (!cancelled) setState(NO_PREVIEW);
