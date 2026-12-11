@@ -1,6 +1,4 @@
-import type { Computed } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, recipientDocuments } from "../sync/schema";
 import type { DocumentTarget } from "./addDocument";
 import type { WaitingFile } from "./deviceFiles";
 
@@ -21,6 +19,7 @@ import {
   waitingFileKey,
 } from "./deviceFiles";
 import { FILE_AAD, open, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
+import { documentOnDevice, uploadQueueLength } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
 
 // The outbox: files added offline (`addDocument`'s `whenOffline: "wait"`),
@@ -59,19 +58,6 @@ const refusalCode = (error: unknown): string | null => {
   const code = (error.data as { code?: unknown } | undefined)?.code;
   return typeof code === "string" ? code : String(error.code);
 };
-
-/** How many changes wait in PowerSync's upload queue. */
-const queueLength = (db: SyncDb) =>
-  db.powersync.get<Computed<{ n: number }>>("SELECT count(*) AS n FROM ps_crud").then((row) => Number(row.n));
-
-/** Whether document `id`'s row has reached this device: it was added, its answer lost on the way back. */
-const arrived = async (db: SyncDb, id: string) =>
-  (
-    await db.powersync.getAll<DeviceRow<typeof recipientDocuments, "id">>(
-      "SELECT id FROM recipient_document WHERE id = ?",
-      [id],
-    )
-  ).length > 0;
 
 /** The entry's file and preview sealed again under a new id, with the file key they already have. */
 const resealed = async (userId: string, entry: WaitingFile) => {
@@ -133,7 +119,7 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
       return blocked ? "stop" : "next";
     }
     if (code === "documentService:exists") {
-      if (await arrived(db, id)) {
+      if (await documentOnDevice(db, id)) {
         await settle(userId, id);
         return "next";
       }
@@ -147,7 +133,7 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     // A partial upload the server dropped: the next `begin` starts it afresh.
     if (code === "documentService:sizeMismatch") return "next";
     // The note or event it's on may still be on its way up.
-    if (code === "documentService:notFound" && (await queueLength(db)) > 0) return "next";
+    if (code === "documentService:notFound" && (await uploadQueueLength(db)) > 0) return "next";
     console.warn(`Outbox: document ${id} was refused (${code})`);
     await markRefused(userId, id, code);
     return "next";
@@ -158,7 +144,7 @@ const drainOnce = async (db: SyncDb, userId: string) => {
   for (const entry of await waiting(userId)) {
     if (!navigator.onLine || syncUserId() !== userId) return;
     if (entry.refused) continue;
-    if ("entryId" in entry.target && (await queueLength(db)) > 0) continue;
+    if ("entryId" in entry.target && (await uploadQueueLength(db)) > 0) continue;
     // Removed meanwhile (its Remove, or another tab's drain).
     const current = await waitingFile(userId, entry.id);
     if (!current || current.refused) continue;

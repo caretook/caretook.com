@@ -1,5 +1,4 @@
 import type { StoredDocumentKind } from "@caretook/data/domain";
-import type { Computed } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DocumentRow, LocalDocument } from "./documents.sync";
 
@@ -9,7 +8,7 @@ import { rpc } from "../core/rpc";
 import { getSync, syncUserId } from "../sync/index";
 import { changeKeepList, drop, keep, keepList, keptIds } from "./deviceFiles";
 import { unwrapFileKey } from "./documentFile";
-import { readyDocumentsQuery, toDocuments } from "./documents.sync";
+import { readyDocumentsQuery, toDocuments, uploadQueueLength } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
 import { drainOutbox } from "./uploadOutbox";
 
@@ -197,8 +196,7 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
     counting = counting
       .then(async () => {
         if (signal.aborted) return;
-        const { n } = await db.powersync.get<Computed<{ n: number }>>("SELECT count(*) AS n FROM ps_crud");
-        const now = Number(n);
+        const now = await uploadQueueLength(db);
         if (queued !== null && queued > 0 && now === 0) drain();
         queued = now;
       })
