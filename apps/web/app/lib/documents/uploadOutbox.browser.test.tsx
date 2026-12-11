@@ -1,0 +1,248 @@
+import type { GroupRole } from "../../../test/fixtures";
+import type { Device } from "../../../test/device";
+import type { KeptFilesRun } from "./keptFiles";
+
+import { GROUP_STORAGE_LIMIT } from "@caretook/data/domain";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { useSignOut } from "~/routes/app/layout/useSignOut";
+import {
+  documentHandlers,
+  documentRows,
+  drawnJpeg,
+  newDocumentStore,
+  sealDocument,
+} from "~/routes/app/groups/profile/documentsWorld";
+import { renderWithDevice } from "../../../test/device";
+import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
+import { addDocument } from "./addDocument";
+import { forgetDeviceFiles, waiting } from "./deviceFiles";
+import { runKeptFiles } from "./keptFiles";
+import { BEGIN_HOLD_MS, discardWaiting, drainOutbox, rewait, useWaiting } from "./uploadOutbox";
+
+// The outbox over the stand-in server and store: a file added offline waits on
+// the device and uploads once it's back online, in order behind the note it's
+// on; a store fault or a "slow down" leaves it for the next drain; a refusal,
+// the store's too, stays on it until it's removed (with Undo). The sign-out warning counts it. Fictional
+// drawn images only.
+
+const ROLE: GroupRole = "owner";
+
+let online = true;
+let runs: KeptFilesRun[] = [];
+
+beforeEach(async () => {
+  online = true;
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+  await forgetDeviceFiles();
+});
+
+afterEach(async () => {
+  for (const run of runs) run.stop();
+  runs = [];
+  vi.useRealTimers();
+  delete (navigator as { onLine?: boolean }).onLine;
+  await forgetDeviceFiles();
+});
+
+/** Shows what screens read: the sign-out warning's count and the profile's waiting files. */
+function OutboxProbe() {
+  const { waiting: count } = useSignOut();
+  const entries = useWaiting(TEST_GROUP.id, "profile");
+  return (
+    <output
+      data-sign-out-waiting={count}
+      data-waiting={entries
+        .map((entry) => `${entry.name}${entry.refused ? `:${entry.refused}` : ""}`)
+        .join(",")}
+    />
+  );
+}
+
+const probe = () => document.querySelector<HTMLOutputElement>("output[data-waiting]")?.dataset;
+
+/** A "slow down" as oRPC sends one. */
+const tooManyRequests = () =>
+  Response.json(
+    {
+      json: { defined: false, code: "TOO_MANY_REQUESTS", status: 429, message: "Too many requests" },
+      meta: [],
+    },
+    { status: 429 },
+  );
+
+/**
+ * A device on the stand-in, whose confirmed uploads sync back; each `begin`
+ * asked is counted, and answered 429 while `server.slowDown` is set.
+ */
+const start = async () => {
+  const store = newDocumentStore();
+  const synced: { device?: Device } = {};
+  const handlers = documentHandlers(store, ROLE, async () => synced.device?.sync(documentRows(store, ROLE)));
+  const begins: string[] = [];
+  const server = { slowDown: false };
+  const device = await renderWithDevice({
+    element: <OutboxProbe />,
+    role: ROLE,
+    api: {
+      ...handlers,
+      "documents.begin": (input: unknown) => {
+        begins.push((input as { id: string }).id);
+        return server.slowDown ? tooManyRequests() : handlers["documents.begin"](input);
+      },
+    },
+  });
+  synced.device = device;
+  const ready = (id: string) =>
+    device.query<{ id: string }>("SELECT id FROM recipient_document WHERE id = ? AND state = 'ready'", [id]);
+  return { device, store, server, begins, ready };
+};
+
+const addOffline = async (device: Device, target: { kind: "other" } | { entryId: string }, name: string) => {
+  online = false;
+  const file = new File([await drawnJpeg()], "photo.jpg", { type: "image/jpeg" });
+  const added = await addDocument(device.db, {
+    groupId: TEST_GROUP.id,
+    target,
+    name,
+    file,
+    forUser: TEST_USER.id,
+    whenOffline: "wait",
+  });
+  if (!added.ok || !added.waiting) throw new Error("It didn't wait");
+  return added.id;
+};
+
+const waitingIds = async () => (await waiting(TEST_USER.id)).map((entry) => entry.id);
+
+describe("the outbox", () => {
+  test("offline it waits on the device, counted for sign-out; back online it uploads and goes", async () => {
+    const { device, begins, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional discharge paper");
+
+    expect(begins).toEqual([]);
+    expect(await waitingIds()).toEqual([id]);
+    await expect.poll(() => probe()?.waiting).toBe("Fictional discharge paper");
+    expect(probe()?.signOutWaiting).toBe("1");
+
+    online = true;
+    const run = runKeptFiles(device.db, device.user.id);
+    runs.push(run);
+    window.dispatchEvent(new Event("online"));
+    await run.settled();
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(await waitingIds()).toEqual([]);
+    await expect.poll(() => probe()?.signOutWaiting).toBe("0");
+  });
+
+  test("a store that says no leaves it; the next drain finishes it under the same id", async () => {
+    const { device, store, begins, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional lab report");
+    online = true;
+
+    store.refusePuts = 503;
+    await drainOutbox(device.db, device.user.id);
+    expect((await waiting(TEST_USER.id)).map((entry) => [entry.id, entry.refused])).toEqual([
+      [id, undefined],
+    ]);
+
+    delete store.refusePuts;
+    await drainOutbox(device.db, device.user.id);
+    expect(begins).toEqual([id, id]);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("a store that refuses for good marks it refused", async () => {
+    const { device, store } = await start();
+    await addOffline(device, { kind: "other" }, "Fictional x-ray");
+    online = true;
+
+    store.refusePuts = 403;
+    await drainOutbox(device.db, device.user.id);
+    expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual(["storeRefused"]);
+  });
+
+  test("a server's slow down waits, warned with its error, and the next drain uploads it", async () => {
+    const { device, server, begins, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional prescription");
+    online = true;
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    server.slowDown = true;
+    await drainOutbox(device.db, device.user.id);
+    expect((await waiting(TEST_USER.id)).map((entry) => [entry.id, entry.refused])).toEqual([
+      [id, undefined],
+    ]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(id), expect.objectContaining({ status: 429 }));
+    warn.mockRestore();
+
+    server.slowDown = false;
+    await drainOutbox(device.db, device.user.id);
+    expect(begins).toEqual([id, id]);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("begun past the server's hold and answered `exists`, it uploads under a new id", async () => {
+    const { device, store, begins, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional referral letter");
+    online = true;
+
+    const begunAt = new Date("2027-06-09T12:00:00Z");
+    vi.useFakeTimers({ toFake: ["Date"], now: begunAt });
+    store.refusePuts = 503;
+    await drainOutbox(device.db, device.user.id);
+    delete store.refusePuts;
+    vi.setSystemTime(begunAt.getTime() + BEGIN_HOLD_MS + 60_000);
+    await drainOutbox(device.db, device.user.id);
+
+    const fresh = begins.at(-1) ?? "";
+    expect(begins).toHaveLength(3);
+    expect(fresh).not.toBe(id);
+    expect(await ready(fresh)).toEqual([{ id: fresh }]);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("a file on a note made offline waits until the note has uploaded", async () => {
+    const { device, begins, ready } = await start();
+    const entryId = newId();
+    await device.db.powersync.execute(
+      `INSERT INTO timeline_entry (id, group_id, recipient_id, kind, occurred_at, title)
+       VALUES (?, ?, ?, 'note', '2027-06-09T12:00:00.000000Z', 'Fictional walk')`,
+      [entryId, TEST_GROUP.id, TEST_RECIPIENT.id],
+    );
+    const id = await addOffline(device, { entryId }, "Fictional wound photo");
+
+    online = true;
+    const run = runKeptFiles(device.db, device.user.id);
+    runs.push(run);
+    await run.settled();
+    expect(begins).toEqual([]);
+
+    // PowerSync uploads the note: its queue empties, and its status changes as the upload ends.
+    await device.db.powersync.execute("DELETE FROM ps_crud");
+    device.connect(true);
+    await expect.poll(() => ready(id)).toEqual([{ id }]);
+    expect(begins).toEqual([id]);
+  });
+
+  test("a refusal stays with its code; removing it has Undo", async () => {
+    const { device, store } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+
+    // The group's storage fills up before it's back online.
+    const archive = await sealDocument(store, { kind: "other", name: "Fictional archive" });
+    store.documents.push({ ...archive, fileBytes: GROUP_STORAGE_LIMIT });
+    await drainOutbox(device.db, device.user.id);
+    expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual([
+      "documentService:groupFull",
+    ]);
+    await expect.poll(() => probe()?.waiting).toBe("Fictional scan:documentService:groupFull");
+
+    const removed = await discardWaiting(id);
+    await expect.poll(() => probe()?.waiting).toBe("");
+    expect(removed && (await rewait(removed))).toBe(true);
+    await expect.poll(() => probe()?.waiting).toBe("Fictional scan:documentService:groupFull");
+  });
+});

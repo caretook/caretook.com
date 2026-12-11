@@ -1,12 +1,12 @@
 import type { DevicesActionResult, MyConnection } from "./route";
 
-import { settings } from "@caretook/data/i18n";
+import { connectPage, settings } from "@caretook/data/i18n";
 import { Bot } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
-import { FOR_USER_FIELD } from "../account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 
@@ -23,14 +23,15 @@ export function ConnectedAssistants({
   connections: MyConnection[];
 }) {
   const t = useText(settings);
+  const tc = useText(connectPage);
   const format = useFormat();
   const groupOf = (c: MyConnection) => c.groupName ?? t("assistants.unnamedGroup");
   // What the assistant may do; a scope this build doesn't know shows as it is.
   const scopeOf = ({ scope, readOnlyByOwner }: MyConnection) =>
     readOnlyByOwner
-      ? t("assistants.scope.readOnlyByOwner")
+      ? tc("scope.readOnlyByOwner")
       : scope === "read" || scope === "readWrite"
-        ? t(`assistants.scope.${scope}`)
+        ? tc(`scope.${scope}`)
         : scope;
   const fetcher = useFetcher<DevicesActionResult>();
   const [pending, setPending] = useState<MyConnection | null>(null);

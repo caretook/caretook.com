@@ -1,7 +1,7 @@
 import type { CalendarSettings } from "~/lib/calendars/calendarSettings";
 import type { DeviceRoute } from "../../../../../test/device";
 
-import { common } from "@caretook/data/i18n";
+import { common, connections } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
@@ -9,7 +9,6 @@ import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../sett
 import { forgetShownNudges } from "../layout/useSetupNudges";
 import { CARDIOLOGY, menuItem, NOW, openPlanner, rowActions } from "../planner/plannerWorld";
 import * as calendar from "./calendar/route";
-import { GOOGLE_LOAD_FAILED } from "./calendar/googleCardView";
 import * as settingsLayout from "./layout/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
@@ -213,7 +212,7 @@ describe("Google's status, the session someone else's", () => {
 
   test("is never read as them: the card says it couldn't load, and whose it is is asked once", async () => {
     const { calls, device, world } = await openBetween("another");
-    await expect.element(googleCard().getByText(GOOGLE_LOAD_FAILED)).toBeVisible();
+    await expect.element(googleCard().getByText(connections.text.calendar.google.loadFailed)).toBeVisible();
     await expect.poll(() => world()?.asked()).toBe(1);
     await device.settle();
     expect(calls.of("calendars.google.status")).toEqual([]);

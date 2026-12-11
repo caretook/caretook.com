@@ -59,6 +59,15 @@ describe("contentSecurityPolicy", () => {
     expect(connect({ apiOrigin: "", powerSyncUrl: "not a url" })).toEqual(["'self'"]);
   });
 
+  it("lets the device reach the file store's links only when the store is set", () => {
+    const connect = (env: NodeJS.ProcessEnv) =>
+      directives(contentSecurityPolicy(envOptions(env)))["connect-src"];
+    expect(connect({ BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_AbC123xyz_fictionalsecret" })).toEqual(
+      expect.arrayContaining(["https://vercel.com", "https://abc123xyz.private.blob.vercel-storage.com"]),
+    );
+    expect(connect({})).not.toContainEqual(expect.stringContaining("vercel"));
+  });
+
   it("has no nonce without one, and the HMR socket only in dev", () => {
     const plain = directives(contentSecurityPolicy());
     expect(plain["script-src"]).not.toContainEqual(expect.stringMatching(/nonce/));
@@ -145,6 +154,7 @@ describe("HOST_HEADERS", () => {
     expect(config.crons).toEqual([
       { path: "/api/cron/outbox", schedule: "* * * * *" },
       { path: "/api/cron/calendar", schedule: "* * * * *" },
+      { path: "/api/cron/files", schedule: "17 4 * * *" },
     ]);
   });
 

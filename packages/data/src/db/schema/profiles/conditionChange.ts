@@ -205,23 +205,50 @@ export const withManagersChange = (
 };
 
 /**
+ * The zone a condition's change entries are dated in, and store as their
+ * `timeZone`: the recipient's, read from the recipient's row by both writers
+ * (the service from the server's, the device from its synced copy). The
+ * server's is never empty, and a device adds a condition only once that row
+ * is on it, so the device's own zone is a guard for a copy with no zone: the
+ * device's zone (most likely the recipient's too), never UTC, since a since's
+ * midnight in UTC can fall on another day in the recipient's. A device in
+ * another zone than the recipient's would then date an "added" entry on its
+ * own day until the server's entry, under the same id, syncs over it.
+ */
+export const conditionEntryZone = (recipientZone: string | null | undefined, deviceZone: string) =>
+  recipientZone || deviceZone;
+
+/** How far ahead of the server a device's clock may date an "added" entry's since. */
+const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+/**
  * When a new condition's "added" entry happened: the first day of its since
  * month (1 January for a year alone), at that day's midnight in the
- * recipient's zone (a date-only time), when that is before the save
- * (`savedAt`, ISO 8601 or a device's text); else, and with no since, the
- * save itself. The device and the server both date it here, so their copies
- * agree. Its id still comes from the save's time (`conditionChangeId`).
+ * recipient's zone (a date-only time), when that is not after the save; else,
+ * and with no since, the save itself. `savedAt` is the device's time (ISO
+ * 8601 or a device's text), or the server's `changeTimes` of it: the since
+ * is weighed against the device's own time (`key`), the one both sides know,
+ * so a device clock ahead of the server dates it on the same day on both;
+ * only the save's own time is the server's capped one (`date`). That skew is
+ * bounded: a midnight more than a day past `date` (the server's now, when
+ * the device runs ahead) never counts, so a device clock far ahead can't
+ * date the entry far in the future. The device and the server both date it
+ * here. Its id still comes from the save's time (`conditionChangeId`).
  */
 export const conditionAddedTime = (
   since: { sinceYear?: number | null; sinceMonth?: number | null },
-  savedAt: string,
+  savedAt: string | { key: string; date: string },
   timeZone: string,
 ): string => {
-  const saved = toChangeTime(savedAt) ?? savedAt;
+  const { key, date } = typeof savedAt === "string" ? { key: savedAt, date: savedAt } : savedAt;
+  const saved = toChangeTime(date) ?? date;
   if (since.sinceYear == null) return saved;
   const month = String(since.sinceMonth ?? 1).padStart(2, "0");
   const start = startOfDay(`${since.sinceYear}-${month}-01`, timeZone);
-  return start.getTime() < new Date(saved).getTime() ? start.toISOString() : saved;
+  const at = start.getTime();
+  const counts =
+    at <= new Date(toChangeTime(key) ?? key).getTime() && at <= new Date(saved).getTime() + MAX_CLOCK_SKEW_MS;
+  return counts ? start.toISOString() : saved;
 };
 
 /** The namespace for condition change entry ids (a fixed, random UUID; never change it). */

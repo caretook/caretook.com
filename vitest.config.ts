@@ -4,6 +4,7 @@ import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
+import { browserLeasePlugin } from "./apps/web/test/browserLease.ts";
 import { deviceCommands } from "./apps/web/test/commands.ts";
 import { intWorkers } from "./packages/data/src/db/testDatabase.ts";
 import {
@@ -48,7 +49,8 @@ import { PRIMARY_ZONE, SECOND_ZONE, testZone } from "./scripts/ci/zones.mjs";
 //                React dedupes), and the test device (apps/web/test/device.tsx),
 //                a local-only PowerSync database with fixtures. Chromium comes
 //                from `pnpm test:components:install` (once per machine).
-//   scratch, scratch:browser  throwaway tests (*.scratch.test.ts in Node,
+//   scratch, scratch:int, scratch:browser  throwaway tests (*.scratch.test.ts in
+//                Node, *.scratch.int.test.ts like integration, on the test database,
 //                *.scratch.browser.test.tsx like web:components), git-ignored and
 //                excluded from every other project; defined only under
 //                VITEST_SCRATCH=1, so `pnpm test` and the checks never run them.
@@ -183,6 +185,7 @@ const NY_INCLUDE = [
 // Scratch files: git-ignored throwaway tests, only in the scratch projects.
 const SCRATCH_NODE = "**/*.scratch.test.ts";
 const SCRATCH_BROWSER = "**/*.scratch.browser.test.tsx";
+const SCRATCH_INT = "**/*.scratch.int.test.ts";
 const scratch = process.env.VITEST_SCRATCH === "1";
 const componentsProject = (
   name: string,
@@ -192,6 +195,8 @@ const componentsProject = (
   exclude = [...configDefaults.exclude, SCRATCH_BROWSER],
 ) => ({
   extends: "./apps/web/vite.config.ts",
+  // Frees the browser lease once the run's last browser test file ends (see the file).
+  plugins: [browserLeasePlugin()],
   // Server-only modules (`~/.server/*`, which web-only routes import for
   // their loaders) resolve to stubs that throw if called: the test
   // device gives those routes `loaderData` instead (apps/web/test/server/).
@@ -215,7 +220,7 @@ const componentsProject = (
     include,
     exclude,
     setupFiles: ["./test/setup.ts"],
-    // Takes the machine-wide browser lease around Chromium (see the file).
+    // Takes the machine-wide browser lease before Chromium starts (see the file).
     globalSetup: ["./test/browserLease.ts"],
     // Two test files at once (Vitest's default is cores − 1). Each file
     // is its own tab with its own PowerSync database, and the lease lets
@@ -247,6 +252,31 @@ const componentsProject = (
       // Page-level commands for tests (apps/web/test/commands.ts).
       commands: deviceCommands,
     },
+  },
+});
+
+// The integration projects: `integration` (every *.int.test.ts) and, under
+// VITEST_SCRATCH=1, `scratch:int` (*.scratch.int.test.ts), on the same test
+// database and setup.
+const integrationProject = (name: string, file: string, exclude = [...configDefaults.exclude]) => ({
+  test: {
+    name,
+    include: [`packages/*/src/**/${file}`],
+    exclude,
+    env: {
+      NODE_ENV: "test",
+      BETTER_AUTH_SECRET: "test-only-secret-never-used-outside-tests-0123456789",
+      BETTER_AUTH_URL: "http://localhost:5173",
+      CARETOOK_INT_WORKERS: String(integrationWorkers),
+    },
+    globalSetup: ["./packages/data/test/globalSetup.ts"],
+    // Points each worker at its own database, `caretook_tw_<stem>_<hash>_w<n>` (named in scripts/project/test-db.sh).
+    setupFiles: ["./packages/data/test/setup.ts"],
+    // Files in parallel, one per worker database. Its own maxWorkers needs
+    // a group of its own: after web:components (1), before the tooling (3), so
+    // the databases' load doesn't overlap Chromium's.
+    maxWorkers: integrationWorkers,
+    sequence: { groupOrder: 2 },
   },
 });
 
@@ -352,6 +382,7 @@ export default defineConfig({
                 include: [`{apps,packages}/${SCRATCH_NODE}`],
               },
             },
+            integrationProject("scratch:int", "*.scratch.int.test.ts"),
             componentsProject(
               "scratch:browser",
               testZone(),
@@ -361,26 +392,7 @@ export default defineConfig({
             ),
           ]
         : []),
-      {
-        test: {
-          name: "integration",
-          include: ["packages/*/src/**/*.int.test.ts"],
-          env: {
-            NODE_ENV: "test",
-            BETTER_AUTH_SECRET: "test-only-secret-never-used-outside-tests-0123456789",
-            BETTER_AUTH_URL: "http://localhost:5173",
-            CARETOOK_INT_WORKERS: String(integrationWorkers),
-          },
-          globalSetup: ["./packages/data/test/globalSetup.ts"],
-          // Points each worker at its own database, `caretook_tw_<stem>_<hash>_w<n>` (named in scripts/project/test-db.sh).
-          setupFiles: ["./packages/data/test/setup.ts"],
-          // Files in parallel, one per worker database. Its own maxWorkers needs
-          // a group of its own: after web:components (1), before the tooling (3), so
-          // the databases' load doesn't overlap Chromium's.
-          maxWorkers: integrationWorkers,
-          sequence: { groupOrder: 2 },
-        },
-      },
+      integrationProject("integration", "*.int.test.ts", [...configDefaults.exclude, SCRATCH_INT]),
     ]
       .map(inNodeZone)
       .map(withQuarantine),

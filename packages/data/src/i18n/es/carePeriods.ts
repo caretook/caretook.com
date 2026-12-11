@@ -70,8 +70,6 @@ export default {
     },
     search: {
       where: "{{period}} en {{place}}",
-      during: "Durante {{period}}",
-      chip: "Durante {{period}}, {{dates}}: buscar en todas las fechas",
     },
     suggest: {
       home: "¿Iniciar un período en casa?",

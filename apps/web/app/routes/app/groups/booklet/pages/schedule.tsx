@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
+import type { Words } from "@caretook/data/i18n";
 import type { LocalMedication, MedicationRow } from "~/lib/medications/medications.sync";
 import type { LocalPass, PassRow } from "~/lib/medications/medicationPasses.sync";
 import type { ContactRow } from "~/lib/appointments/upcomingQueries.sync";
@@ -7,6 +8,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { SyncDb } from "~/lib/sync";
 
+import { describedPage } from "~/lib/booklet/booklet";
 import {
   clockTime,
   medicationTitle,
@@ -15,6 +17,7 @@ import {
   scheduleWithPasses,
   slotTimes,
 } from "@caretook/data/schema";
+import { bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { isUpcoming, listedDay, upcomingOrderIn } from "~/lib/appointments/upcoming";
@@ -22,6 +25,9 @@ import { timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
 import { upcomingQueries } from "~/lib/appointments/upcomingQueries.sync";
 import { loadSchedulePasses, useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
+import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows, toTimelineEntries } from "~/lib/timeline/timeline.sync";
 import { BookletPageHeader } from "../BookletPageHeader";
@@ -33,7 +39,6 @@ import { BookletPageHeader } from "../BookletPageHeader";
 // days by day in the recipient's zone, cancelled ones left out, each with
 // its time, place and providers. Every member reads it. Live.
 
-const TITLE = "Schedule";
 /** How far ahead the Events reach, from the moment the booklet opened. */
 export const SCHEDULE_DAYS = 14;
 const DAY_MS = 86_400_000;
@@ -106,6 +111,7 @@ export const scheduleSheet = ({
   now,
   timeZone,
   locale,
+  words = activeWords(),
 }: {
   medications: readonly LocalMedication[];
   passes: readonly LocalPass[];
@@ -114,6 +120,8 @@ export const scheduleSheet = ({
   now: Date;
   timeZone: string | null | undefined;
   locale?: string;
+  /** The language the sheet's words are in; the one in use unless given. */
+  words?: Words;
 }): ScheduleSheet => {
   const current = medications
     .filter((m) => !m.deletedAt && m.status === "current")
@@ -135,7 +143,12 @@ export const scheduleSheet = ({
         into.set(key, [...(into.get(key) ?? []), row]);
       }
     } else {
-      const worded = { id: m.id, title, amount: dose, schedule: scheduleText(m.schedule, passes, m.dose) };
+      const worded = {
+        id: m.id,
+        title,
+        amount: dose,
+        schedule: scheduleText(m.schedule, passes, m.dose, words),
+      };
       (schedule.type === "interval" ? intervals : asNeeded).push(worded);
     }
   }
@@ -160,8 +173,8 @@ export const scheduleSheet = ({
     }
     day.events.push({
       id: e.id,
-      title: upcomingTitle(e),
-      time: timeRange(e, { locale, timeZone: zone }),
+      title: upcomingTitle(e, words.language),
+      time: timeRange(e, { locale, timeZone: zone }, words.language),
       place: e.place?.trim() || null,
       providers: names.get(e.id) ?? [],
     });
@@ -170,7 +183,12 @@ export const scheduleSheet = ({
   return {
     passes: [...livePasses.values()]
       .filter((p) => byPass.has(p.id))
-      .map((p) => ({ key: p.id, name: passLabel(p), time: p.time, medications: byPass.get(p.id) ?? [] })),
+      .map((p) => ({
+        key: p.id,
+        name: passLabel(p, words),
+        time: p.time,
+        medications: byPass.get(p.id) ?? [],
+      })),
     times: [...byTime.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([time, medications]) => ({ key: time, name: null, time, medications })),
@@ -252,6 +270,9 @@ function Section({
 function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<ScheduleRows>) {
   const headingId = useId();
   const group = useGroup();
+  const t = useText(bookletLogs);
+  const words = useWords();
+  const format = useFormat();
   const meds = medicationsQuery(groupId);
   const medicationRows = useLiveQuery<MedicationRow>(meds.sql, meds.params, initial.medicationRows);
   const passes = useSchedulePasses(groupId, initial.passRows);
@@ -268,8 +289,10 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
         contacts: contactRows,
         now,
         timeZone,
+        locale: format.locale,
+        words,
       }),
-    [medicationRows, passes, eventRows, contactRows, now, timeZone],
+    [medicationRows, passes, eventRows, contactRows, now, timeZone, format.locale, words],
   );
   const slotGroups = [...sheet.passes, ...sheet.times];
   const noMedications = slotGroups.length + sheet.intervals.length + sheet.asNeeded.length === 0;
@@ -280,11 +303,11 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
       aria-labelledby={headingId}
       data-booklet-schedule=""
     >
-      <BookletPageHeader title={TITLE} headingId={headingId} now={now} />
-      <Section id={`${headingId}-medications`} title="Medications" kind="medications">
+      <BookletPageHeader title={t("schedule.title")} headingId={headingId} now={now} />
+      <Section id={`${headingId}-medications`} title={t("schedule.medications")} kind="medications">
         {noMedications && (
           <p className="text-base-content/70" data-schedule-empty="medications">
-            No current medications.
+            {t("schedule.noMedications")}
           </p>
         )}
         {slotGroups.map((slot) => (
@@ -303,21 +326,21 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
         ))}
         {sheet.intervals.length > 0 && (
           <div className="break-inside-avoid" data-schedule-slot="interval">
-            <p className="font-semibold">Every few hours</p>
+            <p className="font-semibold">{t("schedule.everyFewHours")}</p>
             <MedicationLines rows={sheet.intervals} />
           </div>
         )}
         {sheet.asNeeded.length > 0 && (
           <div className="break-inside-avoid" data-schedule-slot="asNeeded">
-            <p className="font-semibold">As needed</p>
+            <p className="font-semibold">{t("schedule.asNeeded")}</p>
             <MedicationLines rows={sheet.asNeeded} />
           </div>
         )}
       </Section>
-      <Section id={`${headingId}-events`} title={`Events, next ${SCHEDULE_DAYS} days`} kind="events">
+      <Section id={`${headingId}-events`} title={t("schedule.events", { days: SCHEDULE_DAYS })} kind="events">
         {sheet.days.length === 0 ? (
           <p className="text-base-content/70" data-schedule-empty="events">
-            No Events in the next {SCHEDULE_DAYS} days.
+            {t("schedule.noEvents", { days: SCHEDULE_DAYS })}
           </p>
         ) : (
           sheet.days.map((day) => (
@@ -342,7 +365,9 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
                         {event.place && <span data-schedule-field="place">{event.place}</span>}
                         {event.place && event.providers.length > 0 && " · "}
                         {event.providers.length > 0 && (
-                          <span data-schedule-field="providers">with {event.providers.join(", ")}</span>
+                          <span data-schedule-field="providers">
+                            {t("schedule.with", { providers: format.list(event.providers) })}
+                          </span>
                         )}
                       </p>
                     )}
@@ -360,9 +385,14 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
 export const page: BookletPage<ScheduleRows> = {
   id: "schedule",
   order: 75,
-  title: TITLE,
-  purpose: "The day's medications by Med time, and the Events of the next two weeks by day.",
-  marks: null,
+  ...describedPage((words) => {
+    const t = words.of(bookletLogs);
+    return {
+      title: t("schedule.title"),
+      purpose: t("schedule.purpose"),
+      marks: null,
+    };
+  }),
   orientation: "portrait",
   visible: () => true,
   load: loadSchedule,

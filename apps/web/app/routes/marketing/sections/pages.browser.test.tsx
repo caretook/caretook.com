@@ -3,6 +3,9 @@ import { BRAND } from "~/components/brand";
 import * as faq from "../faq/route";
 import { content as features } from "../features/content";
 import { homeContent } from "../home/content";
+import { homeContentEs } from "../home/content.es";
+import { contentEs as featuresEs } from "../features/content.es";
+import { layoutContentEs } from "../layout/content.es";
 import { Showcase } from "./PageSections";
 import type { ShowcaseContent } from "./types";
 import { textContrast } from "../../../../test/contrast";
@@ -157,4 +160,16 @@ describe.each(["light", "dark"] as const)("every primary icon in %s", (theme) =>
     const contrasts = tinted.map(textContrast);
     expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(3);
   });
+});
+
+// The Spanish home and features pages: Spanish words from the address, one h1 each.
+test("/es and /es/features render in Spanish", async () => {
+  const { screen } = await openMarketing("/es", { width: 1280 });
+  await expect.element(screen.getByText(homeContentEs.hero.lockup.descriptor, { exact: true })).toBeVisible();
+  expect(document.querySelectorAll("h1")).toHaveLength(1);
+  await screen.getByRole("banner").getByRole("link", { name: layoutContentEs.pages.features }).click();
+  await expect
+    .element(screen.getByRole("heading", { level: 1, name: featuresEs.intro.heading }))
+    .toBeVisible();
+  expect(document.querySelectorAll("h1")).toHaveLength(1);
 });

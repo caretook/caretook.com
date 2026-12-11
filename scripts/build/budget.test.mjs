@@ -144,6 +144,9 @@ describe("checkBudget: chunk shape (B-960, B-966)", () => {
     expect(v).toEqual([{ kind: "route", group: "entry", chunk: "entry.js", module: route }]);
     // The root route and our shared code aren't route modules.
     expect(isRouteModule("/r/apps/web/app/root.tsx")).toBe(false);
+    expect(isRouteModule("/r/apps/web/app/routes/marketing/site/pages.ts")).toBe(false);
+    expect(isRouteModule("/r/apps/web/app/routes/marketing/site/browserPage.ts")).toBe(false);
+    expect(isRouteModule("/r/apps/web/app/routes/marketing/site/meta.ts")).toBe(true);
     expect(isRouteModule("/r/apps/web/app/lib/core/api.ts")).toBe(false);
   });
 });
@@ -291,5 +294,14 @@ describe("the app's own budget (budget.json)", () => {
         expect.objectContaining({ kind: "forbidden", group, module: DATE, pattern: "@internationalized/date" }),
       );
     }
+  });
+
+  // The group menu's care period loads in its own chunk (GroupMenuPeriod.tsx): a static import of these
+  // from the header brings the period and provider queries (~13 KB gz) back into every /app page. One
+  // of them is checked as the sample.
+  it("keeps the care period queries out of the /app shell", () => {
+    const module = "/Users/x/caretook/apps/web/app/lib/care-periods/currentPeriod.sync.ts";
+    const found = checkBudget(listing({ "app.js": { gzip: 50, modules: [module] } }), real);
+    expect(found).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
   });
 });

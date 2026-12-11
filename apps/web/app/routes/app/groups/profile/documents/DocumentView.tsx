@@ -1,0 +1,414 @@
+import type { FileAudience } from "@caretook/data/domain";
+import type { LocalDocument } from "~/lib/documents/documents.sync";
+import type { OpenedDocument } from "~/lib/documents/openDocument";
+import type { ReactNode } from "react";
+
+import { DISTURBING_REASON_MAX, ENTRY_FILE_KIND, isImageMime } from "@caretook/data/domain";
+import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
+import { FileText, Smartphone, TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AudienceField, DisturbingWarning } from "~/components/documents";
+import { Button, Field, Loading, Message, ToggleField } from "~/components/ui";
+import { keptByDefault, setKept, useKept } from "~/lib/documents/keptFiles";
+import { openDocument } from "~/lib/documents/openDocument";
+import { updateDocument } from "~/lib/documents/updateDocument";
+import { useText } from "~/lib/i18n/useText";
+import { failedSaveText } from "~/lib/profiles/profileSave";
+
+/**
+ * The document opened for this sheet: null while it opens, then its blob URL
+ * or why not. The URL is revoked when the sheet closes or the document changes.
+ */
+function useOpenedDocument(document: LocalDocument) {
+  const { id, groupId, mime, wrappedKey } = document;
+  const [opened, setOpened] = useState<{ id: string; result: OpenedDocument } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let made: string | null = null;
+    void openDocument({ id, groupId, mime, wrappedKey }).then((result) => {
+      // Only the document's id and the error are logged, never a key or its bytes.
+      if (!result.ok && result.refusal === "failed")
+        console.error(`Couldn't open document ${id}`, result.error);
+      if (result.ok) {
+        if (cancelled) return URL.revokeObjectURL(result.url);
+        made = result.url;
+      }
+      if (!cancelled) setOpened({ id, result });
+    });
+    return () => {
+      cancelled = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [id, groupId, mime, wrappedKey]);
+  return opened?.id === id ? opened.result : null;
+}
+
+/**
+ * Mark a document's picture disturbing with `reason`, or clear the mark
+ * (null), as `forUser`, with Undo: null when done, else why not, as text.
+ */
+export async function markDocument(
+  document: LocalDocument,
+  reason: string | null,
+  forUser: string,
+): Promise<string | null> {
+  try {
+    await updateDocument(document, { disturbingReason: reason }, forUser);
+    return null;
+  } catch (e) {
+    return failedSaveText(e, forUser);
+  }
+}
+
+/**
+ * Change a document's audience to `audience` as `forUser`, with Undo: null
+ * when done, else why not, as text.
+ */
+export async function changeAudience(
+  document: LocalDocument,
+  audience: FileAudience,
+  forUser: string,
+): Promise<string | null> {
+  try {
+    await updateDocument(document, { audience }, forUser);
+    return null;
+  } catch (e) {
+    return failedSaveText(e, forUser);
+  }
+}
+
+/**
+ * One document's view: its kind, then a photo shown in the sheet, or a PDF
+ * behind Open, which hands it to the phone's own viewer in a new tab. The PDF
+ * is decrypted when the sheet opens, so the tap opens it at once (a tab opened
+ * after a wait is blocked as a pop-up). A photo marked disturbing shows the
+ * warning in its place until Show. Whoever may remove it gets Remove (online
+ * only, no confirm: its toast has Undo) and, on a photo, Mark disturbing (a
+ * reason, then Save) or Clear mark, online, with Undo, and changes who can see
+ * it; everyone who sees it is shown that audience.
+ */
+export function DocumentView({
+  document,
+  canRemove,
+  online,
+  busy,
+  refusal,
+  onRemove,
+  onMark,
+  choices,
+  onAudience,
+  onClose,
+}: {
+  document: LocalDocument;
+  /** Whoever may remove the file also marks it. */
+  canRemove: boolean;
+  online: boolean;
+  busy: boolean;
+  /** Why the remove didn't happen. */
+  refusal: string | null;
+  onRemove: () => void;
+  /** Mark (a reason) or clear (null): resolves null when done, else why not. */
+  onMark: (reason: string | null) => Promise<string | null>;
+  /** The levels this member may give the file. */
+  choices: readonly FileAudience[];
+  /** Change who can see it: resolves null when done, else why not. */
+  onAudience: (audience: FileAudience) => Promise<string | null>;
+  onClose: () => void;
+}) {
+  const t = useText(profilePages);
+  const kit = useText(common);
+  const shared = useText(profileText);
+  const opened = useOpenedDocument(document);
+  const pdf = document.mime === "application/pdf";
+  const reason = document.disturbingReason;
+
+  return (
+    <div className="space-y-4" data-document-view={document.id}>
+      {document.kind !== ENTRY_FILE_KIND && (
+        <p className="text-muted" data-document-kind-label="">
+          {t(`documents.kinds.${document.kind}`)}
+        </p>
+      )}
+      {!opened ? (
+        <Loading label={t("documents.view.opening")} data-document-opening="" />
+      ) : !opened.ok ? (
+        <Message tone="error" data-document-refused={opened.refusal}>
+          {t(`documents.view.${opened.refusal}`)}
+        </Message>
+      ) : pdf ? (
+        <div className="bg-base-300/40 flex flex-col items-center gap-3 rounded-lg p-6">
+          <FileText className="text-faint size-10" aria-hidden="true" />
+          <Button variant="primary" href={opened.url} target="_blank" data-open-document="">
+            {t("documents.view.open")}
+          </Button>
+        </div>
+      ) : (
+        <ShownUnlessMarked reason={reason}>
+          <img
+            src={opened.url}
+            alt={document.name}
+            className="bg-base-300/40 max-h-[70vh] w-full rounded-lg object-contain"
+            data-document-image=""
+          />
+        </ShownUnlessMarked>
+      )}
+      {canRemove && isImageMime(document.mime) && (
+        // Keyed by the mark, so a mark set or cleared elsewhere starts it afresh.
+        <DisturbingMark key={reason ?? ""} reason={reason} online={online} onMark={onMark} />
+      )}
+      {canRemove ? (
+        <AudienceChange
+          audience={document.audience}
+          choices={choices}
+          online={online}
+          onAudience={onAudience}
+        />
+      ) : (
+        <p className="text-muted" data-document-audience={document.audience}>
+          {t("documents.audience.label")} {t(`documents.audience.${document.audience}`)}
+        </p>
+      )}
+      <KeepOnDevice document={document} />
+      {refusal && <Message tone="error">{refusal}</Message>}
+      <div className="flex flex-wrap items-start justify-end gap-2">
+        {canRemove && (
+          <div className="mr-auto flex flex-col items-start gap-1">
+            <Button
+              variant="dangerQuiet"
+              onClick={onRemove}
+              disabled={!online || busy}
+              aria-describedby={online ? undefined : "document-remove-offline"}
+              data-remove-document=""
+            >
+              {t("documents.view.remove")}
+            </Button>
+            {!online && (
+              <p id="document-remove-offline" className="text-muted text-xs" data-needs-connection="">
+                {shared("needsConnection")}
+              </p>
+            )}
+          </div>
+        )}
+        <Button variant="primary" onClick={onClose} data-document-done="">
+          {kit("actions.done")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "Keep on this device" for a file not of a default kind (device-local, so it
+ * works offline); a default kind is kept anyway and says so.
+ */
+function KeepOnDevice({ document }: { document: LocalDocument }) {
+  const t = useText(profilePages);
+  const kept = useKept(document.id);
+  if (keptByDefault(document))
+    return (
+      <p className="text-muted flex items-center gap-2" data-document-on-device="">
+        <Smartphone className="size-4 shrink-0" aria-hidden="true" />
+        {t("documents.view.onDevice")}
+      </p>
+    );
+  return (
+    <ToggleField
+      label={t("documents.view.keep")}
+      help={t("documents.view.keepHelp")}
+      checked={kept}
+      onChange={(e) => {
+        setKept(document.id, e.target.checked).catch((error: unknown) =>
+          console.error(`Couldn't change keeping document ${document.id}`, error),
+        );
+      }}
+      data-keep-on-device=""
+    />
+  );
+}
+
+/**
+ * Who can see the file, for whoever may change it: the shared audience
+ * control, online only; a refusal shows under it.
+ */
+function AudienceChange({
+  audience,
+  choices,
+  online,
+  onAudience,
+}: {
+  audience: FileAudience;
+  choices: readonly FileAudience[];
+  online: boolean;
+  onAudience: (audience: FileAudience) => Promise<string | null>;
+}) {
+  const t = useText(profilePages);
+  const shared = useText(profileText);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const change = async (next: FileAudience) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setError(await onAudience(next));
+    } catch (e) {
+      console.error("Couldn't change the audience", e);
+      setError(t("errors.wentWrong"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-2" data-document-audience-change="">
+      <AudienceField
+        name="audience"
+        choices={choices}
+        value={audience}
+        onChange={(next) => void change(next)}
+        disabled={!online || busy}
+      />
+      {!online && (
+        <p className="text-muted text-xs" data-needs-connection="">
+          {shared("needsConnection")}
+        </p>
+      )}
+      {error && <Message tone="error">{error}</Message>}
+    </div>
+  );
+}
+
+/**
+ * The picture, or the warning in its place while it is marked. Keyed by the
+ * reason, so a reason changed elsewhere hides a shown picture again.
+ */
+function ShownUnlessMarked({ reason, children }: { reason: string | null; children: ReactNode }) {
+  return reason ? (
+    <DisturbingWarning key={reason} reason={reason}>
+      {children}
+    </DisturbingWarning>
+  ) : (
+    children
+  );
+}
+
+/**
+ * A photo's mark: unmarked, "Mark disturbing" opens a reason box with Save and
+ * Cancel; marked, "Clear mark". Both online only; a refusal shows under them.
+ */
+function DisturbingMark({
+  reason,
+  online,
+  onMark,
+}: {
+  reason: string | null;
+  online: boolean;
+  onMark: (reason: string | null) => Promise<string | null>;
+}) {
+  const t = useText(profilePages);
+  const kit = useText(common);
+  const shared = useText(profileText);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const save = async (next: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const failed = await onMark(next);
+      if (failed) setError(failed);
+      else setEditing(false);
+    } catch (e) {
+      console.error("Couldn't change the mark", e);
+      setError(t("errors.wentWrong"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const submit = () => {
+    const trimmed = draft.trim();
+    if (trimmed) void save(trimmed);
+  };
+
+  return (
+    <div className="space-y-2" data-disturbing-mark="">
+      {editing ? (
+        <>
+          <Field
+            label={t("documents.disturbing.reason")}
+            help={t("documents.disturbing.reasonHelp")}
+            kind="input"
+          >
+            {(control) => (
+              <input
+                {...control}
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- the box opens from its button, so focus belongs in it
+                autoFocus
+                autoComplete="off"
+                enterKeyHint="done"
+                maxLength={DISTURBING_REASON_MAX}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    submit();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setEditing(false);
+                  }
+                }}
+                data-disturbing-reason-input=""
+              />
+            )}
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!online || busy || !draft.trim()}
+              onClick={submit}
+              data-disturbing-save=""
+            >
+              {t("documents.disturbing.save")}
+            </Button>
+            <Button size="sm" onClick={() => setEditing(false)} data-disturbing-cancel="">
+              {kit("kit.cancel")}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button
+          size="sm"
+          icon={TriangleAlert}
+          disabled={!online || busy}
+          aria-describedby={online ? undefined : "document-mark-offline"}
+          onClick={() => (reason ? void save(null) : setEditing(true))}
+          data-disturbing-toggle={reason ? "clear" : "mark"}
+        >
+          {t(reason ? "documents.disturbing.clear" : "documents.disturbing.mark")}
+        </Button>
+      )}
+      {!online && (
+        <p id="document-mark-offline" className="text-muted text-xs">
+          {shared("needsConnection")}
+        </p>
+      )}
+      {error && <Message tone="error">{error}</Message>}
+    </div>
+  );
+}
+
+/** Removed while open, on another device. */
+export function DocumentGone({ onClose }: { onClose: () => void }) {
+  const t = useText(profilePages);
+  const kit = useText(common);
+  return (
+    <div className="space-y-3" data-document-gone="">
+      <p>{t("documents.view.gone")}</p>
+      <div className="flex justify-end">
+        <Button onClick={onClose}>{kit("kit.close")}</Button>
+      </div>
+    </div>
+  );
+}

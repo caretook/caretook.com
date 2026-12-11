@@ -6,7 +6,7 @@ import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Message, ToggleField } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 
 /**
  * The owners' "Details outside Caretook" switch (calendars):

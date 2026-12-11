@@ -3,7 +3,7 @@
 // CARETOOK_QUARANTINE=run. A file in RISA_QUARANTINE_RUN, or named by a local run's
 // file filters, runs its listed tests.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -221,6 +221,45 @@ describe.each(["a"] as const)("table %s", () => {
       readFileSync(join(root, file), "utf8"),
     );
     expect(stale).toEqual([]);
+  });
+});
+
+describe("the quarantineCheck hook", () => {
+  const script = join(root, "scripts/ci/quarantine-check.mjs");
+  const dirs = /** @type {string[]} */ ([]);
+  afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+  /** A tree with one test file and LIST as its quarantine: the script's exit and lines. */
+  const check = (/** @type {string} */ list) => {
+    const tree = mkdtempSync(join(tmpdir(), "caretook-quarantine-check-"));
+    dirs.push(tree);
+    mkdirSync(join(tree, "a"));
+    mkdirSync(join(tree, "scripts/ci"), { recursive: true });
+    writeFileSync(join(tree, "a/b.test.ts"), `describe("suite", () => { it("breaks", () => {}); });\n`);
+    writeFileSync(join(tree, "scripts/ci/brake-list.txt"), "");
+    writeFileSync(join(tree, "scripts/ci/quarantine.txt"), `# header\n${list}`);
+    const r = spawnSync(process.execPath, [script, tree], { encoding: "utf8" });
+    return { code: r.status, lines: r.stdout.split("\n").filter(Boolean) };
+  };
+
+  it("passes a tree whose entries name a test, and fails one per bad entry", () => {
+    expect(check("a/b.test.ts\tsuite breaks\tB-1\n")).toEqual({ code: 0, lines: [] });
+    expect(
+      check(
+        "a/b.test.ts\tsuite breaks\tB-1\na/gone.test.ts\tsuite breaks\tB-2\na/b.test.ts\tsuite mends\tB-3\n",
+      ),
+    ).toEqual({
+      code: 1,
+      lines: [
+        "quarantine: a/gone.test.ts\tsuite breaks\tB-2 (no such file)",
+        "quarantine: a/b.test.ts\tsuite mends\tB-3",
+      ],
+    });
+    expect(check("a/b.test.ts\tno item\n").code).toBe(1);
+  });
+
+  it("is a check that didn't run, never a refusal, with no tree", () => {
+    expect(spawnSync(process.execPath, [script, join(tmpdir(), "caretook-no-such-tree")]).status).toBe(2);
   });
 });
 

@@ -1,6 +1,6 @@
 import type { GroupSetup } from "../schema";
 
-import { and, eq, inArray, like, ne, or } from "drizzle-orm";
+import { and, eq, inArray, like, ne, or, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { getDb } from "../client";
 import {
@@ -90,9 +90,24 @@ export const seed = async () => {
       groupSetup: r.preferences.groupSetup,
     })),
   );
-  for (const { userId, setupDismissed, groupSetup } of changes)
-    await db
-      .update(userSchema)
-      .set({ preferences: { ...prefsOf.get(userId), setupDismissed, groupSetup } })
-      .where(eq(userSchema.id, userId));
+  // One statement per chunk, not one per member: a database holding many
+  // groups (a test worker's, after its earlier files) stays a few round trips.
+  for (let i = 0; i < changes.length; i += UPDATE_CHUNK) {
+    const values = sql.join(
+      changes
+        .slice(i, i + UPDATE_CHUNK)
+        .map(
+          ({ userId, setupDismissed, groupSetup }) =>
+            sql`(${userId}::uuid, ${JSON.stringify({ ...prefsOf.get(userId), setupDismissed, groupSetup })}::jsonb)`,
+        ),
+      sql`, `,
+    );
+    await db.execute(sql`
+      UPDATE ${userSchema} SET preferences = v.preferences, updated_at = now()
+      FROM (VALUES ${values}) AS v(id, preferences)
+      WHERE ${userSchema.id} = v.id`);
+  }
 };
+
+/** Rows per UPDATE, two parameters each: far under Postgres's 65,535. */
+const UPDATE_CHUNK = 1000;

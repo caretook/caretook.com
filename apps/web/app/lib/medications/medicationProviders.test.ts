@@ -1,7 +1,7 @@
-import type { PickableProvider } from "./medicationProviders";
-
 import { describe, expect, it } from "vitest";
-import { canAddProvider, chosenLabel, fitsRole, providerOptions } from "./medicationProviders";
+import type { PickableProvider } from "./medicationProviders";
+import { pickerOptions } from "../providers/providerPicker";
+import { canAddProvider, chosenLabel, fitsRole } from "./medicationProviders";
 
 const provider = (
   id: string,
@@ -47,34 +47,33 @@ describe("fitsRole", () => {
   });
 });
 
-describe("providerOptions", () => {
+// The medication form's pickers pass these to the shared picker (components/medications/ProviderPickerField.tsx).
+const prescriber = (type: string) => fitsRole("prescriber", type);
+const pharmacy = (type: string) => fitsRole("pharmacy", type);
+
+describe("a role's picker choices", () => {
   it("offers live providers that fit the role, current before past", () => {
-    expect(providerOptions(GROUP, "prescriber", "").map((o) => o.id)).toEqual([
-      "alv",
-      "pate",
-      "prac",
-      "past",
-    ]);
-    expect(providerOptions(GROUP, "pharmacy", "").map((o) => o.id)).toEqual(["rx"]);
+    expect(pickerOptions(GROUP, prescriber, "").map((o) => o.id)).toEqual(["alv", "pate", "prac", "past"]);
+    expect(pickerOptions(GROUP, pharmacy, "").map((o) => o.id)).toEqual(["rx"]);
   });
 
   it("matches every typed word in the name, specialty or practice", () => {
-    expect(providerOptions(GROUP, "prescriber", "cardio").map((o) => o.id)).toEqual(["pate"]);
-    expect(providerOptions(GROUP, "prescriber", "westside").map((o) => o.id)).toEqual(["alv", "prac"]);
+    expect(pickerOptions(GROUP, prescriber, "cardio").map((o) => o.id)).toEqual(["pate"]);
+    expect(pickerOptions(GROUP, prescriber, "westside").map((o) => o.id)).toEqual(["alv", "prac"]);
   });
 
   it("says what each one is", () => {
-    const [alvarez] = providerOptions(GROUP, "prescriber", "alvarez");
+    const [alvarez] = pickerOptions(GROUP, prescriber, "alvarez");
     expect(alvarez).toEqual({
       id: "alv",
       label: "Dr. Elena Alvarez",
       description: "Family medicine · Westside Family Medicine",
     });
-    expect(providerOptions(GROUP, "prescriber", "past")[0]?.description).toBe("Clinician · Past");
+    expect(pickerOptions(GROUP, prescriber, "past")[0]?.description).toBe("Clinician · Past");
   });
 
   it("lists at most the limit", () => {
-    expect(providerOptions(GROUP, "prescriber", "", 2)).toHaveLength(2);
+    expect(pickerOptions(GROUP, prescriber, "", { limit: 2 })).toHaveLength(2);
   });
 });
 

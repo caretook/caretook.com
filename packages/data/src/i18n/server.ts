@@ -2,8 +2,11 @@ import type { i18n } from "i18next";
 import type { Language } from "../db/schema/app-shell/language";
 import type { AnyTranslation, Namespace } from "./namespace";
 import type {} from "./types";
+import type { Words } from "./words";
 
 import { createText } from "./create";
+import { SOURCE_LANGUAGE } from "./namespace";
+import { ENGLISH as ENGLISH_WORDS, wordsOf } from "./words";
 import { auth } from "./en/auth";
 import { common } from "./en/common";
 import { errors } from "./en/errors";
@@ -72,6 +75,8 @@ import esPublic from "./es/text-es-public";
 import esServer from "./es/serverOnly";
 
 export { translatedMessage } from "./messageText";
+/** The namespaces only servers read (no screen imports them): the emails' words. */
+export { emails, calendar };
 
 // Every language, in memory: for servers and tests, never the client bundle.
 
@@ -151,3 +156,7 @@ export const serverText = (language: Language, options: { throwOnMissing?: boole
     for (const { ns, text: entries } of namespaces) text.addResourceBundle(lang, ns, entries);
   return text;
 };
+
+/** A builder's words in a member's saved `language` (none is English), for text a server writes for them. */
+export const serverWords = (language: Language | null | undefined): Words =>
+  !language || language === SOURCE_LANGUAGE ? ENGLISH_WORDS : wordsOf(serverText(language), language);

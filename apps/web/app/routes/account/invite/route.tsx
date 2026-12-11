@@ -35,6 +35,7 @@ import { AuthCard, ErrorMessage, StatusMessage } from "../AuthCard";
 import { LegalAgreement } from "../LegalAgreement";
 import { invitedLine, inviteTitle, inviteView, isLink, joinLabel, roleMeaning } from "./invitePage";
 import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
+import { isNetworkError } from "~/lib/sync/networkError";
 
 // `/invite/:token`: the page an email invite or an invite link opens. Shared
 // by web + native, client-only: it reads the public `invite.preview`, and
@@ -69,8 +70,6 @@ export const meta = () => [
   { title: textOf(joining)("invite.title") },
   { name: "robots", content: "noindex" },
 ];
-
-const isNetworkError = (e: unknown) => e instanceof TypeError;
 
 /** The consent's list of what the group shares, each item's key in the `consents` text. */
 const SHARED_KEYS = {

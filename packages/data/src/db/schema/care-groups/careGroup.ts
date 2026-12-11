@@ -4,32 +4,44 @@ import type { ProtectedField } from "../core/columns";
 import type { EasyTiles } from "../app-shell/easyMode";
 
 import { boolean, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import { FILE_AUDIENCES } from "../../../domain/documents/documentRules";
 import { createInsertSchema, createSelectSchema, createUpdateSchema } from "drizzle-zod";
 import { z } from "zod";
-import { audits, id, timestamps } from "../core/columns";
+import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { easyTilesZSchema } from "../app-shell/easyMode";
 
 // The shared space care data belongs to: the caretakers looking after one
 // care recipient (see careRecipient.ts). Access comes only from membership
 // (careGroupMember.ts); the creator becomes its first owner.
-export const careGroupSchema = pgTable("care_group", {
-  id: id(),
-  name: text("name").notNull(),
-  // How easy mode picks its four tiles (easyMode.ts); null: learned from use.
-  easyTiles: jsonb("easy_tiles").$type<EasyTiles>(),
-  // Members may connect their own AI assistant: off until
-  // an owner turns it on (careGroupService.update); off revokes every grant.
-  connectorsEnabled: boolean("connectors_enabled").notNull().default(false),
-  // An owner's choice that assistants only read. Grants
-  // keep their stored scope, so switching back restores writing.
-  connectorsReadOnly: boolean("connectors_read_only").notNull().default(false),
-  // Members may opt in to titles, places and providers in their emails,
-  // feed and Google calendar. Owners turn it off for
-  // everyone (calendarSettingService.setDetailsAllowed); not synced.
-  detailsOutsideAllowed: boolean("details_outside_allowed").notNull().default(true),
-  ...timestamps,
-  ...audits,
-});
+export const careGroupSchema = pgTable(
+  "care_group",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    // How easy mode picks its four tiles (easyMode.ts); null: learned from use.
+    easyTiles: jsonb("easy_tiles").$type<EasyTiles>(),
+    // Members may connect their own AI assistant: off until
+    // an owner turns it on (careGroupService.update); off revokes every grant.
+    connectorsEnabled: boolean("connectors_enabled").notNull().default(false),
+    // An owner's choice that assistants only read. Grants
+    // keep their stored scope, so switching back restores writing.
+    connectorsReadOnly: boolean("connectors_read_only").notNull().default(false),
+    // Members may opt in to titles, places and providers in their emails,
+    // feed and Google calendar. Owners turn it off for
+    // everyone (calendarSettingService.setDetailsAllowed); not synced.
+    detailsOutsideAllowed: boolean("details_outside_allowed").notNull().default(true),
+    // The audience a new profile document and a new file on a note or event start at
+    // (defaultAudienceFor); owners and admins change them.
+    documentAudience: text("document_audience", { enum: FILE_AUDIENCES }).notNull().default("writers"),
+    entryFileAudience: text("entry_file_audience", { enum: FILE_AUDIENCES }).notNull().default("everyone"),
+    ...timestamps,
+    ...audits,
+  },
+  (t) => [
+    enumCheck("care_group_document_audience_check", t.documentAudience, FILE_AUDIENCES),
+    enumCheck("care_group_entry_file_audience_check", t.entryFileAudience, FILE_AUDIENCES),
+  ],
+);
 
 export type CareGroupSchema = typeof careGroupSchema;
 export type CareGroupSelect = InferSelectModel<CareGroupSchema>;

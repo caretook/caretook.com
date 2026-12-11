@@ -161,7 +161,9 @@ describe("todoService: subtasks", () => {
       expect(ok(await todoService.list(u[role].ctx, { groupId: group.id })).data).toEqual([]);
     }
     const page = ok(await todoService.list(u.owner.ctx, { groupId: group.id }));
-    expect(page.data.map((t) => t.title)).toEqual([top.title, "Sub"]);
+    // Storage order is created_at to the millisecond, then a random id: compare sorted, so order is
+    // ignored but a duplicated row fails.
+    expect(page.data.map((t) => t.id).sort()).toEqual([top.id, sub.id].sort());
   });
 });
 

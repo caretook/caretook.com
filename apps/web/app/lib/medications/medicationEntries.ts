@@ -38,9 +38,6 @@ export type WithMedication = {
   schedulePasses?: readonly SchedulePass[];
 };
 
-/** What a deleted medication reads as (a delete scrubs the row, its name too), in English: `card.removed` is the key. */
-export const REMOVED_MEDICATION = "Removed medication";
-
 /**
  * "Lisinopril 10 mg", or just the name without a strength; "Removed
  * medication" once it's deleted; "Medication" when it isn't on the device.

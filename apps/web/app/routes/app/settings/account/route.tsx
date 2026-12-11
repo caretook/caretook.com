@@ -3,6 +3,7 @@ import type { Route } from "./+types/route";
 import { accountSettings, consents, settings } from "@caretook/data/i18n";
 import { ExternalLink, LogOut } from "lucide-react";
 import { Form } from "react-router";
+import { StorageUsage } from "~/components/documents/StorageUsage";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { Button, LINK } from "~/components/ui";
 import { legalLinks } from "~/lib/auth/legalLinks";
@@ -44,6 +45,7 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
       <AvatarCard userId={userId} name={name} email={email} />
       <NameCard userId={userId} name={name} />
       <ExportCard userId={userId} />
+      <StorageUsage scope="person" />
       <PasswordCard userId={userId} />
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
       <EmailCard userId={userId} email={email} />

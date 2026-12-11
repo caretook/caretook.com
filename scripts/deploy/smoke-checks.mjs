@@ -25,7 +25,7 @@ export const POWERSYNC_HEALTH_PATH = "/probes/liveness";
 export const SECURITY_HEADERS = ["strict-transport-security", "content-security-policy", "x-frame-options"];
 
 /** The cron routes (`vercel.json` `crons`), each locked behind `CRON_SECRET`. */
-export const CRON_PATHS = ["/api/cron/outbox", "/api/cron/calendar"];
+export const CRON_PATHS = ["/api/cron/outbox", "/api/cron/calendar", "/api/cron/files"];
 
 /** The check names, in the order they're reported. */
 export const SMOKE_CHECKS = [
@@ -107,7 +107,7 @@ export async function smoke({ appUrl, powersyncUrl, fetch, staging = false, time
       return pass("401 UNAUTHORIZED");
     },
     "cron-locked": async (signal) => {
-      // Each cron route (the outbox sweep, the calendar cron) refuses a call without a bearer.
+      // Each cron route (the outbox sweep, the calendar cron, the files purge) refuses a call without a bearer.
       for (const path of CRON_PATHS) {
         const res = await get(join(appUrl, path), {}, signal);
         if (res.status !== 401) return fail(`${path}: status ${res.status}, expected 401`);

@@ -15,6 +15,7 @@ import * as units from "~/routes/app/settings/units/route";
 import { over, ratio, rgba, surfaceContrast, surfaceOf, textContrast } from "../../../../test/contrast";
 import { renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
+import { realMotion } from "../../../../test/motion";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
 
@@ -494,7 +495,8 @@ describe("the floating tab bar", () => {
     expect(style.backdropFilter).toMatch(/blur\(/);
     const surface = rgba(style.backgroundColor)[3];
     expect(surface).toBeCloseTo(0.4, 1);
-    // The pill moves by transform, on --motion.
+    // The pill moves by transform, on --motion, at its real length.
+    realMotion();
     const motion = getComputedStyle(indicator());
     expect(motion.transitionProperty).toContain("transform");
     expect(parseFloat(motion.transitionDuration)).toBeGreaterThan(0.1);

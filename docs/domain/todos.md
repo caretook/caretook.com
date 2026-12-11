@@ -49,7 +49,7 @@
 
 ## Screens
 
-- **The Todos tab** (`routes/app/groups/todos/`, the Planner's): no Add button. "Assigned to" (`whoSection`, `?who=`; on Upcoming); Overdue, Today, by day, No date; Done, 20 trees a page.
+- **The Todos tab** (`routes/app/groups/todos/`, the Planner's): no Add button. sheet: Assigned to (`?who=`), Tag, Subtasks; Overdue, Today, by day, No date; Done, 20 trees a page.
 - **Sheets:** `todos/new` (`appUrls.newTodo`), `todos/:todoId/edit` (`TodoForm`; `TodoLinkFields`: a `LinkToBox`, chips; posts `providerId`, `medicationId`, `entryIds`; edit: `addEntryIds`, `removeEntryIds`, the assignee only if changed there). They close to their opener (`TODO_SHEET_STATE`); from the Planner's Add menu (`PLANNER_TODO_STATE`) to Todos. `todos/new` prefills a link or due day from `TODO_PREFILL_PARAMS`, quick entry's draft from history state.
 - **One todo menu** (`TodoMenu`, B-1022): writers' ⋯ (Edit, Reopen once done, Delete) on `list`-look rows and the page header.
 - **The todo page** (`routes/app/groups/todo/`), banded: `TodoHeader` (writers' `TodoMenu`), Details, Linked to (shared displays; writers' `LinkToBox`, Remove; a deleted provider or medication is `RemovedLinkRow`), Status (`TodoCompletion`), Notes (`useTodoNotes`, live); missing or deleted: 404.

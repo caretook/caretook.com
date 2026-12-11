@@ -1,9 +1,14 @@
 import type { FormEvent, ReactNode } from "react";
+import type { Language } from "@caretook/data/language";
 import type { FieldControl, FieldKind } from "~/components/ui/plain";
 import type { FieldCopy, FormThanksContent } from "./types";
 import type { FormFailure } from "./forms";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { I18nContext } from "react-i18next";
+import { publicForms } from "@caretook/data/i18n";
+import { pageText } from "~/lib/i18n/language";
+import { useActiveText, useLanguage, useText } from "~/lib/i18n/useText";
 import { formString } from "~/lib/core/form";
 import { Button, Field, Notice } from "~/components/ui/plain";
 import { formFailure } from "./forms";
@@ -22,18 +27,36 @@ type FormState = { status: "idle" | "sending" | "sent"; failure: FormFailure | n
 /**
  * A public form's submit: one request at a time, the time since the form
  * appeared and the honeypot's value passed to `send`, then the thanks or
- * what went wrong. After a failure, focus moves to the first field in error.
+ * what went wrong, in the page's `language` whatever the device's (its text
+ * loads with the form). After a failure, focus moves to the first field in error.
  */
-export function usePublicForm(send: (form: FormData, guard: SubmitGuard) => Promise<unknown>) {
+export function usePublicForm(
+  send: (form: FormData, guard: SubmitGuard) => Promise<unknown>,
+  language: Language,
+) {
   const shownAt = useRef<number | null>(null);
   // The form last submitted (set in the handler), so focus can move into it after a failure.
   const submitted = useRef<HTMLFormElement | null>(null);
   const [state, setState] = useState<FormState>({ status: "idle", failure: null });
+  // Renders the form's own words again once the page's language's text is here (after a move from another page).
+  const [, setTextHere] = useState(false);
 
   // From hydration: a prerendered form can't be submitted through us before then.
   useEffect(() => {
     shownAt.current = Date.now();
   }, []);
+
+  // Fetched now, not at a failure, so a send that fails offline still has its words.
+  useEffect(() => {
+    let live = true;
+    pageText(language).then(
+      () => live && setTextHere(true),
+      (e: unknown) => console.warn("Couldn't load the page's text", e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [language]);
 
   useEffect(() => {
     if (!state.failure) return;
@@ -52,11 +75,16 @@ export function usePublicForm(send: (form: FormData, guard: SubmitGuard) => Prom
     setState({ status: "sending", failure: null });
     send(form, guard).then(
       () => setState({ status: "sent", failure: null }),
-      (error: unknown) => setState({ status: "idle", failure: formFailure(error) }),
+      (error: unknown) =>
+        // Without the page's text (it couldn't load) the failure shows in English.
+        pageText(language)
+          .catch((e: unknown) => console.warn("Couldn't load the page's text", e))
+          .then(() => setState({ status: "idle", failure: formFailure(error, language) })),
     );
   };
 
   return {
+    language,
     onSubmit,
     sending: state.status === "sending",
     sent: state.status === "sent",
@@ -155,14 +183,31 @@ export function SelectField({
  * assistive tech, out of the tab order). Bots that fill every field fill it.
  */
 export function Honeypot() {
+  const t = useText(publicForms);
   return (
     <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
       <label>
-        Leave this empty
+        {t("honeypot")}
         <input type="text" name={HONEYPOT_FIELD} tabIndex={-1} autoComplete="off" defaultValue="" />
       </label>
     </div>
   );
+}
+
+/**
+ * The page's language for what is inside, when the device is in another: the
+ * kit's fields say an error in the language they render under, which must not
+ * undo the page's. The page's text is here (`pageText`): loaded at the start
+ * on a translated page's address, with the form after a move to one.
+ */
+function InPageLanguage({ language, children }: { language: Language; children: ReactNode }) {
+  const text = useActiveText();
+  const device = useLanguage();
+  const scoped = useMemo(
+    () => (device === language ? text : text.cloneInstance({ lng: language })),
+    [text, device, language],
+  );
+  return <I18nContext.Provider value={{ i18n: scoped }}>{children}</I18nContext.Provider>;
 }
 
 /**
@@ -181,27 +226,29 @@ export function PublicFormFrame({
   children: ReactNode;
 }) {
   return (
-    <div className={`relative ${FORM_SURFACE}`}>
-      <div role="status" aria-live="polite" data-form-thanks>
-        {form.sent && (
-          <>
-            <p className="text-xl font-semibold">{thanks.heading}</p>
-            <p className="mt-2 leading-relaxed text-base-content/80">{thanks.body}</p>
-          </>
+    <InPageLanguage language={form.language}>
+      <div className={`relative ${FORM_SURFACE}`}>
+        <div role="status" aria-live="polite" data-form-thanks>
+          {form.sent && (
+            <>
+              <p className="text-xl font-semibold">{thanks.heading}</p>
+              <p className="mt-2 leading-relaxed text-base-content/80">{thanks.body}</p>
+            </>
+          )}
+        </div>
+        {!form.sent && (
+          <form aria-label={label} noValidate onSubmit={form.onSubmit} className="flex flex-col gap-5">
+            {form.failure && (
+              <Notice tone="error" data-form-error="">
+                {form.failure.message}
+              </Notice>
+            )}
+            {children}
+            <Honeypot />
+          </form>
         )}
       </div>
-      {!form.sent && (
-        <form aria-label={label} noValidate onSubmit={form.onSubmit} className="flex flex-col gap-5">
-          {form.failure && (
-            <Notice tone="error" data-form-error="">
-              {form.failure.message}
-            </Notice>
-          )}
-          {children}
-          <Honeypot />
-        </form>
-      )}
-    </div>
+    </InPageLanguage>
   );
 }
 

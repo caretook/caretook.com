@@ -8,6 +8,8 @@ import { forgetRecentSearches } from "../search/recentSearches";
 import { forgetRecentlyViewed } from "../core/recentlyViewed";
 import { forgetToggles } from "../assistant/easyModeToggle";
 import { clearRecentActions } from "../app-shell/recentActions";
+import { forgetDeviceFiles } from "../documents/deviceFiles";
+import { forgetGroupKeys } from "../documents/groupKey";
 import { clearChangesKept, pendingEntries } from "./keptChanges";
 
 /**
@@ -15,7 +17,9 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  * besides the session itself: settings and calendar settings (pending changes
  * too), last group, recent searches, recently viewed records, quick entry's recent lines and
  * tips panel, and easy-mode toggles; and, in memory, the recent actions and what
- * their Undos keep (`clearRecentActions`). Sign-out runs it (`wipeDevice`), and so does opening
+ * their Undos keep (`clearRecentActions`), and the groups' file keys
+ * (`forgetGroupKeys`); and, in IndexedDB, the device's kept and waiting files
+ * (`forgetDeviceFiles`, started here, its failure logged). Sign-out runs it (`wipeDevice`), and so does opening
  * the local database for a different user (`open` in lib/sync/client.ts), so
  * the next person on a shared device sees none of it (B-317).
  *
@@ -28,7 +32,11 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  *   they're opening the database after it did. All of them or, with storage
  *   refusing one, none.
  *
- * Without it, the mark saying changes are kept goes too.
+ * Without it, the mark saying changes are kept goes too. The same `keepPending`
+ * spares the same people's files waiting to upload; kept files always go.
+ *
+ * Everything but the files is done before it returns; it returns the files'
+ * wipe, which always resolves (a failure is logged), for a caller to wait on.
  */
 export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: string } } = {}) => {
   const kept = keepPending ? pendingEntries(keepPending === true ? undefined : keepPending.of) : [];
@@ -42,13 +50,19 @@ export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: str
   forgetQuickEntryTips();
   forgetToggles();
   clearRecentActions();
+  forgetGroupKeys();
+  const files = forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
+    console.error("forgetDeviceFiles failed", e),
+  );
   if (!keepPending) clearChangesKept();
   try {
     for (const [key, value] of kept) localStorage.setItem(key, value);
   } catch {
     // Storage unavailable: nothing was kept.
-    if (keepPending === true) return;
-    for (const [key] of kept) localStorage.removeItem(key);
-    clearChangesKept();
+    if (keepPending !== true) {
+      for (const [key] of kept) localStorage.removeItem(key);
+      clearChangesKept();
+    }
   }
+  return files;
 };

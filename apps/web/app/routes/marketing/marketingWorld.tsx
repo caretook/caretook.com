@@ -5,6 +5,7 @@ import type { DeviceOptions, RouteModule } from "../../../test/device";
 
 import { renderWithDevice } from "../../../test/device";
 import * as about from "./about/route";
+import * as accessibility from "./accessibility/route";
 import * as contact from "./contact/route";
 import * as faq from "./faq/route";
 import * as features from "./features/route";
@@ -30,6 +31,19 @@ const PAGES: [string, RouteModule][] = [
   ["/privacy", privacy],
   ["/terms", terms],
   ["/health-data-privacy", healthDataPrivacy],
+];
+
+/** The translated pages, each its own module again at its Spanish address, under an id naming the language (routes.ts). */
+const SPANISH: [string, string, RouteModule][] = [
+  ["home", "/es", home],
+  ["features", "/es/features", features],
+  ["faq", "/es/faq", faq],
+  ["about", "/es/about", about],
+  ["contact", "/es/contact", contact],
+  ["accessibility", "/es/accessibility", accessibility],
+  ["privacy", "/es/privacy", privacy],
+  ["terms", "/es/terms", terms],
+  ["health-data-privacy", "/es/health-data-privacy", healthDataPrivacy],
 ];
 
 /** Where the site's links leave it (sign-in, access codes): a stand-in page each, so `location()` follows. */
@@ -74,7 +88,10 @@ export const openMarketing = (
         path: "/",
         module: scrolls ? scrollingLayout : layout,
         loaderData: { siteUrl: SITE_URL },
-        children: PAGES.map(([path, module]) => ({ path, module })),
+        children: [
+          ...PAGES.map(([path, module]) => ({ path, module })),
+          ...SPANISH.map(([id, path, module]) => ({ id: `es/${id}`, path, module })),
+        ],
       },
       ...OUTSIDE.map(([path, module]) => ({ path, module })),
     ],

@@ -1,0 +1,131 @@
+import type { Route } from "./+types/route";
+import type { TimelineEntry } from "~/lib/core/rpc";
+import type { DocumentRow } from "~/lib/documents/documents.sync";
+import type { ProfileSaved } from "~/lib/profiles/profileSave";
+
+import { audienceChoices, canChangeEntry, canChangeEntryText } from "@caretook/data/domain";
+import { profilePages } from "@caretook/data/i18n";
+import { redirect } from "react-router";
+import { Sheet } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { useCloseSheet } from "~/lib/app-shell/useCloseSheet";
+import { sessionContext } from "~/lib/auth/session";
+import { formString } from "~/lib/core/form";
+import { entryFilesQuery, toDocuments, useEntryFiles } from "~/lib/documents/documents.sync";
+import { openedFromEntry } from "~/lib/documents/entryFileLink";
+import { removeDocument } from "~/lib/documents/removeDocument";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useLiveQuery } from "~/lib/sync";
+import { useOnline } from "~/lib/sync/useOnline";
+import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
+import { readRows, toTimelineEntry } from "~/lib/timeline/timeline.sync";
+import {
+  changeAudience,
+  DocumentGone,
+  DocumentView,
+  markDocument,
+} from "../../../profile/documents/DocumentView";
+import { useDocumentRemoval } from "../../../profile/documents/useDocumentRemoval";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
+import { failedProfileSave } from "~/lib/profiles/profileSave";
+
+// Shared by web + native. `…/entries/:entryId/files/:documentId`: one file of a
+// note or event in a sheet (the profile's document view), for everyone who
+// sees the entry. Whoever may change the entry's files (not once it is
+// rescheduled) removes it, and marks a photo disturbing or clears the mark,
+// online, with Undo.
+// A missing or removed file, another entry's, or a deleted entry lands on the
+// entry's page.
+
+/**
+ * Whether someone may remove the entry's files: as Add and rename, whoever may change the
+ * entry while it is neither deleted (no row) nor rescheduled.
+ */
+const mayRemoveFile = (
+  role: string | null | undefined,
+  userId: string | null | undefined,
+  entry: TimelineEntry | null,
+) =>
+  !!entry &&
+  canChangeEntryText({ mayChange: canChangeEntry({ role, userId, entry }), deleted: false, entry });
+
+export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
+  const group = getGroup(context);
+  const { db, user } = context.get(sessionContext);
+  const [entryRows, rows] = await Promise.all([
+    readEntryRows(db, params.entryId, group.id),
+    readRows<DocumentRow>(db, entryFilesQuery(params.entryId)),
+  ]);
+  const document = toDocuments(rows).find((d) => d.id === params.documentId);
+  if (!entryRows.length || !document) throw redirect(appUrls.entry(group.id, params.entryId));
+  return { entryRows, rows, userId: user.id };
+}
+
+export async function clientAction({
+  request,
+  params,
+  context,
+}: Route.ClientActionArgs): Promise<ProfileSaved> {
+  const group = getGroup(context);
+  const { db, user } = context.get(sessionContext);
+  const forUser = formString(await request.formData(), FOR_USER_FIELD);
+  const [entryRows, rows] = await Promise.all([
+    readEntryRows(db, params.entryId, group.id),
+    readRows<DocumentRow>(db, entryFilesQuery(params.entryId)),
+  ]);
+  const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
+  const document = toDocuments(rows).find((d) => d.id === params.documentId);
+  // Only whoever may change the entry's files removes one, as the hidden Remove says.
+  const mayRemove = mayRemoveFile(group.role, user.id, entry);
+  if (!mayRemove || !document)
+    return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
+  try {
+    await removeDocument(document, forUser);
+    return { ok: true };
+  } catch (e) {
+    return failedProfileSave(e, forUser);
+  }
+}
+
+export { shouldRevalidate } from "~/lib/core/revalidate";
+
+export default function EntryFileSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(profilePages);
+  const group = useGroup();
+  const online = useOnline();
+  const { entryId, documentId } = params;
+  // Back to the page it was opened from; opened by a link or a reload, the entry's page replaces it.
+  const close = useCloseSheet(openedFromEntry, appUrls.entry(group.id, entryId));
+  const entryRows = useLiveQuery(entrySql, [entryId, group.id], loaderData.entryRows);
+  const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
+  const canRemove = mayRemoveFile(group.role, group.userId, entry);
+  const document = useEntryFiles(entryId, loaderData.rows).find((d) => d.id === documentId);
+  const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
+
+  return (
+    <Sheet
+      isOpen
+      onOpenChange={(open) => !open && close()}
+      title={document?.name ?? t("documents.view.title")}
+    >
+      {document ? (
+        <DocumentView
+          document={document}
+          canRemove={canRemove}
+          online={online}
+          busy={busy}
+          refusal={refusal}
+          onRemove={remove}
+          onMark={(reason) => markDocument(document, reason, loaderData.userId)}
+          choices={group.role ? audienceChoices(document.kind, group.role) : []}
+          onAudience={(audience) => changeAudience(document, audience, loaderData.userId)}
+          onClose={close}
+        />
+      ) : removedHere ? null : (
+        <DocumentGone onClose={close} />
+      )}
+    </Sheet>
+  );
+}

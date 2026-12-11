@@ -35,6 +35,15 @@ export default {
       failed: "No se pudo guardar. Vuelve a intentarlo.",
     },
     notSet: "Sin especificar",
+    storage: {
+      group: { title: "Almacenamiento de documentos", about: "Documentos añadidos a este grupo de cuidado." },
+      person: {
+        title: "Tu almacenamiento de documentos",
+        about: "Documentos que has añadido, en todos tus grupos de cuidado.",
+      },
+      used: "{{used}} de {{limit}}",
+      bar: "Almacenamiento usado",
+    },
     layout: {
       title: "Diseño",
       options: "Opciones de vista",
@@ -103,11 +112,6 @@ export default {
       title: "Asistentes conectados",
       none: "No conectaste ningún asistente de IA a un grupo de cuidado.",
       unnamedGroup: "un grupo de cuidado",
-      scope: {
-        read: "Solo lectura",
-        readWrite: "Lectura y agregar registros",
-        readOnlyByOwner: "Solo lectura, por decisión del propietario del grupo",
-      },
       connected: "Fecha de conexión: {{when}}",
       lastUsed: "Último uso: {{when}}",
       notUsed: "Aún sin usar",

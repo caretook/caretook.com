@@ -1,3 +1,4 @@
+import type { Words } from "@caretook/data/i18n";
 import type {
   ContactPhone,
   InsurancePlan,
@@ -14,13 +15,18 @@ import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
 import type { BasicLine } from "~/lib/profiles/recipientDisplay";
 
 import { allergySummary, allergyText } from "~/lib/medications/allergies";
-import { conditionText, NO_KNOWN_CONDITIONS } from "~/lib/profiles/conditions";
+import { conditionText } from "~/lib/profiles/conditions";
 import { emergencyEntries } from "~/lib/profiles/emergencyList";
-import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
-import { INSURANCE_RANK_LABELS, plansByRank, planTitle } from "~/lib/profiles/recipientDetails";
+import { plansByRank, planTitle } from "~/lib/profiles/recipientDetails";
 import { ageText, basicLines, birthdayText } from "~/lib/profiles/recipientDisplay";
+import { activeWords } from "~/lib/i18n/useWords";
+
+import { byNameIn, collatorOf } from "../collator";
 import { formatDate, medicationTitle, scheduleText } from "@caretook/data/schema";
 import { dayInZone } from "@caretook/data/domain";
+import { emergencySheet as sheetText, labelWords, medicationPrint, profile } from "@caretook/data/i18n";
+import { insuranceRank } from "@caretook/data/labels/profiles";
+import { providerType } from "@caretook/data/labels/providers";
 
 // The printable emergency sheet's view model: what
 // `profile/print` shows, in the order it shows it. Pure: no React or database
@@ -75,12 +81,12 @@ export type EmergencyConditionsInput = ConditionState<ConditionLike>;
 export type SheetPhone = { label: string | null; number: string };
 
 export type EmergencySection =
-  | { id: "basics"; title: "Basics"; lines: BasicLine[] }
-  | { id: "note"; title: "Note for helpers"; text: string }
-  | { id: "contact"; title: "Address and phones"; address: string | null; phones: SheetPhone[] }
+  | { id: "basics"; title: string; lines: BasicLine[] }
+  | { id: "note"; title: string; text: string }
+  | { id: "contact"; title: string; address: string | null; phones: SheetPhone[] }
   | {
       id: "insurance";
-      title: "Insurance";
+      title: string;
       plans: {
         id: string;
         /** "Primary", "Secondary", "Other". */
@@ -94,7 +100,7 @@ export type EmergencySection =
     }
   | {
       id: "emergency";
-      title: "Emergency contacts";
+      title: string;
       contacts: {
         key: string;
         /** 1, 2, 3…: first to call first. */
@@ -107,7 +113,7 @@ export type EmergencySection =
     }
   | {
       id: "medications";
-      title: "Current medications";
+      title: string;
       medications: {
         id: string;
         /** "Lisinopril 10 mg". */
@@ -119,7 +125,7 @@ export type EmergencySection =
     }
   | {
       id: "allergies";
-      title: "Allergies";
+      title: string;
       /** Each allergy on file, as the printed medication sheets word it: "Penicillin (hives, severe)". */
       allergies: { id: string; text: string; severe: boolean }[];
       /** With none on file: "No known allergies" or "Allergies not recorded", so a blank is never read as none. */
@@ -127,7 +133,7 @@ export type EmergencySection =
     }
   | {
       id: "conditions";
-      title: "Conditions";
+      title: string;
       /** Each active condition, as `conditionText` words it: "Type 2 diabetes (since 2015; diet-controlled)". */
       conditions: { id: string; text: string }[];
       /** "No known conditions" when that's recorded and none is on file. */
@@ -135,7 +141,7 @@ export type EmergencySection =
     }
   | {
       id: "careTeam";
-      title: "Care team";
+      title: string;
       providers: {
         id: string;
         name: string;
@@ -175,10 +181,6 @@ export type EmergencySheet = {
   sections: EmergencySection[];
 };
 
-const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
-const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
-  collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
 const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
 
 const sheetPhone = (phone: { label?: string | null; number: string }): SheetPhone | null => {
@@ -188,11 +190,11 @@ const sheetPhone = (phone: { label?: string | null; number: string }): SheetPhon
 const sheetPhones = (phones: readonly { label?: string | null; number: string }[]) =>
   phones.flatMap((p) => sheetPhone(p) ?? []);
 
-const recipientName = ({ name, preferredName }: EmergencyRecipientInput) => {
+const recipientName = ({ name, preferredName }: EmergencyRecipientInput, words: Words) => {
   const preferred = blank(preferredName);
   const full = blank(name) ?? "";
-  if (!preferred || collator.compare(preferred, full) === 0) return full || preferred || "";
-  return full ? `${full} (${preferred})` : preferred;
+  if (!preferred || collatorOf(words).compare(preferred, full) === 0) return full || preferred || "";
+  return full ? words.of(medicationPrint)("sheet.preferred", { name: full, preferred }) : preferred;
 };
 
 const todayIn = (now: Date, timeZone: string | null | undefined) => {
@@ -211,7 +213,9 @@ const todayIn = (now: Date, timeZone: string | null | undefined) => {
 const careTeam = (
   providers: readonly EmergencyProviderInput[],
   medications: readonly EmergencyMedicationInput[],
+  words: Words,
 ) => {
+  const byName = byNameIn(collatorOf(words));
   const live = providers.filter((p) => !p.deletedAt && p.status === "current");
   const primary = live.filter((p) => p.isPrimary);
   const team = new Map(primary.map((p) => [p.id, p]));
@@ -224,7 +228,7 @@ const careTeam = (
     .map((p) => ({
       id: p.id,
       name: p.name,
-      role: blank(p.specialty) ?? PROVIDER_TYPE_META[p.type].label,
+      role: blank(p.specialty) ?? labelWords({ providerType }, p.type, words),
       phone: p.phones.map(sheetPhone).find((x) => x !== null) ?? null,
     }));
 };
@@ -248,7 +252,8 @@ const careTeam = (
  *   or "No known conditions"; left out when not recorded or all resolved;
  * - the care team: primary providers and the pharmacy, with a phone each.
  *
- * `locale` is for tests; screens pass none.
+ * `words` is the language it's written in (the one in use unless given);
+ * `locale` is for tests, and beats the words' own for dates.
  */
 export const emergencySheet = ({
   recipient,
@@ -260,7 +265,8 @@ export const emergencySheet = ({
   conditions,
   passes = [],
   now,
-  locale,
+  locale: givenLocale,
+  words = activeWords(),
 }: {
   recipient: EmergencyRecipientInput | null;
   details: EmergencyDetailsInput;
@@ -275,30 +281,34 @@ export const emergencySheet = ({
   passes?: readonly SchedulePass[];
   now: Date;
   locale?: string;
+  words?: Words;
 }): EmergencySheet => {
+  const t = words.of(sheetText);
+  const locale = givenLocale ?? words.locale;
+  const byName = byNameIn(collatorOf(words));
   const zone = recipient?.timeZone ?? null;
   const sections: EmergencySection[] = [];
 
-  const lines = recipient ? basicLines(recipient) : [];
-  if (lines.length) sections.push({ id: "basics", title: "Basics", lines });
+  const lines = recipient ? basicLines(recipient, words) : [];
+  if (lines.length) sections.push({ id: "basics", title: t("sections.basics"), lines });
 
   const note = blank(recipient?.notes);
-  if (note) sections.push({ id: "note", title: "Note for helpers", text: note });
+  if (note) sections.push({ id: "note", title: t("sections.note"), text: note });
 
   const address = blank(details.address);
   const phones = sheetPhones(details.phones);
   if (address || phones.length)
-    sections.push({ id: "contact", title: "Address and phones", address, phones });
+    sections.push({ id: "contact", title: t("sections.contact"), address, phones });
 
   const plans = plansByRank(details.insurance).map((p) => ({
     id: p.id,
-    rank: INSURANCE_RANK_LABELS[p.rank],
+    rank: labelWords({ insuranceRank }, p.rank, words),
     title: planTitle(p),
     memberId: p.memberId,
     groupNumber: blank(p.groupNumber),
     phone: blank(p.phone),
   }));
-  if (plans.length) sections.push({ id: "insurance", title: "Insurance", plans });
+  if (plans.length) sections.push({ id: "insurance", title: t("sections.insurance"), plans });
 
   const contacts = emergencyEntries(members, details.outsideContacts).map((e, i) => ({
     key: e.key,
@@ -308,50 +318,55 @@ export const emergencySheet = ({
     isPrimary: e.isPrimary,
     phones: sheetPhones(e.phones),
   }));
-  if (contacts.length) sections.push({ id: "emergency", title: "Emergency contacts", contacts });
+  if (contacts.length) sections.push({ id: "emergency", title: t("sections.emergency"), contacts });
 
   const current = medications.filter((m) => !m.deletedAt && m.status === "current");
   const meds = [...current].sort(byName).map((m) => ({
     id: m.id,
     title: medicationTitle(m),
-    howTaken: [blank(m.dose), scheduleText(m.schedule, passes, m.dose)].filter(Boolean).join(" · "),
+    howTaken: [blank(m.dose), scheduleText(m.schedule, passes, m.dose, words)].filter(Boolean).join(" · "),
     directions: blank(m.directions),
   }));
-  if (meds.length) sections.push({ id: "medications", title: "Current medications", medications: meds });
+  if (meds.length) sections.push({ id: "medications", title: t("sections.medications"), medications: meds });
 
   if (allergies)
     sections.push({
       id: "allergies",
-      title: "Allergies",
+      title: t("sections.allergies"),
       allergies:
         allergies.kind === "recorded"
           ? allergies.allergies.map((a) => ({
               id: a.id,
-              text: allergyText(a),
+              text: allergyText(a, words),
               severe: a.severity === "severe",
             }))
           : [],
-      empty: allergies.kind === "recorded" ? null : allergySummary(allergies),
+      empty: allergies.kind === "recorded" ? null : allergySummary(allergies, words),
     });
 
   if (conditions?.kind === "none")
-    sections.push({ id: "conditions", title: "Conditions", conditions: [], empty: NO_KNOWN_CONDITIONS });
+    sections.push({
+      id: "conditions",
+      title: t("sections.conditions"),
+      conditions: [],
+      empty: words.of(profile)("conditions.none"),
+    });
   else if (conditions?.kind === "recorded" && conditions.active.length)
     sections.push({
       id: "conditions",
-      title: "Conditions",
-      conditions: conditions.active.map((c) => ({ id: c.id, text: conditionText(c) })),
+      title: t("sections.conditions"),
+      conditions: conditions.active.map((c) => ({ id: c.id, text: conditionText(c, words) })),
       empty: null,
     });
 
-  const team = careTeam(providers, current);
-  if (team.length) sections.push({ id: "careTeam", title: "Care team", providers: team });
+  const team = careTeam(providers, current, words);
+  if (team.length) sections.push({ id: "careTeam", title: t("sections.careTeam"), providers: team });
 
   return {
     recipient: {
-      name: recipient ? recipientName(recipient) : "",
-      born: recipient?.dateOfBirth ? birthdayText(recipient.dateOfBirth, locale) : null,
-      age: recipient ? ageText(recipient.dateOfBirth, zone, now) : null,
+      name: recipient ? recipientName(recipient, words) : "",
+      born: recipient?.dateOfBirth ? birthdayText(recipient.dateOfBirth, locale, words.language) : null,
+      age: recipient ? ageText(recipient.dateOfBirth, zone, now, words) : null,
     },
     printedOn: formatDate(todayIn(now, zone), locale),
     sections,

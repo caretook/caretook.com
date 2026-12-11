@@ -57,9 +57,6 @@ export function quickEntryExamples({
   ] as const;
 }
 
-/** Try Jot's heading, for the page that hosts it (`TryJot` has none of its own). */
-export const TRY_JOT_TITLE = "Jot it down";
-
 /** Try Jot's one line when the group has no record to name. */
 export const TRY_LINE_WITHOUT_RECORDS = "bp 130/85 hr 72";
 

@@ -1,13 +1,9 @@
+import { connections } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
-import {
-  askedOn,
-  canAskAgain,
-  CONNECT_CLIENTS,
-  guideView,
-  mcpUrl,
-  OFF_NOTE,
-  VIEWER_NOTE,
-} from "./connectGuide";
+import { askedOn, canAskAgain, connectClients, guideView, mcpUrl } from "./connectGuide";
+
+const CONNECT_CLIENTS = connectClients();
+const { off: OFF_NOTE, viewer: VIEWER_NOTE } = connections.text.guide;
 
 describe("mcpUrl", () => {
   test("is the page's origin plus /mcp", () => {
@@ -100,8 +96,8 @@ describe("asking the owners", () => {
   });
 
   test("says the day of the last request, in the given zone", () => {
-    expect(askedOn("2026-11-21T18:00:00.000Z", "en-US", "America/Los_Angeles")).toBe("Asked on November 21");
-    expect(askedOn("2026-11-22T03:00:00.000Z", "en-US", "America/Los_Angeles")).toBe("Asked on November 21");
-    expect(askedOn("2026-11-22T03:00:00.000Z", "en-US", "UTC")).toBe("Asked on November 22");
+    expect(askedOn("2026-11-21T18:00:00.000Z", "America/Los_Angeles", "en")).toBe("Asked on November 21");
+    expect(askedOn("2026-11-22T03:00:00.000Z", "America/Los_Angeles", "en")).toBe("Asked on November 21");
+    expect(askedOn("2026-11-22T03:00:00.000Z", "UTC", "en")).toBe("Asked on November 22");
   });
 });

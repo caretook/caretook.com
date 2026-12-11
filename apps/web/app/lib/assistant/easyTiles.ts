@@ -105,17 +105,12 @@ export const groupTiles = (
 };
 
 /** How labels talk about the recipient: pronouns we know, else their name. */
-export type RecipientWords =
-  | { pronoun: "she" | "he" | "they"; possessive: string; name?: never }
-  | { name: string; pronoun?: never; possessive?: never };
+export type RecipientWords = { pronoun: Pronoun; name?: never } | { name: string; pronoun?: never };
 
-const PRONOUNS = {
-  she: { pronoun: "she", possessive: "her" },
-  he: { pronoun: "he", possessive: "his" },
-  they: { pronoun: "they", possessive: "their" },
-} as const;
+/** The pronoun sets the tile sentences have a form for (`jot`'s `tiles.<sentence>.<pronoun>`). */
+type Pronoun = "she" | "he" | "they";
 
-const PRONOUN_SET: Record<string, keyof typeof PRONOUNS> = {
+const PRONOUN_SET: Record<string, Pronoun> = {
   she: "she",
   her: "she",
   hers: "she",
@@ -131,7 +126,7 @@ const PRONOUN_SET: Record<string, keyof typeof PRONOUNS> = {
 /**
  * The words for the recipient from their profile's pronouns ("she/her",
  * "He", "they/them"): only she, he and they are used, so anything else
- * (two sets, neopronouns, a note) falls back to their name, which is never wrong.
+ * (two sets, neopronouns, a note) falls back to their name, which is never wrong (with none, "they").
  */
 export const recipientWords = (displayName: string, pronouns: string | null | undefined): RecipientWords => {
   const words = (pronouns ?? "")
@@ -140,8 +135,10 @@ export const recipientWords = (displayName: string, pronouns: string | null | un
     .filter(Boolean);
   const sets = new Set(words.map((word) => PRONOUN_SET[word] ?? "other"));
   const [only] = sets;
-  if (sets.size === 1 && only && only !== "other") return { ...PRONOUNS[only] };
-  return { name: displayName.trim() || "them" };
+  if (sets.size === 1 && only && only !== "other") return { pronoun: only };
+  const name = displayName.trim();
+  // No name either: the sentences' "they" form, which every language has.
+  return name ? { name } : { pronoun: "they" };
 };
 
 /** The three sentences about the recipient, each with a form per pronoun and one with their name. */

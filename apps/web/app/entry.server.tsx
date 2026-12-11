@@ -7,7 +7,8 @@
 //
 // With APP_ENV set, every request first passes the deploy
 // env check (.server/deployEnv.ts), answering 503 until it's fixed; and on
-// Vercel, background email runs under `waitUntil`.
+// Vercel, background email runs under `waitUntil`. A document in another
+// language than English names its text chunks in a `Link` header (.server/textPreload.ts).
 import { PassThrough } from "node:stream";
 
 import type {
@@ -28,7 +29,9 @@ import { deployEnvRefusal } from "./.server/deployEnv";
 import { logRenderError, logRequestError } from "./.server/errorLog";
 import { setBackgroundRunner } from "./.server/notifications";
 import { textForRequest, withText } from "./.server/text";
+import { preloadLink, textPreloads } from "./.server/textPreload";
 import { applySecurityHeaders, contentSecurityPolicy, envOptions, newNonce } from "./.server/securityHeaders";
+import { groupsOf } from "./lib/i18n/language";
 import { CspContext } from "./lib/security-headers/csp";
 
 export const streamTimeout = 5_000;
@@ -72,6 +75,11 @@ export default function handleRequest(
     return new Response(null, { status: responseStatusCode, headers: responseHeaders });
   }
 
+  // The page's text in its language, when that isn't English, starts downloading beside the entry.
+  const text = textForRequest(request);
+  const preloads = preloadLink(textPreloads(text.language, groupsOf(new URL(request.url).pathname)));
+  if (preloads) responseHeaders.append("Link", preloads);
+
   return new Promise((resolve, reject) => {
     let shellRendered = false;
     // What React has reported for this document, each error once however many boundaries throw it.
@@ -105,7 +113,6 @@ export default function handleRequest(
       resolve(new Response(stream, { headers: responseHeaders, status: responseStatusCode }));
     };
 
-    const text = textForRequest(request);
     const document = (
       <CspContext value={csp}>
         <I18nextProvider i18n={text}>

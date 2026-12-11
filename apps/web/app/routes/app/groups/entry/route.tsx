@@ -31,7 +31,8 @@ import { entryTiming } from "~/lib/appointments/upcoming";
 import { entryHeading, landingField, titleState, withEventDraft } from "./entryPage";
 import { loadEntry } from "./loadEntry";
 import { useEntryMentions } from "./useEntryMentions";
-import { useEntryPrint, usePrintOnOpen } from "./useEntryPrint";
+import { useEntryPrint } from "./useEntryPrint";
+import { useAddPhoto } from "./useAddPhoto";
 import { useLanding } from "./useLanding";
 import { useLiveEntry } from "./useLiveEntry";
 
@@ -95,7 +96,7 @@ export default function Entry(props: Route.ComponentProps) {
 function EntryPage({ loaderData, params }: Route.ComponentProps) {
   const { groupId } = params;
   const live = useLiveEntry(loaderData, groupId);
-  const { entry, canWrite, canEditFields, deleted, saveError } = live;
+  const { entry, canEditFields, canWriteText, deleted, saveError } = live;
   // Deleted by someone else: focus that was on what goes with it goes to the notice.
   // Its own delete leaves the page, however long after the row is gone that is.
   const deletedNotice = useLostFocus(deleted && !live.removing);
@@ -113,7 +114,6 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   const [db] = useState(getSync);
   const editor = useRef<LiveNotesEditorHandle>(null);
   const printed = useEntryPrint(entry.id, loaderData.initial);
-  usePrintOnOpen();
   // A mention in the text links the provider, or adds the member, as the With row does.
   const mentions = useEntryMentions({
     groupId,
@@ -121,6 +121,9 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
     kind: entry.kind,
     ensureStored: live.ensureStored,
   });
+  // A photo placed in the note is the stored entry's file, added by whoever may change its text.
+  const photo = useAddPhoto(entry.id);
+  const canAddPhoto = live.stored && canWriteText;
 
   const label = labelWords({ entryKind }, entry.kind, words);
   // When it was opened is enough: the heading only names an unnamed event's side of now.
@@ -137,7 +140,6 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   });
   // Opened by quick entry's save: the empty field has the cursor, if they may write it.
   const titleInput = useRef<HTMLInputElement>(null);
-  const canWriteText = canWrite && !deleted && !entry.rescheduledTo;
   const landing = useLanding(titleInput, () => {
     const hasText = !!noteText(createNoteDoc(loaderData.initial)).trim();
     const field = landingField({ kind: entry.kind, title: entry.title, hasText });
@@ -256,6 +258,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
               onImport={mentions.onImport}
               // The easy roles can't open a provider's page.
               linkMentions={!easyRole}
+              onAddPhoto={canAddPhoto ? photo.onAddPhoto : undefined}
               // B-765: the same editor full screen, for a long note; readers too.
               fullScreen={{
                 title: heading,
@@ -266,6 +269,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />
             )}
+            {canAddPhoto && <input {...photo.input} />}
           </>
         )}
       </div>

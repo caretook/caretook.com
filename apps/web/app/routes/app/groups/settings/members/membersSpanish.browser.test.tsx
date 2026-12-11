@@ -9,8 +9,9 @@ import { renderWithDevice } from "../../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 
-// The Members page in Spanish: its title, each role's name on the cards and in the picker, and what each
-// role does in the guide, which comes from the role labels, not the page's own words.
+// The Members page in Spanish: its title, each role's name on the cards and in the picker, the invite's
+// language (the inviter's), and what each role does in the guide, which comes from the role labels, not
+// the page's own words.
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -29,7 +30,7 @@ const ONLINE = {
 
 afterEach(() => applyLanguage("en"));
 
-test("the title, the roles on the cards and the role guide are in Spanish", async () => {
+test("the title, the roles on the cards, the invite's language and the role guide are in Spanish", async () => {
   await applyLanguage("es");
   await renderWithDevice({ route: ROUTES, url: MEMBERS, role: "owner", fixtures: [SAM], api: ONLINE });
   const heading = await found(() => document.querySelector("main h1"));
@@ -45,4 +46,11 @@ test("the title, the roles on the cards and the role guide are in Spanish", asyn
   expect(owner.textContent).toContain("Propietario");
   expect(owner.textContent).not.toContain(roleDescription.owner);
   expect(owner.textContent).toContain("Ve:");
+
+  // Last, so nothing needs the sheet closed again: the invite's language starts as the inviter's own.
+  (await found(() => document.querySelector<HTMLButtonElement>("[data-invite-controls] button"))).click();
+  const spanish = await found(() =>
+    document.querySelector<HTMLInputElement>('[data-invite-language] input[value="es"]'),
+  );
+  expect(spanish.checked).toBe(true);
 });

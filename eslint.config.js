@@ -90,7 +90,7 @@ export default defineConfig(
   // The role guard: no role-name comparisons outside the role module (lists: scripts/eslint/role-guard.mjs).
   ...roleGuard,
 
-  // The text guard: no words written in the JSX of a translated file (list: scripts/eslint/text-guard.mjs).
+  // The text guard: no words written in the JSX of the app (exemptions: scripts/eslint/text-guard.mjs).
   ...textGuard,
 
   // Rules held to per-file ceilings: an old file may not add more, a new one starts at 0 (scripts/eslint/ceiling.mjs).

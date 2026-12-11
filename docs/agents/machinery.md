@@ -13,7 +13,7 @@
 - **Live:** no `ended`; the pid exists, started within 1 min of `started`.
 - **`risa end [<name>]`** ends the named session's live claude (the record's pid if it is that session's, else the one under `session.sh <name>`; unclear: refused), else the caller's (TERM; KILL after `RISA_END_WAIT`, 10 s).
 - **`risa bye`** (`bye.mjs`; `--dry-run`, `--json`), on just 'bye': by role, what's open (unpushed work, worktrees, unmerged branches, a stack, server or lease, background shells, unanswered questions). Clean: the hand-off line, its own leases freed, `end` (a slice only reports). Else each thing, exit 3, nothing closed.
-- **The opener** (`open-session.sh`) writes `cd <dir> && exec …` to its tab (closing with it). It carries `auto` and `managed` over; opens fresh after a `rotating` record. Backlog and recovery reopen fresh in the main checkout, inbox via `prd.sh inbox`, a hotfix with `--continue`; a live one is refused.
+- **The opener** (`open-session.sh`) writes `cd <dir> && exec …` to its tab (closing with it). It carries `auto` and `managed` over; opens fresh after a `rotating` record. Backlog and recovery reopen fresh in the main checkout, inbox via `risa inbox`, a hotfix with `--continue`; a live one is refused.
 
 ## Rotation
 
@@ -51,7 +51,7 @@
 
 ## The check runner
 
-- **Scripts:** `prompts/<kind>.sh` (goldens: Caretook's `node node_modules/risa/loops/project-check.mjs --write-golden`, the sample's `vitest -u`), `slice-brief.mjs`, `ci-*.mjs`; `risa tier`.
+- **Scripts:** `prompts/<kind>.sh`, `slice-brief.mjs`, `ci-*.mjs`; `risa tier`.
 - **The log:** `.check-times.log`, 18 fields, last: failed step, files, flaky ones, stopping limit, time verdict, step times.
 - **Time gate** (`time-gate.mjs`): a passed quick or slice check, quiet (load ≤ cores) at both ends, else `unjudged` (start only: RISA-1065); armed `fail` exits 125. Armed (`tiers.json` gates): `unit`, `quick`. `--times` and `metrics` count tests, budget, silence, time apart.
 - **The limits** (`check-budget.mjs`): budget max(2× median, slowest + 20%) of the last 20 passes (mode, branch kind), load-scaled ×1–3, from 10 minutes to the limit (20, full 40, `RISA_CHECK_LIMIT`; alone under 5 runs). Silence: `RISA_CHECK_SILENCE` (480 s), scaled alike. A clock gap over `RISA_CHECK_SLEEP_GAP` (30 s) is sleep. A breach: TERM, KILL after 10 s, the step and last 30 lines, exit 124.

@@ -6,10 +6,12 @@ import { type RouteConfigEntry, route } from "@react-router/dev/routes";
 export const notificationRoutes: RouteConfigEntry[] = [
   route("api/cron/outbox", "routes/api/cron/outbox.ts"),
   route("api/cron/calendar", "routes/api/cron/calendar.ts"),
+  route("api/cron/files", "routes/api/cron/files.ts"),
   route("api/calendar/:file", "routes/api/calendar/feed.ts"),
   route("dev/mail", "routes/dev/mail/list/route.tsx"),
   route("dev/mail.json", "routes/dev/mail/json/route.ts"),
   route("dev/mail/:id", "routes/dev/mail/message/route.tsx"),
+  route("dev/files/:key", "routes/dev/files.ts"),
   route("api/webhooks/resend", "routes/api/webhooks/resend.ts"),
   // A reminder email's one-click unsubscribe (calendars).
   route("api/reminders/unsubscribe/:token", "routes/api/reminders/unsubscribe.ts"),

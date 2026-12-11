@@ -142,7 +142,7 @@ const optionOf = (candidate: LinkCandidate, now: Date, where: Where, words: Word
         id: candidate.id,
         type: "event",
         label: upcomingTitle(candidate.event),
-        description: eventWhen(candidate.event, now, where),
+        description: eventWhen(candidate.event, now, where, words),
       };
     case "note": {
       const n = candidate.note;

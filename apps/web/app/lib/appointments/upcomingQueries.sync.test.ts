@@ -65,10 +65,12 @@ describe("pastQueries", () => {
 
 describe("the Past tab's text filter", () => {
   const cutoff = "2026-11-18T18:01:00.000Z";
-  it("reads every past event under the other filters, uncapped, with its title and place", () => {
+  it("reads every past event under the other filters, uncapped, with its title, place and times", () => {
     const match = { sql: "0", params: [] };
     const query = pastTextQuery(GROUP, { kind: null, author: AUTHOR, match }, cutoff);
-    expect(query.sql).toMatch(/^SELECT id, title, place FROM timeline_entry WHERE /);
+    expect(query.sql).toMatch(
+      /^SELECT id, title, place, occurred_at, time_zone, ends_at, all_day FROM timeline_entry WHERE /,
+    );
     expect(query.sql).not.toContain("LIMIT");
     expect(query.sql).not.toContain("(0)");
     expect(query.params).toContain(AUTHOR);

@@ -2,13 +2,19 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { emptyTodosText } from "~/lib/todos/todoList";
 import { renderWithDevice } from "../../../../../test/device";
-import { todo } from "../../../../../test/fixtures";
+import { fx, recordTag, tag, TEST_USER, todo } from "../../../../../test/fixtures";
 import { fixClock } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
+import { sheetFits } from "../../../../../test/sheet";
+import { common } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 import { LIST, MEDICATION_ROUTES } from "../medications/medicationWorld";
 import { PROVIDER_ROUTES, PROVIDERS_URL } from "../providers/providerWorld";
 import {
+  laTime,
   listed,
   NOW,
+  NURSE,
   openPlanner,
   PAST_URL,
   PLANNER_URL,
@@ -22,7 +28,8 @@ import { emptyPastText, emptyUpcomingText } from "./upcomingFilters";
 // Every list page's search and filter bar (B-680): the same bar on
 // medications, providers, the Planner's tabs and Todos; on the Planner it acts
 // on the open tab only, and typed text doesn't carry to another tab. Past's
-// text is matched over every past event, not only the loaded page.
+// text is matched over every past event, not only the loaded page; its
+// sheet's By is any of several people.
 
 const BAR = "main [data-search-filter-bar]";
 const box = () => document.querySelector<HTMLInputElement>(`${BAR} input[type="search"]`);
@@ -36,6 +43,21 @@ const type = async (text: string) => {
   await userEvent.clear(page.getByRole("searchbox"));
   await userEvent.type(page.getByRole("searchbox"), text);
 };
+/** Past's filter sheet. */
+const pastSheet = () => page.getByRole("dialog", { name: "Filter past events" });
+/** Opens Past's sheet, taps each person in By in turn and closes it. */
+const chooseBy = async (...names: string[]) => {
+  await userEvent.click(filterButton());
+  await expect.element(pastSheet()).toBeVisible();
+  await sheetFits();
+  for (const name of names) await userEvent.click(pastSheet().getByRole("button", { name, exact: true }));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(pastSheet()).not.toBeInTheDocument();
+};
+const listedIds = () => listed().map((r) => r.id);
+const authorsIn = (location: string) => new URL(location, "https://x.test").searchParams.getAll("author");
+const ALEX = fx.person({ name: "Alex Rivera", role: "caretaker" });
+const ALEX_VISIT = fx.event({ title: "Alex's visit", occurredAt: laTime(-2, 9), createdBy: ALEX.id });
 
 /** How the bar is built: one search form filling a row with the Filter button at its end. */
 const barShape = () => {
@@ -96,18 +118,20 @@ describe("the Planner's text", () => {
     expect(listed().some((r) => r.text.includes("Older visit 29"))).toBe(false);
     await type("OLDER VÍSIT 29");
     await expect.poll(() => listed().map((r) => r.text.includes("Older visit 29"))).toEqual([true]);
-    expect(new URL(device.location(), "https://x.test").searchParams.get("q")).toBe("OLDER VÍSIT 29");
+    // The list can answer the typed text before the URL takes it in.
+    await expect
+      .poll(() => new URL(device.location(), "https://x.test").searchParams.get("q"))
+      .toBe("OLDER VÍSIT 29");
 
     // By Sam: the text still on, nothing of Sam's matches; the empty state names both.
-    await userEvent.click(filterButton());
-    await userEvent.click(page.getByRole("menuitemradio", { name: "Sam Okafor", exact: true }));
+    await chooseBy("Sam Okafor");
     await expect.poll(() => device.location()).toContain(`author=${SAM.id}`);
     await expect.element(page.getByText(emptyPastText("Sam Okafor", "OLDER VÍSIT 29"))).toBeVisible();
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
 
     await userEvent.clear(page.getByRole("searchbox"));
     await expect.poll(() => listed().map((r) => r.id)).toEqual([PODIATRY.id]);
-    await userEvent.click(page.getByRole("link", { name: "By Sam Okafor: clear this filter" }));
+    await userEvent.click(page.getByRole("button", { name: "By: Sam Okafor: clear this filter" }));
     await expect.poll(() => device.location()).toBe(PAST_URL);
     await expect.poll(() => listed().length).toBeGreaterThan(3);
   });
@@ -139,5 +163,69 @@ describe("the Planner's text", () => {
     await userEvent.click(tab("Upcoming"));
     await expect.poll(() => device.location()).toBe(PLANNER_URL);
     await expect.poll(() => box()?.value).toBe("");
+  });
+});
+
+describe("the Past tab's By", () => {
+  test("two people list events by either; a search keeps both; an old one-value link lists as before", async () => {
+    const device = await openPlanner({ url: PAST_URL, extra: [ALEX, ALEX_VISIT] });
+    await expect.poll(() => listedIds().includes(ALEX_VISIT.id)).toBe(true);
+    await chooseBy("Sam Okafor", "Alex Rivera");
+    await expect.poll(() => authorsIn(device.location())).toEqual([SAM.id, ALEX.id]);
+    await expect.poll(listedIds).toEqual([ALEX_VISIT.id, PODIATRY.id]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
+    await expect
+      .element(page.getByRole("button", { name: "By: Sam Okafor and Alex Rivera: clear this filter" }))
+      .toBeVisible();
+
+    // The search keeps both people.
+    await type("visit");
+    await expect.poll(() => new URL(device.location(), "https://x.test").searchParams.get("q")).toBe("visit");
+    expect(authorsIn(device.location())).toEqual([SAM.id, ALEX.id]);
+    await expect.poll(listedIds).toEqual([ALEX_VISIT.id, PODIATRY.id]);
+    await type("podiatry");
+    await expect.poll(listedIds).toEqual([PODIATRY.id]);
+    await device.screen.unmount();
+
+    // An old link with one author lists as before, and the tabs carry it.
+    const old = await openPlanner({ url: `${PAST_URL}?author=${SAM.id}`, extra: [ALEX, ALEX_VISIT] });
+    await expect.poll(listedIds).toEqual([PODIATRY.id]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
+    expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?author=${SAM.id}`);
+    await old.screen.unmount();
+  });
+
+  test("with two tags chosen, a row's avatar link keeps both", async () => {
+    const urgent = tag("Urgent");
+    const move = tag("Care home move");
+    await openPlanner({
+      url: `${PAST_URL}?tag=${urgent.id}&tag=${move.id}`,
+      extra: [urgent, move, recordTag(urgent.id, PODIATRY.id), recordTag(move.id, PODIATRY.id)],
+    });
+    await expect.poll(listedIds).toEqual([PODIATRY.id]);
+    const href = () =>
+      document.querySelector<HTMLAnchorElement>(`main [data-author="${SAM.id}"]`)?.getAttribute("href") ?? "";
+    await expect.poll(href).not.toBe("");
+    const params = new URL(href(), "https://x.test").searchParams;
+    expect(params.getAll("tag")).toEqual([urgent.id, move.id]);
+    expect(params.getAll("author")).toEqual([SAM.id]);
+  });
+
+  test("the result line counts every matching past event, beyond the loaded page, and not one in progress", async () => {
+    await openPlanner({ url: `${PAST_URL}?author=${TEST_USER.id}` });
+    // Every past event but Sam's Podiatry: more than the first page holds. The home nurse visit is
+    // in progress (Upcoming's), so neither listed nor counted.
+    await expect
+      .element(getByCss("main [data-filter-result]"))
+      .toHaveTextContent(textOf(common)("kit.activeFilters.result.events", { count: 32 }));
+    expect(listedIds().length).toBeLessThan(32);
+    await expect
+      .poll(() => {
+        document.querySelector("[data-older-entries]")?.scrollIntoView({ block: "end" });
+        return listedIds().length;
+      })
+      .toBe(32);
+    expect(listedIds()).not.toContain(NURSE.id);
+    expect(listedIds()).not.toContain(PODIATRY.id);
   });
 });

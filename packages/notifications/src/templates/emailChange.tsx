@@ -1,3 +1,4 @@
+import { emails } from "@caretook/data/i18n/server";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { greeting, tokenZ } from "./appPath";
@@ -18,21 +19,22 @@ export const approveEmailChange = defineNotification({
     newEmail: z.email().max(254),
     token: tokenZ,
   }),
-  email: (data, { link }) => ({
-    subject: "Approve your new Caretook email",
-    react: (
-      <EmailLayout preview="Approve the change to your Caretook email.">
-        <Paragraph>{greeting(data.name)}</Paragraph>
-        <Paragraph>You asked to change your Caretook email to {data.newEmail}.</Paragraph>
-        <ButtonLink href={link("/verify-email", { token: data.token, change: "approve" })}>
-          Approve the change
-        </ButtonLink>
-        <Muted>
-          This link works for one hour. If this wasn't you, ignore this email and change your password.
-        </Muted>
-      </EmailLayout>
-    ),
-  }),
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
+    return {
+      subject: t("approveEmailChange.subject"),
+      react: (
+        <EmailLayout language={language} preview={t("approveEmailChange.preview")}>
+          <Paragraph>{greeting(data.name, words)}</Paragraph>
+          <Paragraph>{t("approveEmailChange.body", { email: data.newEmail })}</Paragraph>
+          <ButtonLink href={link("/verify-email", { token: data.token, change: "approve" })}>
+            {t("approveEmailChange.button")}
+          </ButtonLink>
+          <Muted>{t("approveEmailChange.footer")}</Muted>
+        </EmailLayout>
+      ),
+    };
+  },
 });
 
 // To the new address, once the current one has approved.
@@ -43,17 +45,20 @@ export const confirmNewEmail = defineNotification({
     name: nameZ,
     token: tokenZ,
   }),
-  email: (data, { link }) => ({
-    subject: "Confirm your new Caretook email",
-    react: (
-      <EmailLayout preview="Confirm this address to finish changing your Caretook email.">
-        <Paragraph>{greeting(data.name)}</Paragraph>
-        <Paragraph>Confirm this is your new Caretook email.</Paragraph>
-        <ButtonLink href={link("/verify-email", { token: data.token, change: "confirm" })}>
-          Confirm my new email
-        </ButtonLink>
-        <Muted>This link works for one hour. If you didn't ask for it, you can ignore this email.</Muted>
-      </EmailLayout>
-    ),
-  }),
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
+    return {
+      subject: t("confirmNewEmail.subject"),
+      react: (
+        <EmailLayout language={language} preview={t("confirmNewEmail.preview")}>
+          <Paragraph>{greeting(data.name, words)}</Paragraph>
+          <Paragraph>{t("confirmNewEmail.body")}</Paragraph>
+          <ButtonLink href={link("/verify-email", { token: data.token, change: "confirm" })}>
+            {t("confirmNewEmail.button")}
+          </ButtonLink>
+          <Muted>{t("confirmNewEmail.footer")}</Muted>
+        </EmailLayout>
+      ),
+    };
+  },
 });

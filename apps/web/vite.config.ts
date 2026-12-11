@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
+
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin, type Rolldown } from "vite";
 
 import { clientChunks as lucideChunks } from "../../scripts/build/chunks.mjs";
-import { textImportersOf } from "../../scripts/build/manifest.mjs";
+import { TEXT_CHUNK, textImportersOf } from "../../scripts/build/manifest.mjs";
 
 // Server-side env for dev and builds: apps/web/.env (auth), then
 // packages/data/.env (DATABASE_URL), so there's one copy of each value. Real
@@ -43,6 +46,38 @@ const chunkModules = (): Plugin => ({
   },
 });
 
+// The server names a language's text chunks in its response (.server/textPreload.ts),
+// and their hashed names exist only once the client is built. React Router
+// builds the client first: it records them, by chunk name, beside Vite's
+// manifest, and the server build reads that in place of .server/textChunks.ts's
+// empty list. At build, not when serving: a Vercel function has no client files.
+const TEXT_CHUNKS_FILE = ".vite/text-chunks.json";
+const textChunks = (): Plugin => ({
+  name: "caretook:text-chunks",
+  apply: "build",
+  generateBundle(_options, bundle) {
+    if (this.environment.name !== "client") return;
+    const found: Record<string, string[]> = {};
+    for (const item of Object.values(bundle)) {
+      if (item.type === "chunk" && TEXT_CHUNK.test(basename(item.fileName)))
+        (found[item.name] ??= []).push(`/${item.fileName}`);
+    }
+    this.emitFile({ type: "asset", fileName: TEXT_CHUNKS_FILE, source: JSON.stringify(found) });
+  },
+  load: {
+    filter: { id: /[\\/]app[\\/]\.server[\\/]textChunks\.ts$/ },
+    handler() {
+      if (this.environment.name === "client") return null;
+      const { root, environments } = this.environment.getTopLevelConfig();
+      const client = environments.client;
+      if (!client) throw new Error("no client build to read the text chunks of");
+      const file = resolve(root, client.build.outDir, TEXT_CHUNKS_FILE);
+      // Missing, the build fails: the client build always writes it first.
+      return `export const TEXT_CHUNKS = ${readFileSync(file, "utf8")};`;
+    },
+  },
+});
+
 // Native has no marketing pages, so an unused marketing import (AuthCard's
 // header, dropped there) must take the site's links and words with it: no
 // marketing module does anything on load, and Rolldown can't tell by itself.
@@ -79,6 +114,7 @@ export default defineConfig({
     tailwindcss(),
     !process.env.VITEST && reactRouter(),
     chunkModules(),
+    textChunks(),
     dropMarketing(),
     ...clientChunks.plugins,
   ],

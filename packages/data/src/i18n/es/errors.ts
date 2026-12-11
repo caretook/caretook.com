@@ -26,6 +26,13 @@ export default {
         loggerOnly: "Este rol solo puede registrar notas, eventos, síntomas, signos vitales y dosis",
         rescheduledToNotInGroup: "Un evento reprogramado debe llevar a otro evento de este grupo de cuidado",
       },
+      seriesEditService: {
+        notFound: "Esa visita ya no está. Puede que la hayan borrado.",
+        notSeriesVisit: "Solo una visita de un evento que se repite puede cambiar su serie",
+        unsupported: "Aquí solo una cancelación puede cambiar una serie",
+        pastVisit: "Una visita pasada no puede cambiar las visitas siguientes",
+        conflict: "La serie cambió mientras se editaba. Inténtalo de nuevo.",
+      },
       ticket: {
         invalid: "Esta invitación no sirve para crear una cuenta",
         emailMismatch: "Usa el correo al que se envió la invitación",
@@ -290,6 +297,23 @@ export default {
         invalid: "Lo que se necesita en el evento no es válido",
         entryNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
         wrongRole: "Ese papel no se puede pedir en este tipo de registro",
+      },
+      documentService: {
+        invalid: "Revisa el documento e inténtalo de nuevo",
+        notFound: "No encontramos el documento",
+        notAllowed: "Solo los propietarios, administradores y cuidadores pueden agregar o quitar documentos",
+        notAdder: "Solo el miembro que agregó este documento puede terminar de agregarlo",
+        notYours: "Solo el miembro que quitó este documento puede recuperarlo",
+        exists: "Este documento ya se agregó",
+        storageUnavailable: "El almacenamiento de archivos aún no está configurado",
+        tooLarge: "Este archivo pesa más de {{maxFileSize}}",
+        notAllowedType: "Solo se pueden agregar fotos (JPEG, PNG, WebP) y PDF",
+        notImage: "Solo una foto se puede marcar como perturbadora",
+        audienceNotAllowed: "No puedes elegir ese público para este archivo",
+        groupFull:
+          "El almacenamiento de este grupo de cuidado está lleno. Quita un documento para hacer espacio.",
+        personFull: "Usaste todo tu almacenamiento. Quita un documento que agregaste para hacer espacio.",
+        sizeMismatch: "La subida no terminó. Intenta agregar el documento de nuevo.",
       },
       groupRoleService: {
         invalid: "El nombre del papel no es válido",

@@ -96,7 +96,7 @@ export const seedRows = (now: number) =>
     },
   }));
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const authors = [...new Set(DEV_FAMILY_CARE_PERIODS.map((p) => p.author))];
   const users = await db
@@ -105,7 +105,6 @@ export const seed = async () => {
     .where(inArray(userSchema.email, authors));
   const idByEmail = new Map(users.map((u) => [u.email, u.id]));
 
-  const now = Date.now();
   // Notes written two days ago, so nobody shows as typing.
   const writtenAt = new Date(now - 2 * DAY).toISOString();
   for (const { id, groupId, recipientId, author, notes, content } of seedRows(now)) {

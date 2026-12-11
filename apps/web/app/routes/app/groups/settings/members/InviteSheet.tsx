@@ -1,12 +1,14 @@
+import type { Language } from "@caretook/data/language";
 import type { InviteActionResult } from "./inviteApi";
 
 import { consents, members } from "@caretook/data/i18n";
 import { UserPlus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useFetcher, useLocation, useSearchParams } from "react-router";
+import { LanguagePicker } from "~/components/i18n/LanguagePicker";
 import { Button, CheckField, Field, Message, Notice, Sheet } from "~/components/ui";
 import { INVITE_PARAM } from "~/lib/care-groups/urls";
-import { useText } from "~/lib/i18n/useText";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
 import { emailInviteRoles } from "./invites";
@@ -15,8 +17,8 @@ import { RoleOptions } from "./RoleOptions";
 import { roleAbout } from "./roleText";
 
 // The Members page's Invite button (owners and admins) and its sheet: an
-// email, a role, and the inviter's confirmation that the care recipient
-// agreed to share. Sending is online only; offline, or while email invites
+// email, a role, the invitee's language (the inviter's own to start), and
+// the inviter's confirmation that the care recipient agreed to share. Sending is online only; offline, or while email invites
 // are switched off (admin settings), the button is disabled and says why.
 
 /**
@@ -69,6 +71,9 @@ export function InviteButton({
   const roles = emailInviteRoles(myRole);
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState("caretaker");
+  const mine = useLanguage();
+  const [language, setLanguage] = useState<Language>(mine);
+  const languageLabel = useId();
   const fetcher = useFetcher<InviteActionResult>();
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
@@ -111,8 +116,11 @@ export function InviteButton({
           isOpen
           onOpenChange={(next) => {
             setOpen(next);
-            // A discarded role doesn't come back with the next open.
-            if (!next) setRole("caretaker");
+            // A discarded role or language doesn't come back with the next open.
+            if (!next) {
+              setRole("caretaker");
+              setLanguage(mine);
+            }
           }}
           title={t("invite.title")}
         >
@@ -138,6 +146,13 @@ export function InviteButton({
                   </select>
                 )}
               </Field>
+            </div>
+            <div data-invite-language="">
+              <span id={languageLabel} className="fieldset-legend">
+                {t("invite.language")}
+              </span>
+              <LanguagePicker labelledBy={languageLabel} value={language} onChange={setLanguage} />
+              <p className="text-muted text-sm">{t("invite.languageHelp")}</p>
             </div>
             <CheckField label={tc("attestation")} name="attested" required error={issue("attested")} />
             {result && !result.ok && !result.issues.length && <Message tone="error">{result.error}</Message>}

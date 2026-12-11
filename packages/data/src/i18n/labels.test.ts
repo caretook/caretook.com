@@ -64,7 +64,6 @@ const MAPS: Record<Exclude<keyof typeof labels.text, "searchCount" | "repeatUnit
   filterAny: Object.keys(filterAny),
   todoWho: Object.keys(todoWho),
   todoView: Object.keys(todoView),
-  todoViewChip: ["own"],
 };
 
 describe.each(Object.entries(MAPS))("%s", (map, values) => {

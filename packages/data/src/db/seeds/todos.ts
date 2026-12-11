@@ -229,7 +229,7 @@ const medicationIdIn = (groupId: string, key: string) => {
 const RRULE_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 /** Every seeded todo as a row, with people as emails (resolved when seeding). */
-export const seedRows = (now = Date.now()) => {
+export const seedRows = (now: number) => {
   const today = localDate(now, TIME_ZONE);
   const dueOf = (todo: SeedTodo) => (todo.dueIn === undefined ? null : addDays(today, todo.dueIn));
   return GROUPS.flatMap(({ groupId, recipientId, todos, id }) => {
@@ -286,7 +286,7 @@ export const seedRows = (now = Date.now()) => {
   });
 };
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const emails = ["member@example.com", "caretaker@example.com", "viewer@example.com"];
   const users = await db
@@ -296,7 +296,7 @@ export const seed = async () => {
   const idOf = (email: string | null) => (email ? (users.find((u) => u.email === email)?.id ?? null) : null);
   if (users.length < emails.length) return;
 
-  const rows = seedRows();
+  const rows = seedRows(now);
   await db
     .insert(todoSchema)
     .values(

@@ -15,12 +15,6 @@ import { parseJson, parsePhones } from "./phones";
 // links, and your own choices for the group ("What this group sees"). Pure,
 // so web:unit tests it.
 
-/** Below the choices: where the values come from, and that nothing else is shown. English: a screen says `careText`'s `sharing.help`. */
-export const SHARING_HELP = careText.text.sharing.help;
-
-/** Your own row with no contact details saved: where to add them. English: `careText`'s `sharing.noContactYet`. */
-export const NO_CONTACT_YET = careText.text.sharing.noContactYet;
-
 /** A membership's `shared_fields` (JSON text on the device): the known fields, in order. */
 export const parseSharedFields = (text: string | null | undefined): SharedField[] => {
   const value = parseJson(text);

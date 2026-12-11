@@ -53,7 +53,8 @@ import * as editSheet from "./edit/route";
 import * as medicationsLayout from "./route";
 import { chosenLabel } from "~/lib/providers/providerPicker";
 import { zonedInstant } from "@caretook/data/domain";
-import { changeText, STATUS_LABELS } from "@caretook/data/schema";
+import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
+import { changeText } from "@caretook/data/schema";
 
 // Adding, editing, stopping, restarting and deleting a medication
 // (medications.mjs's add, edit, status, offline form and viewer form steps):

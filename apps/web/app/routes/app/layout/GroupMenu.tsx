@@ -1,11 +1,12 @@
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 import type { MyGroup } from "~/lib/core/rpc";
 import type { clientLoader as layoutLoader } from "./route";
+import type { MenuPeriod } from "./GroupMenuPeriod";
 import type { SetupMenu } from "./SetupMenuStep";
 import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
 import { ChevronDown, MapPin, Plus, Settings, UserRound } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useLocation, useNavigate, useNavigation, useRouteLoaderData } from "react-router";
 import { frame } from "@caretook/data/i18n";
 import { isOwnerRole } from "@caretook/data/permissions";
@@ -14,8 +15,6 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { toMyGroup } from "~/lib/timeline/timeline.sync";
 import { NEW_GROUP_LINK_STATE } from "~/lib/care-groups/newGroupLink";
-import { periodName, periodTypeMeta } from "~/lib/care-periods/periodDisplay";
-import { useCurrentCarePeriod } from "~/lib/care-periods/currentPeriod.sync";
 import { LayoutChunk, layoutChunk, startChunk } from "./layoutChunk";
 import { NO_GROUPS } from "./useFrameGroup";
 
@@ -27,6 +26,10 @@ const NO_SETUP: SetupMenu = { items: [], destinations: () => [] };
 /** "Finish setting up"'s live facts, off the shell: loading with it, so they're there by the menu's first open. */
 const loadSetupStep = layoutChunk((chunks) => chunks.setupMenuStep());
 startChunk(loadSetupStep);
+
+/** The current care period's live answer, off the shell: loading with it, so the icon shows as the page does. */
+const loadPeriod = layoutChunk((chunks) => chunks.groupMenuPeriod());
+startChunk(loadPeriod);
 
 /**
  * The header's `group` region on `/app/groups/:groupId/*` and, for the
@@ -73,14 +76,17 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
   }, [rows, loaded, groupId]);
   const current = groups.find((g) => g.id === groupId);
   const timeZone = rows.find((row) => row.id === groupId)?.recipient_time_zone || null;
-  const period = useCurrentCarePeriod(groupId, timeZone);
+  const [told, setTold] = useState<MenuPeriod | null>(null);
+  const onPeriod = useCallback((p: MenuPeriod | null) => setTold(p), []);
+  // Only this group's: another group's never shows while the new one's answer comes.
+  const period = told?.groupId === groupId ? told : null;
 
   const [setup, setSetup] = useState<SetupMenu>(NO_SETUP);
 
   if (!current) return null;
   const name = displayName(current);
-  const periodLabel = period ? periodName(period.span.period) : null;
-  const PeriodIcon = period ? periodTypeMeta(period.span.period.type).icon : null;
+  const periodLabel = period?.label ?? null;
+  const PeriodIcon = period?.Icon ?? null;
   const destinations = [
     ...groups.filter((g) => g.id !== groupId).map((g) => appUrls.timeline(g.id)),
     appUrls.newGroup(),
@@ -101,6 +107,7 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
         load={loadSetupStep}
         props={{ groupId, userId, role: current.role, onMenu: setSetup }}
       />
+      <LayoutChunk key={`period-${groupId}`} on load={loadPeriod} props={{ groupId, timeZone, onPeriod }} />
       <Menu
         label={periodLabel ? t("group.switchIn", { name, period: periodLabel }) : t("group.switch", { name })}
         menuLabel={t("group.menu")}
@@ -158,7 +165,7 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
         <span className="truncate">{name}</span>
         {PeriodIcon && periodLabel && (
           // The button's label already names the period; this is the hover hint and the checks' hook.
-          <span title={periodLabel} data-period-icon={period?.span.period.type} className="flex shrink-0">
+          <span title={periodLabel} data-period-icon={period?.type} className="flex shrink-0">
             <PeriodIcon aria-hidden="true" className="size-4" />
           </span>
         )}

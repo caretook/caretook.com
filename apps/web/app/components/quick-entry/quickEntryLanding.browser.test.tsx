@@ -89,13 +89,17 @@ const nameOf = (el: EventTarget | null) => {
 };
 
 /**
- * Records where focus is from the moment `event`'s handlers (React's too:
- * it listens below the window) have returned: then, at every focus change
- * (and each time focus is left nowhere), and every frame.
+ * Records where focus goes from the moment `event` begins: every focus change
+ * its handlers make (and each time focus is left nowhere), then where it is
+ * once they have returned (React's too: it listens below the window), and
+ * every frame. A handler's focus changes are caught as they happen: a write
+ * that settles in the microtasks between listeners can move focus on before
+ * the window hears the event.
  */
 const record = (event: "keydown" | "submit" | "click") => {
   const seen: string[] = [];
   let recording = false;
+  let looking = false;
   const look = () => void seen.push(nameOf(document.activeElement));
   const onIn = () => recording && look();
   // Reported after the move: during `focusout` the document's focus is the body's.
@@ -107,17 +111,23 @@ const record = (event: "keydown" | "submit" | "click") => {
     look();
     frame = requestAnimationFrame(onFrame);
   };
-  const start = (e: Event) => {
+  const begin = (e: Event) => {
     if (recording || (e instanceof KeyboardEvent && e.key !== "Enter")) return;
     recording = true;
+  };
+  const start = () => {
+    if (!recording || looking) return;
+    looking = true;
     look();
     frame = requestAnimationFrame(onFrame);
   };
+  window.addEventListener(event, begin, true);
   window.addEventListener(event, start);
   document.addEventListener("focusin", onIn, true);
   document.addEventListener("focusout", onOut, true);
   const stop = () => {
     cancelAnimationFrame(frame);
+    window.removeEventListener(event, begin, true);
     window.removeEventListener(event, start);
     document.removeEventListener("focusin", onIn, true);
     document.removeEventListener("focusout", onOut, true);

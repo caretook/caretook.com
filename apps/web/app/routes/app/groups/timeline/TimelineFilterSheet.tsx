@@ -1,6 +1,6 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
 import type { FilterSheetOption, FilterState } from "~/components/ui/filterModel";
-import type { LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
+import type { CountQuery, MemberRow } from "~/lib/timeline/timeline.sync";
 import type { Computed } from "~/lib/sync/deviceRow";
 
 import { timelineFilters } from "@caretook/data/i18n";
@@ -48,8 +48,8 @@ export function TimelineFilterSheet({
 }: {
   onClose: () => void;
   choices: FilterState;
-  /** The count query a state shows; its `from` (`filteredCountQuery`'s), when there, checks the choices. */
-  countQuery: (state: FilterState) => LocalQuery & { from?: LocalQuery };
+  /** The count query a state shows; its `from` (`filteredCountQuery`'s) checks the choices. */
+  countQuery: (state: FilterState) => CountQuery;
   data: Omit<Parameters<typeof timelineFilterSections>[0], "members" | "names">;
 }) {
   const t = useText(timelineFilters);

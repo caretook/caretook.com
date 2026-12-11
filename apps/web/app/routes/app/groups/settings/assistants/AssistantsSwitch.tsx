@@ -1,9 +1,12 @@
 import type { ActionResult } from "~/lib/core/api";
 
+import { connections } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { ConfirmDialog, Message, ToggleField } from "~/components/ui";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { turnOffMessage } from "./assistants";
 
 /**
@@ -22,6 +25,8 @@ export function AssistantsSwitch({
   enabled: boolean;
   connected: number;
 }) {
+  const t = useText(connections);
+  const words = useWords();
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const failed = !busy && fetcher.data?.ok === false ? fetcher.data.error : null;
@@ -42,21 +47,27 @@ export function AssistantsSwitch({
   return (
     <>
       <ToggleField
-        label="Allow members to connect assistants"
+        label={t("assistants.switch.label")}
         checked={shown}
         disabled={busy}
         data-assistants-switch=""
         onChange={(event) => (event.target.checked ? send(true) : setConfirming(true))}
       />
       <Message>
-        {busy ? "Saving…" : fetcher.data?.ok ? (shown ? "Assistants are on." : "Assistants are off.") : ""}
+        {busy
+          ? t("assistants.switch.saving")
+          : fetcher.data?.ok
+            ? shown
+              ? t("assistants.switch.on")
+              : t("assistants.switch.off")
+            : ""}
       </Message>
       {failed && <Message tone="error">{failed}</Message>}
       <ConfirmDialog
         open={confirming}
-        title="Turn off assistants?"
-        message={turnOffMessage(connected)}
-        confirmLabel="Turn off"
+        title={t("assistants.switch.turnOffTitle")}
+        message={turnOffMessage(connected, words)}
+        confirmLabel={t("assistants.switch.turnOff")}
         onConfirm={() => {
           setConfirming(false);
           send(false);

@@ -3,6 +3,7 @@ import type { CalendarItem } from "./calendarItems";
 import { describe, expect, it } from "vitest";
 import { CALENDAR_ITEM_KINDS, calendarItems } from "./calendarItems";
 import { calendarText, calendarWhen } from "./calendarText";
+import { serverWords } from "../../i18n/server";
 
 // calendarText: generic by default, details only at the
 // `details` level, and never anything a CalendarItem doesn't carry. Times
@@ -176,5 +177,46 @@ describe("calendarWhen", () => {
     expect(calendarWhen(day, LA)).toBe("Thu, Nov 19 · All day");
     expect(calendarWhen(day, "Asia/Tokyo")).toBe("Thu, Nov 19 · All day");
     expect(calendarWhen({ ...day, end: "2026-11-21" }, LA)).toBe("Thu, Nov 19 – Fri, Nov 20 · All day");
+  });
+});
+
+describe("calendarText, in the member's language", () => {
+  const es = serverWords("es");
+  const url = "https://caretook.example/app/groups/g1/entries/e1";
+
+  it("writes the generic text in Spanish, still without the title, place or providers", () => {
+    expect(calendarText(item(), "generic", LA, es)).toEqual({
+      summary: "Evento para Edie",
+      when: "jue, 19 nov · 9:00–10:00 a.m. PST",
+      location: null,
+      description: `jue, 19 nov · 9:00–10:00 a.m. PST\nAbrir en Caretook: ${url}`,
+    });
+    expect(JSON.stringify(calendarText(item({ kind: "todo" }), "generic", LA, es))).not.toMatch(
+      /Dialysis|Riverside|Rivera/,
+    );
+  });
+
+  it("adds the details in Spanish, each kind and status a whole sentence", () => {
+    expect(calendarText(item(), "details", LA, es)).toEqual({
+      summary: "Evento para Edie: Dialysis",
+      when: "jue, 19 nov · 9:00–10:00 a.m. PST",
+      location: "Riverside Clinic, 12 Elm St",
+      description: `jue, 19 nov · 9:00–10:00 a.m. PST\nCon Dr. Rivera, Riverside Clinic\nAbrir en Caretook: ${url}`,
+    });
+    expect(calendarText(item({ status: "cancelled" }), "generic", LA, es).summary).toBe(
+      "Cancelado: Evento para Edie",
+    );
+    expect(calendarText(item({ kind: "todo", status: "cancelled" }), "details", LA, es).summary).toBe(
+      "Cancelada: Tarea para Edie: Dialysis",
+    );
+  });
+
+  it("writes its times as Spanish does, the zone's name kept", () => {
+    const noon = item({ start: "2026-11-19T19:30:00.000Z", end: "2026-11-19T21:00:00.000Z" });
+    expect(calendarWhen(noon, LA, es)).toBe("jue, 19 nov · 11:30 a.m.–1:00 p.m. PST");
+    const late = item({ start: "2026-11-20T06:00:00.000Z", end: "2026-11-20T09:00:00.000Z" });
+    expect(calendarWhen(late, LA, es)).toBe("jue, 19 nov 10:00 p.m. – vie, 20 nov 1:00 a.m. PST");
+    const days = item({ allDay: true, start: "2026-11-19", end: "2026-11-21" });
+    expect(calendarWhen(days, LA, es)).toBe("jue, 19 nov – vie, 20 nov · Todo el día");
   });
 });

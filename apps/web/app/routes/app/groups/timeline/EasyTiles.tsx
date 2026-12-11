@@ -8,6 +8,7 @@ import { Button, LINK, Skeleton } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { tileKey, tileLabel } from "~/lib/assistant/easyTiles";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { STALE } from "./layout";
 import { SHEET_LINK_STATE } from "./sheet";
 
@@ -56,6 +57,7 @@ export function EasyTiles({
   fresh?: boolean;
 }) {
   const t = useText(timelineToday);
+  const text = useWords();
   return (
     <section
       aria-label={t("tiles.label")}
@@ -78,7 +80,7 @@ export function EasyTiles({
                 data-tile={tileKey(tile)}
               >
                 <KindIcon kind={tile.kind} />
-                {tileLabel(tile, words)}
+                {tileLabel(tile, words, text)}
               </Button>
             </li>
           );

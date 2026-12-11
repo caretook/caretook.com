@@ -6,6 +6,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { entryMember, fx, hoursAgo } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { directory, entryUrl, NOTES, PATEL, PROVIDER_ROUTES } from "../providers/providerWorld";
+import { MENTION_WRITE_FAILED } from "./useEntryMentions";
 
 // A member mentioned in an event's or a note's text, on the test device: the
 // pick adds them to the entry as Going (an event's) or With, as the With
@@ -138,6 +139,22 @@ describe("mentioning a member on the entry page", () => {
     await mentionJudy();
     await added(1);
     expect(await people(device, VISIT.id)).toEqual([{ role: "with", user_id: JUDY.id }]);
+  });
+
+  test("an add that throws logs a member's failure, not a provider's", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const device = await open(entryUrl(VISIT.id));
+    const { powersync } = device.db;
+    const getAll = powersync.getAll.bind(powersync);
+    vi.spyOn(powersync, "getAll").mockImplementation((async (sql: string, params?: unknown[]) => {
+      if (sql === THEIR_ROWS) throw new Error("disk error");
+      return getAll(sql, params);
+    }) as typeof getAll);
+    await typeInNotes("Ride with ");
+    await mentionJudy();
+    const messages = () => logged.mock.calls.map(([message]) => message as unknown);
+    await waitUntil(() => messages().includes(MENTION_WRITE_FAILED.member), "the add's failure logged");
+    expect(messages()).not.toContain(MENTION_WRITE_FAILED.provider);
   });
 
   test("a provider's mention still links the provider and adds no one", async () => {

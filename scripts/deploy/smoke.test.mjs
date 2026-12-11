@@ -20,7 +20,7 @@ const server = createServer((req, res) => {
   if (req.url === "/api/auth/jwks") return res.writeHead(200).end(JSON.stringify({ keys: [{ kid: "k" }] }));
   if (req.url === "/rpc/me/get")
     return res.writeHead(401).end(JSON.stringify({ json: { code: "UNAUTHORIZED" } }));
-  if (req.url === "/api/cron/outbox" || req.url === "/api/cron/calendar")
+  if (["/api/cron/outbox", "/api/cron/calendar", "/api/cron/files"].includes(req.url))
     return res.writeHead(cronStatus).end();
   if (req.url === "/mcp")
     return res.writeHead(401, { "www-authenticate": 'Bearer resource_metadata="x"' }).end();

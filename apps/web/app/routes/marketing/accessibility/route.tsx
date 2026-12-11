@@ -1,14 +1,25 @@
+import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
 import { LegalPage } from "../sections/LegalPage";
-import { marketingMeta, siteUrlFrom } from "../site/meta";
-import { pagePath } from "../site/pages";
+import { metaLanguage, useSiteLanguage } from "../site/language";
+import { marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
 import { content } from "./content";
+import { contentEs } from "./content.es";
+
+/** The page in each language; the route (`/accessibility` or `/es/accessibility`) says which. */
+const CONTENT: Record<Language, typeof contentEs> = { en: content, es: contentEs };
 
 export function meta({ matches }: Route.MetaArgs) {
-  return marketingMeta({ ...content.meta, path: pagePath("accessibility"), siteUrl: siteUrlFrom(matches) });
+  const language = metaLanguage(matches);
+  return marketingMeta({
+    ...CONTENT[language].meta,
+    ...pageMeta("accessibility", language),
+    siteUrl: siteUrlFrom(matches),
+  });
 }
 
 export default function Page() {
-  return <LegalPage content={content} />;
+  const language = useSiteLanguage();
+  return <LegalPage id="accessibility" content={CONTENT[language]} language={language} />;
 }

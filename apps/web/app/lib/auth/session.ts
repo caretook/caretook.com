@@ -23,6 +23,7 @@ import {
 } from "./sessionRules";
 import { readItem, readTime, writeItem } from "./storedItem";
 import { closeSync, countWaiting, openSync } from "../sync";
+import { waitingCount } from "../documents/deviceFiles";
 
 // The signed-in user and their local database, for /app clientLoaders.
 //
@@ -143,20 +144,36 @@ const twoFactorOf = (user: object) => (user as { twoFactorEnabled?: unknown }).t
 const closeLocal = (...how: Parameters<typeof closeSync>) =>
   closeSync(...how).catch((e: unknown) => console.error("Couldn't close local data", e));
 
+/** How long a wipe waits for the device's files to go before returning without them. */
+export const FILE_WIPE_WAIT_MS = 5_000;
+
+/** Wait for the device file wipe `files`, at most `FILE_WIPE_WAIT_MS`; past that it carries on in the background. */
+const awaitFileWipe = async (files: Promise<void>) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), FILE_WIPE_WAIT_MS);
+  });
+  const done = await Promise.race([files, limit]);
+  clearTimeout(timer);
+  if (done === "late") console.error("The device file wipe is still running; going on without it");
+};
+
 /**
- * Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for.
+ * Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for,
+ * and (`filesWaiting`) their files waiting to upload.
  * `signedInSince`, asked once the copy is closed, says who else signed in meanwhile: what's theirs stays.
+ * Returns once the device's files are wiped too, or after `FILE_WIPE_WAIT_MS`.
  */
-const wipe = async (spare: string | null, signedInSince?: Since) => {
+const wipe = async (spare: string | null, signedInSince?: Since, filesWaiting = false) => {
   known = null;
   wiping.whose = signedInSince?.whose;
   const wiped = await closeLocal();
   delete wiping.whose;
   const next = signedInSince?.();
   // Marked before the user goes, so another tab never finds the changes with neither.
-  const of = next ?? (spare !== null && markChangesKept(spare) && spare);
+  const of = next ?? (spare !== null && (markChangesKept(spare) || filesWaiting) && spare);
   forgetSessionUser(next);
-  forgetUserData(of ? { keepPending: { of } } : {});
+  await awaitFileWipe(forgetUserData(of ? { keepPending: { of } } : {}));
   return wiped;
 };
 
@@ -194,14 +211,15 @@ const keepForOwner = async (userId: string | null) => {
   known = null;
   await closeLocal({ keep: true, userId });
   forgetSessionUser();
-  forgetUserData({ keepPending: true });
+  // Its file wipe goes on in the background.
+  void forgetUserData({ keepPending: true });
 };
 
 /**
  * The server says this device's session has ended (signed out elsewhere,
  * expired, revoked): with changes waiting to upload the copy is kept for its
  * owner, else wiped (`localCopyFate`), all but that person's own unsent
- * settings changes (keptChanges.ts). In the device's turn: `taken`, with their
+ * settings changes (keptChanges.ts) and files waiting to upload (`deviceFiles`). In the device's turn: `taken`, with their
  * own leftovers alone forgotten, if someone else has signed in before it came.
  * Resolves which.
  */
@@ -218,8 +236,18 @@ export const endSession = (): Promise<"keep" | "wipe" | "taken"> => {
       console.error("Couldn't count the changes waiting to upload", e);
       return 0;
     });
+    // Their files waiting to upload stay through a wipe; not counted, they're kept all the same.
+    const filesWaiting = userId
+      ? await waitingCount(userId).then(
+          (n) => n > 0,
+          (e: unknown) => {
+            console.error("Couldn't count the files waiting to upload", e);
+            return true;
+          },
+        )
+      : false;
     const fate = localCopyFate({ reason: "sessionEnded", waiting }) === "keep" ? "keep" : "wipe";
-    await (fate === "keep" ? keepForOwner(userId) : wipe(userId, since));
+    await (fate === "keep" ? keepForOwner(userId) : wipe(userId, since, filesWaiting));
     return fate;
   });
 };
@@ -355,36 +383,58 @@ export const leaveFor = (userId: string) => {
 
 type Checked = Session | Exclude<Resolved, SessionUser> | "left";
 
+/** Session work under way: checks, rechecks and asks after a refused sync, until each settles. */
+const underWay = new Set<Promise<unknown>>();
+
+const tracked = <T>(work: Promise<T>): Promise<T> => {
+  underWay.add(work);
+  const done = () => void underWay.delete(work);
+  work.then(done, done);
+  return work;
+};
+
+/**
+ * Resolves once no session check, recheck or ask is under way, counting any
+ * that starts while it waits. The test device waits on it before it closes
+ * (test/device.tsx), so a check a test started ends on that test's own
+ * answers, storage and database, never on the next test's.
+ */
+export const sessionChecksDone = async () => {
+  while (underWay.size > 0) await Promise.allSettled([...underWay]);
+};
+
 let inflight: Promise<Checked> | null = null;
 
 const check = () =>
-  (inflight ??= (async function ask(): Promise<Checked> {
-    // Taken before asking, so a sign-in during the request isn't credited to it.
-    const epoch = sessionEpoch();
-    // A copy kept past its limit goes before anything else (B-290).
-    await expireKept(wipeKept).catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
-    const user = await resolveUser();
-    if (typeof user === "string") {
-      known = null;
-      return user;
-    }
-    // Someone else's changes kept after their session ended go before anything
-    // is read or sent, even if the database then can't open.
-    if (readChangesKept() !== null) dropKeptChanges(user.id);
-    cacheUser(user);
-    if (leaveFor(user.id)) return "left";
-    // Cached first, then the wait, which needn't keep the turn: a wipe that
-    // begins later sees whose the device is, and one under way is over before
-    // the file opens. It may have signed this very person out: ask again.
-    const cached = readItem(USER_KEY);
-    await inTurn(() => undefined);
-    if (readItem(USER_KEY) !== cached) return ask();
-    const session = { user, db: await openSync(user.id) };
-    known = { ...session, epoch };
-    return session;
-  })().finally(() => {
-    inflight = null;
-  }));
+  (inflight ??= tracked(
+    (async function ask(): Promise<Checked> {
+      // Taken before asking, so a sign-in during the request isn't credited to it.
+      const epoch = sessionEpoch();
+      // A copy kept past its limit goes before anything else (B-290).
+      await expireKept(wipeKept).catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
+      const user = await resolveUser();
+      if (typeof user === "string") {
+        known = null;
+        return user;
+      }
+      // Someone else's changes kept after their session ended go before anything
+      // is read or sent, even if the database then can't open.
+      if (readChangesKept() !== null) dropKeptChanges(user.id);
+      cacheUser(user);
+      if (leaveFor(user.id)) return "left";
+      // Cached first, then the wait, which needn't keep the turn: a wipe that
+      // begins later sees whose the device is, and one under way is over before
+      // the file opens. It may have signed this very person out: ask again.
+      const cached = readItem(USER_KEY);
+      await inTurn(() => undefined);
+      if (readItem(USER_KEY) !== cached) return ask();
+      const session = { user, db: await openSync(user.id) };
+      known = { ...session, epoch };
+      return session;
+    })().finally(() => {
+      inflight = null;
+    }),
+  ));
 
 /**
  * A background recheck's answer, from wherever the user is now: signed out
@@ -401,13 +451,15 @@ const check = () =>
 const recheck = (userId: string, going: string) => {
   const from = window.location.href;
   const here = () => (window.location.href === from ? going : window.location.href);
-  return check().then(
-    (session) => {
-      if (session === "signedOut") window.location.assign(signInUrl(new Request(here())));
-      else if (session === "unverified") window.location.assign(accountUrls.verifyEmail());
-      else if (typeof session !== "string" && session.user.id !== userId) void leavePage(userId);
-    },
-    (e: unknown) => console.error("Couldn't recheck the session", e),
+  return tracked(
+    check().then(
+      (session) => {
+        if (session === "signedOut") window.location.assign(signInUrl(new Request(here())));
+        else if (session === "unverified") window.location.assign(accountUrls.verifyEmail());
+        else if (typeof session !== "string" && session.user.id !== userId) void leavePage(userId);
+      },
+      (e: unknown) => console.error("Couldn't recheck the session", e),
+    ),
   );
 };
 
@@ -443,10 +495,13 @@ export const requireSession = async (request: Request): Promise<Session> => {
  * already under way started before the change, so this one waits it out and
  * asks again.
  */
-export const checkSessionNow = async (userId: string) => {
-  await inflight?.catch(() => undefined);
-  await recheck(userId, window.location.href);
-};
+export const checkSessionNow = (userId: string) =>
+  tracked(
+    (async () => {
+      await inflight?.catch(() => undefined);
+      await recheck(userId, window.location.href);
+    })(),
+  );
 
 /** When a refused sync may ask again (`performance.now`): never while it's asking. */
 let askFrom = 0;
@@ -463,9 +518,13 @@ export const askAfterRefusal = async (userId: string) => {
   const theirs = () => frames > 0 && shown === userId && (cachedUser()?.id ?? userId) === userId;
   if (inflight || performance.now() < askFrom || !theirs()) return;
   askFrom = Infinity;
-  const { kind } = await askSession(getSession).catch(() => ({ kind: "unknown" }));
-  if (kind === "signedOut" && theirs()) await recheck(userId, window.location.href);
-  askFrom = kind === "ok" ? performance.now() + RECHECK_MS : 0;
+  await tracked(
+    (async () => {
+      const { kind } = await askSession(getSession).catch(() => ({ kind: "unknown" }));
+      if (kind === "signedOut" && theirs()) await recheck(userId, window.location.href);
+      askFrom = kind === "ok" ? performance.now() + RECHECK_MS : 0;
+    })(),
+  );
 };
 
 /**

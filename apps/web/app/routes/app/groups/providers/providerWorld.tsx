@@ -1,9 +1,11 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
+import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { sheetFits } from "../../../../../test/sheet";
 import * as entryRoute from "../entry/route";
 import * as providerRoute from "../provider/route";
 import * as editSheet from "./edit/route";
@@ -184,17 +186,34 @@ export const listNames = (label: "Current providers" | "Past providers") =>
     (n) => n.textContent.trim(),
   );
 export const SEARCH = () => document.querySelector<HTMLInputElement>('main input[type="search"]');
-/** The "Filters on" chips' labels (without their ✕). */
+/** The "Filters on" chips' labels. */
 export const filterChips = () =>
-  [...document.querySelectorAll<HTMLElement>('main nav[aria-label="Filters on"] a')].map((a) =>
-    a.textContent.trim(),
+  [...document.querySelectorAll<HTMLElement>('main ul[aria-label="Filters on"] button')].map((b) =>
+    b.textContent.trim(),
   );
-/** The Filter button, by its exact name: the menu ("Filter providers") and the chips ("Filters on") are named alike. */
+/** The Filter button, by its exact name: the sheet ("Filter providers") and the chips ("Filters on") are named alike. */
 export const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
-/** Opens the Filter menu and chooses an option (the menu closes). */
-export const chooseFilter = async (option: string) => {
+/** The open filter sheet. */
+export const filterSheet = () => page.getByRole("dialog", { name: "Filter providers" });
+/** Opens the filter sheet. */
+export const openFilterSheet = async () => {
   await userEvent.click(filterButton());
-  await userEvent.click(page.getByRole("menuitemradio", { name: option, exact: true }));
+  await expect.element(filterSheet()).toBeVisible();
+  await sheetFits();
+};
+/** The open sheet's sections: each title with its choices. */
+export const sheetSections = () =>
+  [...filterSheet().element().querySelectorAll("[data-filter-sheet] h3")].map((h) => [
+    h.textContent.trim(),
+    [...(h.parentElement?.querySelectorAll("button[aria-pressed]") ?? [])].map((b) => b.textContent.trim()),
+  ]);
+/** Opens the sheet, taps each choice in turn (a second tap of a chosen one turns it off) and closes it. */
+export const chooseFilter = async (...options: string[]) => {
+  await openFilterSheet();
+  for (const option of options)
+    await userEvent.click(filterSheet().getByRole("button", { name: option, exact: true }));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(filterSheet()).not.toBeInTheDocument();
 };
 export const ADD_PROVIDER = () => document.querySelector<HTMLAnchorElement>("main [data-add-provider]");
 

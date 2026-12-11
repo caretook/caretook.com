@@ -25,7 +25,9 @@ import { loadConditions, setNoKnownConditions, useConditions } from "~/lib/profi
 import { loadAllergies, setNoKnownAllergies, useAllergies } from "~/lib/medications/allergies.sync";
 import { allergyActionFromForm } from "~/lib/medications/allergyActions";
 import { conditionActionFromForm } from "~/lib/profiles/conditionActions";
+import { DocumentsSection } from "~/components/documents";
 import { AllergiesSection, ConditionsSection } from "~/components/profiles";
+import { useDocuments } from "~/lib/documents/documents.sync";
 import { ContactSection, InsuranceSection } from "./DetailsSections";
 import { EmergencySection } from "./EmergencySection";
 import { BasicsSection, NoteSection, RoutineSection } from "./ProfileSections";
@@ -128,6 +130,7 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
   const members = useLiveQuery<MemberDetailRow>(membersQuery.sql, membersQuery.params, loaderData.memberRows);
   const { state: allergies } = useAllergies(params.groupId, loaderData.allergies);
   const conditions = useConditions(params.groupId, loaderData.conditionRows);
+  const documents = useDocuments(params.groupId);
   const averages = useVitalAverages(
     params.groupId,
     profile?.timeZone ?? null,
@@ -149,6 +152,12 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
           <BasicsSection profile={profile} />
           <AllergiesSection groupId={group.id} state={allergies} canWrite={group.canWrite} />
           <ConditionsSection groupId={group.id} state={conditions.state} canWrite={group.canWrite} />
+          <DocumentsSection
+            groupId={group.id}
+            documents={documents}
+            role={group.role}
+            canWrite={group.canWrite}
+          />
           <NoteSection profile={profile} canEdit={group.canWrite} />
           <RoutineSection profile={profile} canEdit={group.canWrite} />
           {averages && <VitalAveragesSection rows={averages} />}

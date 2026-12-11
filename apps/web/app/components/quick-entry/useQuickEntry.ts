@@ -173,15 +173,15 @@ export function useQuickEntry({
     const practiceName = (id: string) => context.providers.get(id)?.name;
     // `planned`: the doses the line plans before a med time's card (`withPassPlans`).
     return (reading: QuickEntryReading, planned?: readonly BatchDose[]) => {
-      if (reading.newItem) return newItemPreview(reading.newItem, practiceName);
+      if (reading.newItem) return newItemPreview(reading.newItem, practiceName, words);
       const action = reading.actions[0]!;
       const pass = action.type === "givePass" ? context.passes.get(action.passId) : undefined;
-      if (action.type !== "givePass" || !pass) return actionPreview(action, context);
+      if (action.type !== "givePass" || !pass) return actionPreview(action, context, words);
       // A med time counts the doses Save writes at the line's moment, a typed time's round.
       const open = passOpenAt(pass, new Date(action.occurredAt), dueAt, context.now, planned);
-      return actionPreview(action, { ...context, passes: new Map([[pass.id, { ...pass, open }]]) });
+      return actionPreview(action, { ...context, passes: new Map([[pass.id, { ...pass, open }]]) }, words);
     };
-  }, [units, medications, providers, passes, members, group.userId, timeZone, dueAt, t]);
+  }, [units, medications, providers, passes, members, group.userId, timeZone, dueAt, t, words]);
   const titleOf = useCallback((r: QuickEntryReading) => preview(r).title, [preview]);
 
   // A reader (a viewer, an Easy viewer) gets the box for what writes nothing: their line shows no cards.

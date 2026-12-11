@@ -1,0 +1,539 @@
+import type { Tx } from "../db";
+import type { RecipientDocument } from "../db/schema";
+import type { ServiceContext } from "./types";
+
+import { randomBytes, randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { dbMayFail, withTransaction } from "../db";
+import { canHaveNoteDocument, DOCUMENT_NAME_MAX, groupFileKeySchema } from "../db/schema";
+import {
+  audienceChoices,
+  defaultAudienceFor,
+  DISTURBING_REASON_MAX,
+  DOCUMENT_MIMES,
+  ENTRY_FILE_KIND,
+  FILE_AUDIENCES,
+  FILE_KEY_BYTES,
+  GROUP_STORAGE_LIMIT,
+  isImageMime,
+  MAX_SEALED_BYTES,
+  PERSON_STORAGE_LIMIT,
+  STORED_DOCUMENT_KINDS,
+} from "../domain/documents/documentRules";
+import { SYSTEM_USER } from "../constants";
+import { isWriterRole } from "../constants/roles";
+import { isError, newError } from "../errors";
+import { fileStore, keyService, LINK_SECONDS } from "../files";
+import { careGroupModel, careRecipientModel, recipientDocumentModel, timelineEntryModel } from "../models";
+import { isSystemUser } from "../permissions";
+import { actorRole } from "./emergencyContactService";
+import { invalid } from "./invalid";
+
+// The recipient's documents (documents): the group's file key, adding a file
+// (begin, the device's upload, confirm), download links, rename, the
+// disturbing mark and the audience, remove and its Undo, and storage used.
+// Every read goes through the model, which hides a file whose kind or
+// audience leaves the actor out (`fileVisibleTo`). A file on a note or event (kind `entry`) is added and
+// removed by whoever may change the entry, and hidden while it is deleted. The device seals each file with its own key and wraps that
+// key with the group's; the server keeps the group's key wrapped by the key
+// service and never sees a file's bytes or key. Storage keys are random ids.
+// Deployed without a file store or key service, adding and opening are
+// refused (`storageUnavailable`).
+
+export const schemaName = recipientDocumentModel.schemaName;
+
+const notFound = () => newError({ code: "documentService:notFound" });
+const unavailable = () => newError({ code: "documentService:storageUnavailable" });
+
+/** The configured store and key service, or null when either is missing. */
+const storage = () => {
+  const store = fileStore();
+  const keys = keyService();
+  return store && keys ? { store, keys } : null;
+};
+
+/** The actor's role in the group, or not-found for a non-member (who learns nothing). */
+const memberRole = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
+  const role = await actorRole(ctx, groupId, tx);
+  if (isError(role)) return role;
+  return role ?? notFound();
+};
+
+const actorId = (ctx: ServiceContext) => ctx.authUser?.id ?? SYSTEM_USER.id;
+
+/** Null when a member with `role` may give a file of `kind` the audience `audience`; else `audienceNotAllowed`. */
+const audienceRefusal = (
+  kind: RecipientDocument["kind"],
+  audience: RecipientDocument["audience"],
+  role: Parameters<typeof audienceChoices>[1],
+) =>
+  audienceChoices(kind, role).includes(audience)
+    ? null
+    : newError({ code: "documentService:audienceNotAllowed" });
+
+/** The live note or event `entryId` the actor reads, else not-found (in `groupId` when given). */
+const liveEntry = async (ctx: ServiceContext, entryId: string, tx?: Tx, groupId?: string) => {
+  const entry = await timelineEntryModel.getById(entryId, { ...ctx, tx });
+  if (isError(entry)) return entry;
+  if (!entry || !canHaveNoteDocument(entry.kind) || (groupId && entry.groupId !== groupId)) return notFound();
+  return entry;
+};
+
+/**
+ * Null when the actor may add or remove the files of entry `entryId` (whoever
+ * may change it: writers, and an Easy helper on one they created); else the
+ * refusal, not-found for a missing or deleted entry.
+ */
+const entryRefusal = async (ctx: ServiceContext, entryId: string, tx: Tx, groupId?: string) => {
+  const entry = await liveEntry(ctx, entryId, tx, groupId);
+  if (isError(entry)) return entry;
+  const may = await timelineEntryModel.mayChange(entryId, "update", { ...ctx, tx });
+  if (isError(may)) return may;
+  return may ? null : newError({ code: "documentService:notAllowed" });
+};
+
+/** A document as the API returns it: never its storage keys. */
+export const toDocument = (row: RecipientDocument) => ({
+  id: row.id,
+  groupId: row.groupId,
+  recipientId: row.recipientId,
+  kind: row.kind,
+  entryId: row.entryId,
+  name: row.name,
+  mime: row.mime,
+  disturbingReason: row.disturbingReason,
+  audience: row.audience,
+  fileBytes: row.fileBytes,
+  previewBytes: row.previewBytes,
+  wrappedKey: row.wrappedKey,
+  state: row.state,
+  deletedAt: row.deletedAt,
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+  createdBy: row.createdBy,
+  updatedBy: row.updatedBy,
+});
+
+const readGroupKey = async (groupId: string, tx: Tx) => {
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .select({ wrappedKey: groupFileKeySchema.wrappedKey })
+        .from(groupFileKeySchema)
+        .where(eq(groupFileKeySchema.groupId, groupId)),
+    "baseModel:get",
+    { schemaName: "groupFileKeySchema" },
+  );
+  return isError(rows) ? rows : (rows[0]?.wrappedKey ?? null);
+};
+
+/**
+ * The group's file key, for any member: 32 bytes, made, wrapped and stored on
+ * first use. A new key is wrapped before the transaction that stores it opens
+ * (no key-service wait inside it), and membership is checked again in it. Two
+ * first calls at once store one key and both return it.
+ */
+export const groupKey = async (ctx: ServiceContext, groupId: string) => {
+  const configured = storage();
+  const found = await withTransaction(async (tx) => {
+    const role = await memberRole(ctx, groupId, tx);
+    if (isError(role)) return role;
+    if (!configured) return unavailable();
+    return readGroupKey(groupId, tx);
+  }, ctx);
+  if (isError(found)) return found;
+  let wrapped = found;
+  if (!configured) return unavailable();
+  const keys = configured.keys;
+  if (wrapped === null) {
+    let made: string;
+    try {
+      made = await keys.wrap(new Uint8Array(randomBytes(FILE_KEY_BYTES)), groupId);
+    } catch (cause) {
+      return newError({ code: "documentService:keyUnavailable", cause });
+    }
+    const stored = await withTransaction(async (tx) => {
+      // Asked again: the caller may have left the group while the key was wrapped.
+      const role = await memberRole(ctx, groupId, tx);
+      if (isError(role)) return role;
+      const inserted = await dbMayFail(
+        () =>
+          tx
+            .insert(groupFileKeySchema)
+            .values({ groupId, wrappedKey: made })
+            .onConflictDoNothing({ target: groupFileKeySchema.groupId }),
+        "baseModel:create",
+        { schemaName: "groupFileKeySchema" },
+      );
+      if (isError(inserted)) return inserted;
+      return readGroupKey(groupId, tx);
+    }, ctx);
+    if (isError(stored)) return stored;
+    if (stored === null) return newError({ code: "documentService:keyUnavailable" });
+    wrapped = stored;
+  }
+  try {
+    return await keys.unwrap(wrapped, groupId);
+  } catch (cause) {
+    return newError({ code: "documentService:keyUnavailable", cause });
+  }
+};
+
+export const documentBeginZSchema = z
+  .object({
+    /** Made on the device: the file is sealed with it as associated data. */
+    id: z.uuid(),
+    groupId: z.uuid(),
+    kind: z.enum(STORED_DOCUMENT_KINDS),
+    /** The note or event a file of kind `entry` is on; only with that kind. */
+    entryId: z.uuid().nullish(),
+    name: z.string().trim().min(1).max(DOCUMENT_NAME_MAX),
+    /** Checked against the list here, so a type off it gets its own refusal. */
+    mime: z.string().min(1).max(100),
+    /** The sealed file's size, and its sealed preview's (none for a PDF). */
+    fileBytes: z.number().int().positive(),
+    previewBytes: z.number().int().positive().nullable().optional(),
+    /** The file's key, wrapped by the group's key on the device. */
+    wrappedKey: z.string().min(1).max(1000),
+    /** Who sees the file; without one, the group's start for it (`defaultAudienceFor`). */
+    audience: z.enum(FILE_AUDIENCES).optional(),
+  })
+  .refine((v) => (v.kind === ENTRY_FILE_KIND) === (v.entryId != null), {
+    path: ["entryId"],
+  });
+export type DocumentBeginInput = z.input<typeof documentBeginZSchema>;
+
+const isDocumentMime = (mime: string): mime is (typeof DOCUMENT_MIMES)[number] =>
+  (DOCUMENT_MIMES as readonly string[]).includes(mime);
+
+/** Signed links the device PUTs a document's sealed file and preview to. */
+const uploadLinks = async (
+  store: NonNullable<ReturnType<typeof fileStore>>,
+  row: Pick<RecipientDocument, "fileKey" | "fileBytes" | "previewKey" | "previewBytes">,
+) => {
+  const type = "application/octet-stream";
+  const file = await store.uploadUrl(row.fileKey, {
+    type,
+    bytes: row.fileBytes,
+    expiresIn: LINK_SECONDS,
+  });
+  const preview =
+    row.previewKey === null || row.previewBytes === null
+      ? null
+      : await store.uploadUrl(row.previewKey, { type, bytes: row.previewBytes, expiresIn: LINK_SECONDS });
+  // The store's upload headers are the same for every link of one type.
+  return { fileUploadUrl: file.url, previewUploadUrl: preview?.url ?? null, uploadHeaders: file.headers };
+};
+
+/**
+ * Start adding a document (writers; an entry's file, whoever may change the
+ * entry): checks its type, the file cap and both
+ * limits against the live documents, stores a `pending` row and returns the
+ * links the device uploads the sealed file and preview to. A pending
+ * document counts against the limits for an hour, until it is confirmed.
+ * The same begin again, by its adder within that hour, gets fresh links for
+ * the same row; any other taken id is `exists`. A picked audience must be one
+ * the adder may give (`audienceChoices`); without one the file starts at the
+ * group's (`defaultAudienceFor`), so the adder always sees what they added.
+ */
+export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
+  withTransaction(async (tx) => {
+    const parsed = documentBeginZSchema.safeParse(input);
+    if (!parsed.success) return invalid("documentService:invalid", parsed.error);
+    const { id, groupId, kind, name, mime, fileBytes, wrappedKey } = parsed.data;
+    const previewBytes = parsed.data.previewBytes ?? null;
+    const entryId = parsed.data.entryId ?? null;
+
+    const role = await memberRole(ctx, groupId, tx);
+    if (isError(role)) return role;
+    if (entryId) {
+      const refused = await entryRefusal(ctx, entryId, tx, groupId);
+      if (refused) return refused;
+    } else if (!isWriterRole(role)) return newError({ code: "documentService:notAllowed" });
+    const picked = parsed.data.audience;
+    if (picked) {
+      const refused = audienceRefusal(kind, picked, role);
+      if (refused) return refused;
+    }
+    const configured = storage();
+    if (!configured) return unavailable();
+    if (!isDocumentMime(mime)) return newError({ code: "documentService:notAllowedType" });
+    if (fileBytes > MAX_SEALED_BYTES || (previewBytes ?? 0) > MAX_SEALED_BYTES)
+      return newError({ code: "documentService:tooLarge" });
+
+    const recipient = await careRecipientModel.get({
+      ...ctx,
+      tx,
+      filter: { groupId: { type: "eq", value: groupId } },
+    });
+    if (isError(recipient)) return recipient;
+    if (!recipient) return notFound();
+    const taken = await recipientDocumentModel.exists(id, tx);
+    if (isError(taken)) return taken;
+    if (taken) {
+      // A retry of the adder's own begin gets fresh links for the same row,
+      // with no new limit check: the row still counts while within the hold.
+      const own = await recipientDocumentModel.ownPending(id, actorId(ctx), tx);
+      if (isError(own)) return own;
+      const same =
+        own &&
+        own.groupId === groupId &&
+        own.kind === kind &&
+        own.entryId === entryId &&
+        own.name === name &&
+        own.mime === mime &&
+        own.fileBytes === fileBytes &&
+        own.previewBytes === previewBytes &&
+        own.wrappedKey === wrappedKey &&
+        (picked === undefined || own.audience === picked);
+      if (!same) return newError({ code: "documentService:exists" });
+      return { document: own, ...(await uploadLinks(configured.store, own)) };
+    }
+
+    let audience = picked;
+    if (!audience) {
+      const group = await careGroupModel.getById(groupId, { ...ctx, tx });
+      if (isError(group)) return group;
+      if (!group) return notFound();
+      // Refused above for an adder with no choices; an error, should that ever change.
+      const start = defaultAudienceFor(kind, group, role);
+      if (!start) return newError({ code: "documentService:audienceNotAllowed" });
+      audience = start;
+    }
+
+    const adding = fileBytes + (previewBytes ?? 0);
+    const locked = await recipientDocumentModel.lockLimits(groupId, actorId(ctx), tx);
+    if (locked) return locked;
+    const inGroup = await recipientDocumentModel.groupBytes(groupId, tx);
+    if (isError(inGroup)) return inGroup;
+    if (inGroup + adding > GROUP_STORAGE_LIMIT) return newError({ code: "documentService:groupFull" });
+    const byPerson = await recipientDocumentModel.personBytes(actorId(ctx), tx);
+    if (isError(byPerson)) return byPerson;
+    if (byPerson + adding > PERSON_STORAGE_LIMIT) return newError({ code: "documentService:personFull" });
+
+    const fileKey = randomUUID();
+    const previewKey = previewBytes === null ? null : randomUUID();
+    const data = {
+      id,
+      groupId,
+      recipientId: recipient.id,
+      kind,
+      entryId,
+      name,
+      mime,
+      fileBytes,
+      previewBytes,
+      fileKey,
+      previewKey,
+      wrappedKey,
+      audience,
+    };
+    // An entry's file is written for the actor, whom the table's permissions may refuse (checked above).
+    const created = entryId
+      ? await recipientDocumentModel.createFor(actorId(ctx), data, tx)
+      : await recipientDocumentModel.create({ ...ctx, tx, data });
+    if (isError(created)) return created;
+    if (!created) return notFound();
+
+    return { document: created, ...(await uploadLinks(configured.store, created)) };
+  }, ctx);
+
+/**
+ * Finish adding (the member who began it): each stored object must be the
+ * size declared, and the document is `ready`. Otherwise the row and its
+ * objects go, and it is `sizeMismatch`. A ready document is returned as is.
+ */
+export const confirm = async (ctx: ServiceContext, id: string) => {
+  const configured = storage();
+  if (!configured) return unavailable();
+  const { store } = configured;
+  const res = await withTransaction(async (tx) => {
+    const row = await recipientDocumentModel.getById(id, { ...ctx, tx });
+    if (isError(row)) return row;
+    if (!row) return notFound();
+    if (row.createdBy !== ctx.authUser?.id && !isSystemUser(ctx.authUser))
+      return newError({ code: "documentService:notAdder" });
+    if (row.state === "ready") return { row, mismatch: null };
+
+    const storedFile = await store.head(row.fileKey);
+    const storedPreview = row.previewKey === null ? null : await store.head(row.previewKey);
+    if (storedFile !== row.fileBytes || storedPreview !== row.previewBytes) {
+      const discarded = await recipientDocumentModel.discardPending(id, tx);
+      if (discarded) return discarded;
+      return { row: null, mismatch: [row.fileKey, row.previewKey].filter((key) => key !== null) };
+    }
+    const marked = await recipientDocumentModel.markReady(id, tx);
+    if (marked) return marked;
+    const ready = await recipientDocumentModel.getById(id, { ...ctx, tx });
+    if (isError(ready)) return ready;
+    return ready ? { row: ready, mismatch: null } : notFound();
+  }, ctx);
+  if (isError(res)) return res;
+  if (res.mismatch) {
+    // The row is gone (committed), so nothing points at these objects now.
+    for (const key of res.mismatch) await store.remove(key);
+    return newError({ code: "documentService:sizeMismatch" });
+  }
+  return res.row;
+};
+
+/**
+ * Download links for a ready document's sealed file and preview, for a
+ * member who sees its kind (others get not-found: the model's reads hide it).
+ * An entry's file is not-found while its entry is deleted.
+ */
+export const links = async (ctx: ServiceContext, id: string) => {
+  const configured = storage();
+  const row = await recipientDocumentModel.getById(id, ctx);
+  if (isError(row)) return row;
+  if (!row || row.state !== "ready") return notFound();
+  if (row.entryId) {
+    const entry = await liveEntry(ctx, row.entryId);
+    if (isError(entry)) return entry;
+  }
+  if (!configured) return unavailable();
+  const { store } = configured;
+  return {
+    fileUrl: await store.downloadUrl(row.fileKey, LINK_SECONDS),
+    previewUrl: row.previewKey === null ? null : await store.downloadUrl(row.previewKey, LINK_SECONDS),
+    expiresIn: LINK_SECONDS,
+  };
+};
+
+/**
+ * Soft delete (writers; an entry's file, whoever may change the entry). Its
+ * bytes stay stored, so Undo can bring it back; it stops counting at once.
+ */
+export const remove = (ctx: ServiceContext, id: string) =>
+  withTransaction(async (tx) => {
+    const file = await recipientDocumentModel.getById(id, { ...ctx, tx });
+    if (isError(file)) return file;
+    if (file?.entryId) {
+      const refused = await entryRefusal(ctx, file.entryId, tx);
+      if (refused) return refused;
+      const removed = await recipientDocumentModel.removeFor(actorId(ctx), id, tx);
+      return removed ?? notFound();
+    }
+    const res = await recipientDocumentModel.remove({
+      ...ctx,
+      tx,
+      filter: { id: { type: "eq", value: id } },
+    });
+    if (!isError(res) || res.code !== "baseModel:remove:nothingRemoved") return res;
+    const visible = await recipientDocumentModel.getById(id, { ...ctx, tx });
+    if (isError(visible)) return visible;
+    return visible ? newError({ code: "documentService:notAllowed" }) : notFound();
+  }, ctx);
+
+export const documentUpdateZSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string().trim().min(1).max(DOCUMENT_NAME_MAX).optional(),
+    /** Set: the picture is disturbing, and why; null clears the mark. */
+    disturbingReason: z.string().trim().min(1).max(DISTURBING_REASON_MAX).nullable().optional(),
+    /** Who sees the file: one the actor may give it (`audienceChoices`). */
+    audience: z.enum(FILE_AUDIENCES).optional(),
+  })
+  .refine((v) => v.name !== undefined || v.disturbingReason !== undefined || v.audience !== undefined, {
+    path: ["name"],
+  });
+export type DocumentUpdateInput = z.input<typeof documentUpdateZSchema>;
+
+/**
+ * Rename a ready document, set or clear its disturbing mark (a picture's
+ * only) or change its audience (to one the actor may give), by whoever may
+ * remove it: writers on a profile kind, and on an entry's file whoever may
+ * change the entry. Returns the changed fields.
+ */
+export const update = (ctx: ServiceContext, input: DocumentUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = documentUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("documentService:invalid", parsed.error);
+    const { id, name, disturbingReason, audience } = parsed.data;
+
+    const file = await recipientDocumentModel.getById(id, { ...ctx, tx });
+    if (isError(file)) return file;
+    if (!file || file.state !== "ready") return notFound();
+    const role = await memberRole(ctx, file.groupId, tx);
+    if (isError(role)) return role;
+    if (file.entryId) {
+      const refused = await entryRefusal(ctx, file.entryId, tx);
+      if (refused) return refused;
+    } else if (!isWriterRole(role)) return newError({ code: "documentService:notAllowed" });
+    if (audience !== undefined) {
+      const refused = audienceRefusal(file.kind, audience, role);
+      if (refused) return refused;
+    }
+    if (disturbingReason != null && !isImageMime(file.mime))
+      return newError({ code: "documentService:notImage" });
+
+    // The table's update permission is the system's only, so the write runs for the actor (checked above).
+    const updated = await recipientDocumentModel.updateFor(
+      actorId(ctx),
+      id,
+      {
+        ...(name === undefined ? {} : { name }),
+        ...(disturbingReason === undefined ? {} : { disturbingReason }),
+        ...(audience === undefined ? {} : { audience }),
+      },
+      tx,
+    );
+    if (isError(updated)) return updated;
+    if (!updated) return notFound();
+    return {
+      id: updated.id,
+      name: updated.name,
+      disturbingReason: updated.disturbingReason,
+      audience: updated.audience,
+    };
+  }, ctx);
+
+/**
+ * Undo of one's own remove: the same document back, as it was. Only the
+ * member who removed it, while they may still remove documents
+ * (`restoreOwnDelete`, in SQL; an entry's file, while they may change its
+ * live entry). A live document is returned as is.
+ */
+export const restore = (ctx: ServiceContext, id: string) =>
+  withTransaction(async (tx) => {
+    const locked = await recipientDocumentModel.lockForRestore(id, tx);
+    if (locked) return locked;
+    const visible = await recipientDocumentModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt) return visible;
+    if (visible.updatedBy !== ctx.authUser?.id) return newError({ code: "documentService:notYours" });
+    if (visible.entryId) {
+      const refused = await entryRefusal(ctx, visible.entryId, tx);
+      if (refused) return refused;
+      const back = await recipientDocumentModel.restoreFor(actorId(ctx), id, tx);
+      if (isError(back)) return back;
+      return back ?? newError({ code: "documentService:notAllowed" });
+    }
+    const restored = await recipientDocumentModel.restoreOwnDelete(id, {}, { ...ctx, tx });
+    if (isError(restored)) return restored;
+    return restored ?? newError({ code: "documentService:notAllowed" });
+  }, ctx);
+
+/** The group's bytes and the caller's (across their groups), with each limit, for any member. */
+export const usage = (ctx: ServiceContext, groupId: string) =>
+  withTransaction(async (tx) => {
+    const role = await memberRole(ctx, groupId, tx);
+    if (isError(role)) return role;
+    const group = await recipientDocumentModel.groupBytes(groupId, tx);
+    if (isError(group)) return group;
+    const person = await recipientDocumentModel.personBytes(actorId(ctx), tx);
+    if (isError(person)) return person;
+    return {
+      group: { bytes: group, limit: GROUP_STORAGE_LIMIT },
+      person: { bytes: person, limit: PERSON_STORAGE_LIMIT },
+    };
+  }, ctx);
+
+/** The caller's bytes across every group they add to, with the person limit; no group needed. */
+export const myUsage = async (ctx: ServiceContext) => {
+  const bytes = await recipientDocumentModel.personBytes(actorId(ctx));
+  if (isError(bytes)) return bytes;
+  return { bytes, limit: PERSON_STORAGE_LIMIT };
+};

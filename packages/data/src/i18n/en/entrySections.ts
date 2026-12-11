@@ -1,6 +1,6 @@
 import { defineNamespace } from "../namespace";
 
-// The entry page's sections: time, place, repeat, linked providers and todos, visit prep's entry point and sharing.
+// The entry page's sections: time, place, repeat, linked providers and todos, visit prep's entry point and sharing, and a note's photo line.
 export const entrySections = defineNamespace("entrySections", {
   time: {
     change: "Change when it happened",
@@ -54,4 +54,12 @@ export const entrySections = defineNamespace("entrySections", {
     failed: "Couldn't copy the link. Copy it here:",
     field: "Link to this entry",
   },
+  // A note's or event's Files band (the documents list's display).
+  files: {
+    title: "Files",
+    stack_one: "{{count}} file",
+    stack_other: "{{count}} files",
+  },
+  // A photo placed in a note, where its picture isn't shown (the timeline's rows).
+  photo: "Photo",
 });

@@ -1,21 +1,15 @@
 import type { LinkedProviderName } from "../providers/entryProviders";
 import type { ImportResult } from "../providers/providerImport";
 
-import { ENGLISH, wordsOf } from "@caretook/data/i18n";
+import { ENGLISH, importText, shellText, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { REMOVED_PROVIDER } from "../providers/entryProviders";
 import { chipLabel, withText } from "../providers/entryProvidersText";
 import {
-  ALREADY_HERE,
   alreadyIn,
   copiedTo,
-  COPY_ACTION,
-  COPY_BUTTON,
   copyTitle,
   fromGroupHeading,
-  IMPORT_ACTION,
-  IMPORT_TITLE,
   importButtonLabel,
   importSummary,
   notesStayIn,
@@ -130,7 +124,7 @@ describe("an entry's providers, in English and Spanish", () => {
       "with Removed provider",
       "con Profesional de salud eliminado",
     ]);
-    expect(REMOVED_PROVIDER).toBe("Removed provider");
+    expect(shellText.text.removedProvider).toBe("Removed provider");
   });
 });
 
@@ -217,8 +211,9 @@ describe("importing providers, in English and Spanish", () => {
       expect(both((w) => importButtonLabel(n, w))).toEqual([`Import ${n}`, `Importar ${n}`]);
   });
 
-  it("keeps the fixed words in English until a screen asks", () => {
-    expect([IMPORT_ACTION, IMPORT_TITLE, ALREADY_HERE, COPY_ACTION, COPY_BUTTON]).toEqual([
+  it("words the fixed parts in the catalog's English", () => {
+    const { action, title, alreadyHere, copy } = importText.text;
+    expect([action, title, alreadyHere, copy.action, copy.button]).toEqual([
       "Import from another group",
       "Import providers",
       "Already here",

@@ -5,6 +5,7 @@ import { REMOVED_PASS } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import * as booklet from "./route";
 import { page as schedulePage } from "./pages/schedule";
+import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, medicationPass, pgJson, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
@@ -231,6 +232,21 @@ describe("the booklet's schedule sheet", () => {
       .toBe("No Events in the next 14 days.");
     expect(days()).toEqual([]);
     expect(picked()).toBe(true);
+  });
+  test("in Spanish, the sheet's headings, its days and an event line follow the language", async () => {
+    await applyLanguage("es");
+    try {
+      await open();
+      await expect
+        .poll(() => sheet()?.querySelector("[data-schedule-field=day]")?.textContent)
+        .toMatch(/^jueves/);
+      expect(sheet()?.querySelector("[data-booklet-field=title]")?.textContent).toBe("Horario");
+      expect(days()[0]?.events.map((e) => e.time)[0]).toBe("Todo el día");
+      expect(days()[0]?.events[1]?.providers).toBe("con Dr. Ana Tran");
+      expect(slots().map((slot) => slot.heading)).toContain("Cada pocas horas");
+    } finally {
+      await applyLanguage("en");
+    }
   });
   // The easy roles can't open the booklet at all (its route is "Not found" for them), so only the viewer is checked.
 });

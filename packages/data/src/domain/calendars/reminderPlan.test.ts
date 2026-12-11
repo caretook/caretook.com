@@ -7,7 +7,6 @@ import {
   planReminders,
   readReminderKey,
   reminderKey,
-  reminderLeadLabel,
   reminderSendAt,
 } from "./reminderPlan";
 
@@ -308,15 +307,5 @@ describe("planReminders", () => {
       reminderKey({ userId: ANA, groupId: GROUP, uid: visit.uid, lead: 60, start: moved.start }),
     );
     expect(readReminderKey("invite:abc")).toBeNull();
-  });
-
-  it("labels each lead", () => {
-    expect(reminderLeadLabel("eveningBefore")).toBe("The evening before, at 18:00");
-    expect(reminderLeadLabel("morningOf")).toBe("The morning of, at 7:00");
-    expect([120, 60, 30].map((l) => reminderLeadLabel(l as 120 | 60 | 30))).toEqual([
-      "2 h before",
-      "1 h before",
-      "30 min before",
-    ]);
   });
 });

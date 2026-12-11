@@ -20,7 +20,7 @@ const UNKNOWN: ConditionRow[] = [];
  * (`tryJotLines`; none until the device has answered, so none changes under a
  * finger) and the box, which stays on this page after Save. A tapped line
  * fills the box and waits. The page that hosts it has the heading
- * (`TRY_JOT_TITLE`), and shows it only to roles that log. `size` is the box's.
+ * (`jot`'s `tryJot.title`), and shows it only to roles that log. `size` is the box's.
  */
 export function TryJot({ size }: { size?: QuickEntrySize }) {
   const t = useText(jot);

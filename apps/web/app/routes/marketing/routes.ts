@@ -1,5 +1,21 @@
 import { type RouteConfigEntry, index, layout, route } from "@react-router/dev/routes";
 
+import { MARKETING_PAGES, pageLanguages, pagePath, translatedRouteId } from "./site/pages";
+
+/**
+ * A translated page's routes: its own module again, at its address in each
+ * language besides English (`/es/about`), under an id naming the language.
+ */
+const translatedRoutes: RouteConfigEntry[] = MARKETING_PAGES.flatMap((page) =>
+  pageLanguages(page.id)
+    .slice(1)
+    .map((language) =>
+      route(pagePath(page.id, language).slice(1), `routes/marketing/${page.id}/route.tsx`, {
+        id: translatedRouteId(page.id, language),
+      }),
+    ),
+);
+
 // The marketing site (web only): prerendered at build (react-router.config.ts);
 // its paths are listed in routes/marketing/site/pages.ts. New pages append here.
 export const marketingRoutes: RouteConfigEntry[] = [
@@ -13,6 +29,7 @@ export const marketingRoutes: RouteConfigEntry[] = [
     route("terms", "routes/marketing/terms/route.tsx"),
     route("health-data-privacy", "routes/marketing/health-data-privacy/route.tsx"),
     route("accessibility", "routes/marketing/accessibility/route.tsx"),
+    ...translatedRoutes,
   ]),
   route("sitemap.xml", "routes/marketing/sitemap/route.ts"),
   route("robots.txt", "routes/marketing/robots/route.ts"),

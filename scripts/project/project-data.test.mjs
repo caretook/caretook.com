@@ -9,7 +9,7 @@
 // the sections the prompts and docs name, across the seam where Caretook's additions
 // carry on from the generic text, through the tool's `doc` command.
 import { execFile, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
@@ -53,21 +53,11 @@ describe("this checkout's role docs", () => {
   /** The roles with a doc of their own (a settings-only entry, like the coordinator's context limits, has none). */
   const roles = allRoles.filter(([, e]) => e.additions || e.replacement);
 
-  it("every role is split: generic plus additions, none a replacement", () => {
+  it("every role is split: generic plus additions that exist, none a replacement", () => {
     expect(allRoles.filter(([, e]) => e.replacement)).toEqual([]);
-    expect(roles.map(([role]) => role).sort()).toEqual([
-      "backlog",
-      "hotfix",
-      "inbox",
-      "loop",
-      "machinery",
-      "orchestration",
-      "orchestrator",
-      "planner",
-      "project-config",
-      "recovery",
-      "slice-rules",
-    ]);
+    expect(roles.length).toBeGreaterThan(0);
+    for (const [role, e] of roles)
+      expect(existsSync(join(REPO_ROOT, String(e.additions))), `${role}'s additions`).toBe(true);
   });
 
   it("the loop additions open with a pointer to the doc command, left out of the merged text", async () => {

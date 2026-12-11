@@ -6,7 +6,7 @@ import { render } from "vitest-browser-react";
 import { MemoryRouter } from "react-router";
 import * as booklet from "../booklet/route";
 import { TimeZoneLine } from "./BasicsForm";
-import { PROFILE_NEEDS_CONNECTION as NEEDS_CONNECTION } from "../../../../lib/profiles/recipientDisplay";
+import { profile as profileText } from "@caretook/data/i18n";
 import { recipientDetails, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
@@ -37,6 +37,7 @@ const WRITER_SECTIONS = [
   "basics",
   "allergies",
   "conditions",
+  "documents",
   "note",
   "routine",
   "contact",
@@ -263,11 +264,11 @@ describe("offline", () => {
       expect(editLink(sel), sel).toBeNull();
       expect(
         document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent?.trim(),
-      ).toBe(NEEDS_CONNECTION);
+      ).toBe(profileText.text.needsConnection);
     }
     await expect
       .element(getByCss("main [data-profile-header] [data-needs-connection]"))
-      .toHaveTextContent(NEEDS_CONNECTION);
+      .toHaveTextContent(profileText.text.needsConnection);
     expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
 
     device.connect(true);
@@ -291,7 +292,7 @@ describe("offline", () => {
     await expect.element(field("name")).toBeInTheDocument();
     await expect
       .element(getByCss("[role=dialog] [data-needs-connection]"))
-      .toHaveTextContent(NEEDS_CONNECTION);
+      .toHaveTextContent(profileText.text.needsConnection);
     await expect.element(submit()).toBeDisabled();
   });
 });

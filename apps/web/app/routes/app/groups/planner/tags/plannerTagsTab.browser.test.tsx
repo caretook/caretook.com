@@ -5,6 +5,9 @@ import { page, userEvent } from "vitest/browser";
 import { at, fx, recordTag, tag, TEST_USER, todo } from "../../../../../../test/fixtures";
 import { fixClock, found, waitUntil } from "../../../../../../test/found";
 import { getByCss } from "../../../../../../test/locators";
+import { sheetFits } from "../../../../../../test/sheet";
+import { common } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 import {
   AIDE,
   CARDIOLOGY,
@@ -241,6 +244,25 @@ describe("the Planner's Tags tab", () => {
     localStorage.setItem(`caretook:settings:${TEST_USER.id}`, JSON.stringify({ tagsView: "cards" }));
     await openTags({ extra: [...extra, ...homeCare] });
     await expect.poll(homeLooks).toEqual(looksOf("full"));
+  });
+
+  test("Filter's sheet shows one kind under the tags (?kind=), with the listed rows' count; a second tap shows all again", async () => {
+    const device = await openTags({ extra: [...extra, ...homeCare] });
+    await expect.poll(homeRows).toHaveLength(5);
+    await userEvent.click(page.getByRole("button", { name: "Filter", exact: true }));
+    const sheet = page.getByRole("dialog", { name: "Filter tags" });
+    await expect.element(sheet).toBeVisible();
+    await sheetFits();
+    await userEvent.click(sheet.getByRole("button", { name: "Todos", exact: true }));
+    await expect.poll(() => device.location()).toBe(`${TAGS_URL}?kind=todo`);
+    await expect.poll(homeRows).toEqual([["todo", BARS.id]]);
+    // Knee's todo and Home care's: the rows listed.
+    await expect
+      .element(getByCss("main [data-filter-result]"))
+      .toHaveTextContent(textOf(common)("kit.activeFilters.result.items", { count: 2 }));
+    await userEvent.click(sheet.getByRole("button", { name: "Todos", exact: true }));
+    await expect.poll(() => device.location()).toBe(TAGS_URL);
+    await expect.poll(homeRows).toHaveLength(5);
   });
 
   test("with no tags it says how to add one", async () => {

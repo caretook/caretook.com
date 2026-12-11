@@ -273,6 +273,15 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "calendars.group.setDetailsAllowed": signedIn,
   "calendars.google.status": signedIn,
   "calendars.google.disconnect": signedIn,
+  "documents.groupKey": signedIn,
+  "documents.begin": signedIn,
+  "documents.confirm": signedIn,
+  "documents.links": signedIn,
+  "documents.update": signedIn,
+  "documents.remove": signedIn,
+  "documents.restore": signedIn,
+  "documents.usage": signedIn,
+  "documents.myUsage": signedIn,
 
   // ---- Better Auth (/api/auth/*): served endpoints, minus disabledPaths and SERVER_ONLY ----
   // auth.session counts any request carrying a session; listed where one is needed.
@@ -384,6 +393,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   },
   "/api/cron/outbox": { kind: "cron", limits: ["secret.cron"] },
   "/api/cron/calendar": { kind: "cron", limits: ["secret.cron"] },
+  "/api/cron/files": { kind: "cron", limits: ["secret.cron"] },
   "/api/webhooks/resend": { kind: "webhook", limits: ["secret.webhook"] },
   // The staff pages' loaders call the admin procedures in process.
   "/admin/*": { kind: "staff", limits: ["user.default"] },

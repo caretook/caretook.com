@@ -9,6 +9,7 @@ import { rgba } from "../../../../../test/contrast";
 import { at, condition, conditionChangeEntry, fx } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { accentClass } from "~/components/ui";
+import { entryKind, entryKinds } from "@caretook/data/labels/timeline";
 import { KIND_META, TODO_CHIP } from "~/lib/timeline/entryDisplay";
 import * as timeline from "./timelineWithBox";
 import { iconOf, openTimeline, rowOf, TIMELINE_URL } from "./timelineWorld";
@@ -52,7 +53,8 @@ describe("entry colours", () => {
   test.each(["light", "dark"] as const)("a day with every kind, in %s", async (theme) => {
     await openTimeline({ fixtures: EVERY_KIND, theme });
     for (const kind of KINDS) {
-      const { label, plural, accent, look } = KIND_META[kind];
+      const { accent, look } = KIND_META[kind];
+      const [label, plural] = [entryKind[kind], entryKinds[kind]];
       const row = await found(() => rowOf(label));
       const link = iconOf(row);
       expect(link.getAttribute("aria-label"), kind).toBe(`Show only ${plural.toLowerCase()}`);

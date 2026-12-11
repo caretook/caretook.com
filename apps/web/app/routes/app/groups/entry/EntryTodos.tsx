@@ -208,7 +208,7 @@ function EntryTodoRow({
   const state = todoState(todo, now, timeZone);
   const assignee = assigneeLabel(todo, nameOf, words);
   const line = todo.doneAt
-    ? doneText(todo, nameOf, now, timeZone, words)
+    ? doneText(todo, nameOf, now, timeZone, group.userId, words)
     : dueText(todo, now, timeZone, words);
   return (
     <li className="flex items-start gap-3 py-2.5" data-todo={todo.id} data-todo-state={state}>

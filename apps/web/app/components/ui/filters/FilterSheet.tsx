@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { FoldContext } from "./FilterFold";
-import type { FilterSheetOption, FilterSheetSection, FilterState } from "../filterModel";
+import type { FilterNoun, FilterSheetOption, FilterSheetSection, FilterState } from "../filterModel";
 
 import { useState } from "react";
 import { Button } from "../Button";
@@ -20,8 +20,10 @@ export type FilterSheetProps = {
   state: FilterState;
   /** Every chip, Clear all and the range fields hand back the whole new state. */
   onChange: (next: FilterState) => void;
-  /** How many entries the state shows, for "Show N entries". */
+  /** How many rows the state shows, for "Show N entries". */
   count: number;
+  /** What the rows are called in "Show N …" (default: entries). */
+  noun?: FilterNoun;
   /** A folded section's line while nothing is on, per section id ("Any time", "Anyone"); else "Any". */
   anyLabels?: Readonly<Record<string, string>>;
   /** A chip's icon while it is off (a kind's); a person's avatar otherwise. */
@@ -42,7 +44,7 @@ const startOpen = (sections: readonly FilterSheetSection[], state: FilterState) 
  * The shared filter sheet over `Sheet`: the model's sections as toggle chips
  * (a check when on), a chosen option's sub-choices nested under it, the custom
  * range's two date fields, and a pinned footer with Clear all and "Show N
- * entries" (which closes it). Sections fold: the first starts open, as does
+ * entries" (the list's `noun`; it closes the sheet). Sections fold: the first starts open, as does
  * any with a choice on; a folded one is one line naming what is on (a
  * person section's avatars first). `keepOpen` opens them all, and the
  * switch beside them sets it. `short` is a centred card with every section open.
@@ -66,6 +68,7 @@ function FilterSheetBody({
   state,
   onChange,
   count,
+  noun = "entries",
   anyLabels = {},
   optionIcon,
   keepOpen = false,
@@ -124,7 +127,7 @@ function FilterSheetBody({
           </Button>
         )}
         <Button variant="primary" className="ms-auto" onClick={onDone}>
-          {count === 0 ? t("kit.filterSheet.showNone") : t("kit.filterSheet.show", { count })}
+          {count === 0 ? t(`kit.filterSheet.showNone.${noun}`) : t(`kit.filterSheet.show.${noun}`, { count })}
         </Button>
       </div>
     </div>

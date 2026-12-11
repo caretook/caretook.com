@@ -1,5 +1,7 @@
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 
+import { booklet } from "@caretook/data/i18n";
+import { describedPage } from "~/lib/booklet/booklet";
 import { loadWeeklyData, useWeeklySheet, WeeklyChart } from "~/components/print/weekly";
 
 // The weekly bedside chart in the booklet: this week (Monday on, in the
@@ -19,9 +21,14 @@ function WeeklyPage({ groupId, initial }: BookletSheetProps<WeeklyRows>) {
 export const page: BookletPage<WeeklyRows> = {
   id: "weekly",
   order: 30,
-  title: "Weekly medication chart",
-  purpose: "This week's chart for the bedside: a box for each dose to mark as it's given.",
-  marks: "Mark each dose G (given), S (skipped) or R (refused) and add your initials.",
+  ...describedPage((words) => {
+    const t = words.of(booklet);
+    return {
+      title: t("pages.weekly.title"),
+      purpose: t("pages.weekly.purpose"),
+      marks: t("pages.weekly.marks"),
+    };
+  }),
   orientation: "landscape",
   visible: () => true,
   load: (db, groupId) => loadWeeklyData(db, groupId),

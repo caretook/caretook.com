@@ -64,6 +64,9 @@ export const members = defineNamespace("members", {
     title: "Invite by email",
     intro: "We'll email them a link that works for 7 days, with that address only.",
     email: "Email",
+    language: "Their language",
+    languageHelp:
+      "The invitation is written in it, and a new account starts in it. They can change it later.",
     submit: "Send invitation",
     sending: "Sending…",
     enterEmail: "Enter an email address.",

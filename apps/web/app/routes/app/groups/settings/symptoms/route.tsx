@@ -1,8 +1,8 @@
 import type { Route } from "./+types/route";
-import type { Answered } from "../../../settings/account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 import type { SymptomCatalogRow as Row } from "~/lib/timeline/symptomCatalogPage.sync";
 
-import { entryWords } from "@caretook/data/i18n";
+import { entryWords, members } from "@caretook/data/i18n";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { EmptyState, List } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -18,7 +18,7 @@ import {
   useSymptomCatalogPage,
 } from "~/lib/timeline/symptomCatalogPage.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { FOR_USER_FIELD } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedSaveFor } from "../api";
 import { symptomCatalogAccess } from "../groupSettings";
 import { SymptomCatalogRow } from "./SymptomCatalogRow";
@@ -61,7 +61,8 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   try {
     if (intent === "archive") await rpc.timeline.symptomTypes.archive({ groupId, id }, asShownTo);
     else if (intent === "unarchive") await rpc.timeline.symptomTypes.unarchive({ groupId, id }, asShownTo);
-    else return { ok: false, error: "Unknown action.", issues: [] };
+    // `members` comes with `failedSaveFor` (../api), which every settings page loads.
+    else return { ok: false, error: textOf(members)("unknownAction"), issues: [] };
     return { ok: true };
   } catch (e) {
     return failedSaveFor(e, forUser);

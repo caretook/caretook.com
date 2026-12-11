@@ -4,7 +4,6 @@ import type { TodoTree, TreeTodo } from "./todoTreeView";
 import { todos as todoText } from "@caretook/data/i18n";
 import type { TodoRuleFields } from "@caretook/data/domain";
 import { assigneeOf, localDate, todoState, dayHeading } from "@caretook/data/domain";
-import { todoWho } from "@caretook/data/labels/filters";
 import { activeWords } from "~/lib/i18n/useWords";
 
 // The todo list's shape (pure; web:unit tests it): which todos the
@@ -15,8 +14,6 @@ import { activeWords } from "~/lib/i18n/useWords";
 export const TODO_WHO = ["everyone", "mine", "unassigned"] as const;
 export type TodoWho = (typeof TODO_WHO)[number];
 
-export const WHO_LABELS: Record<TodoWho, string> = todoWho;
-
 /** The filter's URL param. */
 export const WHO_PARAM = "who";
 
@@ -24,21 +21,6 @@ export const WHO_PARAM = "who";
 export const parseWho = (search: string): TodoWho | null => {
   const value = new URLSearchParams(search).get(WHO_PARAM);
   return (TODO_WHO as readonly (string | null)[]).includes(value) ? (value as TodoWho) : null;
-};
-
-/** `search` with the filter set to `who`. */
-export const setWho = (search: string, who: TodoWho) => {
-  const params = new URLSearchParams(search);
-  params.set(WHO_PARAM, who);
-  return `?${params.toString()}`;
-};
-
-/** `search` without `?who=` (the list's default, Everyone). */
-export const clearWho = (search: string) => {
-  const params = new URLSearchParams(search);
-  params.delete(WHO_PARAM);
-  const rest = params.toString();
-  return rest ? `?${rest}` : "";
 };
 
 /** The list's quick text filter's URL param (the search box; never a filter in the menu). */

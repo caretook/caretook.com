@@ -2,6 +2,7 @@ import type { EntryCondition, EntryFilters, LocalQuery } from "../timeline/timel
 import type { DeviceRow, providers, timelineEntries, timelineEntryProviders } from "../sync/schema";
 
 import { matchesText, textTokens } from "../core/textFilter";
+import { entryTiming } from "./upcoming";
 import { windowMembersQuery } from "../timeline/entryMembers.sync";
 import { windowNeedsQuery } from "../timeline/entryNeeds.sync";
 import { windowDocumentsQuery } from "../live-notes/notes.sync";
@@ -9,6 +10,7 @@ import { groupRolesQuery } from "../timeline/groupRoles.sync";
 import {
   pastEventsFrom,
   pastEventsWindow,
+  toEntryTimes,
   UPCOMING_HORIZON_DAYS,
   upcomingWindow,
 } from "../timeline/timeline.sync";
@@ -88,16 +90,29 @@ export const pastQueries = (
   };
 };
 
-/** A past event's own text for the search box: its title and place (its document's text is the preview). */
-export type PastTextRow = DeviceRow<typeof timelineEntries, "id" | "title" | "place">;
+/**
+ * A past event's own text for the search box: its title and place (its
+ * document's text is the preview), and its times (whether the list shows it yet).
+ */
+export type PastTextRow = DeviceRow<
+  typeof timelineEntries,
+  "id" | "title" | "place" | "occurred_at" | "time_zone" | "ends_at" | "all_day"
+>;
+
+/** What the search box matches of a past event (`PastTextRow`'s text). */
+type PastText = Pick<PastTextRow, "id" | "title" | "place">;
 
 /**
  * Every past event under the other filters (uncapped: the text filter
- * searches all of them, not the loaded page), with its text.
+ * searches all of them, not the loaded page, and the result line counts
+ * them), with its text and times.
  */
 export const pastTextQuery = (groupId: string, filters: EntryFilters, cutoff: string): LocalQuery => {
   const from = pastEventsFrom(groupId, { ...filters, match: null }, cutoff);
-  return { sql: `SELECT id, title, place ${from.sql}`, params: from.params };
+  return {
+    sql: `SELECT id, title, place, occurred_at, time_zone, ends_at, all_day ${from.sql}`,
+    params: from.params,
+  };
 };
 
 /**
@@ -115,15 +130,42 @@ export const pastDocumentsQuery = (groupId: string, filters: EntryFilters, cutof
  * The ids go to the local SQL query, so paging counts only the matches.
  */
 export const pastTextCondition = (
-  rows: readonly PastTextRow[],
+  rows: readonly PastText[],
   previews: ReadonlyMap<string, string>,
   q: string,
 ): EntryCondition | null => {
-  const tokens = textTokens(q);
-  if (tokens.length === 0) return null;
-  const ids = rows.filter((r) => matchesText(tokens, r.title, r.place, previews.get(r.id))).map((r) => r.id);
+  if (textTokens(q).length === 0) return null;
+  const ids = pastTextMatches(rows, previews, q).map((r) => r.id);
   return { sql: "timeline_entry.id IN (SELECT value FROM json_each(?))", params: [JSON.stringify(ids)] };
 };
+
+/** The rows whose title, place or document text has every word of `q`; all of them without text. */
+const pastTextMatches = <R extends PastText>(
+  rows: readonly R[],
+  previews: ReadonlyMap<string, string>,
+  q: string,
+) => {
+  const tokens = textTokens(q);
+  return tokens.length === 0
+    ? rows
+    : rows.filter((r) => matchesText(tokens, r.title, r.place, previews.get(r.id)));
+};
+
+/**
+ * How many events the Past tab lists for `q` at `now`, every page: the
+ * matching rows that `entryTiming` calls past (one in progress, or all day
+ * today, is Upcoming's, as `pastSections` leaves it).
+ */
+export const pastTextCount = (
+  rows: readonly PastTextRow[],
+  previews: ReadonlyMap<string, string>,
+  q: string,
+  now: Date,
+) =>
+  pastTextMatches(rows, previews, q).filter((r) => {
+    const times = toEntryTimes(r);
+    return times !== null && entryTiming({ id: r.id, ...times }, now) === "past";
+  }).length;
 
 /** A rescheduled event's new one: its id and start (local text). */
 export type RescheduledTargetRow = DeviceRow<typeof timelineEntries, "id" | "occurred_at">;

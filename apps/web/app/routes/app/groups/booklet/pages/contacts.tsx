@@ -6,8 +6,12 @@ import type { ContactsPhone, ContactsSection } from "../contactsSheet";
 import type { ReactNode } from "react";
 
 import { canReadRecipient } from "@caretook/data/domain";
+import { booklet, careText, providerShell } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
+import { describedPage } from "~/lib/booklet/booklet";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { loadMemberDetailRows, memberDetailsQuery } from "~/lib/care-groups/members.sync";
 import { toRecipientDetails } from "~/lib/profiles/recipientDetails";
 import { loadRecipientDetailsRows, recipientDetailsQuery } from "~/lib/profiles/recipientDetails.sync";
@@ -28,8 +32,6 @@ type ContactsRows = {
   detailsRows: RecipientDetailsRow[];
   providerRows: ProviderRow[];
 };
-
-const TITLE = "Care team contacts";
 
 const Muted = ({ children }: { children: ReactNode }) => (
   <span className="text-base-content/70">{children}</span>
@@ -61,6 +63,8 @@ const COLUMNS = "grid gap-x-6 gap-y-4 sm:grid-cols-2 print:grid-cols-2";
 const PAIRED = new Set<ContactsSection["id"]>(["callFirst", "careTeam"]);
 
 function SectionBody({ section, headingId }: { section: ContactsSection; headingId: string }) {
+  const care = useText(careText);
+  const shell = useText(providerShell);
   switch (section.id) {
     case "callFirst":
       return (
@@ -83,7 +87,7 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
                     className="ml-1.5 rounded border px-1 text-xs font-semibold"
                     data-contacts-badge="primary"
                   >
-                    Primary contact
+                    {care("emergency.primaryBadge")}
                   </span>
                 )}
                 <Phones phones={e.phones} />
@@ -127,7 +131,7 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
               data-contacts-after-hours=""
             >
               <h4 id={`${headingId}-after-hours`} className="font-semibold">
-                After hours
+                {shell("phone.afterHours")}
               </h4>
               <ul className={LIST}>
                 {section.afterHours.map((a) => (
@@ -162,6 +166,8 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
 function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows>) {
   const headingId = useId();
   const { role } = useGroup();
+  const t = useText(booklet);
+  const words = useWords();
   const q = useMemo(
     () => ({
       members: memberDetailsQuery(groupId),
@@ -177,12 +183,15 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
 
   const sections = useMemo(
     () =>
-      contactsSheet({
-        members: memberRows,
-        outsideContacts: readsOutside ? toRecipientDetails(detailsRows[0]).outsideContacts : [],
-        providers: toProviders(providerRows),
-      }),
-    [memberRows, detailsRows, providerRows, readsOutside],
+      contactsSheet(
+        {
+          members: memberRows,
+          outsideContacts: readsOutside ? toRecipientDetails(detailsRows[0]).outsideContacts : [],
+          providers: toProviders(providerRows),
+        },
+        words,
+      ),
+    [memberRows, detailsRows, providerRows, readsOutside, words],
   );
 
   // With only one of the pair (an empty section is left out), it takes the width.
@@ -208,8 +217,8 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
       aria-labelledby={headingId}
       data-booklet-contacts=""
     >
-      <BookletPageHeader title={TITLE} headingId={headingId} now={now} />
-      {sections.length === 0 && <p>No contacts yet.</p>}
+      <BookletPageHeader title={t("pages.contacts.title")} headingId={headingId} now={now} />
+      {sections.length === 0 && <p>{t("contacts.none")}</p>}
       {paired.length === 2 ? (
         <div className={COLUMNS} data-contacts-columns="">
           {paired.map(renderSection)}
@@ -225,10 +234,10 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
 export const page: BookletPage<ContactsRows> = {
   id: "contacts",
   order: 60,
-  title: TITLE,
-  purpose:
-    "Who to call: the emergency order, the care team, providers with after-hours numbers, and pharmacies.",
-  marks: null,
+  ...describedPage((words) => {
+    const t = words.of(booklet);
+    return { title: t("pages.contacts.title"), purpose: t("pages.contacts.purpose"), marks: null };
+  }),
   orientation: "portrait",
   visible: () => true,
   load: async (db, groupId) => {

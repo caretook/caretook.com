@@ -14,9 +14,9 @@ import { GROUP_SETUP_STEPS, groupSetupFinished } from "~/lib/app-shell/groupSetu
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { resetInstall, watchInstall } from "~/lib/app-shell/install";
-import { TRY_JOT_TITLE, tryJotLines } from "~/components/quick-entry/quickEntryCopy";
+import { tryJotLines } from "~/components/quick-entry/quickEntryCopy";
 import * as install from "./install/route";
-import { setup as setupText } from "@caretook/data/i18n";
+import { jot as jotText, setup as setupText } from "@caretook/data/i18n";
 import { installSteps as stepsOf } from "~/components/install/installCopy";
 import { textOf } from "~/lib/i18n/text";
 import * as jot from "./jot/route";
@@ -230,7 +230,9 @@ describe("the whole flow", () => {
     // The last step's Next goes to Try Jot: lines from the records just added, no step of its own.
     await next();
     await expect.poll(device.location).toBe(JOT_PAGE);
-    await expect.element(page.getByRole("heading", { name: TRY_JOT_TITLE, level: 1 })).toBeVisible();
+    await expect
+      .element(page.getByRole("heading", { name: jotText.text.tryJot.title, level: 1 }))
+      .toBeVisible();
     await expect.poll(lines).toEqual(
       tryJotLines({
         providers: [{ name: "Dr. Imani Castellanos", type: "clinician" }],

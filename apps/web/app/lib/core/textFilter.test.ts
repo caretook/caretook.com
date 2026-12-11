@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { matchesText, matchingText, textTokens } from "./textFilter";
+import { matchesText, textTokens } from "./textFilter";
 
 describe("textTokens", () => {
   test("folds case and accents and splits on spaces", () => {
@@ -19,12 +19,5 @@ describe("matchesText", () => {
   test("no words match everything; missing fields are skipped", () => {
     expect(matchesText([], null)).toBe(true);
     expect(matchesText(textTokens("x"), null, undefined, "")).toBe(false);
-  });
-});
-
-describe("matchingText", () => {
-  test("names the text, trimmed, or nothing", () => {
-    expect(matchingText(" eye ")).toBe(" matching “eye”");
-    expect(matchingText("")).toBe("");
   });
 });

@@ -5,7 +5,9 @@ import { afterEach, describe, expect, test } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
+import { common } from "@caretook/data/i18n";
 import { SEARCH_PLACEHOLDER } from "~/components/ui/SearchFilterBar";
+import { activeWords } from "~/lib/i18n/useWords";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { searchEndText } from "./timelineSearch";
 import { at, fx, TEST_USER } from "../../../../../test/fixtures";
@@ -25,7 +27,7 @@ import {
 // The timeline's search on the test device (from search.mjs):
 // the magnifier's field narrowing the list as you type,
 // `?q=` through a reload and Back, with the kind filter, the Matching chip's
-// ✕, the empty state and the announcement, the Today card's appointment
+// ✕ and its result line, the empty state and the announcement, the Today card's appointment
 // showing only a match, paging to the oldest match and a new search
 // starting from one page, cards at 1280, a viewer, a search used there
 // joining the recent searches; marks and snippets in rows and cards, with
@@ -71,6 +73,9 @@ const chipStarting = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("[data-active-filters] button")].find((a) =>
     (a.getAttribute("aria-label") ?? a.textContent ?? "").startsWith(text),
   );
+/** The result line under the chips, and the number in it (NaN while it has none). */
+const resultText = () => document.querySelector("[data-filter-result]")?.textContent ?? "";
+const resultCount = () => Number(/\d+/.exec(resultText())?.[0]);
 const statusText = () => document.querySelector("[data-search-status]")?.textContent ?? "";
 const params = (location: string) => new URLSearchParams(location.split("?")[1] ?? "");
 const vitals = () => document.querySelector('[data-today-row="vitals"]')?.textContent ?? "";
@@ -172,6 +177,27 @@ describe("searching the timeline", () => {
     await userEvent.click(await found(() => chipStarting("Matching")));
     await expect.poll(() => params(empty.location()).has("q")).toBe(false);
     expect(params(empty.location()).get("kind")).toBe("vital");
+  });
+
+  test("with only the search on, the result line counts the search's matches, not the whole timeline, follows a changed search, and says none match when nothing does", async () => {
+    await open("?q=quince");
+    await expect.poll(() => texts().length).toBe(3);
+    expect(chipStarting("Matching")).toBeDefined();
+    expect(document.querySelector("[data-filter-clear-all]")).toBeNull();
+    await expect.poll(resultCount).toBe(3);
+
+    // The chip and its line show while the field is closed: change the search, then close it.
+    await openField();
+    await userEvent.type(await found(field), " alpha");
+    await expect.poll(() => texts().length).toBe(1);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(resultCount).toBe(1);
+
+    await openField();
+    await userEvent.type(await found(field), " zzzz");
+    await expect.poll(() => document.querySelector("[data-empty]")).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(resultText).toBe(activeWords().of(common)("kit.filterSheet.showNone.entries"));
   });
 
   test("Back after opening a match comes back to the search", async () => {

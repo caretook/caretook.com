@@ -101,11 +101,12 @@ describe("the device's text", () => {
 
 describe("the text a page loads", () => {
   /** The module as a page of its own has it, at `pathname`. */
-  const pageAt = async (pathname: string) => {
+  /** `lang` is `<html lang>`, the language the server rendered the page in. */
+  const pageAt = async (pathname: string, lang = "en") => {
     vi.resetModules();
     vi.stubGlobal("location", { pathname, protocol: "https:" });
     vi.stubGlobal("localStorage", { setItem: vi.fn() });
-    vi.stubGlobal("document", { cookie: "" });
+    vi.stubGlobal("document", { cookie: "", documentElement: { lang } });
     return {
       ...(await import("./language")),
       ...(await import("./chooseLanguage")),
@@ -138,6 +139,32 @@ describe("the text a page loads", () => {
     await page.chooseLanguage("en");
     expect(await page.chooseLanguage("es")).toBe("shown");
     expect(asked()).toEqual(["public"]);
+  });
+
+  it("is the rendered language's public text at a start on a translated page, the device staying in its own", async () => {
+    const page = await pageAt("/es/contact", "es");
+    await page.startLanguage(inputs({ browserLanguages: ["en-US"] }));
+    expect(page.text.language).toBe("en");
+    expect(page.text.hasResourceBundle("es", "publicForms")).toBe(true);
+    expect(asked()).toEqual(["public"]);
+  });
+
+  it("is nothing at a start on an English device on a shared page the server rendered in Spanish", async () => {
+    for (const path of ["/sign-in", "/app/groups/1/timeline"]) {
+      const page = await pageAt(path, "es");
+      expect(page.startLanguage(inputs({ saved: "en" }))).toBeNull();
+    }
+    expect(asked()).toEqual([]);
+  });
+
+  it("is the public text of an /es/ page on an English device, and a Spanish device still loads its groups", async () => {
+    const about = await pageAt("/es/about", "es");
+    await about.startLanguage(inputs({ saved: "en" }));
+    expect(asked()).toEqual(["public"]);
+    loads.mockClear();
+    const app = await pageAt("/app/groups/1/timeline");
+    await app.startLanguage(inputs({ saved: "es" }));
+    expect(asked()).toEqual(["public", "app"]);
   });
 
   it("is all of it at a start in the app, and on the pages that lead into it", async () => {
@@ -234,5 +261,13 @@ describe("documentLanguage", () => {
     expect(documentLanguage("es", ["root", "app", "routes/app/home/route"])).toBe("es");
     expect(documentLanguage("es", ["root", "web", "marketing", "routes/marketing/faq/route"])).toBe("en");
     expect(documentLanguage("es", ["root", "web", "routes/admin/layout/route"])).toBe("en");
+  });
+
+  it("is a translated page's own language, whatever the device's", () => {
+    const spanishAbout = ["root", "web", "marketing", "es/about"];
+    expect(documentLanguage("en", spanishAbout)).toBe("es");
+    expect(documentLanguage("es", spanishAbout)).toBe("es");
+    // Home in a Spanish browser with no cookie: English, as the address says.
+    expect(documentLanguage("es", ["root", "web", "marketing", "routes/marketing/home/route"])).toBe("en");
   });
 });

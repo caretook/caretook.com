@@ -32,8 +32,9 @@ import { useProvidersView } from "./useProvidersView";
 
 // Shared by web + native. The group's provider directory, read from the
 // device's local copy (live, so it works offline and follows other members'
-// changes). Search (`?q=`), the type (`?type=`) and a tag (`?tag=`) live in the URL; the list is
-// filtered and ordered on the device (`lib/providers/providerDirectory.ts`).
+// changes). Search (`?q=`), the types (`?type=`, repeated) and the tags (`?tag=`, repeated) live in
+// the URL (the search box, then the filter sheet for the rest); the list is filtered and ordered
+// on the device (`lib/providers/providerDirectory.ts`).
 
 export const meta = () => [{ title: pageTitle(textOf(providersText)("title")) }];
 
@@ -89,16 +90,13 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
   // Tags: the rows' chips, and the filter (an unknown or deleted tag is none).
   const tags = useGroupTags(groupId);
   const recordTags = useGroupRecordTags(groupId, "provider");
-  const tag = activeTag(filters.tag ?? null, tags)?.id ?? null;
+  const chosenTags = filters.tags.flatMap((id) => activeTag(id, tags)?.id ?? []);
   // Condensed rows or the fuller items: the viewer's own setting (B-909).
   const [view, setView] = useProvidersView(group.userId);
 
   // The box filters as you type; the URL follows (see `SearchFilterBar`).
   const [text, setText] = useState(filters.q);
-  const list = useMemo(
-    () => directoryList(providers, { q: text, type: filters.type, tag }, recordTags),
-    [providers, text, filters.type, tag, recordTags],
-  );
+  const list = directoryList(providers, { q: text, types: filters.types, tags: chosenTags }, recordTags);
 
   return (
     <Page>
@@ -139,9 +137,10 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         value={text}
         urlQuery={filters.q}
         onChange={setText}
-        type={filters.type}
-        tag={tag}
-        tags={tags}
+        types={filters.types}
+        tags={chosenTags}
+        groupTags={tags}
+        count={list.current.length + list.past.length}
       />
 
       <DirectoryResults
@@ -149,8 +148,8 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         list={list}
         practiceNames={practiceNames}
         text={text}
-        type={filters.type}
-        tagged={!!tag}
+        types={filters.types}
+        tagged={chosenTags.length > 0}
         recordTags={recordTags}
         view={view}
       />

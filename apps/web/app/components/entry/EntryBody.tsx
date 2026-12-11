@@ -78,11 +78,11 @@ export function EntryBody({
 }) {
   const t = useText(entries);
   const words = useWords();
-  const { heading, severity, readings, body } = entrySummary(entry, units);
+  const { heading, severity, readings, body } = entrySummary(entry, units, words);
   const medication = medicationEntryText(entry);
   const condition =
     entry.kind === "conditionChange" && isConditionChangeDetails(entry.details)
-      ? conditionChangeRow(entry.details)
+      ? conditionChangeRow(entry.details, words)
       : null;
   const marks = (text: string) => (search ? highlightRanges(text, search) : undefined);
   const snippet =

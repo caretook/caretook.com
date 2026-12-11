@@ -1,6 +1,6 @@
 import { isNoindex } from "../../../lib/marketing/noindex";
 import { absoluteUrl } from "./meta";
-import { MARKETING_PAGES } from "./pages";
+import { SITE_ADDRESSES } from "./pages";
 
 /**
  * Paths crawlers stay out of: the app, staff pages, invites and access codes,
@@ -38,12 +38,14 @@ function escapeXml(text: string): string {
     .replace(/'/g, "&apos;");
 }
 
-/** The pages the sitemap lists: every marketing page, or none on staging. */
-export const sitemapPaths = (appEnv?: string): readonly string[] =>
-  isNoindex(appEnv) ? [] : MARKETING_PAGES.map((p) => p.path);
+/** Every marketing page's address in each language it's written in. */
+const SITE_PATHS = SITE_ADDRESSES.map((a) => a.path);
 
-/** Every marketing page's URL (or the paths given). */
-export function sitemapXml(siteUrl: string, paths: readonly string[] = MARKETING_PAGES.map((p) => p.path)) {
+/** The pages the sitemap lists: every marketing page in each of its languages, or none on staging. */
+export const sitemapPaths = (appEnv?: string): readonly string[] => (isNoindex(appEnv) ? [] : SITE_PATHS);
+
+/** Every marketing page's URL in each of its languages (or the paths given). */
+export function sitemapXml(siteUrl: string, paths: readonly string[] = SITE_PATHS) {
   const urls = paths.map((path) => `  <url><loc>${escapeXml(absoluteUrl(siteUrl, path))}</loc></url>`);
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

@@ -10,7 +10,6 @@ import { ComboBoxSection } from "./sections/ComboBoxSection";
 import { ConfirmDialogSection } from "./sections/ConfirmDialogSection";
 import { DateTimeFieldSection } from "./sections/DateTimeFieldSection";
 import { FieldSection } from "./sections/FieldSection";
-import { FilterMenuSection } from "./sections/FilterMenuSection";
 import { FormFooterSection } from "./sections/FormFooterSection";
 import { HighlightSection } from "./sections/HighlightSection";
 import { IconButtonSection } from "./sections/IconButtonSection";
@@ -54,7 +53,6 @@ export type GallerySection = { id: string; title: string; Section: ComponentType
 // end, and never reorders the rest.
 export const GALLERY: readonly GallerySection[] = [
   { id: "menu", title: "Menu", Section: MenuSection },
-  { id: "filter-menu", title: "FilterMenu", Section: FilterMenuSection },
   { id: "sheet", title: "Sheet", Section: SheetSection },
   { id: "popover", title: "Popover", Section: PopoverSection },
   { id: "confirm-dialog", title: "ConfirmDialog", Section: ConfirmDialogSection },

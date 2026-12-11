@@ -95,9 +95,8 @@ if (unknown.length) {
 const wanted = (...names) => names.some((n) => SHOTS.includes(n));
 // The phones' clock: SHOT_NOW starts it at that instant (it then runs on), for
 // a stack seeded as if then, so the pictures show daytime whenever they're
-// taken. The seed reads the clock (`Date`), with no "now" option of its own:
-// run the reset with a preload (NODE_OPTIONS=--import=<file>) whose `Date`
-// is shifted to just before SHOT_NOW.
+// taken: reset with the seed's SEED_NOW at the same instant first
+// (`SEED_NOW=<ISO time> pnpm datastore:reset`).
 const SHOT_NOW = process.env.SHOT_NOW ? new Date(process.env.SHOT_NOW) : null;
 if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
   console.log(`FAIL SHOT_NOW is no time: ${process.env.SHOT_NOW}`);
@@ -217,6 +216,15 @@ const savedPrefs = psql(`SELECT preferences::text FROM "user" WHERE id = '${memb
 const fullNoteId = psql(
   `SELECT id FROM timeline_entry WHERE group_id = '${GROUP}' AND title = '${FULL_NOTE}' AND deleted_at IS NULL LIMIT 1`,
 );
+// caretaker@ writes the live pictures' note and event. Its entries in Dev Family
+// before the run are kept; any other at the end is the run's own, so the cleanup
+// finds one whose id was never read (a step threw between its creation and the read).
+const caretakerId = psql(`SELECT id FROM "user" WHERE email = 'caretaker@example.com'`);
+const caretakerEntries = () =>
+  psql(`SELECT id FROM timeline_entry WHERE group_id = '${GROUP}' AND created_by = '${caretakerId}'`)
+    .split("\n")
+    .filter(Boolean);
+const entriesBefore = new Set(caretakerEntries());
 const setView = (view) =>
   psql(
     `UPDATE "user" SET preferences = coalesce(preferences, '{}'::jsonb) || '{"timelineView": "${view}"}'::jsonb WHERE id = '${memberId}'`,
@@ -407,10 +415,10 @@ try {
     await title.fill("Family lunch at the lake house");
     await title.blur();
     await c.waitForURL(/\/entries\/[0-9a-f-]{36}$/, { timeout: 10_000 });
+    eventId = new URL(c.url()).pathname.split("/").at(-1);
     const place = c.locator("main header").getByRole("textbox", { name: "Place" });
     await place.fill("The lake house");
     await place.blur();
-    eventId = new URL(c.url()).pathname.split("/").at(-1);
     await typeLines(c, [
       "Lunch on the porch, then a slow walk by the water if her knee is up to it.",
       "Bring her sun hat, a cardigan and the folding chair.",
@@ -439,10 +447,12 @@ try {
   console.log(`FAIL ${e.message}`);
   failures++;
 } finally {
-  for (const id of [noteId, eventId].filter(Boolean))
+  // The browser first, so no device uploads an entry after the cleanup.
+  await browser.close().catch((e) => console.log(`FAIL closing the browser: ${e.message}`));
+  const made = [noteId, eventId, ...caretakerEntries().filter((id) => !entriesBefore.has(id))];
+  for (const id of new Set(made.filter(Boolean)))
     psql(`UPDATE timeline_entry SET deleted_at = now() WHERE id = '${id}' AND deleted_at IS NULL`);
   psql(`UPDATE "user" SET preferences = '${savedPrefs.replace(/'/g, "''")}'::jsonb WHERE id = '${memberId}'`);
-  await browser.close();
 }
 console.log(`${written.length} images in ${OUT}`);
 console.log(failures ? `FAILED (${failures})` : "done");

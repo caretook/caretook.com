@@ -15,6 +15,7 @@ import { ReactNodeViewRenderer } from "@tiptap/react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { mentionChoices, mentionQueryOpen } from "~/lib/providers/mentionOptions";
 import { MentionChip } from "./MentionChip";
+import { useWords } from "~/lib/i18n/useWords";
 
 type MentionAttrs = { id: string; label: string };
 
@@ -136,10 +137,11 @@ export function useMentionPopup({
   const [active, setActive] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const canAdd = !!onAdd;
+  const words = useWords();
   const sources = onImport ? others : NO_OTHERS;
   const options = useMemo(
-    () => (open ? mentionChoices(providers, open.query, { canAdd, others: sources, members }) : null),
-    [open, providers, canAdd, sources, members],
+    () => (open ? mentionChoices(providers, open.query, { canAdd, others: sources, members }, words) : null),
+    [open, providers, canAdd, sources, members, words],
   );
 
   // What the ProseMirror plugin reads when it runs (outside React's render).

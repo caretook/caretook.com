@@ -22,9 +22,6 @@ import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
 import { JOT, quickEntryExamples } from "./quickEntryCopy";
 import { quickEntryRules } from "./quickEntryText";
 
-/** Easy mode's hint by its box, and the tips' microphone line, in English: talking is the easy way in. */
-export const DICTATION_HINT = jot.text.box.dictationHint;
-
 /** The box's look: the timeline's (`md`), or easy mode's large one (`lg`, its label and a dictation hint shown). */
 export type QuickEntrySize = "md" | "lg";
 const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
@@ -76,7 +73,7 @@ type QuickEntryBoxProps = {
   stay?: boolean;
   /** The sheet's: its title is the ? button (`QuickEntryTitleButton`), so the box has no help row. */
   ask?: QuickEntryAsk;
-  /** The caller shows `DICTATION_HINT` by the box, so the tips don't. */
+  /** The caller shows the dictation hint (`box.dictationHint`) by the box, so the tips don't. */
   hintShown?: boolean;
 };
 

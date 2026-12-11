@@ -29,6 +29,7 @@ import {
   providerModel,
   recipientAllergyModel,
   recipientConditionModel,
+  recipientDocumentModel,
   recordTagModel,
   reminderOverrideModel,
   symptomTypeModel,
@@ -71,6 +72,8 @@ const table = <K extends DbSchemaName>(
   options: {
     omit?: readonly DbFieldKey<K>[];
     parents?: Partial<Record<DbFieldKey<K>, DbSchemaName>>;
+    /** Which of the group's rows the file holds; every one when unset. */
+    rows?: Filter<K>;
   } = {},
 ): ExportedTable => ({
   omit: options.omit ?? [],
@@ -78,7 +81,7 @@ const table = <K extends DbSchemaName>(
   read: async (ctx, groupId) => {
     const rows = await model.list({
       ...ctx,
-      filter: { groupId: { type: "eq", value: groupId } } as unknown as Filter<K>,
+      filter: { ...options.rows, groupId: { type: "eq", value: groupId } } as unknown as Filter<K>,
     });
     return isError(rows) ? rows : rows.data.map((row) => ({ ...row }));
   },
@@ -147,6 +150,13 @@ export const EXPORT_SPEC = {
     // The member's own rows only.
     memberCalendarSettingSchema: table(memberCalendarSettingModel, { omit: ["feedTokenHash"] }),
     reminderOverrideSchema: table(reminderOverrideModel, { parents: { entryId: "timelineEntrySchema" } }),
+    // A list of the finished documents the member sees (the model narrows by kind); never a key.
+    // The files aren't in it. An entry's files leave with their entry.
+    recipientDocumentSchema: table(recipientDocumentModel, {
+      omit: ["wrappedKey", "fileKey", "previewKey", "state"],
+      parents: { entryId: "timelineEntrySchema" },
+      rows: { state: { type: "eq", value: "ready" } },
+    }),
   },
   never: {
     noteUpdateSchema: "pending edits, folded into the document's text",
@@ -159,6 +169,7 @@ export const EXPORT_SPEC = {
     googleCalendarConnectionSchema: "sealed Google tokens",
     googleOauthStateSchema: "sealed sign-in secrets",
     calendarSyncJobSchema: "a job queue",
+    groupFileKeySchema: "a wrapped group key",
   },
 } as const satisfies {
   exported: Partial<Record<DbSchemaName, ExportedTable>>;

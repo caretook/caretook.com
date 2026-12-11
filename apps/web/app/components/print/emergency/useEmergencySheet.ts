@@ -11,6 +11,7 @@ import type { ProviderRow } from "~/lib/providers/providers.sync";
 import { useMemo, useState } from "react";
 import { toRecipientDetails } from "~/lib/profiles/recipientDetails";
 import { useLiveQuery } from "~/lib/sync";
+import { useWords } from "~/lib/i18n/useWords";
 import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
 import { loadConditions, useConditions } from "~/lib/profiles/conditions.sync";
 import { loadSchedulePasses, useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
@@ -75,6 +76,7 @@ export async function loadEmergencySheetRows(db: SyncDb, groupId: string): Promi
 export function useEmergencySheet(groupId: string, initial: EmergencySheetRows) {
   // The day printed is the day the page opened.
   const [now] = useState(() => new Date());
+  const words = useWords();
   const q = useMemo(
     () => ({
       profile: recipientProfileQuery(groupId),
@@ -111,6 +113,7 @@ export function useEmergencySheet(groupId: string, initial: EmergencySheetRows) 
       conditions: row ? conditions : null,
       passes,
       now,
+      words,
     });
   }, [
     profileRows,
@@ -122,5 +125,6 @@ export function useEmergencySheet(groupId: string, initial: EmergencySheetRows) 
     allergies,
     conditions,
     now,
+    words,
   ]);
 }

@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 import type { CalendarSettings } from "~/lib/calendars/calendarSettings";
 
-import { groupSettings, settings } from "@caretook/data/i18n";
+import { connections, groupSettings, settings } from "@caretook/data/i18n";
 import { DETAILS_CONSENT_TEXT, DETAILS_CONSENT_VERSION } from "@caretook/data/schema";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -124,7 +124,11 @@ const open = ({
     api,
   });
 
-const consent = () => page.getByRole("switch", { name: "Include titles, places and providers" });
+// By its role and its name in the language on screen.
+const consent = (language: "en" | "es" = "en") =>
+  page.getByRole("switch", {
+    name: deviceText.getFixedT(language, connections.ns)("calendar.details.toggle"),
+  });
 const cardHeadings = () =>
   [...document.querySelectorAll("main section.card h2")].map((h) => h.textContent.trim());
 const section = (id: string) => document.querySelector(`main [data-section="${id}"]`);
@@ -242,7 +246,7 @@ describe("Calendar & reminders", () => {
       const words = deviceText.getFixedT(language, groupSettings.ns)("calendar.offline");
       await expect.element(note).toHaveTextContent(words);
 
-      await userEvent.click(consent());
+      await userEvent.click(consent(language));
       const saved = deviceText.getFixedT(language, settings.ns)("saved.pendingPage");
       await expect.element(page.getByText(saved, { exact: true })).toBeVisible();
       await expect.element(note).toHaveTextContent(words);

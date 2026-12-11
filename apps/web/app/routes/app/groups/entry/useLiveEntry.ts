@@ -38,7 +38,7 @@ import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry, oneSaveAtATime } from "~/lib/live-notes/liveEntry.sync";
 import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
-import { canChangeEntry, canLogEntry, noteText } from "@caretook/data/domain";
+import { canChangeEntry, canChangeEntryText, canLogEntry, noteText } from "@caretook/data/domain";
 
 /** Where the page was opened from: the screen Back names, and the deleted notice says. */
 export type BackWhere = "timeline" | "planner" | "provider" | "todo";
@@ -86,6 +86,12 @@ export type LiveEntry = {
    * series visit, whose change would take it off its series (a detached visit's fields are its own).
    */
   canEditFields: boolean;
+  /**
+   * Whether you may change its text and files (add, rename, remove; `canChangeEntryText`): `canWrite`,
+   * but not once it's deleted or, for an event, rescheduled (its notes and files carried on in the new
+   * one; these stay as they were).
+   */
+  canWriteText: boolean;
   /** You could change them when the page opened, or since, and can't now: the fields turned to text. */
   fieldsLost: boolean;
   /** Puts that notice away. */
@@ -744,6 +750,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     isNew,
     canWrite,
     canEditFields,
+    canWriteText: canChangeEntryText({ mayChange: canWrite, deleted, entry }),
     fieldsLost: fieldsLost && !deleted,
     dismissFieldsLost: () => setFieldsLost(false),
     canSetUp,

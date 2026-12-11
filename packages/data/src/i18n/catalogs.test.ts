@@ -1,6 +1,7 @@
-import type { Text } from "./namespace";
+import type { Review, Text } from "./namespace";
 
 import { describe, expect, it } from "vitest";
+import { MAX_FILE_SIZE_TEXT } from "../domain/documents/fileLimit";
 import { LANGUAGES } from "../db/schema/app-shell/language";
 import { ENGLISH, serverText, TRANSLATIONS } from "./server";
 
@@ -41,6 +42,14 @@ const problems = (language: string, english: Record<string, string>, translated:
 describe.each(Object.entries(TRANSLATIONS))("the %s catalog", (language, namespaces) => {
   it("has every English namespace, once", () => {
     expect(namespaces.map((n) => n.ns).sort()).toEqual(ENGLISH.map((n) => n.ns).sort());
+  });
+
+  it("marks every namespace as unreviewed, or names who reviewed it and when", () => {
+    // A cast or spread can drop the marker the type asks for: read what each namespace really holds.
+    const marked = (reviewed: Review | undefined) =>
+      reviewed === false || Boolean(reviewed?.by.trim() && reviewed.on.trim());
+    const unmarked = namespaces.filter((n) => !marked(n.reviewed as Review | undefined)).map((n) => n.ns);
+    expect(unmarked).toEqual([]);
   });
 
   it.each(namespaces.map((n) => [n.ns, n] as const))("matches English: %s", (ns, namespace) => {
@@ -95,5 +104,36 @@ describe("an instance", () => {
     ).toThrow("no.such.key");
     // @ts-expect-error -- not a key: the catalogs' types refuse it
     expect(serverText("en").t("no.such.key", { ns: "auth" })).toBe("no.such.key");
+  });
+});
+
+describe("the file size in the documents wording", () => {
+  const say = (language: (typeof LANGUAGES)[number]) => {
+    const text = serverText(language, { throwOnMissing: true });
+    return {
+      fileHelp: text.t("documents.sheet.fileHelp", { ns: "profilePages" }),
+      tooLarge: text.t("documents.refused.tooLarge", { ns: "profilePages" }),
+      tooLargeError: text.t("codes.documentService.tooLarge", { ns: "errors" }),
+      uploadFailed: text.t("documents.refused.uploadFailed", { ns: "profilePages" }),
+      sizeMismatch: text.t("codes.documentService.sizeMismatch", { ns: "errors" }),
+    };
+  };
+
+  it.each(LANGUAGES)("says the shared size text in %s", (language) => {
+    const { fileHelp, tooLarge, tooLargeError } = say(language);
+    for (const rendered of [fileHelp, tooLarge, tooLargeError])
+      expect(rendered).toContain(MAX_FILE_SIZE_TEXT);
+  });
+
+  it("holds no literal size in megabytes in either catalog", () => {
+    const literalSize = /\d\s*MB\b/;
+    for (const namespaces of Object.values(TRANSLATIONS))
+      for (const { text } of namespaces) expect(JSON.stringify(text)).not.toMatch(literalSize);
+    for (const { text } of ENGLISH) expect(JSON.stringify(text)).not.toMatch(literalSize);
+  });
+
+  it.each(LANGUAGES)("words a failed upload apart from a size mismatch in %s", (language) => {
+    const { uploadFailed, sizeMismatch } = say(language);
+    expect(uploadFailed).not.toBe(sizeMismatch);
   });
 });

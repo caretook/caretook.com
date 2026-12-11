@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.18.1",
+  "risaVersion": "0.20.3",
   "tool": {
     "prd": "risa",
     "backlog": "risa backlog"
@@ -13,7 +13,6 @@
     "docs": "docs",
     "agentsDoc": "AGENTS.md",
     "preferences": "docs/agents/preferences.md",
-    "promptGolden": "scripts/project/prompt-golden.txt",
     "browserChecks": "scripts/browser-checks",
     "checksManifest": "scripts/project/checks",
     "checkAreas": "scripts/project/check-areas.d",
@@ -112,6 +111,7 @@
     "checkAreas": "node scripts/project/check-areas.mjs",
     "docBudget": "node scripts/project/doc-budget.mjs",
     "landing": "node scripts/project/landing.mjs",
+    "quarantineCheck": "node scripts/ci/quarantine-check.mjs",
     "stackUp": "scripts/project/stack.sh up",
     "stackDown": "scripts/project/stack.sh down",
     "stackStatus": "scripts/project/stack.sh status",
@@ -143,6 +143,11 @@
         "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.ts.net",
         "VITE_CACHE_DIR=node_modules/.vite-web-phone"
       ]
+    },
+    "web-local": {
+      "command": "pnpm --filter @caretook/web exec react-router dev --port \"$PORT\" --strictPort",
+      "health": "curl -fsS -m 4 -o /dev/null \"http://127.0.0.1:$PORT/sign-in\"",
+      "env": ["VITE_CACHE_DIR=node_modules/.vite-web-local"]
     }
   }
 }

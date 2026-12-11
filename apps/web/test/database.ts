@@ -2,7 +2,8 @@ import type { SyncDb } from "~/lib/sync";
 import type { Fixture } from "./fixtures";
 
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
-import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger } from "@powersync/web";
+import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger, WASQLiteVFS } from "@powersync/web";
+import { probeResultFlushes } from "~/lib/sync";
 import { drizzleSchema, powerSyncSchema } from "~/lib/sync/schema";
 import { WAIT_TIMEOUT } from "./found";
 
@@ -27,17 +28,36 @@ const testLogger: PowerSyncLogger = {
   },
 };
 
+/** Where this file's databases live: in memory unless `storedDatabases()` said IndexedDB. */
+let vfs = WASQLiteVFS.InMemoryVfs;
+
+/**
+ * This file's test devices keep their databases in IndexedDB (PowerSync's
+ * default VFS), as before the harness moved them into memory. Call it at the
+ * top of a file whose screens depend on a read or write taking IndexedDB's
+ * time; say why beside the call, and file the app's race it covers.
+ */
+export const storedDatabases = () => {
+  vfs = WASQLiteVFS.IDBBatchAtomicVFS;
+};
+
 /** A new, empty PowerSync database with its watches tracked, opened and ready. */
 const openPowerSync = async (): Promise<PowerSyncDatabase> => {
   const powersync = new PowerSyncDatabase({
     schema: AppSchema,
     logger: testLogger,
     database: {
-      // Its own file per test: nothing carries over between tests.
+      // Its own database per test: nothing carries over between tests.
       dbFilename: `test-device-${crypto.randomUUID()}.sqlite`,
       // In the page itself: no shared worker to outlive the test, no tab locks.
       enableMultiTabs: false,
       useWebWorker: false,
+      // In memory, not IndexedDB (PowerSync's default here): the device never
+      // reopens a database, so nothing needs to persist, and each read and
+      // write skips IndexedDB's round trips (a fifth to a third of a screen
+      // file's time). Queries still run through the same SQLite, schema,
+      // views, triggers and `ps_crud`. A file can ask for IndexedDB (`storedDatabases`).
+      vfs,
     },
   });
   const watches = trackWatches(powersync);
@@ -50,7 +70,7 @@ const openPowerSync = async (): Promise<PowerSyncDatabase> => {
 /**
  * The next test's database, opened ahead (`openSpareDatabase`) while this test
  * runs: opening one (the device schema's tables, views and triggers) takes
- * about 50 ms, which every test would otherwise wait for. It is as new and
+ * some milliseconds, which every test would otherwise wait for. It is as new and
  * empty as one opened on the spot; `ready` once it has opened.
  */
 type Spare = { opened: Promise<PowerSyncDatabase>; ready: boolean };
@@ -187,6 +207,32 @@ const trackWatches = (powersync: PowerSyncDatabase): Tracker => {
   };
 };
 
+/** React commits on a test device's screen, counted by its root `Profiler` (`noteCommit`). */
+let commits = 0;
+
+/**
+ * Count a commit on the screen. `settle` waits one out as it does a DOM change:
+ * a commit that changes no DOM (a hook's state the screen doesn't show) still
+ * has effects to run, and they'd otherwise run at the test's next event, after
+ * it moved the clock on, say.
+ */
+export const noteCommit = () => {
+  commits += 1;
+};
+
+/**
+ * Flushes of watch results to the screen (`lib/sync` hands a frame's results
+ * over together), counted as commits are: results a flush hands over can
+ * change no DOM yet still run a hook's effects. `resultsQueued` says whether
+ * results still wait for their flush (a frame on, or held while a new
+ * watch's first result is owed), which `settle` waits out.
+ */
+let flushes = 0;
+const { queued: resultsQueued, held } = probeResultFlushes(() => (flushes += 1));
+
+/** Whether watch results wait past their frame for the first result of the watch of `key` (`lib/sync`'s hold). */
+export const resultsHeld = held;
+
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
@@ -203,7 +249,8 @@ const nextTask = () =>
 
 /**
  * Wait until the screen has caught up with the database: every live query
- * whose tables changed has rerun and reported, and the DOM then stays
+ * whose tables changed has rerun and reported, its result has been handed to
+ * the screen (none queued for the next flush), and the DOM then stays
  * unchanged for a whole frame. Use it after a stored write, `sync()` or
  * `unsync()`, before reading the screen. Throws after `timeout` ms, saying
  * what was still moving.
@@ -220,22 +267,30 @@ export const settle = async (db: SyncDb, { timeout = WAIT_TIMEOUT }: { timeout?:
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
   try {
     // One quiet frame and the task after it: no pending query, no DOM change,
-    // no watch activity. A result's render commits in a task of its own, so a
-    // frame that saw it isn't quiet; waiting for a second quiet frame cost a
-    // frame per settle and caught nothing more.
+    // no React commit, no flush, no watch activity, no result queued. A
+    // result's render commits in a task of its own, so a frame that saw it
+    // isn't quiet; waiting for a second quiet frame cost a frame per settle
+    // and caught nothing more.
     for (;;) {
       const before = tracker.lastActivity();
+      const committed = commits;
+      const flushed = flushes;
       mutated = false;
       await nextFrame();
       await nextTask();
       const still = tracker.pending();
-      if (still.length === 0 && !mutated && tracker.lastActivity() === before) return;
+      const queued = resultsQueued();
+      const quiet =
+        !mutated && commits === committed && flushes === flushed && tracker.lastActivity() === before;
+      if (still.length === 0 && !queued && quiet) return;
       if (performance.now() - start > timeout) {
         const why = still.length
           ? `${still.length} live ${still.length === 1 ? "query" : "queries"} still owed a result (${still
               .map((w) => w.sql.replace(/\s+/g, " ").slice(0, 80))
               .join("; ")})`
-          : "the screen kept changing (the DOM changed in every frame)";
+          : queued
+            ? "watch results still queued for the screen"
+            : "the screen kept changing (the DOM changed in every frame)";
         throw new Error(`settle: the screen didn't settle within ${timeout} ms: ${why}.`);
       }
     }

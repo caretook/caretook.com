@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Linter, RuleTester } from "eslint";
@@ -8,7 +8,7 @@ import { GROUP_ROLE_NAMES as ROLE_MODULE_NAMES } from "../../packages/data/src/c
 import { KIT_CLASSES_ALLOWED } from "./kit-guard.mjs";
 import plugin, { kitGuard, roleGuard, rules, textGuard } from "./plugin.mjs";
 import { GROUP_ROLE_NAMES, ROLE_NAMES_ALLOWED } from "./role-guard.mjs";
-import { TRANSLATED_FILES } from "./text-guard.mjs";
+import { TRANSLATED_FILES, UNTRANSLATED } from "./text-guard.mjs";
 
 // The harness's lint rules (plugin.mjs), on TypeScript test snippets.
 
@@ -389,18 +389,40 @@ describe("the text guard", () => {
     expect(lint(jsx)).toEqual([]);
   });
 
-  it("is off everywhere that isn't translated, and in tests", () => {
+  it("is off in the named exemptions and in tests", () => {
     for (const file of [
       "apps/web/app/routes/dev/ui/route.tsx",
       "apps/web/app/routes/dev/mail/list/route.tsx",
+      "apps/web/app/routes/admin/users/route.tsx",
+      "packages/notifications/src/templates/contactMessage.tsx",
       "apps/web/app/components/i18n/picker.test.tsx",
+      "apps/web/app/routes/app/groups/timeline/timelineWorld.tsx",
     ])
       expect(lint("<p>Sign in</p>", file)).not.toContain(REPORTED[0]);
   });
 
-  it("names files that are there", () => {
-    const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-    for (const pattern of TRANSLATED_FILES)
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+  it("names paths that are there", () => {
+    for (const pattern of [...TRANSLATED_FILES, ...UNTRANSLATED.map(({ path }) => path)])
       expect(existsSync(resolve(root, pattern.replace(/\/\*\*.*$/, ""))), pattern).toBe(true);
+    for (const { reason } of UNTRANSLATED) expect(reason).not.toBe("");
+  });
+
+  // A folder left off the guard is caught here: every folder of the app (each `/app` route and
+  // `components/` folder among them) is guarded, but for the named exemptions.
+  it("covers every folder of the app but the exemptions", () => {
+    const exempt = UNTRANSLATED.map(({ path }) => path.replace(/\/\*\*$/, "/"));
+    const folders = readdirSync(resolve(root, "apps/web/app"), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => `${resolve(entry.parentPath, entry.name).slice(root.length + 1)}/`);
+    expect(folders).toContain("apps/web/app/routes/app/groups/timeline/");
+    expect(folders).toContain("apps/web/app/components/ui/");
+    const unguarded = folders.filter(
+      (folder) =>
+        !exempt.some((path) => folder.startsWith(path)) &&
+        !lint("<p>Sign in</p>", `${folder}Probe.tsx`).includes(REPORTED[0]),
+    );
+    expect(unguarded).toEqual([]);
   });
 });

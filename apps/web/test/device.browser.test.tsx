@@ -4,12 +4,15 @@ import { Form, useActionData, useLoaderData, useLocation } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
+import { checkSessionNow } from "~/lib/auth/session";
 import { searchEntryIds, searchIndexStatus } from "~/lib/search/search.sync";
+import { syncUserId, watchLiveQuery } from "~/lib/sync";
 import { createEntry, removeEntry } from "~/lib/timeline/timeline.sync";
+import { resultsHeld } from "./database";
 import { closeDevices, renderWithDevice } from "./device";
 import { found, WAIT_TIMEOUT } from "./found";
 import { getByCss } from "./locators";
-import { fx, TEST_GROUP } from "./fixtures";
+import { fx, TEST_GROUP, TEST_USER } from "./fixtures";
 import { PROBE } from "./probe";
 import { parseSearch } from "@caretook/data/domain";
 import { LogLevels } from "@powersync/web";
@@ -244,6 +247,31 @@ describe("settle", () => {
     expect(device.screen.getByText("Pharmacy called back").query()).toBeNull();
   });
 
+  test("results held for the next flush: settle waits until they reach the screen", async () => {
+    const device = await open({ fixtures: [fx.note({ text: "Ate lunch" })] });
+    await expect.element(device.screen.getByText("Ate lunch")).toBeVisible();
+    // A watch whose first answer never reaches the screen's queue (a slow one, held for good): the
+    // results after it wait for it, up to the app's hold, though every query has answered.
+    const held = "SELECT count(*) AS n FROM timeline_entry";
+    const powersync = device.db.powersync;
+    const watchWithCallback = powersync.watchWithCallback.bind(powersync);
+    powersync.watchWithCallback = (sql, params, handler, options) =>
+      watchWithCallback(sql, params, sql === held ? { onResult: () => undefined } : handler, options);
+    const heldKey = JSON.stringify([held, []]);
+    const stop = watchLiveQuery(heldKey, () => undefined);
+    try {
+      await createEntry(device.db, TEST_GROUP.id, SORE_KNEE);
+      // The hold took: the write's results wait behind this watch's owed first result. A held watch
+      // that answers (PowerSync no longer watching through watchWithCallback) holds nothing to wait
+      // out, and another watch still owed its first result isn't this one.
+      await expect.poll(() => resultsHeld(heldKey)).toBe(true);
+      await device.settle();
+      expect(device.screen.getByText("Sore knee").query()).not.toBeNull();
+    } finally {
+      stop();
+    }
+  });
+
   test("a screen that never stops changing: settle times out, saying why", async () => {
     // Settled first, so every live query of the group layout has reported: one still owed a result at
     // the limit (a slow machine) is the reason settle would rightly give instead.
@@ -365,5 +393,40 @@ describe("a closed device is let go, so a file can open any number of them", () 
         return opened.deref() === undefined;
       })
       .toBe(true);
+  });
+});
+
+describe("a session check a test leaves running", () => {
+  // Left running past the reset, it asked again on the next test's answers or none, and a
+  // signed-out answer took Vitest's frame to /sign-in (the file hung).
+  test("closeDevices waits for it: it ends on the test's own answer, with the device still open", async () => {
+    const { id, name, email } = TEST_USER;
+    let asked = 0;
+    let answer!: (value: unknown) => void;
+    await open({
+      api: {
+        "/api/auth/get-session": () => {
+          asked++;
+          return new Promise((resolve) => (answer = resolve));
+        },
+      },
+    });
+    /** Whose database the device still has when the check ends (null: closed by then). */
+    let deviceAtEnd: string | null | undefined;
+    void checkSessionNow(id).finally(() => (deviceAtEnd = syncUserId()));
+    await expect.poll(() => asked).toBe(1);
+
+    // As after each test (test/setup.ts), with the answer still to come.
+    await cleanup();
+    const closing = closeDevices();
+    // A frame on, closeDevices would long have reset the device had it not waited.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const deviceAtAnswer = syncUserId();
+    answer({
+      session: { id: "session-fictional", userId: id },
+      user: { id, name, email, emailVerified: true },
+    });
+    await closing;
+    expect({ deviceAtAnswer, deviceAtEnd }).toEqual({ deviceAtAnswer: id, deviceAtEnd: id });
   });
 });

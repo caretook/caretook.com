@@ -2,7 +2,7 @@ import type { RouterContextProvider } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { EmergencySave } from "~/lib/profiles/emergencyList";
 import type { SyncDb } from "~/lib/sync";
-import type { ProfileSaved } from "./profileSheet";
+import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { profilePages } from "@caretook/data/i18n";
 import { outsideContactsZSchema } from "@caretook/data/schema";
@@ -24,7 +24,8 @@ import { sessionContext } from "~/lib/auth/session";
 import { loadMemberDetailRows, waitForEmergencyList } from "~/lib/care-groups/members.sync";
 import { loadRecipientDetailsRows } from "~/lib/profiles/recipientDetails.sync";
 import { textOf } from "~/lib/i18n/text";
-import { failedProfileSave, FOR_USER_FIELD } from "./profileSheet";
+import { failedProfileSave } from "~/lib/profiles/profileSave";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { editUndoGuard, sameValue } from "~/lib/app-shell/editUndo";
 import { recordProfileEdit } from "./profileUndo";
 import { canManageEmergencyContacts } from "@caretook/data/domain";

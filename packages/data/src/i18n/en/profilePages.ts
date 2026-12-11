@@ -97,7 +97,88 @@ export const profilePages = defineNamespace("profilePages", {
     severityUnknown: "Not known",
     noSuggestions: "No suggestions: keep typing to use your own words",
   },
-  undo: { allergyDeleted: "Deleted: {{substance}}" },
+  // The Documents band: papers kept for the recipient (an ID, an insurance card, a DNR).
+  documents: {
+    title: "Documents",
+    add: "Add<hidden> a document</hidden>",
+    none: "No documents yet. Add an ID, an insurance card or a DNR so it's at hand.",
+    kinds: {
+      id: "ID",
+      insurance: "Insurance card",
+      directive: "DNR or advance directive",
+      other: "Other",
+      entry: "Note or event file",
+    },
+    pdf: "PDF",
+    photo: "Photo",
+    preview: "Preview of {{name}}",
+    // Renaming a file in the list.
+    rename: { label: "Rename {{name}}", field: "File name", save: "Save" },
+    // The add-a-document sheet.
+    sheet: {
+      title: "Add a document",
+      file: "Photo or PDF",
+      fileHelp:
+        "Take a photo or choose one (or a PDF), up to {{maxFileSize}}. Photos are shrunk and encrypted on this device.",
+      kind: "What is it?",
+      name: "Name",
+      notYetHere: "Document added. It will show here once this device catches up.",
+    },
+    // Who can see a file: the levels, in the add sheet and on a file's page.
+    audience: {
+      label: "Who can see it?",
+      everyone: "Everyone",
+      writers: "Writers and above",
+      admins: "Admins and above",
+    },
+    // Why a file wasn't added (the server's own refusals use its words).
+    refused: {
+      chooseFile: "Choose a photo or a PDF.",
+      notAllowedType: "Only photos (JPEG, PNG, WebP, HEIC) and PDFs can be added.",
+      heicUnsupported: "This phone can't read that HEIC photo. Take it again as a JPEG, or choose another.",
+      tooLarge: "This file is over {{maxFileSize}}.",
+      uploadFailed: "The file didn't reach storage. Check your connection and try again.",
+    },
+    // One document's sheet: a photo shown, a PDF opened in the phone's viewer.
+    view: {
+      title: "Document",
+      open: "Open",
+      opening: "Opening…",
+      remove: "Remove",
+      mismatch: "This file isn't the type it was saved as, so it won't be opened.",
+      failed: "The document couldn't be opened. Check your connection and try again.",
+      gone: "This document was removed.",
+      keep: "Keep on this device",
+      keepHelp: "It opens with no connection.",
+      onDevice: "On this device",
+    },
+    // A photo marked disturbing: the warning in its place, and marking or clearing it.
+    disturbing: {
+      warning: "This picture may be disturbing",
+      marked: "Marked disturbing: {{reason}}",
+      show: "Show",
+      mark: "Mark disturbing",
+      reason: "Why is it disturbing?",
+      reasonHelp: "Everyone who opens it sees this before the picture.",
+      save: "Save",
+      clear: "Clear mark",
+    },
+    // A file added with no connection: on this device until it uploads, or until it's removed once refused.
+    waiting: {
+      label: "Waiting to upload",
+      saved: "Saved on this device. It will upload when you're back online.",
+      remove: "Remove",
+      removeLabel: "Remove {{name}}",
+      refused: {
+        groupFull: "Not uploaded: this care group's storage is full.",
+        personFull: "Not uploaded: you've used all your storage.",
+        notFound: "Not uploaded: the note or event it was on is gone.",
+        notAllowed: "Not uploaded: you can no longer add files here.",
+        other: "Not uploaded: it was refused.",
+      },
+    },
+  },
+  undo: { allergyDeleted: "Deleted: {{substance}}", documentRemoved: "Removed: {{name}}" },
   // What a save or an action says when it can't go on.
   errors: {
     check: "Check the highlighted fields.",

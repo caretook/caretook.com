@@ -1,6 +1,7 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
+import { booklet, profilePages } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -8,7 +9,11 @@ import { BackLink, Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } f
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
-import { BOOKLET_PAGES_PARAM, bookletSelection, pagesParam } from "~/lib/booklet/booklet";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { BOOKLET_PAGES } from "./pages";
 
 // Shared by web + native. `…/booklet`: the group's printable care booklet,
@@ -19,7 +24,7 @@ import { BOOKLET_PAGES } from "./pages";
 // the frame and the controls are `print:hidden`, and app.css's print block
 // makes it black on white.
 
-export const meta = () => [{ title: "Care booklet · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(booklet)("setup.meta")) }];
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -45,6 +50,9 @@ export function shouldRevalidate({
 export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const { now, initial } = loaderData;
   const group = useGroup();
+  const t = useText(booklet);
+  const profileText = useText(profilePages);
+  const words = useWords();
   const navigate = useNavigate();
   const [search] = useSearchParams();
   // Only pages loaded as it opened (a role changed since adds none).
@@ -53,7 +61,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   );
   const ticked = selection.filter((s) => s.selected);
   // What every page is told is printing (the cover lists them).
-  const printed = ticked.map(({ page: { id, title, purpose, marks } }) => ({ id, title, purpose, marks }));
+  const printed = ticked.map(({ page }) => ({ id: page.id, ...pageText(page, words) }));
   // The ticks last asked for, until `?pages=` shows them: a tick made before
   // the previous one's navigation commits builds on it, not on this render's
   // URL, so neither is lost.
@@ -79,18 +87,18 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
       data-print-page=""
     >
       <div className="space-y-4 print:hidden" data-booklet-controls="">
-        <BackLink to={appUrls.profile(params.groupId)} label="Profile" />
-        <h1 className={TITLE_PAGE}>Care booklet</h1>
+        <BackLink to={appUrls.profile(params.groupId)} label={profileText("title")} />
+        <h1 className={TITLE_PAGE}>{t("setup.title")}</h1>
         <fieldset className="space-y-3" data-booklet-checklist="">
-          <legend className={`${TITLE_SECTION} mb-2`}>Pages to print</legend>
+          <legend className={`${TITLE_SECTION} mb-2`}>{t("setup.pagesToPrint")}</legend>
           <Button size="sm" onClick={() => ask(anyTicked ? [] : ids)} data-booklet-pick-all="">
-            {anyTicked ? "Unselect all" : "Select all"}
+            {anyTicked ? t("setup.unselectAll") : t("setup.selectAll")}
           </Button>
           {selection.map(({ page, selected }) => (
             <CheckField
               key={page.id}
-              label={page.title}
-              help={page.purpose}
+              label={pageText(page, words).title}
+              help={pageText(page, words).purpose}
               checked={selected}
               onChange={(e) => tick(page.id, e.currentTarget.checked)}
               data-booklet-pick={page.id}
@@ -104,10 +112,10 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
           disabled={!anyTicked}
           onClick={() => window.print()}
         >
-          Print
+          {t("setup.print")}
         </Button>
       </div>
-      {!anyTicked && <EmptyState>No pages ticked to print.</EmptyState>}
+      {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}
       {ticked.map(({ page }, i) => (
         <div
           key={page.id}

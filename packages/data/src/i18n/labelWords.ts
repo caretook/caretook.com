@@ -7,7 +7,7 @@ import { ENGLISH } from "./words";
 
 // The one way a screen asks for a fixed value's label: `labelWords({ medicationForm }, value, useWords())`, with the
 // map from its area's module (`@caretook/data/labels/<area>`). A builder takes `words` and passes them on. Not an
-// English constant (`FORM_LABELS`, `groupRoleLabel`): those are for staff pages, the connector and audits. A value
+// English constant (`MEDICATION_TYPE_LABELS`, `groupRoleLabel`): those are for staff pages, the connector and audits. A value
 // this build may not know (a role off the wire) is checked first (`isGroupRoleName`): an unknown one has no label.
 
 type Labels = Catalogs["labels"];

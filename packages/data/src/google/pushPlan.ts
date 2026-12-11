@@ -1,14 +1,16 @@
 import type { ShareLevel } from "../db/schema";
+import type { Words } from "../i18n/words";
 import type { GoogleEventInput } from "./client";
 
 import { createHash } from "node:crypto";
 import { STATUS_PROPERTY, UID_PROPERTY } from "./client";
 import type { CalendarItem } from "../domain/calendars/calendarItems";
 import { calendarText } from "../domain/calendars/calendarText";
+import { ENGLISH } from "../i18n/words";
 
 // What a push to one member's Google calendar does,
 // pure: each calendar item as the event it should be, at the member's
-// share level, and against what was pushed last (by hash) the events to
+// share level and in their language, and against what was pushed last (by hash) the events to
 // write and the ones to delete. An unchanged item makes no call.
 
 /**
@@ -18,9 +20,13 @@ import { calendarText } from "../domain/calendars/calendarText";
 export const googleEventId = (uid: string) =>
   `ct${createHash("sha256").update(uid).digest("hex").slice(0, 40)}`;
 
-/** The event an item becomes at `level`: generic text by default, never note content. */
-export const toGoogleEvent = (item: CalendarItem, level: ShareLevel): GoogleEventInput => {
-  const text = calendarText(item, level);
+/** The event an item becomes at `level`, in `words`' language: generic text by default, never note content. */
+export const toGoogleEvent = (
+  item: CalendarItem,
+  level: ShareLevel,
+  words: Words = ENGLISH,
+): GoogleEventInput => {
+  const text = calendarText(item, level, item.timeZone, words);
   const cancelled = item.status === "cancelled";
   return {
     id: googleEventId(item.uid),
@@ -62,15 +68,17 @@ export type PushPlan = {
   unchanged: number;
 };
 
-/** Diff `items` (at `level`) against what's been pushed (`links`). */
+/** Diff `items` (at `level`, in `words`' language) against what's been pushed (`links`). */
 export const planPush = ({
   items,
   links,
   level,
+  words = ENGLISH,
 }: {
   items: readonly CalendarItem[];
   links: readonly PushedLink[];
   level: ShareLevel;
+  words?: Words;
 }): PushPlan => {
   const pushed = new Map(links.map((link) => [link.itemUid, link]));
   const plan: PushPlan = { upserts: [], deletes: [], unchanged: 0 };
@@ -79,7 +87,7 @@ export const planPush = ({
     current.add(item.uid);
     const link = pushed.get(item.uid);
     // An event made in Google and taken in by the pull keeps Google's id.
-    const event = { ...toGoogleEvent(item, level), ...(link && { id: link.googleEventId }) };
+    const event = { ...toGoogleEvent(item, level, words), ...(link && { id: link.googleEventId }) };
     const hash = eventHash(event);
     if (link?.pushedHash === hash) plan.unchanged++;
     else plan.upserts.push({ uid: item.uid, event, hash });

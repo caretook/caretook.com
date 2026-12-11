@@ -255,7 +255,7 @@ export const create = (
     const change = await writeChange(ctx, tx, {
       condition: created,
       before: null,
-      changedAt: { ...saved, date: conditionAddedTime(created, saved.date, recipient.timeZone) },
+      changedAt: { ...saved, date: conditionAddedTime(created, saved, recipient.timeZone) },
       via: opts.via,
     });
     if (isError(change)) return change;

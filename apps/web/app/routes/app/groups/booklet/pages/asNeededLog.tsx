@@ -1,9 +1,15 @@
+import type { Words } from "@caretook/data/i18n";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { LocalMedication, MedicationRow } from "~/lib/medications/medications.sync";
 
+import { describedPage } from "~/lib/booklet/booklet";
+import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { medicationTitle, scheduleText } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
+import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { BookletPageHeader } from "../BookletPageHeader";
@@ -18,29 +24,29 @@ import { MarksLine, TickBox } from "../WriteIn";
 /** How many blank rows the log prints. */
 export const AS_NEEDED_LOG_ROWS = 12;
 
-/** The log's columns, in print order. */
+/** The log's columns, in print order; each id is its heading's key in `bookletLogs` (`asNeeded.columns`). */
 export const AS_NEEDED_LOG_COLUMNS = [
-  { id: "date", label: "Date", className: "w-20" },
-  { id: "time", label: "Time given", className: "w-24" },
-  { id: "medicine", label: "Medicine", className: "" },
-  { id: "dose", label: "Dose", className: "w-24" },
-  { id: "reason", label: "Reason", className: "" },
-  { id: "helped", label: "Helped?", className: "w-32" },
-  { id: "initials", label: "Initials", className: "w-16" },
+  { id: "date", className: "w-20" },
+  { id: "time", className: "w-24" },
+  { id: "medicine", className: "" },
+  { id: "dose", className: "w-24" },
+  { id: "reason", className: "" },
+  { id: "helped", className: "w-32" },
+  { id: "initials", className: "w-16" },
 ] as const;
 
-/** The Helped? cell's boxes. */
-export const HELPED_CHOICES = [
-  { id: "yes", label: "Yes" },
-  { id: "a-little", label: "A little" },
-  { id: "no", label: "No" },
-] as const;
+/** The Helped? cell's boxes; each id is its label's key (`asNeeded.helped`). */
+export const HELPED_CHOICES = [{ id: "yes" }, { id: "a-little" }, { id: "no" }] as const;
 
 /** A key line: the medication with its strength, its usual amount and its schedule in words. */
 export type AsNeededKeyLine = { id: string; title: string; amount: string | null; schedule: string };
 
 /** The key: current, not deleted medications given as needed, by name. */
-export const asNeededKey = (medications: readonly LocalMedication[], locale?: string): AsNeededKeyLine[] =>
+export const asNeededKey = (
+  medications: readonly LocalMedication[],
+  locale?: string,
+  words: Words = activeWords(),
+): AsNeededKeyLine[] =>
   medications
     .filter((m) => !m.deletedAt && m.status === "current" && m.schedule.type === "asNeeded")
     .sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: "base" }) || (a.id < b.id ? -1 : 1))
@@ -48,21 +54,22 @@ export const asNeededKey = (medications: readonly LocalMedication[], locale?: st
       id: m.id,
       title: medicationTitle(m),
       amount: m.dose?.trim() || null,
-      schedule: scheduleText(m.schedule, [], m.dose),
+      schedule: scheduleText(m.schedule, [], m.dose, words),
     }));
 
-const TITLE = "As-needed doses";
-const MARKS =
-  "Write one row for each as-needed dose given: the date and time, the medicine, the dose, why it was given and your initials. Later, tick whether it helped.";
 const CELL = "border-base-content/40 border px-2 py-1 align-middle";
 
 type AsNeededRows = MedicationRow[];
 
 function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededRows>) {
   const headingId = useId();
+  const t = useText(bookletLogs);
+  const shared = useText(booklet);
+  const words = useWords();
+  const { locale } = useFormat();
   const query = medicationsQuery(groupId, { status: "current" });
   const rows = useLiveQuery<MedicationRow>(query.sql, query.params, initial);
-  const key = useMemo(() => asNeededKey(toMedications(rows)), [rows]);
+  const key = useMemo(() => asNeededKey(toMedications(rows), locale, words), [rows, locale, words]);
 
   return (
     <article
@@ -70,8 +77,8 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
       aria-labelledby={headingId}
       data-booklet-as-needed-log=""
     >
-      <BookletPageHeader title={TITLE} headingId={headingId} now={now} />
-      <MarksLine marks={MARKS} />
+      <BookletPageHeader title={t("asNeeded.title")} headingId={headingId} now={now} />
+      <MarksLine marks={t("asNeeded.marks")} />
       <div className="text-sm" data-as-needed-key="">
         {key.length ? (
           <ul className="space-y-0.5">
@@ -94,7 +101,7 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
             ))}
           </ul>
         ) : (
-          <p className="text-base-content/70">No as-needed medications</p>
+          <p className="text-base-content/70">{t("asNeeded.none")}</p>
         )}
       </div>
       <table className="w-full border-collapse text-left" data-as-needed-table="">
@@ -102,7 +109,9 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
           <tr>
             {AS_NEEDED_LOG_COLUMNS.map((column) => (
               <th key={column.id} className={`${CELL} ${column.className}`}>
-                {column.label}
+                {column.id === "date" || column.id === "initials"
+                  ? shared(`writeIn.${column.id}`)
+                  : t(`asNeeded.columns.${column.id}`)}
               </th>
             ))}
           </tr>
@@ -117,7 +126,9 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
                       {HELPED_CHOICES.map((choice) => (
                         <span key={choice.id} className="flex items-center gap-1">
                           <TickBox data-as-needed-box={choice.id} />
-                          <span data-as-needed-box-label={choice.id}>{choice.label}</span>
+                          <span data-as-needed-box-label={choice.id}>
+                            {t(`asNeeded.helped.${choice.id}`)}
+                          </span>
                         </span>
                       ))}
                     </span>
@@ -137,10 +148,14 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
 export const page: BookletPage<AsNeededRows> = {
   id: "as-needed-log",
   order: 90,
-  title: TITLE,
-  purpose:
-    "A log of each as-needed dose given and whether it helped, under each medicine's gap and daily limit.",
-  marks: MARKS,
+  ...describedPage((words) => {
+    const t = words.of(bookletLogs);
+    return {
+      title: t("asNeeded.title"),
+      purpose: t("asNeeded.purpose"),
+      marks: t("asNeeded.marks"),
+    };
+  }),
   orientation: "landscape",
   visible: () => true,
   load: (db, groupId) => readRows<MedicationRow>(db, medicationsQuery(groupId, { status: "current" })),

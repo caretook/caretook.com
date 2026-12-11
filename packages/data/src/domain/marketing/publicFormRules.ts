@@ -1,8 +1,10 @@
 // The marketing site's public forms: their constants,
-// labels and spam rules, with no imports at all, so the site's form
+// labels and spam rules, importing only the forms' English catalog, so the site's form
 // components can use them without pulling Zod or drizzle into the page. The
 // Zod schemas are in publicForms.ts, the tables in waitlistEntry.ts and
 // contactMessage.ts.
+
+import { publicForms } from "../../i18n/en/publicForms";
 
 export const CARING_FOR = ["parent", "spouse", "child", "sibling", "friend", "other"] as const;
 export type CaringFor = (typeof CARING_FOR)[number];
@@ -63,20 +65,8 @@ export const UTM_PARAMS = {
   utm_content: "utmContent",
 } as const satisfies Record<string, Exclude<keyof WaitlistSource, "page">>;
 
-/** A topic as the form and the support email name it. */
-export const CONTACT_TOPIC_LABELS: Record<ContactTopic, string> = {
-  question: "A question",
-  help: "Help with Caretook",
-  privacy: "Privacy or my data",
-  other: "Something else",
-};
+/** A topic as the support email names it, in English: `publicForms`' `topic`, which the form shows. */
+export const CONTACT_TOPIC_LABELS: Record<ContactTopic, string> = publicForms.text.topic;
 
-/** Who someone cares for, as the waitlist form offers it. */
-export const CARING_FOR_LABELS: Record<CaringFor, string> = {
-  parent: "A parent",
-  spouse: "A spouse or partner",
-  child: "A child",
-  sibling: "A sibling",
-  friend: "A friend or neighbor",
-  other: "Someone else",
-};
+/** Who someone cares for, on the staff pages, in English: `publicForms`' `caringFor`, which the form shows. */
+export const CARING_FOR_LABELS: Record<CaringFor, string> = publicForms.text.caringFor;

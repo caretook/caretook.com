@@ -5,10 +5,10 @@ import { Link, NavLink } from "react-router";
 import { FullLogo } from "~/components/brand";
 import { Collapse, IconButton } from "~/components/ui/plain";
 import { BAND_PAGE, CONTAINER, HEADER_SURFACE } from "../sections/look";
-import { MARKETING_LINKS, MARKETING_PAGES } from "../site/pages";
-import { layoutContent } from "./content";
+import { useSiteLanguage } from "../site/language";
+import { MARKETING_LINKS, MARKETING_PAGES, pagePath, waitlistPath } from "../site/pages";
+import { FRAME_WORDS } from "./frameWords";
 
-const words = layoutContent.header;
 const HEADER_PAGES = MARKETING_PAGES.filter((p) => "header" in p && p.header);
 
 /** The menu panel's fade, beside `Collapse`'s slide. */
@@ -16,8 +16,8 @@ const FADE =
   "motion-safe:transition-opacity motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 
 /**
- * The marketing header: the wordmark, the header pages, Sign in and Join the
- * waitlist. Below `md` the pages and Sign in move into a disclosure menu: a
+ * The marketing header: the wordmark, the header pages, Sign in and Join the waitlist, in the page's
+ * language (a page not written in it is linked at its English address; the browser's language picks the page, there is no switch). Below `md` the pages and Sign in move into a disclosure menu: a
  * button with `aria-expanded` that slides and fades open a panel under the
  * header (`Collapse`; at once under "reduce motion"). It traps nothing; Escape
  * closes it and returns focus to the button, and choosing a link closes it, at
@@ -25,6 +25,8 @@ const FADE =
  * where the link goes.
  */
 export function MarketingHeader() {
+  const language = useSiteLanguage();
+  const { header: words, pages } = FRAME_WORDS[language];
   const [open, setOpen] = useState(false);
   // Closed by a link: no closing motion.
   const [chosen, setChosen] = useState(false);
@@ -56,20 +58,20 @@ export function MarketingHeader() {
   return (
     <header className={`sticky top-0 z-30 ${HEADER_SURFACE}`}>
       <div className={`${CONTAINER} flex h-16 items-center gap-2`}>
-        <Link to="/" className="mr-auto rounded-field" aria-label={words.homeLabel}>
+        <Link to={pagePath("home", language)} className="mr-auto rounded-field" aria-label={words.homeLabel}>
           <FullLogo />
         </Link>
         <nav aria-label={words.navLabel} className="hidden items-center gap-1 md:flex">
           {HEADER_PAGES.map((page) => (
-            <NavLink key={page.id} to={page.path} className={navLink}>
-              {page.label}
+            <NavLink key={page.id} to={pagePath(page.id, language)} className={navLink}>
+              {pages[page.id]}
             </NavLink>
           ))}
           <Link to={MARKETING_LINKS.signIn} className="rounded-field px-3 py-2 font-medium hover:bg-base-200">
             {words.signIn}
           </Link>
         </nav>
-        <Link to={MARKETING_LINKS.waitlist} onClick={close} className="btn btn-primary btn-sm sm:btn-md">
+        <Link to={waitlistPath(language)} onClick={close} className="btn btn-primary btn-sm sm:btn-md">
           {words.waitlist}
         </Link>
         <IconButton
@@ -98,11 +100,11 @@ export function MarketingHeader() {
             {HEADER_PAGES.map((page) => (
               <li key={page.id}>
                 <NavLink
-                  to={page.path}
+                  to={pagePath(page.id, language)}
                   onClick={close}
                   className={({ isActive }) => `block py-3 ${navLink({ isActive })}`}
                 >
-                  {page.label}
+                  {pages[page.id]}
                 </NavLink>
               </li>
             ))}

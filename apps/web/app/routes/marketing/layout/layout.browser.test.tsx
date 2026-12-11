@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
+import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
+import { contentEs as aboutEs } from "../about/content.es";
 import { openMarketing, SITE_URL } from "../marketingWorld";
 import * as home from "../home/route";
 import { MARKETING_LINKS } from "../site/pages";
+import { layoutContentEs } from "./content.es";
 import * as layoutRoute from "./route";
 
 // The marketing frame on one device (moved down from marketing.spec.mjs): the
@@ -300,5 +303,26 @@ describe("home's head", () => {
     const ld = tags.flatMap((t) => ("script:ld+json" in t ? [t["script:ld+json"]] : []));
     expect(ld).toEqual([expect.objectContaining({ "@type": "Organization", name: BRAND.name })]);
     expect("links" in layoutRoute).toBe(false);
+  });
+});
+
+describe("the site in Spanish", () => {
+  test("/es/about is in Spanish, links the Spanish pages at their /es/ address, and has no language switch", async () => {
+    document.cookie = `${LANGUAGE_COOKIE}=; Path=/; Max-Age=0`;
+    const { screen } = await openMarketing("/es/about", { width: 1280 });
+    const banner = screen.getByRole("banner");
+    await expect
+      .element(screen.getByRole("heading", { level: 1, name: aboutEs.intro.heading }))
+      .toBeVisible();
+    const words = layoutContentEs.pages;
+    await expect
+      .element(banner.getByRole("link", { name: words.about }))
+      .toHaveAttribute("href", "/es/about");
+    await expect
+      .element(screen.getByRole("contentinfo").getByRole("link", { name: words.privacy }))
+      .toHaveAttribute("href", "/es/privacy");
+
+    expect(document.querySelector("[data-language-switch]")).toBeNull();
+    await expect.element(banner.getByRole("link", { name: LANGUAGE_NAMES.en })).not.toBeInTheDocument();
   });
 });

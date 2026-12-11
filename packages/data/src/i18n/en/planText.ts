@@ -46,6 +46,7 @@ export const planText = defineNamespace("planText", {
     late_other: "Overdue · {{count}} days",
     lateSince: "Overdue · since {{time}}",
     done: "Done by {{name}} · {{day}}",
+    doneByMe: "Done by you · {{day}}",
     someone: "someone",
     unassigned: "Unassigned",
     removed: "{{name}} (removed)",

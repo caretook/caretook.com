@@ -158,6 +158,9 @@ export type { SetConditionManagersInput } from "./recipientConditionService";
 import * as appointmentSeriesService from "./appointmentSeriesService";
 export { appointmentSeriesService };
 export type { SeriesWriteOptions } from "./appointmentSeriesService";
+import * as seriesEditService from "./seriesEditService";
+export { seriesEditService };
+export type { SeriesEditInput, SeriesEditResult } from "./seriesEditService";
 
 import * as calendarSettingService from "./calendarSettingService";
 export { calendarSettingService };
@@ -222,3 +225,13 @@ export { groupRoleService };
 
 import * as seriesRoleService from "./seriesRoleService";
 export { seriesRoleService };
+
+import * as documentService from "./documentService";
+export { documentService };
+export type { DocumentBeginInput, DocumentUpdateInput } from "./documentService";
+export { documentBeginZSchema, documentUpdateZSchema } from "./documentService";
+
+// Not in `services`: the daily purge, across every group as the system.
+import * as documentPurgeService from "./documentPurgeService";
+export { documentPurgeService };
+export type { PurgeResult as DocumentPurgeResult } from "./documentPurgeService";

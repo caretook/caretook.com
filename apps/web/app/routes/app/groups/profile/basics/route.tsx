@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { ProfileSaved } from "../profileSheet";
+import type { ProfileSaved } from "~/lib/profiles/profileSave";
 import type { BasicsChange } from "../basicsFormData";
 
 import { profilePages } from "@caretook/data/i18n";
@@ -18,7 +18,9 @@ import {
 } from "~/lib/profiles/profile.sync";
 import { basicsValues, changedRoutineOnly, parseBasics, routineOpened } from "../basicsFormData";
 import { BasicsForm } from "../BasicsForm";
-import { failedProfileSave, FOR_USER_FIELD, useCloseProfileSheet } from "../profileSheet";
+import { failedProfileSave } from "~/lib/profiles/profileSave";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
+import { useCloseProfileSheet } from "../profileSheet";
 import { editUndoGuard } from "~/lib/app-shell/editUndo";
 import { recordProfileEdit } from "../profileUndo";
 import { canEditRecipient } from "@caretook/data/domain";

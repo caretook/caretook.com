@@ -301,10 +301,7 @@ const EXCEPTIONS: Record<string, { status: DoseStatus; note: string }> = {
   "metformin 6 08:00": { status: "refused", note: "Upset stomach. Didn't want it." },
   "metformin 3 20:00": { status: "skipped", note: "Asleep by 7. Didn't wake her." },
   "latanoprost 5 21:00": { status: "skipped", note: "Bottle ran out. Refill picked up the next day." },
-  "lisinopril 2 08:00": {
-    status: "skipped",
-    note: "Blood pressure was low this morning. Nurse line said to skip.",
-  },
+  "lisinopril 2 08:00": { status: "skipped", note: "Out early for the farmers market. Missed this one." },
 };
 
 /** Slots still ahead on a normal day: today's are left for someone to log. */
@@ -435,7 +432,7 @@ type SeedEntryRow = {
  * would have written (worked out by `medicationChange`, like the service),
  * their doses and their notes. Ids resolved; authors still by email.
  */
-export const seedRows = (now = Date.now()) =>
+export const seedRows = (now: number) =>
   SEED_GROUPS.map(({ groupId, recipientId, medications, medicationId, doses }) => {
     const providers = PROVIDER_GROUPS.find((g) => g.groupId === groupId);
     const providerIdOf = (key: string | undefined) => {
@@ -542,7 +539,7 @@ export const seedRows = (now = Date.now()) =>
     return { rows, changes, doses: doseRows, notes };
   });
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const users = await db
     .select({ id: userSchema.id, email: userSchema.email })
@@ -553,7 +550,7 @@ export const seed = async () => {
   if (!owner) return;
   const userId = (email: Author) => idByEmail.get(email) ?? owner;
 
-  for (const { rows, changes, doses, notes } of seedRows()) {
+  for (const { rows, changes, doses, notes } of seedRows(now)) {
     for (const { createdByEmail, updatedByEmail, ...row } of rows) {
       await db
         .insert(medicationSchema)
@@ -577,7 +574,7 @@ export const seed = async () => {
 
     // Shared notes: live documents owned by the medication, already
     // compacted, last edited a few days ago (so nobody shows as typing).
-    const edited = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const edited = new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString();
     for (const note of notes) {
       const doc = noteDocFromText(note.text);
       await db

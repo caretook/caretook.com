@@ -24,59 +24,44 @@ import {
 } from "lucide-react";
 import { isUnnamedEvent } from "../live-notes/liveEntry";
 import { isTimelineKind } from "./timelineFilters";
-import { entryKind, entryKinds } from "@caretook/data/labels/timeline";
+import { entryKind } from "@caretook/data/labels/timeline";
 
-// How each kind of entry looks: label, icon, and an accent in a look. Accents
-// are never status colours, so a kind doesn't read as urgent, and the icon and
-// label carry the kind as well as the colour.
+// How each kind of entry looks: an icon, and an accent in a look (its name is
+// `entryKind`'s label). Accents are never status colours, so a kind doesn't
+// read as urgent, and the icon and label carry the kind as well as the colour.
 export type KindChip = { accent: AccentOrNeutral; look: IconChipLook };
 
-export const KIND_META: Record<
-  TimelineEntryKind,
-  { label: string; plural: string; Icon: LucideIcon } & KindChip
-> = {
+export const KIND_META: Record<TimelineEntryKind, { Icon: LucideIcon } & KindChip> = {
   note: {
-    label: entryKind.note,
-    plural: entryKinds.note,
     Icon: NotebookPen,
     accent: "neutral",
     look: "solid",
   },
   symptom: {
-    label: entryKind.symptom,
-    plural: entryKinds.symptom,
     Icon: Bandage,
     accent: "pink",
     look: "solid",
   },
   // The Planner's colour.
   event: {
-    label: entryKind.event,
-    plural: entryKinds.event,
     Icon: CalendarCheck,
     accent: "orange",
     look: "solid",
   },
   vital: {
-    label: entryKind.vital,
-    plural: entryKinds.vital,
     Icon: HeartPulse,
     accent: "plum",
     look: "solid",
   },
   // Medications' colour: solid for a dose, soft for a change to the list.
-  dose: { label: entryKind.dose, plural: entryKinds.dose, Icon: Pill, accent: "teal", look: "solid" },
+  dose: { Icon: Pill, accent: "teal", look: "solid" },
   medicationChange: {
-    label: entryKind.medicationChange,
-    plural: entryKinds.medicationChange,
     Icon: PillBottle,
     accent: "teal",
     look: "soft",
   },
   // A condition added, changed, resolved or reactivated.
   conditionChange: {
-    label: entryKind.conditionChange,
-    plural: entryKinds.conditionChange,
     Icon: ClipboardPlus,
     accent: "indigo",
     look: "soft",

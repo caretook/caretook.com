@@ -1,4 +1,4 @@
-import { careGroupService, medicationService } from "@caretook/data";
+import { careGroupService, medicationPassService, medicationService } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import {
@@ -179,5 +179,79 @@ describe("update_medication", () => {
     expect(refused.status).toBe(403);
     expect(refused.headers.get("www-authenticate")).toContain("insufficient_scope");
     expect((await w.stored(med.id)).dose).toBe("1 tablet");
+  });
+
+  it("moves a medication's schedule from a clock time to a Med time, every few hours and as needed, one change entry each", async () => {
+    const w = await world();
+    const med = ok(
+      await medicationService.create(w.owner.ctx, {
+        groupId: w.group.id,
+        name: "Metformin",
+        type: "prescription",
+        schedule: { type: "scheduled", slots: [{ time: "14:00" }] },
+      }),
+    )!;
+    const token = await w.connect();
+    const passes = ok(await medicationPassService.list(w.owner.ctx, { groupId: w.group.id })).data;
+    const evening = passes.find((p) => p.name === "Evening")!;
+    const changes = async () => (await changesOf(token, med.id)).filter(([c]) => c === "changed");
+
+    const named = await callTool(handler, token, "update_medication", {
+      medicationId: med.id,
+      schedule: { type: "scheduled", slots: [{ medTime: "evening" }] },
+    });
+    expect(named.isError).toBeFalsy();
+    expect(await w.stored(med.id)).toMatchObject({
+      schedule: { type: "scheduled", slots: [{ passId: evening.id }] },
+    });
+    expect(await changes()).toHaveLength(1);
+
+    const interval = await callTool(handler, token, "update_medication", {
+      medicationId: med.id,
+      schedule: { type: "interval", everyHours: 6, from: "given" },
+    });
+    expect(interval.isError).toBeFalsy();
+    expect(await w.stored(med.id)).toMatchObject({
+      schedule: { type: "interval", everyMinutes: 360, from: "given" },
+    });
+    expect(await changes()).toHaveLength(2);
+
+    const asNeeded = await callTool(handler, token, "update_medication", {
+      medicationId: med.id,
+      schedule: { type: "asNeeded", maxPerDay: 3 },
+    });
+    expect(asNeeded.isError).toBeFalsy();
+    expect(await w.stored(med.id)).toMatchObject({ schedule: { type: "asNeeded", maxPerDay: 3 } });
+    expect(await changes()).toHaveLength(3);
+  });
+
+  it("refuses an unknown Med time and a timed Med time beside a clock time at schedule.slots, changing nothing", async () => {
+    const w = await world();
+    ok(
+      await medicationPassService.create(w.owner.ctx, {
+        groupId: w.group.id,
+        name: "Rescue",
+        time: "12:00",
+        timing: { type: "asNeeded", maxPerDay: 3 },
+      }),
+    );
+    const med = await w.medication(w.group.id);
+    const token = await w.connect();
+
+    for (const [slots, path] of [
+      [[{ medTime: "Bedtime snack" }], "schedule.slots.0.medTime"],
+      [[{ time: "14:00" }, { medTime: "Rescue" }], "schedule.slots"],
+    ] as const) {
+      const refused = await callTool(handler, token, "update_medication", {
+        medicationId: med.id,
+        schedule: { type: "scheduled", slots },
+      });
+      expect(refused.isError).toBe(true);
+      expect(refused.structuredContent).toMatchObject({
+        error: { code: "connectorTool:invalid", issues: [{ path }] },
+      });
+    }
+    expect(await w.stored(med.id)).toMatchObject({ schedule: { type: "asNeeded", maxPerDay: 4 } });
+    expect(await changesOf(token, med.id)).toEqual([["started", null]]);
   });
 });

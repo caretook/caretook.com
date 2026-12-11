@@ -1,11 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { waitUntil } from "../../../../../test/found";
 import { at, fx, symptomType } from "../../../../../test/fixtures";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import {
   activeChips,
-  chip,
   closeFilters,
   currentChips,
   filterButton,
@@ -55,6 +54,10 @@ const typeNames = () => typeLinks().map((a) => a.textContent?.trim());
 const chosen = () => typeLinks().filter((a) => a.getAttribute("aria-pressed") === "true");
 const rowNames = () => rows().map((li) => li.textContent ?? "");
 const buttonName = () => filterButton().getAttribute("aria-label");
+/** A kind chip in the Filter sheet, by its exact name: "Symptoms" alone also matches the active chip
+ * "Symptoms: clear this filter" under the Filter button once kind=symptom is on. */
+const kindChip = (label: string) =>
+  page.getByRole("dialog").getByRole("button", { name: label, exact: true });
 
 describe("the symptom-type filter", () => {
   test("lists the types with live entries; two chosen list entries of either; removing a chip widens the list", async () => {
@@ -109,15 +112,15 @@ describe("the symptom-type filter", () => {
 
     await userEvent.click(typeLink("Fall"));
     await expect.poll(() => chosen().map((a) => a.textContent?.trim())).toEqual(["Fall", "Nausea"]);
-    await userEvent.click(chip("Symptoms"));
+    await userEvent.click(kindChip("Symptoms"));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     expect(typeLinks()).toEqual([]);
 
-    await userEvent.click(chip("Symptoms"));
+    await userEvent.click(kindChip("Symptoms"));
     await expect.poll(typeNames).toEqual(["Fall", "Knee pain", "Nausea"]);
     expect(chosen()).toEqual([]);
-    await userEvent.click(chip("Symptoms"));
-    await userEvent.click(chip("Notes"));
+    await userEvent.click(kindChip("Symptoms"));
+    await userEvent.click(kindChip("Notes"));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=note`);
     expect(typeLinks()).toEqual([]);
   });

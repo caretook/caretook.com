@@ -14,6 +14,7 @@ import {
 import { startOfDay, zonedInstant } from "@caretook/data/domain";
 import { ENGLISH, labelWords, medicationPrint } from "@caretook/data/i18n";
 import { doseStatus, medicationForm } from "@caretook/data/labels/medications";
+import { byNameIn, collatorOf } from "../collator";
 import { addDays, dayIn, isZone, printSheet } from "../medications/printSheet";
 import type { ScheduleChange, ScheduleHistory, SchedulePass } from "@caretook/data/schema";
 
@@ -182,10 +183,6 @@ export const weekLabel = (start: string, givenLocale?: string, words: Words = EN
   return t("week.range.otherYear", parts);
 };
 
-const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
-const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
-  collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
 const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -348,6 +345,7 @@ export const weeklySheet = ({
     };
   });
 
+  const byName = byNameIn(collatorOf(words));
   const live = medications.filter((m) => !m.deletedAt && m.status === "current").sort(byName);
   const passOrder = new Map(sortPasses(passes).map((p, i) => [p.id, { pass: p, index: i }]));
   const histories = new Map(

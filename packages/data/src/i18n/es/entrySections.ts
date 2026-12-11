@@ -57,5 +57,12 @@ export default {
       failed: "No se pudo copiar el enlace. Cópialo aquí:",
       field: "Enlace a este registro",
     },
+    files: {
+      title: "Archivos",
+      stack_one: "{{count}} archivo",
+      stack_many: "{{count}} archivos",
+      stack_other: "{{count}} archivos",
+    },
+    photo: "Foto",
   },
 } satisfies Translation<typeof entrySections>;

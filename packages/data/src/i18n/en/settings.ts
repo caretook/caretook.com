@@ -30,6 +30,13 @@ export const settings = defineNamespace("settings", {
     failed: "Couldn't save that. Try again.",
   },
   notSet: "Not set",
+  // Storage used by documents, on the group's details page and the account page.
+  storage: {
+    group: { title: "Document storage", about: "Documents added to this care group." },
+    person: { title: "Your document storage", about: "Documents you've added, across your care groups." },
+    used: "{{used}} of {{limit}}",
+    bar: "Storage used",
+  },
   layout: {
     title: "Layout",
     options: "View options",
@@ -96,12 +103,6 @@ export const settings = defineNamespace("settings", {
     none: "You haven't connected an AI assistant to a care group.",
     // Stands for a group whose name isn't known, inside the sentences below.
     unnamedGroup: "a care group",
-    // CONNECTOR_SCOPE_LABELS and CONNECTOR_READ_ONLY_BY_OWNER_LABEL
-    scope: {
-      read: "Read only",
-      readWrite: "Read and add entries",
-      readOnlyByOwner: "Read only, set by the group owner",
-    },
     connected: "Connected {{when}}",
     lastUsed: "Last used {{when}}",
     notUsed: "Not used yet",

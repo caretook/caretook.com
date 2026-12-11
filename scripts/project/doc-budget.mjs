@@ -1,12 +1,16 @@
 // The doc budget guard: keeps AGENTS.md and docs/ small (budgets in
 // doc-budget.config.mjs).
 //
-//   node scripts/project/doc-budget.mjs [warn]
-//       Lists the docs over budget with their sizes. Always exits 0, even if
-//       the measuring itself fails (it runs inside `pnpm check`). Then, for
-//       each plan in the checkout's plans folder (a PRD worktree's copy of its
-//       topic's plan), warns when its _Status_ passes 6 KB (trim it: the
-//       tool's `status-trim`).
+//   node scripts/project/doc-budget.mjs [warn] [--base <ref>] [--head <ref>] [--repo <dir>]
+//       Lists the docs over budget with their sizes. Then, for each plan in
+//       the checkout's plans folder (a PRD worktree's copy of its topic's
+//       plan), warns when its _Status_ passes 6 KB (trim it: the tool's
+//       `status-trim`). Exits 1 only when a doc breaches land mode's rule
+//       against the merge base with <base> (default `dev`, else `origin/dev`),
+//       naming each as land mode does, so `pnpm check` fails before a commit
+//       a landing would refuse. Everything else exits 0: a doc over budget
+//       that didn't grow, the _Status_ warnings, a failure to measure, a base
+//       it can't find.
 //   node scripts/project/doc-budget.mjs land <base> [--head <ref>] [--repo <dir>]
 //       Exits 1 if any doc is over budget AND bigger than at <base>, naming
 //       each with its size, budget and base size; 2 when it can't measure. --head measures that ref
@@ -140,8 +144,27 @@ const line = (r) =>
   `  ${r.path}: ${r.size} B (${kb(r.size)}), budget ${r.budget} B (${kb(r.budget)}), ` +
   `${r.base === null ? "new file" : `base ${r.base} B`}`;
 
-/** Runs the CLI; returns the exit code and writes to out/err. */
-export function run(argv, { out = console.log, err = console.error } = {}) {
+/** The merge base of `head` (the working tree's HEAD when null) with the first of `bases` that has one. */
+function mergeBase(repo, head, bases) {
+  for (const b of bases) {
+    try {
+      return git(repo, "merge-base", b, head ?? "HEAD").trim();
+    } catch {
+      /* no such ref, or no common history */
+    }
+  }
+  return null;
+}
+
+/** The docs land mode refuses: over budget, not land-exempt, bigger than at the base. */
+const breaches = (sizes, baseSizes, budgets) =>
+  measure(sizes, baseSizes, budgets).filter((r) => r.status === "grown" && !isLandExempt(r.path, budgets));
+
+/**
+ * Runs the CLI; returns the exit code and writes to out/err. `budgets` replaces the configured
+ * ones when measuring and for land exemptions (tests).
+ */
+export function run(argv, { out = console.log, err = console.error, budgets = BUDGETS } = {}) {
   const args = [...argv];
   const mode = args[0] && !args[0].startsWith("--") ? args.shift() : "warn";
   const opt = (name) => {
@@ -150,6 +173,7 @@ export function run(argv, { out = console.log, err = console.error } = {}) {
   };
   const repo = opt("--repo") ?? process.cwd();
   const head = opt("--head");
+  const baseOpt = opt("--base");
   if (budgetsError && mode === "warn") {
     out(`doc budget: skipped (the budgets didn't load: ${firstLine(budgetsError)})`);
     return 0;
@@ -159,14 +183,36 @@ export function run(argv, { out = console.log, err = console.error } = {}) {
     return 2;
   }
   if (mode === "warn") {
+    let code = 0;
+    let sizes = null;
     try {
-      const over = measure(docSizes(repo, head)).filter((r) => r.status !== "within");
+      sizes = docSizes(repo, head);
+      const over = measure(sizes, {}, budgets).filter((r) => r.status !== "within");
       if (over.length) {
         out(`doc budget: ${over.length} doc(s) over budget (a warning; a landing may not grow them):`);
         for (const r of over) out(line(r).replace(/, (base|new file).*$/, ""));
       } else out("doc budget: all docs within budget");
     } catch (e) {
-      out(`doc budget: skipped (${e.message.split("\n")[0]})`);
+      out(`doc budget: skipped (${firstLine(e)})`);
+    }
+    // The land rule against the merge base: what a landing would refuse fails here, before a commit.
+    if (sizes) {
+      const base = mergeBase(repo, head, baseOpt ? [baseOpt] : ["dev", "origin/dev"]);
+      if (!base) out(`doc budget: no merge base with ${baseOpt ?? "dev"}, so no landing check`);
+      else {
+        try {
+          const grown = breaches(sizes, docSizes(repo, base), budgets);
+          if (grown.length) {
+            err(
+              `doc budget: ${grown.length} doc(s) over budget and bigger than at the merge base; a landing refuses them, trim them first:`,
+            );
+            for (const r of grown) err(line(r));
+            code = 1;
+          }
+        } catch (e) {
+          out(`doc budget: no landing check (${firstLine(e)})`);
+        }
+      }
     }
     try {
       for (const r of head ? [] : longStatuses(repo))
@@ -176,7 +222,7 @@ export function run(argv, { out = console.log, err = console.error } = {}) {
     } catch (e) {
       out(`plan status: skipped (${e.message.split("\n")[0]})`);
     }
-    return 0;
+    return code;
   }
   if (mode === "land") {
     const base = args.shift();
@@ -187,10 +233,7 @@ export function run(argv, { out = console.log, err = console.error } = {}) {
     // Exit 1 means a breach and only that: a budget that can't measure exits 2.
     let grown;
     try {
-      const baseSizes = docSizes(repo, base);
-      grown = measure(docSizes(repo, head), baseSizes).filter(
-        (r) => r.status === "grown" && !isLandExempt(r.path),
-      );
+      grown = breaches(docSizes(repo, head), docSizes(repo, base), budgets);
     } catch (e) {
       err(`doc budget: can't measure (${e instanceof Error ? e.message.split("\n")[0] : e})`);
       return 2;

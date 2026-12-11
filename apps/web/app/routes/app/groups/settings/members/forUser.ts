@@ -1,8 +1,8 @@
 import type { ActionResult, Refusal } from "~/lib/core/api";
-import type { Answered } from "../../../settings/account/refusedFor";
+import type { Answered } from "~/lib/auth/refusedFor";
 
 import { formString } from "~/lib/core/form";
-import { FOR_USER_FIELD, refusedFor } from "../../../settings/account/refusedFor";
+import { FOR_USER_FIELD, refusedFor } from "~/lib/auth/refusedFor";
 
 // An invite, link or request call names the user the page was shown to, so
 // it's refused once the session is someone else's (signed in from another tab).

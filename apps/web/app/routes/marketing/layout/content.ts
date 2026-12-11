@@ -1,7 +1,12 @@
+import type { Translated } from "../sections/types";
+
+import { MARKETING_PAGES, type MarketingPageId } from "../site/pages";
+
 /**
- * The marketing header's and footer's own words (the page links' text is each
- * page's `label` in `site/pages.ts`). Kept here, not inline, so the claims test
- * (`site/claims.test.ts`) reads them with every page's copy.
+ * The marketing frame's own words: the header, footer, skip link, the shared
+ * sections' own words and each page's link text (English from `site/pages.ts`). Kept here, not inline, so
+ * the claims test (`site/claims.test.ts`) reads them with every page's copy;
+ * `content.es.ts` has them in Spanish.
  */
 export const layoutContent = {
   header: {
@@ -20,4 +25,29 @@ export const layoutContent = {
     legalNavLabel: "Legal",
     owner: "Caretook",
   },
-} as const;
+  skipLink: "Skip to content",
+  sections: {
+    /** The features page's jump links. */
+    onThisPage: "On this page",
+    /** The badge on a section still to be written. */
+    toBeWritten: "To be written",
+  },
+  /** The legal pages' own words (`LegalPage`). `{path}` and `{heading}` are filled in. */
+  legal: {
+    draftTitle: "DRAFT, not yet reviewed.",
+    draftBody:
+      "This text is a draft for legal review. It isn't final and may change before Caretook opens to the public.",
+    lastUpdated: "Last updated",
+    inPlainWords: "In plain words",
+    sectionLink: "Link to this section: {heading}",
+    /** Shown on a translation only: the English text governs. `{path}` is the English page. */
+    governing:
+      "This is a courtesy translation. If the Spanish and English texts differ, the [English version]({path}) governs.",
+  },
+  pages: Object.fromEntries(MARKETING_PAGES.map((page) => [page.id, page.label])) as Record<
+    MarketingPageId,
+    string
+  >,
+};
+
+export type LayoutContent = Translated<typeof layoutContent>;

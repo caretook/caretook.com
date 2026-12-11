@@ -1,4 +1,5 @@
 import type { AppError, NewCareGroupInput, Tx } from "@caretook/data";
+import type { Language } from "@caretook/data/language";
 import type { BreachCheck } from "./breachedPassword";
 import type { AuthLimits } from "./limits";
 
@@ -65,16 +66,23 @@ const accountForInbox = (address: string, tx?: Tx) =>
 
 /**
  * The account and its password, in `tx`: both rows, or neither. Written as
- * the system; a failed password write throws.
+ * the system; a failed password write throws. `language`: the one it starts
+ * in (an email invite's), saved as its preference.
  */
 const createAccount = async (
   tx: Tx,
-  { email, name, emailVerified, hash }: { email: string; name: string; emailVerified: boolean; hash: string },
+  {
+    email,
+    name,
+    emailVerified,
+    hash,
+    language,
+  }: { email: string; name: string; emailVerified: boolean; hash: string; language?: Language | null },
 ) => {
   const user = await userModel.create({
     authUser: SYSTEM_USER,
     tx,
-    data: { email, name: name.trim(), emailVerified },
+    data: { email, name: name.trim(), emailVerified, ...(language ? { preferences: { language } } : {}) },
   });
   if (isError(user)) return user;
   if (!user) return newError({ code: "baseModel:create:nothingCreated" });
@@ -168,7 +176,9 @@ const breachRefusal = async (
  * starts unverified: the person confirms it by email before they can sign
  * in, so the owners who approve their request see a real address. Creating
  * an account doesn't join the group: the person agrees to what the group
- * shares first, then accepts (careGroupInviteService.accept).
+ * shares first, then accepts (careGroupInviteService.accept). An email
+ * invite's language is the new account's starting preference; an existing
+ * account's is never touched.
  * Returns the new user's id, email and whether it's verified, or an AppError
  * (`ticket:*`; a failed write leaves no account and is returned as the
  * write's own error). Through a link, an address that already has an account
@@ -224,8 +234,10 @@ export const signUpWithTicket = async (
       : { id: null, email: address, emailVerified: false };
   }
 
+  // An email invite's language starts the new account in it; the person changes it in Settings.
+  const language = byEmail ? invite.language : null;
   const created = await withTransaction((tx) =>
-    createAccount(tx, { email: address, name, emailVerified: byEmail, hash }),
+    createAccount(tx, { email: address, name, emailVerified: byEmail, hash, language }),
   );
   if (isError(created)) {
     if (!isInboxTaken(created)) return created;

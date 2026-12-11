@@ -23,6 +23,7 @@ packages/*/test/*                        -
 apps/web/test/                           -
 .nvmrc                                   -
 .gitignore                               -
+.gitattributes                           -
 *.env.example                            -
 packages/data/.env.test                  -
 eslint.config.*                          -

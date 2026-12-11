@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { ProfileSaved } from "../profileSheet";
+import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { profilePages } from "@caretook/data/i18n";
 import { Sheet } from "~/components/ui";
@@ -8,7 +8,8 @@ import { formString } from "~/lib/core/form";
 import { issuesForRows, phonesFromForm } from "~/lib/core/contactForm";
 import { parseRecipientContact } from "../detailsFormData";
 import { loadDetailsSheet, saveDetails } from "../detailsSheet";
-import { FOR_USER_FIELD, useCloseProfileSheet } from "../profileSheet";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
+import { useCloseProfileSheet } from "../profileSheet";
 import { RecipientContactForm } from "../RecipientContactForm";
 
 // Shared by web + native. `…/profile/contact`: the sheet over the profile

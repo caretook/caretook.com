@@ -5,6 +5,7 @@ import type { Sender } from "./senders";
 
 import {
   calendarReminderService,
+  DEFAULT_LANGUAGE,
   calendarSettingService,
   isError,
   logError,
@@ -13,17 +14,20 @@ import {
 } from "@caretook/data";
 import { shareLevel } from "@caretook/data/schema";
 import { deliverSoon, notify } from "./outbox";
+import { emailWords } from "./render";
 import { reminderUnsubscribePath } from "./templates/reminders";
 import type { ReminderItem, ReminderSend } from "@caretook/data/domain";
 import { calendarItems, calendarText, planReminders } from "@caretook/data/domain";
+import type { Words } from "@caretook/data/i18n";
+import { emails, ENGLISH } from "@caretook/data/i18n";
 
 // The reminder sweep, the calendar cron's first
 // step. Each run, in one transaction: lock `calendars.lastReminderRunAt`,
 // read every group where a member has reminders on, plan the sends due
 // since the last run (`planReminders`: at most 6 h back), queue each through
 // `notify` (its key makes a repeat run queue nothing), and record this run.
-// Delivery starts after the commit. Members have no zone of their own yet,
-// so the recipient's zone is theirs.
+// Delivery starts after the commit. Each is in the member's saved language.
+// Members have no zone of their own yet, so the recipient's zone is theirs.
 
 /** How far ahead items are read: an evening-before reminder can be 31 h ahead of its item. */
 export const REMINDER_LOOKAHEAD_MS = 48 * 60 * 60_000;
@@ -38,13 +42,14 @@ export type ReminderSweepResult = {
   ids: string[];
 };
 
-/** A send's email: generic or detailed per `level`, its times in the member's zone. */
+/** A send's email: generic or detailed per `level`, its times in the member's zone, in `words` (English by default). */
 export const reminderEmailData = (
   send: Pick<ReminderSend, "item" | "timeZone">,
   level: ShareLevel,
   unsubscribePath: string,
+  words: Words = ENGLISH,
 ): ReminderEmailData => {
-  const text = calendarText(send.item, level, send.timeZone);
+  const text = calendarText(send.item, level, send.timeZone, words);
   return {
     summary: text.summary,
     when: text.when,
@@ -121,8 +126,9 @@ export const sweepReminders = async (
           });
           const queued = await notify(send.item.kind === "todo" ? "todoDue" : "appointmentReminder", {
             to: member.email,
-            data: reminderEmailData(send, level, unsubscribe),
+            data: reminderEmailData(send, level, unsubscribe, emailWords(member.language)),
             idempotencyKey: send.key,
+            language: member.language,
             expiresAt: send.expiresAt,
             tx,
           });
@@ -152,43 +158,59 @@ export const sweepReminders = async (
 // The unsubscribe link (web only: /api/reminders/unsubscribe/:token)
 // ---------------------------------------------------------------------------
 
-const page = (title: string, body: string, status = 200) =>
+/** Text for HTML: the words are plain text. */
+const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+const page = (words: Words, title: string, body: string, status = 200) =>
   new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title} · Caretook</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.5"><h1 style="font-size:1.25rem">${title}</h1>${body}</body></html>`,
+    `<!doctype html><html lang="${words.language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)} · Caretook</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.5"><h1 style="font-size:1.25rem">${escape(title)}</h1>${body}</body></html>`,
     { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
 
-const notValid = () =>
-  page(
-    "This link isn't valid",
-    "<p>Turn reminder emails off in Caretook, under Calendar &amp; reminders.</p>",
-    404,
+/** A page with a title and one paragraph, from `emails`' `unsubscribe.<which>`. */
+const simplePage = (words: Words, which: "notValid" | "failed", status: number) => {
+  const t = words.of(emails);
+  return page(
+    words,
+    t(`unsubscribe.${which}.title`),
+    `<p>${escape(t(`unsubscribe.${which}.body`))}</p>`,
+    status,
   );
+};
 
 /**
  * GET shows a button (so a mail scanner opening the link changes nothing);
  * POST turns the member's reminders off in that group, from that button or
  * a mail app's one-click unsubscribe (RFC 8058). No sign-in: the signed
  * token is the proof. Group ids are UUIDs, so nothing here needs escaping.
+ * The pages are in the member's saved language, else English; anything
+ * but GET, HEAD or POST is a 405 before any database read.
  */
 export const handleReminderUnsubscribe = async (request: Request, token: string) => {
-  if (request.method === "GET" || request.method === "HEAD") {
-    if (!calendarSettingService.isUnsubscribeToken(token)) return notValid();
+  if (!["GET", "HEAD", "POST"].includes(request.method))
+    return new Response(null, { status: 405, headers: { allow: "GET, POST" } });
+  // A HEAD's body is never read: its page is English, with no database read.
+  const language =
+    request.method === "HEAD" ? DEFAULT_LANGUAGE : await calendarSettingService.unsubscribeLanguage(token);
+  const words = emailWords(language);
+  const t = words.of(emails);
+  if (request.method !== "POST") {
+    if (!calendarSettingService.isUnsubscribeToken(token)) return simplePage(words, "notValid", 404);
     return page(
-      "Turn off reminder emails?",
-      `<p>You'll stop getting reminder emails for this care group. You can turn them on again in Caretook, under Calendar &amp; reminders.</p><form method="post"><button type="submit" style="font:inherit;padding:.5rem 1rem">Turn off reminder emails</button></form>`,
+      words,
+      t("unsubscribe.ask.title"),
+      `<p>${escape(t("unsubscribe.ask.body"))}</p><form method="post"><button type="submit" style="font:inherit;padding:.5rem 1rem">${escape(t("unsubscribe.ask.button"))}</button></form>`,
     );
   }
-  if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "GET, POST" } });
   const done = await calendarSettingService.unsubscribeReminders(token);
   if (isError(done)) {
-    if (done.code === "calendarSettingService:badUnsubscribe") return notValid();
+    if (done.code === "calendarSettingService:badUnsubscribe") return simplePage(words, "notValid", 404);
     logError("reminders: unsubscribe failed", done);
-    return page("Something went wrong", "<p>Try the link again in a minute.</p>", 500);
+    return simplePage(words, "failed", 500);
   }
   const settings = `/app/groups/${done.groupId}/settings/calendar`;
-  return page(
-    "Reminder emails are off",
-    `<p>You won't get reminder emails for this care group. <a href="${settings}">Turn them on again</a> under Calendar &amp; reminders.</p>`,
-  );
+  const body = escape(t("unsubscribe.done.body"))
+    .replace("&lt;again&gt;", `<a href="${settings}">`)
+    .replace("&lt;/again&gt;", "</a>");
+  return page(words, t("unsubscribe.done.title"), `<p>${body}</p>`);
 };

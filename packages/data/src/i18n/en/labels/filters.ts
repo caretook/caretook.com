@@ -31,6 +31,3 @@ export const filterAny = {
 export const todoWho = { everyone: "Everyone", mine: "Assigned to me", unassigned: "Needs someone" } as const;
 
 export const todoView = { tree: "In their tree", own: "On their own" } as const;
-
-/** A todo view's chip, for the one that isn't the default. */
-export const todoViewChip = { own: "Subtasks on their own" } as const;

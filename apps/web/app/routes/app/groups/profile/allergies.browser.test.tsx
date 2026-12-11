@@ -46,6 +46,16 @@ const sheetButton = (label: string) =>
 const undoIn = (substance: string) =>
   page.getByRole("alertdialog", { name: `Deleted: ${substance}` }).getByRole("button", { name: "Undo" });
 
+/**
+ * Submit one of the sheet's forms and wait until it's gone: a saved add form remounts empty only after
+ * its write is visible, so a fill before then lands in the old form and is wiped. An edit form closes.
+ */
+const submit = async (form: () => HTMLFormElement | null) => {
+  const submitted = await found(form);
+  await userEvent.click(await found(() => submitted.querySelector('button[type="submit"]')));
+  await waitUntil(() => form() !== submitted, "the saved form to clear");
+};
+
 /** Fill one of the sheet's forms and save it (Tab after each text field closes its suggestions). */
 const save = async (
   form: () => HTMLFormElement | null,
@@ -64,7 +74,7 @@ const save = async (
     await userEvent.click(
       await found(() => form()?.querySelector(`input[name="severity"][value="${severity}"]`)),
     );
-  await userEvent.click(await found(() => form()?.querySelector('button[type="submit"]')));
+  await submit(form);
 };
 const ALLERGY_SQL =
   "SELECT substance, reaction, severity, deleted_at FROM recipient_allergy WHERE substance = ? ORDER BY created_at DESC";
@@ -147,8 +157,7 @@ describe("the sheet", () => {
     await userEvent.click(sheetButton("Edit Sulfa"));
     await save(EDIT, { reaction: "rash" });
     await waitUntil(() => !EDIT(), "the edit form to close");
-    await device.settle();
-    expect(sheetRows()).toEqual(["Penicillin (hives, severe)", "Sulfa (rash)"]);
+    await expect.poll(sheetRows).toEqual(["Penicillin (hives, severe)", "Sulfa (rash)"]);
     expect(await device.query(ALLERGY_SQL, ["Sulfa"])).toMatchObject([
       { reaction: "rash", severity: "unknown" },
     ]);
@@ -168,7 +177,7 @@ describe("the sheet", () => {
 
     await userEvent.click(await found(() => SHEET()?.querySelector("[data-allergies-done]")));
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
-    expect(section()).toMatchObject({
+    await expect.poll(section).toMatchObject({
       state: "recorded",
       rows: ["Penicillin (hives, severe)"],
       severe: ["Penicillin (hives, severe)"],
@@ -246,7 +255,7 @@ describe("suggestions", () => {
     await userEvent.click(page.getByRole("option", { name: "Hives" }));
     await expect.poll(() => input("reaction")?.value).toBe("Hives");
 
-    await userEvent.click(await found(() => ADD()?.querySelector('button[type="submit"]')));
+    await submit(ADD);
     await expect
       .poll(() => device.query(ALLERGY_SQL, ["Penicillin"]))
       .toEqual([{ substance: "Penicillin", reaction: "Hives", severity: "unknown", deleted_at: null }]);

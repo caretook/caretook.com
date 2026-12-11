@@ -3,7 +3,7 @@ import type { EntryRole } from "../domain";
 
 import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
 import { appointmentSeriesRoleSchema, appointmentSeriesSchema, getDb } from "../db";
 import { seriesRoleId } from "../db/schema";
@@ -186,16 +186,27 @@ describe("taking every visit", () => {
     expect(await w.rowsOf(seriesId)).toHaveLength(1);
   });
 
-  it("lets one of two takes at once hold the role, and tells the other who has it", async () => {
-    const { id: seriesId } = await w.open();
-    const res = await during(
-      (tx) => w.take(w.u.viewer, seriesId, { tx }),
-      () => w.take(w.u.easy_helper, seriesId),
-    );
-    expect(refusal(res)).toEqual(takenBy("Judy"));
-    expect((await w.rowsOf(seriesId)).filter((row) => row.userId).map((row) => row.userId)).toEqual([
-      w.u.viewer.user.id,
-    ]);
+  describe("two at once", () => {
+    // The race holds three connections at once (its transaction, the take it
+    // holds up, the poll for that); every test before it needs one. Opened
+    // here, not in the test's time: a fresh connect under a loaded check
+    // waits seconds behind a starved worker (client.int.test.ts).
+    beforeEach(async () => {
+      const clients = await Promise.all([0, 1, 2].map(() => getDb().$client.connect()));
+      clients.forEach((client) => client.release());
+    });
+
+    it("lets one of two takes at once hold the role, and tells the other who has it", async () => {
+      const { id: seriesId } = await w.open();
+      const res = await during(
+        (tx) => w.take(w.u.viewer, seriesId, { tx }),
+        () => w.take(w.u.easy_helper, seriesId),
+      );
+      expect(refusal(res)).toEqual(takenBy("Judy"));
+      expect((await w.rowsOf(seriesId)).filter((row) => row.userId).map((row) => row.userId)).toEqual([
+        w.u.viewer.user.id,
+      ]);
+    });
   });
 
   it("frees the role of a member who left, for the next to take", async () => {
@@ -330,7 +341,7 @@ describe("a split's copy of a standing claim", () => {
     expect(codeOf(await copyLate(theirs.id, elsewhere.u.viewer.user.id))).toBe(NOT_COPIED);
   });
 
-  it("tells a late copy the refusal it would get on time; a departed member's is skipped, logged", async () => {
+  it("tells a late copy the refusal it would get on time; a departed member's is skipped, logged; its made room rolls back", async () => {
     const other = await setup();
     const from = await other.open();
     ok(await other.take(other.u.viewer, from.id));
@@ -363,6 +374,8 @@ describe("a split's copy of a standing claim", () => {
     expect(refusal(await copyLate(held, other.u.viewer))).toEqual(takenBy("easy_helper"));
     const open = await made(["driver", "going"]);
     expect(codeOf(await copyLate(open, other.u.viewer))).toBe(TOO_LATE);
+    const vacated = await made(["driver"]);
+    ok(await other.take(other.u.easy_viewer, vacated));
 
     ok(await careGroupMemberService.leave(other.u.easy_viewer.ctx, other.groupId));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -374,6 +387,13 @@ describe("a split's copy of a standing claim", () => {
     expect(skipped).toBeNull();
     expect((await other.rowsOf(held)).map((row) => row.userId)).toEqual([other.u.easy_helper.user.id, null]);
     expect((await other.rowsOf(open)).map((row) => row.userId)).toEqual([null, null]);
+
+    // Refused late, the departed holder it made room by removing is still there.
+    expect(codeOf(await copyLate(vacated, other.u.viewer))).toBe(TOO_LATE);
+    expect((await other.rowsOf(vacated)).map((row) => row.userId)).toEqual([
+      other.u.easy_viewer.user.id,
+      null,
+    ]);
   });
 
   it("refuses a copy onto a series not split from the source, or from one deleted before", async () => {

@@ -23,6 +23,7 @@ import { found, waitUntil } from "../../../../../test/found";
 import { encodeNoteDoc, MENTION_NODE, NOTE_FRAGMENT } from "@caretook/data/domain";
 import { entryWords } from "@caretook/data/i18n";
 import { textOf } from "~/lib/i18n/text";
+import { MENTION_WRITE_FAILED } from "./useEntryMentions";
 
 // Mentions on the entry page, on the test device: typing `@` opens a popup
 // of the group's providers that narrows as you type; arrows and Enter (or a
@@ -290,7 +291,7 @@ describe("mentions on the entry page", () => {
       release();
 
       const failedLink = () =>
-        logged.mock.calls.some(([message]) => message === "Couldn't link the provider");
+        logged.mock.calls.some(([message]) => message === MENTION_WRITE_FAILED.provider);
       await waitUntil(() => failedLink() || unhandled.length > 0, "the link to fail");
       // A rejection left unhandled is reported in a later task: give it a frame.
       await new Promise(requestAnimationFrame);

@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { settings } from "@caretook/data/i18n";
+import { connections, settings } from "@caretook/data/i18n";
 import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -12,7 +12,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fx } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { applyLanguage } from "~/lib/i18n/language";
-import { COPIED, mcpUrl, OFF_NOTE, VIEWER_NOTE } from "../../../../lib/connectors/connectGuide";
+import { mcpUrl } from "../../../../lib/connectors/connectGuide";
 import { OFFLINE_DEVICES } from "./devices";
 import { switchSession } from "../account/sessionWorld";
 
@@ -22,6 +22,8 @@ import { switchSession } from "../account/sessionWorld";
 // against a stand-in for `connector.listMine` and
 // `connector.revoke`. That a signed-out device's next
 // session check goes to sign-in, on a real server, is session-end.mjs's.
+
+const { copied: COPIED, off: OFF_NOTE, viewer: VIEWER_NOTE } = connections.text.guide;
 
 const URL = "/app/settings/devices";
 const ROUTES: DeviceRoute[] = [

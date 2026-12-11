@@ -268,7 +268,7 @@ export const MORE_GROUPS: MoreGroup[] = [
 ];
 
 /** Every group as rows, ids resolved; authors still by email. */
-export const seedRows = (now = Date.now()) =>
+export const seedRows = (now: number) =>
   MORE_GROUPS.map((group, g) => {
     const gid = groupId(g);
     const rid = recipientId(g);
@@ -331,7 +331,7 @@ export const seedRows = (now = Date.now()) =>
     return { group, groupId: gid, recipientId: rid, entries, provider, medication, medicationEntry, addedAt };
   });
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   await db
     .insert(userSchema)
@@ -362,7 +362,7 @@ export const seed = async () => {
       .onConflictDoNothing({ target: [accountSchema.providerId, accountSchema.accountId] });
   }
 
-  for (const rows of seedRows()) {
+  for (const rows of seedRows(now)) {
     const { group } = rows;
     const owner = userId(group.members.find((m) => m.role === "owner")?.email ?? group.medication.author);
     const by = (email: Email) => ({ createdBy: userId(email), updatedBy: userId(email) });

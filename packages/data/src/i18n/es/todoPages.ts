@@ -66,6 +66,7 @@ export default {
         at: "{{day}} a las {{time}}",
       },
       doneBy: "Hecha por {{name}} · {{day}} a las {{time}}",
+      doneByMe: "Hecha por ti · {{day}} a las {{time}}",
       someone: "alguien",
       badge: { done: "Hecha", overdue: "Vencida" },
       status: {

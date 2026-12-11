@@ -1,16 +1,13 @@
 import type { CalendarCardProps } from "./calendarPage";
 
+import { connections } from "@caretook/data/i18n";
 import { useId } from "react";
 import { SettingsCard } from "~/components/settings";
 import { CheckField, ToggleField } from "~/components/ui";
 import { CalendarSaveLine } from "./CalendarSaveLine";
-import {
-  LEADS_CAP_NOTE,
-  leadChoices,
-  REMINDERS_EXPLAINED,
-  TODOS_NOTE,
-  withLead,
-} from "~/lib/calendars/reminderChoices";
+import { leadChoices, leadsCapNote, withLead } from "~/lib/calendars/reminderChoices";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useCalendarSave } from "./useCalendarSave";
 
 /**
@@ -20,29 +17,31 @@ import { useCalendarSave } from "./useCalendarSave";
  * soon as it's changed, and kept on this device offline (useCalendarSave).
  */
 export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) {
+  const t = useText(connections);
+  const words = useWords();
   const { status, save } = useCalendarSave(userId, groupId);
   const capId = useId();
   const leads = settings?.reminderLeads ?? [];
 
   return (
-    <SettingsCard id="reminders" title="Reminders">
-      <p className="text-muted text-sm">{REMINDERS_EXPLAINED}</p>
+    <SettingsCard id="reminders" title={t("calendar.reminders.title")}>
+      <p className="text-muted text-sm">{t("calendar.reminders.explained")}</p>
       {!settings ? (
         <p className="text-sm" data-reminders-unknown="">
-          Needs a connection to show your reminders.
+          {t("calendar.reminders.unknown")}
         </p>
       ) : (
         <>
           <ToggleField
-            label="Email me reminders"
+            label={t("calendar.reminders.on")}
             checked={settings.remindersOn}
             data-reminders-on=""
             onChange={(event) => save({ remindersOn: event.target.checked })}
           />
           {settings.remindersOn && (
             <fieldset className="flex flex-col gap-2" aria-describedby={capId} data-reminder-leads="">
-              <legend className="mb-1 text-sm font-medium">When</legend>
-              {leadChoices(leads).map((choice) => (
+              <legend className="mb-1 text-sm font-medium">{t("calendar.reminders.when")}</legend>
+              {leadChoices(leads, words).map((choice) => (
                 <CheckField
                   key={choice.lead}
                   label={choice.label}
@@ -54,12 +53,12 @@ export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) 
                 />
               ))}
               <p id={capId} className="text-muted text-sm">
-                {LEADS_CAP_NOTE}
+                {leadsCapNote(words)}
               </p>
             </fieldset>
           )}
           <p className="text-muted text-sm" data-reminders-todos="">
-            {TODOS_NOTE}
+            {t("calendar.reminders.todosNote")}
           </p>
         </>
       )}

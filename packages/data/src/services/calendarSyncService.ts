@@ -4,6 +4,7 @@ import type {
   CalendarSyncReason,
   GoogleCalendarConnection,
   GoogleConnectionError,
+  Language,
   ShareLevel,
 } from "../db/schema";
 import type { AppError } from "../errors";
@@ -21,6 +22,7 @@ import {
   hasDetailsConsent,
   memberCalendarSettingSchema,
   providerSchema,
+  savedOrDefault,
   shareLevel,
   todoSchema,
   timelineEntryProviderSchema,
@@ -29,6 +31,7 @@ import {
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import { appOrigin, getGoogleCalendarClient, inCalendarBackground, planPush } from "../google";
+import { serverWords } from "../i18n/server";
 import { logError } from "../logging";
 import { openGoogleToken } from "../utils/googleToken";
 import { ENDED, lockLive, recordStop, runState, whileLive } from "./googleRun";
@@ -76,7 +79,9 @@ export type SyncTarget =
   | { entryId: string }
   | { todoId: string }
   /** One member's connection in a group (their consent changed). */
-  | { memberId: string; inGroup: string };
+  | { memberId: string; inGroup: string }
+  /** Every live connection a member has, in any group (their language changed). */
+  | { memberId: string; inGroup?: undefined };
 
 const liveConnectionIn = (groupId: unknown) =>
   sql`EXISTS (SELECT 1 FROM ${connection} WHERE ${connection.groupId} = ${groupId} AND ${connection.disconnectedAt} IS NULL)`;
@@ -92,7 +97,8 @@ const enqueueStatement = (target: SyncTarget, reason: CalendarSyncReason) => {
       ON CONFLICT DO NOTHING`;
   if ("memberId" in target)
     return sql`${insert("connection_id")} SELECT ${connection.id}, ${audit} FROM ${connection}
-      WHERE ${connection.userId} = ${target.memberId} AND ${connection.groupId} = ${target.inGroup}
+      WHERE ${connection.userId} = ${target.memberId}
+      ${target.inGroup === undefined ? sql`` : sql`AND ${connection.groupId} = ${target.inGroup}`}
       AND ${connection.disconnectedAt} IS NULL ON CONFLICT DO NOTHING`;
   if ("groupId" in target)
     return sql`${insert("group_id")} SELECT ${target.groupId}::uuid, ${audit}
@@ -137,11 +143,17 @@ export type PushResult =
 
 const ended: PushResult = { status: "ended" };
 
-/** The member's share level in the connection's group: details only with their consent and the owners'. */
-const levelOf = async (conn: GoogleCalendarConnection): Promise<ShareLevel | AppError> => {
+/**
+ * How the member's events read: their share level in the connection's group (details only with their
+ * consent and the owners') and their saved language (none is English).
+ */
+const readingOf = async (
+  conn: GoogleCalendarConnection,
+): Promise<{ level: ShareLevel; language: Language } | AppError> => {
   const rows = await dbFails(() =>
     getDb()
       .select({
+        preferences: userSchema.preferences,
         allowed: careGroupSchema.detailsOutsideAllowed,
         consentAt: memberCalendarSettingSchema.detailsConsentAt,
         consentVersion: memberCalendarSettingSchema.detailsConsentVersion,
@@ -154,14 +166,18 @@ const levelOf = async (conn: GoogleCalendarConnection): Promise<ShareLevel | App
           eq(memberCalendarSettingSchema.userId, conn.userId),
         ),
       )
+      .leftJoin(userSchema, eq(userSchema.id, conn.userId))
       .where(eq(careGroupSchema.id, conn.groupId)),
   );
   if (isError(rows)) return rows;
   const row = rows[0];
-  return shareLevel({
-    memberConsent: hasDetailsConsent({ consentAt: row?.consentAt, consentVersion: row?.consentVersion }),
-    groupAllowsDetails: !!row?.allowed,
-  });
+  return {
+    level: shareLevel({
+      memberConsent: hasDetailsConsent({ consentAt: row?.consentAt, consentVersion: row?.consentVersion }),
+      groupAllowsDetails: !!row?.allowed,
+    }),
+    language: savedOrDefault(row?.preferences),
+  };
 };
 
 /** A group's calendar items for Google, push and pull: `googleWindow` around `now` (90 days back, 365 ahead). */
@@ -272,14 +288,14 @@ const runPush = async (
   if (isError(session))
     return session.code === "googleCalendar:revoked" ? recordStop(conn, "revoked", now) : session;
 
-  const level = await levelOf(conn);
-  if (isError(level)) return level;
+  const reading = await readingOf(conn);
+  if (isError(reading)) return reading;
   const items = await groupItems(conn.groupId, now);
   if (isError(items)) return items;
   const links = await dbFails(() => getDb().select().from(link).where(eq(link.connectionId, conn.id)));
   if (isError(links)) return links;
 
-  const plan = planPush({ items, links, level });
+  const plan = planPush({ items, links, level: reading.level, words: serverWords(reading.language) });
   const stopFor = (error: AppError) =>
     error.code === "googleCalendar:revoked"
       ? recordStop(conn, "revoked", now)

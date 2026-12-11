@@ -9,14 +9,14 @@ import { accessCodeSchema } from "../schema";
 export const DEMO_ACCESS_CODE_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2ba50001";
 export const DEMO_ACCESS_CODE = "CARE-DEMO-0001";
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   await getDb()
     .insert(accessCodeSchema)
     .values({
       id: DEMO_ACCESS_CODE_ID,
       code: DEMO_ACCESS_CODE,
       label: "Demo (seed)",
-      expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+      expiresAt: new Date(now + 365 * 24 * 60 * 60 * 1000).toISOString(),
       maxUses: null,
       createdBy: SYSTEM_USER.id,
       updatedBy: SYSTEM_USER.id,

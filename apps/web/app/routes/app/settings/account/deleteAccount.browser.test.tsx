@@ -104,6 +104,10 @@ const dialog = () => card().getByRole("dialog");
 const confirmButton = () => dialog().getByRole("button", { name: "Delete account" });
 
 const ask = async () => {
+  // A refusal shows before its attempt ends (a session check may follow), and till then the card's
+  // button is busy under another name: a click would take the closing dialog's disabled button and
+  // wait on it for good. Enabled, the match is the card's own.
+  await expect.element(deleteButton()).toBeEnabled();
   await userEvent.click(deleteButton());
   await expect.element(dialog()).toBeVisible();
 };

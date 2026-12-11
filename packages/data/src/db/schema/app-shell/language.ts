@@ -53,9 +53,27 @@ export const languageFromCookies = (header: string | null | undefined): Language
 };
 
 /**
- * The language to show: the saved preference, then the cookie (or the
- * device's own copy of it), then the browser's languages in order, then
- * English. A value we don't speak, or can't read, counts as not given.
+ * The language a request names: the cookie, then the browser's languages in
+ * order. Undefined when neither names a language we speak.
+ */
+export const requestedLanguage = ({
+  cookie,
+  browserLanguages,
+}: {
+  cookie?: unknown;
+  browserLanguages?: readonly unknown[] | null;
+}): Language | undefined => {
+  for (const value of [cookie, ...(browserLanguages ?? [])]) {
+    const language = parseLanguage(value);
+    if (language) return language;
+  }
+  return undefined;
+};
+
+/**
+ * The language to show: the saved preference, then the request's (the cookie,
+ * or the device's own copy of it, then the browser's languages in order),
+ * then English. A value we don't speak, or can't read, counts as not given.
  */
 export const resolveLanguage = ({
   preference,
@@ -65,10 +83,5 @@ export const resolveLanguage = ({
   preference?: unknown;
   cookie?: unknown;
   browserLanguages?: readonly unknown[] | null;
-}): Language => {
-  for (const value of [preference, cookie, ...(browserLanguages ?? [])]) {
-    const language = parseLanguage(value);
-    if (language) return language;
-  }
-  return DEFAULT_LANGUAGE;
-};
+}): Language =>
+  parseLanguage(preference) ?? requestedLanguage({ cookie, browserLanguages }) ?? DEFAULT_LANGUAGE;
