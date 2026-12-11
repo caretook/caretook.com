@@ -13,7 +13,7 @@ import { settingsMeta } from "../settingsTitle";
 import { AvatarCard } from "./AvatarCard";
 import { DeleteAccountCard } from "./DeleteAccountCard";
 import { EmailCard } from "./EmailCard";
-import { ExportCard } from "./ExportCard";
+import { ExportCard } from "~/components/export";
 import { NameCard } from "./NameCard";
 import { PasswordCard } from "./PasswordCard";
 import { TwoFactorCard } from "./TwoFactorCard";

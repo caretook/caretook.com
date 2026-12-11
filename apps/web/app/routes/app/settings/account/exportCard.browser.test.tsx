@@ -5,7 +5,7 @@ import { common } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
-import { EXPORT_FAILED, EXPORT_OFFLINE } from "./ExportCard";
+import { EXPORT_FAILED, EXPORT_OFFLINE } from "~/components/export";
 import * as account from "./route";
 import { switchSession } from "./sessionWorld";
 import { apiCalls, refusal } from "../../../../../test/api";
