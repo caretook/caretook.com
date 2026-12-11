@@ -1,7 +1,7 @@
 import { DecryptCommand, EncryptCommand, KMSClient } from "@aws-sdk/client-kms";
 import { awsCredentialsProvider } from "@vercel/functions/oidc";
 
-import { logSkip } from "../logging";
+import { logConfigWarning } from "../logging";
 import { openWith, sealingKey, sealWith } from "../utils/seal";
 
 // Wraps a group's file key for storage (server only), with the group's id
@@ -64,7 +64,8 @@ const deployedKeyService = (keyArn: string, roleArn: string): KeyService | null 
   const region = kmsRegion(keyArn);
   if (!region) {
     // Logged, not thrown: documents answer `storageUnavailable` as with no settings.
-    if (!badArnLogged) logSkip("files: FILES_KMS_KEY_ARN is not a KMS key ARN, so documents are off");
+    if (!badArnLogged)
+      logConfigWarning("files: FILES_KMS_KEY_ARN is not a KMS key ARN, so documents are off");
     badArnLogged = true;
     return null;
   }
