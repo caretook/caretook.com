@@ -56,7 +56,7 @@ describe("pnpm deploy:smoke", () => {
 
   it("exits 1 naming the failed check", async () => {
     cronStatus = 200;
-    const res = await run(["production"], { APP_URL: origin, POWERSYNC_URL: origin });
+    const res = await run(["production"], { APP_URL: origin, POWERSYNC_URL: origin, SMOKE_RETRY_MS: "0" });
     expect(res.status).toBe(1);
     expect(res.out).toMatch(/✗ cron-locked/);
     expect(res.out).not.toMatch(/noindex/);
