@@ -2,12 +2,13 @@ import type { WaitingEntry } from "~/lib/documents/uploadOutbox";
 
 import { profilePages } from "@caretook/data/i18n";
 import { CloudUpload, TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import { Button } from "~/components/ui";
 import { removeWaiting } from "~/lib/documents/removeDocument";
 import { openWaitingPreview } from "~/lib/documents/uploadOutbox";
 import { useText } from "~/lib/i18n/useText";
 import { DocumentThumb } from "./DocumentThumb";
+import { useBlobUrl } from "./DocumentsSection";
 
 /** The refusals with words of their own; any other says only that it was refused. */
 const REASONS = ["groupFull", "personFull", "notFound", "notAllowed"] as const;
@@ -23,25 +24,16 @@ const reasonOf = (entry: WaitingEntry): Reason => {
 
 /** A waiting file's preview, opened from this device's copy, as a blob URL; null while it opens or when it has none. */
 function useWaitingPreview(id: string) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    let made: string | null = null;
-    openWaitingPreview(id)
-      .then((bytes) => {
-        if (!bytes || cancelled) return;
-        made = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
-        setUrl(made);
-      })
-      // Only the id and the error are logged, never a key or its bytes; the icon stays.
-      .catch((e: unknown) => console.error(`Couldn't show waiting document ${id}'s preview`, e));
-    return () => {
-      cancelled = true;
-      if (made) URL.revokeObjectURL(made);
-      setUrl(null);
-    };
-  }, [id]);
-  return url;
+  const load = useCallback(
+    () =>
+      openWaitingPreview(id).catch((e: unknown) => {
+        // Only the id and the error are logged, never a key or its bytes; the icon stays.
+        console.error(`Couldn't show waiting document ${id}'s preview`, e);
+        return null;
+      }),
+    [id],
+  );
+  return useBlobUrl(load).url;
 }
 
 /**
