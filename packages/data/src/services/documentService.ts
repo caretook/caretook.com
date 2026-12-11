@@ -131,8 +131,8 @@ const readGroupKey = async (groupId: string, tx: Tx) => {
 /**
  * The group's file key, for any member: 32 bytes, made, wrapped and stored on
  * first use. A new key is wrapped before the transaction that stores it opens
- * (no key-service wait inside it). Two first calls at once store one key and
- * both return it.
+ * (no key-service wait inside it), and membership is checked again in it. Two
+ * first calls at once store one key and both return it.
  */
 export const groupKey = async (ctx: ServiceContext, groupId: string) => {
   const configured = storage();
@@ -154,6 +154,9 @@ export const groupKey = async (ctx: ServiceContext, groupId: string) => {
       return newError({ code: "documentService:keyUnavailable", cause });
     }
     const stored = await withTransaction(async (tx) => {
+      // Asked again: the caller may have left the group while the key was wrapped.
+      const role = await memberRole(ctx, groupId, tx);
+      if (isError(role)) return role;
       const inserted = await dbMayFail(
         () =>
           tx
