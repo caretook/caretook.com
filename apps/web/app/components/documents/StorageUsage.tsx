@@ -15,15 +15,15 @@ type Amount = { bytes: number; limit: number };
  * while the device still holds its copy and the page is open.
  */
 const isGroupGone = (e: unknown) =>
-  e instanceof ORPCError &&
-  (e.data as { code?: unknown } | undefined)?.code === "documentService:notFound";
+  e instanceof ORPCError && (e.data as { code?: unknown } | undefined)?.code === "documentService:notFound";
 
 /**
  * Documents' storage used: "<used> of <limit>" with a bar, for the care
  * group's total (`scope="group"`) or the bytes the person added across their
  * groups (`scope="person"`). Read from the server, so it shows only online,
- * and not at all when the call fails (logged, unless the group is gone). The group card asks through its
- * `groupId`; the person card needs no group (`documents.myUsage`).
+ * and not at all when the call fails (logged, unless the group is gone). The
+ * group card asks through its `groupId`; the person card needs no group
+ * (`documents.myUsage`).
  */
 export function StorageUsage(props: { scope: "group"; groupId: string } | { scope: "person" }) {
   const { scope } = props;
