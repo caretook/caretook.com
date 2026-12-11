@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/timeline/edit/editPeople.browser.test.tsx	a dose Gave reads its logger; Change sets it and Reset gives it back, at once; Assisted and With add and remove	B-1946
