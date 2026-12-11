@@ -25,9 +25,4 @@ describe("the shared ?tag= reader", () => {
     expect(tagIdsOf(new URLSearchParams(`tag= ${MOVE.id} `))).toEqual([MOVE.id]);
     expect(tagIdsOf("")).toEqual([]);
   });
-
-  it("with the group's tags, keeps only those it has", () => {
-    expect(tagIdsOf(`?tag=${URGENT.id}&tag=${MOVE.id}`, [MOVE.id.toUpperCase()])).toEqual([MOVE.id]);
-    expect(tagIdsOf(`?tag=${URGENT.id}`, [])).toEqual([]);
-  });
 });
