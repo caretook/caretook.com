@@ -332,9 +332,8 @@ describe("subtasks on their own on the Planner tab", () => {
     expect(tabHref("Todos")).toBe(`/app/groups/${TEST_GROUP.id}/todos?subtasks=own`);
     expect(tabHref("Past")).toBe(`${PLANNER}/past?subtasks=own`);
 
-    // Clear filters puts the trees back: tomorrow shows the step's branch under its dimmed parent, no card of its own.
-    await userEvent.click(filterButton());
-    await userEvent.click(page.getByRole("menuitem", { name: "Clear filters" }));
+    // Clear all puts the trees back: tomorrow shows the step's branch under its dimmed parent, no card of its own.
+    await userEvent.click(page.getByRole("button", { name: "Clear all" }));
     await expect.poll(() => device.location()).toBe(PLANNER);
     await expect.poll(() => cardsOn(day(1))).toEqual([]);
     expect(cardsOn(day(2))).toEqual([PARENT]);
