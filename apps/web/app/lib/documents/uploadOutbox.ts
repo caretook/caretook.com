@@ -2,6 +2,7 @@ import type { SyncDb } from "../sync/index";
 import type { DocumentTarget } from "./addDocument";
 import type { WaitingFile } from "./deviceFiles";
 
+import { PENDING_HOLD_MINUTES } from "@caretook/data/domain";
 import { ORPCError } from "@orpc/client";
 import { useMemo, useSyncExternalStore } from "react";
 import { rpc } from "../core/rpc";
@@ -33,8 +34,8 @@ import { groupKeyFor } from "./groupKey";
 // (`refused`, its code) until someone removes it. Logs name the document id
 // only, never a key or byte.
 
-/** How long the server holds a pending row for its adder's repeat `begin` (`PENDING_HOLD_MINUTES`). */
-export const BEGIN_HOLD_MS = 60 * 60 * 1000;
+/** How long the server holds a pending row for its adder's repeat `begin`. */
+export const BEGIN_HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
 
 /** A waiting file as screens show it: no bytes, no key. */
 export type WaitingEntry = {

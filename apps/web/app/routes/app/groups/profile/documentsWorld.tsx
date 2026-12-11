@@ -17,6 +17,7 @@ import {
   GROUP_STORAGE_LIMIT,
   isImageMime,
   MAX_SEALED_BYTES,
+  PENDING_HOLD_MINUTES,
   PERSON_STORAGE_LIMIT,
 } from "@caretook/data/domain";
 import { isWriterRole } from "@caretook/data/permissions";
@@ -42,8 +43,8 @@ export const STORE_ORIGIN = "https://files.example.test";
 /** The stand-in's group key (the real one is random, held by the key seam). */
 export const GROUP_KEY = new Uint8Array(32).fill(7);
 const LINK_SECONDS = 600;
-/** How long `begin` holds a pending row for its adder's repeat (the server's `PENDING_HOLD_MINUTES`). */
-const BEGIN_HOLD_MS = 60 * 60 * 1000;
+/** How long `begin` holds a pending row for its adder's repeat, as the server does. */
+const BEGIN_HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
 
 export type StoredDocument = {
   id: string;
