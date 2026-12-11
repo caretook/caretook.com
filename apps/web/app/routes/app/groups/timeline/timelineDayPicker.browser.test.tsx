@@ -75,8 +75,7 @@ describe("the timeline's date picker", () => {
   });
 
   test("a future day can't be submitted; a kind filter stays on and a search ends", async () => {
-    // With the search index on, a `?q=` load reads it at once, not after the loader's wait for an index.
-    const device = await openTimeline({ fixtures: farWorld(), query: "?kind=symptom&q=back", search: true });
+    const device = await openTimeline({ fixtures: farWorld(), query: "?kind=symptom&q=back" });
     const start = device.location();
     await userEvent.click(page.getByRole("button", { name: "Go to a day" }));
     const input = await found(dateInput);

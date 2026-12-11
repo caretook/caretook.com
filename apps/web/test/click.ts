@@ -74,7 +74,9 @@ const readyNow = (target: ClickTarget): Element | null => {
 
 const playwrightClick = userEvent.click.bind(userEvent);
 
+// The forced click gets the caller's own target, never the element a locator resolved to: Vitest names a
+// bare element by a selector of its own (its role and name), which can match another element too.
 userEvent.click = (target, options) => {
-  const ready = !options || Object.keys(options).length === 0 ? readyNow(target) : null;
-  return ready ? playwrightClick(ready, { force: true }) : playwrightClick(target, options);
+  const ready = (!options || Object.keys(options).length === 0) && readyNow(target);
+  return playwrightClick(target, ready ? { force: true } : options);
 };
