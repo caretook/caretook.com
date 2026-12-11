@@ -1,9 +1,16 @@
 // The smoke check against a stub fetch: a healthy deploy
-// passes, each check fails by name, a timeout is a failure, and noindex is
-// staging's only.
+// passes, each check fails by name, a timeout is a failure, noindex is
+// staging's only, and a failing check is retried (no real waiting).
 import { describe, expect, it } from "vitest";
 
-import { formatSmokeTable, POWERSYNC_HEALTH_PATH, smoke, SMOKE_CHECKS } from "./smoke-checks.mjs";
+import {
+  formatSmokeTable,
+  POWERSYNC_HEALTH_PATH,
+  retryDelays,
+  smoke,
+  SMOKE_CHECKS,
+  SMOKE_RETRY_TOTAL_MS,
+} from "./smoke-checks.mjs";
 
 const APP = "https://staging.caretook.com";
 const POWERSYNC = "https://fictional.powersync.journeyapps.com";
@@ -41,8 +48,23 @@ const stubFetch =
     return answer(init);
   };
 
-const run = (overrides, options = {}) =>
-  smoke({ appUrl: APP, powersyncUrl: POWERSYNC, fetch: stubFetch(overrides), staging: true, ...options });
+/** The waits the run asked for, instead of waiting them. */
+let slept = [];
+const sleep = async (ms) => {
+  slept.push(ms);
+};
+
+const run = (overrides, options = {}) => {
+  slept = [];
+  return smoke({
+    appUrl: APP,
+    powersyncUrl: POWERSYNC,
+    fetch: stubFetch(overrides),
+    staging: true,
+    sleep,
+    ...options,
+  });
+};
 
 const failures = (results) => results.filter((r) => !r.ok).map((r) => r.name);
 
@@ -152,5 +174,60 @@ describe("smoke", () => {
     expect(lines).toHaveLength(SMOKE_CHECKS.length);
     expect(lines.find((l) => l.includes("cron-locked"))).toMatch(/^✗ cron-locked/);
     expect(lines.find((l) => l.includes("jwks"))).toMatch(/^✓ jwks/);
+  });
+
+  describe("retries", () => {
+    const FILES = `${APP}/api/cron/files`;
+    /** A route that answers 404 (the old deployment) for its first `misses` calls, then 401. */
+    const aliasSwap = (misses) => {
+      const calls = { n: 0 };
+      const answer = () => {
+        calls.n += 1;
+        return new Response("", { status: calls.n <= misses ? 404 : 401 });
+      };
+      return { calls, answer };
+    };
+
+    it("passes a route that answers 404 until the alias moves, on the third attempt", async () => {
+      const files = aliasSwap(2);
+      const results = await run({ [FILES]: files.answer });
+      const cron = results.find((r) => r.name === "cron-locked");
+      expect(cron).toMatchObject({ ok: true, attempts: 3 });
+      expect(files.calls.n).toBe(3);
+      expect(slept).toHaveLength(2);
+      expect(formatSmokeTable(results).find((l) => l.includes("cron-locked"))).toMatch(/3 attempts/);
+    });
+
+    it("fails a route that stays 404 after the last attempt, having waited the whole window", async () => {
+      const files = aliasSwap(Infinity);
+      const results = await run({ [FILES]: files.answer });
+      const cron = results.find((r) => r.name === "cron-locked");
+      const tries = retryDelays(SMOKE_RETRY_TOTAL_MS).length + 1;
+      expect(cron).toMatchObject({ ok: false, attempts: tries });
+      expect(cron.detail).toMatch(/404/);
+      expect(files.calls.n).toBe(tries);
+      expect(slept.reduce((a, b) => a + b, 0)).toBe(SMOKE_RETRY_TOTAL_MS);
+    });
+
+    it("fetches a passing check once", async () => {
+      const jwks = { n: 0 };
+      const results = await run({
+        [`${APP}/api/auth/jwks`]: () => {
+          jwks.n += 1;
+          return healthy[`${APP}/api/auth/jwks`]();
+        },
+      });
+      expect(jwks.n).toBe(1);
+      expect(slept).toEqual([]);
+      expect(results.every((r) => r.attempts === 1)).toBe(true);
+      expect(formatSmokeTable(results).join("\n")).not.toMatch(/attempts/);
+    });
+
+    it("tries once with no retry window", async () => {
+      const files = aliasSwap(Infinity);
+      const results = await run({ [FILES]: files.answer }, { retryTotalMs: 0 });
+      expect(results.find((r) => r.name === "cron-locked")).toMatchObject({ ok: false, attempts: 1 });
+      expect(files.calls.n).toBe(1);
+    });
   });
 });
