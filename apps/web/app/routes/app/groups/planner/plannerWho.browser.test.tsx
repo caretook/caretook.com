@@ -187,7 +187,8 @@ describe("the menu, the chip and the tabs", () => {
     await goTo("Past");
     await expect.poll(() => device.location()).toBe(`${PAST_URL}?who=mine`);
     await expect.poll(() => titlesListed().length).toBeGreaterThan(3);
-    expect(chips()).toEqual([]);
+    // Past's filter sheet has no Assigned to: no chip.
+    expect(document.querySelector('main ul[aria-label="Filters on"]')).toBeNull();
     await goTo("Upcoming");
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?who=mine`);
     await shows(MY_EVENTS, [MINE, MOVE, BOXES]);

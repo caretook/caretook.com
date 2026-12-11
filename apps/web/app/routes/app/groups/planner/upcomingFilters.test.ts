@@ -9,6 +9,7 @@ import {
   parsePastFilters,
   parseUpcomingFilters,
   pastTagChip,
+  plannerEntryFilters,
   setShow,
   showsEntry,
   tabSearch,
@@ -16,7 +17,9 @@ import {
 } from "./upcomingFilters";
 
 const A = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c00a1";
+const B = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c00b2";
 const T = "6f1c1d1e-0000-4000-8000-000000000001";
+const U = "6f1c1d1e-0000-4000-8000-000000000002";
 const URGENT = { id: T, name: "Urgent" };
 
 describe("parseUpcomingFilters", () => {
@@ -72,13 +75,27 @@ describe("parseUpcomingFilters", () => {
 });
 
 describe("parsePastFilters", () => {
-  it("keeps only the author (Past lists events)", () => {
-    expect(parsePastFilters(`?kind=note&show=todos&author=${A}`)).toEqual({
-      kind: null,
-      author: A,
-      tag: null,
-    });
-    expect(parsePastFilters(`?tag=${T}`).tag).toBe(T);
+  it("reads every author and tag, lower-cased and once each; a one-value link as before; anything else dropped", () => {
+    expect(parsePastFilters(`?kind=note&show=todos&author=${A}`)).toEqual({ authors: [A], tags: [] });
+    expect(parsePastFilters(`?tag=${T}`)).toEqual({ authors: [], tags: [T] });
+    expect(
+      parsePastFilters(
+        `?author=${B.toUpperCase()}&author=nobody&author=${A}&author=${B}&tag=${U}&tag=x&tag=${T}&q=hi`,
+      ),
+    ).toEqual({ authors: [B, A], tags: [U, T] });
+    expect(parsePastFilters("")).toEqual({ authors: [], tags: [] });
+  });
+});
+
+describe("plannerEntryFilters", () => {
+  it("narrows by any of the authors and any of the group's own tags, the single fields left null", () => {
+    const filters = plannerEntryFilters([A, B], [T, U], [T.toUpperCase()]);
+    expect(filters).toMatchObject({ kind: null, author: null, tag: null });
+    // A tag the group doesn't have is dropped; the group's own id is what's matched.
+    expect(filters.narrow?.params).toEqual([A, B, T.toUpperCase()]);
+    expect(filters.narrow?.sql).toContain("created_by IN (?, ?)");
+    expect(filters.narrow?.sql).toContain("tag_id IN (?)");
+    expect(plannerEntryFilters([], [U], [T]).narrow).toBeNull();
   });
 });
 
@@ -93,59 +110,35 @@ describe("setShow", () => {
 });
 
 describe("tabSearch", () => {
+  const to = (search: string, tab: "planner" | "past") => tabSearch(search, tab).toString();
   it("carries what Upcoming shows and the author to the Planner tab, and only the author to Past", () => {
-    expect(tabSearch(`?kind=event&author=${A}&q=x`, "planner")).toEqual({
-      kind: "event",
-      show: null,
-      author: A,
-      who: null,
-      tag: null,
-      subtasks: null,
-    });
-    expect(tabSearch(`?show=todos&author=${A}`, "planner")).toEqual({
-      kind: null,
-      show: "todos",
-      author: A,
-      who: null,
-      tag: null,
-      subtasks: null,
-    });
-    expect(tabSearch(`?kind=event&show=todos&author=${A}`, "past")).toEqual({
-      kind: null,
-      show: null,
-      author: A,
-      who: null,
-      tag: null,
-      subtasks: null,
-    });
-    expect(tabSearch("?kind=vital", "planner")).toEqual({
-      kind: null,
-      show: null,
-      author: null,
-      who: null,
-      tag: null,
-      subtasks: null,
-    });
+    expect(to(`?kind=event&author=${A}&q=x`, "planner")).toBe(`kind=event&author=${A}`);
+    expect(to(`?show=todos&author=${A}`, "planner")).toBe(`show=todos&author=${A}`);
+    expect(to(`?kind=event&show=todos&author=${A}`, "past")).toBe(`author=${A}`);
+    expect(to("?kind=vital", "planner")).toBe("");
     // The tag goes to both tabs.
-    expect(tabSearch(`?tag=${T}`, "planner").tag).toBe(T);
-    expect(tabSearch(`?show=todos&tag=${T}`, "past")).toMatchObject({ show: null, tag: T });
+    expect(to(`?tag=${T}`, "planner")).toBe(`tag=${T}`);
+    expect(to(`?show=todos&tag=${T}`, "past")).toBe(`tag=${T}`);
+  });
+
+  it("carries every author and tag to both tabs, a bad one dropped", () => {
+    for (const tab of ["planner", "past"] as const)
+      expect(to(`?author=${A}&tag=${T}&author=${B}&author=x&tag=${U}`, tab)).toBe(
+        `author=${A}&author=${B}&tag=${T}&tag=${U}`,
+      );
   });
 
   it("carries the todo view, ?subtasks=own, to both tabs (Past shows none, but the way back keeps it)", () => {
-    expect(tabSearch("?show=todos&subtasks=own&q=x", "planner")).toMatchObject({
-      show: "todos",
-      subtasks: "own",
-    });
-    expect(tabSearch("?show=todos&subtasks=own", "past")).toMatchObject({ show: null, subtasks: "own" });
-    expect(tabSearch("?subtasks=flat", "planner").subtasks).toBeNull();
+    expect(to("?show=todos&subtasks=own&q=x", "planner")).toBe("show=todos&subtasks=own");
+    expect(to("?show=todos&subtasks=own", "past")).toBe("subtasks=own");
+    expect(to("?subtasks=flat", "planner")).toBe("");
   });
 
   it("carries who (?who=) to both tabs, everyone and an unknown one as none", () => {
     for (const tab of ["planner", "past"] as const) {
-      expect(tabSearch("?who=mine", tab).who).toBe("mine");
-      expect(tabSearch("?who=unassigned&q=x", tab).who).toBe("unassigned");
-      for (const search of ["?who=everyone", "?who=nobody", ""])
-        expect(tabSearch(search, tab).who).toBeNull();
+      expect(to("?who=mine", tab)).toBe("who=mine");
+      expect(to("?who=unassigned&q=x", tab)).toBe("who=unassigned");
+      for (const search of ["?who=everyone", "?who=nobody", ""]) expect(to(search, tab)).toBe("");
     }
   });
 });
@@ -212,11 +205,17 @@ describe("the Planner's filter options (tags)", () => {
     expect(upcomingFilterSections("?subtasks=own", "all", []).at(-1)?.current).toBe("own");
   });
 
-  it("Past carries the tag as a chip, and none without one", () => {
-    expect(pastTagChip(`?author=${A}&tag=${T}`, URGENT)).toEqual([
-      { id: "tag", label: "Urgent", name: "Urgent: clear this filter", search: `?author=${A}` },
-    ]);
-    expect(pastTagChip("", null)).toEqual([]);
+  it("Past carries its tags as one chip, and none without one; x drops every tag, Undo puts them back", () => {
+    const [chip, ...rest] = pastTagChip([URGENT, { id: U, name: "Care home move" }]);
+    expect(rest).toEqual([]);
+    expect(chip).toMatchObject({
+      id: "tag",
+      label: "Urgent or Care home move",
+      name: "Urgent or Care home move: clear this filter",
+    });
+    expect(chip!.remove(`?tag=${T}&author=${A}&tag=${U}`)).toBe(`?author=${A}`);
+    expect(chip!.restore(`?author=${A}&q=x`)).toBe(`?author=${A}&q=x&tag=${T}&tag=${U}`);
+    expect(pastTagChip([])).toEqual([]);
   });
 
   it("empty states name the tag", () => {

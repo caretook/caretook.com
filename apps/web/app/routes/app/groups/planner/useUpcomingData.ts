@@ -53,7 +53,7 @@ import { toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
 import { roleNamesOf } from "~/lib/timeline/groupRoles.sync";
 import { isUpcoming } from "~/lib/appointments/upcoming";
 import { showsTodo } from "~/lib/todos/todoList";
-import { showsEntry } from "./upcomingFilters";
+import { plannerEntryFilters, showsEntry } from "./upcomingFilters";
 import { useCurrentRows } from "./useCurrentRows";
 import { contactsByEntry } from "./upcomingContact";
 import { pastSections, upcomingSections } from "~/lib/appointments/upcomingDays";
@@ -63,6 +63,7 @@ import {
   pastDocumentsQuery,
   pastQueries,
   pastTextCondition,
+  pastTextCount,
   pastTextQuery,
   rescheduledTargetsQuery,
   upcomingQueries,
@@ -101,8 +102,6 @@ export type UpcomingListData = {
   todoZone?: string;
   /** The group's tags, A to Z (the Filter menu's Tag section). */
   tags: TagRow[];
-  /** The tag filter in effect: `?tag=` when the group has it, else null. */
-  tag: TagRow | null;
   /** A listed event's or todo's tags, for its chips. */
   tagsOf: (target: "entry" | "todo", id: string) => GroupTagRow[] | undefined;
   /** A parent todo's subtask progress (Upcoming only; the list's one progress query). */
@@ -271,7 +270,10 @@ export function useUpcomingData({
   who?: TodoWho;
   q?: string;
   initial: UpcomingRows;
-}): UpcomingListData {
+}): UpcomingListData & {
+  /** The tag filter in effect: `?tag=` when the group has it, else null. */
+  tag: TagRow | null;
+} {
   const { userId } = useGroup();
   const now = useNow(UPCOMING_TICK_MS);
   const tagging = useListTags(groupId, initial, asked.tag);
@@ -354,6 +356,10 @@ export function useUpcomingData({
 }
 
 export type PastData = UpcomingListData & {
+  /** The carried tags (`?tag=`) the group has, in the order written. */
+  pastTags: TagRow[];
+  /** How many past events match, every page (the result line's count). */
+  count: number;
   hasOlder: boolean;
   loadingOlder: boolean;
   loadOlder: () => void;
@@ -361,27 +367,35 @@ export type PastData = UpcomingListData & {
 
 /**
  * The Past tab's events, live, paged like the timeline: scrolling near the
- * end grows the window by a page, and a new author filter or text starts
- * from one page. `q` (the search box) is matched over every past event's
- * text (`pastTextCondition`), and the matching ids go into the paged local
- * query, so an event older than the loaded page is found too.
+ * end grows the window by a page, and new authors, tags or text start from
+ * one page. `authors` and `tags` (`?author=`, `?tag=`) are each any of
+ * (`plannerEntryFilters`, as `loadPast` reads them). `q` (the search box) is
+ * matched over every past event's text (`pastTextCondition`), and the
+ * matching ids go into the paged local query, so an event older than the
+ * loaded page is found too; `count` is every match the list shows.
  */
 export function usePastEvents({
   groupId,
-  filters: asked,
+  authors,
+  tags,
   q = "",
   initial,
 }: {
   groupId: string;
-  filters: EntryFilters;
+  authors: readonly string[];
+  tags: readonly string[];
   q?: string;
   initial: PastRows;
 }): PastData {
   const now = useNow(UPCOMING_TICK_MS);
-  const tagging = useListTags(groupId, initial, asked.tag);
-  const filters = { ...asked, tag: tagging.tag?.id ?? null };
-  const { author } = filters;
-  const filterKey = `${author ?? ""}\n${filters.tag ?? ""}\n${q.trim()}`;
+  const tagging = useListTags(groupId, initial, null);
+  const pastTags = tags.flatMap((id) => activeTag(id, tagging.tags) ?? []);
+  const filters = plannerEntryFilters(
+    authors,
+    tags,
+    tagging.tags.map((t) => t.id),
+  );
+  const filterKey = `${authors.join(",")}\n${pastTags.map((t) => t.id).join(",")}\n${q.trim()}`;
   const [paging, setPaging] = useState({ filterKey, limit: PAGE_SIZE });
   const requested = paging.filterKey === filterKey ? paging.limit : PAGE_SIZE;
 
@@ -392,6 +406,10 @@ export function usePastEvents({
   const textSql = pastTextQuery(groupId, filters, initial.cutoff);
   const textRows = useLiveQuery<PastTextRow>(textSql.sql, textSql.params, initial.textRows);
   const match = useMemo(() => pastTextCondition(textRows, previews, q), [textRows, previews, q]);
+  const count = useMemo(
+    () => pastTextCount(textRows, previews, q, new Date(now)),
+    [textRows, previews, q, now],
+  );
 
   const queries = pastQueries(groupId, { ...filters, match }, requested, initial.cutoff);
   const entries = useLiveRows<EntryRow>(queries.entries.sql, queries.entries.params, initial.entryRows);
@@ -419,7 +437,8 @@ export function usePastEvents({
     contactsOf: support.contactsOf,
     memberRows: support.memberRows,
     tags: tagging.tags,
-    tag: tagging.tag,
+    pastTags,
+    count,
     tagsOf: tagging.tagsOf,
     hasOlder: page.hasOlder,
     loadingOlder: page.loading,

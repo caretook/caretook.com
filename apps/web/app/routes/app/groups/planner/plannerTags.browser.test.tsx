@@ -90,6 +90,11 @@ const filterChips = () =>
   [...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Filters on"] a')].map((a) =>
     a.textContent?.trim(),
   );
+/** The filter sheet's chips (the Past tab's), by their names. */
+const sheetChips = () =>
+  [...document.querySelectorAll('main ul[aria-label="Filters on"] button')].map((b) =>
+    b.getAttribute("aria-label"),
+  );
 
 describe("tags on a todo", () => {
   test("a writer tags a todo from its page's Add tag; its chips follow, and the Todos row shows them", async () => {
@@ -183,7 +188,7 @@ describe("?tag= on the Planner", () => {
     await userEvent.click(page.getByRole("link", { name: "Past" }));
     await expect.poll(() => first.location()).toBe(`${PLANNER}/past?tag=${MOVE.id}`);
     await expect.poll(plannerRows).toEqual([PAST_VISIT.id]);
-    await expect.poll(filterChips).toEqual(["Care home move"]);
+    await expect.poll(sheetChips).toEqual(["Care home move: clear this filter"]);
 
     await first.screen.unmount();
     const device = await open(`${PLANNER}?tag=${MOVE.id}`);
