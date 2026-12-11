@@ -1,50 +1,77 @@
 import type { ListedProvider } from "./providerDirectory";
 
 import { describe, expect, it } from "vitest";
+import { readListChoices, writeListChoices } from "../../components/ui/filterModel";
 import {
-  clearFilters,
-  clearTag,
-  clearType,
   compareProviders,
   directoryList,
   matchesQuery,
   parseDirectoryFilters,
   queryTokens,
   setQuery,
-  setTag,
-  setType,
+  tagSpec,
+  TYPE_SPEC,
 } from "./providerDirectory";
 
 const TAG = "1f0e9d8c-7b6a-4954-8a3b-2c1d0e9f8a7b";
 const OTHER_TAG = "2a1b0c9d-8e7f-4a6b-9c5d-4e3f2a1b0c9d";
 
 describe("parseDirectoryFilters", () => {
-  it("reads q and type", () => {
+  it("reads q, the types and the tags", () => {
     expect(parseDirectoryFilters("?q=%20cardio%20&type=clinician")).toEqual({
       q: "cardio",
-      type: "clinician",
-      tag: null,
+      types: ["clinician"],
+      tags: [],
     });
-    expect(parseDirectoryFilters("")).toEqual({ q: "", type: null, tag: null });
+    expect(parseDirectoryFilters("")).toEqual({ q: "", types: [], tags: [] });
   });
-  it("ignores unknown values", () => {
-    expect(parseDirectoryFilters("type=dentist")).toEqual({ q: "", type: null, tag: null });
+  it("reads a repeated type or tag as any of them, each once; tag ids lowercased", () => {
+    expect(parseDirectoryFilters("?type=clinician&type=pharmacy&type=clinician").types).toEqual([
+      "clinician",
+      "pharmacy",
+    ]);
+    expect(parseDirectoryFilters(`?tag=${TAG}&tag=${OTHER_TAG.toUpperCase()}&tag=${TAG}`).tags).toEqual([
+      TAG,
+      OTHER_TAG,
+    ]);
+  });
+  it("drops unknown values", () => {
+    expect(parseDirectoryFilters("type=dentist&type=pharmacy&tag=urgent&tag=")).toEqual({
+      q: "",
+      types: ["pharmacy"],
+      tags: [],
+    });
   });
 });
 
-describe("filter changes", () => {
-  it("set and clear each filter, keeping the others and unknown parameters", () => {
-    expect(setQuery("?type=pharmacy&x=1", "corner")).toBe("?q=corner&type=pharmacy&x=1");
-    expect(setQuery("?q=corner&type=pharmacy", "  ")).toBe("?type=pharmacy");
-    expect(setType("?q=dr", "clinician")).toBe("?q=dr&type=clinician");
-    expect(clearType("?q=dr&type=clinician&x=1")).toBe("?q=dr&x=1");
+describe("the URL's choices", () => {
+  const specs = [TYPE_SPEC, tagSpec([TAG, OTHER_TAG])];
+  it("a one-value link reads as that one choice", () => {
+    expect(readListChoices(`?type=pharmacy&tag=${TAG}`, specs)).toEqual({
+      chosen: { type: ["pharmacy"], tag: [TAG] },
+    });
   });
-  it("return the search unchanged when nothing changes", () => {
-    expect(setType("?type=clinician&z=2", "clinician")).toBe("?type=clinician&z=2");
-    expect(clearType("?z=2")).toBe("?z=2");
-    expect(setQuery("?q=dr", " dr ")).toBe("?q=dr");
-    // @ts-expect-error: only known types.
-    expect(setType("?q=a", "dentist")).toBe("?q=a");
+  it("writes several types and tags as repeated parameters, keeping the search and the rest", () => {
+    expect(
+      writeListChoices("?q=dr&x=1", specs, { chosen: { type: ["clinician", "practice"], tag: [OTHER_TAG] } }),
+    ).toBe(`?q=dr&x=1&type=clinician&type=practice&tag=${OTHER_TAG}`);
+    expect(writeListChoices(`?q=dr&type=clinician&tag=${TAG}`, specs, { chosen: {} })).toBe("?q=dr");
+  });
+  it("drops a tag the group doesn't have", () => {
+    expect(readListChoices(`?tag=${TAG}`, [TYPE_SPEC, tagSpec([OTHER_TAG])])).toEqual({ chosen: {} });
+  });
+});
+
+describe("setQuery", () => {
+  it("puts the search first and keeps every other parameter", () => {
+    expect(setQuery("?type=pharmacy&type=practice&x=1", "corner")).toBe(
+      "?q=corner&type=pharmacy&type=practice&x=1",
+    );
+    expect(setQuery("?q=corner&type=pharmacy", "  ")).toBe("?type=pharmacy");
+    expect(setQuery(`?tag=${TAG}`, "corner")).toBe(`?q=corner&tag=${TAG}`);
+  });
+  it("returns the search unchanged when the text is the same", () => {
+    expect(setQuery("?q=dr&z=2", " dr ")).toBe("?q=dr&z=2");
   });
 });
 
@@ -108,7 +135,7 @@ describe("directoryList", () => {
   const all = [whitford, patel, pharmacy, alvarez, westside];
 
   it("lists current providers in display order and past ones apart", () => {
-    const list = directoryList(all, { q: "", type: null });
+    const list = directoryList(all, { q: "", types: [], tags: [] });
     expect(list.current.map((p) => p.name)).toEqual([
       "Cornerstone Pharmacy",
       "Dr. Elena Alvarez",
@@ -119,48 +146,31 @@ describe("directoryList", () => {
   });
 
   it("finds clinicians by their practice's name, and by specialty", () => {
-    expect(directoryList(all, { q: "westside", type: null }).current).toEqual([alvarez, westside]);
-    expect(directoryList(all, { q: "cardio", type: null }).current).toEqual([patel]);
-    expect(directoryList(all, { q: "ortho", type: null })).toEqual({ current: [], past: [whitford] });
+    expect(directoryList(all, { q: "westside", types: [], tags: [] }).current).toEqual([alvarez, westside]);
+    expect(directoryList(all, { q: "cardio", types: [], tags: [] }).current).toEqual([patel]);
+    expect(directoryList(all, { q: "ortho", types: [], tags: [] })).toEqual({
+      current: [],
+      past: [whitford],
+    });
   });
 
-  it("filters by type, with the search", () => {
-    expect(directoryList(all, { q: "", type: "pharmacy" }).current).toEqual([pharmacy]);
-    expect(directoryList(all, { q: "westside", type: "clinician" }).current).toEqual([alvarez]);
+  it("filters by any of the types, with the search", () => {
+    expect(directoryList(all, { q: "", types: ["pharmacy"], tags: [] }).current).toEqual([pharmacy]);
+    expect(directoryList(all, { q: "", types: ["pharmacy", "practice"], tags: [] }).current).toEqual([
+      pharmacy,
+      westside,
+    ]);
+    expect(directoryList(all, { q: "westside", types: ["clinician"], tags: [] }).current).toEqual([alvarez]);
   });
 });
 
-describe("the tag filter (tags PRD)", () => {
-  it("reads one tag id, lowercased, and anything else as no tag", () => {
-    expect(parseDirectoryFilters(`?tag=${TAG.toUpperCase()}`).tag).toBe(TAG);
-    expect(parseDirectoryFilters("?tag=urgent").tag).toBeNull();
-    expect(parseDirectoryFilters("?tag=").tag).toBeNull();
-  });
-
-  it("sets and clears the tag after q and type, keeping the rest", () => {
-    expect(setTag("?q=dr&type=clinician&x=1", TAG)).toBe(`?q=dr&type=clinician&tag=${TAG}&x=1`);
-    expect(setTag(`?tag=${TAG}`, OTHER_TAG)).toBe(`?tag=${OTHER_TAG}`);
-    expect(setTag("?q=dr", "not-an-id")).toBe("?q=dr");
-    expect(clearTag(`?q=dr&tag=${TAG}&type=practice`)).toBe("?q=dr&type=practice");
-    expect(setType(`?tag=${TAG}`, "pharmacy")).toBe(`?type=pharmacy&tag=${TAG}`);
-    expect(setQuery(`?tag=${TAG}`, "corner")).toBe(`?q=corner&tag=${TAG}`);
-  });
-
-  it("a change that changes nothing returns the search as it was", () => {
-    const search = `?tag=${TAG}&q=dr`;
-    expect(setTag(search, TAG)).toBe(search);
-    expect(clearTag("?q=dr")).toBe("?q=dr");
-  });
-
-  it("Clear filters drops the type and the tag, keeping the search", () => {
-    expect(clearFilters(`?q=dr&type=clinician&tag=${TAG}&x=1`)).toBe("?q=dr&x=1");
-  });
-
-  it("narrows the list to the providers carrying the tag, with the type and search", () => {
+describe("the tag filter", () => {
+  it("narrows the list to the providers carrying any of the tags, with the types and search", () => {
     const patel = provider({ name: "Dr. Samuel Patel", specialty: "Cardiology" });
     const lee = provider({ name: "Dr. Mina Lee", specialty: "Cardiology", status: "past" });
     const corner = provider({ name: "Cornerstone Pharmacy", type: "pharmacy" });
-    const all = [patel, lee, corner];
+    const plain = provider({ name: "Dr. Ana Ruiz" });
+    const all = [patel, lee, corner, plain];
     const tags = new Map([
       [patel.id, [{ id: TAG, name: "Heart" }]],
       [
@@ -172,14 +182,25 @@ describe("the tag filter (tags PRD)", () => {
       ],
       [corner.id, [{ id: OTHER_TAG, name: "Move" }]],
     ]);
-    expect(directoryList(all, { q: "", type: null, tag: TAG }, tags)).toEqual({
+    expect(directoryList(all, { q: "", types: [], tags: [TAG] }, tags)).toEqual({
       current: [patel],
       past: [lee],
     });
-    expect(directoryList(all, { q: "", type: "pharmacy", tag: OTHER_TAG }, tags).current).toEqual([corner]);
-    expect(directoryList(all, { q: "mina", type: null, tag: TAG }, tags).past).toEqual([lee]);
-    expect(directoryList(all, { q: "", type: null, tag: TAG }, new Map())).toEqual({ current: [], past: [] });
+    expect(directoryList(all, { q: "", types: [], tags: [TAG, OTHER_TAG] }, tags)).toEqual({
+      current: [corner, patel],
+      past: [lee],
+    });
+    // A type and a tag: only the providers with both.
+    expect(directoryList(all, { q: "", types: ["clinician"], tags: [OTHER_TAG] }, tags)).toEqual({
+      current: [],
+      past: [lee],
+    });
+    expect(directoryList(all, { q: "mina", types: [], tags: [TAG] }, tags).past).toEqual([lee]);
+    expect(directoryList(all, { q: "", types: [], tags: [TAG] }, new Map())).toEqual({
+      current: [],
+      past: [],
+    });
     // No tag: every provider, tags or not.
-    expect(directoryList(all, { q: "", type: null, tag: null }, tags).current).toHaveLength(2);
+    expect(directoryList(all, { q: "", types: [], tags: [] }, tags).current).toHaveLength(3);
   });
 });

@@ -62,7 +62,10 @@ export function ImportList({
   const [text, setText] = useState("");
   const [type, setType] = useState<ProviderType | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const list = useMemo(() => directoryList(live, { q: text, type }), [live, text, type]);
+  const list = useMemo(
+    () => directoryList(live, { q: text, types: type ? [type] : [], tags: [] }),
+    [live, text, type],
+  );
   const shown = [...list.current, ...list.past];
   const ticked = [...chosen].filter((id) => !here.has(id));
 

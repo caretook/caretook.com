@@ -2,21 +2,26 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_USER } from "../../../../../test/fixtures";
+import { fx, recordTag, tag, TEST_USER } from "../../../../../test/fixtures";
+import { getByCss } from "../../../../../test/locators";
 import { pageHeader } from "../../../../../test/pageHeader";
-import { importText } from "@caretook/data/i18n";
+import { common, importText } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 import { importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
 import {
   ADD_PROVIDER,
   filterChips,
   chooseFilter,
+  CORNERSTONE,
   CURRENT_NAMES,
   directory,
   filterButton,
+  filterSheet,
   FORM,
   GROUP,
   LINDQVIST,
   listNames,
+  openFilterSheet,
   PATEL,
   PROVIDER_ROUTES,
   PROVIDERS_URL,
@@ -24,13 +29,14 @@ import {
   SECOND_GROUP,
   secondGroup,
   SHEET,
+  sheetSections,
   WESTSIDE,
   WHITFORD,
 } from "./providerWorld";
 
 // The provider directory on the test device (providers.mjs's list steps):
-// display order with past providers under their label, search and the type
-// chips in the URL (so a reload keeps them), Condensed rows by default and
+// display order with past providers under their label, search and the filter
+// sheet's types and tags in the URL (so a reload keeps them), Condensed rows by default and
 // Full (the fuller items) from View options, saved as `providersView`
 // (B-909), each row as one target (Full rows with their first number, address
 // and an email button above it, B-940), nothing
@@ -58,6 +64,22 @@ const layout = () =>
 
 const params = (device: { location: () => string }) =>
   Object.fromEntries(new URLSearchParams(device.location().split("?")[1] ?? ""));
+/** Every value of one parameter, in the URL's order. */
+const all = (device: { location: () => string }, key: string) =>
+  new URLSearchParams(device.location().split("?")[1] ?? "").getAll(key);
+
+const HEART = tag("Heart");
+const MOVE = tag("Care home move");
+/** The directory with two tags: Heart on Patel and past Whitford, Care home move on Patel and Cornerstone. */
+const tagged = () => [
+  ...directory(),
+  HEART,
+  MOVE,
+  recordTag(HEART.id, PATEL.id, "providerId"),
+  recordTag(HEART.id, WHITFORD.id, "providerId"),
+  recordTag(MOVE.id, PATEL.id, "providerId"),
+  recordTag(MOVE.id, CORNERSTONE.id, "providerId"),
+];
 
 describe("the directory", () => {
   test("lists primary first, then current by name; past providers show below under their label, with no expand step; Condensed by default with the specialty and one contact action", async () => {
@@ -109,7 +131,7 @@ describe("the directory", () => {
     await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
   });
 
-  test("a practice's name finds its clinicians too; choosing Clinicians in the Filter menu keeps the search (?q=westside&type=clinician), and survives a reload", async () => {
+  test("a practice's name finds its clinicians too; choosing Clinicians in the filter sheet keeps the search (?q=westside&type=clinician), and survives a reload", async () => {
     const device = await open();
     await userEvent.type(await found(SEARCH), "westside");
     await expect
@@ -140,7 +162,7 @@ describe("the directory", () => {
     await expect.poll(() => SEARCH()?.value).toBe("westside");
   });
 
-  test("choosing a type in the Filter menu shows a chip in the URL; ✕ on the chip returns to All", async () => {
+  test("choosing a type in the filter sheet shows a chip in the URL; x on the chip turns it off", async () => {
     const device = await open();
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
 
@@ -149,11 +171,73 @@ describe("the directory", () => {
     await expect.poll(filterChips).toEqual(["Pharmacies"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
 
-    await userEvent.click(page.getByRole("link", { name: /Pharmacies/ }));
+    await userEvent.click(page.getByRole("button", { name: "Pharmacies: clear this filter" }));
     await expect.poll(() => params(device)).toEqual({});
     await expect.poll(filterChips).toEqual([]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
     await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
+  });
+
+  test("the sheet opens as a card with Type and Tag, each type and tag a choice, no All", async () => {
+    await open({ fixtures: tagged() });
+    await openFilterSheet();
+    expect(document.querySelector('[data-sheet="overlay"]')?.getAttribute("data-placement")).toBe("center");
+    expect(sheetSections()).toEqual([
+      ["Type", ["Clinicians", "Practices", "Pharmacies", "Other"]],
+      ["Tag", ["Care home move", "Heart"]],
+    ]);
+    expect(filterSheet().getByRole("button", { name: /^All/ }).query()).toBeNull();
+  });
+
+  test("two types show both: the URL repeats ?type=, the chips follow the sheet's order, the badge counts one section", async () => {
+    const device = await open();
+    await chooseFilter("Pharmacies", "Practices");
+    await expect.poll(() => all(device, "type")).toEqual(["pharmacy", "practice"]);
+    await expect
+      .poll(() => listNames("Current providers"))
+      .toEqual(["Cornerstone Pharmacy", "Westside Family Medicine", "Mercy General Hospital"]);
+    expect(listNames("Past providers")).toEqual([]);
+    expect(filterChips()).toEqual(["Practices", "Pharmacies"]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
+  });
+
+  test("a type and a tag show only the providers with both; a second tag adds its own", async () => {
+    const device = await open({ fixtures: tagged() });
+    await chooseFilter("Clinicians", "Care home move");
+    // Care home move: Patel and Cornerstone, and Cornerstone is a pharmacy.
+    await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
+    expect(listNames("Past providers")).toEqual([]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
+
+    await chooseFilter("Heart");
+    // Heart adds past Whitford, a clinician.
+    await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
+    expect(listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
+    expect(all(device, "tag")).toEqual([MOVE.id, HEART.id]);
+    expect(filterChips()).toEqual(["Clinicians", "Care home move", "Heart"]);
+  });
+
+  test("an old one-value link lists as before; unknown values drop", async () => {
+    const first = await open({ url: `${PROVIDERS_URL}?type=pharmacy&type=dentist`, fixtures: tagged() });
+    await expect.poll(() => listNames("Current providers")).toEqual(["Cornerstone Pharmacy"]);
+    expect(filterChips()).toEqual(["Pharmacies"]);
+    await first.screen.unmount();
+    await open({ url: `${PROVIDERS_URL}?tag=${HEART.id}`, fixtures: tagged() });
+    await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
+    expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
+    expect(filterChips()).toEqual(["Heart"]);
+  });
+
+  test("the result line counts the providers shown, past ones too", async () => {
+    await open();
+    await chooseFilter("Clinicians");
+    await expect
+      .poll(() => listNames("Current providers"))
+      .toEqual(["Dr. Elena Alvarez", "Dr. Samuel Patel"]);
+    expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
+    await expect
+      .element(getByCss("main [data-filter-result]"))
+      .toHaveTextContent(textOf(common)("kit.activeFilters.result", { count: 3 }));
   });
 
   test("a search that matches nothing says so, naming the search", async () => {
