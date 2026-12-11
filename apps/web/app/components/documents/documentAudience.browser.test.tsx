@@ -64,7 +64,7 @@ const open = async (role: GroupRole, connected = true) => {
 };
 
 describe("a file's audience on its page", () => {
-  test("a writer changes Everyone to Writers and above, and Undo sends Everyone back", async () => {
+  test("an owner changes Everyone to Writers and above, and Undo sends Everyone back", async () => {
     const { store, calls } = await open("owner");
     await expect.element(level(audience.everyone)).toBeChecked();
     await userEvent.click(level(audience.writers));
@@ -78,6 +78,16 @@ describe("a file's audience on its page", () => {
     );
     await expect.poll(() => store.documents[0]?.audience).toBe("everyone");
     expect(calls.of("documents.update").at(-1)).toMatchObject({ audience: "everyone" });
+  });
+
+  test("a caretaker, a writer below admin, changes Everyone to Writers and above", async () => {
+    const { store, calls } = await open("caretaker");
+    await expect.element(level(audience.everyone)).toBeChecked();
+    await userEvent.click(level(audience.writers));
+    await expect.poll(() => calls.of("documents.update")).toHaveLength(1);
+    expect(calls.of("documents.update")[0]).toMatchObject({ id: FILE.id, audience: "writers" });
+    expect(store.documents[0]?.audience).toBe("writers");
+    await expect.element(level(audience.writers)).toBeChecked();
   });
 
   test("a caretaker isn't offered Admins and above", async () => {
