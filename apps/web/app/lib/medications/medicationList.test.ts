@@ -2,18 +2,11 @@ import type { ListedMedication } from "./medicationList";
 
 import { describe, expect, it } from "vitest";
 import {
-  clearFilters,
-  clearStatus,
-  clearTag,
   compareMedications,
   matchesMedication,
   medicationList,
   parseMedicationFilters,
   setQuery,
-  clearType,
-  setStatus,
-  setTag,
-  setType,
 } from "./medicationList";
 import { queryTokens } from "../providers/providerDirectory";
 
@@ -45,74 +38,34 @@ describe("parseMedicationFilters", () => {
     expect(parseMedicationFilters("?q=%20blood%20&status=current")).toEqual({
       q: "blood",
       status: "current",
-      type: null,
-      tag: null,
+      types: [],
+      tags: [],
     });
-    expect(parseMedicationFilters("status=discontinued")).toEqual({
-      q: "",
-      status: "discontinued",
-      type: null,
-      tag: null,
-    });
+    expect(parseMedicationFilters("status=discontinued").status).toBe("discontinued");
   });
   it("reads all, unknown and missing statuses as no filter", () => {
     expect(parseMedicationFilters("?status=all").status).toBeNull();
     expect(parseMedicationFilters("?status=stopped").status).toBeNull();
     expect(parseMedicationFilters("").status).toBeNull();
   });
-});
-
-describe("the type in the URL", () => {
-  it("reads one type, and unknown, missing or empty ones as no filter", () => {
-    expect(parseMedicationFilters("?type=otc").type).toBe("otc");
-    expect(parseMedicationFilters("?q=x&status=current&type=supplement")).toEqual({
-      q: "x",
-      status: "current",
-      type: "supplement",
-      tag: null,
-    });
-    expect(parseMedicationFilters("?type=all").type).toBeNull();
-    expect(parseMedicationFilters("?type=").type).toBeNull();
-    expect(parseMedicationFilters("").type).toBeNull();
+  it("reads one type as a list of one, and repeated types as a list without repeats", () => {
+    expect(parseMedicationFilters("?type=otc").types).toEqual(["otc"]);
+    expect(parseMedicationFilters("?type=otc&type=supplement&type=otc").types).toEqual(["otc", "supplement"]);
   });
-  it("sets the type after q and status, keeping other parameters", () => {
-    expect(setType("?q=lis&status=current&x=1", "otc")).toBe("?q=lis&status=current&type=otc&x=1");
-    expect(setType("?type=otc", "supplement")).toBe("?type=supplement");
-    expect(setType("?x=1", "other")).toBe("?type=other&x=1");
-  });
-  it("clears the type, keeping the rest", () => {
-    expect(clearType("?q=lis&type=otc&status=current")).toBe("?q=lis&status=current");
-    expect(clearType("?type=otc")).toBe("");
-  });
-  it("tidies an unknown type on the next change and changes nothing otherwise", () => {
-    expect(clearType("?type=all&q=a")).toBe("?q=a");
-    expect(setQuery("?type=typo&q=a", "b")).toBe("?q=b");
-    expect(setStatus("?type=otc", "current")).toBe("?status=current&type=otc");
-    expect(setType("?type=otc", "otc")).toBe("?type=otc");
-    expect(clearType("?q=lis")).toBe("?q=lis");
-    expect(setType("?q=lis", "bogus" as never)).toBe("?q=lis");
-  });
-  it("is kept when the search or status changes", () => {
-    expect(setQuery("?type=otc", "a")).toBe("?q=a&type=otc");
-    expect(setStatus("?q=a&type=otc", "completed")).toBe("?q=a&status=completed&type=otc");
+  it("drops unknown, empty and missing types", () => {
+    expect(parseMedicationFilters("?type=all").types).toEqual([]);
+    expect(parseMedicationFilters("?type=&type=bogus&type=otc").types).toEqual(["otc"]);
+    expect(parseMedicationFilters("").types).toEqual([]);
   });
 });
 
-describe("filter changes", () => {
-  it("sets and clears the search, keeping the status and other parameters", () => {
-    expect(setQuery("?status=current&x=1", " lis ")).toBe("?q=lis&status=current&x=1");
+describe("setQuery", () => {
+  it("puts the search first, trimmed, keeping the other parameters (repeats too)", () => {
+    expect(setQuery("?status=current&type=otc&type=other&x=1", " lis ")).toBe(
+      "?q=lis&status=current&type=otc&type=other&x=1",
+    );
     expect(setQuery("?q=lis&status=current", "")).toBe("?status=current");
-  });
-  it("sets and clears the status", () => {
-    expect(setStatus("?q=lis", "completed")).toBe("?q=lis&status=completed");
-    expect(clearStatus("?q=lis&status=completed")).toBe("?q=lis");
-    expect(clearStatus("?status=all")).toBe("");
-  });
-  it("returns the search as it was when nothing changes", () => {
     expect(setQuery("?q=lis&x=1", "lis")).toBe("?q=lis&x=1");
-    expect(setStatus("?status=current", "current")).toBe("?status=current");
-    expect(clearStatus("?q=lis")).toBe("?q=lis");
-    expect(setStatus("?q=lis", "stopped" as never)).toBe("?q=lis");
   });
 });
 
@@ -140,19 +93,19 @@ describe("order and matching", () => {
 
 describe("medicationList", () => {
   it("splits current from stopped, in display order", () => {
-    const list = medicationList(SEEDED, { q: "", status: null, type: null });
+    const list = medicationList(SEEDED, { q: "", status: null, types: [] });
     expect(list.current.map((m) => m.id)).toEqual(["3", "4", "1", "2"]);
     expect(list.stopped.map((m) => m.id)).toEqual(["5", "6"]);
   });
   it("filters by status and search together", () => {
-    expect(medicationList(SEEDED, { q: "", status: "discontinued", type: null })).toEqual({
+    expect(medicationList(SEEDED, { q: "", status: "discontinued", types: [] })).toEqual({
       current: [],
       stopped: [SEEDED[0]],
     });
     expect(
-      medicationList(SEEDED, { q: "pressure", status: null, type: null }).current.map((m) => m.name),
+      medicationList(SEEDED, { q: "pressure", status: null, types: [] }).current.map((m) => m.name),
     ).toEqual(["Latanoprost", "Lisinopril"]);
-    expect(medicationList(SEEDED, { q: "pressure", status: "completed", type: null })).toEqual({
+    expect(medicationList(SEEDED, { q: "pressure", status: "completed", types: [] })).toEqual({
       current: [],
       stopped: [],
     });
@@ -162,22 +115,33 @@ describe("medicationList", () => {
       const l = medicationList(SEEDED, f);
       return [...l.current, ...l.stopped].map((m) => m.name);
     };
-    expect(names({ q: "", status: null, type: "otc" })).toEqual(["Acetaminophen"]);
-    expect(names({ q: "", status: null, type: "supplement" })).toEqual([]);
-    expect(names({ q: "", status: "current", type: "prescription" })).toEqual([
+    expect(names({ q: "", status: null, types: ["otc"] })).toEqual(["Acetaminophen"]);
+    expect(names({ q: "", status: null, types: ["supplement"] })).toEqual([]);
+    expect(names({ q: "", status: "current", types: ["prescription"] })).toEqual([
       "Latanoprost",
       "Lisinopril",
       "metformin",
     ]);
-    expect(names({ q: "", status: "discontinued", type: "prescription" })).toEqual([]);
-    expect(names({ q: "pressure", status: "current", type: "prescription" })).toEqual([
+    expect(names({ q: "", status: "discontinued", types: ["prescription"] })).toEqual([]);
+    expect(names({ q: "pressure", status: "current", types: ["prescription"] })).toEqual([
       "Latanoprost",
       "Lisinopril",
     ]);
-    expect(names({ q: "pain", status: null, type: "prescription" })).toEqual([]);
+    expect(names({ q: "pain", status: null, types: ["prescription"] })).toEqual([]);
+  });
+  it("keeps the medications of any chosen type", () => {
+    const l = medicationList(SEEDED, { q: "", status: null, types: ["otc", "supplement"] });
+    expect([...l.current, ...l.stopped].map((m) => m.name)).toEqual(["Acetaminophen"]);
+    const both = medicationList(SEEDED, { q: "", status: "current", types: ["otc", "prescription"] });
+    expect(both.current.map((m) => m.name)).toEqual([
+      "Acetaminophen",
+      "Latanoprost",
+      "Lisinopril",
+      "metformin",
+    ]);
   });
   it("leaves out medications with no type when a type is chosen", () => {
-    const l = medicationList(SEEDED, { q: "", status: null, type: "prescription" });
+    const l = medicationList(SEEDED, { q: "", status: null, types: ["prescription"] });
     expect(l.stopped.map((m) => m.name)).toEqual(["Amoxicillin"]);
   });
 });
@@ -191,24 +155,14 @@ describe("the tag filter (tags PRD)", () => {
     ["3", [{ id: OTHER, name: "Knee" }]],
   ]);
 
-  it("reads one tag id, and anything else as no tag", () => {
-    expect(parseMedicationFilters(`?status=current&tag=${TAG}`).tag).toBe(TAG);
-    expect(parseMedicationFilters("?tag=heart").tag).toBeNull();
-    expect(parseMedicationFilters("").tag).toBeNull();
-  });
-
-  it("sets and clears the tag after q, status and type, keeping the rest", () => {
-    expect(setTag("?q=lis&status=current&type=otc&x=1", TAG)).toBe(
-      `?q=lis&status=current&type=otc&tag=${TAG}&x=1`,
-    );
-    expect(setTag("?x=1", "heart")).toBe("?x=1");
-    expect(clearTag(`?tag=${TAG}&status=completed`)).toBe("?status=completed");
-    expect(setStatus(`?tag=${TAG}`, "current")).toBe(`?status=current&tag=${TAG}`);
-    expect(setTag(`?tag=${TAG}`, TAG)).toBe(`?tag=${TAG}`);
-  });
-
-  it("Clear filters drops the status, type and tag, keeping the search", () => {
-    expect(clearFilters(`?q=lis&status=current&type=otc&tag=${TAG}&x=1`)).toBe("?q=lis&x=1");
+  it("reads tag ids, once each, and anything else as no tag", () => {
+    expect(parseMedicationFilters(`?status=current&tag=${TAG}`).tags).toEqual([TAG]);
+    expect(parseMedicationFilters(`?tag=${TAG}&tag=${OTHER}&tag=${TAG}&tag=heart`).tags).toEqual([
+      TAG,
+      OTHER,
+    ]);
+    expect(parseMedicationFilters("?tag=heart").tags).toEqual([]);
+    expect(parseMedicationFilters("").tags).toEqual([]);
   });
 
   it("narrows the list to the medications carrying the tag, with the other filters", () => {
@@ -216,10 +170,15 @@ describe("the tag filter (tags PRD)", () => {
       const l = medicationList(SEEDED, f, tags);
       return [...l.current, ...l.stopped].map((m) => m.name);
     };
-    expect(names({ q: "", status: null, type: null, tag: TAG })).toEqual(["Lisinopril", "Amoxicillin"]);
-    expect(names({ q: "", status: "current", type: null, tag: TAG })).toEqual(["Lisinopril"]);
-    expect(names({ q: "", status: null, type: "otc", tag: OTHER })).toEqual(["Acetaminophen"]);
-    expect(names({ q: "chest", status: null, type: null, tag: TAG })).toEqual(["Amoxicillin"]);
-    expect(names({ q: "", status: null, type: null, tag: null })).toHaveLength(6);
+    expect(names({ q: "", status: null, types: [], tags: [TAG] })).toEqual(["Lisinopril", "Amoxicillin"]);
+    expect(names({ q: "", status: "current", types: [], tags: [TAG] })).toEqual(["Lisinopril"]);
+    expect(names({ q: "", status: null, types: ["otc"], tags: [OTHER] })).toEqual(["Acetaminophen"]);
+    expect(names({ q: "", status: null, types: [], tags: [TAG, OTHER] })).toEqual([
+      "Acetaminophen",
+      "Lisinopril",
+      "Amoxicillin",
+    ]);
+    expect(names({ q: "chest", status: null, types: [], tags: [TAG] })).toEqual(["Amoxicillin"]);
+    expect(names({ q: "", status: null, types: [], tags: [] })).toHaveLength(6);
   });
 });

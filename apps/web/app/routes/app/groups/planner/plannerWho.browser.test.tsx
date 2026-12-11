@@ -187,14 +187,20 @@ describe("the menu, the chip and the tabs", () => {
     await goTo("Past");
     await expect.poll(() => device.location()).toBe(`${PAST_URL}?who=mine`);
     await expect.poll(() => titlesListed().length).toBeGreaterThan(3);
-    expect(chips()).toEqual([]);
+    // Past's filter sheet has no Assigned to: no chip.
+    expect(document.querySelector('main ul[aria-label="Filters on"]')).toBeNull();
     await goTo("Upcoming");
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?who=mine`);
     await shows(MY_EVENTS, [MINE, MOVE, BOXES]);
 
     await goTo("Todos");
     await expect.poll(() => device.location()).toBe(`${TODOS_URL}?who=mine`);
-    await expect.poll(() => chips()).toEqual([todoWho.mine]);
+    // Todos shows it as its filter sheet's chip.
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim()),
+      )
+      .toEqual([todoWho.mine]);
     await goTo("Upcoming");
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?who=mine`);
     await shows(MY_EVENTS, [MINE, MOVE, BOXES]);

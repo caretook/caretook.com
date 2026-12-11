@@ -6,6 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import * as todosRoute from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
+import { sheetFits } from "../../../../../test/sheet";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import { addDays, localDate } from "@caretook/data/domain";
@@ -189,13 +190,19 @@ describe("the Todos tab's Done trees", () => {
 describe("the Todos tab with subtasks on their own", () => {
   const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
   const chips = () =>
-    [...document.querySelectorAll('main nav[aria-label="Filters on"] a')].map((a) => a.textContent?.trim());
+    [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
+  const sheet = () => page.getByRole("dialog", { name: "Filter todos" });
+  const choice = (label: string) => sheet().getByRole("button", { name: label, exact: true });
 
-  test("On their own in the Filter menu splits the trees: a subtask is its own row, Part of its parent; its tick works with Undo; a done step is in Done; In their tree puts them back", async () => {
+  test("On their own in the filter sheet splits the trees: a subtask is its own row, Part of its parent; its tick works with Undo; a done step is in Done; In their tree puts them back", async () => {
     const device = await open();
     await expect.element(filterButton()).toBeVisible();
     await userEvent.click(filterButton());
-    await userEvent.click(page.getByRole("menuitemradio", { name: "On their own", exact: true }));
+    await expect.element(sheet()).toBeVisible();
+    await sheetFits();
+    await userEvent.click(choice("On their own"));
+    await userEvent.keyboard("{Escape}");
+    await expect.element(sheet()).not.toBeInTheDocument();
     await expect.poll(() => device.location()).toBe(`${LIST}?subtasks=own`);
     await expect.element(page.getByText("Arrange the dog sitter")).toBeVisible();
 
@@ -226,7 +233,7 @@ describe("the Todos tab with subtasks on their own", () => {
 
     // The chip says the view is on.
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-    await expect.poll(() => chips()).toEqual(["Subtasks on their own"]);
+    await expect.poll(() => chips()).toEqual(["On their own"]);
 
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Arrange the dog sitter” done" }));
     await expect.poll(() => titles(`[data-todo-section="${tomorrow}"]`)).toEqual([]);
@@ -238,9 +245,11 @@ describe("the Todos tab with subtasks on their own", () => {
     );
     await expect.poll(() => titles(`[data-todo-section="${tomorrow}"]`)).toEqual(["Arrange the dog sitter"]);
 
-    // In their tree puts them back.
+    // A second tap on On their own puts them back.
     await userEvent.click(filterButton());
-    await userEvent.click(page.getByRole("menuitemradio", { name: "In their tree", exact: true }));
+    await expect.element(sheet()).toBeVisible();
+    await sheetFits();
+    await userEvent.click(choice("On their own"));
     await expect.poll(() => device.location()).toBe(LIST);
     await expect
       .poll(() => titles(`[data-todo-section="${tomorrow}"]`))

@@ -15,6 +15,7 @@ import {
   TEST_USER,
   todo,
 } from "../../../../../test/fixtures";
+import { sheetFits } from "../../../../../test/sheet";
 import { PLANNER_ROUTES } from "./plannerWorld";
 import { addDays, localDate } from "@caretook/data/domain";
 
@@ -89,6 +90,11 @@ const filterChips = () =>
   [...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Filters on"] a')].map((a) =>
     a.textContent?.trim(),
   );
+/** The filter sheet's chips (the Past tab's), by their names. */
+const sheetChips = () =>
+  [...document.querySelectorAll('main ul[aria-label="Filters on"] button')].map((b) =>
+    b.getAttribute("aria-label"),
+  );
 
 describe("tags on a todo", () => {
   test("a writer tags a todo from its page's Add tag; its chips follow, and the Todos row shows them", async () => {
@@ -133,13 +139,28 @@ describe("tags on a todo", () => {
 });
 
 describe("?tag= on the Todos tab", () => {
+  /** The Todos tab's filter sheet: opens it, taps a choice and closes it. */
+  const chooseOnTodos = async (option: string) => {
+    await expect.element(filterButton()).toBeVisible();
+    await userEvent.click(filterButton());
+    const sheet = page.getByRole("dialog", { name: "Filter todos" });
+    await expect.element(sheet).toBeVisible();
+    await sheetFits();
+    await userEvent.click(sheet.getByRole("button", { name: option, exact: true }));
+    await userEvent.keyboard("{Escape}");
+    await expect.element(sheet).not.toBeInTheDocument();
+  };
+  /** The Todos tab's chips on under its bar. */
+  const todoChips = () =>
+    [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
+
   test("narrows the list, survives a reload, and a deleted tag reads as no filter", async () => {
     const first = await open(TODOS);
     await expect.poll(todoRows).toEqual([PHARMACY.id, FORMS.id]);
-    await choose("Care home move");
+    await chooseOnTodos("Care home move");
     await expect.poll(() => first.location()).toBe(`${TODOS}?tag=${MOVE.id}`);
     await expect.poll(todoRows).toEqual([FORMS.id]);
-    await expect.poll(filterChips).toEqual(["Care home move"]);
+    await expect.poll(todoChips).toEqual(["Care home move"]);
 
     await first.screen.unmount();
     const device = await open(`${TODOS}?tag=${MOVE.id}`);
@@ -149,7 +170,7 @@ describe("?tag= on the Todos tab", () => {
     await device.unsync([MOVE]);
     await device.settle();
     await expect.poll(todoRows).toEqual([PHARMACY.id, FORMS.id]);
-    await expect.poll(filterChips).toEqual([]);
+    await expect.poll(todoChips).toEqual([]);
   });
 });
 
@@ -167,7 +188,7 @@ describe("?tag= on the Planner", () => {
     await userEvent.click(page.getByRole("link", { name: "Past" }));
     await expect.poll(() => first.location()).toBe(`${PLANNER}/past?tag=${MOVE.id}`);
     await expect.poll(plannerRows).toEqual([PAST_VISIT.id]);
-    await expect.poll(filterChips).toEqual(["Care home move"]);
+    await expect.poll(sheetChips).toEqual(["Care home move: clear this filter"]);
 
     await first.screen.unmount();
     const device = await open(`${PLANNER}?tag=${MOVE.id}`);
