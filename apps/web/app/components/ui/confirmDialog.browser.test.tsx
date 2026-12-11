@@ -234,7 +234,8 @@ describe("ConfirmDialog's busy", () => {
       await expect.element(cancel()).toBeEnabled();
       await userEvent.keyboard("{Escape}");
       await closed();
-      expect(onClose).toHaveBeenCalled();
+      // `open` turns false at once; the close event, and so onClose, can come a frame later.
+      await expect.poll(() => onClose.mock.calls.length).toBe(1);
     });
 
     test("if it closes anyway, it shows again, with what was typed; its owner closes it while busy, and it stays closed", async () => {
