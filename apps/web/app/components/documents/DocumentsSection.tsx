@@ -6,7 +6,7 @@ import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { common, profilePages } from "@caretook/data/i18n";
 import { ChevronRight, Pencil, Smartphone } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Button, EmptyState, Field, ICON, IconButton, List, Message, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -44,6 +44,39 @@ export function useThumbnail(document: PreviewDocument & Pick<LocalDocument, "di
   return usePreview(document.disturbingReason ? { ...document, previewKey: null } : document);
 }
 
+/** The type of every preview's blob URL (previews are stored as JPEG). */
+export const PREVIEW_TYPE = "image/jpeg";
+
+/**
+ * A blob URL of `PREVIEW_TYPE` for the bytes `load` gives (null: none), and
+ * whether it has settled. Revoked on unmount or when `load` changes, so pass
+ * a stable `load` (`useCallback`). A `load` that throws settles with no URL;
+ * the error is its caller's to log (with the document's id, never its bytes).
+ */
+export function useBlobUrl(load: () => Promise<Uint8Array<ArrayBuffer> | null>): PreviewState {
+  const [state, setState] = useState(NOT_SETTLED);
+  useEffect(() => {
+    let cancelled = false;
+    let made: string | null = null;
+    load()
+      .then((bytes) => {
+        if (cancelled) return;
+        if (!bytes) return setState(NO_PREVIEW);
+        made = URL.createObjectURL(new Blob([bytes], { type: PREVIEW_TYPE }));
+        setState({ url: made, settled: true });
+      })
+      .catch(() => {
+        if (!cancelled) setState(NO_PREVIEW);
+      });
+    return () => {
+      cancelled = true;
+      if (made) URL.revokeObjectURL(made);
+      setState(NOT_SETTLED);
+    };
+  }, [load]);
+  return state;
+}
+
 /**
  * `usePreview`, and whether it has settled: the preview is there (the
  * device's kept copy first, else the server's), or it won't come (no
@@ -52,48 +85,27 @@ export function useThumbnail(document: PreviewDocument & Pick<LocalDocument, "di
  */
 export function usePreviewState(document: PreviewDocument): PreviewState {
   const { id, groupId, previewKey, wrappedKey } = document;
-  const [state, setState] = useState(NOT_SETTLED);
-  useEffect(() => {
-    if (!previewKey) return;
-    let cancelled = false;
-    let made: string | null = null;
-    void (async () => {
-      try {
-        // A preview this device keeps shows first, with no connection; a kept
-        // copy that won't open is logged by `keptCopy` and the server's is tried.
-        const kept = (await keptCopy(id))?.preview;
-        if (kept) {
-          if (cancelled) return;
-          made = URL.createObjectURL(new Blob([kept], { type: "image/jpeg" }));
-          setState({ url: made, settled: true });
-          return;
-        }
-        const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
-        if (!links.previewUrl) {
-          if (!cancelled) setState(NO_PREVIEW);
-          return;
-        }
-        const response = await fetch(links.previewUrl);
-        if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
-        const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
-        const bytes = await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(id));
-        if (cancelled) return;
-        made = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
-        setState({ url: made, settled: true });
-      } catch (e) {
-        // No preview (offline, expired link, wrong key): the icon stays. Only
-        // the document's id and the error are logged, never a key or its bytes.
-        if (cancelled) return;
-        console.error(`Couldn't show document ${id}'s preview`, e);
-        setState(NO_PREVIEW);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      if (made) URL.revokeObjectURL(made);
-      setState(NOT_SETTLED);
-    };
+  const load = useCallback(async () => {
+    if (!previewKey) return null;
+    try {
+      // A preview this device keeps shows first, with no connection; a kept
+      // copy that won't open is logged by `keptCopy` and the server's is tried.
+      const kept = (await keptCopy(id))?.preview;
+      if (kept) return kept;
+      const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
+      if (!links.previewUrl) return null;
+      const response = await fetch(links.previewUrl);
+      if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
+      const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
+      return await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(id));
+    } catch (e) {
+      // No preview (offline, expired link, wrong key): the icon stays. Only
+      // the document's id and the error are logged, never a key or its bytes.
+      console.error(`Couldn't show document ${id}'s preview`, e);
+      return null;
+    }
   }, [id, groupId, previewKey, wrappedKey]);
+  const state = useBlobUrl(load);
   return previewKey ? state : NO_PREVIEW;
 }
 
