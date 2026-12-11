@@ -17,6 +17,7 @@ import {
   replaceWaiting,
   restoreWaiting,
   settle,
+  settleConfirmed,
   waiting,
   waitingFile,
   waitingFileKey,
@@ -116,11 +117,11 @@ const settleIfArrived = async (db: SyncDb, userId: string, id: string, confirmed
 /**
  * Settle `userId`'s confirmed entries whose ready row is now on the device
  * (`readyIds`, from the device query watching documents), so their sealed
- * bytes go when the row arrives rather than at the next drain.
+ * bytes go when the row arrives rather than at the next drain. Reads keys
+ * only, never the waiting files' bytes: it runs on every ready-rows result.
  */
 export const settleArrived = async (userId: string, readyIds: ReadonlySet<string>) => {
-  for (const entry of await waiting(userId))
-    if (entry.confirmed && readyIds.has(entry.id)) await settle(userId, entry.id);
+  await settleConfirmed(userId, readyIds);
 };
 
 /** The server confirmed `id`: it stays, shown, until its row arrives; uploaded, it never begins again. */
