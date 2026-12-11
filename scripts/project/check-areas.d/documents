@@ -7,3 +7,5 @@
 apps/web/app/lib/documents/              -
 apps/web/app/lib/documents/*.sync.ts     roundtrip
 apps/web/app/components/documents/       -
+# The shared background queue: component tests (lib/documents/keptFiles.browser.test.tsx).
+apps/web/app/lib/core/downloadQueue.ts   -
