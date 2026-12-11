@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/lib/documents/keptFiles.browser.test.tsx	kept files a file the store doesn't have is skipped quietly, and not asked for again (B-1929)	B-1931
