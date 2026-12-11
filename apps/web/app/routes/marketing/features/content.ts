@@ -389,4 +389,4 @@ export const content = {
 export type FeaturesContent = typeof content;
 
 /** Every section on the page, in order, whichever group it's in. */
-export const featureSections: ShowcaseContent[] = content.groups.flatMap((g) => g.sections);
+export const featureSections = content.groups.flatMap((g): ShowcaseContent[] => g.sections);
