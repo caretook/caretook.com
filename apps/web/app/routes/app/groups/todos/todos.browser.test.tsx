@@ -253,7 +253,7 @@ describe("the todo list", () => {
 
     await openFilters();
     await userEvent.click(choice("On their own"));
-    expect(device.location()).toBe(`${LIST}?subtasks=own`);
+    await expect.poll(() => device.location()).toBe(`${LIST}?subtasks=own`);
     await expect.poll(() => titles(day(3))).toEqual(["Fax the form"]);
     expect(titles("undated").sort()).toEqual(["Find the fax number", "Sort the batteries"]);
     expect(document.querySelector(`[data-todo="${SUBTASK}"] [data-todo-part-of]`)?.textContent).toBe(
@@ -263,8 +263,8 @@ describe("the todo list", () => {
     await expect.element(resultLine(7)).toBeVisible();
 
     await userEvent.click(choice("On their own"));
+    await expect.poll(() => device.location()).toBe(LIST);
     await expect.poll(() => titles(day(3))).toEqual(["Fax the form", "Find the fax number"]);
-    expect(device.location()).toBe(LIST);
   });
 
   test("the choice survives a reload (?who=) and the add sheet opening and closing", async () => {
