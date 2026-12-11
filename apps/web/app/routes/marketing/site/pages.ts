@@ -103,3 +103,6 @@ export const MARKETING_LINKS = {
 
 /** The waitlist band on home in a language (English home's for a language home isn't written in). */
 export const waitlistPath = (language: Language = ENGLISH) => `${pagePath("home", language)}#waitlist`;
+
+/** About's "Why we built Caretook" section in a language (the founders' story, linked from home's hero). */
+export const foundersPath = (language: Language = ENGLISH) => `${pagePath("about", language)}#who`;
