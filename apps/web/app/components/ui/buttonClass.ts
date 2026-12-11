@@ -12,8 +12,11 @@
  * - `dangerQuiet`: red text on a ghost button, for a destructive action
  *   anywhere else.
  * - `warning`: solid amber, for an action on something due now (Given all).
+ * - `outlined`: a toggle's off look (`OUTLINED`) on a button that isn't a
+ *   toggle, so it sits among toggles looking like them (a toolbar's action).
  */
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "dangerQuiet" | "warning";
+export type ButtonVariant =
+  "primary" | "secondary" | "ghost" | "danger" | "dangerQuiet" | "warning" | "outlined";
 export type ButtonSize = "lg" | "md" | "sm" | "xs";
 /**
  * The box: `rounded` (the default, the theme's field radius), `pill` (fully
@@ -55,6 +58,15 @@ export const GHOST_FILL = [
  */
 export const GHOST_BG = ["hover:bg-base-300", "focus-visible:bg-base-300", "active:bg-base-300"].join(" ");
 
+/**
+ * The outlined rest look (a toggle off, an unselected chip, the list tools'
+ * circle): a card fill and edge, filled with `base-300` on hover and press.
+ * Its plain `bg-` and `border-` utilities beat daisyUI's layered `.btn:hover`,
+ * so the hover and press fills are named here too (B-617); `.btn`'s own
+ * transition fades them (`--motion-fast`, none under reduced motion).
+ */
+export const OUTLINED = "border-base-300 bg-base-100 hover:bg-base-300 active:bg-base-300";
+
 const VARIANT: Record<ButtonVariant, string> = {
   primary: "btn-primary",
   secondary: "",
@@ -62,6 +74,7 @@ const VARIANT: Record<ButtonVariant, string> = {
   danger: "btn-error",
   dangerQuiet: `btn-ghost ${GHOST_FILL} text-error-ink`,
   warning: "btn-warning",
+  outlined: `btn-ghost ${GHOST_FILL} ${OUTLINED}`,
 };
 
 const SIZE: Record<ButtonSize, string> = { lg: "btn-lg", md: "", sm: "btn-sm", xs: "btn-xs" };
@@ -72,15 +85,6 @@ const SHAPE: Record<ButtonShape, string> = {
   square: "btn-square",
   round: "btn-circle",
 };
-
-/**
- * The outlined rest look (a toggle off, an unselected chip, the list tools'
- * circle): a card fill and edge, filled with `base-300` on hover and press.
- * Its plain `bg-` and `border-` utilities beat daisyUI's layered `.btn:hover`,
- * so the hover and press fills are named here too (B-617); `.btn`'s own
- * transition fades them (`--motion-fast`, none under reduced motion).
- */
-export const OUTLINED = "border-base-300 bg-base-100 hover:bg-base-300 active:bg-base-300";
 
 const TOGGLE_ON = "btn-neutral";
 const TOGGLE_OFF = OUTLINED;

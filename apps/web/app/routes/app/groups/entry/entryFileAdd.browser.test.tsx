@@ -5,6 +5,9 @@ import type { SeededDocument } from "../profile/documentsWorld";
 import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
 import { ERRORS } from "@caretook/data/errors";
 import { profilePages } from "@caretook/data/i18n";
+import { ImagePlus } from "lucide-react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -19,15 +22,16 @@ import {
   newDocumentStore,
   sealDocument,
 } from "../profile/documentsWorld";
+import { DOCUMENT_ACCEPT } from "../profile/documents/DocumentForm";
 import * as entryRoute from "./route";
 import * as fileRoute from "./files/view/route";
 
 // Adding a file on a note's or event's page: whoever may change the entry
-// gets Add (offline too: profile/documents/documentWaiting) and the band even with no files, open so Add is one
-// tap; the chosen file is added under its own name and lists in the band. A
+// gets Add (offline too: profile/documents/documentWaiting) and the band even with no files, its
+// compact Add one tap away; the chosen file is added under its own name and lists in the band. A
 // refusal is a toast in the profile's words; a refusal from the server (an
 // Easy helper on another's note) its message. A rescheduled event's files stay
-// as they were, as its notes do: shown, with no Add, rename or Remove. Fictional drawn
+// as they were, as its notes do: shown, with no Add, Rename or Remove. Fictional drawn
 // images only, on the stand-in server.
 
 const G = "/app/groups/:groupId";
@@ -146,14 +150,25 @@ describe("adding a file to an entry", () => {
     expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: EVENT.id, state: "ready" }]);
   });
 
-  test("a writer's band with no files starts open, so Add shows without a tap on the heading", async () => {
-    await open(EVENT);
+  test("Add reads Add Image with the editor's add-image icon, opens the picker and adds the chosen file", async () => {
+    const device = await open(EVENT);
     const add = await found(addButton);
-    await expect
-      .poll(() => band()?.querySelector("[data-section-toggle]")?.getAttribute("aria-expanded"))
-      .toBe("true");
-    await expect.element(page.elementLocator(add)).toBeVisible();
-    expect(add.disabled).toBe(false);
+    await expect.element(page.getByRole("button", { name: "Add Image" })).toBeVisible();
+    const icon = document.createElement("div");
+    icon.innerHTML = renderToStaticMarkup(createElement(ImagePlus));
+    expect(add.querySelector("svg")?.innerHTML).toBe(icon.querySelector("svg")?.innerHTML);
+    const field = await found(input);
+    expect(field.accept).toBe(DOCUMENT_ACCEPT);
+    let opened = 0;
+    field.addEventListener("click", (e) => {
+      e.preventDefault();
+      opened += 1;
+    });
+    await userEvent.click(add);
+    expect(opened).toBe(1);
+    await pick(new File([await drawnJpeg(640, 400)], "scan.jpg", { type: "image/jpeg" }));
+    await found(() => band()?.querySelector("[data-document]"));
+    expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: EVENT.id, state: "ready" }]);
   });
 
   test("an Easy helper has Add on their own note", async () => {
@@ -194,10 +209,9 @@ describe("adding a file to an entry", () => {
     expect(band()).toBeNull();
   });
 
-  test("a writer sees a rescheduled event's files, with no Add or rename", async () => {
+  test("a writer sees a rescheduled event's files, with no Add", async () => {
     await open(MOVED, { seeds: [MOVED_FILE] });
-    const row = await found(() => band()?.querySelector(`[data-document="${MOVED_FILE.id}"]`));
-    expect(row.querySelector("[data-rename-document]")).toBeNull();
+    await found(() => band()?.querySelector(`[data-document="${MOVED_FILE.id}"]`));
     expect(addButton()).toBeNull();
     expect(input()).toBeNull();
   });
@@ -207,13 +221,14 @@ describe("adding a file to an entry", () => {
     await found(addButton);
   });
 
-  test("a writer opens a rescheduled event's file and sees it, with no Remove", async () => {
+  test("a writer opens a rescheduled event's file and sees it, with no Rename or Remove", async () => {
     await open(MOVED, {
       seeds: [MOVED_FILE],
       url: appUrls.entryFile(TEST_GROUP.id, MOVED.id, MOVED_FILE.id),
     });
     await found(() => sheet()?.querySelector("img[data-document-image]"));
     expect(removeButton()).toBeNull();
+    expect(sheet()?.querySelector("[data-rename-document]")).toBeNull();
   });
 
   test("on the event a visit moved to, a writer's opened file offers Remove", async () => {

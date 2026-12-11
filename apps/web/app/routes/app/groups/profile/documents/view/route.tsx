@@ -21,12 +21,13 @@ import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { useCloseProfileSheet } from "../../profileSheet";
 import { changeAudience, DocumentGone, DocumentView, markDocument } from "../DocumentView";
 import { useDocumentRemoval } from "../useDocumentRemoval";
+import { renameDocument, renameRequested, useDocumentRename } from "../useDocumentRename";
 
 // Shared by web + native. `…/profile/documents/:documentId`: one document in
 // a sheet over the profile, for anyone who may see its kind: a photo shown, a
 // PDF opened in the phone's viewer (online: the file is downloaded and
-// decrypted on the device). Writers remove it and mark a photo disturbing or
-// clear the mark, online, with Undo. A missing,
+// decrypted on the device). Writers rename and remove it and mark a photo
+// disturbing or clear the mark, online, with Undo (each gated here too). A missing,
 // removed or hidden document lands on the profile.
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -45,11 +46,14 @@ export async function clientAction({
 }: Route.ClientActionArgs): Promise<ProfileSaved> {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const forUser = formString(await request.formData(), FOR_USER_FIELD);
+  const form = await request.formData();
+  const forUser = formString(form, FOR_USER_FIELD);
+  const name = renameRequested(form);
   const rows = await readRows<DocumentRow>(db, documentsQuery(group.id));
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
   if (!group.canWrite || !document)
     return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
+  if (name) return renameDocument(document, name, forUser);
   try {
     await removeDocument(document, forUser);
     return { ok: true };
@@ -67,6 +71,7 @@ export default function DocumentSheet({ loaderData, params }: Route.ComponentPro
   const online = useOnline();
   const document = useDocuments(params.groupId, loaderData.rows).find((d) => d.id === params.documentId);
   const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
+  const rename = useDocumentRename(loaderData.userId);
 
   return (
     <Sheet
@@ -82,6 +87,7 @@ export default function DocumentSheet({ loaderData, params }: Route.ComponentPro
           busy={busy}
           refusal={refusal}
           onRemove={remove}
+          rename={rename}
           onMark={(reason) => markDocument(document, reason, loaderData.userId)}
           choices={group.role ? audienceChoices(document.kind, group.role) : []}
           onAudience={(audience) => changeAudience(document, audience, loaderData.userId)}

@@ -54,6 +54,8 @@ export const entrySections = defineNamespace("entrySections", {
   // A note's or event's Files band (the documents list's display).
   files: {
     title: "Files",
+    // Add's label: the notes editor's add-image icon with these words, so the icon-only button reads the same.
+    add: "Add Image",
     stack_one: "{{count}} file",
     stack_other: "{{count}} files",
   },

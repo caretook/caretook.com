@@ -224,7 +224,7 @@
   "web:components": {
     "app/components/brand/LoadingMark.browser.test.tsx": 0,
     "app/components/documents/documentAudience.browser.test.tsx": 6.1,
-    "app/components/documents/documentRename.browser.test.tsx": 4,
+    "app/routes/app/groups/entry/entryFileRename.browser.test.tsx": 4,
     "app/components/entry/entryAside.browser.test.tsx": 2.3,
     "app/components/entry/entryLanguage.browser.test.tsx": 1.6,
     "app/components/entry/entryRemoval.browser.test.tsx": 3.9,
