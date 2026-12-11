@@ -99,8 +99,6 @@ describe("an entry's Files band", () => {
       s.getAttribute("data-region"),
     );
     expect(regions.at(-1)).toBe("files");
-    const people = await found(() => header?.querySelector("[data-people-button]"));
-    expect(people.compareDocumentPosition(files)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     const editor = await found(() => document.querySelector(".ProseMirror"));
     expect(files.compareDocumentPosition(editor)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(toggle()?.getAttribute("aria-expanded")).toBe("false");

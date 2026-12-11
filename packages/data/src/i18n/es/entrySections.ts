@@ -48,9 +48,6 @@ export default {
         none: "No hay tareas pendientes para vincular",
       },
     },
-    visitPrep: {
-      prepare: "Preparar esta consulta",
-    },
     share: {
       label: "Compartir",
       copied: "Enlace copiado",
