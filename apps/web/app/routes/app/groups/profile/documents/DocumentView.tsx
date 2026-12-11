@@ -231,11 +231,12 @@ function Rename({
   const [error, setError] = useState<string | null>(null);
   const { result } = rename;
   // Each answer is a new object: a save closes the box, a refusal shows in it.
-  useEffect(() => {
-    if (!result) return;
-    if (result.ok) setEditing(false);
-    else setError(result.error);
-  }, [result]);
+  const [answered, setAnswered] = useState(result);
+  if (result !== answered) {
+    setAnswered(result);
+    if (result?.ok) setEditing(false);
+    else if (result) setError(result.error);
+  }
   if (editing)
     return (
       <RenameDocument
