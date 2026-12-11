@@ -134,3 +134,9 @@ export const SEAL_TAG_BYTES = 16;
 export const SEAL_OVERHEAD = SEAL_IV_BYTES + SEAL_TAG_BYTES;
 /** The largest sealed object (a file or its preview) the store takes: the file cap plus the envelope. */
 export const MAX_SEALED_BYTES = MAX_FILE_BYTES + SEAL_OVERHEAD;
+
+/**
+ * How long a `pending` document holds its bytes against the limits, and its
+ * adder's repeat `begin` gets fresh links for it (minutes).
+ */
+export const PENDING_HOLD_MINUTES = 60;

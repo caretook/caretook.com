@@ -1,4 +1,5 @@
 import type { LocalTodo, SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
+import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { groupPages } from "@caretook/data/i18n";
@@ -18,10 +19,14 @@ import {
 } from "~/lib/todos/todos.sync";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import { matchesText, textTokens } from "~/lib/core/textFilter";
-import { tagFilterOf } from "~/lib/tags/tagFilter";
+import { tagsFilterOf } from "~/lib/tags/tagFilter";
 import { showsTodo, todoSections, whoOf } from "~/lib/todos/todoList";
 import { doneTreePage, splitTrees, todoTrees } from "~/lib/todos/todoTreeView";
 import { todoViewOf } from "~/lib/todos/todoView";
+
+/** The todos a tree shows: its own and its subtasks', not the ancestors kept as context. */
+const shownIn = (node: TodoTreeNode<LocalTodo>): number =>
+  (node.context ? 0 : 1) + node.children.reduce((n, child) => n + shownIn(child), 0);
 
 /** How many done trees a page of the Done list shows. */
 export const DONE_PAGE = 20;
@@ -49,8 +54,8 @@ export type TodoListRows = {
  * The todo list's data, live: the open trees the filter shows, in sections
  * (in the recipient's zone), the Done page, members' names, the group's
  * tags and each todo's. The filter comes from `?who=`; with none it's
- * Everyone. `?tag=` keeps the todos with that tag (one the group has; any
- * other reads as no filter). `text` (the search box) keeps
+ * Everyone. A repeated `?tag=` keeps the todos with any of those tags (ones the
+ * group has; any other is dropped). `text` (the search box) keeps
  * the todos whose title or assignee has every word typed.
  * The open list is trees: one query of the group's open
  * todos and the trees' done subtasks (`todoTreesQuery`), built here with the
@@ -90,7 +95,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
   const view = todoViewOf(search);
   const doneListed = view === "tree";
   const tags = useGroupTags(groupId);
-  const tag = tagFilterOf(search, tags);
+  const chosenTags = useMemo(() => tagsFilterOf(search, tags), [search, tags]);
   const tagsOf = useGroupRecordTags(groupId, "todo");
 
   const memberQuery = membersQuery(groupId);
@@ -123,9 +128,9 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
   const listMatches = useCallback(
     (t: LocalTodo) =>
       showsTodo(who, t, group.userId) &&
-      (!tag || !!tagsOf.get(t.id)?.some((l) => l.id === tag.id)) &&
+      (!chosenTags.length || !!tagsOf.get(t.id)?.some((l) => chosenTags.some((c) => c.id === l.id))) &&
       matches(t),
-    [who, group.userId, tag, tagsOf, matches],
+    [who, group.userId, chosenTags, tagsOf, matches],
   );
   const donePage = useMemo(
     () =>
@@ -166,11 +171,21 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
     [parents],
   );
 
+  const shown = useMemo(
+    () =>
+      [...sections.flatMap((section) => section.trees), ...donePage.trees].reduce(
+        (n, tree) => n + shownIn(tree),
+        0,
+      ),
+    [sections, donePage.trees],
+  );
+
   return {
     who,
     view,
+    shown,
     tags,
-    tag,
+    chosenTags,
     tagsOf,
     sections,
     done: donePage.trees,

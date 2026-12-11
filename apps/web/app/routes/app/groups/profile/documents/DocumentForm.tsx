@@ -19,8 +19,8 @@ export const DOCUMENT_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,appli
 /**
  * The add-a-document sheet's form: the file (a photo, taken or chosen, or a
  * PDF), what it is, and its name, filled in from the kind until it's typed
- * over. It posts to the sheet's action (online only), which prepares,
- * encrypts and uploads it; a save closes the sheet, a refusal shows above
+ * over. It posts to the sheet's action, which prepares, encrypts and uploads
+ * it (offline, keeps it to upload later); a save closes the sheet, a refusal shows above
  * Save and a missing field on itself.
  */
 export function DocumentForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
@@ -119,7 +119,7 @@ export function DocumentForm({ onDone, onCancel }: { onDone: () => void; onCance
           />
         )}
       </Field>
-      <SheetButtons busy={busy} result={result} onCancel={onCancel} />
+      <SheetButtons busy={busy} result={result} onCancel={onCancel} worksOffline />
     </fetcher.Form>
   );
 }

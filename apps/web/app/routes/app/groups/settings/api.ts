@@ -7,14 +7,12 @@ import { load, toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { refusedFor } from "~/lib/auth/refusedFor";
 import { textOf } from "~/lib/i18n/text";
+import { isNetworkError } from "~/lib/sync/networkError";
 
 // How the group's settings subpages (`details`, `members`) talk to the
 // server. Names, members and roles come from the device's local copy; the
 // date of birth doesn't sync, so it comes from the API, and every change
 // goes through the API too: online only.
-
-/** fetch fails with a TypeError when there's no connection. */
-const isNetworkError = (e: unknown) => e instanceof TypeError;
 
 /**
  * The recipient's profile from the API. Without a connection the page still

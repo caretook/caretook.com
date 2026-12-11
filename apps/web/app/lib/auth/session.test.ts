@@ -32,6 +32,11 @@ const sync = vi.hoisted(() => ({
   openSync: vi.fn((userId: string) => Promise.resolve({ userId })),
   syncUserId: vi.fn((): string | null => null),
 }));
+const files = vi.hoisted(() => ({ waitingCount: vi.fn((_userId: string) => Promise.resolve(0)) }));
+vi.mock("../documents/deviceFiles", async (original) => ({
+  ...(await original<object>()),
+  waitingCount: files.waitingCount,
+}));
 const forget = vi.hoisted(() => vi.fn((_options?: { keepPending?: true | { of: string } }) => undefined));
 
 vi.mock("./auth-client", () => ({ authClient: auth }));
@@ -101,6 +106,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   for (const f of [auth.getSession, auth.signOut, sync.closeSync, sync.countWaiting, sync.openSync, forget])
     f.mockClear();
+  files.waitingCount.mockReset().mockResolvedValue(0);
   auth.getSession.mockResolvedValue({ data: null, error: null });
 });
 afterEach(() => {
@@ -372,6 +378,14 @@ describe("endSession: the server ended the session", () => {
     expect(await endSession()).toBe("wipe");
     expect(sync.closeSync).toHaveBeenCalledWith();
     expect(forget).toHaveBeenCalledWith({});
+  });
+
+  it("wipes it with only files waiting to upload, sparing that person's", async () => {
+    sync.countWaiting.mockResolvedValue(0);
+    files.waitingCount.mockResolvedValue(1);
+    expect(await endSession()).toBe("wipe");
+    expect(files.waitingCount).toHaveBeenCalledWith(USER.id);
+    expect(forget).toHaveBeenCalledWith({ keepPending: { of: USER.id } });
   });
 
   it("is what a signed-out answer does for a cached user", async () => {

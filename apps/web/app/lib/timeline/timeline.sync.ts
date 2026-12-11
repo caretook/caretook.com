@@ -108,19 +108,30 @@ export type EntryRow = Loose<
   | "symptom_type_id"
 >;
 
+/** A local row's times as `TimelineEntry` has them (start, zone, end, all day), or null without a start. */
+export const toEntryTimes = (row: Pick<EntryRow, "occurred_at" | "time_zone" | "ends_at" | "all_day">) =>
+  row.occurred_at
+    ? {
+        occurredAt: fromLocalTimestamp(row.occurred_at),
+        timeZone: row.time_zone ?? "UTC",
+        endsAt: row.ends_at ? fromLocalTimestamp(row.ends_at) : null,
+        allDay: row.all_day === 1,
+      }
+    : null;
+
 /**
  * A local row in the API's TimelineEntry shape, or null for a row this
  * build can't show (a kind from a newer app version, a half-synced row).
  */
 export const toTimelineEntry = (row: EntryRow): TimelineEntry | null => {
-  if (!isTimelineKind(row.kind) || !row.occurred_at || !row.group_id) return null;
+  const times = toEntryTimes(row);
+  if (!isTimelineKind(row.kind) || !times || !row.group_id) return null;
   return {
     id: row.id,
     groupId: row.group_id,
     recipientId: row.recipient_id ?? "",
     kind: row.kind,
-    occurredAt: fromLocalTimestamp(row.occurred_at),
-    timeZone: row.time_zone ?? "UTC",
+    ...times,
     title: row.title,
     body: row.body,
     details: parseJson(row.details) as TimelineEntryDetails | null,
@@ -129,8 +140,6 @@ export const toTimelineEntry = (row: EntryRow): TimelineEntry | null => {
     updatedAt: row.updated_at ? fromLocalTimestamp(row.updated_at) : "",
     createdBy: row.created_by ?? "",
     updatedBy: row.updated_by ?? "",
-    endsAt: row.ends_at ? fromLocalTimestamp(row.ends_at) : null,
-    allDay: row.all_day === 1,
     place: row.place ?? null,
     cancelledAt: row.cancelled_at ? fromLocalTimestamp(row.cancelled_at) : null,
     cancelledBy: row.cancelled_by ?? null,

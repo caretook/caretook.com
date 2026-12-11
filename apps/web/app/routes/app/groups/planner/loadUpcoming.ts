@@ -17,6 +17,7 @@ import { toPreviews } from "~/lib/live-notes/notes.sync";
 import { subtaskProgressQuery, todoTreesQuery } from "~/lib/todos/todos.sync";
 import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { historyCutoff } from "~/lib/appointments/upcoming";
+import { plannerEntryFilters } from "./upcomingFilters";
 import {
   pastDocumentsQuery,
   pastQueries,
@@ -101,18 +102,24 @@ export type UpcomingRows = Awaited<ReturnType<typeof loadUpcoming>>;
 /**
  * The Past tab's first page. Its `cutoff` (where the past ends) is fixed
  * for the visit, so a growing page never waits on a moving query; an event
- * that starts while you look shows on the next visit. With the search box's
- * text `q`, only the matching events (`pastTextCondition`).
+ * that starts while you look shows on the next visit. `authors` and `tags`
+ * filter as `usePastEvents` does (`plannerEntryFilters`); with the search
+ * box's text `q`, only the matching events (`pastTextCondition`).
  */
 export const loadPast = async (
   db: SyncDb,
   groupId: string,
-  asked: EntryFilters,
+  { authors, tags }: { authors: readonly string[]; tags: readonly string[] },
   q = "",
   now = new Date(),
 ) => {
   const cutoff = historyCutoff(now);
-  const { tagRows, filters } = await withTag(db, groupId, asked);
+  const tagRows = await readRows<TagRow>(db, tagsQuery(groupId));
+  const filters = plannerEntryFilters(
+    authors,
+    tags,
+    tagRows.map((t) => t.id),
+  );
   const [textRows, [memberRows, documentRows, targetRows, entryTagRows]] = await Promise.all([
     readRows<PastTextRow>(db, pastTextQuery(groupId, filters, cutoff)),
     shared(db, groupId, pastDocumentsQuery(groupId, filters, cutoff)),
