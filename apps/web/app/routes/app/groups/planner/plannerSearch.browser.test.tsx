@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { emptyTodosText } from "~/lib/todos/todoList";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_USER, todo } from "../../../../../test/fixtures";
+import { fx, recordTag, tag, TEST_USER, todo } from "../../../../../test/fixtures";
 import { fixClock } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { sheetFits } from "../../../../../test/sheet";
@@ -193,6 +193,22 @@ describe("the Past tab's By", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?author=${SAM.id}`);
     await old.screen.unmount();
+  });
+
+  test("with two tags chosen, a row's avatar link keeps both", async () => {
+    const urgent = tag("Urgent");
+    const move = tag("Care home move");
+    await openPlanner({
+      url: `${PAST_URL}?tag=${urgent.id}&tag=${move.id}`,
+      extra: [urgent, move, recordTag(urgent.id, PODIATRY.id), recordTag(move.id, PODIATRY.id)],
+    });
+    await expect.poll(listedIds).toEqual([PODIATRY.id]);
+    const href = () =>
+      document.querySelector<HTMLAnchorElement>(`main [data-author="${SAM.id}"]`)?.getAttribute("href") ?? "";
+    await expect.poll(href).not.toBe("");
+    const params = new URL(href(), "https://x.test").searchParams;
+    expect(params.getAll("tag")).toEqual([urgent.id, move.id]);
+    expect(params.getAll("author")).toEqual([SAM.id]);
   });
 
   test("the result line counts every matching past event, beyond the loaded page, and not one in progress", async () => {

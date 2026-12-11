@@ -1,7 +1,8 @@
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 import type { ListChoiceSpec } from "../../components/ui/filterModel";
 
-import { PROVIDER_TYPES, TAG_PARAM, tagFromParams, withTagParam } from "@caretook/data/schema";
+import { PROVIDER_TYPES, TAG_PARAM, withTagParam } from "@caretook/data/schema";
+import { tagIdsOf } from "../tags/tagFilter";
 
 // The provider directory's list: its filters in the URL (`?q=`, then `?type=`
 // and `?tag=`, each repeated for any of several, where the filter sheet's
@@ -30,14 +31,10 @@ export const isProviderType = (value: string | null): value is ProviderType =>
 /** The filters in a search string (`location.search`, with or without the `?`); unknown values drop. */
 export const parseDirectoryFilters = (search: string): DirectoryFilters => {
   const params = new URLSearchParams(search);
-  const tags = params.getAll(TAG_PARAM).flatMap((value) => {
-    const tag = tagFromParams(withTagParam(new URLSearchParams(), value));
-    return tag ? [tag] : [];
-  });
   return {
     q: (params.get(QUERY_PARAM) ?? "").trim(),
     types: [...new Set(params.getAll(TYPE_PARAM).filter(isProviderType))],
-    tags: [...new Set(tags)],
+    tags: tagIdsOf(params),
   };
 };
 

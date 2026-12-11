@@ -229,6 +229,13 @@ describe("the todo list", () => {
     await userEvent.keyboard("{Escape}");
   });
 
+  test("two tags chosen with nothing matching: the empty text says or", async () => {
+    const urgent = tag("Urgent");
+    const knee = tag("Knee");
+    await open("owner", `${LIST}?tag=${urgent.id}&tag=${knee.id}`, [...world(), urgent, knee]);
+    await expect.element(page.getByText("No open todos tagged “Urgent or Knee”.")).toBeVisible();
+  });
+
   test("an old ?who=mine&tag= link lists as before, and an unknown tag drops", async () => {
     const urgent = tag("Urgent");
     const tagged = [

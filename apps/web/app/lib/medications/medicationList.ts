@@ -2,8 +2,9 @@ import type { MedicationStatus, MedicationType } from "@caretook/data/schema";
 
 import type { TagsByRecord } from "../providers/providerDirectory";
 
-import { MEDICATION_STATUSES, TAG_PARAM, tagFromParams, withTagParam } from "@caretook/data/schema";
+import { MEDICATION_STATUSES, withTagParam } from "@caretook/data/schema";
 import { fold, hasTag, queryTokens } from "../providers/providerDirectory";
+import { tagIdsOf } from "../tags/tagFilter";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
 
 // The medication list: its filters in the URL (`?q=`, `?status=`, `?type=`, `?tag=`), the
@@ -39,15 +40,11 @@ export const isMedicationType = (value: string | null): value is MedicationType 
 export const parseMedicationFilters = (search: string): MedicationFilters => {
   const params = new URLSearchParams(search);
   const status = params.get(STATUS_PARAM);
-  const tags = params.getAll(TAG_PARAM).flatMap((value) => {
-    const tag = tagFromParams(withTagParam(new URLSearchParams(), value));
-    return tag ? [tag] : [];
-  });
   return {
     q: (params.get(QUERY_PARAM) ?? "").trim(),
     status: isMedicationStatus(status) ? status : null,
     types: [...new Set(params.getAll(TYPE_PARAM).filter(isMedicationType))],
-    tags: [...new Set(tags)],
+    tags: tagIdsOf(params),
   };
 };
 

@@ -18,6 +18,7 @@ import {
   upcomingSheetSections,
   upcomingSheetSpecs,
   upcomingSheetState,
+  pastShowOnly,
   upcomingShowOnly,
 } from "./upcomingFilters";
 
@@ -227,6 +228,21 @@ describe("Upcoming's row links", () => {
       `?kind=event&author=${A}&author=${B}&tag=${T}&tag=${U}`,
     );
     expect(upcomingShowOnly.kind(`?tag=${T}&kind=event`, "event")).toBe(`?tag=${T}&kind=event`);
+  });
+});
+
+describe("Past's row links", () => {
+  it("an avatar shows that one person in place of any others, every tag and other filter kept", () => {
+    expect(pastShowOnly.author(`?author=${A}&author=${B}&tag=${T}&tag=${U}&q=x`, B.toUpperCase())).toBe(
+      `?author=${B}&tag=${T}&tag=${U}&q=x`,
+    );
+    expect(pastShowOnly.author(`?tag=${T}&tag=${U}`, A)).toBe(`?tag=${T}&tag=${U}&author=${A}`);
+    expect(pastShowOnly.author(`?author=${A}&tag=${T}`, A)).toBe(`?author=${A}&tag=${T}`);
+    expect(pastShowOnly.author(`?tag=${T}`, "not-an-id")).toBe(`?tag=${T}`);
+  });
+
+  it("the kind icon stays where Past is: events only already, every tag kept", () => {
+    expect(pastShowOnly.kind(`?tag=${T}&tag=${U}`)).toBe(`?tag=${T}&tag=${U}`);
   });
 });
 
