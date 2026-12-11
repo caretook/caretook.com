@@ -1,11 +1,17 @@
 import type { AppointmentSeriesCreateInput, TimelineEntryUpsertInput } from "../db";
 import type { EntryRole } from "../domain";
 
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, isNull, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
 import { isError } from "../errors";
-import { getDb, timelineEntryMemberSchema, timelineEntryNeedSchema, timelineEntrySchema } from "../db";
+import {
+  appointmentSeriesSchema,
+  getDb,
+  timelineEntryMemberSchema,
+  timelineEntryNeedSchema,
+  timelineEntrySchema,
+} from "../db";
 import { entryMemberId, entryNeedId, seriesRoleId } from "../db/schema";
 import { addDays } from "../domain/core/entryTiming";
 import { dayInZone } from "../domain/core/zonedDay";
@@ -30,6 +36,16 @@ let now: Date;
 let today: string;
 
 const setup = async () => {
+  // The top-up reads every live series in the worker's database, and the
+  // files this worker ran before leave theirs, most of them due by the real
+  // clock (topped up through fixed dates): the first top-up here would write
+  // all their visits too, past the test's timeout, count them in a run's
+  // total and any that fail in its `failed`. Those files are done (a worker
+  // runs one file at a time), so their series are soft-deleted.
+  await getDb()
+    .update(appointmentSeriesSchema)
+    .set({ deletedAt: new Date().toISOString() })
+    .where(isNull(appointmentSeriesSchema.deletedAt));
   const [row] = (await getDb().execute<{ ms: string }>(sql`SELECT extract(epoch FROM now()) * 1000 AS ms`))
     .rows;
   now = new Date(Number(row!.ms));
