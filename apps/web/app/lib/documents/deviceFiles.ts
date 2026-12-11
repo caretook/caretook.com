@@ -291,6 +291,36 @@ const putWaiting = async (stored: WaitingFile, since: number) => {
 };
 
 /**
+ * Swap `userId`'s waiting file `oldId` for `entry` in one write, so a closed
+ * tab leaves one or the other, never both. False, changing nothing, when a
+ * wipe that takes either's user began meanwhile, or `oldId` is gone (removed
+ * or settled since).
+ */
+export const replaceWaiting = async (
+  userId: string,
+  oldId: string,
+  entry: WaitingFileIn,
+  { addedAt = Date.now(), begun }: { addedAt?: number; begun?: WaitingFile["begun"] } = {},
+) => {
+  const since = wipes.length;
+  const sealed = await toStored(await ready(), entry);
+  const stored: WaitingFile = { ...sealed, addedAt, ...(begun ? { begun } : {}) };
+  const db = await ready();
+  if (!wipes.slice(since).every((spares) => spares(userId) && spares(stored.userId))) return false;
+  const tx = db.transaction(WAITING, "readwrite");
+  const store = tx.objectStore(WAITING);
+  const old = await done(store.getKey([userId, oldId]));
+  if (old !== undefined) {
+    store.put(stored);
+    store.delete([userId, oldId]);
+  }
+  await finished(tx);
+  if (old === undefined) return false;
+  waitingChanged();
+  return true;
+};
+
+/**
  * Put back a waiting file as it was read (`waiting`), sealed key and all: the
  * Undo of a removal. False when a wipe that takes its user's began meanwhile.
  */
