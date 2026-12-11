@@ -21,6 +21,7 @@ import {
   PERSON_STORAGE_LIMIT,
   STORED_DOCUMENT_KINDS,
 } from "../domain/documents/documentRules";
+import { canChangeEntryText } from "../domain/timeline/entryRules";
 import { SYSTEM_USER } from "../constants";
 import { isWriterRole } from "../constants/roles";
 import { isError, newError } from "../errors";
@@ -81,16 +82,19 @@ const liveEntry = async (ctx: ServiceContext, entryId: string, tx?: Tx, groupId?
 };
 
 /**
- * Null when the actor may add or remove the files of entry `entryId` (whoever
- * may change it: writers, and an Easy helper on one they created); else the
- * refusal, not-found for a missing or deleted entry.
+ * Null when the actor may add, rename, remove or bring back the files of
+ * entry `entryId` (`canChangeEntryText`: whoever may change it, writers and an
+ * Easy helper on one they created, while it isn't a rescheduled event); else
+ * the refusal, not-found for a missing or deleted entry.
  */
 const entryRefusal = async (ctx: ServiceContext, entryId: string, tx: Tx, groupId?: string) => {
   const entry = await liveEntry(ctx, entryId, tx, groupId);
   if (isError(entry)) return entry;
   const may = await timelineEntryModel.mayChange(entryId, "update", { ...ctx, tx });
   if (isError(may)) return may;
-  return may ? null : newError({ code: "documentService:notAllowed" });
+  return canChangeEntryText({ mayChange: may, deleted: false, entry })
+    ? null
+    : newError({ code: "documentService:notAllowed" });
 };
 
 /** A document as the API returns it: never its storage keys. */

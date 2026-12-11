@@ -10,7 +10,7 @@ import { changeKeepList, drop, keep, keepList, keptIds } from "./deviceFiles";
 import { unwrapFileKey } from "./documentFile";
 import { readyDocumentsQuery, toDocuments, uploadQueueLength } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
-import { drainOutbox } from "./uploadOutbox";
+import { drainOutbox, settleArrived } from "./uploadOutbox";
 
 // Which documents this device keeps for opening offline, and the runner that
 // keeps them. Wanted: every ready row of a kept-by-default kind (the person's
@@ -24,7 +24,8 @@ import { drainOutbox } from "./uploadOutbox";
 // A file the store answers 404 or 410 for (deleted, or an upload refused or
 // never finished) is skipped without a warning until its row names another
 // file. Before its downloads it drains the outbox (`uploadOutbox`): on start, on
-// going online and each time PowerSync's upload queue empties.
+// going online and each time PowerSync's upload queue empties. As ready rows
+// arrive it settles the outbox's confirmed entries among them.
 // Logs name the document id only, never a key or byte.
 
 /** The kinds every device keeps without asking. */
@@ -246,6 +247,11 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
       onResult: (result) => {
         documents = toDocuments((result.rows?._array ?? []) as DocumentRow[]);
         check();
+        // An uploaded file's sealed bytes go as its ready row arrives.
+        if (!signal.aborted)
+          settleArrived(userId, new Set(documents.map((document) => document.id))).catch((error: unknown) =>
+            console.warn("Kept files: couldn't settle uploaded files", error),
+          );
       },
       onError: (error) => console.warn("Kept files: the documents' query failed", error),
     },

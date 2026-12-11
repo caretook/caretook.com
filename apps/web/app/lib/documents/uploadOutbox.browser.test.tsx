@@ -17,11 +17,18 @@ import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixt
 import { addDocument } from "./addDocument";
 import { forgetDeviceFiles, waiting } from "./deviceFiles";
 import { runKeptFiles } from "./keptFiles";
-import { BEGIN_HOLD_MS, discardWaiting, drainOutbox, rewait, useWaiting } from "./uploadOutbox";
+import {
+  BEGIN_HOLD_MS,
+  discardWaiting,
+  drainOutbox,
+  rewait,
+  STORE_FORBIDDEN_TRIES,
+  useWaiting,
+} from "./uploadOutbox";
 
 // The outbox over the stand-in server and store: a file added offline waits on
 // the device and uploads once it's back online, in order behind the note it's
-// on; a store fault or a "slow down" leaves it for the next drain; a refusal,
+// on; a store fault, a store 403 (a few times) or a "slow down" leaves it for the next drain; a refusal,
 // the store's too, stays on it until it's removed (with Undo). The sign-out warning counts it. Fictional
 // drawn images only.
 
@@ -71,15 +78,18 @@ const tooManyRequests = () =>
   );
 
 /**
- * A device on the stand-in, whose confirmed uploads sync back; each `begin`
- * asked is counted, and answered 429 while `server.slowDown` is set.
+ * A device on the stand-in, whose confirmed uploads sync back unless
+ * `server.holdRows` is set; each `begin` asked is counted, and answered 429
+ * while `server.slowDown` is set.
  */
 const start = async () => {
   const store = newDocumentStore();
   const synced: { device?: Device } = {};
-  const handlers = documentHandlers(store, ROLE, async () => synced.device?.sync(documentRows(store, ROLE)));
   const begins: string[] = [];
-  const server = { slowDown: false };
+  const server = { slowDown: false, holdRows: false };
+  const handlers = documentHandlers(store, ROLE, async () => {
+    if (!server.holdRows) await synced.device?.sync(documentRows(store, ROLE));
+  });
   const device = await renderWithDevice({
     element: <OutboxProbe />,
     role: ROLE,
@@ -152,12 +162,30 @@ describe("the outbox", () => {
     expect(await waitingIds()).toEqual([]);
   });
 
+  test("a store's 403 (a link that expired mid-upload) waits for fresh links; the next drain finishes it", async () => {
+    const { device, store, begins, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional ultrasound");
+    online = true;
+
+    store.refusePuts = 403;
+    await drainOutbox(device.db, device.user.id);
+    delete store.refusePuts;
+    await drainOutbox(device.db, device.user.id);
+    expect(begins).toEqual([id, id]);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(await waitingIds()).toEqual([]);
+  });
+
   test("a store that refuses for good marks it refused", async () => {
     const { device, store } = await start();
     await addOffline(device, { kind: "other" }, "Fictional x-ray");
     online = true;
 
     store.refusePuts = 403;
+    for (let drain = 1; drain < STORE_FORBIDDEN_TRIES; drain++) {
+      await drainOutbox(device.db, device.user.id);
+      expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual([undefined]);
+    }
     await drainOutbox(device.db, device.user.id);
     expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual(["storeRefused"]);
   });
@@ -201,6 +229,64 @@ describe("the outbox", () => {
     expect(fresh).not.toBe(id);
     expect(await ready(fresh)).toEqual([{ id: fresh }]);
     expect(await waitingIds()).toEqual([]);
+  });
+
+  test("confirmed but its mark failed, a drain past the hold begins no second document; it goes once its row arrives", async () => {
+    const { device, store, server, begins, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional allergy card");
+    online = true;
+
+    const begunAt = new Date("2027-06-09T12:00:00Z");
+    vi.useFakeTimers({ toFake: ["Date"], now: begunAt });
+    server.holdRows = true;
+    // The device store fails the confirmed mark once, after the server's confirm went through.
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with its store as `this`
+    const put = IDBObjectStore.prototype.put;
+    let failed = false;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore["put"]>
+    ) {
+      if (!failed && (args[0] as { confirmed?: string } | undefined)?.confirmed) {
+        failed = true;
+        throw new DOMException("Fictional disk fault", "UnknownError");
+      }
+      return put.apply(this, args);
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await drainOutbox(device.db, device.user.id);
+    expect(failed).toBe(true);
+    spy.mockRestore();
+
+    vi.setSystemTime(begunAt.getTime() + BEGIN_HOLD_MS + 60_000);
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    warn.mockRestore();
+    expect(new Set(begins)).toEqual(new Set([id]));
+    expect(store.documents.map((document) => document.id)).toEqual([id]);
+    expect(await waitingIds()).toEqual([id]);
+
+    server.holdRows = false;
+    await device.sync(documentRows(store, ROLE));
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("confirmed before its row exists, its sealed bytes go when the row arrives, with no drain", async () => {
+    const { device, store, server } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional vaccination record");
+    online = true;
+
+    server.holdRows = true;
+    const run = runKeptFiles(device.db, device.user.id);
+    runs.push(run);
+    await run.settled();
+    expect(store.documents.map((document) => [document.id, document.state])).toEqual([[id, "ready"]]);
+    expect(await waitingIds()).toEqual([id]);
+
+    await device.sync(documentRows(store, ROLE));
+    await expect.poll(waitingIds).toEqual([]);
   });
 
   test("a file on a note made offline waits until the note has uploaded", async () => {

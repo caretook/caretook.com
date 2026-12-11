@@ -58,6 +58,8 @@ export type WaitingFile = Stored<WaitingFileIn> & {
    * the same document's (fresh links) while it holds the pending row.
    */
   begun?: { at: number; wrappedKey: string };
+  /** How many times the store answered its upload 403 (a link that may have expired); it waits until a bound. */
+  storeForbidden?: number;
   /**
    * When the server confirmed its upload (an ISO time): it stays, never begun
    * again, until its row is on the device (or a day has passed), so it shows
@@ -373,6 +375,10 @@ const changeWaiting = async (userId: string, id: string, change: Partial<Waiting
 /** The server refused the waiting file with `code`: it stays, marked, until someone removes it. */
 export const markRefused = (userId: string, id: string, code: string) =>
   changeWaiting(userId, id, { refused: code });
+
+/** The store answered the waiting file's upload 403 `times` times so far (`WaitingFile["storeForbidden"]`). */
+export const markStoreForbidden = (userId: string, id: string, times: number) =>
+  changeWaiting(userId, id, { storeForbidden: times });
 
 /** The server confirmed the waiting file's upload (`WaitingFile["confirmed"]`). */
 export const markConfirmed = (userId: string, id: string) =>

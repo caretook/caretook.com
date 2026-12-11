@@ -12,6 +12,7 @@ import {
   markBegun,
   markConfirmed,
   markRefused,
+  markStoreForbidden,
   onWaitingChange,
   replaceWaiting,
   restoreWaiting,
@@ -30,11 +31,16 @@ import { isNetworkError } from "../sync/networkError";
 // user's entries oldest first: the group key, the file key wrapped under it
 // (once, kept with the entry, so a repeat `begin` is the same document's),
 // `begin`, the PUTs, `confirm`, then the entry is marked confirmed and stays,
-// still shown, until its ready row is on the device (or a day has passed): a
-// drain settles it then, and never begins a confirmed entry again. A file on
+// still shown, until its ready row is on the device (or a day has passed): the
+// kept-files runner's watch on ready rows settles it as the row arrives
+// (`settleArrived`), a drain does too as a fallback, and never begins a
+// confirmed entry again. An entry
+// answered `exists` past the server's hold asks `confirm` first, so one whose
+// mark failed after its confirm isn't uploaded again as a second document. A file on
 // a note or event waits until PowerSync's upload queue is empty, so the entry
 // it's on reaches the server first. No connection, a "slow down" (408, 429), a store
-// fault or a server fault leave the entry for the next drain; any other
+// fault, a store 403 (an expired link; up to `STORE_FORBIDDEN_TRIES`) or a
+// server fault leave the entry for the next drain; any other
 // refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
 // code) until someone removes it. Logs name the document id and the error
 // object, never a key or byte.
@@ -58,6 +64,13 @@ export type WaitingEntry = {
 
 /** Where screens list waiting files: the profile's documents, or one note's or event's Files. */
 export type WaitingTarget = "profile" | { entryId: string };
+
+/**
+ * How many store 403s a waiting file takes before it's refused for good: a
+ * presigned link can expire during a very slow upload, and the next drain's
+ * `begin` hands out fresh ones.
+ */
+export const STORE_FORBIDDEN_TRIES = 3;
 
 /** HTTP statuses that ask to try again later rather than refuse: a timeout, too many requests. */
 const SLOW_DOWN = new Set([408, 429]);
@@ -100,6 +113,38 @@ const settleIfArrived = async (db: SyncDb, userId: string, id: string, confirmed
     await settle(userId, id);
 };
 
+/**
+ * Settle `userId`'s confirmed entries whose ready row is now on the device
+ * (`readyIds`, from the device query watching documents), so their sealed
+ * bytes go when the row arrives rather than at the next drain.
+ */
+export const settleArrived = async (userId: string, readyIds: ReadonlySet<string>) => {
+  for (const entry of await waiting(userId))
+    if (entry.confirmed && readyIds.has(entry.id)) await settle(userId, entry.id);
+};
+
+/** The server confirmed `id`: it stays, shown, until its row arrives; uploaded, it never begins again. */
+const uploaded = async (db: SyncDb, userId: string, id: string) => {
+  await markConfirmed(userId, id);
+  if (await documentOnDevice(db, id)) await settle(userId, id);
+};
+
+/**
+ * Whether the server has `id` ready as this user's upload: `confirm` answers
+ * a ready document as is. False when it refuses (not theirs, gone, or a
+ * pending one it drops), null when it can't say now (no connection, a fault).
+ */
+const readyOnServer = async (id: string, userId: string): Promise<boolean | null> => {
+  try {
+    await rpc.documents.confirm({ id }, { context: { forUser: userId } });
+    return true;
+  } catch (error) {
+    if (refusalCode(error)) return false;
+    console.warn(`Outbox: couldn't ask whether document ${id} is uploaded; it waits`, error);
+    return null;
+  }
+};
+
 /** What became of one entry: `stop` ends the drain (no connection), `next` goes on to the next entry. */
 type Outcome = "stop" | "next";
 
@@ -127,12 +172,16 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     if (entry.preview && links.previewUploadUrl)
       await upload(links.previewUploadUrl, links.uploadHeaders, entry.preview);
     await rpc.documents.confirm({ id }, context);
-    // It stays, shown, until its row arrives; uploaded, it never begins again.
-    await markConfirmed(userId, id);
-    if (await documentOnDevice(db, id)) await settle(userId, id);
+    await uploaded(db, userId, id);
     return "next";
   } catch (error) {
     if (error instanceof UploadFailed) {
+      const forbidden = error.status === 403 ? (entry.storeForbidden ?? 0) + 1 : 0;
+      if (forbidden > 0 && forbidden < STORE_FORBIDDEN_TRIES) {
+        console.warn(`Outbox: the store answered 403 for document ${id}; it waits for fresh links`, error);
+        await markStoreForbidden(userId, id, forbidden);
+        return "next";
+      }
       if (refuses(error.status)) {
         console.warn(`Outbox: the store refused document ${id}`, error);
         await markRefused(userId, id, "storeRefused");
@@ -155,8 +204,15 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
         await settle(userId, id);
         return "next";
       }
-      // Past the hold the server's pending row isn't this entry's any more: it goes as a new document.
+      // Past the hold the server's pending row isn't this entry's any more: it goes as a new document,
+      // unless the server already has it ready (a confirm that went through, its mark failing after).
       if (again && entry.begun && Date.now() - entry.begun.at > BEGIN_HOLD_MS) {
+        const ready = await readyOnServer(id, userId);
+        if (ready === null) return "next";
+        if (ready) {
+          await uploaded(db, userId, id);
+          return "next";
+        }
         const next = await resealed(userId, entry);
         return next ? uploadOne(db, userId, next, false) : "next";
       }
