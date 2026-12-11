@@ -11,13 +11,7 @@ import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER, at } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
-import {
-  documentHandlers,
-  documentRows,
-  drawnJpeg,
-  newDocumentStore,
-  sealDocument,
-} from "../profile/documentsWorld";
+import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
 import * as entryRoute from "./route";
 import * as fileRoute from "./files/view/route";
 
