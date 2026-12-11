@@ -121,9 +121,9 @@ const deviceKeyOf = (db: IDBDatabase) => {
     try {
       await finished(tx);
       return made;
-    } catch {
+    } catch (error) {
       const theirs = await read();
-      if (!theirs) throw new Error("Couldn't store the device key");
+      if (!theirs) throw new Error("Couldn't store the device key", { cause: error });
       return theirs;
     }
   })();
