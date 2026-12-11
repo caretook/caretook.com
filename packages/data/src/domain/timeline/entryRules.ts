@@ -78,3 +78,20 @@ export const canChangeEntry = ({
   if (isWriterRole(role)) return true;
   return isOwnRowLogger(role) && !!userId && entry.createdBy === userId;
 };
+
+/**
+ * Whether someone may change an entry's text and files (write, add, rename,
+ * remove): whoever may change it (`mayChange`, from `canChangeEntry` or a new
+ * draft's logging right), while it is neither deleted nor, for an event,
+ * rescheduled (its notes and files carried on in the new one; these stay as
+ * they were).
+ */
+export const canChangeEntryText = ({
+  mayChange,
+  deleted,
+  entry,
+}: {
+  mayChange: boolean;
+  deleted: boolean;
+  entry: { rescheduledTo?: string | null };
+}) => mayChange && !deleted && !entry.rescheduledTo;

@@ -119,6 +119,7 @@ const DOMAIN_EXPORTS = [
   "calendarWindow",
   "canBeEmergencyContact",
   "canChangeEntry",
+  "canChangeEntryText",
   "canCompleteTodo",
   "canEditRecipient",
   "canHaveSubtask",

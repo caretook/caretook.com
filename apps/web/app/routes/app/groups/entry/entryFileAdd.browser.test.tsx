@@ -27,7 +27,7 @@ import * as fileRoute from "./files/view/route";
 // tap; the chosen file is added under its own name and lists in the band. A
 // refusal is a toast in the profile's words; a refusal from the server (an
 // Easy helper on another's note) its message. A rescheduled event's files stay
-// as they were, as its notes do: shown, with no Add or rename. Fictional drawn
+// as they were, as its notes do: shown, with no Add, rename or Remove. Fictional drawn
 // images only, on the stand-in server.
 
 const G = "/app/groups/:groupId";
@@ -72,10 +72,18 @@ const MOVED_FILE = {
   entryId: MOVED.id,
   name: "Referral",
 } as const satisfies SeededDocument;
+const MOVED_TO_FILE = {
+  id: "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f52",
+  kind: "entry",
+  entryId: MOVED_TO.id,
+  name: "Referral",
+} as const satisfies SeededDocument;
 
 const band = () => document.querySelector<HTMLElement>("[data-region=files]");
 const addButton = () => band()?.querySelector<HTMLButtonElement>("button[data-add-document]") ?? null;
 const input = () => band()?.querySelector<HTMLInputElement>("input[type=file]") ?? null;
+const sheet = () => document.querySelector("[role=dialog] [data-document-view]");
+const removeButton = () => sheet()?.querySelector("[data-remove-document]") ?? null;
 
 /** `serverRole`: the role the server answers for, when the device hasn't heard of a change yet. */
 const open = async (
@@ -85,7 +93,14 @@ const open = async (
     serverRole = role,
     connected = true,
     seeds = [],
-  }: { role?: string; serverRole?: string; connected?: boolean; seeds?: SeededDocument[] } = {},
+    url = appUrls.entry(TEST_GROUP.id, entry.id),
+  }: {
+    role?: string;
+    serverRole?: string;
+    connected?: boolean;
+    seeds?: SeededDocument[];
+    url?: string;
+  } = {},
 ) => {
   const store = newDocumentStore();
   for (const seed of seeds) store.documents.push(await sealDocument(store, seed));
@@ -100,7 +115,7 @@ const open = async (
   let push = async () => {};
   const device = await renderWithDevice({
     route: ROUTES,
-    url: appUrls.entry(TEST_GROUP.id, entry.id),
+    url,
     role: role as GroupRole,
     connected,
     fixtures: [EVENT, MY_NOTE, THEIR_NOTE, MOVED, MOVED_TO, documentRows(store, role as GroupRole)],
@@ -190,6 +205,23 @@ describe("adding a file to an entry", () => {
   test("the event a visit moved to offers Add", async () => {
     await open(MOVED_TO);
     await found(addButton);
+  });
+
+  test("a writer opens a rescheduled event's file and sees it, with no Remove", async () => {
+    await open(MOVED, {
+      seeds: [MOVED_FILE],
+      url: appUrls.entryFile(TEST_GROUP.id, MOVED.id, MOVED_FILE.id),
+    });
+    await found(() => sheet()?.querySelector("img[data-document-image]"));
+    expect(removeButton()).toBeNull();
+  });
+
+  test("on the event a visit moved to, a writer's opened file offers Remove", async () => {
+    await open(MOVED_TO, {
+      seeds: [MOVED_TO_FILE],
+      url: appUrls.entryFile(TEST_GROUP.id, MOVED_TO.id, MOVED_TO_FILE.id),
+    });
+    await found(removeButton);
   });
 
   test("a file over the limit is refused in the profile's words, with nothing sent", async () => {
