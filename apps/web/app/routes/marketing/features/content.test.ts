@@ -54,7 +54,7 @@ describe("features content", () => {
     const quick = content.showcases.find((s) => s.id === "quick-entry");
     expect([quick?.heading, ...(quick?.paragraphs ?? [])].join(" ")).toMatch(new RegExp(`\\b${JOT}\\b`));
     const jot = homeContent.helps.items.find((i) => i.icon === "quickEntry");
-    expect(jot?.body).toMatch(new RegExp(`\\b${JOT}\\b`));
+    expect(jot?.title).toMatch(new RegExp(`\\b${JOT}\\b`, "i"));
   });
 
   it("gives every section a heading, text and a known icon", () => {
@@ -104,8 +104,13 @@ describe("features content", () => {
   });
 
   // The app's word for a calendar item is "event" (docs/domain/appointments.md).
+  // One exception: the body of home's planner item, whose wording is the
+  // user's (card a1680, 2026-12-11).
   it("says event or visit, never appointment, on features and home", () => {
-    for (const text of [...strings(content), ...strings(homeContent)]) {
+    const planner = homeContent.helps.items.find((i) => i.icon === "planner");
+    const home = strings(homeContent).filter((text) => text !== planner?.body);
+    expect(home).toHaveLength(strings(homeContent).length - 1);
+    for (const text of [...strings(content), ...home]) {
       expect(/appointment/i.test(text), text).toBe(false);
     }
   });
