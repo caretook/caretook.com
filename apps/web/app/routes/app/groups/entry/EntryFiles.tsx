@@ -20,9 +20,10 @@ import { useAddEntryFile } from "./useAddEntryFile";
 /**
  * A stored note's or event's Files, a band that starts closed with files (its summary a `FileStack`): its ready, not-removed files in the
  * Documents list's display, each opening its sheet. Everyone who sees the
- * entry sees them; whoever may change it (`canAdd`) gets Add, online only,
- * and the band shows for them even with no files, open once the files are
- * read and there are none, so Add is one tap.
+ * entry sees them; whoever may change its text (`canAdd`: not on a rescheduled
+ * event, whose files stay as they were) gets Add and rename, online only, and
+ * the band shows for them even with no files, open once the files are read
+ * and there are none, so Add is one tap.
  */
 export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boolean }) {
   const t = useText(sectionText);
