@@ -10,6 +10,7 @@ import { syncUserId } from "../sync/index";
 import { beginFields, upload, UploadFailed } from "./addDocument";
 import {
   markBegun,
+  markConfirmed,
   markRefused,
   onWaitingChange,
   replaceWaiting,
@@ -28,9 +29,11 @@ import { isNetworkError } from "../sync/networkError";
 // stored sealed in `deviceFiles` until they upload. The drain takes the open
 // user's entries oldest first: the group key, the file key wrapped under it
 // (once, kept with the entry, so a repeat `begin` is the same document's),
-// `begin`, the PUTs, `confirm`, then the entry goes. A file on a note or
-// event waits until PowerSync's upload queue is empty, so the entry it's on
-// reaches the server first. No connection, a "slow down" (408, 429), a store
+// `begin`, the PUTs, `confirm`, then the entry is marked confirmed and stays,
+// still shown, until its ready row is on the device (or a day has passed): a
+// drain settles it then, and never begins a confirmed entry again. A file on
+// a note or event waits until PowerSync's upload queue is empty, so the entry
+// it's on reaches the server first. No connection, a "slow down" (408, 429), a store
 // fault or a server fault leave the entry for the next drain; any other
 // refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
 // code) until someone removes it. Logs name the document id and the error
@@ -49,6 +52,8 @@ export type WaitingEntry = {
   addedAt: number;
   /** The refusal code (`documentService:groupFull`, say, or `storeRefused` from the store), once refused. */
   refused?: string;
+  /** Uploaded, its row not on the device yet: it shows, but no longer counts as waiting. */
+  confirmed?: true;
 };
 
 /** Where screens list waiting files: the profile's documents, or one note's or event's Files. */
@@ -86,6 +91,15 @@ const resealed = async (userId: string, entry: WaitingFile) => {
   return stored ? waitingFile(userId, id) : null;
 };
 
+/** How long a confirmed entry waits for its row before it goes anyway. */
+const CONFIRMED_KEEP_MS = 24 * 60 * 60 * 1000;
+
+/** Settle the confirmed entry `id` once its row is on the device, or `confirmed` is over a day ago. */
+const settleIfArrived = async (db: SyncDb, userId: string, id: string, confirmed: string) => {
+  if (Date.now() - Date.parse(confirmed) > CONFIRMED_KEEP_MS || (await documentOnDevice(db, id)))
+    await settle(userId, id);
+};
+
 /** What became of one entry: `stop` ends the drain (no connection), `next` goes on to the next entry. */
 type Outcome = "stop" | "next";
 
@@ -113,7 +127,9 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     if (entry.preview && links.previewUploadUrl)
       await upload(links.previewUploadUrl, links.uploadHeaders, entry.preview);
     await rpc.documents.confirm({ id }, context);
-    await settle(userId, id);
+    // It stays, shown, until its row arrives; uploaded, it never begins again.
+    await markConfirmed(userId, id);
+    if (await documentOnDevice(db, id)) await settle(userId, id);
     return "next";
   } catch (error) {
     if (error instanceof UploadFailed) {
@@ -159,11 +175,15 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
 const drainOnce = async (db: SyncDb, userId: string) => {
   for (const entry of await waiting(userId)) {
     if (!navigator.onLine || syncUserId() !== userId) return;
+    if (entry.confirmed) {
+      await settleIfArrived(db, userId, entry.id, entry.confirmed);
+      continue;
+    }
     if (entry.refused) continue;
     if ("entryId" in entry.target && (await uploadQueueLength(db)) > 0) continue;
     // Removed meanwhile (its Remove, or another tab's drain).
     const current = await waitingFile(userId, entry.id);
-    if (!current || current.refused) continue;
+    if (!current || current.refused || current.confirmed) continue;
     if ((await uploadOne(db, userId, current)) === "stop") return;
   }
 };
@@ -201,7 +221,16 @@ let snapshot: Snapshot = { userId: null, entries: NONE };
 const readers = new Set<() => void>();
 let loads = 0;
 
-const toEntry = ({ id, groupId, target, name, mime, addedAt, refused }: WaitingFile): WaitingEntry => ({
+const toEntry = ({
+  id,
+  groupId,
+  target,
+  name,
+  mime,
+  addedAt,
+  refused,
+  confirmed,
+}: WaitingFile): WaitingEntry => ({
   id,
   groupId,
   target,
@@ -209,6 +238,7 @@ const toEntry = ({ id, groupId, target, name, mime, addedAt, refused }: WaitingF
   mime,
   addedAt,
   ...(refused ? { refused } : {}),
+  ...(confirmed ? { confirmed: true as const } : {}),
 });
 
 const refresh = async () => {
@@ -260,8 +290,11 @@ export const useWaiting = (groupId: string, target: WaitingTarget) => {
   );
 };
 
-/** How many files wait to upload for the open user, live (refused ones too: sign-out deletes them all the same). */
-export const useWaitingCount = () => useAllWaiting().length;
+/**
+ * How many files wait to upload for the open user, live (refused ones too:
+ * sign-out deletes them all the same; not confirmed ones, already uploaded).
+ */
+export const useWaitingCount = () => useAllWaiting().filter((entry) => !entry.confirmed).length;
 
 /**
  * Remove the open user's waiting file `id` (refused, say): resolves to what

@@ -58,6 +58,12 @@ export type WaitingFile = Stored<WaitingFileIn> & {
    * the same document's (fresh links) while it holds the pending row.
    */
   begun?: { at: number; wrappedKey: string };
+  /**
+   * When the server confirmed its upload (an ISO time): it stays, never begun
+   * again, until its row is on the device (or a day has passed), so it shows
+   * until the ready row does. Not counted as waiting: its bytes are uploaded.
+   */
+  confirmed?: string;
 };
 
 /** A kept or waiting file opened: the plain bytes. */
@@ -341,11 +347,10 @@ export const waitingFileKey = async (entry: WaitingFile) => openKey(await ready(
 /** `userId`'s waiting file `id`, sealed as stored, or null. */
 export const waitingFile = (userId: string, id: string) => getOne<WaitingFile>(WAITING, userId, id);
 
-/** How many files wait to upload for `userId`; none without IndexedDB (the server). */
+/** How many files wait to upload for `userId` (confirmed ones aside); none without IndexedDB (the server). */
 export const waitingCount = async (userId: string) => {
   if (typeof indexedDB === "undefined") return 0;
-  const db = await ready();
-  return done(db.transaction(WAITING).objectStore(WAITING).count(ofUser(userId)));
+  return (await waiting(userId)).filter((entry) => !entry.confirmed).length;
 };
 
 /** The waiting file uploaded or removed: it goes. */
@@ -368,6 +373,10 @@ const changeWaiting = async (userId: string, id: string, change: Partial<Waiting
 /** The server refused the waiting file with `code`: it stays, marked, until someone removes it. */
 export const markRefused = (userId: string, id: string, code: string) =>
   changeWaiting(userId, id, { refused: code });
+
+/** The server confirmed the waiting file's upload (`WaitingFile["confirmed"]`). */
+export const markConfirmed = (userId: string, id: string) =>
+  changeWaiting(userId, id, { confirmed: new Date().toISOString() });
 
 /** The waiting file is about to be begun on the server, with this wrapped key (`WaitingFile["begun"]`). */
 export const markBegun = (userId: string, id: string, begun: NonNullable<WaitingFile["begun"]>) =>
