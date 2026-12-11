@@ -2,15 +2,15 @@ import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
 import { FRAME_WORDS } from "../layout/frameWords";
-import { JumpLinks, PageIntro, Showcase } from "../sections/PageSections";
+import { JumpLinks, PageIntro, ShowcaseGroup, ShowcaseList } from "../sections/PageSections";
 import { CtaBand } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
-import { content } from "./content";
+import { content, type FeaturesContent } from "./content";
 import { contentEs } from "./content.es";
 
 /** The page in each language; the route (`/features` or `/es/features`) says which. */
-const CONTENT: Record<Language, typeof contentEs> = { en: content, es: contentEs };
+const CONTENT: Record<Language, FeaturesContent | typeof contentEs> = { en: content, es: contentEs };
 
 export function meta({ matches }: Route.MetaArgs) {
   const language = metaLanguage(matches);
@@ -27,18 +27,21 @@ export default function Features() {
   return (
     <>
       <PageIntro content={words.intro} />
-      <JumpLinks items={words.showcases} words={FRAME_WORDS[language].sections} />
-      {words.showcases.map((showcase, i) => (
-        // The first screenshot is near the fold on wide screens: load it at once.
-        // Blocks alternate sides and bands, the first set apart from the jump links.
-        <Showcase
-          key={showcase.id}
-          content={showcase}
-          flip={i % 2 === 1}
-          band={i % 2 === 0 ? "alt" : "page"}
-          eager={i === 0}
-        />
-      ))}
+      <JumpLinks
+        items={"groups" in words ? words.groups : words.showcases}
+        words={FRAME_WORDS[language].sections}
+      />
+      {"groups" in words ? (
+        words.groups.map((group, i) => (
+          <ShowcaseGroup
+            key={group.id}
+            content={group}
+            start={words.groups.slice(0, i).reduce((n, g) => n + g.sections.length, 0)}
+          />
+        ))
+      ) : (
+        <ShowcaseList sections={words.showcases} />
+      )}
       <CtaBand content={words.cta} tone="accent" />
     </>
   );

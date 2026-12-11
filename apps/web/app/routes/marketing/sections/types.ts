@@ -76,6 +76,9 @@ export type ShowcaseContent = {
   image?: ScreenshotRef;
 };
 
+/** Features that belong together, under a heading of their own. */
+export type ShowcaseGroupContent = { id: string; heading: string; sections: ShowcaseContent[] };
+
 /** A row of app screenshots with a heading. */
 export type GalleryContent = {
   id: string;
