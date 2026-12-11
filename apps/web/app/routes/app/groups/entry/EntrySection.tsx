@@ -20,6 +20,8 @@ import { useText } from "~/lib/i18n/useText";
  * shown it stays, so focus in it (a claim given back) has somewhere to stay,
  * unless `goesEmpty`: its last item gone, it's hidden, though still there
  * (an Undo's write and focus can come back to it).
+ * The heading keeps right padding (`pr-2`) at least the chevron's inset on
+ * the left, so the summary never runs into the button's right edge.
  * `region` is its data hook (`data-region`).
  */
 export function EntrySection({
@@ -72,7 +74,7 @@ export function EntrySection({
             aria-controls={`${id}-body`}
             aria-labelledby={`${id}-title`}
             aria-describedby={open ? undefined : `${id}-summary`}
-            className={`rounded-field flex min-h-9 w-full items-center gap-1.5 text-left ${GHOST_BG}`}
+            className={`rounded-field flex min-h-9 w-full items-center gap-1.5 pr-2 text-left ${GHOST_BG}`}
             onClick={() => {
               setToggled(true);
               setOpen(!open);

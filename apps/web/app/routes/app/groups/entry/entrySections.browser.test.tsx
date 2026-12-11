@@ -209,6 +209,24 @@ describe("closed sections", () => {
     expect(headingButtons()).toEqual([]);
   });
 
+  test("a closed heading's summary stays clear of the right edge, by at least the chevron's gap on the left", async () => {
+    const device = await open(VISIT.id);
+    await waitUntil(() => headings().length === 4, "four sections");
+    await device.settle();
+    for (const region of ["with", "caretakers"]) {
+      const toggle = await found(() =>
+        HEADER()?.querySelector<HTMLElement>(`[data-region="${region}"] [data-section-toggle]`),
+      );
+      const box = toggle.getBoundingClientRect();
+      // The chevron's drawn line, not its box: the glyph's own inset is the left gap.
+      const glyph = await found(() => toggle.querySelector("[data-chevron] path"));
+      const left = glyph.getBoundingClientRect().left - box.left;
+      const right = box.right - (summaryOf(region)?.getBoundingClientRect().right ?? box.right);
+      expect(left).toBeGreaterThan(0);
+      expect(right, region).toBeGreaterThanOrEqual(left);
+    }
+  });
+
   test("every role filled: no Needs someone; Caretakers closed with its people, each role under it when opened", async () => {
     const device = await open(FILLED.id, "viewer");
     await waitUntil(() => headings().length === 1, "Caretakers");
