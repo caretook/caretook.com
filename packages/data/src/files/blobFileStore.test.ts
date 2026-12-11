@@ -1,3 +1,4 @@
+import type * as BlobSdk from "@vercel/blob";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { blobOrigins } from "./blobFileStore";
@@ -84,7 +85,7 @@ describe("Blob links", () => {
 
   it("signs an upload that may overwrite its own key, so a retried begin can PUT again", async () => {
     // The SDK's own signing builds the URL from a fictional delegation; nothing is sent.
-    const real = await vi.importActual<typeof import("@vercel/blob")>("@vercel/blob");
+    const real = await vi.importActual<typeof BlobSdk>("@vercel/blob");
     blob.presignUrl.mockImplementation(real.presignUrl);
     const scope = {
       storeId: "AbC123xyz",
