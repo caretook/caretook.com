@@ -9,6 +9,7 @@ import { EASY_TILE_COUNT } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { UserRound } from "lucide-react";
 import { Link, redirect } from "react-router";
+import { ExportCard } from "~/components/export";
 import { StorageUsage } from "~/components/documents/StorageUsage";
 import { Detail, Details, SettingsCard, SettingsPage } from "~/components/settings";
 import { EmptyState, LINK } from "~/components/ui";
@@ -270,6 +271,7 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
 
       {access.renameGroup && <FileAudienceCard userId={userId} groupId={group.id} editable={online} />}
 
+      <ExportCard key={group.id} scope="group" userId={userId} groupId={group.id} groupName={group.name} />
       <StorageUsage scope="group" groupId={group.id} />
 
       {isOwnerRole(group.role) && (
