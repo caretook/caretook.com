@@ -53,7 +53,7 @@ export const PREVIEW_TYPE = "image/jpeg";
  * a stable `load` (`useCallback`). A `load` that throws settles with no URL;
  * the error is its caller's to log (with the document's id, never its bytes).
  */
-export function useBlobUrl(load: () => Promise<Uint8Array | null>): PreviewState {
+export function useBlobUrl(load: () => Promise<Uint8Array<ArrayBuffer> | null>): PreviewState {
   const [state, setState] = useState(NOT_SETTLED);
   useEffect(() => {
     let cancelled = false;
