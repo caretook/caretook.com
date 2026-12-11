@@ -66,6 +66,8 @@ const appRoutes = [
   route("invite/:token", "routes/account/invite/route.tsx"),
   // A staff access code's link (or QR): an account and a new care group.
   route("join/:code", "routes/account/join/route.tsx"),
+  // The page that asks for the code and opens it.
+  route("join", "routes/account/join/code/route.tsx"),
 ];
 
 // Web-only: marketing, auth callbacks, anything needing server loaders.

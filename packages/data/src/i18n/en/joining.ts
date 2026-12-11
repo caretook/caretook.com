@@ -101,6 +101,11 @@ export const joining = defineNamespace("joining", {
     joining: "Joining…",
   },
   join: {
+    code: {
+      heading: "Have an access code?",
+      intro: "Type the code you were given to start a care group.",
+      label: "Access code",
+    },
     title: "Start a care group · Caretook",
     heading: "Start a care group",
     recipientHeading: "Who do you care for?",
