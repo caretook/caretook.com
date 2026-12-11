@@ -321,7 +321,7 @@ describe("the outbox", () => {
     for (const read of reads) read.mockRestore();
     expect(called).toEqual(reads.map(() => 0));
 
-    expect((await waitingIds()).toSorted()).toEqual([notArrived, unconfirmed].toSorted());
+    expect((await waitingIds()).sort()).toEqual([notArrived, unconfirmed].sort());
   });
 
   test("a file on a note made offline waits until the note has uploaded", async () => {
