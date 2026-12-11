@@ -200,6 +200,11 @@ export const timelineEntrySchema = pgTable(
     index("timeline_entry_symptom_type_idx")
       .on(t.groupId, t.symptomTypeId)
       .where(sql`${t.symptomTypeId} IS NOT NULL`),
+    // The file purge's deleted entries, oldest deletion first: it reads only
+    // the deleted rows, not every entry of every group.
+    index("timeline_entry_deleted_at_idx")
+      .on(t.deletedAt)
+      .where(sql`${t.deletedAt} IS NOT NULL`),
   ],
 );
 

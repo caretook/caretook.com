@@ -547,6 +547,13 @@
       "when": 1796936048553,
       "tag": "0077_nervous_squadron_sinister",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796949430909,
+      "tag": "0078_entry_deleted_at_idx",
+      "breakpoints": true
     }
   ]
 }
