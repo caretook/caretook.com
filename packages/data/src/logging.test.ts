@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newError } from "./errors";
-import { formatErrorLog, logError } from "./logging";
+import { formatErrorLog, logConfigWarning, logError } from "./logging";
 
 const TITLE = "Mom fell in the bathroom at 3am";
 const ACTOR = "11111111-1111-4111-8111-111111111111";
@@ -167,5 +167,14 @@ describe("logError's stack frames", () => {
       expect(line).not.toContain("12OakStreet");
       expect(line).toContain("logging.test.ts");
     }
+  });
+});
+
+describe("logConfigWarning", () => {
+  it("warns with the caretook prefix and the fixed event only", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    logConfigWarning("files: SETTING is malformed");
+    expect(warn).toHaveBeenCalledExactlyOnceWith("[caretook] files: SETTING is malformed");
+    warn.mockRestore();
   });
 });
