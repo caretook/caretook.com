@@ -46,8 +46,8 @@ import {
 import { isSystemUser, rejectError } from "../permissions";
 import { PUBLIC_PROFILE_FIELDS } from "../permissions/blocks";
 
-// "Download my data": one file of everything a member can read, built as
-// that member. Every read goes through a model with the member's own scope,
+// "Download my data": one file of everything a member can read, or of one
+// care group's part of it, built as that member. Every read goes through a model with the member's own scope,
 // so a role that can't see something in the app (a viewer and the
 // recipient's contact and insurance details) doesn't get it here either.
 
@@ -297,6 +297,13 @@ const accountPart = async (ctx: ServiceContext, userId: string) => {
   };
 };
 
+/** What every exported file opens with. */
+const fileHeader = () => ({
+  format: "caretook-export" as const,
+  version: 1 as const,
+  exportedAt: new Date().toISOString(),
+});
+
 /**
  * Everything the actor can read, as one JSON file's content. A signed-in
  * person only: the system, which reads everything, has no account to export.
@@ -319,13 +326,27 @@ export const forAccount = (ctx: ServiceContext) =>
       parts.push(part);
     }
 
-    return {
-      format: "caretook-export" as const,
-      version: 1 as const,
-      exportedAt: new Date().toISOString(),
-      account,
-      groups: parts,
-    };
+    return { ...fileHeader(), account, groups: parts };
+  }, ctx);
+
+/**
+ * One group's part of that file, alone: no account part, nothing of the
+ * actor's other groups. A group they can't read is `careGroupService:notFound`,
+ * the same as one that doesn't exist. A signed-in person only, as `forAccount`.
+ */
+export const forGroup = (ctx: ServiceContext, groupId: string) =>
+  withTransaction(async (tx) => {
+    const { authUser } = ctx;
+    if (!authUser || isSystemUser(authUser)) return rejectError(authUser);
+    const inTx = { authUser, tx };
+
+    const group = await careGroupModel.getById(groupId, inTx);
+    if (isError(group)) return group;
+    if (!group) return newError({ code: "careGroupService:notFound" });
+    const part = await groupPart(inTx, group);
+    if (isError(part)) return part;
+
+    return { ...fileHeader(), groups: [part] };
   }, ctx);
 
 type ForAccount = Awaited<ReturnType<typeof forAccount>>;
