@@ -113,7 +113,7 @@ describe("kept files", () => {
     await expect.poll(kept).toEqual([removed, gone].sort());
 
     const row = store.documents.find((d) => d.id === removed);
-    if (row) row.deletedAt = new Date().toISOString();
+    if (row) row.deletedAt = "2027-06-09T19:00:00.000Z";
     await device.sync(documentRows(store, ROLE));
     await expect.poll(kept).toEqual([gone]);
 
