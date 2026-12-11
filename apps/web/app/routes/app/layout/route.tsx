@@ -12,6 +12,7 @@ import { FirstSyncPending } from "~/components/shell";
 import { Button, IconButton, ToastRegion } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { startSettings } from "~/lib/app-shell/me";
+import { useKeptFilesRunner } from "~/lib/documents/keptFiles";
 import { enterApp } from "~/lib/i18n/language";
 import { useSavedLanguage } from "~/lib/i18n/savedLanguage";
 import { useText } from "~/lib/i18n/useText";
@@ -93,7 +94,8 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - the toast region (`ToastRegion`, every screen's toasts), and `useUpdateNotice`,
  *   which toasts "A new version is ready" when a new service worker waits;
  * - `InstallTip` (lazy): `useInstallTip`, a toast on how to install the app, on a phone;
- * - `PullToRefresh`: in the installed app, a pull down from the top reloads.
+ * - `PullToRefresh`: in the installed app, a pull down from the top reloads;
+ * - `useKeptFilesRunner`: keeps the user's wanted documents on the device for opening offline.
  *
  * The header stays at the top of the screen (fixed, over an in-flow spacer of
  * its full height, so it never moves the page): 64px at the top of the page,
@@ -119,6 +121,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   useLayoutEffect(() => holdPage(user.id), [user.id]);
   useSavedLanguage(user.id);
   useUpdateNotice();
+  useKeptFilesRunner(user.id);
   const { pathname } = useLocation();
   // The route's group or, on the settings pages, the remembered one.
   const { groupId, rows } = useFrameGroup(user.id, pathname);

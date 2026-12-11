@@ -209,6 +209,29 @@ export const keptIds = async (userId: string) => {
 /** Forget the kept copy of `userId`'s document `id`. */
 export const drop = (userId: string, id: string) => deleteOne(KEPT, userId, id);
 
+/** Where `userId`'s keep list lives in the device store (beside the device key; not a file, so no wipe takes it). */
+const keepListKey = (userId: string) => ["keep", userId];
+
+/** The ids `userId` switched "Keep on this device" on for, here. */
+export const keepList = async (userId: string) => {
+  const db = await ready();
+  const ids = (await done(db.transaction(DEVICE).objectStore(DEVICE).get(keepListKey(userId)))) as
+    string[] | undefined;
+  return ids ?? [];
+};
+
+/** Put `id` on `userId`'s keep list (`on`) or take it off; resolves to the list after. */
+export const changeKeepList = async (userId: string, id: string, on: boolean) => {
+  const db = await ready();
+  const tx = db.transaction(DEVICE, "readwrite");
+  const store = tx.objectStore(DEVICE);
+  const before = ((await done(store.get(keepListKey(userId)))) as string[] | undefined) ?? [];
+  const after = on ? [...new Set([...before, id])] : before.filter((kept) => kept !== id);
+  store.put(after, keepListKey(userId));
+  await finished(tx);
+  return after;
+};
+
 /**
  * `userId`'s kept or waiting file `id` opened: the plain file and preview, or
  * null when this device has neither. Throws when they don't open.
