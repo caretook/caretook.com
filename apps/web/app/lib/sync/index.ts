@@ -1,5 +1,6 @@
 import type { SyncStatus } from "@powersync/web";
 import type { SyncDb } from "./client";
+import type { Computed } from "./deviceRow";
 import type * as SearchModuleNs from "../search/search.sync";
 
 import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
@@ -499,7 +500,13 @@ const toState = (s: SyncStatus, counts: Counts): SyncState => ({
 const COUNTS_SQL = `SELECT (SELECT count(*) FROM ps_crud) AS waiting,
   (SELECT count(DISTINCT line_key) FROM unsaved_change) AS notSaved`;
 
-/** PowerSync's connection state and the counts, for the header's indicator. */
+/**
+ * PowerSync's connection state and the counts, for the header's indicator.
+ * The counts are watched, and read again on each status change too (B-1900):
+ * a watch misses rows leaving `ps_crud` through a DELETE that SQLite runs as a
+ * truncate (no WHERE), which reports no change, while an upload's end always
+ * changes the status.
+ */
 export const useSyncState = (): SyncState | null => {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [counts, setCounts] = useState<Counts>({ waiting: 0, notSaved: 0 });
@@ -508,17 +515,25 @@ export const useSyncState = (): SyncState | null => {
     const controller = new AbortController();
     void current?.then((db) => {
       if (controller.signal.aborted) return;
+      const onCounts = (rows: readonly Computed<Partial<Counts>>[] | undefined) => {
+        if (controller.signal.aborted) return;
+        const row = rows?.[0];
+        setCounts({ waiting: Number(row?.waiting ?? 0), notSaved: Number(row?.notSaved ?? 0) });
+      };
+      const onError = (error: unknown) => console.error("Local query failed", error);
       setStatus(db.powersync.currentStatus);
-      dispose = db.powersync.registerListener({ statusChanged: setStatus });
+      dispose = db.powersync.registerListener({
+        statusChanged: (next) => {
+          setStatus(next);
+          void db.powersync.getAll<Computed<Partial<Counts>>>(COUNTS_SQL).then(onCounts, onError);
+        },
+      });
       db.powersync.watch(
         COUNTS_SQL,
         [],
         {
-          onResult: (result) => {
-            const row = result.rows?._array[0] as Partial<Counts> | undefined;
-            setCounts({ waiting: Number(row?.waiting ?? 0), notSaved: Number(row?.notSaved ?? 0) });
-          },
-          onError: (error) => console.error("Local query failed", error),
+          onResult: (result) => onCounts(result.rows?._array),
+          onError,
         },
         { signal: controller.signal, throttleMs: 30 },
       );
