@@ -18,19 +18,20 @@ import { EntrySection } from "./EntrySection";
 import { useAddEntryFile } from "./useAddEntryFile";
 
 /**
- * A stored note's or event's Files, a band that starts closed with ready files (its summary a `FileStack`) and open with only waiting ones: its ready, not-removed files in the
- * Documents list's display, each opening its sheet, then this user's files
- * waiting to upload to it. Everyone who sees the entry sees them; whoever may
- * change its text (`canAdd`: not on a rescheduled event, whose files stay as
- * they were) gets Add (offline too: the file waits) and rename (online only),
- * and the band shows for them even with no files, open once the files are
- * read and there are none, so Add is one tap.
+ * A stored note's or event's Files, a band that always starts closed (its
+ * summary a `FileStack` of the ready files; the person opens it): its ready,
+ * not-removed files in the Documents list's display, each opening its sheet,
+ * then this user's files waiting to upload to it. Everyone who sees the entry
+ * sees them; whoever may change its text (`canAdd`: not on a rescheduled
+ * event, whose files stay as they were) gets Add (offline too: the file
+ * waits) and rename (online only), and the band shows for them even with no
+ * files.
  */
 export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boolean }) {
   const t = useText(sectionText);
   const group = useGroup();
   const query = entryFilesQuery(entryId);
-  const { rows, fresh } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
+  const { rows } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
   const files = useMemo(() => toDocuments(rows), [rows]);
   const waiting = useWaiting(group.id, { entryId });
   const any = files.length > 0 || waiting.length > 0;
@@ -41,8 +42,6 @@ export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boole
       title={t("files.title")}
       empty={!any}
       showEmpty={canAdd}
-      openEmpty={canAdd && fresh}
-      defaultOpen={files.length === 0 && waiting.length > 0}
       summary={files.length ? <FileStack files={files} /> : undefined}
     >
       {canAdd && <AddFile entryId={entryId} />}

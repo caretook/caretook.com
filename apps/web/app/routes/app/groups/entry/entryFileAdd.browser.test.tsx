@@ -150,19 +150,12 @@ describe("adding a file to an entry", () => {
     expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: EVENT.id, state: "ready" }]);
   });
 
-  test("a writer's band with no files starts open, so Add shows without a tap on the heading", async () => {
-    await open(EVENT);
-    const add = await found(addButton);
-    await expect
-      .poll(() => band()?.querySelector("[data-section-toggle]")?.getAttribute("aria-expanded"))
-      .toBe("true");
-    await expect.element(page.elementLocator(add)).toBeVisible();
-    expect(add.disabled).toBe(false);
-  });
-
   test("Add reads Add Image with the editor's add-image icon, opens the picker and adds the chosen file", async () => {
     const device = await open(EVENT);
     const add = await found(addButton);
+    await userEvent.click(
+      await found(() => band()?.querySelector<HTMLButtonElement>("[data-section-toggle]")),
+    );
     await expect.element(page.getByRole("button", { name: "Add Image" })).toBeVisible();
     const icon = document.createElement("div");
     icon.innerHTML = renderToStaticMarkup(createElement(ImagePlus));

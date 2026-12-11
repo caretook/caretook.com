@@ -11,8 +11,7 @@ import { useText } from "~/lib/i18n/useText";
  * named by `title`: closed, the heading's line shows `summary` (icons,
  * avatars and counts; "None" before it when `empty`) and hides what the
  * section holds; open, it shows that instead. Each starts closed, or open
- * while `defaultOpen` and not `empty`, or while `openEmpty` and `empty` (an
- * empty band whose body is an Add); it opens when either turns true until
+ * while `defaultOpen` and not `empty`; it opens when that turns true until
  * the person toggles it, and never shuts on its own, so a role filled while
  * it's open leaves it open. The state lives with the page view, not stored.
  * `empty` says "None" before `children` (which may still show suggestions or
@@ -32,7 +31,6 @@ export function EntrySection({
   empty,
   summary,
   defaultOpen = false,
-  openEmpty = false,
   children,
 }: {
   region: string;
@@ -45,15 +43,13 @@ export function EntrySection({
   /** The closed section's line, after "None" when `empty`. */
   summary?: ReactNode;
   defaultOpen?: boolean;
-  /** Open while empty (its body an Add, so the add is one tap). */
-  openEmpty?: boolean;
   children?: ReactNode;
 }) {
   const t = useText(entryMembersText);
   const id = useId();
   const [shown, setShown] = useState(!empty);
   if (!empty && !shown) setShown(true);
-  const opens = empty ? openEmpty : defaultOpen;
+  const opens = !empty && defaultOpen;
   const [open, setOpen] = useState(opens);
   const [toggled, setToggled] = useState(false);
   if (opens && !open && !toggled) setOpen(true);
