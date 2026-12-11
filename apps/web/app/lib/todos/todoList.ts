@@ -23,21 +23,6 @@ export const parseWho = (search: string): TodoWho | null => {
   return (TODO_WHO as readonly (string | null)[]).includes(value) ? (value as TodoWho) : null;
 };
 
-/** `search` with the filter set to `who`. */
-export const setWho = (search: string, who: TodoWho) => {
-  const params = new URLSearchParams(search);
-  params.set(WHO_PARAM, who);
-  return `?${params.toString()}`;
-};
-
-/** `search` without `?who=` (the list's default, Everyone). */
-export const clearWho = (search: string) => {
-  const params = new URLSearchParams(search);
-  params.delete(WHO_PARAM);
-  const rest = params.toString();
-  return rest ? `?${rest}` : "";
-};
-
 /** The list's quick text filter's URL param (the search box; never a filter in the menu). */
 export const TODO_QUERY_PARAM = "q";
 

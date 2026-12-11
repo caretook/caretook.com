@@ -224,7 +224,7 @@ export function EntryPageHeader({
               />
               <EntryPeopleSections {...people} pending={pending} />
               {stored && canHaveNoteDocument(entry.kind) && (
-                <EntryFiles entryId={entry.id} canAdd={canWrite} />
+                <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
               )}
             </>
           )

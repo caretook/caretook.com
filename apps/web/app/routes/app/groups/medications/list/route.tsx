@@ -23,8 +23,8 @@ import { MedicationList } from "../MedicationList";
 // Shared by web + native. The Medications page's list tab: the recipient's
 // allergies, then the group's medications, read from the device's local copy
 // (live, so it works offline and follows other members' changes). Search
-// (`?q=`), the status (`?status=`), the type (`?type=`) and a tag (`?tag=`)
-// live in the URL (the search box, then one Filter menu for the rest);
+// (`?q=`), the status (`?status=`), the types (`?type=`, repeated) and the tags (`?tag=`,
+// repeated) live in the URL (the search box, then the filter sheet for the rest);
 // the list is filtered and ordered on the device
 // (`lib/medications/medicationList.ts`). The header above it is the layout's.
 
@@ -74,14 +74,14 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
   // Tags: the rows' chips, and the filter (an unknown or deleted tag is none).
   const tags = useGroupTags(params.groupId);
   const recordTags = useGroupRecordTags(params.groupId, "medication");
-  const tag = activeTag(filters.tag ?? null, tags)?.id ?? null;
+  const chosenTags = (filters.tags ?? []).flatMap((id) => activeTag(id, tags)?.id ?? []);
 
   // The box filters as you type; the URL follows (see `SearchFilterBar`).
   const [text, setText] = useState(filters.q);
-  const list = useMemo(
-    () =>
-      medicationList(medications, { q: text, status: filters.status, type: filters.type, tag }, recordTags),
-    [medications, text, filters.status, filters.type, tag, recordTags],
+  const list = medicationList(
+    medications,
+    { q: text, status: filters.status, types: filters.types, tags: chosenTags },
+    recordTags,
   );
 
   return (
@@ -93,9 +93,10 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
         urlQuery={filters.q}
         onChange={setText}
         status={filters.status}
-        type={filters.type}
-        tag={tag}
-        tags={tags}
+        types={filters.types}
+        tags={chosenTags}
+        groupTags={tags}
+        count={list.current.length + list.stopped.length}
       />
 
       <MedicationList
@@ -104,10 +105,10 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
         passes={passes}
         text={text}
         status={filters.status}
-        type={filters.type}
+        types={filters.types}
         due={due}
         dueReady={dueReady}
-        tagged={!!tag}
+        tagged={chosenTags.length > 0}
         recordTags={recordTags}
       />
 

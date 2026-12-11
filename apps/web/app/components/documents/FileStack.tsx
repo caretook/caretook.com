@@ -4,7 +4,8 @@ import { entrySections } from "@caretook/data/i18n";
 import { ICON } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { DisturbingWarning } from "./DisturbingWarning";
-import { DocumentIcon, useThumbnail } from "./DocumentsSection";
+import { useThumbnail } from "./DocumentsSection";
+import { DocumentIcon } from "./DocumentThumb";
 
 /** How many previews the stack shows; the count after it is of all the files. */
 const STACK_MAX = 3;

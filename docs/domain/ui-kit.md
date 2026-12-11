@@ -45,7 +45,7 @@ Rules, tests: [components](components.md).
 - `Loading` (`{ label, lines? }`): a spinner, or with `lines` a `Skeleton` (`aria-hidden`, `data-skeleton`).
 - `PageLoading` (`{ message, back? }`): `LoadingMark`, Go back, a slow prompt at 10 s.
 - `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
-- `SearchFilterBar`: search (`?q=`, `lib/core/textFilter.ts`), `FilterMenu`, chips. It refills only when `?q=` changes; typing builds on the pending location. `Highlight` (`MARK_CLASS`).
+- `SearchFilterBar`: search (`?q=`, `textFilter.ts`), Filter (the sheet), chips. It refills only when `?q=` changes; typing builds on the pending location. `Highlight` (`MARK_CLASS`).
 
 ## Page, headings and tokens (`/app` only; marketing, print, `/admin` keep theirs)
 

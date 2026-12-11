@@ -40,7 +40,8 @@ const world = async () => {
   const owner = await createUser("owner");
   const caretaker = await createUser("caretaker");
   const viewer = await createUser("viewer");
-  for (const who of [owner, caretaker]) await enablePasswordSignIn(who.user.id);
+  // Only the caretaker connects: one password hash per test, not two.
+  await enablePasswordSignIn(caretaker.user.id);
   const { group } = await createGroup(owner, [
     { user: caretaker.user, role: "caretaker" },
     { user: viewer.user, role: "viewer" },
@@ -61,13 +62,16 @@ const world = async () => {
     (await connectAssistant({ email: caretaker.user.email, groupId: group.id, scope })).tokens.access_token;
   const row = async (id: string) =>
     ok(await timelineEntryService.getById(owner.ctx, id, { includeDeleted: true }))!;
-  // A daily 10:00 series from `startsOn` (a day in ZONE); the server writes its visits from today.
-  const series = async (startsOn: string) =>
+  // A daily 10:00 series of `count` visits from `startsOn` (a day in ZONE); the
+  // server writes its visits from today. Bounded, not the open 90 days: each
+  // visit is a write, and "this and later" removes the rest one by one, which
+  // ran near the 5 s timeout under a loaded check (B-1913).
+  const series = async (startsOn: string, count: number) =>
     ok(
       await appointmentSeriesService.create(caretaker.ctx, {
         groupId: group.id,
         kind: "event",
-        rule: "FREQ=DAILY;INTERVAL=1",
+        rule: `FREQ=DAILY;INTERVAL=1;COUNT=${count}`,
         startsOn,
         startTime: "10:00",
         timeZone: ZONE,
@@ -128,7 +132,7 @@ describe("cancel_event", () => {
       await appointmentSeriesService.create(w.caretaker.ctx, {
         groupId: w.group.id,
         kind: "event",
-        rule: "FREQ=DAILY;INTERVAL=1",
+        rule: "FREQ=DAILY;INTERVAL=1;COUNT=4",
         startsOn: daysAhead(1).toISOString().slice(0, 10),
         startTime: "10:00",
         timeZone: ZONE,
@@ -171,7 +175,9 @@ describe("cancel_event", () => {
     const w = await world();
     const token = await w.connect();
     const today = dayInZone(daysAhead(0), ZONE);
-    const series = await w.series(addDays(today, -3));
+    // Twelve visits from three days back: today through today + 8 are written.
+    const series = await w.series(addDays(today, -3), 12);
+    const lastDay = addDays(today, 8);
     const visit = (offset: number) => seriesVisitId(series.id, addDays(today, offset));
     // A past visit (the server writes none before today), two days back.
     const past = ok(
@@ -208,7 +214,7 @@ describe("cancel_event", () => {
     });
     expect(res.isError).toBeFalsy();
     const later: string[] = [];
-    for (let day = addDays(today, 4); day <= series.toppedUpThrough!; day = addDays(day, 1)) later.push(day);
+    for (let day = addDays(today, 4); day <= lastDay; day = addDays(day, 1)) later.push(day);
     expect(res.structuredContent).toMatchObject({
       scope: "later",
       visitsCancelled: 2,
@@ -247,7 +253,7 @@ describe("cancel_event", () => {
     const w = await world();
     const token = await w.connect();
     const today = dayInZone(daysAhead(0), ZONE);
-    const series = await w.series(addDays(today, 1));
+    const series = await w.series(addDays(today, 1), 3);
     const first = seriesVisitId(series.id, addDays(today, 1));
 
     // A viewer is refused by the service, with nothing written.

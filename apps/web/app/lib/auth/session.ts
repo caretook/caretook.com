@@ -23,6 +23,7 @@ import {
 } from "./sessionRules";
 import { readItem, readTime, writeItem } from "./storedItem";
 import { closeSync, countWaiting, openSync } from "../sync";
+import { waitingCount } from "../documents/deviceFiles";
 
 // The signed-in user and their local database, for /app clientLoaders.
 //
@@ -144,17 +145,18 @@ const closeLocal = (...how: Parameters<typeof closeSync>) =>
   closeSync(...how).catch((e: unknown) => console.error("Couldn't close local data", e));
 
 /**
- * Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for.
+ * Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for,
+ * and (`filesWaiting`) their files waiting to upload.
  * `signedInSince`, asked once the copy is closed, says who else signed in meanwhile: what's theirs stays.
  */
-const wipe = async (spare: string | null, signedInSince?: Since) => {
+const wipe = async (spare: string | null, signedInSince?: Since, filesWaiting = false) => {
   known = null;
   wiping.whose = signedInSince?.whose;
   const wiped = await closeLocal();
   delete wiping.whose;
   const next = signedInSince?.();
   // Marked before the user goes, so another tab never finds the changes with neither.
-  const of = next ?? (spare !== null && markChangesKept(spare) && spare);
+  const of = next ?? (spare !== null && (markChangesKept(spare) || filesWaiting) && spare);
   forgetSessionUser(next);
   forgetUserData(of ? { keepPending: { of } } : {});
   return wiped;
@@ -201,7 +203,7 @@ const keepForOwner = async (userId: string | null) => {
  * The server says this device's session has ended (signed out elsewhere,
  * expired, revoked): with changes waiting to upload the copy is kept for its
  * owner, else wiped (`localCopyFate`), all but that person's own unsent
- * settings changes (keptChanges.ts). In the device's turn: `taken`, with their
+ * settings changes (keptChanges.ts) and files waiting to upload (`deviceFiles`). In the device's turn: `taken`, with their
  * own leftovers alone forgotten, if someone else has signed in before it came.
  * Resolves which.
  */
@@ -218,8 +220,18 @@ export const endSession = (): Promise<"keep" | "wipe" | "taken"> => {
       console.error("Couldn't count the changes waiting to upload", e);
       return 0;
     });
+    // Their files waiting to upload stay through a wipe; not counted, they're kept all the same.
+    const filesWaiting = userId
+      ? await waitingCount(userId).then(
+          (n) => n > 0,
+          (e: unknown) => {
+            console.error("Couldn't count the files waiting to upload", e);
+            return true;
+          },
+        )
+      : false;
     const fate = localCopyFate({ reason: "sessionEnded", waiting }) === "keep" ? "keep" : "wipe";
-    await (fate === "keep" ? keepForOwner(userId) : wipe(userId, since));
+    await (fate === "keep" ? keepForOwner(userId) : wipe(userId, since, filesWaiting));
     return fate;
   });
 };

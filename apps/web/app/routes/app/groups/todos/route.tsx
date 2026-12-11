@@ -10,6 +10,7 @@ import { Outlet, useLocation } from "react-router";
 import { useTodoTick } from "~/components/todos";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
+import { formatOrList } from "~/lib/core/format";
 import { textOf } from "~/lib/i18n/text";
 import { useWords } from "~/lib/i18n/useWords";
 import { subtaskProgressQuery, todosQuery, todoTreesQuery } from "~/lib/todos/todos.sync";
@@ -25,7 +26,7 @@ import { useTodoList } from "./useTodoList";
 
 // Shared by web + native. The Planner section's Todos tab: the group's
 // todos, read from the device's local copy (live, so it works offline and
-// follows other members' changes): the open ones the Filter menu's Assigned
+// follows other members' changes): the open ones the filter sheet's Assigned
 // to shows (Everyone, or `?who=` Mine / Unassigned) and the search box's text
 // (`?q=`) keeps, as trees (a subtask shows only in its tree,
 // with a quick add on each row for writers; or, with `?subtasks=own`, each on
@@ -98,6 +99,8 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
           who: list.who,
           view: list.view,
           tags: list.tags,
+          chosenTags: list.chosenTags,
+          count: list.shown,
           value: text,
           urlQuery,
           onChange: setText,
@@ -109,7 +112,17 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
 
       <TodoSections
         sections={list.sections}
-        empty={emptyTodosText(list.who, text, list.tag?.name)}
+        empty={emptyTodosText(
+          list.who,
+          text,
+          list.chosenTags.length
+            ? formatOrList(
+                list.chosenTags.map((t) => t.name),
+                words.language,
+              )
+            : null,
+          words,
+        )}
         {...row}
       />
       <DoneTodos trees={list.done} more={list.moreDone} onMore={list.showMoreDone} {...row} />

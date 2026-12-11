@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { found, waitUntil } from "../../../../../test/found";
+import { found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { recordTag, tag } from "../../../../../test/fixtures";
 import {
@@ -11,9 +11,11 @@ import {
   filterButton,
   filterChips,
   listNames,
+  openFilterSheet,
   PATEL,
   PROVIDER_ROUTES,
   providerUrl,
+  sheetSections,
   PROVIDERS_URL,
   SEARCH,
   WHITFORD,
@@ -84,8 +86,6 @@ const pick = async (name: string, scope: typeof PAGE_TAGS | "[role=dialog]") => 
   await found(() => document.querySelector("[data-tag-picker]"));
   await userEvent.click(page.getByRole("checkbox", { name }));
 };
-const menuRadios = () =>
-  [...document.querySelectorAll("[role=menuitemradio]")].map((m) => m.textContent?.trim());
 
 describe("tags on a provider", () => {
   test("a writer untags with one tap and tags through Add tag on the page; the header has no Tags", async () => {
@@ -198,7 +198,8 @@ describe("the directory's Tag filter", () => {
     expect(listNames("Current providers")).toEqual([]);
     await expect.poll(() => params(device)).toEqual({ q: "whit", type: "clinician", tag: HEART.id });
 
-    await chooseFilter("All tags");
+    // A second tap of the chosen tag turns it off.
+    await chooseFilter("Heart");
     await expect.poll(() => params(device)).toEqual({ q: "whit", type: "clinician" });
   });
 
@@ -211,8 +212,7 @@ describe("the directory's Tag filter", () => {
 
   test("a group with no tags shows no Tag section", async () => {
     await open(PROVIDERS_URL, "owner", directory());
-    await userEvent.click(filterButton());
-    await waitUntil(() => menuRadios().includes("Clinicians"), "the menu");
-    expect(menuRadios()).not.toContain("All tags");
+    await openFilterSheet();
+    expect(sheetSections().map(([title]) => title)).toEqual(["Type"]);
   });
 });

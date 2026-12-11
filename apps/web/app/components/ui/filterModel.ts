@@ -1,132 +1,4 @@
-import type { ReactNode } from "react";
-import type { LinkChip } from "./chips";
-import type { MenuEntry } from "./menuModel";
 import type { StackPerson } from "./AvatarStack";
-
-import { SEPARATOR } from "./menuModel";
-import { common } from "@caretook/data/i18n";
-import { textOf } from "~/lib/i18n/text";
-
-/**
- * The filter menu's data: what callers pass to `FilterMenu`, and what it
- * works out from them (the count, the chips, the menu's entries). Pure (no
- * React Aria), so the rules are unit-tested. The URL is the state: every
- * option, chip and Clear filters is a search string the caller built.
- */
-
-/** One choice in a filter: its label, and the search string choosing it leads to. */
-export type FilterOption = { id: string; label: string; search: string };
-
-/** One filter: a titled single choice. A section on its default counts for nothing. */
-export type FilterSection = {
-  id: string;
-  /** The section's heading in the menu ("Status"). */
-  title: string;
-  options: readonly FilterOption[];
-  /** The option in effect (an id that isn't an option's reads as the default). */
-  current: string;
-  /** The option meaning "no filter" ("All"): no count, no chip. */
-  defaultId: string;
-  /** The chip's text when it should read differently from the current option's label. */
-  chipLabel?: string;
-};
-
-/** An extra removable chip after the sections' (the Planner's author): not counted. */
-export type FilterExtraChip = {
-  id: string;
-  label: string;
-  /** Where its ✕ goes: the search without this filter. */
-  search: string;
-  /** Its accessible name. Default: "<label>: clear this filter". */
-  name?: string;
-  /** A decorative node before the label (an avatar). */
-  leading?: ReactNode;
-};
-
-/** The option in effect, unless it's the default (or not an option). */
-const currentOption = (section: FilterSection) =>
-  section.options.find((o) => o.id === section.current && o.id !== section.defaultId);
-
-/** The sections off their default, with the option in effect. */
-const activeSections = (sections: readonly FilterSection[]) =>
-  sections.flatMap((section) => {
-    const option = currentOption(section);
-    return option ? [{ section, option }] : [];
-  });
-
-/** How many filters are on: sections off their default (extra chips don't count). */
-export const filterCount = (sections: readonly FilterSection[]) => activeSections(sections).length;
-
-/** The button's name (and title): "Filter", or "Filter, N on". */
-export const filterButtonName = (count: number) =>
-  count > 0 ? textOf(common)("kit.filterOn", { count }) : textOf(common)("kit.filter");
-
-const clearName = (label: string) => textOf(common)("kit.clearFilter", { label });
-
-/**
- * The chips row: one removable chip per section off its default (its ✕
- * goes to that section's default option's search), then the extra chips.
- * The chips carry no trailing ✕: the component adds it.
- */
-export function filterChips(
-  sections: readonly FilterSection[],
-  extra: readonly FilterExtraChip[] = [],
-): LinkChip[] {
-  const fromSections = activeSections(sections).flatMap(({ section, option }) => {
-    const back = section.options.find((o) => o.id === section.defaultId);
-    if (!back) return [];
-    const label = section.chipLabel ?? option.label;
-    return [{ id: section.id, label, name: clearName(label), to: { search: back.search }, current: true }];
-  });
-  const extras = extra.map((chip) => ({
-    id: chip.id,
-    label: chip.label,
-    name: chip.name ?? clearName(chip.label),
-    to: { search: chip.search },
-    current: true,
-    leading: chip.leading,
-  }));
-  return [...fromSections, ...extras];
-}
-
-/** A menu item's id: the section's and the option's, so options in two sections never clash. */
-const itemId = (section: FilterSection, option: FilterOption) => `${section.id}:${option.id}`;
-
-export const CLEAR_FILTERS_ID = "clear-filters";
-
-/**
- * The menu's entries: a titled single-selection section per filter (the
- * current option checked; a choice goes to its search), then, while any
- * filter is on, a separator and "Clear filters" (going to `clear`).
- */
-export function filterMenuEntries(
-  sections: readonly FilterSection[],
-  clear: string,
-  go: (search: string) => void,
-): MenuEntry[] {
-  const entries: MenuEntry[] = sections.map((section) => {
-    const selected = currentOption(section) ?? section.options.find((o) => o.id === section.defaultId);
-    return {
-      type: "section",
-      id: section.id,
-      title: section.title,
-      items: section.options.map((option) => ({ id: itemId(section, option), label: option.label })),
-      selection: {
-        selected: selected ? itemId(section, selected) : "",
-        onChange: (id) => {
-          const option = section.options.find((o) => itemId(section, o) === id);
-          if (option) go(option.search);
-        },
-      },
-    };
-  });
-  if (filterCount(sections) === 0) return entries;
-  return [
-    ...entries,
-    SEPARATOR,
-    { id: CLEAR_FILTERS_ID, label: textOf(common)("kit.clearFilters"), onAction: () => go(clear) },
-  ];
-}
 
 /*
  * The filter sheet's model: sections of toggle chips, any of within a
@@ -171,6 +43,9 @@ export type FilterState = {
 };
 
 export const NO_FILTERS: FilterState = { chosen: {} };
+
+/** What a list's rows are called in the result line and the sheet's Show button (the timeline's: entries). */
+export type FilterNoun = "entries" | "medications" | "providers" | "todos" | "events" | "items";
 
 /** A section found anywhere in the tree, with the option it is nested under. */
 type Located = {
@@ -354,4 +229,66 @@ export function activeChips(sections: readonly FilterSheetSection[], state: Filt
       without: toggle(sections, state, owner.id, option.id),
     }));
   });
+}
+
+/*
+ * A list's choices in its URL: each sheet section is one search parameter,
+ * repeated for pick any (`?type=a&type=b`); one value reads the same either
+ * way, values that aren't a choice are dropped, and every other parameter
+ * (the search box's `?q=`, the Planner's carried ones) stays in place.
+ */
+
+/** One section's place in the URL. */
+export type ListChoiceSpec = {
+  /** The sheet section's id. */
+  section: string;
+  /** Its search parameter ("kind", "tag"). */
+  param: string;
+  pick: "one" | "any";
+  /** The values that are a choice; any other is dropped. */
+  values: readonly string[];
+};
+
+/** The sheet's state from `search`: per spec, its parameter's valid values (pick one: the first). */
+export function readListChoices(search: string, specs: readonly ListChoiceSpec[]): FilterState {
+  const params = new URLSearchParams(search);
+  const chosen: Record<string, readonly string[]> = {};
+  for (const spec of specs) {
+    const valid = [...new Set(params.getAll(spec.param).filter((v) => spec.values.includes(v)))];
+    const ids = spec.pick === "one" ? valid.slice(0, 1) : valid;
+    if (ids.length > 0) chosen[spec.section] = ids;
+  }
+  return { chosen };
+}
+
+/**
+ * `search` with each spec's parameter holding `state`'s valid choices (in
+ * the state's order; pick one: the first), where the parameter stood or else
+ * at the end; nothing chosen drops it. Every other parameter is kept as it was.
+ */
+export function writeListChoices(
+  search: string,
+  specs: readonly ListChoiceSpec[],
+  state: FilterState,
+): string {
+  const valuesOf = (spec: ListChoiceSpec) => {
+    const valid = (state.chosen[spec.section] ?? []).filter((v) => spec.values.includes(v));
+    return spec.pick === "one" ? valid.slice(0, 1) : [...new Set(valid)];
+  };
+  const bySpec = new Map(specs.map((spec) => [spec.param, valuesOf(spec)]));
+  const written = new Set<string>();
+  const out = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(search)) {
+    const values = bySpec.get(key);
+    if (!values) out.append(key, value);
+    else if (!written.has(key)) {
+      written.add(key);
+      for (const v of values) out.append(key, v);
+    }
+  }
+  for (const [key, values] of bySpec) {
+    if (!written.has(key)) for (const v of values) out.append(key, v);
+  }
+  const text = out.toString();
+  return text ? `?${text}` : "";
 }

@@ -32,8 +32,7 @@ export async function updateDocument(
     before: {
       name: document.name,
       disturbingReason: document.disturbingReason,
-      // The audience goes back only when this change moved it, so a rename's Undo never resends it.
-      ...(change.audience === undefined ? {} : { audience: document.audience }),
+      audience: document.audience,
     },
     after: change,
     write: async (prior) => {

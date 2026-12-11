@@ -15,6 +15,7 @@ import {
   TEST_USER,
   todo,
 } from "../../../../../test/fixtures";
+import { sheetFits } from "../../../../../test/sheet";
 import { PLANNER_ROUTES } from "./plannerWorld";
 import { addDays, localDate } from "@caretook/data/domain";
 
@@ -79,15 +80,22 @@ const plannerRows = () =>
     (r) => r.dataset.upcomingItem ?? r.dataset.plannerTodo,
   );
 const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
-const choose = async (option: string) => {
+/** Opens Upcoming's filter sheet, taps each option in turn and closes it. */
+const choose = async (...options: string[]) => {
   await expect.element(filterButton()).toBeVisible();
   await userEvent.click(filterButton());
-  await userEvent.click(page.getByRole("menuitemradio", { name: option, exact: true }));
-  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  const sheet = page.getByRole("dialog", { name: "Filter the Planner" });
+  await expect.element(sheet).toBeVisible();
+  await sheetFits();
+  for (const option of options)
+    await userEvent.click(sheet.getByRole("button", { name: option, exact: true }));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet).not.toBeInTheDocument();
 };
-const filterChips = () =>
-  [...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Filters on"] a')].map((a) =>
-    a.textContent?.trim(),
+/** The filter sheet's chips, by their names. */
+const sheetChips = () =>
+  [...document.querySelectorAll('main ul[aria-label="Filters on"] button')].map((b) =>
+    b.getAttribute("aria-label"),
   );
 
 describe("tags on a todo", () => {
@@ -133,13 +141,28 @@ describe("tags on a todo", () => {
 });
 
 describe("?tag= on the Todos tab", () => {
+  /** The Todos tab's filter sheet: opens it, taps a choice and closes it. */
+  const chooseOnTodos = async (option: string) => {
+    await expect.element(filterButton()).toBeVisible();
+    await userEvent.click(filterButton());
+    const sheet = page.getByRole("dialog", { name: "Filter todos" });
+    await expect.element(sheet).toBeVisible();
+    await sheetFits();
+    await userEvent.click(sheet.getByRole("button", { name: option, exact: true }));
+    await userEvent.keyboard("{Escape}");
+    await expect.element(sheet).not.toBeInTheDocument();
+  };
+  /** The Todos tab's chips on under its bar. */
+  const todoChips = () =>
+    [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
+
   test("narrows the list, survives a reload, and a deleted tag reads as no filter", async () => {
     const first = await open(TODOS);
     await expect.poll(todoRows).toEqual([PHARMACY.id, FORMS.id]);
-    await choose("Care home move");
+    await chooseOnTodos("Care home move");
     await expect.poll(() => first.location()).toBe(`${TODOS}?tag=${MOVE.id}`);
     await expect.poll(todoRows).toEqual([FORMS.id]);
-    await expect.poll(filterChips).toEqual(["Care home move"]);
+    await expect.poll(todoChips).toEqual(["Care home move"]);
 
     await first.screen.unmount();
     const device = await open(`${TODOS}?tag=${MOVE.id}`);
@@ -149,7 +172,7 @@ describe("?tag= on the Todos tab", () => {
     await device.unsync([MOVE]);
     await device.settle();
     await expect.poll(todoRows).toEqual([PHARMACY.id, FORMS.id]);
-    await expect.poll(filterChips).toEqual([]);
+    await expect.poll(todoChips).toEqual([]);
   });
 });
 
@@ -167,15 +190,16 @@ describe("?tag= on the Planner", () => {
     await userEvent.click(page.getByRole("link", { name: "Past" }));
     await expect.poll(() => first.location()).toBe(`${PLANNER}/past?tag=${MOVE.id}`);
     await expect.poll(plannerRows).toEqual([PAST_VISIT.id]);
-    await expect.poll(filterChips).toEqual(["Care home move"]);
+    await expect.poll(sheetChips).toEqual(["Care home move: clear this filter"]);
 
     await first.screen.unmount();
     const device = await open(`${PLANNER}?tag=${MOVE.id}`);
     await expect.poll(plannerRows).toEqual([FORMS.id, VISIT.id]);
+    await expect.poll(sheetChips).toEqual(["Care home move: clear this filter"]);
     await device.unsync([MOVE]);
     await device.settle();
     await expect.poll(plannerRows).toEqual([PHARMACY.id, FORMS.id, VISIT.id, DENTIST.id]);
-    await expect.poll(filterChips).toEqual([]);
+    await expect.poll(sheetChips).toEqual([]);
   });
 
   test("a writer tags and untags an event's row without opening it; a tap beside the chips opens it; ⋯ has no Tags", async () => {

@@ -148,6 +148,9 @@ export const profilePages = defineNamespace("profilePages", {
       mismatch: "This file isn't the type it was saved as, so it won't be opened.",
       failed: "The document couldn't be opened. Check your connection and try again.",
       gone: "This document was removed.",
+      keep: "Keep on this device",
+      keepHelp: "It opens with no connection.",
+      onDevice: "On this device",
     },
     // A photo marked disturbing: the warning in its place, and marking or clearing it.
     disturbing: {
@@ -159,6 +162,20 @@ export const profilePages = defineNamespace("profilePages", {
       reasonHelp: "Everyone who opens it sees this before the picture.",
       save: "Save",
       clear: "Clear mark",
+    },
+    // A file added with no connection: on this device until it uploads, or until it's removed once refused.
+    waiting: {
+      label: "Waiting to upload",
+      saved: "Saved on this device. It will upload when you're back online.",
+      remove: "Remove",
+      removeLabel: "Remove {{name}}",
+      refused: {
+        groupFull: "Not uploaded: this care group's storage is full.",
+        personFull: "Not uploaded: you've used all your storage.",
+        notFound: "Not uploaded: the note or event it was on is gone.",
+        notAllowed: "Not uploaded: you can no longer add files here.",
+        other: "Not uploaded: it was refused.",
+      },
     },
   },
   undo: { allergyDeleted: "Deleted: {{substance}}", documentRemoved: "Removed: {{name}}" },
