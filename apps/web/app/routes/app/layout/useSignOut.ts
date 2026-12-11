@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useSubmit } from "react-router";
 import { localCopyFate } from "~/lib/auth/localCopyRules";
 import { activeWords } from "~/lib/i18n/useWords";
+import { useWaitingCount } from "~/lib/documents/uploadOutbox";
 import { useSyncState } from "~/lib/sync";
 
 /** The sign-out dialog's words for `waiting` changes still on this device. */
@@ -16,12 +17,12 @@ export const signOutWarning = (waiting: number) => {
 
 /**
  * The account menu's Sign out (B-290): a POST to `/sign-out` at once, or,
- * with changes waiting to upload (`localCopyFate` says ask), a dialog first:
- * signing out wipes them with the rest of the device's copy.
+ * with changes or files waiting to upload (`localCopyFate` says ask), a dialog
+ * first: signing out wipes them with the rest of the device's copy.
  */
 export function useSignOut() {
   const submit = useSubmit();
-  const waiting = useSyncState()?.waiting ?? 0;
+  const waiting = (useSyncState()?.waiting ?? 0) + useWaitingCount();
   const [asking, setAsking] = useState(false);
   // POST, as the old header form did (a GET link could be triggered by any page).
   const signOut = () => void submit(null, { method: "post", action: "/sign-out" });

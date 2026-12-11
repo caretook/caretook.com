@@ -4,6 +4,7 @@ import type {
   GroupFileAudiences,
   StoredDocumentKind,
 } from "@caretook/data/domain";
+import type { Computed } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, careGroups, recipientDocuments } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
@@ -186,3 +187,16 @@ export const waitForDocument = async (db: SyncDb, id: string, ms = 5_000): Promi
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
 };
+
+/** Whether document `id`'s row is on this device, in any state. */
+export const documentOnDevice = async (db: SyncDb, id: string) =>
+  (
+    await db.powersync.getAll<DeviceRow<typeof recipientDocuments, "id">>(
+      "SELECT id FROM recipient_document WHERE id = ?",
+      [id],
+    )
+  ).length > 0;
+
+/** How many changes wait in PowerSync's upload queue (`ps_crud`). */
+export const uploadQueueLength = (db: SyncDb) =>
+  db.powersync.get<Computed<{ n: number }>>("SELECT count(*) AS n FROM ps_crud").then((row) => Number(row.n));

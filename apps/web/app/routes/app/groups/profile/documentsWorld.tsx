@@ -17,6 +17,7 @@ import {
   GROUP_STORAGE_LIMIT,
   isImageMime,
   MAX_SEALED_BYTES,
+  PENDING_HOLD_MINUTES,
   PERSON_STORAGE_LIMIT,
 } from "@caretook/data/domain";
 import { isWriterRole } from "@caretook/data/permissions";
@@ -42,6 +43,8 @@ export const STORE_ORIGIN = "https://files.example.test";
 /** The stand-in's group key (the real one is random, held by the key seam). */
 export const GROUP_KEY = new Uint8Array(32).fill(7);
 const LINK_SECONDS = 600;
+/** How long `begin` holds a pending row for its adder's repeat, as the server does. */
+const BEGIN_HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
 
 export type StoredDocument = {
   id: string;
@@ -62,6 +65,8 @@ export type StoredDocument = {
   createdBy: string;
   /** Who can see it (FILE_AUDIENCES). */
   audience: FileAudience;
+  /** When `begin` made it (ms); the adder's repeat `begin` gets fresh links for `BEGIN_HOLD_MS`. */
+  begunAt?: number;
 };
 
 /**
@@ -160,7 +165,7 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
 export const documentRows = (store: DocumentStore, role: GroupRole) =>
   store.documents
     .filter((d) => d.state === "ready" && fileVisibleTo(d, role))
-    .map((d) => recipientDocument({ ...d, deletedAt: d.deletedAt }));
+    .map(({ begunAt: _begunAt, ...d }) => recipientDocument({ ...d, deletedAt: d.deletedAt }));
 
 type Input = Record<string, unknown>;
 
@@ -238,6 +243,30 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       if (!audience) return refusal("documentService:audienceNotAllowed");
       if (v.fileBytes > MAX_SEALED_BYTES || (v.previewBytes ?? 0) > MAX_SEALED_BYTES)
         return refusal("documentService:tooLarge");
+      // A repeat of the adder's own pending row within the hold, every field the same, gets fresh links.
+      const before = find(input);
+      if (before) {
+        const same =
+          before.createdBy === TEST_USER.id &&
+          before.state === "pending" &&
+          !before.deletedAt &&
+          Date.now() - (before.begunAt ?? 0) < BEGIN_HOLD_MS &&
+          before.kind === v.kind &&
+          before.entryId === (v.entryId ?? null) &&
+          before.name === v.name &&
+          before.mime === v.mime &&
+          before.fileBytes === v.fileBytes &&
+          before.previewBytes === (v.previewBytes ?? null) &&
+          before.wrappedKey === v.wrappedKey &&
+          (!v.audience || before.audience === v.audience);
+        if (!same) return refusal("documentService:exists");
+        return {
+          document: apiDocument(before),
+          fileUploadUrl: `${STORE_ORIGIN}/${before.fileKey}`,
+          previewUploadUrl: before.previewKey ? `${STORE_ORIGIN}/${before.previewKey}` : null,
+          uploadHeaders: {},
+        };
+      }
       if (liveBytes() + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT)
         return refusal("documentService:groupFull");
       const stored: StoredDocument = {
@@ -256,6 +285,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         deletedAt: null,
         createdBy: TEST_USER.id,
         audience,
+        begunAt: Date.now(),
       };
       store.documents.push(stored);
       return {
