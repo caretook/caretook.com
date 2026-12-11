@@ -5,7 +5,7 @@ import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
 import type { LucideProps } from "lucide-react";
-import { ChevronRight, FileText, Image as ImageIcon, Pencil } from "lucide-react";
+import { ChevronRight, FileText, Image as ImageIcon, Pencil, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Button, EmptyState, Field, ICON, IconButton, List, Message, Section } from "~/components/ui";
@@ -14,6 +14,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { rpc } from "~/lib/core/rpc";
 import { PREVIEW_AAD, open, unwrapFileKey } from "~/lib/documents/documentFile";
 import { groupKeyFor } from "~/lib/documents/groupKey";
+import { useKeptIds } from "~/lib/documents/keptFiles";
 import { keptCopy } from "~/lib/documents/openDocument";
 import { updateDocument } from "~/lib/documents/updateDocument";
 import { RichText } from "~/lib/i18n/RichText";
@@ -220,6 +221,7 @@ function DocumentRow({
   const t = useText(profilePages);
   const online = useOnline();
   const preview = useThumbnail(document);
+  const onDevice = useKeptIds().has(document.id);
   const [renaming, setRenaming] = useState(false);
   if (renaming)
     return (
@@ -270,6 +272,14 @@ function DocumentRow({
             </span>
           )}
         </span>
+        {onDevice && (
+          <Smartphone
+            className={`text-faint ${ICON} shrink-0`}
+            role="img"
+            aria-label={t("documents.view.onDevice")}
+            data-on-device=""
+          />
+        )}
         <ChevronRight className={`text-faint ${ICON} shrink-0`} aria-hidden="true" />
       </Link>
       {canRename && (
