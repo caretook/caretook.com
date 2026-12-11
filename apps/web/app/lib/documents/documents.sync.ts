@@ -127,6 +127,14 @@ export const audienceDefaultsQuery = (groupId: string): LocalQuery => ({
   params: [groupId],
 });
 
+/** The group's two starting audiences from its row; null unless the row has both. */
+export const toAudienceDefaults = (row: AudienceDefaultsRow | undefined): GroupFileAudiences | null => {
+  const documentAudience = row?.document_audience ?? null;
+  const entryFileAudience = row?.entry_file_audience ?? null;
+  if (!isAudience(documentAudience) || !isAudience(entryFileAudience)) return null;
+  return { documentAudience, entryFileAudience };
+};
+
 const NO_DEFAULTS: AudienceDefaultsRow[] = [];
 
 /**
@@ -140,13 +148,18 @@ export function useAudienceDefaults(
   const query = audienceDefaultsQuery(groupId);
   const rows = useLiveQuery<AudienceDefaultsRow>(query.sql, query.params, initial);
   const row = rows[0];
-  return useMemo(() => {
-    const documentAudience = row?.document_audience ?? null;
-    const entryFileAudience = row?.entry_file_audience ?? null;
-    if (!isAudience(documentAudience) || !isAudience(entryFileAudience)) return null;
-    return { documentAudience, entryFileAudience };
-  }, [row?.document_audience, row?.entry_file_audience]);
+  return useMemo(() => toAudienceDefaults(row), [row]);
 }
+
+/** The group's two starting audiences as this device has them now (null until the group's row has both). */
+export const loadAudienceDefaults = async (
+  db: SyncDb,
+  groupId: string,
+): Promise<GroupFileAudiences | null> => {
+  const query = audienceDefaultsQuery(groupId);
+  const [row] = await db.powersync.getAll<AudienceDefaultsRow>(query.sql, query.params);
+  return toAudienceDefaults(row);
+};
 
 const POLL_MS = 150;
 
