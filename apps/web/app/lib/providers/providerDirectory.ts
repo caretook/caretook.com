@@ -1,7 +1,7 @@
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 import type { ListChoiceSpec } from "../../components/ui/filterModel";
 
-import { PROVIDER_TYPES, TAG_PARAM, withTagParam } from "@caretook/data/schema";
+import { PROVIDER_TYPES, TAG_PARAM } from "@caretook/data/schema";
 import { tagIdsOf } from "../tags/tagFilter";
 
 // The provider directory's list: its filters in the URL (`?q=`, then `?type=`

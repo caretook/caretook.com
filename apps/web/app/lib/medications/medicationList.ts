@@ -2,7 +2,7 @@ import type { MedicationStatus, MedicationType } from "@caretook/data/schema";
 
 import type { TagsByRecord } from "../providers/providerDirectory";
 
-import { MEDICATION_STATUSES, withTagParam } from "@caretook/data/schema";
+import { MEDICATION_STATUSES } from "@caretook/data/schema";
 import { fold, hasTag, queryTokens } from "../providers/providerDirectory";
 import { tagIdsOf } from "../tags/tagFilter";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
