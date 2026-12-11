@@ -14,7 +14,7 @@ import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 // Group settings Details' "Who sees new files" card: owners and admins, online,
 // pick the audience a new profile document and a new file on a note or event
 // start at, through careGroup.update, with Undo; others see no card, and
-// offline the choices are disabled.
+// offline it shows the two levels read-only.
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -82,11 +82,10 @@ describe("the Who sees new files card", () => {
     expect(card().elements()).toHaveLength(0);
   });
 
-  test("offline, an owner's choices are disabled", async () => {
+  test("offline, an owner sees the two levels read-only", async () => {
     await open();
-    await expect.element(profile("Writers and above")).toBeChecked();
-    await expect.element(profile("Admins and above")).toBeDisabled();
-    await expect.element(entries("Writers and above")).toBeDisabled();
-    expect(card().getByRole("button", { name: "Save" }).elements()).toHaveLength(0);
+    await expect.element(card().getByText("Writers and above")).toBeVisible();
+    await expect.element(card().getByText("Everyone")).toBeVisible();
+    expect(card().element().querySelectorAll("input, button, form")).toHaveLength(0);
   });
 });

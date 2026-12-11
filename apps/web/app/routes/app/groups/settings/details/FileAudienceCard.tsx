@@ -1,11 +1,11 @@
 import type { FileAudience } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
 
-import { groupSettings } from "@caretook/data/i18n";
+import { groupSettings, profilePages } from "@caretook/data/i18n";
 import { FILE_AUDIENCES } from "@caretook/data/domain";
 import { useState } from "react";
 import { useFetcher } from "react-router";
-import { SaveRow, SettingsCard } from "~/components/settings";
+import { Detail, Details, SaveRow, SettingsCard } from "~/components/settings";
 import { AudienceField } from "~/components/documents";
 import { useAudienceDefaults } from "~/lib/documents/documents.sync";
 import { useText } from "~/lib/i18n/useText";
@@ -16,7 +16,7 @@ import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
  * profile document and a new file on a note or event start at. Read live from
  * the device; saved online through the API (`careGroup.update`'s
  * `documentAudience` and `entryFileAudience`). The page shows it to owners and
- * admins only; offline the choices are disabled.
+ * admins only; offline it is read-only, as the page's other cards are.
  */
 export function FileAudienceCard({
   userId,
@@ -30,20 +30,32 @@ export function FileAudienceCard({
   editable: boolean;
 }) {
   const t = useText(groupSettings);
+  const levels = useText(profilePages);
   const defaults = useAudienceDefaults(groupId);
   return (
     <SettingsCard id="file-audience" title={t("details.files.title")}>
       <p className="text-muted text-sm">{t("details.files.about")}</p>
-      {defaults && (
-        // Keyed on the saved choice: a synced change resets the form.
-        <FileAudienceForm
-          key={`${defaults.documentAudience}/${defaults.entryFileAudience}`}
-          userId={userId}
-          documentAudience={defaults.documentAudience}
-          entryFileAudience={defaults.entryFileAudience}
-          editable={editable}
-        />
-      )}
+      {defaults &&
+        (editable ? (
+          // Keyed on the saved choice: a synced change resets the form.
+          <FileAudienceForm
+            key={`${defaults.documentAudience}/${defaults.entryFileAudience}`}
+            userId={userId}
+            documentAudience={defaults.documentAudience}
+            entryFileAudience={defaults.entryFileAudience}
+          />
+        ) : (
+          <Details>
+            <Detail
+              label={t("details.files.documents")}
+              value={levels(`documents.audience.${defaults.documentAudience}`)}
+            />
+            <Detail
+              label={t("details.files.entries")}
+              value={levels(`documents.audience.${defaults.entryFileAudience}`)}
+            />
+          </Details>
+        ))}
     </SettingsCard>
   );
 }
@@ -52,12 +64,10 @@ function FileAudienceForm({
   userId,
   documentAudience,
   entryFileAudience,
-  editable,
 }: {
   userId: string;
   documentAudience: FileAudience;
   entryFileAudience: FileAudience;
-  editable: boolean;
 }) {
   const t = useText(groupSettings);
   const fetcher = useFetcher<ActionResult>();
@@ -74,7 +84,6 @@ function FileAudienceForm({
         choices={FILE_AUDIENCES}
         value={documents}
         onChange={setDocuments}
-        disabled={!editable}
       />
       <AudienceField
         name="entryFileAudience"
@@ -82,9 +91,8 @@ function FileAudienceForm({
         choices={FILE_AUDIENCES}
         value={entries}
         onChange={setEntries}
-        disabled={!editable}
       />
-      {editable && <SaveRow busy={fetcher.state !== "idle"} result={result} />}
+      <SaveRow busy={fetcher.state !== "idle"} result={result} />
     </fetcher.Form>
   );
 }
