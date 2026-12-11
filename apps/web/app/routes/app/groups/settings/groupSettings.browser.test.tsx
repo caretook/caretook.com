@@ -98,18 +98,25 @@ describe("Details", () => {
     await expect.element(NAME()).toHaveValue(TEST_GROUP.name);
     expect(
       [...document.querySelectorAll<HTMLElement>("main [data-section]")].map((s) => s.dataset.section),
-    ).toEqual(["group-details", "care-recipient", "easy-tiles", "details-outside-allowed", "delete-group"]);
+    ).toEqual([
+      "group-details",
+      "care-recipient",
+      "easy-tiles",
+      "file-audience",
+      "details-outside-allowed",
+      "delete-group",
+    ]);
     expect(document.querySelector("main [data-profile-note] a")?.getAttribute("href")).toBe(
       `/app/groups/${TEST_GROUP.id}/profile`,
     );
     expect(document.querySelector("[data-needs-connection]")).toBeNull();
-    // Every input is labelled: the name is the only one (easy mode's tiles card and the
-    // owners' details switch and delete card have their own tests).
+    // Every input is labelled: the name is the only one (easy mode's tiles card, the new-file
+    // audience card and the owners' details switch and delete card have their own tests).
     const labels = [...document.querySelectorAll<HTMLInputElement>("main input:not([type=hidden])")]
       .filter(
         (i) =>
           !i.closest(
-            "[data-section=easy-tiles], [data-section=details-outside-allowed], [data-section=delete-group]",
+            "[data-section=easy-tiles], [data-section=file-audience], [data-section=details-outside-allowed], [data-section=delete-group]",
           ),
       )
       .map((i) => document.querySelector(`label[for="${i.id}"]`)?.textContent?.trim());
