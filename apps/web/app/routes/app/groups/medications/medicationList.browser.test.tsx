@@ -178,6 +178,7 @@ describe("the list", () => {
     expect(document.querySelector("main [data-filter-result]")?.textContent).toBe(
       textOf(common)("kit.activeFilters.result", { count: 1 }),
     );
+    await choose("Over the counter");
     await choose("Supplement");
     await expect
       .poll(() => document.querySelector("[data-empty]")?.textContent)
