@@ -2,6 +2,7 @@ import { readEntryPeople } from "@caretook/data/domain";
 import { ENGLISH, planner, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
+import { readListChoices, writeListChoices } from "../../../../components/ui/filterModel";
 import {
   emptyPastText,
   emptyUpcomingText,
@@ -13,7 +14,11 @@ import {
   setShow,
   showsEntry,
   tabSearch,
-  upcomingFilterSections,
+  upcomingEntryFilters,
+  upcomingSheetSections,
+  upcomingSheetSpecs,
+  upcomingSheetState,
+  upcomingShowOnly,
 } from "./upcomingFilters";
 
 const A = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c00a1";
@@ -23,43 +28,26 @@ const U = "6f1c1d1e-0000-4000-8000-000000000002";
 const URGENT = { id: T, name: "Urgent" };
 
 describe("parseUpcomingFilters", () => {
-  it("reads events only (?kind=event), todos only (?show=todos) and the author", () => {
-    expect(parseUpcomingFilters(`?kind=event&author=${A}`)).toEqual({
-      kind: "event",
-      author: A,
-      show: "event",
-      todosOnly: false,
-      tag: null,
-      view: "tree",
-      who: "everyone",
-    });
-    expect(parseUpcomingFilters(`?show=todos&author=${A}`)).toEqual({
-      kind: null,
-      author: A,
-      show: "todos",
-      todosOnly: true,
-      tag: null,
-      view: "tree",
-      who: "everyone",
-    });
-    expect(parseUpcomingFilters("")).toEqual({
-      kind: null,
-      author: null,
-      show: "all",
-      todosOnly: false,
-      tag: null,
-      view: "tree",
-      who: "everyone",
-    });
-    expect(parseUpcomingFilters(`?tag=${T}`).tag).toBe(T);
-    // The todo view.
+  const NONE = { show: "all", authors: [], tags: [], view: "tree", who: "everyone" };
+
+  it("reads one-value links as before: events only, todos only, the author, the tag, the view", () => {
+    expect(parseUpcomingFilters(`?kind=event&author=${A}`)).toEqual({ ...NONE, show: "event", authors: [A] });
+    expect(parseUpcomingFilters(`?show=todos&author=${A}`)).toEqual({ ...NONE, show: "todos", authors: [A] });
+    expect(parseUpcomingFilters("")).toEqual(NONE);
+    expect(parseUpcomingFilters(`?tag=${T}`).tags).toEqual([T]);
     expect(parseUpcomingFilters("?show=todos&subtasks=own")).toMatchObject({ show: "todos", view: "own" });
   });
 
-  it("reads a kind Upcoming doesn't list as All", () => {
+  it("reads every author and tag, lower-cased and once each, a bad one dropped", () => {
+    expect(
+      parseUpcomingFilters(`?author=${A}&tag=${U}&author=${B.toUpperCase()}&author=x&tag=${T}&tag=${U}`),
+    ).toMatchObject({ authors: [A, B], tags: [U, T] });
+  });
+
+  it("reads a kind Upcoming doesn't list as all", () => {
     for (const search of ["?kind=vital", "?kind=note", "?kind=nonsense", "?show=nonsense"])
-      expect(parseUpcomingFilters(search)).toMatchObject({ kind: null, show: "all", todosOnly: false });
-    expect(parseUpcomingFilters(`?kind=vital&author=${A}`).author).toBe(A);
+      expect(parseUpcomingFilters(search).show).toBe("all");
+    expect(parseUpcomingFilters(`?kind=vital&author=${A}`).authors).toEqual([A]);
   });
 
   it("reads who it's assigned to (?who=), an unknown one as everyone", () => {
@@ -69,8 +57,20 @@ describe("parseUpcomingFilters", () => {
       expect(parseUpcomingFilters(search).who).toBe("everyone");
   });
 
-  it("lets todos only win over events when both are written", () => {
-    expect(parseUpcomingFilters("?kind=event&show=todos")).toMatchObject({ kind: null, show: "todos" });
+  it("lets todos only win over events when both are written, in either order", () => {
+    expect(parseUpcomingFilters("?kind=event&show=todos").show).toBe("todos");
+    expect(parseUpcomingFilters("?show=todos&kind=event").show).toBe("todos");
+  });
+});
+
+describe("upcomingEntryFilters", () => {
+  it("asks the entry queries for events only under Events, and narrows by the authors and the group's tags", () => {
+    expect(upcomingEntryFilters({ show: "event", authors: [], tags: [] }, []).kind).toBe("event");
+    for (const show of ["all", "todos"] as const)
+      expect(upcomingEntryFilters({ show, authors: [], tags: [] }, []).kind).toBeNull();
+    const filters = upcomingEntryFilters({ show: "all", authors: [A, B], tags: [T, U] }, [T]);
+    expect(filters).toMatchObject({ author: null, tag: null });
+    expect(filters.narrow?.params).toEqual([A, B, T]);
   });
 });
 
@@ -172,39 +172,65 @@ describe("onlyQueryChanged", () => {
   });
 });
 
-describe("the Planner's filter options (tags)", () => {
-  it("Upcoming has Show and Subtasks without tags, and Show, Tag, Subtasks with them", () => {
-    expect(upcomingFilterSections("", "all", []).map((s) => s.id)).toEqual(["show", "subtasks"]);
-    const sections = upcomingFilterSections(`?kind=event&tag=${T}`, "event", [URGENT]);
-    expect(sections.map((s) => [s.id, s.current])).toEqual([
-      ["show", "event"],
-      ["tag", T],
-      ["subtasks", "tree"],
+describe("Upcoming's filter sheet", () => {
+  const TAGS = [URGENT, { id: U, name: "Care home move" }];
+
+  it("has Show, Assigned to, then Tag only when the group has tags, then Subtasks; Show has no All", () => {
+    expect(upcomingSheetSections([]).map((s) => s.id)).toEqual(["show", "who", "subtasks"]);
+    const sections = upcomingSheetSections(TAGS);
+    expect(sections.map((s) => [s.id, s.pick])).toEqual([
+      ["show", "one"],
+      ["who", "one"],
+      ["tag", "any"],
+      ["subtasks", "one"],
     ]);
-    expect(sections[1]!.options.map((o) => [o.label, o.search])).toEqual([
-      ["Any", "?kind=event"],
-      ["Urgent", `?kind=event&tag=${T}`],
+    expect(sections[0]?.options.map((o) => [o.id, o.label])).toEqual([
+      ["event", "Events"],
+      ["todos", "Todos"],
     ]);
-    // Show's choices keep the tag.
-    expect(sections[0]!.options.find((o) => o.id === "todos")?.search).toBe(`?show=todos&tag=${T}`);
   });
 
-  it("Upcoming's Subtasks section is the todo lists' one: its options keep the filters", () => {
-    const search = `?show=todos&tag=${T}&subtasks=own`;
-    const sections = upcomingFilterSections(search, "todos", [URGENT], "own");
-    const view = sections.at(-1)!;
-    expect(view).toMatchObject({ id: "subtasks", title: "Subtasks", current: "own" });
-    expect(view.chipLabel).toBe("Subtasks on their own");
-    expect(view.options.map((o) => [o.label, o.search])).toEqual([
-      ["In their tree", `?show=todos&tag=${T}`],
-      ["On their own", search],
-    ]);
-    // Show's choices keep the view.
-    expect(sections[0]!.options.find((o) => o.id === "all")?.search).toBe(`?tag=${T}&subtasks=own`);
-    // Without `view`, it's read from the search.
-    expect(upcomingFilterSections("?subtasks=own", "all", []).at(-1)?.current).toBe("own");
+  it("its state is what the URL reads, the group's tags only", () => {
+    const search = `?show=todos&who=mine&tag=${T}&tag=${A}&subtasks=own`;
+    const filters = parseUpcomingFilters(search);
+    expect(upcomingSheetState(filters, [URGENT])).toEqual({
+      chosen: { show: ["todos"], who: ["mine"], tag: [T], subtasks: ["own"] },
+    });
+    // The bar's own reading of the URL agrees.
+    expect(readListChoices(search, upcomingSheetSpecs(TAGS))).toEqual(upcomingSheetState(filters, [URGENT]));
+    expect(upcomingSheetState(parseUpcomingFilters(""), [])).toEqual({ chosen: {} });
   });
 
+  it("writes Show to ?kind=event or ?show=todos, dropping the other, and keeps the author, the text and the rest", () => {
+    const specs = upcomingSheetSpecs(TAGS);
+    const write = (search: string, chosen: Record<string, string[]>) =>
+      writeListChoices(search, specs, { chosen });
+    expect(write(`?author=${A}&q=eye`, { show: ["event"] })).toBe(`?author=${A}&q=eye&kind=event`);
+    expect(write(`?kind=event&author=${A}`, { show: ["todos"] })).toBe(`?author=${A}&show=todos`);
+    expect(write(`?show=todos&author=${A}&tag=${T}`, { tag: [T, U] })).toBe(`?author=${A}&tag=${T}&tag=${U}`);
+    // An unknown kind drops on any change.
+    expect(write("?kind=vital", {})).toBe("");
+  });
+});
+
+describe("Upcoming's row links", () => {
+  it("an avatar shows that one person, in place of any others, the tags kept; where you are when it already does", () => {
+    expect(upcomingShowOnly.author(`?author=${A}&author=${B}&tag=${T}&tag=${U}`, B.toUpperCase())).toBe(
+      `?author=${B}&tag=${T}&tag=${U}`,
+    );
+    expect(upcomingShowOnly.author(`?tag=${T}&tag=${U}`, A)).toBe(`?tag=${T}&tag=${U}&author=${A}`);
+    expect(upcomingShowOnly.author(`?author=${A}&q=x`, A)).toBe(`?author=${A}&q=x`);
+  });
+
+  it("the kind icon shows events only, every author and tag kept", () => {
+    expect(upcomingShowOnly.kind(`?author=${A}&author=${B}&tag=${T}&tag=${U}`, "event")).toBe(
+      `?kind=event&author=${A}&author=${B}&tag=${T}&tag=${U}`,
+    );
+    expect(upcomingShowOnly.kind(`?tag=${T}&kind=event`, "event")).toBe(`?tag=${T}&kind=event`);
+  });
+});
+
+describe("the Planner's tags", () => {
   it("Past carries its tags as one chip, and none without one; x drops every tag, Undo puts them back", () => {
     const [chip, ...rest] = pastTagChip([URGENT, { id: U, name: "Care home move" }]);
     expect(rest).toEqual([]);
@@ -225,29 +251,6 @@ describe("the Planner's filter options (tags)", () => {
 });
 
 describe("the Assigned to filter", () => {
-  it("has its section after Show only when given who, its options keeping the filters", () => {
-    const search = `?kind=event&tag=${T}&who=mine`;
-    expect(upcomingFilterSections(search, "event", [URGENT]).map((s) => s.id)).toEqual([
-      "show",
-      "tag",
-      "subtasks",
-    ]);
-    const sections = upcomingFilterSections(search, "event", [URGENT], "tree", "mine");
-    expect(sections.map((s) => [s.id, s.current])).toEqual([
-      ["show", "event"],
-      ["who", "mine"],
-      ["tag", T],
-      ["subtasks", "tree"],
-    ]);
-    expect(sections[1]!.options.map((o) => [o.id, o.search])).toEqual([
-      ["everyone", `?kind=event&tag=${T}`],
-      ["mine", search],
-      ["unassigned", `?kind=event&tag=${T}&who=unassigned`],
-    ]);
-    // Show's choices keep who.
-    expect(sections[0]!.options.find((o) => o.id === "all")?.search).toBe(`?tag=${T}&who=mine`);
-  });
-
   describe("showsEntry", () => {
     const SAM = "u-sam";
     const ANA = "u-ana";

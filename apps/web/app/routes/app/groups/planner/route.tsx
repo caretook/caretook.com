@@ -5,8 +5,11 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { useState } from "react";
 import { useLocation } from "react-router";
+import { ShowOnlyContext } from "~/components/entry";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { useMemberLookOf } from "~/lib/care-groups/useMemberLooks";
+import { formatOrList } from "~/lib/core/format";
 import { sessionContext } from "~/lib/auth/session";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -14,7 +17,13 @@ import { useWords } from "~/lib/i18n/useWords";
 import { loadUpcoming } from "./loadUpcoming";
 import { PlannerHeader } from "./PlannerHeader";
 import { upcomingFilterBar } from "./plannerFilters";
-import { emptyUpcomingText, onlyQueryChanged, parseUpcomingFilters, plannerQueryOf } from "./upcomingFilters";
+import {
+  emptyUpcomingText,
+  onlyQueryChanged,
+  parseUpcomingFilters,
+  plannerQueryOf,
+  upcomingShowOnly,
+} from "./upcomingFilters";
 import { UpcomingList } from "./UpcomingList";
 import { useUpcomingData } from "./useUpcomingData";
 
@@ -23,9 +32,11 @@ import { useUpcomingData } from "./useUpcomingData";
 // todos merged in by day, read from the device's local
 // copy (live, so it works offline and follows other members' changes). What
 // counts as upcoming is worked out from the clock (`lib/appointments/upcoming`), never
-// stored. `?kind=event` (events only), `?show=todos` (todos only), `?author=`,
-// `?who=` (Assigned to), `?tag=` (both for events and todos) and the search box's `?q=` filter it;
-// `?subtasks=own` lists each dated todo on its own row.
+// stored. `?kind=event` (events only), `?show=todos` (todos only), `?author=`
+// (any of several, set from a row's avatar), `?who=` (Assigned to), `?tag=` (any
+// of several, events and todos alike) and the search box's `?q=` filter it;
+// `?subtasks=own` lists each dated todo on its own row. A row's kind icon and
+// avatar keep the other filters (`upcomingShowOnly`).
 // For the easy roles it's the list alone, read-only: no Add, tabs, filters
 // or row menus (they tick only their own todos).
 
@@ -52,7 +63,7 @@ export function shouldRevalidate({
 }
 
 export default function Planner({ loaderData, params }: Route.ComponentProps) {
-  const { kind, author, show, todosOnly, tag, view, who } = loaderData;
+  const { show, authors, tags, view, who } = loaderData;
   const { groupId } = params;
   const { easyRole } = useGroup();
   const t = useText(planner);
@@ -61,16 +72,21 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
   const urlQuery = plannerQueryOf(useLocation().search);
   const [typed, setText] = useState(urlQuery);
   const text = easyRole ? "" : typed;
-  const data = useUpcomingData({
-    groupId,
-    filters: { kind, author, tag },
-    todosOnly,
-    view,
-    who,
-    q: text,
-    initial: loaderData,
-  });
-  const authorName = author ? data.nameOf(author) : null;
+  const data = useUpcomingData({ groupId, show, authors, tags, view, who, q: text, initial: loaderData });
+  const lookOf = useMemberLookOf();
+  const chosen = authors.map((userId) => ({
+    userId,
+    name: data.nameOf(userId),
+    image: data.imageOf(userId),
+    look: lookOf(userId),
+  }));
+  const names = (named: readonly { name: string }[]) =>
+    named.length
+      ? formatOrList(
+          named.map((n) => n.name),
+          words.language,
+        )
+      : null;
 
   return (
     <Page data-planner>
@@ -81,22 +97,24 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
           view="upcoming"
           bar={upcomingFilterBar(
             { value: text, urlQuery, onChange: setText },
-            show,
-            author && authorName ? { userId: author, name: authorName, image: data.imageOf(author) } : null,
+            { show, who, view },
+            chosen,
             data.tags,
-            view,
-            who,
+            data.chosenTags,
+            data.count,
             words,
           )}
         />
       )}
-      <UpcomingList
-        data={data}
-        groupId={groupId}
-        label={t("list.upcoming")}
-        empty={emptyUpcomingText(show, authorName, text, data.tag?.name, who, words)}
-        readOnly={easyRole}
-      />
+      <ShowOnlyContext.Provider value={upcomingShowOnly}>
+        <UpcomingList
+          data={data}
+          groupId={groupId}
+          label={t("list.upcoming")}
+          empty={emptyUpcomingText(show, names(chosen), text, names(data.chosenTags), who, words)}
+          readOnly={easyRole}
+        />
+      </ShowOnlyContext.Provider>
     </Page>
   );
 }

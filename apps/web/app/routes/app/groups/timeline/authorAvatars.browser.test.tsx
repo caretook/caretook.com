@@ -139,7 +139,7 @@ describe("on the Planner", () => {
     expectRosa(avatarIn(link));
 
     const chip = await found(() =>
-      document.querySelector('a[aria-label="By Rosa Delgado: clear this filter"]'),
+      document.querySelector('button[aria-label="By: Rosa Delgado: clear this filter"]'),
     );
     expectRosa(avatarIn(chip));
   });

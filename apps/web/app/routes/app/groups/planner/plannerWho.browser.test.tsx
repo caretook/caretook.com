@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { entryMember, entryNeed, recordTag, tag, TEST_USER, todo } from "../../../../../test/fixtures";
 import { fixClock, found } from "../../../../../test/found";
+import { sheetFits } from "../../../../../test/sheet";
 import {
   CARDIOLOGY,
   DENTIST,
@@ -88,16 +89,21 @@ const MY_EVENTS = [THERAPY, DENTIST, EYES_NEW];
 const OPEN_EVENTS = [CARDIOLOGY, HOSPICE];
 
 const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
-const choose = async (option: string) => {
+/** Opens Upcoming's filter sheet, taps each option in turn and closes it. */
+const choose = async (...options: string[]) => {
   await expect.element(filterButton()).toBeVisible();
   await userEvent.click(filterButton());
-  await userEvent.click(page.getByRole("menuitemradio", { name: option, exact: true }));
-  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  const sheet = page.getByRole("dialog", { name: "Filter the Planner" });
+  await expect.element(sheet).toBeVisible();
+  await sheetFits();
+  for (const option of options)
+    await userEvent.click(sheet.getByRole("button", { name: option, exact: true }));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet).not.toBeInTheDocument();
 };
+/** The chips of the filters on, by their labels. */
 const chips = () =>
-  [...document.querySelectorAll<HTMLElement>('main nav[aria-label="Filters on"] a')].map((a) =>
-    a.textContent?.trim(),
-  );
+  [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
 const tab = (label: string) =>
   found(() =>
     [
@@ -161,21 +167,20 @@ describe("with the other filters", () => {
   });
 });
 
-describe("the menu, the chip and the tabs", () => {
-  test("a choice goes in the URL with its chip, counted; the chip drops it alone, Clear filters all", async () => {
+describe("the sheet, the chip and the tabs", () => {
+  test("a choice goes in the URL with its chip, counted; the chip drops it alone, Clear all every one", async () => {
     const device = await open("?kind=event");
     await choose(todoWho.unassigned);
     await expect.poll(() => chips()).toEqual(["Events", todoWho.unassigned]);
     await shows(OPEN_EVENTS, []);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
-    await userEvent.click(page.getByRole("link", { name: `${todoWho.unassigned}: clear this filter` }));
+    await userEvent.click(page.getByRole("button", { name: `${todoWho.unassigned}: clear this filter` }));
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?kind=event`);
     await shows(ALL_EVENTS, []);
 
     await choose(todoWho.mine);
     await shows(MY_EVENTS, []);
-    await userEvent.click(filterButton());
-    await userEvent.click(page.getByRole("menuitem", { name: common.text.kit.clearFilters }));
+    await userEvent.click(page.getByRole("button", { name: common.text.kit.filterSheet.clearAll }));
     await expect.poll(() => device.location()).toBe(PLANNER_URL);
     await shows(ALL_EVENTS, TODOS);
     expect(chips()).toEqual([]);

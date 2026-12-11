@@ -80,17 +80,19 @@ const plannerRows = () =>
     (r) => r.dataset.upcomingItem ?? r.dataset.plannerTodo,
   );
 const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
-const choose = async (option: string) => {
+/** Opens Upcoming's filter sheet, taps each option in turn and closes it. */
+const choose = async (...options: string[]) => {
   await expect.element(filterButton()).toBeVisible();
   await userEvent.click(filterButton());
-  await userEvent.click(page.getByRole("menuitemradio", { name: option, exact: true }));
-  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  const sheet = page.getByRole("dialog", { name: "Filter the Planner" });
+  await expect.element(sheet).toBeVisible();
+  await sheetFits();
+  for (const option of options)
+    await userEvent.click(sheet.getByRole("button", { name: option, exact: true }));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet).not.toBeInTheDocument();
 };
-const filterChips = () =>
-  [...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Filters on"] a')].map((a) =>
-    a.textContent?.trim(),
-  );
-/** The filter sheet's chips (the Past tab's), by their names. */
+/** The filter sheet's chips, by their names. */
 const sheetChips = () =>
   [...document.querySelectorAll('main ul[aria-label="Filters on"] button')].map((b) =>
     b.getAttribute("aria-label"),
@@ -193,10 +195,11 @@ describe("?tag= on the Planner", () => {
     await first.screen.unmount();
     const device = await open(`${PLANNER}?tag=${MOVE.id}`);
     await expect.poll(plannerRows).toEqual([FORMS.id, VISIT.id]);
+    await expect.poll(sheetChips).toEqual(["Care home move: clear this filter"]);
     await device.unsync([MOVE]);
     await device.settle();
     await expect.poll(plannerRows).toEqual([PHARMACY.id, FORMS.id, VISIT.id, DENTIST.id]);
-    await expect.poll(filterChips).toEqual([]);
+    await expect.poll(sheetChips).toEqual([]);
   });
 
   test("a writer tags and untags an event's row without opening it; a tap beside the chips opens it; ⋯ has no Tags", async () => {
