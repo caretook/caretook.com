@@ -5,6 +5,9 @@ import type { SeededDocument } from "../profile/documentsWorld";
 import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
 import { ERRORS } from "@caretook/data/errors";
 import { profilePages } from "@caretook/data/i18n";
+import { ImagePlus } from "lucide-react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -19,6 +22,7 @@ import {
   newDocumentStore,
   sealDocument,
 } from "../profile/documentsWorld";
+import { DOCUMENT_ACCEPT } from "../profile/documents/DocumentForm";
 import * as entryRoute from "./route";
 import * as fileRoute from "./files/view/route";
 
@@ -154,6 +158,27 @@ describe("adding a file to an entry", () => {
       .toBe("true");
     await expect.element(page.elementLocator(add)).toBeVisible();
     expect(add.disabled).toBe(false);
+  });
+
+  test("Add reads Add Image with the editor's add-image icon, opens the picker and adds the chosen file", async () => {
+    const device = await open(EVENT);
+    const add = await found(addButton);
+    await expect.element(page.getByRole("button", { name: "Add Image" })).toBeVisible();
+    const icon = document.createElement("div");
+    icon.innerHTML = renderToStaticMarkup(createElement(ImagePlus));
+    expect(add.querySelector("svg")?.innerHTML).toBe(icon.querySelector("svg")?.innerHTML);
+    const field = await found(input);
+    expect(field.accept).toBe(DOCUMENT_ACCEPT);
+    let opened = 0;
+    field.addEventListener("click", (e) => {
+      e.preventDefault();
+      opened += 1;
+    });
+    await userEvent.click(add);
+    expect(opened).toBe(1);
+    await pick(new File([await drawnJpeg(640, 400)], "scan.jpg", { type: "image/jpeg" }));
+    await found(() => band()?.querySelector("[data-document]"));
+    expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: EVENT.id, state: "ready" }]);
   });
 
   test("an Easy helper has Add on their own note", async () => {

@@ -59,6 +59,7 @@ export default {
     },
     files: {
       title: "Archivos",
+      add: "Agregar imagen",
       stack_one: "{{count}} archivo",
       stack_many: "{{count}} archivos",
       stack_other: "{{count}} archivos",
