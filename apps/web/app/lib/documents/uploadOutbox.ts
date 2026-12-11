@@ -32,7 +32,9 @@ import { isNetworkError } from "../sync/networkError";
 // (once, kept with the entry, so a repeat `begin` is the same document's),
 // `begin`, the PUTs, `confirm`, then the entry is marked confirmed and stays,
 // still shown, until its ready row is on the device (or a day has passed): a
-// drain settles it then, and never begins a confirmed entry again. A file on
+// drain settles it then, and never begins a confirmed entry again. An entry
+// answered `exists` past the server's hold asks `confirm` first, so one whose
+// mark failed after its confirm isn't uploaded again as a second document. A file on
 // a note or event waits until PowerSync's upload queue is empty, so the entry
 // it's on reaches the server first. No connection, a "slow down" (408, 429), a store
 // fault, a store 403 (an expired link; up to `STORE_FORBIDDEN_TRIES`) or a
@@ -109,6 +111,28 @@ const settleIfArrived = async (db: SyncDb, userId: string, id: string, confirmed
     await settle(userId, id);
 };
 
+/** The server confirmed `id`: it stays, shown, until its row arrives; uploaded, it never begins again. */
+const uploaded = async (db: SyncDb, userId: string, id: string) => {
+  await markConfirmed(userId, id);
+  if (await documentOnDevice(db, id)) await settle(userId, id);
+};
+
+/**
+ * Whether the server has `id` ready as this user's upload: `confirm` answers
+ * a ready document as is. False when it refuses (not theirs, gone, or a
+ * pending one it drops), null when it can't say now (no connection, a fault).
+ */
+const readyOnServer = async (id: string, userId: string): Promise<boolean | null> => {
+  try {
+    await rpc.documents.confirm({ id }, { context: { forUser: userId } });
+    return true;
+  } catch (error) {
+    if (refusalCode(error)) return false;
+    console.warn(`Outbox: couldn't ask whether document ${id} is uploaded; it waits`, error);
+    return null;
+  }
+};
+
 /** What became of one entry: `stop` ends the drain (no connection), `next` goes on to the next entry. */
 type Outcome = "stop" | "next";
 
@@ -136,9 +160,7 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     if (entry.preview && links.previewUploadUrl)
       await upload(links.previewUploadUrl, links.uploadHeaders, entry.preview);
     await rpc.documents.confirm({ id }, context);
-    // It stays, shown, until its row arrives; uploaded, it never begins again.
-    await markConfirmed(userId, id);
-    if (await documentOnDevice(db, id)) await settle(userId, id);
+    await uploaded(db, userId, id);
     return "next";
   } catch (error) {
     if (error instanceof UploadFailed) {
@@ -170,8 +192,15 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
         await settle(userId, id);
         return "next";
       }
-      // Past the hold the server's pending row isn't this entry's any more: it goes as a new document.
+      // Past the hold the server's pending row isn't this entry's any more: it goes as a new document,
+      // unless the server already has it ready (a confirm that went through, its mark failing after).
       if (again && entry.begun && Date.now() - entry.begun.at > BEGIN_HOLD_MS) {
+        const ready = await readyOnServer(id, userId);
+        if (ready === null) return "next";
+        if (ready) {
+          await uploaded(db, userId, id);
+          return "next";
+        }
         const next = await resealed(userId, entry);
         return next ? uploadOne(db, userId, next, false) : "next";
       }
