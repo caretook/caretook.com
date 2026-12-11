@@ -21,8 +21,8 @@ import { BEGIN_HOLD_MS, discardWaiting, drainOutbox, rewait, useWaiting } from "
 
 // The outbox over the stand-in server and store: a file added offline waits on
 // the device and uploads once it's back online, in order behind the note it's
-// on; a store that says no leaves it for the next drain; a refusal stays on it
-// until it's removed (with Undo). The sign-out warning counts it. Fictional
+// on; a store fault or a "slow down" leaves it for the next drain; a refusal,
+// the store's too, stays on it until it's removed (with Undo). The sign-out warning counts it. Fictional
 // drawn images only.
 
 const ROLE: GroupRole = "owner";
@@ -60,12 +60,26 @@ function OutboxProbe() {
 
 const probe = () => document.querySelector<HTMLOutputElement>("output[data-waiting]")?.dataset;
 
-/** A device on the stand-in, whose confirmed uploads sync back; each `begin` asked is counted. */
+/** A "slow down" as oRPC sends one. */
+const tooManyRequests = () =>
+  Response.json(
+    {
+      json: { defined: false, code: "TOO_MANY_REQUESTS", status: 429, message: "Too many requests" },
+      meta: [],
+    },
+    { status: 429 },
+  );
+
+/**
+ * A device on the stand-in, whose confirmed uploads sync back; each `begin`
+ * asked is counted, and answered 429 while `server.slowDown` is set.
+ */
 const start = async () => {
   const store = newDocumentStore();
   const synced: { device?: Device } = {};
   const handlers = documentHandlers(store, ROLE, async () => synced.device?.sync(documentRows(store, ROLE)));
   const begins: string[] = [];
+  const server = { slowDown: false };
   const device = await renderWithDevice({
     element: <OutboxProbe />,
     role: ROLE,
@@ -73,14 +87,14 @@ const start = async () => {
       ...handlers,
       "documents.begin": (input: unknown) => {
         begins.push((input as { id: string }).id);
-        return handlers["documents.begin"](input);
+        return server.slowDown ? tooManyRequests() : handlers["documents.begin"](input);
       },
     },
   });
   synced.device = device;
   const ready = (id: string) =>
     device.query<{ id: string }>("SELECT id FROM recipient_document WHERE id = ? AND state = 'ready'", [id]);
-  return { device, store, begins, ready };
+  return { device, store, server, begins, ready };
 };
 
 const addOffline = async (device: Device, target: { kind: "other" } | { entryId: string }, name: string) => {
@@ -127,9 +141,42 @@ describe("the outbox", () => {
 
     store.refusePuts = 503;
     await drainOutbox(device.db, device.user.id);
-    expect(await waitingIds()).toEqual([id]);
+    expect((await waiting(TEST_USER.id)).map((entry) => [entry.id, entry.refused])).toEqual([
+      [id, undefined],
+    ]);
 
     delete store.refusePuts;
+    await drainOutbox(device.db, device.user.id);
+    expect(begins).toEqual([id, id]);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("a store that refuses for good marks it refused", async () => {
+    const { device, store } = await start();
+    await addOffline(device, { kind: "other" }, "Fictional x-ray");
+    online = true;
+
+    store.refusePuts = 403;
+    await drainOutbox(device.db, device.user.id);
+    expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual(["storeRefused"]);
+  });
+
+  test("a server's slow down waits, warned with its error, and the next drain uploads it", async () => {
+    const { device, server, begins, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional prescription");
+    online = true;
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    server.slowDown = true;
+    await drainOutbox(device.db, device.user.id);
+    expect((await waiting(TEST_USER.id)).map((entry) => [entry.id, entry.refused])).toEqual([
+      [id, undefined],
+    ]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(id), expect.objectContaining({ status: 429 }));
+    warn.mockRestore();
+
+    server.slowDown = false;
     await drainOutbox(device.db, device.user.id);
     expect(begins).toEqual([id, id]);
     expect(await ready(id)).toEqual([{ id }]);
