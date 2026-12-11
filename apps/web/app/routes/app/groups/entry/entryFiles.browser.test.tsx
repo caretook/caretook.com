@@ -3,14 +3,21 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import type { SeededDocument } from "../profile/documentsWorld";
 
 import { profilePages } from "@caretook/data/i18n";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, at } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
-import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
+import {
+  documentHandlers,
+  documentRows,
+  drawnJpeg,
+  newDocumentStore,
+  sealDocument,
+} from "../profile/documentsWorld";
 import * as entryRoute from "./route";
 import * as fileRoute from "./files/view/route";
 
@@ -155,5 +162,41 @@ describe("an entry's Files band", () => {
   test("another entry's file sent to this entry's URL lands on the entry's page", async () => {
     const device = await open([ELSEWHERE], { url: appUrls.entryFile(TEST_GROUP.id, NOTE.id, ELSEWHERE.id) });
     await expect.poll(() => device.location()).toBe(entryUrl(NOTE.id));
+  });
+
+  describe("with a file waiting to upload", () => {
+    let online = true;
+    beforeEach(async () => {
+      online = false;
+      Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+      await forgetDeviceFiles();
+    });
+    afterEach(async () => {
+      delete (navigator as { onLine?: boolean }).onLine;
+      await forgetDeviceFiles();
+    });
+
+    const addOffline = async (name: string) => {
+      const field = await found(() => band()?.querySelector<HTMLInputElement>("input[type=file]"));
+      const chosen = new DataTransfer();
+      chosen.items.add(new File([await drawnJpeg(640, 400)], name, { type: "image/jpeg" }));
+      field.files = chosen.files;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+      await found(() => band()?.querySelector("[data-waiting-document]"));
+    };
+
+    test("a note with only a waiting file opens its band on the waiting row", async () => {
+      await open([], {});
+      await addOffline("only.jpg");
+      await expect.poll(() => toggle()?.getAttribute("aria-expanded")).toBe("true");
+      expect(band()?.querySelector("[data-waiting-document]")).not.toBeNull();
+    });
+
+    test("a note with a ready file stays closed with its stack, though a file waits", async () => {
+      await open([FILE]);
+      await found(() => band()?.querySelector("[data-section-summary] [data-file-stack]"));
+      await addOffline("later.jpg");
+      expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+    });
   });
 });
