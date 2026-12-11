@@ -18,6 +18,9 @@
 #          (`vitest run --changed BASE`), then the integration companions that
 #          run doesn't reach in another; no component test beyond the OWN files
 #          and the component companions
+#   A slice or quick check whose diff's only package changes are i18n catalogs runs,
+#   of those related integration tests, only the ones the catalogs reach by the module
+#   graph (catalog-reach.mjs), and its opening line says so and how many it kept.
 #   full:  what `pnpm check` runs, then the build budget
 # A slice or quick check writes "<test files run> <test files in all>" to
 # $RISA_CHECK_COUNTS when it is set (the tool logs them).
@@ -75,9 +78,33 @@ budget=0
 if [[ $mode != full ]] && bundle_diff; then budget=1; fi
 also=""
 ((budget == 0)) || also=", then the build budget"
+files() { pnpm exec vitest list --filesOnly "$@" | awk '/\.test\.[a-z]+$/ {print $NF}' | sort -u; }
+# A slice or quick check whose diff's only package changes are i18n catalogs runs, of
+# the integration tests related to it (`--changed`, which reaches every service through
+# the catalog indexes), only those its catalogs reach by the module graph
+# (catalog-reach.mjs: the rule and when it can't be sure). Unsure, or a listing or
+# reader that fails, runs today's selection and says why. narrowed_int: the kept tests.
+narrowed=0 narrowed_int="" related_what="the integration tests related to the diff"
+if [[ $mode != full ]] && diff_files=$(git diff --name-only --no-renames "$base" --) &&
+  node "$here/catalog-reach.mjs" --probe <<< "$diff_files"; then
+  verdict=""
+  if files --project integration --changed "$base" > "$work/related"; then
+    verdict=$(node "$here/catalog-reach.mjs" "$work/related" <<< "$diff_files") || verdict="whole catalog-reach.mjs failed (its error is above)"
+  else
+    verdict="whole Vitest couldn't list the integration tests related to the diff"
+  fi
+  if [[ $verdict == narrowed* ]]; then
+    narrowed=1
+    narrowed_int=$(tail -n +2 <<< "$verdict")
+    read -r _ kept of <<< "$(head -n 1 <<< "$verdict")"
+    related_what="of the $of integration tests related to the diff the $kept its i18n catalogs reach by the module graph (narrowed: its only package changes are catalogs)"
+  else
+    echo "Not narrowed to what the diff's i18n catalogs reach: ${verdict#whole }" >&2
+  fi
+fi
 case $mode in
-  slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, its companion tests, and the integration and component tests it adds or edits$also" ;;
-  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, the integration tests related to the diff, its companion tests, and the component tests it adds or edits$also" ;;
+  slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, $related_what, its companion tests, and the integration and component tests it adds or edits$also" ;;
+  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, $related_what, its companion tests, and the component tests it adds or edits$also" ;;
 esac
 
 step() { [[ -z $state ]] || printf '%s\n' "$1" > "$state/step"; }
@@ -202,12 +229,13 @@ else
   done <<< "$companions"
   clock count
   no_related_list() { echo "Can't list the integration tests related to the diff against $base: running every integration test" >&2; }
-  files() { pnpm exec vitest list --filesOnly "$@" | awk '/\.test\.[a-z]+$/ {print $NF}' | sort -u; }
   # A slice check runs the integration tests related to the diff (what a quick check's
   # `--changed` picks, through imports) with its own and companion files, in one run,
   # each once. A diff git or Vitest can't list runs every integration test, and says so.
+  # A narrowed check's related tests are the ones it kept.
   if [[ $mode == slice ]]; then
-    if ((listed)) && related=$(files --project integration --changed "$base"); then
+    if ((narrowed)) || { ((listed)) && related=$(files --project integration --changed "$base"); }; then
+      ((narrowed == 0)) || related=$narrowed_int
       own=" ${own_int[*]-} "
       while IFS= read -r f; do
         [[ -n $f && $own != *" $f "* ]] || continue
@@ -231,7 +259,8 @@ else
   # (all of them when that listing fails).
   related="" extra_int=()
   if [[ $mode == quick ]]; then
-    if related=$(files --project integration --changed "$base"); then
+    if ((narrowed)) || related=$(files --project integration --changed "$base"); then
+      ((narrowed == 0)) || related=$narrowed_int
       for f in ${comp_int[@]+"${comp_int[@]}"}; do
         [[ $'\n'"$related"$'\n' == *$'\n'"$f"$'\n'* ]] || extra_int+=("$f")
       done
@@ -249,6 +278,8 @@ else
   what="every unit test, and the integration and component tests the diff adds or edits"
   if ((all_int)); then
     what+=", plus every integration test (the diff couldn't be listed)"
+  elif ((narrowed)); then
+    what+=", plus its companion tests and the integration tests its i18n catalogs reach"
   else
     what+=", plus its companion tests and the integration tests related to it"
   fi
@@ -259,9 +290,13 @@ else
   if [[ $mode == quick ]] && ((all_int)); then
     tests integration
   elif [[ $mode == quick ]]; then
-    selection=(--changed "$base" --passWithNoTests)
-    tests integration
-    selection=()
+    if ((narrowed)); then
+      while IFS= read -r f; do [[ -z $f ]] || extra_int+=("$f"); done <<< "$narrowed_int"
+    else
+      selection=(--changed "$base" --passWithNoTests)
+      tests integration
+      selection=()
+    fi
     if ((${#extra_int[@]})); then
       targets=("${extra_int[@]}")
       tests integration
