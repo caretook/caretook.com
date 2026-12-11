@@ -31,8 +31,10 @@ import { isNetworkError } from "../sync/networkError";
 // user's entries oldest first: the group key, the file key wrapped under it
 // (once, kept with the entry, so a repeat `begin` is the same document's),
 // `begin`, the PUTs, `confirm`, then the entry is marked confirmed and stays,
-// still shown, until its ready row is on the device (or a day has passed): a
-// drain settles it then, and never begins a confirmed entry again. An entry
+// still shown, until its ready row is on the device (or a day has passed): the
+// kept-files runner's watch on ready rows settles it as the row arrives
+// (`settleArrived`), a drain does too as a fallback, and never begins a
+// confirmed entry again. An entry
 // answered `exists` past the server's hold asks `confirm` first, so one whose
 // mark failed after its confirm isn't uploaded again as a second document. A file on
 // a note or event waits until PowerSync's upload queue is empty, so the entry
@@ -109,6 +111,16 @@ const CONFIRMED_KEEP_MS = 24 * 60 * 60 * 1000;
 const settleIfArrived = async (db: SyncDb, userId: string, id: string, confirmed: string) => {
   if (Date.now() - Date.parse(confirmed) > CONFIRMED_KEEP_MS || (await documentOnDevice(db, id)))
     await settle(userId, id);
+};
+
+/**
+ * Settle `userId`'s confirmed entries whose ready row is now on the device
+ * (`readyIds`, from the device query watching documents), so their sealed
+ * bytes go when the row arrives rather than at the next drain.
+ */
+export const settleArrived = async (userId: string, readyIds: ReadonlySet<string>) => {
+  for (const entry of await waiting(userId))
+    if (entry.confirmed && readyIds.has(entry.id)) await settle(userId, entry.id);
 };
 
 /** The server confirmed `id`: it stays, shown, until its row arrives; uploaded, it never begins again. */
