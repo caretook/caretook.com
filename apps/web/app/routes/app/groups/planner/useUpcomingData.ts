@@ -53,7 +53,7 @@ import { toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
 import { roleNamesOf } from "~/lib/timeline/groupRoles.sync";
 import { isUpcoming } from "~/lib/appointments/upcoming";
 import { showsTodo } from "~/lib/todos/todoList";
-import { plannerEntryFilters, showsEntry } from "./upcomingFilters";
+import { showsEntry } from "./upcomingFilters";
 import { useCurrentRows } from "./useCurrentRows";
 import { contactsByEntry } from "./upcomingContact";
 import { pastSections, upcomingSections } from "~/lib/appointments/upcomingDays";
@@ -63,7 +63,6 @@ import {
   pastDocumentsQuery,
   pastQueries,
   pastTextCondition,
-  pastTextCount,
   pastTextQuery,
   rescheduledTargetsQuery,
   upcomingQueries,
@@ -355,10 +354,6 @@ export function useUpcomingData({
 }
 
 export type PastData = UpcomingListData & {
-  /** The carried tags the group has, in the order written (the chip's names). */
-  pastTags: TagRow[];
-  /** Every past event matching the filters and the text, beyond the loaded page. */
-  count: number;
   hasOlder: boolean;
   loadingOlder: boolean;
   loadOlder: () => void;
@@ -366,34 +361,27 @@ export type PastData = UpcomingListData & {
 
 /**
  * The Past tab's events, live, paged like the timeline: scrolling near the
- * end grows the window by a page, and a new author, tag or text starts
- * from one page. `authors` and `tags` (`?author=`, `?tag=`) are any-of
- * (`plannerEntryFilters`). `q` (the search box) is matched over every past event's
+ * end grows the window by a page, and a new author filter or text starts
+ * from one page. `q` (the search box) is matched over every past event's
  * text (`pastTextCondition`), and the matching ids go into the paged local
  * query, so an event older than the loaded page is found too.
  */
 export function usePastEvents({
   groupId,
-  authors,
-  tags,
+  filters: asked,
   q = "",
   initial,
 }: {
   groupId: string;
-  authors: readonly string[];
-  tags: readonly string[];
+  filters: EntryFilters;
   q?: string;
   initial: PastRows;
 }): PastData {
   const now = useNow(UPCOMING_TICK_MS);
-  const tagging = useListTags(groupId, initial, null);
-  const pastTags = tags.flatMap((id) => activeTag(id, tagging.tags) ?? []);
-  const filters = plannerEntryFilters(
-    authors,
-    tags,
-    tagging.tags.map((t) => t.id),
-  );
-  const filterKey = `${authors.join(",")}\n${pastTags.map((t) => t.id).join(",")}\n${q.trim()}`;
+  const tagging = useListTags(groupId, initial, asked.tag);
+  const filters = { ...asked, tag: tagging.tag?.id ?? null };
+  const { author } = filters;
+  const filterKey = `${author ?? ""}\n${filters.tag ?? ""}\n${q.trim()}`;
   const [paging, setPaging] = useState({ filterKey, limit: PAGE_SIZE });
   const requested = paging.filterKey === filterKey ? paging.limit : PAGE_SIZE;
 
@@ -404,8 +392,6 @@ export function usePastEvents({
   const textSql = pastTextQuery(groupId, filters, initial.cutoff);
   const textRows = useLiveQuery<PastTextRow>(textSql.sql, textSql.params, initial.textRows);
   const match = useMemo(() => pastTextCondition(textRows, previews, q), [textRows, previews, q]);
-
-  const count = pastTextCount(textRows, previews, q, new Date(now));
 
   const queries = pastQueries(groupId, { ...filters, match }, requested, initial.cutoff);
   const entries = useLiveRows<EntryRow>(queries.entries.sql, queries.entries.params, initial.entryRows);
@@ -433,9 +419,7 @@ export function usePastEvents({
     contactsOf: support.contactsOf,
     memberRows: support.memberRows,
     tags: tagging.tags,
-    tag: pastTags[0] ?? null,
-    pastTags,
-    count,
+    tag: tagging.tag,
     tagsOf: tagging.tagsOf,
     hasOlder: page.hasOlder,
     loadingOlder: page.loading,

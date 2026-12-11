@@ -68,9 +68,7 @@ describe("the Past tab's text filter", () => {
   it("reads every past event under the other filters, uncapped, with its title and place", () => {
     const match = { sql: "0", params: [] };
     const query = pastTextQuery(GROUP, { kind: null, author: AUTHOR, match }, cutoff);
-    expect(query.sql).toMatch(
-      /^SELECT id, title, place, occurred_at, ends_at, all_day, time_zone FROM timeline_entry WHERE /,
-    );
+    expect(query.sql).toMatch(/^SELECT id, title, place FROM timeline_entry WHERE /);
     expect(query.sql).not.toContain("LIMIT");
     expect(query.sql).not.toContain("(0)");
     expect(query.params).toContain(AUTHOR);

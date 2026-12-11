@@ -1,9 +1,7 @@
 import type { OpenNeed } from "@caretook/data/domain";
 import type { Words } from "@caretook/data/i18n";
 import type { TimelineEntryKind } from "@caretook/data/schema";
-import type { FilterSection, ListChoiceSpec } from "../../../../components/ui/filterModel";
-import type { ListExtraChip } from "../../../../components/ui/SheetFilterBar";
-import type { EntryFilters } from "../../../../lib/timeline/timeline.sync";
+import type { FilterExtraChip, FilterSection } from "../../../../components/ui/filterModel";
 import type { TimelineFilters } from "../../../../lib/timeline/timelineFilters";
 import { SUBTASKS_PARAM, todoViewOf, todoViewSection } from "../../../../lib/todos/todoView";
 import type { TodoWho } from "../../../../lib/todos/todoList";
@@ -11,16 +9,12 @@ import type { TodoView } from "../../../../lib/todos/todoView";
 
 import { common, labelWords, planner } from "@caretook/data/i18n";
 import { filterName } from "@caretook/data/labels/filters";
-import { formatList } from "../../../../lib/core/format";
 import { TAG_PARAM, tagFromParams } from "@caretook/data/schema";
 import { activeWords } from "../../../../lib/i18n/useWords";
-import { tagFilterSection } from "../../../../lib/tags/tagFilter";
-import { NO_CHOICES, choicesCondition } from "../../../../lib/timeline/timelineFilterQuery.sync";
+import { setTagFilter, tagFilterSection } from "../../../../lib/tags/tagFilter";
 import {
   AUTHOR_PARAM,
-  isRowId,
   KIND_PARAM,
-  normalizeQuery,
   parseFilters,
   QUERY_PARAM,
 } from "../../../../lib/timeline/timelineFilters";
@@ -82,51 +76,11 @@ export const parseUpcomingFilters = (
   };
 };
 
-/** Every distinct id (a UUID, lower-cased) `param` holds, in the order written; anything else is dropped. */
-const idsOf = (params: URLSearchParams, param: string) => [
-  ...new Set(params.getAll(param).flatMap((v) => (isRowId(v.trim()) ? [v.trim().toLowerCase()] : []))),
-];
-
-/**
- * The Past tab's filters: past events only, so who logged them
- * (`?author=`, user ids) and the tags (`?tag=`, carried from Upcoming), each
- * repeated for several. Read here, not through `parseFilters`, which keeps one.
- */
-export const parsePastFilters = (search: string): { authors: string[]; tags: string[] } => {
-  const params = new URLSearchParams(search);
-  return { authors: idsOf(params, AUTHOR_PARAM), tags: idsOf(params, TAG_PARAM) };
-};
-
-/**
- * The entry queries' filters for Past's authors and tags: one `narrow`
- * condition (Logged by and Tag, any of each, both ANDed), the single
- * `author` and `tag` fields left null. A tag the group doesn't have
- * (`groupTagIds`) is no filter.
- */
-export const plannerEntryFilters = (
-  authors: readonly string[],
-  tags: readonly string[],
-  groupTagIds: readonly string[],
-): EntryFilters => {
-  const known = new Set(groupTagIds.map((id) => id.toLowerCase()));
-  return {
-    kind: null,
-    author: null,
-    tag: null,
-    narrow: choicesCondition({
-      ...NO_CHOICES,
-      loggedBy: authors,
-      tags: tags.filter((id) => known.has(id.toLowerCase())),
-    }),
-  };
-};
-
-/** Past's By section's place in the URL: `?author=`, any of the members (and an author who has left, while chosen). */
-export const pastBySpec = (ids: readonly string[]): ListChoiceSpec => ({
-  section: AUTHOR_PARAM,
-  param: AUTHOR_PARAM,
-  pick: "any",
-  values: ids,
+/** The Past tab's filters: past events only, so the author and the tag. */
+export const parsePastFilters = (search: string): UpcomingFilters & { kind: null; tag: string | null } => ({
+  kind: null,
+  author: parseFilters(search).author,
+  tag: tagFromParams(new URLSearchParams(search)),
 });
 
 type Named = { id: string; name: string };
@@ -165,42 +119,22 @@ export const upcomingFilterSections = (
   ];
 };
 
-/** `search` carrying exactly `tags` as `?tag=`, repeated, after the rest. */
-const withTags = (search: string, tags: readonly string[]) => {
-  const params = new URLSearchParams(search);
-  params.delete(TAG_PARAM);
-  for (const id of tags) params.append(TAG_PARAM, id);
-  const text = params.toString();
-  return text ? `?${text}` : "";
-};
-
-/**
- * Past's tag chip (carried from Upcoming; Past has no Tag section): the
- * tags' names as one chip; its x drops every `?tag=`, Undo puts them back.
- */
+/** Past's tag chip (carried from Upcoming; Past has no Tag section): the tag's name, ✕ drops `?tag=`. */
 export const pastTagChip = (
-  tags: readonly (Named & { id: string })[],
+  search: string,
+  tag: Named | null,
   words: Words = activeWords(),
-): ListExtraChip[] => {
-  if (tags.length === 0) return [];
-  const label = formatList(
-    tags.map((t) => t.name),
-    words.language,
-  );
-  return [
-    {
-      id: "tag",
-      label,
-      name: words.of(common)("kit.clearFilter", { label }),
-      remove: (search) => withTags(search, []),
-      restore: (search) =>
-        withTags(
-          search,
-          tags.map((t) => t.id),
-        ),
-    },
-  ];
-};
+): FilterExtraChip[] =>
+  tag
+    ? [
+        {
+          id: "tag",
+          label: tag.name,
+          name: words.of(common)("kit.clearFilter", { label: tag.name }),
+          search: setTagFilter(search, null),
+        },
+      ]
+    : [];
 
 /** `search` showing `show`: the other choice's parameter goes, the rest is kept. */
 export const setShow = (search: string, show: UpcomingShow) => {
@@ -216,22 +150,20 @@ export const setShow = (search: string, show: UpcomingShow) => {
 };
 
 /**
- * The search a link carries to the Planner tab (Upcoming: what it shows, every
- * author, who, every tag and the todo view) or to Past (every author, who,
- * every tag and the view, so going back to Upcoming keeps them), never
- * anything else.
+ * The search a link carries to the Planner tab (Upcoming: what it shows, the
+ * author, who, the tag and the todo view) or to Past (the author, who, the tag
+ * and the view, so going back to Upcoming keeps them), never anything else.
  */
 export const tabSearch = (search: string, tab: "planner" | "past") => {
-  const { show, who } = parseUpcomingFilters(search);
-  const { authors, tags } = parsePastFilters(search);
-  const out = new URLSearchParams();
-  if (tab === "planner" && show === "event") out.set(KIND_PARAM, "event");
-  if (tab === "planner" && show === "todos") out.set(SHOW_PARAM, "todos");
-  for (const id of authors) out.append(AUTHOR_PARAM, id);
-  if (who !== DEFAULT_WHO) out.set(WHO_PARAM, who);
-  for (const id of tags) out.append(TAG_PARAM, id);
-  if (todoViewOf(search) === "own") out.set(SUBTASKS_PARAM, "own");
-  return out;
+  const { show, author, who } = parseUpcomingFilters(search);
+  return {
+    [KIND_PARAM]: tab === "planner" && show === "event" ? "event" : null,
+    [SHOW_PARAM]: tab === "planner" && show === "todos" ? "todos" : null,
+    [AUTHOR_PARAM]: author,
+    [WHO_PARAM]: who === DEFAULT_WHO ? null : who,
+    [TAG_PARAM]: tagFromParams(new URLSearchParams(search)),
+    [SUBTASKS_PARAM]: todoViewOf(search) === "own" ? "own" : null,
+  };
 };
 
 /** What `showsEntry` reads of an entry's people (`readEntryPeople`'s result). */
@@ -297,8 +229,7 @@ export const emptyPastText = (
 };
 
 /** The search box's text from the URL (`?q=`, the timeline's parameter), normalized. */
-export const plannerQueryOf = (search: string) =>
-  normalizeQuery(new URLSearchParams(search).get(QUERY_PARAM));
+export const plannerQueryOf = (search: string) => parseFilters(search).q;
 
 /** The Past tab's end, once there's nothing older. */
 export const pastEndText = (words: Words = activeWords()) => words.of(planner)("pastEnd");
