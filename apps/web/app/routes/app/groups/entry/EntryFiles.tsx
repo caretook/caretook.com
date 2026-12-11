@@ -1,6 +1,7 @@
 import type { DocumentRow } from "~/lib/documents/documents.sync";
 
-import { entrySections as sectionText, profilePages } from "@caretook/data/i18n";
+import { entrySections as sectionText } from "@caretook/data/i18n";
+import { ImagePlus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { DocumentList } from "~/components/documents/DocumentsSection";
 import { FileStack } from "~/components/documents/FileStack";
@@ -10,7 +11,6 @@ import { useGroup } from "~/lib/app-shell/group";
 import { entryFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
 import { ENTRY_FILE_STATE } from "~/lib/documents/entryFileLink";
 import { useWaiting } from "~/lib/documents/uploadOutbox";
-import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { DOCUMENT_ACCEPT } from "../profile/documents/DocumentForm";
@@ -95,15 +95,34 @@ function AddFile({ entryId }: { entryId: string }) {
           if (file) void add(file);
         }}
       />
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={busy}
-        onClick={() => input.current?.click()}
-        data-add-document=""
-      >
-        <RichText of={profilePages} k="documents.add" parts={{ hidden: <span className="sr-only" /> }} />
-      </Button>
+      <AddFileButton disabled={busy} onClick={() => input.current?.click()} />
     </div>
+  );
+}
+
+/**
+ * The Files band's Add: the notes editor's add-image icon (`ImagePlus`) with
+ * "Add Image", so the editor's icon-only button reads the same. `compact` is
+ * the icon alone, the words its name and tooltip. The picker behind it still
+ * takes every kind `DOCUMENT_ACCEPT` does.
+ */
+export function AddFileButton({
+  compact = false,
+  disabled,
+  onClick,
+}: {
+  compact?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const t = useText(sectionText);
+  const label = t("files.add");
+  const shared = { variant: "ghost", size: "sm", icon: ImagePlus, disabled, onClick } as const;
+  return compact ? (
+    <Button {...shared} label={label} data-add-document="" />
+  ) : (
+    <Button {...shared} data-add-document="">
+      {label}
+    </Button>
   );
 }
