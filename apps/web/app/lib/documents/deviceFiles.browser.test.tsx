@@ -47,11 +47,11 @@ const waitingFile = async (userId: string) => ({
 const storedDeviceKey = () =>
   new Promise<CryptoKey>((resolve, reject) => {
     const request = indexedDB.open(DEVICE_FILES_DB);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => reject(request.error ?? new Error("open failed"));
     request.onsuccess = () => {
       const db = request.result;
       const get = db.transaction("device").objectStore("device").get("key");
-      get.onerror = () => reject(get.error);
+      get.onerror = () => reject(get.error ?? new Error("get failed"));
       get.onsuccess = () => {
         db.close();
         resolve(get.result as CryptoKey);

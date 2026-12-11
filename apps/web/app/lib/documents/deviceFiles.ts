@@ -1,7 +1,7 @@
 import type { DocumentMime, FileAudience } from "@caretook/data/domain";
 import type { DocumentTarget } from "./addDocument";
 
-import { FILE_AAD, open, PREVIEW_AAD, seal } from "./documentFile";
+import { FILE_AAD, open, PREVIEW_AAD } from "./documentFile";
 
 // The device's file store: documents kept for opening offline, and files
 // added offline waiting to upload (the outbox), in one IndexedDB database.
@@ -108,8 +108,8 @@ let deviceKey: Promise<CryptoKey> | null = null;
 /** The device key: read from the database, else made and stored (another tab's, if it stored one first). */
 const deviceKeyOf = (db: IDBDatabase) => {
   deviceKey ??= (async () => {
-    const read = () =>
-      done<CryptoKey | undefined>(db.transaction(DEVICE).objectStore(DEVICE).get(DEVICE_KEY));
+    const read = async () =>
+      (await done(db.transaction(DEVICE).objectStore(DEVICE).get(DEVICE_KEY))) as CryptoKey | undefined;
     const existing = await read();
     if (existing) return existing;
     const made = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
