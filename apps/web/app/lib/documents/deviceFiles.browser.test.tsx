@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { forgetUserData } from "../auth/forgetUserData";
 import {
+  changeKeepList,
   DEVICE_FILES_DB,
   forgetDeviceFiles,
   keep,
@@ -8,6 +9,7 @@ import {
   keptIds,
   markRefused,
   openKept,
+  replaceWaiting,
   wait,
   waiting,
   type KeptFileIn,
@@ -44,20 +46,22 @@ const waitingFile = async (userId: string) => ({
   name: "DNR form",
 });
 
-const storedDeviceKey = () =>
-  new Promise<CryptoKey>((resolve, reject) => {
+/** The record under `key` in the device store, read straight from IndexedDB. */
+const storedInDevice = (key: IDBValidKey) =>
+  new Promise<unknown>((resolve, reject) => {
     const request = indexedDB.open(DEVICE_FILES_DB);
     request.onerror = () => reject(request.error ?? new Error("open failed"));
     request.onsuccess = () => {
       const db = request.result;
-      const get = db.transaction("device").objectStore("device").get("key");
+      const get = db.transaction("device").objectStore("device").get(key);
       get.onerror = () => reject(get.error ?? new Error("get failed"));
       get.onsuccess = () => {
         db.close();
-        resolve(get.result as CryptoKey);
+        resolve(get.result);
       };
     };
   });
+const storedDeviceKey = async () => (await storedInDevice("key")) as CryptoKey;
 
 beforeEach(() => forgetDeviceFiles());
 
@@ -101,6 +105,36 @@ describe("the device file store", () => {
     expect((await waiting(ROBIN)).map((entry) => [entry.id, entry.refused])).toEqual([
       [queued.id, "groupFull"],
     ]);
+  });
+
+  describe("replacing a waiting file", () => {
+    test("leaves the new entry and not the old", async () => {
+      const old = await waitingFile(ROBIN);
+      await wait(old);
+      const next = await waitingFile(ROBIN);
+      expect(await replaceWaiting(ROBIN, old.id, next)).toBe(true);
+      expect((await waiting(ROBIN)).map((entry) => entry.id)).toEqual([next.id]);
+      expect([...((await openKept(ROBIN, next.id))?.file ?? [])]).toEqual([...PDF]);
+    });
+
+    test("during a wipe it changes nothing and answers false", async () => {
+      const old = await waitingFile(ROBIN);
+      await wait(old);
+      const replacing = replaceWaiting(ROBIN, old.id, await waitingFile(ROBIN));
+      const forgetting = forgetDeviceFiles();
+      const [replaced] = await Promise.all([replacing, forgetting]);
+      expect(replaced).toBe(false);
+      expect(await waiting(ROBIN)).toEqual([]);
+    });
+  });
+
+  test("the keep list holds only document ids, and stays through a wipe", async () => {
+    const userId = crypto.randomUUID();
+    const ids = [crypto.randomUUID(), crypto.randomUUID()];
+    for (const id of ids) await changeKeepList(userId, id, true);
+    expect(await storedInDevice(["keep", userId])).toStrictEqual(ids);
+    await forgetDeviceFiles();
+    expect(await storedInDevice(["keep", userId])).toStrictEqual(ids);
   });
 
   describe("forgetting", () => {

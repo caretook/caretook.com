@@ -12,9 +12,9 @@ import {
   markBegun,
   markRefused,
   onWaitingChange,
+  replaceWaiting,
   restoreWaiting,
   settle,
-  wait,
   waiting,
   waitingFile,
   waitingFileKey,
@@ -77,13 +77,13 @@ const resealed = async (userId: string, entry: WaitingFile) => {
   const file = await reseal(entry.file, FILE_AAD(entry.id), FILE_AAD(id));
   const preview = entry.preview && (await reseal(entry.preview, PREVIEW_AAD(entry.id), PREVIEW_AAD(id)));
   const { target, name, audience, groupId, mime } = entry;
-  const stored = await wait(
+  const stored = await replaceWaiting(
+    userId,
+    entry.id,
     { userId, id, groupId, mime, target, name, ...(audience ? { audience } : {}), file, preview, fileKey },
     { addedAt: entry.addedAt },
   );
-  if (!stored) return null;
-  await settle(userId, entry.id);
-  return waitingFile(userId, id);
+  return stored ? waitingFile(userId, id) : null;
 };
 
 /** What became of one entry: `stop` ends the drain (no connection), `next` goes on to the next entry. */
