@@ -246,9 +246,16 @@ export const create =
  * scope-landing checks on every row (one scope query per distinct set of
  * scoped values), then one re-read through `list`. All or nothing: a refused
  * row refuses the lot. Returns the rows in `data`'s order.
+ *
+ * `inOrder` stamps the rows' `created_at` strictly increasing in `data`'s
+ * order (each row's own clock plus a millisecond per row before it), so rows
+ * read oldest first come back in that order: one INSERT's rows would
+ * otherwise tie at the column's millisecond precision.
  */
 export const createMany =
-  <K extends DbSchemaName, TRow, TModel extends { id: string }>(model: BaseModelArgs<K, TRow, TModel>) =>
+  <K extends DbSchemaName, TRow, TModel extends { id: string }>(
+    model: BaseModelArgs<K, TRow, TModel> & { inOrder?: boolean },
+  ) =>
   async (args: QueryCommonArgs & { data: QueryCreateArgs<K>["data"][] }) => {
     const { schemaName } = model;
     const { authUser } = args;
@@ -280,7 +287,16 @@ export const createMany =
       () =>
         txOrDb(args.tx)
           .insert(table)
-          .values(rows.map((data) => ({ ...data, createdBy: actor, updatedBy: actor })))
+          .values(
+            rows.map((data, i) => ({
+              ...data,
+              ...(model.inOrder && {
+                createdAt: sql`clock_timestamp() + ${i} * interval '1 millisecond'`,
+              }),
+              createdBy: actor,
+              updatedBy: actor,
+            })),
+          )
           .returning({ id: table.id }),
       "baseModel:create",
       { schemaName },
