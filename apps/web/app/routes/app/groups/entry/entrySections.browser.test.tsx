@@ -154,12 +154,12 @@ describe("the header", () => {
     expect(needs?.querySelector("[data-people-role]")).toBeNull();
   });
 
-  test("a note: Providers and Caretakers, no Needs someone, each closed (an adder's empty Files open): None and how many suggested, and who it was with", async () => {
+  test("a note: Providers and Caretakers, no Needs someone, each closed (an adder's empty Files too): None and how many suggested, and who it was with", async () => {
     const device = await open(QUIET.id);
     await waitUntil(() => headings().length === 3, "three sections");
     await device.settle();
     expect(headings()).toEqual([sections.providers, sections.caretakers, bands.text.files.title]);
-    expect(opened()).toEqual({ with: "false", caretakers: "false", files: "true" });
+    expect(opened()).toEqual({ with: "false", caretakers: "false", files: "false" });
     expect(summary("caretakers")).toMatchObject({ count: "1", people: [ROSA.id] });
     await waitUntil(() => !!summaryOf("with")?.textContent.includes(sections.none), "None");
     const hint = summaryOf("with")?.textContent ?? "";
@@ -181,11 +181,11 @@ describe("the header", () => {
 });
 
 describe("closed sections", () => {
-  test("a role needed: Providers and Caretakers closed to their summaries, Needs someone and an adder's empty Files open; no buttons in the headings", async () => {
+  test("a role needed: Providers and Caretakers closed to their summaries, Needs someone open, an adder's empty Files closed; no buttons in the headings", async () => {
     const device = await open(VISIT.id);
     await waitUntil(() => headings().length === 4, "four sections");
     await device.settle();
-    expect(opened()).toEqual({ with: "false", caretakers: "false", needs: "true", files: "true" });
+    expect(opened()).toEqual({ with: "false", caretakers: "false", needs: "true", files: "false" });
     expect(bodyClosed("with") && bodyClosed("caretakers") && !bodyClosed("needs")).toBe(true);
     expect(summary("with")).toMatchObject({ count: "2", types: ["clinician", "pharmacy"] });
     expect(summaryOf("with")?.textContent).toContain("Dr. Samuel Patel");
