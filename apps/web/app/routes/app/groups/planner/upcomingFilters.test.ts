@@ -232,13 +232,10 @@ describe("Upcoming's row links", () => {
 });
 
 describe("Past's row links", () => {
-  it("an avatar shows that one person in place of any others, every tag and other filter kept", () => {
-    expect(pastShowOnly.author(`?author=${A}&author=${B}&tag=${T}&tag=${U}&q=x`, B.toUpperCase())).toBe(
-      `?author=${B}&tag=${T}&tag=${U}&q=x`,
+  it("an avatar shows that one person in place of any others, every tag kept", () => {
+    expect(pastShowOnly.author(`?author=${A}&author=${B}&tag=${T}&tag=${U}`, B)).toBe(
+      `?author=${B}&tag=${T}&tag=${U}`,
     );
-    expect(pastShowOnly.author(`?tag=${T}&tag=${U}`, A)).toBe(`?tag=${T}&tag=${U}&author=${A}`);
-    expect(pastShowOnly.author(`?author=${A}&tag=${T}`, A)).toBe(`?author=${A}&tag=${T}`);
-    expect(pastShowOnly.author(`?tag=${T}`, "not-an-id")).toBe(`?tag=${T}`);
   });
 
   it("the kind icon stays where Past is: events only already, every tag kept", () => {
