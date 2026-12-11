@@ -11,8 +11,15 @@ import type { FileStore } from "./fileStore";
 // Blob's API host, downloads to the store's own host; `blobOrigins` names both
 // for the CSP.
 
-/** Blob's API, where presigned uploads go (the SDK's default, unless overridden as the SDK allows). */
+// What `@vercel/blob` 2.9.0 does with the token and the API URL, copied: the
+// SDK exports none of `getApiUrl`, `parseStoreIdFromReadWriteToken` or
+// `constructBlobUrl`, and its own reads go to `process.env`. Recheck on an
+// SDK upgrade (its `dist/chunk-*.js`, "src/helpers.ts").
+
+/** Blob's API, where presigned uploads go, unless the SDK's override is set. */
 const DEFAULT_API_URL = "https://vercel.com/api/blob";
+const apiUrlOf = (env: NodeJS.ProcessEnv) =>
+  env.VERCEL_BLOB_API_URL?.trim() || env.NEXT_PUBLIC_VERCEL_BLOB_API_URL?.trim() || DEFAULT_API_URL;
 
 /**
  * The headers a presigned upload must carry: the object's access and type, and
@@ -25,11 +32,17 @@ const uploadHeaders = (type: string) => ({
   "x-api-version": BLOB_API_VERSION,
 });
 
-/** The store id inside a read-write token (`vercel_blob_rw_<store id>_<secret>`), or null. */
+/**
+ * The store id inside a read-write token (`vercel_blob_rw_<store id>_<secret>`,
+ * its fourth `_` part, as the SDK reads it), or null when that part can't be a host.
+ */
 const storeIdOf = (token: string) => {
-  const id = token.split("_")[3]?.replace(/^store_/, "");
+  const id = token.split("_")[3];
   return id && /^[A-Za-z0-9]+$/.test(id) ? id : null;
 };
+
+/** Tokens already warned about, so a bad one logs once, not on every response. */
+const warnedTokens = new Set<string>();
 
 const originOf = (url: string) => {
   try {
@@ -41,16 +54,26 @@ const originOf = (url: string) => {
 
 /**
  * The origins the device reaches the store's links on (Blob's API for uploads,
- * the store's private host for downloads); none without a token.
+ * the store's private host for downloads); none without a token, or with
+ * one that names no store (logged once).
  */
 export const blobOrigins = (env: NodeJS.ProcessEnv = process.env): string[] => {
   const token = env.BLOB_READ_WRITE_TOKEN?.trim();
-  const storeId = token ? storeIdOf(token) : null;
-  if (!storeId) return [];
-  return [
-    originOf(env.VERCEL_BLOB_API_URL?.trim() || DEFAULT_API_URL),
-    originOf(`https://${storeId}.private.blob.vercel-storage.com`),
-  ].filter((origin): origin is string => origin !== null);
+  if (!token) return [];
+  const storeId = storeIdOf(token);
+  if (!storeId) {
+    if (!warnedTokens.has(token)) {
+      warnedTokens.add(token);
+      // The store still serves links (`fileStore`), but the CSP lets the device reach neither host.
+      console.warn(
+        "[caretook] files: BLOB_READ_WRITE_TOKEN names no store, so the CSP allows no Blob origins",
+      );
+    }
+    return [];
+  }
+  return [originOf(apiUrlOf(env)), originOf(`https://${storeId}.private.blob.vercel-storage.com`)].filter(
+    (origin): origin is string => origin !== null,
+  );
 };
 
 /** The Blob store over the read-write `token`. */

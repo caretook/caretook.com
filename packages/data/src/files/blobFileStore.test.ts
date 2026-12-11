@@ -138,10 +138,32 @@ describe("Blob links", () => {
 describe("blobOrigins", () => {
   it("is empty without the token, else Blob's API and the store's private host", () => {
     expect(blobOrigins({})).toEqual([]);
-    expect(blobOrigins({ BLOB_READ_WRITE_TOKEN: "not-a-token" })).toEqual([]);
     expect(blobOrigins({ BLOB_READ_WRITE_TOKEN: TOKEN })).toEqual([
       "https://vercel.com",
       "https://abc123xyz.private.blob.vercel-storage.com",
     ]);
+  });
+
+  it("takes Blob's API from either variable the SDK reads, the server-only one first", () => {
+    const store = "https://abc123xyz.private.blob.vercel-storage.com";
+    const env = {
+      BLOB_READ_WRITE_TOKEN: TOKEN,
+      NEXT_PUBLIC_VERCEL_BLOB_API_URL: "https://blob-api.example/x",
+    };
+    expect(blobOrigins(env)).toEqual(["https://blob-api.example", store]);
+    expect(blobOrigins({ ...env, VERCEL_BLOB_API_URL: "https://first.example/api" })).toEqual([
+      "https://first.example",
+      store,
+    ]);
+  });
+
+  it("says once, without the token, when a token gives no store and so no origins", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const env = { BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_not-a-store_fictionalsecret" };
+    expect(blobOrigins(env)).toEqual([]);
+    expect(blobOrigins(env)).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain("fictionalsecret");
+    warn.mockRestore();
   });
 });
