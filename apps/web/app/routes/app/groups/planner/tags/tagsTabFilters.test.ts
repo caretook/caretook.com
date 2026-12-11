@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { groupTagItems } from "../../../../../lib/tags/tagItems.sync";
+import { readListChoices, writeListChoices } from "../../../../../components/ui/filterModel";
 import {
-  clearTagsTabFilters,
   filterTagRows,
   parseTagsTabFilters,
-  setKind,
   setTagsTabQuery,
-  tagsKindSection,
+  TAGS_KIND_SPEC,
+  tagsKindSheetSection,
+  tagsKindState,
 } from "./tagsTabFilters";
 
 const TAGS = [
@@ -35,20 +36,6 @@ describe("parseTagsTabFilters", () => {
   });
 });
 
-describe("setKind and Clear filters", () => {
-  it("sets the kind and keeps the box's text; All drops ?kind=", () => {
-    expect(setKind("?q=blood", "todo")).toBe("?q=blood&kind=todo");
-    expect(setKind("?kind=todo&q=blood", "medication")).toBe("?kind=medication&q=blood");
-    expect(setKind("?kind=todo&q=blood", "all")).toBe("?q=blood");
-    expect(setKind("?kind=todo", "all")).toBe("");
-  });
-
-  it("removes ?kind= and keeps ?q=", () => {
-    expect(clearTagsTabFilters("?kind=provider&q=urg")).toBe("?q=urg");
-    expect(clearTagsTabFilters("?kind=provider")).toBe("");
-  });
-});
-
 describe("setTagsTabQuery", () => {
   it("keeps ?kind= when the box's text changes or is cleared (B-1095)", () => {
     expect(setTagsTabQuery("?kind=todo", "urg")).toBe("?kind=todo&q=urg");
@@ -64,24 +51,20 @@ describe("setTagsTabQuery", () => {
   });
 });
 
-describe("tagsKindSection", () => {
-  it("offers All, Timeline, Todos, Providers and Medications, All the default", () => {
-    const section = tagsKindSection("?q=x", "todo");
-    expect(section).toMatchObject({ title: "Show", current: "todo", defaultId: "all" });
-    expect(section.options.map((o) => o.label)).toEqual([
-      "All",
-      "Timeline",
-      "Todos",
-      "Providers",
-      "Medications",
-    ]);
-    expect(section.options.map((o) => o.search)).toEqual([
-      "?q=x",
-      "?q=x&kind=entry",
-      "?q=x&kind=todo",
-      "?q=x&kind=provider",
-      "?q=x&kind=medication",
-    ]);
+describe("the sheet's Show section", () => {
+  it("offers Timeline, Todos, Providers and Medications, pick one, no All", () => {
+    const section = tagsKindSheetSection();
+    expect(section).toMatchObject({ title: "Show", pick: "one" });
+    expect(section.options.map((o) => o.label)).toEqual(["Timeline", "Todos", "Providers", "Medications"]);
+  });
+
+  it("reads and writes ?kind= as the tab parses it, the box's text kept", () => {
+    for (const kind of ["all", "entry", "todo", "provider", "medication"] as const) {
+      const search = writeListChoices("?q=x", [TAGS_KIND_SPEC], tagsKindState(kind));
+      expect(parseTagsTabFilters(search).kind).toBe(kind);
+      expect(new URLSearchParams(search).get("q")).toBe("x");
+      expect(readListChoices(search, [TAGS_KIND_SPEC])).toEqual(tagsKindState(kind));
+    }
   });
 });
 

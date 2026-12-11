@@ -355,3 +355,65 @@ export function activeChips(sections: readonly FilterSheetSection[], state: Filt
     }));
   });
 }
+
+/*
+ * A list's choices in its URL: each sheet section is one search parameter,
+ * repeated for pick any (`?type=a&type=b`); one value reads the same either
+ * way, values that aren't a choice are dropped, and every other parameter
+ * (the search box's `?q=`, the Planner's carried ones) stays in place.
+ */
+
+/** One section's place in the URL. */
+export type ListChoiceSpec = {
+  /** The sheet section's id. */
+  section: string;
+  /** Its search parameter ("kind", "tag"). */
+  param: string;
+  pick: "one" | "any";
+  /** The values that are a choice; any other is dropped. */
+  values: readonly string[];
+};
+
+/** The sheet's state from `search`: per spec, its parameter's valid values (pick one: the first). */
+export function readListChoices(search: string, specs: readonly ListChoiceSpec[]): FilterState {
+  const params = new URLSearchParams(search);
+  const chosen: Record<string, readonly string[]> = {};
+  for (const spec of specs) {
+    const valid = [...new Set(params.getAll(spec.param).filter((v) => spec.values.includes(v)))];
+    const ids = spec.pick === "one" ? valid.slice(0, 1) : valid;
+    if (ids.length > 0) chosen[spec.section] = ids;
+  }
+  return { chosen };
+}
+
+/**
+ * `search` with each spec's parameter holding `state`'s valid choices (in
+ * the state's order; pick one: the first), where the parameter stood or else
+ * at the end; nothing chosen drops it. Every other parameter is kept as it was.
+ */
+export function writeListChoices(
+  search: string,
+  specs: readonly ListChoiceSpec[],
+  state: FilterState,
+): string {
+  const valuesOf = (spec: ListChoiceSpec) => {
+    const valid = (state.chosen[spec.section] ?? []).filter((v) => spec.values.includes(v));
+    return spec.pick === "one" ? valid.slice(0, 1) : [...new Set(valid)];
+  };
+  const bySpec = new Map(specs.map((spec) => [spec.param, valuesOf(spec)]));
+  const written = new Set<string>();
+  const out = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(search)) {
+    const values = bySpec.get(key);
+    if (!values) out.append(key, value);
+    else if (!written.has(key)) {
+      written.add(key);
+      for (const v of values) out.append(key, v);
+    }
+  }
+  for (const [key, values] of bySpec) {
+    if (!written.has(key)) for (const v of values) out.append(key, v);
+  }
+  const text = out.toString();
+  return text ? `?${text}` : "";
+}
