@@ -79,7 +79,8 @@ export function MedicationList({
 }) {
   const t = useText(medicationPages);
   const shown = list.current.length + list.stopped.length;
-  const what = t(`list.what.${status ?? "all"}.${types.length === 1 ? types[0] : "all"}`);
+  const only = types.length === 1 ? types[0] : undefined;
+  const what = t(`list.what.${status ?? "all"}.${only ?? "all"}`);
   const { easyRole, canWrite } = useGroup();
   const logging = { canWrite, due, dueReady };
   const filtered = !!text.trim() || !!status || types.length > 0 || tagged;
