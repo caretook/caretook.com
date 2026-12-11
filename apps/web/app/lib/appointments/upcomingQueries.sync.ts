@@ -109,19 +109,33 @@ export const pastDocumentsQuery = (groupId: string, filters: EntryFilters, cutof
   windowDocumentsQuery(groupId, pastEventsFrom(groupId, { ...filters, match: null }, cutoff));
 
 /**
+ * The past events (`pastTextQuery`'s rows) whose title, place or document
+ * text (`previews`, by entry id) has every word of the search box's text `q`
+ * (`matchesText`: case and accents ignored); all of them without text.
+ */
+export const pastTextMatches = (
+  rows: readonly PastTextRow[],
+  previews: ReadonlyMap<string, string>,
+  q: string,
+) => {
+  const tokens = textTokens(q);
+  return tokens.length === 0
+    ? rows
+    : rows.filter((r) => matchesText(tokens, r.title, r.place, previews.get(r.id)));
+};
+
+/**
  * The Past window's condition for the search box's text `q`: the events
- * whose title, place or document text (`previews`, by entry id) has every
- * word typed (`matchesText`: case and accents ignored), or null without text.
- * The ids go to the local SQL query, so paging counts only the matches.
+ * `pastTextMatches` keeps, or null without text. The ids go to the local SQL
+ * query, so paging counts only the matches.
  */
 export const pastTextCondition = (
   rows: readonly PastTextRow[],
   previews: ReadonlyMap<string, string>,
   q: string,
 ): EntryCondition | null => {
-  const tokens = textTokens(q);
-  if (tokens.length === 0) return null;
-  const ids = rows.filter((r) => matchesText(tokens, r.title, r.place, previews.get(r.id))).map((r) => r.id);
+  if (textTokens(q).length === 0) return null;
+  const ids = pastTextMatches(rows, previews, q).map((r) => r.id);
   return { sql: "timeline_entry.id IN (SELECT value FROM json_each(?))", params: [JSON.stringify(ids)] };
 };
 
