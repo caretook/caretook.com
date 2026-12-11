@@ -146,6 +146,18 @@ describe("a photo in the note", () => {
     await expect.poll(() => addButton()?.disabled).toBe(false);
   });
 
+  test("the add-photo button looks like the toolbar's other buttons, and is named for adding a photo", async () => {
+    const [note, doc] = photoNote([]);
+    await openNote([note, doc], newDocumentStore(), { url: appUrls.entry(TEST_GROUP.id, note.id) });
+    const add = await found(addButton);
+    const bold = await found(() =>
+      document.querySelector(`[role=toolbar] button[aria-label="${entryWords.text.editor.bold}"]`),
+    );
+    const look = (el: Element) => [...el.classList].sort();
+    expect(look(add)).toEqual(look(bold));
+    expect(add.hasAttribute("aria-pressed")).toBe(false);
+  });
+
   test("a viewer has no add-photo button", async () => {
     const [note, doc] = photoNote([]);
     await openNote([note, doc], newDocumentStore(), {
