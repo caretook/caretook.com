@@ -1,5 +1,6 @@
 import type { SyncStatus } from "@powersync/web";
 import type { SyncDb } from "./client";
+import type { Computed } from "./deviceRow";
 import type * as SearchModuleNs from "../search/search.sync";
 
 import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
@@ -514,9 +515,9 @@ export const useSyncState = (): SyncState | null => {
     const controller = new AbortController();
     void current?.then((db) => {
       if (controller.signal.aborted) return;
-      const onCounts = (rows: unknown[] | undefined) => {
+      const onCounts = (rows: readonly Computed<Partial<Counts>>[] | undefined) => {
         if (controller.signal.aborted) return;
-        const row = rows?.[0] as Partial<Counts> | undefined;
+        const row = rows?.[0];
         setCounts({ waiting: Number(row?.waiting ?? 0), notSaved: Number(row?.notSaved ?? 0) });
       };
       const onError = (error: unknown) => console.error("Local query failed", error);
@@ -524,7 +525,7 @@ export const useSyncState = (): SyncState | null => {
       dispose = db.powersync.registerListener({
         statusChanged: (next) => {
           setStatus(next);
-          void db.powersync.getAll(COUNTS_SQL).then(onCounts, onError);
+          void db.powersync.getAll<Computed<Partial<Counts>>>(COUNTS_SQL).then(onCounts, onError);
         },
       });
       db.powersync.watch(
