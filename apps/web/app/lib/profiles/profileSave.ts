@@ -5,9 +5,7 @@ import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { toActionResult } from "~/lib/core/api";
 import { textOf } from "~/lib/i18n/text";
 import { refusedFor } from "~/lib/auth/refusedFor";
-
-/** fetch fails with a TypeError when there's no connection. */
-const isNetworkError = (e: unknown) => e instanceof TypeError;
+import { isNetworkError } from "~/lib/sync/networkError";
 
 /** A save's result; with a 4xx status, one after which nothing loads again. */
 export type ProfileSaved = Answered;

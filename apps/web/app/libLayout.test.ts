@@ -15,7 +15,7 @@ const TOP_LEVEL: string[] = [];
 /**
  * lib/sync/: the client, the device schema, the lazy front door, the page
  * cache, live rows, first sync, the tile cache (remembered live answers), the
- * startup steps the loading screen shows (B-957), the online flag, and the uploader
+ * startup steps the loading screen shows (B-957), the online flag, the no-connection check, and the uploader
  * (the connector's upload, and what didn't save).
  */
 const SYNC_PLUMBING = [
@@ -28,6 +28,8 @@ const SYNC_PLUMBING = [
   "firstSync.ts",
   "index.test.ts",
   "index.ts",
+  "networkError.test.ts",
+  "networkError.ts",
   "ownCopy.test.ts",
   "ownCopy.ts",
   "pageCache.test.ts",
