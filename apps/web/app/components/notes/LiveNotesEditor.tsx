@@ -407,7 +407,8 @@ function AddPhoto({ editor, onAddPhoto }: { editor: Editor; onAddPhoto: () => Pr
       label={t("editor.addPhoto")}
       icon={ImagePlus}
       size="sm"
-      variant="ghost"
+      // Not a toggle, but among them: the toggles' off look (outlined), so the bar reads as one set.
+      variant="outlined"
       disabled={!online || busy}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => void add()}
