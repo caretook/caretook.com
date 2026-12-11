@@ -75,7 +75,8 @@ describe("the timeline's date picker", () => {
   });
 
   test("a future day can't be submitted; a kind filter stays on and a search ends", async () => {
-    const device = await openTimeline({ fixtures: farWorld(), query: "?kind=symptom&q=back" });
+    // With the search index on, a `?q=` load reads it at once, not after the loader's wait for an index.
+    const device = await openTimeline({ fixtures: farWorld(), query: "?kind=symptom&q=back", search: true });
     const start = device.location();
     await userEvent.click(page.getByRole("button", { name: "Go to a day" }));
     const input = await found(dateInput);
@@ -93,6 +94,8 @@ describe("the timeline's date picker", () => {
     // A past day in the same popover goes through.
     await userEvent.fill(input, key(45));
     await userEvent.click(goButton());
+    // The search's own list already shows this symptom first, so wait for the jump's URL before the row.
+    await waitUntil(() => paramsOf(device.location()).has("day"), "the day in the URL");
     await waitUntil(() => rows()[0]?.textContent?.includes("Fifty days back"), "the symptom to come first");
     const params = paramsOf(device.location());
     expect(params.get("kind")).toBe("symptom");
