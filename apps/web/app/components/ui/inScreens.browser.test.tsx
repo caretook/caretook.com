@@ -15,6 +15,7 @@ import { renderWithDevice } from "../../../test/device";
 import { found } from "../../../test/found";
 import { condition, fx, hoursAgo, TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
+import { sheetFits } from "../../../test/sheet";
 import { openProfile, PROFILE_URL } from "~/routes/app/groups/profile/profileWorld";
 import { closeFilters } from "~/routes/app/groups/timeline/timelineWorld";
 
@@ -367,13 +368,19 @@ describe("at 420, light", () => {
     });
   });
 
-  test("providers: the Filter menu's Type section with All checked; the add sheet", async () => {
+  test("providers: the Filter sheet's Type section with nothing pressed; the add sheet", async () => {
     await open(PROVIDERS, layout);
     await userEvent.click(page.getByRole("button", { name: /^Filter(, \d+ on)?$/ }));
-    await expect.element(page.getByRole("menuitemradio", { name: "All", exact: true })).toBeChecked();
+    const sheet = page.getByRole("dialog", { name: "Filter providers" });
+    await expect.element(sheet).toBeVisible();
+    await sheetFits();
+    await expect
+      .element(sheet.getByRole("button", { name: "Clinicians", exact: true }))
+      .toHaveAttribute("aria-pressed", "false");
+    expect(sheet.element().querySelectorAll('button[aria-pressed="true"]')).toHaveLength(0);
     await userEvent.keyboard("{Escape}");
-    // The menu fades out before it leaves the DOM.
-    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    // The sheet fades out before it leaves the DOM.
+    await expect.element(sheet).not.toBeInTheDocument();
     await overlay(() => must("main a[data-add-provider]"), { name: "Add a provider" });
   });
 
