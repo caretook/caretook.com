@@ -153,6 +153,14 @@ export const logSkip = (event: string, fields: LogFields = {}) => {
   console.warn(parts.join(" "));
 };
 
+/**
+ * Log a server setting that is missing or malformed: `[caretook] <event>`.
+ * `event` must be a fixed string, never the setting's value.
+ */
+export const logConfigWarning = (event: string) => {
+  console.warn(`[caretook] ${event}`);
+};
+
 /** A schema identifier (a constraint's or a table's name), never free text. */
 const SAFE_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
 
