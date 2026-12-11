@@ -49,7 +49,7 @@ export function DirectoryResults({
   list,
   practiceNames,
   text,
-  type,
+  types,
   tagged = false,
   recordTags,
   view = "rows",
@@ -60,7 +60,8 @@ export function DirectoryResults({
   practiceNames: Map<string, string>;
   /** What's typed in the search box. */
   text: string;
-  type: ProviderType | null;
+  /** The types chosen: one names the kind in the heading and empty line, none or several read as providers. */
+  types: readonly ProviderType[];
   /** Whether a tag filters the list. */
   tagged?: boolean;
   /** Each provider's tags, for the rows' chips. */
@@ -71,8 +72,9 @@ export function DirectoryResults({
   const t = useText(providers);
   const words = useWords();
   const shown = list.current.length + list.past.length;
+  const type = types.length === 1 ? types[0] : null;
   const kind = type ?? "all";
-  const filtered = !!text.trim() || !!type || tagged;
+  const filtered = !!text.trim() || types.length > 0 || tagged;
   const { easyRole } = useGroup();
   const emptyMark = filtered ? undefined : sectionAccent("providers", { easy: easyRole });
   return (
