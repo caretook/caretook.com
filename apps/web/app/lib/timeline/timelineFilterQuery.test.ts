@@ -251,10 +251,11 @@ describe("on a device database", () => {
     expect(listed({ involved: [{ name: "bea" }] })).toEqual(["event-bea"]);
   });
 
-  it("the count is the history and the upcoming window, each entry once", () => {
-    // Everything but the note ahead and the event past the horizon; the ongoing event once.
-    expect(counted(null)).toBe(13);
-    expect(counted({ ...NO_CHOICES, kinds: ["event"] })).toBe(5);
+  it("the count is the history the list shows, not what's ahead (the Today card's)", () => {
+    // Everything up to the cutoff, the ongoing event included; not next week's event, the note ahead,
+    // the event past the horizon, nor the note logged after NOW.
+    expect(counted(null)).toBe(12);
+    expect(counted({ ...NO_CHOICES, kinds: ["event"] })).toBe(4);
     expect(counted({ ...NO_CHOICES, involved: [{ userId: BEN }] })).toBe(2);
   });
 
