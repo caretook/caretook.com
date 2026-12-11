@@ -339,7 +339,7 @@ describe("a lost session", () => {
   const agreeThenLoseSession = async () => {
     api.update.mockRejectedValueOnce(signedOut());
     await saveCalendarSettings(USER, GROUP, { ...AGREE, remindersOn: true });
-    forgetUserData({ keepPending: { of: USER } });
+    void forgetUserData({ keepPending: { of: USER } });
     api.update.mockReset();
   };
 
@@ -402,7 +402,7 @@ describe("an answer after the device was wiped", () => {
   ])("a save's (%s) clears nothing kept and caches nothing", async (_outcome, answer) => {
     const update = held(api.update);
     const saving = saveCalendarSettings(USER, GROUP, CHANGE).catch(() => undefined);
-    wipe();
+    void wipe();
     answer(update);
     await saving;
     nothingChanged();
@@ -418,7 +418,7 @@ describe("an answer after the device was wiped", () => {
     api.update.mockResolvedValue(copy);
     api.get.mockResolvedValue(copy);
     const loading = loadCalendarSettings(request, USER, GROUP);
-    wipe();
+    void wipe();
     answer(update);
     expect(await loading).toEqual({ online: false, settings: null });
     nothingChanged();
@@ -430,7 +430,7 @@ describe("an answer after the device was wiped", () => {
     store.set(PENDING_KEY, JSON.stringify(CHANGE));
     const update = held(api.update);
     const loading = loadCalendarSettings(request, USER, GROUP);
-    wipe();
+    void wipe();
     update.reject(signedOut());
     await expect(loading).rejects.toBeInstanceOf(Response);
     nothingChanged();
@@ -439,7 +439,7 @@ describe("an answer after the device was wiped", () => {
   it("a load's read caches nothing", async () => {
     const get = held(api.get);
     const loading = loadCalendarSettings(request, USER, GROUP);
-    wipe();
+    void wipe();
     get.resolve(copy);
     expect(await loading).toEqual({ online: false, settings: null });
     expect([...store.keys()]).toEqual([]);
@@ -448,7 +448,7 @@ describe("an answer after the device was wiped", () => {
   it("a kept change whose late answer was a success is sent again at the next load", async () => {
     const update = held(api.update);
     const saving = saveCalendarSettings(USER, GROUP, CHANGE);
-    wipe();
+    void wipe();
     update.resolve(copy);
     expect(await saving).toBe("saved");
     api.update.mockResolvedValue(copy);

@@ -9,7 +9,7 @@ import { clientAction as signOutAction } from "../../routes/sign-out";
 import { expireKeptCopy } from "./keptCopy";
 import { KEPT_COPY_LIMIT_MS } from "./localCopyRules";
 import { sessionChanged, sessionEpoch } from "./sessionEpoch";
-import { endSession, requireSession, updateSessionUser, wipeDevice } from "./session";
+import { endSession, FILE_WIPE_WAIT_MS, requireSession, updateSessionUser, wipeDevice } from "./session";
 
 // The session check's two new duties (B-290), with the
 // server and the local database faked:
@@ -32,10 +32,14 @@ const sync = vi.hoisted(() => ({
   openSync: vi.fn((userId: string) => Promise.resolve({ userId })),
   syncUserId: vi.fn((): string | null => null),
 }));
-const files = vi.hoisted(() => ({ waitingCount: vi.fn((_userId: string) => Promise.resolve(0)) }));
+const files = vi.hoisted(() => ({
+  waitingCount: vi.fn((_userId: string) => Promise.resolve(0)),
+  forgetDeviceFiles: vi.fn((_options?: object) => Promise.resolve()),
+}));
 vi.mock("../documents/deviceFiles", async (original) => ({
   ...(await original<object>()),
   waitingCount: files.waitingCount,
+  forgetDeviceFiles: files.forgetDeviceFiles,
 }));
 const forget = vi.hoisted(() => vi.fn((_options?: { keepPending?: true | { of: string } }) => undefined));
 
@@ -46,7 +50,7 @@ vi.mock("./forgetUserData", async (original) => {
   return {
     forgetUserData: (...args: Parameters<typeof real.forgetUserData>) => {
       forget(...args);
-      real.forgetUserData(...args);
+      return real.forgetUserData(...args);
     },
   };
 });
@@ -107,6 +111,7 @@ beforeEach(() => {
   for (const f of [auth.getSession, auth.signOut, sync.closeSync, sync.countWaiting, sync.openSync, forget])
     f.mockClear();
   files.waitingCount.mockReset().mockResolvedValue(0);
+  files.forgetDeviceFiles.mockReset().mockResolvedValue(undefined);
   auth.getSession.mockResolvedValue({ data: null, error: null });
 });
 afterEach(() => {
@@ -144,6 +149,56 @@ describe("requireSession with a sign-out pending", () => {
     const session = await requireSession(request());
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(session.user.id).toBe("u1");
+  });
+});
+
+describe("wipeDevice waits for the device file wipe (B-1895)", () => {
+  /** A file wipe that finishes when `finish` is called. */
+  const heldWipe = () => {
+    let finish = () => undefined as void;
+    files.forgetDeviceFiles.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    return () => finish();
+  };
+  /** Whether `promise` has settled once pending work has run. */
+  const settled = async (promise: Promise<unknown>) => {
+    let done = false;
+    void promise.then(() => (done = true));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    return done;
+  };
+
+  it("resolves only after the file wipe has finished", async () => {
+    const finish = heldWipe();
+    const wiping = wipeDevice();
+    expect(await settled(wiping)).toBe(false);
+    finish();
+    await wiping;
+    expect(files.forgetDeviceFiles).toHaveBeenCalledOnce();
+  });
+
+  it("logs a file wipe that fails and still resolves", async () => {
+    const failure = new Error("IndexedDB broke");
+    files.forgetDeviceFiles.mockRejectedValue(failure);
+    await wipeDevice();
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), failure);
+  });
+
+  it("logs a file wipe that never finishes and resolves after the limit", async () => {
+    vi.useFakeTimers();
+    try {
+      heldWipe();
+      const wiping = wipeDevice();
+      expect(await settled(wiping)).toBe(false);
+      await vi.advanceTimersByTimeAsync(FILE_WIPE_WAIT_MS);
+      await wiping;
+      expect(console.error).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

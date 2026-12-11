@@ -123,7 +123,7 @@ describe("the device file store", () => {
 
     test("sparing one person (through forgetUserData), only their waiting files stay", async () => {
       await fill();
-      forgetUserData({ keepPending: { of: ROBIN } });
+      await forgetUserData({ keepPending: { of: ROBIN } });
       expect(await left()).toEqual({ kept: 0, waiting: { robin: 1, sam: 0 } });
       // Still openable: the device key stays.
       const [entry] = await waiting(ROBIN);

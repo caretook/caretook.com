@@ -835,7 +835,7 @@ describe("sign-out with sends waiting", () => {
     const { call } = held();
     const first = saveSettings(USER, CARDS);
     const second = saveSettings(USER, ROWS);
-    forgetUserData({ keepPending: true });
+    void forgetUserData({ keepPending: true });
     expect(pending()).toEqual(ROWS);
     api.get.mockResolvedValue(serverSettings("rows"));
     const loaded = loadSettings(request, USER);
