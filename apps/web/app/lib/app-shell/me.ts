@@ -19,6 +19,7 @@ import { NETWORK_ANSWER_MS, withTimeout } from "../auth/sessionRules";
 import { load } from "../core/api";
 import { rpc } from "../core/rpc";
 import { settingsPlan } from "./settingsPlan";
+import { isNetworkError } from "~/lib/sync/networkError";
 
 // The signed-in user's settings (units, timeline, providers and tags layouts, easy mode, day summaries). They live on
 // `user.preferences`, which isn't synced, so the last copy is cached on the
@@ -194,8 +195,6 @@ const without = (pending: SettingsChange, sent: SettingsChange): SettingsChange 
   return left;
 };
 
-/** fetch fails with a TypeError when there's no connection. */
-const isNetworkError = (e: unknown) => e instanceof TypeError;
 /** A lost session: keep what's pending for after the next sign-in. */
 const isSignedOut = (e: unknown) => e instanceof ORPCError && e.code === "UNAUTHORIZED";
 

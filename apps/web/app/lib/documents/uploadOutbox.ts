@@ -7,7 +7,7 @@ import { ORPCError } from "@orpc/client";
 import { useMemo, useSyncExternalStore } from "react";
 import { rpc } from "../core/rpc";
 import { syncUserId } from "../sync/index";
-import { beginFields, noConnection, upload, UploadFailed } from "./addDocument";
+import { beginFields, upload, UploadFailed } from "./addDocument";
 import {
   markBegun,
   markRefused,
@@ -22,6 +22,7 @@ import {
 import { FILE_AAD, open, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
 import { documentOnDevice, uploadQueueLength } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
+import { isNetworkError } from "../sync/networkError";
 
 // The outbox: files added offline (`addDocument`'s `whenOffline: "wait"`),
 // stored sealed in `deviceFiles` until they upload. The drain takes the open
@@ -115,7 +116,7 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     const code = refusalCode(error);
     if (!code) {
       // No connection, or no session: nothing else gets through either.
-      const blocked = noConnection(error) || (error instanceof ORPCError && error.code === "UNAUTHORIZED");
+      const blocked = isNetworkError(error) || (error instanceof ORPCError && error.code === "UNAUTHORIZED");
       console.warn(`Outbox: document ${id} waits for the next drain`, blocked ? "" : error);
       return blocked ? "stop" : "next";
     }
