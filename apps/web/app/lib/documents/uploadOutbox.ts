@@ -30,10 +30,11 @@ import { isNetworkError } from "../sync/networkError";
 // (once, kept with the entry, so a repeat `begin` is the same document's),
 // `begin`, the PUTs, `confirm`, then the entry goes. A file on a note or
 // event waits until PowerSync's upload queue is empty, so the entry it's on
-// reaches the server first. No connection, a store that says no or a server
-// fault leave the entry for the next drain; any other refusal stays on it
-// (`refused`, its code) until someone removes it. Logs name the document id
-// only, never a key or byte.
+// reaches the server first. No connection, a "slow down" (408, 429), a store
+// fault or a server fault leave the entry for the next drain; any other
+// refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
+// code) until someone removes it. Logs name the document id and the error
+// object, never a key or byte.
 
 /** How long the server holds a pending row for its adder's repeat `begin`. */
 export const BEGIN_HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
@@ -46,17 +47,23 @@ export type WaitingEntry = {
   name: string;
   mime: WaitingFile["mime"];
   addedAt: number;
-  /** The server's refusal code (`documentService:groupFull`, say), once it refused it. */
+  /** The refusal code (`documentService:groupFull`, say, or `storeRefused` from the store), once refused. */
   refused?: string;
 };
 
 /** Where screens list waiting files: the profile's documents, or one note's or event's Files. */
 export type WaitingTarget = "profile" | { entryId: string };
 
-/** The refusal code of a server answer that won't change by asking again; null for no connection or a fault. */
+/** HTTP statuses that ask to try again later rather than refuse: a timeout, too many requests. */
+const SLOW_DOWN = new Set([408, 429]);
+
+/** Whether `status` refuses for good: a 4xx other than a "slow down". */
+const refuses = (status: number) => status >= 400 && status < 500 && !SLOW_DOWN.has(status);
+
+/** The refusal code of a server answer that won't change by asking again; null for no connection, a "slow down" or a fault. */
 const refusalCode = (error: unknown): string | null => {
   if (!(error instanceof ORPCError) || error.code === "UNAUTHORIZED") return null;
-  if (error.status < 400 || error.status >= 500) return null;
+  if (!refuses(error.status)) return null;
   const code = (error.data as { code?: unknown } | undefined)?.code;
   return typeof code === "string" ? code : String(error.code);
 };
@@ -110,14 +117,21 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     return "next";
   } catch (error) {
     if (error instanceof UploadFailed) {
-      console.warn(`Outbox: the store answered ${error.status} for document ${id}; it waits`);
+      if (refuses(error.status)) {
+        console.warn(`Outbox: the store refused document ${id}`, error);
+        await markRefused(userId, id, "storeRefused");
+        return "next";
+      }
+      console.warn(`Outbox: the store answered ${error.status} for document ${id}; it waits`, error);
       return "next";
     }
     const code = refusalCode(error);
     if (!code) {
-      // No connection, or no session: nothing else gets through either.
-      const blocked = isNetworkError(error) || (error instanceof ORPCError && error.code === "UNAUTHORIZED");
-      console.warn(`Outbox: document ${id} waits for the next drain`, blocked ? "" : error);
+      // No connection, no session or a "slow down": nothing else gets through either.
+      const blocked =
+        isNetworkError(error) ||
+        (error instanceof ORPCError && (error.code === "UNAUTHORIZED" || SLOW_DOWN.has(error.status)));
+      console.warn(`Outbox: document ${id} waits for the next drain`, error);
       return blocked ? "stop" : "next";
     }
     if (code === "documentService:exists") {
