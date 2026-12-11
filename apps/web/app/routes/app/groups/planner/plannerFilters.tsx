@@ -1,88 +1,104 @@
-import type { FilterMenuProps, SearchFilterBarProps } from "~/components/ui";
-import type { UpcomingShow } from "./upcomingFilters";
+import type { SearchFilterBarProps } from "~/components/ui";
+import type { ListExtraChip } from "~/components/ui/SheetFilterBar";
+import type { StackPerson } from "~/components/ui";
+import type { UpcomingFilters } from "./upcomingFilters";
 import type { TagsTabKind } from "./tags/tagsTabFilters";
-import type { TodoView } from "~/lib/todos/todoView";
-import type { TodoWho } from "~/lib/todos/todoList";
 import type { Words } from "@caretook/data/i18n";
 
 import { common, labelWords, planner } from "@caretook/data/i18n";
 import { filterName } from "@caretook/data/labels/filters";
-import { MemberAvatar } from "~/components/members";
+import { AvatarStack } from "~/components/ui";
+import { formatList } from "~/lib/core/format";
 import { activeWords } from "~/lib/i18n/useWords";
 import { NO_FILTERS } from "~/components/ui/filterModel";
-import { AUTHOR_PARAM, clearAuthor, setQuery } from "~/lib/timeline/timelineFilters";
-import { setTagFilter } from "~/lib/tags/tagFilter";
-import { clearWho } from "~/lib/todos/todoList";
-import { setTodoView } from "~/lib/todos/todoView";
-import { pastBySpec, pastTagChip, setShow, upcomingFilterSections } from "./upcomingFilters";
+import { AUTHOR_PARAM, setQuery } from "~/lib/timeline/timelineFilters";
+import {
+  pastBySpec,
+  pastTagChip,
+  upcomingSheetSections,
+  upcomingSheetSpecs,
+  upcomingSheetState,
+  withValues,
+} from "./upcomingFilters";
 import { setTagsTabQuery, TAGS_KIND_SPEC, tagsKindSheetSection, tagsKindState } from "./tags/tagsTabFilters";
 
 // The Planner tabs' search and filter bars (the header puts each under the
 // tabs; it acts on the open tab only): the search box (`?q=`, which the tab
-// links never carry), and each tab's own Filter menu. Upcoming: Show, Assigned to
-// (`?who=`), Tag (when the group has tags) and Subtasks (`?subtasks=own`), and the author as an extra chip (set from
-// a card's initials). Past: the filter sheet's By (any of the authors), and
-// the tags carried from Upcoming as one chip. Tags: the filter sheet's Show (the kind of record). Todos: its own (`todos/TodoFilters`).
+// links never carry), and each tab's own filter sheet. Upcoming: Show,
+// Assigned to (`?who=`), Tag (when the group has tags) and Subtasks
+// (`?subtasks=own`), and the authors as an extra chip (set from a card's
+// avatar). Past: By (any of the authors), and the tags carried from
+// Upcoming as one chip. Tags: Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 
 type Named = { id: string; name: string };
 
-export type PlannerAuthor = { userId: string; name: string; image: string | null };
+export type PlannerAuthor = {
+  userId: string;
+  name: string;
+  image: string | null;
+  /** Their look in the group, where the avatar shows it. */
+  look?: StackPerson["look"];
+};
 
 /** What every Planner tab's bar takes from its route: the box's text and its URL. */
 type BarText = { value: string; urlQuery: string; onChange: (value: string) => void };
 
-const barOf = (
+/**
+ * The authors set from a row's avatar, as one person chip ("By: <names>",
+ * their `AvatarStack`), not a section: its x drops every `?author=`, Undo puts them back.
+ */
+const authorsChip = (authors: readonly PlannerAuthor[], words: Words): ListExtraChip[] => {
+  if (authors.length === 0) return [];
+  const label = words.of(common)("kit.activeFilters.people", {
+    section: labelWords({ filterName }, "author", words),
+    names: formatList(
+      authors.map((a) => a.name),
+      words.language,
+    ),
+  });
+  const people = authors.map((a) => ({ id: a.userId, name: a.name, image: a.image, look: a.look }));
+  return [
+    {
+      id: AUTHOR_PARAM,
+      label,
+      leading: <AvatarStack label={label} people={people} size="xs" />,
+      remove: (search) => withValues(search, AUTHOR_PARAM, []),
+      restore: (search) =>
+        withValues(
+          search,
+          AUTHOR_PARAM,
+          authors.map((a) => a.userId.toLowerCase()),
+        ),
+    },
+  ];
+};
+
+/**
+ * Upcoming's bar: the filter sheet (Show, Assigned to, Tag, Subtasks) with
+ * its result line `count` (the events and todos listed), and the authors'
+ * chip (not counted). `chosenTags` are the group's tags among `?tag=`.
+ */
+export const upcomingFilterBar = (
   text: BarText,
-  filters: (search: string) => FilterMenuProps,
-  words: Words,
-  withQuery: SearchFilterBarProps["withQuery"] = setQuery,
+  filters: Pick<UpcomingFilters, "show" | "who" | "view">,
+  authors: readonly PlannerAuthor[],
+  tags: readonly Named[],
+  chosenTags: readonly Named[],
+  count: number,
+  words: Words = activeWords(),
 ): SearchFilterBarProps => ({
   searchLabel: words.of(planner)("filters.search"),
   ...text,
-  withQuery,
-  filters,
+  withQuery: setQuery,
+  sheet: {
+    title: words.of(planner)("filters.upcoming"),
+    sections: upcomingSheetSections(tags, words),
+    specs: upcomingSheetSpecs(tags),
+    state: upcomingSheetState(filters, chosenTags),
+    count,
+    extra: authorsChip(authors, words),
+  },
 });
-
-/** Upcoming's bar: its sections, and the author's chip ("By <name>", not counted). Clear filters drops the view and who too. */
-export const upcomingFilterBar = (
-  text: BarText,
-  show: UpcomingShow,
-  author: PlannerAuthor | null,
-  tags: readonly Named[] = [],
-  view: TodoView = "tree",
-  who: TodoWho = "everyone",
-  words: Words = activeWords(),
-): SearchFilterBarProps =>
-  barOf(
-    text,
-    (search) => ({
-      label: words.of(planner)("filters.upcoming"),
-      clear: setTodoView(setTagFilter(clearWho(setShow(search, "all")), null), "tree"),
-      sections: upcomingFilterSections(search, show, tags, view, who, words),
-      chips: author
-        ? [
-            {
-              id: "author",
-              label: words.of(planner)("filters.by", { name: author.name }),
-              name: words.of(common)("kit.clearFilter", {
-                label: words.of(planner)("filters.by", { name: author.name }),
-              }),
-              search: clearAuthor(search),
-              leading: (
-                <MemberAvatar
-                  userId={author.userId}
-                  name={author.name}
-                  image={author.image}
-                  size="xs"
-                  className="-ml-1.5"
-                />
-              ),
-            },
-          ]
-        : [],
-    }),
-    words,
-  );
 
 /**
  * Past's bar: the filter sheet with one any-of section of people, By
