@@ -1,29 +1,36 @@
+import type { DocumentRow } from "~/lib/documents/documents.sync";
+
 import { entrySections as sectionText, profile as profileText, profilePages } from "@caretook/data/i18n";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { DocumentList } from "~/components/documents/DocumentsSection";
 import { FileStack } from "~/components/documents/FileStack";
 import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
-import { useEntryFiles } from "~/lib/documents/documents.sync";
+import { entryFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
 import { ENTRY_FILE_STATE } from "~/lib/documents/entryFileLink";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
+import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { useOnline } from "~/lib/sync/useOnline";
 import { DOCUMENT_ACCEPT } from "../profile/documents/DocumentForm";
 import { EntrySection } from "./EntrySection";
 import { useAddEntryFile } from "./useAddEntryFile";
 
 /**
- * A stored note's or event's Files, a band that starts closed (its summary a `FileStack`): its ready, not-removed files in the
+ * A stored note's or event's Files, a band that starts closed with files (its summary a `FileStack`): its ready, not-removed files in the
  * Documents list's display, each opening its sheet. Everyone who sees the
- * entry sees them; whoever may change it (`canAdd`) gets Add, online only,
- * and the band shows for them even with no files.
+ * entry sees them; whoever may change its text (`canAdd`: not on a rescheduled
+ * event, whose files stay as they were) gets Add and rename, online only, and
+ * the band shows for them even with no files, open once the files are read
+ * and there are none, so Add is one tap.
  */
 export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boolean }) {
   const t = useText(sectionText);
   const group = useGroup();
-  const files = useEntryFiles(entryId);
+  const query = entryFilesQuery(entryId);
+  const { rows, fresh } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
+  const files = useMemo(() => toDocuments(rows), [rows]);
   if (!files.length && !canAdd) return null;
   return (
     <EntrySection
@@ -31,6 +38,7 @@ export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boole
       title={t("files.title")}
       empty={!files.length}
       showEmpty={canAdd}
+      openEmpty={canAdd && fresh}
       summary={files.length ? <FileStack files={files} /> : undefined}
     >
       {canAdd && <AddFile entryId={entryId} />}
@@ -45,6 +53,8 @@ export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boole
     </EntrySection>
   );
 }
+
+const NO_ROWS: DocumentRow[] = [];
 
 /**
  * Add a file to the entry: Add opens the phone's picker (camera, library or

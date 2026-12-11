@@ -86,6 +86,11 @@ export type LiveEntry = {
    * series visit, whose change would take it off its series (a detached visit's fields are its own).
    */
   canEditFields: boolean;
+  /**
+   * Whether you may change its text and files (add, rename): `canWrite`, but not once it's deleted
+   * or, for an event, rescheduled (its notes and files carried on in the new one; these stay as they were).
+   */
+  canWriteText: boolean;
   /** You could change them when the page opened, or since, and can't now: the fields turned to text. */
   fieldsLost: boolean;
   /** Puts that notice away. */
@@ -744,6 +749,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     isNew,
     canWrite,
     canEditFields,
+    canWriteText: canWrite && !deleted && !entry.rescheduledTo,
     fieldsLost: fieldsLost && !deleted,
     dismissFieldsLost: () => setFieldsLost(false),
     canSetUp,
