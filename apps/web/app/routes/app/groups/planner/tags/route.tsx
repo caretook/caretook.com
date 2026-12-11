@@ -84,7 +84,8 @@ export default function PlannerTags({ loaderData, params }: Route.ComponentProps
   const { groups, rows } = useTagsTab(groupId, loaderData, { q: text, kind });
   const context = useItemsContext(groupId, group);
   const [view, setView] = useTagsView(group.userId);
-  const bar = tagsFilterBar({ value: text, urlQuery, onChange: setText }, kind, words);
+  const listed = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const bar = tagsFilterBar({ value: text, urlQuery, onChange: setText }, kind, listed, words);
   const filtered = Boolean(text.trim()) || kind !== "all";
 
   return (

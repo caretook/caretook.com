@@ -14,14 +14,14 @@ import { setTagFilter } from "~/lib/tags/tagFilter";
 import { clearWho } from "~/lib/todos/todoList";
 import { setTodoView } from "~/lib/todos/todoView";
 import { pastTagChip, setShow, upcomingFilterSections } from "./upcomingFilters";
-import { clearTagsTabFilters, setTagsTabQuery, tagsKindSection } from "./tags/tagsTabFilters";
+import { setTagsTabQuery, TAGS_KIND_SPEC, tagsKindSheetSection, tagsKindState } from "./tags/tagsTabFilters";
 
 // The Planner tabs' search and filter bars (the header puts each under the
 // tabs; it acts on the open tab only): the search box (`?q=`, which the tab
 // links never carry), and each tab's own Filter menu. Upcoming: Show, Assigned to
 // (`?who=`), Tag (when the group has tags) and Subtasks (`?subtasks=own`), and the author as an extra chip (set from
 // a card's initials). Past: By (the author), and the tag carried from
-// Upcoming as a chip. Tags: Show (the kind of record). Todos: its own (`todos/TodoFilters`).
+// Upcoming as a chip. Tags: the filter sheet's Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 
 type Named = { id: string; name: string };
 
@@ -126,22 +126,25 @@ export const pastFilterBar = (
   );
 
 /**
- * The Tags tab's bar: one section, Show (`?kind=`); Clear filters drops the
- * kind and keeps the box's text. Its box keeps `?kind=` (the timeline's
- * setter reads `?kind=` as an entry kind and drops a record kind).
+ * The Tags tab's bar: the filter sheet with one pick-one section, Show
+ * (`?kind=`; nothing chosen is All), its result line `count` (the rows
+ * listed). Its box keeps `?kind=` (the timeline's setter reads `?kind=` as
+ * an entry kind and drops a record kind).
  */
 export const tagsFilterBar = (
   text: BarText,
   kind: TagsTabKind,
+  count: number,
   words: Words = activeWords(),
-): SearchFilterBarProps =>
-  barOf(
-    text,
-    (search) => ({
-      label: words.of(planner)("filters.tags"),
-      clear: clearTagsTabFilters(search),
-      sections: [tagsKindSection(search, kind, words)],
-    }),
-    words,
-    setTagsTabQuery,
-  );
+): SearchFilterBarProps => ({
+  searchLabel: words.of(planner)("filters.search"),
+  ...text,
+  withQuery: setTagsTabQuery,
+  sheet: {
+    title: words.of(planner)("filters.tags"),
+    sections: [tagsKindSheetSection(words)],
+    specs: [TAGS_KIND_SPEC],
+    state: tagsKindState(kind),
+    count,
+  },
+});

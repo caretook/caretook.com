@@ -13,9 +13,11 @@ import {
   filterMenuEntries,
   foldedSummary,
   NO_FILTERS,
+  readListChoices,
   sectionsOn,
   showOnly,
   toggle,
+  writeListChoices,
 } from "./filterModel";
 import { SEPARATOR } from "./menuModel";
 
@@ -315,5 +317,29 @@ describe("activeChips", () => {
         without: NO_FILTERS,
       }),
     ]);
+  });
+});
+
+describe("readListChoices and writeListChoices", () => {
+  const SPECS = [
+    { section: "type", param: "type", pick: "any", values: ["a", "b", "c"] },
+    { section: "status", param: "status", pick: "one", values: ["on", "off"] },
+  ] as const;
+
+  it("reads repeated values for pick any and the first valid one for pick one, dropping the rest", () => {
+    expect(
+      readListChoices("?type=b&q=x&type=zz&type=a&type=b&status=nope&status=off&status=on", SPECS),
+    ).toEqual({ chosen: { type: ["b", "a"], status: ["off"] } });
+    expect(readListChoices("?q=x", SPECS)).toEqual(NO_FILTERS);
+  });
+
+  it("writes each section where its parameter stood, new ones at the end, every other parameter kept", () => {
+    const state = { chosen: { type: ["c", "a"], status: ["on", "off"] } };
+    expect(writeListChoices("?q=x&type=b&who=me&type=a", SPECS, state)).toBe(
+      "?q=x&type=c&type=a&who=me&status=on",
+    );
+    expect(writeListChoices("?type=b&q=x&status=off", SPECS, NO_FILTERS)).toBe("?q=x");
+    expect(writeListChoices("", SPECS, NO_FILTERS)).toBe("");
+    expect(writeListChoices("?q=x", SPECS, { chosen: { type: ["zz"] } })).toBe("?q=x");
   });
 });

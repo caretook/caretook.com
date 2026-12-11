@@ -1,5 +1,9 @@
 import type { TagTarget } from "@caretook/data/schema";
-import type { FilterSection } from "../../../../../components/ui/filterModel";
+import type {
+  FilterSheetSection,
+  FilterState,
+  ListChoiceSpec,
+} from "../../../../../components/ui/filterModel";
 
 import type { Words } from "@caretook/data/i18n";
 
@@ -7,13 +11,14 @@ import { parseSearch } from "@caretook/data/domain";
 import { labelWords, planner } from "@caretook/data/i18n";
 import { filterAny, filterName } from "@caretook/data/labels/filters";
 import { TAG_TARGETS } from "@caretook/data/schema";
+import { NO_FILTERS } from "../../../../../components/ui/filterModel";
 import { activeWords } from "../../../../../lib/i18n/useWords";
 import { matchingTagIds } from "../../../../../lib/search/tagMatch";
 import { normalizeQuery, QUERY_PARAM } from "../../../../../lib/timeline/timelineFilters";
 
 // The Planner's Tags tab's filters: the search box's text (`?q=`, the
 // Planner's), which keeps the tags whose name it names (search's tag-name
-// rule, `matchingTagIds`), and the Filter menu's Show (`?kind=`), which keeps
+// rule, `matchingTagIds`), and the filter sheet's Show (`?kind=`), which keeps
 // one kind of record under the tags. Pure, so web:unit tests it.
 
 /** The tab's kind filter: `?kind=entry|todo|provider|medication`; absent (or anything else) is All. */
@@ -34,15 +39,6 @@ export const parseTagsTabFilters = (search: string): { kind: TagsTabKind } => {
   return { kind: isTagTarget(kind) ? kind : "all" };
 };
 
-/** `search` showing `kind`: All drops `?kind=`; the rest (the box's `?q=`) is kept. */
-export const setKind = (search: string, kind: TagsTabKind) => {
-  const params = new URLSearchParams(search);
-  if (kind === "all") params.delete(TAGS_KIND_PARAM);
-  else params.set(TAGS_KIND_PARAM, kind);
-  const text = params.toString();
-  return text ? `?${text}` : "";
-};
-
 /**
  * `search` with the box's text `q` (`?q=`, tidied as the Planner's box is;
  * empty drops it). Everything else, Show's `?kind=` included, is kept.
@@ -56,25 +52,25 @@ export const setTagsTabQuery = (search: string, q: string) => {
   return text ? `?${text}` : "";
 };
 
-/** Clear filters: the kind back to All; the box's text stays. */
-export const clearTagsTabFilters = (search: string) => setKind(search, "all");
+/** Where the Show section lives in the URL: `?kind=`, one kind of record. */
+export const TAGS_KIND_SPEC: ListChoiceSpec = {
+  section: TAGS_KIND_PARAM,
+  param: TAGS_KIND_PARAM,
+  pick: "one",
+  values: TAG_TARGETS,
+};
 
-/** The Filter menu's one section, Show: All (the default, no chip), Timeline, Todos, Providers, Medications. */
-export const tagsKindSection = (
-  search: string,
-  kind: TagsTabKind,
-  words: Words = activeWords(),
-): FilterSection => ({
-  id: "kind",
+/** The filter sheet's one section, Show: Timeline, Todos, Providers, Medications (nothing chosen is All). */
+export const tagsKindSheetSection = (words: Words = activeWords()): FilterSheetSection => ({
+  id: TAGS_KIND_PARAM,
   title: labelWords({ filterName }, "show", words),
-  current: kind,
-  defaultId: "all",
-  options: (["all", ...TAG_TARGETS] as const).map((k) => ({
-    id: k,
-    label: tagsKindLabel(k, words),
-    search: setKind(search, k),
-  })),
+  pick: "one",
+  options: TAG_TARGETS.map((k) => ({ id: k, label: tagsKindLabel(k, words) })),
 });
+
+/** The sheet's state for the kind shown: All is nothing chosen. */
+export const tagsKindState = (kind: TagsTabKind): FilterState =>
+  kind === "all" ? NO_FILTERS : { chosen: { [TAGS_KIND_PARAM]: [kind] } };
 
 /**
  * The tags and links the tab shows: with text in the box, only the tags
