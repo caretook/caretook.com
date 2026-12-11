@@ -1,7 +1,7 @@
 import type { GroupRole } from "../../../test/fixtures";
 import type { DocumentStore, SeededDocument } from "~/routes/app/groups/profile/documentsWorld";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   documentHandlers,
   documentRows,
@@ -137,5 +137,42 @@ describe("kept files", () => {
     await expect.poll(kept).toEqual([...ids].sort());
     // Each file was asked for only once the one before it was kept.
     expect(linksAsked.map((asked) => asked.keptThen)).toEqual([0, 1, 2]);
+  });
+
+  test("a file the store doesn't have is skipped quietly, and not asked for again (B-1929)", async () => {
+    const warn = vi.spyOn(console, "warn");
+    const store: DocumentStore = newDocumentStore();
+    const missing = await sealDocument(store, { id: newId(), kind: "directive", name: "DNR form" });
+    const present = await sealDocument(store, {
+      id: newId(),
+      kind: "insurance",
+      name: "Fictional insurance card",
+    });
+    store.documents.push(missing, present);
+    store.objects.delete(missing.fileKey);
+    const handlers = documentHandlers(store, ROLE, () => Promise.resolve());
+    const asked: string[] = [];
+    const device = await renderWithDevice({
+      element: <KeptProbe watched="" />,
+      role: ROLE,
+      fixtures: documentRows(store, ROLE),
+      api: {
+        ...handlers,
+        "documents.links": (input: unknown) => {
+          asked.push((input as { id: string }).id);
+          return handlers["documents.links"](input);
+        },
+      },
+    });
+    const run = runKeptFiles(device.db, device.user.id);
+    runs.push(run);
+
+    await expect.poll(kept).toEqual([present.id]);
+    await run.settled();
+    await device.sync(documentRows(store, ROLE));
+    await run.settled();
+    expect(asked.filter((id) => id === missing.id)).toHaveLength(1);
+    expect(warn.mock.calls.flat().join(" ")).not.toContain(missing.id);
+    warn.mockRestore();
   });
 });
