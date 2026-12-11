@@ -102,6 +102,11 @@ export default {
       joining: "Uniéndote…",
     },
     join: {
+      code: {
+        heading: "¿Tienes un código de acceso?",
+        intro: "Escribe el código que te dieron para crear un grupo de cuidado.",
+        label: "Código de acceso",
+      },
       title: "Crear un grupo de cuidado · Caretook",
       heading: "Crear un grupo de cuidado",
       recipientHeading: "¿A quién cuidas?",
