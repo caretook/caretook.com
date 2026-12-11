@@ -45,9 +45,6 @@ export const entrySections = defineNamespace("entrySections", {
       none: "No open todos to link",
     },
   },
-  visitPrep: {
-    prepare: "Prepare for this visit",
-  },
   share: {
     label: "Share",
     copied: "Link copied",

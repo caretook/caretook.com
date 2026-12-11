@@ -7,6 +7,7 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryUrl, NOW, PLANNER_ROUTES, TRAN } from "../planner/plannerWorld";
+import { ADD_LINK as ADD, openPeople } from "./entrySectionsWorld";
 
 // A picker open on a draft (the People sheet's search, the time chip's) as a role
 // change takes it off the page: the role back, its button or chip is there, closed,
@@ -17,7 +18,6 @@ const LEE = fx.provider({ name: "Dr. Sandra Lee" });
 const NEW_EVENT = entryUrl("new?kind=event");
 
 const WITH = () => document.querySelector<HTMLElement>('main [data-region="with"]');
-const ADD = () => document.querySelector<HTMLButtonElement>("main header [data-people-button]");
 const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
 const PICKER = () => SHEET()?.querySelector<HTMLInputElement>("[data-people-search] input") ?? null;
 const chips = () => [...(WITH()?.querySelectorAll("li[data-chip]") ?? [])].map((li) => li.textContent.trim());
@@ -36,7 +36,7 @@ const become = async (device: Device, role: GroupRole) => {
 const open = (url: string) =>
   renderWithDevice({ route: PLANNER_ROUTES, url, role: null, fixtures: [me("caretaker"), TRAN, LEE] });
 const openPicker = async () => {
-  await userEvent.click(await found(ADD));
+  await openPeople();
   await userEvent.click(await found(PICKER));
   await waitUntil(() => focused(PICKER), "the search, focused");
 };

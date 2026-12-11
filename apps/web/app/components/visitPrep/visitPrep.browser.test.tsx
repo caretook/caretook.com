@@ -91,6 +91,22 @@ const button = (text: string, within = "") =>
     .filter({ hasText: new RegExp(`^${text}$`) })
     .first();
 const menuItem = (text: string) => page.getByRole("menuitem", { name: text, exact: true });
+/** The entry page's ⋯ menu, which holds its Prepare for this visit. */
+const PAGE_MENU = () => getByCss("main header [data-entry-actions]");
+/** Prepare from the entry page's ⋯ menu. */
+const prepareHere = async () => {
+  await userEvent.click(PAGE_MENU());
+  await userEvent.click(menuItem("Prepare for this visit"));
+};
+/** Whether the entry page's ⋯ offers Prepare; the menu is closed again. */
+const offersPrepare = async () => {
+  await userEvent.click(PAGE_MENU());
+  await expect.element(page.getByRole("menu")).toBeInTheDocument();
+  const offered = menuItem("Prepare for this visit").query() !== null;
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  return offered;
+};
 const actionsOf = (id: string) => getByCss(`[data-upcoming-item="${id}"] button[aria-label^="Actions for"]`);
 const GRID = () => document.querySelector("[role=grid]");
 /** The entry page's Back link, by its label. */
@@ -206,7 +222,7 @@ describe("on the appointment's page", () => {
   test("Prepare opens the sheet from the last visit; the preview leaves out empty sections; Insert (offline) puts it on top and queues it; a rerun goes above, dated as updated, keeping what anyone typed, here or on another device at the same time", async () => {
     const device = await open(entryPath(APPT.id), { role: "caretaker" });
     await waitUntil(() => EDITOR()?.textContent?.includes("Bring the pill box"));
-    await userEvent.click(PREPARE());
+    await prepareHere();
     await waitUntil(SHEET, "the sheet");
     expect(document.querySelector("[role=dialog] h2, [role=dialog] [slot=title]")?.textContent).toContain(
       "Visit with Dr. Lark",
@@ -247,7 +263,7 @@ describe("on the appointment's page", () => {
     )[0];
     const theirs = typedElsewhere(APPT.id, buildNoteDoc(stored?.snapshot ?? ""), "Ask about the dizziness");
 
-    await userEvent.click(PREPARE());
+    await prepareHere();
     await previewReady();
     expect(PREVIEW()).toMatch(new RegExp(`${VISIT_PREP_HEADING} · .* \\(updated [A-Z][a-z]{2} \\d+\\)`));
     // It arrives while the sheet is open.
@@ -283,7 +299,7 @@ describe("on the appointment's page", () => {
       });
       const fixtures = [LARK, last, fx.link(last.id, LARK.id), appt, fx.link(appt.id, LARK.id), cough];
       await renderWithDevice({ route: ROUTES, url: entryPath(appt.id), fixtures, role: "caretaker" });
-      await userEvent.click(PREPARE());
+      await prepareHere();
       await previewReady();
       expect(PREVIEW()).not.toContain("Cough");
       const segment = (type: string) => getByCss(`[data-visit-prep-sheet] [data-type="${type}"]`);
@@ -309,7 +325,7 @@ describe("on the appointment's page", () => {
       await expect.poll(() => month.element().textContent).not.toBe(before);
     };
     const openPrep = async () => {
-      await userEvent.click(PREPARE());
+      await prepareHere();
       await previewReady();
     };
 
@@ -334,7 +350,7 @@ describe("on the appointment's page", () => {
     const device = await open(entryPath(APPT.id), { role: "viewer" });
     await waitUntil(() => EDITOR()?.textContent?.includes("Bring the pill box"));
     await device.settle();
-    await expect.element(PREPARE()).not.toBeInTheDocument();
+    expect(await offersPrepare()).toBe(false);
   });
 
   test("no Prepare on a past or cancelled event", async () => {
@@ -342,12 +358,12 @@ describe("on the appointment's page", () => {
     const device = await open(entryPath(LAST.id), { role: "caretaker", fixtures: [world(), future] });
     await waitUntil(EDITOR);
     await device.settle();
-    await expect.element(PREPARE()).not.toBeInTheDocument();
+    expect(await offersPrepare()).toBe(false);
     await device.screen.unmount();
     const again = await open(entryPath(future.id), { role: "caretaker", fixtures: [world(), future] });
     await waitUntil(EDITOR);
     await again.settle();
-    await expect.element(PREPARE()).not.toBeInTheDocument();
+    expect(await offersPrepare()).toBe(false);
   });
 });
 
