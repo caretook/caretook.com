@@ -1,14 +1,16 @@
 import type { FileAudience } from "@caretook/data/domain";
 import type { LocalDocument } from "~/lib/documents/documents.sync";
 import type { OpenedDocument } from "~/lib/documents/openDocument";
+import type { DocumentRenaming } from "./useDocumentRename";
 import type { ReactNode } from "react";
 
 import { DISTURBING_REASON_MAX, ENTRY_FILE_KIND, isImageMime } from "@caretook/data/domain";
 import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
-import { FileText, Smartphone, TriangleAlert } from "lucide-react";
+import { FileText, Pencil, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AudienceField, DisturbingWarning } from "~/components/documents";
-import { Button, Field, Loading, Message, ToggleField } from "~/components/ui";
+import { RenameDocument } from "~/components/documents/RenameDocument";
+import { Button, Field, IconButton, Loading, Message, ToggleField } from "~/components/ui";
 import { keptByDefault, setKept, useKept } from "~/lib/documents/keptFiles";
 import { openDocument } from "~/lib/documents/openDocument";
 import { updateDocument } from "~/lib/documents/updateDocument";
@@ -82,7 +84,8 @@ export async function changeAudience(
  * behind Open, which hands it to the phone's own viewer in a new tab. The PDF
  * is decrypted when the sheet opens, so the tap opens it at once (a tab opened
  * after a wait is blocked as a pop-up). A photo marked disturbing shows the
- * warning in its place until Show. Whoever may remove it gets Remove (online
+ * warning in its place until Show. Whoever may remove it renames it (its
+ * pencil opens the name in a box, online only, with Undo), gets Remove (online
  * only, no confirm: its toast has Undo) and, on a photo, Mark disturbing (a
  * reason, then Save) or Remove disturbing mark, online, with Undo, and changes who can see
  * it; everyone who sees it is shown that audience.
@@ -94,6 +97,7 @@ export function DocumentView({
   busy,
   refusal,
   onRemove,
+  rename,
   onMark,
   choices,
   onAudience,
@@ -107,6 +111,8 @@ export function DocumentView({
   /** Why the remove didn't happen. */
   refusal: string | null;
   onRemove: () => void;
+  /** Rename, for whoever may remove the file. */
+  rename: DocumentRenaming;
   /** Mark (a reason) or clear (null): resolves null when done, else why not. */
   onMark: (reason: string | null) => Promise<string | null>;
   /** The levels this member may give the file. */
@@ -124,10 +130,10 @@ export function DocumentView({
 
   return (
     <div className="space-y-4" data-document-view={document.id}>
-      {document.kind !== ENTRY_FILE_KIND && (
-        <p className="text-muted" data-document-kind-label="">
-          {t(`documents.kinds.${document.kind}`)}
-        </p>
+      {canRemove ? (
+        <Rename document={document} online={online} rename={rename} />
+      ) : (
+        <KindLabel kind={document.kind} />
       )}
       {!opened ? (
         <Loading label={t("documents.view.opening")} data-document-opening="" />
@@ -193,6 +199,67 @@ export function DocumentView({
           {kit("actions.done")}
         </Button>
       </div>
+    </div>
+  );
+}
+
+function KindLabel({ kind }: { kind: LocalDocument["kind"] }) {
+  const t = useText(profilePages);
+  if (kind === ENTRY_FILE_KIND) return null;
+  return (
+    <p className="text-muted" data-document-kind-label="">
+      {t(`documents.kinds.${kind}`)}
+    </p>
+  );
+}
+
+/**
+ * The kind, with a pencil (online only) that swaps it for the name in a box;
+ * a save closes the box, a refusal shows under it.
+ */
+function Rename({
+  document,
+  online,
+  rename,
+}: {
+  document: LocalDocument;
+  online: boolean;
+  rename: DocumentRenaming;
+}) {
+  const t = useText(profilePages);
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { result } = rename;
+  // Each answer is a new object: a save closes the box, a refusal shows in it.
+  useEffect(() => {
+    if (!result) return;
+    if (result.ok) setEditing(false);
+    else setError(result.error);
+  }, [result]);
+  if (editing)
+    return (
+      <RenameDocument
+        name={document.name}
+        busy={rename.busy || !online}
+        error={error}
+        onSave={rename.save}
+        onDone={() => setEditing(false)}
+      />
+    );
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <KindLabel kind={document.kind} />
+      <IconButton
+        label={t("documents.rename.label", { name: document.name })}
+        icon={Pencil}
+        disabled={!online}
+        onPress={() => {
+          setError(null);
+          setEditing(true);
+        }}
+        className="ml-auto shrink-0"
+        data-rename-document={document.id}
+      />
     </div>
   );
 }

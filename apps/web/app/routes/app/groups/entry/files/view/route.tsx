@@ -28,19 +28,24 @@ import {
   markDocument,
 } from "../../../profile/documents/DocumentView";
 import { useDocumentRemoval } from "../../../profile/documents/useDocumentRemoval";
+import {
+  renameDocument,
+  renameRequested,
+  useDocumentRename,
+} from "../../../profile/documents/useDocumentRename";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedProfileSave } from "~/lib/profiles/profileSave";
 
 // Shared by web + native. `…/entries/:entryId/files/:documentId`: one file of a
 // note or event in a sheet (the profile's document view), for everyone who
 // sees the entry. Whoever may change the entry's files (not once it is
-// rescheduled) removes it, and marks a photo disturbing or clears the mark,
+// rescheduled) renames and removes it (both gated here too), and marks a photo disturbing or clears the mark,
 // online, with Undo.
 // A missing or removed file, another entry's, or a deleted entry lands on the
 // entry's page.
 
 /**
- * Whether someone may remove the entry's files: as Add and rename, whoever may change the
+ * Whether someone may rename or remove the entry's files: as Add, whoever may change the
  * entry while it is neither deleted (no row) nor rescheduled.
  */
 const mayRemoveFile = (
@@ -70,17 +75,20 @@ export async function clientAction({
 }: Route.ClientActionArgs): Promise<ProfileSaved> {
   const group = getGroup(context);
   const { db, user } = context.get(sessionContext);
-  const forUser = formString(await request.formData(), FOR_USER_FIELD);
+  const form = await request.formData();
+  const forUser = formString(form, FOR_USER_FIELD);
+  const name = renameRequested(form);
   const [entryRows, rows] = await Promise.all([
     readEntryRows(db, params.entryId, group.id),
     readRows<DocumentRow>(db, entryFilesQuery(params.entryId)),
   ]);
   const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
-  // Only whoever may change the entry's files removes one, as the hidden Remove says.
+  // Only whoever may change the entry's files renames or removes one, as the hidden controls say.
   const mayRemove = mayRemoveFile(group.role, user.id, entry);
   if (!mayRemove || !document)
     return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
+  if (name) return renameDocument(document, name, forUser);
   try {
     await removeDocument(document, forUser);
     return { ok: true };
@@ -103,6 +111,7 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
   const canRemove = mayRemoveFile(group.role, group.userId, entry);
   const document = useEntryFiles(entryId, loaderData.rows).find((d) => d.id === documentId);
   const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
+  const rename = useDocumentRename(loaderData.userId);
 
   return (
     <Sheet
@@ -118,6 +127,7 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
           busy={busy}
           refusal={refusal}
           onRemove={remove}
+          rename={rename}
           onMark={(reason) => markDocument(document, reason, loaderData.userId)}
           choices={group.role ? audienceChoices(document.kind, group.role) : []}
           onAudience={(audience) => changeAudience(document, audience, loaderData.userId)}

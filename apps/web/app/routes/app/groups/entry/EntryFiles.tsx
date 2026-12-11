@@ -24,7 +24,7 @@ import { useAddEntryFile } from "./useAddEntryFile";
  * then this user's files waiting to upload to it. Everyone who sees the entry
  * sees them; whoever may change its text (`canAdd`: not on a rescheduled
  * event, whose files stay as they were) gets Add (offline too: the file
- * waits) and rename (online only), and the band shows for them even with no
+ * waits), and the band shows for them even with no
  * files: then it's no disclosure, just "None" and the compact Add on its
  * right.
  */
@@ -60,7 +60,6 @@ export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boole
           waiting={waiting}
           to={(file) => appUrls.entryFile(group.id, entryId, file.id)}
           state={ENTRY_FILE_STATE}
-          canRename={canAdd}
         />
       )}
     </EntrySection>
