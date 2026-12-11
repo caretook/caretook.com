@@ -21,6 +21,8 @@ import {
   TEST_USER,
 } from "../../../../../test/fixtures";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
+import { emptyTodosText } from "~/lib/todos/todoList";
+import { formatOrList } from "~/lib/core/format";
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels } from "../../../../../test/required";
 import { addDays, localDate } from "@caretook/data/domain";
@@ -233,7 +235,9 @@ describe("the todo list", () => {
     const urgent = tag("Urgent");
     const knee = tag("Knee");
     await open("owner", `${LIST}?tag=${urgent.id}&tag=${knee.id}`, [...world(), urgent, knee]);
-    await expect.element(page.getByText("No open todos tagged “Urgent or Knee”.")).toBeVisible();
+    await expect
+      .element(page.getByText(emptyTodosText("everyone", "", formatOrList(["Urgent", "Knee"]))))
+      .toBeVisible();
   });
 
   test("an old ?who=mine&tag= link lists as before, and an unknown tag drops", async () => {
