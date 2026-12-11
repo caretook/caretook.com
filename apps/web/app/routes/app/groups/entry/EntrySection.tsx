@@ -21,7 +21,9 @@ import { useText } from "~/lib/i18n/useText";
  * (an Undo's write and focus can come back to it).
  * The heading keeps right padding (`pr-2`) at least the chevron's inset on
  * the left, so the summary never runs into the button's right edge.
- * `region` is its data hook (`data-region`).
+ * `region` is its data hook (`data-region`). With `action`, an empty section
+ * is no disclosure: its heading is the title and "None", with `action` on its
+ * right; once it holds something, it's the usual closed toggle.
  */
 export function EntrySection({
   region,
@@ -31,6 +33,7 @@ export function EntrySection({
   empty,
   summary,
   defaultOpen = false,
+  action,
   children,
 }: {
   region: string;
@@ -43,6 +46,8 @@ export function EntrySection({
   /** The closed section's line, after "None" when `empty`. */
   summary?: ReactNode;
   defaultOpen?: boolean;
+  /** An empty section's control on the heading's right, in place of the toggle. */
+  action?: ReactNode;
   children?: ReactNode;
 }) {
   const t = useText(entryMembersText);
@@ -55,6 +60,21 @@ export function EntrySection({
   if (opens && !open && !toggled) setOpen(true);
   if (empty && !showEmpty && !shown) return null;
   const none = empty && <span className="text-faint">{t("sections.none")}</span>;
+  if (empty && action)
+    return (
+      <section aria-labelledby={`${id}-title`} data-region={region}>
+        <div className="flex min-h-9 items-center gap-2">
+          {/* The title sits where a toggle's does, past its chevron. */}
+          <h2 className={`${TITLE_SUB} flex min-w-0 flex-1 items-center gap-1.5 pl-5.5`}>
+            <span id={`${id}-title`} className="text-muted">
+              {title}
+            </span>
+            <span className="ml-auto font-normal">{none}</span>
+          </h2>
+          {action}
+        </div>
+      </section>
+    );
   return (
     <section
       aria-labelledby={`${id}-title`}
