@@ -79,6 +79,11 @@ export default {
       offline: "Se necesita conexión para descargar tus datos.",
       done: "Se descargó tu archivo.",
       failed: "No se pudieron descargar tus datos. Revisa tu conexión e inténtalo de nuevo.",
+      group: {
+        title: "Descargar los datos de este grupo de cuidado",
+        about:
+          "Un archivo con todo lo que puedes ver en este grupo de cuidado. Las fotos y los documentos aparecen en una lista, pero no se incluyen. Contiene información privada de salud, así que guárdalo en un lugar seguro.",
+      },
     },
     legal: { title: "Aviso legal" },
     twoFactor: {

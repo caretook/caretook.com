@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import { GROUP_ROLES } from "@caretook/data/permissions";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as timeline from "~/routes/app/groups/timeline/route";
 import * as home from "~/routes/app/home/route";
@@ -14,6 +14,7 @@ import * as members from "./members/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { fixClock, waitUntil } from "../../../../../test/found";
 
 // Group settings (app-shell.mjs's and ui.mjs's screen steps; the frame by
 // width is settingsFrame.browser.test.tsx's): Details and Members by role,
@@ -71,6 +72,7 @@ const open = ({
     role,
     fixtures: [SAM, RITA],
     api: online ? { ...ONLINE, ...api } : undefined,
+    connected: online,
   });
 
 const section = (id: string) => document.querySelector(`main [data-section="${id}"]`);
@@ -103,6 +105,7 @@ describe("Details", () => {
       "care-recipient",
       "easy-tiles",
       "file-audience",
+      "export",
       "details-outside-allowed",
       "delete-group",
     ]);
@@ -116,7 +119,7 @@ describe("Details", () => {
       .filter(
         (i) =>
           !i.closest(
-            "[data-section=easy-tiles], [data-section=file-audience], [data-section=details-outside-allowed], [data-section=delete-group]",
+            "[data-section=easy-tiles], [data-section=file-audience], [data-section=export], [data-section=details-outside-allowed], [data-section=delete-group]",
           ),
       )
       .map((i) => document.querySelector(`label[for="${i.id}"]`)?.textContent?.trim());
@@ -183,10 +186,61 @@ describe("Details", () => {
 
   test("offline: read-only from the device, with the notice, and nothing to save with", async () => {
     await open({ url: DETAILS, online: false });
-    await expect.element(page.getByCss("main [data-needs-connection]")).toBeVisible();
+    // The page's notice (the export card has its own note).
+    await expect
+      .element(page.getByCss('main [data-needs-connection]:not([data-section="export"] *)'))
+      .toBeVisible();
     expect(section("group-details")?.textContent).toContain(TEST_GROUP.name);
     expect(section("care-recipient")?.textContent).toContain("America/Los Angeles");
-    expect(document.querySelectorAll("main input, main select, main button, main form")).toHaveLength(0);
+    // The one control left is the export card's button, off with its reason.
+    const button = page.getByRole("region", { name: "Download this care group's data" }).getByRole("button");
+    expect(document.querySelectorAll("main input, main select, main button, main form")).toHaveLength(1);
+    await expect.element(button).toBeDisabled();
+    await expect.element(button).toHaveAccessibleDescription("Needs a connection to download your data.");
+  });
+});
+
+describe("Download this care group's data", () => {
+  let saved: { name: string; blob: Promise<Blob> }[] = [];
+  beforeEach(() => {
+    saved = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push({ name: this.download, blob: fetch(this.href).then((r) => r.blob()) });
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const FILE = { format: "caretook-export", version: 1, exportedAt: "2027-06-10T04:30:00.000Z", groups: [] };
+  const BUTTON = () =>
+    page.getByRole("region", { name: "Download this care group's data" }).getByRole("button");
+
+  test("a member's Download makes one careGroup.export call for this group, saves its answer under the group's name, and says so", async () => {
+    // 9:30 PM on the device, already tomorrow in UTC.
+    fixClock(new Date(2027, 5, 9, 21, 30));
+    const calls = apiCalls();
+    const device = await open({
+      url: DETAILS,
+      role: "caretaker",
+      api: calls.record({ "careGroup.export": () => FILE, "account.export": () => FILE }),
+    });
+    await device.sync(fx.group({ name: "Familia Peña / Ríos" }));
+    await expect.element(page.getByText("Familia Peña / Ríos")).toBeVisible();
+    await userEvent.click(BUTTON());
+    await expect.element(page.getByCss('[data-section="export"] [role="status"]')).toBeVisible();
+    expect(calls.of("careGroup.export")).toEqual([{ groupId: TEST_GROUP.id }]);
+    expect(calls.of("account.export")).toEqual([]);
+    expect(saved.map((file) => file.name)).toEqual(["caretook-export-familia-peña-ríos-2027-06-09.json"]);
+    const file = await waitUntil(() => saved[0]);
+    expect(JSON.parse(await (await file.blob).text())).toEqual(FILE);
+  });
+
+  test("every role that opens the settings sees the card with its button enabled", async () => {
+    for (const role of ["owner", "admin", "caretaker", "viewer"] as const) {
+      const device = await open({ url: DETAILS, role });
+      await expect.element(BUTTON()).toBeEnabled();
+      await device.screen.unmount();
+    }
   });
 });
 

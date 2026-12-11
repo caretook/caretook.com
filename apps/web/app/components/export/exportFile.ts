@@ -3,9 +3,23 @@ import { localDate } from "@caretook/data/domain";
 /** How long the saved file's URL stays: a browser may still be reading a large file after the click. */
 const URL_KEPT_MS = 60_000;
 
-/** The file's name, for today on this device. */
-export const exportFileName = (now = new Date()) =>
-  `caretook-export-${localDate(now, Intl.DateTimeFormat().resolvedOptions().timeZone)}.json`;
+/** The longest the group's name part of a file name goes. */
+const NAME_PART_MAX = 40;
+
+/** A group's name as a file name part: lower case, other runs one dash, cut, no dash at the ends. */
+const namePart = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .slice(0, NAME_PART_MAX)
+    .replace(/^-+|-+$/g, "");
+
+/** The file's name, for today on this device; a group's file adds the group's name (nothing left of it: the plain name). */
+export const exportFileName = ({ groupName, now = new Date() }: { groupName?: string; now?: Date } = {}) => {
+  const part = groupName === undefined ? "" : namePart(groupName);
+  const day = localDate(now, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  return `caretook-export-${part ? `${part}-` : ""}${day}.json`;
+};
 
 /** Save `content` as a JSON file through the browser's download. */
 export const saveJson = (name: string, content: unknown) => {
