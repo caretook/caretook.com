@@ -24,9 +24,10 @@ import { DocumentForm } from "../DocumentForm";
 
 // Shared by web + native. `…/profile/documents/new`: the sheet over the
 // profile where writers add a document (a photo or a PDF, and what it is).
-// Online only: the device prepares and encrypts the file, uploads it through
+// The device prepares and encrypts the file, uploads it through
 // `documents.begin` and `documents.confirm`, and waits for it to sync back
-// (a toast says so when it hasn't arrived in time).
+// (a toast says so when it hasn't arrived in time). With no connection it
+// keeps the file on the device to upload later, and a toast says so.
 // Anyone else lands on the profile.
 
 export function clientLoader({ context }: Route.ClientLoaderArgs) {
@@ -80,7 +81,12 @@ export async function clientAction({
     file,
     forUser,
     ...(isAudience(audience) ? { audience } : {}),
+    whenOffline: "wait",
   });
+  if (added.ok && added.waiting) {
+    toast({ message: t("documents.waiting.saved") });
+    return { ok: true };
+  }
   if (added.ok) {
     // Added on the server but not yet synced here: the sheet closes, and the toast says it is on its way.
     if (!added.arrived) toast({ message: t("documents.sheet.notYetHere") });

@@ -10,19 +10,22 @@ import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 /**
  * The foot of a writers' sheet (Basics, Contact, Insurance, Emergency): "Needs a connection"
  * while offline, the save's error, then Cancel and Save. Save is disabled
- * while saving and while offline (every profile write is online only). It
- * also names the user the sheet's own loader ran for, whom the save is for.
+ * while saving and while offline (every profile write is online only), unless
+ * the sheet's save `worksOffline` (a document waits to upload). It also names
+ * the user the sheet's own loader ran for, whom the save is for.
  */
 export function SheetButtons({
   busy,
   result,
   onCancel,
+  worksOffline = false,
 }: {
   busy: boolean;
   result: ActionResult | undefined;
   onCancel: () => void;
+  worksOffline?: boolean;
 }) {
-  const online = useOnline();
+  const online = useOnline() || worksOffline;
   const t = useText(common);
   const shared = useText(profileText);
   const { userId } = useLoaderData<{ userId: string }>();

@@ -159,6 +159,19 @@ export default {
         save: "Guardar",
         clear: "Quitar la marca",
       },
+      waiting: {
+        label: "Esperando para subirse",
+        saved: "Guardado en este dispositivo. Se subirá cuando vuelvas a tener conexión.",
+        remove: "Quitar",
+        removeLabel: "Quitar {{name}}",
+        refused: {
+          groupFull: "No se subió: el almacenamiento de este grupo de cuidado está lleno.",
+          personFull: "No se subió: ya usaste todo tu almacenamiento.",
+          notFound: "No se subió: la nota o el evento en que estaba ya no existe.",
+          notAllowed: "No se subió: ya no puedes agregar archivos aquí.",
+          other: "No se subió: fue rechazado.",
+        },
+      },
     },
     undo: { allergyDeleted: "Se eliminó: {{substance}}", documentRemoved: "Se quitó: {{name}}" },
     errors: {
