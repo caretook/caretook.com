@@ -240,6 +240,7 @@ describe("the outbox", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: begunAt });
     server.holdRows = true;
     // The device store fails the confirmed mark once, after the server's confirm went through.
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with its store as `this`
     const put = IDBObjectStore.prototype.put;
     let failed = false;
     const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
