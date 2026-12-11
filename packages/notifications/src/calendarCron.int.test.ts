@@ -46,7 +46,13 @@ describe("/api/cron/calendar", () => {
   });
 
   it("runs the reminders first, then Google push, pull and cleanup, and the series top-up last by default", async () => {
-    const res = await handleCalendarCron(request(`Bearer ${secret}`), { secret });
+    // A clock before every fixture's dates. The steps read the whole worker
+    // database, which keeps earlier files' rows: on the real clock the top-up
+    // extends every series a fixed-clock file left behind (more of them each
+    // day), work that ran past the test's timeout in a loaded full check.
+    // Here no row is due, so each step runs its reads and writes nothing.
+    const now = new Date("1990-01-01T18:00:00.000Z");
+    const res = await handleCalendarCron(request(`Bearer ${secret}`), { secret, now });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { steps: { name: string; ok: boolean }[] };
     expect(body.steps.map((s) => s.name)).toEqual([
