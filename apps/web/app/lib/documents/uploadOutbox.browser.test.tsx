@@ -78,15 +78,18 @@ const tooManyRequests = () =>
   );
 
 /**
- * A device on the stand-in, whose confirmed uploads sync back; each `begin`
- * asked is counted, and answered 429 while `server.slowDown` is set.
+ * A device on the stand-in, whose confirmed uploads sync back unless
+ * `server.holdRows` is set; each `begin` asked is counted, and answered 429
+ * while `server.slowDown` is set.
  */
 const start = async () => {
   const store = newDocumentStore();
   const synced: { device?: Device } = {};
-  const handlers = documentHandlers(store, ROLE, async () => synced.device?.sync(documentRows(store, ROLE)));
   const begins: string[] = [];
-  const server = { slowDown: false };
+  const server = { slowDown: false, holdRows: false };
+  const handlers = documentHandlers(store, ROLE, async () => {
+    if (!server.holdRows) await synced.device?.sync(documentRows(store, ROLE));
+  });
   const device = await renderWithDevice({
     element: <OutboxProbe />,
     role: ROLE,
@@ -225,6 +228,48 @@ describe("the outbox", () => {
     expect(begins).toHaveLength(3);
     expect(fresh).not.toBe(id);
     expect(await ready(fresh)).toEqual([{ id: fresh }]);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("confirmed but its mark failed, a drain past the hold begins no second document; it goes once its row arrives", async () => {
+    const { device, store, server, begins, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional allergy card");
+    online = true;
+
+    const begunAt = new Date("2027-06-09T12:00:00Z");
+    vi.useFakeTimers({ toFake: ["Date"], now: begunAt });
+    server.holdRows = true;
+    // The device store fails the confirmed mark once, after the server's confirm went through.
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with its store as `this`
+    const put = IDBObjectStore.prototype.put;
+    let failed = false;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore["put"]>
+    ) {
+      if (!failed && (args[0] as { confirmed?: string } | undefined)?.confirmed) {
+        failed = true;
+        throw new DOMException("Fictional disk fault", "UnknownError");
+      }
+      return put.apply(this, args);
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await drainOutbox(device.db, device.user.id);
+    expect(failed).toBe(true);
+    spy.mockRestore();
+
+    vi.setSystemTime(begunAt.getTime() + BEGIN_HOLD_MS + 60_000);
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    warn.mockRestore();
+    expect(new Set(begins)).toEqual(new Set([id]));
+    expect(store.documents.map((document) => document.id)).toEqual([id]);
+    expect(await waitingIds()).toEqual([id]);
+
+    server.holdRows = false;
+    await device.sync(documentRows(store, ROLE));
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
     expect(await waitingIds()).toEqual([]);
   });
 
