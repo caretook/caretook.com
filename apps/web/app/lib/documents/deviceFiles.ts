@@ -12,14 +12,18 @@ import { FILE_AAD, open, PREVIEW_AAD } from "./documentFile";
 // kept file opens with no connection. Every record carries its user id, and
 // each read answers for one user only. Sign-out forgets the files
 // (`forgetUserData`); the device key stays, opening nothing once they're gone.
+// Version 2 adds the outbox's `confirmed` index (user id, confirmed time), so
+// settling reads keys only, never a file's bytes.
 
 /** The IndexedDB database's name. */
 export const DEVICE_FILES_DB = "caretook-device-files";
-const VERSION = 1;
+const VERSION = 2;
 const DEVICE = "device";
 const KEPT = "kept";
 const WAITING = "waiting";
 const DEVICE_KEY = "key";
+/** The outbox's index of confirmed entries: `[userId, confirmed]`; an unconfirmed entry isn't in it. */
+const CONFIRMED = "confirmed";
 
 /** A file as the device has it, before it's stored: the sealed bytes and the plain file key. */
 type FileIn = {
@@ -58,6 +62,8 @@ export type WaitingFile = Stored<WaitingFileIn> & {
    * the same document's (fresh links) while it holds the pending row.
    */
   begun?: { at: number; wrappedKey: string };
+  /** How many times the store answered its upload 403 (a link that may have expired); it waits until a bound. */
+  storeForbidden?: number;
   /**
    * When the server confirmed its upload (an ISO time): it stays, never begun
    * again, until its row is on the device (or a day has passed), so it shows
@@ -91,11 +97,16 @@ let opened: Promise<IDBDatabase> | null = null;
 const openDb = () => {
   opened ??= new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DEVICE_FILES_DB, VERSION);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = ({ oldVersion }) => {
       const db = request.result;
-      db.createObjectStore(DEVICE);
-      db.createObjectStore(KEPT, { keyPath: ["userId", "id"] });
-      db.createObjectStore(WAITING, { keyPath: ["userId", "id"] });
+      if (oldVersion < 1) {
+        db.createObjectStore(DEVICE);
+        db.createObjectStore(KEPT, { keyPath: ["userId", "id"] });
+        db.createObjectStore(WAITING, { keyPath: ["userId", "id"] });
+      }
+      // Records already waiting are indexed as it's made.
+      if (oldVersion < 2)
+        request.transaction?.objectStore(WAITING).createIndex(CONFIRMED, ["userId", "confirmed"]);
     };
     request.onsuccess = () => {
       const db = request.result;
@@ -359,6 +370,23 @@ export const settle = async (userId: string, id: string) => {
   waitingChanged();
 };
 
+/**
+ * Settle `userId`'s confirmed waiting files among `ids` in one write, reading
+ * only the confirmed index's keys, never a record (its bytes). Resolves to
+ * how many went.
+ */
+export const settleConfirmed = async (userId: string, ids: ReadonlySet<string>) => {
+  const db = await ready();
+  const tx = db.transaction(WAITING, "readwrite");
+  const store = tx.objectStore(WAITING);
+  const keys = (await done(store.index(CONFIRMED).getAllKeys(ofUser(userId)))) as Array<[string, string]>;
+  const going = keys.filter(([, id]) => ids.has(id));
+  for (const key of going) store.delete(key);
+  await finished(tx);
+  if (going.length > 0) waitingChanged();
+  return going.length;
+};
+
 /** Change the waiting file `id` of `userId`, if it's still there. */
 const changeWaiting = async (userId: string, id: string, change: Partial<WaitingFile>) => {
   const db = await ready();
@@ -373,6 +401,10 @@ const changeWaiting = async (userId: string, id: string, change: Partial<Waiting
 /** The server refused the waiting file with `code`: it stays, marked, until someone removes it. */
 export const markRefused = (userId: string, id: string, code: string) =>
   changeWaiting(userId, id, { refused: code });
+
+/** The store answered the waiting file's upload 403 `times` times so far (`WaitingFile["storeForbidden"]`). */
+export const markStoreForbidden = (userId: string, id: string, times: number) =>
+  changeWaiting(userId, id, { storeForbidden: times });
 
 /** The server confirmed the waiting file's upload (`WaitingFile["confirmed"]`). */
 export const markConfirmed = (userId: string, id: string) =>

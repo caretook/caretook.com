@@ -161,7 +161,7 @@ export const profilePages = defineNamespace("profilePages", {
       reason: "Why is it disturbing?",
       reasonHelp: "Everyone who opens it sees this before the picture.",
       save: "Save",
-      clear: "Clear mark",
+      clear: "Remove disturbing mark",
     },
     // A file added with no connection: on this device until it uploads, or until it's removed once refused.
     waiting: {

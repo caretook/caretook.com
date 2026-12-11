@@ -9,7 +9,7 @@ import { found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { draftState } from "~/lib/assistant/quickEntryDraft";
-import { openSection } from "./entrySectionsWorld";
+import { openPeople, openSection } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 import { dayInZone, startOfDay } from "@caretook/data/domain";
 
@@ -127,7 +127,7 @@ describe("the new-event page with a quick entry draft", () => {
     const device = await open(draft({ providerIds: [ALVAREZ.id, LEE.id] }));
     await expect.poll(chipNames).toEqual(["Dr. Elena Alvarez", "Dr. Sandra Lee"]);
     await openSection("with");
-    await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-people-button]")));
+    await openPeople();
     const name = entryMembers.text.sheet.list.remove.replace("{{name}}", "Dr. Sandra Lee");
     await userEvent.click(
       await found(() => document.querySelector<HTMLElement>(`[role=dialog] button[aria-label="${name}"]`)),

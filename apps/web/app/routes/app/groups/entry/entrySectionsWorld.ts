@@ -1,3 +1,4 @@
+import { entries } from "@caretook/data/i18n";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 
@@ -14,4 +15,29 @@ export const openSection = async (region = "with") => {
   const toggle = await found(() => sectionToggle(region), { message: `the ${region} heading` });
   if (toggle.getAttribute("aria-expanded") !== "true") await userEvent.click(toggle);
   await waitUntil(() => sectionToggle(region)?.getAttribute("aria-expanded") === "true", `${region}, open`);
+};
+
+/** The entry page's ⋯ menu: its Add people opens the People sheet, and focus comes back to it. */
+export const ADD_LINK = () => document.querySelector<HTMLButtonElement>("main header [data-entry-actions]");
+/** The entry page's ⋯ menu, once it's there. */
+export const addLink = () => found(ADD_LINK, { message: "the entry's ⋯ menu" });
+const ADD_PEOPLE = (label: string = entries.text.menu.addPeople) =>
+  [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+    (item) => item.textContent.trim() === label,
+  ) ?? null;
+/** Opens the People sheet: the page's ⋯, then its Add people (`label`, in another language). */
+export const openPeople = async (label?: string) => {
+  await userEvent.click(await addLink());
+  await userEvent.click(await found(() => ADD_PEOPLE(label), { message: "Add people" }));
+};
+/** Whether the page's ⋯ offers Add people (no ⋯ offers nothing); the menu is closed again. */
+export const offersAddPeople = async () => {
+  const menu = ADD_LINK();
+  if (!menu) return false;
+  await userEvent.click(menu);
+  await waitUntil(() => !!document.querySelector("[role=menu]"), "the ⋯ menu");
+  const offered = !!ADD_PEOPLE();
+  await userEvent.keyboard("{Escape}");
+  await waitUntil(() => !document.querySelector("[role=menu]"), "the ⋯ menu, closed");
+  return offered;
 };

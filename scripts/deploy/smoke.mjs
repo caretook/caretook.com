@@ -3,8 +3,9 @@
 // Runs the smoke checks (smoke-checks.mjs) against the target's
 // APP_URL (default: its canonical host) and POWERSYNC_URL, prints a table,
 // and exits 1 on any failure, 2 on a bad target or a missing POWERSYNC_URL.
+// SMOKE_RETRY_MS overrides how long a failing check is retried (in ms; 0: not at all).
 import { isDeployTarget, TARGET_HOSTS } from "../../apps/web/app/.server/deployEnv.ts";
-import { formatSmokeTable, smoke } from "./smoke-checks.mjs";
+import { formatSmokeTable, smoke, SMOKE_RETRY_TOTAL_MS } from "./smoke-checks.mjs";
 
 const target = process.argv[2];
 if (!isDeployTarget(target)) {
@@ -18,7 +19,14 @@ if (!powersyncUrl) {
   process.exit(2);
 }
 
-const results = await smoke({ appUrl, powersyncUrl, fetch, staging: target === "staging" });
+const retryMs = process.env.SMOKE_RETRY_MS?.trim();
+const retryTotalMs = retryMs ? Number(retryMs) : SMOKE_RETRY_TOTAL_MS;
+if (!Number.isInteger(retryTotalMs) || retryTotalMs < 0) {
+  console.error("SMOKE_RETRY_MS must be a whole number of milliseconds");
+  process.exit(2);
+}
+
+const results = await smoke({ appUrl, powersyncUrl, fetch, staging: target === "staging", retryTotalMs });
 for (const line of formatSmokeTable(results)) console.log(line);
 const failed = results.filter((r) => !r.ok);
 if (failed.length) {

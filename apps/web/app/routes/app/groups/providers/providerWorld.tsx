@@ -6,6 +6,7 @@ import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixture
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { sheetFits } from "../../../../../test/sheet";
+import { openPeople } from "../entry/entrySectionsWorld";
 import * as entryRoute from "../entry/route";
 import * as providerRoute from "../provider/route";
 import * as editSheet from "./edit/route";
@@ -13,7 +14,14 @@ import * as importSheet from "./import/route";
 import * as newSheet from "./new/route";
 import * as providers from "./route";
 
-export { openSection, sectionToggle } from "../entry/entrySectionsWorld";
+export {
+  ADD_LINK,
+  addLink,
+  offersAddPeople,
+  openPeople,
+  openSection,
+  sectionToggle,
+} from "../entry/entrySectionsWorld";
 
 // The providers' component tests share one fictional directory, shaped like
 // the seeds' (providers.mjs used them): a primary practice and its clinician
@@ -275,10 +283,6 @@ export const contactLinks = () =>
 
 /** The entry header's Providers section: the chips and the suggestions. */
 export const WITH = () => document.querySelector<HTMLElement>('main header [data-region="with"]');
-/** The People button above the header's sections, which opens the sheet that links providers. */
-export const ADD_LINK = () => document.querySelector<HTMLButtonElement>("main header [data-people-button]");
-/** The People button, once it's there. */
-export const addLink = () => found(ADD_LINK, { message: "the People button" });
 /** The sheet's one search. */
 export const PICKER = () => SHEET()?.querySelector<HTMLInputElement>("[data-people-search] input") ?? null;
 /** Close the open sheet with its Close. */
@@ -310,7 +314,7 @@ export const ENTRY_TITLE = () => document.querySelector<HTMLInputElement>("main 
 
 /** Open the People sheet (unless it's open), type `text` in its search, and take the option `optionText`. */
 export const pick = async (text: string, optionText: string) => {
-  if (!SHEET()) await userEvent.click(await addLink());
+  if (!SHEET()) await openPeople();
   await userEvent.fill(await found(PICKER, { message: "the sheet's search" }), text);
   await userEvent.click(await found(() => option(optionText), { message: `the option ${optionText}` }));
 };

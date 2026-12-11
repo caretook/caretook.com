@@ -23,12 +23,13 @@ import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { useText } from "~/lib/i18n/useText";
+import { useVisitPrep } from "~/components/visitPrep";
 import { EntryFiles } from "./EntryFiles";
 import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceRow } from "./EntryPlaceRow";
 import { EntryProvidersSection } from "./EntryProvidersSection";
-import { PeopleButton } from "./people/PeopleButton";
+import { usePeopleSheet } from "./people/usePeopleSheet";
 import { EntryRepeat } from "./EntryRepeat";
 import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
@@ -41,14 +42,15 @@ const TICK_MS = 60_000;
 /**
  * The entry page's header, filled from its live entry: the title, when it
  * happened (a chip for who may change it), who's writing, and, once there's an entry to
- * link to, Share and the ⋯ menu (for writers, an event's Reschedule, its
- * Cancel or Undo cancel, then Print and Delete (at once, back to where it
- * was opened from, with the toast's Undo: `useEntryRemoval`); for viewers, Print);
+ * link to, Share and the ⋯ menu (for writers, Add people (the People sheet,
+ * a draft's menu too), an upcoming event's Prepare for this visit (not on a
+ * cancelled or rescheduled one), an event's Reschedule, its Cancel or Undo
+ * cancel, then Print and Delete (at once, back to where it was opened from,
+ * with the toast's Undo: `useEntryRemoval`); for viewers, Print);
  * for events, where it is; its tags (`QuickTags`); for writers on an event
  * that says the recipient moved, a care period to start; then who's on it, a
  * section each: Providers, Caretakers and (events) Roles, with the roles an
- * event still to come needs, each heading with its button to the People sheet
- * for writers.
+ * event still to come needs.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
  * This and later visits first.
@@ -108,6 +110,17 @@ export function EntryPageHeader({
     onDrop: live.dropProvider,
     onRestore: live.restoreProvider,
   };
+  const peopleSheet = usePeopleSheet({ ...people, pending });
+  const canAddPeople = canSetUp && !deleted && canHaveNoteDocument(entry.kind);
+  const canPrepare =
+    canSetUp &&
+    stored &&
+    !deleted &&
+    entry.kind === "event" &&
+    !entry.cancelledAt &&
+    !entry.rescheduledTo &&
+    isUpcoming(entry, new Date(now));
+  const prep = useVisitPrep(groupId, canPrepare);
 
   return (
     <>
@@ -148,19 +161,22 @@ export function EntryPageHeader({
           )
         }
         actions={
-          stored && (
+          // A draft's menu is Add people alone: the People sheet saves it first.
+          (stored || canAddPeople) && (
             <>
-              <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />
+              {stored && <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />}
               <EntryActions
                 kind={entry.kind}
                 label={t(entry.kind === "event" ? "actionsLabel.event" : "actionsLabel.note")}
+                onAddPeople={canAddPeople ? peopleSheet.open : undefined}
+                onPrepare={canPrepare ? () => prep.ask({ id: entry.id, title: entry.title }) : undefined}
                 onEdit={
-                  canSetUp && asksScope(entry, new Date())
+                  stored && canSetUp && asksScope(entry, new Date())
                     ? () => scope.ask(entry, "edit", { only: live.onlyThisVisit })
                     : undefined
                 }
                 cancel={
-                  canSetUp && entry.kind === "event"
+                  stored && canSetUp && entry.kind === "event"
                     ? {
                         cancelled: !!entry.cancelledAt,
                         onCancel: () => scope.ask(entry, "cancel", { only: () => setConfirmCancel(true) }),
@@ -172,14 +188,14 @@ export function EntryPageHeader({
                     : undefined
                 }
                 onRemind={
-                  canRemind(entry, new Date())
+                  stored && canRemind(entry, new Date())
                     ? () => remind.ask({ id: entry.id, title: heading })
                     : undefined
                 }
                 // Everyone can print; writers delete any entry, an Easy helper their own.
-                onPrint={() => window.print()}
+                onPrint={stored ? () => window.print() : undefined}
                 onDelete={
-                  canWrite
+                  stored && canWrite
                     ? () => {
                         const only = () => void live.leaveAfter(removal.remove(entry));
                         const removeLater = () =>
@@ -214,7 +230,7 @@ export function EntryPageHeader({
         sections={
           !deleted && (
             <>
-              {canSetUp && <PeopleButton {...people} pending={pending} />}
+              {peopleSheet.element}
               <EntryProvidersSection
                 {...people}
                 groupId={groupId}
@@ -266,6 +282,7 @@ export function EntryPageHeader({
         onClose={() => setConfirmCancel(false)}
       />
       {rescheduling.sheet}
+      {prep.sheet}
       {remind.sheet}
       {scope.element}
       <SeriesScopeDialog

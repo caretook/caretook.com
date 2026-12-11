@@ -154,7 +154,7 @@ const shiftDay = async (steps: number) => {
 };
 
 describe("a note in one tap", () => {
-  test("a draft has the time chip and no Share or ⋯ yet, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
+  test("a draft has the time chip, no Share yet and a ⋯ of Add people alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
     const device = await open(TIMELINE);
     await waitUntil(() => !!addButton());
     const before = await counts(device);
@@ -163,7 +163,14 @@ describe("a note in one tap", () => {
       () => device.location().endsWith("/entries/new?kind=note") && editorFocused(),
       "the draft",
     );
-    expect(!!TIME_CHIP() && !SHARE() && !MENU()).toBe(true);
+    expect(!!TIME_CHIP() && !SHARE() && !!MENU()).toBe(true);
+    await userEvent.click(await found(MENU));
+    await waitUntil(() => document.querySelectorAll("[role=menuitem]").length > 0, "the ⋯ menu");
+    expect([...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim())).toEqual([
+      "Add people",
+    ]);
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !document.querySelector("[role=menu]"), "the ⋯ menu, closed");
     await device.settle();
     await userEvent.click(device.screen.getByRole("link", { name: "Timeline" }));
     await expect.poll(() => device.location()).toBe(TIMELINE);

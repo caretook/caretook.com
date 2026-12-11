@@ -65,6 +65,17 @@ describe("entryActionItems", () => {
       expect(entryActionItems(kind, { canEdit: true, canPrepare: true })).not.toContain("prepare");
   });
 
+  it("gives notes and events Add people after Edit and before Prepare, and other kinds none", () => {
+    expect(
+      entryActionItems("event", { canEdit: true, canEditSeries: true, canAddPeople: true, canPrepare: true }),
+    ).toEqual(["editSeries", "addPeople", "prepare", "delete"]);
+    expect(entryActionItems("note", { canEdit: false, canAddPeople: true, canDelete: false })).toEqual([
+      "addPeople",
+    ]);
+    for (const kind of ["symptom", "vital", "dose", "medicationChange"] as const)
+      expect(entryActionItems(kind, { canEdit: true, canAddPeople: true })).not.toContain("addPeople");
+  });
+
   it("gives notes and events Print before Delete, and other kinds none", () => {
     expect(entryActionItems("note", { canEdit: true, canPrint: true })).toEqual(["print", "delete"]);
     expect(entryActionItems("event", { canEdit: false, canCancel: true, canPrint: true })).toEqual([

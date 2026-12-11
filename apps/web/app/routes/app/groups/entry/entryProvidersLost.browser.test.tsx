@@ -12,7 +12,7 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryUrl, fromNow, NOW, PLANNER_ROUTES, TRAN } from "../planner/plannerWorld";
-import { openSection } from "./entrySectionsWorld";
+import { ADD_LINK, openPeople, openSection } from "./entrySectionsWorld";
 
 // An event draft with a provider (`?provider=`, quick entry's), when the one
 // writing it can't link providers any more: the page says the event won't have
@@ -33,14 +33,13 @@ const PRESET = () => document.querySelector<HTMLSelectElement>('[data-repeat-fie
 const ERROR = () => document.querySelector<HTMLElement>('main p[role="alert"]:not(:empty)');
 const CHIP = () =>
   document.querySelector<HTMLElement>(`main header [data-region="with"] li[data-chip="${TRAN.id}"]`);
-const PEOPLE = () => document.querySelector<HTMLElement>("main header [data-people-button]");
 const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
 const SEARCH = () => SHEET()?.querySelector<HTMLElement>("[data-people-search] input") ?? null;
 const REMOVE_LABEL = entryMembers.text.sheet.list.remove.replace("{{name}}", String(TRAN.row.name));
 const REMOVE = () => SHEET()?.querySelector<HTMLElement>(`button[aria-label="${REMOVE_LABEL}"]`) ?? null;
 const openSheet = async () => {
   await openSection("with");
-  await userEvent.click(await found(PEOPLE));
+  await openPeople();
   await found(SEARCH);
 };
 const DONE = () =>
@@ -146,10 +145,10 @@ describe("made an Easy helper with a provider on the draft", () => {
     await expect.poll(LOST).toBeNull();
   });
 
-  test("focus on the People button goes to the notice; put away before the save, it stays away", async () => {
+  test("focus on the ⋯ menu goes to the notice; put away before the save, it stays away", async () => {
     const device = await openDraft();
     await openSection("with");
-    (await found(PEOPLE)).focus();
+    (await found(ADD_LINK)).focus();
     await become(device, "easy_helper");
     const ok = await found(() => LOST()?.querySelector("button"));
     await expect.poll(() => document.activeElement === ok).toBe(true);

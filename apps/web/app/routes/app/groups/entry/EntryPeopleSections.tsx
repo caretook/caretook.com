@@ -1,7 +1,7 @@
 import type { EntryPeopleRead } from "@caretook/data/domain";
 import type { EveryVisitRoles } from "~/components/members/people/PeopleSummary";
 import type { SeriesRoleRow } from "~/lib/appointments/seriesRoles.sync";
-import type { PeopleButtonProps } from "./people/PeopleButton";
+import type { EntryPeopleProps } from "./people/usePeopleSheet";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useMemo } from "react";
@@ -30,14 +30,14 @@ const NO_SERIES_ROLES: SeriesRoleRow[] = [];
  * back; Needs someone hides with its last need taken (still there for an
  * Undo). A writer also fills a need with someone else there ("Fill it",
  * as in the People sheet). Focus follows a claim across them: to the role's chip in
- * Caretakers, and back to "I'll take it" when it's given back. Writers change the people with the People button
- * above the sections.
+ * Caretakers, and back to "I'll take it" when it's given back. Writers change the people with Add people in
+ * the page's ⋯ menu.
  * On a visit still on its repeating event, the series' roles go with them
  * (`PeopleSummary`'s every visit).
  * `needs`: the event is still to come, so its open roles show.
  * Nothing until the people are read.
  */
-export function EntryPeopleSections(sheet: PeopleButtonProps) {
+export function EntryPeopleSections(sheet: EntryPeopleProps) {
   const t = useText(entryMembersText);
   const { entry, needs = false, ensureStored } = sheet;
   const { read, ready, members, roleNames, meId } = useEntryPeople(entry, needs);

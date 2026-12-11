@@ -1,7 +1,7 @@
 import type { ListChip } from "~/components/ui";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 import type { PendingProviderRow } from "~/lib/timeline/entryPage.sync";
-import type { PeopleButtonProps } from "./people/PeopleButton";
+import type { EntryPeopleProps } from "./people/usePeopleSheet";
 
 import { entryMembers as entryMembersText, entrySections as sectionText } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
@@ -28,8 +28,8 @@ const NOT_READ_YET: ProviderRow[] = [];
  * The entry page's Providers section (`data-region="with"`): who a note or
  * event was with. Every linked provider is a chip with their type's icon that
  * opens their page (a deleted one is greyed "Removed provider", and not a
- * link); writers link and take them off in the People sheet (the People
- * button above the sections). While nothing is linked,
+ * link); writers link and take them off in the People sheet (Add people
+ * in the page's ⋯ menu). While nothing is linked,
  * writers also get up to 5 suggested providers (named in the title or text,
  * linked to entries with this title before, or linked recently), each linked
  * in one tap; on a draft that saves it first (`ensureStored`), and the editor
@@ -45,7 +45,7 @@ export function EntryProvidersSection({
   entry,
   pending,
   ensureStored,
-}: PeopleButtonProps & {
+}: EntryPeopleProps & {
   groupId: string;
   canWrite: boolean;
   /** The title as it is now (typed or saved), for suggestions. */
