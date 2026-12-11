@@ -31,7 +31,7 @@ import * as fileRoute from "./files/view/route";
 // compact Add one tap away; the chosen file is added under its own name and lists in the band. A
 // refusal is a toast in the profile's words; a refusal from the server (an
 // Easy helper on another's note) its message. A rescheduled event's files stay
-// as they were, as its notes do: shown, with no Add, rename or Remove. Fictional drawn
+// as they were, as its notes do: shown, with no Add, Rename or Remove. Fictional drawn
 // images only, on the stand-in server.
 
 const G = "/app/groups/:groupId";
@@ -209,10 +209,9 @@ describe("adding a file to an entry", () => {
     expect(band()).toBeNull();
   });
 
-  test("a writer sees a rescheduled event's files, with no Add or rename", async () => {
+  test("a writer sees a rescheduled event's files, with no Add", async () => {
     await open(MOVED, { seeds: [MOVED_FILE] });
-    const row = await found(() => band()?.querySelector(`[data-document="${MOVED_FILE.id}"]`));
-    expect(row.querySelector("[data-rename-document]")).toBeNull();
+    await found(() => band()?.querySelector(`[data-document="${MOVED_FILE.id}"]`));
     expect(addButton()).toBeNull();
     expect(input()).toBeNull();
   });
@@ -222,13 +221,14 @@ describe("adding a file to an entry", () => {
     await found(addButton);
   });
 
-  test("a writer opens a rescheduled event's file and sees it, with no Remove", async () => {
+  test("a writer opens a rescheduled event's file and sees it, with no Rename or Remove", async () => {
     await open(MOVED, {
       seeds: [MOVED_FILE],
       url: appUrls.entryFile(TEST_GROUP.id, MOVED.id, MOVED_FILE.id),
     });
     await found(() => sheet()?.querySelector("img[data-document-image]"));
     expect(removeButton()).toBeNull();
+    expect(sheet()?.querySelector("[data-rename-document]")).toBeNull();
   });
 
   test("on the event a visit moved to, a writer's opened file offers Remove", async () => {
