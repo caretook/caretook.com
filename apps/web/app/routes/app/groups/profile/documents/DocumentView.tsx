@@ -5,10 +5,11 @@ import type { ReactNode } from "react";
 
 import { DISTURBING_REASON_MAX, ENTRY_FILE_KIND, isImageMime } from "@caretook/data/domain";
 import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
-import { FileText, TriangleAlert } from "lucide-react";
+import { FileText, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AudienceField, DisturbingWarning } from "~/components/documents";
-import { Button, Field, Loading, Message } from "~/components/ui";
+import { Button, Field, Loading, Message, ToggleField } from "~/components/ui";
+import { keptByDefault, setKept, useKept } from "~/lib/documents/keptFiles";
 import { openDocument } from "~/lib/documents/openDocument";
 import { updateDocument } from "~/lib/documents/updateDocument";
 import { useText } from "~/lib/i18n/useText";
@@ -167,6 +168,7 @@ export function DocumentView({
           {t("documents.audience.label")} {t(`documents.audience.${document.audience}`)}
         </p>
       )}
+      <KeepOnDevice document={document} />
       {refusal && <Message tone="error">{refusal}</Message>}
       <div className="flex flex-wrap items-start justify-end gap-2">
         {canRemove && (
@@ -192,6 +194,35 @@ export function DocumentView({
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * "Keep on this device" for a file not of a default kind (device-local, so it
+ * works offline); a default kind is kept anyway and says so.
+ */
+function KeepOnDevice({ document }: { document: LocalDocument }) {
+  const t = useText(profilePages);
+  const kept = useKept(document.id);
+  if (keptByDefault(document))
+    return (
+      <p className="text-muted flex items-center gap-2" data-document-on-device="">
+        <Smartphone className="size-4 shrink-0" aria-hidden="true" />
+        {t("documents.view.onDevice")}
+      </p>
+    );
+  return (
+    <ToggleField
+      label={t("documents.view.keep")}
+      help={t("documents.view.keepHelp")}
+      checked={kept}
+      onChange={(e) => {
+        setKept(document.id, e.target.checked).catch((error: unknown) =>
+          console.error(`Couldn't change keeping document ${document.id}`, error),
+        );
+      }}
+      data-keep-on-device=""
+    />
   );
 }
 
