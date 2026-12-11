@@ -1,6 +1,6 @@
 import { GROUP_STORAGE_LIMIT, MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
 import { ERRORS } from "@caretook/data/errors";
-import { profile as profileText, profilePages } from "@caretook/data/i18n";
+import { profilePages } from "@caretook/data/i18n";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -9,12 +9,12 @@ import { TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { drawnJpeg } from "./documentsWorld";
-import { openProfile, PROFILE_URL } from "./profileWorld";
+import { openProfile } from "./profileWorld";
 
 // Adding a document: a writer picks a file and says what it is; the device
 // prepares and encrypts it, and only ciphertext reaches the store. Files over
 // the cap, types we don't take and a full group are refused with nothing
-// stored; offline, Add and Save are disabled.
+// stored. Adding offline: documentWaiting.
 
 const NEW_URL = appUrls.newDocument(TEST_GROUP.id);
 const { kinds, refused, sheet } = profilePages.text.documents;
@@ -146,23 +146,5 @@ describe("adding a document", () => {
     await expect
       .element(sheetError())
       .toHaveTextContent(ERRORS["documentService:storageUnavailable"].message);
-  });
-});
-
-describe("offline", () => {
-  test("the band's Add is disabled and says it needs a connection", async () => {
-    await openProfile({ url: PROFILE_URL, connected: false });
-    const add = await found(() => document.querySelector<HTMLButtonElement>("button[data-add-document]"));
-    expect(add.disabled).toBe(true);
-    expect(document.querySelector("a[data-add-document]")).toBeNull();
-    expect(document.getElementById(add.getAttribute("aria-describedby") ?? "")?.textContent?.trim()).toBe(
-      profileText.text.needsConnection,
-    );
-  });
-
-  test("the sheet's Save is disabled", async () => {
-    await openProfile({ url: NEW_URL, connected: false });
-    await expect.element(kind(kinds.insurance)).toBeInTheDocument();
-    await expect.element(save()).toBeDisabled();
   });
 });
