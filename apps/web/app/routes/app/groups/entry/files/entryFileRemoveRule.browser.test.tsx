@@ -10,7 +10,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { textOf } from "~/lib/i18n/text";
 import { apiCalls } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
-import { at, fx, newId, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
+import { at, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../../profile/documentsWorld";
 import * as fileRoute from "./view/route";
@@ -18,7 +18,8 @@ import * as fileRoute from "./view/route";
 // The entry file sheet's action removes a file only for whoever may change
 // the entry, whatever posts to it: an Easy helper's post on another's note is
 // refused as a missing file is, and never reaches the server; on their own
-// note it removes. The sheet hides Remove from the first, so a stand-in
+// note it removes. A writer's post on a rescheduled event's file is refused
+// too. The sheet hides Remove from the refused, so a stand-in
 // screen posts the remove as the sheet does. Fictional data only.
 
 const MY_NOTE = fx.note({ id: newId(), title: "My note", text: "Rash on the arm.", occurredAt: at() });
@@ -28,6 +29,14 @@ const THEIR_NOTE = fx.note({
   text: "Slept well.",
   occurredAt: at(),
   createdBy: newId(),
+});
+const MOVED_TO = fx.event({ id: newId(), title: "Dermatology visit", occurredAt: at() });
+const MOVED = fx.event({
+  id: newId(),
+  title: "Dermatology visit",
+  occurredAt: hoursAgo(24),
+  rescheduledTo: MOVED_TO.id,
+  cancelledAt: hoursAgo(2),
 });
 
 /** Stands in for the sheet: one button posting the remove to the route's real action. */
@@ -54,9 +63,8 @@ const ROUTES: DeviceRoute[] = [
   },
 ];
 
-/** An Easy helper posts the remove of a file on `entry`; the server answers as a writer would. */
-const postRemove = async (entry: { id: string }) => {
-  const role: GroupRole = "easy_helper";
+/** `role` (an Easy helper unless named) posts the remove of a file on `entry`; the server answers as a writer. */
+const postRemove = async (entry: { id: string }, role: GroupRole = "easy_helper") => {
   const store = newDocumentStore();
   const file = await sealDocument(store, { kind: "entry", entryId: entry.id, name: "Arm photo" });
   store.documents.push(file);
@@ -66,7 +74,7 @@ const postRemove = async (entry: { id: string }) => {
     url: appUrls.entryFile(TEST_GROUP.id, entry.id, file.id),
     role,
     connected: true,
-    fixtures: [MY_NOTE, THEIR_NOTE, documentRows(store, role)],
+    fixtures: [MY_NOTE, THEIR_NOTE, MOVED, MOVED_TO, documentRows(store, role)],
     api: calls.record(documentHandlers(store, "caretaker", async () => {})),
   });
   await userEvent.click(await found(() => document.querySelector("button")));
@@ -85,5 +93,11 @@ describe("removing an entry's file checks who may change the entry", () => {
     const { answer, removes } = await postRemove(MY_NOTE);
     expect(answer).toBe("ok");
     expect(removes).toHaveLength(1);
+  });
+
+  test("a writer's post on a rescheduled event's file is refused, without calling the server", async () => {
+    const { answer, removes } = await postRemove(MOVED, "owner");
+    expect(answer).toBe(textOf(profilePages)("errors.nothingToDo"));
+    expect(removes).toEqual([]);
   });
 });

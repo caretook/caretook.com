@@ -1,8 +1,9 @@
 import type { Route } from "./+types/route";
+import type { TimelineEntry } from "~/lib/core/rpc";
 import type { DocumentRow } from "~/lib/documents/documents.sync";
 import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
-import { audienceChoices, canChangeEntry } from "@caretook/data/domain";
+import { audienceChoices, canChangeEntry, canChangeEntryText } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
 import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
@@ -32,10 +33,23 @@ import { failedProfileSave } from "~/lib/profiles/profileSave";
 
 // Shared by web + native. `…/entries/:entryId/files/:documentId`: one file of a
 // note or event in a sheet (the profile's document view), for everyone who
-// sees the entry. Whoever may change the entry removes it, and marks a photo
-// disturbing or clears the mark, online, with Undo.
+// sees the entry. Whoever may change the entry's files (not once it is
+// rescheduled) removes it, and marks a photo disturbing or clears the mark,
+// online, with Undo.
 // A missing or removed file, another entry's, or a deleted entry lands on the
 // entry's page.
+
+/**
+ * Whether someone may remove the entry's files: as Add and rename, whoever may change the
+ * entry while it is neither deleted (no row) nor rescheduled.
+ */
+const mayRemoveFile = (
+  role: string | null | undefined,
+  userId: string | null | undefined,
+  entry: TimelineEntry | null,
+) =>
+  !!entry &&
+  canChangeEntryText({ mayChange: canChangeEntry({ role, userId, entry }), deleted: false, entry });
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -63,8 +77,8 @@ export async function clientAction({
   ]);
   const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
-  // Only whoever may change the entry removes its files, as the hidden Remove says.
-  const mayRemove = !!entry && canChangeEntry({ role: group.role, userId: user.id, entry });
+  // Only whoever may change the entry's files removes one, as the hidden Remove says.
+  const mayRemove = mayRemoveFile(group.role, user.id, entry);
   if (!mayRemove || !document)
     return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
   try {
@@ -86,7 +100,7 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
   const close = useCloseSheet(openedFromEntry, appUrls.entry(group.id, entryId));
   const entryRows = useLiveQuery(entrySql, [entryId, group.id], loaderData.entryRows);
   const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
-  const canRemove = !!entry && canChangeEntry({ role: group.role, userId: group.userId, entry });
+  const canRemove = mayRemoveFile(group.role, group.userId, entry);
   const document = useEntryFiles(entryId, loaderData.rows).find((d) => d.id === documentId);
   const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
 
