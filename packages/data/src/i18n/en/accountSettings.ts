@@ -75,11 +75,6 @@ export const accountSettings = defineNamespace("accountSettings", {
     offline: "Needs a connection to download your data.",
     done: "Your file is downloaded.",
     failed: "Couldn't download your data. Check your connection and try again.",
-    group: {
-      title: "Download this care group's data",
-      about:
-        "A file with everything you can see in this care group. Photos and documents are listed, not included. It holds private health information, so keep it somewhere safe.",
-    },
   },
   legal: { title: "Legal" },
   twoFactor: {

@@ -30,16 +30,11 @@ const exportFailure = (e: unknown): ActionResult => {
 };
 
 /**
- * Download my data (scope person: your account and every care group you can
- * read) or one care group's data (scope group: only what you can read there),
- * as one JSON file built on the server and saved by the browser. Online only.
- * The call names the user, so it's refused once the session is someone else's.
+ * Download my data: everything you can read, in every care group, as one JSON
+ * file built on the server and saved by the browser. Online only. The call
+ * names the user, so it's refused once the session is someone else's.
  */
-export function ExportCard(
-  props: { userId: string } & ({ scope: "person" } | { scope: "group"; groupId: string; groupName: string }),
-) {
-  const { userId } = props;
-  const group = props.scope === "group";
+export function ExportCard({ userId }: { userId: string }) {
   const t = useText(accountSettings);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult>();
@@ -52,13 +47,8 @@ export function ExportCard(
     setResult(undefined);
     setBusy(true);
     try {
-      const context = { context: { forUser: userId } };
-      if (props.scope === "group") {
-        const content = await rpc.careGroup.export({ groupId: props.groupId }, context);
-        saveJson(exportFileName({ groupName: props.groupName }), content);
-      } else {
-        saveJson(exportFileName(), await rpc.account.export(undefined, context));
-      }
+      const content = await rpc.account.export(undefined, { context: { forUser: userId } });
+      saveJson(exportFileName(), content);
       setResult({ ok: true });
     } catch (e) {
       setResult(exportFailure(e));
@@ -68,9 +58,9 @@ export function ExportCard(
   };
 
   return (
-    <SettingsCard id="export" title={group ? t("export.group.title") : t("export.title")}>
+    <SettingsCard id="export" title={t("export.title")}>
       <div className="space-y-4">
-        <p>{group ? t("export.group.about") : t("export.about")}</p>
+        <p>{t("export.about")}</p>
         <Button
           icon={Download}
           disabled={!online}
