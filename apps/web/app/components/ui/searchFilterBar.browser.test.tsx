@@ -150,6 +150,20 @@ describe("SearchFilterBar's sheet", () => {
     await expect.element(box).toHaveValue("aspirin low");
   });
 
+  test("a chip's x pressed before the box's text reaches the URL still writes that text to ?q=", async () => {
+    const { location } = await open("/?type=pill&type=drops");
+    await expect.element(chip("Pill")).toBeVisible();
+    const box = document.querySelector<HTMLInputElement>('input[name="q"]');
+    const x = document.querySelector<HTMLButtonElement>('[data-active-filter="type:pill"]');
+    // Typed, then the x, in one task: the box's navigation hasn't reached the router's location yet.
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    if (!box || !x || !value?.set) throw new Error("the box, the chip or the value setter is missing");
+    value.set.call(box, "eye drops");
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    x.click();
+    await expect.poll(() => params(location)).toEqual({ type: ["drops"], q: ["eye drops"] });
+  });
+
   test("a chip's x and Clear all show Undo, and Undo puts the choice back, the text and extra chip kept", async () => {
     const { location } = await open("/?q=eye&type=pill&type=drops&status=active&author=Sam");
     await expect.element(chip("Drops")).toBeVisible();
