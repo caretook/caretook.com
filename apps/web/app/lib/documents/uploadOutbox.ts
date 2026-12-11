@@ -12,6 +12,7 @@ import {
   markBegun,
   markConfirmed,
   markRefused,
+  markStoreForbidden,
   onWaitingChange,
   replaceWaiting,
   restoreWaiting,
@@ -34,7 +35,8 @@ import { isNetworkError } from "../sync/networkError";
 // drain settles it then, and never begins a confirmed entry again. A file on
 // a note or event waits until PowerSync's upload queue is empty, so the entry
 // it's on reaches the server first. No connection, a "slow down" (408, 429), a store
-// fault or a server fault leave the entry for the next drain; any other
+// fault, a store 403 (an expired link; up to `STORE_FORBIDDEN_TRIES`) or a
+// server fault leave the entry for the next drain; any other
 // refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
 // code) until someone removes it. Logs name the document id and the error
 // object, never a key or byte.
@@ -58,6 +60,13 @@ export type WaitingEntry = {
 
 /** Where screens list waiting files: the profile's documents, or one note's or event's Files. */
 export type WaitingTarget = "profile" | { entryId: string };
+
+/**
+ * How many store 403s a waiting file takes before it's refused for good: a
+ * presigned link can expire during a very slow upload, and the next drain's
+ * `begin` hands out fresh ones.
+ */
+export const STORE_FORBIDDEN_TRIES = 3;
 
 /** HTTP statuses that ask to try again later rather than refuse: a timeout, too many requests. */
 const SLOW_DOWN = new Set([408, 429]);
@@ -133,6 +142,12 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     return "next";
   } catch (error) {
     if (error instanceof UploadFailed) {
+      const forbidden = error.status === 403 ? (entry.storeForbidden ?? 0) + 1 : 0;
+      if (forbidden > 0 && forbidden < STORE_FORBIDDEN_TRIES) {
+        console.warn(`Outbox: the store answered 403 for document ${id}; it waits for fresh links`, error);
+        await markStoreForbidden(userId, id, forbidden);
+        return "next";
+      }
       if (refuses(error.status)) {
         console.warn(`Outbox: the store refused document ${id}`, error);
         await markRefused(userId, id, "storeRefused");
