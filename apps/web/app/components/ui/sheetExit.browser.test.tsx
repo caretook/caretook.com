@@ -3,12 +3,13 @@ import type { DeviceRoute } from "../../../test/device";
 
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
 import { renderInRouter, renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
 import { found } from "../../../test/found";
+import { realMotion } from "../../../test/motion";
 import {
   MEDICATION_ROUTES,
   menuItem,
@@ -30,6 +31,8 @@ const reduceMotion = () =>
   devtools().send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],
   });
+// The exit's timing is what this file measures: the real 240 ms.
+beforeEach(realMotion);
 afterEach(async () => {
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
 });

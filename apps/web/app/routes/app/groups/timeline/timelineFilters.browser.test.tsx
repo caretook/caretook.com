@@ -42,6 +42,7 @@ import {
   world,
 } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
+import { realMotion } from "../../../../../test/motion";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 
 // The timeline's filters on the test device (from phase2.mjs: kindIconFilters,
@@ -157,6 +158,8 @@ describe("the kind icon", () => {
     const device = await openTimeline();
     const note = await found(() => rowOf("Note"));
     const icon = iconOf(note);
+    // The press's real length.
+    realMotion();
     expect(icon.classList).toContain("motion-press");
     expect(getComputedStyle(icon).transitionDuration.split(",").map(parseFloat)).toContain(0.12);
     expect(getComputedStyle(icon).zIndex).toBe("10");
