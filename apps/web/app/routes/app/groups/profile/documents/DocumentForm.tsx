@@ -96,7 +96,13 @@ export function DocumentForm({ onDone, onCancel }: { onDone: () => void; onCance
         error={issue("kind")}
         required
       />
-      <AudienceField name="audience" choices={choices} value={audience} onChange={setPicked} />
+      <AudienceField
+        name="audience"
+        choices={choices}
+        value={audience}
+        onChange={setPicked}
+        error={issue("audience")}
+      />
       <Field kind="input" label={t("documents.sheet.name")} error={issue("name")} required>
         {(control) => (
           <input

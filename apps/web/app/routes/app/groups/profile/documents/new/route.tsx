@@ -65,6 +65,8 @@ export async function clientAction({
   if (!(file instanceof Blob) || !file.size)
     issues.push({ path: "file", message: t("documents.refused.chooseFile") });
   if (!isKind(kind)) issues.push({ path: "kind", message: t("errors.chooseOption") });
+  // No level posted leaves it to the server; one the sheet can't read is refused, never defaulted.
+  if (audience && !isAudience(audience)) issues.push({ path: "audience", message: t("errors.chooseOption") });
   if (!name) issues.push({ path: "name", message: t("errors.enterName") });
   else if (name.length > DOCUMENT_NAME_MAX)
     issues.push({ path: "name", message: t("errors.tooLong", { max: String(DOCUMENT_NAME_MAX) }) });
