@@ -84,7 +84,7 @@ export async function changeAudience(
  * after a wait is blocked as a pop-up). A photo marked disturbing shows the
  * warning in its place until Show. Whoever may remove it gets Remove (online
  * only, no confirm: its toast has Undo) and, on a photo, Mark disturbing (a
- * reason, then Save) or Clear mark, online, with Undo, and changes who can see
+ * reason, then Save) or Remove disturbing mark, online, with Undo, and changes who can see
  * it; everyone who sees it is shown that audience.
  */
 export function DocumentView({
@@ -292,7 +292,7 @@ function ShownUnlessMarked({ reason, children }: { reason: string | null; childr
 
 /**
  * A photo's mark: unmarked, "Mark disturbing" opens a reason box with Save and
- * Cancel; marked, "Clear mark". Both online only; a refusal shows under them.
+ * Cancel; marked, "Remove disturbing mark". Both online only; a refusal shows under them.
  */
 function DisturbingMark({
   reason,
