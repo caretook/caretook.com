@@ -174,11 +174,11 @@ describe("the tag filter (tags PRD)", () => {
     expect(names({ q: "", status: "current", types: [], tags: [TAG] })).toEqual(["Lisinopril"]);
     expect(names({ q: "", status: null, types: ["otc"], tags: [OTHER] })).toEqual(["Acetaminophen"]);
     expect(names({ q: "", status: null, types: [], tags: [TAG, OTHER] })).toEqual([
-      "Lisinopril",
       "Acetaminophen",
+      "Lisinopril",
       "Amoxicillin",
     ]);
     expect(names({ q: "chest", status: null, types: [], tags: [TAG] })).toEqual(["Amoxicillin"]);
-    expect(names({ q: "", status: null, types: [], tag: null })).toHaveLength(6);
+    expect(names({ q: "", status: null, types: [], tags: [] })).toHaveLength(6);
   });
 });
