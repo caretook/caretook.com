@@ -4,6 +4,10 @@ import { renderWithDevice } from "../../../../../test/device";
 import { pageHeader } from "../../../../../test/pageHeader";
 import { fx } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
+import { sheetFits } from "../../../../../test/sheet";
+import { recordTag, tag } from "../../../../../test/fixtures";
+import { textOf } from "~/lib/i18n/text";
+import { common } from "@caretook/data/i18n";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { MEDICATION_TYPE_LABELS, MEDICATION_TYPES } from "@caretook/data/domain";
 import { medicationTypeBadge as MEDICATION_TYPE_BADGES } from "@caretook/data/labels/medicationTypes";
@@ -15,6 +19,7 @@ import {
 import {
   dayAgo,
   DOSES_SQL,
+  ACETAMINOPHEN,
   GROUP,
   LIST,
   LISINOPRIL,
@@ -31,7 +36,7 @@ import {
 // The medication list (medications.mjs's list, search, status, tab, viewer
 // and offline steps): current medications first by name and then the
 // completed and discontinued ones with how and when they stopped, search and
-// the Filter menu's status and type in the URL (kept when the page loads
+// the filter sheet's status, type and tag in the URL (kept when the page loads
 // again), the filter chips and Clear filters, a viewer's
 // list, and a medication stopped on another device moving down. The device
 // is offline throughout, so every screen here is the offline one too. The
@@ -47,23 +52,41 @@ const open = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
 const CURRENT = "Current medications";
 const STOPPED = "Completed and discontinued medications";
 const SEARCH = () => document.querySelector<HTMLInputElement>('main input[type="search"]')!;
-/** The Filter button, by its exact name: the menu ("Filter medications") and the chips ("Filters on") are named alike. */
+/** The Filter button, by its exact name: the sheet ("Filter medications") and the chips ("Filters on") are named alike. */
 const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
+const SHEET = () => page.getByRole("dialog", { name: "Filter medications" });
 const openFilters = async () => {
   await expect.element(filterButton()).toBeVisible();
   await userEvent.click(filterButton());
+  await expect.element(SHEET()).toBeVisible();
+  await sheetFits();
 };
-/** The labels of the "Filters on" chips (without their ✕). */
+const closeSheet = async () => {
+  await userEvent.keyboard("{Escape}");
+  await expect.element(SHEET()).not.toBeInTheDocument();
+};
+/** The labels of the "Filters on" chips. */
 const chips = () =>
-  [...document.querySelectorAll<HTMLElement>('main nav[aria-label="Filters on"] a')].map((a) =>
-    a.textContent?.trim(),
+  [...document.querySelectorAll<HTMLElement>('main ul[aria-label="Filters on"] button')].map((b) =>
+    b.textContent?.trim(),
   );
-/** Opens the Filter menu and chooses an option (the menu closes). */
+/** Taps a choice in the open sheet. */
+const tap = (option: string) => userEvent.click(SHEET().getByRole("button", { name: option, exact: true }));
+/** Opens the sheet, taps a choice and closes it. */
 const choose = async (option: string) => {
   await openFilters();
-  await userEvent.click(page.getByRole("menuitemradio", { name: option, exact: true }));
-  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await tap(option);
+  await closeSheet();
 };
+const HEART = tag("Heart");
+const KNEE = tag("Knee");
+const tagged = () => [
+  ...world(),
+  HEART,
+  KNEE,
+  recordTag(HEART.id, LISINOPRIL.id, "medicationId"),
+  recordTag(KNEE.id, ACETAMINOPHEN.id, "medicationId"),
+];
 
 describe("the list", () => {
   test("current medications first by name, then the completed and discontinued ones; each row's form, dose, schedule and reason, how a stopped one ended, and its type's badge (none when unset)", async () => {
@@ -126,34 +149,37 @@ describe("the list", () => {
     await expect.poll(() => listNames(CURRENT)).toEqual(["Lisinopril 10 mg"]);
   });
 
-  test("Status and Type are the menu's sections; Current and Over the counter narrow the list, count 2 and show both chips; a chip's ✕ keeps the other", async () => {
-    const device = await open();
+  test("the sheet opens as a card with Status, Type and Tag and no All; Current and Over the counter narrow the list, count 2, both chips; a chip's x keeps the other", async () => {
+    const device = await open({ fixtures: tagged() });
     await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
     await openFilters();
-    const menu = page.getByRole("menu", { name: "Filter medications" });
-    await expect.element(menu).toBeVisible();
-    const sections = [...menu.element().querySelectorAll('[role="group"]')].map((group) => [
-      group.getAttribute("aria-label") ??
-        document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
-      [...group.querySelectorAll('[role="menuitemradio"]')].map((item) => item.textContent?.trim()),
+    expect(document.querySelector('[data-sheet="overlay"]')?.getAttribute("data-placement")).toBe("center");
+    const sections = [...SHEET().element().querySelectorAll("[data-filter-sheet] h3")].map((h) => [
+      h.textContent?.trim(),
+      [...(h.parentElement?.querySelectorAll("button[aria-pressed]") ?? [])].map((b) =>
+        b.textContent?.trim(),
+      ),
     ]);
     expect(sections).toEqual([
-      ["Status", ["All", STATUS_LABELS.current, STATUS_LABELS.completed, STATUS_LABELS.discontinued]],
-      ["Type", ["All types", ...MEDICATION_TYPES.map((type) => MEDICATION_TYPE_LABELS[type])]],
+      ["Status", [STATUS_LABELS.current, STATUS_LABELS.completed, STATUS_LABELS.discontinued]],
+      ["Type", MEDICATION_TYPES.map((type) => MEDICATION_TYPE_LABELS[type])],
+      ["Tag", ["Heart", "Knee"]],
     ]);
-    await expect.element(page.getByRole("menuitemradio", { name: "All", exact: true })).toBeChecked();
-    await expect.element(page.getByRole("menuitemradio", { name: "All types" })).toBeChecked();
-    await userEvent.click(page.getByRole("menuitemradio", { name: "Over the counter" }));
+    await tap("Over the counter");
     await expect.poll(device.location).toBe(`${LIST}?type=otc`);
+    await tap("Current");
+    await expect.poll(device.location).toBe(`${LIST}?type=otc&status=current`);
+    await closeSheet();
     await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
     expect(listNames(STOPPED)).toEqual([]);
-    await choose("Current");
-    await expect.poll(device.location).toBe(`${LIST}?status=current&type=otc`);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
-    expect(document.querySelector<HTMLElement>("main [data-filter-count]")?.textContent).toBe("2");
     expect(chips()).toEqual(["Current", "Over the counter"]);
+    // The result line counts the rows shown.
+    expect(document.querySelector("main [data-filter-result]")?.textContent).toBe(
+      textOf(common)("kit.activeFilters.result", { count: 1 }),
+    );
+    await choose("Over the counter");
     await choose("Supplement");
-    await expect.poll(device.location).toBe(`${LIST}?status=current&type=supplement`);
     await expect
       .poll(() => document.querySelector("[data-empty]")?.textContent)
       .toContain("No current supplement");
@@ -162,14 +188,44 @@ describe("the list", () => {
     const again = await open({ url: `${LIST}?status=current&type=otc` });
     await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
     expect(chips()).toEqual(["Current", "Over the counter"]);
-    await userEvent.click(page.getByRole("link", { name: "Over the counter: clear this filter" }));
+    await userEvent.click(page.getByRole("button", { name: "Over the counter: clear this filter" }));
     await expect.poll(again.location).toBe(`${LIST}?status=current`);
     await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
     expect(chips()).toEqual(["Current"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
   });
 
-  test("Clear filters resets status and type and keeps the search text", async () => {
+  test("two types show both; a type and a tag show only the rows with both; a second Status tap clears it", async () => {
+    const device = await open({ fixtures: tagged() });
+    await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
+    await openFilters();
+    await tap("Over the counter");
+    await tap("Prescription");
+    await expect.poll(device.location).toBe(`${LIST}?type=otc&type=prescription`);
+    await expect
+      .poll(() => [...listNames(CURRENT), ...listNames(STOPPED)].sort())
+      .toEqual([...SEEDED_CURRENT, "Amoxicillin 500 mg"].sort());
+    await tap("Prescription");
+    await tap("Heart");
+    await expect.poll(device.location).toBe(`${LIST}?type=otc&tag=${HEART.id}`);
+    // Over the counter and Heart: nothing carries both.
+    await expect.poll(() => document.querySelector("[data-empty]")).not.toBeNull();
+    await tap("Knee");
+    await expect.poll(device.location).toBe(`${LIST}?type=otc&tag=${HEART.id}&tag=${KNEE.id}`);
+    await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
+    await tap("Current");
+    await expect.poll(device.location).toBe(`${LIST}?type=otc&tag=${HEART.id}&tag=${KNEE.id}&status=current`);
+    await tap("Current");
+    await expect.poll(device.location).toBe(`${LIST}?type=otc&tag=${HEART.id}&tag=${KNEE.id}`);
+  });
+
+  test("an old link with one status and one type lists as before; unknown values drop", async () => {
+    await open({ url: `${LIST}?status=current&type=otc&type=bogus&status=all` });
+    await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
+    expect(chips()).toEqual(["Current", "Over the counter"]);
+  });
+
+  test("Clear all resets the filters and keeps the search text", async () => {
     const device = await open();
     await expect.poll(() => SEARCH()).toBeTruthy();
     await userEvent.fill(SEARCH(), "acet");
@@ -178,8 +234,7 @@ describe("the list", () => {
     await choose("Over the counter");
     await expect.poll(device.location).toBe(`${LIST}?q=acet&status=current&type=otc`);
     await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
-    await openFilters();
-    await userEvent.click(page.getByRole("menuitem", { name: "Clear filters" }));
+    await userEvent.click(page.getByRole("button", { name: "Clear all" }));
     await expect.poll(device.location).toBe(`${LIST}?q=acet`);
     await expect.poll(() => SEARCH().value).toBe("acet");
     await expect.element(filterButton()).toHaveAccessibleName("Filter");

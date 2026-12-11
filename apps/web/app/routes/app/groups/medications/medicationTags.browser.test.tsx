@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
+import { sheetFits } from "../../../../../test/sheet";
 import { renderWithDevice } from "../../../../../test/device";
 import { recordTag, tag } from "../../../../../test/fixtures";
 import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
@@ -68,16 +69,23 @@ const params = (device: { location: () => string }) =>
   Object.fromEntries(new URLSearchParams(device.location().split("?")[1] ?? ""));
 const SEARCH = () => document.querySelector<HTMLInputElement>('main input[type="search"]');
 const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
-const choose = async (option: string) => {
+const SHEET = () => page.getByRole("dialog", { name: "Filter medications" });
+const openSheet = async () => {
   await userEvent.click(filterButton());
-  await userEvent.click(page.getByRole("menuitemradio", { name: option, exact: true }));
-  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await expect.element(SHEET()).toBeVisible();
+  await sheetFits();
+};
+/** Opens the filter sheet, taps a choice and closes it. */
+const choose = async (option: string) => {
+  await openSheet();
+  await userEvent.click(SHEET().getByRole("button", { name: option, exact: true }));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(SHEET()).not.toBeInTheDocument();
 };
 const filterChips = () =>
-  [...document.querySelectorAll<HTMLElement>('main nav[aria-label="Filters on"] a')].map((a) =>
-    a.textContent?.trim(),
+  [...document.querySelectorAll<HTMLElement>('main ul[aria-label="Filters on"] button')].map((b) =>
+    b.textContent?.trim(),
   );
-const menuRadio = (name: string) => page.getByRole("menuitemradio", { name, exact: true });
 
 describe("tags on a medication", () => {
   test("a writer untags with one tap and tags through Add tag on the page", async () => {
@@ -171,7 +179,7 @@ describe("the list's Tag filter", () => {
 
     // Typing at once: the choice's navigation can render after the first keystroke,
     // and the box keeps every one.
-    await choose("All");
+    await choose(STATUS_LABELS.completed);
     const search = await found(SEARCH);
     await userEvent.type(search, "lisin");
     await expect.poll(() => search.value).toBe("lisin");
@@ -179,7 +187,7 @@ describe("the list's Tag filter", () => {
     await expect.poll(() => listNames(CURRENT)).toEqual(["Lisinopril 10 mg"]);
     expect(listNames(STOPPED)).toEqual([]);
 
-    await choose("All tags");
+    await choose("Heart");
     await expect.poll(() => params(device)).toEqual({ q: "lisin" });
 
     // An unknown tag reads as no filter.
@@ -192,10 +200,10 @@ describe("the list's Tag filter", () => {
   test("a keystroke before a filter choice renders keeps the choice", async () => {
     const device = await open(`${LIST}?status=completed&tag=${HEART.id}`);
     const search = await found(SEARCH);
-    await userEvent.click(filterButton());
+    await openSheet();
     const all = await found(() =>
-      [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
-        (item) => item.textContent?.trim() === "All",
+      [...document.querySelectorAll<HTMLElement>("[data-filter-sheet] button[aria-pressed]")].find(
+        (item) => item.textContent?.trim() === STATUS_LABELS.completed,
       ),
     );
     // The choice reaches the router at once, but React renders it in a
@@ -210,8 +218,10 @@ describe("the list's Tag filter", () => {
 
   test("a group with no tags shows no Tag section", async () => {
     await open(LIST, "owner", world());
-    await userEvent.click(filterButton());
-    await expect.element(menuRadio("All types")).toBeInTheDocument();
-    await expect.element(menuRadio("All tags")).not.toBeInTheDocument();
+    await openSheet();
+    const titles = [...SHEET().element().querySelectorAll("[data-filter-sheet] h3")].map((h) =>
+      h.textContent?.trim(),
+    );
+    expect(titles).toEqual(["Status", "Type"]);
   });
 });
