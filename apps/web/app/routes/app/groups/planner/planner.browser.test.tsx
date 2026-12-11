@@ -4,6 +4,7 @@ import { fx, medicationPass, TEST_GROUP, TEST_TIME_ZONE, todo } from "../../../.
 import { fixClock } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { pageHeader } from "../../../../../test/pageHeader";
+import { sheetFits } from "../../../../../test/sheet";
 import {
   BLOOD_DRAW,
   CARDIOLOGY,
@@ -143,10 +144,16 @@ describe("the header", () => {
     expect(tab("Todos").getAttribute("href")).toBe(TODOS_URL);
     await userEvent.click(tab("Todos"));
     // Upcoming stays on screen, its own "Filter, 1 on" button with it, until the Todos
-    // clientLoader answers: wait for the Todos page before opening its Filter menu (B-776).
+    // clientLoader answers: wait for the Todos page before opening its filter sheet (B-776).
     await expect.poll(() => device.location()).toBe(TODOS_URL);
     await expect.poll(() => tab("Todos").getAttribute("aria-current")).toBe("page");
-    await choose(todoWho.mine);
+    await userEvent.click(filterButton());
+    const sheet = page.getByRole("dialog", { name: "Filter todos" });
+    await expect.element(sheet).toBeVisible();
+    await sheetFits();
+    await userEvent.click(sheet.getByRole("button", { name: todoWho.mine, exact: true }));
+    await userEvent.keyboard("{Escape}");
+    await expect.element(sheet).not.toBeInTheDocument();
     await expect.poll(() => tab("Todos").getAttribute("href")).toBe(`${TODOS_URL}?who=mine`);
     expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?who=mine`);
   });

@@ -194,7 +194,12 @@ describe("the menu, the chip and the tabs", () => {
 
     await goTo("Todos");
     await expect.poll(() => device.location()).toBe(`${TODOS_URL}?who=mine`);
-    await expect.poll(() => chips()).toEqual([todoWho.mine]);
+    // Todos shows it as its filter sheet's chip.
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim()),
+      )
+      .toEqual([todoWho.mine]);
     await goTo("Upcoming");
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?who=mine`);
     await shows(MY_EVENTS, [MINE, MOVE, BOXES]);
