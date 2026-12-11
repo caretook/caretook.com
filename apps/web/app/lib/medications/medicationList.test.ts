@@ -170,15 +170,15 @@ describe("the tag filter (tags PRD)", () => {
       const l = medicationList(SEEDED, f, tags);
       return [...l.current, ...l.stopped].map((m) => m.name);
     };
-    expect(names({ q: "", status: null, types: [], tag: TAG })).toEqual(["Lisinopril", "Amoxicillin"]);
+    expect(names({ q: "", status: null, types: [], tags: [TAG] })).toEqual(["Lisinopril", "Amoxicillin"]);
     expect(names({ q: "", status: "current", types: [], tags: [TAG] })).toEqual(["Lisinopril"]);
-    expect(names({ q: "", status: null, types: ["otc"], tag: OTHER })).toEqual(["Acetaminophen"]);
+    expect(names({ q: "", status: null, types: ["otc"], tags: [OTHER] })).toEqual(["Acetaminophen"]);
     expect(names({ q: "", status: null, types: [], tags: [TAG, OTHER] })).toEqual([
       "Lisinopril",
       "Acetaminophen",
       "Amoxicillin",
     ]);
-    expect(names({ q: "chest", status: null, types: [], tag: TAG })).toEqual(["Amoxicillin"]);
+    expect(names({ q: "chest", status: null, types: [], tags: [TAG] })).toEqual(["Amoxicillin"]);
     expect(names({ q: "", status: null, types: [], tag: null })).toHaveLength(6);
   });
 });
