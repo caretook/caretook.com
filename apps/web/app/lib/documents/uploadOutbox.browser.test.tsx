@@ -17,11 +17,18 @@ import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixt
 import { addDocument } from "./addDocument";
 import { forgetDeviceFiles, waiting } from "./deviceFiles";
 import { runKeptFiles } from "./keptFiles";
-import { BEGIN_HOLD_MS, discardWaiting, drainOutbox, rewait, useWaiting } from "./uploadOutbox";
+import {
+  BEGIN_HOLD_MS,
+  discardWaiting,
+  drainOutbox,
+  rewait,
+  STORE_FORBIDDEN_TRIES,
+  useWaiting,
+} from "./uploadOutbox";
 
 // The outbox over the stand-in server and store: a file added offline waits on
 // the device and uploads once it's back online, in order behind the note it's
-// on; a store fault or a "slow down" leaves it for the next drain; a refusal,
+// on; a store fault, a store 403 (a few times) or a "slow down" leaves it for the next drain; a refusal,
 // the store's too, stays on it until it's removed (with Undo). The sign-out warning counts it. Fictional
 // drawn images only.
 
@@ -152,12 +159,30 @@ describe("the outbox", () => {
     expect(await waitingIds()).toEqual([]);
   });
 
+  test("a store's 403 (a link that expired mid-upload) waits for fresh links; the next drain finishes it", async () => {
+    const { device, store, begins, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional ultrasound");
+    online = true;
+
+    store.refusePuts = 403;
+    await drainOutbox(device.db, device.user.id);
+    delete store.refusePuts;
+    await drainOutbox(device.db, device.user.id);
+    expect(begins).toEqual([id, id]);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(await waitingIds()).toEqual([]);
+  });
+
   test("a store that refuses for good marks it refused", async () => {
     const { device, store } = await start();
     await addOffline(device, { kind: "other" }, "Fictional x-ray");
     online = true;
 
     store.refusePuts = 403;
+    for (let drain = 1; drain < STORE_FORBIDDEN_TRIES; drain++) {
+      await drainOutbox(device.db, device.user.id);
+      expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual([undefined]);
+    }
     await drainOutbox(device.db, device.user.id);
     expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual(["storeRefused"]);
   });
