@@ -208,7 +208,8 @@ describe("the sheet's Roles needed tab", () => {
       fixtures: [ENTRIES, GROUPS.map((role) => entryNeed(UPCOMING.id, role)), people],
     });
     await applyLanguage("es");
-    await openSheet();
+    await openPeople("Agregar personas");
+    await found(PICKER);
     await userEvent.click(page.getByRole("tab").nth(1));
     const rows = () => [...(SHEET()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])];
     await waitUntil(() => rows().length === 3 && rows().every((r) => r.querySelectorAll("li").length === 3));

@@ -406,7 +406,7 @@ describe("on a provider's page", () => {
       )
       .toEqual([ORTIZ.id]);
     // Now it's an upcoming appointment with them: ready to prepare; its Back (over the save's URL replace) is the provider.
-    await expect.element(PREPARE()).toBeInTheDocument();
+    expect(await offersPrepare()).toBe(true);
     await expect
       .element(backLink("Provider"))
       .toHaveAttribute("href", `/app/groups/${GROUP}/providers/${ORTIZ.id}`);

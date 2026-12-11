@@ -21,14 +21,14 @@ export const openSection = async (region = "with") => {
 export const ADD_LINK = () => document.querySelector<HTMLButtonElement>("main header [data-entry-actions]");
 /** The entry page's ⋯ menu, once it's there. */
 export const addLink = () => found(ADD_LINK, { message: "the entry's ⋯ menu" });
-const ADD_PEOPLE = () =>
+const ADD_PEOPLE = (label: string = entries.text.menu.addPeople) =>
   [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
-    (item) => item.textContent.trim() === entries.text.menu.addPeople,
+    (item) => item.textContent.trim() === label,
   ) ?? null;
-/** Opens the People sheet: the page's ⋯, then its Add people. */
-export const openPeople = async () => {
+/** Opens the People sheet: the page's ⋯, then its Add people (`label`, in another language). */
+export const openPeople = async (label?: string) => {
   await userEvent.click(await addLink());
-  await userEvent.click(await found(ADD_PEOPLE, { message: "Add people" }));
+  await userEvent.click(await found(() => ADD_PEOPLE(label), { message: "Add people" }));
 };
 /** Whether the page's ⋯ offers Add people (no ⋯ offers nothing); the menu is closed again. */
 export const offersAddPeople = async () => {
