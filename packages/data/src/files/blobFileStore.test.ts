@@ -1,3 +1,4 @@
+import type * as BlobSdk from "@vercel/blob";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { blobOrigins } from "./blobFileStore";
@@ -66,14 +67,44 @@ describe("Blob links", () => {
       allowedContentTypes: ["application/octet-stream"],
     };
     expect(blob.issueSignedToken).toHaveBeenCalledWith({ token: TOKEN, operations: ["put"], ...limits });
-    expect(blob.presignUrl).toHaveBeenCalledWith(SIGNED, { operation: "put", access: "private", ...limits });
+    expect(blob.presignUrl).toHaveBeenCalledWith(SIGNED, {
+      operation: "put",
+      access: "private",
+      allowOverwrite: true,
+      ...limits,
+    });
     expect(link).toEqual({
       url: "https://signed.example/link",
-      headers: expect.objectContaining({
+      headers: {
         "x-vercel-blob-access": "private",
         "x-content-type": "application/octet-stream",
-      }) as unknown,
+        "x-api-version": "13",
+      },
     });
+  });
+
+  it("signs an upload that may overwrite its own key, so a retried begin can PUT again", async () => {
+    // The SDK's own signing builds the URL from a fictional delegation; nothing is sent.
+    const real = await vi.importActual<typeof BlobSdk>("@vercel/blob");
+    blob.presignUrl.mockImplementation(real.presignUrl);
+    const scope = {
+      storeId: "AbC123xyz",
+      pathname: "k-file",
+      operations: ["put"],
+      validUntil: NOW + LINK_SECONDS * 1000,
+      maximumSizeInBytes: 1234,
+      allowedContentTypes: ["application/octet-stream"],
+    };
+    const payload = Buffer.from(JSON.stringify(scope)).toString("base64url");
+    blob.issueSignedToken.mockResolvedValue({ ...SIGNED, delegationToken: `${payload}.fictional` });
+    const { url } = await store().uploadUrl("k-file", {
+      type: "application/octet-stream",
+      bytes: 1234,
+      expiresIn: LINK_SECONDS,
+    });
+    const params = new URL(url).searchParams;
+    expect(params.get("pathname")).toBe("k-file");
+    expect(params.get("vercel-blob-allow-overwrite")).toBe("true");
   });
 
   it("signs a download of that key only, for the link's lifetime", async () => {
@@ -107,10 +138,32 @@ describe("Blob links", () => {
 describe("blobOrigins", () => {
   it("is empty without the token, else Blob's API and the store's private host", () => {
     expect(blobOrigins({})).toEqual([]);
-    expect(blobOrigins({ BLOB_READ_WRITE_TOKEN: "not-a-token" })).toEqual([]);
     expect(blobOrigins({ BLOB_READ_WRITE_TOKEN: TOKEN })).toEqual([
       "https://vercel.com",
       "https://abc123xyz.private.blob.vercel-storage.com",
     ]);
+  });
+
+  it("takes Blob's API from either variable the SDK reads, the server-only one first", () => {
+    const store = "https://abc123xyz.private.blob.vercel-storage.com";
+    const env = {
+      BLOB_READ_WRITE_TOKEN: TOKEN,
+      NEXT_PUBLIC_VERCEL_BLOB_API_URL: "https://blob-api.example/x",
+    };
+    expect(blobOrigins(env)).toEqual(["https://blob-api.example", store]);
+    expect(blobOrigins({ ...env, VERCEL_BLOB_API_URL: "https://first.example/api" })).toEqual([
+      "https://first.example",
+      store,
+    ]);
+  });
+
+  it("says once, without the token, when a token gives no store and so no origins", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const env = { BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_not-a-store_fictionalsecret" };
+    expect(blobOrigins(env)).toEqual([]);
+    expect(blobOrigins(env)).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain("fictionalsecret");
+    warn.mockRestore();
   });
 });
