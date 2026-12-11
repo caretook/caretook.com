@@ -419,8 +419,10 @@ describe("the Filter button and its sheet", () => {
   });
 
   test("Clear all takes off every choice but the search; Escape closes the sheet, focus back on the button", async () => {
+    // With the search index on, a `?q=` load reads it at once, not after the loader's wait for an index.
     const device = await openTimeline({
       query: `?kind=vital&author=${SAM.id}&q=reading&when=7d&vital=weight&with=Robin`,
+      search: true,
     });
     await openFilters();
     await userEvent.click(await found(clearAllButton));
