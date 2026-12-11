@@ -13,12 +13,14 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { rpc } from "~/lib/core/rpc";
 import { PREVIEW_AAD, open, unwrapFileKey } from "~/lib/documents/documentFile";
+import { openKept } from "~/lib/documents/deviceFiles";
 import { groupKeyFor } from "~/lib/documents/groupKey";
 import { updateDocument } from "~/lib/documents/updateDocument";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { failedSaveText } from "~/lib/profiles/profileSave";
+import { syncUserId } from "~/lib/sync";
 import { useOnline } from "~/lib/sync/useOnline";
 import { DisturbingWarning } from "./DisturbingWarning";
 
@@ -56,6 +58,15 @@ export function usePreviewState(document: PreviewDocument): PreviewState {
     let made: string | null = null;
     void (async () => {
       try {
+        // A preview this device keeps shows first, with no connection.
+        const userId = syncUserId();
+        const keptPreview = userId ? await openKept(userId, id).catch(() => null) : null;
+        if (keptPreview?.preview) {
+          if (cancelled) return;
+          made = URL.createObjectURL(new Blob([keptPreview.preview], { type: "image/jpeg" }));
+          setState({ url: made, settled: true });
+          return;
+        }
         const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
         if (!links.previewUrl) {
           if (!cancelled) setState(NO_PREVIEW);

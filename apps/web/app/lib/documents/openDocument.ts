@@ -1,6 +1,8 @@
 import type { LocalDocument } from "./documents.sync";
 
 import { rpc } from "../core/rpc";
+import { syncUserId } from "../sync";
+import { openKept } from "./deviceFiles";
 import { FILE_AAD, open, sniffType, unwrapFileKey } from "./documentFile";
 import { groupKeyFor } from "./groupKey";
 
@@ -9,7 +11,8 @@ import { groupKeyFor } from "./groupKey";
 // The decrypted bytes become a blob URL of the row's own type, and only when
 // the bytes say they are that type: a file that claims to be a photo but is
 // something else never reaches an <img> or a new tab. The keys and bytes
-// stay in memory; the caller revokes the URL.
+// stay in memory; the caller revokes the URL. A file this device keeps (or
+// holds waiting to upload) opens first, with no connection or group key.
 
 export type OpenedDocument =
   | { ok: true; url: string }
@@ -21,17 +24,38 @@ export type OpenedDocument =
 export async function openDocument(
   document: Pick<LocalDocument, "id" | "groupId" | "mime" | "wrappedKey">,
 ): Promise<OpenedDocument> {
-  const { id, groupId, mime, wrappedKey } = document;
-  let bytes: Uint8Array<ArrayBuffer>;
+  const { id, mime } = document;
+  let bytes: Uint8Array<ArrayBuffer> | undefined;
   try {
-    const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
-    const response = await fetch(links.fileUrl);
-    if (!response.ok) throw new Error(`The file's download answered ${response.status}`);
-    const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
-    bytes = await open(fileKey, new Uint8Array(await response.arrayBuffer()), FILE_AAD(id));
+    bytes = await keptBytes(id);
+  } catch (error) {
+    // A kept copy that won't open: log the id only and fall back to the server's.
+    console.error(`Couldn't open document ${id}'s kept copy`, error);
+  }
+  try {
+    if (!bytes) bytes = await onlineBytes(document);
   } catch (error) {
     return { ok: false, refusal: "failed", error };
   }
   if (sniffType(bytes) !== mime) return { ok: false, refusal: "mismatch" };
   return { ok: true, url: URL.createObjectURL(new Blob([bytes], { type: mime })) };
+}
+
+/** The plain bytes of the signed-in user's kept file `id`, or undefined when this device has none. */
+async function keptBytes(id: string) {
+  const userId = syncUserId();
+  return userId ? (await openKept(userId, id))?.file : undefined;
+}
+
+/** The plain bytes fetched from the file store and opened with the group's key. */
+async function onlineBytes({
+  id,
+  groupId,
+  wrappedKey,
+}: Pick<LocalDocument, "id" | "groupId" | "wrappedKey">) {
+  const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
+  const response = await fetch(links.fileUrl);
+  if (!response.ok) throw new Error(`The file's download answered ${response.status}`);
+  const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
+  return open(fileKey, new Uint8Array(await response.arrayBuffer()), FILE_AAD(id));
 }
