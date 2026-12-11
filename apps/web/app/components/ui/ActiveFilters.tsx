@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import type { ActiveFilterChip, FilterRange, FilterSheetSection, FilterState } from "./filterModel";
+import type {
+  ActiveFilterChip,
+  FilterNoun,
+  FilterRange,
+  FilterSheetSection,
+  FilterState,
+} from "./filterModel";
 
 import { X } from "lucide-react";
 import { useRef } from "react";
@@ -52,8 +58,9 @@ function inOrderOf(state: FilterState, before: FilterState): FilterState {
  * The filters on, under a list's tools (the shared sheet's `activeChips`):
  * a wrapping row of tinted chips, one per choice and one per person section
  * (its people as an `AvatarStack`, then their names), then `extra`; each
- * chip's x takes it off. Below, while a section is on, a result line: the
- * caller's `count` and Clear all. Every x and Clear all shows an Undo toast:
+ * chip's x takes it off. Below, while any chip shows, a result line: the
+ * caller's `count` of its `noun` (default: entries), and Clear all while a
+ * section is on (it leaves `extra` as they are). Every x and Clear all shows an Undo toast:
  * a chip's puts back only that chip's choices onto the state then in effect
  * (later changes stay, even once the row has gone with its last chip, so it
  * reaches `onChange` as an updater); Clear all's puts back everything that
@@ -69,6 +76,7 @@ export function ActiveFilters({
   state,
   onChange,
   count,
+  noun = "entries",
   icon,
   extra = [],
   onEmptied,
@@ -76,8 +84,10 @@ export function ActiveFilters({
   sections: readonly FilterSheetSection[];
   state: FilterState;
   onChange: (next: FilterChange) => void;
-  /** How many entries `state` shows; null while it is counted. */
+  /** How many rows `state` shows; null while it is counted. */
   count: number | null;
+  /** What the rows are called in the result line. */
+  noun?: FilterNoun;
   icon?: (chip: Extract<ActiveFilterChip, { type: "choice" }>) => ReactNode;
   extra?: readonly ActiveExtraChip[];
   onEmptied?: () => void;
@@ -171,18 +181,20 @@ export function ActiveFilters({
           ))}
         </ul>
       )}
-      {on && (
+      {buttons.length > 0 && (
         <div className="text-muted flex min-h-8 items-center justify-between gap-2 text-sm">
           <span data-filter-result="">
             {count === null
               ? ""
               : count === 0
-                ? t("kit.filterSheet.showNone")
-                : t("kit.activeFilters.result", { count })}
+                ? t(`kit.filterSheet.showNone.${noun}`)
+                : t(`kit.activeFilters.result.${noun}`, { count })}
           </span>
-          <Button variant="ghost" size="sm" onClick={clear} data-filter-clear-all="">
-            {t("kit.filterSheet.clearAll")}
-          </Button>
+          {on && (
+            <Button variant="ghost" size="sm" onClick={clear} data-filter-clear-all="">
+              {t("kit.filterSheet.clearAll")}
+            </Button>
+          )}
         </div>
       )}
     </div>

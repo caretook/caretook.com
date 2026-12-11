@@ -106,6 +106,7 @@ export function MedicationFilterRow({
         specs: specs(groupTags),
         state,
         count,
+        noun: "medications",
       }}
     />
   );

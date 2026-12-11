@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { ActiveExtraChip, FilterChange } from "./ActiveFilters";
-import type { FilterSheetSection, FilterState, ListChoiceSpec } from "./filterModel";
+import type { FilterNoun, FilterSheetSection, FilterState, ListChoiceSpec } from "./filterModel";
 
 import { ListFilter } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -34,6 +34,8 @@ export type ListFilterSheet = {
   state: FilterState;
   /** How many rows the list shows: the result line and "Show N". */
   count: number;
+  /** What the list's rows are called there ("3 medications"). */
+  noun: FilterNoun;
   /** Chips after the sections' (not counted, not in the sheet). */
   extra?: readonly ListExtraChip[];
 };
@@ -104,6 +106,7 @@ export function SheetFilterBar({
           state={state}
           onChange={change}
           count={count}
+          noun={sheet.noun}
           extra={chips}
           onEmptied={() => button.current?.focus()}
         />
@@ -140,6 +143,7 @@ function OpenSheet({
         onChange(next);
       }}
       count={sheet.count}
+      noun={sheet.noun}
       short
     />
   );

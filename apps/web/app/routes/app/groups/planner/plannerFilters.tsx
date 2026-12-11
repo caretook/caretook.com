@@ -1,5 +1,5 @@
 import type { SearchFilterBarProps } from "~/components/ui";
-import type { ListExtraChip } from "~/components/ui/SheetFilterBar";
+import type { ListExtraChip, ListFilterSheet } from "~/components/ui/SheetFilterBar";
 import type { StackPerson } from "~/components/ui";
 import type { UpcomingFilters } from "./upcomingFilters";
 import type { TagsTabKind } from "./tags/tagsTabFilters";
@@ -42,6 +42,19 @@ export type PlannerAuthor = {
 
 /** What every Planner tab's bar takes from its route: the box's text and its URL. */
 type BarText = { value: string; urlQuery: string; onChange: (value: string) => void };
+
+/** A Planner tab's bar: the search box (its label, the route's text, `withQuery`) and the tab's sheet. */
+const barOf = (
+  text: BarText,
+  withQuery: SearchFilterBarProps["withQuery"],
+  sheet: ListFilterSheet,
+  words: Words,
+): SearchFilterBarProps => ({
+  searchLabel: words.of(planner)("filters.search"),
+  ...text,
+  withQuery,
+  sheet,
+});
 
 /**
  * The authors set from a row's avatar, as one person chip ("By: <names>",
@@ -86,19 +99,21 @@ export const upcomingFilterBar = (
   chosenTags: readonly Named[],
   count: number,
   words: Words = activeWords(),
-): SearchFilterBarProps => ({
-  searchLabel: words.of(planner)("filters.search"),
-  ...text,
-  withQuery: setQuery,
-  sheet: {
-    title: words.of(planner)("filters.upcoming"),
-    sections: upcomingSheetSections(tags, words),
-    specs: upcomingSheetSpecs(tags),
-    state: upcomingSheetState(filters, chosenTags),
-    count,
-    extra: authorsChip(authors, words),
-  },
-});
+): SearchFilterBarProps =>
+  barOf(
+    text,
+    setQuery,
+    {
+      title: words.of(planner)("filters.upcoming"),
+      sections: upcomingSheetSections(tags, words),
+      specs: upcomingSheetSpecs(tags),
+      state: upcomingSheetState(filters, chosenTags),
+      count,
+      noun: "items",
+      extra: authorsChip(authors, words),
+    },
+    words,
+  );
 
 /**
  * Past's bar: the filter sheet with one any-of section of people, By
@@ -116,11 +131,10 @@ export const pastFilterBar = (
 ): SearchFilterBarProps => {
   const choices = [...members, ...authors.filter((a) => !members.some((m) => m.userId === a.userId))];
   const idOf = (m: PlannerAuthor) => m.userId.toLowerCase();
-  return {
-    searchLabel: words.of(planner)("filters.search"),
-    ...text,
-    withQuery: setQuery,
-    sheet: {
+  return barOf(
+    text,
+    setQuery,
+    {
       title: words.of(planner)("filters.past"),
       sections: [
         {
@@ -138,9 +152,11 @@ export const pastFilterBar = (
       specs: [pastBySpec(choices.map(idOf))],
       state: authors.length ? { chosen: { [AUTHOR_PARAM]: authors.map(idOf) } } : NO_FILTERS,
       count,
+      noun: "events",
       extra: pastTagChip(tags, words),
     },
-  };
+    words,
+  );
 };
 
 /**
@@ -154,15 +170,17 @@ export const tagsFilterBar = (
   kind: TagsTabKind,
   count: number,
   words: Words = activeWords(),
-): SearchFilterBarProps => ({
-  searchLabel: words.of(planner)("filters.search"),
-  ...text,
-  withQuery: setTagsTabQuery,
-  sheet: {
-    title: words.of(planner)("filters.tags"),
-    sections: [tagsKindSheetSection(words)],
-    specs: [TAGS_KIND_SPEC],
-    state: tagsKindState(kind),
-    count,
-  },
-});
+): SearchFilterBarProps =>
+  barOf(
+    text,
+    setTagsTabQuery,
+    {
+      title: words.of(planner)("filters.tags"),
+      sections: [tagsKindSheetSection(words)],
+      specs: [TAGS_KIND_SPEC],
+      state: tagsKindState(kind),
+      count,
+      noun: "items",
+    },
+    words,
+  );

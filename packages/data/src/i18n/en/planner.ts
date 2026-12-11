@@ -120,7 +120,6 @@ export const planner = defineNamespace("planner", {
     upcoming: "Filter the Planner",
     past: "Filter past events",
     tags: "Filter tags",
-    by: "By {{name}}",
   },
   show: { all: "All", event: "Events", todos: "Todos" },
   row: { call: "Call", directions: "Directions", directionsTo: "Directions to {{place}}" },

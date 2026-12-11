@@ -82,6 +82,7 @@ function FixtureList() {
           specs: SPECS,
           state: readListChoices(search, SPECS),
           count: 3,
+          noun: "medications",
           extra,
         }}
       />
@@ -186,5 +187,20 @@ describe("SearchFilterBar's sheet", () => {
     await expect.poll(() => params(location).author).toBeUndefined();
     await undo(t("kit.activeFilters.removed", { label: "By Sam" }));
     await expect.poll(() => params(location).author).toEqual(["Sam"]);
+  });
+
+  test("an extra chip alone shows the result line, naming the list's rows, with no Clear all; so does Show", async () => {
+    await open("/?author=Sam");
+    await expect.element(chip("By Sam")).toBeVisible();
+    await expect.element(filterButton()).toHaveAccessibleName(t("kit.filter"));
+    await expect
+      .element(page.getByText(t("kit.activeFilters.result.medications", { count: 3 })))
+      .toBeVisible();
+    expect(document.querySelector("[data-filter-clear-all]")).toBeNull();
+
+    await openSheet();
+    await expect
+      .element(sheet().getByRole("button", { name: t("kit.filterSheet.show.medications", { count: 3 }) }))
+      .toBeVisible();
   });
 });

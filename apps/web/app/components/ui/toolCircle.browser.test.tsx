@@ -3,30 +3,16 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../test/device";
-import { ChipGroup, CIRCLE, FilterMenu, IconButton } from "./index";
+import { ChipGroup, CIRCLE, IconButton } from "./index";
 
 // The list tools' outlined circle and the unselected chip show hover and
 // press (B-617): their own `bg-base-100` used to beat daisyUI's layered
 // `.btn:hover`, so nothing changed under the pointer. Each fills on hover.
 
-const SECTIONS = [
-  {
-    id: "status",
-    title: "Status",
-    defaultId: "all",
-    options: [
-      { id: "all", label: "All", search: "" },
-      { id: "current", label: "Current", search: "?status=current" },
-    ],
-    current: "all",
-  },
-];
-
 function Tools() {
   return (
     <div className="flex gap-2 p-4">
       <IconButton label="Search entries" icon={Search} onPress={() => undefined} className={CIRCLE} />
-      <FilterMenu label="Filter medications" sections={SECTIONS} clear="" />
       <ChipGroup
         label="Show"
         links={[{ id: "notes", label: "Notes", name: "Notes", to: "?kind=note", current: false }]}
@@ -42,7 +28,6 @@ describe("the list tools", () => {
     await renderInRouter(<Tools />);
     const controls = [
       page.getByRole("button", { name: "Search entries" }),
-      page.getByRole("button", { name: "Filter", exact: true }),
       page.getByRole("link", { name: "Notes" }),
     ];
     for (const control of controls) {

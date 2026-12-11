@@ -201,7 +201,7 @@ describe("the Past tab's By", () => {
     // in progress (Upcoming's), so neither listed nor counted.
     await expect
       .element(getByCss("main [data-filter-result]"))
-      .toHaveTextContent(textOf(common)("kit.activeFilters.result", { count: 32 }));
+      .toHaveTextContent(textOf(common)("kit.activeFilters.result.events", { count: 32 }));
     expect(listedIds().length).toBeLessThan(32);
     await expect
       .poll(() => {
