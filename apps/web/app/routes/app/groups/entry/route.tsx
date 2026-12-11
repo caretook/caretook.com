@@ -26,7 +26,6 @@ import { EntryCancelledBanner } from "./EntryCancelledBanner";
 import { EntryPageHeader } from "./EntryPageHeader";
 import { EntryPrintView } from "./EntryPrintView";
 import { EntryTodos } from "./EntryTodos";
-import { EntryVisitPrep } from "./EntryVisitPrep";
 import { entryTiming } from "~/lib/appointments/upcoming";
 import { entryHeading, landingField, titleState, withEventDraft } from "./entryPage";
 import { loadEntry } from "./loadEntry";
@@ -185,7 +184,6 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             onUndo={live.canSetUp ? live.uncancel : undefined}
           />
         )}
-        <EntryVisitPrep live={live} groupId={groupId} />
         {live.fieldsLost && (
           <Notice
             ref={fieldsLostNotice}

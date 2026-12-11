@@ -48,9 +48,6 @@ export default {
         none: "No hay tareas pendientes para vincular",
       },
     },
-    visitPrep: {
-      prepare: "Preparar esta consulta",
-    },
     share: {
       label: "Compartir",
       copied: "Enlace copiado",
@@ -59,6 +56,7 @@ export default {
     },
     files: {
       title: "Archivos",
+      add: "Agregar imagen",
       stack_one: "{{count}} archivo",
       stack_many: "{{count}} archivos",
       stack_other: "{{count}} archivos",

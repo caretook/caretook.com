@@ -157,7 +157,7 @@ export default {
         reason: "¿Por qué es perturbadora?",
         reasonHelp: "Todos los que la abran verán esto antes de la imagen.",
         save: "Guardar",
-        clear: "Quitar la marca",
+        clear: "Quitar la marca de perturbadora",
       },
       waiting: {
         label: "Esperando para subirse",

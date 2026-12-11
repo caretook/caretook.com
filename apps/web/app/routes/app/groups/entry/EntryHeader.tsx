@@ -29,7 +29,7 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
  * - `place`: where an event is (an appointment's address).
  * - `tags`: its tags (chips, every role).
  * - `suggestion`: an offer drawn from the entry (an event's care period).
- * - `sections`: who's on it: the People button, then each under its heading (Providers, Caretakers, Needs someone).
+ * - `sections`: who's on it, each under its heading (Providers, Caretakers, Needs someone).
  *
  * Empty regions take no space.
  */

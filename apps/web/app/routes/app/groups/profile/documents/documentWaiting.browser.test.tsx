@@ -147,6 +147,8 @@ describe("a file added offline", () => {
     await expect.poll(() => waitingRow(band)?.dataset.waitingState).toBe("refused");
     expect(band()?.querySelector("[data-waiting-status]")?.textContent).toBe(text.waiting.refused.groupFull);
 
+    // The band starts closed: open it to reach the row's remove.
+    await userEvent.click(await found(() => band()?.querySelector<HTMLElement>("[data-section-toggle]")));
     await userEvent.click(
       page.getByRole("button", { name: text.waiting.removeLabel.replace("{{name}}", "swelling.jpg") }),
     );

@@ -235,7 +235,15 @@ describe("cancel and undo", () => {
       await expect.poll(() => !!document.querySelector(ENTRY_MENU)).toBe(true);
       const items = await openMenu(getByCss(ENTRY_MENU));
       // No Tags: the entry page tags through its chips (QuickTags).
-      expect(items).toEqual(["Reschedule", "Cancel event", "Remind me", "Print", "Delete"]);
+      expect(items).toEqual([
+        "Add people",
+        "Prepare for this visit",
+        "Reschedule",
+        "Cancel event",
+        "Remind me",
+        "Print",
+        "Delete",
+      ]);
       await confirmCancel();
       await device.settle();
       await expect.poll(BANNER).not.toBeNull();

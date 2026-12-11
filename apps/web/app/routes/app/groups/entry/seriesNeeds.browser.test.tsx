@@ -12,6 +12,7 @@ import { openDevice, renderWithDevice } from "../../../../../test/device";
 import { entryMember, entryNeed, fx, groupRole, series, seriesRole } from "../../../../../test/fixtures";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { entryUrl, laTime, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
+import { openPeople } from "./entrySectionsWorld";
 
 // A role needed on every visit of a repeating event, from the entry page's
 // Roles needed: the question which visits, what the device writes for every
@@ -60,7 +61,7 @@ const BOX = (role: string) => () =>
 const SCOPE = () => document.querySelector("dialog[open][data-need-scope]");
 /** Opens the People sheet on Roles needed and ticks or unticks `role`. */
 const toggle = async (role: string) => {
-  await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-people-button]")));
+  await openPeople();
   await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
   await userEvent.click(await found(BOX(role)));
 };

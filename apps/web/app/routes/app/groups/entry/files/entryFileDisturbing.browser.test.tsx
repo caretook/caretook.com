@@ -95,7 +95,7 @@ describe("the disturbing mark on an opened file", () => {
   test("clearing the mark shows the picture, and Undo puts the mark back", async () => {
     const { store } = await openFile(MARKED);
     await found(warning);
-    await userEvent.click(page.getByRole("button", { name: text.clear }));
+    await userEvent.click(page.getByRole("button", { name: "Remove disturbing mark" }));
     await expect.poll(warning).toBeNull();
     await found(image);
     expect(store.documents[0]?.disturbingReason).toBeNull();

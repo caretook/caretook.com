@@ -31,6 +31,7 @@ export function EntryActions({
   label,
   onEdit,
   cancel,
+  onAddPeople,
   onPrepare,
   onRemind,
   onPrint,
@@ -49,6 +50,8 @@ export function EntryActions({
   onEdit?: () => void;
   /** An event's Reschedule, and Cancel or Undo cancel (ignored for other kinds). */
   cancel?: EntryCancelActions;
+  /** Opens the People sheet for a note or event (Add people; the entry page). */
+  onAddPeople?: () => void;
   /** Opens visit prep for an upcoming event (Prepare). */
   onPrepare?: () => void;
   /** Opens the "Remind me" sheet for an upcoming note or event (any role). */
@@ -77,6 +80,8 @@ export function EntryActions({
         return { id: "cancel", label: t("menu.cancel"), onAction: cancel?.onCancel };
       case "uncancel":
         return { id: "uncancel", label: t("menu.uncancel"), onAction: cancel?.onUncancel };
+      case "addPeople":
+        return { id: "addPeople", label: t("menu.addPeople"), onAction: onAddPeople };
       case "prepare":
         return { id: "prepare", label: t("menu.prepare"), onAction: onPrepare };
       case "remind":
@@ -97,6 +102,7 @@ export function EntryActions({
     canCancel: !!cancel,
     cancelled: cancel?.cancelled,
     canReschedule: !!cancel?.onReschedule,
+    canAddPeople: !!onAddPeople,
     canPrepare: !!onPrepare,
     canRemind: !!onRemind,
     canPrint: !!(onPrint || printHref),
@@ -112,6 +118,7 @@ export function EntryActions({
       shape="square"
       hitArea={hitArea}
       className="relative z-10 -my-1 shrink-0"
+      data-entry-actions=""
     >
       <Ellipsis className="size-4" aria-hidden="true" />
     </Menu>

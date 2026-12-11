@@ -1,7 +1,7 @@
 import type { ButtonVariant } from "./buttonClass";
 
 import { describe, expect, it } from "vitest";
-import { buttonClass, GHOST_FILL } from "./buttonClass";
+import { buttonClass, GHOST_FILL, OUTLINED } from "./buttonClass";
 
 const FILL = GHOST_FILL.split(" ");
 const classes = (look: Parameters<typeof buttonClass>[0]) => buttonClass(look).split(" ");
@@ -19,6 +19,7 @@ describe("buttonClass", () => {
     ["danger", ["btn", "btn-error"]],
     ["dangerQuiet", ["btn", "btn-ghost", ...FILL, "text-error-ink"]],
     ["warning", ["btn", "btn-warning"]],
+    ["outlined", ["btn", "btn-ghost", ...FILL, ...OUTLINED.split(" ")]],
   ] as const)("maps the %s variant", (variant, expected) => {
     expect(classes({ variant })).toEqual(expected);
   });

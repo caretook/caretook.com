@@ -22,6 +22,8 @@ import {
   MARIA,
   MERCY,
   NOTES,
+  offersAddPeople,
+  openPeople,
   openSection,
   option,
   PATEL,
@@ -77,7 +79,7 @@ const ENTRIES = [directory(), VISIT, UPCOMING, CANCELLED, NOTE];
 const tabs = () => [...(SHEET()?.querySelectorAll("[role=tab]") ?? [])].map((tab) => tab.textContent.trim());
 const tab = (name: string) => page.getByRole("tab", { name, exact: true });
 const openSheet = async () => {
-  await userEvent.click(await addLink());
+  await openPeople();
   await found(PICKER);
 };
 const focusedOn = (el: () => Element | null) =>
@@ -87,16 +89,15 @@ const REMOVE = (name: string) => () =>
 
 beforeEach(clearToasts);
 
-describe("the People button", () => {
+describe("Add people, in the page's ⋯ menu", () => {
   for (const { what, url, want } of [
     { what: "an upcoming event", url: entryUrl(UPCOMING.id), want: [sheet.list.title, sheet.needs.title] },
     { what: "a cancelled event", url: entryUrl(CANCELLED.id), want: [] },
     { what: "a note", url: entryUrl(NOTE.id), want: [] },
   ])
-    test(`${what}: one button opens the sheet (${want.length || "no"} tabs), and Close returns focus to it`, async () => {
+    test(`${what}: it opens the sheet (${want.length || "no"} tabs), and Close returns focus to the ⋯`, async () => {
       const device = await open(url, { fixtures: ENTRIES });
       await addLink();
-      expect(document.querySelectorAll("main header [data-people-button]")).toHaveLength(1);
       expect(WITH()?.querySelector("input, [data-add-provider-link]") ?? null).toBeNull();
       await openSheet();
       expect(page.getByRole("dialog", { name: sheet.list.title }).query()).not.toBeNull();
@@ -107,14 +108,14 @@ describe("the People button", () => {
     });
 
   for (const role of ["viewer", "easy_helper", "easy_viewer"] as const)
-    test(`${role}: the chips, and no button`, async () => {
+    test(`${role}: the chips, and no Add people`, async () => {
       await open(entryUrl(VISIT.id), {
         role,
         fixtures: [ENTRIES, fx.link(VISIT.id, PATEL.id), fx.link(VISIT.id, CORNERSTONE.id)],
       });
       await waitUntil(() => chips().length === 2, "the chips");
       expect(chips().every((c) => !c.remove && !!c.href === (role === "viewer"))).toBe(true);
-      expect(ADD_LINK()).toBeNull();
+      expect(await offersAddPeople()).toBe(false);
     });
 
   test("a viewer of an entry with nobody: no row", async () => {
@@ -123,7 +124,7 @@ describe("the People button", () => {
     expect(WITH()?.textContent ?? "").toBe("");
   });
 
-  test("an Undo refused once the sheet is closed says so by the button, until it opens again", async () => {
+  test("an Undo refused once the sheet is closed says so above the sections, until it opens again", async () => {
     const device = await open(entryUrl(UPCOMING.id), {
       fixtures: [ENTRIES, fx.link(UPCOMING.id, PATEL.id)],
     });
@@ -134,7 +135,7 @@ describe("the People button", () => {
     await device.sync({ ...PATEL, row: { ...PATEL.row, deleted_at: at() } });
     const toast = page.getByRole("alertdialog", { name: named(remove.removed, String(PATEL.row.name)) });
     await userEvent.click(toast.getByRole("button", { name: "Undo" }));
-    const ERROR = () => ADD_LINK()?.parentElement?.querySelector('[role="alert"]:not(:empty)') ?? null;
+    const ERROR = () => document.querySelector("main header [data-people-refused]:not(:empty)");
     await found(ERROR);
     expect(await linkedIds(device, UPCOMING.id)).toEqual([]);
     await openSheet();
@@ -207,7 +208,8 @@ describe("the sheet's Roles needed tab", () => {
       fixtures: [ENTRIES, GROUPS.map((role) => entryNeed(UPCOMING.id, role)), people],
     });
     await applyLanguage("es");
-    await openSheet();
+    await openPeople("Agregar personas");
+    await found(PICKER);
     await userEvent.click(page.getByRole("tab").nth(1));
     const rows = () => [...(SHEET()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])];
     await waitUntil(() => rows().length === 3 && rows().every((r) => r.querySelectorAll("li").length === 3));

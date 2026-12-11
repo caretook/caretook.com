@@ -10,7 +10,6 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { expectGhostHover } from "../../../../../test/ghostHover";
 import { CARDIOLOGY, itemEl, NOW, openPlanner } from "../planner/plannerWorld";
 import {
-  closeSheet,
   CORNERSTONE,
   directory,
   entryUrl,
@@ -18,12 +17,11 @@ import {
   PATEL,
   PROVIDER_ROUTES,
   sectionToggle,
-  SHEET,
   suggested,
 } from "../providers/providerWorld";
 
 // The entry page's header: the title row (Share and ⋯ beside the title), then
-// the details, then for writers one People button to the People sheet, then
+// the details (the People sheet is the ⋯ menu's Add people), then
 // who's on it in sections (Providers, Caretakers, and Needs someone on
 // events), each only when it holds someone; Caretakers by role, Needs someone
 // the roles nobody fills; each closed to a summary line (Needs someone open
@@ -31,7 +29,7 @@ import {
 // Planner row. What the sheet does is people/'s; claims in depth are
 // entryClaims'. The device is offline throughout. Every name is made up.
 
-const { sections, sheet, claim, roles, stack } = words.text;
+const { sections, claim, roles, stack } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 
@@ -72,13 +70,12 @@ const nameOf = (s: Element) => document.getElementById(s.getAttribute("aria-labe
 const sectionEls = () => [...(HEADER()?.querySelectorAll("section[data-region]:not([hidden])") ?? [])];
 const headings = () => sectionEls().map(nameOf);
 const section = (title: string) => sectionEls().find((s) => nameOf(s) === title) ?? null;
-const PEOPLE_BUTTON = () => HEADER()?.querySelector<HTMLElement>("[data-people-button]") ?? null;
-/** The buttons in the sections' headings, but the headings themselves. */
+/** The buttons in the sections' headings, but the headings themselves and an empty Files band's Add. */
 const headingButtons = () =>
   [...(HEADER()?.querySelectorAll("section h2") ?? [])].flatMap((h) => [
-    ...(h.parentElement?.querySelectorAll("button:not([data-section-toggle])") ?? []),
+    ...(h.parentElement?.querySelectorAll("button:not([data-section-toggle], [data-add-document])") ?? []),
   ]);
-/** Whether each section (by `data-region`) is open, by its heading's `aria-expanded`. */
+/** Whether each section (by `data-region`) is open, by its heading's `aria-expanded` (none: no toggle). */
 const opened = () =>
   Object.fromEntries(
     sectionEls().map((s): [string, string | null | undefined] => [
@@ -126,9 +123,8 @@ describe("the header", () => {
     expect(actions.querySelector('button[aria-label="Share"]')).not.toBeNull();
     expect(actions.querySelector('button[aria-label^="Actions for"]')).not.toBeNull();
     const time = await found(() => HEADER()?.querySelector("[data-region=time]"));
-    const people = await found(PEOPLE_BUTTON);
     const providers = await found(() => section(sections.providers));
-    expect(before(title, time) && before(time, people) && before(people, providers)).toBe(true);
+    expect(before(title, time) && before(time, providers)).toBe(true);
 
     const types = () => {
       const chips = section(sections.providers)?.querySelectorAll<HTMLElement>("li[data-chip]") ?? [];
@@ -154,12 +150,12 @@ describe("the header", () => {
     expect(needs?.querySelector("[data-people-role]")).toBeNull();
   });
 
-  test("a note: Providers and Caretakers, no Needs someone, each closed (an adder's empty Files open): None and how many suggested, and who it was with", async () => {
+  test("a note: Providers and Caretakers, no Needs someone, each closed (an adder's empty Files no toggle): None and how many suggested, and who it was with", async () => {
     const device = await open(QUIET.id);
     await waitUntil(() => headings().length === 3, "three sections");
     await device.settle();
     expect(headings()).toEqual([sections.providers, sections.caretakers, bands.text.files.title]);
-    expect(opened()).toEqual({ with: "false", caretakers: "false", files: "true" });
+    expect(opened()).toEqual({ with: "false", caretakers: "false", files: undefined });
     expect(summary("caretakers")).toMatchObject({ count: "1", people: [ROSA.id] });
     await waitUntil(() => !!summaryOf("with")?.textContent.includes(sections.none), "None");
     const hint = summaryOf("with")?.textContent ?? "";
@@ -171,9 +167,9 @@ describe("the header", () => {
     );
   });
 
-  test("an event with nobody on it: no Caretakers or Needs someone, even for a writer; People is still there", async () => {
+  test("an event with nobody on it: no Caretakers or Needs someone, even for a writer", async () => {
     const device = await open(NOBODY.id);
-    await found(PEOPLE_BUTTON);
+    await found(() => HEADER()?.querySelector("[data-entry-actions]"));
     await device.settle();
     expect(section(sections.caretakers)).toBeNull();
     expect(section(sections.needsSomeone)).toBeNull();
@@ -181,11 +177,11 @@ describe("the header", () => {
 });
 
 describe("closed sections", () => {
-  test("a role needed: Providers and Caretakers closed to their summaries, Needs someone and an adder's empty Files open; no buttons in the headings", async () => {
+  test("a role needed: Providers and Caretakers closed to their summaries, Needs someone open, an adder's empty Files no toggle; no buttons in the headings", async () => {
     const device = await open(VISIT.id);
     await waitUntil(() => headings().length === 4, "four sections");
     await device.settle();
-    expect(opened()).toEqual({ with: "false", caretakers: "false", needs: "true", files: "true" });
+    expect(opened()).toEqual({ with: "false", caretakers: "false", needs: "true", files: undefined });
     expect(bodyClosed("with") && bodyClosed("caretakers") && !bodyClosed("needs")).toBe(true);
     expect(summary("with")).toMatchObject({ count: "2", types: ["clinician", "pharmacy"] });
     expect(summaryOf("with")?.textContent).toContain("Dr. Samuel Patel");
@@ -209,6 +205,24 @@ describe("closed sections", () => {
     expect(headingButtons()).toEqual([]);
   });
 
+  test("a closed heading's summary stays clear of the right edge, by at least the chevron's gap on the left", async () => {
+    const device = await open(VISIT.id);
+    await waitUntil(() => headings().length === 4, "four sections");
+    await device.settle();
+    for (const region of ["with", "caretakers"]) {
+      const toggle = await found(() =>
+        HEADER()?.querySelector<HTMLElement>(`[data-region="${region}"] [data-section-toggle]`),
+      );
+      const box = toggle.getBoundingClientRect();
+      // The chevron's drawn line, not its box: the glyph's own inset is the left gap.
+      const glyph = await found(() => toggle.querySelector("[data-chevron] path"));
+      const left = glyph.getBoundingClientRect().left - box.left;
+      const right = box.right - (summaryOf(region)?.getBoundingClientRect().right ?? box.right);
+      expect(left).toBeGreaterThan(0);
+      expect(right, region).toBeGreaterThanOrEqual(left);
+    }
+  });
+
   test("every role filled: no Needs someone; Caretakers closed with its people, each role under it when opened", async () => {
     const device = await open(FILLED.id, "viewer");
     await waitUntil(() => headings().length === 1, "Caretakers");
@@ -227,24 +241,12 @@ describe("closed sections", () => {
   });
 });
 
-describe("the People button", () => {
-  test("a writer: one, above the sections, opening the People sheet on its People tab", async () => {
-    await open(VISIT.id);
-    await userEvent.click(await found(PEOPLE_BUTTON));
-    await expect.element(page.getByRole("dialog", { name: sheet.list.title })).toBeVisible();
-    expect(SHEET()?.querySelector('[role=tab][aria-selected="true"]')?.textContent.trim()).toBe(
-      sheet.list.title,
-    );
-    await closeSheet();
-    expect(HEADER()?.querySelectorAll("[data-people-button]")).toHaveLength(1);
-  });
-
-  test("a viewer: the sections with someone in them, and no buttons", async () => {
+describe("a viewer's sections", () => {
+  test("the sections with someone in them, and no buttons", async () => {
     const device = await open(VISIT.id, "viewer");
     await waitUntil(() => headings().length === 3, "three sections");
     await device.settle();
     await openSection("caretakers");
-    expect(PEOPLE_BUTTON()).toBeNull();
     expect(headingButtons()).toEqual([]);
   });
 });
@@ -286,14 +288,15 @@ describe("I'll take it", () => {
 });
 
 describe("in Spanish", () => {
-  test("a stored event: the With row, linked todos and visit prep have Spanish headings", async () => {
+  test("a stored event: the With row, linked todos and the ⋯ menu's visit prep are in Spanish", async () => {
     await applyLanguage("es");
     await open(VISIT.id);
     await waitUntil(() => headings().length === 4, "four sections");
     expect(headings().slice(0, 2)).toEqual(["Profesionales de salud", "Cuidadores"]);
     await expect.element(page.getByRole("heading", { name: "Tareas", exact: true })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Vincular una tarea" })).toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Preparar esta consulta" })).toBeVisible();
+    await userEvent.click(await found(() => HEADER()?.querySelector("[data-entry-actions]")));
+    await expect.element(page.getByRole("menuitem", { name: "Preparar esta visita" })).toBeVisible();
   });
 
   test("a new event: the repeat button says whether it repeats", async () => {
