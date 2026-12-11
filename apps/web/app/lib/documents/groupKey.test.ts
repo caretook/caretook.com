@@ -37,7 +37,7 @@ describe("groupKeyFor", () => {
 
   it("asks again after forgetUserData", async () => {
     await groupKeyFor(GROUP);
-    forgetUserData();
+    void forgetUserData();
     await groupKeyFor(GROUP);
     expect(api.groupKey).toHaveBeenCalledTimes(2);
   });
