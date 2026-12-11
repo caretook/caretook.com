@@ -18,7 +18,7 @@ import {
   symptomTypeId,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createUser, createWorld, newYDoc, ok, typeParagraph } from "../../data/test/fixtures";
 import { UPLOAD_REGISTRY } from "./syncRegistry";
 import { clientFor, codeOf, deleteOp, patchOp, putOp, upload } from "./testing";
@@ -34,6 +34,13 @@ import { clientFor, codeOf, deleteOp, patchOp, putOp, upload } from "./testing";
 // group's rows in every upload table are as they were; the owner's same ops
 // are applied. The oRPC care reads
 // and writes: each person is refused. Each test makes its own world.
+//
+// Each case is real work: five accounts, a 29-op seed through the full
+// upload path, four people's attempts and five snapshots of every upload
+// table, about 0.5 s of mostly Node CPU alone. A slice check on a machine
+// loaded past its cores (load 30 on 10) starves it past Vitest's 5 s default
+// (B-1883), so the file gets syncTodoRemoval.int.test.ts's 30 s budget.
+vi.setConfig({ testTimeout: 30_000 });
 
 const AT = "2026-11-17T21:45:25.229000Z";
 const LATER = "2026-11-18T09:00:00.000000Z";
