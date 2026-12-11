@@ -114,13 +114,6 @@ const openFilters = async () => {
   await expect.element(sheet()).toBeVisible();
   await sheetFits();
 };
-/** Opens the filter sheet, taps a choice and closes it. */
-const choose = async (label: string) => {
-  await openFilters();
-  await userEvent.click(choice(label));
-  await userEvent.keyboard("{Escape}");
-  await expect.element(sheet()).not.toBeInTheDocument();
-};
 /** The labels of the chips on under the bar. */
 const chips = () =>
   [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
