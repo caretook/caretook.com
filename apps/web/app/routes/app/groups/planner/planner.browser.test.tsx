@@ -385,11 +385,16 @@ describe("filters", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     expect(filterChips()).toEqual(["Events", "By Sam Okafor"]);
 
-    // Past keeps the author, drops the rest: its own Filter menu, By, with the author on.
+    // Past keeps the author, drops the rest: its own filter sheet, By, with the author on.
     await userEvent.click(tab("Past"));
     await expect.poll(() => device.location()).toBe(`${PAST_URL}?author=${SAM.id}`);
-    await expect.element(by).toBeVisible();
-    expect(filterChips()).toEqual(["By Sam Okafor"]);
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll('main ul[aria-label="Filters on"] button')].map((b) =>
+          b.getAttribute("aria-label"),
+        ),
+      )
+      .toEqual(["By: Sam Okafor: clear this filter"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     // Back to Upcoming: the author stays, the show choice is reset.
     await userEvent.click(tab("Upcoming"));
