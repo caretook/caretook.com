@@ -140,7 +140,7 @@ const takeFile = async (powersync: AbstractPowerSyncDatabase, userId: string) =>
     writeOwner(owner?.startsWith(leaving("")) ? owner : leaving(owner ?? ""));
     if (!testDatabase && powersyncUrl()) await takeOverSync(powersync);
     // The previous user's settings, recent searches and lines go too (B-317).
-    forgetUserData({ keepPending: { of: userId } });
+    void forgetUserData({ keepPending: { of: userId } });
     // The search index holds the same text, outside PowerSync's tables.
     await dropSearchTables(powersync);
     await powersync.disconnectAndClear();
