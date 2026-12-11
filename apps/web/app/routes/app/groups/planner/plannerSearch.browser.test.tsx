@@ -16,6 +16,7 @@ import {
   PLANNER_URL,
   PODIATRY,
   laTime,
+  NURSE,
   SAM,
   THERAPY,
   TODOS_URL,
@@ -199,12 +200,19 @@ describe("the Past tab's By", () => {
 
   test("the result line counts every matching past event, beyond the loaded page", async () => {
     await openPlanner({ url: `${PAST_URL}?author=${TEST_USER.id}` });
-    // Every past event but Podiatry (Sam's), more than the first page holds (the count is the events
-    // started by now, as the list's query reads them).
+    // Every past event but Podiatry (Sam's), more than the first page holds. The home nurse visit is in
+    // progress: Upcoming's, so neither listed nor counted.
     expect(listedIds().length).toBeLessThanOrEqual(31);
     await expect
       .element(getByCss("main [data-filter-result]"))
-      .toHaveTextContent(textOf(common)("kit.activeFilters.result", { count: 33 }));
+      .toHaveTextContent(textOf(common)("kit.activeFilters.result", { count: 32 }));
+    await expect
+      .poll(() => {
+        document.querySelector("[data-older-entries]")?.scrollIntoView({ block: "end" });
+        return listedIds().length;
+      })
+      .toBe(32);
+    expect(listedIds()).not.toContain(NURSE.id);
     expect(listedIds()).not.toContain(PODIATRY.id);
   });
 });

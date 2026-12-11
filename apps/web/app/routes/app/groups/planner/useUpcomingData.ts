@@ -63,7 +63,7 @@ import {
   pastDocumentsQuery,
   pastQueries,
   pastTextCondition,
-  pastTextMatches,
+  pastTextCount,
   pastTextQuery,
   rescheduledTargetsQuery,
   upcomingQueries,
@@ -405,7 +405,7 @@ export function usePastEvents({
   const textRows = useLiveQuery<PastTextRow>(textSql.sql, textSql.params, initial.textRows);
   const match = useMemo(() => pastTextCondition(textRows, previews, q), [textRows, previews, q]);
 
-  const count = useMemo(() => pastTextMatches(textRows, previews, q).length, [textRows, previews, q]);
+  const count = pastTextCount(textRows, previews, q, new Date(now));
 
   const queries = pastQueries(groupId, { ...filters, match }, requested, initial.cutoff);
   const entries = useLiveRows<EntryRow>(queries.entries.sql, queries.entries.params, initial.entryRows);
