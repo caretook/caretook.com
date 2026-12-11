@@ -4,7 +4,7 @@ import type { Words } from "@caretook/data/i18n";
 
 import { labelWords } from "@caretook/data/i18n";
 import { filterAny, filterName } from "@caretook/data/labels/filters";
-import { activeTag, TAG_PARAM, tagFromParams, withTagParam } from "@caretook/data/schema";
+import { activeTag, tagFromParams, withTagParam } from "@caretook/data/schema";
 import { activeWords } from "~/lib/i18n/useWords";
 
 // A list's "Tag" filter, pure (web:unit tests it): `?tag=<id>`
@@ -19,19 +19,6 @@ type Named = { id: string; name: string };
 /** The tag `search` filters by, if it's one of the group's `tags`; else null. */
 export const tagFilterOf = <T extends Named>(search: string, tags: readonly T[]) =>
   activeTag(tagFromParams(new URLSearchParams(search)), tags);
-
-/**
- * The group's tags `search` filters by: each repeated `?tag=` that is one of
- * `tags` (an unknown or deleted one is dropped), once each, in the order given.
- */
-export const tagsFilterOf = <T extends Named>(search: string, tags: readonly T[]): T[] => {
-  const chosen: T[] = [];
-  for (const value of new URLSearchParams(search).getAll(TAG_PARAM)) {
-    const tag = activeTag(value.trim().toLowerCase(), tags);
-    if (tag && !chosen.includes(tag)) chosen.push(tag);
-  }
-  return chosen;
-};
 
 /** `search` with the tag filter set to `tagId`, or without it (null): "" or "?…", the rest kept. */
 export const setTagFilter = (search: string, tagId: string | null) => {

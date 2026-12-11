@@ -98,8 +98,6 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
           who: list.who,
           view: list.view,
           tags: list.tags,
-          chosenTags: list.chosenTags,
-          count: list.shown,
           value: text,
           urlQuery,
           onChange: setText,
@@ -111,7 +109,7 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
 
       <TodoSections
         sections={list.sections}
-        empty={emptyTodosText(list.who, text, list.chosenTags.map((t) => t.name).join(", ") || null)}
+        empty={emptyTodosText(list.who, text, list.tag?.name)}
         {...row}
       />
       <DoneTodos trees={list.done} more={list.moreDone} onMore={list.showMoreDone} {...row} />
