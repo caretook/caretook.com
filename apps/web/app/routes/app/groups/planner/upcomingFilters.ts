@@ -10,6 +10,7 @@ import { common, labelWords, planner } from "@caretook/data/i18n";
 import { filterName } from "@caretook/data/labels/filters";
 import { TAG_PARAM } from "@caretook/data/schema";
 import { readListChoices } from "../../../../components/ui/filterModel";
+import { tagIdsOf } from "../../../../lib/tags/tagFilter";
 import { formatOrList } from "../../../../lib/core/format";
 import { activeWords } from "../../../../lib/i18n/useWords";
 import { choicesCondition, NO_CHOICES } from "../../../../lib/timeline/timelineFilterQuery.sync";
@@ -64,7 +65,7 @@ const idsOf = (params: URLSearchParams, param: string) => [
  */
 export const parsePastFilters = (search: string): { authors: string[]; tags: string[] } => {
   const params = new URLSearchParams(search);
-  return { authors: idsOf(params, AUTHOR_PARAM), tags: idsOf(params, TAG_PARAM) };
+  return { authors: idsOf(params, AUTHOR_PARAM), tags: tagIdsOf(params) };
 };
 
 /** Upcoming's filters, as the URL holds them. */
@@ -259,6 +260,16 @@ export const upcomingShowOnly = {
     if (!isRowId(id) || (authors.length === 1 && authors[0] === id)) return search;
     return withValues(search, AUTHOR_PARAM, [id]);
   },
+};
+
+/**
+ * Where Past's row links lead (`ShowOnlyContext`): Past lists events only, so
+ * a kind icon stays where it is; an avatar shows that one person (in place of
+ * any others). Every `?tag=` and other filter stays.
+ */
+export const pastShowOnly = {
+  kind: (search: string) => search,
+  author: upcomingShowOnly.author,
 };
 
 /** What `showsEntry` reads of an entry's people (`readEntryPeople`'s result). */
