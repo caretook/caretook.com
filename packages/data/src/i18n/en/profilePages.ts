@@ -148,6 +148,9 @@ export const profilePages = defineNamespace("profilePages", {
       mismatch: "This file isn't the type it was saved as, so it won't be opened.",
       failed: "The document couldn't be opened. Check your connection and try again.",
       gone: "This document was removed.",
+      keep: "Keep on this device",
+      keepHelp: "It opens with no connection.",
+      onDevice: "On this device",
     },
     // A photo marked disturbing: the warning in its place, and marking or clearing it.
     disturbing: {

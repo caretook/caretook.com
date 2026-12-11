@@ -145,6 +145,9 @@ export default {
         mismatch: "Este archivo no es del tipo con el que se guardó, así que no se abrirá.",
         failed: "No se pudo abrir el documento. Revisa tu conexión e inténtalo de nuevo.",
         gone: "Este documento se quitó.",
+        keep: "Guardar en este dispositivo",
+        keepHelp: "Se abre sin conexión.",
+        onDevice: "En este dispositivo",
       },
       disturbing: {
         warning: "Esta imagen puede ser perturbadora",
