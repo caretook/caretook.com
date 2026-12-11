@@ -1,12 +1,13 @@
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 import type { LocalDocument } from "~/lib/documents/documents.sync";
 import type { WaitingEntry } from "~/lib/documents/uploadOutbox";
+import type { PreviewState } from "./blobUrl";
 
 import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { common, profilePages } from "@caretook/data/i18n";
 import { ChevronRight, Pencil, Smartphone } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router";
 import { Button, EmptyState, Field, ICON, IconButton, List, Message, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -26,13 +27,11 @@ import { useOnline } from "~/lib/sync/useOnline";
 import { DisturbingWarning } from "./DisturbingWarning";
 import { DocumentThumb } from "./DocumentThumb";
 import { WaitingRow } from "./WaitingRow";
+import { NO_PREVIEW, useBlobUrl } from "./blobUrl";
 
 export { DocumentIcon } from "./DocumentThumb";
 
 type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">;
-type PreviewState = { url: string | null; settled: boolean };
-const NOT_SETTLED: PreviewState = { url: null, settled: false };
-const NO_PREVIEW: PreviewState = { url: null, settled: true };
 
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: PreviewDocument) {
@@ -52,48 +51,20 @@ export function useThumbnail(document: PreviewDocument & Pick<LocalDocument, "di
  */
 export function usePreviewState(document: PreviewDocument): PreviewState {
   const { id, groupId, previewKey, wrappedKey } = document;
-  const [state, setState] = useState(NOT_SETTLED);
-  useEffect(() => {
-    if (!previewKey) return;
-    let cancelled = false;
-    let made: string | null = null;
-    void (async () => {
-      try {
-        // A preview this device keeps shows first, with no connection; a kept
-        // copy that won't open is logged by `keptCopy` and the server's is tried.
-        const kept = (await keptCopy(id))?.preview;
-        if (kept) {
-          if (cancelled) return;
-          made = URL.createObjectURL(new Blob([kept], { type: "image/jpeg" }));
-          setState({ url: made, settled: true });
-          return;
-        }
-        const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
-        if (!links.previewUrl) {
-          if (!cancelled) setState(NO_PREVIEW);
-          return;
-        }
-        const response = await fetch(links.previewUrl);
-        if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
-        const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
-        const bytes = await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(id));
-        if (cancelled) return;
-        made = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
-        setState({ url: made, settled: true });
-      } catch (e) {
-        // No preview (offline, expired link, wrong key): the icon stays. Only
-        // the document's id and the error are logged, never a key or its bytes.
-        if (cancelled) return;
-        console.error(`Couldn't show document ${id}'s preview`, e);
-        setState(NO_PREVIEW);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      if (made) URL.revokeObjectURL(made);
-      setState(NOT_SETTLED);
-    };
+  const load = useCallback(async () => {
+    if (!previewKey) return null;
+    // A preview this device keeps shows first, with no connection; a kept
+    // copy that won't open is logged by `keptCopy` and the server's is tried.
+    const kept = (await keptCopy(id))?.preview;
+    if (kept) return kept;
+    const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
+    if (!links.previewUrl) return null;
+    const response = await fetch(links.previewUrl);
+    if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
+    const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
+    return await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(id));
   }, [id, groupId, previewKey, wrappedKey]);
+  const state = useBlobUrl(load, `document ${id}`);
   return previewKey ? state : NO_PREVIEW;
 }
 

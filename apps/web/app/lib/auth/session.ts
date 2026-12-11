@@ -144,10 +144,25 @@ const twoFactorOf = (user: object) => (user as { twoFactorEnabled?: unknown }).t
 const closeLocal = (...how: Parameters<typeof closeSync>) =>
   closeSync(...how).catch((e: unknown) => console.error("Couldn't close local data", e));
 
+/** How long a wipe waits for the device's files to go before returning without them. */
+export const FILE_WIPE_WAIT_MS = 5_000;
+
+/** Wait for the device file wipe `files`, at most `FILE_WIPE_WAIT_MS`; past that it carries on in the background. */
+const awaitFileWipe = async (files: Promise<void>) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), FILE_WIPE_WAIT_MS);
+  });
+  const done = await Promise.race([files, limit]);
+  clearTimeout(timer);
+  if (done === "late") console.error("The device file wipe is still running; going on without it");
+};
+
 /**
  * Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for,
  * and (`filesWaiting`) their files waiting to upload.
  * `signedInSince`, asked once the copy is closed, says who else signed in meanwhile: what's theirs stays.
+ * Returns once the device's files are wiped too, or after `FILE_WIPE_WAIT_MS`.
  */
 const wipe = async (spare: string | null, signedInSince?: Since, filesWaiting = false) => {
   known = null;
@@ -158,7 +173,7 @@ const wipe = async (spare: string | null, signedInSince?: Since, filesWaiting = 
   // Marked before the user goes, so another tab never finds the changes with neither.
   const of = next ?? (spare !== null && (markChangesKept(spare) || filesWaiting) && spare);
   forgetSessionUser(next);
-  forgetUserData(of ? { keepPending: { of } } : {});
+  await awaitFileWipe(forgetUserData(of ? { keepPending: { of } } : {}));
   return wiped;
 };
 
@@ -196,7 +211,8 @@ const keepForOwner = async (userId: string | null) => {
   known = null;
   await closeLocal({ keep: true, userId });
   forgetSessionUser();
-  forgetUserData({ keepPending: true });
+  // Its file wipe goes on in the background.
+  void forgetUserData({ keepPending: true });
 };
 
 /**

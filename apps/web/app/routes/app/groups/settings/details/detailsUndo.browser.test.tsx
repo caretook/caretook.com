@@ -126,7 +126,7 @@ describe("Details' Undo", () => {
     await expect.poll(() => calls.of("careGroup.update")).toHaveLength(1);
     // The switch, as another tab's sign-in makes it: the device's user changes and the last one's data is forgotten.
     cacheSessionUser({ id: newId(), name: "Sam Rivera", email: "sam.rivera@example.com" });
-    forgetUserData();
+    void forgetUserData();
     const loads = calls.of("careGroup.recipient").length;
     answer();
     // The page loads again once the action has answered.

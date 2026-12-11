@@ -2,12 +2,14 @@
 // browser says it is online (`navigator.onLine`). A run goes through every
 // job once; going online (the `online` event) or adding a job starts one. A
 // job that throws is logged by its key and stays queued for the next run;
-// one that resolves leaves the queue. Removing a key drops its waiting job;
-// a job already running finishes (its caller rechecks what it still wants).
+// one that resolves leaves the queue. The newest job under a key wins: it
+// replaces a job still waiting, and one added while its key runs goes once
+// more after it. Removing a key drops its waiting job; a job already running
+// finishes (its caller rechecks what it still wants).
 // Generic over jobs, so any area's background downloads can share it.
 
 export type DownloadQueue = {
-  /** Queue `job` under `key` (a key already queued keeps its job) and start a run. */
+  /** Queue `job` under `key` (the newest job under a key wins: it replaces a waiting one, or runs again after a running one) and start a run. */
   add: (key: string, job: () => Promise<void>) => void;
   /** Drop `key`'s waiting job. */
   remove: (key: string) => void;
@@ -58,7 +60,7 @@ export const downloadQueue = (label: string): DownloadQueue => {
   return {
     add: (key, job) => {
       if (stopped) return;
-      if (!jobs.has(key)) jobs.set(key, job);
+      jobs.set(key, job);
       run();
     },
     remove: (key) => {

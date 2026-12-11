@@ -3,12 +3,13 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import type { SeededDocument } from "../profile/documentsWorld";
 
 import { profilePages } from "@caretook/data/i18n";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { forgetDeviceFiles, wait } from "~/lib/documents/deviceFiles";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_GROUP, at } from "../../../../../test/fixtures";
+import { fx, TEST_GROUP, TEST_USER, at } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
 import * as entryRoute from "./route";
@@ -155,5 +156,50 @@ describe("an entry's Files band", () => {
   test("another entry's file sent to this entry's URL lands on the entry's page", async () => {
     const device = await open([ELSEWHERE], { url: appUrls.entryFile(TEST_GROUP.id, NOTE.id, ELSEWHERE.id) });
     await expect.poll(() => device.location()).toBe(entryUrl(NOTE.id));
+  });
+
+  describe("with a file waiting to upload", () => {
+    let online = true;
+    beforeEach(async () => {
+      online = false;
+      Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+      await forgetDeviceFiles();
+    });
+    afterEach(async () => {
+      delete (navigator as { onLine?: boolean }).onLine;
+      await forgetDeviceFiles();
+    });
+
+    /** A file already waiting on the device for the note, before its page loads. */
+    const seedWaiting = async (name: string) => {
+      const bytes = (n: number) => crypto.getRandomValues(new Uint8Array(new ArrayBuffer(n)));
+      const stored = await wait({
+        userId: TEST_USER.id,
+        id: crypto.randomUUID(),
+        groupId: TEST_GROUP.id,
+        mime: "image/jpeg",
+        target: { entryId: NOTE.id },
+        name,
+        file: bytes(64),
+        preview: null,
+        fileKey: bytes(32),
+      });
+      expect(stored).toBe(true);
+    };
+
+    test("a note with only a waiting file opens its band on the waiting row", async () => {
+      await seedWaiting("only.jpg");
+      // A viewer's band shows only for files, so nothing but the prop opens it.
+      await open([], { role: "viewer" });
+      await found(() => band()?.querySelector("[data-waiting-document]"));
+      await expect.poll(() => toggle()?.getAttribute("aria-expanded")).toBe("true");
+    });
+
+    test("a note with a ready file stays closed with its stack, though a file waits", async () => {
+      await seedWaiting("later.jpg");
+      await open([FILE]);
+      await found(() => band()?.querySelector("[data-section-summary] [data-file-stack]"));
+      expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+    });
   });
 });

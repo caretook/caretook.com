@@ -34,6 +34,9 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  *
  * Without it, the mark saying changes are kept goes too. The same `keepPending`
  * spares the same people's files waiting to upload; kept files always go.
+ *
+ * Everything but the files is done before it returns; it returns the files'
+ * wipe, which always resolves (a failure is logged), for a caller to wait on.
  */
 export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: string } } = {}) => {
   const kept = keepPending ? pendingEntries(keepPending === true ? undefined : keepPending.of) : [];
@@ -48,7 +51,7 @@ export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: str
   forgetToggles();
   clearRecentActions();
   forgetGroupKeys();
-  forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
+  const files = forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
     console.error("forgetDeviceFiles failed", e),
   );
   if (!keepPending) clearChangesKept();
@@ -56,8 +59,10 @@ export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: str
     for (const [key, value] of kept) localStorage.setItem(key, value);
   } catch {
     // Storage unavailable: nothing was kept.
-    if (keepPending === true) return;
-    for (const [key] of kept) localStorage.removeItem(key);
-    clearChangesKept();
+    if (keepPending !== true) {
+      for (const [key] of kept) localStorage.removeItem(key);
+      clearChangesKept();
+    }
   }
+  return files;
 };

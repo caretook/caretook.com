@@ -18,7 +18,7 @@ import { EntrySection } from "./EntrySection";
 import { useAddEntryFile } from "./useAddEntryFile";
 
 /**
- * A stored note's or event's Files, a band that starts closed with files (its summary a `FileStack`): its ready, not-removed files in the
+ * A stored note's or event's Files, a band that starts closed with ready files (its summary a `FileStack`) and open with only waiting ones: its ready, not-removed files in the
  * Documents list's display, each opening its sheet, then this user's files
  * waiting to upload to it. Everyone who sees the entry sees them; whoever may
  * change its text (`canAdd`: not on a rescheduled event, whose files stay as
@@ -42,6 +42,7 @@ export function EntryFiles({ entryId, canAdd }: { entryId: string; canAdd: boole
       empty={!any}
       showEmpty={canAdd}
       openEmpty={canAdd && fresh}
+      defaultOpen={files.length === 0 && waiting.length > 0}
       summary={files.length ? <FileStack files={files} /> : undefined}
     >
       {canAdd && <AddFile entryId={entryId} />}
