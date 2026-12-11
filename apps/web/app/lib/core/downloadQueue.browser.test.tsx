@@ -20,8 +20,8 @@ describe("downloadQueue", () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const queue = newQueue();
     const ran: string[] = [];
-    queue.add("doc-1", async () => void ran.push("first"));
-    queue.add("doc-1", async () => void ran.push("second"));
+    queue.add("doc-1", () => Promise.resolve(void ran.push("first")));
+    queue.add("doc-1", () => Promise.resolve(void ran.push("second")));
     expect(queue.keys()).toEqual(["doc-1"]);
 
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
@@ -43,7 +43,7 @@ describe("downloadQueue", () => {
     });
     await vi.waitFor(() => expect(ran).toEqual(["first:start"]));
 
-    queue.add("doc-1", async () => void ran.push("second"));
+    queue.add("doc-1", () => Promise.resolve(void ran.push("second")));
     release();
     await queue.idle();
     expect(ran).toEqual(["first:start", "first:end", "second"]);
@@ -54,9 +54,9 @@ describe("downloadQueue", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const queue = newQueue();
     let calls = 0;
-    queue.add("doc-1", async () => {
+    queue.add("doc-1", () => {
       calls += 1;
-      if (calls === 1) throw new Error("network");
+      return calls === 1 ? Promise.reject(new Error("network")) : Promise.resolve();
     });
     await queue.idle();
     expect(calls).toBe(1);
