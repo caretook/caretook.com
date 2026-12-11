@@ -44,7 +44,7 @@ const setup = async () => {
   // runs one file at a time), so their series are soft-deleted.
   await getDb()
     .update(appointmentSeriesSchema)
-    .set({ deletedAt: new Date().toISOString() })
+    .set({ deletedAt: sql`now()` })
     .where(isNull(appointmentSeriesSchema.deletedAt));
   const [row] = (await getDb().execute<{ ms: string }>(sql`SELECT extract(epoch FROM now()) * 1000 AS ms`))
     .rows;
