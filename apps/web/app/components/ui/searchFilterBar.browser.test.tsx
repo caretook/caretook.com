@@ -156,9 +156,9 @@ describe("SearchFilterBar's sheet", () => {
     const box = document.querySelector<HTMLInputElement>('input[name="q"]');
     const x = document.querySelector<HTMLButtonElement>('[data-active-filter="type:pill"]');
     // Typed, then the x, in one task: the box's navigation hasn't reached the router's location yet.
-    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    if (!box || !x || !setValue) throw new Error("the box, the chip or the value setter is missing");
-    setValue.call(box, "eye drops");
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    if (!box || !x || !value?.set) throw new Error("the box, the chip or the value setter is missing");
+    value.set.call(box, "eye drops");
     box.dispatchEvent(new Event("input", { bubbles: true }));
     x.click();
     await expect.poll(() => params(location)).toEqual({ type: ["drops"], q: ["eye drops"] });
