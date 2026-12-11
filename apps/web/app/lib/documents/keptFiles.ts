@@ -21,7 +21,9 @@ import { drainOutbox } from "./uploadOutbox";
 // stores it sealed as the server's store holds it, its file key unwrapped
 // with the group key and sealed under the device key (`deviceFiles`); it
 // drops a kept file no longer wanted (removed, or gone from the device).
-// Before its downloads it drains the outbox (`uploadOutbox`): on start, on
+// A file the store answers 404 or 410 for (deleted, or an upload refused or
+// never finished) is skipped without a warning until its row names another
+// file. Before its downloads it drains the outbox (`uploadOutbox`): on start, on
 // going online and each time PowerSync's upload queue empties.
 // Logs name the document id only, never a key or byte.
 
@@ -112,8 +114,13 @@ const askPersist = () => {
   navigator.storage?.persist?.().catch((error: unknown) => console.warn("storage.persist failed", error));
 };
 
+/** The store has no such file (404 or 410): deleted, or its upload never arrived. */
+class FileGone extends Error {}
+
 const download = async (url: string) => {
   const response = await fetch(url);
+  if (response.status === 404 || response.status === 410)
+    throw new FileGone(`The download answered ${response.status}`);
   if (!response.ok) throw new Error(`The download answered ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
 };
@@ -138,6 +145,9 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
   let documents: LocalDocument[] | null = null;
   let list: ReadonlySet<string> | null = null;
   let wanted = new Map<string, LocalDocument>();
+  // Ids whose file the store doesn't have, by the file key asked for: skipped
+  // quietly until the row names another file (or the next page load).
+  const gone = new Map<string, string>();
 
   const changedKept = () => {
     if (!signal.aborted) refresh(userId).catch(loadFailed);
@@ -149,8 +159,16 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
     const stillWanted = () => !signal.aborted && wanted.has(id);
     if (!stillWanted()) return;
     const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
-    const file = await download(links.fileUrl);
-    const preview = links.previewUrl ? await download(links.previewUrl) : null;
+    let file: Uint8Array<ArrayBuffer>;
+    let preview: Uint8Array<ArrayBuffer> | null;
+    try {
+      file = await download(links.fileUrl);
+      preview = links.previewUrl ? await download(links.previewUrl) : null;
+    } catch (error) {
+      if (!(error instanceof FileGone)) throw error;
+      gone.set(id, document.fileKey);
+      return;
+    }
     if (file.byteLength !== fileBytes) throw new Error("The download's size isn't the file's");
     const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
     if (!stillWanted()) return;
@@ -175,7 +193,10 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
       dropped = true;
     }
     if (dropped) changedKept();
-    for (const [id, document] of wanted) if (!have.has(id)) queue.add(id, () => fetchAndKeep(document));
+    for (const [id, document] of wanted) {
+      if (have.has(id) || gone.get(id) === document.fileKey) continue;
+      queue.add(id, () => fetchAndKeep(document));
+    }
   };
 
   // The outbox drains first: a pass waits for the drain under way.
