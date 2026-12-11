@@ -21,7 +21,7 @@ Photos and PDFs on a recipient's profile (ID, insurance, DNR, other), encrypted 
 - ✅ **The envelope** (`apps/web/app/lib/documents/documentFile.ts`):
   - The device seals each file under its own 32-byte key with AES-256-GCM: a 12-byte IV, then the ciphertext, then a 16-byte tag. The associated data is `<id>:file` or `<id>:preview`.
   - It wraps the file key under the group key, with the document id as associated data.
-  - The sizes (`FILE_KEY_BYTES`, `SEAL_IV_BYTES`, `SEAL_TAG_BYTES`, `SEAL_OVERHEAD`) live once in `documentRules`, with `begin`'s cap `MAX_SEALED_BYTES`.
+  - The sizes (`FILE_KEY_BYTES`, `SEAL_IV_BYTES`, `SEAL_TAG_BYTES`, `SEAL_OVERHEAD`) are in `documentRules`, with `begin`'s cap `MAX_SEALED_BYTES`.
 - ✅ **Preparing a file:** the device sniffs the type, then redraws images and HEIC as JPEG (quality 0.85, at most 2000 px, a 320 px preview), dropping location data. PDFs pass unchanged. An undecodable HEIC is `heicUnsupported`.
 - ✅ **Sync:** only `ready` rows of the kinds the role sees come down; nothing goes up. The device reads `useDocuments` (`documents.sync.ts`); `check-areas.d/documents` sends `*.sync.ts` to roundtrip.
 - ✅ **On the profile:** `DocumentsSection` (`components/documents/`) is the band after Conditions, filtered again by `documentVisibleTo`; a viewer with nothing visible gets no band. `groupKeyFor(groupId)` (`lib/documents/groupKey.ts`) keeps one group key per tab in memory; `forgetUserData` clears it (`forgetGroupKeys`). A failed preview logs its id, shows the kind icon.
