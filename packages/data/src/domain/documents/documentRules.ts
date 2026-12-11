@@ -82,17 +82,19 @@ export type GroupFileAudiences = { documentAudience: FileAudience; entryFileAudi
  * or, when the adder may not give that one, the nearest they may: the widest
  * narrower than it (an ID card at an `everyone` start goes to writers), else the
  * narrowest wider than it (an Easy helper at a `writers` start goes to everyone).
+ * None (`null`) when the adder may give none (a viewer's ID card, a non-member):
+ * never an audience they aren't in.
  */
 export const defaultAudienceFor = (
   kind: StoredDocumentKind,
   group: GroupFileAudiences,
   role: Role,
-): FileAudience => {
+): FileAudience | null => {
   const start = kind === ENTRY_FILE_KIND ? group.entryFileAudience : group.documentAudience;
   const choices = audienceChoices(kind, role);
   if (choices.includes(start)) return start;
   const rank = (audience: FileAudience) => FILE_AUDIENCES.indexOf(audience);
-  return choices.find((audience) => rank(audience) > rank(start)) ?? choices.at(-1) ?? start;
+  return choices.find((audience) => rank(audience) > rank(start)) ?? choices.at(-1) ?? null;
 };
 
 /** The file types stored: photos are re-encoded to one of these, PDFs kept as they are. */

@@ -296,7 +296,10 @@ export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
       const group = await careGroupModel.getById(groupId, { ...ctx, tx });
       if (isError(group)) return group;
       if (!group) return notFound();
-      audience = defaultAudienceFor(kind, group, role);
+      // Refused above for an adder with no choices; an error, should that ever change.
+      const start = defaultAudienceFor(kind, group, role);
+      if (!start) return newError({ code: "documentService:audienceNotAllowed" });
+      audience = start;
     }
 
     const adding = fileBytes + (previewBytes ?? 0);
