@@ -1,4 +1,5 @@
 import { settings } from "@caretook/data/i18n";
+import { ORPCError } from "@orpc/client";
 import { useEffect, useState } from "react";
 import { SettingsCard } from "~/components/settings";
 import { formatStorage } from "~/lib/documents/storageUsage";
@@ -10,10 +11,18 @@ import { useOnline } from "~/lib/sync/useOnline";
 type Amount = { bytes: number; limit: number };
 
 /**
+ * The server has no such group for this person: deleted, or they left it,
+ * while the device still holds its copy and the page is open.
+ */
+const isGroupGone = (e: unknown) =>
+  e instanceof ORPCError &&
+  (e.data as { code?: unknown } | undefined)?.code === "documentService:notFound";
+
+/**
  * Documents' storage used: "<used> of <limit>" with a bar, for the care
  * group's total (`scope="group"`) or the bytes the person added across their
  * groups (`scope="person"`). Read from the server, so it shows only online,
- * and not at all when the call fails. The group card asks through its
+ * and not at all when the call fails (logged, unless the group is gone). The group card asks through its
  * `groupId`; the person card needs no group (`documents.myUsage`).
  */
 export function StorageUsage(props: { scope: "group"; groupId: string } | { scope: "person" }) {
@@ -33,7 +42,7 @@ export function StorageUsage(props: { scope: "group"; groupId: string } | { scop
     )
       .then((next) => current && setAmount(next))
       .catch((e: unknown) => {
-        console.error("Couldn't load the storage used", e);
+        if (!isGroupGone(e)) console.error("Couldn't load the storage used", e);
         if (current) setAmount(undefined);
       });
     return () => {
