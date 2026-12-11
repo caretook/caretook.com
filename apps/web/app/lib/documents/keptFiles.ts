@@ -8,7 +8,7 @@ import { rpc } from "../core/rpc";
 import { getSync, syncUserId } from "../sync/index";
 import { changeKeepList, drop, keep, keepList, keptIds } from "./deviceFiles";
 import { unwrapFileKey } from "./documentFile";
-import { toDocuments } from "./documents.sync";
+import { readyDocumentsQuery, toDocuments } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
 
 // Which documents this device keeps for opening offline, and the runner that
@@ -115,9 +115,6 @@ const download = async (url: string) => {
   return new Uint8Array(await response.arrayBuffer());
 };
 
-/** Every live, ready document on the device, in every group. */
-const READY_SQL = "SELECT * FROM recipient_document WHERE state = 'ready' AND deleted_at IS NULL";
-
 /** A running `runKeptFiles`. */
 export type KeptFilesRun = {
   stop: () => void;
@@ -189,9 +186,10 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
       .catch((error: unknown) => console.warn("Kept files: couldn't check what's kept", error));
   };
 
+  const ready = readyDocumentsQuery();
   db.powersync.watch(
-    READY_SQL,
-    [],
+    ready.sql,
+    ready.params,
     {
       onResult: (result) => {
         documents = toDocuments((result.rows?._array ?? []) as DocumentRow[]);

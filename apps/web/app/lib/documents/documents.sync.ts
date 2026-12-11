@@ -103,6 +103,12 @@ export const entryFilesQuery = (entryId: string): LocalQuery => ({
   params: [entryId],
 });
 
+/** Every live, stored document on the device, in every group: what it keeps for offline is chosen from these. */
+export const readyDocumentsQuery = (): LocalQuery => ({
+  sql: `SELECT * FROM recipient_document WHERE state = 'ready' AND deleted_at IS NULL ORDER BY created_at, id`,
+  params: [],
+});
+
 const NO_ROWS: DocumentRow[] = [];
 
 /** The group's documents, live (another member's add or remove shows at once). */
