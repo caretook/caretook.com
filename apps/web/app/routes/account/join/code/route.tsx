@@ -15,6 +15,9 @@ import { AuthCard, ErrorMessage } from "../../AuthCard";
 
 export const meta = () => [{ title: textOf(joining)("join.title") }, { name: "robots", content: "noindex" }];
 
+// Loads nothing, but keeps the form out of the server's HTML: pressed before hydration, it would POST to no action.
+export const clientLoader = () => null;
+
 type ActionData = { error: string };
 
 export async function clientAction({ request }: Route.ClientActionArgs): Promise<ActionData | Response> {
