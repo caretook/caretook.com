@@ -88,6 +88,10 @@ const addPerson = async (role: EntryMemberRole, typed: string, name: string) => 
   );
   await pick(typed, name);
 };
+const removePerson = (name: string, role: EntryMemberRole) =>
+  userEvent.click(
+    page.getByRole("button", { name: fill(remove.label, { name, role: roles[role] }), exact: true }),
+  );
 const typed = (name: string) => fill(add.typed, { name });
 const closeSheet = () =>
   userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }));
@@ -112,13 +116,10 @@ describe("a dose", () => {
     await shows({ gave: [you], assisted: ["Sam Okafor"] });
     await addPerson("with", "Aunt May", typed("Aunt May"));
     await shows({ gave: [you], assisted: ["Sam Okafor"], with: ["Aunt May"] });
-    for (const [name, role] of [
-      ["Sam Okafor", "assisted"],
-      ["Aunt May", "with"],
-    ] as const)
-      await userEvent.click(
-        page.getByRole("button", { name: fill(remove.label, { name, role: roles[role] }), exact: true }),
-      );
+    await removePerson("Sam Okafor", "assisted");
+    // His chip going moves hers: a click aimed before that lands beside her ×.
+    await shows({ gave: [you], with: ["Aunt May"] });
+    await removePerson("Aunt May", "with");
     await shows({ gave: [you] });
   });
 
