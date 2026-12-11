@@ -273,6 +273,22 @@ describe("the outbox", () => {
     expect(await waitingIds()).toEqual([]);
   });
 
+  test("confirmed before its row exists, its sealed bytes go when the row arrives, with no drain", async () => {
+    const { device, store, server } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional vaccination record");
+    online = true;
+
+    server.holdRows = true;
+    const run = runKeptFiles(device.db, device.user.id);
+    runs.push(run);
+    await run.settled();
+    expect(store.documents.map((document) => [document.id, document.state])).toEqual([[id, "ready"]]);
+    expect(await waitingIds()).toEqual([id]);
+
+    await device.sync(documentRows(store, ROLE));
+    await expect.poll(waitingIds).toEqual([]);
+  });
+
   test("a file on a note made offline waits until the note has uploaded", async () => {
     const { device, begins, ready } = await start();
     const entryId = newId();
