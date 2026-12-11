@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
 import * as faq from "../faq/route";
 import { content as features } from "../features/content";
@@ -85,6 +86,59 @@ test.each([360, 1280])(
     }
   },
 );
+
+// The descriptor's clause after its comma links to About's founders' story.
+describe("the hero's founders link", () => {
+  const clause = (text: string) => text.slice(text.indexOf(", ") + 2).replace(/\.$/, "");
+  const link = (screen: Awaited<ReturnType<typeof openMarketing>>["screen"], text: string) =>
+    screen.getByRole("link", { name: clause(text), exact: true });
+
+  test("at /: an underlined link in the paragraph's colour that opens About at its who section", async () => {
+    const { screen, location } = await openMarketing("/", { width: 1280, scrolls: true });
+    const { descriptor } = homeContent.hero.lockup;
+    const a = link(screen, descriptor);
+    await expect.element(a).toBeVisible();
+    const paragraph = document.querySelector('[data-lockup-part="descriptor"]');
+    expect(paragraph?.textContent).toBe(descriptor);
+    expect(a.element().closest('[data-lockup-part="descriptor"]')).toBe(paragraph);
+    const style = getComputedStyle(a.element());
+    expect(style.textDecorationLine).toContain("underline");
+    expect(style.color).toBe(getComputedStyle(paragraph as Element).color);
+    // Focused by keyboard it shows an outline.
+    for (let i = 0; i < 20 && document.activeElement !== a.element(); i++) await userEvent.tab();
+    await expect.element(a).toHaveFocus();
+    expect(getComputedStyle(a.element()).outlineStyle, "focus is visible").not.toBe("none");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => location()).toBe("/about");
+    const heading = screen.getByRole("heading", { level: 2, name: "Why we built Caretook" });
+    await expect.element(heading).toBeVisible();
+    expect(heading.element().closest("section")?.id).toBe("who");
+    await expect
+      .poll(() => heading.element().getBoundingClientRect().top)
+      .toBeLessThan(window.innerHeight / 2);
+  });
+
+  test("at /es: the link's address is the Spanish About page's #who", async () => {
+    const { screen } = await openMarketing("/es", { width: 1280 });
+    const a = link(screen, homeContentEs.hero.lockup.descriptor);
+    await expect.element(a).toBeVisible();
+    expect(
+      new URL((a.element() as HTMLAnchorElement).href).pathname +
+        new URL((a.element() as HTMLAnchorElement).href).hash,
+    ).toBe("/es/about#who");
+  });
+
+  test("at 375 wide the hero's two buttons end within the first screen", async () => {
+    const { screen } = await openMarketing("/", { width: 375 });
+    await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+    const { primary, secondary } = homeContent.hero;
+    const section = document.querySelector("#hero-heading")?.closest("section");
+    for (const label of [primary.label, secondary?.label ?? ""]) {
+      const button = [...(section?.querySelectorAll("a") ?? [])].find((el) => el.textContent === label);
+      expect(button?.getBoundingClientRect().bottom ?? Infinity, label).toBeLessThanOrEqual(667);
+    }
+  });
+});
 
 describe("the features page's jump links", () => {
   test.each([420, 1280])("at %i: one On this page nav, a link to each block, one h2 each", async (width) => {

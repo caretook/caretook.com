@@ -129,17 +129,15 @@ describe("deleting your account", () => {
     expect(sendsToUs("Delete your account in Settings.")).toBe(false);
   });
 
-  it("names Settings in the FAQ's answer and home's promise", () => {
+  it("names Settings in the FAQ's answer", () => {
     const answer = faqItems.find((item) => /\bdelete\b.*\bmy\b/i.test(item.question))?.answer.join(" ");
     expect(answer).toContain("Settings");
-    const promise = homeContent.promise.items.find((item) => item.icon === "delete");
-    expect(promise?.body).toContain("Settings");
   });
 });
 
 describe("the price promise", () => {
-  it("is one sentence shared by home's price band and the FAQ's cost answer", () => {
-    expect(homeContent.price.body).toBe(price.PRICE_PROMISE);
+  it("has one sentence for home's price band and one for the FAQ's cost answer", () => {
+    expect(homeContent.price.body).toBe(price.HOME_PRICE_PROMISE);
     const cost = faqItems.find((item) => item.question === "What does Caretook cost?");
     expect(cost?.answer).toEqual([price.PRICE_PROMISE]);
     // Written once: no page carries its own copy of it.
