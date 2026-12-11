@@ -6,10 +6,10 @@ import { profilePages } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
+import { forgetDeviceFiles, wait } from "~/lib/documents/deviceFiles";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_GROUP, at } from "../../../../../test/fixtures";
+import { fx, TEST_GROUP, TEST_USER, at } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import {
   documentHandlers,
@@ -176,26 +176,35 @@ describe("an entry's Files band", () => {
       await forgetDeviceFiles();
     });
 
-    const addOffline = async (name: string) => {
-      const field = await found(() => band()?.querySelector<HTMLInputElement>("input[type=file]"));
-      const chosen = new DataTransfer();
-      chosen.items.add(new File([await drawnJpeg(640, 400)], name, { type: "image/jpeg" }));
-      field.files = chosen.files;
-      field.dispatchEvent(new Event("change", { bubbles: true }));
-      await found(() => band()?.querySelector("[data-waiting-document]"));
+    /** A file already waiting on the device for the note, before its page loads. */
+    const seedWaiting = async (name: string) => {
+      const bytes = (n: number) => crypto.getRandomValues(new Uint8Array(new ArrayBuffer(n)));
+      const stored = await wait({
+        userId: TEST_USER.id,
+        id: crypto.randomUUID(),
+        groupId: TEST_GROUP.id,
+        mime: "image/jpeg",
+        target: { entryId: NOTE.id },
+        name,
+        file: bytes(64),
+        preview: null,
+        fileKey: bytes(32),
+      });
+      expect(stored).toBe(true);
     };
 
     test("a note with only a waiting file opens its band on the waiting row", async () => {
-      await open([], {});
-      await addOffline("only.jpg");
+      await seedWaiting("only.jpg");
+      // A viewer's band shows only for files, so nothing but the prop opens it.
+      await open([], { role: "viewer" });
+      await found(() => band()?.querySelector("[data-waiting-document]"));
       await expect.poll(() => toggle()?.getAttribute("aria-expanded")).toBe("true");
-      expect(band()?.querySelector("[data-waiting-document]")).not.toBeNull();
     });
 
     test("a note with a ready file stays closed with its stack, though a file waits", async () => {
+      await seedWaiting("later.jpg");
       await open([FILE]);
       await found(() => band()?.querySelector("[data-section-summary] [data-file-stack]"));
-      await addOffline("later.jpg");
       expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
     });
   });
