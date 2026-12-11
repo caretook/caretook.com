@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 import type { SeededDocument } from "../profile/documentsWorld";
 
-import { profilePages } from "@caretook/data/i18n";
+import { entryMembers, entrySections, profilePages } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -11,13 +11,19 @@ import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER, at } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
-import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
+import {
+  documentHandlers,
+  documentRows,
+  drawnJpeg,
+  newDocumentStore,
+  sealDocument,
+} from "../profile/documentsWorld";
 import * as entryRoute from "./route";
 import * as fileRoute from "./files/view/route";
 
 // A note's or event's Files band: the documents list's display on the entry
 // page (right after People, always starting closed: with its stack, with only
-// waiting files and empty for a writer), each file opening the profile's document sheet over the same server
+// waiting files; empty, a writer's is no toggle but None and a compact Add), each file opening the profile's document sheet over the same server
 // rules. Writers remove with Undo; a viewer opens and sees no Remove. A note
 // with no files has no band for someone who can't add, and another entry's file isn't shown. Fictional
 // drawn images only, on the stand-in server and store.
@@ -137,16 +143,28 @@ describe("an entry's Files band", () => {
     expect(band()).toBeNull();
   });
 
-  test("a writer's empty band starts closed, and stays closed when a file arrives", async () => {
+  test("a writer's empty band is no toggle: None and a compact Add Image that adds a file, then a closed toggle", async () => {
     const device = await open([]);
-    await found(() => band()?.querySelector("[data-add-document]"));
+    const add = await found(() => band()?.querySelector<HTMLButtonElement>("button[data-add-document]"));
     await found(() => document.querySelector(".ProseMirror"));
-    expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
-    device.store.documents.push(await sealDocument(device.store, FILE));
-    await device.sync(documentRows(device.store, "owner"));
-    // Shown only while closed: an empty band opened once its rows were read would hide it.
+    expect(toggle()).toBeNull();
+    expect(band()?.textContent).toContain(entrySections.text.files.title);
+    expect(band()?.textContent).toContain(entryMembers.text.sections.none);
+    expect(add.getAttribute("aria-label")).toBe(entrySections.text.files.add);
+    const field = await found(() => band()?.querySelector<HTMLInputElement>("input[type=file]"));
+    const bytes = await drawnJpeg(640, 400);
+    field.addEventListener("click", (e) => {
+      e.preventDefault();
+      const chosen = new DataTransfer();
+      chosen.items.add(new File([bytes], "scan.jpg", { type: "image/jpeg" }));
+      field.files = chosen.files;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await userEvent.click(add);
+    // Shown only while closed: the band became a toggle and stayed closed.
     await found(() => band()?.querySelector("[data-section-summary] [data-file-stack]"));
     expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+    expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: NOTE.id, state: "ready" }]);
   });
 
   test("a writer's Remove takes the file off the band, and Undo brings it back", async () => {

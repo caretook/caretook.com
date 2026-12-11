@@ -27,8 +27,8 @@ import * as entryRoute from "./route";
 import * as fileRoute from "./files/view/route";
 
 // Adding a file on a note's or event's page: whoever may change the entry
-// gets Add (offline too: profile/documents/documentWaiting) and the band even with no files, open so Add is one
-// tap; the chosen file is added under its own name and lists in the band. A
+// gets Add (offline too: profile/documents/documentWaiting) and the band even with no files, its
+// compact Add one tap away; the chosen file is added under its own name and lists in the band. A
 // refusal is a toast in the profile's words; a refusal from the server (an
 // Easy helper on another's note) its message. A rescheduled event's files stay
 // as they were, as its notes do: shown, with no Add, rename or Remove. Fictional drawn
@@ -153,9 +153,6 @@ describe("adding a file to an entry", () => {
   test("Add reads Add Image with the editor's add-image icon, opens the picker and adds the chosen file", async () => {
     const device = await open(EVENT);
     const add = await found(addButton);
-    await userEvent.click(
-      await found(() => band()?.querySelector<HTMLButtonElement>("[data-section-toggle]")),
-    );
     await expect.element(page.getByRole("button", { name: "Add Image" })).toBeVisible();
     const icon = document.createElement("div");
     icon.innerHTML = renderToStaticMarkup(createElement(ImagePlus));

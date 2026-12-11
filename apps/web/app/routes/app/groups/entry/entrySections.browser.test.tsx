@@ -70,12 +70,12 @@ const nameOf = (s: Element) => document.getElementById(s.getAttribute("aria-labe
 const sectionEls = () => [...(HEADER()?.querySelectorAll("section[data-region]:not([hidden])") ?? [])];
 const headings = () => sectionEls().map(nameOf);
 const section = (title: string) => sectionEls().find((s) => nameOf(s) === title) ?? null;
-/** The buttons in the sections' headings, but the headings themselves. */
+/** The buttons in the sections' headings, but the headings themselves and an empty Files band's Add. */
 const headingButtons = () =>
   [...(HEADER()?.querySelectorAll("section h2") ?? [])].flatMap((h) => [
-    ...(h.parentElement?.querySelectorAll("button:not([data-section-toggle])") ?? []),
+    ...(h.parentElement?.querySelectorAll("button:not([data-section-toggle], [data-add-document])") ?? []),
   ]);
-/** Whether each section (by `data-region`) is open, by its heading's `aria-expanded`. */
+/** Whether each section (by `data-region`) is open, by its heading's `aria-expanded` (none: no toggle). */
 const opened = () =>
   Object.fromEntries(
     sectionEls().map((s): [string, string | null | undefined] => [
@@ -150,12 +150,12 @@ describe("the header", () => {
     expect(needs?.querySelector("[data-people-role]")).toBeNull();
   });
 
-  test("a note: Providers and Caretakers, no Needs someone, each closed (an adder's empty Files too): None and how many suggested, and who it was with", async () => {
+  test("a note: Providers and Caretakers, no Needs someone, each closed (an adder's empty Files no toggle): None and how many suggested, and who it was with", async () => {
     const device = await open(QUIET.id);
     await waitUntil(() => headings().length === 3, "three sections");
     await device.settle();
     expect(headings()).toEqual([sections.providers, sections.caretakers, bands.text.files.title]);
-    expect(opened()).toEqual({ with: "false", caretakers: "false", files: "false" });
+    expect(opened()).toEqual({ with: "false", caretakers: "false", files: undefined });
     expect(summary("caretakers")).toMatchObject({ count: "1", people: [ROSA.id] });
     await waitUntil(() => !!summaryOf("with")?.textContent.includes(sections.none), "None");
     const hint = summaryOf("with")?.textContent ?? "";
@@ -177,11 +177,11 @@ describe("the header", () => {
 });
 
 describe("closed sections", () => {
-  test("a role needed: Providers and Caretakers closed to their summaries, Needs someone open, an adder's empty Files closed; no buttons in the headings", async () => {
+  test("a role needed: Providers and Caretakers closed to their summaries, Needs someone open, an adder's empty Files no toggle; no buttons in the headings", async () => {
     const device = await open(VISIT.id);
     await waitUntil(() => headings().length === 4, "four sections");
     await device.settle();
-    expect(opened()).toEqual({ with: "false", caretakers: "false", needs: "true", files: "false" });
+    expect(opened()).toEqual({ with: "false", caretakers: "false", needs: "true", files: undefined });
     expect(bodyClosed("with") && bodyClosed("caretakers") && !bodyClosed("needs")).toBe(true);
     expect(summary("with")).toMatchObject({ count: "2", types: ["clinician", "pharmacy"] });
     expect(summaryOf("with")?.textContent).toContain("Dr. Samuel Patel");
