@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
 import * as faq from "../faq/route";
-import { content as features } from "../features/content";
+import { content as features, featureSections } from "../features/content";
 import { homeContent } from "../home/content";
 import { homeContentEs } from "../home/content.es";
 import { contentEs as featuresEs } from "../features/content.es";
@@ -141,13 +141,13 @@ describe("the hero's founders link", () => {
 });
 
 describe("the features page's jump links", () => {
-  test.each([420, 1280])("at %i: one On this page nav, a link to each block, one h2 each", async (width) => {
+  test.each([420, 1280])("at %i: one On this page nav, a link to each group, one h2 each", async (width) => {
     const { screen } = await openMarketing("/features", { width });
     const nav = screen.getByRole("navigation", { name: "On this page" });
     await expect.element(nav).toBeVisible();
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     const links = [...nav.element().querySelectorAll("a")];
-    expect(links).toHaveLength(features.showcases.length);
+    expect(links).toHaveLength(features.groups.length);
     for (const link of links) {
       const id = decodeURIComponent(new URL(link.href).hash.slice(1));
       const block = document.getElementById(id);
@@ -159,6 +159,38 @@ describe("the features page's jump links", () => {
     if (width === 420) expect(row && row.scrollWidth > row.clientWidth, "row scrolls sideways").toBe(true);
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
   });
+
+  test("on /es/features: a link to each section, each headed by an h2", async () => {
+    const { screen } = await openMarketing("/es/features", { width: 1280 });
+    const nav = screen.getByRole("navigation", { name: layoutContentEs.sections.onThisPage });
+    await expect.element(nav).toBeVisible();
+    const links = [...nav.element().querySelectorAll("a")];
+    expect(links.map((a) => decodeURIComponent(new URL(a.href).hash.slice(1)))).toEqual(
+      featuresEs.showcases.map((s) => s.id),
+    );
+    for (const { id, heading } of featuresEs.showcases) {
+      const block = document.getElementById(id);
+      expect(block?.tagName, `block #${id}`).toBe("SECTION");
+      expect(
+        [...(block?.querySelectorAll("h2") ?? [])].map((h) => h.textContent),
+        `#${id}`,
+      ).toEqual([heading]);
+    }
+  });
+});
+
+test("/features: headings never skip a level going down, and each section's is an h3", async () => {
+  const { screen } = await openMarketing("/features", { width: 1280 });
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  let above = 0;
+  for (const heading of document.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+    const level = Number(heading.tagName.slice(1));
+    expect(level, `"${heading.textContent}" after an h${above}`).toBeLessThanOrEqual(above + 1);
+    above = level;
+  }
+  for (const { id } of featureSections) {
+    expect(document.getElementById(`${id}-heading`)?.tagName, id).toBe("H3");
+  }
 });
 
 // A showcase with no picture shows its icon large instead, hidden from assistive

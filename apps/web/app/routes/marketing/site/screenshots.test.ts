@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { content as features } from "../features/content";
+import { featureSections } from "../features/content";
 import { homeContent } from "../home/content";
 import { SCREENSHOT_MANIFEST, SCREENSHOT_ORIGIN } from "./screenshotManifest";
 import {
@@ -18,7 +18,7 @@ import {
 // Every screenshot a content module shows, with where it's used.
 const used: [string, ScreenshotRef][] = [
   ...homeContent.gallery.shots.map((s) => ["home gallery", s] as [string, ScreenshotRef]),
-  ...features.showcases.flatMap((s) =>
+  ...featureSections.flatMap((s) =>
     s.image ? [[`features #${s.id}`, s.image] as [string, ScreenshotRef]] : [],
   ),
 ];
