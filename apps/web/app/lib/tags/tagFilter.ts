@@ -8,17 +8,15 @@ type Named = { id: string; name: string };
 
 /**
  * Every tag id in the repeated `?tag=` of `source` (a search string or its
- * params): a valid row id, lower-cased, once each, in the order written. With
- * `groupTagIds`, only those the group has; anything else is dropped.
+ * params): a valid row id, lower-cased, once each, in the order written.
  */
-export const tagIdsOf = (source: string | URLSearchParams, groupTagIds?: readonly string[]): string[] => {
+export const tagIdsOf = (source: string | URLSearchParams): string[] => {
   const params = typeof source === "string" ? new URLSearchParams(source) : source;
-  const own = groupTagIds && new Set(groupTagIds.map((id) => id.toLowerCase()));
   return [
     ...new Set(
       params.getAll(TAG_PARAM).flatMap((value) => {
         const id = value.trim().toLowerCase();
-        return isRowId(id) && (!own || own.has(id)) ? [id] : [];
+        return isRowId(id) ? [id] : [];
       }),
     ),
   ];
