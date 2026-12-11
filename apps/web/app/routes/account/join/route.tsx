@@ -29,6 +29,7 @@ import { AuthCard, ErrorMessage } from "../AuthCard";
 import { LegalAgreement } from "../LegalAgreement";
 import { closedCode, stepForIssues } from "./joinPage";
 import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
+import { isNetworkError } from "~/lib/sync/networkError";
 
 // `/join/:code`: a staff access code's link (printed as a QR code). Shared by
 // web + native, client-only. Signed out, it's a two-step form: your account
@@ -69,8 +70,6 @@ const signedIn = async ({ fresh }: { fresh: boolean }): Promise<{ email: string 
   const status = answer?.error?.status;
   return answer && (!answer.error || status === 401 || status === 403) ? null : "unknown";
 };
-
-const isNetworkError = (e: unknown) => e instanceof TypeError;
 
 type JoinData = {
   code: string;

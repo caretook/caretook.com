@@ -8,6 +8,7 @@ import { redirect } from "react-router";
 import { load } from "../core/api";
 import { signInUrl } from "../core/redirect";
 import { rpc } from "../core/rpc";
+import { isNetworkError } from "~/lib/sync/networkError";
 
 // A member's own calendar settings for one group: the
 // Calendar & reminders page's reminders and details consent. They live on
@@ -194,8 +195,6 @@ export const useCalendarSettings = (
     () => initial,
   );
 
-/** fetch fails with a TypeError when there's no connection. */
-const isNetworkError = (e: unknown) => e instanceof TypeError;
 /** A lost session: keep what's pending for after the next sign-in. */
 const isSignedOut = (e: unknown) => e instanceof ORPCError && e.code === "UNAUTHORIZED";
 /** The server has a newer wording than the one this device showed. */

@@ -8,6 +8,7 @@ import { wait } from "./deviceFiles";
 import { FILE_AAD, newFileKey, prepareFile, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
 import { waitForDocument } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
+import { isNetworkError } from "../sync/networkError";
 
 // Adding a document, online: the device prepares the file (type, re-encoding,
 // preview), seals it and its preview under a new file key, wraps that key
@@ -51,9 +52,6 @@ export class UploadFailed extends Error {
     super(`The store answered ${status}`);
   }
 }
-
-/** A failed call that never reached the server: fetch's `TypeError`. */
-export const noConnection = (error: unknown) => error instanceof TypeError;
 
 /** Where a file goes: the profile's documents as `kind`, or a note's or event's Files. */
 export type DocumentTarget = { kind: DocumentKind } | { entryId: string };
@@ -144,7 +142,7 @@ export async function addDocument(
         context,
       );
     } catch (e) {
-      if (whenOffline === "wait" && noConnection(e)) return toOutbox();
+      if (whenOffline === "wait" && isNetworkError(e)) return toOutbox();
       throw e;
     }
     await upload(begin.fileUploadUrl, begin.uploadHeaders, sealedFile);
