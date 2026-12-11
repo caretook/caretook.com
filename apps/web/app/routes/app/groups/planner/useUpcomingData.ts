@@ -17,8 +17,6 @@ import type { TodoTickProgress } from "~/components/todos";
 import type { PastRows, UpcomingRows } from "./loadUpcoming";
 import type { ContactRow, PastTextRow, RescheduledTargetRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { GroupTagRow, TagRow } from "~/lib/tags/tags.sync";
-import type { TodoView } from "~/lib/todos/todoView";
-import type { TodoWho } from "~/lib/todos/todoList";
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 import type { UpcomingFilters } from "./upcomingFilters";
 
