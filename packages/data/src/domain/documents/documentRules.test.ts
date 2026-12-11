@@ -113,6 +113,11 @@ describe("defaultAudienceFor", () => {
       }
     }
   });
+
+  it("gives no audience to an adder with no choices, never one they aren't in", () => {
+    expect(defaultAudienceFor("id", group, "viewer")).toBeNull();
+    expect(defaultAudienceFor("other", group, null)).toBeNull();
+  });
 });
 
 describe("document limits", () => {
