@@ -306,7 +306,12 @@ describe("only the person's own changes ask (B-602)", () => {
 
   test("a change through TimeSelect still asks after a sync", async () => {
     await openSheet();
-    await pickTime(() => panel()?.querySelector<HTMLInputElement>("[name=at]"), "10:00");
+    const at = () => panel()?.querySelector<HTMLInputElement>("[name=at]");
+    // A person picking a time has its select focused. Focus left on the sheet's dialog is blurred and
+    // put back by React Aria half a second after it opens, about when this Escape comes, and a key
+    // in that gap goes to the body, past the sheet.
+    (await found(() => at()?.closest("[data-time-select]")?.querySelector("select"))).focus();
+    await pickTime(at, "10:00");
     await syncArrives();
     await userEvent.keyboard("{Escape}");
     await expect.poll(asked).toBe(true);
