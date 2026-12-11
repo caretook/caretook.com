@@ -15,13 +15,15 @@ import {
 import { renderWithDevice } from "../../../test/device";
 import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 import { addDocument } from "./addDocument";
-import { forgetDeviceFiles, waiting } from "./deviceFiles";
+import { forgetDeviceFiles, markConfirmed, wait, waiting } from "./deviceFiles";
+import { newFileKey } from "./documentFile";
 import { runKeptFiles } from "./keptFiles";
 import {
   BEGIN_HOLD_MS,
   discardWaiting,
   drainOutbox,
   rewait,
+  settleArrived,
   STORE_FORBIDDEN_TRIES,
   useWaiting,
 } from "./uploadOutbox";
@@ -287,6 +289,39 @@ describe("the outbox", () => {
 
     await device.sync(documentRows(store, ROLE));
     await expect.poll(waitingIds).toEqual([]);
+  });
+
+  test("settling on arrival reads no waiting file's bytes, however large", async () => {
+    const large = new Uint8Array(8 * 1024 * 1024);
+    const stored = async (confirmed: boolean) => {
+      const id = newId();
+      await wait({
+        userId: TEST_USER.id,
+        id,
+        groupId: TEST_GROUP.id,
+        mime: "application/pdf",
+        target: { kind: "other" },
+        name: "Fictional scan",
+        file: large,
+        preview: null,
+        fileKey: newFileKey(),
+      });
+      if (confirmed) await markConfirmed(TEST_USER.id, id);
+      return id;
+    };
+    const arrived = await stored(true);
+    const notArrived = await stored(true);
+    const unconfirmed = await stored(false);
+
+    const reads = [IDBObjectStore.prototype, IDBIndex.prototype].flatMap((on) =>
+      (["get", "getAll", "openCursor"] as const).map((name) => vi.spyOn(on, name)),
+    );
+    await settleArrived(TEST_USER.id, new Set([arrived, unconfirmed]));
+    const called = reads.map((read) => read.mock.calls.length);
+    for (const read of reads) read.mockRestore();
+    expect(called).toEqual(reads.map(() => 0));
+
+    expect((await waitingIds()).sort()).toEqual([notArrived, unconfirmed].sort());
   });
 
   test("a file on a note made offline waits until the note has uploaded", async () => {
