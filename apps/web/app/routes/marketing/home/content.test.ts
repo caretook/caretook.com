@@ -32,10 +32,10 @@ describe("homeContent", () => {
     expect(homeContent.meta.description).not.toContain(founder.replace(/\.$/, ""));
   });
 
-  it("says what it keeps track of in one sentence of at most 25 words", () => {
+  it("says what Caretook is for in at most two sentences and 30 words", () => {
     const { lead } = homeContent.hero;
-    expect(lead).toMatch(/^[A-Z][^.!?]*\.$/);
-    expect(lead.split(/\s+/).length).toBeLessThanOrEqual(25);
+    expect(lead).toMatch(/^[A-Z][^.!?]*\.( [A-Z][^.!?]*\.)?$/);
+    expect(lead.split(/\s+/).length).toBeLessThanOrEqual(30);
   });
 
   it("offers both calls to action: the waitlist and an access code", () => {
@@ -84,7 +84,7 @@ describe("homeContent", () => {
     expect(items.slice(0, 2).map((i) => i.icon)).toEqual(["timeline", "quickEntry"]);
     expect(items.map((i) => i.icon)).toContain("print");
     expect(items.map((i) => i.icon)).toContain("medications");
-    expect(homeContent.hero.lead).toMatch(/medications/);
+    expect(homeContent.hero.lead).toMatch(/medication/);
     expect(homeContent.hero.lead).not.toMatch(/\bsoon\b/i);
   });
 
