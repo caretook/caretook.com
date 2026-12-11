@@ -9,14 +9,27 @@ import * as todosRoute from "./route";
 import * as todoPage from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { pageHeader } from "../../../../../test/pageHeader";
-import { at, fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
+import {
+  at,
+  fx,
+  hoursAgo,
+  recordTag,
+  tag,
+  todo,
+  TEST_GROUP,
+  TEST_TIME_ZONE,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels } from "../../../../../test/required";
 import { addDays, localDate } from "@caretook/data/domain";
 import { todoWho } from "@caretook/data/labels/filters";
+import { common } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
+import { sheetFits } from "../../../../../test/sheet";
 
-// The Planner's Todos tab (under the Planner header): the list's Filter menu, sections, ticks with
+// The Planner's Todos tab (under the Planner header): the list's filter sheet, sections, ticks with
 // Undo, Done with Reopen, what viewers see, and the add and edit sheets with
 // their guards. The service's own rules are integration tests.
 
@@ -91,21 +104,21 @@ const titles = (section: string) =>
     el.textContent?.trim(),
   );
 const ticks = () => [...document.querySelectorAll<HTMLInputElement>("main [data-todo-tick]")];
-/** The Filter button, by its exact name: the menu ("Filter todos") and the chips ("Filters on") are named alike. */
+/** The Filter button, by its exact name: the sheet ("Filter todos") and the chips ("Filters on") are named alike. */
 const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
+const sheet = () => page.getByRole("dialog", { name: "Filter todos" });
+const choice = (label: string) => sheet().getByRole("button", { name: label, exact: true });
 const openFilters = async () => {
   await expect.element(filterButton()).toBeVisible();
   await userEvent.click(filterButton());
+  await expect.element(sheet()).toBeVisible();
+  await sheetFits();
 };
-/** Opens the Filter menu and chooses an option (the menu closes). */
-const choose = async (option: string) => {
-  await openFilters();
-  await userEvent.click(page.getByRole("menuitemradio", { name: option, exact: true }));
-  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
-};
-/** The labels of the "Filters on" chips (without their ✕). */
+/** The labels of the chips on under the bar. */
 const chips = () =>
-  [...document.querySelectorAll('main nav[aria-label="Filters on"] a')].map((a) => a.textContent?.trim());
+  [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
+const chip = (label: string) => page.getByRole("button", { name: `${label}: clear this filter` });
+const resultLine = (count: number) => page.getByText(textOf(common)("kit.activeFilters.result", { count }));
 const openTitles = () =>
   [...document.querySelectorAll("[data-todo-section]:not([data-todo-section=done]) [data-todo-title]")].map(
     (el) => el.textContent?.trim(),
@@ -140,59 +153,92 @@ describe("the todo list", () => {
     expect(typed?.textContent).toContain("Aunt May");
 
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
-    expect(document.querySelector("[data-filter-count]")).toBeNull();
-    expect(document.querySelector('main nav[aria-label="Filters on"]')).toBeNull();
+    expect(document.querySelector("main [data-active-filter]")).toBeNull();
     expect(device.location()).toBe(LIST);
 
-    // Assigned to (Everyone first and checked), then Subtasks on its default.
+    // Assigned to, then Subtasks: nothing chosen is everyone, in their trees.
     await openFilters();
-    const menu = page.getByRole("menu", { name: "Filter todos" });
-    await expect.element(menu).toBeVisible();
-    const sections = [...menu.element().querySelectorAll('[role="group"]')].map((group) => [
-      group.getAttribute("aria-label") ??
-        document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
-      [...group.querySelectorAll('[role="menuitemradio"]')].map((item) => item.textContent?.trim()),
-    ]);
-    expect(sections).toEqual([
-      ["Assigned to", Object.values(todoWho)],
-      ["Subtasks", ["In their tree", "On their own"]],
-    ]);
-    await expect.element(page.getByRole("menuitemradio", { name: "Everyone" })).toBeChecked();
-    await expect.element(page.getByRole("menuitemradio", { name: "In their tree" })).toBeChecked();
-    expect(page.getByRole("menuitem", { name: "Clear filters" }).query()).toBeNull();
+    for (const [title, labels] of [
+      ["Assigned to", [todoWho.mine, todoWho.unassigned]],
+      ["Subtasks", ["On their own"]],
+    ] as const) {
+      const list = sheet().getByRole("list", { name: title });
+      await expect.element(list).toBeVisible();
+      expect([...list.element().querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(
+        labels,
+      );
+    }
+    expect(document.querySelectorAll('[role="dialog"] [aria-pressed="true"]')).toHaveLength(0);
     await userEvent.keyboard("{Escape}");
-    await expect.element(menu).not.toBeInTheDocument();
+    await expect.element(sheet()).not.toBeInTheDocument();
     await expect.element(filterButton()).toHaveFocus();
   });
 
-  test("Assigned to me narrows to mine, shows its chip and the count; its ✕ returns to Everyone; Needs someone isn't a typed name's", async () => {
+  test("Assigned to picks one and clears on a second tap, showing its chip and the count of todos shown; Needs someone isn't a typed name's", async () => {
     const device = await open();
     await expect.poll(() => titles(day(1))).toEqual(["Drive to physio"]);
 
-    await choose(todoWho.mine);
+    await openFilters();
+    await userEvent.click(choice(todoWho.mine));
     await expect.poll(openTitles).toEqual(["Call the pharmacy", "Pick up the walker"]);
     expect(device.location()).toBe(`${LIST}?who=mine`);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-    expect(document.querySelector("[data-filter-count]")?.textContent).toBe("1");
     await expect.poll(() => chips()).toEqual([todoWho.mine]);
+    await expect.element(resultLine(2)).toBeVisible();
 
-    await userEvent.click(page.getByRole("link", { name: `${todoWho.mine}: clear this filter` }));
+    // A second pick replaces the first; a second tap on it turns it off.
+    await userEvent.click(choice(todoWho.unassigned));
+    await expect.poll(openTitles).toEqual(["Sort the batteries"]);
+    expect(device.location()).toBe(`${LIST}?who=unassigned`);
+    await expect.poll(() => titles("done")).toEqual([]);
+    await userEvent.click(choice(todoWho.unassigned));
+    await expect.poll(() => titles(day(3))).toEqual(["Fax the form"]);
+    expect(device.location()).toBe(LIST);
+    await expect.poll(() => chips()).toEqual([]);
+
+    // A chip's x goes back to everyone.
+    await userEvent.click(choice(todoWho.mine));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(chip(todoWho.mine));
     await expect.poll(() => titles(day(1))).toEqual(["Drive to physio"]);
     expect(device.location()).toBe(LIST);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
-    await expect.poll(() => chips()).toEqual([]);
+  });
 
-    // Needs someone: nobody's, so not Aunt May's.
-    await choose(todoWho.unassigned);
-    await expect.poll(openTitles).toEqual(["Sort the batteries"]);
-    await expect.poll(() => chips()).toEqual([todoWho.unassigned]);
-    await expect.poll(() => titles("done")).toEqual([]);
+  test("two tags show the todos with either; an old ?who=mine&tag= link lists as before, and an unknown tag drops", async () => {
+    const urgent = tag("Urgent");
+    const knee = tag("Knee");
+    const tagged = [
+      urgent,
+      knee,
+      recordTag(urgent.id, "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b01", "todoId"),
+      recordTag(knee.id, "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b03", "todoId"),
+    ];
+    const device = await open("owner", LIST, [...world(), ...tagged]);
+    await expect.poll(() => titles("undated")).toEqual(["Sort the batteries"]);
 
-    // Clear filters goes back to Everyone too.
     await openFilters();
-    await userEvent.click(page.getByRole("menuitem", { name: "Clear filters" }));
-    await expect.poll(() => titles(day(3))).toEqual(["Fax the form"]);
-    expect(device.location()).toBe(LIST);
+    await userEvent.click(choice("Urgent"));
+    await expect.poll(openTitles).toEqual(["Call the pharmacy"]);
+    await userEvent.click(choice("Knee"));
+    await expect.poll(openTitles).toEqual(["Call the pharmacy", "Fax the form"]);
+    expect(device.location()).toBe(`${LIST}?tag=${urgent.id}&tag=${knee.id}`);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
+    await expect.element(resultLine(2)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+  });
+
+  test("an old ?who=mine&tag= link lists as before", async () => {
+    const urgent = tag("Urgent");
+    const tagged = [
+      urgent,
+      recordTag(urgent.id, "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b01", "todoId"),
+      recordTag(urgent.id, "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b03", "todoId"),
+    ];
+    await open("owner", `${LIST}?who=mine&tag=${urgent.id}&tag=not-a-tag`, [...world(), ...tagged]);
+    await expect.poll(openTitles).toEqual(["Call the pharmacy"]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
+    await expect.poll(() => chips()).toEqual([todoWho.mine, "Urgent"]);
   });
 
   test("the choice survives a reload (?who=) and the add sheet opening and closing", async () => {
@@ -201,9 +247,9 @@ describe("the todo list", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     await expect.poll(() => chips()).toEqual([todoWho.mine]);
     await openFilters();
-    await expect.element(page.getByRole("menuitemradio", { name: todoWho.mine })).toBeChecked();
+    await expect.element(choice(todoWho.mine)).toHaveAttribute("aria-pressed", "true");
     await userEvent.keyboard("{Escape}");
-    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await expect.element(sheet()).not.toBeInTheDocument();
 
     await addTodo();
     const dialog = page.getByRole("dialog", { name: "Add a todo" });
