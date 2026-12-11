@@ -8,6 +8,7 @@ import { deviceText } from "~/lib/i18n/text";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import { closeDevices } from "./device";
 import { TEST_NOW } from "./found";
+import { fastMotion } from "./motion";
 // Registers `getByCss` on `page` and every locator.
 import "./locators";
 
@@ -59,4 +60,6 @@ globalThis.Date = new Proxy(RealDate, {
 
 beforeEach(() => {
   offset = TEST_NOW - RealDate.now();
+  // Overlays open and close at a tenth of their length (test/motion.ts).
+  fastMotion();
 });
