@@ -15,6 +15,7 @@ import {
   STORED_DOCUMENT_KINDS,
   audienceIncludes,
   documentVisibleTo,
+  PENDING_HOLD_MINUTES,
 } from "../../domain/documents/documentRules";
 import { isError, newError } from "../../errors";
 import { isSystemUser } from "../../permissions";
@@ -88,9 +89,6 @@ export const { get, getById, list, create, update, remove, restoreOwnDelete, loc
     defaultOrder: NEWEST_FIRST,
     readWhere,
   });
-
-/** How long a `pending` document holds its bytes against the limits. */
-export const PENDING_HOLD_MINUTES = 60;
 
 /** Begun within the hold: a pending row still counts against the limits. */
 const withinHold = () => gt(t.createdAt, sql`now() - make_interval(mins => ${PENDING_HOLD_MINUTES})`);
