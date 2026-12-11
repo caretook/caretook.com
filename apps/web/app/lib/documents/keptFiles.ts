@@ -8,8 +8,9 @@ import { rpc } from "../core/rpc";
 import { getSync, syncUserId } from "../sync/index";
 import { changeKeepList, drop, keep, keepList, keptIds } from "./deviceFiles";
 import { unwrapFileKey } from "./documentFile";
-import { readyDocumentsQuery, toDocuments } from "./documents.sync";
+import { readyDocumentsQuery, toDocuments, uploadQueueLength } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
+import { drainOutbox } from "./uploadOutbox";
 
 // Which documents this device keeps for opening offline, and the runner that
 // keeps them. Wanted: every ready row of a kept-by-default kind (the person's
@@ -20,6 +21,8 @@ import { groupKeyFor } from "./groupKey";
 // stores it sealed as the server's store holds it, its file key unwrapped
 // with the group key and sealed under the device key (`deviceFiles`); it
 // drops a kept file no longer wanted (removed, or gone from the device).
+// Before its downloads it drains the outbox (`uploadOutbox`): on start, on
+// going online and each time PowerSync's upload queue empties.
 // Logs name the document id only, never a key or byte.
 
 /** The kinds every device keeps without asking. */
@@ -118,7 +121,7 @@ const download = async (url: string) => {
 /** A running `runKeptFiles`. */
 export type KeptFilesRun = {
   stop: () => void;
-  /** Resolves once the rows and keep list are read, every check asked so far has run and no download is running. */
+  /** Resolves once the rows and keep list are read, every check and drain asked so far has run and no download is running. */
   settled: () => Promise<void>;
 };
 
@@ -175,6 +178,33 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
     for (const [id, document] of wanted) if (!have.has(id)) queue.add(id, () => fetchAndKeep(document));
   };
 
+  // The outbox drains first: a pass waits for the drain under way.
+  let drained: Promise<void> = Promise.resolve();
+  const drain = () => {
+    if (signal.aborted || !navigator.onLine) return;
+    drained = drainOutbox(db, userId);
+  };
+  drain();
+  const onOnline = () => drain();
+  window.addEventListener("online", onOnline);
+  // The upload queue's length, read on each change of PowerSync's status (an
+  // upload ends with one): each time it reaches none, files on notes and
+  // events made offline may go. (A watch on `ps_crud` hears no upload.)
+  let queued: number | null = null;
+  let counting: Promise<void> = Promise.resolve();
+  const countQueue = () => {
+    counting = counting
+      .then(async () => {
+        if (signal.aborted) return;
+        const now = await uploadQueueLength(db);
+        if (queued !== null && queued > 0 && now === 0) drain();
+        queued = now;
+      })
+      .catch((error: unknown) => console.warn("Kept files: couldn't count the upload queue", error));
+  };
+  const unlisten = db.powersync.registerListener({ statusChanged: countQueue });
+  countQueue();
+
   // One pass at a time, in order; the first once the rows and the keep list are both read.
   let firstRead: () => void = () => undefined;
   const read = new Promise<void>((resolve) => (firstRead = resolve));
@@ -182,6 +212,7 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
   const check = () => {
     if (documents && list) firstRead();
     passes = passes
+      .then(() => drained)
       .then(reconcile)
       .catch((error: unknown) => console.warn("Kept files: couldn't check what's kept", error));
   };
@@ -216,6 +247,8 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
   return {
     stop: () => {
       controller.abort();
+      window.removeEventListener("online", onOnline);
+      unlisten();
       queue.stop();
       listWatchers.delete(onList);
       firstRead();
@@ -223,9 +256,11 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
     settled: async () => {
       await read;
       let seen: Promise<void> | null = null;
-      while (seen !== passes) {
+      let drainSeen: Promise<void> | null = null;
+      while (seen !== passes || drainSeen !== drained) {
         seen = passes;
-        await seen;
+        drainSeen = drained;
+        await Promise.all([seen, drainSeen]);
         await queue.idle();
       }
     },

@@ -52,6 +52,12 @@ export type WaitingFile = Stored<WaitingFileIn> & {
   addedAt: number;
   /** The server's refusal code, once it refused it; it waits until someone removes it. */
   refused?: string;
+  /**
+   * Set before its first `begin`: when (ms), and the file key wrapped then.
+   * A repeat `begin` sends the same wrapped key, so the server answers it as
+   * the same document's (fresh links) while it holds the pending row.
+   */
+  begun?: { at: number; wrappedKey: string };
 };
 
 /** A kept or waiting file opened: the plain bytes. */
@@ -162,6 +168,18 @@ const toStored = async <T extends FileIn>(db: IDBDatabase, record: T): Promise<S
   return { ...rest, sealedKey: await sealKey(db, record) };
 };
 
+/** What hears of a change to the waiting files (`onWaitingChange`). */
+const waitingWatchers = new Set<() => void>();
+const waitingChanged = () => {
+  for (const watcher of waitingWatchers) watcher();
+};
+
+/** Call `watcher` after each change to the waiting files (anyone's); returns the unsubscribe. */
+export const onWaitingChange = (watcher: () => void) => {
+  waitingWatchers.add(watcher);
+  return () => void waitingWatchers.delete(watcher);
+};
+
 // A wipe runs before anything asked after it. Each wipe's spare rule stays
 // logged, so a write begun before a wipe that would have taken it is dropped.
 let wiped: Promise<unknown> = Promise.resolve();
@@ -251,16 +269,32 @@ export const openKept = async (userId: string, id: string): Promise<OpenedFile |
  * Store a file added offline to upload later. False when a wipe that takes
  * `entry`'s user's waiting files began meanwhile, so it wasn't stored.
  */
-export const wait = async (entry: WaitingFileIn) => {
+export const wait = async (
+  entry: WaitingFileIn,
+  { addedAt = Date.now(), begun }: { addedAt?: number; begun?: WaitingFile["begun"] } = {},
+) => {
   const since = wipes.length;
   const db = await ready();
-  const stored: WaitingFile = { ...(await toStored(db, entry)), addedAt: Date.now() };
-  if (!wipes.slice(since).every((spares) => spares(entry.userId))) return false;
+  const stored: WaitingFile = { ...(await toStored(db, entry)), addedAt, ...(begun ? { begun } : {}) };
+  return putWaiting(stored, since);
+};
+
+/** Put `stored` in the outbox, unless a wipe begun since `since` takes its user's. */
+const putWaiting = async (stored: WaitingFile, since: number) => {
+  const db = await ready();
+  if (!wipes.slice(since).every((spares) => spares(stored.userId))) return false;
   const tx = db.transaction(WAITING, "readwrite");
   tx.objectStore(WAITING).put(stored);
   await finished(tx);
+  waitingChanged();
   return true;
 };
+
+/**
+ * Put back a waiting file as it was read (`waiting`), sealed key and all: the
+ * Undo of a removal. False when a wipe that takes its user's began meanwhile.
+ */
+export const restoreWaiting = (stored: WaitingFile) => putWaiting(stored, wipes.length);
 
 /** `userId`'s waiting files, oldest first. */
 export const waiting = async (userId: string) => {
@@ -274,18 +308,40 @@ export const waiting = async (userId: string) => {
 /** A waiting file's plain file key, to wrap under the group key as it uploads. Memory only. */
 export const waitingFileKey = async (entry: WaitingFile) => openKey(await ready(), entry);
 
-/** The waiting file uploaded or removed: it goes. */
-export const settle = (userId: string, id: string) => deleteOne(WAITING, userId, id);
+/** `userId`'s waiting file `id`, sealed as stored, or null. */
+export const waitingFile = (userId: string, id: string) => getOne<WaitingFile>(WAITING, userId, id);
 
-/** The server refused the waiting file with `code`: it stays, marked, until someone removes it. */
-export const markRefused = async (userId: string, id: string, code: string) => {
+/** How many files wait to upload for `userId`; none without IndexedDB (the server). */
+export const waitingCount = async (userId: string) => {
+  if (typeof indexedDB === "undefined") return 0;
+  const db = await ready();
+  return done(db.transaction(WAITING).objectStore(WAITING).count(ofUser(userId)));
+};
+
+/** The waiting file uploaded or removed: it goes. */
+export const settle = async (userId: string, id: string) => {
+  await deleteOne(WAITING, userId, id);
+  waitingChanged();
+};
+
+/** Change the waiting file `id` of `userId`, if it's still there. */
+const changeWaiting = async (userId: string, id: string, change: Partial<WaitingFile>) => {
   const db = await ready();
   const tx = db.transaction(WAITING, "readwrite");
   const store = tx.objectStore(WAITING);
   const entry = (await done(store.get([userId, id]))) as WaitingFile | undefined;
-  if (entry) store.put({ ...entry, refused: code });
+  if (entry) store.put({ ...entry, ...change });
   await finished(tx);
+  waitingChanged();
 };
+
+/** The server refused the waiting file with `code`: it stays, marked, until someone removes it. */
+export const markRefused = (userId: string, id: string, code: string) =>
+  changeWaiting(userId, id, { refused: code });
+
+/** The waiting file is about to be begun on the server, with this wrapped key (`WaitingFile["begun"]`). */
+export const markBegun = (userId: string, id: string, begun: NonNullable<WaitingFile["begun"]>) =>
+  changeWaiting(userId, id, { begun });
 
 /**
  * Forget the device's files: every kept one, and the waiting ones too unless
@@ -309,6 +365,7 @@ export const forgetDeviceFiles = ({ keepWaiting }: { keepWaiting?: true | { of: 
         outbox.delete(IDBKeyRange.lowerBound([keepWaiting.of, []], true));
       }
       await finished(tx);
+      waitingChanged();
     });
   wiped = run;
   return run;
