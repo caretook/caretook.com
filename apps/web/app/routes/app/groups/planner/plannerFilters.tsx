@@ -6,22 +6,23 @@ import type { TodoWho } from "~/lib/todos/todoList";
 import type { Words } from "@caretook/data/i18n";
 
 import { common, labelWords, planner } from "@caretook/data/i18n";
-import { filterAny, filterName } from "@caretook/data/labels/filters";
+import { filterName } from "@caretook/data/labels/filters";
 import { MemberAvatar } from "~/components/members";
 import { activeWords } from "~/lib/i18n/useWords";
-import { clearAuthor, setAuthor, setQuery } from "~/lib/timeline/timelineFilters";
+import { NO_FILTERS } from "~/components/ui/filterModel";
+import { AUTHOR_PARAM, clearAuthor, setQuery } from "~/lib/timeline/timelineFilters";
 import { setTagFilter } from "~/lib/tags/tagFilter";
 import { clearWho } from "~/lib/todos/todoList";
 import { setTodoView } from "~/lib/todos/todoView";
-import { pastTagChip, setShow, upcomingFilterSections } from "./upcomingFilters";
+import { pastBySpec, pastTagChip, setShow, upcomingFilterSections } from "./upcomingFilters";
 import { setTagsTabQuery, TAGS_KIND_SPEC, tagsKindSheetSection, tagsKindState } from "./tags/tagsTabFilters";
 
 // The Planner tabs' search and filter bars (the header puts each under the
 // tabs; it acts on the open tab only): the search box (`?q=`, which the tab
 // links never carry), and each tab's own Filter menu. Upcoming: Show, Assigned to
 // (`?who=`), Tag (when the group has tags) and Subtasks (`?subtasks=own`), and the author as an extra chip (set from
-// a card's initials). Past: By (the author), and the tag carried from
-// Upcoming as a chip. Tags: the filter sheet's Show (the kind of record). Todos: its own (`todos/TodoFilters`).
+// a card's initials). Past: the filter sheet's By (the authors), and the tags
+// carried from Upcoming as a chip. Tags: the filter sheet's Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 
 type Named = { id: string; name: string };
 
@@ -83,47 +84,52 @@ export const upcomingFilterBar = (
     words,
   );
 
-/** The default of Past's By section: anyone's events. */
-const ANYONE = "anyone";
-
 /**
- * Past's bar: one section, By (Anyone, or a member: `?author=`); its chip
- * reads "By <name>". An author who has left still shows as a choice while on.
+ * Past's bar: the filter sheet with one any-of section of people, By (the
+ * members, `?author=`, and an author who has left while chosen), its result
+ * line `count` (every past event matching). The tags carried from Upcoming
+ * are one extra chip. Its box keeps every `?author=` and `?tag=`.
  */
 export const pastFilterBar = (
   text: BarText,
-  members: readonly { userId: string; name: string }[],
-  author: { userId: string; name: string } | null,
-  tag: Named | null = null,
+  members: readonly PlannerAuthor[],
+  authors: readonly PlannerAuthor[],
+  tags: readonly Named[],
+  count: number,
   words: Words = activeWords(),
-): SearchFilterBarProps =>
-  barOf(
-    text,
-    (search) => {
-      const t = words.of(planner);
-      const choices =
-        author && !members.some((m) => m.userId === author.userId) ? [...members, author] : members;
-      return {
-        label: t("filters.past"),
-        clear: setTagFilter(clearAuthor(search), null),
-        chips: pastTagChip(search, tag, words),
-        sections: [
-          {
-            id: "author",
-            title: labelWords({ filterName }, "author", words),
-            current: author?.userId ?? ANYONE,
-            defaultId: ANYONE,
-            chipLabel: author ? t("filters.by", { name: author.name }) : undefined,
-            options: [
-              { id: ANYONE, label: labelWords({ filterAny }, "author", words), search: clearAuthor(search) },
-              ...choices.map((m) => ({ id: m.userId, label: m.name, search: setAuthor(search, m.userId) })),
-            ],
-          },
-        ],
-      };
+): SearchFilterBarProps => {
+  const t = words.of(planner);
+  const choices = [...members, ...authors.filter((a) => !members.some((m) => m.userId === a.userId))];
+  const option = (m: PlannerAuthor) => ({
+    id: m.userId.toLowerCase(),
+    label: m.name,
+    person: { id: m.userId, name: m.name, image: m.image },
+  });
+  const ids = choices.map((m) => m.userId.toLowerCase());
+  return {
+    searchLabel: t("filters.search"),
+    ...text,
+    withQuery: setTagsTabQuery,
+    sheet: {
+      title: t("filters.past"),
+      sections: [
+        {
+          id: AUTHOR_PARAM,
+          title: labelWords({ filterName }, "author", words),
+          pick: "any",
+          people: true,
+          options: choices.map(option),
+        },
+      ],
+      specs: [pastBySpec(ids)],
+      state: authors.length
+        ? { chosen: { [AUTHOR_PARAM]: authors.map((a) => a.userId.toLowerCase()) } }
+        : NO_FILTERS,
+      count,
+      extra: pastTagChip(tags, words),
     },
-    words,
-  );
+  };
+};
 
 /**
  * The Tags tab's bar: the filter sheet with one pick-one section, Show

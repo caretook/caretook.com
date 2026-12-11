@@ -2,11 +2,13 @@ import type { EntryCondition, EntryFilters, LocalQuery } from "../timeline/timel
 import type { DeviceRow, providers, timelineEntries, timelineEntryProviders } from "../sync/schema";
 
 import { matchesText, textTokens } from "../core/textFilter";
+import { entryTiming } from "./upcoming";
 import { windowMembersQuery } from "../timeline/entryMembers.sync";
 import { windowNeedsQuery } from "../timeline/entryNeeds.sync";
 import { windowDocumentsQuery } from "../live-notes/notes.sync";
 import { groupRolesQuery } from "../timeline/groupRoles.sync";
 import {
+  fromLocalTimestamp,
   pastEventsFrom,
   pastEventsWindow,
   UPCOMING_HORIZON_DAYS,
@@ -89,7 +91,10 @@ export const pastQueries = (
 };
 
 /** A past event's own text for the search box: its title and place (its document's text is the preview). */
-export type PastTextRow = DeviceRow<typeof timelineEntries, "id" | "title" | "place">;
+export type PastTextRow = DeviceRow<
+  typeof timelineEntries,
+  "id" | "title" | "place" | "occurred_at" | "ends_at" | "all_day" | "time_zone"
+>;
 
 /**
  * Every past event under the other filters (uncapped: the text filter
@@ -97,7 +102,10 @@ export type PastTextRow = DeviceRow<typeof timelineEntries, "id" | "title" | "pl
  */
 export const pastTextQuery = (groupId: string, filters: EntryFilters, cutoff: string): LocalQuery => {
   const from = pastEventsFrom(groupId, { ...filters, match: null }, cutoff);
-  return { sql: `SELECT id, title, place ${from.sql}`, params: from.params };
+  return {
+    sql: `SELECT id, title, place, occurred_at, ends_at, all_day, time_zone ${from.sql}`,
+    params: from.params,
+  };
 };
 
 /**
@@ -109,19 +117,58 @@ export const pastDocumentsQuery = (groupId: string, filters: EntryFilters, cutof
   windowDocumentsQuery(groupId, pastEventsFrom(groupId, { ...filters, match: null }, cutoff));
 
 /**
- * The Past window's condition for the search box's text `q`: the events
- * whose title, place or document text (`previews`, by entry id) has every
- * word typed (`matchesText`: case and accents ignored), or null without text.
- * The ids go to the local SQL query, so paging counts only the matches.
+ * The past events (`pastTextQuery`'s rows) whose title, place or document
+ * text (`previews`, by entry id) has every word of the search box's text `q`
+ * (`matchesText`: case and accents ignored); all of them without text.
  */
-export const pastTextCondition = (
+export const pastTextMatches = <R extends Pick<PastTextRow, "id" | "title" | "place">>(
+  rows: readonly R[],
+  previews: ReadonlyMap<string, string>,
+  q: string,
+) => {
+  const tokens = textTokens(q);
+  return tokens.length === 0
+    ? rows
+    : rows.filter((r) => matchesText(tokens, r.title, r.place, previews.get(r.id)));
+};
+
+/**
+ * How many past events the Past tab lists for `q` at `now`: the matches of
+ * `pastTextMatches` that `entryTiming` calls past (one still in progress, or
+ * all day today, stays in Upcoming, as the list leaves it).
+ */
+export const pastTextCount = (
   rows: readonly PastTextRow[],
   previews: ReadonlyMap<string, string>,
   q: string,
+  now: Date,
+) =>
+  pastTextMatches(rows, previews, q).filter(
+    (r) =>
+      entryTiming(
+        {
+          id: r.id,
+          occurredAt: r.occurred_at ? fromLocalTimestamp(r.occurred_at) : "",
+          timeZone: r.time_zone ?? "UTC",
+          endsAt: r.ends_at ? fromLocalTimestamp(r.ends_at) : null,
+          allDay: r.all_day === 1,
+        },
+        now,
+      ) === "past",
+  ).length;
+
+/**
+ * The Past window's condition for the search box's text `q`: the events
+ * `pastTextMatches` keeps, or null without text. The ids go to the local SQL
+ * query, so paging counts only the matches.
+ */
+export const pastTextCondition = (
+  rows: readonly Pick<PastTextRow, "id" | "title" | "place">[],
+  previews: ReadonlyMap<string, string>,
+  q: string,
 ): EntryCondition | null => {
-  const tokens = textTokens(q);
-  if (tokens.length === 0) return null;
-  const ids = rows.filter((r) => matchesText(tokens, r.title, r.place, previews.get(r.id))).map((r) => r.id);
+  if (textTokens(q).length === 0) return null;
+  const ids = pastTextMatches(rows, previews, q).map((r) => r.id);
   return { sql: "timeline_entry.id IN (SELECT value FROM json_each(?))", params: [JSON.stringify(ids)] };
 };
 
