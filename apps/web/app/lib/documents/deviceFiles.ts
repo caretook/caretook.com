@@ -1,0 +1,292 @@
+import type { DocumentMime, FileAudience } from "@caretook/data/domain";
+import type { DocumentTarget } from "./addDocument";
+
+import { FILE_AAD, open, PREVIEW_AAD, seal } from "./documentFile";
+
+// The device's file store: documents kept for opening offline, and files
+// added offline waiting to upload (the outbox), in one IndexedDB database.
+// Files and previews stay sealed under their own file key, exactly as the
+// server's store holds them; each file key is stored only sealed under the
+// device key, an AES-GCM key made here once, never extractable, and held as
+// a `CryptoKey` in the same database. The group key is never stored, so a
+// kept file opens with no connection. Every record carries its user id, and
+// each read answers for one user only. Sign-out forgets the files
+// (`forgetUserData`); the device key stays, opening nothing once they're gone.
+
+/** The IndexedDB database's name. */
+export const DEVICE_FILES_DB = "caretook-device-files";
+const VERSION = 1;
+const DEVICE = "device";
+const KEPT = "kept";
+const WAITING = "waiting";
+const DEVICE_KEY = "key";
+
+/** A file as the device has it, before it's stored: the sealed bytes and the plain file key. */
+type FileIn = {
+  userId: string;
+  id: string;
+  groupId: string;
+  mime: DocumentMime;
+  /** The file sealed under `fileKey` (`FILE_AAD`). */
+  file: Uint8Array<ArrayBuffer>;
+  /** Its preview sealed under `fileKey` (`PREVIEW_AAD`); null for a PDF. */
+  preview: Uint8Array<ArrayBuffer> | null;
+  fileKey: Uint8Array<ArrayBuffer>;
+};
+
+/** What's stored: the plain file key swapped for `sealedKey`, sealed under the device key. */
+type Stored<T extends FileIn> = Omit<T, "fileKey"> & { sealedKey: Uint8Array<ArrayBuffer> };
+
+/** A document kept on this device for opening offline. */
+export type KeptFileIn = FileIn;
+export type KeptFile = Stored<KeptFileIn>;
+
+/** A file added offline, waiting to upload: what `begin` needs, besides the wrapped key made then. */
+export type WaitingFileIn = FileIn & {
+  target: DocumentTarget;
+  name: string;
+  audience?: FileAudience;
+};
+export type WaitingFile = Stored<WaitingFileIn> & {
+  /** When it was added (ms); entries upload in this order. */
+  addedAt: number;
+  /** The server's refusal code, once it refused it; it waits until someone removes it. */
+  refused?: string;
+};
+
+/** A kept or waiting file opened: the plain bytes. */
+export type OpenedFile = {
+  mime: DocumentMime;
+  file: Uint8Array<ArrayBuffer>;
+  preview: Uint8Array<ArrayBuffer> | null;
+};
+
+const done = <T>(request: IDBRequest<T>) =>
+  new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
+  });
+
+const finished = (tx: IDBTransaction) =>
+  new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("IndexedDB transaction failed"));
+    tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+  });
+
+let opened: Promise<IDBDatabase> | null = null;
+
+const openDb = () => {
+  opened ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(DEVICE_FILES_DB, VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      db.createObjectStore(DEVICE);
+      db.createObjectStore(KEPT, { keyPath: ["userId", "id"] });
+      db.createObjectStore(WAITING, { keyPath: ["userId", "id"] });
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      // A newer version opened in another tab: let it upgrade, and reopen next time.
+      db.onversionchange = () => {
+        db.close();
+        opened = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error ?? new Error("Couldn't open the device's files"));
+  });
+  opened.catch(() => (opened = null));
+  return opened;
+};
+
+/** Every key of one user's records: arrays sort after strings, so `[userId, []]` bounds them. */
+const ofUser = (userId: string) => IDBKeyRange.bound([userId], [userId, []]);
+
+let deviceKey: Promise<CryptoKey> | null = null;
+
+/** The device key: read from the database, else made and stored (another tab's, if it stored one first). */
+const deviceKeyOf = (db: IDBDatabase) => {
+  deviceKey ??= (async () => {
+    const read = () =>
+      done<CryptoKey | undefined>(db.transaction(DEVICE).objectStore(DEVICE).get(DEVICE_KEY));
+    const existing = await read();
+    if (existing) return existing;
+    const made = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
+      "encrypt",
+      "decrypt",
+    ]);
+    const tx = db.transaction(DEVICE, "readwrite");
+    tx.objectStore(DEVICE).add(made, DEVICE_KEY);
+    try {
+      await finished(tx);
+      return made;
+    } catch {
+      const theirs = await read();
+      if (!theirs) throw new Error("Couldn't store the device key");
+      return theirs;
+    }
+  })();
+  deviceKey.catch(() => (deviceKey = null));
+  return deviceKey;
+};
+
+const KEY_IV_BYTES = 12;
+const utf8 = (text: string) => new TextEncoder().encode(text);
+const keyAad = (userId: string, id: string) => utf8(`${userId}:${id}:key`);
+
+const sealKey = async (db: IDBDatabase, { userId, id, fileKey }: FileIn) => {
+  const iv = crypto.getRandomValues(new Uint8Array(KEY_IV_BYTES));
+  const cipher = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: keyAad(userId, id) },
+    await deviceKeyOf(db),
+    fileKey,
+  );
+  const sealed = new Uint8Array(KEY_IV_BYTES + cipher.byteLength);
+  sealed.set(iv);
+  sealed.set(new Uint8Array(cipher), KEY_IV_BYTES);
+  return sealed;
+};
+
+const openKey = async (db: IDBDatabase, { userId, id, sealedKey }: KeptFile | WaitingFile) =>
+  new Uint8Array(
+    await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: sealedKey.slice(0, KEY_IV_BYTES), additionalData: keyAad(userId, id) },
+      await deviceKeyOf(db),
+      sealedKey.slice(KEY_IV_BYTES),
+    ),
+  );
+
+const toStored = async <T extends FileIn>(db: IDBDatabase, record: T): Promise<Stored<T>> => {
+  const { fileKey: _plain, ...rest } = record;
+  return { ...rest, sealedKey: await sealKey(db, record) };
+};
+
+// A wipe runs before anything asked after it. Each wipe's spare rule stays
+// logged, so a write begun before a wipe that would have taken it is dropped.
+let wiped: Promise<unknown> = Promise.resolve();
+const wipes: Array<(userId: string) => boolean> = [];
+
+/** The database, once every wipe asked so far has run. */
+const ready = async () => {
+  await wiped.catch(() => undefined);
+  return openDb();
+};
+
+const getOne = async <T>(store: string, userId: string, id: string) => {
+  const db = await ready();
+  return ((await done(db.transaction(store).objectStore(store).get([userId, id]))) as T | undefined) ?? null;
+};
+
+const deleteOne = async (store: string, userId: string, id: string) => {
+  const db = await ready();
+  const tx = db.transaction(store, "readwrite");
+  tx.objectStore(store).delete([userId, id]);
+  await finished(tx);
+};
+
+/** Keep `record` for opening offline (replacing any kept before). Dropped if a wipe began meanwhile. */
+export const keep = async (record: KeptFileIn) => {
+  const since = wipes.length;
+  const db = await ready();
+  const stored = await toStored(db, record);
+  if (wipes.length !== since) return;
+  const tx = db.transaction(KEPT, "readwrite");
+  tx.objectStore(KEPT).put(stored);
+  await finished(tx);
+};
+
+/** The kept record of `userId`'s document `id`, sealed as stored, or null. */
+export const kept = (userId: string, id: string) => getOne<KeptFile>(KEPT, userId, id);
+
+/** The ids of every document kept for `userId`. */
+export const keptIds = async (userId: string) => {
+  const db = await ready();
+  const keys = await done(db.transaction(KEPT).objectStore(KEPT).getAllKeys(ofUser(userId)));
+  return keys.map((key) => (key as [string, string])[1]);
+};
+
+/** Forget the kept copy of `userId`'s document `id`. */
+export const drop = (userId: string, id: string) => deleteOne(KEPT, userId, id);
+
+/**
+ * `userId`'s kept or waiting file `id` opened: the plain file and preview, or
+ * null when this device has neither. Throws when they don't open.
+ */
+export const openKept = async (userId: string, id: string): Promise<OpenedFile | null> => {
+  const record = (await kept(userId, id)) ?? (await getOne<WaitingFile>(WAITING, userId, id));
+  if (!record) return null;
+  const fileKey = await openKey(await ready(), record);
+  return {
+    mime: record.mime,
+    file: await open(fileKey, record.file, FILE_AAD(id)),
+    preview: record.preview ? await open(fileKey, record.preview, PREVIEW_AAD(id)) : null,
+  };
+};
+
+/**
+ * Store a file added offline to upload later. False when a wipe that takes
+ * `entry`'s user's waiting files began meanwhile, so it wasn't stored.
+ */
+export const wait = async (entry: WaitingFileIn) => {
+  const since = wipes.length;
+  const db = await ready();
+  const stored: WaitingFile = { ...(await toStored(db, entry)), addedAt: Date.now() };
+  if (!wipes.slice(since).every((spares) => spares(entry.userId))) return false;
+  const tx = db.transaction(WAITING, "readwrite");
+  tx.objectStore(WAITING).put(stored);
+  await finished(tx);
+  return true;
+};
+
+/** `userId`'s waiting files, oldest first. */
+export const waiting = async (userId: string) => {
+  const db = await ready();
+  const entries = (await done(
+    db.transaction(WAITING).objectStore(WAITING).getAll(ofUser(userId)),
+  )) as WaitingFile[];
+  return entries.sort((a, b) => a.addedAt - b.addedAt || (a.id < b.id ? -1 : 1));
+};
+
+/** A waiting file's plain file key, to wrap under the group key as it uploads. Memory only. */
+export const waitingFileKey = async (entry: WaitingFile) => openKey(await ready(), entry);
+
+/** The waiting file uploaded or removed: it goes. */
+export const settle = (userId: string, id: string) => deleteOne(WAITING, userId, id);
+
+/** The server refused the waiting file with `code`: it stays, marked, until someone removes it. */
+export const markRefused = async (userId: string, id: string, code: string) => {
+  const db = await ready();
+  const tx = db.transaction(WAITING, "readwrite");
+  const store = tx.objectStore(WAITING);
+  const entry = (await done(store.get([userId, id]))) as WaitingFile | undefined;
+  if (entry) store.put({ ...entry, refused: code });
+  await finished(tx);
+};
+
+/**
+ * Forget the device's files: every kept one, and the waiting ones too unless
+ * `keepWaiting` spares them (`forgetUserData`'s `keepPending`): `true`,
+ * everyone's; `{ of }`, that person's only. Without IndexedDB (the server)
+ * there's nothing to forget.
+ */
+export const forgetDeviceFiles = ({ keepWaiting }: { keepWaiting?: true | { of: string } } = {}) => {
+  if (typeof indexedDB === "undefined") return Promise.resolve();
+  wipes.push((userId) => keepWaiting === true || keepWaiting?.of === userId);
+  const run = wiped
+    .catch(() => undefined)
+    .then(async () => {
+      const db = await openDb();
+      const tx = db.transaction([KEPT, WAITING], "readwrite");
+      tx.objectStore(KEPT).clear();
+      const outbox = tx.objectStore(WAITING);
+      if (!keepWaiting) outbox.clear();
+      else if (keepWaiting !== true) {
+        outbox.delete(IDBKeyRange.upperBound([keepWaiting.of], true));
+        outbox.delete(IDBKeyRange.lowerBound([keepWaiting.of, []], true));
+      }
+      await finished(tx);
+    });
+  wiped = run;
+  return run;
+};
