@@ -119,7 +119,8 @@ describe("the day summary", () => {
     ["a kind", "?kind=symptom", /^Symptoms: clear this filter$/],
     ["a search", "?q=cough", /clear the search$/],
   ])("%s filter hides every summary; clearing it brings them back", async (_, query, clear) => {
-    const device = await openTimeline({ fixtures, query });
+    // With the search index on, a `?q=` load reads it at once, not after the loader's wait for an index.
+    const device = await openTimeline({ fixtures, query, search: true });
     await waitUntil(() => rows().length > 0 || !!document.querySelector("[data-empty]"));
     expect(summaries()).toHaveLength(0);
 
