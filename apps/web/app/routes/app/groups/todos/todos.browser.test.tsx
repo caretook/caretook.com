@@ -118,7 +118,8 @@ const openFilters = async () => {
 const chips = () =>
   [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
 const chip = (label: string) => page.getByRole("button", { name: `${label}: clear this filter` });
-const resultLine = (count: number) => page.getByText(textOf(common)("kit.activeFilters.result", { count }));
+const resultLine = (count: number) =>
+  page.getByText(textOf(common)("kit.activeFilters.result.todos", { count }));
 const openTitles = () =>
   [...document.querySelectorAll("[data-todo-section]:not([data-todo-section=done]) [data-todo-title]")].map(
     (el) => el.textContent?.trim(),

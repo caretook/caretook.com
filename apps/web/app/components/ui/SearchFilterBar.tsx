@@ -1,10 +1,8 @@
-import type { FilterMenuProps } from "./FilterMenu";
 import type { ListFilterSheet } from "./SheetFilterBar";
 
 import { Search } from "lucide-react";
 import { useContext, useEffect, useRef } from "react";
 import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
-import { FilterMenu, FilterMenuChips } from "./FilterMenu";
 import { SheetFilterBar } from "./SheetFilterBar";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
@@ -32,30 +30,19 @@ type SearchBarProps = {
   className?: string;
 };
 
-export type SearchFilterBarProps = SearchBarProps &
-  (
-    | {
-        /** The Filter menu's data, given the search with the box's live text in it. */
-        filters: (search: string) => FilterMenuProps;
-        sheet?: never;
-      }
-    | {
-        /** The filter sheet's data (`SheetFilterBar`), in place of the menu. */
-        sheet: ListFilterSheet;
-        filters?: never;
-      }
-  );
+export type SearchFilterBarProps = SearchBarProps & {
+  /** The filter sheet's data (`SheetFilterBar`). */
+  sheet: ListFilterSheet;
+};
 
 /**
  * Every list page's search and filter bar (the timeline keeps its own): a
  * search box ("Type to search") filling a row with the Filter button at its
  * end, and the chips of the filters on beneath. What's typed filters the list
  * at once (`onChange`) and is written to `?q=` (replacing the entry, so Back
- * leaves the list), so a reload keeps it. The menu's choices carry the box's
- * live text, so a filter picked right after typing keeps the search. With
- * `sheet` the Filter button opens the shared filter sheet instead
- * (`SheetFilterBar`), its every change (an Undo's too) made over the box's
- * live text in the same way.
+ * leaves the list), so a reload keeps it. The Filter button opens the shared
+ * filter sheet (`SheetFilterBar`), its every change (an Undo's too) made over
+ * the box's live text, so a filter picked right after typing keeps the search.
  */
 export function SearchFilterBar({
   searchLabel,
@@ -63,7 +50,6 @@ export function SearchFilterBar({
   urlQuery,
   onChange,
   withQuery,
-  filters,
   sheet,
   className = "",
 }: SearchFilterBarProps) {
@@ -117,19 +103,7 @@ export function SearchFilterBar({
       </label>
     </form>
   );
-  if (sheet) {
-    const go = (change: (search: string) => string) =>
-      void navigate({ search: change(withQuery(latestSearch(), text.current)) }, NAVIGATION);
-    return <SheetFilterBar form={form} sheet={sheet} go={go} className={className} />;
-  }
-  const menu = filters(withQuery(location.search, value));
-  return (
-    <div className={`space-y-1.5 ${className}`} data-search-filter-bar="">
-      <div className="flex items-center gap-2">
-        {form}
-        <FilterMenu {...menu} />
-      </div>
-      <FilterMenuChips {...menu} />
-    </div>
-  );
+  const go = (change: (search: string) => string) =>
+    void navigate({ search: change(withQuery(latestSearch(), text.current)) }, NAVIGATION);
+  return <SheetFilterBar form={form} sheet={sheet} go={go} className={className} />;
 }

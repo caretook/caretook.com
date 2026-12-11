@@ -176,7 +176,7 @@ describe("the list", () => {
     expect(chips()).toEqual(["Current", "Over the counter"]);
     // The result line counts the rows shown.
     expect(document.querySelector("main [data-filter-result]")?.textContent).toBe(
-      textOf(common)("kit.activeFilters.result", { count: 1 }),
+      textOf(common)("kit.activeFilters.result.medications", { count: 1 }),
     );
     await choose("Over the counter");
     await choose("Supplement");

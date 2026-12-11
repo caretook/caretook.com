@@ -147,7 +147,6 @@ export default {
       upcoming: "Filtrar el Planificador",
       past: "Filtrar eventos pasados",
       tags: "Filtrar etiquetas",
-      by: "Por {{name}}",
     },
     show: { all: "Todo", event: "Eventos", todos: "Tareas" },
     row: { call: "Llamar", directions: "Cómo llegar", directionsTo: "Cómo llegar a {{place}}" },

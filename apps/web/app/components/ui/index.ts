@@ -18,11 +18,8 @@ export { SEPARATOR } from "./menuModel";
 export { Popover } from "./Popover";
 /** The menus' and popovers' surface, for a feature's own overlay (quick entry's matching names). */
 export { SURFACE } from "./styles";
-/** The list tools' round control (the timeline's row and `FilterMenu`'s button). */
+/** The list tools' round control (the timeline's row and the list bar's Filter button). */
 export { CIRCLE, TOOL_CIRCLE } from "./styles";
-export { FilterMenu, FilterMenuChips } from "./FilterMenu";
-export type { FilterMenuProps } from "./FilterMenu";
-export type { FilterExtraChip, FilterOption, FilterSection } from "./filterModel";
 /** The filter sheet's model: sections of toggle chips and their pure rules. */
 export {
   activeChips,
@@ -38,6 +35,7 @@ export type {
   ActiveFilterChip,
   FilterRange,
   FilterSheetOption,
+  FilterNoun,
   FilterSheetSection,
   FilterState,
 } from "./filterModel";
