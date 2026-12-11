@@ -1,3 +1,4 @@
+import type * as BlobSdk from "@vercel/blob";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { blobOrigins } from "./blobFileStore";
@@ -66,14 +67,44 @@ describe("Blob links", () => {
       allowedContentTypes: ["application/octet-stream"],
     };
     expect(blob.issueSignedToken).toHaveBeenCalledWith({ token: TOKEN, operations: ["put"], ...limits });
-    expect(blob.presignUrl).toHaveBeenCalledWith(SIGNED, { operation: "put", access: "private", ...limits });
+    expect(blob.presignUrl).toHaveBeenCalledWith(SIGNED, {
+      operation: "put",
+      access: "private",
+      allowOverwrite: true,
+      ...limits,
+    });
     expect(link).toEqual({
       url: "https://signed.example/link",
-      headers: expect.objectContaining({
+      headers: {
         "x-vercel-blob-access": "private",
         "x-content-type": "application/octet-stream",
-      }) as unknown,
+        "x-api-version": "13",
+      },
     });
+  });
+
+  it("signs an upload that may overwrite its own key, so a retried begin can PUT again", async () => {
+    // The SDK's own signing builds the URL from a fictional delegation; nothing is sent.
+    const real = await vi.importActual<typeof BlobSdk>("@vercel/blob");
+    blob.presignUrl.mockImplementation(real.presignUrl);
+    const scope = {
+      storeId: "AbC123xyz",
+      pathname: "k-file",
+      operations: ["put"],
+      validUntil: NOW + LINK_SECONDS * 1000,
+      maximumSizeInBytes: 1234,
+      allowedContentTypes: ["application/octet-stream"],
+    };
+    const payload = Buffer.from(JSON.stringify(scope)).toString("base64url");
+    blob.issueSignedToken.mockResolvedValue({ ...SIGNED, delegationToken: `${payload}.fictional` });
+    const { url } = await store().uploadUrl("k-file", {
+      type: "application/octet-stream",
+      bytes: 1234,
+      expiresIn: LINK_SECONDS,
+    });
+    const params = new URL(url).searchParams;
+    expect(params.get("pathname")).toBe("k-file");
+    expect(params.get("vercel-blob-allow-overwrite")).toBe("true");
   });
 
   it("signs a download of that key only, for the link's lifetime", async () => {

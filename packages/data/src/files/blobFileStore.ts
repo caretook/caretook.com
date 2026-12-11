@@ -7,8 +7,9 @@ import type { FileStore } from "./fileStore";
 // GETs through links signed here (`issueSignedToken` scopes a delegation to
 // one key and operation, `presignUrl` signs the concrete URL), each lasting
 // as long as asked. An upload link only takes up to the declared size, of the
-// declared type. Uploads go to Blob's API host, downloads to the store's own
-// host; `blobOrigins` names both for the CSP.
+// declared type, and may replace what its key already holds. Uploads go to
+// Blob's API host, downloads to the store's own host; `blobOrigins` names both
+// for the CSP.
 
 /** Blob's API, where presigned uploads go (the SDK's default, unless overridden as the SDK allows). */
 const DEFAULT_API_URL = "https://vercel.com/api/blob";
@@ -71,6 +72,9 @@ export const blobFileStore = (token: string): FileStore => {
         pathname: key,
         access: "private",
         validUntil,
+        // A retried begin for the same row reuses its keys, so a second PUT
+        // to a key already stored must not be refused.
+        allowOverwrite: true,
         ...limits,
       });
       return { url: presignedUrl, headers: uploadHeaders(type) };
