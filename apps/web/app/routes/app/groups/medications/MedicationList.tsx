@@ -53,7 +53,7 @@ export function MedicationList({
   passes,
   text,
   status,
-  type = null,
+  types = [],
   due,
   dueReady,
   tagged = false,
@@ -67,7 +67,8 @@ export function MedicationList({
   /** What's typed in the search box. */
   text: string;
   status: MedicationStatus | null;
-  type?: MedicationType | null;
+  /** The types chosen: one names the kind in the empty line, none or several read as medications. */
+  types?: readonly MedicationType[];
   /** Today's doses (`useDueDoses`), for an as-needed Log's warnings. */
   due: DueDoses;
   dueReady: boolean;
@@ -78,10 +79,10 @@ export function MedicationList({
 }) {
   const t = useText(medicationPages);
   const shown = list.current.length + list.stopped.length;
-  const what = t(`list.what.${status ?? "all"}.${type ?? "all"}`);
+  const what = t(`list.what.${status ?? "all"}.${types.length === 1 ? types[0] : "all"}`);
   const { easyRole, canWrite } = useGroup();
   const logging = { canWrite, due, dueReady };
-  const filtered = !!text.trim() || !!status || !!type || tagged;
+  const filtered = !!text.trim() || !!status || types.length > 0 || tagged;
   const emptyMark = filtered ? undefined : sectionAccent("medications", { easy: easyRole });
   return (
     <>
