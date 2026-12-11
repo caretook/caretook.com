@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { forgetUserData } from "../auth/forgetUserData";
 import {
+  changeKeepList,
   DEVICE_FILES_DB,
   forgetDeviceFiles,
   keep,
@@ -125,6 +126,15 @@ describe("the device file store", () => {
       expect(replaced).toBe(false);
       expect(await waiting(ROBIN)).toEqual([]);
     });
+  });
+
+  test("the keep list holds only document ids, and stays through a wipe", async () => {
+    const userId = crypto.randomUUID();
+    const ids = [crypto.randomUUID(), crypto.randomUUID()];
+    for (const id of ids) await changeKeepList(userId, id, true);
+    expect(await storedInDevice(["keep", userId])).toStrictEqual(ids);
+    await forgetDeviceFiles();
+    expect(await storedInDevice(["keep", userId])).toStrictEqual(ids);
   });
 
   describe("forgetting", () => {
