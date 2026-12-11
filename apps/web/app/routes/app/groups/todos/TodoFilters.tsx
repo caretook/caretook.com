@@ -1,4 +1,4 @@
-import type { FilterMenuProps, ListChoiceSpec, SearchFilterBarProps } from "~/components/ui";
+import type { ListChoiceSpec, SearchFilterBarProps } from "~/components/ui";
 import type { FilterSheetSection, FilterState } from "../../../../components/ui/filterModel";
 import type { TodoWho } from "~/lib/todos/todoList";
 import type { TodoView } from "~/lib/todos/todoView";
@@ -8,10 +8,8 @@ import { labelWords, todoPages } from "@caretook/data/i18n";
 import { filterName, todoView, todoWho } from "@caretook/data/labels/filters";
 import { TAG_PARAM } from "@caretook/data/schema";
 import { activeWords } from "../../../../lib/i18n/useWords";
-import { setTagFilter, tagFilterSection } from "../../../../lib/tags/tagFilter";
-import { clearWho, DEFAULT_WHO, setTodoQuery, TODO_WHO, WHO_PARAM } from "../../../../lib/todos/todoList";
-import { setTodoView, SUBTASKS_PARAM, todoViewOf, todoViewSection } from "../../../../lib/todos/todoView";
-import { whoSection } from "./whoSection";
+import { DEFAULT_WHO, setTodoQuery, TODO_WHO, WHO_PARAM } from "../../../../lib/todos/todoList";
+import { SUBTASKS_PARAM } from "../../../../lib/todos/todoView";
 
 /**
  * The Todos tab's search and filter bar (the Planner's header puts it under
@@ -55,6 +53,7 @@ export const todoFilterBar = ({
     specs: todoSheetSpecs(tags),
     state: todoSheetState(who, chosenTags, view),
     count,
+    noun: "todos",
   },
 });
 
@@ -114,19 +113,3 @@ export const todoSheetState = (
     ...(view === "own" ? { [SUBTASKS_PARAM]: ["own"] } : {}),
   },
 });
-
-/** The Filter menu's data for the list: its sections and where Clear filters goes. */
-export const todoFilterMenu = (
-  search: string,
-  who: TodoWho,
-  tags: readonly { id: string; name: string }[],
-  view: TodoView = todoViewOf(search),
-  words: Words = activeWords(),
-): FilterMenuProps => {
-  const tag = tagFilterSection(search, tags, words);
-  return {
-    label: words.of(todoPages)("filters.label"),
-    clear: setTodoView(setTagFilter(clearWho(search), null), "tree"),
-    sections: [whoSection(search, who, words), ...(tag ? [tag] : []), todoViewSection(search, view, words)],
-  };
-};

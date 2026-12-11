@@ -7,7 +7,6 @@ import { todoPickerOptions } from "./entryTodoPicker";
 import { linkOptions, linkTypeChips } from "./linkOptions";
 import { emptyTodosText } from "./todoList";
 import { todoStripText } from "./todoStrip";
-import { todoViewSection } from "./todoView";
 
 const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 const ZONE = "America/Los_Angeles";
@@ -43,7 +42,6 @@ describe("the todo list's and the box's words, in English and Spanish", () => {
   });
 
   it("labels the view, the types, the choices and when a todo is due", () => {
-    expect(todoViewSection("?subtasks=own", undefined, SPANISH).chipLabel).not.toBe("Subtasks on their own");
     expect(linkTypeChips(SPANISH).map((c) => c.label)).toEqual([
       "Todos",
       "Profesionales",

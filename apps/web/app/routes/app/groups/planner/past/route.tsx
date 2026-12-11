@@ -5,7 +5,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { useState } from "react";
 import { useLocation } from "react-router";
-import { OlderEntries } from "~/components/entry";
+import { OlderEntries, ShowOnlyContext } from "~/components/entry";
 import { getGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
@@ -21,6 +21,7 @@ import {
   onlyQueryChanged,
   parsePastFilters,
   pastEndText,
+  pastShowOnly,
   plannerQueryOf,
 } from "../upcomingFilters";
 import { UpcomingList } from "../UpcomingList";
@@ -83,20 +84,22 @@ export default function PastEvents({ loaderData, params }: Route.ComponentProps)
   return (
     <Page data-past-events>
       <PlannerHeader view="past" bar={bar} />
-      <UpcomingList
-        data={data}
-        groupId={groupId}
-        label={t("list.past")}
-        empty={emptyPastText(names(chosen), text, names(data.pastTags), words)}
-      >
-        <OlderEntries
-          hasOlder={data.hasOlder}
-          loading={data.loadingOlder}
-          empty={data.sections.length === 0}
-          onLoadOlder={data.loadOlder}
-          endText={pastEndText(words)}
-        />
-      </UpcomingList>
+      <ShowOnlyContext.Provider value={pastShowOnly}>
+        <UpcomingList
+          data={data}
+          groupId={groupId}
+          label={t("list.past")}
+          empty={emptyPastText(names(chosen), text, names(data.pastTags), words)}
+        >
+          <OlderEntries
+            hasOlder={data.hasOlder}
+            loading={data.loadingOlder}
+            empty={data.sections.length === 0}
+            onLoadOlder={data.loadOlder}
+            endText={pastEndText(words)}
+          />
+        </UpcomingList>
+      </ShowOnlyContext.Provider>
     </Page>
   );
 }

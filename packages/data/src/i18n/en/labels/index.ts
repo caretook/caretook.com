@@ -13,7 +13,7 @@ import { providerType, providerTypes } from "./providers";
 import { periodType, periodTypeShort, periodTypeNow } from "./carePeriods";
 import { repeatPreset, repeatUnit } from "./appointments";
 import { reminderLead } from "./calendars";
-import { filterAny, filterName, todoView, todoViewChip, todoWho } from "./filters";
+import { filterAny, filterName, todoView, todoWho } from "./filters";
 
 // What the fixed values are called: one map per enum, keyed by the value, so a label's key is
 // `<map>.<value>` (`t("medicationForm.tablet")`). Each area's maps are plain values in a module of their own,
@@ -63,5 +63,4 @@ export const labels = defineNamespace("labels", {
   filterAny,
   todoWho,
   todoView,
-  todoViewChip,
 });

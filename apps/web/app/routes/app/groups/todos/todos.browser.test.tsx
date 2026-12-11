@@ -118,7 +118,8 @@ const openFilters = async () => {
 const chips = () =>
   [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
 const chip = (label: string) => page.getByRole("button", { name: `${label}: clear this filter` });
-const resultLine = (count: number) => page.getByText(textOf(common)("kit.activeFilters.result", { count }));
+const resultLine = (count: number) =>
+  page.getByText(textOf(common)("kit.activeFilters.result.todos", { count }));
 const openTitles = () =>
   [...document.querySelectorAll("[data-todo-section]:not([data-todo-section=done]) [data-todo-title]")].map(
     (el) => el.textContent?.trim(),
@@ -226,6 +227,13 @@ describe("the todo list", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     await expect.element(resultLine(2)).toBeVisible();
     await userEvent.keyboard("{Escape}");
+  });
+
+  test("two tags chosen with nothing matching: the empty text says or", async () => {
+    const urgent = tag("Urgent");
+    const knee = tag("Knee");
+    await open("owner", `${LIST}?tag=${urgent.id}&tag=${knee.id}`, [...world(), urgent, knee]);
+    await expect.element(page.getByText("No open todos tagged “Urgent or Knee”.")).toBeVisible();
   });
 
   test("an old ?who=mine&tag= link lists as before, and an unknown tag drops", async () => {

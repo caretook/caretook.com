@@ -10,7 +10,7 @@ import { Outlet, useLocation } from "react-router";
 import { useTodoTick } from "~/components/todos";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
-import { formatList } from "~/lib/core/format";
+import { formatOrList } from "~/lib/core/format";
 import { textOf } from "~/lib/i18n/text";
 import { useWords } from "~/lib/i18n/useWords";
 import { subtaskProgressQuery, todosQuery, todoTreesQuery } from "~/lib/todos/todos.sync";
@@ -116,7 +116,7 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
           list.who,
           text,
           list.chosenTags.length
-            ? formatList(
+            ? formatOrList(
                 list.chosenTags.map((t) => t.name),
                 words.language,
               )

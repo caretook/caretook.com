@@ -148,7 +148,7 @@ describe("FilterSheet", () => {
     const onChange = vi.fn<(next: FilterState) => void>();
     const { screen } = await renderInRouter(<Harness onChange={onChange} />);
     await expect
-      .element(screen.getByRole("button", { name: t("kit.filterSheet.show", { count: 12 }) }))
+      .element(screen.getByRole("button", { name: t("kit.filterSheet.show.entries", { count: 12 }) }))
       .toBeVisible();
     // Nothing on: no Clear all.
     expect(screen.getByRole("button", { name: t("kit.filterSheet.clearAll") }).query()).toBeNull();

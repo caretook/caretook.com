@@ -92,7 +92,7 @@ const choose = async (...options: string[]) => {
 };
 /** The result line under the chips. */
 const resultLine = () => getByCss("main [data-filter-result]");
-const result = (count: number) => textOf(common)("kit.activeFilters.result", { count });
+const result = (count: number) => textOf(common)("kit.activeFilters.result.items", { count });
 const TABS = 'main nav[aria-label="Upcoming, past, todos or tags"]';
 const tab = (label: string) =>
   [...document.querySelectorAll<HTMLAnchorElement>(`${TABS} a`)].find(

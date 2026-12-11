@@ -237,7 +237,7 @@ describe("the directory", () => {
     expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
     await expect
       .element(getByCss("main [data-filter-result]"))
-      .toHaveTextContent(textOf(common)("kit.activeFilters.result", { count: 3 }));
+      .toHaveTextContent(textOf(common)("kit.activeFilters.result.providers", { count: 3 }));
   });
 
   test("a search that matches nothing says so, naming the search", async () => {

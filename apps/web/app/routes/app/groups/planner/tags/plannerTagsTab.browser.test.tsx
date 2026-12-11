@@ -259,7 +259,7 @@ describe("the Planner's Tags tab", () => {
     // Knee's todo and Home care's: the rows listed.
     await expect
       .element(getByCss("main [data-filter-result]"))
-      .toHaveTextContent(textOf(common)("kit.activeFilters.result", { count: 2 }));
+      .toHaveTextContent(textOf(common)("kit.activeFilters.result.items", { count: 2 }));
     await userEvent.click(sheet.getByRole("button", { name: "Todos", exact: true }));
     await expect.poll(() => device.location()).toBe(TAGS_URL);
     await expect.poll(homeRows).toHaveLength(5);

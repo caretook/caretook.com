@@ -83,6 +83,7 @@ export function DirectoryFilterRow({
         specs: [TYPE_SPEC, tagSpec(groupTags.map((tag) => tag.id))],
         state,
         count,
+        noun: "providers",
       }}
     />
   );

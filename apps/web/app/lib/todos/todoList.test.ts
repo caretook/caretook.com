@@ -2,11 +2,9 @@ import { todos as todoText } from "@caretook/data/i18n";
 import { todoWho } from "@caretook/data/labels/filters";
 import { describe, expect, it } from "vitest";
 import {
-  clearWho,
   emptyTodosText,
   parseWho,
   setTodoQuery,
-  setWho,
   showsTodo,
   TODO_WHO,
   todoQueryOf,
@@ -51,12 +49,11 @@ const shape = (node: Node): Shape => [
 ];
 
 describe("the chip", () => {
-  it("reads and writes ?who=", () => {
+  it("reads ?who=", () => {
     expect(parseWho("?who=mine")).toBe("mine");
     expect(parseWho("?who=unassigned")).toBe("unassigned");
     expect(parseWho("?who=bogus")).toBeNull();
     expect(parseWho("")).toBeNull();
-    expect(setWho("?x=1", "everyone")).toBe("?x=1&who=everyone");
   });
 
   it("defaults to Everyone, first in the menu; an explicit ?who= wins", () => {
@@ -65,12 +62,6 @@ describe("the chip", () => {
     expect(whoOf("?who=bogus")).toBe("everyone");
     expect(whoOf("?who=mine")).toBe("mine");
     expect(whoOf("?who=unassigned")).toBe("unassigned");
-  });
-
-  it("clears ?who= and keeps the rest", () => {
-    expect(clearWho("?who=mine")).toBe("");
-    expect(clearWho("?x=1&who=mine")).toBe("?x=1");
-    expect(clearWho("")).toBe("");
   });
 
   it("shows a typed name's todo under Everyone only", () => {
