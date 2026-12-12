@@ -1,6 +1,6 @@
 import type { AsNeededRound, DoseStatus, DoseSlot, DuePass } from "@caretook/data/schema";
 
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { dismissToast, toast } from "~/components/ui";
 import { activeWords } from "~/lib/i18n/useWords";
 import { messageText } from "~/lib/i18n/errorText";
@@ -20,8 +20,11 @@ import { loadDueDoses, passHasCurrentMedications, toDueDosesInput } from "~/lib/
 import { logDose, logDoses } from "~/lib/medications/medications.sync";
 import {
   asNeededGivenThen,
+  asNeededRounds,
+  dueDoses,
   givenAllByName,
   isAsNeededRound,
+  isOpen,
   nothingAtThatTime,
   passLoggedLabel,
   passTitle,
@@ -75,6 +78,26 @@ export function offerUndoToast(
   });
 }
 
+/** What a press logs for: its open slots, or an as-needed round with the rounds given before it. */
+type Pressed = readonly DoseSlot[] | AsNeededRound;
+const slotKey = (slot: DoseSlot) => `${slot.medication.id}@${slot.at}`;
+const pressedKey = (pressed: Pressed) =>
+  isAsNeededRound(pressed) ? `${pressed.passId}#${pressed.count}` : pressed.map(slotKey).join(" ");
+
+/** Whether the device's rows (`input`) still want what was pressed: a slot of it open, no round given since. */
+function stillWanted(pressed: Pressed, input: ReturnType<typeof toDueDosesInput>) {
+  const due = dueDoses(input);
+  if (isAsNeededRound(pressed)) {
+    const round = asNeededRounds(due, input.passes).find((r) => r.passId === pressed.passId);
+    return !round || round.count <= pressed.count;
+  }
+  const open = new Set([...due.slots, ...due.tomorrow].filter(isOpen).map(slotKey));
+  return pressed.some((slot) => open.has(slotKey(slot)));
+}
+
+/** A press that wrote nothing because it repeats one: no failure, so no message. */
+const REPEATED = { ok: false, error: null } as const;
+
 /**
  * Logging doses by pass, the one path for Today, the Dose sheet and the
  * timeline's medication strip. Local writes, so they work offline.
@@ -96,7 +119,11 @@ export function offerUndoToast(
  * - `logSlot(slot, status, { note, passLogId })`: one medication of a pass
  *   (or a time of its own), now (`slotDose`); in a pass it joins the pass's
  *   round, so the round stays one log.
- * Each control has its own, so `busy` and `error` are its own. Under an
+ * Each control has its own, so `busy` and `error` are its own. One press, one
+ * log: a press while another is out is dropped, and so is one repeated after
+ * the write is through but before the screen shows it (the same slots as the
+ * last write, answered in the device's rows); both resolve false with no
+ * `error`. A refused write, or one undone, can be logged again. Under an
  * `UndoToastProvider` (the Schedule tab) both offer Undo as a toast instead,
  * a single dose's too ("Tylenol logged · Undo"); only once the write is
  * through (a refusal stays `error`).
@@ -105,26 +132,41 @@ export function usePassLog(groupId: string) {
   const asToast = useUndoToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Refs decide, not `busy`: that lands on a later render, which a double click beats.
+  const pending = useRef(false);
+  /** The last press written (`pressedKey`): the screen may still offer it. */
+  const written = useRef<string | null>(null);
 
-  const run = useCallback(async (write: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await write();
-      if (!result.ok) setError(result.error);
-      return result.ok;
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+  const run = useCallback(
+    async (pressed: Pressed, write: () => Promise<{ ok: true } | { ok: false; error: string | null }>) => {
+      if (pending.current) return false;
+      pending.current = true;
+      setBusy(true);
+      setError(null);
+      try {
+        const result = await write();
+        if (result.ok) written.current = pressedKey(pressed);
+        else setError(result.error);
+        return result.ok;
+      } finally {
+        pending.current = false;
+        setBusy(false);
+      }
+    },
+    [],
+  );
 
   const givenAll = useCallback(
-    (pass: DuePass | AsNeededRound, { place = null }: { place?: string | null } = {}) =>
-      run(async () => {
+    (pass: DuePass | AsNeededRound, { place = null }: { place?: string | null } = {}) => {
+      const pressed = isAsNeededRound(pass) ? pass : pass.open;
+      return run(pressed, async () => {
         const db = getSync();
         const now = new Date();
         const input = toDueDosesInput(await loadDueDoses(db, groupId, now), now);
-        const writes = givenAllByName(input, input.passes, pass);
+        const repeat = written.current === pressedKey(pressed) && !stillWanted(pressed, input);
+        if (repeat && !isAsNeededRound(pass)) return REPEATED;
+        // An as-needed one repeated says it was given, as one given that minute does.
+        const writes = repeat ? [] : givenAllByName(input, input.passes, pass);
         const named = isAsNeededRound(pass) ? { name: pass.name, slots: [] } : pass;
         if (!writes.length) {
           // As quick entry decides: an as-needed one with medications in it gave that minute's round already.
@@ -139,7 +181,8 @@ export function usePassLog(groupId: string) {
         if (asToast) offerUndoToast(groupId, label, result.ids);
         else offerUndo({ groupId, label, doseIds: result.ids, place });
         return result;
-      }),
+      });
+    },
     [groupId, run, asToast],
   );
 
@@ -149,8 +192,14 @@ export function usePassLog(groupId: string) {
       status: DoseStatus,
       { note, passLogId }: { note?: string; passLogId?: string | null } = {},
     ) =>
-      run(async () => {
-        const result = await logDose(getSync(), groupId, slotDose(slot, status, { note, passLogId }));
+      run([slot], async () => {
+        const db = getSync();
+        if (written.current === pressedKey([slot])) {
+          const now = new Date();
+          const input = toDueDosesInput(await loadDueDoses(db, groupId, now), now);
+          if (!stillWanted([slot], input)) return REPEATED;
+        }
+        const result = await logDose(db, groupId, slotDose(slot, status, { note, passLogId }));
         if (result.ok && asToast)
           offerUndoToast(groupId, doseUndoLabel(slot.medication.name, status, activeWords()), [result.id]);
         return result;

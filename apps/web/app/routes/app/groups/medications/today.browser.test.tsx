@@ -552,6 +552,40 @@ describe("passes", () => {
     expect((await doses(device)).map((d) => d.medicationId)).toEqual([XA.id]);
   });
 
+  test("Given all and Given log once on a double click and a press before the dose shows; Given after Undo logs again", async () => {
+    const device = await open([ROUNDS, XA, YB, DONEPEZIL]);
+    const logged = async () => (await doses(device)).map((d) => d.medicationId).sort();
+    // A double click, led by two presses at once (the second before any render, the first's write still out),
+    // then one as soon as the button takes presses again: the dose is written, not shown yet.
+    const pressAgain = async (button: HTMLElement) => {
+      let pressed = false;
+      const observer = new MutationObserver(() => {
+        if (pressed || button.matches(":disabled")) return;
+        pressed = true;
+        button.click();
+      });
+      observer.observe(button, { attributeFilter: ["disabled"] });
+      const twice = () => [1, 2].forEach(() => button.click());
+      button.addEventListener("pointerdown", twice, { once: true });
+      await userEvent.dblClick(button);
+      await expect.poll(() => button.isConnected).toBe(false);
+      observer.disconnect();
+      await device.settle();
+    };
+    const give = () => found(() => slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-give]"));
+
+    await pressAgain(await found(() => card(ROUNDS.id)?.querySelector<HTMLElement>("[data-given-all]")));
+    expect(await logged()).toEqual([XA.id, YB.id].sort());
+    await pressAgain(await give());
+    expect(await logged()).toEqual([XA.id, YB.id, DONEPEZIL.id].sort());
+    expect(TODAY()?.querySelector('[role="alert"]')).toBeNull();
+
+    await undo("Donepezil logged");
+    await expect.poll(logged).toEqual([XA.id, YB.id].sort());
+    await userEvent.click(await give());
+    await expect.poll(logged).toEqual([XA.id, YB.id, DONEPEZIL.id].sort());
+  });
+
   test("two Given doses on yesterday's slot leave today's due, not given", async () => {
     const DAY = 24 * 60;
     const added = clockMoment(-3 * DAY);
