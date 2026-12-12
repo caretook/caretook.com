@@ -6,6 +6,7 @@ import type * as SearchModuleNs from "../search/search.sync";
 import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { clearRemembered } from "./remembered";
+import { stuckDatabase, watchResume } from "./resumeCheck";
 import { advanceStartup, resetStartup } from "./startup";
 
 export type { SyncDb };
@@ -22,6 +23,8 @@ type SearchModule = typeof SearchModuleNs;
 let current: Promise<SyncDb> | null = null;
 let ready: SyncDb | null = null;
 let searchIndex: Promise<SearchModule> | null = null;
+/** Stops the open database's resume check (`watchOpenDatabase`). */
+let stopResumeCheck: (() => void) | null = null;
 /** Set by `installTestDatabase` only: whether a test device counts as synced. */
 let testFirstSyncDone: boolean | null = null;
 
@@ -95,13 +98,36 @@ export const openSync = async (userId: string): Promise<SyncDb> => {
         void m.startSearchIndex(db);
         return m;
       });
-      return (ready = db);
+      ready = db;
+      watchOpenDatabase(db);
+      return db;
     })
     .catch((e: unknown) => {
       current = null;
       throw e;
     });
   return current;
+};
+
+/** Checks that `db` still answers each time the page is shown again (`./resumeCheck`). */
+const watchOpenDatabase = (db: SyncDb) => {
+  if (typeof document === "undefined") return;
+  let storage: Storage | null = null;
+  try {
+    storage = window.sessionStorage;
+  } catch {
+    // Blocked storage: no guard, so no reload on its own.
+  }
+  stopResumeCheck = watchResume({
+    // The first download can hold the database for long, so it isn't asked until that's done.
+    read: async () =>
+      isFirstSyncDone(db) &&
+      (await db.powersync.getOptional<Computed<{ id: number }>>("SELECT id FROM ps_crud LIMIT 1")),
+    page: document,
+    storage,
+    build: import.meta.env.BUILD_TARGET,
+    reload: () => window.location.reload(),
+  });
 };
 
 /**
@@ -181,6 +207,10 @@ export const closeSync = async ({
  */
 const forgetOpen = async (): Promise<SyncDb | null> => {
   const db = ready ?? (current ? await current.catch(() => null) : null);
+  // Before the database goes: a wipe holds it, and must never end in a reload.
+  stopResumeCheck?.();
+  stopResumeCheck = null;
+  stuckDatabase.set(null);
   current = null;
   ready = null;
   closeWatches();
