@@ -42,10 +42,32 @@ const TEXT_FIELD = [
   '[contenteditable]:not([contenteditable="false"])',
 ].join(", ");
 
-/** Whether a reload could lose something: a dialog or sheet open, a text field focused, or text in one. */
+/**
+ * Whether a form's control is off its default: a select, a tick, a radio or a
+ * picked file. React sets a tick's default as it mounts, controlled or not, but
+ * marks no default option on a controlled select: that one can't be told, so it
+ * counts as unchanged, or an untouched form would never reload.
+ */
+const isChanged = (control: Element) => {
+  if (control instanceof HTMLSelectElement) {
+    const options = [...control.options];
+    return options.some((o) => o.defaultSelected) && options.some((o) => o.selected !== o.defaultSelected);
+  }
+  return (
+    control instanceof HTMLInputElement &&
+    (control.checked !== control.defaultChecked || !!control.files?.length)
+  );
+};
+
+/**
+ * Whether a reload could lose something: a dialog or sheet open, a text field
+ * focused, text in one, or a form's changed control (outside a form, a tick or
+ * a choice saves at once).
+ */
 const openOrTyped = () => {
   if (document.querySelector('dialog[open], [role="dialog"]')) return true;
   if (document.activeElement?.closest(TEXT_FIELD)) return true;
+  if ([...document.forms].some((form) => [...form.elements].some(isChanged))) return true;
   return [...document.querySelectorAll(TEXT_FIELD)].some((field) =>
     field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
       ? field.value !== ""
