@@ -801,7 +801,7 @@ describe("the component tier's ceiling", () => {
     expect(v.time.jobs).toEqual(["components"]);
     expect(ceilingBreach(v)).toEqual({
       job: "components",
-      measure: "ceiling 150 s",
+      measure: "ceiling 150 s, booked",
       seconds: 162,
       verdict: "fail",
       armed: true,
@@ -864,7 +864,7 @@ describe("the component tier's ceiling", () => {
     );
     expect(ceilingBreach(v)).toEqual({
       job: "components",
-      measure: "ceiling 150 s",
+      measure: "ceiling 150 s, booked",
       seconds: 105,
       verdict: "warn",
       armed: true,
