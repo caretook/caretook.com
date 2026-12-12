@@ -203,6 +203,25 @@ test("on a page that scrolls, the arrow keys reach both ends of a long list with
   expect(onSelect.mock.calls).toEqual([["p0"]]);
 });
 
+test("with room to spare, a long list stops at its cap and scrolls to its last option", async () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, label: `Person ${i}` }));
+  await renderInRouter(<Person options={many} />);
+  await userEvent.click(page.getByRole("combobox", { name: "Person" }));
+  const box = () => LIST()?.parentElement;
+  await expect.poll(() => box()?.offsetHeight).toBeLessThanOrEqual(288);
+  // The cap isn't the window's edge: there's room below it.
+  expect(box()?.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight - 100);
+  expect(box()?.scrollTop).toBe(0);
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.poll(() => box()?.scrollTop).toBeGreaterThan(0);
+  const last = page.getByRole("option", { name: "Person 29", exact: true });
+  await expect.element(last).toHaveAttribute("data-focused", "true");
+  const at = last.element().getBoundingClientRect();
+  const edges = box()?.getBoundingClientRect();
+  expect(at.top).toBeGreaterThanOrEqual(edges?.top ?? Infinity);
+  expect(at.bottom).toBeLessThanOrEqual(edges?.bottom ?? 0);
+});
+
 describe("left before its list shows", () => {
   /** Acts as soon as the field has focus, before the next frame. */
   const onFocus = (act: (field: HTMLElement) => void) =>
