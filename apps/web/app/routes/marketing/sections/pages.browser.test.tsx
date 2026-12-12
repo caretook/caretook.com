@@ -1,12 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
+import { faqItems } from "../faq/content";
 import * as faq from "../faq/route";
 import { content as features, featureSections } from "../features/content";
 import { homeContent } from "../home/content";
 import { homeContentEs } from "../home/content.es";
 import { contentEs as featuresEs } from "../features/content.es";
 import { layoutContentEs } from "../layout/content.es";
+import { inlineParts } from "./legal";
 import { Showcase } from "./PageSections";
 import type { ShowcaseContent } from "./types";
 import { textContrast } from "../../../../test/contrast";
@@ -254,6 +256,39 @@ test("the FAQ's JSON-LD matches its visible questions and answers", async () => 
   const faqPage = ld.find((d) => d["@type"] === "FAQPage");
   expect(visible.length).toBeGreaterThan(0);
   expect(faqPage?.mainEntity?.map((e) => ({ q: e.name, a: e.acceptedAnswer.text }))).toEqual(visible);
+});
+
+test("on /faq a link written in an answer is drawn as that link, and no answer shows its markup", async () => {
+  const { screen } = await openMarketing("/faq");
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const links = faqItems.flatMap((item) =>
+    item.answer.flatMap((p) => inlineParts(p).filter((part) => typeof part !== "string")),
+  );
+  expect(links.length).toBeGreaterThan(0);
+  const drawn = [...document.querySelectorAll("[data-faq-item] a")].map((a) => ({
+    text: a.textContent?.trim(),
+    href: a.getAttribute("href"),
+  }));
+  for (const link of links) expect(drawn).toContainEqual({ text: link.text, href: link.href });
+  for (const item of document.querySelectorAll("[data-faq-item]"))
+    expect(item.textContent).not.toContain("](");
+});
+
+test("the FAQ marks exactly the draft items, and the Spanish one marks none", async () => {
+  const { screen } = await openMarketing("/faq");
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const marked = [...document.querySelectorAll("[data-faq-item]")]
+    .filter((item) => item.querySelector("[data-draft]"))
+    .map((item) => item.querySelector("h3")?.textContent?.trim());
+  expect(marked.length).toBeGreaterThan(0);
+  expect(marked).toEqual(faqItems.filter((item) => item.draft).map((item) => item.question));
+});
+
+test("the Spanish FAQ has no draft mark", async () => {
+  const { screen } = await openMarketing("/es/faq");
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(document.querySelectorAll("[data-faq-item]").length).toBeGreaterThan(0);
+  expect(document.querySelector("[data-draft]")).toBeNull();
 });
 
 describe.each(["light", "dark"] as const)("every primary icon in %s", (theme) => {

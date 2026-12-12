@@ -72,10 +72,21 @@ describe("claims discipline", () => {
     expect(strings(layoutContent)).toContain(layoutContent.footer.blurb);
   });
 
+  // The FAQ item whose question names HIPAA: its words are the user's (card a1697, 2026-12-11),
+  // so the HIPAA ban skips that item and only that item. Every other ban still reads it.
+  const hipaaItem = faqItems.find((item) => /hipaa/i.test(item.question));
+  const hipaaWords = new Set(hipaaItem ? strings(hipaaItem) : []);
+
+  it("finds the one FAQ item that may name HIPAA", () => {
+    expect(hipaaItem).toBeDefined();
+    expect(faqItems.filter((item) => /hipaa/i.test(strings(item).join(" ")))).toEqual([hipaaItem]);
+  });
+
   for (const [source, value] of SOURCES) {
     it(`never says a banned phrase in ${source}`, () => {
       for (const text of strings(value)) {
         for (const [name, pattern] of BANNED) {
+          if (source === "FAQ" && name === "HIPAA" && hipaaWords.has(text)) continue;
           expect(pattern.test(text), `${source} says ${name}: "${text}"`).toBe(false);
         }
       }

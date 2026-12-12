@@ -42,13 +42,14 @@ describe("FAQ content", () => {
     });
   });
 
-  it("places the no-apps question right after the audience question in getting-started", () => {
-    const group = content.groups.find((g) => g.id === "getting-started")!;
-    const at = group.items.findIndex((i) => i.question === "Who is Caretook for?");
-    expect(at).toBeGreaterThanOrEqual(0);
-    const next = group.items[at + 1];
-    expect(next).toBeDefined();
-    expect(next!.question).toMatch(/apps\?$/);
-    expect(next!.answer).toHaveLength(2);
+  it("writes the JSON-LD answers without link markup, each link as its text", () => {
+    const ld = faqPageJsonLd(faqItems);
+    const linked = faqItems.filter((i) => i.answer.some((p) => p.includes("](")));
+    expect(linked.length).toBeGreaterThan(0);
+    for (const entity of ld.mainEntity) expect(entity.acceptedAnswer.text).not.toContain("](");
+    const item = linked[0]!;
+    const label = /\[([^\]]+)\]\(/.exec(item.answer.join(" "))![1]!;
+    const entity = ld.mainEntity.find((e) => e.name === item.question)!;
+    expect(entity.acceptedAnswer.text).toContain(label);
   });
 });

@@ -20,7 +20,7 @@ import type { LegalBlock, LegalPageContent } from "./legal";
  * keys as "default" and then scrolls back to that key's stale saved position.
  */
 
-function Inline({ text }: { text: string }) {
+export function Inline({ text }: { text: string }) {
   return (
     <>
       {inlineParts(text).map((part, i) =>
