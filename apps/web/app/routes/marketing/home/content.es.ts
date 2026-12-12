@@ -20,8 +20,8 @@ export const homeContentEs = {
 
   hero: {
     lockup: {
-      descriptor: "Un diario de cuidado familiar, hecho por quienes han cuidado antes.",
-      link: ["hecho por", "quienes han cuidado antes"],
+      descriptor: "Un diario de cuidado familiar, hecho por quienes ya lo han vivido.",
+      link: ["hecho por", "quienes ya lo han vivido"],
     },
     lead: "Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que contar la historia tres veces.",
     primary: { label: "Únete a la lista de espera", href: waitlistPath("es") },
@@ -57,7 +57,7 @@ export const homeContentEs = {
       {
         icon: "planner",
         title: "Un planificador compartido",
-        body: "Citas y tareas, cada una con el nombre de quien se encarga. Cualquiera puede tomar una libre con “Yo me encargo”, así que la próxima vez que alguien pregunte “¿En qué puedo ayudar?”, la respuesta ya estará ahí.",
+        body: "Citas y tareas, cada una con el nombre de quien se encarga. Cualquiera puede tomar una que siga abierta con “Yo me encargo”, así que la próxima vez que alguien pregunte “¿En qué puedo ayudar?”, la respuesta ya estará ahí.",
       },
       {
         icon: "print",
