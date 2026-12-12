@@ -225,6 +225,9 @@ describe("adding a file to an entry", () => {
 
     // Its first connection still being made.
     await addFromBand(1);
+    // Its drain, started but not awaited by the add, ends before the device goes offline:
+    // one ending after would find no connection and rightly promise a later upload.
+    await drainOutbox(device.db, TEST_USER.id);
     online = false;
     await addFromBand(2);
     // Toasts show together, newest first: once the offline add's is up, an online one would be too.

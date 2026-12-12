@@ -20,11 +20,11 @@ Rules, tests: [components](components.md).
 - `Button`: `variant` (default `secondary`), `size`, `shape`, `block` (`buttonClass.ts`); `icon` (square unless shaped); `pressed` (toggle look; `outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel` (disabled, `aria-busy`); type `button`. An `aria-disabled` `<button>` keeps focus, no hover look; its handler ignores it. `to`: a router link (its props); `href`: a plain `<a>`. `buttonClass` (pure) underlies `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger. `OUTLINED`: filled on hover and press; ghosts: `GHOST_FILL` (base-300 `--btn-bg`; an own `bg-` wins); non-`btn`s: `GHOST_BG`. `IconButton`/`Menu` `hitArea`: 44px `HIT_AREA` (header, `Sheet` Close, rows' ⋯).
 - `Menu`'s trigger is a `buttonClass` look, `className` only outer classes; `scrollable`: 320px `maxHeight`; `Popover`'s a look or a string. Nav link: `navLinkClass`. Solid `danger` only in a confirm, a delete-only form, or overdue Given all.
 - `FormFooter` (forms only): Cancel (`{ label, to }` or `{ label, onCancel }`) then submit `Button` (`submitLabel`, `busy`, `busyLabel`, `submitDisabled`, `danger`, `size`); right-aligned or `align="start"`; `status` slot.
-- `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits out an open menu; `busy` (running): nothing closes it (`closedby`). `TypedConfirmDialog` (`ui/typed`, never in the shell) adds `typed` (`{ label, matches, inputMode?, name? }`): confirm waits for `matches`; `onConfirm(text)`.
+- `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits out an open menu; `busy` (running): nothing closes it (`closedby`); ignores its own late close. `TypedConfirmDialog` (`ui/typed`, not the shell) adds `typed` (`{ label, matches, inputMode?, name? }`): confirm waits for `matches`; `onConfirm(text)`.
 - `ChoiceDialog` (`title`, `message`, up to 3 `choices` `{ id, label, tone }`, `onChoose(id)`): `ConfirmDialog`'s rules; stacked, then Cancel.
 - `PageHeader` `icon`, `accent`: soft title chip. `add`: a `label` and `to`, `onPress` or `items` (`menuLabel`); a primary `sm` icon-only `+`, last, after `actions`.
 - `Chevron` (`open`, `closed` `right`|`down`). `Collapse` (`open`, `id`, `axis` `block`|`inline`): closed is inert, hidden, mounted; the toggle keeps `aria-expanded`/`aria-controls`.
-- `ScrollFade` (a capped `flex flex-col` box).
+- `ScrollFade`: a capped flex column.
 - `Sheet` is full screen below `sm`, centred from it, above the tab bar (`placement="center"`: a card below the top inset, above the keyboard), on a blurred `primary` tint (`--sheet-scrim`); title (or `titleButton`) and Close in a 44px top band; `SHEET_BLEED` passes a centred one's padding; focus enters at mount, returns to its opener. Dismissals play the exit (`useSheetExit`). The topmost sheet holds a path change for the exit (not search, hash, a submission, reduced motion, `isSamePage`); a save plays it on its caller's navigation. `guardChanges`: a changed form asks "Discard changes?" on those or Back, not a save.
 - **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip` is `aria-hidden` unless labelled.
 - `UserAvatar` `look` beats `image`.
@@ -41,9 +41,9 @@ Rules, tests: [components](components.md).
 - `Message` (`{ tone, children }`): `error` `role="alert"`, others `status`; empty, it stays mounted.
 - `Notice` (`{ tone, icon?, action? }`): a soft alert, the tone's icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref` from `useLostFocus(gone)`: lost focus goes there.
 - `EmptyState`: optional action; `icon`, `accent`: soft circle.
-- `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 show (1 `nudge`); actions run once; 10 s, Undo 20 s (`null` stays), hover holds all; `secondAction` ghost. Phones: room at the page's or sheet's end (`--toast-height`, the stack's).
+- `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 show (1 `nudge`); actions run once; 10 s, Undo 20 s (`null` stays), hover holds all; `secondAction` ghost. Phones: room at the page's or sheet's end (`--toast-height`).
 - `Loading` (`{ label, lines? }`): a spinner, or with `lines` a `Skeleton` (`aria-hidden`, `data-skeleton`).
-- `PageLoading` (`{ message, back? }`): `LoadingMark`, Go back, a slow prompt at 10 s.
+- `PageLoading` (`{ message, back? }`): `LoadingMark`, Go back, slow prompt at 10 s.
 - `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
 - `SearchFilterBar`: search (`?q=`, `textFilter.ts`), Filter (the sheet), chips. It refills only when `?q=` changes; a search-string change is made over `useLatestSearch()` (pending first). `Highlight` (`MARK_CLASS`).
 

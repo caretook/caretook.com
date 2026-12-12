@@ -3,6 +3,7 @@ coverage/
 .react-router/
 .postgres/
 .loops/
+.local/
 .claude/worktrees/
 pnpm-lock.yaml
 packages/data/src/db/migrations/
