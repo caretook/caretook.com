@@ -80,7 +80,7 @@ export function SearchResults({
   const members = useMembers(groupId);
   const nameOf = (userId: string) => members.get(userId)?.name ?? t("formerMember");
   const imageOf = (userId: string) => members.get(userId)?.image ?? null;
-  const tagsReadOnly = group.easyRole;
+  const tagsReadOnly = true;
   // The easy roles' read-only sheet, when one is open.
   // Only which one: the sheet reads the row as it is now, so synced edits and deletes show (B-469).
   const [opened, setOpened] = useState<EasyOpenedRef | null>(null);
