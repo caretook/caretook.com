@@ -14,7 +14,7 @@ export const contentEs = {
       "Los términos para usar Caretook: tu cuenta, los registros de tu grupo de cuidado, qué es y qué no es Caretook, y el acceso anticipado.",
   },
   heading: "Términos de uso",
-  lastUpdated: "2026-11-18",
+  lastUpdated: "2026-12-11",
   draft: true,
   intro: [
     "Estos términos son el acuerdo entre tú y Caretook cuando usas el sitio web o la app. Cada sección empieza con un resumen breve en palabras sencillas, seguido del texto formal. Si los dos parecen diferir, se aplica el texto formal.",
@@ -91,9 +91,9 @@ export const contentEs = {
       id: "early-access",
       heading: "Acceso anticipado",
       summary:
-        "Caretook es gratis durante el acceso anticipado. Todavía se está construyendo, así que las funciones pueden cambiar y a veces puede no estar disponible.",
+        "Caretook es gratis para las familias y seguirá siendo gratis. Agreguemos lo que agreguemos más adelante, las familias que se unen ahora conservan todo lo que tienen. Todavía se está construyendo, así que las funciones pueden cambiar y a veces puede no estar disponible.",
       formal: [
-        "Por ahora, el Servicio se ofrece sin costo como un servicio de acceso anticipado. Las funciones pueden cambiar, agregarse o quitarse. Si introducimos planes de pago, te avisaremos con anticipación y no se te cobrará sin que aceptes pagar.",
+        "El Servicio es gratuito para las familias y seguirá siendo gratuito. Agreguemos lo que agreguemos más adelante, las familias que se unen ahora conservan todo lo que tienen, sin costo. Esta es una promesa sobre el precio: el Servicio todavía se está construyendo, y las funciones pueden cambiar, agregarse o quitarse. Si algún día ofrecemos algo de pago, te avisaremos con anticipación y no se te cobrará sin que aceptes pagar.",
         "El Servicio funciona sin conexión y se sincroniza cuando te vuelves a conectar. Cuando dos personas cambian el mismo registro mientras están desconectadas, el cambio más reciente puede reemplazar al otro. Por favor, no dependas de Caretook como la única copia de información importante.",
       ],
     },
@@ -101,9 +101,9 @@ export const contentEs = {
       id: "ending",
       heading: "Dejar de usarlo",
       summary:
-        "Puedes dejar de usar Caretook y pedirnos que borremos tu cuenta en cualquier momento. Podemos cerrar las cuentas que incumplan estos términos.",
+        "Puedes dejar de usar Caretook y borrar tu cuenta en cualquier momento. Si eres el único propietario de un grupo de cuidado con otros miembros, primero haz propietario a otra persona o borra el grupo. Podemos cerrar las cuentas que incumplan estos términos.",
       formal: [
-        "Puedes dejar de usar el Servicio en cualquier momento y pedirnos que borremos tu cuenta como se describe en la [Política de privacidad](/es/privacy#deletion). Podemos suspender o terminar el acceso al Servicio si incumples de forma sustancial estos Términos, si la ley lo exige o si dejamos de ofrecer el Servicio; en ese caso daremos un aviso razonable cuando podamos y una manera de pedir una copia de tus registros de cuidado.",
+        "Puedes dejar de usar el Servicio en cualquier momento, y borrar tu cuenta en la app o pedirnos que la borremos, como se describe en la [Política de privacidad](/es/privacy#deletion). Podemos suspender o terminar el acceso al Servicio si incumples de forma sustancial estos Términos, si la ley lo exige o si dejamos de ofrecer el Servicio; en ese caso daremos un aviso razonable cuando podamos y una manera de pedir una copia de tus registros de cuidado.",
       ],
     },
     {

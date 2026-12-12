@@ -10,6 +10,8 @@
  * don't write "free forever" unqualified, and don't promise future features
  * free (docs/domain/marketing.md, _Claims rule_). These promises do promise
  * them: those sentences are the user's exception, so keep them as written.
+ * The terms (`terms/content.ts`, `early-access`) make the same promise in their
+ * own words, as a promise about price (card a1711): change them together.
  */
 export const PRICE_HEADLINE = "Free for families";
 
