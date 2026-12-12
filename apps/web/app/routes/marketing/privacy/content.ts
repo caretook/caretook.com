@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-11-30",
+  lastUpdated: "2026-12-11",
   draft: true,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -87,7 +87,7 @@ export const content = {
             "comply with law and enforce our [Terms](/terms).",
           ],
         },
-        "We do not use health information for advertising, marketing to you on behalf of others, or building profiles for anyone else. Caretook staff do not browse care records. If support needs to look at a care group's records to help you, we will do so only with the family's permission, and the access is recorded. Disclosures the law requires are described under [Who can see your information](#sharing).",
+        "We do not use health information for advertising, marketing to you on behalf of others, or building profiles for anyone else. Caretook staff do not browse care records. We look at them only when someone asks us for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged information. Our rules require us to record that access and to tell the care group's owners afterwards. Disclosures the law requires are described under [Who can see your information](#sharing).",
       ],
     },
     {
@@ -162,9 +162,9 @@ export const content = {
       id: "security",
       heading: "How we protect it",
       summary:
-        "Information is encrypted in transit and at rest on our servers, access is limited by role, and staff see care records only with your family's permission, with that access recorded. No system is perfect, so we also plan for what happens if something goes wrong.",
+        "Information is encrypted in transit and at rest on our servers, and access is limited by role. Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. No system is perfect, so we also plan for what happens if something goes wrong.",
       formal: [
-        "We use administrative, technical and physical safeguards appropriate to the sensitivity of health information, including encryption in transit (TLS) and encryption at rest for our databases and backups, role-based access controls checked on our servers for every read and every change, hashed passwords and short-lived access tokens. Staff access to care records requires the family's permission and is recorded.",
+        "We use administrative, technical and physical safeguards appropriate to the sensitivity of health information, including encryption in transit (TLS) and encryption at rest for our databases and backups, role-based access controls checked on our servers for every read and every change, hashed passwords and short-lived access tokens. Staff access to care records is limited to the cases described under [How we use it](#how-we-use-it), and our rules require us to record it and to tell the care group's owners afterwards.",
         "The offline copy on your device is protected by your device's own security (such as its passcode and storage protections). Signing out deletes it. Please keep your device locked and sign out of shared devices.",
         "No method of transmission or storage is completely secure, and we cannot guarantee absolute security.",
       ],
@@ -183,11 +183,11 @@ export const content = {
       id: "deletion",
       heading: "Deleting your information",
       summary:
-        "While Caretook is in early access, deleting your data means writing to us at [privacy email] or through the contact page. We'll delete your account and what's tied to it, and confirm when it's done. In the app you can already delete entries, leave a group, or remove members.",
+        "You can delete your account yourself in the app: open Settings, then Account. Any care group only you are in is deleted too, and entries you added to shared groups stay there. If you're the only owner of a care group with other members, make someone else an owner or delete the group first. You can also ask us to do it, at [privacy email] or through the contact page. In the app you can also delete entries, leave a group, or remove members.",
       formal: [
-        "You may ask us to delete your account and personal information by writing to [privacy email] or using the [contact page](/contact). During early access, this is the way to delete your data; there is no self-service account deletion yet. We will verify your request, respond within 45 days (see the [Consumer health data notice](/health-data-privacy) for details), and confirm when the deletion is done.",
+        "You can delete your account yourself in the app (Settings, Account) while you are online. This cannot be undone, and any care group only you belong to is deleted with it. You may also ask us to delete your account and personal information by writing to [privacy email] or using the [contact page](/contact). Either way, if you are the only owner of a care group that has other members, you must first make another member an owner or delete the group. If you write to us, we will verify your request, respond within 45 days (see the [Consumer health data notice](/health-data-privacy) for details), and confirm when the deletion is done.",
         "In the app, writers can delete timeline entries, which hides them from everyone in the group, and any member can leave a care group. A deleted entry is permanently removed from our systems when deletion is requested, and from backups within [backup retention period].",
-        "Care records belong to a care group, and other members rely on them. When you delete your account, entries you added to a care group stay with that group unless you ask us to delete them too, or the group's owner asks us to delete the whole group. [Review: confirm this rule and the handling of a group whose last owner deletes their account.]",
+        "Care records belong to a care group, and other members rely on them. When you delete your account, entries you added to a care group stay with that group unless you ask us to delete them too, or an owner deletes the group. [Review: confirm this rule and the handling of a group whose last owner deletes their account.]",
         "We may keep limited information where the law requires it, and we will tell you if we do.",
       ],
     },
