@@ -1,4 +1,4 @@
-import type { MedicationSchedule, PassLike, ScheduleSlot } from "@caretook/data/schema";
+import type { MedicationSchedule, PassLike } from "@caretook/data/schema";
 
 import { isPassSlot, withoutPass } from "@caretook/data/schema";
 
@@ -53,18 +53,4 @@ export function initialSlots(
       .map(({ time, amount }, key) => ({ key, value: time, amount })),
     unknown,
   };
-}
-
-/**
- * The form's slots with a deleted clock pass's slot read as a time of its
- * own, for the summary: `withoutPass`'s rule (a slot already at that time
- * stays, keeping its amount, else taking the pass's) without its parse, since
- * rows being edited may be ones the schema refuses.
- */
-export function withOwnTime(slots: ScheduleSlot[], pass: Pick<PassLike, "id" | "time">): ScheduleSlot[] {
-  const amount = slots.find((slot) => isPassSlot(slot) && slot.passId === pass.id)?.amount;
-  const rest = slots.filter((slot) => !isPassSlot(slot) || slot.passId !== pass.id);
-  const own = rest.find((slot) => !isPassSlot(slot) && slot.time === pass.time);
-  if (!own) return [...rest, { time: pass.time, amount }];
-  return rest.map((slot) => (slot === own ? { ...own, amount: own.amount ?? amount } : slot));
 }

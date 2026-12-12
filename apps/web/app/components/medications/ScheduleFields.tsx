@@ -5,7 +5,7 @@ import type { MedicationSchedule, ScheduleSlot } from "@caretook/data/schema";
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { medications } from "@caretook/data/i18n";
-import { scheduleText, scheduleWithPasses } from "@caretook/data/schema";
+import { scheduleText, scheduleWithPasses, withOwnTime } from "@caretook/data/schema";
 import { Button, ChoiceGroup, TITLE_SECTION } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
@@ -13,7 +13,7 @@ import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FIELD, passAmountField } from "~/lib/medications/medicationFormData";
-import { initialSlots, withOwnTime } from "~/lib/medications/scheduleSlots";
+import { initialSlots } from "~/lib/medications/scheduleSlots";
 import { AsNeededFields } from "./AsNeededFields";
 import { IntervalFields } from "./IntervalFields";
 import { SetTimesFields } from "./SetTimesFields";
