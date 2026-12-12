@@ -71,6 +71,9 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
   // The session's id is read first: the wipe forgets it (another tab's too, while this one waited).
   const sessionId = confirmedSessionId() ?? hadSession;
   await wipeDevice(since);
+  // Naming nobody, the call (or its marker, later) would end whatever session
+  // the cookie holds: by now that of the person who signed in meanwhile.
+  if (!userId && since() !== null) return next;
   // Offline, the server's half is left pending (for this session) and
   // finished the next time the app reaches it, before any session check
   // (lib/auth/pendingSignOut). Named, so a cookie already someone else's stays.

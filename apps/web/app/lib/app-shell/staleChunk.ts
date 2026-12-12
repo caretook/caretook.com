@@ -46,13 +46,20 @@ export type ReloadEnv = {
   now: number;
 };
 
-/** Takes the one reload the guard allows: false on native, without storage, or within GUARD_MS of the last. */
-export function claimReload({ build, storage, now }: ReloadEnv): boolean {
+/**
+ * Takes the one reload the guard allows: false on native, without storage, or
+ * within `guardMs` of the last one marked under `key` (a failed chunk's, unless given).
+ */
+export function claimReload(
+  { build, storage, now }: ReloadEnv,
+  key = RELOAD_KEY,
+  guardMs = GUARD_MS,
+): boolean {
   if (build === "native" || !storage) return false;
   try {
-    const last = Number(storage.getItem(RELOAD_KEY));
-    if (Number.isFinite(last) && last > 0 && now - last < GUARD_MS) return false;
-    storage.setItem(RELOAD_KEY, String(now));
+    const last = Number(storage.getItem(key));
+    if (Number.isFinite(last) && last > 0 && now - last < guardMs) return false;
+    storage.setItem(key, String(now));
     return true;
   } catch {
     return false;
