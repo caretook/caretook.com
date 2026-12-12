@@ -3,7 +3,15 @@ import { beforeAll, describe, expect, it } from "vitest";
 // The app's own builders (pure, no React): the link must be the path the app routes.
 import { appUrls } from "../../../../apps/web/app/lib/app-shell/appUrls";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
-import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf, TEST_ORIGIN } from "./testing";
+import {
+  callTool,
+  connectAssistant,
+  enablePasswordSignIn,
+  mcpHandler,
+  textOf,
+  TEST_ORIGIN,
+  withoutIds,
+} from "./testing";
 
 // The outside contact tools through /mcp with tokens from the real OAuth
 // dance: an owner's assistant adds, changes and removes contacts, reads see
@@ -87,9 +95,9 @@ describe("outside contact tools", { timeout: 30_000 }, () => {
     expect(contacts).toEqual([
       { id: rosa, name: "Rosa Example", relationship: "Friend", emergencyRank: null, hasPhone: true },
     ]);
-    for (const r of [first, second, changed, removed, result]) {
-      expect(JSON.stringify(r.structuredContent) + textOf(r)).not.toMatch(/555|0142|0187/);
-    }
+    // Any part of a phone fails, however it is written; the random ids are masked first.
+    for (const r of [first, second, changed, removed, result])
+      expect(withoutIds(r)).not.toMatch(/555|0142|0187/);
     expect(textOf(result)).toContain(`${TEST_ORIGIN}${appUrls.profile(w.group.id, "emergency")}`);
     // The phone is stored, though never read back.
     const stored = ok(await careRecipientDetailsService.get(w.owner.ctx, w.group.id));
