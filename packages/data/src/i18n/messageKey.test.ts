@@ -43,7 +43,7 @@ describe("the errors catalog", () => {
 
   /** Codes that show the server's own message: staff's, the assistant's, and what no screen can cause. */
   const FALLS_BACK =
-    /^(baseModel|timelineEntryModel|userModel|userService|careGroupJoinRequestModel|staffGroupService|staffDeletionService|adminAuditService|staff|adminGrant|accountAdmin|groupAdminService|dbAccess|connectorTool|assistantActionService|publicForms|emailSuppression|permissions|notify):|:immutable$|^settings:(unknownKey|invalid|noReason)$|^searchService:badCursor$|^sync:(readOnlyTable|unknownColumn)$|^timelineEntryService:systemWrittenKind$|^connectorGrantService:(invalid|invalidToken)$/;
+    /^(baseModel|timelineEntryModel|userModel|userService|careGroupJoinRequestModel|staffGroupService|staffDeletionService|adminAuditService|staff|adminGrant|accountAdmin|dbAccess|connectorTool|assistantActionService|publicForms|emailSuppression|permissions|notify):|:immutable$|^groupAdminService:(?!staffMember$)|^settings:(unknownKey|invalid|noReason)$|^searchService:badCursor$|^sync:(readOnlyTable|unknownColumn)$|^timelineEntryService:systemWrittenKind$|^connectorGrantService:(invalid|invalidToken)$/;
   const seen = Object.entries(ERRORS).filter(
     ([code, { ...error }]) =>
       ((error as { statusCode?: number }).statusCode ?? 500) < 500 && !FALLS_BACK.test(code),
