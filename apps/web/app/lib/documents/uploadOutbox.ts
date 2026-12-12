@@ -27,8 +27,8 @@ import { documentOnDevice, uploadQueueLength } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
 import { isNetworkError } from "../sync/networkError";
 
-// The outbox: files added offline (`addDocument`'s `whenOffline: "wait"`),
-// stored sealed in `deviceFiles` until they upload. The drain takes the open
+// The outbox: files added offline (`addDocument`'s `whenOffline: "wait"`), or
+// held while their entry is on its way up (`addEntryFile`), stored sealed in `deviceFiles` until they upload. The drain takes the open
 // user's entries oldest first: the group key, the file key wrapped under it
 // (once, kept with the entry, so a repeat `begin` is the same document's),
 // `begin`, the PUTs, `confirm`, then the entry is marked confirmed and stays,
