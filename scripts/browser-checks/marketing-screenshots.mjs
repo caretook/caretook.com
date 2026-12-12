@@ -21,8 +21,9 @@
 // names, sizes and alt text the site uses are in site/screenshots.ts: keep the
 // two in step.
 //
-// The section screens (medications to profile, search) are each one page in
-// Dev Family, as member@ (an owner), once its first item shows. timeline-rows
+// The section screens (medications to profile, search; symptoms is the
+// timeline filtered to them) are each one page in Dev Family, as member@ (an
+// owner), once its first item shows. timeline-rows
 // opens the Today card when it's collapsed; note-full is a seeded note on its
 // full-screen entry page. The booklet is its weekly dose chart's print preview
 // on a desktop screen (print media: black on white in both themes); quick-entry is Jot's sheet with a line typed, never
@@ -67,6 +68,9 @@ const PAGES = {
   "care-periods": ["periods", "main li"],
   profile: ["profile", "main[data-profile] h2"],
   search: [`search?q=${SEARCH}`, "main [data-result]"],
+  // Scrolled to the filter chips (the optional third item), so at least three
+  // ratings show above the bottom bar.
+  symptoms: ["timeline?kind=symptom", "main ol > li", "[data-timeline-filters] > :nth-child(2)"],
 };
 const ALL = [
   "timeline-rows",
@@ -155,17 +159,17 @@ const scheme = (page, colorScheme) => page.emulateMedia({ colorScheme });
 
 // Playwright's own screenshot has no WebP, so the capture goes through CDP;
 // the clip's scale sets the file's width (the viewport times scale and pixel ratio).
-async function capture(page, width) {
+async function capture(page, width, top = 0) {
   const { width: w, height: h, scale: ratio } = page.frame;
   const shot = page.cdp.send("Page.captureScreenshot", {
     format: "webp",
     quality: QUALITY,
-    clip: { x: 0, y: 0, width: w, height: h, scale: width / (w * ratio) },
+    clip: { x: 0, y: top, width: w, height: h, scale: width / (w * ratio) },
   });
   return Promise.race([shot, sleep(10_000).then(() => null)]);
 }
 
-async function shoot(page, name, theme, { connected = true, keepFocus = false } = {}) {
+async function shoot(page, name, theme, { connected = true, keepFocus = false, scrollTo = null } = {}) {
   if (!wanted(name)) return;
   if (page.frame !== FRAMES[FRAME_OF[name]]) {
     console.log(`FAIL ${name}: shot on a device not in its frame (${FRAME_OF[name]})`);
@@ -180,9 +184,19 @@ async function shoot(page, name, theme, { connected = true, keepFocus = false } 
     if (!keep) document.activeElement?.blur?.();
     window.scrollTo(0, 0);
   }, keepFocus);
+  // Scroll so the element's top sits 12 px under the app's header (when it sticks, else 12 px from the top).
+  if (scrollTo)
+    await page.evaluate((selector) => {
+      const header = document.querySelector("header");
+      const stuck = header && ["sticky", "fixed"].includes(getComputedStyle(header).position);
+      const offset = (stuck ? header.getBoundingClientRect().bottom : 0) + 12;
+      window.scrollTo(0, document.querySelector(selector).getBoundingClientRect().top + scrollY - offset);
+    }, scrollTo);
   await sleep(800);
+  // A capture's clip is in page coordinates: start it at the scroll.
+  const top = scrollTo ? await page.evaluate(() => window.scrollY) : 0;
   for (const width of WIDTHS) {
-    const result = await capture(page, width);
+    const result = await capture(page, width, top);
     const file = `${name}-${theme}-${width}.webp`;
     if (!result) {
       console.log(`FAIL ${file}: capture timed out`);
@@ -274,11 +288,11 @@ try {
       await shoot(m, "note-full", theme);
     }
 
-    for (const [name, [path, ready]] of Object.entries(PAGES)) {
+    for (const [name, [path, ready, scrollTo]] of Object.entries(PAGES)) {
       if (!wanted(name)) continue;
       await m.goto(`/app/groups/${GROUP}/${path}`);
       await m.locator(ready).first().waitFor({ state: "attached", timeout: 30_000 });
-      await shoot(m, name, theme);
+      await shoot(m, name, theme, { scrollTo });
     }
 
     // Jot with a line typed and its cards showing; closed unsaved.
