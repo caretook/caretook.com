@@ -380,3 +380,60 @@ describe("an interval Med time", () => {
     expect(JSON.parse(row?.schedule ?? "null")).toEqual(scheduled({ passId: MORNING.id }));
   });
 });
+
+describe("a clock Med time deleted while the form was open", () => {
+  /** A new medication with Morning (5 mg) and Evening ticked, then Morning deleted elsewhere. */
+  const startAndDeleteMorning = async () => {
+    const device = await open(LIST);
+    await openAddMedication();
+    await userEvent.fill(await found(() => field("name")), "Morphine");
+    await userEvent.click(
+      await found(() => FORM()?.querySelector('input[name="scheduleType"][value="scheduled"]')),
+    );
+    await waitUntil(() => SCHEDULE_OVERLAY()?.open === true, "the set times overlay");
+    await userEvent.click(await found(() => passBox(MORNING.id)));
+    await userEvent.fill(await found(() => passAmount(MORNING.id)), "5 mg");
+    await userEvent.click(passBox(EVENING.id));
+    expect((await removePass(device.db, MORNING.id)).ok).toBe(true);
+    await device.settle();
+    return device;
+  };
+  const save = async (device: Awaited<ReturnType<typeof open>>) => {
+    await closeSchedule();
+    await userEvent.click(submit());
+    await expect.poll(() => SHEET()).toBeNull();
+    const [row] = await device.query<{ schedule: string }>(
+      "SELECT schedule FROM medication WHERE name = 'Morphine'",
+    );
+    return sorted(row?.schedule ?? "null");
+  };
+  const slots = (...all: ScheduleSlot[]) => sorted(JSON.stringify({ type: "scheduled", slots: all }));
+
+  test("beside another Med time it is saved as a time of its own, its amount kept", async () => {
+    const device = await startAndDeleteMorning();
+    expect(await save(device)).toEqual(slots({ passId: EVENING.id }, { time: "08:00", amount: "5 mg" }));
+  });
+
+  test("unticked before saving, it is dropped", async () => {
+    const device = await startAndDeleteMorning();
+    await userEvent.click(await found(() => passBox(MORNING.id)));
+    expect(await save(device)).toEqual(slots({ passId: EVENING.id }));
+  });
+
+  test("two times of one's own at the same time keep the form open as typed; one at its time reads as one with it", async () => {
+    await startAndDeleteMorning();
+    const add = () => found(() => FORM()?.querySelector("[data-add-time]"));
+    await userEvent.click(await add());
+    await expect.poll(() => times().length).toBe(1);
+    await pickTime(() => times()[0], "14:00");
+    await userEvent.click(await add());
+    await expect.poll(() => times().length).toBe(2);
+    await pickTime(() => times()[1], "14:00");
+    await expect.poll(() => times().map((t) => t.value)).toEqual(["14:00", "14:00"]);
+    expect(field("name")?.value).toBe("Morphine");
+    expect(passAmount(MORNING.id)?.value).toBe("5 mg");
+    await pickTime(() => times()[0], "08:00");
+    await closeSchedule();
+    expect(scheduleSummary()).toBe(`Evening, ${clockTime("08:00")} (5 mg) and 14:00`);
+  });
+});
