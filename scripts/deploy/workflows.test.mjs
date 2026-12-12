@@ -494,13 +494,14 @@ describe("the deploy workflows", () => {
       "checkout",
       "setup",
       "env",
+      "vercel-pull",
+      "vercel-build",
       "migrate",
       "roles",
       "powersync",
-      "vercel-pull",
-      "vercel-build",
       "vercel-deploy",
       "smoke",
+      "rollback",
     ]);
     const run = Object.fromEntries(steps.map((s) => [s.id, s.run ?? s.uses]));
     expect(run.checkout).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
@@ -511,8 +512,19 @@ describe("the deploy workflows", () => {
     expect(run.powersync).toMatch(/pnpm dlx "\$POWERSYNC_CLI" deploy sync-config .*--instance-id/);
     expect(run["vercel-pull"]).toMatch(/^pnpm dlx "\$VERCEL_CLI" pull --yes --environment=production /);
     expect(run["vercel-build"]).toMatch(/^pnpm dlx "\$VERCEL_CLI" build --prod /);
-    expect(run["vercel-deploy"]).toMatch(/^pnpm dlx "\$VERCEL_CLI" deploy --prebuilt --prod /);
     expect(run.smoke).toBe('pnpm deploy:smoke "$DEPLOY_TARGET"');
+  });
+
+  it("promotes the URL it deployed, and rolls back only after a failure past a successful deploy", () => {
+    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const deploy = steps.find((s) => s.id === "vercel-deploy");
+    expect(deploy.run).toMatch(/^url=\$\(pnpm dlx "\$VERCEL_CLI" deploy --prebuilt --prod /m);
+    expect(deploy.run).toMatch(/^pnpm dlx "\$VERCEL_CLI" promote "\$url" --yes /m);
+    const rollback = steps.find((s) => s.id === "rollback");
+    expect(rollback.if).toBe("failure() && steps.vercel-deploy.outcome == 'success'");
+    expect(rollback.run).toMatch(/^pnpm dlx "\$VERCEL_CLI" rollback --yes /m);
+    expect(rollback.run.trim().split("\n").at(-1)).toBe("exit 1");
+    expect(steps.at(-1).id).toBe("rollback");
   });
 
   it("migrates and applies roles as the migrations role, in a deployed APP_ENV", () => {
@@ -565,6 +577,7 @@ describe("the deploy workflows", () => {
   it.each([
     [".github/workflows/admin-grant.yml", ["email"]],
     [".github/workflows/db-access.yml", ["email", "reason", "case"]],
+    [".github/workflows/rotate-jwks.yml", ["reason"]],
   ])("%s keeps what the operator typed out of the log and the summary", (path, typed) => {
     const doc = parseYaml(read(path));
     const steps = stepsOf(doc);
@@ -596,7 +609,8 @@ describe("the deploy workflows", () => {
     const rest = code.slice(prelude.length);
     const commands = rest.filter((line) => line.includes("pnpm"));
     expect(commands.length).toBeGreaterThan(0);
-    for (const line of commands) expect(line).toMatch(/\bpnpm --silent (admin:grant|db:access) /);
+    for (const line of commands)
+      expect(line).toMatch(/\bpnpm --silent (admin:grant|db:access|auth:rotate-jwks) /);
     if (typed.includes("case")) {
       const at = rest.indexOf(caseCheck);
       expect(at).toBeGreaterThan(-1);
