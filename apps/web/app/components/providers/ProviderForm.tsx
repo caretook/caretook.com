@@ -18,6 +18,7 @@ import {
   Message,
   revealField,
 } from "~/components/ui";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
@@ -59,6 +60,7 @@ export function ProviderForm({
   const tCommon = useText(common);
   const words = useWords();
   const fetcher = useFetcher<ActionResult | CreateResult>();
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const [type, setType] = useState<ProviderType>(provider?.type ?? initialType);
   const specialtyListId = useId();
@@ -94,7 +96,14 @@ export function ProviderForm({
   );
 
   return (
-    <fetcher.Form method="post" ref={formRef} className="space-y-1" noValidate data-provider-form>
+    <fetcher.Form
+      method="post"
+      ref={formRef}
+      className="space-y-1"
+      noValidate
+      onSubmit={submitOnce()}
+      data-provider-form
+    >
       <input type="hidden" name="intent" value={provider ? "update" : "create"} />
 
       <FormTabs

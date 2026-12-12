@@ -283,7 +283,8 @@ describe("adding", () => {
     await pickProvider("prescriber", "Dr. Ada Moss", 'Add "Dr. Ada Moss" as a new prescriber');
     await expect.poll(() => pickerChip("prescriber")).toBe(chosenLabel("Dr. Ada Moss", { isNew: true }));
     const before = (await device.queued()).length;
-    await userEvent.click(submit());
+    // A double click still writes one: the queue below holds one of each.
+    await userEvent.dblClick(submit());
 
     const id = await savedOpens(device, "Sertraline");
     await expect.poll(() => document.querySelector("main h1")?.textContent).toBe("Sertraline 25 mg");
