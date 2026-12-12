@@ -31,7 +31,7 @@ describe("an entry's ⋯ menu", () => {
     await openMenu("Cough");
     expect(names().slice(0, 2)).toEqual(["Edit", "Manage tags"]);
     for (const item of items()) expect(item.querySelector("svg"), item.textContent ?? "").not.toBeNull();
-    await userEvent.click(items()[1]!);
+    await userEvent.click(await found(() => items().find((m) => m.textContent?.trim() === "Manage tags")));
     await waitUntil(() => !!document.querySelector("dialog[open]"), "the tag picker");
     expect(document.querySelector("dialog[open]")?.textContent).toContain("Cough");
   });
