@@ -6,10 +6,11 @@ import type {
   VitalReading,
 } from "@caretook/data/schema";
 import type { ActionResult, Refusal, SchemaFailure } from "../core/api";
-import type { GroupMember, LatestVital, MyGroup, TimelineEntry } from "../core/rpc";
+import type { GroupRow } from "../care-groups/myGroups.sync";
+import type { GroupMember, LatestVital, TimelineEntry } from "../core/rpc";
 import type { Filled, Loose } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
-import type { careGroupMembers, careGroups, DeviceRow, medications, users } from "../sync/schema";
+import type { careGroupMembers, DeviceRow, medications, users } from "../sync/schema";
 import type { KeptName } from "./entryMemberNames.sync";
 
 import { WRITERS, isLoggerRole } from "@caretook/data/permissions";
@@ -20,6 +21,7 @@ import {
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
 import { and, eq, isNull } from "drizzle-orm";
+import { myGroupsQuery, toMyGroup } from "../care-groups/myGroups.sync";
 import { historyCutoff } from "../appointments/upcoming";
 import { invalid as invalidAs } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
@@ -27,6 +29,7 @@ import { blankNames, restoreNames, typedNames } from "./entryMemberNames.sync";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
 import { isTimelineKind, TIMELINE_KINDS } from "./timelineFilters";
 import { noteUpdates, timelineEntries } from "../sync/schema";
+import { fromLocalTimestamp, toLocalTimestamp } from "../sync/timestamps";
 import {
   DEVICE_FUTURE_SKEW_MS,
   FUTURE_DATE_MESSAGE,
@@ -45,32 +48,13 @@ import {
 // Writes land in local SQLite at once and queue for upload (sync.upload),
 // where the services validate them again.
 
+// The /app frame, on every page, imports these two files and not this one (budget.json keeps it out).
+export type { GroupRow } from "../care-groups/myGroups.sync";
+export { myGroupQuery, myGroupsQuery, toMyGroup } from "../care-groups/myGroups.sync";
+export { fromLocalTimestamp, toLocalTimestamp } from "../sync/timestamps";
+
 /** The roles that change setup and anyone's data (the shared `WRITERS`). */
 export const WRITER_ROLES: readonly string[] = WRITERS;
-
-// ---------------------------------------------------------------------------
-// Timestamps. PowerSync stores timestamptz as ISO 8601 text with
-// microseconds: "2026-11-17T21:45:25.229000Z" (observed with service 1.28;
-// its docs show a space instead of the T). Local writes use exactly that
-// text, so rows sort correctly as strings before and after the server's copy
-// arrives.
-// ---------------------------------------------------------------------------
-
-/** ISO 8601 (any precision) → PowerSync's SQLite text, at microsecond precision. */
-export const toLocalTimestamp = (iso: string | Date) => new Date(iso).toISOString().replace(/Z$/, "000Z");
-
-const TIMESTAMP_RE = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$/;
-
-/**
- * PowerSync's SQLite text → ISO 8601 in UTC, at millisecond precision. Parsed
- * by hand so engines that reject 6 fractional digits (or a space) still work.
- */
-export const fromLocalTimestamp = (value: string) => {
-  const m = TIMESTAMP_RE.exec(value);
-  if (!m) return new Date(value).toISOString();
-  const ms = (m[3] ?? "").padEnd(3, "0").slice(0, 3);
-  return new Date(`${m[1]}T${m[2]}.${ms}${m[4] ?? "Z"}`).toISOString();
-};
 
 export const nowTimestamp = () => toLocalTimestamp(new Date());
 
@@ -459,45 +443,6 @@ export const entryByIdQuery = (id: string): LocalQuery => ({
 export const liveEntryQuery = (id: string, groupId: string): LocalQuery => ({
   sql: "SELECT * FROM timeline_entry WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
   params: [id, groupId],
-});
-
-export type GroupRow = DeviceRow<typeof careGroups, "id" | "name"> &
-  DeviceRow<typeof careGroupMembers, "role"> & {
-    recipient_id: string | null;
-    recipient_name: string | null;
-    recipient_preferred_name: string | null;
-    recipient_time_zone: string | null;
-  };
-
-/** The groups `userId` belongs to, with their role and the recipient. */
-export const myGroupsQuery = (userId: string): LocalQuery => ({
-  sql: `SELECT g.id, g.name, m.role, r.id AS recipient_id, r.name AS recipient_name,
-               r.preferred_name AS recipient_preferred_name, r.time_zone AS recipient_time_zone
-        FROM care_group g
-        JOIN care_group_member m ON m.group_id = g.id AND m.user_id = ?
-        LEFT JOIN care_recipient r ON r.group_id = g.id
-        ORDER BY g.name, g.id`,
-  params: [userId],
-});
-
-/** One group `userId` belongs to (no row when they aren't a member, or it isn't on the device). */
-export const myGroupQuery = (userId: string, groupId: string): LocalQuery => ({
-  sql: `SELECT g.id, g.name, m.role, r.id AS recipient_id, r.name AS recipient_name,
-               r.preferred_name AS recipient_preferred_name, r.time_zone AS recipient_time_zone
-        FROM care_group g
-        JOIN care_group_member m ON m.group_id = g.id AND m.user_id = ?
-        LEFT JOIN care_recipient r ON r.group_id = g.id
-        WHERE g.id = ?`,
-  params: [userId, groupId],
-});
-
-export const toMyGroup = (row: GroupRow): MyGroup => ({
-  id: row.id,
-  name: row.name ?? "",
-  role: (row.role ?? null) as MyGroup["role"],
-  recipient: row.recipient_id
-    ? { id: row.recipient_id, displayName: row.recipient_preferred_name || row.recipient_name || "" }
-    : null,
 });
 
 export type MemberRow = Filled<DeviceRow<typeof careGroupMembers, "user_id" | "role">, "user_id"> &

@@ -304,4 +304,20 @@ describe("the app's own budget (budget.json)", () => {
     const found = checkBudget(listing({ "app.js": { gzip: 50, modules: [module] } }), real);
     expect(found).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
   });
+
+  // The frame reads the user's groups from lib/care-groups/myGroups.sync.ts: an import of timeline.sync.ts
+  // there brings the timeline's queries and the device schema (~25 KB gz) back into every /app page.
+  it("keeps the timeline's queries and the device schema out of the /app shell", () => {
+    for (const path of ["timeline/timeline.sync.ts", "sync/schema.ts"]) {
+      const module = `/Users/x/caretook/apps/web/app/lib/${path}`;
+      const found = checkBudget(listing({ "app.js": { gzip: 50, modules: [module] } }), real);
+      expect(found, path).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
+    }
+  });
+
+  it("keeps the icons only later pages show out of the /app shell", () => {
+    const chunk = "assets/icons-pages-C02J4h90.js";
+    const found = checkBudget({ groups: { app: [chunk] }, chunks: { [chunk]: { gzip: 50, modules: [] } } }, real);
+    expect(found).toContainEqual({ kind: "keepOut", group: "app", chunk });
+  });
 });

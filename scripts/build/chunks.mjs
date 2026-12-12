@@ -1,7 +1,10 @@
 // The client build's chunk groups (apps/web/vite.config.ts), pure so they're unit-tested.
 //
-// B-960: the icons only the app reaches share one `icons` chunk, so the first
-// /app load fetches one file for them, not one per icon. React has its own
+// B-960: the icons only the app reaches share two chunks, not one per icon:
+// `icons` (what the first /app load reaches: the frame, its lazy parts, the
+// group layout, the timeline or /app's home), so that load fetches one file
+// for them, and `icons-pages` (the rest: the settings', the editor's, …), which
+// comes with the pages that show them and stays off every /app page (B-1957). React has its own
 // group, ahead of the icons, or the icons group would take React with it (a
 // group takes its modules' dependencies) and drag every icon into the entry.
 //
@@ -10,9 +13,9 @@
 // with lucide-react's own code (createLucideIcon, Icon, …, which every icon
 // imports), or in `icons-marketing` when only marketing pages reach it, so
 // sign-in doesn't fetch the marketing sections' icons. The /app load fetches
-// all three; a public page one or two. Invite and join count as the app: they
+// all but `icons-pages`; a public page one or two. Invite and join count as the app: they
 // render the app's own components (the repeat editor, visit prep) and lead
-// into /app, so their icons stay in `icons` rather than in sign-in's chunk.
+// into /app, so their icons stay in the app's two rather than in sign-in's chunk.
 // Route chunks are left to the automatic split, so routes stay lazy.
 // `pnpm build:budget` checks the shape (budget.json's `together` and `keepOut`).
 //
@@ -71,6 +74,9 @@ const STARTUP = /[\\/]apps[\\/]web[\\/]app[\\/](root|entry\.client)\.tsx(\?|$)/;
 const SHELL = /[\\/]routes[\\/]app[\\/](layout|groups[\\/]layout)[\\/]route\.tsx(\?|$)/;
 /** The first /app load: the shell, then the timeline or /app's home. */
 const LANDING = /[\\/]routes[\\/]app[\\/](layout|groups[\\/]layout|groups[\\/]timeline|home)[\\/]route\.tsx(\?|$)/;
+
+/** The first /app load with the frame's lazy parts (routes/app/layout/), which load as it does. */
+const LANDING_ICONS = new RegExp(`${LANDING.source}|[\\\\/]routes[\\\\/]app[\\\\/]layout[\\\\/]`);
 
 /** An area's label maps (not the index, which brings them all). */
 const LABELS = /[\\/]packages[\\/]data[\\/]src[\\/]i18n[\\/]en[\\/]labels[\\/](?!index\.)(\w+)\.ts$/;
@@ -198,7 +204,7 @@ export function iconGroup(users, getModuleInfo) {
   const kinds = new Set(users.flatMap((u) => [...pageKinds(u, getModuleInfo)]));
   if (kinds.has("public")) return "icons-public";
   if (kinds.has("marketing")) return "icons-marketing";
-  return "icons";
+  return users.some((u) => reaches(LANDING_ICONS, u, getModuleInfo)) ? "icons" : "icons-pages";
 }
 
 /** The plugins that record lucide imports and set the entry signatures, and the `codeSplitting` option they feed, for both client builds. */
@@ -258,6 +264,7 @@ export function clientChunks() {
       iconsGroup("icons-public", 2),
       iconsGroup("icons-marketing", 1),
       iconsGroup("icons", 0),
+      iconsGroup("icons-pages", 0),
       ...["labels", "labels-pages"].map((name) => ({
         name: (id) => (labelGroup(id) === name ? name : null),
         debugName: name,
