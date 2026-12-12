@@ -1,5 +1,5 @@
 import { common, profilePages } from "@caretook/data/i18n";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
@@ -58,9 +58,20 @@ const nameIt = async (name: string) =>
     await found(() => sheet()?.querySelector<HTMLInputElement>("input[name=symptomName]")),
     name,
   );
+const submit = async () =>
+  userEvent.click(await found(() => sheet()?.querySelector<HTMLElement>("button[type=submit]")));
 const save = async () => {
-  await userEvent.click(await found(() => sheet()?.querySelector<HTMLElement>("button[type=submit]")));
+  await submit();
   await expect.poll(sheet).toBeNull();
+};
+const cancel = async () => {
+  await userEvent.click(await found(() => sheet()?.querySelector<HTMLElement>("form [data-form-cancel]")));
+  await expect.poll(sheet).toBeNull();
+};
+const chooseVitals = async () => {
+  await userEvent.click(page.getByRole("button", { name: /^Vitals/ }));
+  await userEvent.click(page.getByRole("menuitem", { name: "Heart rate" }));
+  await expect.poll(filesField).toBeNull();
 };
 const entries = (device: Awaited<ReturnType<typeof open>>["device"]) =>
   device.query<{ id: string; kind: string }>("SELECT id, kind FROM timeline_entry");
@@ -100,6 +111,9 @@ describe("a photo picked while logging a symptom", () => {
     await pick(await photo("swelling.jpg"));
     await userEvent.click(page.getByRole("button", { name: "Remove blurred.jpg" }));
     await expect.poll(picked).toEqual(["swelling.jpg"]);
+    // Refused without a name: the pick stays for the next try.
+    await submit();
+    await found(() => sheet()?.querySelector('[aria-invalid="true"]'));
     await nameIt("Fictional swelling");
     await save();
 
@@ -123,6 +137,32 @@ describe("a photo picked while logging a symptom", () => {
     expect((await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
   });
 
+  test.each([
+    ["the sheet is closed", cancel],
+    ["Vitals is chosen", chooseVitals],
+  ])("%s while the save is still writing: the photo is stored under the symptom", async (_, meanwhile) => {
+    const { device } = await open();
+    const { drizzle } = device.db;
+    const write = drizzle.transaction.bind(drizzle);
+    const held = Promise.withResolvers<void>();
+    const transaction = vi
+      .spyOn(drizzle, "transaction")
+      .mockImplementationOnce(((...args: Parameters<typeof write>) =>
+        held.promise.then(() => write(...args))) as typeof write);
+    await nameIt("Fictional rash");
+    await pick(await photo("rash.jpg"));
+    await submit();
+    await expect.poll(() => transaction.mock.calls.length).toBe(1);
+    await meanwhile();
+    held.resolve();
+
+    await expect.poll(() => entries(device)).toMatchObject([{ kind: "symptom" }]);
+    const [symptom] = await entries(device);
+    await expect
+      .poll(async () => (await waiting(TEST_USER.id)).map((f) => [f.name, f.target]))
+      .toEqual([["rash.jpg", { entryId: symptom?.id }]]);
+  });
+
   test("the easy variant takes a photo too", async () => {
     chooseEasyMode();
     const { device } = await open();
@@ -135,9 +175,7 @@ describe("a photo picked while logging a symptom", () => {
   test("Vitals chosen after picking: the field and its photo go, and the vital saves with nothing stored", async () => {
     const { device } = await open();
     await pick(await photo("rash.jpg"));
-    await userEvent.click(page.getByRole("button", { name: /^Vitals/ }));
-    await userEvent.click(page.getByRole("menuitem", { name: "Heart rate" }));
-    await expect.poll(filesField).toBeNull();
+    await chooseVitals();
     await userEvent.fill(
       await found(() => sheet()?.querySelector<HTMLInputElement>('input[name="vital.0.value"]')),
       "72",

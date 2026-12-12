@@ -13,7 +13,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { EntryKindPicker } from "./EntryKindPicker";
 import { FeelingFields } from "./FeelingFields";
 import { issueForIn } from "./formIssues";
-import { NewEntryFiles, useNewEntryFiles } from "./NewEntryFiles";
+import { NewEntryFiles } from "./NewEntryFiles";
 import { SymptomFields } from "./SymptomFields";
 import { SymptomGate } from "./SymptomGate";
 import { useEntryFormSave } from "./useEntryFormSave";
@@ -42,9 +42,8 @@ const latestTime = (stored?: string) => {
  * (`useSymptomGate`): an exact match takes the catalog's spelling, a similar
  * one asks first ("Use <name>" or "Add new").
  *
- * A new symptom takes files (`NewEntryFiles`): the form makes its id and posts
- * it (`newId`), and the files picked are stored under it once it has saved. A
- * vital takes none, so choosing Vitals drops them.
+ * A new symptom takes files (`NewEntryFiles`), which the action stores once it
+ * has saved. A vital takes none, so choosing Vitals drops them.
  */
 export function EntryForm({
   entry,
@@ -76,13 +75,7 @@ export function EntryForm({
   const kit = useText(common);
   const words = useWords();
   const [kind, setKind] = useState<TimelineEntryKind>(entry?.kind ?? draft?.kind ?? initialKind);
-  const files = useNewEntryFiles();
-  const takesFiles = !entry && kind === "symptom";
-  const { Form, formRef, resetKey, busy, result, issues } = useEntryFormSave({
-    adding: !entry,
-    onDone,
-    afterSave: takesFiles ? files.store : undefined,
-  });
+  const { Form, formRef, resetKey, busy, result, issues } = useEntryFormSave({ adding: !entry, onDone });
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
@@ -123,7 +116,6 @@ export function EntryForm({
           onSymptom={() => setKind("symptom")}
           onVital={(type) => {
             setKind("vital");
-            files.clear();
             setVitalTypes([type]);
           }}
         />
@@ -180,12 +172,7 @@ export function EntryForm({
         </Field>
       )}
 
-      {takesFiles && (
-        <>
-          <input type="hidden" name="newId" value={files.entryId} />
-          <NewEntryFiles files={files} busy={busy} />
-        </>
-      )}
+      {!entry && kind === "symptom" && <NewEntryFiles key={resetKey} busy={busy} />}
 
       <DateTimeField
         name="occurredAt"
