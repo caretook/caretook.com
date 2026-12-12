@@ -61,6 +61,7 @@ describe("KEPT_TABLES", () => {
       [
         "account",
         "app_setting",
+        "database_environment",
         "email_suppression",
         "jwks",
         "oauth_resource",

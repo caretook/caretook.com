@@ -145,6 +145,7 @@ Staging only:
 
    - The direct URL with `?sslmode=verify-full` (nothing else after `?`); `psql` also needs `sslrootcert=system` to trust the system CAs.
    - **Neon rejects `\password`** ("Neon only supports being given plaintext passwords"): it checks strength (about 60 bits; 32 random characters), so it takes the plaintext over TLS. `read -s` and `\getenv` keep it out of shell history, `~/.psql_history`, the process list and Neon's SQL editor. Store both in the password manager.
+   - This first migrate marks the database as `APP_ENV`'s environment (below, _The environment marker_).
    - Then **reset `caretook_migrations`' password** in Neon's console and put the new direct URL in `MIGRATIONS_DATABASE_URL` (GitHub). From now on only the Action holds it.
 
 5. **URLs:** the pooled one (`-pooler` host) as `caretook_app` → `DATABASE_URL`; the direct one as `caretook_migrations` → `MIGRATIONS_DATABASE_URL`; the direct one as `caretook_replication` → PowerSync (step 3). All with `sslmode=verify-full`.
@@ -318,6 +319,10 @@ Better Auth (1.7.25) encrypts the JWT signing key's private half (`jwks.private_
 - Rolling back doesn't roll back the database or the sync config. The previous code must work with the newer schema and streams, which the additive rule guarantees.
 - **The one exception:** `0032_todos` renamed `task` to `todo` in one step, so its migration and the sync config change (`FROM todo`) must deploy together (one `deploy.yml` run does both). A device offline across that deploy loses its queued `task` uploads, which the server refuses as an unknown table (accepted: production isn't live). Rolling back past it is not supported.
 - A rollback turns off Vercel's automatic domain assignment, which is why the deploy promotes the URL it deployed after every deploy. After a rollback, fix forward with a new push: its promote moves the domain to the new deploy.
+
+## The environment marker
+
+Each database names its own environment in the one-row `database_environment` table (`name`, `written_at`). `pnpm datastore:migrate` reads it before any migration and refuses (`db:environment:mismatch`, naming both) when it names another environment than `APP_ENV` (`local` when unset), so a staging URL in production's secrets (or the reverse) stops the deploy before the database changes. After migrating it writes `APP_ENV`'s name when the table is empty; a database without the table yet counts as unmarked, so the first migrate after it lands (a deploy, or the bootstrap) marks it with no manual step. A marker is never rewritten: a refused migrate means the URL and `APP_ENV` don't belong together, so fix the secret, never the row. The staging reset keeps the table, and break-glass access may read it.
 
 ## A failed deploy
 
