@@ -74,14 +74,11 @@ const linksOf = async (device: Awaited<ReturnType<typeof open>>, providerId: str
       [providerId],
     )
   ).map((r) => r.name);
-/** The page header's tags. */
-const PAGE_TAGS = 'main header [data-region="details"]';
 /**
- * Add tag in `scope` (the page header's tags, or the edit sheet; the linked
- * entries' rows have their own), then the picker's toggle for `name` (the
+ * Add tag in `scope` (the edit sheet), then the picker's toggle for `name` (the
  * picker stays open).
  */
-const pick = async (name: string, scope: typeof PAGE_TAGS | "[role=dialog]") => {
+const pick = async (name: string, scope: "[role=dialog]") => {
   await userEvent.click(page.getByCss(scope).getByRole("button", { name: "Add tag" }));
   await found(() => document.querySelector("[data-tag-picker]"));
   await userEvent.click(page.getByRole("checkbox", { name }));
