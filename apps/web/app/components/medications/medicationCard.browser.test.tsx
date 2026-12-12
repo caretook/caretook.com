@@ -69,6 +69,10 @@ describe("the one medication card", () => {
     const row = card("main [data-provider-medications]", LISINOPRIL.id)!;
     expect(shown(row)).toEqual(LISINOPRIL_CARD);
     expect(row.querySelector("[data-medication-label]")?.textContent).toBe("Prescribes");
+    // The owner's chips there are plain: no add tag, no ×.
+    expect(
+      document.querySelector("main [data-provider-medications] :is([data-quick-tag-add], [data-tag-remove])"),
+    ).toBeNull();
   });
 
   test("in search: the same card, its name marked", async () => {
