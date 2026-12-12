@@ -29,6 +29,8 @@ import { drizzleSchema, powerSyncSchema } from "./schema";
 import { uploadQueued } from "./uploader";
 import { forgetUploadBookkeeping } from "./uploadTries";
 
+export { watchResume } from "./resumeCheck";
+
 // The PowerSync database and its connection. Browser only: load it through
 // `openSync()` in ./index.ts, never import it statically (it starts workers).
 

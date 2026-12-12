@@ -14,7 +14,7 @@ const TOP_LEVEL: string[] = [];
 
 /**
  * lib/sync/: the client, the device schema, the lazy front door, the page
- * cache, live rows, first sync, the tile cache (remembered live answers), the
+ * cache, the check after a resume, live rows, first sync, the tile cache (remembered live answers), the
  * startup steps the loading screen shows (B-957), the online flag, the no-connection check, and the uploader
  * (the connector's upload, and what didn't save).
  */
@@ -36,10 +36,13 @@ const SYNC_PLUMBING = [
   "pageCache.ts",
   "remembered.test.ts",
   "remembered.ts",
+  "resumeCheck.test.ts",
+  "resumeCheck.ts",
   "schema.test.ts",
   "schema.ts",
   "startup.test.ts",
   "startup.ts",
+  "stuckDatabase.ts",
   "syncState.browser.test.tsx",
   "takenNotice.ts",
   "useLiveRows.ts",
