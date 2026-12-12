@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { page as screen, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
 import { watchResume } from "./resumeCheck";
 import { stuckDatabase } from "./stuckDatabase";
 
@@ -52,6 +55,36 @@ const add = (html: string) => {
   return host;
 };
 
+/** A form with no text: each choice starts off its first option, as React sets it from a value and from a default. */
+function ChoicesForm() {
+  const [kind, setKind] = useState("b");
+  const [on, setOn] = useState(true);
+  const options = ["a", "b"].map((value) => <option key={value}>{value}</option>);
+  return (
+    <form>
+      <select aria-label="select" defaultValue="b">
+        {options}
+      </select>
+      <select aria-label="controlled select" value={kind} onChange={(e) => setKind(e.target.value)}>
+        {options}
+      </select>
+      <input type="checkbox" aria-label="tick" defaultChecked />
+      <input type="checkbox" aria-label="controlled tick" checked={on} onChange={() => setOn(!on)} />
+      {["a", "b"].map((value) => (
+        <input
+          key={value}
+          type="radio"
+          name="kind"
+          aria-label={`radio ${value}`}
+          checked={kind === value}
+          onChange={() => setKind(value)}
+        />
+      ))}
+      <input type="file" aria-label="file" />
+    </form>
+  );
+}
+
 describe("watchResume on a page", () => {
   test("reloads a page with an empty, unfocused field", async () => {
     add('<input type="text" value="" />');
@@ -72,6 +105,26 @@ describe("watchResume on a page", () => {
     ["an open dialog", () => add("<dialog open>Sure?</dialog>")],
   ])("sets the notice's store and doesn't reload with %s", async (_name, setUp) => {
     setUp();
+    const reload = await resume();
+    expect(reload).not.toHaveBeenCalled();
+    expect(stuckDatabase.get()).not.toBeNull();
+  });
+
+  test("reloads a page whose form's choices are as they started, and whose saved tick is outside a form", async () => {
+    await render(<ChoicesForm />);
+    add('<input type="checkbox" />').querySelector("input")?.click();
+    const reload = await resume();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["select", () => userEvent.selectOptions(screen.getByLabelText("select", { exact: true }), "a")],
+    ["tick", () => screen.getByLabelText("tick", { exact: true }).click()],
+    ["radio", () => screen.getByLabelText("radio a").click()],
+    ["file", () => screen.getByLabelText("file").upload(new File(["x"], "card.png"))],
+  ])("doesn't reload a form with a changed %s", async (_name, change) => {
+    await render(<ChoicesForm />);
+    await change();
     const reload = await resume();
     expect(reload).not.toHaveBeenCalled();
     expect(stuckDatabase.get()).not.toBeNull();
