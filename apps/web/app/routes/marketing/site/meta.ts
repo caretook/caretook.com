@@ -2,6 +2,7 @@ import type { MetaDescriptor } from "react-router";
 
 import type { Language } from "@caretook/data/language";
 
+import { inlineParts } from "../sections/legal";
 import { ENGLISH, pageLanguages, pagePath, type MarketingPageId } from "./pages";
 
 /**
@@ -157,9 +158,15 @@ export function organizationJsonLd(siteUrl: string) {
   };
 }
 
+/** A paragraph without link markup: each link's text in its place. */
+const plainText = (paragraph: string) =>
+  inlineParts(paragraph)
+    .map((part) => (typeof part === "string" ? part : part.text))
+    .join("");
+
 /**
  * `FAQPage` structured data (the FAQ): the same questions and answers the page
- * shows, in order. Paragraphs are joined with a blank line.
+ * shows, in order, links as their text. Paragraphs are joined with a blank line.
  */
 export function faqPageJsonLd(items: readonly { question: string; answer: readonly string[] }[]) {
   return {
@@ -168,7 +175,7 @@ export function faqPageJsonLd(items: readonly { question: string; answer: readon
     mainEntity: items.map((item) => ({
       "@type": "Question",
       name: item.question,
-      acceptedAnswer: { "@type": "Answer", text: item.answer.join("\n\n") },
+      acceptedAnswer: { "@type": "Answer", text: item.answer.map(plainText).join("\n\n") },
     })),
   };
 }
