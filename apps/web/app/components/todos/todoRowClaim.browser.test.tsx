@@ -87,10 +87,11 @@ const holder = async (device: Device) =>
 const MINE = { assignee_id: TEST_USER.id, claimed: 1 };
 const NOBODYS = { assignee_id: null, claimed: 0 };
 
+// Of these the Easy roles reach only the Planner and an event's page (easyModeLock.test.ts).
 const PLACES: [place: string, path: string, roles: GroupRole[]][] = [
   ["the Todos tab", "todos", ["viewer"]],
   ["a Planner card", "planner", ["caretaker", "easy_viewer", "easy_helper"]],
-  ["an event's Todos", `entries/${VISIT.id}`, ["viewer"]],
+  ["an event's Todos", `entries/${VISIT.id}`, ["easy_viewer", "easy_helper"]],
   ["a provider's page", `providers/${LARK.id}`, ["caretaker"]],
   ["a medication's page", `medications/${PILLS.id}`, ["viewer"]],
 ];
@@ -241,15 +242,18 @@ describe("a row", () => {
     expect(chip.scrollWidth).toBeLessThanOrEqual(chip.clientWidth + 1);
   });
 
-  test("the card opens from beside the button, not from it", async () => {
-    await show("card");
-    const control = await found(CLAIM);
-    const { left, top, width, height } = control.getBoundingClientRect();
-    expect(document.elementFromPoint(left + width / 2, top + height / 2)?.closest("[data-claim]")).toBe(
-      control,
-    );
-    const side = control.closest("[data-todo-side]")?.getBoundingClientRect();
-    const over = side && document.elementFromPoint(side.right - 1, side.top + 1);
-    expect(over?.closest("[data-planner-todo-open]") ?? over?.closest("[data-claim]")).not.toBeNull();
+  // That the button itself doesn't open it: the Planner card's test above.
+  test("the card opens from beside the button", async () => {
+    const device = await show("card");
+    const control = (await found(CLAIM)).getBoundingClientRect();
+    const side = (await found(() => ROW()?.querySelector("[data-todo-side]"))).getBoundingClientRect();
+    const row = await found(() => ROW());
+    const { left, top } = row.getBoundingClientRect();
+    // In the button's own column, in the space over it.
+    expect(control.top - side.top).toBeGreaterThan(4);
+    await userEvent.click(row, {
+      position: { x: control.left + control.width / 2 - left, y: (side.top + control.top) / 2 - top },
+    });
+    await expect.poll(device.location).toBe(url(`todos/${FREE.id}`));
   });
 });
