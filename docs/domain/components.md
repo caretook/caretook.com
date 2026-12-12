@@ -17,10 +17,10 @@
 - **Every menu is `ui/Menu`**: callers pass `label`, `menuLabel` (the menu's name), `items` (pure `menuModel.ts`); the trigger takes `title`, `data-*`. An item has a label, description, icon, danger tone, disabled, and `onAction` or `href` (a link's `state` via `linkOptions`). Sections take a title, a non-interactive `header`, `selection` (`menuitemradio`). A group (`MenuGroup`) expands in place, indented (`aria-expanded`, menu stays open, closed on each open), no flyouts.
 - **Filters** (`filterModel.ts`): `ui/filters`' `FilterSheet` (lazy, not in the `ui` index; `short`: a centred card) and `ui/ActiveFilters` (chips, Undo). A list hands `ui/SearchFilterBar` a `sheet` (sections, `ListChoiceSpec`s, state, count, its rows' `noun`, extra chips, `available`: the choices that show something; `keepAvailable` drops the rest); `readListChoices`/`writeListChoices` map it to the URL (any-of repeats its parameter; unknown values drop). The result line shows with any chip; `?q=` is no filter.
 - **Use the kit** ([which to use](ui-kit.md#which-to-use)).
-- **One press, one save:** adding forms and buttons use `lib/core/useSaveOnce` (`busy` is too late); `lib/core/useHold` keeps a pressed row's place 500 ms.
+- **One press, one save:** adding forms and buttons use `lib/core/useSaveOnce` (`busy` is too late); `lib/core/useHold` keeps a pressed row in place 500 ms.
 - **Toasts** (`toast()`): done actions, Undo, news, nudges; never errors, medical facts, an action's only path or unsynced changes.
 - **One entry actions menu** (`entry/EntryActions`, pure `entryActionItems(kind, { canEdit })`): Edit, Delete (symptoms, vitals); Delete only (notes, events).
-- **Hooks own state (data, callbacks, never JSX); components own markup.** Live data: hooks over `useLiveQuery`, never `getSync()` in render. Pure logic: plain modules. Cache `Intl` formatters per zone.
+- **Hooks own state (data, callbacks, never JSX); components own markup.** Live data: hooks over `useLiveQuery`, never `getSync()` in render. Pure logic: modules. Cache `Intl` formatters per zone.
 - **A main page's add control is the header's `+`** (`PageHeader` `add`, writers only); others go left of it.
 - **Motion:** `--motion-fast` (120 ms), `--motion` (240 ms), one ease-out, under `prefers-reduced-motion: no-preference`; buttons fade and press to 0.97. Overlays fade on `--motion` (popovers: `motion-overlay`), tooltips don't. Tests: reduced motion per file (`cdp()`), else a tenth (`setup.ts`; to time it, `realMotion()`).
 - **Size:** route ~100 lines, component 150.
