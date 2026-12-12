@@ -26,6 +26,10 @@ export type MedicationFilters = {
   tags?: readonly string[];
 };
 
+/** The filter sheet's sections' ids. */
+export const TYPE_SECTION = "type";
+export const TAG_SECTION = "tag";
+
 export const QUERY_PARAM = "q";
 export const STATUS_PARAM = "status";
 export const TYPE_PARAM = "type";
@@ -135,7 +139,7 @@ export const medicationChoices = (
   medications: readonly ListedMedication[],
   filters: MedicationFilters,
   tags?: TagsByRecord,
-): { type: Set<string>; tag: Set<string> } => {
+): { [TYPE_SECTION]: Set<string>; [TAG_SECTION]: Set<string> } => {
   const listed = (f: MedicationFilters) => {
     const { current, stopped } = medicationList(medications, f, tags);
     return [...current, ...stopped];
@@ -143,5 +147,5 @@ export const medicationChoices = (
   const types = new Set<string>();
   for (const m of listed({ ...filters, types: [] })) if (m.type) types.add(m.type);
   const onTags = listed({ ...filters, tags: [] }).map((m) => m.id);
-  return { type: types, tag: tagIdsOn(onTags, tags ?? new Map()) };
+  return { [TYPE_SECTION]: types, [TAG_SECTION]: tagIdsOn(onTags, tags ?? new Map()) };
 };

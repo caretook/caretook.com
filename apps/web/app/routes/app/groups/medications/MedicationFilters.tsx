@@ -13,7 +13,13 @@ import { medicationStatus } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_STATUSES, TAG_PARAM } from "@caretook/data/schema";
 import { SearchFilterBar } from "~/components/ui";
-import { setQuery, STATUS_PARAM, TYPE_PARAM } from "~/lib/medications/medicationList";
+import {
+  setQuery,
+  STATUS_PARAM,
+  TAG_SECTION,
+  TYPE_PARAM,
+  TYPE_SECTION,
+} from "~/lib/medications/medicationList";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
@@ -21,8 +27,6 @@ import { MEDICATION_TYPES } from "@caretook/data/domain";
 type Tag = { id: string; name: string };
 
 const STATUS_SECTION = "status";
-const TYPE_SECTION = "type";
-const TAG_SECTION = "tag";
 
 /** Where each section lives in the URL: Status one (`?status=`), Type and Tag any (repeated `?type=`, `?tag=`). */
 const specs = (tags: readonly Tag[]): ListChoiceSpec[] => [
