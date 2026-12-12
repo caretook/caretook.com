@@ -67,6 +67,7 @@ import {
 } from "~/lib/todos/plannerTodos";
 import {
   inUpcomingHorizon,
+  pastAuthors,
   pastDocumentsQuery,
   pastQueries,
   pastTextCondition,
@@ -416,6 +417,11 @@ export type PastData = UpcomingListData & {
   pastTags: TagRow[];
   /** How many past events match, every page (the result line's count). */
   count: number;
+  /**
+   * Who logged a past event the tab would list, given the text and the carried tags (not the people
+   * chosen), as lower-cased ids. Only the open sheet calls it.
+   */
+  availableAuthors: () => Set<string>;
   hasOlder: boolean;
   loadingOlder: boolean;
   loadOlder: () => void;
@@ -428,7 +434,8 @@ export type PastData = UpcomingListData & {
  * (`plannerEntryFilters`, as `loadPast` reads them). `q` (the search box) is
  * matched over every past event's text (`pastTextCondition`), and the
  * matching ids go into the paged local query, so an event older than the
- * loaded page is found too; `count` is every match the list shows.
+ * loaded page is found too; `count` is every match the list shows. The text
+ * is read for every author, and the authors narrow only the paged query and the count.
  */
 export function usePastEvents({
   groupId,
@@ -446,28 +453,30 @@ export function usePastEvents({
   const now = useNow(UPCOMING_TICK_MS);
   const tagging = useListTags(groupId, initial, tags);
   const pastTags = tagging.chosen;
-  const filters = plannerEntryFilters(
-    authors,
-    tags,
-    tagging.tags.map((t) => t.id),
-  );
+  const filtersBy = (people: readonly string[]) =>
+    plannerEntryFilters(
+      people,
+      tags,
+      tagging.tags.map((t) => t.id),
+    );
+  const anyAuthor = filtersBy([]);
   const filterKey = `${authors.join(",")}\n${pastTags.map((t) => t.id).join(",")}\n${q.trim()}`;
   const [paging, setPaging] = useState({ filterKey, limit: PAGE_SIZE });
   const requested = paging.filterKey === filterKey ? paging.limit : PAGE_SIZE;
 
   const previews = useDocumentPreviews(
-    pastDocumentsQuery(groupId, filters, initial.cutoff),
+    pastDocumentsQuery(groupId, anyAuthor, initial.cutoff),
     initial.documentRows,
   );
-  const textSql = pastTextQuery(groupId, filters, initial.cutoff);
+  const textSql = pastTextQuery(groupId, anyAuthor, initial.cutoff);
   const textRows = useLiveQuery<PastTextRow>(textSql.sql, textSql.params, initial.textRows);
   const match = useMemo(() => pastTextCondition(textRows, previews, q), [textRows, previews, q]);
   const count = useMemo(
-    () => pastTextCount(textRows, previews, q, new Date(now)),
-    [textRows, previews, q, now],
+    () => pastTextCount(textRows, previews, q, new Date(now), authors),
+    [textRows, previews, q, now, authors],
   );
 
-  const queries = pastQueries(groupId, { ...filters, match }, requested, initial.cutoff);
+  const queries = pastQueries(groupId, { ...filtersBy(authors), match }, requested, initial.cutoff);
   const entries = useLiveRows<EntryRow>(queries.entries.sql, queries.entries.params, initial.entryRows);
   const contacts = useLiveRows<ContactRow>(
     queries.contacts.sql,
@@ -495,6 +504,7 @@ export function usePastEvents({
     tags: tagging.tags,
     pastTags,
     count,
+    availableAuthors: () => pastAuthors(textRows, previews, q, at),
     tagsOf: tagging.tagsOf,
     hasOlder: page.hasOlder,
     loadingOlder: page.loading,

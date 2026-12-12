@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { pastEventsWindow, upcomingWindow } from "../timeline/timeline.sync";
 import {
   inUpcomingHorizon,
+  pastAuthors,
   pastQueries,
   pastTextCondition,
+  pastTextCount,
   pastTextQuery,
   upcomingQueries,
   windowStart,
@@ -65,11 +67,11 @@ describe("pastQueries", () => {
 
 describe("the Past tab's text filter", () => {
   const cutoff = "2026-11-18T18:01:00.000Z";
-  it("reads every past event under the other filters, uncapped, with its title, place and times", () => {
+  it("reads every past event under the other filters, uncapped, with its title, place, times and author", () => {
     const match = { sql: "0", params: [] };
     const query = pastTextQuery(GROUP, { kind: null, author: AUTHOR, match }, cutoff);
     expect(query.sql).toMatch(
-      /^SELECT id, title, place, occurred_at, time_zone, ends_at, all_day FROM timeline_entry WHERE /,
+      /^SELECT id, title, place, occurred_at, time_zone, ends_at, all_day, created_by FROM timeline_entry WHERE /,
     );
     expect(query.sql).not.toContain("LIMIT");
     expect(query.sql).not.toContain("(0)");
@@ -90,5 +92,28 @@ describe("the Past tab's text filter", () => {
     expect(ids("clinic")).toEqual(["b"]);
     expect(ids("glasses")).toEqual(["c"]);
     expect(ids("nothing")).toEqual([]);
+  });
+
+  it("counts the matching events that have ended, by any of the authors, and names who logged them", () => {
+    const OTHER = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c00b2";
+    const THIRD = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c00c3";
+    const row = (id: string, title: string, created_by: string, ends_at: string | null = null) => ({
+      ...{ id, title, created_by, ends_at },
+      ...{ place: null, occurred_at: "2026-11-18T17:00:00.000000Z", time_zone: "UTC", all_day: 0 },
+    });
+    const rows = [
+      row("a", "Blood draw", AUTHOR),
+      row("b", "Eye doctor", AUTHOR),
+      row("c", "Dentist", OTHER),
+      // In progress: Upcoming's, so neither counted nor its author named.
+      row("d", "Home nurse", THIRD, "2026-11-18T20:00:00.000000Z"),
+    ];
+    const previews = new Map([["c", "Bring the blood results"]]);
+    const now = new Date("2026-11-18T18:00:00.000Z");
+    const count = (q: string, ...authors: string[]) => pastTextCount(rows, previews, q, now, authors);
+    expect([count(""), count("", AUTHOR), count("", AUTHOR, OTHER), count("", THIRD)]).toEqual([3, 2, 3, 0]);
+    expect([count("blood"), count("blood", AUTHOR), count("eye", OTHER)]).toEqual([2, 1, 0]);
+    expect(pastAuthors(rows, previews, "", now)).toEqual(new Set([AUTHOR, OTHER]));
+    expect(pastAuthors(rows, previews, "eye", now)).toEqual(new Set([AUTHOR]));
   });
 });

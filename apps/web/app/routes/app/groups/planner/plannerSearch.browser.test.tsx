@@ -45,11 +45,19 @@ const type = async (text: string) => {
 };
 /** Past's filter sheet. */
 const pastSheet = () => page.getByRole("dialog", { name: "Filter past events" });
-/** Opens Past's sheet, taps each person in By in turn and closes it. */
-const chooseBy = async (...names: string[]) => {
+const openPastSheet = async () => {
   await userEvent.click(filterButton());
   await expect.element(pastSheet()).toBeVisible();
   await sheetFits();
+};
+/** Which of the people here the open sheet's By offers. */
+const offeredBy = () =>
+  [TEST_USER.name, "Alex Rivera", "Sam Okafor", "Jo Park"].filter((name) =>
+    pastSheet().getByRole("button", { name, exact: true }).query(),
+  );
+/** Opens Past's sheet, taps each person in By in turn and closes it. */
+const chooseBy = async (...names: string[]) => {
+  await openPastSheet();
   for (const name of names) await userEvent.click(pastSheet().getByRole("button", { name, exact: true }));
   await userEvent.keyboard("{Escape}");
   await expect.element(pastSheet()).not.toBeInTheDocument();
@@ -58,6 +66,9 @@ const listedIds = () => listed().map((r) => r.id);
 const authorsIn = (location: string) => new URL(location, "https://x.test").searchParams.getAll("author");
 const ALEX = fx.person({ name: "Alex Rivera", role: "caretaker" });
 const ALEX_VISIT = fx.event({ title: "Alex's visit", occurredAt: laTime(-2, 9), createdBy: ALEX.id });
+/** Someone whose only event is ahead. */
+const JO = fx.person({ name: "Jo Park", role: "caretaker" });
+const JO_AHEAD = fx.event({ title: "Jo's visit", occurredAt: laTime(2, 9), createdBy: JO.id });
 
 /** How the bar is built: one search form filling a row with the Filter button at its end. */
 const barShape = () => {
@@ -123,9 +134,11 @@ describe("the Planner's text", () => {
       .poll(() => new URL(device.location(), "https://x.test").searchParams.get("q"))
       .toBe("OLDER VÍSIT 29");
 
-    // By Sam: the text still on, nothing of Sam's matches; the empty state names both.
+    // By Sam, then the text again: nothing of Sam's matches; the empty state names both.
+    await userEvent.clear(page.getByRole("searchbox"));
     await chooseBy("Sam Okafor");
     await expect.poll(() => device.location()).toContain(`author=${SAM.id}`);
+    await type("OLDER VÍSIT 29");
     await expect.element(page.getByText(emptyPastText("Sam Okafor", "OLDER VÍSIT 29"))).toBeVisible();
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
 
@@ -167,10 +180,18 @@ describe("the Planner's text", () => {
 });
 
 describe("the Past tab's By", () => {
-  test("two people list events by either; a search keeps both; an old one-value link lists as before", async () => {
-    const device = await openPlanner({ url: PAST_URL, extra: [ALEX, ALEX_VISIT] });
+  test("two people list events by either; a search keeps both; By offers only people with a matching past event, or on; an old one-value link lists as before", async () => {
+    const device = await openPlanner({ url: PAST_URL, extra: [ALEX, ALEX_VISIT, JO, JO_AHEAD] });
     await expect.poll(() => listedIds().includes(ALEX_VISIT.id)).toBe(true);
-    await chooseBy("Sam Okafor", "Alex Rivera");
+    const everyone = [TEST_USER.name, "Alex Rivera", "Sam Okafor"];
+    await openPastSheet();
+    await expect.poll(offeredBy).toEqual(everyone);
+    await userEvent.click(pastSheet().getByRole("button", { name: "Sam Okafor", exact: true }));
+    await expect.poll(listedIds).toEqual([PODIATRY.id]);
+    expect(offeredBy()).toEqual(everyone);
+    await userEvent.click(pastSheet().getByRole("button", { name: "Alex Rivera", exact: true }));
+    await userEvent.keyboard("{Escape}");
+    await expect.element(pastSheet()).not.toBeInTheDocument();
     await expect.poll(() => authorsIn(device.location())).toEqual([SAM.id, ALEX.id]);
     await expect.poll(listedIds).toEqual([ALEX_VISIT.id, PODIATRY.id]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
@@ -185,6 +206,9 @@ describe("the Past tab's By", () => {
     await expect.poll(listedIds).toEqual([ALEX_VISIT.id, PODIATRY.id]);
     await type("podiatry");
     await expect.poll(listedIds).toEqual([PODIATRY.id]);
+    // The text leaves out who has no match; Alex is on, so he stays.
+    await openPastSheet();
+    await expect.poll(offeredBy).toEqual(["Alex Rivera", "Sam Okafor"]);
     await device.screen.unmount();
 
     // An old link with one author lists as before, and the tabs carry it.

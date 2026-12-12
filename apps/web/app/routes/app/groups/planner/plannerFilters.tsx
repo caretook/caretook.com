@@ -122,7 +122,8 @@ export const upcomingFilterBar = (
 /**
  * Past's bar: the filter sheet with one any-of section of people, By
  * (`?author=`: the members, and an author who has left while chosen), its
- * result line `count` (every past event matching). The tags carried from
+ * result line `count` (every past event matching). `available` (called while
+ * the sheet is open) names the people with an event to show. The tags carried from
  * Upcoming are one extra chip. Its box (`setQuery`) keeps every `?author=` and `?tag=`.
  */
 export const pastFilterBar = (
@@ -131,6 +132,7 @@ export const pastFilterBar = (
   authors: readonly PlannerAuthor[],
   tags: readonly Named[],
   count: number,
+  available?: () => AvailableChoices,
   words: Words = activeWords(),
 ): SearchFilterBarProps => {
   const choices = [...members, ...authors.filter((a) => !members.some((m) => m.userId === a.userId))];
@@ -140,6 +142,7 @@ export const pastFilterBar = (
     setQuery,
     {
       title: words.of(planner)("filters.past"),
+      available,
       sections: [
         {
           id: AUTHOR_PARAM,

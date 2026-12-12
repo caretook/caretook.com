@@ -92,11 +92,12 @@ export const pastQueries = (
 
 /**
  * A past event's own text for the search box: its title and place (its
- * document's text is the preview), and its times (whether the list shows it yet).
+ * document's text is the preview), its times (whether the list shows it yet)
+ * and who logged it (the author filter, applied on the device).
  */
 export type PastTextRow = DeviceRow<
   typeof timelineEntries,
-  "id" | "title" | "place" | "occurred_at" | "time_zone" | "ends_at" | "all_day"
+  "id" | "title" | "place" | "occurred_at" | "time_zone" | "ends_at" | "all_day" | "created_by"
 >;
 
 /** What the search box matches of a past event (`PastTextRow`'s text). */
@@ -105,12 +106,13 @@ type PastText = Pick<PastTextRow, "id" | "title" | "place">;
 /**
  * Every past event under the other filters (uncapped: the text filter
  * searches all of them, not the loaded page, and the result line counts
- * them), with its text and times.
+ * them), with its text, times and who logged it. Past reads it without its
+ * authors, so one read answers the count and the people to offer.
  */
 export const pastTextQuery = (groupId: string, filters: EntryFilters, cutoff: string): LocalQuery => {
   const from = pastEventsFrom(groupId, { ...filters, match: null }, cutoff);
   return {
-    sql: `SELECT id, title, place, occurred_at, time_zone, ends_at, all_day ${from.sql}`,
+    sql: `SELECT id, title, place, occurred_at, time_zone, ends_at, all_day, created_by ${from.sql}`,
     params: from.params,
   };
 };
@@ -152,11 +154,11 @@ const pastTextMatches = <R extends PastText>(
 };
 
 /**
- * How many events the Past tab lists for `q` at `now`, every page: the
+ * The events the Past tab lists for `q` at `now`, every page and author: the
  * matching rows that `entryTiming` calls past (one in progress, or all day
  * today, is Upcoming's, as `pastSections` leaves it).
  */
-export const pastTextCount = (
+const pastListed = (
   rows: readonly PastTextRow[],
   previews: ReadonlyMap<string, string>,
   q: string,
@@ -165,7 +167,28 @@ export const pastTextCount = (
   pastTextMatches(rows, previews, q).filter((r) => {
     const times = toEntryTimes(r);
     return times !== null && entryTiming({ id: r.id, ...times }, now) === "past";
-  }).length;
+  });
+
+/** Who logged a row, as `?author=` writes them (lower-cased). */
+const authorOf = (row: PastTextRow) => row.created_by?.toLowerCase() ?? "";
+
+/** How many events the Past tab lists for `q` at `now` by any of `authors` (lower-cased ids; none: everyone). */
+export const pastTextCount = (
+  rows: readonly PastTextRow[],
+  previews: ReadonlyMap<string, string>,
+  q: string,
+  now: Date,
+  authors: readonly string[],
+) =>
+  pastListed(rows, previews, q, now).filter((r) => !authors.length || authors.includes(authorOf(r))).length;
+
+/** Who logged the events `pastTextCount` counts for everyone: the people the author filter offers. */
+export const pastAuthors = (
+  rows: readonly PastTextRow[],
+  previews: ReadonlyMap<string, string>,
+  q: string,
+  now: Date,
+) => new Set(pastListed(rows, previews, q, now).map(authorOf));
 
 /** A rescheduled event's new one: its id and start (local text). */
 export type RescheduledTargetRow = DeviceRow<typeof timelineEntries, "id" | "occurred_at">;
