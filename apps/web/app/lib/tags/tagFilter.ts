@@ -29,3 +29,16 @@ export const tagIdsOf = (source: string | URLSearchParams): string[] => {
 export const tagsFilterOf = <T extends Named>(search: string, tags: readonly T[]): T[] => {
   return tagIdsOf(search).flatMap((id) => activeTag(id, tags) ?? []);
 };
+
+/**
+ * The ids of the tags on any of `recordIds`, from `tags` (record id to the
+ * tags on it; a record with none may be missing).
+ */
+export const tagIdsOn = (
+  recordIds: Iterable<string>,
+  tags: ReadonlyMap<string, readonly { id: string }[]>,
+): Set<string> => {
+  const ids = new Set<string>();
+  for (const recordId of recordIds) for (const tag of tags.get(recordId) ?? []) ids.add(tag.id);
+  return ids;
+};

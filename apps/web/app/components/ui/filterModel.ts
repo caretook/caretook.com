@@ -47,6 +47,9 @@ export const NO_FILTERS: FilterState = { chosen: {} };
 /** What a list's rows are called in the result line and the sheet's Show button (the timeline's: entries). */
 export type FilterNoun = "entries" | "medications" | "providers" | "todos" | "events" | "items";
 
+/** Per section id, the option ids that would show something (a section it doesn't name is never checked). */
+export type AvailableChoices = Readonly<Partial<Record<string, ReadonlySet<string>>>>;
+
 /** A section found anywhere in the tree, with the option it is nested under. */
 type Located = {
   section: FilterSheetSection;
@@ -291,4 +294,33 @@ export function writeListChoices(
   }
   const text = out.toString();
   return text ? `?${text}` : "";
+}
+
+/**
+ * `sections` without the choices `available` rules out: in a section it
+ * names (nested ones included) an option with nothing to show goes unless it
+ * is on, and such a section left with no option goes too. Sections it
+ * doesn't name (pick-one ones, the timeline's Kind and When), and every
+ * section before the answer (`available` null), stay as they are.
+ */
+export function keepAvailable(
+  sections: readonly FilterSheetSection[],
+  available: AvailableChoices | null,
+  state: FilterState,
+): FilterSheetSection[] {
+  if (!available) return [...sections];
+  const prune = (section: FilterSheetSection): FilterSheetSection | null => {
+    const has = available[section.id];
+    const on = state.chosen[section.id] ?? [];
+    const options = section.options
+      .filter((o) => !has || has.has(o.id) || on.includes(o.id))
+      .map((o) => {
+        if (!o.sub) return o;
+        const { sub, ...rest } = o;
+        const kept = prune(sub);
+        return kept ? { ...rest, sub: kept } : rest;
+      });
+    return has && !options.length ? null : { ...section, options };
+  };
+  return sections.flatMap((s) => prune(s) ?? []);
 }

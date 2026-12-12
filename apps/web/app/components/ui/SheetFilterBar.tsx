@@ -1,11 +1,17 @@
 import type { ReactNode } from "react";
 import type { ActiveExtraChip, FilterChange } from "./ActiveFilters";
-import type { FilterNoun, FilterSheetSection, FilterState, ListChoiceSpec } from "./filterModel";
+import type {
+  AvailableChoices,
+  FilterNoun,
+  FilterSheetSection,
+  FilterState,
+  ListChoiceSpec,
+} from "./filterModel";
 
 import { ListFilter } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ActiveFilters } from "./ActiveFilters";
-import { readListChoices, sectionsOn, writeListChoices } from "./filterModel";
+import { keepAvailable, readListChoices, sectionsOn, writeListChoices } from "./filterModel";
 import { IconButton } from "./IconButton";
 import { CIRCLE } from "./styles";
 import { common } from "@caretook/data/i18n";
@@ -38,6 +44,8 @@ export type ListFilterSheet = {
   noun: FilterNoun;
   /** Chips after the sections' (not counted, not in the sheet). */
   extra?: readonly ListExtraChip[];
+  /** The choices that would show something, per section id; only the open sheet calls it (null: all). */
+  available?: () => AvailableChoices;
 };
 
 /**
@@ -136,7 +144,7 @@ function OpenSheet({
       isOpen
       onOpenChange={(isOpen) => !isOpen && onClose()}
       title={sheet.title}
-      sections={sheet.sections}
+      sections={keepAvailable(sheet.sections, sheet.available?.() ?? null, state)}
       state={state}
       onChange={(next) => {
         setState(next);
