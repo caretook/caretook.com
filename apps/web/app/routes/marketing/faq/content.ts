@@ -7,7 +7,7 @@ import { PRICE_PROMISE } from "../site/price";
  * and its `FAQPage` JSON-LD are both built from `groups`, so they always match.
  * Keep answers true to what the app does today; anything that changes a
  * privacy promise also changes the privacy policy, except the staff answer,
- * which the privacy page and the health data notice follow later.
+ * which the privacy page and the health data notice follow with B-1366.
  */
 export const content = {
   meta: {
@@ -177,7 +177,7 @@ export const content = {
         {
           question: "Can I delete my account and data?",
           answer: [
-            'Yes, yourself, any time, without asking us. Any care group only you are in is deleted with it, and this can\'t be undone. In groups you share, what you added stays for the family, shown as added by "Former member."',
+            "Yes, yourself, any time, without asking us. Any care group only you are in is deleted with it, and this can't be undone. In groups you share, what you added stays for the family, shown as added by “Former member.”",
           ],
         },
         {
