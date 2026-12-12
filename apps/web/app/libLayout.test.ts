@@ -42,6 +42,7 @@ const SYNC_PLUMBING = [
   "schema.ts",
   "startup.test.ts",
   "startup.ts",
+  "stuckDatabase.ts",
   "syncState.browser.test.tsx",
   "takenNotice.ts",
   "useLiveRows.ts",

@@ -9,6 +9,7 @@ apps/web/app/lib/sync/pageCache.ts       sign-in session-end app-shell
 apps/web/app/lib/sync/index.ts           first-sync roundtrip live-notes
 # The check after a resume: unit-tested; no browser check can stick the database.
 apps/web/app/lib/sync/resumeCheck.ts     -
+apps/web/app/lib/sync/stuckDatabase.ts   -
 apps/web/app/lib/sync/schema.ts          roundtrip live-notes phase2
 apps/web/app/lib/sync/deviceRow.ts       -
 apps/web/app/lib/sync/useLiveRows.ts     phase2

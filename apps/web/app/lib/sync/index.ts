@@ -1,4 +1,5 @@
 import type { SyncStatus } from "@powersync/web";
+import type * as ClientModule from "./client";
 import type { SyncDb } from "./client";
 import type { Computed } from "./deviceRow";
 import type * as SearchModuleNs from "../search/search.sync";
@@ -6,7 +7,6 @@ import type * as SearchModuleNs from "../search/search.sync";
 import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { clearRemembered } from "./remembered";
-import { stuckDatabase, watchResume } from "./resumeCheck";
 import { advanceStartup, resetStartup } from "./startup";
 
 export type { SyncDb };
@@ -59,8 +59,8 @@ export const openSync = async (userId: string): Promise<SyncDb> => {
   // The loading screen's "Getting your notes ready…" (B-957).
   if (!ready) advanceStartup("device");
   current ??= import("./client")
-    .then((m) => m.open(userId))
-    .then((db) => {
+    .then(async (client) => ({ client, db: await client.open(userId) }))
+    .then(({ client, db }) => {
       // Dev and check builds only (`risa serve --built` sets
       // VITE_CHECK_BUILD): lets browser checks and the console query the local
       // copy, and load the device modules without Vite's source imports. A
@@ -99,7 +99,7 @@ export const openSync = async (userId: string): Promise<SyncDb> => {
         return m;
       });
       ready = db;
-      watchOpenDatabase(db);
+      watchOpenDatabase(db, client);
       return db;
     })
     .catch((e: unknown) => {
@@ -110,7 +110,7 @@ export const openSync = async (userId: string): Promise<SyncDb> => {
 };
 
 /** Checks that `db` still answers each time the page is shown again (`./resumeCheck`). */
-const watchOpenDatabase = (db: SyncDb) => {
+const watchOpenDatabase = (db: SyncDb, client: typeof ClientModule) => {
   if (typeof document === "undefined") return;
   let storage: Storage | null = null;
   try {
@@ -118,7 +118,7 @@ const watchOpenDatabase = (db: SyncDb) => {
   } catch {
     // Blocked storage: no guard, so no reload on its own.
   }
-  stopResumeCheck = watchResume({
+  stopResumeCheck = client.watchResume({
     // The first download can hold the database for long, so it isn't asked until that's done.
     read: async () =>
       isFirstSyncDone(db) &&
@@ -210,7 +210,6 @@ const forgetOpen = async (): Promise<SyncDb | null> => {
   // Before the database goes: a wipe holds it, and must never end in a reload.
   stopResumeCheck?.();
   stopResumeCheck = null;
-  stuckDatabase.set(null);
   current = null;
   ready = null;
   closeWatches();

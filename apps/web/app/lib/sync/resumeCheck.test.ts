@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  ANSWER_WITHIN_MS,
-  RELOAD_GUARD_MS,
-  stuckDatabase,
-  watchResume,
-  type ResumePage,
-} from "./resumeCheck";
+import { ANSWER_WITHIN_MS, RELOAD_GUARD_MS, watchResume, type ResumePage } from "./resumeCheck";
+import { stuckDatabase } from "./stuckDatabase";
 
 /** A page whose visibility the test flips, firing `visibilitychange`. */
 function fakePage() {

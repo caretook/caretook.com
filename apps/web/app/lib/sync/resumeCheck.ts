@@ -9,7 +9,10 @@
 // With something open or typed, or a reload the guard refuses (a second one
 // within RELOAD_GUARD_MS, native, no session storage), `stuckDatabase` says so
 // instead, for a notice with Reload.
+//
+// `./client` re-exports it, so it loads with the database, not in the frame's chunks.
 import { claimReload, type ReloadEnv } from "../app-shell/staleChunk";
+import { stuckDatabase } from "./stuckDatabase";
 
 /** How long a read may take before the database counts as stuck: a busy sync answers later than usual. */
 export const ANSWER_WITHIN_MS = 8_000;
@@ -17,27 +20,6 @@ export const ANSWER_WITHIN_MS = 8_000;
 export const RELOAD_GUARD_MS = 5 * 60_000;
 /** The marker: when this tab last reloaded for a stuck database. */
 const RELOAD_KEY = "caretook:resume-reload";
-
-let stuckAt: number | null = null;
-const listeners = new Set<() => void>();
-
-/**
- * When the database was last found stuck with no reload; `null` while it
- * answers. Each stuck resume sets a new time, so a notice dismissed for the
- * last one shows again.
- */
-export const stuckDatabase = {
-  get: () => stuckAt,
-  set: (next: number | null) => {
-    if (next === stuckAt) return;
-    stuckAt = next;
-    for (const listener of listeners) listener();
-  },
-  subscribe: (listener: () => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  },
-};
 
 /** The parts of `Document` the check watches (a parameter, so tests pass a fake). */
 export type ResumePage = Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
@@ -83,7 +65,8 @@ type ResumeOptions = Pick<ReloadEnv, "build" | "storage"> & {
 /**
  * Checks the database each time `page` is shown again, one check at a time:
  * stuck is a read that failed twice or gave no answer within
- * `ANSWER_WITHIN_MS`. Hiding the page drops the check. Returns the stop.
+ * `ANSWER_WITHIN_MS`. Hiding the page drops the check. Returns the stop, which
+ * clears `stuckDatabase` too.
  */
 export const watchResume = ({
   read,
@@ -130,5 +113,6 @@ export const watchResume = ({
     stopped = true;
     page.removeEventListener("visibilitychange", onVisibility);
     drop?.();
+    stuckDatabase.set(null);
   };
 };
