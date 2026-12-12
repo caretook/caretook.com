@@ -28,6 +28,7 @@ import { leaveSteps } from "./careGroupMemberService";
 import { deleteGroup } from "./careGroupService";
 import { groupDisplayName } from "./groupNames";
 import { dropSignUpUses } from "./linkSignUpUses";
+import { withTransactionTwice } from "./runTwice";
 
 // Deleting an account: `deleteAccount` is the only code that does it, for the
 // person themselves (`remove`) and for staff. Server work, as the system, in
@@ -420,10 +421,11 @@ export const deleteAccount = async (
 /**
  * The actor deletes their own account, typing its email to confirm
  * (`wrongEmail` otherwise). A staff account is refused (`staffAccount`): its
- * role is read from the locked row, not the session.
+ * role is read from the locked row, not the session. Run again if a deadlock
+ * undid it: all it does is in the transaction or, for Google, after its commit.
  */
 export const remove = (ctx: ServiceContext, { confirmEmail }: { confirmEmail: string }) =>
-  withTransaction(async (tx) => {
+  withTransactionTwice(ctx, async (tx) => {
     if (!ctx.authUser) return newError({ code: "permissions:unauthenticated" });
     const account = await lockAccount(ctx.authUser.id, tx);
     if (isError(account)) return account;
@@ -431,4 +433,4 @@ export const remove = (ctx: ServiceContext, { confirmEmail }: { confirmEmail: st
       return newError({ code: "accountDeletionService:wrongEmail" });
     if (isStaff([account.role])) return newError({ code: "accountDeletionService:staffAccount" });
     return deleteAccount(tx, { userId: account.id, actorId: account.id });
-  }, ctx);
+  });
