@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { watchResume } from "./resumeCheck";
 import { stuckDatabase } from "./stuckDatabase";
 
@@ -19,7 +19,13 @@ function fakePage() {
 
 let stop: (() => void) | undefined;
 
+beforeEach(() => {
+  // The check logs why it found the database stuck.
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
   stop?.();
   stop = undefined;
   stuckDatabase.set(null);

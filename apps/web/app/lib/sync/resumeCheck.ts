@@ -82,15 +82,16 @@ export const watchResume = ({
   let drop: (() => void) | null = null;
 
   const check = () => {
-    const timer = setTimeout(() => stuck(), ANSWER_WITHIN_MS);
+    const timer = setTimeout(() => stuck(`no answer in ${ANSWER_WITHIN_MS} ms`), ANSWER_WITHIN_MS);
     const end = () => {
       clearTimeout(timer);
       if (drop === end) drop = null;
     };
     drop = end;
-    const stuck = () => {
+    const stuck = (reason: string) => {
       if (drop !== end) return;
       end();
+      console.error(`Local database stuck after a resume: ${reason}`);
       if (!busy() && claimReload({ build, storage, now: now() }, RELOAD_KEY, RELOAD_GUARD_MS)) reload();
       else stuckDatabase.set(now());
     };
@@ -99,9 +100,18 @@ export const watchResume = ({
       // Late or not, even from an earlier check: the database answers.
       if (!stopped) stuckDatabase.set(null);
     };
+    const failed = (error: unknown) => {
+      if (!stopped) console.error("Local query failed after a resume", error);
+    };
     read()
-      .catch(() => (stopped ? undefined : read()))
-      .then(answered, stuck);
+      .catch((error: unknown) => {
+        failed(error);
+        return stopped ? undefined : read();
+      })
+      .then(answered, (error: unknown) => {
+        failed(error);
+        stuck("the read failed twice");
+      });
   };
 
   const onVisibility = () => {
