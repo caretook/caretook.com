@@ -66,9 +66,6 @@ export default {
       noMatch: "Nada que vincular coincide",
     },
     row: {
-      open: "Abrir la tarea {{title}}, {{line}}",
-      overdue: "Vencida",
-      allDay: "Todo el día",
       repeats: "Se repite",
       partOf: "Parte de <parent>{{title}}</parent>",
       progress_one: "{{done}} de {{count}} hecha",

@@ -93,8 +93,8 @@ describe("a todo row", () => {
     return el;
   };
 
-  test("in the card look puts the add-subtask button at the end of the title's line", async () => {
-    await show("card", quickAdd(LONG), LONG);
+  test("in the easy look puts the add-subtask button at the end of the title's line", async () => {
+    await show("easy", quickAdd(LONG), LONG);
     const row = getByCss(`[data-todo="${ID}"]`);
     const button = row.getByRole("button", { name: opener(LONG) });
     await expect.element(button).toBeVisible();

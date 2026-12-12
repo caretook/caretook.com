@@ -2,21 +2,19 @@ import type { ReactNode } from "react";
 import type { TodoTickProgress } from "./TodoTick";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
-import { todos as todoText } from "@caretook/data/i18n";
-import { ListTodo, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { QuickTags } from "~/components/tags";
+import { TodoAssignee } from "./TodoAssignee";
 import { TodoClaim } from "./TodoClaim";
 import { TodoMenu } from "./TodoMenu";
 import { mayAddSubtask, TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRepeatMark } from "./TodoRepeatMark";
 import { TodoTick } from "./TodoTick";
 import { TodoPartOf, TodoProgressMark } from "./TodoTreeMarks";
-import { afterMenuCloses, Badge, Highlight, ViaTag } from "~/components/ui";
+import { afterMenuCloses, Highlight, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
-import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { todoPageState } from "~/lib/todos/todoSheets";
 import type { ParsedSearch } from "@caretook/data/domain";
@@ -31,40 +29,39 @@ import {
 
 /**
  * One todo: its tick (for whoever may complete it), the title (opening the
- * todo's page, for everyone), the due line (red when overdue) or the done
- * line, the repeat mark when it repeats, the assignee chip, and its tags
+ * todo's page, for everyone), the due line (red when overdue; its time when
+ * it has one) or the done line, the repeat mark when it repeats, the
+ * assignee (`TodoAssignee`: the member's avatar, named for them), and its tags
  * (`tagsOf`, the list's one query) as `QuickTags` (two chips, then "+N"),
- * plain chips (`tagsReadOnly`, the default but on a `card`, whose × and Add
- * tag stay); tagging is the ⋯'s Manage tags. A parent shows "n of m done" (its tick waits
+ * plain chips unless `tagsReadOnly` is false; tagging is the ⋯'s Manage tags. A parent shows "n of m done" (its tick waits
  * on open subtasks); a listed subtask "Part of <parent>".
  * The `context` look is an ancestor shown only to place a
  * branch: dimmed, no tick, still a link to its page. A tree (`TodoTree`)
  * passes a `list` row `subtaskAncestors` (its ⋯'s Add subtask opens the
  * quick add's field under the title, focus in it; Escape closes it and
- * focus goes back to the ⋯), another look `addSubtask` (its inline quick
+ * focus goes back to the ⋯), an `easy` row `addSubtask` (its inline quick
  * add: its button right-aligned at the end of the title's line, the title
  * wrapping before it; B-980), and `children`
- * (the nested list, below the row and not dimmed with it). The `card` look
- * is a Planner tree's top row, laid out like an event card; the `easy` look
- * easy mode's (the big tick and large text). With no `onTick` (easy mode's
+ * (the nested list, below the row and not dimmed with it). The `easy` look
+ * is easy mode's (the big tick and large text). With no `onTick` (easy mode's
  * Upcoming) no row has a tick. Search's rows (`list`, no tick) pass `search`
  * (the title's matches marked) and a `footer` (its notes snippet, under the
- * due line); `tagsReadOnly` shows chips only, and `data-*` props go on the
- * row's `<li>`. A writer's `list` row ends with the shared ⋯ (`TodoMenu`:
- * Add subtask, Edit, Manage tags, Reopen, Delete; B-1022). Not on a `context` row (it only places a branch),
- * nor the `card` and `easy` looks: a card is the Planner's Upcoming, whose
- * events open their own pages to change, and easy roles don't edit. Where
- * rows have ticks (`onTick`), the `list` and `card` looks show `TodoClaim` in
- * the assignee chip's place, for any role.
- */
-/**
- * How a row looks per place: `list` (the Todos and todo pages), `card` (a
- * Planner tree's top row, laid out like an event), `easy` (easy mode's big
- * tick and text), `context` (a dimmed ancestor).
+ * due line); `data-*` props go on the
+ * row's `<li>`, and `planner` marks a Planner day's row (`data-planner-todo`).
+ * A writer's `list` row ends with the shared ⋯ (`TodoMenu`:
+ * Add subtask, Edit, Manage tags, Reopen, Delete; B-1022), the Todos list's
+ * and Upcoming's alike. Not on a `context` row (it only places a branch),
+ * nor the `easy` look: easy roles don't edit. Where
+ * rows have ticks (`onTick`), the `list` look shows `TodoClaim` in
+ * the assignee's place, for any role.
  */
 const NO_TAGS: readonly { id: string; name: string }[] = [];
 
-export type TodoRowLook = "list" | "card" | "easy" | "context";
+/**
+ * How a row looks per place: `list` (the Todos and todo pages, the Planner),
+ * `easy` (easy mode's big tick and text), `context` (a dimmed ancestor).
+ */
+export type TodoRowLook = "list" | "easy" | "context";
 
 /** What a row needs of a subtask's parent: its title for "Part of", its own parent for the chain. */
 export type TodoParentRef = { id: string; title: string; parentId?: string | null };
@@ -87,7 +84,9 @@ export function TodoRow({
   subtaskAncestors,
   search: match,
   footer,
-  tagsReadOnly = look !== "card",
+  tagsReadOnly = true,
+  planner = false,
+  imageOf,
   children,
   ...data
 }: {
@@ -104,7 +103,7 @@ export function TodoRow({
   progressOf?: (todoId: string) => TodoTickProgress | undefined;
   /** A subtask's parent, for "Part of" (with its own `parentId`, a tree walks a split row's chain). */
   parentOf?: (parentId: string) => TodoParentRef | undefined;
-  /** `list` (the default), `card` (the Planner's), `easy` (easy mode's), or `context`: a dimmed ancestor placing a branch, with no tick. */
+  /** `list` (the default), `easy` (easy mode's), or `context`: a dimmed ancestor placing a branch, with no tick. */
   look?: TodoRowLook;
   /** The row's quick add (a tree's `inline` one, with `adding`), at the end of the title's line. */
   addSubtask?: ReactNode;
@@ -114,13 +113,16 @@ export function TodoRow({
   search?: ParsedSearch;
   /** Under the due line (`list` look): search's notes snippet. */
   footer?: ReactNode;
-  /** Its tags as chips only, whoever's looking: the default, but on a `card`. */
+  /** Its tags as chips only, whoever's looking: the default. */
   tagsReadOnly?: boolean;
+  /** A Planner day's row: `data-planner-todo` on it. */
+  planner?: boolean;
+  /** A member's picture, for the assignee's avatar. */
+  imageOf?: (userId: string) => string | null | undefined;
   /** What goes under the row in its list item: a tree's next level. */
   children?: ReactNode;
 } & DataHooks) {
   const group = useGroup();
-  const t = useText(todoText);
   const words = useWords();
   const { search } = useLocation();
   const context = look === "context";
@@ -182,15 +184,6 @@ export function TodoRow({
     ) : (
       title
     );
-  const assigneeBadge = (className: string, label: ReactNode) => (
-    <Badge
-      icon={assignee.type === "name" ? UserRound : undefined}
-      className={className}
-      data-todo-assignee={assignee.type}
-    >
-      {label}
-    </Badge>
-  );
   const withClaim = (badge: ReactNode) =>
     onTick && !context ? (
       <TodoClaim todo={todo} nameOf={nameOf} compact>
@@ -199,83 +192,6 @@ export function TodoRow({
     ) : (
       badge
     );
-
-  if (look === "card") {
-    const overdue = state === "overdue";
-    const when = overdue ? t("row.overdue") : (todo.dueTime ?? t("row.allDay"));
-    const chips = tags("mt-0.5");
-    // A long name wraps inside the side column rather than squeezing the title.
-    const sideBadge = assigneeBadge(
-      "h-auto max-w-full py-0.5 [&>svg]:shrink-0",
-      <span className="min-w-0 break-words">{assignee.label}</span>,
-    );
-    return (
-      <li {...data}>
-        {/*
-          Laid out like an event card (`UpcomingEntryCard`, B-636): the tick (or a
-          todo icon) where an event has its kind icon, its time over the title,
-          the due line when overdue, the assignee pill where an event has its
-          author. The whole card opens the todo's page; the tick, "Part of" and
-          the quick add sit above that link.
-        */}
-        <div
-          className="relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 gap-y-1 px-3 py-2"
-          data-todo={todo.id}
-          data-planner-todo={todo.id}
-          data-todo-state={state}
-          data-todo-look={look}
-        >
-          <Link
-            to={appUrls.todo(group.id, todo.id)}
-            state={todoPageState(search)}
-            className="hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2"
-            aria-label={t("row.open", { title: todo.title, line: line ?? "" })}
-            data-planner-todo-open
-          />
-          <span className="relative z-10 flex size-6 shrink-0 items-center justify-center">
-            {tick || <ListTodo className="text-muted size-5" aria-hidden="true" />}
-          </span>
-          <div className="min-w-0">
-            <p
-              className={`flex items-center gap-1 text-sm whitespace-nowrap tabular-nums ${overdue ? "text-error-ink font-semibold" : "text-muted"}`}
-              data-when-line
-            >
-              <span data-when>{when}</span>
-              <TodoRepeatMark todo={todo} />
-              <TodoProgressMark progress={progress} className="text-muted font-normal" />
-            </p>
-            {titleLine(
-              <p
-                className={`min-w-0 flex-1 font-semibold break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
-                data-todo-title
-              >
-                {titleText}
-              </p>,
-            )}
-            <TodoPartOf
-              groupId={group.id}
-              parent={parent}
-              className="text-muted relative z-10 block text-sm"
-            />
-            {chips}
-            {overdue && line && (
-              <p className="text-error-ink text-sm" data-todo-due>
-                {line}
-              </p>
-            )}
-          </div>
-          {/* Above the card's link for the claim's buttons alone: the rest of the column opens the card. */}
-          <div
-            className="pointer-events-none relative z-10 flex max-w-[8rem] flex-col items-end justify-end [&_button]:pointer-events-auto"
-            data-todo-side
-          >
-            {withClaim(sideBadge)}
-          </div>
-        </div>
-        {children}
-      </li>
-    );
-  }
 
   if (look === "easy") {
     return (
@@ -318,13 +234,14 @@ export function TodoRow({
   }
 
   const chips = tags("mt-1");
-  const badge = assigneeBadge("whitespace-nowrap", assignee.label);
+  const badge = <TodoAssignee assignee={assignee} imageOf={imageOf} />;
   return (
     <li {...data}>
       <div
         ref={rowRef}
         className={`flex items-start gap-3 py-2.5 ${context ? "opacity-60" : ""}`}
         data-todo={todo.id}
+        data-planner-todo={planner ? todo.id : undefined}
         data-todo-state={state}
         data-todo-look={look}
       >

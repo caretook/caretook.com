@@ -56,9 +56,6 @@ export const todos = defineNamespace("todos", {
     noMatch: "Nothing to link matches",
   },
   row: {
-    open: "Open todo {{title}}, {{line}}",
-    overdue: "Overdue",
-    allDay: "All day",
     repeats: "Repeats",
     partOf: "Part of <parent>{{title}}</parent>",
     // Its subtasks: `count` is how many it has.

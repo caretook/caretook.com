@@ -79,6 +79,16 @@ const todoTitles = (key: string) =>
 const allTodos = () => [...document.querySelectorAll<HTMLElement>("[data-planner-todo]")];
 const ticks = () => [...document.querySelectorAll<HTMLInputElement>("[data-planner-todo] [data-todo-tick]")];
 const rowOf = (t: { id: string }) => document.querySelector<HTMLElement>(`[data-planner-todo="${t.id}"]`);
+const assigneeOf = (t: { id: string }) => rowOf(t)?.querySelector<HTMLElement>("[data-todo-assignee]");
+/** A row's ⋯ items, the menu closed again after. */
+const menuItems = async (title: string) => {
+  await userEvent.click(page.getByRole("button", { name: `Actions for ${title}`, exact: true }));
+  await expect.element(page.getByRole("menu")).toBeVisible();
+  const items = [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  return items;
+};
 
 describe("todos on the Planner tab", () => {
   test("a writer sees open dated todos under their day, overdue first under Today, each with a tick and a link", async () => {
@@ -94,43 +104,35 @@ describe("todos on the Planner tab", () => {
 
     const late = rowOf(LATE)!;
     expect(late.dataset.todoState).toBe("overdue");
-    expect(late.querySelector("[data-when]")?.textContent).toBe("Overdue");
     expect(late.querySelector("[data-todo-due]")?.textContent).toBe("Overdue · 2 days");
     expect(late.querySelector("[data-todo-assignee]")).toBeNull();
     expect(late.querySelector("[data-claim]")).not.toBeNull();
-    expect(rowOf(MINE)?.querySelector("[data-when]")?.textContent).toBe("All day");
-    expect(rowOf(MINE)?.querySelector("[data-todo-assignee]")?.textContent).toBe("you");
-    expect(rowOf(SAMS)?.querySelector("[data-todo-assignee]")?.textContent).toBe("Sam Okafor");
+    // The assignee is their avatar, named for them: no name badge.
+    for (const [row, name] of [
+      [MINE, "you"],
+      [SAMS, "Sam Okafor"],
+    ] as const) {
+      expect(assigneeOf(row)?.getAttribute("aria-label")).toBe(name);
+      expect(assigneeOf(row)?.querySelector("[data-avatar-neutral]")).toBeNull();
+      expect(rowOf(row)?.textContent).not.toContain(name);
+    }
     expect(ticks()).toHaveLength(3);
 
-    const link = late.querySelector<HTMLAnchorElement>("a[data-planner-todo-open]")!;
+    const link = late.querySelector<HTMLAnchorElement>("a[data-todo-title]")!;
     expect(link.getAttribute("href")).toBe(`/app/groups/${TEST_GROUP.id}/todos/${LATE.id}`);
-    expect(link.getAttribute("aria-label")).toBe("Open todo Call the pharmacy, Overdue · 2 days");
-    await userEvent.click(link, { force: true });
+    await userEvent.click(link);
     await expect.element(page.getByRole("heading", { name: `Todo page ${LATE.id}` })).toBeInTheDocument();
   });
 
-  test("a todo row is laid out like an event card: its due time above the title, the assignee on the right (B-636)", async () => {
+  test("a todo row is the Todos list's: its time in the due line, a writer's ⋯ at its right with Add subtask (B-2009)", async () => {
     await open();
-    await expect.poll(() => rowOf(SAMS)?.querySelector("[data-when]")?.textContent).toBe("15:30");
+    await expect.poll(() => rowOf(SAMS)?.dataset.todoLook).toBe("list");
     const row = rowOf(SAMS)!;
-    // No side column of times: the time and the title share one column, time first.
-    expect(row.querySelector("[data-when-column]")).toBeNull();
-    const box = (sel: string) => row.querySelector(sel)!.getBoundingClientRect();
-    const time = box("[data-when]");
-    const title = box("[data-todo-title]");
-    const tick = box("[data-todo-tick]");
-    const pill = box("[data-todo-assignee]");
-    expect(time.bottom).toBeLessThanOrEqual(title.top + 1);
-    expect(Math.abs(time.left - title.left)).toBeLessThan(1);
-    expect(tick.right).toBeLessThan(title.left);
-    // The assignee pill sits where an event card has its author: right of the title.
-    expect(pill.left).toBeGreaterThanOrEqual(title.right - 1);
-
-    // Its left edge matches the event card's on the same day.
-    const event = document.querySelector(`[data-day="${day(3)}"] [data-upcoming-item]`)!;
-    const eventTime = event.querySelector("[data-when]")!.getBoundingClientRect();
-    expect(Math.abs(eventTime.left - time.left)).toBeLessThan(1);
+    expect(row.querySelector("[data-todo-due]")?.textContent).toContain("15:30");
+    const menu = row.querySelector("[data-todo-menu]")!.getBoundingClientRect();
+    expect(menu.left).toBeGreaterThan(row.querySelector("[data-todo-title]")!.getBoundingClientRect().right);
+    expect(Math.abs(menu.right - row.getBoundingClientRect().right)).toBeLessThan(1);
+    expect(await menuItems("Fax the form")).toEqual(["Add subtask", "Edit", "Manage tags", "Delete"]);
 
     // And the checkbox still completes it.
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Fax the form” done" }));
@@ -163,8 +165,9 @@ describe("todos on the Planner tab", () => {
     await open("viewer");
     await expect.poll(() => allTodos().length).toBe(3);
     expect(ticks().map((t) => t.getAttribute("aria-label"))).toEqual(["Mark “Pick up the walker” done"]);
-    // The others still link to their page.
-    expect(rowOf(SAMS)?.querySelector("a[data-planner-todo-open]")).toBeTruthy();
+    // The others still link to their page; no row has a ⋯.
+    expect(rowOf(SAMS)?.querySelector("a[data-todo-title]")).toBeTruthy();
+    expect(document.querySelector("main [data-todo-menu]")).toBeNull();
   });
 
   test("a viewer with nothing assigned sees the todos without ticks", async () => {
@@ -213,22 +216,21 @@ describe("trees by day on the Planner tab (todo-subtasks-3)", () => {
       .querySelector(`[data-day="${key}"] [data-todo="${id}"] [data-todo-title]`)!
       .getBoundingClientRect();
 
-  test("a day shows the tree, its top row as an event card and its steps indented; an earlier step's day shows it under a dimmed parent", async () => {
+  test("a day shows the tree, its top row and its steps indented; an earlier step's day shows it under a dimmed parent", async () => {
     await openTree();
-    // The card first, then its three steps (their sibling order is the tree's unit tests').
+    // The top row first, then its three steps (their sibling order is the tree's unit tests').
     await expect.poll(() => rowsOn(day(2)).length).toBe(4);
     const [top, ...steps] = rowsOn(day(2));
-    expect(top).toBe(`${PARENT}:card`);
+    expect(top).toBe(`${PARENT}:list`);
     expect(steps).toEqual(
       expect.arrayContaining([`${STEP}:list`, `${PACK}:list`, expect.stringMatching(/:list$/)]),
     );
     expect(steps.every((r) => r.endsWith(":list"))).toBe(true);
     const card = rowOf({ id: PARENT })!;
-    expect(card.querySelector("[data-when]")?.textContent).toBe("All day");
     expect(card.querySelector("[data-todo-progress]")?.textContent).toBe("1 of 3 done");
-    // The steps sit under the card's text, not under its tick.
+    // The steps sit under the top row's text, not under its tick.
     expect(titleIn(day(2), STEP).left).toBeGreaterThanOrEqual(titleIn(day(2), PARENT).left - 1);
-    // Only the top row is a card: a step is never a Planner row of its own.
+    // Only the top row is a Planner row: a step is never one of its own.
     expect(allTodos()).toHaveLength(1);
 
     // Tomorrow: the step, under its parent dimmed (no tick, still its link).
@@ -246,15 +248,16 @@ describe("trees by day on the Planner tab (todo-subtasks-3)", () => {
     expect(document.querySelectorAll(`[data-todo="${PACK}"]`)).toHaveLength(1);
   });
 
-  test("a writer adds a step from a row; it shows in the tree", async () => {
+  test("a writer adds a step from a row's ⋯; it shows in the tree", async () => {
     await openTree();
-    const add = page.getByRole("button", { name: `Add subtask to ${PARENT_TITLE}` });
-    await expect.element(add).toBeInTheDocument();
-    // The dimmed parent on the step's day has no quick add: only the card does.
+    await expect.poll(() => rowsOn(day(2)).length).toBe(4);
+    // The dimmed parent on the step's day has no ⋯: only the top row does.
+    expect(document.querySelectorAll(`[data-todo="${PARENT}"] [data-todo-menu]`)).toHaveLength(1);
     expect(
-      document.querySelectorAll(`[data-day="${day(1)}"] [data-todo="${PARENT}"] [data-todo-quick-add]`),
-    ).toHaveLength(0);
-    await userEvent.click(add);
+      document.querySelector(`[data-day="${day(1)}"] [data-todo="${PARENT}"] [data-todo-menu]`),
+    ).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: `Actions for ${PARENT_TITLE}`, exact: true }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Add subtask" }));
     await userEvent.type(page.getByRole("textbox", { name: "New subtask" }), "Call the vet{Enter}");
     await expect
       .poll(() =>
@@ -268,13 +271,12 @@ describe("trees by day on the Planner tab (todo-subtasks-3)", () => {
   test("a viewer sees no add-a-step control", async () => {
     await openTree("viewer");
     await expect.poll(() => rowsOn(day(2)).length).toBe(4);
-    expect(document.querySelectorAll("[data-todo-quick-add]")).toHaveLength(0);
-    expect(page.getByRole("button", { name: /^Add subtask to / }).query()).toBeNull();
+    expect(document.querySelectorAll("[data-todo-quick-add], [data-todo-menu]")).toHaveLength(0);
   });
 });
 
 // Subtasks on their own: `?subtasks=own` lists each
-// dated todo as its own card on its own day, a subtask's with "Part of <parent>";
+// dated todo as its own row on its own day, a subtask's with "Part of <parent>";
 // the tabs carry the view; a todo at MAX_TODO_DEPTH has no quick add (B-994).
 describe("subtasks on their own on the Planner tab", () => {
   const PARENT = "5b2e8c10-4d7a-4f1e-9c3b-1a6f0e2f0101";
@@ -305,13 +307,13 @@ describe("subtasks on their own on the Planner tab", () => {
       .find((a) => a.textContent?.trim() === label)
       ?.getAttribute("href");
 
-  test("a step is its own card on its day, Part of its parent; the tabs carry the view; the deepest todo has no quick add", async () => {
+  test("a step is its own row on its day, Part of its parent; the tabs carry the view; the deepest todo has no Add subtask", async () => {
     const device = await openOwn();
     await expect.poll(() => cardsOn(day(1))).toEqual([STEP, KEYS].sort());
     // The parent alone on its own day: no steps under it, no dimmed rows anywhere.
     expect(cardsOn(day(2))).toEqual([PARENT]);
-    expect(document.querySelector('[data-todo-look="context"], [data-todo-look="list"]')).toBeNull();
-    expect(rowOf({ id: STEP })?.dataset.todoLook).toBe("card");
+    expect(document.querySelector('[data-todo-look="context"]')).toBeNull();
+    expect(rowOf({ id: STEP })?.dataset.todoLook).toBe("list");
 
     expect(partOf(STEP)?.textContent).toBe(`Part of ${PARENT_TITLE}`);
     expect(partOf(STEP)?.querySelector("a")?.getAttribute("href")).toBe(
@@ -321,11 +323,9 @@ describe("subtasks on their own on the Planner tab", () => {
     expect(partOf(PARENT)).toBeNull();
 
     // B-994: the step may take a subtask; its own subtask, at MAX_TODO_DEPTH, may not.
-    await expect
-      .element(page.getByRole("button", { name: `Add subtask to ${STEP_TITLE}` }))
-      .toBeInTheDocument();
-    expect(rowOf({ id: PARENT })?.querySelector("[data-todo-quick-add]")).toBeTruthy();
-    expect(rowOf({ id: KEYS })?.querySelector("[data-todo-quick-add]")).toBeNull();
+    expect(await menuItems(STEP_TITLE)).toContain("Add subtask");
+    expect(await menuItems(PARENT_TITLE)).toContain("Add subtask");
+    expect(await menuItems("Leave the keys with the sitter")).not.toContain("Add subtask");
 
     // The view's chip, and the tabs carry it (Past too, for the way back).
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
