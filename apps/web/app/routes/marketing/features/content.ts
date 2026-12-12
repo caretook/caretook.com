@@ -27,7 +27,7 @@ export const content = {
 
   intro: {
     eyebrow: PRICE_HEADLINE,
-    heading: "Everything your family needs to keep track, in one place",
+    heading: "Everything your family needs to track, in one place",
     lead: "One shared place for what happened today, what they take and what's coming up, so everyone helping is working from the same facts.",
   } satisfies PageIntroContent,
 
