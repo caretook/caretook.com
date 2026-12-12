@@ -10,7 +10,8 @@ import {
 
 /** A page whose visibility the test flips, firing `visibilitychange`. */
 function fakePage() {
-  const page = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
+  const visibility: { visibilityState: DocumentVisibilityState } = { visibilityState: "visible" };
+  const page = Object.assign(new EventTarget(), visibility);
   const turn = (to: DocumentVisibilityState) => () => {
     page.visibilityState = to;
     page.dispatchEvent(new Event("visibilitychange"));
