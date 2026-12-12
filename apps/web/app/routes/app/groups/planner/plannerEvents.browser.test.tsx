@@ -235,8 +235,9 @@ describe("cancel and undo", () => {
       const device = await openPlanner({ url: entryUrl(CARDIOLOGY.id) });
       await expect.poll(() => !!document.querySelector(ENTRY_MENU)).toBe(true);
       const items = await openMenu(getByCss(ENTRY_MENU));
-      // No Tags: the entry page tags through its chips (QuickTags).
+      // Manage tags first (no Edit on this page); the chips are plain.
       expect(items).toEqual([
+        "Manage tags",
         "Add people",
         "Prepare for this visit",
         "Reschedule",
