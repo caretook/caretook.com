@@ -8,6 +8,6 @@ services:
       file: docker-compose.yml
       service: postgres
     ports: !override
-      - "${PG_TEST_PORT:-5435}:5432"
+      - "127.0.0.1:${PG_TEST_PORT:-5435}:5432"
     volumes: !override
       - ./.postgres/test:/var/lib/postgresql
