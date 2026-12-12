@@ -4,6 +4,7 @@ import { like, sql } from "drizzle-orm";
 import { getDbConfig } from "../config";
 import { isError, newError } from "../errors";
 import { dbMayFail, getDb } from "./client";
+import { readMarker } from "./environmentMarker";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
 import { userSchema } from "./schema";
 import { seed } from "./seeds";
@@ -26,7 +27,8 @@ import { seedRefusal } from "./seeds/guard";
  * Tables the wipe leaves alone: sign-ins and their second factors (seeded
  * users are deleted from them afterwards), the signing keys, and
  * configuration that isn't care data (staff settings such as the email
- * allowlist, bounced addresses, the OAuth resource). The append-only tables (`APP_APPEND_ONLY_TABLES`, the audit
+ * allowlist, bounced addresses, the OAuth resource), and the database's
+ * environment marker. The append-only tables (`APP_APPEND_ONLY_TABLES`, the audit
  * log) stay too: the app role can't delete from them. Every other table in
  * the public schema is emptied, so a table a later migration adds is wiped
  * without an edit here.
@@ -40,6 +42,7 @@ export const KEPT_TABLES: readonly string[] = [
   "app_setting",
   "email_suppression",
   "oauth_resource",
+  "database_environment",
 ];
 
 export type ResetRefusal = SeedRefusal | "db:reset:notStaging";
@@ -82,8 +85,10 @@ export const deleteOrder = (tables: string[], references: Reference[]): string[]
   return order;
 };
 
-const refuse = () => {
-  const refusal = resetRefusal({ ...process.env, DATABASE_URL: getDbConfig().url });
+const refuse = async () => {
+  const marker = await readMarker();
+  if (isError(marker)) return marker;
+  const refusal = resetRefusal({ ...process.env, marker, DATABASE_URL: getDbConfig().url });
   return refusal ? newError({ code: refusal }) : null;
 };
 
@@ -92,7 +97,7 @@ const refuse = () => {
  * the tables it emptied and how many seeded users it removed.
  */
 export const wipeStaging = async () => {
-  const refusal = refuse();
+  const refusal = await refuse();
   if (refusal) return refusal;
 
   return dbMayFail(

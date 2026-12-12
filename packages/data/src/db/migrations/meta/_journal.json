@@ -554,6 +554,13 @@
       "when": 1796949430909,
       "tag": "0078_entry_deleted_at_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797105544230,
+      "tag": "0079_database_environment",
+      "breakpoints": true
     }
   ]
 }
