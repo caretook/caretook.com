@@ -5,7 +5,7 @@ import { TagPickerSheet } from "./TagPickerSheet";
 
 /**
  * "Tags" from a screen's ⋯ menus: `ask` opens the picker sheet for a
- * record, and `sheet` is where it renders (nothing while closed).
+ * record (or several together), and `sheet` is where it renders (nothing while closed).
  */
 export function useTagPicker() {
   const [asking, setAsking] = useState<TagPickerTarget | null>(null);
@@ -13,7 +13,7 @@ export function useTagPicker() {
     ask: (record: TagPickerTarget) => setAsking(record),
     sheet: asking && (
       <TagPickerSheet
-        key={`${asking.target}:${asking.recordId}`}
+        key={`${asking.target}:${asking.recordIds.join(",")}`}
         {...asking}
         onClose={() => setAsking(null)}
       />

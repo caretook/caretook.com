@@ -21,7 +21,8 @@ import { passLogText } from "@caretook/data/schema";
  * line under it, with a toggle that lists each medication and what happened. Writers' taps open
  * the pass sheet (`sheetTo`); viewers get the toggle only. The right column
  * is the entries' (`EntryAside`): the shared ⋯ menu above the author, in
- * both views, with Edit (the pass sheet, writers), Copy link (its day, every role) and
+ * both views, with Edit (the pass sheet, writers), Manage tags (every dose at
+ * once, for whoever may tag each), Copy link (its day, every role) and
  * Delete (the whole round, `onDelete`, for whoever may change every dose).
  */
 export function PassLogItem({
@@ -130,6 +131,10 @@ export function PassLogItem({
       <EntryAside
         entry={doses[0]!}
         label={name ? t("pass.actions", { name, time }) : t("pass.actionsUnnamed", { time })}
+        tagging={{
+          label: name ? t("pass.label", { name, time }) : t("pass.labelUnnamed", { time }),
+          records: doses,
+        }}
         onEdit={
           sheetTo
             ? () => void navigate(sheetTo, { state: SHEET_LINK_STATE, preventScrollReset: true })
