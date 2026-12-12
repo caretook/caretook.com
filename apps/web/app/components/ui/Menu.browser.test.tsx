@@ -1,5 +1,6 @@
 import { EllipsisVertical, Plus } from "lucide-react";
 import { describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../test/device";
 import { buttonClass } from "./buttonClass";
@@ -34,5 +35,39 @@ describe("Menu's trigger", () => {
     expect(classSet(screen.getByRole("button", { name: "Plain" }).element())).toEqual(
       [...buttonClass().split(" "), "ml-auto"].sort(),
     );
+  });
+});
+
+describe("a long menu", () => {
+  const MANY = Array.from({ length: 20 }, (_, i) => ({
+    id: `i${i}`,
+    label: `Item ${i}`,
+    onAction: () => undefined,
+  }));
+  const open = async (scrollable: boolean) => {
+    await renderInRouter(
+      <Menu label="Pick" items={MANY} scrollable={scrollable}>
+        Pick
+      </Menu>,
+    );
+    await userEvent.click(page.getByRole("button", { name: "Pick" }));
+    await expect.element(page.getByRole("menuitem", { name: "Item 19" })).toBeInTheDocument();
+    const menu = page.getByRole("menu").element();
+    return { menu, box: menu.parentElement as HTMLElement };
+  };
+
+  test("scrollable, it stops at 320px with room to spare and scrolls to its last item", async () => {
+    const { box } = await open(true);
+    expect(box.offsetHeight).toBeLessThanOrEqual(320);
+    expect(box.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight - 100);
+    expect(box.scrollHeight).toBeGreaterThan(box.clientHeight);
+    box.scrollTop = box.scrollHeight;
+    await expect.poll(() => box.scrollTop).toBeGreaterThan(0);
+  });
+
+  test("not scrollable, it shows every item at full height", async () => {
+    const { menu, box } = await open(false);
+    expect(menu.offsetHeight).toBeGreaterThan(320);
+    expect(box.offsetHeight).toBeGreaterThanOrEqual(menu.offsetHeight);
   });
 });
