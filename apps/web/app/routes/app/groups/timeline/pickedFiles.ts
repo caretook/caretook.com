@@ -5,17 +5,22 @@
 
 const handedOver = new Map<string, File[]>();
 
-/** Keep `files` for the action; the key for the form to post ("" for none). */
-export const handOverFiles = (files: File[]) => {
+/**
+ * Keep `files` for the action under the form's own `key`; what the form posts ("" for none).
+ * One submit reads the form twice (React Router, then React), so a key per read would leave the
+ * second's files here for good; a form keeps one key for all its submits instead.
+ */
+export const handOverFiles = (key: string, files: File[]) => {
   if (!files.length) return "";
-  const key = crypto.randomUUID();
   handedOver.set(key, files);
   return key;
 };
 
 /** The files posted under `key`, once. */
 export const takeFiles = (key: string) => {
-  const files = handedOver.get(key) ?? [];
+  const files = handedOver.get(key);
   handedOver.delete(key);
-  return files;
+  // Without the value: a form read without its hand-over posts the files' names.
+  if (key && !files) console.error("Picked files: none were handed over under the posted key");
+  return files ?? [];
 };

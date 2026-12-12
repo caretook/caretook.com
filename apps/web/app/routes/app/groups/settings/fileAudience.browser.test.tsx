@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { common, frame } from "@caretook/data/i18n";
+import { common, frame, groupSettings } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
@@ -46,7 +46,7 @@ const profile = (level: string) =>
   card().getByRole("radiogroup", { name: "New profile documents" }).getByRole("radio", { name: level });
 const entries = (level: string) =>
   card()
-    .getByRole("radiogroup", { name: "New files on notes and events" })
+    .getByRole("radiogroup", { name: groupSettings.text.details.files.entries })
     .getByRole("radio", { name: level });
 
 afterEach(() => clearRecentActions());

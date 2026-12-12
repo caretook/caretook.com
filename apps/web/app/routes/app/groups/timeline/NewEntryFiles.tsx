@@ -21,15 +21,16 @@ export function NewEntryFiles({ busy }: { busy: boolean }) {
   const t = useText(entrySections);
   const input = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<PickedFile[]>([]);
+  const [key] = useState(() => crypto.randomUUID());
 
   // `formdata` fires when the form is read to be posted, so not for a submit the symptom gate stops.
   useEffect(() => {
     const form = input.current?.form;
-    const handOver = ({ formData }: FormDataEvent) =>
-      formData.set("pickedFiles", handOverFiles(picked.map((p) => p.file)));
+    const files = picked.map((p) => p.file);
+    const handOver = ({ formData }: FormDataEvent) => formData.set("pickedFiles", handOverFiles(key, files));
     form?.addEventListener("formdata", handOver);
     return () => form?.removeEventListener("formdata", handOver);
-  }, [picked]);
+  }, [key, picked]);
 
   return (
     <div className="space-y-2 py-2" data-new-entry-files="">

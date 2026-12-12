@@ -70,7 +70,7 @@ export const groupSettings = defineNamespace("groupSettings", {
       about:
         "The starting choice for who can see a file when it's added. Whoever adds it can pick another level, and it can be changed on the file later.",
       documents: "New profile documents",
-      entries: "New files on notes and events",
+      entries: "New files on notes, events and symptoms",
     },
     outside: {
       title: "Details outside Caretook",
