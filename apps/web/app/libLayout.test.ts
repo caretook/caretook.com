@@ -37,6 +37,7 @@ const SYNC_PLUMBING = [
   "remembered.test.ts",
   "remembered.ts",
   "resumeCheck.test.ts",
+  "resumeCheck.browser.test.tsx",
   "resumeCheck.ts",
   "schema.test.ts",
   "schema.ts",
