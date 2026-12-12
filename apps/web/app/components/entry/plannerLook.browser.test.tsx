@@ -62,7 +62,8 @@ describe("a writer's card", () => {
       [...(footer?.querySelectorAll<HTMLElement>("[data-action]") ?? [])].map((a) => a.dataset.action),
     ).toEqual(["call", "map"]);
     expect(chips(card)).toEqual(["Care home move"]);
-    expect(card?.querySelector("[data-quick-tag-add]")).not.toBeNull();
+    // Plain pills: tagging is the ⋯'s Manage tags (the planner tags test).
+    expect(card?.querySelector("[data-quick-tag-add], [data-tag-remove]")).toBeNull();
     // The timeline's author control: a filter link with the avatar, at the footer's end.
     const author = footer?.querySelector<HTMLElement>("[data-author]");
     expect(author?.tagName).toBe("A");
