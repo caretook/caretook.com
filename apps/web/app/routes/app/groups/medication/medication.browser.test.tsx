@@ -155,12 +155,15 @@ describe("the page", () => {
 
 describe("the notes", () => {
   test("the seeded notes show in the editor, writable for a caretaker, with Edit and the status actions", async () => {
-    await open(medicationUrl(METFORMIN.id), { role: "caretaker" });
+    const device = await open(medicationUrl(METFORMIN.id), { role: "caretaker" });
     await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
     const state = medPage();
     expect(state.editable).toBe("true");
     expect(state.actions).toBe(true);
-    expect(document.querySelector<HTMLElement>("main [data-edit-medication]")).not.toBeNull();
+    // Edit is in the ⋯ menu, not a button beside it, and has an icon.
+    expect(document.querySelector<HTMLElement>("main [data-edit-medication]")).toBeNull();
+    await pageAction("Metformin 500 mg", "Edit");
+    await expect.poll(device.location).toBe(`${LIST}/${METFORMIN.id}/edit`);
   });
 
   test("a medication without notes opens with an empty editor and no document; the first keystroke makes it (subject medication)", async () => {
@@ -177,6 +180,24 @@ describe("the notes", () => {
         ]),
       )
       .toEqual([{ subject: "medication", medication_id: LISINOPRIL.id, entry_id: null }]);
+  });
+
+  test("a writer's ⋯ lists Edit, Manage tags and the status actions, each with an icon", async () => {
+    await open(medicationUrl(METFORMIN.id), { role: "caretaker" });
+    await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>('main button[aria-label^="Actions for"]')),
+    );
+    await found(() => menuItem("Edit"));
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    expect(items.map((m) => m.textContent?.trim())).toEqual([
+      "Edit",
+      "Manage tags",
+      "Mark completed",
+      "Discontinue…",
+      "Delete",
+    ]);
+    expect(items.every((m) => m.querySelector("svg"))).toBe(true);
   });
 
   test("a viewer reads the notes read-only, with no Edit or status actions", async () => {
@@ -208,14 +229,12 @@ describe("deleted by someone else", () => {
   const TITLE = "Lisinopril 10 mg";
   /** Someone else's delete of it, arriving as a sync would bring it. */
   const deletedByAnother = { ...LISINOPRIL, row: { ...LISINOPRIL.row, deleted_at: at(daysAgo(0, 11)) } };
-  const edit = () => document.querySelector<HTMLElement>("main [data-edit-medication]");
   const menu = () => document.querySelector<HTMLElement>(`main button[aria-label="Actions for ${TITLE}"]`);
   const backLink = () => page.getByRole("link", { name: "Back to medications" });
   const openAsWriter = async () => {
     const device = await open(medicationUrl(LISINOPRIL.id), { role: "caretaker" });
     await waitUntil(onPage, "the page");
     expect(medPage().actions).toBe(true);
-    expect(edit()).not.toBeNull();
     expect(menu()).not.toBeNull();
     return device;
   };
@@ -226,14 +245,13 @@ describe("deleted by someone else", () => {
     await waitUntil(() => !OPEN_DIALOG() && !menuItem("Delete"), "any dialog or menu to close");
     expect(device.location()).toBe(medicationUrl(LISINOPRIL.id));
     expect(medPage()).toMatchObject({ h1: TITLE, actions: false });
-    expect(edit()).toBeNull();
     expect(menu()).toBeNull();
     expect(await device.queued()).toEqual([]);
     await userEvent.click(backLink());
     await expect.poll(device.location).toBe(LIST);
   };
 
-  test("while the page is open: a writer's page says so, with no Edit and no ⋯", async () => {
+  test("while the page is open: a writer's page says so, with no ⋯", async () => {
     const device = await openAsWriter();
     await device.sync([deletedByAnother]);
     await saysDeleted(device);
@@ -288,9 +306,9 @@ describe("deleted by someone else", () => {
     await saysDeleted(device);
   });
 
-  test("with Edit focused: focus goes to the notice's link", async () => {
+  test("with the ⋯ focused: focus goes to the notice's link", async () => {
     const device = await openAsWriter();
-    (await found(edit)).focus();
+    (await found(menu)).focus();
     await device.sync([deletedByAnother]);
     await focusIsOnNotice();
     await focusSettles(device);
@@ -311,7 +329,7 @@ describe("deleted by someone else", () => {
 
   test("with a control that stays focused (Back): focus stays on it", async () => {
     const device = await openAsWriter();
-    (await found(edit)).focus();
+    (await found(menu)).focus();
     const stays = await found(() => document.querySelector<HTMLElement>("main a"));
     stays.focus();
     await device.sync([deletedByAnother]);
