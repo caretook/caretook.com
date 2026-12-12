@@ -39,9 +39,9 @@ describe("the via tag", () => {
     await waitUntil(() => !!tagOf("Walked to the mailbox"), "the card's tag");
     const card = rowWith("Walked to the mailbox")!;
     expect(card.querySelector("[data-via]")?.textContent).toBe("via Claude");
-    // Under the text, as on rows (B-1015); the author is the avatar in the right column.
+    // Under the text, as on rows (B-1015); the author is the avatar at the bottom right.
     expect(card.querySelector("[data-entry-aside] [data-via]")).toBeNull();
-    expect(card.querySelector("[data-entry-aside] a[data-author]")).not.toBeNull();
+    expect(card.querySelector("[data-row-footer] a[data-author]")).not.toBeNull();
     expect(tagOf("Sore knee")).toBeNull();
   });
 });

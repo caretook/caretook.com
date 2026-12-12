@@ -4,8 +4,8 @@ import { openTimeline, rowOf, rows, setView, view } from "./timelineWorld";
 
 // One entry display, two looks (B-1015): the timeline's Full and Condensed
 // views both draw `TimelineEntryRow`, with the time beside the entry's first
-// line (the text gets the width) and the author as their avatar under the ⋯
-// menu (`EntryAside`, its own tests beside it). Full spaces the entries apart, Condensed sits them close: told by
+// line (the text gets the width) and the author as their avatar at the bottom
+// right, the ⋯ menu at the top right (`EntryAside`, its own tests beside it). Full spaces the entries apart, Condensed sits them close: told by
 // `data-look` and the list's classes, never pixels.
 
 const ready = () => waitUntil(() => rows().length > 0, "rows");
@@ -21,10 +21,10 @@ const expectTimeBesideText = (li: HTMLElement) => {
   expect(firstLine.contains(time)).toBe(true);
 };
 
-/** The author is their avatar in the right column, a filter link with no name written out. */
+/** The author is their avatar in the row's footer, a filter link with no name written out. */
 const expectAuthorAvatar = (li: HTMLElement) => {
   const author = li.querySelector<HTMLAnchorElement>("a[data-author]")!;
-  expect(author.closest("[data-entry-aside]")).not.toBeNull();
+  expect(author.closest("[data-row-footer]")).not.toBeNull();
   expect(author.getAttribute("aria-label")).toMatch(/^Show only .+'s entries$/);
   expect(author.querySelector('[aria-hidden="true"]')).not.toBeNull();
   expect(li.querySelectorAll("a[data-author]").length).toBe(1);
@@ -38,7 +38,7 @@ describe("the two looks", () => {
     const list = () => document.querySelector<HTMLElement>("ol[data-view]")!;
     const note = () => rowOf("Note")!;
     const shape = (li: HTMLElement) => ({
-      aside: !!li.querySelector("[data-entry-aside] a[data-author]"),
+      aside: !!li.querySelector("[data-row-footer] a[data-author]"),
       menu: !!li.querySelector('[data-entry-aside] button[aria-label^="Actions"]'),
     });
     const expectLook = async (look: "condensed" | "full") => {

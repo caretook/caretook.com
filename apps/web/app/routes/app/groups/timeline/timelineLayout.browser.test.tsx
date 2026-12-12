@@ -34,13 +34,14 @@ const ready = () => waitUntil(() => rows().length > 0, "rows");
 const dialog = () => document.querySelector<HTMLElement>("[role=dialog]");
 const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
 const actionsOf = (li: Element) => li.querySelector<HTMLButtonElement>('button[aria-label^="Actions"]')!;
-/** The author chip sits in the row's last column, after the ⋯ menu, and is still the author filter. */
+/** The author chip is the row's last part, after the ⋯ menu, and is still the author filter. */
 const expectAuthorChipLast = (li: Element) => {
   const aside = li.querySelector<HTMLElement>(":scope > [data-entry-aside]")!;
   const menu = aside.querySelector<HTMLElement>('button[aria-label^="Actions"]')!;
-  const chip = aside.querySelector<HTMLElement>("a[data-author]")!;
+  const end = li.querySelector<HTMLElement>(":scope > [data-row-end]")!;
+  const chip = end.querySelector<HTMLElement>("a[data-author]")!;
   expect(menu.compareDocumentPosition(chip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(li.lastElementChild).toBe(aside);
+  expect(li.lastElementChild).toBe(end);
   expect(chip.getAttribute("aria-label")).toMatch(/^Show only .+'s entries$/);
 };
 
@@ -239,9 +240,12 @@ describe("the author tooltip", () => {
     await userEvent.click(await found(() => document.querySelector("section h3")));
     // What loads after the rows can still push the list down: hover once the link has stopped moving.
     await stopsMoving(() => link);
-    // The initials sit beside the ⋯ menu: scroll the day just under its stuck header, so the tooltip opens over it.
+    // The avatar at the row's bottom right: scroll it just under its day's stuck header, so the tooltip opens over it.
     const day = link.closest("section")!;
-    window.scrollTo(0, day.getBoundingClientRect().top + scrollY + 25);
+    const header = day.querySelector<HTMLElement>("[data-day-header]")!;
+    const stuckBottom =
+      (parseFloat(getComputedStyle(header).top) || 0) + header.getBoundingClientRect().height;
+    window.scrollTo(0, link.getBoundingClientRect().top + scrollY - stuckBottom - 4);
     await frames();
     await userEvent.hover(link);
     await waitUntil(() => !!TIP(), "the tooltip");

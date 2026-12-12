@@ -182,7 +182,7 @@ describe("the kind icon", () => {
     await waitUntil(() => rows().length > 0);
     await setView("Full");
     expect(samLink().getAttribute("aria-label")).toBe("Show only Sam Okafor's entries");
-    expect(samLink().closest("[data-entry-aside]")).not.toBeNull();
+    expect(samLink().closest("[data-row-footer]")).not.toBeNull();
     await userEvent.click(samLink());
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
     expect(currentChips()).toBe(BY_SAM);
