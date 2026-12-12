@@ -14,7 +14,7 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-11-29",
+  lastUpdated: "2026-12-11",
   draft: true,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
@@ -108,9 +108,9 @@ export const content = {
       id: "security",
       heading: "How we protect it",
       summary:
-        "Health data is encrypted in transit and where it's stored. Caretook staff see a care group's records only with the family's permission, and that access is recorded.",
+        "Health data is encrypted in transit and where it's stored. Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information.",
       formal: [
-        "We encrypt consumer health data in transit and at rest, and check access on our servers for every read and every change, so each member gets only what their role allows. Caretook staff do not browse care records; if support needs to view them to help you, it is only with the family's permission, and the access is recorded. More detail is in the [Privacy policy](/privacy#security).",
+        "We encrypt consumer health data in transit and at rest, and check access on our servers for every read and every change, so each member gets only what their role allows. Caretook staff do not browse care records. We look at them only when someone asks us for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged information. Our rules require us to record that access and to tell the care group's owners afterwards. More detail is in the [Privacy policy](/privacy#security).",
       ],
     },
     {
@@ -135,7 +135,7 @@ export const content = {
             "confirm whether we collect, share or sell your consumer health data, and access that data;",
             "receive a list of all third parties and affiliates with whom we have shared or sold it, and an active email address or other contact for each;",
             "withdraw consent to our collection and sharing of it;",
-            "have it deleted. During early access, deletion is by request (see [How to make a request](#requests)); we will delete it from our records, including archives and backups (within [backup retention period]), and tell our processors to delete it too;",
+            "have it deleted. You can delete your account yourself in the app (Settings, Account). Entries you added to a care group you share stay with that group unless you ask us to delete them too. If you are the only owner of a care group with other members, first make another member an owner or delete the group. You can also ask us to delete your data (see [How to make a request](#requests)); we will delete it from our records, including archives and backups (within [backup retention period]), and tell our processors to delete it too;",
             "not be discriminated against for exercising these rights.",
           ],
         },

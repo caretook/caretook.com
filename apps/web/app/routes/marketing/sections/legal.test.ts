@@ -105,34 +105,44 @@ describe("connecting your own AI assistant", () => {
 
 describe("what the app really does", () => {
   // One row per page; a page's slice adds its row. Patterns of the old claims
-  // that must be gone, never the new sentences.
-  const section = (page: LegalPageContent, id: string) => page.sections.find((s) => s.id === id);
-  const textOf = (s: LegalPageContent["sections"][number] | undefined) => JSON.stringify(s ?? null);
-  const ROWS: { name: string; page: LegalPageContent; deletionId: string | null }[] = [
-    { name: "privacy", page: privacy, deletionId: "deletion" },
+  // that must be gone from every passage of the page, never the new sentences.
+  // `deletion` is the section that speaks of deleting, and what it must name.
+  const ROWS: { name: string; page: LegalPageContent; deletion: { id: string; names: RegExp[] } }[] = [
+    {
+      name: "privacy",
+      page: privacy,
+      deletion: { id: "deletion", names: [/Settings/, /\[privacy email\]/] },
+    },
+    {
+      name: "health-data-privacy",
+      page: healthData,
+      deletion: { id: "your-rights", names: [/Settings/, /\]\(#requests\)/] },
+    },
   ];
-
-  it.each(ROWS)("$name: no passage that names staff or support speaks of permission", ({ page }) => {
-    const passages = page.sections.flatMap((s) => [
+  const passages = (page: LegalPageContent) =>
+    page.sections.flatMap((s) => [
       s.summary,
       ...s.formal.flatMap((b) => (typeof b === "string" ? [b] : "list" in b ? b.list : [])),
     ]);
-    const staff = passages
-      .flatMap((p) => p.split(/(?<=[.!?])\s+/))
-      .filter((s) => /\b(staff|support)\b/i.test(s));
+  const sentences = (page: LegalPageContent) => passages(page).flatMap((p) => p.split(/(?<=[.!?])\s+/));
+
+  it.each(ROWS)("$name: no passage that names staff or support speaks of permission", ({ page }) => {
+    const staff = sentences(page).filter((s) => /\b(staff|support)\b/i.test(s));
     expect(staff.length).toBeGreaterThan(0);
     for (const sentence of staff) expect(sentence).not.toMatch(/permission/i);
   });
 
-  it.each(ROWS.filter((r) => r.deletionId))(
-    "$name: deleting names Settings and the privacy email, with no early-access or no-self-service claim",
-    ({ page, deletionId }) => {
-      const text = textOf(section(page, deletionId!));
-      expect(text).toMatch(/Settings/);
-      expect(text).toMatch(/\[privacy email\]/);
-      expect(text).not.toMatch(/early[\s-]*access/i);
-      expect(text).not.toMatch(/no self-service|not self-service/i);
-      expect(text).not.toMatch(/group's owner asks us/i);
+  it.each(ROWS)(
+    "$name: deleting names the way in, and no passage ties it to early access",
+    ({ page, deletion }) => {
+      const section = page.sections.find((s) => s.id === deletion.id);
+      const text = JSON.stringify(section ?? null);
+      for (const name of deletion.names) expect(text).toMatch(name);
+      for (const sentence of sentences(page)) {
+        if (/\bdelet/i.test(sentence)) expect(sentence).not.toMatch(/early[\s-]*access/i);
+        expect(sentence).not.toMatch(/no self-service|not self-service/i);
+        expect(sentence).not.toMatch(/group's owner asks us/i);
+      }
     },
   );
 });
