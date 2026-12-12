@@ -9,6 +9,7 @@ import { useFetcher } from "react-router";
 import { AudienceField } from "~/components/documents";
 import { ChoiceGroup, Field } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useAudienceDefaults } from "~/lib/documents/documents.sync";
 import { useText } from "~/lib/i18n/useText";
 import { SheetButtons } from "../SheetButtons";
@@ -26,6 +27,7 @@ export const DOCUMENT_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,appli
 export function DocumentForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const t = useText(profilePages);
   const fetcher = useFetcher<ActionResult>();
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
   const issues = result && !result.ok ? result.issues : [];
@@ -66,6 +68,7 @@ export function DocumentForm({ onDone, onCancel }: { onDone: () => void; onCance
       method="post"
       encType="multipart/form-data"
       noValidate
+      onSubmit={submitOnce()}
       className="space-y-3"
       ref={formRef}
       data-document-form=""

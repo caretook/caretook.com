@@ -44,6 +44,7 @@ import {
 import { found, waitUntil } from "../../../../../test/found";
 import { realMotion } from "../../../../../test/motion";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
+import { dayKeyIn } from "~/lib/timeline/timelineDays";
 
 // The timeline's filters on the test device (from phase2.mjs: kindIconFilters,
 // authorFilters and vitalTypeFilters): the kind icon and the author control
@@ -189,6 +190,27 @@ describe("the kind icon", () => {
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom&author=${SAM.id}`);
     await expect.poll(rowKinds).toBe("Symptom: ");
     expect(currentChips()).toBe(`${SYMPTOMS},${BY_SAM}`);
+  });
+
+  test("tapped while a day jump loads, the icon and then the author keep the day and each other; Undo takes back the author alone", async () => {
+    const device = await openTimeline();
+    const symptom = await found(() => rowOf("Symptom"));
+    const day = dayKeyIn(hoursAgo(72), Intl.DateTimeFormat().resolvedOptions().timeZone);
+    await userEvent.click(device.screen.getByRole("button", { name: "Go to a day", exact: true }));
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-day-picker] input"));
+    await userEvent.fill(input, day);
+    // In one task, so both taps always land while the jump's loader runs.
+    input.form?.requestSubmit();
+    iconOf(symptom).click();
+    authorOf(symptom).click();
+    await waitUntil(() => !!authorChip(), "the author's chip");
+    const params = () => Object.fromEntries(new URL(device.location(), location.origin).searchParams);
+    expect(params()).toEqual({ kind: "symptom", author: SAM.id, day });
+
+    const undos = device.screen.getByRole("button", { name: "Undo", exact: true });
+    // The newest toast comes first.
+    await userEvent.click(undos.first());
+    await expect.poll(params).toEqual({ kind: "symptom", day });
   });
 });
 

@@ -1,8 +1,8 @@
-import type { FormEvent } from "react";
 import type { ActionResult } from "~/lib/core/api";
 
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 
 /**
  * An EntryForm's save: the fetcher it posts through, the result to show, and
@@ -10,9 +10,7 @@ import { useFetcher } from "react-router";
  * entry (`resetKey` changes, so per-reading state such as warnings starts
  * over); both then call `onDone`. Each result counts once.
  *
- * One press, one save: the form's `onSubmit` is `submitOnce(check)`, which
- * refuses a submit while another is out. `check` is the form's own look before
- * saving; a submit it stops (`preventDefault`) isn't out.
+ * One press, one save: the form's `onSubmit` is `submitOnce(check)` (`useSaveOnce`).
  */
 export function useEntryFormSave({ adding, onDone }: { adding: boolean; onDone?: () => void }) {
   const fetcher = useFetcher<ActionResult>();
@@ -27,18 +25,7 @@ export function useEntryFormSave({ adding, onDone }: { adding: boolean; onDone?:
     setResetKey((k) => k + 1);
   }
 
-  // A ref, not `busy`: that lands on a later render, which a double click beats.
-  const saving = useRef(false);
-  useEffect(() => {
-    if (fetcher.state === "idle") saving.current = false;
-  }, [fetcher.state, fetcher.data]);
-  const submitOnce = (check?: (event: FormEvent<HTMLFormElement>) => void) => {
-    return (event: FormEvent<HTMLFormElement>) => {
-      if (saving.current) return event.preventDefault();
-      check?.(event);
-      saving.current = !event.defaultPrevented;
-    };
-  };
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
 
   const handled = useRef<ActionResult | undefined>(undefined);
   useEffect(() => {

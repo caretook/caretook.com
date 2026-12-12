@@ -229,6 +229,29 @@ describe("as needed", () => {
       { medicationId: ONDANSETRON.id, status: "given", amount: "1 tablet" },
     ]);
   });
+
+  test("a double click on Log gives one dose, the next row's Log its own, and Log after Undo logs again", async () => {
+    const IBUPROFEN = fx.medication({ name: "Ibuprofen", dose: "2 tablets", schedule: { type: "asNeeded" } });
+    const device = await open([ONDANSETRON, IBUPROFEN]);
+    const logOf = (medicationId: string) =>
+      found(() => TODAY()?.querySelector(`[data-as-needed="${medicationId}"] [data-log-as-needed]`));
+    const logged = async () => (await doses(device)).map((d) => d.medicationId).sort();
+    const [first, second] = [await logOf(IBUPROFEN.id), await logOf(ONDANSETRON.id)];
+    await userEvent.dblClick(first);
+    await userEvent.click(second);
+    await expect.element(undoToast("Ondansetron logged")).toBeVisible();
+    await device.settle();
+    expect(await logged()).toEqual([IBUPROFEN.id, ONDANSETRON.id].sort());
+
+    await undo("Ondansetron logged");
+    await expect.poll(logged).toEqual([IBUPROFEN.id]);
+    // The row has to show it undone: while it still counts the dose, Log asks first.
+    await expect
+      .poll(() => TODAY()?.querySelector(`[data-as-needed="${ONDANSETRON.id}"]`)?.textContent)
+      .toContain("0 of 1 today");
+    await userEvent.click(await logOf(ONDANSETRON.id));
+    await expect.poll(logged).toEqual([IBUPROFEN.id, ONDANSETRON.id].sort());
+  });
 });
 
 describe("an as-needed Med time", () => {
@@ -527,6 +550,40 @@ describe("passes", () => {
     await expect.poll(() => slotState(XA.id, R1)).toBe("given");
     expect(slotState(YB.id, R1)).toBe("due");
     expect((await doses(device)).map((d) => d.medicationId)).toEqual([XA.id]);
+  });
+
+  test("Given all and Given log once on a double click and a press before the dose shows; Given after Undo logs again", async () => {
+    const device = await open([ROUNDS, XA, YB, DONEPEZIL]);
+    const logged = async () => (await doses(device)).map((d) => d.medicationId).sort();
+    // A double click, led by two presses at once (the second before any render, the first's write still out),
+    // then one as soon as the button takes presses again: the dose is written, not shown yet.
+    const pressAgain = async (button: HTMLElement) => {
+      let pressed = false;
+      const observer = new MutationObserver(() => {
+        if (pressed || button.matches(":disabled")) return;
+        pressed = true;
+        button.click();
+      });
+      observer.observe(button, { attributeFilter: ["disabled"] });
+      const twice = () => [1, 2].forEach(() => button.click());
+      button.addEventListener("pointerdown", twice, { once: true });
+      await userEvent.dblClick(button);
+      await expect.poll(() => button.isConnected).toBe(false);
+      observer.disconnect();
+      await device.settle();
+    };
+    const give = () => found(() => slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-give]"));
+
+    await pressAgain(await found(() => card(ROUNDS.id)?.querySelector<HTMLElement>("[data-given-all]")));
+    expect(await logged()).toEqual([XA.id, YB.id].sort());
+    await pressAgain(await give());
+    expect(await logged()).toEqual([XA.id, YB.id, DONEPEZIL.id].sort());
+    expect(TODAY()?.querySelector('[role="alert"]')).toBeNull();
+
+    await undo("Donepezil logged");
+    await expect.poll(logged).toEqual([XA.id, YB.id].sort());
+    await userEvent.click(await give());
+    await expect.poll(logged).toEqual([XA.id, YB.id, DONEPEZIL.id].sort());
   });
 
   test("two Given doses on yesterday's slot leave today's due, not given", async () => {

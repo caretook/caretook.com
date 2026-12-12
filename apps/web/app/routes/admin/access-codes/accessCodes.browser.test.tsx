@@ -79,12 +79,18 @@ describe("/admin/access-codes", () => {
     expect(document.querySelector("table")).toBeNull();
   });
 
-  test("a new code posts its label, expiry and uses; the list shows it and the status names it", async () => {
+  test("a new code posts its label, expiry and uses, once on a double click; the list shows it, the status names it, and another can follow", async () => {
     let codes: AccessCodeDto[] = [];
     const made = code({ code: "CARE-WX8Y-Z9AB", label: "Library flyer", maxUses: 25 });
-    const posted = postedForms(() => {
-      codes = [made];
-      return { ok: true, message: `Created ${made.code}.` };
+    const next = code({ code: "CARE-JK2L-MN3P", label: "Market stall", maxUses: 25 });
+    // The answer waits until both clicks are in.
+    let answer = () => {};
+    const clicked = new Promise<void>((resolve) => (answer = resolve));
+    const posted = postedForms(async (form) => {
+      await clicked;
+      const created = form.get("label") === next.label ? next : made;
+      codes = [created, ...codes];
+      return { ok: true, message: `Created ${created.code}.` };
     });
     await openAdmin({
       routes: {
@@ -98,12 +104,17 @@ describe("/admin/access-codes", () => {
     await expect.element(page.getByLabelText("Expires in (days)")).toHaveValue(90);
     await userEvent.fill(page.getByLabelText("Label"), "Library flyer");
     await userEvent.fill(page.getByLabelText("Maximum uses"), "25");
-    await userEvent.click(page.getByRole("button", { name: "Create code" }));
+    await userEvent.dblClick(page.getByRole("button", { name: "Create code" }));
+    answer();
     await expect.element(page.getByRole("status")).toHaveTextContent("Created CARE-WX8Y-Z9AB.");
-    expect(posted.posts).toEqual([
-      { intent: "create", label: "Library flyer", expiresInDays: "90", maxUses: "25" },
-    ]);
+    const post = { intent: "create", label: "Library flyer", expiresInDays: "90", maxUses: "25" };
+    expect(posted.posts).toEqual([post]);
     expect(cells(made.code)[2]).toBe("0 of 25");
+
+    await userEvent.fill(page.getByLabelText("Label"), "Market stall");
+    await userEvent.click(page.getByRole("button", { name: "Create code" }));
+    await expect.element(page.getByRole("status")).toHaveTextContent("Created CARE-JK2L-MN3P.");
+    expect(posted.posts).toEqual([post, { ...post, label: "Market stall" }]);
   });
 
   test("a refused code shows the field's problem", async () => {

@@ -1,7 +1,7 @@
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
-import type { SyntheticEvent } from "react";
+import type { FormEvent } from "react";
 
 import { common, medicationPages } from "@caretook/data/i18n";
 import { MEDICATION_PASS_LIMITS } from "@caretook/data/schema";
@@ -10,6 +10,7 @@ import { useFetcher } from "react-router";
 import { Field, FormFooter, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { changedForm, PASS_FIELD, shownInForm } from "./passActions";
 import { PassWhen, WHEN_PATHS } from "./PassWhen";
@@ -45,6 +46,7 @@ export function PassForm({
   const t = useText(medicationPages);
   const shared = useText(common);
   const fetcher = useFetcher<ActionResult>();
+  const { submitOnce, saveOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -56,12 +58,12 @@ export function PassForm({
   useEffect(() => {
     if (formRef.current) opened.current ??= shownInForm(new FormData(formRef.current), timeZone);
   }, [timeZone]);
-  const submitChanged = (event: SyntheticEvent<HTMLFormElement>) => {
+  const submitChanged = (event: FormEvent<HTMLFormElement>) => {
     // Adding posts the whole form, as the form itself does.
-    if (!pass || !opened.current) return;
+    if (!pass || !opened.current) return submitOnce()(event);
     event.preventDefault();
     const form = changedForm(new FormData(event.currentTarget), opened.current, timeZone);
-    void fetcher.submit(form, { method: "post" });
+    saveOnce(() => void fetcher.submit(form, { method: "post" }));
   };
 
   const handled = useRef<ActionResult | undefined>(undefined);
