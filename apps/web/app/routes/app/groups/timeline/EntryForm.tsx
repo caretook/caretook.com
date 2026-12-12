@@ -75,7 +75,10 @@ export function EntryForm({
   const kit = useText(common);
   const words = useWords();
   const [kind, setKind] = useState<TimelineEntryKind>(entry?.kind ?? draft?.kind ?? initialKind);
-  const { Form, formRef, resetKey, busy, result, issues } = useEntryFormSave({ adding: !entry, onDone });
+  const { Form, submitOnce, formRef, resetKey, busy, result, issues } = useEntryFormSave({
+    adding: !entry,
+    onDone,
+  });
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
@@ -101,7 +104,7 @@ export function EntryForm({
       ref={formRef}
       className="space-y-1"
       noValidate
-      onSubmit={kind === "symptom" ? symptomGate.onSubmit : undefined}
+      onSubmit={submitOnce(kind === "symptom" ? symptomGate.onSubmit : undefined)}
       onInput={symptomGate.onInput}
     >
       <input type="hidden" name="intent" value={entry ? "update" : "create"} />
