@@ -2,6 +2,7 @@ import type { Device } from "../../../test/device";
 import type { GroupRole } from "../../../test/fixtures";
 
 import { profilePages } from "@caretook/data/i18n";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import {
@@ -41,12 +42,28 @@ afterEach(async () => {
 const photo = async () => new File([await drawnJpeg()], "rash.jpg", { type: "image/jpeg" });
 const waitingIds = async () => (await waiting(TEST_USER.id)).map((entry) => entry.id);
 
-/** The Files band's add, as the screen calls it. */
-let addFromBand: (file: File) => Promise<string | null>;
+/** Adds a drawn photo as the Files band does, counting the adds that are done. */
 function Band() {
-  addFromBand = useAddEntryFile(ENTRY_ID, { whenOffline: "wait" });
-  return null;
+  const add = useAddEntryFile(ENTRY_ID, { whenOffline: "wait" });
+  const [done, setDone] = useState(0);
+  const onClick = async () => {
+    await add(await photo());
+    setDone((n) => n + 1);
+  };
+  return (
+    <button type="button" data-done={done} onClick={() => void onClick()}>
+      Add
+    </button>
+  );
 }
+
+const band = () => document.querySelector<HTMLButtonElement>("button[data-done]");
+
+/** Add from the band and wait until that add, the `nth`, is done. */
+const addFromBand = async (nth: number) => {
+  band()?.click();
+  await expect.poll(() => band()?.dataset.done).toBe(String(nth));
+};
 
 /** A device whose confirmed uploads sync back; `begins` has each id asked and what the outbox held then. */
 const start = async () => {
@@ -136,9 +153,9 @@ describe("adding a file to an entry", () => {
     const { saved } = profilePages.text.documents.waiting;
     const promises = () => (document.body.textContent ?? "").split(saved).length - 1;
 
-    await addFromBand(await photo());
+    await addFromBand(1);
     online = false;
-    await addFromBand(await photo());
+    await addFromBand(2);
     // Toasts show together, newest first: once the offline add's is up, an online one would be too.
     await expect.poll(promises).toBeGreaterThan(0);
     expect(promises()).toBe(1);
