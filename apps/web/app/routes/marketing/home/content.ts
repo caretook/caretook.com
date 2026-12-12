@@ -29,7 +29,8 @@ export const homeContent = {
     // the descriptor sits under it. The share image (public/og-default.svg)
     // and its alt (site/meta.ts) say the same words.
     lockup: {
-      descriptor: "A shared care journal, made by caregivers who've been there.",
+      descriptor: "A family care journal, made by caregivers who've been there.",
+      link: ["made by", "caregivers who've been there"],
     },
     lead: "How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it. Nobody has to retell the story three times.",
     primary: { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
@@ -64,7 +65,7 @@ export const homeContent = {
       {
         icon: "planner",
         title: "A planner you share",
-        body: 'Appointments and todos, each with a name on it. If one still needs someone, there\'s an "I\'ll take it" button. When someone asks "How can I help?", you can tell them where to look.',
+        body: 'Appointments and todos, each with a name on it. Anyone can claim an open one with "I\'ll take it", so the next time someone asks "How can I help?", the answer\'s already there.',
       },
       {
         icon: "print",

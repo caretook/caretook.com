@@ -7,15 +7,19 @@ import { ancestorChain } from "~/lib/todos/todoTreeView";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRow } from "./TodoRow";
 
-type RowProps = Omit<Parameters<typeof TodoRow>[0], "todo" | "look" | "addSubtask" | "children">;
+type RowProps = Omit<
+  Parameters<typeof TodoRow>[0],
+  "todo" | "look" | "addSubtask" | "subtaskAncestors" | "children"
+>;
 
 /**
  * The one tree display: `trees` (`todoTrees`,
  * `todoDayTrees`) as nested `TodoRow`s in the row's `look`, a list per level,
  * each level indented to the row's text. A node marked `context` shows in
- * the `context` look. With `adding`, each row that may take a subtask has
- * its compact `TodoQuickAdd` (not a context row: it's there only to place
- * its branch). `ancestors` is the chain above the trees' top level (for a
+ * the `context` look. With `adding`, each row that may take a subtask
+ * offers one (not a context row: it's there only to place its branch): a
+ * `list` row as Add subtask in its ⋯ (`subtaskAncestors`), any other its
+ * compact `TodoQuickAdd`'s button. `ancestors` is the chain above the trees' top level (for a
  * `rootId` tree: the root and its own ancestors), so depth holds. The
  * `card` look (the Planner) is the top level's only: the steps under a card
  * are the `list` look, indented to its text. The `easy` look (easy mode)
@@ -48,13 +52,15 @@ export function TodoTree({
         top && !above.length && node.todo.parentId && row.parentOf
           ? ancestorChain(node.todo, row.parentOf)
           : above;
+      const adds = adding && !node.context;
       return (
         <TodoRow
           key={node.todo.id}
           todo={node.todo}
           look={nodeLook}
+          subtaskAncestors={adds && nodeLook === "list" ? chain : undefined}
           addSubtask={
-            adding && !node.context ? (
+            adds && nodeLook !== "list" ? (
               <TodoQuickAdd parent={node.todo} ancestors={chain} form="compact" inline className="mt-1" />
             ) : undefined
           }

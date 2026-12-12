@@ -14,14 +14,14 @@ import * as todosRoute from "../todos/route";
 
 // The todo page's Subtasks band: the live subtasks as the shared tree, children
 // and grandchildren nested, with their ticks and progress, writers' adds (a
-// child from the field, a grandchild from a child's row; gone at the depth
+// child from the field, a grandchild from a child's ⋯; gone at the depth
 // limit and on a repeating todo), the parent left open by its last subtask,
 // and a subtask's "Part of" link up; a parent's tick and Mark done ticking
 // its open subtasks too (or waiting on them, for a viewer who may not tick
 // them all), the delete toast's count and the edit form's Repeat.
 // The tree rules themselves are
 // todoSubtasks.sync's and todoTree's tests. Each row shows its tags from
-// the tree's one tags query and tags from the row.
+// the tree's one tags query and tags from its ⋯'s Manage tags.
 
 const BASE = "/app/groups/:groupId/todos";
 const ROUTES: DeviceRoute[] = [
@@ -99,11 +99,11 @@ describe("the Subtasks band", () => {
     ]);
     expect(top?.parent_id).toBe(TOP.id);
 
-    // A grandchild may take none: the deepest level.
-    expect(rowOf(TAPE.id).element().querySelector("[data-todo-quick-add]")).toBeNull();
-
-    await userEvent.click(rowOf(PACK.id).getByRole("button", { name: "Add subtask to Pack the kitchen" }));
+    // A child's row adds a grandchild from its ⋯ (a grandchild's ⋯ offers none: the deepest level).
+    await userEvent.click(page.getByRole("button", { name: "Actions for Pack the kitchen", exact: true }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Add subtask" }));
     const field = rowOf(PACK.id).getByRole("textbox", { name: "New subtask" });
+    await expect.element(field).toHaveFocus();
     await userEvent.fill(field, "Wrap the plates");
     await userEvent.keyboard("{Enter}");
     await expect.element(field).toHaveValue("");
@@ -124,7 +124,8 @@ describe("the Subtasks band", () => {
         .join(",");
     await expect.poll(() => chipsOf(PACK.id)).toBe("Urgent");
     expect(chipsOf(LABEL.id)).toBe("");
-    await userEvent.click(rowOf(LABEL.id).getByRole("button", { name: "Add tag" }));
+    await userEvent.click(page.getByRole("button", { name: "Actions for Label the boxes", exact: true }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
     await expect.element(page.getByCss("[data-tag-picker]")).toBeInTheDocument();
     await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
     await device.settle();
