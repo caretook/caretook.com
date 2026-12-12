@@ -316,24 +316,32 @@ describe("files on an entry", () => {
           timeZone: "America/Los_Angeles",
         }),
       )!.id;
-    const log = async (
-      by: keyof typeof w.u,
-      entry: Pick<Parameters<typeof timelineEntryService.create>[1], "kind" | "details">,
-    ) =>
+    const logged = () => ({
+      groupId: w.groupId,
+      occurredAt: "2026-11-17T12:00:00.000Z",
+      timeZone: "America/Los_Angeles",
+    });
+    const symptom = async (by: keyof typeof w.u) =>
       ok(
         await timelineEntryService.create(w.u[by].ctx, {
-          groupId: w.groupId,
-          occurredAt: "2026-11-17T12:00:00.000Z",
-          timeZone: "America/Los_Angeles",
-          ...entry,
+          ...logged(),
+          kind: "symptom",
+          details: { name: "Rash" },
         }),
       )!.id;
-    const symptom = (by: keyof typeof w.u) => log(by, { kind: "symptom", details: { name: "Rash" } });
+    const vital = async (by: keyof typeof w.u) =>
+      ok(
+        await timelineEntryService.create(w.u[by].ctx, {
+          ...logged(),
+          kind: "vital",
+          details: { readings: [{ type: "heartRate", value: 72 }] },
+        }),
+      )!.id;
     return {
       ...w,
       note,
-      log,
       symptom,
+      vital,
       owner: api("owner"),
       caretaker: api("caretaker"),
       viewer: api("viewer"),
@@ -460,10 +468,7 @@ describe("files on an entry", () => {
 
   it("refuses a vital, and hides a deleted symptom's files from links", async () => {
     const w = await entryWorld();
-    const vital = await w.log("caretaker", {
-      kind: "vital",
-      details: { readings: [{ type: "heartRate", value: 72 }] },
-    });
+    const vital = await w.vital("caretaker");
     expect(await codesOf(beginOn(w.caretaker, w.groupId, vital))).toBe("NOT_FOUND:documentService:notFound");
 
     const entryId = await w.symptom("caretaker");
