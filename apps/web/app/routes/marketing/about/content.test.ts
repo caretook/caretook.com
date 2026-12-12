@@ -22,6 +22,9 @@ describe("about content", () => {
 
   it("in Spanish keeps the English sections' ids and order", () => {
     expect(contentEs.sections.map((s) => s.id)).toEqual(content.sections.map((s) => s.id));
+    expect(contentEs.sections.map((s) => s.paragraphs.length)).toEqual(
+      content.sections.map((s) => s.paragraphs.length),
+    );
   });
 
   it("says why Caretook exists and who's behind it", () => {
