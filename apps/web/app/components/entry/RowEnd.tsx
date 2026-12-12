@@ -7,7 +7,8 @@ import type { ReactNode } from "react";
  * the author's avatar (`author`) in the row's bottom-right corner. `start`
  * is what shares the avatar's line, on its left (a card's Call and
  * Directions); with none, the avatar is alone on its line, still at the
- * right.
+ * right. A row with no author (a todo, whose corner is its claim line) and
+ * no `start` has no footer line: the people line is its bottom right.
  *
  * It sits inside a row with a stretched open target (an absolute link over
  * the row): the people line is lifted above it (`relative z-10`) but lets
@@ -29,7 +30,7 @@ export function RowEnd({
   className = "",
 }: {
   children?: ReactNode;
-  author: ReactNode;
+  author?: ReactNode;
   start?: ReactNode;
   className?: string;
 }) {
@@ -40,10 +41,12 @@ export function RowEnd({
           {children}
         </div>
       )}
-      <div className="flex w-full min-w-0 items-center justify-end gap-2" data-row-footer="">
-        {start && <div className="me-auto min-w-0">{start}</div>}
-        <span className="flex shrink-0">{author}</span>
-      </div>
+      {(author || start) && (
+        <div className="flex w-full min-w-0 items-center justify-end gap-2" data-row-footer="">
+          {start && <div className="me-auto min-w-0">{start}</div>}
+          <span className="flex shrink-0">{author}</span>
+        </div>
+      )}
     </div>
   );
 }
