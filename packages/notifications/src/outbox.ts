@@ -452,7 +452,7 @@ export const deliverDue = async ({
   return summary;
 };
 
-/** The statuses the purge takes: never a row that is waiting, being sent or failed. */
+/** The statuses `purgeSent` takes: never a row that is waiting, being sent or failed (`purgeFailed` takes those). */
 const PURGEABLE: OutboxStatus[] = ["sent", "skipped", "bounced", "complained"];
 
 /**
@@ -491,15 +491,40 @@ export const purgeSent = async ({
   }, "notify:deliver");
 
 /**
- * One cron run: deliver what's due, then purge old sent rows, old
+ * Delete failed rows whose last change (`updated_at`) is over `olderThanDays`
+ * old, in batches, oldest first, under the same caps as `purgeSent`. Returns how many.
+ */
+export const purgeFailed = async ({
+  olderThanDays = PURGE_AFTER_DAYS,
+  batchSize = PURGE_BATCH_SIZE,
+  maxBatches = PURGE_MAX_BATCHES,
+}: { olderThanDays?: number } & PurgeLimits = {}) =>
+  dbMayFail(
+    () =>
+      deleteInBatches(
+        {
+          table: outbox,
+          where: sql`${eq(outbox.status, "failed")} AND ${lt(outbox.updatedAt, sql`now() - make_interval(days => ${olderThanDays})`)}`,
+          oldest: outbox.updatedAt,
+        },
+        { batchSize, maxBatches },
+      ),
+    "notify:deliver",
+  );
+
+/**
+ * One cron run: deliver what's due, then purge old sent and failed rows, old
  * rate-limit rows (ours and Better Auth's), and expired sessions, OAuth
  * tokens and unused OAuth clients (retentionService).
  */
 export const sweepOutbox = async (opts: { sender?: Sender; limit?: number } = {}) => {
   const delivered = await deliverDue(opts);
   if (isError(delivered)) return delivered;
-  const purged = await purgeSent();
-  if (isError(purged)) return purged;
+  const sent = await purgeSent();
+  if (isError(sent)) return sent;
+  const failed = await purgeFailed();
+  if (isError(failed)) return failed;
+  const purged = sent + failed;
   const rateLimits = await rateLimitService.purge();
   if (isError(rateLimits)) return rateLimits;
   const retention = await retentionService.purge();
