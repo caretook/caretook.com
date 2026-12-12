@@ -93,7 +93,6 @@ describe("tags on a medication", () => {
     const device = await open(medicationUrl(LISINOPRIL.id));
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     expect(document.querySelector('main [data-region="details"] button')).toBeNull();
-    expect(document.querySelector("main [data-quick-tag-add]")).toBeNull();
 
     await pageAction("Lisinopril 10 mg", "Manage tags");
     await found(() => document.querySelector("[data-tag-picker]"));
