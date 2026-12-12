@@ -49,14 +49,14 @@ export const connectClients = (words: Words = activeWords()): readonly ConnectCl
       id: "chatgpt",
       name: "ChatGPT",
       steps: [
-        t("guide.chatgpt.steps.open"),
+        t("guide.chatgpt.steps.add"),
         t("guide.chatgpt.steps.create"),
-        t("guide.chatgpt.steps.signIn"),
+        t("guide.chatgpt.steps.install"),
         t("guide.chatgpt.steps.ask"),
       ],
       help: {
         label: t("guide.chatgpt.help"),
-        href: "https://help.openai.com/en/articles/11487775-connectors-in-chatgpt",
+        href: "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt",
       },
     },
   ];
