@@ -46,7 +46,7 @@ const profile = (level: string) =>
   card().getByRole("radiogroup", { name: "New profile documents" }).getByRole("radio", { name: level });
 const entries = (level: string) =>
   card()
-    .getByRole("radiogroup", { name: groupSettings.text.files.entries })
+    .getByRole("radiogroup", { name: groupSettings.text.details.files.entries })
     .getByRole("radio", { name: level });
 
 afterEach(() => clearRecentActions());
