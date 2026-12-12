@@ -1,9 +1,10 @@
 import type { ListFilterSheet } from "./SheetFilterBar";
 
 import { Search } from "lucide-react";
-import { useContext, useEffect, useRef } from "react";
-import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
+import { useEffect, useRef } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { SheetFilterBar } from "./SheetFilterBar";
+import { useLatestSearch } from "./useLatestSearch";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 
@@ -56,12 +57,9 @@ export function SearchFilterBar({
   const t = useText(common);
   const location = useLocation();
   const navigate = useNavigate();
-  // The router renders a navigation in a transition, so a keystroke can land
-  // before a filter choice shows: the router's own location (a pending one
-  // first) is the search to add the text to, not this render's.
-  const router = useContext(UNSAFE_DataRouterContext)?.router;
-  const latestSearch = () =>
-    router ? (router.state.navigation.location ?? router.state.location).search : location.search;
+  // A keystroke can land before a filter choice shows, so the text is added to
+  // the router's own search, not this render's.
+  const latestSearch = useLatestSearch();
 
   const sync = useRef(onChange);
   // The box's text now, for a change that lands later (a chip's Undo).

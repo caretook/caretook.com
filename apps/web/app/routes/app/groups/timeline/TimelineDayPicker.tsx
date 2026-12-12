@@ -4,7 +4,7 @@ import { timelineFilters } from "@caretook/data/i18n";
 import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { Button, CIRCLE, Field, ICON, Popover } from "~/components/ui";
+import { Button, CIRCLE, Field, ICON, Popover, useLatestSearch } from "~/components/ui";
 import { localTimeZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { readDay, setDay } from "~/lib/timeline/timelineFilters";
@@ -37,6 +37,7 @@ export function TimelineDayPicker({ label, floating = false }: { label: string; 
 function DayForm({ close }: { close: () => void }) {
   const t = useText(timelineFilters);
   const { search } = useLocation();
+  const latestSearch = useLatestSearch();
   const navigate = useNavigate();
   const [today] = useState(() => dayInZone(new Date(), localTimeZone()));
   const [value, setValue] = useState(() => readDay(search, today) ?? today);
@@ -47,7 +48,11 @@ function DayForm({ close }: { close: () => void }) {
     event.preventDefault();
     if (!canGo) return;
     close();
-    void navigate({ search: setDay(search, value) }, { state: JUMP_LINK_STATE, preventScrollReset: true });
+    // Over the newest search, so a filter changed just before the jump stays changed.
+    void navigate(
+      { search: setDay(latestSearch(), value) },
+      { state: JUMP_LINK_STATE, preventScrollReset: true },
+    );
   };
 
   return (

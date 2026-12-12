@@ -5,9 +5,9 @@ import type { Computed } from "~/lib/sync/deviceRow";
 
 import { timelineFilters } from "@caretook/data/i18n";
 import { useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { FilterSheet } from "~/components/ui/filters";
-import { ICON_SM } from "~/components/ui";
+import { ICON_SM, useLatestSearch } from "~/components/ui";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { useGroup } from "~/lib/app-shell/group";
 import { useFilterSectionsOpen } from "~/lib/app-shell/useFilterSectionsOpen";
@@ -54,7 +54,7 @@ export function TimelineFilterSheet({
 }) {
   const t = useText(timelineFilters);
   const words = useWords();
-  const { search } = useLocation();
+  const latestSearch = useLatestSearch();
   const navigate = useNavigate();
   const { id: groupId, userId } = useGroup();
   const [state, setState] = useState(choices);
@@ -80,7 +80,10 @@ export function TimelineFilterSheet({
       state={state}
       onChange={(next) => {
         setState(next);
-        void navigate({ search: writeChoices(search, next) }, { replace: true, preventScrollReset: true });
+        void navigate(
+          { search: writeChoices(latestSearch(), next) },
+          { replace: true, preventScrollReset: true },
+        );
       }}
       count={counted?.count ?? 0}
       anyLabels={timelineAnyLabels(words)}
