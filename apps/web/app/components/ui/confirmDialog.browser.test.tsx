@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -292,5 +293,39 @@ describe("ConfirmDialog opened from a menu", () => {
       raf.mockRestore();
       caf.mockRestore();
     }
+  });
+});
+
+describe("ConfirmDialog asked again at once", () => {
+  test("the close event of the close before, arriving once it's open again, closes nothing", async () => {
+    // Keep editing, then Back at once: the sheet guard's question goes and comes back before the event.
+    const onClose = vi.fn();
+    function Again() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" hidden data-shut onClick={() => setOpen(false)} />
+          <button type="button" hidden data-ask onClick={() => setOpen(true)} />
+          <ConfirmDialog
+            open={open}
+            title="Delete it?"
+            confirmLabel="Delete"
+            onConfirm={() => {}}
+            onClose={() => {
+              onClose();
+              setOpen(false);
+            }}
+          />
+        </>
+      );
+    }
+    const press = (what: string) =>
+      flushSync(() => document.querySelector<HTMLElement>(`[data-${what}]`)?.click());
+    await renderInRouter(<Again />);
+    await expect.poll(() => native()?.open).toBe(true);
+    press("shut");
+    press("ask");
+    await expect.poll(() => native()?.open).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

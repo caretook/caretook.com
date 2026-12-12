@@ -193,6 +193,15 @@ describe.each(["a"] as const)("table %s", () => {
     expect(namesTest("suite", "no tests here")).toBe(false);
   });
 
+  it("finds a name under a table named by a variable, and needs one title with words of its own", () => {
+    const named = `describe.each(WAYS)("$way", () => {
+  test("asks", () => {});
+});
+`;
+    expect(namesTest("Back asks", named)).toBe(true);
+    expect(namesTest("Back leaves", named)).toBe(false);
+  });
+
   it("flags a missing file, a missing title and an unmatched brake, and not a good entry", () => {
     const lists = {
       brakes: ["a/*.test.ts", "c/**"],
