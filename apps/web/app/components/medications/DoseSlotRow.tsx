@@ -1,7 +1,7 @@
 import type { DoseStatus, DoseSlot, SlotState } from "@caretook/data/schema";
 import type { BadgeTone } from "~/components/ui";
 
-import { Check, Ellipsis } from "lucide-react";
+import { Ban, Check, Ellipsis, SkipForward } from "lucide-react";
 import { medications } from "@caretook/data/i18n";
 import { Badge, Button, Menu, Message, STATUS_TONE } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -95,8 +95,18 @@ export function DoseSlotRow({
               size="sm"
               shape="square"
               items={[
-                { id: "skipped", label: t("dose.skipped"), onAction: () => onMark(slot, "skipped") },
-                { id: "refused", label: t("dose.refused"), onAction: () => onMark(slot, "refused") },
+                {
+                  id: "skipped",
+                  icon: SkipForward,
+                  label: t("dose.skipped"),
+                  onAction: () => onMark(slot, "skipped"),
+                },
+                {
+                  id: "refused",
+                  icon: Ban,
+                  label: t("dose.refused"),
+                  onAction: () => onMark(slot, "refused"),
+                },
               ]}
             >
               <Ellipsis className="size-4" aria-hidden="true" />

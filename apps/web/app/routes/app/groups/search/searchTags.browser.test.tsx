@@ -328,11 +328,12 @@ describe("search: tags on a result row", () => {
     await expect.poll(() => resultChips(SNACK.id)).toEqual([APPLE.id, BANANA.id]);
   });
 
-  test("a writer adds a tag from a result row without opening it", async () => {
+  test("a writer adds a tag from a result row's Manage tags without opening it", async () => {
     const device = await openAs("?q=lunch");
     await found(() => document.querySelector(row(UNTAGGED_NOTE.id)));
     expect(resultChips(UNTAGGED_NOTE.id)).toEqual([]);
-    await userEvent.click(page.getByCss(row(UNTAGGED_NOTE.id)).getByRole("button", { name: "Add tag" }));
+    await userEvent.click(page.getByCss(row(UNTAGGED_NOTE.id)).getByRole("button", { name: /^Actions for/ }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
     await found(() => document.querySelector("[data-tag-picker]"));
     await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
     await device.settle();
