@@ -41,8 +41,10 @@ describe("the site's pages in Spanish", () => {
     // including the ones merged into another section.
     const featureIds = featureSections.flatMap((s) => [s.id, ...(s.alsoAt ?? [])]);
     for (const { id } of featuresEs.showcases) expect(featureIds).toContain(id);
-    // The Spanish FAQ keeps its old questions until B-1953, so only the groups' ids match.
-    expect(faqEs.groups.map((g) => g.id)).toEqual(faq.groups.map((g) => g.id));
+    // The FAQ's groups and items match in order, drafts included (so the count of questions too).
+    const shape = (groups: typeof faq.groups) =>
+      groups.map((g) => ({ id: g.id, drafts: g.items.map((i) => "draft" in i && i.draft === true) }));
+    expect(shape(faqEs.groups)).toEqual(shape(faq.groups));
     expect(accessibilityEs.sections.map((s) => s.id)).toEqual(accessibility.sections.map((s) => s.id));
     for (const [en, es] of [
       [privacy, privacyEs],

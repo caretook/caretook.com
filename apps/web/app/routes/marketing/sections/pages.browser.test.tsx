@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
 import { faqItems } from "../faq/content";
+import { faqItemsEs } from "../faq/content.es";
 import * as faq from "../faq/route";
 import { content as features, featureSections } from "../features/content";
 import { homeContent } from "../home/content";
@@ -218,6 +219,76 @@ test("/features: a merged section's old id is an anchor inside it, with its scro
 
 // A showcase with no picture shows its icon large instead, hidden from assistive
 // tech; flipped or not, its text keeps the wider track.
+describe.each(["light", "dark"] as const)("a showcase without a picture in %s", (theme) => {
+  test.each([false, true])("at 1280, flipped %s: a large decorative icon beside wider text", async (flip) => {
+    const bare: ShowcaseContent = {
+      id: "bare",
+      icon: "offline",
+      heading: "A block with no picture",
+      paragraphs: ["Its icon stands in the picture's column."],
+    };
+    await renderInRouter(<Showcase content={bare} flip={flip} />, { width: 1280, theme });
+    const panel = document.querySelector("#bare [data-showcase-icon]");
+    expect(panel?.getAttribute("aria-hidden")).toBe("true");
+    const width = panel?.getBoundingClientRect().width ?? 0;
+    expect(width, "icon column").toBeGreaterThan(200);
+    const text = document.querySelector("#bare h2")?.parentElement;
+    expect(text?.getBoundingClientRect().width ?? 0, "text wider than the icon panel").toBeGreaterThan(width);
+    const icon = panel?.querySelector("svg");
+    if (!icon) throw new Error("no large icon");
+    expect(textContrast(icon), "icon at 3:1").toBeGreaterThanOrEqual(3);
+  });
+});
+
+test("the FAQ's JSON-LD matches its visible questions and answers", async () => {
+  const { screen } = await openMarketing("/faq");
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const visible = [...document.querySelectorAll("[data-faq-item]")].map((item) => ({
+    q: item.querySelector("h3")?.textContent?.trim(),
+    a: [...item.querySelectorAll("p")].map((p) => p.textContent?.trim()).join("\n\n"),
+  }));
+  const tags = faq.meta({ matches: [{ loaderData: { siteUrl: SITE_URL } }] } as never) as Record<
+    string,
+    unknown
+  >[];
+  const ld = tags.flatMap((t) => ("script:ld+json" in t ? [t["script:ld+json"]] : [])) as {
+    "@type": string;
+    mainEntity?: { name: string; acceptedAnswer: { text: string } }[];
+  }[];
+  const faqPage = ld.find((d) => d["@type"] === "FAQPage");
+  expect(visible.length).toBeGreaterThan(0);
+  expect(faqPage?.mainEntity?.map((e) => ({ q: e.name, a: e.acceptedAnswer.text }))).toEqual(visible);
+});
+
+test("on /faq a link written in an answer is drawn as that link, and no answer shows its markup", async () => {
+  const { screen } = await openMarketing("/faq");
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const links = faqItems.flatMap((item) =>
+    item.answer.flatMap((p) => inlineParts(p).filter((part) => typeof part !== "string")),
+  );
+  expect(links.length).toBeGreaterThan(0);
+  const drawn = [...document.querySelectorAll("[data-faq-item] a")].map((a) => ({
+    text: a.textContent?.trim(),
+    href: a.getAttribute("href"),
+  }));
+  for (const link of links) expect(drawn).toContainEqual({ text: link.text, href: link.href });
+  for (const item of document.querySelectorAll("[data-faq-item]"))
+    expect(item.textContent).not.toContain("](");
+});
+
+test.each([
+  ["/faq", faqItems],
+  ["/es/faq", faqItemsEs],
+])("the FAQ marks exactly the draft items (%s)", async (path, items) => {
+  const { screen } = await openMarketing(path);
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const marked = [...document.querySelectorAll("[data-faq-item]")]
+    .filter((item) => item.querySelector("[data-draft]"))
+    .map((item) => item.querySelector("h3")?.textContent?.trim());
+  expect(marked.length).toBeGreaterThan(0);
+  expect(marked).toEqual(items.filter((item) => "draft" in item && item.draft).map((item) => item.question));
+});
+
 describe.each(["light", "dark"] as const)("a showcase without a picture in %s", (theme) => {
   test.each([false, true])("at 1280, flipped %s: a large decorative icon beside wider text", async (flip) => {
     const bare: ShowcaseContent = {

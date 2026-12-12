@@ -1,6 +1,7 @@
 import type { Translated } from "../sections/types";
 import type { FaqContent } from "./content";
 
+import { foundersPath, pagePath } from "../site/pages";
 import { PRICE_PROMISE_ES } from "../site/price";
 
 /**
@@ -43,10 +44,33 @@ export const contentEs = {
           ],
         },
         {
+          question: "¿Quién está detrás de Caretook?",
+          answer: [
+            `Bo y Tedder, una pareja que lo creó después de cuidar cada quien a su padre. [Lee por qué lo creamos](${foundersPath("es")}).`,
+          ],
+        },
+        {
+          question: "¿En qué se diferencia de un chat de grupo?",
+          answer: [
+            "Un chat de grupo sirve para dar noticias, pero no para volver a encontrarlas. Caretook mantiene los medicamentos, las mediciones, los síntomas y las notas de las visitas en orden y fáciles de buscar, así que “¿cuándo empezó eso?” es una búsqueda, no un buen rato deslizando la pantalla. Un familiar que se une después puede leer todo el historial.",
+          ],
+        },
+        {
+          question: "¿Tengo que instalar una app?",
+          answer: [
+            "No. Caretook funciona en el navegador de tu teléfono, y puedes agregarlo a la pantalla de inicio para que se abra como una app. Planeamos llevarlo a las tiendas de apps después de la primera beta.",
+          ],
+        },
+        {
+          question: "¿Puedo llevar el registro de más de una persona?",
+          answer: [
+            "Sí. Cada persona tiene su propio grupo de cuidado, con sus propios miembros y su propia privacidad. Puedes crear hasta tres, y unirte a cualquier otro al que te inviten.",
+          ],
+        },
+        {
           question: "¿Sirve Caretook para alguien que no usa apps?",
           answer: [
-            "Sí. El modo fácil mantiene la app sencilla para quien no se lleva bien con ellas. Y para quien prefiere no usar una, cualquier miembro puede imprimir una libreta de cuidado: el perfil, los medicamentos, una hoja semanal de dosis para marcar a mano, contactos y tareas.",
-            "Si un propietario activa los asistentes y un miembro conecta su propio Claude o ChatGPT, este puede leer la foto de una hoja semanal de medicamentos ya llenada y registrar esas dosis en Caretook, agregando solo lo que aún no está. Lo que lee va al proveedor de IA que ese miembro eligió.",
+            "Sí. El modo fácil le da una pantalla más sencilla con botones grandes. Para quien prefiere no usar ninguna app, imprime una libreta de cuidado con una hoja semanal de dosis para marcar con bolígrafo.",
           ],
         },
       ],
@@ -59,7 +83,7 @@ export const contentEs = {
           question: "¿Quién puede ver lo que escribimos?",
           answer: [
             "Solo los miembros de tu grupo de cuidado. Cada grupo de cuidado es su propio espacio privado, y nadie fuera de él puede ver su cronología, sus notas ni sus miembros.",
-            "El personal de Caretook no revisa tu información de cuidado. Si el equipo de soporte alguna vez necesita mirar algo para ayudarte, solo lo hará con tu permiso, y quedará registrado.",
+            "El personal de Caretook no revisa tu información de cuidado. Solo la miramos cuando pides ayuda que lo requiere, o para investigar un problema de seguridad o una falla que pueda haber expuesto o dañado tu información. Nuestras reglas nos exigen dejarlo registrado y avisar después a los propietarios de tu grupo.",
           ],
         },
         {
@@ -72,7 +96,7 @@ export const contentEs = {
         {
           question: "¿Quién decide a quién se invita?",
           answer: [
-            "La persona a tu cuidado va primero. Te pedimos que invites solo a quienes ella acepte compartir. Los propietarios y administradores envían las invitaciones y pueden quitar a alguien en cualquier momento.",
+            "La persona a tu cuidado va primero. Te pedimos que invites solo a las personas con quienes ella acepte compartir. Los propietarios y administradores envían las invitaciones y pueden quitar a alguien en cualquier momento.",
           ],
         },
       ],
@@ -89,17 +113,29 @@ export const contentEs = {
           ],
         },
         {
-          question: "¿Puedo conectar mi propio asistente de IA, como Claude o ChatGPT?",
+          question: "¿Está Caretook cubierto por HIPAA?",
+          draft: true,
           answer: [
-            "Sí, si un propietario de tu grupo de cuidado lo activó (está desactivado hasta que lo haga). Al conectarlo, lo que puedes ver en ese grupo va al proveedor de IA que elegiste, bajo los términos de ese proveedor. Los datos de contacto de los miembros y de la persona a su cuidado nunca se envían, y no guardamos registro de lo que leyó el asistente, solo de que lo conectaste y de cuándo se usó por última vez.",
-            "Puedes desconectarlo en Configuración, en Dispositivos, y un propietario puede desactivarlo para todo el grupo.",
+            `No. HIPAA se aplica a los proveedores de atención médica, las aseguradoras y las empresas que trabajan para ellos. Caretook es una herramienta que las familias usan por su cuenta, así que queda fuera de esa ley. Otras leyes de privacidad sí se nos aplican, y nuestros propios compromisos están en la [política de privacidad](${pagePath("privacy", "es")}) y en el [aviso sobre datos de salud del consumidor](${pagePath("health-data-privacy", "es")}).`,
           ],
         },
         {
           question: "¿Venden nuestros datos o muestran anuncios?",
           answer: [
             "No. Nunca mostramos anuncios, nunca vendemos ni alquilamos tu información, y ninguna herramienta de publicidad o analítica puede ver tus datos de cuidado.",
-            "Caretook no usa IA con tu información hoy. Si agregamos funciones de IA propias, solo usaremos proveedores de IA que no conserven tus datos ni entrenen con ellos.",
+          ],
+        },
+        {
+          question: "¿Usa Caretook IA con nuestra información?",
+          answer: [
+            "Hoy no. Si agregamos funciones de IA propias, solo usaremos proveedores que no conserven tus datos ni entrenen con ellos. Conectar tu propio asistente es aparte y es decisión tuya; mira la siguiente pregunta.",
+          ],
+        },
+        {
+          question: "¿Puedo conectar mi propio asistente de IA, como Claude o ChatGPT?",
+          answer: [
+            "Sí, si un propietario de tu grupo de cuidado lo activó (está desactivado hasta que lo haga). Al conectarlo, lo que puedes ver en ese grupo va al proveedor de IA que elegiste, bajo los términos de ese proveedor. Los datos de contacto de los miembros y de la persona a su cuidado nunca se envían, y no guardamos registro de lo que leyó el asistente, solo de que lo conectaste y de cuándo se usó por última vez.",
+            "Puedes desconectarlo en Configuración, en Dispositivos, y un propietario puede desactivarlo para todo el grupo.",
           ],
         },
       ],
@@ -127,16 +163,21 @@ export const contentEs = {
       heading: "Tus datos",
       items: [
         {
-          question: "¿Cómo salgo de un grupo de cuidado?",
+          question: "¿Podemos sacar nuestros registros?",
           answer: [
-            "Abre la configuración del grupo, ve a Miembros y elige Salir en tu propia fila. El grupo desaparece de tu teléfono. Lo que agregaste se queda en la cronología del grupo para el resto de la familia.",
+            "Sí. Puedes exportar todo lo que hay en un grupo de cuidado como un archivo, para guardarlo o llevarlo a otro lugar, cuando quieras.",
           ],
         },
         {
-          question: "¿Cómo elimino mis datos?",
+          question: "¿Puedo salir de un grupo de cuidado?",
           answer: [
-            "Puedes eliminar tu cuenta directamente, en cualquier momento en que tengas conexión: abre Configuración, ve a Cuenta y elige Eliminar cuenta. Cualquier grupo de cuidado en el que solo estés tú se elimina con ella. Esto no se puede deshacer.",
-            'En los grupos de cuidado que compartes, los registros que agregaste se quedan para los demás miembros, con la leyenda "Exmiembro". Si un grupo compartido no tiene más propietarios que tú, primero haz propietaria a otra persona o elimina el grupo.',
+            "Sí, cuando quieras. El grupo desaparece de tu teléfono, y lo que agregaste se queda en la cronología para el resto de la familia.",
+          ],
+        },
+        {
+          question: "¿Puedo eliminar mi cuenta y mis datos?",
+          answer: [
+            "Sí, en cualquier momento, sin pedírnoslo. Cualquier grupo de cuidado en el que solo estés tú se elimina con tu cuenta, y esto no se puede deshacer. En los grupos que compartes, lo que agregaste se queda para la familia, como agregado por “Exmiembro”.",
           ],
         },
         {
