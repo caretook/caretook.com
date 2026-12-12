@@ -19,14 +19,12 @@ export function TodoResultItem({
   timeZone,
   search,
   tags,
-  tagsReadOnly,
   nameOf,
 }: {
   todo: LocalTodo;
   /** Its tags, live (`SearchResults`' one query per kind), the ones the text names first. */
   tags: readonly NamedTag[];
   /** Chips only, whoever's looking (the easy roles, as on the Planner). */
-  tagsReadOnly: boolean;
   /** A member's name by user id (the group's members, read once by the list): the assignee chip. */
   nameOf: (userId: string) => string;
   notes?: string;
@@ -44,7 +42,6 @@ export function TodoResultItem({
       timeZone={timeZone}
       busy={false}
       tagsOf={() => tags}
-      tagsReadOnly={tagsReadOnly}
       search={search}
       footer={<NotesSnippet snippet={snippet} />}
       data-result="todo"

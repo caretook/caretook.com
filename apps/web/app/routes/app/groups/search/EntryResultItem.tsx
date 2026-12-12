@@ -22,7 +22,6 @@ export function EntryResultItem({
   units,
   search,
   tags,
-  tagsReadOnly,
   nameOf,
   imageOf,
   look = "condensed",
@@ -35,7 +34,6 @@ export function EntryResultItem({
   /** Its tags, live (`SearchResults`' one query per kind), the ones the text names first. */
   tags: readonly NamedTag[];
   /** Chips only, whoever's looking (the easy roles, as on the Planner). */
-  tagsReadOnly: boolean;
   /** A member's name and picture by user id (the group's members, read once by the list). */
   nameOf: (userId: string) => string;
   imageOf: (userId: string) => string | null;
@@ -52,7 +50,6 @@ export function EntryResultItem({
       providers={entry.providers}
       search={search}
       tags={tags}
-      tagsReadOnly={tagsReadOnly}
       elsewhere
       look={look}
       data-result="entry"
