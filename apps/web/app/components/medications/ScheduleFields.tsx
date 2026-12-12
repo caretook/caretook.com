@@ -98,18 +98,22 @@ export function ScheduleFields({
   const zone = useGroup().recipient?.timeZone ?? localTimeZone();
   const live = passes.filter((p) => !p.deletedAt);
   const everyDay = zoneNote ? t("schedule.everyDayZone", { note: zoneNote }) : t("schedule.everyDay");
+  // A ticked pass deleted since the form opened, with a clock time, stays a slot like a live one: it is listed
+  // in the overlay while ticked, and the save makes it a time of its own.
+  const clockGone = passes.filter((p) => p.deletedAt && !p.timing && ticked[p.id]);
   const slots: ScheduleSlot[] = [
-    ...live.flatMap((p) =>
+    ...[...live, ...clockGone].flatMap((p) =>
       ticked[p.id] ? [{ passId: p.id, amount: ticked[p.id]?.amount.trim() || undefined }] : [],
     ),
     ...times.map((t) => ({ time: t.value, amount: t.amount.trim() || undefined })),
   ];
-  // The ticked passes, all deleted since the form opened, with nothing else chosen: they're sent as they
-  // were, and the save gives the medication their times or rule. With another slot chosen, that's the schedule.
-  const deleted =
-    slots.length || start.unknown.length ? [] : passes.filter((p) => p.deletedAt && ticked[p.id]);
+  // Ticked passes deleted since the form opened, with a rhythm: sent by the hidden inputs as they were, and
+  // the save gives the medication their rule, only with nothing else chosen. With another slot chosen, that's
+  // the schedule and they are dropped.
+  const held = passes.filter((p) => p.deletedAt && ticked[p.id]);
+  const deleted = slots.length || start.unknown.length ? [] : held;
   const kept = deleted.map((p) => ({ passId: p.id, amount: ticked[p.id]?.amount.trim() || undefined }));
-  const shown = deleted.reduce<MedicationSchedule>(withoutPass, {
+  const shown = held.reduce<MedicationSchedule>(withoutPass, {
     type: "scheduled",
     slots: kept.length ? kept : slots,
   });
@@ -177,7 +181,7 @@ export function ScheduleFields({
               </h2>
               <p className="text-muted text-sm">{everyDay}</p>
               <SetTimesFields
-                live={live}
+                live={[...live, ...clockGone]}
                 ticked={ticked}
                 setTicked={setTicked}
                 times={times}
