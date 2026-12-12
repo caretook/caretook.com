@@ -230,14 +230,28 @@ describe("as needed", () => {
     ]);
   });
 
-  test("a double click on Log gives one dose, the next row's Log its own, and Log after Undo logs again", async () => {
+  test("a double click on Log, and presses before the row counts it, give one dose, the next row's Log its own, and Log after Undo logs again", async () => {
     const IBUPROFEN = fx.medication({ name: "Ibuprofen", dose: "2 tablets", schedule: { type: "asNeeded" } });
     const device = await open([ONDANSETRON, IBUPROFEN]);
     const logOf = (medicationId: string) =>
-      found(() => TODAY()?.querySelector(`[data-as-needed="${medicationId}"] [data-log-as-needed]`));
+      found(() =>
+        TODAY()?.querySelector<HTMLElement>(`[data-as-needed="${medicationId}"] [data-log-as-needed]`),
+      );
     const logged = async () => (await doses(device)).map((d) => d.medicationId).sort();
     const [first, second] = [await logOf(IBUPROFEN.id), await logOf(ONDANSETRON.id)];
+    // Presses on every task from the double click until the row shows the dose: some land once it's written.
+    const count = () =>
+      first.closest("[data-as-needed]")?.querySelector("[data-as-needed-count]")?.textContent;
+    const before = count();
+    const tasks = new MessageChannel();
+    tasks.port1.onmessage = () => {
+      if (count() !== before) return tasks.port1.close();
+      first.click();
+      tasks.port2.postMessage(null);
+    };
+    first.addEventListener("click", () => tasks.port2.postMessage(null), { once: true });
     await userEvent.dblClick(first);
+    await expect.poll(count).not.toBe(before);
     await userEvent.click(second);
     await expect.element(undoToast("Ondansetron logged")).toBeVisible();
     await device.settle();

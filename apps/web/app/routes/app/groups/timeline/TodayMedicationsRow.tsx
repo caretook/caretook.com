@@ -6,6 +6,7 @@ import { Link, useLocation } from "react-router";
 import { PassUndoStatus, usePassLog } from "~/components/medications";
 import { Button, LINK, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useHold } from "~/lib/core/useHold";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { medicationStripText } from "~/lib/medications/medicationStrip";
@@ -21,7 +22,9 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * pass is due; then "Due: …" with **Given all** for writers, and "Overdue: …"
  * (an overdue earlier pass takes the row). For writers the pass's name opens
  * the Dose sheet on that pass (filters kept); Given all logs every open
- * medication in it and offers Undo below. Viewers get the text only.
+ * medication in it and offers Undo below. The pass just given keeps the row
+ * for a moment (`useHold`), its Given all off, so the rest of a double click
+ * never gives the next one. Viewers get the text only.
  * Remembered from earlier this session, it's dimmed with Given all off until
  * the device confirms it; on a first visit a skeleton holds its place.
  */
@@ -29,7 +32,7 @@ export function TodayMedicationsRow({
   groupId,
   canWrite,
   medications,
-  status,
+  status: liveStatus,
 }: {
   groupId: string;
   canWrite: boolean;
@@ -38,9 +41,14 @@ export function TodayMedicationsRow({
 }) {
   const t = useText(timelineToday);
   const words = useWords();
-  const { strip, ready, fresh, timeZone } = medications;
+  const { ready, fresh, timeZone } = medications;
   const { search } = useLocation();
   const { givenAll, busy, error } = usePassLog(groupId);
+  const live = { strip: medications.strip, status: liveStatus };
+  const { held, holdFor } = useHold(groupId, live);
+  // Given, until the next pass takes the row; still open (its write out, refused or undone), it shows as it is.
+  const given = !!held?.strip && held.strip.pass.key !== live.strip?.pass.key;
+  const { strip, status } = given ? held : live;
   if (!ready) return <TodayRowSkeleton row="medications" />;
   if (!strip) return null;
 
@@ -65,10 +73,10 @@ export function TodayMedicationsRow({
             size="xs"
             icon={CheckCheck}
             className="shrink-0"
-            disabled={busy || !fresh}
+            disabled={busy || given || !fresh}
             aria-label={givenAllLabel(pass, words)}
             data-given-all=""
-            onClick={() => void givenAll(pass)}
+            onClick={() => void holdFor(() => givenAll(pass))}
           >
             {t("card.givenAll")}
           </Button>

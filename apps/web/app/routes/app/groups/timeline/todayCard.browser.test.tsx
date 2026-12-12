@@ -5,9 +5,11 @@ import { useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fixClock, found } from "../../../../../test/found";
+import { holdTimers } from "../../../../../test/holdTimers";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, medicationPass, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
+import { HOLD_MS } from "~/lib/core/useHold";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { clockAt, clockMoment, CLOCK, DOSES_SQL } from "../medications/medicationWorld";
 import * as newDose from "./new-dose/route";
@@ -109,6 +111,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   clearUndo();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -245,18 +248,31 @@ describe("the vitals row", () => {
 });
 
 describe("the medications row", () => {
-  test("Given all for a writer logs the overdue pass; the due pass follows", async () => {
+  test("Given all for a writer logs the overdue pass; the due pass follows, never logged by the same double click", async () => {
+    const holds = holdTimers(HOLD_MS);
     const device = await open([DAY_NOTE, ...PASSES]);
     await expect.poll(medState).toEqual(["overdue", `pass:${LATE.id}`]);
     await openCard();
     expect(givenAll()?.disabled).toBe(false);
 
+    const logged = async () => (await device.query(DOSES_SQL)).length;
     await userEvent.click(await found(givenAll));
-    await expect.poll(medState).toEqual(["due", `pass:${NOW.id}`]);
-    expect(row("medications")?.dataset.status).toBe("warning");
+    await expect.poll(logged).toBe(1);
+    // The row's queries have answered: the rest of a slow double click lands now.
+    await device.settle();
+    givenAll()?.click();
+    await device.settle();
     expect(await device.query(DOSES_SQL)).toMatchObject([
       { medicationId: SA.id, scheduledFor: clockAt(-65) },
     ]);
+    expect(medState()).toEqual(["overdue", `pass:${LATE.id}`]);
+
+    holds.run();
+    await expect.poll(medState).toEqual(["due", `pass:${NOW.id}`]);
+    expect(row("medications")?.dataset.status).toBe("warning");
+    // A press of its own gives that pass.
+    await userEvent.click(await found(givenAll));
+    await expect.poll(logged).toBe(3);
   });
 
   test("the due pass's name opens the Dose sheet on it; once logged, the next pass shows, calm, with no Given all", async () => {
