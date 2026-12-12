@@ -12,7 +12,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 import { DOCUMENT_KINDS, DOCUMENT_MIMES, FILE_AUDIENCES, STORED_DOCUMENT_KINDS } from "@caretook/data/domain";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
-import { fromLocalTimestamp } from "../sync/timestamps";
+import { fromLocalTimestamp } from "../timeline/timestamps.sync";
 
 // The recipient's documents on this device: the rows the streams bring (the
 // files `fileVisibleTo` lets the member see: by kind, an ID or insurance card

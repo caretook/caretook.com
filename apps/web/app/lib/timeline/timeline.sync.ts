@@ -29,7 +29,7 @@ import { blankNames, restoreNames, typedNames } from "./entryMemberNames.sync";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
 import { isTimelineKind, TIMELINE_KINDS } from "./timelineFilters";
 import { noteUpdates, timelineEntries } from "../sync/schema";
-import { fromLocalTimestamp, toLocalTimestamp } from "../sync/timestamps";
+import { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 import {
   DEVICE_FUTURE_SKEW_MS,
   FUTURE_DATE_MESSAGE,
@@ -51,7 +51,7 @@ import {
 // The /app frame, on every page, imports these two files and not this one (budget.json keeps it out).
 export type { GroupRow } from "../care-groups/myGroups.sync";
 export { myGroupQuery, myGroupsQuery, toMyGroup } from "../care-groups/myGroups.sync";
-export { fromLocalTimestamp, toLocalTimestamp } from "../sync/timestamps";
+export { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 
 /** The roles that change setup and anyone's data (the shared `WRITERS`). */
 export const WRITER_ROLES: readonly string[] = WRITERS;
