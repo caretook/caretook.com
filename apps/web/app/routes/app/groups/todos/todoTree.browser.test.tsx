@@ -107,8 +107,10 @@ describe("the Todos tab's trees", () => {
         (t) => t === "Buy the candles" || t === "Send the invites",
       ),
     ).toEqual(["Buy the candles", "Send the invites"]);
-    // Escape closes it, focus back on the row's ⋯.
-    await userEvent.keyboard("{Escape}");
+    // Its close button (a phone has no Escape) closes it, focus back on the row's ⋯.
+    await userEvent.click(
+      page.getByRole("button", { name: "Stop adding subtasks to Get ready for the hospital stay" }),
+    );
     await expect.element(field).not.toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Actions for Get ready for the hospital stay" }))
