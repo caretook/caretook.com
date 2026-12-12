@@ -1,7 +1,6 @@
 import type { Route } from "./+types/route";
 
 import { todoPages } from "@caretook/data/i18n";
-import { canTagRecord } from "@caretook/data/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
@@ -32,7 +31,7 @@ import { canCompleteTodo } from "@caretook/data/domain";
 // and its shared live notes (what the pharmacy said). All local and live,
 // like the medication page; the notes are the todo's document (its id is
 // the todo's), created on the first real change. Writers edit (the list's
-// sheet), reopen and delete from the header's ⋯ (`TodoMenu`, the rows' own). The easy roles read it (their
+// sheet), manage tags, reopen and delete from the header's ⋯ (`TodoMenu`, the rows' own). The easy roles read it (their
 // own todos they tick) and go back to the timeline: their pages hold no
 // links onward to the Todos list, providers or medications.
 
@@ -87,9 +86,8 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
     if (deleted && removedHere.current > 0) void navigate(listUrl, { replace: true });
   }, [deleted, navigate, listUrl]);
 
-  // Tags: every chip for every role; × and Add tag for a writer (`QuickTags`).
+  // Tags: plain chips for every role; tagging is the ⋯'s Manage tags (`TodoMenu`).
   const tags = useRecordTags("todo", todoId);
-  const mayTag = canTagRecord(group.role, { target: "todo", createdBy: todo.createdBy }, group.userId);
 
   return (
     <Page bands data-todo-page={todoId}>
@@ -107,7 +105,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
           }
           tags={
             !deleted &&
-            (mayTag || tags.length > 0) && (
+            tags.length > 0 && (
               <QuickTags
                 target="todo"
                 recordId={todoId}
@@ -115,6 +113,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
                 createdBy={todo.createdBy}
                 max={null}
                 tags={tags}
+                readOnly
               />
             )
           }

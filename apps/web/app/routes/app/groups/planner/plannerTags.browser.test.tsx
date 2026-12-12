@@ -21,8 +21,8 @@ import { PLANNER_ROUTES } from "./plannerWorld";
 import { addDays, localDate } from "@caretook/data/domain";
 
 // Tags on todos and the Planner: a writer tags a todo from
-// its page's Add tag (`QuickTags`), and from the Todos and Planner rows
-// without opening them (the Planner's ⋯ has no Tags); a viewer who may tick it sees its chips and no tag control;
+// its page's ⋯ (Manage tags), from a Todos row's ⋯ and from a Planner
+// card's Add tag without opening them (an event row's ⋯ has no Tags); a viewer who may tick it sees its chips and no tag control;
 // `?tag=` narrows the Todos tab and Upcoming's events and todos (and is
 // carried to Past as a chip), survives a reload, and a deleted tag reads as
 // no filter. The filter options are unit tests (`todoFilters`,
@@ -100,10 +100,11 @@ const sheetChips = () =>
   );
 
 describe("tags on a todo", () => {
-  test("a writer tags a todo from its page's Add tag; its chips follow, and the Todos row shows them", async () => {
+  test("a writer tags a todo from its page's Manage tags; its chips follow, and the Todos row shows them", async () => {
     const device = await open(`${TODOS}/${PHARMACY.id}`);
     await expect.poll(headerChips).toBe("Urgent");
-    await userEvent.click(page.getByRole("button", { name: "Add tag" }));
+    await userEvent.click(page.getByRole("button", { name: "Actions for Call the pharmacy" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
     await found(() => document.querySelector("[data-tag-picker]"));
     await userEvent.click(page.getByRole("checkbox", { name: "Care home move" }));
     await device.settle();
@@ -295,7 +296,8 @@ describe("?tag= on the Planner", () => {
     const todos = await open(TODOS);
     const row = `main [data-todo="${PHARMACY.id}"]`;
     await found(() => document.querySelector(row));
-    await userEvent.click(page.getByCss(row).getByRole("button", { name: "Add tag" }));
+    await userEvent.click(page.getByCss(row).getByRole("button", { name: "Actions for Call the pharmacy" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
     await found(() => document.querySelector("[data-tag-picker]"));
     await userEvent.click(page.getByRole("checkbox", { name: "Care home move" }));
     await todos.settle();

@@ -6,6 +6,24 @@ import { useCallback, useEffect, useRef } from "react";
 const MENU_WAIT_MS = 500;
 
 /**
+ * Runs `run` once no menu is open, a frame after: a closing menu leaves the
+ * DOM after its exit, then React Aria restores its button's focus in the next
+ * frame, so whatever `run` focuses keeps it. Waits at most `MENU_WAIT_MS`.
+ * Returns the cancel.
+ */
+export function afterMenuCloses(run: () => void): () => void {
+  const start = performance.now();
+  let frame = 0;
+  const wait = () => {
+    if (document.querySelector('[role="menu"]') && performance.now() - start < MENU_WAIT_MS)
+      frame = requestAnimationFrame(wait);
+    else frame = requestAnimationFrame(run);
+  };
+  frame = requestAnimationFrame(wait);
+  return () => cancelAnimationFrame(frame);
+}
+
+/**
  * Drives a native modal <dialog> from `open`: showModal() once no menu is
  * open (and a frame later), so a menu that opened it (an item in a ⋯ menu)
  * has closed and put focus back on its button first, which is where focus
@@ -28,20 +46,9 @@ export function useShowModal(ref: RefObject<HTMLDialogElement | null>, open: boo
       closing.current = dialog.open;
       return dialog.close();
     }
-    // A closing menu leaves the DOM after its exit, then React Aria restores
-    // its button's focus in the next frame.
-    const start = performance.now();
-    let frame = 0;
-    const show = () => {
-      if (document.querySelector('[role="menu"]') && performance.now() - start < MENU_WAIT_MS)
-        frame = requestAnimationFrame(show);
-      else
-        frame = requestAnimationFrame(() => {
-          if (!dialog.open) dialog.showModal();
-        });
-    };
-    frame = requestAnimationFrame(show);
-    return () => cancelAnimationFrame(frame);
+    return afterMenuCloses(() => {
+      if (!dialog.open) dialog.showModal();
+    });
   }, [ref, open]);
   return useCallback(() => {
     const own = closing.current;

@@ -16,7 +16,7 @@ import { addDays, localDate } from "@caretook/data/domain";
 // with "n of m done" and a tick that ticks its subtasks too (or waits, for one
 // who may not tick them all), its last
 // subtask's toast offering Mark done (to those who may); a filter's match
-// under its parent as a context row; a writer's quick add on every row, a
+// under its parent as a context row; a writer's Add subtask in every row's ⋯, a
 // viewer's none; no "Part of" row. Done is trees too (B-1016), paged by tree. The seed's "Get ready for the hospital
 // stay", in fictional form.
 
@@ -89,12 +89,14 @@ describe("the Todos tab's trees", () => {
     expect(titles('[data-todo-section="done"]')).toEqual(["Book the eye exam"]);
     expect(document.querySelector('[data-todo-section="done"] [data-done-more]')).toBeNull();
 
-    // Every open row of a writer's list has its own quick add; a writer adds two children from one with Enter.
-    const opener = page.getByRole("button", { name: "Add subtask to Get ready for the hospital stay" });
-    await expect.element(opener).toBeVisible();
-    await userEvent.click(opener);
+    // A writer's row adds subtasks from its ⋯ (no inline button): the field opens under the row,
+    // focused, and adds two children with Enter.
+    expect(document.querySelector("main [data-todo-quick-add] button")).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Actions for Get ready for the hospital stay" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Add subtask" }));
     const field = page.getByRole("textbox", { name: "New subtask" });
     await expect.element(field).toHaveFocus();
+    expect(rowOf(PARENT)?.contains(field.element())).toBe(true);
     await userEvent.keyboard("Buy the candles{Enter}");
     await expect.element(page.getByRole("link", { name: "Buy the candles" })).toBeVisible();
     await expect.element(field).toHaveFocus();
@@ -105,6 +107,12 @@ describe("the Todos tab's trees", () => {
         (t) => t === "Buy the candles" || t === "Send the invites",
       ),
     ).toEqual(["Buy the candles", "Send the invites"]);
+    // Escape closes it, focus back on the row's ⋯.
+    await userEvent.keyboard("{Escape}");
+    await expect.element(field).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Actions for Get ready for the hospital stay" }))
+      .toHaveFocus();
 
     // Ticking a tree's last open subtask leaves the parent open and offers Mark done, which ticks it.
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Order the cake” done" }));
