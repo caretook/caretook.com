@@ -67,7 +67,10 @@ export const CTA_ON_ACCENT = "bg-base-100 text-base-content";
 /** Both hero buttons share one row from 360 px up: smaller on a phone, never wrapping their label. */
 const HERO_CTA = "whitespace-nowrap max-sm:h-11 max-sm:min-h-0 max-sm:px-3 max-sm:text-sm";
 
-/** The descriptor: the words after its first comma (less the closing full stop) link to the founders' story. */
+/**
+ * The descriptor: the words after its first comma (less the closing full stop) link to the founders' story.
+ * The one link in running text with no underline, the user's choice (B-1972): don't copy it elsewhere.
+ */
 function Descriptor({ text }: { text: string }) {
   const language = useSiteLanguage();
   const comma = text.indexOf(", ");
@@ -77,7 +80,7 @@ function Descriptor({ text }: { text: string }) {
   return (
     <>
       {text.slice(0, comma + 2)}
-      <Link to={foundersPath(language)} className="link">
+      <Link to={foundersPath(language)} className="link text-primary-ink no-underline">
         {clause}
       </Link>
       {tail}
