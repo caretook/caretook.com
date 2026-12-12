@@ -1,7 +1,12 @@
 import type { TFunction } from "i18next";
 import type { Words } from "@caretook/data/i18n";
 import type { MedicationStatus, MedicationType } from "@caretook/data/schema";
-import type { FilterSheetSection, FilterState, ListChoiceSpec } from "~/components/ui/filterModel";
+import type {
+  AvailableChoices,
+  FilterSheetSection,
+  FilterState,
+  ListChoiceSpec,
+} from "~/components/ui/filterModel";
 
 import { labelWords, medicationPages } from "@caretook/data/i18n";
 import { medicationStatus } from "@caretook/data/labels/medications";
@@ -71,6 +76,7 @@ export function MedicationFilterRow({
   tags = [],
   groupTags = [],
   count,
+  available,
 }: {
   value: string;
   urlQuery: string;
@@ -83,6 +89,8 @@ export function MedicationFilterRow({
   groupTags?: readonly Tag[];
   /** The medications listed (current and stopped). */
   count: number;
+  /** The choices that would show something; the open sheet calls it. */
+  available?: () => AvailableChoices;
 }) {
   const t = useText(medicationPages);
   const words = useWords();
@@ -107,6 +115,7 @@ export function MedicationFilterRow({
         state,
         count,
         noun: "medications",
+        available,
       }}
     />
   );
