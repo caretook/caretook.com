@@ -1,4 +1,4 @@
-import type { Translated } from "../sections/types";
+import type { ShowcaseContent, Translated } from "../sections/types";
 import type { FeaturesContent } from "./content";
 
 import { waitlistPath, MARKETING_LINKS } from "../site/pages";
@@ -8,6 +8,9 @@ import { PRICE_HEADLINE_ES } from "../site/price";
  * Features in Spanish (neutral Latin American, "tú"; the glossary in
  * `packages/data/src/i18n/GLOSSARY.md`). A draft: reviewed: false. Jot is never
  * translated. The pictures show the English app: alt text says what each shows.
+ *
+ * Its sections are one flat list, where the English page has groups: the list
+ * goes when the page is translated again (B-1953).
  */
 export const contentEs = {
   meta: {
@@ -345,4 +348,4 @@ export const contentEs = {
       { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
     ],
   },
-} satisfies Translated<FeaturesContent>;
+} satisfies Translated<Omit<FeaturesContent, "groups">> & { showcases: ShowcaseContent[] };

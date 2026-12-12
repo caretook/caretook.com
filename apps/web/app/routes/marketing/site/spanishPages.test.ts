@@ -14,7 +14,7 @@ import { content as terms } from "../terms/content";
 import { contentEs as contactEs } from "../contact/content.es";
 import { content as faq } from "../faq/content";
 import { contentEs as faqEs, faqItemsEs } from "../faq/content.es";
-import { content as features } from "../features/content";
+import { featureSections } from "../features/content";
 import { contentEs as featuresEs } from "../features/content.es";
 import { homeContentEs } from "../home/content.es";
 import { marketingRoutes } from "../routes";
@@ -37,7 +37,10 @@ describe("the site's pages in Spanish", () => {
   });
 
   it("keep the English anchors, so the jump links and a shared #hash still land", () => {
-    expect(featuresEs.showcases.map((s) => s.id)).toEqual(features.showcases.map((s) => s.id));
+    // The Spanish Features page is a flat list, so it needs only ids the English page has,
+    // including the ones merged into another section.
+    const featureIds = featureSections.flatMap((s) => [s.id, ...(s.alsoAt ?? [])]);
+    for (const { id } of featuresEs.showcases) expect(featureIds).toContain(id);
     expect(faqEs.groups.map((g) => [g.id, g.items.length])).toEqual(
       faq.groups.map((g) => [g.id, g.items.length]),
     );

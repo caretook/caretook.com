@@ -71,10 +71,15 @@ export type ShowcaseContent = {
   icon: MarketingIconName;
   heading: string;
   paragraphs: string[];
+  /** Ids of sections merged into this one: each stays a link target, drawn as an empty anchor. */
+  alsoAt?: string[];
   /** Short points under the text. */
   points?: string[];
   image?: ScreenshotRef;
 };
+
+/** Features that belong together, under a heading of their own. */
+export type ShowcaseGroupContent = { id: string; heading: string; sections: ShowcaseContent[] };
 
 /** A row of app screenshots with a heading. */
 export type GalleryContent = {
