@@ -1,6 +1,7 @@
 // The web build's initial chunks, for the bundle budget (budget.mjs).
 //
-// Reads apps/web/build/web/client: React Router's route manifest
+// Reads a web build's client directory (the budget's is
+// apps/web/build/budget/client): React Router's route manifest
 // (assets/manifest-*.js: each route's module and static imports), and
 // .vite/chunk-modules.json (the source modules of each chunk, written by
 // vite.config.ts's chunkModules, beside Vite's own manifest.json) and
@@ -99,7 +100,7 @@ export function buildListing({ routeManifest, chunkModules, textImporters = {}, 
   return { groups, chunks, modules: chunkModules, textImporters };
 }
 
-/** Reads the listing from a build's client directory (apps/web/build/web/client). */
+/** Reads the listing from a build's client directory. */
 export function readListing(clientDir) {
   const manifestFile = readdirSync(join(clientDir, "assets")).find((f) => /^manifest-.*\.js$/.test(f));
   if (!manifestFile) throw new Error(`no route manifest in ${clientDir}/assets: build the web target first`);

@@ -645,12 +645,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm build:native
       # A production client must not carry the debug handles (B-341): the
-      # local database and the module hook (lib/sync/index.ts).
+      # local database and the module hook (lib/sync/index.ts). The web client is
+      # the one `build:budget` built above, in its own directory.
       - id: grep
         name: No caretookSync in the built clients
         if: ${{ !cancelled() }}
         run: |
-          for dir in apps/web/build/web/client apps/web/build/native/client; do
+          for dir in apps/web/build/budget/client apps/web/build/native/client; do
             test -d "$dir" || { echo "no build at $dir"; exit 1; }
             if grep -rlE "caretookSync|caretookModules" "$dir"; then
               echo "a debug handle (caretookSync, caretookModules) is in the production client at $dir"

@@ -136,6 +136,14 @@ const openTitles = () =>
 const undoToast = (message: string) => page.getByRole("alertdialog", { name: message });
 const undoIn = (message: string) => undoToast(message).getByRole("button", { name: "Undo" });
 const TOAST = () => document.querySelector("[data-todo-undo-toast]");
+/**
+ * A ticked todo's row has moved to Done. The toast comes with the write, before the lists' own queries
+ * move the rows: a click on another row before that can land on the one that took its place.
+ */
+const movedToDone = async (title: string) => {
+  await expect.poll(() => openTitles()).not.toContain(title);
+  await expect.poll(() => titles("done")).toContain(title);
+};
 
 afterEach(() => clearTodoUndo());
 
@@ -413,8 +421,10 @@ describe("the todo list", () => {
     await expect.element(page.getByRole("checkbox", { name: `Mark “${names[0]}” done` })).toBeInTheDocument();
     await userEvent.click(page.getByRole("checkbox", { name: `Mark “${names[0]}” done` }));
     await expect.element(undoToast(`Done: ${names[0]}`)).toBeInTheDocument();
+    await movedToDone(names[0]!);
     await userEvent.click(page.getByRole("checkbox", { name: `Mark “${names[1]}” done` }));
     await expect.element(undoToast("Done: 2 to-dos")).toBeInTheDocument();
+    await movedToDone(names[1]!);
     await userEvent.click(page.getByRole("checkbox", { name: `Mark “${names[2]}” done` }));
     await expect.element(undoToast("Done: 3 to-dos")).toBeInTheDocument();
     // It replaced the earlier toasts rather than stacking behind them.
