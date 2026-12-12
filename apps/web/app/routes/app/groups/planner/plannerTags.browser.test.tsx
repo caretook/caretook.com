@@ -276,20 +276,21 @@ describe("?tag= on the Planner", () => {
     );
   });
 
-  test("a writer untags a todo's card with one tap and Undo puts it back; the Todos row tags too", async () => {
+  test("a writer untags a todo's row through its ⋯'s Manage tags, its chips plain; the Todos row tags too", async () => {
     const device = await open(PLANNER);
     const card = `main [data-planner-todo="${FORMS.id}"]`;
     await expect.poll(() => chipsIn(document.querySelector(card))).toBe("Care home move");
-    await userEvent.click(page.getByCss(card).getByRole("button", { name: "Remove tag Care home move" }));
+    expect(document.querySelector(`${card} [data-tag-remove], ${card} [data-quick-tag-add]`)).toBeNull();
+    await userEvent.click(
+      page.getByCss(card).getByRole("button", { name: "Actions for Sign the move-in forms" }),
+    );
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
+    await found(() => document.querySelector("[data-tag-picker]"));
+    await userEvent.click(page.getByRole("checkbox", { name: "Care home move" }));
     await device.settle();
+    await userEvent.keyboard("{Escape}");
     await expect.poll(() => chipsIn(document.querySelector(card))).toBe("");
-    const toast = page.getByRole("alertdialog", { name: "Removed tag: Care home move" });
-    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
-    await device.settle();
-    await expect.poll(() => chipsIn(document.querySelector(card))).toBe("Care home move");
-    expect(await device.query("SELECT tag_id FROM record_tag WHERE todo_id = ?", [FORMS.id])).toEqual([
-      { tag_id: MOVE.id },
-    ]);
+    expect(await device.query("SELECT tag_id FROM record_tag WHERE todo_id = ?", [FORMS.id])).toEqual([]);
     expect(device.location()).toBe(PLANNER);
     await device.screen.unmount();
 

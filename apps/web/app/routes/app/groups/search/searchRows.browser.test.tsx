@@ -104,7 +104,7 @@ describe("search's rows are the shared ones", () => {
     expect(form.dataset.result).toBe("todo");
     expect(form.querySelector("[data-todo-look]")?.getAttribute("data-todo-look")).toBe("list");
     expect(form.querySelector("[data-todo-due]")?.textContent).toBe("Due tomorrow");
-    expect(form.querySelector("[data-todo-assignee]")?.textContent).toContain("Sam Okafor");
+    expect(form.querySelector("[data-todo-assignee]")?.getAttribute("aria-label")).toBe("Sam Okafor");
     expect(form.querySelector("[data-repeat-mark]")).not.toBeNull();
     expect(form.querySelector("[data-todo-title] mark")?.textContent).toBe("Insurance");
     expect(form.querySelector("[data-snippet]")).toBeNull();

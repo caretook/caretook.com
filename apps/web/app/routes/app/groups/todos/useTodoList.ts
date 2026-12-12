@@ -109,6 +109,10 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
         : (members.find((m) => m.user_id === userId)?.name ?? t("members.former")),
     [members, group.userId, t],
   );
+  const imageOf = useCallback(
+    (userId: string) => members.find((m) => m.user_id === userId)?.image,
+    [members],
+  );
   const tokens = useMemo(() => textTokens(text), [text]);
   const matches = useCallback(
     (todo: LocalTodo) =>
@@ -219,6 +223,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
     moreDone: donePage.more,
     showMoreDone,
     nameOf,
+    imageOf,
     progressOf,
     parentOf,
     holdFor,
