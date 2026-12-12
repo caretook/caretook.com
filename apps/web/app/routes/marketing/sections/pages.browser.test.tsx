@@ -164,15 +164,15 @@ describe("the features page's jump links", () => {
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
   });
 
-  test("on /es/features: a link to each section, each headed by an h2", async () => {
+  test("on /es/features: a link to each group, in order, each headed by its h2", async () => {
     const { screen } = await openMarketing("/es/features", { width: 1280 });
     const nav = screen.getByRole("navigation", { name: layoutContentEs.sections.onThisPage });
     await expect.element(nav).toBeVisible();
     const links = [...nav.element().querySelectorAll("a")];
     expect(links.map((a) => decodeURIComponent(new URL(a.href).hash.slice(1)))).toEqual(
-      featuresEs.showcases.map((s) => s.id),
+      featuresEs.groups.map((g) => g.id),
     );
-    for (const { id, heading } of featuresEs.showcases) {
+    for (const { id, heading } of featuresEs.groups) {
       const block = document.getElementById(id);
       expect(block?.tagName, `block #${id}`).toBe("SECTION");
       expect(
