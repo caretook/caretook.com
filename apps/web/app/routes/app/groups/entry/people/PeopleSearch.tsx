@@ -89,11 +89,7 @@ export function PeopleSearch({
       heading: t("sheet.search.newProvider"),
       options: canAdd ? [{ id: idOf("new"), label: t("sheet.search.addProvider", { name: typed }) }] : [],
     },
-  ]
-    .filter((section) => section.options.length > 0)
-    // Its own section for each text: React's development build reads every field of one that
-    // stays, and React Aria's throws as its list goes from every choice to the typed one's.
-    .map((section) => ({ ...section, id: `${section.id}:${text}` }));
+  ];
 
   const select = (choice: string) => {
     const id = choice.slice(choice.indexOf(":") + 1);

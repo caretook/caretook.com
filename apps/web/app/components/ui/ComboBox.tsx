@@ -21,11 +21,18 @@ import { useText } from "~/lib/i18n/useText";
 /** One choice in a combo box: `description` is a second, dimmer line; `icon` says what it is (decorative). */
 export type ComboBoxOption = { id: string; label: string; description?: string; icon?: LucideIcon };
 
-/** A titled run of choices after the plain ones (ids unique across the whole list). */
+/** A titled run of choices after the plain ones (ids unique across the whole list); with none, it isn't shown. */
 export type ComboBoxSection = { id: string; heading: string; options: readonly ComboBoxOption[] };
 
 /** Every choice is shown as given: the caller filters. */
 const SHOW_ALL = () => true;
+
+/**
+ * Given as React Aria's `items` so it filters nothing itself (the choices are the list's
+ * children): its filter swaps the sections' nodes for copies once the text changes, and React's
+ * development build, comparing the two, reads a field that throws ("childNodes is not supported").
+ */
+const UNFILTERED: readonly object[] = [];
 
 const CREATE = "\u0000create";
 const ITEM =
@@ -65,7 +72,7 @@ export function ComboBox({
   label,
   placeholder,
   options,
-  sections = [],
+  sections,
   inputValue,
   onInputChange,
   onSelect,
@@ -113,6 +120,7 @@ export function ComboBox({
     setLastReopen(() => reopenOn);
     setPlacing({ opens: true });
   }
+  const titled = (sections ?? []).filter((section) => section.options.length > 0);
   const typed = inputValue.trim();
   const create = onCreate && typed ? { id: CREATE, label: createLabel ? createLabel(typed) : typed } : null;
   // Typing mode: an empty field has no list, so React Aria closes it (and
@@ -135,6 +143,8 @@ export function ComboBox({
     <AriaComboBox
       aria-label={label}
       defaultFilter={SHOW_ALL}
+      // Only with sections: React Aria opens a list with `items` even when it's empty.
+      items={sections && UNFILTERED}
       inputValue={inputValue}
       onInputChange={(text) => {
         if (text !== picked) setPicked(null);
@@ -151,7 +161,7 @@ export function ComboBox({
         if (key === CREATE) onCreate?.(typed);
         else {
           const label =
-            [...options, ...sections.flatMap((s) => s.options)].find((o) => o.id === key)?.label ?? null;
+            [...options, ...titled.flatMap((s) => s.options)].find((o) => o.id === key)?.label ?? null;
           if (opensOn === "typing") setPicked(label);
           else {
             pickedLabel.current = label;
@@ -204,7 +214,7 @@ export function ComboBox({
         >
           {listed && options.map((item) => <Option key={item.id} item={item} />)}
           {listed &&
-            sections.map((section) => (
+            titled.map((section) => (
               <ListBoxSection key={section.id} id={section.id} className="border-base-300 mt-1 border-t pt-1">
                 <Header className="text-muted px-3 pt-1 pb-0.5 text-xs font-semibold">
                   {section.heading}

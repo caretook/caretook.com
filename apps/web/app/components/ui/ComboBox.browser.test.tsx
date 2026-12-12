@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import type { ComboBoxOption } from "./ComboBox";
 
 import { useState } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -136,6 +137,38 @@ test("a filter that puts the cursor back in a field out of view opens its list",
   await frames();
   expect(LIST()).not.toBeNull();
   expect(PANEL()?.scrollTop).toBeGreaterThan(0);
+});
+
+test("a titled section that loses a choice as you type keeps its name, and the rest can be picked", async () => {
+  const onSelect = vi.fn();
+  /** The sections filtered by what's typed, each keeping its id. */
+  function Titled() {
+    const [text, setText] = useState("");
+    const matches = (options: ComboBoxOption[]) =>
+      options.filter((o) => o.label.toLowerCase().includes(text.toLowerCase()));
+    return (
+      <ComboBox
+        label="Person"
+        options={[]}
+        sections={[
+          { id: "family", heading: "Family", options: matches(OPTIONS) },
+          { id: "friends", heading: "Friends", options: matches([{ id: "ada", label: "Ada Marsh" }]) },
+        ]}
+        inputValue={text}
+        onInputChange={setText}
+        onSelect={onSelect}
+      />
+    );
+  }
+  await inSheet(<Titled />);
+  await userEvent.click(page.getByRole("combobox", { name: "Person" }));
+  await expect.element(option).toBeVisible();
+  await userEvent.keyboard("marsh");
+  await expect.element(option).not.toBeInTheDocument();
+  const family = page.getByRole("group", { name: "Family", exact: true });
+  await expect.element(family.getByRole("option", { name: "Ivo Marsh", exact: true })).toBeVisible();
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+  expect(onSelect.mock.calls).toEqual([["ada"]]);
 });
 
 describe("left before its list shows", () => {
