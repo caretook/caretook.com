@@ -5,7 +5,7 @@ import { canHaveNoteDocument } from "@caretook/data/schema";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
-import { actionsLabel } from "~/lib/timeline/entryLabels";
+import { actionsLabel, entryLabel } from "~/lib/timeline/entryLabels";
 import { entryLinkPath } from "~/lib/timeline/timelineLinks";
 import { useCopyLink } from "./CopyLinkButton";
 import { EntryActions } from "./EntryActions";
@@ -43,6 +43,7 @@ export function EntryMenu({
       <EntryActions
         kind={entry.kind}
         label={label ?? actionsLabel(entry, language)}
+        entry={{ id: entry.id, createdBy: entry.createdBy, label: entryLabel(entry, language) }}
         onEdit={onEdit}
         cancel={cancel}
         onPrepare={onPrepare}
