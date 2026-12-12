@@ -1088,7 +1088,7 @@ const laterInChain = async (tx: Tx, todo: LocalTodo) => {
 export const openTodoIds = async (db: SyncDb, ids: readonly string[]) =>
   (
     await readRows<DeviceRow<typeof todos, "id">>(db, {
-      sql: "SELECT id FROM todo WHERE id IN (SELECT value FROM json_each(?)) AND done_at IS NULL",
+      sql: "SELECT id FROM todo WHERE id IN (SELECT value FROM json_each(?)) AND done_at IS NULL ORDER BY id",
       params: [JSON.stringify(ids)],
     })
   ).map((r) => r.id);

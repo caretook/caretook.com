@@ -213,7 +213,7 @@ export function amendAction<D>(id: string, fields: Pick<RecordInput<D>, "label" 
   if (!entry) return;
   const amended: Entry = {
     ...entry,
-    action: { ...entry.action, ...fields } as RecentAction,
+    action: { ...entry.action, ...fields },
     toastId: null,
   };
   // In place before the old toast closes, so its closing doesn't end the joining.

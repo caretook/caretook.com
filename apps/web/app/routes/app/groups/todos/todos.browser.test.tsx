@@ -443,7 +443,8 @@ describe("the todo list", () => {
   test("ticks at the same points down the list land on their own rows while the lists catch up, and the rows then move together", async () => {
     // The hold's timers, run by the test alone.
     const holds = new Map<number, () => void>();
-    const { setTimeout: start, clearTimeout: stop } = window;
+    const start = window.setTimeout.bind(window);
+    const stop = window.clearTimeout.bind(window);
     vi.spyOn(window, "setTimeout").mockImplementation(((run: () => void, ms?: number, ...args: unknown[]) => {
       if (ms !== TICK_HOLD_MS) return start(run, ms, ...args);
       const id = -1 - holds.size;
