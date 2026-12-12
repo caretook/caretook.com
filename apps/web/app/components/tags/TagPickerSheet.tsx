@@ -14,13 +14,17 @@ import { TagEditor } from "./TagEditor";
 import { TagSwatch } from "./TagSwatch";
 import { useGroupTags, useLoadedRecordTags } from "./useTags";
 
-/** What the picker tags: a record, and its name for the sheet's title. */
-export type TagPickerTarget = { target: TagTarget; recordId: string; label: string };
+/**
+ * What the picker tags: one record, or several of one target together (a
+ * round's doses), and their name for the sheet's title.
+ */
+export type TagPickerTarget = { target: TagTarget; recordIds: readonly string[]; label: string };
 
 /**
  * The picker sheet: the group's tags with a filter box, each a
  * toggle that tags or untags the record at once (a local write, offline
- * too), and, for anyone who may log, adding the typed name as a new tag on
+ * too; several records: each of them, a toggle on for the tags they all
+ * carry), and, for anyone who may log, adding the typed name as a new tag on
  * the record in the same step. A name the group has, in any case or
  * spacing, is reused, never added twice (`exactTag`). A tag the person may
  * rename (`canRenameTag`) has a Rename button that edits it in place, with
@@ -31,14 +35,14 @@ export type TagPickerTarget = { target: TagTarget; recordId: string; label: stri
  */
 export function TagPickerSheet({
   target,
-  recordId,
+  recordIds,
   label,
   onClose,
 }: TagPickerTarget & { onClose: () => void }) {
   const group = useGroup();
   const t = useText(tagText);
   const tags = useGroupTags(group.id);
-  const linked = useLoadedRecordTags(target, recordId);
+  const linked = useLoadedRecordTags(target, recordIds);
   const on = new Set((linked ?? []).map((tag) => tag.id));
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -47,14 +51,20 @@ export function TagPickerSheet({
   const canAdd = canCreateTag(group.role);
   const adding = canAdd ? newTagName(tags, typed) : null;
 
-  const run = async (write: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
+  // One write per record, in turn; the first refusal shows.
+  const run = async (write: (recordId: string) => Promise<{ ok: true } | { ok: false; error: string }>) => {
     setError(null);
-    const res = await write();
-    if (!res.ok) setError(res.error);
-    return res.ok;
+    for (const recordId of recordIds) {
+      const res = await write(recordId);
+      if (!res.ok) {
+        setError(res.error);
+        return false;
+      }
+    }
+    return true;
   };
   const toggle = (tagId: string, checked: boolean) =>
-    void run(() =>
+    void run((recordId) =>
       checked
         ? tagRecord(getSync(), tagId, target, recordId)
         : untagRecord(getSync(), tagId, target, recordId),
@@ -63,7 +73,7 @@ export function TagPickerSheet({
     const db = getSync();
     const made = await createTag(db, group.id, name);
     if (!made.ok) return void setError(made.issues[0]?.message ?? made.error);
-    if (await run(() => tagRecord(db, made.id, target, recordId))) setTyped("");
+    if (await run((recordId) => tagRecord(db, made.id, target, recordId))) setTyped("");
   };
   // Enter: add the typed name, or put on the tag it names exactly.
   const submit = () => {

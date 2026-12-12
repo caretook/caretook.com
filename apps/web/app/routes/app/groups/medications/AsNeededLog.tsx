@@ -31,11 +31,10 @@ export function useAsNeededLog(groupId: string, due: DueDoses, medication: Medic
     offered.current = loggedId;
     offerUndoToast(groupId, doseUndoLabel(medication.name, "given", activeWords()), [loggedId]);
   }, [asToast, loggedId, groupId, medication.name]);
-  const give = () => {
-    const today = due.asNeeded.find((a) => a.medication.id === medication.id);
-    const schedule = today?.medication.schedule;
+  const give = (anyway = false) => {
+    const schedule = due.asNeeded.find((a) => a.medication.id === medication.id)?.medication.schedule;
     const amount = slotAmount(medication, schedule?.type === "asNeeded" ? schedule : null);
-    void log({ medicationId: medication.id, status: "given", amount }, today?.count ?? 0);
+    log({ medicationId: medication.id, status: "given", amount }, { anyway });
   };
   return {
     busy,
@@ -48,7 +47,7 @@ export function useAsNeededLog(groupId: string, due: DueDoses, medication: Medic
     },
     confirm: () => {
       setWarning(null);
-      give();
+      give(true);
     },
     cancel: () => setWarning(null),
   };

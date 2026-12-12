@@ -90,6 +90,25 @@ export const recordTagsQuery = (target: TagTarget, recordId: string): LocalQuery
   };
 };
 
+/**
+ * The tags every one of several live records carries, A to Z (none when one
+ * is deleted or missing): the picker's toggles, for one record or a round's
+ * doses. `recordIds`: distinct ids.
+ */
+export const sharedRecordTagsQuery = (target: TagTarget, recordIds: readonly string[]): LocalQuery => {
+  const column = TAG_TARGET_COLUMNS[target];
+  return {
+    sql: `SELECT t.id, t.group_id, t.name, t.name_key, t.created_by, t.color FROM record_tag l
+          JOIN tag t ON t.id = l.tag_id AND t.group_id = l.group_id
+          JOIN ${TARGET_TABLES[target]} r ON r.id = l.${column} AND r.group_id = l.group_id
+          WHERE l.${column} IN (SELECT value FROM json_each(?)) AND r.deleted_at IS NULL
+          GROUP BY t.id
+          HAVING count(*) = ?
+          ORDER BY t.name_key, t.id`,
+    params: [JSON.stringify(recordIds), recordIds.length],
+  };
+};
+
 /** A tag on one record; `record_id` is the link's target column. */
 export type GroupTagRow = Filled<
   DeviceRow<typeof tags, "id" | "name" | "name_key" | "color">,

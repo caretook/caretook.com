@@ -60,9 +60,15 @@ export function EntryActions({
   label: string;
   /**
    * The entry, for Manage tags (who made it, and its name for the picker);
-   * left out, the menu has no Manage tags.
+   * left out, the menu has no Manage tags. `records`: what Manage tags acts
+   * on instead, all together (a round's doses), `label` naming them.
    */
-  entry?: { id: string; createdBy: string | null | undefined; label: string };
+  entry?: {
+    id: string;
+    createdBy: string | null | undefined;
+    label: string;
+    records?: readonly { id: string; createdBy: string | null | undefined }[];
+  };
   /**
    * Opens the edit sheet (symptoms and vitals). For a note or event, only a
    * series visit's: Edit asks Only this visit or This and later visits.
@@ -90,9 +96,8 @@ export function EntryActions({
   const t = useText(entries);
   const manage = useManageTags({
     target: "entry",
-    recordId: entry?.id ?? "",
     label: entry?.label ?? "",
-    createdBy: entry?.createdBy,
+    records: entry?.records ?? [{ id: entry?.id ?? "", createdBy: entry?.createdBy }],
   });
   const item = (action: EntryAction): MenuEntry => {
     switch (action) {
