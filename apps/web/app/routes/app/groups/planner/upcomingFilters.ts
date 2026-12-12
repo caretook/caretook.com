@@ -127,12 +127,16 @@ export const pastBySpec = (ids: readonly string[]): ListChoiceSpec => ({
   values: ids,
 });
 
-/** Upcoming's entry filters: `plannerEntryFilters`, and events only when it shows only events. */
-export const upcomingEntryFilters = (
-  { show, authors, tags }: Pick<UpcomingFilters, "show" | "authors" | "tags">,
-  groupTagIds: readonly string[],
-): EntryFilters => ({
-  ...plannerEntryFilters(authors, tags, groupTagIds),
+/**
+ * Upcoming's entry filters: any of the authors, and events only when it shows
+ * only events. Never the tags: the screen keeps the events with a chosen tag
+ * itself (`useUpcomingData`), so a tag doesn't change the window's query.
+ */
+export const upcomingEntryFilters = ({
+  show,
+  authors,
+}: Pick<UpcomingFilters, "show" | "authors">): EntryFilters => ({
+  ...plannerEntryFilters(authors, [], []),
   kind: show === "event" ? "event" : null,
 });
 

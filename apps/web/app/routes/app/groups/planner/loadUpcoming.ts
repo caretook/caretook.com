@@ -42,21 +42,16 @@ const shared = (db: SyncDb, groupId: string, documents: LocalQuery) =>
 
 /**
  * The Planner tab's rows at `now`, with the recipient (whose zone the due
- * todos are worked out in). `asked` filters as `useUpcomingData` does
- * (`upcomingEntryFilters`: a tag the group doesn't have is no filter).
+ * todos are worked out in). `asked` filters the window as `useUpcomingData`
+ * does (`upcomingEntryFilters`); the tags are the hook's to apply.
  */
 export const loadUpcoming = async (
   db: SyncDb,
   groupId: string,
-  asked: Pick<UpcomingFilters, "show" | "authors" | "tags">,
+  asked: Pick<UpcomingFilters, "show" | "authors">,
   now = new Date(),
 ) => {
-  const tagRows = await readRows<TagRow>(db, tagsQuery(groupId));
-  const filters = upcomingEntryFilters(
-    asked,
-    tagRows.map((t) => t.id),
-  );
-  const queries = upcomingQueries(groupId, filters, now);
+  const queries = upcomingQueries(groupId, upcomingEntryFilters(asked), now);
   const [
     entryRows,
     contactRows,
@@ -68,6 +63,7 @@ export const loadUpcoming = async (
     peopleRows,
     needRows,
     roleRows,
+    tagRows,
   ] = await Promise.all([
     readRows<EntryRow>(db, queries.entries),
     readRows<ContactRow>(db, queries.contacts),
@@ -81,6 +77,7 @@ export const loadUpcoming = async (
     readRows<EntryMemberRow>(db, queries.people),
     readRows<WindowNeedRow>(db, queries.needs),
     readRows<GroupRoleRow>(db, queries.roles),
+    readRows<TagRow>(db, tagsQuery(groupId)),
   ]);
   return {
     entryRows,

@@ -65,13 +65,13 @@ describe("parseUpcomingFilters", () => {
 });
 
 describe("upcomingEntryFilters", () => {
-  it("asks the entry queries for events only under Events, and narrows by the authors and the group's tags", () => {
-    expect(upcomingEntryFilters({ show: "event", authors: [], tags: [] }, []).kind).toBe("event");
+  it("asks the entry queries for events only under Events, and narrows by the authors alone", () => {
+    expect(upcomingEntryFilters({ show: "event", authors: [] }).kind).toBe("event");
     for (const show of ["all", "todos"] as const)
-      expect(upcomingEntryFilters({ show, authors: [], tags: [] }, []).kind).toBeNull();
-    const filters = upcomingEntryFilters({ show: "all", authors: [A, B], tags: [T, U] }, [T]);
+      expect(upcomingEntryFilters({ show, authors: [] }).kind).toBeNull();
+    const filters = upcomingEntryFilters(parseUpcomingFilters(`?author=${A}&author=${B}&tag=${T}`));
     expect(filters).toMatchObject({ author: null, tag: null });
-    expect(filters.narrow?.params).toEqual([A, B, T]);
+    expect(filters.narrow?.params).toEqual([A, B]);
   });
 });
 
