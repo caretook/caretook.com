@@ -8,6 +8,7 @@ import { useFetcher, useLocation, useSearchParams } from "react-router";
 import { LanguagePicker } from "~/components/i18n/LanguagePicker";
 import { Button, CheckField, Field, Message, Notice, Sheet } from "~/components/ui";
 import { INVITE_PARAM } from "~/lib/care-groups/urls";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
@@ -76,6 +77,7 @@ export function InviteButton({
   const languageLabel = useId();
   const fetcher = useFetcher<InviteActionResult>();
   const busy = fetcher.state !== "idle";
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const result = busy ? undefined : fetcher.data;
   const sentTo = result?.ok ? (result.sentTo ?? null) : null;
 
@@ -124,7 +126,7 @@ export function InviteButton({
           }}
           title={t("invite.title")}
         >
-          <fetcher.Form method="post" className="space-y-2" data-invite-sheet="">
+          <fetcher.Form method="post" className="space-y-2" data-invite-sheet="" onSubmit={submitOnce()}>
             <input type="hidden" name="intent" value="invite" />
             <input type="hidden" name={FOR_USER_FIELD} value={userId} />
             <p className="text-muted text-sm">{t("invite.intro")}</p>

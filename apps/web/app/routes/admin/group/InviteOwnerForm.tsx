@@ -4,6 +4,7 @@ import type { AdminActionResult } from "../adminForms";
 import { STAFF_REASON_MAX } from "@caretook/data/schema";
 import { Form, useNavigation } from "react-router";
 import { Field, FormFooter } from "~/components/ui";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { issueFor } from "../adminForms";
 
 // Invite an owner (admins): the owner invite email to an address, for a
@@ -12,10 +13,17 @@ import { issueFor } from "../adminForms";
 // log.
 
 export function InviteOwnerForm({ result }: { result: AdminActionResult | undefined }) {
-  const busy = useNavigation().state !== "idle";
+  const { state } = useNavigation();
+  const busy = state !== "idle";
+  const { submitOnce } = useSaveOnce(state, result);
   return (
     <AdminCard id="invite-owner" title="Invite an owner">
-      <Form method="post" className="flex flex-col gap-1" data-admin-form="inviteOwner">
+      <Form
+        method="post"
+        className="flex flex-col gap-1"
+        data-admin-form="inviteOwner"
+        onSubmit={submitOnce()}
+      >
         <p className="text-muted text-sm">
           They get the owner invite email and join as an owner when they accept. It expires in 7 days.
         </p>
