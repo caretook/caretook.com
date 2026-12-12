@@ -109,7 +109,7 @@ export default {
         insurance: "Tarjeta de seguro",
         directive: "Orden de no reanimar o voluntad anticipada",
         other: "Otro",
-        entry: "Archivo de una nota o evento",
+        entry: "Archivo de una nota, evento o síntoma",
       },
       pdf: "PDF",
       photo: "Foto",
@@ -167,7 +167,7 @@ export default {
         refused: {
           groupFull: "No se subió: el almacenamiento de este grupo de cuidado está lleno.",
           personFull: "No se subió: ya usaste todo tu almacenamiento.",
-          notFound: "No se subió: la nota o el evento en que estaba ya no existe.",
+          notFound: "No se subió: el registro en que estaba ya no existe.",
           notAllowed: "No se subió: ya no puedes agregar archivos aquí.",
           other: "No se subió: fue rechazado.",
         },
