@@ -203,9 +203,9 @@ test("/features: a merged section's old id is an anchor inside it, with its scro
     for (const id of section.alsoAt ?? []) {
       const anchor = document.getElementById(id);
       expect(anchor?.closest("section"), `#${id} inside #${section.id}`).toBe(block);
-      expect(getComputedStyle(anchor!).scrollMarginTop, `#${id} offset`).toBe(
-        getComputedStyle(block!).scrollMarginTop,
-      );
+      const offset = (el: Element | null) => (el ? getComputedStyle(el).scrollMarginTop : "none");
+      expect(offset(anchor), `#${id} offset`).toBe(offset(block));
+      expect(offset(block)).not.toBe("none");
     }
   }
   for (const group of features.groups) {
