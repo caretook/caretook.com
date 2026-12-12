@@ -6,6 +6,7 @@ import {
   clearAll,
   clearSection,
   foldedSummary,
+  keepAvailable,
   NO_FILTERS,
   readListChoices,
   sectionsOn,
@@ -205,5 +206,63 @@ describe("readListChoices and writeListChoices", () => {
     expect(writeListChoices("?type=b&q=x&status=off", SPECS, NO_FILTERS)).toBe("?q=x");
     expect(writeListChoices("", SPECS, NO_FILTERS)).toBe("");
     expect(writeListChoices("?q=x", SPECS, { chosen: { type: ["zz"] } })).toBe("?q=x");
+  });
+});
+
+describe("keepAvailable (the sheet's sections without empty choices)", () => {
+  const opt = (id: string) => ({ id, label: id });
+  const [KIND, WHEN, BY, TAG, VITAL] = ["kind", "when", "by", "tag", "vital"];
+  const [ANA, CAL, TAG_A, TAG_B] = ["ana", "cal", "tag-a", "tag-b"];
+  const SECTIONS: FilterSheetSection[] = [
+    {
+      id: KIND,
+      title: "Kind",
+      pick: "any",
+      options: [
+        opt("note"),
+        { ...opt("vital"), sub: { id: VITAL, title: "Vital type", pick: "any", options: [opt("weight")] } },
+      ],
+    },
+    { id: WHEN, title: "When", pick: "one", options: [opt("7d"), opt("30d")] },
+    { id: BY, title: "Logged by", pick: "any", people: true, options: [opt(ANA), opt(CAL)] },
+    { id: TAG, title: "Tag", pick: "any", options: [opt(TAG_A), opt(TAG_B)] },
+  ];
+  const none = new Set<string>();
+  const available = { [BY]: new Set([ANA]), [TAG]: new Set([TAG_A]), [VITAL]: none };
+  const state = (chosen: FilterState["chosen"]): FilterState => ({ chosen });
+  const ids = (sections: FilterSheetSection[]) =>
+    Object.fromEntries(
+      sections.map((s) => [
+        s.id,
+        s.options.map((o) => (o.sub ? `${o.id}>${o.sub.options.map((x) => x.id).join(",")}` : o.id)),
+      ]),
+    );
+
+  it("drops a person, tag or type with no entries, and a section left empty", () => {
+    expect(ids(keepAvailable(SECTIONS, { ...available, [TAG]: none }, state({})))).toEqual({
+      [KIND]: ["note", "vital"],
+      [WHEN]: ["7d", "30d"],
+      [BY]: [ANA],
+    });
+  });
+
+  it("keeps a choice that is on, with no entries", () => {
+    const on = state({ [BY]: [CAL], [TAG]: [TAG_B], [VITAL]: ["weight"] });
+    expect(ids(keepAvailable(SECTIONS, available, on))).toEqual({
+      [KIND]: ["note", "vital>weight"],
+      [WHEN]: ["7d", "30d"],
+      [BY]: [ANA, CAL],
+      [TAG]: [TAG_A, TAG_B],
+    });
+  });
+
+  it("drops nothing before the answer", () => {
+    expect(keepAvailable(SECTIONS, null, state({}))).toEqual(SECTIONS);
+  });
+
+  it("keeps every option of a section available doesn't name, Kind and When included", () => {
+    const kept = keepAvailable(SECTIONS, { [BY]: new Set([ANA]) }, state({}));
+    expect(kept.slice(0, 2)).toEqual(SECTIONS.slice(0, 2));
+    expect(ids(kept)[TAG]).toEqual([TAG_A, TAG_B]);
   });
 });

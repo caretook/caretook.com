@@ -189,6 +189,42 @@ describe("the directory", () => {
     expect(filterSheet().getByRole("button", { name: /^All/ }).query()).toBeNull();
   });
 
+  test("with a type on, a tag only on another type isn't offered, and every type in use still is", async () => {
+    const pharmacyOnly = tag("Pharmacy only");
+    await open({
+      url: `${PROVIDERS_URL}?type=clinician`,
+      fixtures: [...tagged(), pharmacyOnly, recordTag(pharmacyOnly.id, CORNERSTONE.id, "providerId")],
+    });
+    await openFilterSheet();
+    expect(sheetSections()).toEqual([
+      ["Type", ["Clinicians", "Practices", "Pharmacies", "Other"]],
+      ["Tag", ["Care home move", "Heart"]],
+    ]);
+  });
+
+  test("a tag on no provider isn't offered; a tag only on a past provider is", async () => {
+    const unused = tag("Unused");
+    const retired = tag("Retired");
+    await open({
+      fixtures: [...tagged(), unused, retired, recordTag(retired.id, WHITFORD.id, "providerId")],
+    });
+    await openFilterSheet();
+    expect(sheetSections()).toEqual([
+      ["Type", ["Clinicians", "Practices", "Pharmacies", "Other"]],
+      ["Tag", ["Care home move", "Heart", "Retired"]],
+    ]);
+  });
+
+  test("a search that matches nothing, with no filter on, offers no type or tag, and the footer button closes the sheet", async () => {
+    await open({ url: `${PROVIDERS_URL}?q=zzzz`, fixtures: tagged() });
+    await openFilterSheet();
+    expect(sheetSections()).toEqual([]);
+    await userEvent.click(
+      filterSheet().getByRole("button", { name: textOf(common)("kit.filterSheet.showNone.providers") }),
+    );
+    await expect.element(filterSheet()).not.toBeInTheDocument();
+  });
+
   test("two types show both: the URL repeats ?type=, the chips follow the sheet's order, the badge counts one section", async () => {
     const device = await open();
     await chooseFilter("Pharmacies", "Practices");

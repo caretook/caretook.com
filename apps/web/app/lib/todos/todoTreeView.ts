@@ -115,6 +115,29 @@ export const splitTrees = <T extends TreeTodo>(
     timeZone,
   ).map((todo) => ({ todo, context: false, children: [], lead: todo }));
 
+/**
+ * The todos in `trees` that match themselves (`matches`) and have, in their
+ * own subtree (themselves included), a todo `places` says yes to: those a list
+ * of only that match would still show. An ancestor kept as context, or a
+ * subtask there only because its parent matches, isn't one. In no set order.
+ */
+export const listedMatches = <T extends TreeTodo>(
+  trees: readonly TodoTreeNode<T>[],
+  matches: (todo: T) => boolean,
+  places: (todo: T) => boolean,
+): T[] => {
+  const listed: T[] = [];
+  const walk = (node: TodoTreeNode<T>): boolean => {
+    // Every child is walked, placed or not.
+    const below = node.children.map(walk);
+    const placed = places(node.todo) || below.includes(true);
+    if (placed && matches(node.todo)) listed.push(node.todo);
+    return placed;
+  };
+  trees.forEach(walk);
+  return listed;
+};
+
 /** The newest `doneAt` among a node's shown (not context) todos, "" if none. */
 const newestDone = <T extends TreeTodo>(node: TodoTreeNode<T>): string =>
   node.children.reduce(

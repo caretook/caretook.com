@@ -9,7 +9,7 @@ import { recordTag, tag } from "../../../../../test/fixtures";
 import { textOf } from "~/lib/i18n/text";
 import { common } from "@caretook/data/i18n";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { MEDICATION_TYPE_LABELS, MEDICATION_TYPES } from "@caretook/data/domain";
+import { MEDICATION_TYPE_LABELS } from "@caretook/data/domain";
 import { medicationTypeBadge as MEDICATION_TYPE_BADGES } from "@caretook/data/labels/medicationTypes";
 import {
   medicationForm as FORM_LABELS,
@@ -162,7 +162,8 @@ describe("the list", () => {
     ]);
     expect(sections).toEqual([
       ["Status", [STATUS_LABELS.current, STATUS_LABELS.completed, STATUS_LABELS.discontinued]],
-      ["Type", MEDICATION_TYPES.map((type) => MEDICATION_TYPE_LABELS[type])],
+      // Only the types the fixture's medications have.
+      ["Type", [MEDICATION_TYPE_LABELS.prescription, MEDICATION_TYPE_LABELS.otc]],
       ["Tag", ["Heart", "Knee"]],
     ]);
     await tap("Over the counter");
@@ -178,12 +179,22 @@ describe("the list", () => {
     expect(document.querySelector("main [data-filter-result]")?.textContent).toBe(
       textOf(common)("kit.activeFilters.result.medications", { count: 1 }),
     );
-    await choose("Over the counter");
-    await choose("Supplement");
+    await device.screen.unmount();
+
+    // Supplement shows nothing here, so the sheet doesn't offer it: its link opens that state.
+    const link = await open({ url: `${LIST}?status=current&type=supplement` });
     await expect
       .poll(() => document.querySelector("[data-empty]")?.textContent)
       .toContain("No current supplement");
-    await device.screen.unmount();
+    // The choice stays in the sheet, on, and can be turned off.
+    await openFilters();
+    await expect
+      .element(SHEET().getByRole("button", { name: "Supplement", exact: true }))
+      .toHaveAttribute("aria-pressed", "true");
+    await tap("Supplement");
+    await closeSheet();
+    await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
+    await link.screen.unmount();
 
     const again = await open({ url: `${LIST}?status=current&type=otc` });
     await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
@@ -205,18 +216,58 @@ describe("the list", () => {
     await expect
       .poll(() => [...listNames(CURRENT), ...listNames(STOPPED)].sort())
       .toEqual([...SEEDED_CURRENT, "Amoxicillin 500 mg"].sort());
-    await tap("Prescription");
-    await tap("Heart");
-    await expect.poll(device.location).toBe(`${LIST}?type=otc&tag=${HEART.id}`);
+    await device.screen.unmount();
+
+    // With Over the counter on, Heart (only on a prescription) isn't offered: its link opens that state.
+    const link = await open({ fixtures: tagged(), url: `${LIST}?type=otc&tag=${HEART.id}` });
     // Over the counter and Heart: nothing carries both.
     await expect.poll(() => document.querySelector("[data-empty]")).not.toBeNull();
+    await openFilters();
     await tap("Knee");
-    await expect.poll(device.location).toBe(`${LIST}?type=otc&tag=${HEART.id}&tag=${KNEE.id}`);
+    await expect.poll(link.location).toBe(`${LIST}?type=otc&tag=${HEART.id}&tag=${KNEE.id}`);
     await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
     await tap("Current");
-    await expect.poll(device.location).toBe(`${LIST}?type=otc&tag=${HEART.id}&tag=${KNEE.id}&status=current`);
+    await expect.poll(link.location).toBe(`${LIST}?type=otc&tag=${HEART.id}&tag=${KNEE.id}&status=current`);
     await tap("Current");
-    await expect.poll(device.location).toBe(`${LIST}?type=otc&tag=${HEART.id}&tag=${KNEE.id}`);
+    await expect.poll(link.location).toBe(`${LIST}?type=otc&tag=${HEART.id}&tag=${KNEE.id}`);
+  });
+
+  test("the sheet offers only the types and tags that would show something: other filters and the search narrow them, and a choice already on stays to be turned off", async () => {
+    const device = await open({ fixtures: tagged() });
+    await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
+    const offered = (title: string) => {
+      const heading = [...SHEET().element().querySelectorAll("[data-filter-sheet] h3")].find(
+        (h) => h.textContent?.trim() === title,
+      );
+      return heading
+        ? [...(heading.parentElement?.querySelectorAll("button[aria-pressed]") ?? [])].map((b) =>
+            b.textContent?.trim(),
+          )
+        : undefined;
+    };
+    await openFilters();
+    // Status keeps its three; Tag keeps what the fixture has.
+    expect(offered("Status")).toHaveLength(3);
+    expect(offered("Tag")).toEqual(["Heart", "Knee"]);
+    await tap("Over the counter");
+    // Over the counter on: Heart is only on a prescription, so it goes; the types in use stay.
+    await expect.poll(() => offered("Tag")).toEqual(["Knee"]);
+    expect(offered("Type")).toEqual([MEDICATION_TYPE_LABELS.prescription, MEDICATION_TYPE_LABELS.otc]);
+    await closeSheet();
+    // A search narrows the choices too: "blood" finds only the prescription.
+    await expect.poll(() => SEARCH()).toBeTruthy();
+    await userEvent.fill(SEARCH(), "blood");
+    await expect.poll(device.location).toBe(`${LIST}?q=blood&type=otc`);
+    await openFilters();
+    // Over the counter is on and shows nothing under this search, yet it stays and can be turned off.
+    await expect
+      .poll(() => offered("Type"))
+      .toEqual([MEDICATION_TYPE_LABELS.prescription, MEDICATION_TYPE_LABELS.otc]);
+    expect(offered("Tag")).toBeUndefined();
+    await tap("Over the counter");
+    await expect.poll(device.location).toBe(`${LIST}?q=blood`);
+    await expect.poll(() => offered("Type")).toEqual([MEDICATION_TYPE_LABELS.prescription]);
+    expect(offered("Tag")).toEqual(["Heart"]);
   });
 
   test("an old link with one status and one type lists as before; unknown values drop", async () => {

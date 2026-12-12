@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { Words } from "@caretook/data/i18n";
 import type { ProviderType } from "@caretook/data/schema";
-import type { FilterSheetSection, FilterState } from "~/components/ui/filterModel";
+import type { AvailableChoices, FilterSheetSection, FilterState } from "~/components/ui/filterModel";
 
 import { labelWords, providers } from "@caretook/data/i18n";
 import { providerTypes } from "@caretook/data/labels/providers";
@@ -50,6 +50,7 @@ export function DirectoryFilterRow({
   tags,
   groupTags,
   count,
+  available,
 }: {
   value: string;
   urlQuery: string;
@@ -61,6 +62,8 @@ export function DirectoryFilterRow({
   groupTags: readonly Tag[];
   /** The providers listed (current and past). */
   count: number;
+  /** The choices that would show something; the open sheet calls it. */
+  available?: () => AvailableChoices;
 }) {
   const t = useText(providers);
   const words = useWords();
@@ -84,6 +87,7 @@ export function DirectoryFilterRow({
         state,
         count,
         noun: "providers",
+        available,
       }}
     />
   );

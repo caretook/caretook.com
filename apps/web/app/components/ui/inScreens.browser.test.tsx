@@ -374,8 +374,9 @@ describe("at 420, light", () => {
     const sheet = page.getByRole("dialog", { name: "Filter providers" });
     await expect.element(sheet).toBeVisible();
     await sheetFits();
+    // The sheet offers only the types in use, and the one provider here is a practice.
     await expect
-      .element(sheet.getByRole("button", { name: "Clinicians", exact: true }))
+      .element(sheet.getByRole("button", { name: "Practices", exact: true }))
       .toHaveAttribute("aria-pressed", "false");
     expect(sheet.element().querySelectorAll('button[aria-pressed="true"]')).toHaveLength(0);
     await userEvent.keyboard("{Escape}");
