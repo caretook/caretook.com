@@ -4,5 +4,5 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/timeline/edit/symptomFiles.browser.test.tsx	a symptom's edit sheet a file's own link closes to the timeline with its filters	B-1977
 apps/web/app/routes/app/groups/todos/todos.browser.test.tsx	the todo list three quick ticks share one toast, “Done: 3 to-dos”, whose Undo reopens all three	B-1978
+apps/web/app/routes/app/groups/entry/people/RoleStep.browser.test.tsx	the step for someone new a step tried again after a refusal writes what is left	B-1980
