@@ -41,13 +41,13 @@ export const contentEs = {
     },
     {
       id: "who",
-      heading: "Por qué creamos Caretook",
+      heading: "Nuestra historia",
       paragraphs: [
         "Somos Bo y Tedder, pareja en Mars Hill, Carolina del Norte, y sabemos lo que es cuidar a un familiar.",
         "A principios de 2025, al padre de Tedder le diagnosticaron cáncer de pulmón en etapa IV y murió a los pocos meses. El padre de Bo vivió con esclerosis múltiple durante décadas. Bo y su madre lo cuidaron casi a tiempo completo durante sus últimos dos años, hasta que murió en cuidados paliativos en el otoño de 2026.",
-        "Las enfermedades eran distintas, pero el trabajo era el mismo. Mantuvimos en orden los detalles médicos, llevamos el control de los medicamentos, mantuvimos a los médicos y a la familia al tanto de lo mismo y tomamos decisiones difíciles sin tener toda la información. La cronología, las hojas de medicamentos para imprimir y las notas de visita que armamos con la ayuda de Kal, de la familia de Tedder, resultaron ser lo más útil que teníamos. Llevar todo eso a un asistente de IA nos ayudó a entenderlo todo y a seguir el ritmo de tantas decisiones.",
+        "Las enfermedades eran distintas, pero el trabajo era el mismo. Mantuvimos en orden los detalles médicos, llevamos el control de los medicamentos, mantuvimos a los médicos y a la familia al tanto de lo mismo y tomamos decisiones difíciles sin tener toda la información. La cronología, las hojas de medicamentos para imprimir y las notas de visita que armamos con la ayuda de Kal, de la familia de Tedder, resultaron ser lo más útil que teníamos. Cuando el cansancio de tanto decidir nos alcanzó, llevar esas notas a un asistente de IA nos ayudó a pensar la siguiente decisión.",
         "Llegamos a esto por caminos distintos. Tedder aportó su formación clínica y en resiliencia ante desastres a las conversaciones difíciles y a las crisis. Bo aportó veinte años creando software y la costumbre de convertir un desorden en un sistema. Entre los dos, vimos cómo esas herramientas improvisadas podían convertirse en algo mejor, para las familias que no tienen tiempo de crear las suyas.",
-        "Nos acompañamos mutuamente en las dos pérdidas. Caretook es la herramienta que nos hubiera gustado tener la energía de crear mientras estábamos en medio de todo, hecha para cualquier familia que lleva un cuidado a largo plazo, para que la próxima familia no tenga que empezar de cero.",
+        "Nos acompañamos mutuamente en las dos pérdidas. Caretook es la herramienta que nos hubiera gustado tener la energía de crear mientras estábamos en medio de todo. Es para cualquier familia que lleva un cuidado a largo plazo, para que la próxima no tenga que empezar de cero.",
       ],
     },
     {
