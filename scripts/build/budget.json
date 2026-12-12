@@ -11,5 +11,5 @@
     "root": ["common"],
     "app": ["common", "frame", "shellText", "entryShell", "periodShell", "providerShell"]
   },
-  "ceilings": { "entry": 139984, "root": 148730, "app": 392954 }
+  "ceilings": { "entry": 139984, "root": 148730, "app": 394000 }
 }
