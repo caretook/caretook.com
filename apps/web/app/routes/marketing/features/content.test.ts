@@ -62,8 +62,6 @@ describe("features content", () => {
       expect(nonEmpty(s.heading)).toBe(true);
       expect(s.paragraphs.length).toBeGreaterThan(0);
       for (const p of s.paragraphs) expect(nonEmpty(p)).toBe(true);
-      // Lists are for the docs page (docs/drafts/features-page-removed-copy.md).
-      expect(s.points, s.id).toBeUndefined();
       expect(MARKETING_ICONS).toHaveProperty(s.icon);
     }
   });

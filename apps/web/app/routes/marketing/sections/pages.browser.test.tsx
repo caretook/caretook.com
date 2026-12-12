@@ -232,7 +232,7 @@ describe.each(["light", "dark"] as const)("a showcase without a picture in %s", 
     expect(panel?.getAttribute("aria-hidden")).toBe("true");
     const width = panel?.getBoundingClientRect().width ?? 0;
     expect(width, "icon column").toBeGreaterThan(200);
-    const text = document.querySelector("#bare h2")?.parentElement;
+    const text = document.querySelector("#bare h3")?.parentElement;
     expect(text?.getBoundingClientRect().width ?? 0, "text wider than the icon panel").toBeGreaterThan(width);
     const icon = panel?.querySelector("svg");
     if (!icon) throw new Error("no large icon");
