@@ -5,3 +5,4 @@
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
 apps/web/app/routes/app/groups/entry/entryFileAdd.browser.test.tsx	adding a file to an entry a caretaker made an Easy helper, the device not yet told, is refused a file on another's note	B-2000
+apps/web/app/lib/documents/addEntryFile.browser.test.tsx	adding a file to an entry the band promises a later upload only when the device is offline or can't connect	B-2011
