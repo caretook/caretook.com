@@ -143,6 +143,8 @@ export const oauthRefreshTokenSchema = pgTable(
     index("oauth_refresh_token_session_id_idx").on(t.sessionId),
     index("oauth_refresh_token_user_id_idx").on(t.userId),
     index("oauth_refresh_token_authorization_code_id_idx").on(t.authorizationCodeId),
+    // The retention sweep deletes expired tokens, oldest first.
+    index("oauth_refresh_token_expires_at_idx").on(t.expiresAt),
   ],
 );
 
@@ -174,6 +176,8 @@ export const oauthAccessTokenSchema = pgTable(
     index("oauth_access_token_user_id_idx").on(t.userId),
     index("oauth_access_token_authorization_code_id_idx").on(t.authorizationCodeId),
     index("oauth_access_token_refresh_id_idx").on(t.refreshId),
+    // The retention sweep deletes expired tokens, oldest first.
+    index("oauth_access_token_expires_at_idx").on(t.expiresAt),
   ],
 );
 

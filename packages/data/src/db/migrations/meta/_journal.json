@@ -561,6 +561,13 @@
       "when": 1797105544230,
       "tag": "0079_database_environment",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1797113013562,
+      "tag": "0080_retention_sweep_indexes",
+      "breakpoints": true
     }
   ]
 }
