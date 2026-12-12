@@ -1,4 +1,4 @@
-import type { GroupRole } from "../../../../../test/fixtures";
+import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -8,6 +8,7 @@ import { found, waitUntil } from "../../../../../test/found";
 import {
   at,
   fx,
+  hoursAgo,
   recordTag,
   tag,
   TEST_GROUP,
@@ -67,8 +68,8 @@ const world = () => [
   recordTag(MOVE.id, PAST_VISIT.id),
 ];
 
-const open = (url: string, role: GroupRole = "owner") =>
-  renderWithDevice({ route: PLANNER_ROUTES, url, role, fixtures: world() });
+const open = (url: string, role: GroupRole = "owner", extra: Fixtures = []) =>
+  renderWithDevice({ route: PLANNER_ROUTES, url, role, fixtures: [world(), extra] });
 
 const chipsIn = (root: Element | null | undefined) =>
   [...(root?.querySelectorAll("[data-tag-chip]") ?? [])].map((c) => c.textContent?.trim()).join(",");
@@ -200,6 +201,42 @@ describe("?tag= on the Planner", () => {
     await device.settle();
     await expect.poll(plannerRows).toEqual([PHARMACY.id, FORMS.id, VISIT.id, DENTIST.id]);
     await expect.poll(sheetChips).toEqual([]);
+  });
+
+  test("the sheet offers a tag on an upcoming event or a dated todo, of the kind shown; not one only on an event that has ended or an undated todo; with one on, the others stay", async () => {
+    const CLINIC = tag("Clinic");
+    const ENDED = tag("Ended");
+    const SOMEDAY = tag("Someday");
+    const earlier = fx.event({ title: "Blood draw", occurredAt: hoursAgo(2), endsAt: hoursAgo(1) });
+    const undated = todo({ title: "Sort the photo albums" });
+    await open(PLANNER, "owner", [
+      [CLINIC, ENDED, SOMEDAY, earlier, undated],
+      recordTag(CLINIC.id, DENTIST.id),
+      recordTag(ENDED.id, earlier.id),
+      recordTag(SOMEDAY.id, undated.id, "todoId"),
+    ]);
+    await waitUntil(() => plannerRows().length === 4, "Upcoming's rows");
+    await userEvent.click(filterButton());
+    const sheet = page.getByRole("dialog", { name: "Filter the Planner" });
+    await expect.element(sheet).toBeVisible();
+    await sheetFits();
+    const tap = (name: string) => userEvent.click(sheet.getByRole("button", { name, exact: true }));
+    const offered = () =>
+      [
+        ...(sheet.getByRole("list", { name: "Tag", exact: true }).query()?.querySelectorAll("button") ?? []),
+      ].map((b) => b.textContent?.trim());
+    await expect.poll(offered).toEqual(["Care home move", "Clinic", "Urgent"]);
+
+    await tap("Events");
+    await expect.poll(offered).toEqual(["Care home move", "Clinic"]);
+    await tap("Todos");
+    await expect.poll(offered).toEqual(["Care home move", "Urgent"]);
+    await tap("Todos");
+    await expect.poll(offered).toEqual(["Care home move", "Clinic", "Urgent"]);
+
+    await tap("Clinic");
+    await expect.poll(plannerRows).toEqual([DENTIST.id]);
+    expect(offered()).toEqual(["Care home move", "Clinic", "Urgent"]);
   });
 
   test("a writer tags and untags an event's row without opening it; a tap beside the chips opens it; ⋯ has no Tags", async () => {
