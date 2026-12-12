@@ -1,11 +1,12 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
+import type { MouseEvent } from "react";
 
 import { entries, labelWords } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { createContext, useContext } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { MemberAvatar } from "~/components/members";
-import { IconChip, toast } from "~/components/ui";
+import { IconChip, toast, useLatestSearch } from "~/components/ui";
 import { Tooltip } from "~/components/ui/tooltip";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -45,16 +46,28 @@ export const ShowOnlyContext = createContext<ShowOnlyLinks>({ kind: setKind, aut
 /**
  * A show-only link's target and its click: where it leads (where you are,
  * when that already shows), and on a tap that changes what shows, a toast
- * saying so with Undo (where the screen gives one).
+ * saying so with Undo (where the screen gives one). `lead` makes the target
+ * from a search string. The `href` is made from the rendered one; a plain tap
+ * while a newer one is on its way (a day jump still loading) goes by that one
+ * instead, so it keeps the day.
  */
-function useShowOnly(to: string, message: string) {
+function useShowOnly(lead: (search: string) => string, message: string) {
   const { search } = useLocation();
+  const latestSearch = useLatestSearch();
+  const navigate = useNavigate();
   const { restore } = useContext(ShowOnlyContext);
-  const changes = to !== search;
   return {
-    to: { search: changes ? to : search },
-    onClick: () => {
-      if (changes && restore) toast({ message, undo: () => restore(search) });
+    to: { search: lead(search) },
+    onClick: (event: MouseEvent) => {
+      const before = latestSearch();
+      const after = lead(before);
+      const changes = after !== before;
+      if (changes && restore) toast({ message, undo: () => restore(before) });
+      const newTab = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+      if (newTab || before === search) return;
+      event.preventDefault();
+      // Already showing: let what's on its way arrive.
+      if (changes) void navigate({ search: after }, { replace: true, preventScrollReset: true });
     },
   };
 }
@@ -81,11 +94,10 @@ const NAME_PRESS = "motion-press -mx-1 rounded-sm px-1 hover:bg-base-300 active:
  * already showing, the link goes where you already are.
  */
 export function KindFilterLink({ kind, size = "md" }: { kind: TimelineEntryKind; size?: "sm" | "md" }) {
-  const { search } = useLocation();
   const t = useText(entries);
   const label = t(`showOnly.${kind}`);
   const links = useContext(ShowOnlyContext);
-  const link = useShowOnly(links.kind(search, kind), t(`showingOnly.${kind}`));
+  const link = useShowOnly((search) => links.kind(search, kind), t(`showingOnly.${kind}`));
   return (
     <Link
       {...link}
@@ -121,10 +133,9 @@ export function AuthorFilterLink({
   image?: string | null;
 }) {
   const t = useText(entries);
-  const { search } = useLocation();
   const links = useContext(ShowOnlyContext);
   const link = {
-    ...useShowOnly(links.author(search, userId), t("showingOnly.author", { name })),
+    ...useShowOnly((search) => links.author(search, userId), t("showingOnly.author", { name })),
     replace: true,
     preventScrollReset: true,
     "aria-label": t("showOnly.author", { name }),
