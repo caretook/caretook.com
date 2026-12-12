@@ -37,7 +37,11 @@ export const sessionSchema = pgTable(
     userAgent: text("user_agent"),
     ...authTimestamps,
   },
-  (t) => [index("session_user_id_idx").on(t.userId)],
+  (t) => [
+    index("session_user_id_idx").on(t.userId),
+    // The retention sweep deletes expired sessions, oldest first.
+    index("session_expires_at_idx").on(t.expiresAt),
+  ],
 );
 
 // One row per way a user can sign in. `providerId` "credential" holds the
