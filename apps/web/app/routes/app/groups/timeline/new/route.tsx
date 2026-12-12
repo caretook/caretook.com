@@ -10,7 +10,7 @@ import { entryDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { createEntry } from "~/lib/timeline/timeline.sync";
-import { entryContentFromForm, parseUnits } from "../entryFormData";
+import { entryContentFromForm, newSymptomIdFromForm, parseUnits } from "../entryFormData";
 import { EntryForm } from "../EntryForm";
 import { Sheet } from "~/components/ui";
 import { useCloseSheet, useTimelineOutlet } from "../sheet";
@@ -46,7 +46,9 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const form = await request.formData();
   // The units the form displayed, so vitals convert back the way they were typed.
   const units = parseUnits(formString(form, "units"));
-  return createEntry(db, group.id, entryContentFromForm(form, units));
+  return createEntry(db, group.id, entryContentFromForm(form, units), {
+    id: newSymptomIdFromForm(form),
+  });
 }
 
 export default function NewEntrySheet({ loaderData, params }: Route.ComponentProps) {

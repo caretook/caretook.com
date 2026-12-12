@@ -13,6 +13,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { EntryKindPicker } from "./EntryKindPicker";
 import { FeelingFields } from "./FeelingFields";
 import { issueForIn } from "./formIssues";
+import { NewEntryFiles, useNewEntryFiles } from "./NewEntryFiles";
 import { SymptomFields } from "./SymptomFields";
 import { SymptomGate } from "./SymptomGate";
 import { useEntryFormSave } from "./useEntryFormSave";
@@ -40,6 +41,10 @@ const latestTime = (stored?: string) => {
  * A symptom's name is checked against the group's catalog before it saves
  * (`useSymptomGate`): an exact match takes the catalog's spelling, a similar
  * one asks first ("Use <name>" or "Add new").
+ *
+ * A new symptom takes files (`NewEntryFiles`): the form makes its id and posts
+ * it (`newId`), and the files picked are stored under it once it has saved. A
+ * vital takes none, so choosing Vitals drops them.
  */
 export function EntryForm({
   entry,
@@ -70,7 +75,14 @@ export function EntryForm({
   const t = useText(timelineForms);
   const kit = useText(common);
   const words = useWords();
-  const { Form, formRef, resetKey, busy, result, issues } = useEntryFormSave({ adding: !entry, onDone });
+  const [kind, setKind] = useState<TimelineEntryKind>(entry?.kind ?? draft?.kind ?? initialKind);
+  const files = useNewEntryFiles();
+  const takesFiles = !entry && kind === "symptom";
+  const { Form, formRef, resetKey, busy, result, issues } = useEntryFormSave({
+    adding: !entry,
+    onDone,
+    afterSave: takesFiles ? files.store : undefined,
+  });
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
@@ -80,7 +92,6 @@ export function EntryForm({
     formRef,
     storedName: entry && isSymptomDetails(entry.details) ? entry.details.name : undefined,
   });
-  const [kind, setKind] = useState<TimelineEntryKind>(filled?.kind ?? initialKind);
   // Symptoms and vitals can't be in the future: the picker stops at now
   // (with the device's few minutes of skew), or at the stored time if later.
   const [latest] = useState(() => latestTime(entry?.occurredAt));
@@ -112,6 +123,7 @@ export function EntryForm({
           onSymptom={() => setKind("symptom")}
           onVital={(type) => {
             setKind("vital");
+            files.clear();
             setVitalTypes([type]);
           }}
         />
@@ -166,6 +178,13 @@ export function EntryForm({
             />
           )}
         </Field>
+      )}
+
+      {takesFiles && (
+        <>
+          <input type="hidden" name="newId" value={files.entryId} />
+          <NewEntryFiles files={files} busy={busy} />
+        </>
       )}
 
       <DateTimeField

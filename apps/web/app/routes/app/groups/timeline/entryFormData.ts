@@ -89,7 +89,15 @@ export const entryContentFromForm = (form: FormData, units: UnitChoices) => {
   };
 };
 
-/** The same, as an update: content only (kind, group and recipient never change). */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The id a new symptom's form made for it (its picked files are stored under it); none for a vital or anything but a UUID. */
+export const newSymptomIdFromForm = (form: FormData) => {
+  const id = formString(form, "newId");
+  return formString(form, "kind") === "symptom" && UUID_RE.test(id) ? id : undefined;
+};
+
+/** `entryContentFromForm`, as an update: content only (kind, group and recipient never change). */
 export const entryUpdateFromForm = (form: FormData, units: UnitChoices): TimelineEntryUpdateInput => {
   const { kind: _kind, ...content } = entryContentFromForm(form, units);
   return content;
