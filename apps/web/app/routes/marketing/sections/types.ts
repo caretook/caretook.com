@@ -16,9 +16,11 @@ export type Cta = { label: string; href: string };
 
 /**
  * The lockup home's hero leads with: the full logo (`FullLogo`, the name and
- * tagline from `BRAND`) as the `h1`, then one descriptor line.
+ * tagline from `BRAND`) as the `h1`, then the descriptor. `link` is the
+ * descriptor's closing words (less its full stop) as two lines: they link to
+ * the founders' story, broken between the lines from `sm` up.
  */
-export type HeroLockup = { descriptor: string };
+export type HeroLockup = { descriptor: string; link: readonly [string, string] };
 
 type HeroCopy = { lead: string; primary: Cta; secondary?: Cta };
 

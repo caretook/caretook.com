@@ -91,6 +91,7 @@ export const todos = defineNamespace("todos", {
   },
   quickAdd: {
     addTo: "Add subtask to {{title}}",
+    close: "Stop adding subtasks to {{title}}",
     todo: { label: "New todo", placeholder: "Add a todo", add: "Add todo" },
     subtask: { label: "New subtask", placeholder: "Add a subtask", add: "Add subtask" },
     adding: "Adding…",

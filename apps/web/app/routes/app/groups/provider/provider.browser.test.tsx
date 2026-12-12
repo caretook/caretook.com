@@ -112,7 +112,7 @@ describe("the page", () => {
       document.querySelector<HTMLElement>('main [role=toolbar][aria-label="Formatting"]'),
     ).not.toBeNull();
     // Edit is in the ⋯ (with an icon), not a button beside it; so are Manage tags and Copy.
-    expect(document.querySelector("main header a[data-edit-provider]")).toBeNull();
+    expect(document.querySelector(`main a[href="${providerUrl(WESTSIDE.id)}/edit"]`)).toBeNull();
     await openActions();
     expect(menuItems()).toEqual(["Edit", "Manage tags", "Copy to another group"]);
     expect(document.querySelectorAll("[role=menuitem] svg")).toHaveLength(3);
@@ -253,7 +253,6 @@ describe("the notes", () => {
     await expect.poll(() => NOTES()?.getAttribute("contenteditable")).toBe("false");
     await expect.poll(() => NOTES()?.getAttribute("aria-readonly")).toBe("true");
     expect(document.querySelector<HTMLElement>('main [role=toolbar][aria-label="Formatting"]')).toBeNull();
-    expect(document.querySelector<HTMLElement>("main header a[data-edit-provider]")).toBeNull();
     expect(ACTIONS()).toBeNull();
   });
 });

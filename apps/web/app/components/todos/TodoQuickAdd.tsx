@@ -2,7 +2,7 @@ import type { FormEvent, KeyboardEvent } from "react";
 import type { LocalTodo, TodoLink } from "~/lib/todos/todos.sync";
 
 import { todos as todoText } from "@caretook/data/i18n";
-import { ListPlus, Plus } from "lucide-react";
+import { ListPlus, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { afterMenuCloses, Button, Field, IconButton, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
@@ -43,8 +43,9 @@ export const mayAddSubtask = (
  * one on a tree's row, B-980) lays its parts into the row's title line: the
  * closed button at the line's end, the opened field on its own full-width
  * line below. A compact one given `open` (a list row's, opened from its ⋯'s
- * Add subtask) has no button: the field shows while `open`, takes focus once
- * the menu has closed, and Escape calls `onClose` (the row puts focus back on
+ * Add subtask) has no opening button: the field shows while `open`, takes
+ * focus once the menu has closed, and its close button (lucide `X`, beside
+ * the field, for touch) or Escape calls `onClose` (the row puts focus back on
  * its ⋯). Nothing for a non-writer or a parent that can't take a subtask.
  */
 export function TodoQuickAdd({
@@ -174,6 +175,14 @@ export function TodoQuickAdd({
                 />
               )}
             </Field>
+            {opened && (
+              <IconButton
+                icon={X}
+                label={t("quickAdd.close", { title: parent?.title ?? "" })}
+                onPress={close}
+                className="mb-1 shrink-0"
+              />
+            )}
             {!compact && (
               <Button
                 type="submit"
