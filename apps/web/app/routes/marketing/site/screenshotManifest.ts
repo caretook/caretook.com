@@ -234,6 +234,20 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
         "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-dark-840-d1872ca4.webp",
     },
   },
+  symptoms: {
+    light: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-light-420-464dfae2.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-light-840-b91be1d8.webp",
+    },
+    dark: {
+      "420":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-dark-420-9a62f5e0.webp",
+      "840":
+        "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-dark-840-55188540.webp",
+    },
+  },
   "timeline-cards": {
     light: {
       "420":

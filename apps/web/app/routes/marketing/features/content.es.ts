@@ -57,6 +57,10 @@ export const contentEs = {
           paragraphs: [
             "Registra dolor, náuseas o confusión con su intensidad, de 0 a 10. Cuando el médico pregunte si va empeorando, tendrás fechas y números en vez de una suposición.",
           ],
+          image: {
+            name: "symptoms",
+            alt: "La cronología de Grandma Edie en un teléfono, filtrada por síntomas: dolor de rodilla con intensidad 4 de 10 hoy, mareo con 2, fatiga y un dolor de rodilla anterior con 6, cada uno en su día.",
+          },
         },
         {
           id: "vitals",

@@ -65,6 +65,10 @@ export const content = {
           paragraphs: [
             "Log pain, nausea or confusion with how bad it is, from 0 to 10. When the doctor asks whether it's getting worse, you have dates and numbers instead of a guess.",
           ],
+          image: {
+            name: "symptoms",
+            alt: "Grandma Edie's timeline on a phone, filtered to symptoms: knee pain rated 4 out of 10 today, dizziness rated 2, fatigue, and an earlier knee pain rated 6, each under its day.",
+          },
         },
         {
           id: "vitals",
