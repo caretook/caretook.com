@@ -27,13 +27,18 @@ const never = () => new Promise<unknown>(() => undefined);
 
 describe("watchResume", () => {
   let stop: (() => void) | undefined;
+  /** What the check leaves in the console: the only trace of why a phone's database stuck. */
+  const logged = vi.fn();
   beforeEach(() => {
+    logged.mockReset();
+    vi.spyOn(console, "error").mockImplementation(logged);
     vi.useFakeTimers();
     stuckDatabase.set(null);
   });
   afterEach(() => {
     stop?.();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   /** A page watched from the background: `resume` brings it back, as the phone's wake does. */
@@ -73,25 +78,37 @@ describe("watchResume", () => {
     resume();
     await vi.advanceTimersByTimeAsync(ANSWER_WITHIN_MS - 1);
     expect(reload).not.toHaveBeenCalled();
+    reload.mockImplementation(() => expect(logged).toHaveBeenCalledOnce());
     await vi.advanceTimersByTimeAsync(1);
     expect(reload).toHaveBeenCalledOnce();
+    expect(logged).toHaveBeenCalledOnce();
     await passAnswerTime();
     expect(reload).toHaveBeenCalledOnce();
   });
 
   it("reloads when the read fails twice, not when the second try answers", async () => {
     const { read, reload, resume } = start();
-    read.mockRejectedValueOnce(new Error("connection lost")).mockResolvedValueOnce(null);
+    const lost = new Error("connection lost");
+    read.mockRejectedValueOnce(lost).mockResolvedValueOnce(null);
     resume();
     await passAnswerTime();
     expect(read).toHaveBeenCalledTimes(2);
     expect(reload).not.toHaveBeenCalled();
+    expect(logged.mock.calls).toEqual([[expect.any(String), lost]]);
 
-    read.mockRejectedValue(new Error("connection lost"));
+    logged.mockClear();
+    const lostAgain = new Error("connection lost again");
+    read.mockRejectedValueOnce(lost).mockRejectedValueOnce(lostAgain);
     resume();
     await vi.advanceTimersByTimeAsync(0);
     expect(read).toHaveBeenCalledTimes(4);
     expect(reload).toHaveBeenCalledOnce();
+    // Each failure with its error, then the verdict.
+    expect(logged.mock.calls).toEqual([
+      [expect.any(String), lost],
+      [expect.any(String), lostAgain],
+      [expect.any(String)],
+    ]);
     await passAnswerTime();
     expect(reload).toHaveBeenCalledOnce();
   });
