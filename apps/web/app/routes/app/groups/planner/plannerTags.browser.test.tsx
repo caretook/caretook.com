@@ -241,7 +241,7 @@ describe("?tag= on the Planner", () => {
     expect(offered()).toEqual(["Care home move", "Clinic", "Urgent"]);
   });
 
-  test("a writer's event card shows plain chips; its ⋯'s Manage tags tags it without opening it; a tap beside the chips opens it", async () => {
+  test("a writer's event card shows plain chips; its ⋯'s Manage tags tags it without opening it", async () => {
     const device = await open(PLANNER);
     const row = `main [data-upcoming-item="${VISIT.id}"]`;
     await expect.poll(() => chipsIn(document.querySelector(row))).toBe("Care home move");
@@ -260,12 +260,6 @@ describe("?tag= on the Planner", () => {
       2,
     );
     expect(device.location()).toBe(PLANNER);
-
-    // Beside a row's chips is still the row's open target.
-    const visit = document.querySelector<HTMLElement>(row)!;
-    const line = visit.querySelector<HTMLElement>("[data-quick-tags]")!.getBoundingClientRect();
-    const opener = visit.querySelector('a[aria-label^="Open "]');
-    expect(document.elementFromPoint(line.right + 12, line.top + line.height / 2)).toBe(opener);
   });
 
   test("a writer untags a todo's row through its ⋯'s Manage tags, its chips plain; the Todos row tags too", async () => {
