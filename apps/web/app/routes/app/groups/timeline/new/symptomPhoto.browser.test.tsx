@@ -1,4 +1,5 @@
 import { common, profilePages } from "@caretook/data/i18n";
+import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -209,7 +210,7 @@ describe("a photo picked while logging a symptom", () => {
 });
 
 /** The form with nothing to close it: after a save it's empty, for the next entry. */
-const StaysOpen = () => <EntryForm units={{}} />;
+const StaysOpen = () => <EntryForm units={DEFAULT_UNITS} />;
 
 test("a double click on Save writes one symptom; a stopped, refused or finished save lets the next through", async () => {
   const device = await renderWithDevice({
