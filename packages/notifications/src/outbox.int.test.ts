@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { withRerunPlan } from "../../data/test/rerunPlan";
 import { handleOutboxCron } from "./cron";
-import { MAX_ATTEMPTS, REDACTED_BODY, deliverDue, notify, purgeSent } from "./outbox";
+import { MAX_ATTEMPTS, REDACTED_BODY, deliverDue, notify, purgeFailed, purgeSent } from "./outbox";
 import { createMemorySender } from "./senders";
 
 const run = randomUUID().slice(0, 8);
@@ -527,6 +527,37 @@ describe("purgeSent on rows with no sent_at", () => {
       expect(await purgeSent({ batchSize: 1, maxBatches: 1 })).toBe(1);
       expect(await rowOf(next)).toBeUndefined();
     }
+  });
+});
+
+describe("purgeFailed", () => {
+  const aged = async (status: (typeof outbox.$inferSelect)["status"], days: number) => {
+    const id = await queue();
+    await getDb()
+      .update(outbox)
+      .set({ status, updatedAt: sql`now() - make_interval(days => ${days})` })
+      .where(eq(outbox.id, id));
+    return id;
+  };
+
+  it("removes a failed row over 30 days old, and keeps a newer failed row and a pending one", async () => {
+    const [old, recent, pending] = [
+      await aged("failed", 31),
+      await aged("failed", 29),
+      await aged("pending", 31),
+    ];
+    expect(await purgeFailed({ maxBatches: 1000 })).toBeGreaterThanOrEqual(1);
+    expect(await rowOf(old)).toBeUndefined();
+    expect(await rowOf(recent)).toMatchObject({ status: "failed" });
+    expect(await rowOf(pending)).toMatchObject({ status: "pending" });
+  });
+
+  it("takes them oldest first within the cap", async () => {
+    await purgeFailed({ maxBatches: 1000 });
+    const [d33, d50] = [await aged("failed", 33), await aged("failed", 50)];
+    expect(await purgeFailed({ batchSize: 1, maxBatches: 1 })).toBe(1);
+    expect(await rowOf(d50)).toBeUndefined();
+    expect(await rowOf(d33)).toBeDefined();
   });
 });
 
