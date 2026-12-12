@@ -60,7 +60,7 @@ export const homeContentEs = {
       {
         icon: "print",
         title: "Y también en papel",
-        body: "Imprime una libreta de cuidado para quien prefiere un bolígrafo: medicamentos, una hoja semanal de dosis, contactos y tareas. Conecta tu propio asistente de IA, y la foto de la hoja ya marcada registra esas dosis por ti.",
+        body: "Imprime una libreta de cuidado para quien prefiere un bolígrafo: medicamentos, una hoja semanal de dosis, contactos y tareas. Conecta tu propio asistente de IA, y la foto de la hoja ya marcada registra esa información por ti.",
       },
     ],
   },

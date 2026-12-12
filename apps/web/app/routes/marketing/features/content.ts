@@ -202,7 +202,7 @@ export const content = {
           icon: "print",
           heading: "A care booklet, for anyone who'd rather use paper",
           paragraphs: [
-            "Not everyone helping wants an app. Print a booklet for the bedside or the fridge, with a weekly dose chart to mark by pen and an emergency sheet with who to call. If you connect Claude or ChatGPT, a photo of the filled-in chart logs those doses.",
+            "Not everyone helping wants an app. Print a booklet for the bedside or the fridge, with a weekly dose chart to mark by pen and an emergency sheet with who to call. If you connect Claude or ChatGPT, a photo of the filled-in chart logs that information.",
           ],
           // The printed page is always white, so its light and dark files are the same picture (one hash).
           image: {

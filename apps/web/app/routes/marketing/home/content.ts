@@ -64,12 +64,12 @@ export const homeContent = {
       {
         icon: "planner",
         title: "A planner you share",
-        body: "Appointments and todos, each with a name on it. Before a visit, Caretook gathers what's changed since the last one.",
+        body: 'Appointments and todos, each with a name on it. If one still needs someone, there\'s an "I\'ll take it" button. When someone asks "How can I help?", you can tell them where to look.',
       },
       {
         icon: "print",
         title: "On paper, too",
-        body: "Print a care booklet with a weekly dose chart for anyone who'd rather use a pen. If you connect Claude or ChatGPT, a photo of the filled-in chart logs those doses.",
+        body: "Print a care booklet with a weekly dose chart for anyone who'd rather use a pen. If you connect Claude or ChatGPT, a photo of the filled-in chart logs that information.",
       },
     ],
   } satisfies FeatureGridContent,
