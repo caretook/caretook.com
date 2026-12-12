@@ -4,3 +4,4 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
+apps/web/app/routes/app/groups/timeline/edit/symptomFiles.browser.test.tsx	a symptom's edit sheet a file's own link closes to the timeline with its filters	B-1977
