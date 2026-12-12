@@ -9,6 +9,7 @@ import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, Message } from "~/components/ui";
 import { formatDayFirst } from "~/lib/core/format";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { feedLinks } from "~/lib/calendars/feedLinks";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { FOR_USER_FIELD } from "../members/forUser";
@@ -27,6 +28,7 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
   const language = useLanguage();
   const fetcher = useFetcher<FeedActionResult>();
   const busy = fetcher.state !== "idle";
+  const { saveOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const result = fetcher.data;
   const failed = !busy && result?.ok === false ? result.error : null;
   const url = !busy && result?.ok ? ((result as { feedUrl?: string }).feedUrl ?? null) : null;
@@ -38,10 +40,12 @@ export function FeedCard({ userId, settings, online }: CalendarCardProps) {
     return () => clearTimeout(t);
   }, [copied]);
 
-  const send = (intent: "feedCreate" | "feedRotate" | "feedRevoke") => {
-    setCopied(null);
-    void fetcher.submit({ intent, [FOR_USER_FIELD]: userId }, { method: "post" });
-  };
+  // Once: a repeated create is refused, and its refusal would hide the link just made.
+  const send = (intent: "feedCreate" | "feedRotate" | "feedRevoke") =>
+    saveOnce(() => {
+      setCopied(null);
+      void fetcher.submit({ intent, [FOR_USER_FIELD]: userId }, { method: "post" });
+    });
 
   const active = settings?.feed.active ?? false;
   const links = url ? feedLinks(url, "Caretook") : null;

@@ -6,6 +6,7 @@ import { Form, useNavigation } from "react-router";
 import { requireStaff } from "~/.server/admin";
 import { Button, EmptyState, Field, FormFooter, Message, Notice } from "~/components/ui";
 import { formString } from "~/lib/core/form";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { adminFailure, issueFor } from "../adminForms";
 import { adminUrls } from "../adminUrls";
 
@@ -53,11 +54,13 @@ const STATE_LABELS: Record<string, string> = {
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 
 export default function AccessCodes({ loaderData, actionData }: Route.ComponentProps) {
-  const busy = useNavigation().state !== "idle";
+  const { state } = useNavigation();
+  const busy = state !== "idle";
+  const { submitOnce } = useSaveOnce(state, actionData);
   return (
     <>
       <AdminCard id="new-code" level={1} title="New access code">
-        <Form method="post" className="flex flex-col gap-1" data-admin-form="newCode">
+        <Form method="post" className="flex flex-col gap-1" data-admin-form="newCode" onSubmit={submitOnce()}>
           <p className="text-muted text-sm">
             Someone with the code creates an account and their own care group, as its owner.
           </p>
