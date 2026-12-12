@@ -27,13 +27,11 @@ export function MedicationResultItem({
   search,
   onOpen,
   tags,
-  tagsReadOnly,
 }: {
   medication: LocalMedication;
   /** Its tags, live (`SearchResults`' one query per kind), the ones the text names first. */
   tags: readonly NamedTag[];
   /** Chips only, whoever's looking (the easy roles, as on the Planner). */
-  tagsReadOnly: boolean;
   /** The group's passes, deleted ones too: the schedule reads by pass name. */
   passes: readonly SchedulePass[];
   notes?: string;
@@ -76,7 +74,7 @@ export function MedicationResultItem({
         createdBy={medication.createdBy}
         max={ROW_CHIPS}
         tags={tags}
-        readOnly={tagsReadOnly}
+        readOnly
         className="mt-1"
       />
     </MedicationCard>
