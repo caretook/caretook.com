@@ -116,7 +116,7 @@ describe("row taps", () => {
     await userEvent.keyboard("{Escape}");
   });
 
-  test("More and Less toggle long text without opening it; ⋯ on a note is Print, Copy link and Delete; on cards a note opens its page and a vital's reading its edit sheet", async () => {
+  test("More and Less toggle long text without opening it; ⋯ on a note is Manage tags, Print, Copy link and Delete; on cards a note opens its page and a vital's reading its edit sheet", async () => {
     const device = await openTimeline();
     await ready();
     await waitUntil(() => !!button("More"), "More");
@@ -129,7 +129,7 @@ describe("row taps", () => {
 
     await userEvent.click(await found(() => actionsOf(rowOf("Note")!)));
     await waitUntil(() => menuItems().length > 0, "the menu");
-    expect(menuItems()).toEqual(["Print", "Copy link", "Delete"]);
+    expect(menuItems()).toEqual(["Manage tags", "Print", "Copy link", "Delete"]);
     expect(device.location()).toBe(TIMELINE_URL);
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !document.querySelector("[role=menu]"));

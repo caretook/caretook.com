@@ -13,12 +13,17 @@ const SAMS = fx.symptom({ name: "Cough", occurredAt: hoursAgo(2), createdBy: SAM
 
 const items = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
 const names = () => items().map((m) => m.textContent?.trim());
+const actionsOf = (text: string) =>
+  rowWith(text)?.querySelector<HTMLElement>('button[aria-label^="Actions for"]');
 const openMenu = async (text: string) => {
-  await userEvent.click(
-    await found(() => rowWith(text)?.querySelector<HTMLElement>('button[aria-label^="Actions for"]')),
-  );
+  await userEvent.click(await found(() => actionsOf(text)));
   await waitUntil(() => items().length > 0, "the ⋯ menu");
 };
+/** The row's own name, as its ⋯ says it: "symptom at 9:30 AM". */
+const nameOf = (text: string) =>
+  actionsOf(text)
+    ?.getAttribute("aria-label")
+    ?.replace(/^Actions for /, "");
 const closeMenu = async () => {
   await userEvent.keyboard("{Escape}");
   await waitUntil(() => !document.querySelector("[role=menu]"), "the menu closed");
@@ -33,7 +38,11 @@ describe("an entry's ⋯ menu", () => {
     for (const item of items()) expect(item.querySelector("svg"), item.textContent ?? "").not.toBeNull();
     await userEvent.click(await found(() => items().find((m) => m.textContent?.trim() === "Manage tags")));
     await waitUntil(() => !!document.querySelector("[data-sheet=panel]"), "the tag picker");
-    expect(document.querySelector("[data-sheet=panel]")?.textContent).toContain("Tags: symptom");
+    // Both rows are symptoms: the title names this one by its time, not the other's.
+    const title = document.querySelector("[data-sheet=panel]")?.textContent;
+    expect(title).toContain(`Tags: ${nameOf("Cough")}`);
+    expect(nameOf("Cough")).not.toBe(nameOf("Dizzy"));
+    expect(title).not.toContain(`Tags: ${nameOf("Dizzy")}`);
   });
 
   test("a viewer has no Manage tags", async () => {

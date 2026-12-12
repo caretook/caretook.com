@@ -196,14 +196,14 @@ describe("on the timeline", () => {
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=dose`);
   });
 
-  test("a change opens nothing and its ⋯ is Copy link and Delete; Delete removes it and the medication stays; its edit URL is the timeline, filters kept", async () => {
+  test("a change opens nothing and its ⋯ is Manage tags, Copy link and Delete; Delete removes it and the medication stays; its edit URL is the timeline, filters kept", async () => {
     const device = await open({ query: "?kind=medicationChange" });
     const row = () => rowWith("Changed strength 5 mg → 10 mg");
     await expect
       .poll(() => row()?.querySelector('a[aria-label^="Edit "], a[aria-label^="Open "]'))
       .toBeNull();
     await userEvent.click(await found(() => row()?.querySelector('button[aria-label^="Actions for"]')));
-    await expect.poll(menuItems).toEqual(["Copy link", "Delete"]);
+    await expect.poll(menuItems).toEqual(["Manage tags", "Copy link", "Delete"]);
     await userEvent.click(await found(() => menuItem("Delete")));
     await expect.poll(row).toBeUndefined();
     deletedAtOnce();
@@ -366,7 +366,7 @@ describe("the Dose sheet", () => {
     await userEvent.click(
       await found(() => rowWith(LABEL)?.querySelector('button[aria-label^="Actions for"]')),
     );
-    await expect.poll(menuItems).toEqual(["Edit", "Copy link", "Delete"]);
+    await expect.poll(menuItems).toEqual(["Edit", "Manage tags", "Copy link", "Delete"]);
     await userEvent.click(await found(() => menuItem("Delete")));
     await expect.poll(() => rowWith(LABEL)).toBeUndefined();
     deletedAtOnce();
