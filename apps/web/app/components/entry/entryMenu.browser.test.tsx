@@ -33,7 +33,7 @@ describe("an entry's ⋯ menu", () => {
     for (const item of items()) expect(item.querySelector("svg"), item.textContent ?? "").not.toBeNull();
     await userEvent.click(await found(() => items().find((m) => m.textContent?.trim() === "Manage tags")));
     await waitUntil(() => !!document.querySelector("[data-sheet=panel]"), "the tag picker");
-    expect(document.querySelector("[data-sheet=panel]")?.textContent).toContain("Tags: Cough");
+    expect(document.querySelector("[data-sheet=panel]")?.textContent).toContain("Tags: symptom");
   });
 
   test("a viewer has no Manage tags", async () => {
