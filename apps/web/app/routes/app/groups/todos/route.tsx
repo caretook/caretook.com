@@ -5,6 +5,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { LocalTodo, SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { TAG_PARAM } from "@caretook/data/schema";
 import { useCallback, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { useTodoTick } from "~/components/todos";
@@ -101,6 +102,7 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
           tags: list.tags,
           chosenTags: list.chosenTags,
           count: list.shown,
+          available: () => ({ [TAG_PARAM]: list.availableTags() }),
           value: text,
           urlQuery,
           onChange: setText,
