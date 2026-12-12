@@ -153,7 +153,8 @@ describe("adding a file to an entry", () => {
   test("Add reads Add Image with the editor's add-image icon, opens the picker and adds the chosen file", async () => {
     const device = await open(EVENT);
     const add = await found(addButton);
-    await expect.element(page.getByRole("button", { name: "Add Image" })).toBeVisible();
+    expect(add.getAttribute("aria-label")).toBe("Add Image");
+    await expect.element(add).toBeVisible();
     const icon = document.createElement("div");
     icon.innerHTML = renderToStaticMarkup(createElement(ImagePlus));
     expect(add.querySelector("svg")?.innerHTML).toBe(icon.querySelector("svg")?.innerHTML);
