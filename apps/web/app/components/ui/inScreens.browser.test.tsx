@@ -228,10 +228,13 @@ describe("at 420, light", () => {
   test("the timeline's menus: each row's ⋯, and the + menu (which stays on the timeline)", async () => {
     const device = await open(TIMELINE, layout);
     await expect.poll(rows).toBe(4);
-    await menu(rowActions("note"), { name: /^Actions for note at /, items: "Print,Copy link,Delete" });
+    await menu(rowActions("note"), {
+      name: /^Actions for note at /,
+      items: "Manage tags,Print,Copy link,Delete",
+    });
     await menu(rowActions("symptom"), {
       name: /^Actions for symptom at /,
-      items: "Edit,Copy link,Delete",
+      items: "Edit,Manage tags,Copy link,Delete",
     });
     await menu(addButton, { name: "Add to Today", count: 5 });
     expect(device.location()).toBe(TIMELINE);
