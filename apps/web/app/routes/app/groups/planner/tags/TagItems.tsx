@@ -76,7 +76,7 @@ const itemRow = ({ id, type }: TagItem, c: TagItemsContext): ReactNode => {
           units={c.units}
           search={NO_SEARCH}
           tags={c.tagsOf(type, id)}
-          tagsReadOnly={false}
+          tagsReadOnly
           nameOf={c.nameOf}
           imageOf={c.imageOf}
           look={look}
@@ -95,7 +95,7 @@ const itemRow = ({ id, type }: TagItem, c: TagItemsContext): ReactNode => {
           timeZone={c.timeZone}
           search={NO_SEARCH}
           tags={c.tagsOf(type, id)}
-          tagsReadOnly={false}
+          tagsReadOnly
           nameOf={c.nameOf}
         />
       )
@@ -110,7 +110,7 @@ const itemRow = ({ id, type }: TagItem, c: TagItemsContext): ReactNode => {
           provider={provider}
           search={NO_SEARCH}
           tags={c.tagsOf(type, id)}
-          tagsReadOnly={false}
+          tagsReadOnly
           look={look}
         />
       )
@@ -125,7 +125,7 @@ const itemRow = ({ id, type }: TagItem, c: TagItemsContext): ReactNode => {
         passes={c.passes}
         search={NO_SEARCH}
         tags={c.tagsOf(type, id)}
-        tagsReadOnly={false}
+        tagsReadOnly
       />
     )
   );

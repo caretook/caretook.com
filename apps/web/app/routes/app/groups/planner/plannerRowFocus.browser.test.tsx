@@ -45,9 +45,9 @@ const fill = (text: string, values: Record<string, string>) =>
 const ROW = ({ id }: Row) =>
   document.querySelector<HTMLElement>(`main :is([data-upcoming-item="${id}"], [data-todo="${id}"])`);
 const CLAIM = (row: Row) => ROW(row)?.querySelector<HTMLElement>("[data-claim]") ?? null;
-const X = (row: Row) => ROW(row)?.querySelector<HTMLElement>("[data-todo-side] [data-chip] button") ?? null;
-/** What opens a row: the stretched link. */
-const LINK = (row: Row) => ROW(row)?.querySelector<HTMLElement>(":scope > a") ?? null;
+const X = (row: Row) => ROW(row)?.querySelector<HTMLElement>("[data-todo-claim] [data-chip] button") ?? null;
+/** What opens a row: an event card's stretched link, a todo's title. */
+const LINK = (row: Row) => ROW(row)?.querySelector<HTMLElement>(":scope > a, a[data-todo-title]") ?? null;
 const MAIN = () => document.querySelector("main");
 const focused = (el: () => Element | null) =>
   expect.poll(() => el() !== null && document.activeElement === el()).toBe(true);

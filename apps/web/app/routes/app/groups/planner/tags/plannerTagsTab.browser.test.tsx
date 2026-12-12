@@ -194,8 +194,11 @@ describe("the Planner's Tags tab", () => {
     const device = await openTags({ extra: [...extra, ...homeCare] });
     await expect.poll(homeRows).toHaveLength(5);
     const row = getByCss(`main [data-tag-section="${HOME.id}"] [data-result-id="${BARS.id}"]`);
-    await userEvent.click(row.getByRole("button", { name: "Remove tag Home care" }));
+    await userEvent.click(row.getByRole("button", { name: /^Actions for/ }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
+    await userEvent.click(page.getByRole("checkbox", { name: "Home care" }));
     await device.settle();
+    await userEvent.keyboard("{Escape}");
     await expect.poll(() => homeRows().map(([, id]) => id)).not.toContain(BARS.id);
     await expect.poll(() => listedTags()[1]).toEqual(["Home care", "4 items", false]);
   });

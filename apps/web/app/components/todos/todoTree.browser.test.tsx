@@ -61,15 +61,13 @@ type Options = {
   adding?: boolean;
   role?: GroupRole;
   matches?: (t: LocalTodo) => boolean;
-  look?: "list" | "card";
 };
-const show = ({ adding = false, role = "caretaker", matches, look }: Options = {}) =>
+const show = ({ adding = false, role = "caretaker", matches }: Options = {}) =>
   renderWithDevice({
     element: (
       <TodoTree
         trees={todoTrees(TODOS, { now: Date.now(), timeZone: TEST_TIME_ZONE, matches })}
         adding={adding}
-        look={look}
         nameOf={() => "Sam Okafor"}
         now={Date.now()}
         timeZone={TEST_TIME_ZONE}
@@ -101,21 +99,13 @@ describe("the todo tree", () => {
     expect(addButtons()).toHaveLength(0);
   });
 
-  test("with adding, a writer's list rows offer Add subtask in the ⋯ where one may go, and no inline button; a card keeps its", async () => {
-    const { screen } = await show({ adding: true });
+  test("with adding, a writer's list rows offer Add subtask in the ⋯ where one may go, and no inline button", async () => {
+    await show({ adding: true });
     await expect.element(rowOf(MOVE)).toBeVisible();
     expect(addButtons()).toHaveLength(0);
     expect(await menuItems("Pack the kitchen")).toContain("Add subtask");
     // The third level is the deepest: no subtask goes under it.
     expect(await menuItems("Buy packing tape")).not.toContain("Add subtask");
-    await screen.unmount();
-
-    // A card (the Planner's top row) keeps its inline button; the steps under it are list rows.
-    await show({ adding: true, look: "card" });
-    await expect
-      .element(rowOf(MOVE).getByRole("button", { name: "Add subtask to Get ready for the move" }))
-      .toBeVisible();
-    expect(addButtons()).toHaveLength(1);
   });
 
   test("with adding, a context row gets no ⋯", async () => {

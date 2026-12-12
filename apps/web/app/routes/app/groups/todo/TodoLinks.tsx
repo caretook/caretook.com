@@ -179,7 +179,7 @@ export function TodoLinks({
   const mq = membersQuery(groupId);
   const memberRows = useLiveQuery<MemberRow>(mq.sql, mq.params, loaded.members);
   const members = useMemo(() => new Map(memberRows.map((row) => [row.user_id, toMember(row)])), [memberRows]);
-  const tagsReadOnly = !linkPages;
+  const tagsReadOnly = true;
   const any = !!providerId || entries.length > 0 || !!medicationId;
   const linkedIds = useMemo(
     () => [providerId, medicationId, ...entries.map((e) => e.id)].filter((id): id is string => !!id),

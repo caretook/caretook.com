@@ -9,7 +9,7 @@ import { TodoRow } from "./TodoRow";
 
 type RowProps = Omit<
   Parameters<typeof TodoRow>[0],
-  "todo" | "look" | "addSubtask" | "subtaskAncestors" | "children"
+  "todo" | "look" | "addSubtask" | "subtaskAncestors" | "planner" | "children"
 >;
 
 /**
@@ -20,9 +20,9 @@ type RowProps = Omit<
  * offers one (not a context row: it's there only to place its branch): a
  * `list` row as Add subtask in its ⋯ (`subtaskAncestors`), any other its
  * compact `TodoQuickAdd`'s button. `ancestors` is the chain above the trees' top level (for a
- * `rootId` tree: the root and its own ancestors), so depth holds. The
- * `card` look (the Planner) is the top level's only: the steps under a card
- * are the `list` look, indented to its text. The `easy` look (easy mode)
+ * `rootId` tree: the root and its own ancestors), so depth holds. With
+ * `planner` (the Planner's days) each top row but a context one is marked a
+ * Planner row (`data-planner-todo`). The `easy` look (easy mode)
  * is every level's, but a context row's. A split list (subtasks on their
  * own) passes `parentOf`: a top row that is a subtask then
  * takes its quick add's chain from it (`ancestorChain`, B-994), so a todo at
@@ -34,6 +34,7 @@ export function TodoTree({
   adding = false,
   ancestors = [],
   className = "",
+  planner = false,
   ...row
 }: {
   trees: readonly TodoTreeNode<LocalTodo>[];
@@ -43,10 +44,12 @@ export function TodoTree({
   ancestors?: readonly QuickAddParent[];
   /** Classes for the top level's list. */
   className?: string;
+  /** The Planner's days: the top rows are its rows (`data-planner-todo`). */
+  planner?: boolean;
 } & RowProps) {
   const level = (nodes: readonly TodoTreeNode<LocalTodo>[], above: readonly unknown[], top: boolean) =>
     nodes.map((node) => {
-      const nodeLook = node.context ? "context" : look === "card" && !top ? "list" : look;
+      const nodeLook = node.context ? "context" : look;
       // A split row is a top row but not a top-level todo: its chain is its tree's (B-994).
       const chain =
         top && !above.length && node.todo.parentId && row.parentOf
@@ -64,21 +67,14 @@ export function TodoTree({
               <TodoQuickAdd parent={node.todo} ancestors={chain} form="compact" inline className="mt-1" />
             ) : undefined
           }
+          planner={planner && top && !node.context}
           {...row}
         >
           {node.children.length > 0 && (
-            // To the row's text: under a card px-3, the size-6 tick and gap-x-2.5; an
-            // easy row's size-8 tick and gap-4 (none without ticks); a list row's w-6 and gap-3.
+            // To the row's text: an easy row's size-8 tick and gap-4 (none without
+            // ticks); a list row's w-6 and gap-3.
             <ul
-              className={
-                nodeLook === "card"
-                  ? "pr-3 pl-[2.875rem]"
-                  : nodeLook === "easy"
-                    ? row.onTick
-                      ? "pl-12"
-                      : "pl-6"
-                    : "pl-9"
-              }
+              className={nodeLook === "easy" ? (row.onTick ? "pl-12" : "pl-6") : "pl-9"}
               data-todo-level={above.length + 2}
             >
               {level(node.children, [node.todo, ...chain], false)}
