@@ -18,12 +18,13 @@ import { isNetworkError } from "../sync/networkError";
 // stay in memory. With `whenOffline: "wait"`, a device offline, or one whose
 // ask for the group key or `begin` finds no connection, stores the sealed
 // file in the outbox instead (`deviceFiles`' `wait`), and the outbox's drain
-// (`uploadOutbox`) uploads it later.
+// (`uploadOutbox`) uploads it later. With `hold` it goes there without the
+// server being asked at all.
 
 export type AddDocumentResult =
   /** `arrived`: the ready row reached this device in time (false: it shows once the device catches up). */
   | { ok: true; id: string; arrived: boolean; waiting?: false }
-  /** Stored on this device, waiting to upload once it's back online. */
+  /** Stored in the outbox on this device, to upload at a later drain. */
   | { ok: true; id: string; arrived: false; waiting: true }
   /** The device refused the file. */
   | { ok: false; refusal: FileRefusal }
@@ -83,7 +84,8 @@ export const beginFields = ({
  * Add `file` to the group's documents at `target`, named `name`: prepared,
  * sealed and uploaded, then confirmed and waited for until it syncs back.
  * Each refusal is returned; nothing is stored on a refusal before `begin`.
- * With `whenOffline: "wait"`, no connection stores it to upload later.
+ * With `whenOffline: "wait"`, no connection stores it to upload later; with
+ * `hold`, it is stored to upload later, online too.
  */
 export async function addDocument(
   db: SyncDb,
@@ -95,6 +97,7 @@ export async function addDocument(
     forUser,
     audience,
     whenOffline,
+    hold = false,
   }: {
     groupId: string;
     target: DocumentTarget;
@@ -105,6 +108,8 @@ export async function addDocument(
     audience?: FileAudience;
     /** `wait`: with no connection, keep it on this device and upload it later. */
     whenOffline?: "wait";
+    /** Keep it on this device and upload it later, without asking the server now. */
+    hold?: boolean;
   },
 ): Promise<AddDocumentResult> {
   const prepared = await prepareFile(file);
@@ -124,7 +129,7 @@ export async function addDocument(
     return { ok: true, id, arrived: false, waiting: true };
   };
 
-  if (whenOffline === "wait" && !navigator.onLine) return toOutbox();
+  if (hold || (whenOffline === "wait" && !navigator.onLine)) return toOutbox();
   try {
     let begin: Awaited<ReturnType<typeof rpc.documents.begin>>;
     try {
