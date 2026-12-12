@@ -64,5 +64,5 @@ A member connects their own assistant to **the care groups they tick**: it reads
 
 ## Tests
 
-- `testing.ts`: `connectAssistant` (OAuth in process), `callTool`, `toolResultOf`, `textOf`, `withoutIds` (ids masked: use it to assert digits are absent).
+- `testing.ts`: `connectAssistant` (OAuth in process), `callTool`, `toolResultOf`, `textOf`, `withoutIds` (to assert digits absent).
 - Browser checks mint a token (`mintToken.ts`). By hand: [runbook](../../ops/runbook.md).
