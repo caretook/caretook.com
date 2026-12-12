@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { DocumentList } from "~/components/documents/DocumentsSection";
 import { FileStack } from "~/components/documents/FileStack";
-import { Button } from "~/components/ui";
+import { Button, ownPress } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { entryFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
@@ -160,7 +160,8 @@ function useFilePicker(entryId: string) {
  * The Files band's Add: the notes editor's add-image icon (`ImagePlus`) with
  * "Add Image" and the editor's button's `outlined` look, so the two read as one
  * control. `compact` is the icon alone, the words its name and tooltip. The picker behind it still
- * takes every kind `DOCUMENT_ACCEPT` does.
+ * takes every kind `DOCUMENT_ACCEPT` does. Its press is its own (`ownPress`): the second press of a
+ * double click on Save that moves it under the pointer (the symptom gate opening) opens no picker.
  */
 export function AddFileButton({
   compact = false,
@@ -173,7 +174,13 @@ export function AddFileButton({
 }) {
   const t = useText(sectionText);
   const label = t("files.add");
-  const shared = { variant: "outlined", size: "sm", icon: ImagePlus, disabled, onClick } as const;
+  const shared = {
+    variant: "outlined",
+    size: "sm",
+    icon: ImagePlus,
+    disabled,
+    ...ownPress(onClick),
+  } as const;
   return compact ? (
     <Button {...shared} label={label} data-add-document="" />
   ) : (
