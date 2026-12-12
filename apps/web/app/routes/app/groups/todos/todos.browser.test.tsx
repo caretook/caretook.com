@@ -162,8 +162,16 @@ describe("the todo list", () => {
     await expect.poll(() => titles(day(1))).toEqual(["Drive to physio"]);
     await expect.poll(() => titles(day(3))).toEqual(["Fax the form"]);
     await expect.element(page.getByText("Overdue · 2 days")).toBeInTheDocument();
+    // A typed name is the neutral avatar's initials, named for them.
     const typed = document.querySelector('[data-todo-section] [data-todo-assignee="name"]');
-    expect(typed?.textContent).toContain("Aunt May");
+    expect(typed?.getAttribute("aria-label")).toBe("Aunt May");
+    expect(typed?.textContent).toBe("AM");
+    // A member's is their own avatar, named for them, and no name badge.
+    const sams = document.querySelector('[data-todo="7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b03"]');
+    const avatar = sams?.querySelector('[data-todo-assignee="member"]');
+    expect(avatar?.getAttribute("aria-label")).toBe("Sam Okafor");
+    expect(avatar?.querySelector("[data-avatar-neutral]")).toBeNull();
+    expect(sams?.textContent).not.toContain("Sam Okafor");
 
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
     expect(document.querySelector("main [data-active-filter]")).toBeNull();

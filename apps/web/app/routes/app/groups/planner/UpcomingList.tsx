@@ -53,11 +53,11 @@ const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divi
  * once, with the toast's Undo: `useEntryRemoval`); for viewers, Print and Copy link. A series visit's Edit, Reschedule, Cancel and Delete
  * ask Only this visit or This and later visits first (`useSeriesScope`).
  * The Planner tab's sections can also hold todo trees, one per day
- * (`plannerDayTrees`): the shared `TodoTree`, its top row
- * in the `card` look (lined up with the day's events) and its steps
- * indented under it; a step due before its top-level todo shows under its
- * dimmed ancestors. With subtasks on their own (`data.parentOf`)
- * each tree is one todo, a subtask's card with its "Part of" line. Writers get each row's quick add. One tick for the list
+ * (`plannerDayTrees`): the shared `TodoTree` in the Todos list's look (its
+ * due line keeps the time, the assignee's avatar, writers' ⋯ with Add
+ * subtask), its steps indented under its top row; a step due before its
+ * top-level todo shows under its dimmed ancestors. With subtasks on their own (`data.parentOf`)
+ * each tree is one todo, a subtask's row with its "Part of" line. One tick for the list
  * (Undo in the shared toast).
  * An upcoming event shows its people and the roles it needs on one line
  * (`CardPeople`: counts and avatars, and one control for the open roles),
@@ -187,17 +187,14 @@ export function UpcomingList({
           <ol className={LIST_CLASS}>
             {section.items.map((entry) =>
               isPlannerTree(entry) ? (
-                // A branch's dimmed top row is the list look: the card's padding is its own.
-                <li
-                  key={entry.key}
-                  className={entry.tree.context ? "px-3" : ""}
-                  data-planner-tree={entry.key}
-                >
+                // Padded as the day's event cards are.
+                <li key={entry.key} className="px-3" data-planner-tree={entry.key}>
                   <TodoTree
                     trees={[entry.tree]}
-                    look="card"
+                    planner
                     adding={!readOnly}
                     nameOf={todoNameOf}
+                    imageOf={data.imageOf}
                     now={data.now.getTime()}
                     timeZone={data.todoZone ?? "UTC"}
                     onTick={(todo, done) => void (done ? tick.complete(todo) : tick.reopen(todo))}
