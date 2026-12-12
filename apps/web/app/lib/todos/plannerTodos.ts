@@ -44,6 +44,14 @@ export const isPlannerTree = <T extends object, K extends TodoRuleFields>(
 ): item is PlannerTree<K> => "type" in item && item.type === "dueTree";
 
 /**
+ * Whether the Planner lists a todo due on `day` (`todoDayOf`): overdue
+ * always, a day up to `through` ("YYYY-MM-DD"; left out, any day), never an
+ * undated or done one (null).
+ */
+export const isPlannerDay = (day: string | null, through?: string): day is string =>
+  !!day && (day === "overdue" || !through || day <= through);
+
+/**
  * The Planner's todos as trees: one item per day tree
  * (`todoDayTrees`) instead of one per todo, in `todoOrder` of their leads.
  * `trees` are `todoTrees`' (a match predicate's context rows never place a
@@ -64,7 +72,7 @@ export const plannerDayTrees = <T extends TreeTodo>(
     const days = new Set<string>();
     const visit = (node: TodoTreeNode<T>) => {
       const day = node.context ? null : todoDayOf(node.todo, now, timeZone);
-      if (day && (day === "overdue" || !through || day <= through)) days.add(day);
+      if (isPlannerDay(day, through)) days.add(day);
       node.children.forEach(visit);
     };
     visit(tree);

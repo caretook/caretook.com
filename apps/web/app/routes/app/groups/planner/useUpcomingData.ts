@@ -39,7 +39,8 @@ import {
   todoTreesQuery,
   toTodos,
 } from "~/lib/todos/todos.sync";
-import { splitTrees, todoTrees } from "~/lib/todos/todoTreeView";
+import { tagIdsOn } from "~/lib/tags/tagFilter";
+import { listedMatches, splitTrees, todoDayOf, todoTrees } from "~/lib/todos/todoTreeView";
 import { toPreviews } from "~/lib/live-notes/notes.sync";
 import {
   fromLocalTimestamp,
@@ -57,7 +58,13 @@ import { plannerEntryFilters, showsEntry, upcomingEntryFilters } from "./upcomin
 import { useCurrentRows } from "./useCurrentRows";
 import { contactsByEntry } from "./upcomingContact";
 import { pastSections, upcomingSections } from "~/lib/appointments/upcomingDays";
-import { isPlannerTree, plannerDayTrees, showsTodos, withDueTodos } from "~/lib/todos/plannerTodos";
+import {
+  isPlannerDay,
+  isPlannerTree,
+  plannerDayTrees,
+  showsTodos,
+  withDueTodos,
+} from "~/lib/todos/plannerTodos";
 import {
   inUpcomingHorizon,
   pastDocumentsQuery,
@@ -269,7 +276,7 @@ const countListed = (sections: readonly UpcomingSection<UpcomingListItem>[]) => 
  * or assigned (`showsEntry`, `showsTodo`). `view` (`?subtasks=`) `own` lists
  * each dated todo on its own (`splitTrees`), placed by its own due, with a
  * `parentOf` for its "Part of" from the tree rows. `count` is the events and
- * todos listed (the result line's).
+ * todos listed (the result line's), `availableTags` the tags the open sheet offers.
  */
 export function useUpcomingData({
   groupId,
@@ -288,6 +295,11 @@ export function useUpcomingData({
   /** The tag filters in effect: the group's tags among `?tag=`, in the order written. */
   chosenTags: TagRow[];
   count: number;
+  /**
+   * The tags that would show an event or a todo, given the other filters and the text (not the tags
+   * chosen): those on a listed event, or on a todo that places a day's tree. Only the open sheet calls it.
+   */
+  availableTags: () => Set<string>;
 } {
   const { userId } = useGroup();
   const now = useNow(UPCOMING_TICK_MS);
@@ -318,7 +330,8 @@ export function useUpcomingData({
   const roleRows = useLiveQuery<GroupRoleRow>(queries.roles.sql, queries.roles.params, initial.roleRows);
   const roleNames = useMemo(() => roleNamesOf(roleRows), [roleRows]);
   const zone = localTimeZone();
-  const shown =
+  // The events before the tag test: the list and the tag choices both start from them.
+  const anyTag =
     show === "todos"
       ? []
       : support
@@ -326,34 +339,52 @@ export function useUpcomingData({
           .filter(
             (e) =>
               inUpcomingHorizon(e, at) &&
-              tagged(entryTags.get(e.id)) &&
               matchesText(tokens, e.title, e.place, e.body) &&
               showsEntry(who, peopleOf(e), userId),
           );
-  const sections = upcomingSections(shown, at, zone);
+  const sections = upcomingSections(
+    anyTag.filter((e) => tagged(entryTags.get(e.id))),
+    at,
+    zone,
+  );
   // The trees: the trees' one query, cut per day through
   // Upcoming's last day (`plannerDayTrees`), live: completing a todo drops it out.
   const treesSql = todoTreesQuery(groupId);
   const treeRows = useLiveQuery<TodoRow>(treesSql.sql, treesSql.params, initial.todoRows);
   const treeTodos = useMemo(() => toTodos(treeRows), [treeRows]);
   // Who, the tags and the text pick todos; a match keeps its subtree and its ancestors as context.
+  const whoAndTextMatch = (t: LocalTodo) =>
+    showsTodo(who, t, userId) &&
+    matchesText(tokens, t.title, t.assigneeName, t.assigneeId ? support.nameOf(t.assigneeId) : null);
   const matches =
     who !== "everyone" || chosen.length || tokens.length
-      ? (t: LocalTodo) =>
-          showsTodo(who, t, userId) &&
-          tagged(todoTags.get(t.id)) &&
-          matchesText(tokens, t.title, t.assigneeName, t.assigneeId ? support.nameOf(t.assigneeId) : null)
+      ? (t: LocalTodo) => tagged(todoTags.get(t.id)) && whoAndTextMatch(t)
       : undefined;
   const own = view === "own";
+  const treesOf = (matching?: (t: LocalTodo) => boolean) =>
+    (own ? splitTrees : todoTrees)(treeTodos, { now: at, timeZone: todoZone, matches: matching });
+  const through = dueTodosThrough(at, todoZone, UPCOMING_HORIZON_DAYS);
   // Any author hides the todos (an author is who wrote an entry).
-  const todos = showsTodos({ kind: filters.kind, author: authors[0] ?? null })
-    ? plannerDayTrees(
-        (own ? splitTrees : todoTrees)(treeTodos, { now: at, timeZone: todoZone, matches }),
-        at,
-        todoZone,
-        { through: dueTodosThrough(at, todoZone, UPCOMING_HORIZON_DAYS) },
-      )
-    : [];
+  const withTodos = showsTodos({ kind: filters.kind, author: authors[0] ?? null });
+  const todos = withTodos ? plannerDayTrees(treesOf(matches), at, todoZone, { through }) : [];
+  const availableTags = () => {
+    const events = upcomingSections(anyTag, at, zone).flatMap((section) => section.items);
+    const placed = withTodos
+      ? listedMatches(treesOf(whoAndTextMatch), whoAndTextMatch, (t) =>
+          isPlannerDay(todoDayOf(t, at, todoZone), through),
+        )
+      : [];
+    return new Set([
+      ...tagIdsOn(
+        events.map((e) => e.id),
+        entryTags,
+      ),
+      ...tagIdsOn(
+        placed.map((t) => t.id),
+        todoTags,
+      ),
+    ]);
+  };
   // On their own, a subtask's "Part of" (and its quick add's chain): its parent among the tree rows.
   const byId = useMemo(() => (own ? new Map(treeTodos.map((t) => [t.id, t])) : null), [own, treeTodos]);
   const tree = useSubtaskProgress(groupId, initial.progressRows);
@@ -373,6 +404,7 @@ export function useUpcomingData({
     tags: tagging.tags,
     chosenTags: chosen,
     count: countListed(listed),
+    availableTags,
     tagsOf: tagging.tagsOf,
     progressOf: tree.progressOf,
     parentOf: byId ? (parentId: string) => byId.get(parentId) : undefined,

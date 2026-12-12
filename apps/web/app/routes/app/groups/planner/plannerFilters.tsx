@@ -1,4 +1,5 @@
 import type { SearchFilterBarProps } from "~/components/ui";
+import type { AvailableChoices } from "~/components/ui/filterModel";
 import type { ListExtraChip, ListFilterSheet } from "~/components/ui/SheetFilterBar";
 import type { StackPerson } from "~/components/ui";
 import type { UpcomingFilters } from "./upcomingFilters";
@@ -89,7 +90,8 @@ const authorsChip = (authors: readonly PlannerAuthor[], words: Words): ListExtra
 /**
  * Upcoming's bar: the filter sheet (Show, Assigned to, Tag, Subtasks) with
  * its result line `count` (the events and todos listed), and the authors'
- * chip (not counted). `chosenTags` are the group's tags among `?tag=`.
+ * chip (not counted). `chosenTags` are the group's tags among `?tag=`;
+ * `available` (called while the sheet is open) names the tags that would show something.
  */
 export const upcomingFilterBar = (
   text: BarText,
@@ -98,6 +100,7 @@ export const upcomingFilterBar = (
   tags: readonly Named[],
   chosenTags: readonly Named[],
   count: number,
+  available?: () => AvailableChoices,
   words: Words = activeWords(),
 ): SearchFilterBarProps =>
   barOf(
@@ -105,6 +108,7 @@ export const upcomingFilterBar = (
     setQuery,
     {
       title: words.of(planner)("filters.upcoming"),
+      available,
       sections: upcomingSheetSections(tags, words),
       specs: upcomingSheetSpecs(tags),
       state: upcomingSheetState(filters, chosenTags),
