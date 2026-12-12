@@ -30,6 +30,9 @@ export const timeline = defineNamespace("timeline", {
     editUnnamed: "Edit medications log at {{time}}",
     actions: "Actions for {{name}} log at {{time}}",
     actionsUnnamed: "Actions for medications log at {{time}}",
+    // The round's name, for its tag picker's title.
+    label: "{{name}} log at {{time}}",
+    labelUnnamed: "Medications log at {{time}}",
     deleted: "{{name}} log deleted",
     deletedUnnamed: "Medication log deleted",
   },

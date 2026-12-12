@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../test/found";
-import { at, fx, medicationPass, newId } from "../../../test/fixtures";
+import { at, fx, medicationPass, newId, recordTag, tag } from "../../../test/fixtures";
 import {
   frames,
   LONG_TEXT,
@@ -19,25 +20,24 @@ import {
 
 const TAP = 44;
 const LOG_ID = newId();
-const morning = medicationPass({ name: "Morning", time: "08:00" });
-const lisinopril = fx.medication({ name: "Lisinopril" });
-const passLog = () => [
-  world(),
-  morning,
-  lisinopril,
+const PASS = "Morning";
+const morning = medicationPass({ name: PASS, time: "08:00" });
+const LISINOPRIL = "Lisinopril";
+const lisinopril = fx.medication({ name: LISINOPRIL });
+const roundDose = (medicationId: string, minutesAgo: number) =>
   fx.dose({
-    medicationId: lisinopril.id,
+    medicationId,
     status: "given",
-    occurredAt: at(new Date(Date.now() - 2 * 60_000)),
+    occurredAt: at(new Date(Date.now() - minutesAgo * 60_000)),
     details: JSON.stringify({
-      medicationId: lisinopril.id,
+      medicationId,
       status: "given",
       amount: "1 tablet",
       passId: morning.id,
       passLogId: LOG_ID,
     }),
-  }),
-];
+  });
+const passLog = () => [world(), morning, lisinopril, roundDose(lisinopril.id, 2)];
 const passRow = () => document.querySelector<HTMLElement>(`main [data-pass-log="${LOG_ID}"]`);
 const looks = () => new Set(rows().map((li) => li.dataset.look));
 
@@ -165,5 +165,57 @@ describe("the condensed look's alignment", () => {
       // 24px line, 10px gap, 24px avatar.
       expect(parts(li).aside.getBoundingClientRect().height).toBeLessThanOrEqual(58.5);
     }
+  });
+});
+
+describe("Manage tags on a round", () => {
+  test("titled for the round, checked for the tags every dose shares, it tags and untags every dose", async () => {
+    const metformin = fx.medication({ name: "Metformin" });
+    const [first, second] = [roundDose(lisinopril.id, 3), roundDose(metformin.id, 2)];
+    const [SHARED, HALF] = ["Morning check", "Swallowing"];
+    const [shared, half] = [tag(SHARED), tag(HALF)];
+    const device = await openTimeline({
+      fixtures: [
+        morning,
+        lisinopril,
+        metformin,
+        first,
+        second,
+        shared,
+        half,
+        recordTag(shared.id, first.id),
+        recordTag(shared.id, second.id),
+        recordTag(half.id, first.id),
+      ],
+    });
+    const row = await found(passRow);
+    await userEvent.click(
+      row.querySelector<HTMLElement>('[data-entry-aside] button[aria-label^="Actions"]')!,
+    );
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
+    await found(() => document.querySelector("[data-tag-picker]"));
+    // The round's name and time, not its first dose's.
+    const time = row.querySelector("time")!.textContent!;
+    const sheet = page.getByRole("dialog").filter({ has: page.getByRole("searchbox") });
+    await expect.element(sheet).toHaveAccessibleName(new RegExp(`${PASS}.*${time}`));
+    await expect.element(sheet).not.toHaveAccessibleName(new RegExp(LISINOPRIL));
+
+    await expect.element(page.getByRole("checkbox", { name: SHARED })).toBeChecked();
+    await expect.element(page.getByRole("checkbox", { name: HALF })).not.toBeChecked();
+    const tagsOf = async (id: string) =>
+      (
+        await device.query<{ tag_id: string }>(
+          "SELECT tag_id FROM record_tag WHERE entry_id = ? ORDER BY tag_id",
+          [id],
+        )
+      ).map((r) => r.tag_id);
+
+    await userEvent.click(page.getByRole("checkbox", { name: HALF }));
+    await expect.element(page.getByRole("checkbox", { name: HALF })).toBeChecked();
+    await userEvent.click(page.getByRole("checkbox", { name: SHARED }));
+    await expect.element(page.getByRole("checkbox", { name: SHARED })).not.toBeChecked();
+    await device.settle();
+    expect(await tagsOf(first.id)).toEqual([half.id]);
+    expect(await tagsOf(second.id)).toEqual([half.id]);
   });
 });

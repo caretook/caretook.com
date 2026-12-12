@@ -13,6 +13,11 @@ import { AuthorCircle, AuthorFilterLink } from "./KindIcon";
 
 type EntryMenuProps = Pick<EntryViewProps, "entry" | "onEdit" | "cancel" | "onRemind" | "onDelete"> & {
   label?: string;
+  /**
+   * What Manage tags acts on instead of `entry`, all together, and their name
+   * for the picker (a pass log: the round's doses).
+   */
+  tagging?: { label: string; records: readonly { id: string; createdBy: string }[] };
   onPrepare?: () => void;
   /** A 44px tap target around the 32px button (`HIT_AREA`): the rows' aside. */
   hitArea?: boolean;
@@ -24,11 +29,12 @@ type EntryMenuProps = Pick<EntryViewProps, "entry" | "onEdit" | "cancel" | "onRe
  * under it. It sits above the row's stretched open target (`relative z-10`).
  * `label` names it for screen readers (default "Actions for <kind> at <time>";
  * the Planner's cards say "Actions for <title>"); `onPrepare` is the
- * Planner's Prepare.
+ * Planner's Prepare; `tagging`, a pass log's whole round for Manage tags.
  */
 export function EntryMenu({
   entry,
   label,
+  tagging,
   onEdit,
   cancel,
   onPrepare,
@@ -43,7 +49,7 @@ export function EntryMenu({
       <EntryActions
         kind={entry.kind}
         label={label ?? actionsLabel(entry, language)}
-        entry={{ id: entry.id, createdBy: entry.createdBy, label: entryLabel(entry, language) }}
+        entry={{ id: entry.id, createdBy: entry.createdBy, label: entryLabel(entry, language), ...tagging }}
         onEdit={onEdit}
         cancel={cancel}
         onPrepare={onPrepare}
