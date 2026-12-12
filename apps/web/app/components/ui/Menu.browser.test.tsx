@@ -1,4 +1,5 @@
-import { EllipsisVertical, Plus } from "lucide-react";
+import { importText } from "@caretook/data/i18n";
+import { Copy, Ellipsis, EllipsisVertical, Plus } from "lucide-react";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -69,5 +70,38 @@ describe("a long menu", () => {
     const { menu, box } = await open(false);
     expect(menu.offsetHeight).toBeGreaterThan(320);
     expect(box.offsetHeight).toBeGreaterThanOrEqual(menu.offsetHeight);
+  });
+});
+
+describe("on a phone", () => {
+  test("a ⋯ at the screen's right edge opens a menu inside the screen, its long item whole inside it", async () => {
+    // A provider page's ⋯ and its longest item.
+    const label = importText.text.copy.action;
+    await renderInRouter(
+      <div className="flex justify-end p-4">
+        <Menu
+          label="More"
+          variant="ghost"
+          size="sm"
+          shape="square"
+          items={[{ id: "copy", label, icon: Copy, onAction: () => undefined }]}
+        >
+          <Ellipsis className="size-4" aria-hidden="true" />
+        </Menu>
+      </div>,
+      { width: 375 },
+    );
+    await userEvent.click(page.getByRole("button", { name: "More" }));
+    const item = page.getByRole("menuitem", { name: label });
+    await expect.element(item).toBeVisible();
+    const box = (page.getByRole("menu").element().parentElement as HTMLElement).getBoundingClientRect();
+    const row = item.element().getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(row.left).toBeGreaterThanOrEqual(box.left);
+    expect(row.right).toBeLessThanOrEqual(box.right);
+    // Not cut short either: the label wraps.
+    const text = item.element().querySelector("span") as HTMLElement;
+    expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
   });
 });
