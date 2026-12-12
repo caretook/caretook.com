@@ -1,4 +1,4 @@
-/** A row's link, by selector: a todo's title, or a Planner event card's. */
+/** A row's link, by selector: a todo's title, or a Planner event row's (its whole-row link). */
 const todoLink = (id: string) => `[data-todo="${id}"] a[data-todo-title]`;
 const eventLink = (id: string) => `[data-upcoming-item="${id}"] > a`;
 

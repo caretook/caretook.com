@@ -21,7 +21,6 @@ export function ProviderResultItem({
   search,
   onOpen,
   tags,
-  tagsReadOnly,
   look = "full",
 }: {
   provider: ProviderResult;
@@ -30,7 +29,6 @@ export function ProviderResultItem({
   /** Its tags, live (`SearchResults`' one query per kind), the ones the text names first. */
   tags: readonly NamedTag[];
   /** Chips only, whoever's looking (the easy roles, as on the Planner). */
-  tagsReadOnly: boolean;
   /** Opens its read-only sheet instead of its page (the easy roles). */
   onOpen?: () => void;
   look?: "full" | "condensed";
@@ -50,7 +48,6 @@ export function ProviderResultItem({
       open={onOpen}
       contact={<ProviderRowContact provider={provider} past={past} />}
       tags={tags}
-      tagsReadOnly={tagsReadOnly}
       data-result="provider"
       data-result-id={provider.id}
       data-past={past ? "" : undefined}
