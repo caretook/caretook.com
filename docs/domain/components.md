@@ -41,11 +41,11 @@
 - **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, a `data-*` hook or state. `toHaveTextContent(str)` is exact.
 - **Gotchas:**
   - Test Back with a `BackProbe` capturing `navigate(-1)`, not `history.back()` under `createRoutesStub`; a pending one needs loaders.
-  - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, one 5 s `WAIT_TIMEOUT`) before acting, not `X()!`; `expect.poll` for values. For a `data-` hook, `getByCss(sel, { within? })` (`test/locators.ts`) strictly retries.
-  - **Lint (`caretook/*`, `scripts/eslint/plugin.mjs`):** `no-call-timeout`, `no-fixed-sleep`, `no-non-null-user-event`, `no-non-null-in-expect`, on `*.browser.test.tsx`, `test/` and `*World.tsx`. Disable per line `-- <reason>`.
+  - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, one 5 s `WAIT_TIMEOUT`) before acting; `expect.poll` for values. For a `data-` hook, `getByCss(sel, { within? })` (`test/locators.ts`) strictly retries.
+  - **Lint (`caretook/*`, `scripts/eslint/plugin.mjs`):** `no-call-timeout`, `no-fixed-sleep`, `no-non-null-user-event`, `no-non-null-in-expect`. Disable per line `-- <reason>`.
   - A centred `Sheet` grows to new content ~40 ms late: fit it (`test/sheet.ts`) first.
   - A closed `<dialog>` drops out of `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). A menu popover is a `dialog`: find sheets by name.
-  - Click a row's text `{ force: true }` (a link covers it); `hover` takes a locator.
+  - Click a row's text `{ force: true }` (a link covers it); `hover` takes a locator. Before pressing a button a query renames, wait for its new name.
   - Set a caret with `setSelectionRange`/a Selection; `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
   - Clipped sr-only text needs `relative`.

@@ -9,7 +9,7 @@
 // seconds, its pace, and the files new to the table), and when every shard reported
 // and passed, the verdict sums the tier: tabled files at table seconds, new ones at
 // their measured seconds over their shard's pace (pace.mjs). The result is one more
-// time breach, job `components`, measure `ceiling <N> s`: `fail` only when the total
+// time breach, job `components`, measure `ceiling <N> s, booked`: `fail` only when the total
 // is over the ceiling and the run added seconds, else `warn`; a fail is a `time`
 // verdict when nothing worse applies. The full text goes to the verdict job's summary:
 // the booked total (which moves only when the table is refreshed), beside this run's
@@ -371,7 +371,13 @@ export function tierCeiling(summaries, ceiling) {
     TRIM,
   );
   return {
-    breach: { job: "components", measure: `ceiling ${ceiling} s`, seconds: total, verdict, armed: true },
+    breach: {
+      job: "components",
+      measure: `ceiling ${ceiling} s, booked`,
+      seconds: total,
+      verdict,
+      armed: true,
+    },
     text: lines.join("\n"),
   };
 }
