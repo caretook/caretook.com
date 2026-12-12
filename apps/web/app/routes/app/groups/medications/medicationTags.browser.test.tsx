@@ -93,6 +93,7 @@ describe("tags on a medication", () => {
     const device = await open(medicationUrl(LISINOPRIL.id));
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     expect(document.querySelector('main [data-region="details"] button')).toBeNull();
+    expect(document.querySelector("main [data-quick-tag-add]")).toBeNull();
 
     await pageAction("Lisinopril 10 mg", "Manage tags");
     await found(() => document.querySelector("[data-tag-picker]"));
@@ -105,6 +106,7 @@ describe("tags on a medication", () => {
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
     await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
+    expect(await linksOf(device, LISINOPRIL.id)).toEqual(["Care home move", "Heart", "Knee"]);
     // Each tap its own write: nothing touched the medication.
     expect((await device.queued()).filter((w) => w.type === "medication")).toEqual([]);
   });
