@@ -21,6 +21,9 @@ import * as retentionService from "./retentionService";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const SCOPES = ["group:read"];
+/** The purge's "now" in every test: rows are dated from it, never from the wall clock. */
+const NOW = new Date("2026-01-15T12:00:00Z").getTime();
+const at = (offsetMs: number) => new Date(NOW + offsetMs);
 
 const purge = async (opts: Parameters<typeof retentionService.purge>[0] = {}) => {
   const purged = await retentionService.purge(opts);
@@ -54,7 +57,7 @@ const newSession = async (userId: string, expiresAt: Date) => {
 const newAccessToken = async (userId: string, clientId: string, expiresAt: Date) => {
   const [row] = await getDb()
     .insert(oauthAccessTokenSchema)
-    .values({ token: randomUUID(), clientId, userId, expiresAt, createdAt: new Date(), scopes: SCOPES })
+    .values({ token: randomUUID(), clientId, userId, expiresAt, createdAt: at(-2 * DAY), scopes: SCOPES })
     .returning({ id: oauthAccessTokenSchema.id });
   return row!.id;
 };
@@ -73,7 +76,7 @@ const newRefreshToken = async (
       userId,
       expiresAt,
       rotationReplayExpiresAt,
-      createdAt: new Date(),
+      createdAt: at(-2 * DAY),
       scopes: SCOPES,
     })
     .returning({ id: oauthRefreshTokenSchema.id });
@@ -105,8 +108,8 @@ describe("retentionService.purge", () => {
   it("deletes expired sessions and tokens, and keeps live ones", async () => {
     const { user } = await createUser("retention");
     const clientId = await newClient(null);
-    const past = new Date(Date.now() - HOUR);
-    const future = new Date(Date.now() + HOUR);
+    const past = at(-HOUR);
+    const future = at(HOUR);
 
     const sessions = { expired: await newSession(user.id, past), live: await newSession(user.id, future) };
     const access = {
@@ -120,7 +123,7 @@ describe("retentionService.purge", () => {
       live: await newRefreshToken(user.id, clientId, future),
     };
 
-    await purge();
+    await purge({ now: NOW });
 
     expect(await sessionsLeft(Object.values(sessions))).toEqual([sessions.live]);
     expect(await accessLeft(Object.values(access))).toEqual([access.live]);
@@ -130,14 +133,14 @@ describe("retentionService.purge", () => {
   it("deletes an old client nobody uses, and keeps one in use, a young one and an undated one", async () => {
     const { user, ctx } = await createUser("retention-owner");
     const { group } = await createGroup({ ctx });
-    const old = new Date(Date.now() - 31 * DAY);
-    const past = new Date(Date.now() - HOUR);
-    const future = new Date(Date.now() + HOUR);
+    const old = at(-31 * DAY);
+    const past = at(-HOUR);
+    const future = at(HOUR);
 
     const unused = await newClient(old);
     const lastTokenExpired = await newClient(old);
     await newAccessToken(user.id, lastTokenExpired, past);
-    const young = await newClient(new Date(Date.now() - 29 * DAY));
+    const young = await newClient(at(-29 * DAY));
     const undated = await newClient(null);
     const liveAccess = await newClient(old);
     await newAccessToken(user.id, liveAccess, future);
@@ -164,7 +167,7 @@ describe("retentionService.purge", () => {
     });
 
     const all = [unused, lastTokenExpired, young, undated, liveAccess, liveRefresh, consented, granted];
-    await purge();
+    await purge({ now: NOW });
 
     const left = await getDb()
       .select({ clientId: oauthClientSchema.clientId })
@@ -176,13 +179,12 @@ describe("retentionService.purge", () => {
   });
 
   it("stops at the run's cap, oldest first, and the next run takes the rest", async () => {
-    const now = Date.now();
-    await purge({ now, maxBatches: 1000 });
+    await purge({ now: NOW, maxBatches: 1000 });
     const { user } = await createUser("retention-cap");
     const ids: string[] = [];
-    for (let i = 0; i < 5; i++) ids.push(await newSession(user.id, new Date(now - (5 - i) * HOUR)));
+    for (let i = 0; i < 5; i++) ids.push(await newSession(user.id, at(-(5 - i) * HOUR)));
 
-    const limits = { now, batchSize: 2, maxBatches: 2 };
+    const limits = { now: NOW, batchSize: 2, maxBatches: 2 };
     expect((await purge(limits)).sessions).toBe(4);
     expect(await sessionsLeft(ids)).toEqual([ids[4]]);
     expect((await purge(limits)).sessions).toBe(1);
