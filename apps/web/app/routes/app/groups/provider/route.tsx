@@ -70,7 +70,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   const deletedNotice = useLostFocus(deleted);
   // Recently viewed (B-947): the todo link box suggests it.
   useRecordView(userId, "provider", deleted ? null : providerId);
-  // Tags: every chip for every role; × and Add tag for whoever may tag it (`QuickTags`).
+  // Tags: plain chips for every role; Manage tags in the ⋯ for whoever may tag it.
   const tags = useRecordTags("provider", providerId);
   const mayTag =
     !deleted && canTagRecord(role, { target: "provider", createdBy: provider.createdBy }, userId);
@@ -88,7 +88,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
           provider={provider}
           tags={
             !deleted &&
-            (mayTag || tags.length > 0) && (
+            tags.length > 0 && (
               <QuickTags
                 target="provider"
                 recordId={providerId}
@@ -96,6 +96,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
                 createdBy={provider.createdBy}
                 max={null}
                 tags={tags}
+                readOnly
                 className="mt-1"
               />
             )
@@ -104,9 +105,14 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
             !deleted && <EditorAvatars documentId={providerId} groupId={groupId} viewerId={db.userId} />
           }
           actions={
-            canWrite &&
+            (canWrite || mayTag) &&
             !deleted && (
-              <ProviderActions provider={provider} groupName={displayName} onCopied={setCopyStatus} />
+              <ProviderActions
+                provider={provider}
+                canEdit={canWrite}
+                groupName={displayName}
+                onCopied={setCopyStatus}
+              />
             )
           }
         />
